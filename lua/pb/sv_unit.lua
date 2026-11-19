@@ -679,6 +679,12 @@ function Unit:Slow(Now)
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > 45 then
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+		self.Stalled = true
+		local E = self.Entry
+		if E then
+			E.Stalls = (E.Stalls or 0) + 1
+			if E.Stalls >= 2 then E.Immobile = true end -- pack metadata can be wrong (a helicopter listed as Tracked): trust behaviour
+		end
 		return self:Recycle()
 	end
 
