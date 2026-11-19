@@ -375,6 +375,61 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		MsgN("[PB-live] armour audit written: data/pb_live/armor.json")
 		return
 	end
+	if Args[1] == "trim" then -- render trim for every live PB vehicle now (new ones get it when ready)
+		local N = 0
+		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do N = N + (PB.Units.Trim and PB.Units.Trim(U) or 0) end
+		MsgN("[PB-live] trimmed " .. N .. " hidden parts")
+		return
+	end
+	if Args[1] == "renderab" then
+		-- Render A/B: 5 s windows of client frame times and server ticks with everything drawn, with PB vehicles hidden,
+		-- and with PB vehicles and soldiers hidden; then everything is drawn again. -> data/pb_live/renderab.json
+		local Humans = player.GetHumans()
+		local function Hide(Kind, On)
+			for _, E in ipairs(ents.GetAll()) do
+				if (Kind == "veh" and E.PB_Unit) or (Kind == "inf" and (E.PB_Squad or (IsValid(E:GetParent()) and E:GetParent().PB_Squad))) then
+					if On then if not E:GetNoDraw() then E.PB_LiveHidden = true E:SetNoDraw(true) end
+					elseif E.PB_LiveHidden then E.PB_LiveHidden = nil E:SetNoDraw(false) end
+				end
+			end
+		end
+		local Ticks, Last, Win = {}, SysTime(), nil
+		hook.Add("Tick", "PB_LiveRenderAB", function()
+			local Now = SysTime()
+			if Win then local W = Ticks[Win] or {} Ticks[Win] = W W[#W + 1] = Now - Last end
+			Last = Now
+		end)
+		local function Window(Tag, After)
+			Win = Tag
+			for _, P in ipairs(Humans) do P:ConCommand("pb_live_cl_fps " .. Tag) end
+			timer.Simple(5.5, After)
+		end
+		local function TickStats(Tag)
+			local W, Sum, Max = Ticks[Tag] or {}, 0, 0
+			for _, D in ipairs(W) do Sum, Max = Sum + D, math.max(Max, D) end
+			return { Ticks = #W, PerSec = Sum > 0 and #W / Sum or 0, WorstMs = Max * 1000 }
+		end
+		Window("all", function()
+			Hide("veh", true)
+			Window("noveh", function()
+				Hide("inf", true)
+				Window("nopb", function()
+					Win = nil
+					hook.Remove("Tick", "PB_LiveRenderAB")
+					Hide("veh", false) Hide("inf", false)
+					timer.Simple(1, function()
+						local Out = { Server = { all = TickStats("all"), noveh = TickStats("noveh"), nopb = TickStats("nopb") }, Client = {} }
+						for _, T in ipairs({ "all", "noveh", "nopb" }) do
+							Out.Client[T] = util.JSONToTable(file.Read("pb_live/fps_" .. T .. ".json", "DATA") or "") or {}
+						end
+						file.Write("pb_live/renderab.json", util.TableToJSON(Out, true))
+						MsgN("[PB-live] render A/B written")
+					end)
+				end)
+			end)
+		end)
+		return
+	end
 	if Args[1] == "physab" then
 		-- A/B of PB vehicles' physics cost: 3 s of tick times as they are, 3 s with every PB part frozen, then restored.
 		local Parts = {}

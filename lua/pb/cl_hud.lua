@@ -515,3 +515,28 @@ concommand.Add("pb_live_cl_prof", function()
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
 	end) end)
 end)
+
+-- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
+concommand.Add("pb_live_cl_fps", function(_, _, Args)
+	local Tag = tostring(Args[1] or "x")
+	local Times, Last, T0, Unfocused = {}, SysTime(), SysTime(), 0
+	hook.Add("Think", "PB_LiveFps", function()
+		local Now = SysTime()
+		if not system.HasFocus() then Unfocused = Unfocused + 1 end
+		Times[#Times + 1] = Now - Last
+		Last = Now
+	end)
+	timer.Simple(5, function()
+		hook.Remove("Think", "PB_LiveFps")
+		table.sort(Times)
+		local N, Sum = #Times, 0
+		for _, T in ipairs(Times) do Sum = Sum + T end
+		local Low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
+		local K = math.max(1, math.floor(N * 0.01))
+		for I = N - K + 1, N do Low = Low + (Times[I] or 0) end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/fps_" .. Tag .. ".json", util.TableToJSON({ Tag = Tag, Frames = N, FPS = N / (SysTime() - T0),
+			AvgMs = N > 0 and Sum / N * 1000 or 0, WorstMs = (Times[N] or 0) * 1000, Low1FPS = Low > 0 and K / Low or 0,
+			Focused = Unfocused == 0, UnfocusedFrames = Unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
+	end)
+end)
