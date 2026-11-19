@@ -62,6 +62,71 @@ One-way dependencies, top depends on bottom. Nothing below knows anything above 
  core/      scheduler, guard, registry, log     (budget, circuit breakers, handles, leak ledger)
 ```
 
+### Simple code, simple outputs, complex problems
+
+The whole addon is a handful of general mechanisms, each with one small output. Complexity comes
+from combining them, never from special cases. If a feature needs a new `if kind == ...`, the
+abstraction is wrong — fix the abstraction.
+
+| General mechanism | Its entire output | What it replaces |
+| --- | --- | --- |
+| **Actor** | position, power, side | every "is it a tank / soldier / player / inserted AI" branch |
+| **Order** | a place and an intent | attack, defend, capture, escort, retreat, recall as separate systems |
+| **Score** | one number per option | hand-written decision trees: target choice, vehicle choice, zone choice, route choice all pick the max score |
+| **Influence field** | a number at a point (threat, safety, friendliness) | flanking, cover, safe zones, avoidance, formations, kiting leashes — all read the same field |
+| **Ladder** | the next thing to try | every fallback: nav source, unstuck, spawn spot, failure handling are ordered lists walked the same way |
+| **Budget** | may I run now: yes/no | lag control, rate limits, paste limits, population caps, anti-spam — one token-bucket primitive |
+| **Guard** | result or disabled | every pcall, breaker, and third-party failure path |
+| **Handle** | owned thing, released with its owner | every cleanup routine and leak fix |
+
+Tests of the rule: a new unit kind (say helicopters, or another NPC pack) is one driver and one
+data row; a new tactic is one scoring term; a new exploit fix is one field or one ladder rung.
+Anti-abuse is not a separate layer of patches — it falls out of scores (decoys score low),
+ladders (blocked things try the next option), and budgets (spam runs out of tokens).
+
+### Dependencies and outside code
+
+**Depend on as little as possible, and get everything we can out of it.**
+
+| Tier | What | Rule |
+| --- | --- | --- |
+| Always there | Garry's Mod itself (entities, NPCs, navmesh, net, file, duplicator, physics) | first choice for every need |
+| Already required by ACF-3 | ACF-3, Contraption Framework (CFW), Wiremod | use freely, through a driver; exhaust what these offer before writing our own (cost, legality, crew, contraptions, damage, the bundled dupes, the AIO controller) |
+| The one extra | Advanced Duplicator 2 (needed to paste ACF's bundled dupes) | one driver; if missing or failing, vehicles pause and infantry-only play continues |
+| Everything else | prop protection, admin mods, NPC packs, map tools, other AI addons | never required; never called directly; detected by capability, used only through an optional driver |
+
+No new dependency without the owner's say-so. Before writing a feature, check whether GMod or ACF
+already does it; reuse beats rebuild (ACF's legality instead of our own, the engine's squad AI
+instead of our own firefight logic, CAMI/CPPI when present instead of our own permission system).
+
+**Outside code is hostile too.** Other addons will error, detour globals, return garbage, remove
+our entities, and change between updates. Rules:
+
+- **One door per dependency.** Every third-party call lives in that dependency's driver, behind the
+  Guard. The rest of PB sees plain Lua values, never foreign tables or entities' internals.
+- **Probe capabilities, not versions.** At load and on a slow timer, each driver checks that the
+  exact functions and fields it uses exist and have the right type, and reports a capability list.
+  Missing capability = that feature is off with a stated reason; nothing else is affected.
+- **Validate everything that comes back.** Type, range, validity and NaN checks on every value
+  from a driver or a hook argument. A bad value is dropped and counted, never propagated.
+- **Never trust our hooks' callers or our own return path.** Hook callbacks do the minimum, never
+  error outward, and never return a value unless we mean to override. One namespaced id per hook.
+- **Touch others as little as possible.** No global overrides, no metatable edits left in place,
+  no convar changes that outlive the call. The single wrapped ACF hook and the temporary paste
+  stubs are the only exceptions; both are scoped, re-verified, and restored in a guarded finally.
+- **Assume our things get deleted.** Any entity can vanish between two lines (cleanup, another
+  addon, an admin). Handles are re-validated at use; a lost entity releases its owner cleanly.
+- **Survive load order and reloads.** No reliance on being loaded before or after anyone; late
+  binding through the drivers; Lua refresh and map cleanup leave no duplicate hooks or timers.
+- **Breakers, not crashes.** Repeated failures in one driver open its breaker: the feature pauses,
+  the reason shows in the PB Menu, a timed retry closes it again. Other drivers keep running.
+- **Conflict report.** A status page lists detected addons that touch the same hooks or entities
+  (prop protection, anti-lag, entity limiters, other NPC systems) and what PB did about each.
+
+Degradation order when outside things fail: ACF missing → PB idles with a clear message.
+AdvDupe2 missing → infantry only. CFW/legality odd → vehicles that fail readiness are skipped.
+Navmesh absent → node graph → traced grid → hold position.
+
 Rules that keep it small:
 
 - **Actor interface.** Vehicles and squads expose the same six methods (`Pos`, `Power`, `Side`,
@@ -166,10 +231,38 @@ Assume every player is hostile to the system. Threat model and required answers:
 | Corrupt or hostile save files | versioned schema, validation on load, quarantine bad files, never crash on load |
 | Other addons erroring inside our callbacks | every external call under the guard; repeated failures trip a breaker for that driver only |
 
+**In-game threat vectors.** Players attacking the system through play itself, with no exploits
+at all — just doing their best to confuse, trap, farm or stall it:
+
+| Attack through gameplay | Answer |
+| --- | --- |
+| Walls, boxes, pits, ramps or props built to trap or funnel vehicles and squads | unstuck ladder; obstacles become nav penalties map-wide; actors never need any single route |
+| Bodyblocking: standing or parking in front of tanks, in spawn pads, in doorways | friendly blockers are routed around, then pushed past at crawl speed; pads re-pick; no order waits on a player moving |
+| Kiting and baiting: luring units off objectives, into water, off cliffs, across the map | leash every chase to the order's area; contact memory decays; terrain an actor cannot survive is never a goal |
+| Decoys and spam targets (cheap props, empty vehicles, parked dupes) to soak fire or attention | targets are scored by proven threat (has it damaged us, is it armed, is it crewed), not by presence |
+| Peek-and-hide to farm kills from cover or from inside a safe zone | no firing out of safe zones for anyone; repeated unseen hits trigger smoke, relocate, flank — never stand and die |
+| Friendly-status abuse: body-shielding enemies, blocking shots, then attacking after the timer | a friendly in the line of fire delays a shot briefly, never forever; repeat provocations escalate the timer faster |
+| Aggro games: tagging one unit to drag a faction around, provoking two factions into each other | aggro is per side and proportional; AI factions never change their war because of a player's hit |
+| Zone games: tapping capture progress, idling in a zone to freeze it, zone-hopping | presence must be armed and alive to count; contest needs comparable power; stalled zones resolve by power |
+| Stealing, entering, towing, welding to, or building onto AI vehicles | foreign constraints/parents on an AI contraption are detected and severed or the unit recycles |
+| Weaponizing Insert AI: boxed-in turrets, flying or glitch builds, hundreds of cheap bots, AI as free base defence | readiness check, per-player cap and budget, same leash and legality as every actor, owner pays upkeep |
+| Economy griefing: feeding kills to one side, destroying own AI for refunds, camping the recycle point | no income from player actions; refunds only for undamaged recycles; spawn pads rotate |
+| Stalemate forcing: making a match unwinnable or endless | commanders detect no-progress and change plan, then target, then composition |
+| Simply overwhelming it with player armor | this is allowed to work — losing well (retreat, regroup, counterattack) is the correct behavior |
+
+Design rule behind every row: **no actor, order or system may depend on a player behaving.**
+Anything that can wait on a player has a timeout and a next option.
+
 **Failure ladder (global):** degrade feature → pause one faction → pause production →
 graceful system pause with a broadcast reason and automatic timed retry. The pause removes nothing
 the player built and resumes by itself. Permanent shutdown does not exist.
 
+- **Gate (gameplay):** scripted griefer bots run every row of the in-game table against a live
+  battle; after each, both factions are still fighting, no actor is idle or stuck, and nothing was gained.
+- **Gate (outside code):** a chaos addon, loaded only in tests, randomly errors inside shared
+  hooks, removes PB entities, returns wrong types from stubbed driver calls, and hides each
+  dependency in turn. After each fault PB is still running or cleanly paused with a reason, and
+  resumes by itself when the fault ends.
 - **Gate:** a fuzz bot runs every net intent with random and adversarial payloads for 30 minutes
   while a battle runs: zero errors, tick interval unaffected, state consistent afterwards.
 
@@ -207,6 +300,10 @@ the player built and resumes by itself. Permanent shutdown does not exist.
 
 ## 5. How to work
 
+**Executing agent: read `CLAUDE.md` (operating rules) and `STATE.md` (task queue) first.**
+This plan is the design; `STATE.md` is the step-by-step queue; `CLAUDE.md` is how to take a step.
+Design questions go to the owner or a stronger model, never into the code.
+
 - Cheapest proof first: headless LuaJIT → regression guard → one dedicated-server scenario.
   Never launch the real game client without explicit go-ahead.
 - One scenario per server launch, minimized, no focus steal; restore is verified after every run.
@@ -220,10 +317,28 @@ All nine gates green on the final commit, recorded with their numbers in `docs/R
 2-hour soak and the 30-minute fuzz run attached; no file over budget without a written reason;
 no third-party call outside `drivers/`; a stranger's first battle in under a minute.
 
-## 7. Decisions needed from the owner
+## 7. Owner decisions (settled 2026-11-19)
 
-1. Permanent home for the repo (the session folder is temporary).
-2. Final public name (working title: "PB NPC Bases").
-3. Support ACE as well as ACF-3 at launch, or ACF-3 only with ACE as a later driver? (Plan assumes later.)
-4. Infantry: stock HL2 NPCs only at launch, or also optional support for popular NPC packs?
-5. May custom player dupes with E2/Starfall chips be used by AI, or admin-approved only? (Plan assumes admin-approved.)
+1. **Home:** the repo lives at `garrysmod/addons/pb_npc_bases` (a real folder, not a link).
+2. **Name:** "PB NPC Bases" stays as the working title.
+3. **ACF-3 only at launch.** ACE arrives later as one more driver.
+4. **Infantry: stock HL2 NPCs only** for now.
+5. **Custom dupes need admin approval, and the approval path itself is hostile ground.**
+
+Standing assumption for every design choice: **everything is hostile; players in game are evil.**
+
+### Admin approval that cannot be used against admins
+
+Approval is a queue admins pull from, never something players can push at them.
+
+| Abuse | Answer |
+| --- | --- |
+| Flooding the queue | one pending request per player; global queue cap; oldest-first; excess is refused with a cooldown, not queued |
+| Resubmitting after denial, or tiny variations of the same dupe | requests are keyed by content hash; a denied hash stays denied; per-player cooldown doubles on each denial |
+| Notification spam, sounds, popups aimed at admins | no pushes at all: one quiet counter in the PB Menu; admins can mute a player's requests or all requests |
+| Huge or slow dupes to stall the server during review | size, entity and decode-time caps are enforced before a request can exist; nothing is pasted until approved |
+| Hiding payloads so the admin approves something else | review shows a server-computed summary (classes, counts, chips, cost, mass, guns) plus a frozen, non-functional preview; the approved hash is what spawns, byte for byte |
+| Bait-and-switch after approval | approval binds to the hash; any change is a new request |
+| Impersonating or pressuring admins, fake "approved" messages | status comes only from the server UI, never from chat; approvals are logged with who and when |
+| Approved-dupe misuse later | approval is revocable; revoking recycles every live copy; approvals can be per-player or server-wide |
+| No admin online | requests simply wait and expire; bundled ACF vehicles always work without approval |
