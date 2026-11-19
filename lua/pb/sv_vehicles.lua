@@ -277,6 +277,8 @@ end
 
 local function HullClear(Ground, Footprint, Filter)
 	if InHazard(Ground, Footprint) then return false end
+	-- Not into water: every vehicle recycled on gm_guadalcanal had spawned into water and never moved.
+	if util.PointContents and bit.band(util.PointContents(Ground + Vector(0, 0, 24)) or 0, CONTENTS_WATER) ~= 0 then return false end
 	HullData.start = Ground + Vector(0, 0, 24)
 	HullData.endpos = Ground + Vector(0, 0, 26)
 	HullData.mins = Vector(-Footprint, -Footprint, 0)
