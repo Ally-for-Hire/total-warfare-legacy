@@ -424,3 +424,18 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	if HudFeed:GetBool() then DrawFeed(Now) end
 	DrawHunt(Now)
 end)
+
+
+-- Client-side corpses of PB soldiers (servers without server ragdolls): same rule as the server's, 8 s and at most 6,
+-- so a long war does not pile up ragdolls that cost every client frames.
+local Corpses = {}
+hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(Owner, Rag)
+	if not (IsValid(Owner) and IsValid(Rag) and Owner:GetNWBool("PB_Inf", false)) then return end
+	for I = #Corpses, 1, -1 do if not IsValid(Corpses[I]) then table.remove(Corpses, I) end end
+	Corpses[#Corpses + 1] = Rag
+	while #Corpses > 6 do
+		local Old = table.remove(Corpses, 1)
+		if IsValid(Old) then Old:Remove() end
+	end
+	timer.Simple(8, function() if IsValid(Rag) then Rag:Remove() end end)
+end)

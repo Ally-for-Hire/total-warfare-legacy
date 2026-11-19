@@ -182,6 +182,7 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	NPC:SetColor(Squad.Base:GetColorObj())
 	NPC.PB_Squad = Squad
 	NPC.PB_Base = Squad.Base
+	NPC:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
 	NPC:CallOnRemove("PB_Squad", function(E) Inf.OnMemberGone(E) end)
 	return NPC
 end
@@ -313,3 +314,22 @@ end
 function Inf.OnBaseRemoved(Base)
 	for _, S in ipairs(Inf.ForBase(Base)) do Inf.RemoveSquad(S) end
 end
+
+-- Corpses -------------------------------------------------------------------------------------
+-- A server-side ragdoll per dead soldier is a full multi-bone physics object that keeps colliding with everything until
+-- it fades; dozens of them were steady lag on every map. A PB soldier's corpse becomes debris at once (no collisions
+-- with vehicles, props or players), lasts CORPSE_TIME s, and at most MAX_CORPSES exist (oldest go first).
+local CORPSE_TIME, MAX_CORPSES = 8, 6
+Inf.Corpses = Inf.Corpses or {}
+hook.Add("CreateEntityRagdoll", "PB_Corpses", function(Owner, Rag)
+	if not (IsValid(Owner) and Owner.PB_Squad and IsValid(Rag)) then return end
+	Rag:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local List = Inf.Corpses
+	for I = #List, 1, -1 do if not IsValid(List[I]) then table.remove(List, I) end end
+	List[#List + 1] = Rag
+	while #List > MAX_CORPSES do
+		local Old = table.remove(List, 1)
+		if IsValid(Old) then Old:Remove() end
+	end
+	SafeRemoveEntityDelayed(Rag, CORPSE_TIME)
+end)

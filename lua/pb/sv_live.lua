@@ -140,8 +140,32 @@ end
 
 timer.Create("PB_LiveReport", REPORT_EVERY, 0, function() if CV:GetBool() then L.Write(false) end end)
 
+--- Every seat and crew entity with its prop-protection owner (who owns what decides links, armour and entry).
+local function Owners()
+	local Out = {}
+	for _, E in ipairs(ents.GetAll()) do
+		if E:IsVehicle() or E:GetClass() == "acf_crew" then
+			local O = E.CPPIGetOwner and E:CPPIGetOwner()
+			local NP = NADMOD and NADMOD.Props and NADMOD.Props[E:EntIndex()]
+			Out[#Out + 1] = { Ent = tostring(E), Owner = tostring(O), Nadmod = NP and tostring(NP.Name) or "none", PB = E.PB_Unit ~= nil,
+				Links = E:GetClass() == "acf_crew" and table.Count(E.Targets or {}) or nil, Spawner = tostring(E.PB_LiveSpawner) }
+			if #Out >= 60 then break end
+		end
+	end
+	return Out
+end
+
+-- Who spawned what (sandbox's own record, independent of prop protection).
+hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(Ply, E) E.PB_LiveSpawner = Ply end)
+
 concommand.Add("pb_live_report", function(Ply, _, Args)
 	if IsValid(Ply) and not (Ply:IsListenServerHost() or Ply:IsAdmin()) then return end
+	if Args[1] == "owners" then
+		file.CreateDir("pb_live")
+		file.Write("pb_live/owners.json", util.TableToJSON(Owners(), true))
+		MsgN("[PB-live] owners written: data/pb_live/owners.json")
+		return
+	end
 	L.Write(Args[1] == "seats")
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (Args[1] == "seats" and " (with seat hooks)" or ""))
 end)
