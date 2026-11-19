@@ -1176,5 +1176,86 @@ do
 	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
+-- Infantry AT survival and the ACF launcher (combat-2): SWEP aim, cost-aware cadence, ambush, cover spots ---------------
+do
+	local Inf = PB.Infantry
+	local Rad, Deg = math.rad, math.deg
+	local AMeta = {}
+	AMeta.__index = AMeta
+	local OldAngle, OldGCV, OldMask = Angle, GetConVar, MASK_SOLID_BRUSHONLY
+	Angle = function(P, Y, R) return setmetatable({ p = P or 0, y = Y or 0, r = R or 0 }, AMeta) end
+	function AMeta:Forward() local P, Y = Rad(self.p), Rad(self.y) return Vector(math.cos(P) * math.cos(Y), math.cos(P) * math.sin(Y), -math.sin(P)) end
+	function VMeta:Angle() local H = math.sqrt(self.x ^ 2 + self.y ^ 2) return Angle(-Deg(math.atan2(self.z, H)), Deg(math.atan2(self.y, self.x)), 0) end
+	function VMeta:Cross(O) return Vector(self.y * O.z - self.z * O.y, self.z * O.x - self.x * O.z, self.x * O.y - self.y * O.x) end
+	function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
+	VMeta.__unm = function(A) return Vector(-A.x, -A.y, -A.z) end
+	GetConVar = function() return nil end
+	dofile(Root .. "lua/pb/sv_infantry_swep.lua")
+	dofile(Root .. "lua/pb/sv_infantry_cover.lua")
+
+	-- The pack's dumb rocket (82 m/s, falls at sv_gravity): PB's aim lands it on a crossing target.
+	local Speed, G = 82 * 39.37, 600
+	for _, Case in ipairs({ { Vector(1800, 0, 0), Vector(0, 0, 0), "still" }, { Vector(1500, 600, 0), Vector(0, 500, 0), "crossing" } }) do
+		local Dir = Inf.SwepAim(Vector(0, 0, 0), Case[1], Case[2], Speed, G):Forward()
+		local Best = math.huge
+		for I = 1, 200 do
+			local T = I * 0.01
+			local P = Dir * (Speed * T) + Vector(0, 0, -0.5 * G * T * T)
+			Best = math.min(Best, P:Distance(Case[1] + Case[2] * T))
+		end
+		Check(Best < 40, "swep: aimed rocket meets the " .. Case[3] .. " target (" .. math.floor(Best) .. " u miss)")
+	end
+	-- Cost-aware cadence: an expensive target is fired at sooner than a cheap one; the factor is bounded.
+	local Cd = PB.ATAim.Cooldown
+	Check(Cd(5, "normal", 600) < Cd(5, "normal", 60) and math.abs(Cd(5, "quick", 150) - 3) < 1e-9, "cadence: dear targets sooner, quick = 0.6x")
+	Check(Cd(5, "patient", 1) <= 5 * 1.6 * 1.3 + 1e-9 and Cd(5, "?", 1e9) >= 5 * 0.75 - 1e-9, "cadence: bounded")
+
+	-- Ambush: a moving lone vehicle is met beside its predicted path, on the squad's side, not chased.
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local Mover = { Key = 9, P = Vector(2000, 0, 0), V = Vector(0, 400, 0), Escorts = 0, Value = 300 }
+	Inf.ATTargets = function() return { Mover } end
+	Inf.ATHostile = function() return true end
+	Inf.SetOrder = function(S, O) S.Order = O end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Inf.Hunt(Sq, 0, 4000)
+	local Gp = Sq.Order and Sq.Order.Pos
+	Check(Gp and Gp.y > 1000 and math.abs(Gp.x - 400) < 1, "hunt: ambush ahead of a moving vehicle, beside its path on the squad's side (" .. (Gp and string.format("%.0f,%.0f", Gp.x, Gp.y) or "none") .. ")")
+
+	-- Cover: 15 candidates, wall 50 u high at x = -250 between squad and threat; hidden spots first, peek flagged, cached.
+	local Traces = 0
+	MASK_SOLID_BRUSHONLY = 0
+	util.TraceLine = function(T)
+		Traces = Traces + 1
+		local O, A, B = T.output, T.start, T.endpos
+		O.StartSolid, O.HitNormal = false, Vector(0, 0, 1)
+		if A.x == B.x and A.y == B.y then O.Hit, O.HitPos = true, Vector(A.x, A.y, 0) return O end
+		local F = (A.x - B.x) ~= 0 and (-250 - A.x) / (B.x - A.x)
+		O.Hit = F and F > 0 and F < 1 and (A.z + (B.z - A.z) * F) <= 50 or false
+		return O
+	end
+	local Sq2 = {}
+	local Threat = Vector(2000, 0, 60)
+	local Spots = Inf.CoverSpots(Sq2, Vector(0, 0, 0), Threat, 0)
+	local Hid, Order = 0, true
+	for I, S in ipairs(Spots) do if S.Hidden then Hid = Hid + 1 if I > Hid then Order = false end end end
+	Check(#Spots == 6 and Hid == 4 and Order and Spots[1].Peek, "cover: keeps 6, the 4 behind the wall first, hull-down peek flagged (" .. Hid .. " hidden)")
+	Check(Traces == 34, "cover: 15 x 2 traces plus one peek trace per kept hidden spot (" .. Traces .. ")")
+	Inf.CoverSpots(Sq2, Vector(50, 0, 0), Threat + Vector(100, 0, 0), 5)
+	Check(Traces == 34, "cover: cached while squad and threat stay put")
+	Inf.CoverSpots(Sq2, Vector(0, 0, 0), Threat, 16)
+	Check(Traces == 68, "cover: refreshed after 15 s")
+	-- Posture: riflemen go to hidden spots, the AT soldier is left to the AT job.
+	local Moves = {}
+	local function NPC(AT) local N = { PB_AT = AT, P = Vector(0, 0, 0) } function N:GetPos() return self.P end function N:SetLastPosition(P) Moves[self] = P end function N:SetSchedule() end return N end
+	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
+	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
+	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")
+
+	Angle, GetConVar, MASK_SOLID_BRUSHONLY = OldAngle, OldGCV, OldMask
+	VMeta.Angle, VMeta.Cross, VMeta.Normalize, VMeta.__unm = nil, nil, nil, nil
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

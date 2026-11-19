@@ -2,7 +2,9 @@
 -- best hostile contraption in range: PB vehicles and players' vehicles or aircraft. Lone valuable targets come first and
 -- squads focus fire until a target has the missiles it needs (sv_infantry_aim.lua). Guidance leads the target and can
 -- dive onto the roof; the warhead is ACF's own HEAT round of a real ATGM (ACF.Missiles spec, shaped-charge jet), with a
--- plain ACF explosion as fallback. Launch range and attack profile are adaptive (PB.Adapt), scored by hit/kill.
+-- plain ACF explosion as fallback. With the ACF SWEP pack a soldier may fire the pack's own launcher instead
+-- (sv_infantry_swep.lua). Weapon, launch range, attack profile and cadence are adaptive (PB.Adapt), scored by hit/kill;
+-- after each launch the soldier scoots to cover (sv_infantry_cover.lua).
 --
 -- Cost: one 1 Hz job for every AT soldier, one 10 Hz job for every live missile (capped at MAX_LIVE).
 
@@ -29,6 +31,11 @@ local PROFILES = { armor = { { Key = "top", Prior = 0.6 }, { Key = "direct", Pri
 local RANGES = { { Key = "near", Prior = 0.55, F = 0.55 }, { Key = "mid", Prior = 0.55, F = 0.8 }, { Key = "far", Prior = 0.45, F = 1 } }
 local RangeF = {}
 for _, R in ipairs(RANGES) do RangeF[R.Key] = R.F end
+-- Which weapon (with the pack: its ACF launcher or PB's guided missile) and how fast to fire again. Cadence is
+-- cost-aware: the cooldown also scales with the target's value, and a shooter killed before the report halves the score.
+local WEAPONS = { armor = { { Key = "guided", Prior = 0.6 }, { Key = "swep", Prior = 0.45 } },
+	light = { { Key = "swep", Prior = 0.55 }, { Key = "guided", Prior = 0.5 } }, air = { { Key = "guided", Prior = 0.7 } } }
+local CADENCE = Aim.CADENCE
 
 -- Targets: { Key, Unit? , Ent?, Ply?, Con?, Role, Value, Escorts } ----------------------------------------------------
 local function TEnt(T) if T.Unit then return T.Unit.Baseplate end return T.Ent end
@@ -74,7 +81,7 @@ local function BuildCands(Now)
 		end
 	end
 	for _, T in ipairs(Inf.PlayerTargets(Now)) do if TAlive(T) then Out[#Out + 1] = T end end
-	for _, T in ipairs(Out) do T.P = TState(T) end
+	for _, T in ipairs(Out) do T.P, T.V = TState(T) end
 	Inf.ATCands, Inf.ATCandsAt = Out, Now
 	return Out
 end
@@ -162,36 +169,33 @@ function Inf.LaunchMissile(NPC, T, Profile, Ctx, RangeKey)
 	Ent.PB_ATMissile, Ent.PB_Squad = true, NPC.PB_Squad
 	NPC:EmitSound("Weapon_RPG.NPC_Single")
 	local M = { Ent = Ent, Owner = NPC, Squad = NPC.PB_Squad, Target = T, Born = CurTime(), Profile = Profile, Ctx = Ctx,
-		RangeKey = RangeKey, Dmg = 0, Value = T.Value or 100 }
+		RangeKey = RangeKey, Weapon = "guided", Dmg = 0, Value = T.Value or 100 }
 	Ent.PB_ATM = M
 	Inf.Missiles[#Inf.Missiles + 1] = M
 	Inf.ATIncoming[T.Key] = (Inf.ATIncoming[T.Key] or 0) + 1
 	hook.Run("PB_ATLaunched", NPC, T.Unit or T, Profile)
-	return true
+	return M
 end
 
 -- Soldiers choose and fire ---------------------------------------------------------------------------------------
--- A soldier whose best target is hidden runs to one of six nearby spots that can see it (TPG-style ring, docs/R7).
-local function SeekShot(NPC, Eye, TP, Now)
-	if Now < (NPC.PB_ATSeek or 0) then return end
-	NPC.PB_ATSeek = Now + 5
-	local Base = NPC:GetPos()
-	local Yaw = (TP - Base):Angle().y
-	for _, Dist in ipairs({ 220, 420 }) do
-		for _, Off in ipairs({ 0, -60, 60 }) do
-			local Spot = Base + Angle(0, Yaw + Off, 0):Forward() * Dist
-			Trace.start, Trace.endpos = Spot + UP * 64, Spot - UP * 200
-			util.TraceLine(Trace)
-			if TraceOut.Hit and not TraceOut.StartSolid then
-				local Ground = TraceOut.HitPos
-				if Visible(Ground + UP * 60, TP) then
-					NPC:SetLastPosition(Ground)
-					NPC:SetSchedule(SCHED_FORCED_GO_RUN)
-					return
-				end
-			end
-		end
+-- Weapon (pack launcher or guided), profile and cadence are adaptive; after each launch the soldier scoots to cover
+-- and, when his next target is hidden, runs to a firing spot (sv_infantry_cover.lua).
+local function Fire(NPC, Squad, T, Now, Cool)
+	local Ctx = Airborne(T.P) and "air" or ((T.Role == "MBT" or T.Role == "SPG") and "armor" or "light")
+	local HasSwep = Inf.SwepOf(NPC) ~= nil
+	local Weapon = HasSwep and Select:Choose("w:" .. Ctx, WEAPONS[Ctx]) or "guided"
+	local M
+	if Weapon == "swep" then M = Inf.FireSwep(NPC, T, T.P, T.V or vector_origin, Ctx, Squad.ATRangeKey) end
+	if not M then M = Inf.LaunchMissile(NPC, T, Select:Choose(Ctx, PROFILES[Ctx]) or "direct", Ctx, Squad.ATRangeKey) end
+	if not M then return end
+	if M.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
+		M.Done, M.ReportAt = true, Now + 6
+		Inf.ATPending[#Inf.ATPending + 1] = M
 	end
+	if not HasSwep then M.Weapon = nil end -- no weapon choice was made: nothing to learn
+	M.CadKey = Select:Choose("cd:" .. Ctx, CADENCE) or "normal"
+	NPC.PB_NextMissile = Now + Aim.Cooldown(Cool, M.CadKey, T.Value) * math.Rand(0.85, 1.15)
+	Inf.Scoot(NPC, Squad, T.P, Now)
 end
 
 local Buf, Q = {}, {}
@@ -226,17 +230,10 @@ PB.Sched.Every("infantry_at", 1, function(Now)
 			if not C then break end
 			C.S = -1
 			local T = C.T
-			if Visible(Eye, T.P) then
-				local Ctx = Airborne(T.P) and "air" or ((T.Role == "MBT" or T.Role == "SPG") and "armor" or "light")
-				local Profile = Select:Choose(Ctx, PROFILES[Ctx]) or "direct"
-				if Inf.LaunchMissile(NPC, T, Profile, Ctx, Squad.ATRangeKey) then
-					NPC.PB_NextMissile = Now + Cool * math.Rand(0.8, 1.2)
-				end
-				return
-			end
+			if Visible(Eye, T.P) then Fire(NPC, Squad, T, Now, Cool) return end
 			First = First or T.P
 		end
-		if First then SeekShot(NPC, Eye, First, Now) end
+		if First then Inf.SeekShot(NPC, Squad, First, Now) end
 	end)
 end)
 
@@ -258,6 +255,11 @@ local function Report(M)
 	local Src = "sq:" .. tostring(M.Squad and M.Squad.Id or 0)
 	if M.Ctx and M.Profile then Select:Report(M.Ctx, M.Profile, Outcome, Src, Weight) end
 	if M.RangeKey then Select:Report("range", M.RangeKey, Outcome, Src, Weight) end
+	if M.Ctx and M.Weapon then Select:Report("w:" .. M.Ctx, M.Weapon, Outcome, Src, Weight) end
+	if M.Ctx and M.CadKey then -- cost-aware: a launch that got its shooter killed is worth half
+		local Alive = IsValid(M.Owner) and M.Owner:Health() > 0
+		Select:Report("cd:" .. M.Ctx, M.CadKey, Outcome * (Alive and 1 or 0.5), Src, Weight)
+	end
 	hook.Run("PB_ATOutcome", M, Outcome)
 end
 

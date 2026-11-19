@@ -58,8 +58,12 @@ local function InfantryKind(Infl, Att)
 	local Squad = IsValid(Own) and Own.PB_Squad or IsValid(Att) and Att.PB_Squad
 	if not Squad then return end
 	local Class = IsValid(Infl) and Infl:GetClass() or ""
-	-- ACF SWEP rounds name the weapon or the pack's acf_missile; anything else a soldier does is HL2 small arms.
-	if Class == "acf_missile" or string.sub(Class, 1, 10) == "weapon_acf" then return "swep" end
+	-- ACF SWEP rounds name the weapon or the pack's acf_missile (gone already when its HEAT jet lands, so a launch in
+	-- the last 8 s counts too); anything else a soldier does is HL2 small arms.
+	local Shooter = IsValid(Own) and Own or Att
+	local SM = IsValid(Infl) and Infl.PB_ATM or IsValid(Shooter) and Shooter.PB_SwepM
+	if SM and CurTime() - SM.Born > 8 then SM = nil end
+	if Class == "acf_missile" or string.sub(Class, 1, 10) == "weapon_acf" or (Class == "" and SM) then return "swep", SM end
 	return "smallarms"
 end
 
@@ -107,6 +111,14 @@ function Inf.Hunt(Squad, Now, Radius)
 	local L = Away:Length()
 	local Stand = math.min(PB.CV.ATRange:GetFloat() * 0.5, L)
 	local Goal = L > 1 and Best.P + Away * (Stand / L) or From
+	local V = Best.V
+	local Spd = V and math.sqrt(V.x * V.x + V.y * V.y) or 0
+	if Spd > 150 then -- ambush: wait beside its predicted path (on the squad's side) instead of chasing it
+		local Fut = Best.P + Vector(V.x, V.y, 0) * math.min(6, L / Spd)
+		local Side = Vector(-V.y / Spd, V.x / Spd, 0)
+		if Side:Dot(From - Fut) < 0 then Side = -Side end
+		Goal = Fut + Side * PB.CV.ATRange:GetFloat() * 0.5
+	end
 	if not (Squad.Order and Squad.Order.Type == "hunt" and Squad.Order.Target == Best and Squad.Order.Pos:DistToSqr(Goal) < 250 * 250) then
 		Inf.SetOrder(Squad, { Type = "hunt", Pos = Goal, Target = Best })
 	end
