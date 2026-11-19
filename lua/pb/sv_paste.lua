@@ -222,9 +222,12 @@ local function Spawn(Job, K, Src)
 	local Mark = #Job.Owned
 	CaptureJob = Job
 	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
+	-- Restore whatever AdvDupe2 had: a player's queued AD2 paste spans many ticks with this flag held, and PB pasting a
+	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
+	local PrevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
 	local Ok, Ent = pcall(Create, V)
-	if AdvDupe2 then AdvDupe2.SpawningEntity = false end
+	if AdvDupe2 then AdvDupe2.SpawningEntity = PrevSpawning end
 	hook.Remove("OnEntityCreated", "PB_PasteCapture")
 	CaptureJob = nil
 	if not Ok then -- AD2 removes what a failed factory left behind
