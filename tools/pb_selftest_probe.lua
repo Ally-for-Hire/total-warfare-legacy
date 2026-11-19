@@ -231,7 +231,35 @@ end
 
 local CensusFirst
 
+-- Duel bench (job.duel = role): when Blue's lone vehicle is ready, one Red squad spawns 1800 u from it and hunts it.
+local Duel = { Bases = {} }
+hook.Add("PB_UnitReady", "PBTest_Duel", function(U)
+	if not Job.duel or Duel.Unit or U.Base ~= Duel.Bases.Blue or not IsValid(Duel.Bases.Red) then return end
+	local Dir = Duel.Bases.Red:GetPos() - U.Pos
+	Dir.z = 0
+	Dir:Normalize()
+	local Tr = util.TraceLine({ start = U.Pos + Dir * 1800 + Vector(0, 0, 600), endpos = U.Pos + Dir * 1800 - Vector(0, 0, 2000), mask = MASK_SOLID_BRUSHONLY })
+	local Squad = Tr.Hit and PB.Infantry.SpawnSquad(Duel.Bases.Red, Tr.HitPos + Vector(0, 0, 8))
+	if not Squad then Log("duel: squad spawn failed (hit=%s)", tostring(Tr.Hit)) return end
+	Duel.Unit, Duel.Squad, Duel.T0, Duel.Size = U, Squad, CurTime(), #Squad.Members
+	Log("duel start %s (%s) vs squad of %d at %.0f u", U.Entry.Name, U.Role, #Squad.Members, Tr.HitPos:Distance(U.Pos))
+	timer.Create("PBTest_Duel", 2, 0, function()
+		if Duel.Squad and #Duel.Squad.Members > 0 and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
+	end)
+end)
+hook.Add("PB_UnitDied", "PBTest_Duel", function(U)
+	if U ~= Duel.Unit or Duel.Result then return end
+	Duel.Result = string.format("vehicle_killed ttk=%.1f by=%s squad_left=%d/%d", CurTime() - Duel.T0, tostring(U.InfHit or "other"), #Duel.Squad.Members, Duel.Size)
+	Log("duel result %s", Duel.Result)
+end)
+hook.Add("PB_SquadWiped", "PBTest_Duel", function(S)
+	if S ~= Duel.Squad or Duel.Result then return end
+	Duel.Result = string.format("squad_wiped after=%.1f vehicle_hp=%.2f", CurTime() - Duel.T0, Duel.Unit.Health or -1)
+	Log("duel result %s", Duel.Result)
+end)
+
 local function Finish(Reason)
+	if Job.duel and not Duel.Result then Log("duel result %s", Duel.Unit and string.format("timeout after=%.1f vehicle_hp=%.2f squad_left=%d/%d", CurTime() - Duel.T0, Duel.Unit.Health or -1, #Duel.Squad.Members, Duel.Size) or "no_duel (vehicle never ready)") end
 	if Done then return end
 	Done = true
 	Sample()
@@ -296,6 +324,7 @@ local function Setup()
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
 
+	if Job.duel then Job.only = { Job.duel } RunConsoleCommand("pb_infantry", "0") end -- duel: only the probe spawns infantry
 	-- Restrict the library if the job asks (e.g. a single vehicle type).
 	if Job.only then
 		for ID, E in pairs(PB.Vehicles.Library) do
@@ -325,7 +354,8 @@ local function Setup()
 			Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
 			Base:Spawn()
 			Base:Activate()
-			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
+			Duel.Bases[S[2]] = Base
+			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.duel and (S[2] == "Red" and 0 or 1) or Job.units or 3,
 				Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
 			Base:SetPoints(Job.points or 1500)
 		end

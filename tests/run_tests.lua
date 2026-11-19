@@ -65,6 +65,7 @@ dofile(Root .. "lua/pb/sv_zones.lua")
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
 isstring = function(V) return type(V) == "string" end
 isnumber = function(V) return type(V) == "number" end
+istable = function(V) return type(V) == "table" end
 do -- load the real type table from sh_config.lua with just enough mocks
 	local SavedPB = PB
 	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
@@ -466,6 +467,111 @@ do
 	local Small = PB.Adapt.New({ MaxContexts = 3 })
 	for I = 1, 10 do Small:Report("ctx" .. I, "k", 1, "s") end
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
+end
+
+-- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
+dofile(Root .. "lua/pb/sv_infantry_aim.lua")
+do
+	local Aim = PB.ATAim
+	local S = 1900
+	local From = Vector(0, 0, 0)
+	local P, T = Aim.LeadPoint(From, Vector(3800, 0, 0), Vector(0, 0, 0), S, 5)
+	Check(math.abs(T - 2) < 1e-6 and P.x == 3800, "aim: a still target is met at range / speed")
+	-- Crossing ground vehicle (15 m/s) and a fast helicopter climbing away: the missile reaches the lead point in time T.
+	for _, Case in ipairs({ { Vector(2500, 1000, 0), Vector(0, 600, 0), "crossing tank" }, { Vector(3000, -500, 900), Vector(-300, 1200, 200), "fast helicopter" } }) do
+		local L, TT = Aim.LeadPoint(From, Case[1], Case[2], S, 10)
+		local Fly = math.sqrt(L.x ^ 2 + L.y ^ 2 + L.z ^ 2) / S
+		local Where = Case[1] + Case[2] * TT
+		Check(math.abs(Fly - TT) < 1e-3 and Where:Distance(L) < 1, "aim: lead meets the " .. Case[3] .. " (fly " .. string.format("%.3f", Fly) .. " s vs " .. string.format("%.3f", TT) .. " s)")
+	end
+	Check(Aim.Intercept(1000, 0, 0, 2500, 0, 0, S) == nil, "aim: a target outrunning the missile has no intercept")
+	local Fallback = Aim.LeadPoint(From, Vector(1000, 0, 0), Vector(2500, 0, 0), S, 3)
+	Check(Fallback.x == 1000, "aim: no intercept falls back to the target itself")
+	-- Simulated pursuit at the 10 Hz guidance step: the missile closes on a crossing jet-speed target.
+	local M, Tg, Vt = Vector(0, 0, 0), Vector(3000, 0, 800), Vector(0, 900, 0)
+	local Best = math.huge
+	for _ = 1, 40 do
+		local L = Aim.LeadPoint(M, Tg, Vt, S, 4)
+		local D = L - M
+		local Len = D:Length()
+		M = M + D * (S * 0.1 / Len)
+		Tg = Tg + Vt * 0.1
+		Best = math.min(Best, M:Distance(Tg))
+	end
+	Check(Best < 300, "aim: 10 Hz lead pursuit passes inside the proximity fuse of a crossing aircraft (" .. math.floor(Best) .. " u)")
+
+	local W = Aim.Waypoint(Vector(0, 0, 0), Vector(3000, 0, 0), "top")
+	Check(W.z >= 250 and W.x == 3000, "aim: top attack climbs above a far target")
+	local W2 = Aim.Waypoint(Vector(2500, 0, 400), Vector(3000, 0, 0), "top")
+	Check(W2.z == 0, "aim: top attack dives once close")
+	Check(Aim.Waypoint(Vector(0, 0, 0), Vector(3000, 0, 0), "direct").z == 0, "aim: direct profile flies straight at the target")
+
+	local R = 3200
+	local LoneMBT = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Need = 2 })
+	local EscMBT = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 3, Need = 2 })
+	local LoneLT = Aim.Score({ Value = 150, Dist = 1500, Range = R, Escorts = 0, Need = 1 })
+	Check(LoneMBT > EscMBT and LoneMBT > LoneLT, "aim: a lone big unit is the first choice (lone MBT " .. math.floor(LoneMBT) .. ", escorted " .. math.floor(EscMBT) .. ", lone LT " .. math.floor(LoneLT) .. ")")
+	local Focus = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Incoming = 1, Need = 2 })
+	local Over = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Incoming = 2, Need = 2 })
+	Check(Focus > LoneMBT and Over < LoneLT, "aim: squads focus a target until its need is met, then switch")
+	Check(Aim.Score({ Value = 400, Dist = 3300, Range = R }) == 0, "aim: out of launch range scores zero")
+end
+
+-- Infantry AT targets: players' contraptions (seated vehicle, owned big ACF builds), never PB's own pastes ------------
+do
+	PB.Infantry = PB.Infantry or {}
+	dofile(Root .. "lua/pb/sv_infantry_targets.lua")
+	local Inf = PB.Infantry
+	local function Ent(Con, Owner, Parent) local E = { Con = Con } function E:GetParent() return Parent end function E:CFW_GetContraption() return self.Con end function E:CPPIGetOwner() return Owner end return E end
+	local Ply = { Valid = true } function Ply:Alive() return true end function Ply:IsPlayer() return true end
+	local Heli = { totalMass = 6000, ents = {}, entsbyclass = { acf_engine = {} } }
+	local Root = Ent(Heli, Ply)
+	local Seat = Ent(Heli, Ply, Root)
+	Heli.ents[Root] = true
+	function Ply:InVehicle() return true end
+	function Ply:GetVehicle() return Seat end
+	local Tank = { totalMass = 40000, ents = {}, entsbyclass = { acf_gun = {} } }
+	Tank.ents[Ent(Tank, Ply)] = true
+	local Junk = { totalMass = 500, ents = {}, entsbyclass = { acf_gun = {} } }
+	Junk.ents[Ent(Junk, Ply)] = true
+	local PBCon = { totalMass = 50000, ents = {}, entsbyclass = { acf_gun = {} } }
+	local PBE = Ent(PBCon, Ply) PBE.PB_Unit = {}
+	PBCon.ents[PBE] = true
+	CFW = { Contraptions = { [Heli] = true, [Tank] = true, [Junk] = true, [PBCon] = true } }
+	local OldAll = player.GetAll
+	player.GetAll = function() return { Ply } end
+	local L = Inf.PlayerTargets(100)
+	local By = {}
+	for _, T in ipairs(L) do By[T.Con] = T end
+	Check(#L == 2 and By[Heli] and By[Tank], "targets: the seated aircraft and the owned tank are targets; props and PB pastes are not (" .. #L .. ")")
+	Check(By[Heli] and By[Heli].Ent == Root and By[Heli].Value > By[Tank].Value * 0 and By[Tank].Role == "MBT", "targets: aims at the root entity; heavy builds count as armour")
+	Check(By[Heli] and By[Heli].Value == math.Clamp(6000 / 100, 40, 500) * 1.5, "targets: a manned contraption is worth more")
+	Check(Inf.PlayerTargets(101) == L, "targets: rescans at most every 2 s")
+	CFW, player.GetAll = nil, OldAll
+end
+
+-- Hunting: a spare squad goes for the lone hostile vehicle and stops at standoff range ----------------------------------
+do
+	local Inf = PB.Infantry
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local Friend, Foe = {}, {}
+	local Lone = { Key = 1, P = Vector(2500, 0, 0), Escorts = 0, Value = 400, Side = Foe }
+	local Escorted = { Key = 2, P = Vector(1500, 0, 0), Escorts = 3, Value = 400, Side = Foe }
+	local Own = { Key = 3, P = Vector(800, 0, 0), Escorts = 0, Value = 500, Side = Friend }
+	local Far = { Key = 4, P = Vector(9000, 0, 0), Escorts = 0, Value = 900, Side = Foe }
+	Inf.ATTargets = function() return { Escorted, Own, Far, Lone } end
+	Inf.ATHostile = function(_, T) return T.Side == Foe end
+	local Orders = 0
+	Inf.SetOrder = function(S, O) S.Order = O Orders = Orders + 1 end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Check(Inf.Hunt(Sq, 0, 3000) and Sq.Order.Target == Lone, "hunt: picks the lone hostile vehicle over an escorted one, a friendly or one out of reach")
+	Check(Sq.Order and math.abs(Sq.Order.Pos:Distance(Lone.P) - 1600) < 1, "hunt: stands off at half the launch range (" .. (Sq.Order and math.floor(Sq.Order.Pos:Distance(Lone.P)) or -1) .. " u)")
+	Inf.Hunt(Sq, 1, 3000)
+	Check(Orders == 1, "hunt: an unchanged hunt does not reissue the order")
+	Inf.ATTargets = function() return { Escorted, Own } end
+	Check(not Inf.Hunt({ Pos = Vector(0, 0, 0) }, 2, 3000), "hunt: nothing lone and hostile in reach means no hunt")
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
 print(string.format("%d passed, %d failed", Passed, Failures))
