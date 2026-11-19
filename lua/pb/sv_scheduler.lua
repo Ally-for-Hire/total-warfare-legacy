@@ -78,11 +78,14 @@ local function GcIdle(Stats)
 	local G0 = SysTime()
 	local Stop = G0 + Left
 	repeat
-		local S0 = SysTime()
+		local S0, K0 = SysTime(), collectgarbage("count")
 		local Finished = collectgarbage("step", 0) -- true: this step finished a cycle
 		local D = (SysTime() - S0) * 1000
-		if D > 5 then -- one step that long is an unsplittable part (a big table's mark, the atomic phase)
+		if D > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
 			Stats.GcLong, Stats.GcLongMaxMs = (Stats.GcLong or 0) + 1, math.max(Stats.GcLongMaxMs or 0, D)
+			local L = Stats.GcLongLast or {}
+			Stats.GcLongLast = L
+			L[(Stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(D), FreedKb = math.floor(K0 - collectgarbage("count")) }
 		end
 		if Finished then
 			GcLow = collectgarbage("count")

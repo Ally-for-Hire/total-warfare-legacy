@@ -72,6 +72,8 @@ if rows:
     if last.get("gc_idle_ms") is not None:  # scheduler idle GC: total ms spent and cycles it finished
         print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps, "
               f"{last.get('gc_long', '?')} single steps over 5 ms (worst {last.get('gc_long_max', '?')} ms)")
+    if r.get("gc_long_last"):  # the last long idle-GC steps: ms and heap freed in that step (0: mark or atomic phase)
+        print("long idle-GC steps (ms, freed KB):", [(e["Ms"], e["FreedKb"]) for e in r["gc_long_last"]])
     tm = [x.get("tick_max") or 0 for x in rows if x["t"] >= 5]
     if tm:  # per-second server tick peaks after start-up: the hitches a player feels
         print(f"server tick peaks per second (t>=5): over 50 ms {sum(v > 50 for v in tm)}, over 100 ms {sum(v > 100 for v in tm)}, max {max(tm):.0f}")

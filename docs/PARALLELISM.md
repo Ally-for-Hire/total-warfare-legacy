@@ -60,7 +60,10 @@ slow ticks and how much GC freed inside each one).
 **Start-up, gm_bigcity_improved (same shape on construct):** before play, `veh_warmup` used to decode and precache a
 dupe in one tick (899 ms). It now yields between model precaches: 13 ticks of 31-306 ms, the worst being one
 `util.PrecacheModel` (not divisible). First play tick: 261-295 ms, of which `commander.infantry` -> `inf.spawn` is
-264-280 ms (first NPC spawn; infantry area, not this task). Tick at t=1 s: 261-295 ms; afterwards no tick over 100 ms
+264-280 ms (first NPC spawn; infantry area, not this task). *Fixed (round 3):* the cost was the first `weapon_acf_bazooka` (272-308 ms cold,
+probe `inf_warm`), which the warm-up never created. `sv_infantry_warmup.lua` now builds each warm-up NPC like
+`SpawnSoldier` (squad, spawn flags, `Activate`, every weapon a kind fields including `Inf.ATWeapon()`); perf3-a..e have
+no slow `inf.spawn` tick at play start. Tick at t=1 s: 261-295 ms; afterwards no tick over 100 ms
 except pastes (perf-2 bigcity: ticks over 100 ms only at t=1 and t=5).
 
 **Steady state, gm_bigcity_improved (600 s):** PB mean 0.55 ms/tick, server tick mean 15.26 ms (15.15 = on time).
@@ -76,6 +79,17 @@ cache reset every 120 s), PB subsystem entry counts track live units, and the on
 (+2.5k entries on flatgrass, far under 1 MB). Unattributed remainder: entity Lua tables, strings and userdata (the
 census counts tables only). Next step: a census of `ents.GetAll()` table sizes by class, and a run with PB idle
 (no bases) for the same 600 s to split PB-caused from map/addon growth.
+
+**Idle GC (round 3, `sv_scheduler.lua` `GcIdle`).** LuaJIT collects incrementally, but the work is paid by whoever
+allocates while a cycle runs, so a paste (ACF builds a fresh mesh per part) pays the sweep. Each tick PB spends the
+budget it did not use, capped at `Sched.GcMs` = 1 ms, on `collectgarbage("step", 0)` (one small basic step each).
+It helps only once the heap has grown past the lowest heap seen since its last cycle times the collector's own pause
+(read with `setpause` and restored at once; GC parameters are never left changed). First version started cycles at
+1.5x (perf3-b): 18-21 cycles in 150 s, each with an atomic phase LuaJIT cannot split, and seconds with a tick over
+100 ms went to 7 and 7. With the native pause (perf3-c) PB finishes about one cycle per 150 s and the collector the
+rest; A/B against GcMs = 0 is in docs/PASTE.md 3e (worst paste 40 vs 104 ms on construct). Cost: 1.5 s of steps per
+150 s (~0.15 ms/tick). Residue: single steps can take 55-69 ms (a big table marked in one step, unsplittable);
+`gc_long` in the probe counts steps over 5 ms. Mean server tick unchanged (15.04-15.06 ms on, 15.0-15.2 off).
 
 ## Sources (web, not installed)
 
