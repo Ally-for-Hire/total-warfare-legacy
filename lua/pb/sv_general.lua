@@ -224,7 +224,7 @@ function G:Think(W)
 		if T.Age <= Cfg.HuntAge and T.Cost >= Cfg.HuntMin then
 			local L = self:ThreatAt(W, T.Pos)
 			local H = { Id = "h" .. tostring(T.Key), Name = "hunt " .. T.Cls, Pos = T.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = L, Enemy = L, EnemyCls = { [T.Cls] = L }, Hunt = true, KillWorth = T.Player and 1.25 or 1 } -- removes a raider
+				Contact = L, Enemy = L, EnemyCls = { [T.Cls] = L }, Hunt = true, KillWorth = T.Player and 1 or 0.75 } -- removes a raider, but is no substitute for holding ground
 			Hunts[#Hunts + 1] = H
 			ZById[H.Id] = H
 		end
