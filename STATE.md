@@ -38,7 +38,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 25 | Own tank: no links, unarmoured convexes; PB vehicles too | not PB's hooks (headless own-tank paste links and enters; ACF armour modifiers registered live); suspects: owner's ACF dev build, outside addons (ACF-Extras/ACE load errors, SF/E2 Prop Delete Guard) | live tools: `pb_live_report seats/owners/prof` | O |
 | 26 | Idle lag (owner) | desertdriving idle: 66.4/67 ticks, all hooks 36 ms/s (PB 0.9); bigcity war: 34 ticks > 100 ms per minute with PB 0.26 ms/tick -> engine/entities, not PB Lua | corpses (24), calmer driving (23); profile during a war next | partly |
 | 27 | Map with no navmesh/nodes far below the origin (gm_desertdriving_2017): grid of 0 nodes | grid centred on (0,0,0) | spawn-point centres, rebuild when players/bases appear (live: 1922 nodes, lanes 31k edges) | F R |
-| 28 | Lag from HL2 NPC AI | engine schedules, sensing, relationship table, server corpses | PB NextBot soldiers `pb_infantry_engine 1` (`lua/entities/pb_soldier.lua`); A/B vs HL2 NPCs running | F (A/B: O) |
+| 28 | Lag from HL2 NPC AI | engine schedules, sensing, relationship table, server corpses | PB NextBot soldiers `pb_infantry_engine 1` (`lua/entities/pb_soldier.lua`); A/B abn/abb: same server cost at 12 soldiers, 4x AT launches, 14x missile damage, kills 2 vs 0; vehicles no longer treat soldiers as walls | F R (default 0 until a live look) |
 | 29 | Live testing in the owner's client | | `tools/live.py` + `lua/pb/sv_live.lua` (docs/LIVE.md), monitor on `live.py watch` | F |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
