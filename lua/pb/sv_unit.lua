@@ -23,6 +23,51 @@ Units.NextId = Units.NextId or 0
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
 Units.StallLogs = Units.StallLogs or 0
+-- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
+-- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
+-- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
+-- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
+Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+local CHOKE_PRIOR, CHOKE_R, CHOKE_W = 1, 330, 12
+function Units.ChokeCtx(Footprint) return "c:" .. math.floor((Footprint or 150) / 60) end
+function Units.ChokeKey(Pos) return math.floor(Pos.x / 256) .. "," .. math.floor(Pos.y / 256) end
+
+--- Calls Fn(centre Vector, badness 0..1) for every bad cell of the width class (at most 48, the worst first is not needed:
+--- unlearned cells are not stored at all).
+local function EachChoke(Footprint, Fn)
+	local C = Units.Choke.Stats[Units.ChokeCtx(Footprint)]
+	if not C then return end
+	local N = 0
+	for Key, E in pairs(C) do
+		local Bad = 1 - (E.Win + 2 * CHOKE_PRIOR) / (E.Win + E.Lose + 2)
+		local X, Y = string.match(Key, "^(-?%d+),(-?%d+)$")
+		if Bad > 0.2 and X then
+			N = N + 1
+			if N > 48 then return end
+			Fn(Vector(tonumber(X) * 256 + 128, tonumber(Y) * 256 + 128, 0), Bad)
+		end
+	end
+end
+
+--- Appends {pos, radiusSqr, weight} A* avoidances (flat: nodes are matched on x/y only, see Units.ChokeFlat) for a hull.
+function Units.ChokeAvoid(Footprint, Avoid)
+	EachChoke(Footprint, function(Pos, Bad)
+		if #Avoid < 40 then Avoid[#Avoid + 1] = { Pos, CHOKE_R * CHOKE_R, Bad * CHOKE_W, true } end
+	end)
+end
+
+--- Spawn-spot penalty (0..): bad cells within 350 u of the 700 u leg a vehicle drives first, so the roster leaves the yard
+--- by a way that has not wedged this width before.
+function Units.ChokePenalty(Footprint, From, Yaw)
+	local Dir, Pen = Angle(0, Yaw, 0):Forward(), 0
+	EachChoke(Footprint, function(Pos, Bad)
+		local D = Pos - From
+		D.z = 0
+		local T = math.Clamp(D:Dot(Dir), 0, 700)
+		if (D - Dir * T):LengthSqr() < 350 * 350 then Pen = Pen + Bad end
+	end)
+	return Pen
+end
 
 local Unit = Units.Meta or {}
 Unit.__index = Unit
@@ -125,14 +170,37 @@ function Unit:Activate(Now)
 		if IsValid(C) and IsValid(C.Baseplate) then Ctrl = C break end
 	end
 	if not Ctrl then
+		if CurTime() - self.Spawned > 2 and not self.Relinked then -- a link ACF lost or refused: drive it from the dupe's own baseplate
+			self.Relinked = true
+			local Plate
+			for _, E in ipairs(self.Ents) do if IsValid(E) and E:GetClass() == "acf_baseplate" then Plate = E break end end
+			for _, C in ipairs(self.Controllers) do
+				if IsValid(C) and IsValid(Plate) and C.Link then
+					local Ok, Linked, Why = pcall(C.Link, C, Plate)
+					MsgN(string.format("[PB-stall] RELINK %s controller to its baseplate: %s", self.Entry.Name or "?", Ok and tostring(Linked) .. " " .. tostring(Why) or "error " .. tostring(Linked)))
+				end
+			end
+			if not IsValid(Plate) then MsgN("[PB-stall] RELINK " .. tostring(self.Entry.Name) .. ": the dupe has no valid baseplate (" .. #self.Ents .. " parts)") end
+		end
 		if CurTime() - self.Spawned > 4 then
 			self.Entry.Error = "AIO controller has no baseplate linked"
+			MsgN("[PB-stall] DESPAWN " .. tostring(self.Entry.Name) .. " why=no_baseplate (AIO controller has none linked, even after a relink)")
 			return self:Despawn(0)
 		end
 		return
 	end
 
 	self.Ctrl = Ctrl
+	if IsValid(Ctrl.Baseplate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
+		local U = self
+		Ctrl.Baseplate:CallOnRemove("PB_EarlyRemove", function()
+			if U.Alive and CurTime() - U.Spawned < 12 and not U.RemovalLogged then
+				U.RemovalLogged = true
+				local Where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
+				MsgN("[PB-stall] baseplate of " .. tostring(U.Entry.Name) .. " removed " .. math.floor((CurTime() - U.Spawned) * 10) / 10 .. " s after spawn by " .. Where:sub(1, 400))
+			end
+		end)
+	end
 	local T = Ctrl:GetTable()
 	self.T = T
 	self.Baseplate = T.Baseplate
@@ -259,6 +327,7 @@ local function Avoidances(U)
 			if #Avoid > 24 then break end
 		end
 	end
+	Units.ChokeAvoid(U.Footprint, Avoid)
 	return Avoid
 end
 
@@ -793,7 +862,10 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
-	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then self.StuckCount, self.StuckAnchor = 0, nil end
+	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then
+		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
+		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
+	end
 	if not self.SpotDone and self.SpawnPos and self.Pos:DistToSqr(self.SpawnPos) > 1500 * 1500 then self:ReportSpot(1) end
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
@@ -830,6 +902,7 @@ function Unit:Slow(Now)
 			local O = IsValid(Ent) and Ent.PB_Unit
 			if O == self then O = nil end
 			self.BlockT, self.BlockKind, self.Blocker = Now, O and "unit" or "world", O
+			if not O then self.BlockEnt, self.BlockHit, self.BlockNz = Ent, ProbeOut.HitPos, ProbeOut.HitNormal.z end
 			-- Right of way: the lower id keeps going, but only while it really is going. A blocker that is parked, holding
 			-- or stuck itself is driven around instead of waited for (that wait was the nose-to-nose deadlock), and nobody
 			-- waits more than a few seconds in total.
@@ -991,6 +1064,10 @@ local function StallLog(U, Rung)
 	MsgN(string.format("[PB-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
 		U.Id, U.Entry.Name or "?", U.StuckTotal, Rung, tostring(U.Why), tostring(U.RouteKey), tostring(U.PathWhy), U.Vel:Length() * KMH,
 		U.Baseplate:GetUp().z, U.Blocker and U.Blocker.Entry and U.Blocker.Entry.Name or "-", P.x, P.y, P.z))
+	if U.Why == "blocked_world" and U.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
+		local E, H = U.BlockEnt, U.BlockHit
+		MsgN(string.format("[PB-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(E) and E:GetClass() or "world", IsValid(E) and tostring(E:GetModel()) or "-", H.x, H.y, H.z, U.BlockNz or 0))
+	end
 end
 
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
@@ -1004,8 +1081,22 @@ function Unit:Unstick(Now)
 	self:Classify(Now)
 	StallLog(self, N)
 
+	if self.Why == "blocked_world" then -- remember where this width wedged against the world (Units.Choke)
+		self.ChokeKey = Units.ChokeKey(self.Pos + self.Baseplate:GetForward() * 100)
+		Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 0, "unit:" .. self.Id)
+	end
+
 	self.RecoverTurn = self.RecoverTurn and -self.RecoverTurn or (math_random(0, 1) == 0 and -1 or 1)
 	local Back = N <= 1 and 1.6 or 2.4
+	-- Two units queued at the same choke: the later id backs off further and waits, so the other gets through.
+	for _, O in ipairs(Units.List) do
+		if O ~= self and O.Alive and O.Id < self.Id and O.WantsMove and O.Pos and O.Pos:DistToSqr(self.Pos) < 450 * 450
+			and not PB.BasesHostile(O.Base, self.Base) then
+			Back = Back + 1.5
+			self.YieldUntil = Now + Back + 2
+			break
+		end
+	end
 	if self.Blocker and self.Blocker.Id and self.Id > self.Blocker.Id and self.BlockT and Now - self.BlockT < 3 then Back = Back + 1.2 end -- the later id gives way for longer
 	self.RecoverUntil = Now + Back
 	if N >= 2 then
@@ -1083,6 +1174,12 @@ end
 
 function Unit:Die(Why)
 	if not self.Alive then return end
+	if Why == "removed" and CurTime() - self.Spawned < 12 then -- every part vanished in the first seconds: not a fight, a bad dupe on this server
+		MsgN(string.format("[PB-stall] DESPAWN %s why=removed_early age=%.1f s (parts vanished right after spawn; counted against its drive, not bought again after two)",
+			tostring(self.Entry.Name), CurTime() - self.Spawned))
+		PB.Vehicles.DriveReport(self.Entry, 0, "early:" .. self.Id)
+		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+	end
 	self.DeathWhy = Why or "?"
 	self:Shutdown()
 	local Killer = self.LastAttacker

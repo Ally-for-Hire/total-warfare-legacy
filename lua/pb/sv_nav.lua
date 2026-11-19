@@ -430,12 +430,16 @@ local function NodePenalty(Pos, Avoid)
 	local P = 0
 	for I = 1, #Avoid do
 		local A = Avoid[I]
-		if Pos:DistToSqr(A[1]) < A[2] then P = P + A[3] end
+		local C = A[1]
+		if A[4] then -- flat (x/y only): learned choke cells carry no height
+			local Dx, Dy = Pos.x - C.x, Pos.y - C.y
+			if Dx * Dx + Dy * Dy < A[2] then P = P + A[3] end
+		elseif Pos:DistToSqr(C) < A[2] then P = P + A[3] end
 	end
 	return P
 end
 
---- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight}, ... }.
+--- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight[, flat]}, ... }.
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
 local STEEP_K = 8
 local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)

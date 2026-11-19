@@ -95,7 +95,7 @@ function P.SaveAdapt()
 	if not Dirty or not PB.Commander or not PB.Commander.Buy then return end
 	Dirty = false
 	file.CreateDir("pb_bases/adapt")
-	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export(), Route = PB.Units and PB.Units.Route and PB.Units.Route:Export() or nil, Spot = PB.Vehicles and PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, Counter = PB.General and PB.General.Counter:Export() or nil, Assault = PB.General and PB.General.Assault and PB.General.Assault:Export() or nil, Drive = PB.Vehicles and PB.Vehicles.Drive and PB.Vehicles.Drive:Export() or nil }))
+	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export(), Route = PB.Units and PB.Units.Route and PB.Units.Route:Export() or nil, Spot = PB.Vehicles and PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, Counter = PB.General and PB.General.Counter:Export() or nil, Assault = PB.General and PB.General.Assault and PB.General.Assault:Export() or nil, Drive = PB.Vehicles and PB.Vehicles.Drive and PB.Vehicles.Drive:Export() or nil, Choke = PB.Units and PB.Units.Choke and PB.Units.Choke:Export() or nil }))
 end
 
 function P.LoadAdapt()
@@ -108,9 +108,11 @@ function P.LoadAdapt()
 	if PB.General and Data.Counter then PB.General.Counter:Import(Data.Counter) end -- threat -> counter table
 	if PB.General and PB.General.Assault and Data.Assault then PB.General.Assault:Import(Data.Assault) end -- assault threshold
 	if PB.Vehicles and PB.Vehicles.Drive and Data.Drive then PB.Vehicles.Drive:Import(Data.Drive) end -- drive self-test (per-map immobile)
+	if PB.Units and PB.Units.Choke and Data.Choke then PB.Units.Choke:Import(Data.Choke) end -- wedge cells per hull width (mobility-3)
 end
 
 hook.Add("PB_UnitDied", "PB_PersistAdapt", function() Dirty = true end)
+hook.Add("PB_UnitRecycled", "PB_PersistAdapt", function() Dirty = true end)
 hook.Add("InitPostEntity", "PB_PersistAdaptLoad", P.LoadAdapt)
 hook.Add("ShutDown", "PB_PersistAdaptSave", P.SaveAdapt)
 timer.Create("PB_PersistAdaptSave", 120, 0, P.SaveAdapt)
