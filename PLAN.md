@@ -219,6 +219,20 @@ What this means for the design (to be turned into tasks by the design pass, not 
   scoring (a lone tank is killed by a screen; a screened tank wins; a general with a reserve survives a feint), plus
   long self-play runs measuring cost efficiency (points destroyed per point lost) for each general version.
 
+**Knowledge and counters (owner addendum 2026-11-19).**
+- The **generals are omniscient about players**: the plan layer always knows what players have fielded (class, rough
+  strength, position) and reacts to it, because players are crafty and can bring anything (VTOLs, planes, massive min-maxed
+  tanks) and the AI must have some answer so it does not simply die. The **individual units are not omniscient**: they
+  see what their sensors and squad share; the general only turns its knowledge into orders, purchases and staging.
+  (Knowledge of AI-vs-AI opponents stays belief-based, built from contacts.)
+- **A counter for everything.** The general keeps a threat table (what threatens us -> cheapest effective answer): air
+  -> AA vehicles and AA infantry, heavy armour -> massed anti-armour infantry, guided missiles and SPG, VTOL/plane ->
+  AA plus fast interceptors; the table is learned (docs/ADAPTIVE.md), seeded by costs and ACF stats.
+- **ACF SWEPs are a required component** for infantry punch (installed pack: ACF-3-SWEPs, upstream ACF-Team). They are
+  not NPC-aware, so PB drives them for NPCs. The owner is considering **custom ACF NPC SWEPs with guided munitions** for
+  exactly this (anti-armour, anti-air); build them as a small separate addon PB treats as required, with a fallback to
+  plain HL2 weapons and a clear message when the component is missing.
+
 ### Anticipatory design and continuous research (owner directive 2026-11-19)
 
 - **Out-intuit the player, always.** The player never has to think: the right thing already happened before they asked.

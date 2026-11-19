@@ -229,7 +229,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -277,7 +277,7 @@ local function Setup()
 
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	if not (Job.paste_bench or Job.npc_bench) then
+	if not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("pb_base")
@@ -319,6 +319,37 @@ local function Setup()
 			for _, E in ipairs(Made) do E:Remove() end
 			NPCBench[#NPCBench + 1] = { kind = P[1], weapon = P[3], ms = Times }
 			if N >= #Plan then Finish("duration") end
+		end)
+	end
+	if Job.swep_bench then -- can an NPC hold and fire the ACF SWEPs when PB drives them? (docs/SWEPS.md)
+		local Cands = { "weapon_acf_bazooka", "weapon_acf3r_smaw", "weapon_acf_panzerschreck", "weapon_acf_fim92", "weapon_acf_m4a1", "weapon_acf_amr", "weapon_acf_grenadelauncher" }
+		local N = 0
+		timer.Create("PBTest_SwepBench", 2, 0, function()
+			N = N + 1
+			local W = Cands[N]
+			if not W then return Finish("duration") end
+			local R = { weapon = W, registered = weapons.Get(W) ~= nil }
+			local NPC = ents.Create("npc_combine_s")
+			NPC:SetPos(A + Vector(0, 0, 8))
+			NPC:Spawn()
+			NPC:Activate()
+			local Ok, Wep = pcall(NPC.Give, NPC, W)
+			R.give_ok, R.gave = Ok, IsValid(Wep) and Wep:GetClass() or tostring(Wep)
+			local Held = NPC:GetActiveWeapon()
+			R.held = IsValid(Held) and Held:GetClass() or "none"
+			if IsValid(Held) and Held:GetClass() == W then
+				NPC:SetAngles(Angle(0, 0, 0))
+				local Before = #ents.GetAll()
+				local Ok2, Err = pcall(Held.PrimaryAttack, Held)
+				R.attack_ok, R.attack_err = Ok2, not Ok2 and tostring(Err) or nil
+				R.new_ents = #ents.GetAll() - Before
+				R.can_primary = Held.CanPrimaryAttack and select(2, pcall(Held.CanPrimaryAttack, Held)) or "n/a"
+				R.clip = Held:Clip1()
+				R.npc_funcs = { NPCShoot_Primary = Held.NPCShoot_Primary ~= nil, GetNPCBulletSpread = Held.GetNPCBulletSpread ~= nil }
+			end
+			Notes[#Notes + 1] = "swep_bench " .. util.TableToJSON(R)
+			NPCBench[#NPCBench + 1] = R
+			NPC:Remove()
 		end)
 	end
 	if Job.paste_bench then -- time decode and paste of every library entry, one every 2 s (task 1.5)

@@ -61,7 +61,7 @@ local function Snapshot(Ply)
 		CanEdit = PB.CanEdit(Ply), MyFaction = Ply.PB_FactionID or "",
 		Nav = { Source = PB.Nav.Source, Count = PB.Nav.Count, Ready = PB.Nav.Ready },
 		Perf = { Avg = PB.Sched.Stats.AvgMs, Peak = PB.Sched.Stats.PeakMs, Queue = #V.Queue },
-		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
+		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil, HasSweps = PB.Infantry and PB.Infantry.HasSweps() or false,
 		NPCs = PB.Infantry and PB.Infantry.NPCCount() or 0, Squads = PB.Infantry and #PB.Infantry.All() or 0, MyAggro = {},
 		Bases = {}, Vehicles = {}, Zones = {},
 	}

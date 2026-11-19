@@ -24,6 +24,18 @@ Inf.Kinds = {
 }
 Inf.KindOrder = { "combine", "rebels", "police" }
 
+-- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is a required component: infantry anti-armour weapons come from it.
+-- Without it PB still runs on plain HL2 weapons (a safe fallback), but infantry cannot hurt armour and PB says so.
+function Inf.HasSweps()
+	return weapons.Get("weapon_acf_bazooka") ~= nil
+end
+
+hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
+	if not Inf.HasSweps() then
+		MsgN("[PB] REQUIRED component missing: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs). Infantry will use HL2 weapons and cannot hurt armour.")
+	end
+end)
+
 local PROFICIENCY = { WEAPON_PROFICIENCY_POOR, WEAPON_PROFICIENCY_AVERAGE, WEAPON_PROFICIENCY_GOOD, WEAPON_PROFICIENCY_VERY_GOOD }
 local SQUAD_PRICE = 45
 Inf.SlotSpacing = 140
