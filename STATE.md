@@ -85,13 +85,13 @@ Run m5 (2x gm_bigcity_improved 600 s, ACF loop guard installed): no hang, no PB 
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
 
-- **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
-- **Last green commit:** see `git log -1`
-- **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
-  PB Menu and HUD (no client has ever connected).
-- **Verified:** addon loads on the dedicated server with no PB errors; 16 bundled ACF dupes seeded;
-  navmesh builds on `gm_construct` (1133 nodes, 45 components); zones generate and capture;
-  38 headless tests pass.
+- **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
+  gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
+  or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
+- **Top open:** stutter (~50 s per 10 min with a tick > 100 ms: LuaJIT atomic GC on a ~100 MB heap, paste spikes);
+  heap growth outside PB; infantry vs fast IFVs; owner checklist in docs/UX.md; gm_emp_* maps need subscribing.
+- **How to test:** `python tools/swarm.py --maps gm_construct,gm_bigcity_improved --duration 360 --war-start --keep-going`
+  (results in tools/runs/<tag>-<map>/, `python tools/analyze.py <tag>-<map>`). Headless: `luajit tests/run_tests.lua`.
 
 ## Task queue
 
