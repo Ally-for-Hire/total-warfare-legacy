@@ -101,7 +101,7 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
 	local P = U.Pos
-	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
+	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
 	do
 		local Now, Valid, Phys0 = 0, 0, 0
@@ -121,7 +121,10 @@ hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("ca
 hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
 hook.Add("ACF_OnDamageEntity", "PBTest", function(Ent, _, Dmg)
 	local Inf = Dmg and Dmg.GetInflictor and Dmg:GetInflictor()
-	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then C.hits = C.hits + 1 end
+	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then
+		C.hits = C.hits + 1
+		if C.hits == 1 then Log("first contact: %s hit %s at t=%.0f s", Inf.PB_Unit.Entry.Name, Ent.PB_Unit.Entry.Name, CurTime() - (Start or CurTime())) end
+	end
 end)
 
 -- Wall-clock tick interval: > 15.2 ms at 66 tick means the server is lagging.

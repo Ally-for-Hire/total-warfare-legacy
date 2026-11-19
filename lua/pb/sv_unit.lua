@@ -638,7 +638,7 @@ end
 
 function Unit:Fast(Now)
 	local BP, C = self.Baseplate, self.Ctrl
-	if not IsValid(BP) or not IsValid(C) then return self:Die() end -- removed mid-run; Slow checks the same
+	if not IsValid(BP) or not IsValid(C) then return self:Die("removed") end -- removed mid-run; Slow checks the same
 	self.Pos = BP:GetPos()
 	self.Vel = BP:GetVelocity()
 
@@ -684,9 +684,9 @@ local ProbeData = { output = ProbeOut, mask = MASK_SOLID }
 
 function Unit:Slow(Now)
 	-- Death / disable checks.
-	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then return self:Die() end
+	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then return self:Die("removed") end
 	local Con = self.Ctrl:CFW_GetContraption()
-	if Con and Con.ACF_AllCrewKilled then return self:Die() end
+	if Con and Con.ACF_AllCrewKilled then return self:Die("crew") end
 
 	local Mass = 0
 	for _, Ent in ipairs(self.Ents) do
@@ -705,7 +705,7 @@ function Unit:Slow(Now)
 		end
 	end
 	self.Health = Mass / self.InitialMass
-	if self.Health < 0.2 then return self:Die() end
+	if self.Health < 0.2 then return self:Die("health") end
 
 	if self.Baseplate:GetUp().z < 0.25 then
 		self.FlipTime = self.FlipTime + SLOW_DT
@@ -714,7 +714,7 @@ function Unit:Slow(Now)
 			self.NextNudge, self.Nudges = Now + 4, (self.Nudges or 0) + 1
 			if self:Unobserved() then self:Nudge(true) end
 		end
-		if self.FlipTime > 16 then return self:Die() end
+		if self.FlipTime > 16 then return self:Die("flipped") end
 	else
 		self.FlipTime = 0
 	end
@@ -909,7 +909,10 @@ function Unit:Nudge(Upright)
 	local BP = self.Baseplate
 	local Phys = IsValid(BP) and BP:GetPhysicsObject()
 	if not Phys or not IsValid(Phys) then return end
-	local Total = self.InitialMass or Phys:GetMass()
+	-- Only the baseplate simulates (parented parts add no physics mass), so an impulse sized by the whole contraption's
+	-- mass launched it at 160 x (total / baseplate mass) u/s: bigcity 300 s run m3 saw 4 units hurled 2300-2900 u up
+	-- and removed. Sized by what actually moves, capped: at most ~250 u/s.
+	local Total = math.min(self.InitialMass or Phys:GetMass(), Phys:GetMass() * 1.6)
 	Phys:Wake()
 	if Upright then
 		local Right = BP:GetRight()
@@ -1017,8 +1020,9 @@ function Unit:Shutdown()
 	Remove(self)
 end
 
-function Unit:Die()
+function Unit:Die(Why)
 	if not self.Alive then return end
+	self.DeathWhy = Why or "?"
 	self:Shutdown()
 	local Killer = self.LastAttacker
 	if IsValid(self.Base) and self.Base.PBState then self.Base.PBState.Stats.Lost = self.Base.PBState.Stats.Lost + 1 end
@@ -1080,7 +1084,7 @@ PB.Sched.UnitPump = function(Now)
 			if not Ok then
 				U.Errors = U.Errors + 1
 				ErrorNoHaltWithStack("[PB] unit " .. U.Id .. ": " .. tostring(Err) .. "\n")
-				if U.Errors >= 5 then U:Die() end
+				if U.Errors >= 5 then U:Die("errors") end
 			end
 		end
 		Processed = Processed + 1

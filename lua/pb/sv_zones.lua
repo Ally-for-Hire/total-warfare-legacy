@@ -51,8 +51,8 @@ local function OutsideExclusions(Pos, Pad)
 	return true
 end
 
---- Farthest-point sampling over the drivable component of the first base, biased toward the
---- middle of the bases so zones sit between factions instead of in map corners.
+--- Farthest-point sampling over the drivable component of the first base, held to a lane band between the bases (lateral
+--- distance from the base-to-base line costs score) so zones sit where the factions meet instead of in map corners.
 --- Runs as a budgeted scheduler job (thousands of candidates x anchors would otherwise hitch).
 local Generate = function() end
 function Zones.AutoGenerate()
@@ -76,6 +76,10 @@ function Generate()
 	local Root = Nav.Nearest(Bases[1]:GetPos())
 	if not Root then return false, "no nav node near base" end
 	local Comp = Nav.Comp[Root]
+	for I = 2, #Bases do
+		local N = Nav.Nearest(Bases[I]:GetPos())
+		if not N or Nav.Comp[N] ~= Comp then print(string.format("[PB] zones: WARNING base %d is not in the first base's navmesh component: its vehicles cannot drive to any zone", I)) end
+	end
 
 	local Centroid = Vector()
 	for _, B in ipairs(Bases) do Centroid:Add(B:GetPos()) end
@@ -99,6 +103,22 @@ function Generate()
 	local Spread = 4000
 	for _, B in ipairs(Bases) do Spread = math.max(Spread, B:GetPos():Distance(Centroid)) end
 	local MinSpacing = math.max(Radius * 2.4, 1400)
+	-- Lanes: each pair of bases spans a band; a candidate pays for its offset from the nearest band beyond LaneW.
+	local Lanes = {}
+	for I = 1, #Bases do
+		for J = I + 1, #Bases do
+			local A, B = Bases[I]:GetPos(), Bases[J]:GetPos()
+			Lanes[#Lanes + 1] = { A = A, D = B - A, L2 = math.max(A:DistToSqr(B), 1), W = math.max(1500, A:Distance(B) * 0.25) }
+		end
+	end
+	local function Off(P)
+		local Best = math.huge
+		for _, L in ipairs(Lanes) do
+			local T = math.Clamp((P - L.A):Dot(L.D) / L.L2, 0, 1)
+			Best = math.min(Best, math.max(0, P:Distance(L.A + L.D * T) - L.W))
+		end
+		return Best
+	end
 
 	local Placed = 0
 	for _ = 1, Want do
@@ -112,15 +132,20 @@ function Generate()
 			end
 			MinD = math.sqrt(MinD)
 			if MinD >= MinSpacing then
-				local Score = math.min(MinD, 6000) - 0.35 * math.max(0, P:Distance(Centroid) - Spread * 0.6)
+				local Score = #Lanes > 0 and math.min(MinD, 6000) - 1.2 * Off(P)
+					or math.min(MinD, 6000) - 0.35 * math.max(0, P:Distance(Centroid) - Spread * 0.6)
 				if Score > BestScore then Best, BestScore = P, Score end
 			end
 			if I % 250 == 0 then PB.Sched.Yield() end
 		end
 		if not Best then break end
-		Zones.Create(Best + Vector(0, 0, 2), nil, Radius, false)
+		local Z = Zones.Create(Best + Vector(0, 0, 2), nil, Radius, false)
 		Anchors[#Anchors + 1] = Best
 		Placed = Placed + 1
+		local Ds = {}
+		for I, B in ipairs(Bases) do Ds[I] = string.format("%.0f", Best:Distance(B:GetPos())) end
+		print(string.format("[PB] zone %s at %.0f,%.0f,%.0f: %s u from bases, %.0f u outside the lane", IsValid(Z) and Z.GetZoneName and Z:GetZoneName() or "?",
+			Best.x, Best.y, Best.z, table.concat(Ds, "/"), #Lanes > 0 and Off(Best) or 0))
 	end
 
 	print(string.format("[PB] zones: placed %d of %d wanted (%d candidate nodes in the base's navmesh component of %d nodes)", Placed, Want, #Candidates, Nav.Count))

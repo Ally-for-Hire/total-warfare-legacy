@@ -64,7 +64,8 @@ function Sim.View(W, S)
 	Intel.ZoneEstimates(Zones, Threats)
 	local Held = 0
 	for _, Z in ipairs(W.Zones) do if Z.Owner == S then Held = Held + 1 end end
-	return { Now = W.T, Home = Me.Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Sim.Roles, Income = 5 + 2.5 * Held }
+	return { Now = W.T, Home = Me.Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Sim.Roles, Income = 5 + 2.5 * Held,
+		Foes = { W.Sides[3 - S].Home } }
 end
 
 -- The old commander's habit: every unit goes straight for the nearest zone it does not hold, alone if need be.
@@ -136,6 +137,9 @@ function Sim.Step(W)
 			local Me = W.Sides[U.Side]
 			if Me then Me.Lost, Me.LostBy[U.Task or "none"] = Me.Lost + U.Cost, (Me.LostBy[U.Task or "none"] or 0) + U.Cost end
 			if W.Sides[K.Side] then W.Sides[K.Side].Killed = W.Sides[K.Side].Killed + U.Cost end
+			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
+			if Me then Me.Gen.Stats.LostCost = Me.Gen.Stats.LostCost + U.Cost end
+			if W.Sides[K.Side] then W.Sides[K.Side].Gen.Stats.KilledCost = W.Sides[K.Side].Gen.Stats.KilledCost + U.Cost end
 			Gen.Learn(not K.Player and K.Class or nil, K.Cost, K.Cls, not U.Player and U.Class or nil, U.Cost, U.Cls, "u" .. K.Id)
 			for _, S in ipairs(W.Sides) do S.Intel:Forget(U.Id) end
 		end

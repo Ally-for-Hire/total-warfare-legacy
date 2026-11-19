@@ -8,8 +8,10 @@ local Gen = PB.General
 local max, min, sqrt, huge = math.max, math.min, math.sqrt, math.huge
 
 Gen.Cfg = {
-	ReserveFrac = 0.25, ReserveMinUnits = 3, -- share of the army held back; joins the main body when it defends our zone
-	AssaultRatio = 1.5,   -- gathered strength over the (effective) enemy estimate before an assault launches
+	ReserveFrac = 0.25, ReserveMinUnits = 5, -- share of the army held back; joins the main body when it defends our zone.
+	                                          -- Under 5 units a reserve only splits a force too small to win anything
+	AssaultRatio = 1.5,   -- gathered strength over the (effective) enemy estimate before an assault launches (fallback)
+	AssaultRatios = { 1.2, 1.5, 2 }, -- candidates for the learned threshold (Gen.Assault, per map file): cost efficiency
 	MinCost = 150,        -- smallest force sent anywhere
 	DefendRatio = 1.5,    -- a local defence brings 1.5x the threat, or does not go
 	LocalFrac = 0.3, LocalReach = 5000, -- local defence: threats up to 30 % of the army, from units within reach
@@ -20,6 +22,7 @@ Gen.Cfg = {
 	DistScale = 9000, Patience = 90, MoveTol = 600,
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
+	EvadeFightD = 2000,               -- ...unless an enemy is already this close: running under fire costs more than fighting
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
 
@@ -35,6 +38,9 @@ Gen.Seed = {
 	air   = { AA = 0.85, INF = 0.5, IFV = 0.3, LT = 0.2, MBT = 0.1, SPG = 0.05, Transport = 0.05 },
 }
 Gen.Counter = Gen.Counter or PB.Adapt.New({ Name = "counter", Decay = 0.97 })
+-- Assault threshold, learned per map (the adapt file is per map): outcome = cost exchange of the assault plus whether it
+-- took the objective. A dense city wants a different margin than an open field.
+Gen.Assault = Gen.Assault or PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 local VS = {}
 for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 
@@ -123,7 +129,7 @@ end
 function G:Utility(Z, F, W, Mz)
 	local Cfg = self.Cfg
 	local E = Z.Enemy / max(Mz, 0.1) -- enemy strength in our cost units, after how well our mix answers its mix
-	local Need = max(Cfg.MinCost, E * Cfg.AssaultRatio)
+	local Need = max(Cfg.MinCost, E * (self.Ratio or Cfg.AssaultRatio))
 	local Commit = max(Need, min(F, Need * 1.5))
 	local R = Commit / max(E, 1)
 	local P = R * R / (1 + R * R)
@@ -178,6 +184,25 @@ function G:Centroid(Gr, Default)
 end
 
 local PoolCost = { free = 1, pressure = 1.3, reserve = 2, assault = 3 }
+
+--- Picks the assault threshold for a new objective (learned per map, Gen.Assault).
+function G:PickRatio()
+	local Opts = {}
+	for I, R in ipairs(self.Cfg.AssaultRatios) do Opts[I] = { Key = tostring(R), Prior = R == self.Cfg.AssaultRatio and 0.6 or 0.5 } end
+	local K = Gen.Assault:Choose(self.Ctx or "assault", Opts)
+	return tonumber(K) or self.Cfg.AssaultRatio
+end
+
+--- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
+function G:EndAssault(Main, Took)
+	if not Main.K0 then return end
+	if not Main.Learn then Main.K0, Main.L0 = nil, nil return end
+	local K, L = self.Stats.KilledCost - Main.K0, self.Stats.LostCost - Main.L0
+	local Out = K + L > 0 and (0.65 * K / (K + L) + 0.35 * (Took and 1 or 0)) or (Took and 0.8 or 0.3)
+	Gen.Assault:Report(self.Ctx or "assault", tostring(Main.Ratio or self.Cfg.AssaultRatio), Out, "gen:" .. tostring(self.Name), 1)
+	self.Stats.AssaultOut = (self.Stats.AssaultOut or 0) + 1
+	Main.K0, Main.L0 = nil, nil
+end
 
 function G:Think(W)
 	local Cfg, Now, Stats = self.Cfg, W.Now, self.Stats
@@ -237,6 +262,7 @@ function G:Think(W)
 	self.Reserve = self.Reserve or self:NewGroup("reserve")
 	self.Main = self.Main or self:NewGroup("assault")
 	local Res, Main = self.Reserve, self.Main
+	self.Ratio = Main.Ratio or Cfg.AssaultRatio
 
 	-- 1. Local defence: a small threat to a zone we hold is answered by nearby spare units (never the main body), with
 	-- enough to win or not at all. Anything bigger becomes a main-effort objective (concentrated, staged) or is let go.
@@ -352,12 +378,16 @@ function G:Think(W)
 	local Cur = Main.Target and ZById[Main.Target]
 	if Cur and Cur.Owner == 1 and Cur.Contact <= 0 then
 		self.Log(string.format("took %s", tostring(Cur.Name or Cur.Id)))
+		self:EndAssault(Main, true)
 		Main.Target, Main.State, Main.Wave, Cur = nil, "stage", nil, nil
 	end
-	if Cur and not Cur.U then Cur = nil Main.Target = nil end
+	if Cur and not Cur.U then Cur = nil Main.Target = nil self:EndAssault(Main, false) end
 	if Best and (not Cur or (Main.State == "stage" and Best ~= Cur and Now - Main.Since >= Cfg.MinCommit and BestU > Cur.U * Cfg.SwitchMargin + 0.05)) then
 		if Cur then Stats.Switches = Stats.Switches + 1 end
 		Main.Target, Main.State, Main.Since, Main.Wave = Best.Id, "stage", Now, nil
+		Main.Learn = not Best.Hunt -- a fresh contact is hunted now or never: fixed margin, and it teaches nothing
+		Main.Ratio = Main.Learn and self:PickRatio() or Cfg.AssaultRatio
+		self.Ratio = Main.Ratio
 		if Best.Hunt then Main.Rally, Main.RallyZone = self:Centroid(Main, ResPos), nil -- strike from where the body is
 		else Main.Rally, Main.RallyZone = self:RallyFor(Best, W, Main.Cost) end
 		Cur = Best
@@ -373,7 +403,21 @@ function G:Think(W)
 			if not Z or Z.Owner == 1 or Z.Enemy > Cfg.ProbeCost * 2 or Z == Cur then self:Release(Gr, Free) else PressCost, Pressed[Z.Id] = PressCost + Gr.Cost, true end
 		end
 	end
-	for _, Z in ipairs(Zones) do
+	-- Front first: the open zones nearest the line where both sides meet (equal distance from our home and the nearest
+	-- enemy base) get the probes, so small fights start early in the middle instead of in corners nobody contests.
+	local Front = Zones
+	if W.Foes and W.Foes[1] then
+		Front = {}
+		for I, Z in ipairs(Zones) do
+			local F = huge
+			for _, B in ipairs(W.Foes) do F = min(F, D2(Z.Pos, B)) end
+			Front[I] = Z
+			local Lean = sqrt(D2(Z.Pos, W.Home)) - sqrt(F) -- > 0: on the enemy's half, where their reinforcements arrive first
+			Z.FrontD = Lean > 0 and Lean * (Cfg.FrontLean or 3) or -Lean
+		end
+		table.sort(Front, function(A, B) return A.FrontD < B.FrontD end)
+	end
+	for _, Z in ipairs(Front) do
 		if PressCost >= Army * Cfg.PressureFrac then break end
 		if Z.Owner ~= 1 and Z.Enemy <= Cfg.ProbeCost and Z ~= Cur and not Pressed[Z.Id] then
 			local Pick, PickS = nil, huge
@@ -408,9 +452,11 @@ function G:Think(W)
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
 			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
 				Main.State, Main.LaunchCost, Main.Wave = "go", Got, {}
+				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
 				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
 				Stats.Assaults = Stats.Assaults + 1
 				Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
+				Stats.MinLaunchMargin = min(Stats.MinLaunchMargin or huge, Got / max(E, 1) / self.Ratio) -- >= 1: never under the threshold
 				self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(Cur.Name or Cur.Id), GotN, Got, E, Got / max(E, 1)))
 			end
 		else
@@ -419,6 +465,7 @@ function G:Think(W)
 			if Wave < E * Cfg.FallbackRatio or not next(Main.Wave) then -- an emptied wave regroups even against nothing
 				Main.State, Main.Since, Main.Wave = "stage", Now, nil
 				Stats.Fallbacks = Stats.Fallbacks + 1
+				self:EndAssault(Main, false)
 				self.Log(string.format("fall back from %s to regroup (%.0f left vs %.0f)", tostring(Cur.Name or Cur.Id), Wave, E))
 			end
 		end
@@ -430,6 +477,8 @@ function G:Think(W)
 		local Near, Mine = Cfg.SafeNear ^ 2, 0
 		for _, O in ipairs(Units) do if D2(O.Pos, U.Pos) < Near then Mine = Mine + O.Cost end end
 		if self:ThreatAt(W, U.Pos) <= Mine * Cfg.EvadeRatio then return false end
+		local Close = Cfg.EvadeFightD ^ 2
+		for _, T in ipairs(W.Threats or {}) do if T.Age < 3 and D2(T.Pos, U.Pos) < Close then return false end end
 		if not (self.Last[U.Id] and self.Last[U.Id].Task == "evade") then Stats.Evades = Stats.Evades + 1 end
 		self:Order(Out, U, "hold", nil, W.Home, 500, "evade")
 		return true

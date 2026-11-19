@@ -198,7 +198,11 @@ function Intel.World(Base, Mine, Roles)
 	I:Sweep(Now, Obs)
 	local Threats = I:Threats(Now)
 	Intel.ZoneEstimates(Zones, Threats)
-	return { Now = Now, Home = Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Roles, Income = Income(Base) }
+	local Foes = {} -- enemy bases are fixed, visible structures: every general knows where they are
+	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		if B ~= Base and PB.BasesHostile(B, Base) then Foes[#Foes + 1] = B:GetPos() end
+	end
+	return { Now = Now, Home = Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Roles, Income = Income(Base), Foes = Foes }
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

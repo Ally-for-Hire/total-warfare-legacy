@@ -95,7 +95,7 @@ function P.SaveAdapt()
 	if not Dirty or not PB.Commander or not PB.Commander.Buy then return end
 	Dirty = false
 	file.CreateDir("pb_bases/adapt")
-	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export(), Route = PB.Units and PB.Units.Route and PB.Units.Route:Export() or nil, Spot = PB.Vehicles and PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, Counter = PB.General and PB.General.Counter:Export() or nil }))
+	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export(), Route = PB.Units and PB.Units.Route and PB.Units.Route:Export() or nil, Spot = PB.Vehicles and PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, Counter = PB.General and PB.General.Counter:Export() or nil, Assault = PB.General and PB.General.Assault and PB.General.Assault:Export() or nil }))
 end
 
 function P.LoadAdapt()
@@ -106,6 +106,7 @@ function P.LoadAdapt()
 	if PB.Units and PB.Units.Route and Data.Route then PB.Units.Route:Import(Data.Route) end
 	if PB.Vehicles and PB.Vehicles.Spot and Data.Spot then PB.Vehicles.Spot:Import(Data.Spot) end
 	if PB.General and Data.Counter then PB.General.Counter:Import(Data.Counter) end -- threat -> counter table
+	if PB.General and PB.General.Assault and Data.Assault then PB.General.Assault:Import(Data.Assault) end -- assault threshold
 end
 
 hook.Add("PB_UnitDied", "PB_PersistAdapt", function() Dirty = true end)

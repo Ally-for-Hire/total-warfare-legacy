@@ -33,11 +33,19 @@ engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategi
    - **Fall back**: a wave under 0.7x of what it faces (or emptied) returns to staging. A threatened rally moves.
    - **Let go**: a threatened zone that is neither defended locally nor the best objective is given up on purpose
      (logged once: "let z go"), so no units are fed into a lost fight.
-   - **Reserve**: once any enemy is known, 25 % of the army (from 3 units) holds behind the zone nearest home; it
+   - **Reserve**: once any enemy is known, 25 % of the army (from 5 units; a 3-unit army split three ways won nothing on
+     gm_bigcity_improved) holds behind the zone nearest home; it
      joins the main body when the main body defends one of our zones, and is rebuilt from the waiting main body.
-   - **Pressure**: up to 20 % of the army (cheapest, fastest units first) takes empty zones and probes faded ones.
+   - **Pressure**: up to 20 % of the army (cheapest, fastest units first) takes empty zones and probes faded ones,
+     front first: zones nearest the line equidistant from our home and the nearest enemy base (`W.Foes`), zones on the
+     enemy's half weighted 3x, so the first small fights happen in the middle early.
    - **Evade**: a waiting unit (reserve or staging) that a stronger enemy can reach (1.2x our cost around it) falls
-     back home instead of being overrun where it stands.
+     back home instead of being overrun where it stands, unless a fresh contact is already within `EvadeFightD`
+     (2000 u): running under fire cost more than fighting in the toy war.
+   - **Assault threshold, learned**: each new zone objective draws its ratio from `Cfg.AssaultRatios` (1.2/1.5/2) via
+     `PB.General.Assault` (`PB.Adapt`, saved in the per-map adapt file, so it is learned per map). When the assault
+     ends (taken, fell back, objective gone) it reports `0.65 x killed/(killed+lost) + 0.35 x taken`. Hunts keep the
+     fixed 1.5 and teach nothing (a fresh contact is now or never).
    - Plan label (menu/probe): `defend`, `counter` (building against a player threat), `hold`, `retake` (a zone lost
      in the last 180 s), `flank` (attacking an enemy zone under half the strongest enemy zone), `assault`,
      `build-up`, `stage`.
@@ -82,6 +90,13 @@ superiority it requires, so it dodges it and takes zones elsewhere. The leftover
 from wave outcomes) and defender advantage, which the toy does not model. Smart vs smart is roughly even (0.55-1.83
 per side per seed).
 
+**2026-11-19 (engage task)**: 150 seeds x 20 min (seeds 501-650, same harness both sides): main 0.56 (43 750 killed /
+78 800 lost), now **0.65-0.67** with **1.8x as much fighting** (76 700-80 150 killed). What moved it: no flight from
+an enemy within 2000 u (0.54 -> 0.62 alone on seeds 1-120) and no reserve under 5 units (0.60 -> 0.65). Front-line
+probes alone cost exchange (0.72 -> 0.58: lone probes meet the rush) and are only a net gain together with the
+no-flee rule. KillWorth 1 reached 0.78 with 5x the fighting but breaks the "chooses the weakly held zone" contract
+test, so it stays 0.5. Harness: `tests/general_sim.lua` via a seed loop (see docs/ENGAGE.md).
+
 Fixed on the way: the order dedupe compared rebuilt zone tables, so every member was re-ordered every think
 (7.5 orders per unit-minute); and an emptied assault wave could stay in `go` forever against an empty zone.
 
@@ -111,7 +126,7 @@ switches, groups, orders, evades, killed/lost cost, exchange per faction).
 ## Tuning knobs
 
 `PB.General.Cfg` (sv_general.lua) and `PB.Intel.Cfg` (sv_intel.lua); every value is commented in place. The ones
-with the most effect in the toy war: `ReserveFrac`, `AssaultRatio`, `KillWorth`, `EvadeRatio`.
+with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWorth`, `EvadeRatio`.
 
 ## Not done
 
@@ -119,6 +134,6 @@ with the most effect in the toy war: `ReserveFrac`, `AssaultRatio`, `KillWorth`,
   follows the general's objective zone.
 - Flank axis from the influence field (a second approach route) is not chosen: "flank" today means attacking a
   weakly held enemy zone; routes are still `sv_unit.lua` avoidance (`U.Diff.Flank`).
-- Assault ratio and reserve share are fixed numbers, not learned (next: `PB.Adapt` over ratio options, outcome =
-  exchange of the wave).
+- Reserve share is a fixed number, not learned. The assault ratio is learned (above) but not yet verified to converge
+  in a long server soak.
 - Aircraft are not bought (roster excludes them); `air` threats are answered by AA vehicles and learned substitutes.
