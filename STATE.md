@@ -105,10 +105,32 @@ uns\.staging.json` printed at start; mid-run the
   (5) ACF and Wire hook `AdvDupe2_PreCreateEntity` / `AdvDupe_FinishPasting`, which any paster must fire.
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
-- [ ] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
+- [x] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
   Record here exactly what happened: how many vehicles spawned, activated, moved, fired; every PB error.
   Do not fix anything in this task — only observe and write the findings as new tasks 1.2+ below.
-- [ ] **1.2+** (written by task 1.1 from evidence; one defect per task, each with its own failing
+  *Result (run p1a, gm_construct, 180 s, 181 samples, DS restored, 0 PB Lua errors; verdict: only `no_pb_errors`,
+  `captured`, `restored` pass):*
+  - **Vehicles: 0 spawned / 0 activated / 0 moved / 0 fired.** Both bases: `err: no player online to attribute the
+    paste to`; `paste.Count 22` attempts, each failing in <0.003 ms. (Known cause; see 1.2.)
+  - Infantry: 4 squads x 4 NPCs alive with `capture` orders, `engaged 0`; zones captured 3 (Golf, Echo by Red,
+    Foxtrot by Blue); `ents 317 -> 344`, `npcs 16`.
+  - **Hitches:** worst server tick 3905 ms at t=1 (PB's own tick cost peak 3808 ms), then 453 ms @4 s, 542 ms @9 s,
+    342 ms @21 s, 286 ms @74 s, 432 ms @103 s. Normal ticks 15-31 ms. PB average 0.56 ms. Source unknown (see 1.3).
+  - Memory: Lua 30.2 MB -> 44.5 MB by t=150 s, flat (44.45 MB) for the last 30 s: warm-up, not a leak; 180 s is too
+    short to prove it (soak gate, Phase 8). Timers/hooks stable (tm_simple 6->4, pb_hooks 27->27).
+  - Wall time 247 s for a 180 s job (boot ~60 s).
+- [ ] **1.2 Spawn without a player.** Pass `Player = nil` to the existing paste call, delete the
+  `PlayerCheckLimit`/`AddCleanup`/`AddCount` stubs and `V.PickOwner`'s requirement (docs/PASTE.md section 4.1: AD2 supports
+  it; unverified at runtime). Failing check first: run p1a-style `--duration 60`: `all_spawned` is false today
+  (`base err = no player online`). *Done when:* both bases report `units >= 1` and no `err`; if a call crashes with a nil
+  player, record the exact error here and escalate (do not re-add the player hack).
+- [ ] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
+  `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
+  Do not fix the hitch in this task; write the fix as 1.4 with the evidence. Also record what else ran at those
+  times (squad spawns, zone generation, persistence save) from the console log.
+- [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
+  180 s scenario and write tasks for whatever fails first.)
+- [ ] **(1.1 follow-ups)** (written by task 1.1 from evidence; one defect per task, each with its own failing
   test or probe assertion first). Candidate for 1.2, from 0.8: stop requiring a player; pass `Player = nil` to the
   existing paste call and delete the metatable stubs (AD2 supports it, read in source; unverified at runtime).
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
@@ -119,14 +141,14 @@ Later phases are expanded into tasks when their turn comes (PLAN.md section 4). 
 into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
-- **(run t05) Server hitch of 4.3 s** (`tick worst 4319 ms`, `PB peak 4157 ms`) during the run; likely the nav
+- **(runs t05, p1a) Server hitches** (3.9-4.3 s at start, then 300-540 ms stalls through the run; see 1.1 result, task 1.3). Earlier note: **Server hitch of 4.3 s** (`tick worst 4319 ms`, `PB peak 4157 ms`) during the run; likely the nav
   build or a start-up job not yielding. Locate in task 1.1 (check `Nav.Build` yield points and map-load time);
   Gate 1 must show worst tick < 100 ms after start-up.
 - (0.5a) FIXED: `Percentile` ring hole killed the probe's sampler timer (GMod removes a timer that errors).
 - **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
   `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
   defect. The homebrew paster (0.8 -> Phase 2) removes the need for a player entirely; until then 1.1 only observes.
-- (run t01) Probe ended on its watchdog (`reason: watchdog`) with 1 sample row; 20 s job took 201 s wall.
+- (run t01) FIXED by 0.5a: probe ended on its watchdog because the sampler died.
 - (run t01) `base_scalable/init.lua:135 attempt to call field 'SetModel'` comes from ACF-3, not PB (not counted
   by the verdict; it contains no `pb_` marker).
 
@@ -160,3 +182,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.6 done: Gate 0 passed.
 - 2026-11-19: 0.7 done (docs/DEPENDENCIES.md).
 - 2026-11-19: 0.8 done (docs/PASTE.md, tools/ad2_decode.py). Phase 0 complete.
+- 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
