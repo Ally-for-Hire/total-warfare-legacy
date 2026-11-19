@@ -227,7 +227,7 @@ function VN.Save(T)
 	file.CreateDir("pb/vnav")
 	local Z = {}
 	for I = 1, T.W * T.H do Z[I] = T.Z[I] and math_floor(T.Z[I] + 0.5) or false end
-	local Out = { V = T.V, Map = T.Map, MapSize = T.MapSize, Step = T.Step, X0 = T.X0, Y0 = T.Y0, W = T.W, H = T.H, Z = Z,
+	local Out = { V = T.V, Map = T.Map, MapSize = T.MapSize, NavSource = PB.Nav.Source, NavCount = PB.Nav.Count, Step = T.Step, X0 = T.X0, Y0 = T.Y0, W = T.W, H = T.H, Z = Z,
 		Cl = util.Base64Encode(T.Cl, true), E = util.Base64Encode(T.E, true) }
 	file.Write(CachePath(), util.Compress(util.TableToJSON(Out)))
 end
@@ -236,6 +236,9 @@ function VN.Load()
 	local Raw = file.Read(CachePath(), "DATA")
 	local T = Raw and util.JSONToTable(util.Decompress(Raw) or "")
 	if not T or T.V ~= VERSION or T.MapSize ~= file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME") then return false end
+	-- Lanes are seeded from the general graph: a new navmesh (or other source) on this map means a better seed, so build
+	-- once more (a few seconds, sliced) and cache that.
+	if T.NavSource and (T.NavSource ~= PB.Nav.Source or math.abs((T.NavCount or 0) - PB.Nav.Count) > PB.Nav.Count * 0.2) then return false end
 	T.Cl, T.E = util.Base64Decode(T.Cl), util.Base64Decode(T.E)
 	if not (T.Cl and T.E and #T.E == T.W * T.H * 8) then return false end
 	for I = 1, T.W * T.H do if T.Z[I] == nil then T.Z[I] = false end end

@@ -177,7 +177,21 @@ end
 
 function ENT:RunBehaviour()
 	while true do
-		if self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
+		if self.Goal and not navmesh.IsLoaded() then
+			-- No navmesh on this map: steer straight at the goal (PB never asks anyone to generate one).
+			self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
+			Act(self, true)
+			local Started = CurTime()
+			while self.Goal and self:GetPos():DistToSqr(self.Goal) > 90 * 90 and CurTime() - Started < 40 do
+				if self.GoalChanged then self.GoalChanged = false Started = CurTime() end
+				self.loco:Approach(self.Goal, 1)
+				self.loco:FaceTowards(self.Goal)
+				if self.loco:IsStuck() then self:HandleStuck() break end
+				coroutine.yield()
+			end
+			self.Goal = nil
+			Act(self, false)
+		elseif self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
 			local Path = Path("Follow")
 			Path:SetMinLookAheadDistance(120)
 			Path:SetGoalTolerance(70)
