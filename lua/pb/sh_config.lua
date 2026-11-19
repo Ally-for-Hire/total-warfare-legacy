@@ -28,15 +28,37 @@ PB.CV = {
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 }
 
--- Vehicle roles. Weights are used by the commander to pick the right tool for a job.
-PB.Roles = {
-	light     = { Label = "Light / Scout",       Speed = 1.0, Punch = 0.3, Armor = 0.2 },
-	medium    = { Label = "Medium / MBT",        Speed = 0.6, Punch = 0.7, Armor = 0.6 },
-	heavy     = { Label = "Heavy / Breakthrough", Speed = 0.3, Punch = 0.9, Armor = 1.0 },
-	destroyer = { Label = "Tank Destroyer",      Speed = 0.5, Punch = 1.0, Armor = 0.5 },
-	support   = { Label = "Support / IFV",       Speed = 0.7, Punch = 0.4, Armor = 0.4 },
+-- Vehicle types: the same type names ACF uses for its bundled public dupes
+-- (data_static/acf_public_dupes/*/pack.txt). Traits drive how each type fights:
+--   StopToShoot  halt briefly for an accurate main-gun shot
+--   Angle        hull angle offset (deg) presented to the threat while holding (0 = nose on)
+--   Standoff     hold and shoot once a visible target is farther than this (units); 0 = never
+--   Flank        weight of the "avoid known enemies" path penalty (higher = wider flanks)
+--   Capturer     preferred for fast, uncontested captures
+PB.Types = {
+	MBT       = { Label = "Main Battle Tank", StopToShoot = true,  Angle = 25, Standoff = 0,    Flank = 1.2, Capturer = false },
+	LT        = { Label = "Light Tank",       StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 3.0, Capturer = true },
+	IFV       = { Label = "Infantry Fighting Vehicle", StopToShoot = false, Angle = 15, Standoff = 0, Flank = 2.0, Capturer = true },
+	SPG       = { Label = "Self-Propelled Gun", StopToShoot = true, Angle = 0, Standoff = 2500, Flank = 2.0, Capturer = false },
+	AA        = { Label = "Anti-Air",         StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 2.0, Capturer = false },
+	Transport = { Label = "Transport",        StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 4.0, Capturer = true },
 }
-PB.RoleOrder = { "light", "medium", "heavy", "destroyer", "support" }
+PB.TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }
+
+-- Spellings seen in ACF pack metadata -> canonical type.
+PB.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", spg = "SPG", aa = "AA", spaa = "AA", transport = "Transport", apc = "Transport" }
+
+local Types, Aliases = PB.Types, PB.TypeAliases
+
+function PB.NormalizeType(T)
+	if not isstring(T) then return end
+	if Types[T] then return T end
+	return Aliases[string.lower(T)]
+end
+
+function PB.TypeTraits(T)
+	return Types[T] or Types.MBT
+end
 
 -- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
 PB.Difficulty = {

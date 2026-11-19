@@ -1,4 +1,6 @@
--- Vehicle library: Advanced Duplicator 2 files that contain an ACF All-In-One controller.
+-- Vehicle library. Default content = the public vehicles bundled with ACF-3
+-- (data_static/acf_public_dupes), typed with ACF's own pack metadata (MBT, LT, IFV, SPG, AA,
+-- Transport). Extra AdvDupe2 files from data/ can still be added from the PB Menu.
 -- Decoded dupes are cached once; every paste goes through one global, rate-limited queue so the
 -- unavoidable paste hitch never stacks. Each vehicle is profiled live (ACF cost, mass, guns,
 -- power-to-weight) the first time it spawns, which is what the commanders use to pick roles.
@@ -29,6 +31,41 @@ function V.Load()
 end
 V.Load()
 
+--- Merges ACF's bundled public dupes into the library. Keeps the user's per-entry choices
+--- (enabled, type override, price override, rename, live profile); refreshes the metadata.
+function V.SeedBundled()
+	local Found = PB.Packs.Scan(function(Path) return file.Read(Path, "GAME") end,
+		function(Root) local _, Dirs = file.Find(Root .. "/*", "GAME") return Dirs or {} end)
+	local Seen = {}
+	for _, M in ipairs(Found) do
+		Seen[M.ID] = true
+		local E = V.Library[M.ID]
+		if not E then
+			E = { ID = M.ID, Enabled = true, Role = "auto", CostOverride = 0 }
+			V.Library[M.ID] = E
+		end
+		E.Bundled, E.File, E.Root = true, M.File, "GAME"
+		E.Name = E.CustomName or M.Name
+		E.Type, E.RawType, E.Mobility = M.Type, M.RawType, M.Mobility
+		E.MetaCost, E.WeightT, E.Pack, E.PackName, E.Author, E.Description = M.Cost, M.WeightT, M.Pack, M.PackName, M.Author, M.Description
+		E.Unsupported = nil
+		if M.Mobility == "Aircraft" then
+			E.Unsupported = "aircraft - PB drives ground vehicles only"
+		elseif not M.Type then
+			E.Unsupported = "unknown ACF type '" .. tostring(M.RawType) .. "' (set a type override)"
+		end
+		if E.Unsupported and E.Role == "auto" then E.Enabled = false end
+	end
+	-- Bundled dupes ACF no longer ships disappear from the library.
+	for ID, E in pairs(V.Library) do
+		if E.Bundled and not Seen[ID] then V.Library[ID] = nil end
+	end
+	V.Save()
+	print(string.format("[PB] Vehicle library: %d bundled ACF public dupes", #Found))
+end
+hook.Add("InitPostEntity", "PB_SeedBundled", V.SeedBundled)
+if game.GetWorld and IsValid(game.GetWorld()) then V.SeedBundled() end -- Lua refresh
+
 local function SafeName(Path)
 	return string.StripExtension(string.GetFileFromFilename(Path))
 end
@@ -51,34 +88,39 @@ end
 function V.Add(Path, Name, Role)
 	if not isstring(Path) or not file.Exists(Path, "DATA") then return false, "file not found" end
 	if string.find(Path, "..", 1, true) then return false, "bad path" end
-	V.Library[Path] = V.Library[Path] or { ID = Path, Enabled = true, Role = "auto", CostOverride = 0 }
+	V.Library[Path] = V.Library[Path] or { ID = Path, File = Path, Root = "DATA", Enabled = true, Role = "auto", CostOverride = 0 }
 	local E = V.Library[Path]
 	E.Name = Name and Name ~= "" and string.sub(Name, 1, 48) or E.Name or SafeName(Path)
-	if Role and (Role == "auto" or PB.Roles[Role]) then E.Role = Role end
+	if Role and (Role == "auto" or PB.Types[Role]) then E.Role = Role end
 	V.Cache[Path] = nil
 	V.Save()
 	return true
 end
 
 function V.Remove(ID)
+	local E = V.Library[ID]
+	if E and E.Bundled then E.Enabled = false V.Save() return end -- bundled entries just disable
 	V.Library[ID] = nil
 	V.Cache[ID] = nil
 	V.Save()
 end
 
+--- The vehicle's type: menu override first, then ACF's pack metadata, then a guess from the live profile.
 function V.Role(E)
-	if E.Role and E.Role ~= "auto" and PB.Roles[E.Role] then return E.Role end
-	return E.Profile and E.Profile.AutoRole or "medium"
+	if E.Role and E.Role ~= "auto" and PB.Types[E.Role] then return E.Role end
+	if E.Type and PB.Types[E.Type] then return E.Type end
+	return E.Profile and E.Profile.AutoType or "MBT"
 end
 
 --- Supply price. The cheapest profiled enabled vehicle costs 100; others scale by ACF cost.
 function V.Price(E)
 	if E.CostOverride and E.CostOverride > 0 then return E.CostOverride end
-	local Cost = E.Profile and E.Profile.Cost
+	local function CostOf(O) return (O.Profile and O.Profile.Cost and O.Profile.Cost > 0 and O.Profile.Cost) or O.MetaCost end
+	local Cost = CostOf(E)
 	if not Cost or Cost <= 0 then return 150 end
 	local Cheapest = math.huge
 	for _, O in pairs(V.Library) do
-		local C = O.Enabled and O.Profile and O.Profile.Cost
+		local C = O.Enabled and CostOf(O)
 		if C and C > 0 and C < Cheapest then Cheapest = C end
 	end
 	return math.Clamp(math.Round(100 * Cost / Cheapest), 60, 600)
@@ -103,15 +145,18 @@ local function Analyze(Dupe)
 	return Footprint + 40, BaseYaw or 0
 end
 
-function V.Decode(Path)
-	local C = V.Cache[Path]
+--- Decodes a library entry (or a DATA-relative path for entries not in the library yet).
+function V.Decode(E)
+	if isstring(E) then E = V.Library[E] or { ID = E, File = E, Root = "DATA" } end
+	local Path = E.File or E.ID
+	local C = V.Cache[E.ID]
 	if C then return C end
 
 	if not AdvDupe2 or not AdvDupe2.Decode or not (AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
 		return nil, "Advanced Duplicator 2 is not installed"
 	end
 
-	local Raw = file.Read(Path, "DATA")
+	local Raw = file.Read(Path, E.Root or "DATA")
 	if not Raw then return nil, "cannot read " .. Path end
 
 	local Ok, Success, Dupe = pcall(AdvDupe2.Decode, Raw)
@@ -127,7 +172,7 @@ function V.Decode(Path)
 
 	local Footprint, BaseYaw = Analyze(Dupe)
 	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0 }
-	V.Cache[Path] = C
+	V.Cache[E.ID] = C
 	return C
 end
 
@@ -206,7 +251,7 @@ end
 
 --- Synchronously pastes a library entry. Returns entity list, controller (or nil, error).
 function V.Spawn(E, Pos, Yaw, Owner)
-	local C, Err = V.Decode(E.ID)
+	local C, Err = V.Decode(E)
 	if not C then E.Error = Err return nil, nil, Err end
 	if not IsValid(Owner) then return nil, nil, "no player online to attribute the paste to" end
 
@@ -234,12 +279,13 @@ end
 
 -- Profiling -------------------------------------------------------------------------------------
 
-local function AutoRole(P)
-	if P.Caliber >= 100 and P.Mass >= 40000 then return "heavy" end
-	if P.Caliber >= 90 and P.PW < 14 and P.Mass < 40000 then return "destroyer" end
-	if P.Mass < 18000 or (P.PW >= 24 and P.Caliber < 60) then return "light" end
-	if P.Caliber < 50 or P.Racks > 0 and P.Caliber < 75 then return "support" end
-	return "medium"
+-- Type guess for custom (non-bundled) dupes that carry no ACF metadata.
+local function AutoType(P)
+	if P.Guns == 0 and P.Racks == 0 then return "Transport" end
+	if P.Caliber < 50 then return P.Mass < 10000 and "Transport" or "IFV" end
+	if P.Caliber >= 100 and P.Mass >= 30000 then return "MBT" end
+	if P.Mass < 22000 then return "LT" end
+	return "MBT"
 end
 
 --- Measures a live vehicle and stores the profile on its library entry.
@@ -277,7 +323,7 @@ function V.Profile(E, Ctrl)
 	if P.Cost <= 0 then P.Cost = P.Mass / 100 + P.Caliber * 3 end
 
 	P.PW = P.Mass > 0 and P.Power / (P.Mass / 1000) or 0 -- kW per tonne
-	P.AutoRole = AutoRole(P)
+	P.AutoType = AutoType(P)
 	P.When = os.time()
 	E.Profile = P
 	V.Save()
@@ -320,7 +366,7 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	V.LastByBase[Req.Base] = Now
 
 	local Owner = V.PickOwner(Req.Base)
-	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry.ID) or {}).Footprint or 150, Req.Yaw or Req.Base:GetAngles().y, { Req.Base })
+	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry) or {}).Footprint or 150, Req.Yaw or Req.Base:GetAngles().y, { Req.Base })
 	if not Spot then
 		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
 		return

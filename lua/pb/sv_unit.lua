@@ -51,7 +51,7 @@ function Units.Create(Base, Entry, Ents, Controllers)
 	local U = setmetatable({
 		Id = Units.NextId, Base = Base, Entry = Entry, Ents = Ents, Controllers = Controllers,
 		Alive = true, Activated = false, Spawned = CurTime(), ActivateAt = CurTime() + 1.2,
-		Role = PB.Vehicles.Role(Entry), Power = PB.Vehicles.Power(Entry), Price = PB.Vehicles.Price(Entry),
+		Role = PB.Vehicles.Role(Entry), Traits = PB.TypeTraits(PB.Vehicles.Role(Entry)), Power = PB.Vehicles.Power(Entry), Price = PB.Vehicles.Price(Entry),
 		Diff = Diff, NextFast = 0, NextSlow = 0, Health = 1, Errors = 0,
 		Path = nil, PathIdx = 1, Order = nil, PWM = 0, Turning = false,
 		StuckTime = 0, StuckCount = 0, RecoverUntil = 0, AvoidUntil = 0, AvoidBias = 0, YieldUntil = 0,
@@ -125,6 +125,7 @@ function Unit:Activate()
 	if not P or (P.When or 0) < os.time() - 86400 * 7 then
 		PB.Vehicles.Profile(self.Entry, Ctrl)
 		self.Role, self.Power, self.Price = PB.Vehicles.Role(self.Entry), PB.Vehicles.Power(self.Entry), PB.Vehicles.Price(self.Entry)
+		self.Traits = PB.TypeTraits(self.Role)
 	end
 
 	self.Activated = true
@@ -192,7 +193,7 @@ local function Avoidances(U)
 		-- Flanking: approach enemy-held ground away from where enemy armor was last seen.
 		for _, O in ipairs(Units.List) do
 			if O.Alive and O.Pos and PB.BasesHostile(O.Base, U.Base) then
-				Avoid[#Avoid + 1] = { O.Pos, 1800 * 1800, U.Role == "light" and 3 or 1.2 }
+				Avoid[#Avoid + 1] = { O.Pos, 1800 * 1800, U.Traits.Flank }
 			end
 			if #Avoid > 24 then break end
 		end
@@ -417,8 +418,13 @@ function Unit:UpdateFire(Now)
 			Fire3 = true
 			self.NextMissile = Now + 5
 		end
-		if Fire1 and self.Role ~= "light" and self.Role ~= "support" and IsValid(self.Gun1) and self.Gun1.State == "Loaded" and self.Diff.Angling then
+		if Fire1 and self.Traits.StopToShoot and IsValid(self.Gun1) and self.Gun1.State == "Loaded" and self.Diff.Angling then
 			self.HaltUntil = Now + 0.5 -- brief stop for an accurate shot
+		end
+		-- Standoff types (SPG) hold position and keep firing once the target is far enough away.
+		local Standoff = self.Traits.Standoff
+		if Standoff > 0 and Dist > Standoff and not (self.Order and self.Order.Type == "retreat") then
+			self.HaltUntil = math_max(self.HaltUntil, Now + 1.0)
 		end
 	end
 
@@ -466,7 +472,7 @@ function Unit:Drive(Now)
 		if Tgt and Tgt.Visible and self.Diff.Angling and Now >= self.HaltUntil then
 			local TP = Tgt.Point or self.Pos
 			local ToYaw = (TP - self.Pos):Angle().y
-			local Off = self.Role == "light" and 0 or 25
+			local Off = self.Traits.Angle
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
 			local Err = math_abs(E1) < math_abs(E2) and E1 or E2

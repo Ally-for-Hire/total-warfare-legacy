@@ -52,9 +52,11 @@ local function Snapshot(Ply)
 	for ID, E in pairs(V.Library) do
 		local P = E.Profile or {}
 		S.Vehicles[#S.Vehicles + 1] = {
-			ID = ID, Name = E.Name, Role = E.Role, AutoRole = P.AutoRole, Enabled = E.Enabled,
-			Price = V.Price(E), Cost = P.Cost, Mass = P.Mass, Caliber = P.Caliber, PW = P.PW, Crew = P.Crew,
-			CostOverride = E.CostOverride, Error = E.Error,
+			ID = ID, Name = E.Name, Role = E.Role, Type = V.Role(E), AcfType = E.RawType, Mobility = E.Mobility,
+			Pack = E.PackName, Author = E.Author, Bundled = E.Bundled, Description = E.Description,
+			Enabled = E.Enabled, Price = V.Price(E), Cost = P.Cost or E.MetaCost, Profiled = P.Cost ~= nil,
+			Mass = P.Mass or (E.WeightT and E.WeightT * 1000), Caliber = P.Caliber, PW = P.PW, Crew = P.Crew,
+			CostOverride = E.CostOverride, Error = E.Error or E.Unsupported,
 		}
 	end
 	table.SortByMember(S.Vehicles, "Name", true)
@@ -141,6 +143,11 @@ Commands.base_join = function(Ply, Args)
 	Reply(Ply, Base and ("You now fight for " .. Base:GetFactionName()) or "You left your faction.")
 end
 
+Commands.veh_reseed = function(Ply)
+	V.SeedBundled()
+	Reply(Ply, "Reloaded ACF's bundled public vehicles.")
+end
+
 Commands.veh_files = function(Ply)
 	SendTable(Ply, "files", V.ListFiles())
 end
@@ -156,8 +163,8 @@ end
 Commands.veh_update = function(_, Args)
 	local E = isstring(Args.id) and V.Library[Args.id]
 	if not E then return end
-	if isstring(Args.name) and Args.name ~= "" then E.Name = string.sub(Args.name, 1, 48) end
-	if isstring(Args.role) and (Args.role == "auto" or PB.Roles[Args.role]) then E.Role = Args.role end
+	if isstring(Args.name) and Args.name ~= "" then E.Name = string.sub(Args.name, 1, 48) E.CustomName = E.Name end
+	if isstring(Args.role) and (Args.role == "auto" or PB.Types[Args.role]) then E.Role = Args.role end
 	if isbool(Args.enabled) then E.Enabled = Args.enabled end
 	if isnumber(Args.cost) then E.CostOverride = math.Clamp(math.floor(Args.cost), 0, 5000) end
 	if Args.clearError then E.Error = nil V.Cache[E.ID] = nil end
@@ -188,7 +195,7 @@ Commands.veh_test = function(Ply, Args)
 		local P = V.Profile(E, Ctrl)
 		if IsValid(Ply) and P then
 			Reply(Ply, string.format("%s: cost %.0f, %.1f t, %dmm, %.1f kW/t, %d crew -> %s (price %d)",
-				E.Name, P.Cost, P.Mass / 1000, P.Caliber, P.PW, P.Crew, P.AutoRole, V.Price(E)))
+				E.Name, P.Cost, P.Mass / 1000, P.Caliber, P.PW, P.Crew, V.Role(E), V.Price(E)))
 		end
 	end)
 	timer.Simple(20, function() V.RemoveEnts(List) end)
@@ -290,11 +297,11 @@ PB.Sched.Every("hud_units", 1, function()
 		net.WriteUInt(U.Base:EntIndex(), MAX_EDICT_BITS)
 		net.WriteVector(U.Pos)
 		net.WriteUInt(math.Clamp(math.floor(U.Health * 15), 0, 15), 4)
-		net.WriteUInt(PB.RoleIndex and PB.RoleIndex[U.Role] or 0, 3)
+		net.WriteUInt(PB.TypeIndex[U.Role] or 0, 3)
 		net.WriteBool(U.Target ~= nil and U.Target.Visible == true)
 	end
 	net.Send(To)
 end)
 
-PB.RoleIndex = {}
-for I, R in ipairs(PB.RoleOrder) do PB.RoleIndex[R] = I end
+PB.TypeIndex = {}
+for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end

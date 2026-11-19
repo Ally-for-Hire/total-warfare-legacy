@@ -168,7 +168,7 @@ local function Open()
 		Roster:SetTall(130)
 		Roster:SetMultiSelect(true)
 		Roster:AddColumn("Vehicle")
-		Roster:AddColumn("Role"):SetFixedWidth(80)
+		Roster:AddColumn("Type"):SetFixedWidth(70)
 		Roster:AddColumn("Price"):SetFixedWidth(50)
 
 		local ErrorL = Label(Right, "")
@@ -222,7 +222,7 @@ local function Open()
 			for _, ID in ipairs(B.Roster or {}) do Allowed[ID] = true end
 			Roster:Clear()
 			for _, Veh in ipairs(S.Vehicles or {}) do
-				local Line = Roster:AddLine(Veh.Name, Veh.Role == "auto" and (Veh.AutoRole or "?") or Veh.Role, Veh.Price)
+				local Line = Roster:AddLine(Veh.Name, Veh.Type or "?", Veh.Price)
 				Line.PB_Key = Veh.ID
 				if Allowed[Veh.ID] then Line:SetSelected(true) end
 			end
@@ -257,7 +257,7 @@ local function Open()
 		P:DockPadding(6, 6, 6, 6)
 		Sheet:AddSheet("Vehicles", P, "icon16/car.png")
 
-		local Help = Label(P, "Vehicles are AdvDupe2 files with an ACF All-In-One controller. Put them in data/pb_vehicles/ (or use any file under data/advdupe2/). Test Spawn profiles cost, mass, gun and power so commanders can pick the right vehicle.")
+		local Help = Label(P, "The library is ACF-3's bundled public vehicles (data_static/acf_public_dupes), typed with ACF's own metadata (MBT, LT, IFV, SPG, AA, Transport). Aircraft are listed but disabled. Test Spawn measures live cost, mass, gun and power. You can still add extra AIO dupes from data/.")
 		Help:SetWrap(true)
 		Help:SetTall(34)
 
@@ -265,14 +265,16 @@ local function Open()
 		List:Dock(FILL)
 		List:SetMultiSelect(false)
 		List:AddColumn("Name")
-		List:AddColumn("Role"):SetFixedWidth(90)
+		List:AddColumn("Type"):SetFixedWidth(80)
+		List:AddColumn("Mobility"):SetFixedWidth(60)
+		List:AddColumn("Pack / author"):SetFixedWidth(150)
 		List:AddColumn("Price"):SetFixedWidth(50)
 		List:AddColumn("ACF cost"):SetFixedWidth(60)
 		List:AddColumn("Mass t"):SetFixedWidth(55)
 		List:AddColumn("Gun mm"):SetFixedWidth(55)
 		List:AddColumn("kW/t"):SetFixedWidth(45)
 		List:AddColumn("Crew"):SetFixedWidth(40)
-		List:AddColumn("Status"):SetFixedWidth(200)
+		List:AddColumn("Status"):SetFixedWidth(190)
 
 		local Bar = P:Add("DPanel")
 		Bar:Dock(BOTTOM)
@@ -293,7 +295,8 @@ local function Open()
 			return B
 		end
 
-		RowBtn(Row1, "Add vehicle file...", function() PB.Cmd("veh_files", {}) end):SetIcon("icon16/add.png")
+		RowBtn(Row1, "Reload ACF vehicles", function() PB.Cmd("veh_reseed", {}) end):SetIcon("icon16/arrow_refresh.png")
+		RowBtn(Row1, "Add extra dupe file...", function() PB.Cmd("veh_files", {}) end):SetIcon("icon16/add.png")
 		RowBtn(Row1, "Test spawn + profile", function() local ID = Selected(List) if ID then PB.Cmd("veh_test", { id = ID }) end end):SetIcon("icon16/wrench.png")
 		RowBtn(Row1, "Enable / disable", function()
 			local ID = Selected(List)
@@ -301,15 +304,15 @@ local function Open()
 			if Row then PB.Cmd("veh_update", { id = ID, enabled = not Row.Enabled }) end
 		end)
 		RowBtn(Row1, "Retry (clear error)", function() local ID = Selected(List) if ID then PB.Cmd("veh_update", { id = ID, clearError = true }) end end)
-		RowBtn(Row1, "Remove", function() local ID = Selected(List) if ID then PB.Cmd("veh_remove", { id = ID }) end end):SetIcon("icon16/delete.png")
+		RowBtn(Row1, "Remove / disable", function() local ID = Selected(List) if ID then PB.Cmd("veh_remove", { id = ID }) end end):SetIcon("icon16/delete.png")
 
 		local RoleBox = Row2:Add("DComboBox")
 		RoleBox:Dock(LEFT)
 		RoleBox:SetWide(170)
 		RoleBox:DockMargin(0, 0, 4, 0)
-		RoleBox:SetValue("Set role...")
-		RoleBox:AddChoice("Auto (from profile)", "auto")
-		for _, R in ipairs(PB.RoleOrder) do RoleBox:AddChoice(PB.Roles[R].Label, R) end
+		RoleBox:SetValue("Override type...")
+		RoleBox:AddChoice("ACF metadata type (default)", "auto")
+		for _, T in ipairs(PB.TypeOrder) do RoleBox:AddChoice(T .. " - " .. PB.Types[T].Label, T) end
 		RoleBox.OnSelect = function(_, _, _, Role)
 			local ID = Selected(List)
 			if ID then PB.Cmd("veh_update", { id = ID, role = Role }) end
@@ -328,9 +331,10 @@ local function Open()
 
 		Panels.Vehicles = function(S)
 			Refill(List, S.Vehicles or {}, function(V) return V.ID end, function(V)
-				local Role = V.Role == "auto" and ("auto: " .. (V.AutoRole or "?")) or V.Role
-				local Status = V.Error and ("ERROR: " .. V.Error) or (V.Enabled and (V.Cost and "ready" or "ready - not profiled yet") or "disabled")
-				return { V.Name or V.ID, Role, V.Price or "", V.Cost and math.Round(V.Cost) or "-", V.Mass and math.Round(V.Mass / 1000, 1) or "-",
+				local Type = (V.Type or "?") .. ((V.Role and V.Role ~= "auto") and " (override)" or "")
+				local Status = V.Error and (V.Error) or (V.Enabled and (V.Profiled and "ready" or "ready - not profiled yet") or "disabled")
+				local Pack = V.Bundled and ((V.Pack or "?") .. (V.Author and (" / " .. V.Author) or "")) or "custom file"
+				return { V.Name or V.ID, Type, V.Mobility or "-", Pack, V.Price or "", V.Cost and math.Round(V.Cost) or "-", V.Mass and math.Round(V.Mass / 1000, 1) or "-",
 					V.Caliber and math.Round(V.Caliber) or "-", V.PW and math.Round(V.PW, 1) or "-", V.Crew or "-", Status }
 			end)
 			Bar:SetEnabled(S.CanEdit)

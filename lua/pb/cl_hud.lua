@@ -9,7 +9,7 @@ PB.ClientUnits = PB.ClientUnits or {}
 
 local surface, draw, cam, math = surface, draw, cam, math
 local WHITE, SHADOW, NEUTRAL, CONTEST = Color(255, 255, 255), Color(0, 0, 0, 200), Color(200, 200, 200), Color(255, 220, 60)
-local ROLE_GLYPH = { "L", "M", "H", "TD", "S" }
+local ROLE_GLYPH = { "MBT", "LT", "IFV", "SPG", "AA", "T" } -- order = PB.TypeOrder
 
 net.Receive(PB.Net.Units, function()
 	local N = net.ReadUInt(8)
