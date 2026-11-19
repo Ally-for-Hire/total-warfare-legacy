@@ -23,7 +23,11 @@ hunts, which order units at enemy contact positions, made it frequent.
 | `hangB-wd-gm_construct` | same + `--watchdog` | `hang_lua.txt`: `lua busy 5.0 s since last Tick; jobs=nav_solve`, stack `sv_nav.lua:16 CellKey <- :313 Nearest <- :542 Solve <- pcall <- :566 Drain` |
 | `hangC-fixed-gm_construct` | fixed, `--inject nav_inf` | full run, `inject: nav_inf answered nogoal`, no PB errors |
 | `hang-1`, `hang-2` (x2) | unfixed main + `--watchdog`, bigcity 600 s | all three clean: the field hang needs a flung unit, so it is rare on main |
-| `hangD1`, `hangD2` | fixed, bigcity 600 s seed 11, consecutive | see "Done gate" below |
+| `hangD1` | fixed, bigcity 600 s | full run; one PB error `sv_infantry_brain.lua:30` NULL (escort baseplate gone), fixed in b693415 |
+| `hangD2` | fixed + infantry fix, bigcity 600 s | all gates pass |
+| `hangD3` | same, bigcity 600 s | **hung at T~100**, no PB error, no watchdog (see Open) |
+| `hangE` x2 | same + `--watchdog`, bigcity 600 s, parallel | both full runs, no PB errors |
+| `hangF` x2 | same, JIT on, bigcity 600 s, parallel | both full runs, no PB errors (instance 1 all gates pass) |
 
 No `.mdmp` anywhere under `swarm/i*` or the game install: not a crash dialog.
 
@@ -45,6 +49,23 @@ No `.mdmp` anywhere under `swarm/i*` or the game install: not a crash dialog.
 - `--inject nav_inf`: a path request to an inf goal at t=30; must answer `nogoal`, never hang.
 - After a hang the harness archives only `console.log`; read `swarm/i<n>/garrysmod/data/pb_selftest/`
   before the next run on that slot wipes it.
+
+## Done gate status
+Fixed build, gm_bigcity_improved 600 s seed 11: D2, F1, F2 clean with no PB errors (F1/F2 consecutive after D3),
+D3 hung. The gate "two consecutive clean runs" is met by hangF but a residual hang exists, so the hunt is not
+closed.
+
+## Open: the hangD3 freeze
+Fixed code, JIT on, T~100 s. Just before it: `T-85M` died 9.5 s after spawning at z=-8569 (about 2500 u above
+the street at -11116), every part "removed while alive", i.e. flung at spawn; then a new vehicle (Bandidi) became
+ready at Blue's spawn exit (8583,7566), where AA-35 was stuck `blocked_world`. Every bigcity run has units wedged
+at that spot. Unknown whether the freeze is Lua or engine. Tally: watchdog runs (JIT off) 0 hangs in 5;
+JIT-on runs 3 in 7 before and after the fix (m2, mob-2, D3). Next step: run JIT on with a monitor that takes
+3 minidumps 3 s apart when progress.txt goes stale (`tools/hang_dump.ps1` from 32-bit PowerShell, then
+`python tools/hang_where.py *.dmp`): `lua_shared.dll` on the main thread = Lua spin (then look for another
+position-bounded loop, possibly in ACF or another addon); `vphysics.dll` = solver stall (then the spawn exit
+at 8583,7566 and fling-at-activation are the suspects). Tool validated on a live server (main thread seen in
+vphysics.dll at that instant).
 
 ## Not fixed here
 Where the inf positions are born (fling physics) is not removed; the general branch's `Nudge` cap reduces
