@@ -114,7 +114,44 @@ function Inf.ShimOwner(NPC)
 	NPC.UniqueID = function() return "0" end
 end
 
-local AT_SLOT, AT_WEAPON = 2, "weapon_acf_bazooka" -- one anti-armour soldier in every four
+local AT_SLOT, AT_SLOT2 = 2, 4 -- one anti-armour soldier in every four; a second one when the squad composes "2at"
+--- Every launcher an AT soldier carries: the pack's installed launchers (fastest first), else the HL2 RPG prop (PB fires
+--- the guided missile). Warm-up spawns each once.
+function Inf.ATWeapons()
+	local L = Inf.HasSweps() and Inf.Launchers and Inf.Launchers()
+	return L and #L > 0 and L or { "weapon_rpg" }
+end
+function Inf.ATWeapon() return Inf.ATWeapons()[1] end
+
+--- Makes a soldier anti-armour: gives him the AT launchers from index From on (the first one may already be his spawn
+--- weapon) and holds the first.
+function Inf.ArmAT(NPC, From)
+	NPC.PB_AT = true
+	local L = Inf.ATWeapons()
+	for I = From or 1, #L do pcall(NPC.Give, NPC, L[I]) end
+	pcall(NPC.SelectWeapon, NPC, L[1])
+end
+
+-- Squad composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
+-- which vehicles the enemy fields; a squad spawned before anything is known composes on its first vehicle contact (a
+-- rifleman takes the spare launchers). Scored when the squad is gone, by the vehicle damage and kills it made.
+Inf.CompSelect = Inf.CompSelect or PB.Adapt.New({ Decay = 0.95, Floor = 0.15 })
+local COMP = { light = { { Key = "2at", Prior = 0.6 }, { Key = "1at", Prior = 0.45 } },
+	armor = { { Key = "1at", Prior = 0.55 }, { Key = "2at", Prior = 0.45 } } }
+function Inf.ComposeAT(Squad, Mix)
+	if Squad.Comp or not COMP[Mix] then return end
+	Squad.Comp, Squad.CompCtx, Squad.ATDmg, Squad.ATKills = Inf.CompSelect:Choose("comp:" .. Mix, COMP[Mix]) or "1at", Mix, 0, 0
+	if Squad.Comp ~= "2at" then return end
+	for I, N in ipairs(Squad.Members) do
+		if IsValid(N) and not N.PB_AT and (I == AT_SLOT2 or I == #Squad.Members) then Inf.ArmAT(N, 1) return end
+	end
+end
+hook.Add("PB_SquadWiped", "PB_InfantryComp", function(Squad)
+	if not Squad.Comp then return end
+	local Outcome = math.min(1, (Squad.ATKills or 0) * 0.5 + (Squad.ATDmg or 0) / 2000)
+	Inf.CompSelect:Report("comp:" .. Squad.CompCtx, Squad.Comp, Outcome, "sq:" .. Squad.Id)
+	hook.Run("PB_SquadComp", Squad, Outcome)
+end)
 
 local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	local Def = Inf.Kinds[Kind]
@@ -128,18 +165,17 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
 	local Weapon = Def.Weapons[(Slot - 1) % #Def.Weapons + 1]
-	if Slot % 4 == AT_SLOT % 4 then
-		NPC.PB_AT = true
-		-- With the ACF SWEP pack the soldier carries the real launcher; without it the HL2 RPG is only the prop and PB
-		-- fires the guided missile (sv_infantry_at.lua).
-		Weapon = Inf.HasSweps() and AT_WEAPON or "weapon_rpg"
-	end
+	local AT = Slot % 4 == AT_SLOT % 4 or Squad.Comp == "2at" and Slot % 4 == AT_SLOT2 % 4
+	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
+	-- fires the guided missile (sv_infantry_at.lua).
+	if AT then Weapon = Inf.ATWeapon() end
 	NPC:SetKeyValue("additionalequipment", Weapon)
 	Inf.ShimOwner(NPC)
 	Done = PB.Sched.Span("inf.spawn")
 	NPC:Spawn()
 	NPC:Activate()
 	Done()
+	if AT then Inf.ArmAT(NPC, 2) end
 	NPC:SetHealth(Def.Health)
 	NPC:SetMaxHealth(Def.Health)
 	NPC:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(Squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
@@ -155,8 +191,8 @@ end
 -- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
 
 
---- Spawns a squad next to a base. Returns the squad or nil.
-function Inf.SpawnSquad(Base)
+--- Spawns a squad next to a base (or at At). Returns the squad or nil.
+function Inf.SpawnSquad(Base, At)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	local Size = PB.CV.SquadSize:GetInt()
 	if Inf.NPCCount() + Size > PB.CV.MaxNPCs:GetInt() then return end
@@ -164,8 +200,10 @@ function Inf.SpawnSquad(Base)
 	Inf.NextId = Inf.NextId + 1
 	local Squad = { Id = Inf.NextId, Base = Base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(Base),
 		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime() }
+	local Intel = PB.Intel and PB.Intel.For and PB.Intel.For(Base)
+	Inf.ComposeAT(Squad, Intel and PB.ATAim.ThreatMix(Intel:Threats(CurTime()))) -- nil mix: compose on first contact
 
-	local Center = Base:GetPos() + Base:GetForward() * 220
+	local Center = At or Base:GetPos() + Base:GetForward() * 220
 	for I = 1, Size do
 		local Off = Angle(0, I * (360 / Size), 0):Forward() * 90
 		local Tr = util.TraceHull({ start = Center + Off + Vector(0, 0, 40), endpos = Center + Off - Vector(0, 0, 200),
@@ -252,7 +290,9 @@ function Inf.Plan(Base, Units, Infos)
 
 	for _, S in ipairs(Squads) do
 		if S.Escort and (not S.Escort.Alive or (S.Escort.Order and S.Escort.Order.Type == "retreat")) then Inf.Attach(S, nil) end
-		if not S.Escort then
+		if Inf.Hunt(S, CurTime(), 3000) then -- a lone hostile vehicle nearby beats escort duty: little units kill big ones
+			Inf.Attach(S, nil)
+		elseif not S.Escort then
 			local Pos = S.Pos or Base:GetPos()
 			local Best, BestI, BestD = nil, nil, math.huge
 			for I, U in ipairs(Needy) do

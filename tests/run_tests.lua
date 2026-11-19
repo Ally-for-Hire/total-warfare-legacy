@@ -59,12 +59,14 @@ PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
 dofile(Root .. "lua/pb/sv_scheduler.lua")
+dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
 isstring = function(V) return type(V) == "string" end
 isnumber = function(V) return type(V) == "number" end
+istable = function(V) return type(V) == "table" end
 do -- load the real type table from sh_config.lua with just enough mocks
 	local SavedPB = PB
 	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
@@ -146,6 +148,19 @@ Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready, Nav.PathCache = Pos,
 -- Nearest
 Check(Nav.Nearest(Vector(810, 790, 0)) == Id(2, 2), "Nearest picks the closest grid node")
 Check(Nav.Nearest(Vector(-5000, -5000, 0)) == Id(0, 0), "Nearest falls back to brute force far outside the hash")
+-- Server hang (docs/HANG.md): an inf / huge position made the grid walks in Nearest and MarkBad loop forever (inf + 1 == inf).
+-- A count hook turns a regression into a failure instead of a frozen test run.
+for _, Bad in ipairs({ math.huge, -math.huge, 1e30, 0 / 0 }) do
+	local Ok, Err = pcall(function()
+		debug.sethook(function() error("endless loop") end, "", 5e6)
+		local N = Nav.Nearest(Vector(Bad, 0, 0))
+		Nav.MarkBad(Vector(0, Bad, 0), 5)
+		debug.sethook()
+		return N
+	end)
+	debug.sethook()
+	Check(Ok and Err == nil, "Nearest / MarkBad return at once for a non-finite position " .. tostring(Bad) .. " (" .. tostring(Err) .. ")")
+end
 
 -- Path around the wall
 local Result
@@ -301,6 +316,39 @@ for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NUL
 	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
 end
 
+-- A new vehicle must never be unfrozen inside another unit: that stalled VPhysics for good (docs/HANG.md) ------
+do
+	local function Part(Lo, Hi, Owner) return { PB_Unit = Owner, WorldSpaceAABB = function() return Lo, Hi end } end
+	local Other = { Id = 7 }
+	local Points, Removed, Activated = 100, 0, false
+	local Base = { GetPoints = function() return Points end, SetPoints = function(_, P) Points = P end }
+	local Mine = Part(Vector(0, 0, 0), Vector(400, 300, 150))
+	local U = setmetatable({ Id = 9, Ents = { Mine }, Base = Base, Price = 40, Entry = { Name = "T" }, Controllers = {}, Spawned = 0 }, PB.Units.Meta)
+	local InBox = {}
+	local OldEnts, OldRemove, OldMsg = ents, PB.Vehicles and PB.Vehicles.RemoveEnts, MsgN
+	ents = { FindInBox = function() return InBox end, FindByClass = function() return {} end }
+	PB.Vehicles = PB.Vehicles or {}
+	PB.Vehicles.RemoveEnts = function() Removed = Removed + 1 end
+	MsgN = function() end
+	U.Shutdown = function() end
+	local Inside = Part(Vector(100, 100, 20), Vector(200, 200, 90), Other)
+	InBox = { Mine, Inside, Inside, Inside }
+	Check(U:SpawnIntruder() == Other, "three foreign parts inside a new vehicle's box name the intruder")
+	InBox = { Mine, Inside, Inside }
+	Check(U:SpawnIntruder() == nil, "two foreign parts (a neighbour touching) do not block activation")
+	InBox = { Mine, Mine, Mine }
+	Check(U:SpawnIntruder() == nil, "the vehicle's own parts never count")
+	InBox = { Mine, Inside, Inside, Inside }
+	U:Activate(100)
+	Check(U.Activated ~= true and U.ActivateAt == 101 and U.Why == "spawn_blocked" and Removed == 0, "blocked spawn stays frozen and retries in 1 s")
+	U:Activate(119)
+	Check(Removed == 0, "still waiting before the 20 s limit")
+	U:Activate(120)
+	Check(Removed == 1 and Points == 140, "after 20 s blocked the vehicle is despawned with a full refund (points " .. Points .. ")")
+	ents, MsgN = OldEnts, OldMsg
+	PB.Vehicles.RemoveEnts = OldRemove
+end
+
 -- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 PB.Sched.Every("slow_test_task", 1, function() local T0 = os.clock() while os.clock() - T0 < 0.06 do end end)
@@ -419,6 +467,52 @@ do
 	Nav.Count, Nav.PathCache = 400, {}
 end
 
+-- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
+do
+	local function Route(Opts, From, To)
+		local Got
+		Nav.Request({}, From, To, nil, function(P) Got = P end, Opts)
+		for _ = 1, 8 do Tick() end
+		return Got
+	end
+	local function MinMid(Path, Pred)
+		local M = math.huge
+		for I = 1, #Path - 1 do M = math.min(M, Pred(Path[I])) end
+		return M
+	end
+	-- the straight row y = 4000 (Y = 10) is a narrow lane (100 u), everything else is a 600 u road
+	Nav.Wid = {}
+	for N = 1, 400 do Nav.Wid[N] = 600 end
+	for X = 0, 19 do Nav.Wid[Id(X, 10)] = 100 end
+	local From, To = Vector(0, 4000, 0), Vector(7600, 4000, 0)
+	local Narrow = Route({ Width = 80, Mode = 1 }, From, To)
+	local Wide = Route({ Width = 300, Mode = 2 }, From, To)
+	Check(Narrow and MinMid(Narrow, function(P) return math.abs(P.y - 4000) end) < 1, "a narrow vehicle takes the short lane")
+	Check(Wide and MinMid(Wide, function(P) return math.abs(P.y - 4000) end) > 300, "a wide vehicle leaves the narrow lane for the road")
+	Nav.Wid = nil
+
+	-- a spot marked bad is steered around, and forgotten once the memory has faded
+	Nav.PenW, Nav.PenT = {}, {}
+	local Bad = Vector(3800, 4000, 0)
+	Nav.MarkBad(Bad, 20, 450)
+	local Around = Route({ Mode = 1 }, From, To)
+	Check(Around and MinDistTo(Around, Bad) >= 400, "a stuck spot is routed around (" .. string.format("%.0f", Around and MinDistTo(Around, Bad) or -1) .. " u)")
+	Now = Now + 400
+	local Healed = Route({ Mode = 1 }, From, To)
+	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
+	Nav.PenW, Nav.PenT = {}, {}
+
+	-- mode 3 offers a different route than mode 1 for some seeds
+	local Base = Route({ Mode = 1 }, From, To)
+	local Differs = false
+	for Seed = 1, 6 do
+		local Alt = Route({ Mode = 3, Seed = Seed }, From, To)
+		if Alt and Base and (#Alt ~= #Base or MinDistTo(Alt, Vector(3800, 4000, 0)) > 150) then Differs = true end
+	end
+	Check(Differs, "alt mode finds a different route")
+	Check(Nav.Stats.Searches >= 7 and Nav.Stats.WorstSliceMs >= 0, "nav stats are counted")
+end
+
 -- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------
 dofile(Root .. "lua/pb/sv_adapt.lua")
 do
@@ -466,6 +560,145 @@ do
 	local Small = PB.Adapt.New({ MaxContexts = 3 })
 	for I = 1, 10 do Small:Report("ctx" .. I, "k", 1, "s") end
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
+end
+
+-- General and intel (R6, docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
+dofile(Root .. "lua/pb/sv_intel.lua")
+dofile(Root .. "lua/pb/sv_general.lua")
+do
+	local Gen, Intel = PB.General, PB.Intel
+	local Seed = 777
+	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
+	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+	local function Pt(X, Y) return { x = X, y = Y, z = 0 } end
+	local function Zn(Id, X, Y, Owner, Enemy, Cls)
+		Enemy = Enemy or 0
+		return { Id = Id, Name = "z" .. Id, Pos = Pt(X, Y), Radius = 600, Owner = Owner, Value = 1, Contact = Enemy, Enemy = Enemy, EnemyCls = Enemy > 0 and { [Cls or "armor"] = Enemy } or {} }
+	end
+	local function Army(N, Cost, Class, X, Y)
+		local Out = {}
+		for I = 1, N do Out[I] = { Id = I, Cost = Cost, Class = Class, Pos = Pt(X + (I % 4) * 40, Y + (I % 3) * 40) } end
+		return Out
+	end
+	local function World(Now, Zones, Units, Threats, Roles)
+		return { Now = Now, Home = Pt(0, 0), Zones = Zones, Units = Units, Threats = Threats or {}, Roles = Roles or { "LT", "IFV", "MBT", "AA", "SPG" }, Income = 15 }
+	end
+	local function Tasks(R)
+		local T = {}
+		for _, O in ipairs(R.Orders) do T[O.Task] = (T[O.Task] or 0) + 1 end
+		return T
+	end
+
+	-- Masses before assaulting: two tanks do not attack a zone held by 400; six do, together, keeping a reserve.
+	local G = Gen.New()
+	local function Z1(E) return { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, E or 400) } end
+	local Few = Army(2, 150, "MBT", 3100, 0)
+	local R
+	for K = 1, 5 do R = G:Think(World(K * 4, Z1(), Few)) end
+	Check(G.Stats.Assaults == 0 and R.Plan == "build-up" and R.Target and R.Target.Id == 2, "general: too weak to assault, it builds up (" .. tostring(R.Plan) .. ")")
+	local More = Army(6, 150, "MBT", 3100, 0)
+	R = G:Think(World(24, Z1(), More))
+	local T = Tasks(R)
+	Check(G.Stats.Assaults == 1 and G.Stats.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and G.Stats.MinLaunchMargin >= 1, "general: assaults once massed over its learned threshold, ratio " .. string.format("%.2f", G.Stats.MinLaunchRatio))
+	Check((T.assault or 0) >= 2 and (T.reserve or 0) >= 1, "general: the wave attacks together while a reserve stays back (assault " .. (T.assault or 0) .. ", reserve " .. (T.reserve or 0) .. ")")
+	R = G:Think(World(28, Z1(2000), More))
+	Check(G.Stats.Fallbacks == 1 and G.Main.State == "stage", "general: a wave facing a much bigger force falls back to regroup")
+
+	-- Picks the weak spot; keeps a reserve.
+	G = Gen.New()
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1), Zn(2, 12000, 3000, -1, 600), Zn(3, 12000, -3000, -1, 100) }, Army(8, 150, "MBT", 3100, 0)))
+	Check(R.Target and R.Target.Id == 3, "general: chooses the weakly held zone (" .. tostring(R.Target and R.Target.Id) .. ")")
+	Check(G.Reserve.Cost >= 0.25 * 1200 and G.Reserve.Cost <= 1.5 * 0.25 * 1200, "general: keeps a quarter of the army in reserve (" .. G.Reserve.Cost .. ")")
+
+	-- A small threat is answered locally; a hopeless one is let go and no unit is fed into it.
+	G = Gen.New()
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1, 100, "light"), Zn(3, 4000, 8000, 1, 5000, "heavy"), Zn(4, 14000, 0, -1, 200) }, Army(8, 150, "IFV", 3500, 0)))
+	local DefendsZ1, IntoZ3 = false, false
+	for _, O in ipairs(R.Orders) do
+		if O.Task == "defend" and O.Zone and O.Zone.Id == 1 then DefendsZ1 = true end
+		if O.Zone and O.Zone.Id == 3 then IntoZ3 = true end
+	end
+	Check(DefendsZ1, "general: a small threat to a held zone gets a local defence")
+	Check(not IntoZ3 and G.Stats.Abandons == 1, "general: a zone it cannot hold is let go, no unit sent there")
+
+	-- Omniscient about players: a lone big player tank is hunted by massed cheaper units.
+	G = Gen.New()
+	local Ply = { Key = "p1", Cls = "heavy", Cost = 1500, Pos = Pt(8000, 0), Age = 0, Player = true }
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1), Zn(2, 20000, 0, 0) }, Army(30, 150, "MBT", 3100, 0), { Ply }))
+	Check(R.Target and R.Target.Id == "hp1" and G.Stats.Assaults == 1, "general: hunts the lone player tank with mass (" .. tostring(R.Target and R.Target.Id) .. ")")
+
+	-- A counter that keeps losing is replaced: air threat -> AA first; after AA keeps dying to it, IFV is bought more.
+	G = Gen.New()
+	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true }
+	local Roles = { "AA", "IFV", "MBT" }
+	local function Wants(N)
+		local C = {}
+		for K = 1, N do
+			local Q = G:Think(World(K * 4, { Zn(1, 4000, 0, 1) }, Army(2, 100, "LT", 3100, 0), { Air }, Roles))
+			C[Q.Want] = (C[Q.Want] or 0) + 1
+			R = Q
+		end
+		return C
+	end
+	local Before = Wants(60)
+	Check((Before.AA or 0) > 30 and R.WantCls == "air" and R.Plan == "counter", "general: answers a player aircraft with AA (AA " .. (Before.AA or 0) .. "/60, plan " .. tostring(R.Plan) .. ")")
+	for K = 1, 80 do Gen.Learn(nil, 1500, "air", "AA", 150, "light", "victim" .. K) end
+	local After = Wants(60)
+	Check((After.IFV or 0) > (After.AA or 0), "general: switches composition when AA keeps losing (IFV " .. (After.IFV or 0) .. " vs AA " .. (After.AA or 0) .. ")")
+	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+
+	-- Intel: unseen contacts fade and are forgotten, seen-again players do not, looking at an empty spot clears it.
+	local I = Intel.New()
+	I:See("a", "armor", 200, Pt(0, 0), 0)
+	I:See("p", "air", 900, Pt(50000, 0), 0, true)
+	I:See("p", "air", 900, Pt(50000, 0), 60, true)
+	local Th = {}
+	for _, X in ipairs(I:Threats(60)) do Th[X.Key] = X.Cost end
+	Check(math.abs(Th.a - 100) < 1 and Th.p == 900, "intel: unseen contact halves per half-life, re-seen player stays exact")
+	I:Sweep(70, { Pt(100, 100) })
+	Check(I.Mem.a == nil and I.Mem.p ~= nil, "intel: looking at where a contact was, and not seeing it, forgets it")
+	local Zs = { Zn(9, 0, 0, 0) }
+	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
+	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
+
+	-- Two generals in a toy war (tests/general_sim.lua): they mass, keep reserves, do not thrash.
+	local Sim = dofile(Root .. "tests/general_sim.lua")
+	math.randomseed(3)
+	local W = Sim.New()
+	local UnitMin = { 0, 0 }
+	local Ok, Err = pcall(function()
+		for _ = 1, 1200 do
+			Sim.Step(W)
+			for _, U in ipairs(W.Units) do UnitMin[U.Side] = UnitMin[U.Side] + 1 / 60 end
+		end
+	end)
+	Check(Ok, "general sim: 20 minutes without an error " .. tostring(Err))
+	for S = 1, 2 do
+		local St = W.Sides[S].Gen.Stats
+		local Opm = St.Orders / math.max(UnitMin[S], 1)
+		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and (St.MinLaunchMargin or 0) >= 1, "general sim: side " .. S .. " assaults only when massed over its learned threshold (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ", margin " .. string.format("%.2f", St.MinLaunchMargin or 0) .. ")")
+		Check((St.AssaultOut or 0) >= 3, "general sim: side " .. S .. " teaches the assault threshold (" .. tostring(St.AssaultOut) .. " outcomes)")
+		Check(St.ResHeld >= 0.8 * St.ResSamples, "general sim: side " .. S .. " keeps its reserve (" .. St.ResHeld .. "/" .. St.ResSamples .. ")")
+		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
+	end
+	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
+	print(string.format("  general sim (20 min): exchange ratio side1 %.2f side2 %.2f, zones %d/%d", Sim.Ratio(W, 1), Sim.Ratio(W, 2), Sim.Held(W, 1), Sim.Held(W, 2)))
+	math.randomseed(3)
+	local N = Sim.New({ Naive = 2 })
+	Sim.Run(N, 1200)
+	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+
+	-- Cost: one think over 20 zones, 60 units, 40 threats.
+	G = Gen.New()
+	local Zb, Th2 = {}, {}
+	for K = 1, 20 do Zb[K] = Zn(K, K * 1500, (K % 4) * 2000, K < 7 and 1 or K > 14 and -1 or 0) end
+	for K = 1, 40 do Th2[K] = { Key = K, Cls = Gen.Classes[K % 6 + 1], Cost = 150, Pos = Pt(15000 + (K % 8) * 1000, (K % 5) * 1000), Age = 1 } end
+	local Big = Army(60, 200, "IFV", 2000, 0)
+	local T0 = os.clock()
+	for K = 1, 50 do Intel.ZoneEstimates(Zb, Th2) G:Think(World(K * 4, Zb, Big, Th2)) end
+	local Ms = (os.clock() - T0) / 50 * 1000
+	Check(Ms < 5, string.format("general: one think (20 zones, 60 units, 40 threats) costs %.2f ms", Ms))
+	print(string.format("  general think: %.2f ms (20 zones, 60 units, 40 threats)", Ms))
 end
 
 
@@ -880,6 +1113,242 @@ do
 	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil, "debug recorder off again: tasks removed")
 	CreateConVar = SavedCreate
 	concommand.Add = function() end
+end
+
+-- Idle GC (scheduler): quiet ticks finish a GC cycle with PB's small steps, each tick within GcMs
+do
+	local St, Sched = PB.Sched.Stats, PB.Sched
+	collectgarbage("collect")
+	Tick() -- PB notes the heap floor
+	local C0, M0 = St.GcCycles or 0, St.GcMs or 0
+	Tick()
+	Check((St.GcMs or 0) == M0, "idle GC: no help while the heap is under the collector's pause")
+	local Junk, Need = {}, collectgarbage("count") * (Sched.GcPause + 0.5)
+	while collectgarbage("count") < Need do Junk[#Junk + 1] = { #Junk } end
+	Junk = nil
+	local Worst, Ticks = 0, 0
+	for I = 1, 3000 do
+		local G = St.GcMs or 0
+		Tick()
+		Ticks = I
+		Worst = math.max(Worst, (St.GcMs or 0) - G)
+		if (St.GcCycles or 0) > C0 then break end
+	end
+	Check((St.GcCycles or 0) > C0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)") -- os.clock may read 0 ms
+	Check(Worst <= Sched.GcMs * 3, string.format("idle GC: one tick spends about GcMs at most (worst %.2f ms)", Worst))
+end
+
+-- Incremental paster (task P1)
+dofile(Root .. "tests/paste_test.lua")(Check, Root)
+-- ACF endless-loop guard (docs/HANG.md)
+dofile(Root .. "tests/acf_guard_test.lua")(Check, Root)
+
+-- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
+dofile(Root .. "lua/pb/sv_infantry_aim.lua")
+do
+	local Aim = PB.ATAim
+	local S = 1900
+	local From = Vector(0, 0, 0)
+	local P, T = Aim.LeadPoint(From, Vector(3800, 0, 0), Vector(0, 0, 0), S, 5)
+	Check(math.abs(T - 2) < 1e-6 and P.x == 3800, "aim: a still target is met at range / speed")
+	-- Crossing ground vehicle (15 m/s) and a fast helicopter climbing away: the missile reaches the lead point in time T.
+	for _, Case in ipairs({ { Vector(2500, 1000, 0), Vector(0, 600, 0), "crossing tank" }, { Vector(3000, -500, 900), Vector(-300, 1200, 200), "fast helicopter" } }) do
+		local L, TT = Aim.LeadPoint(From, Case[1], Case[2], S, 10)
+		local Fly = math.sqrt(L.x ^ 2 + L.y ^ 2 + L.z ^ 2) / S
+		local Where = Case[1] + Case[2] * TT
+		Check(math.abs(Fly - TT) < 1e-3 and Where:Distance(L) < 1, "aim: lead meets the " .. Case[3] .. " (fly " .. string.format("%.3f", Fly) .. " s vs " .. string.format("%.3f", TT) .. " s)")
+	end
+	Check(Aim.Intercept(1000, 0, 0, 2500, 0, 0, S) == nil, "aim: a target outrunning the missile has no intercept")
+	local Fallback = Aim.LeadPoint(From, Vector(1000, 0, 0), Vector(2500, 0, 0), S, 3)
+	Check(Fallback.x == 1000, "aim: no intercept falls back to the target itself")
+	-- Simulated pursuit at the 10 Hz guidance step: the missile closes on a crossing jet-speed target.
+	local M, Tg, Vt = Vector(0, 0, 0), Vector(3000, 0, 800), Vector(0, 900, 0)
+	local Best = math.huge
+	for _ = 1, 40 do
+		local L = Aim.LeadPoint(M, Tg, Vt, S, 4)
+		local D = L - M
+		local Len = D:Length()
+		M = M + D * (S * 0.1 / Len)
+		Tg = Tg + Vt * 0.1
+		Best = math.min(Best, M:Distance(Tg))
+	end
+	Check(Best < 300, "aim: 10 Hz lead pursuit passes inside the proximity fuse of a crossing aircraft (" .. math.floor(Best) .. " u)")
+
+	local W = Aim.Waypoint(Vector(0, 0, 0), Vector(3000, 0, 0), "top")
+	Check(W.z >= 250 and W.x == 3000, "aim: top attack climbs above a far target")
+	local W2 = Aim.Waypoint(Vector(2500, 0, 400), Vector(3000, 0, 0), "top")
+	Check(W2.z == 0, "aim: top attack dives once close")
+	Check(Aim.Waypoint(Vector(0, 0, 0), Vector(3000, 0, 0), "direct").z == 0, "aim: direct profile flies straight at the target")
+
+	local R = 3200
+	local LoneMBT = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Need = 2 })
+	local EscMBT = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 3, Need = 2 })
+	local LoneLT = Aim.Score({ Value = 150, Dist = 1500, Range = R, Escorts = 0, Need = 1 })
+	Check(LoneMBT > EscMBT and LoneMBT > LoneLT, "aim: a lone big unit is the first choice (lone MBT " .. math.floor(LoneMBT) .. ", escorted " .. math.floor(EscMBT) .. ", lone LT " .. math.floor(LoneLT) .. ")")
+	local Focus = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Incoming = 1, Need = 2 })
+	local Over = Aim.Score({ Value = 400, Dist = 2000, Range = R, Escorts = 0, Incoming = 2, Need = 2 })
+	Check(Focus > LoneMBT and Over < LoneLT, "aim: squads focus a target until its need is met, then switch")
+	Check(Aim.Score({ Value = 400, Dist = 3300, Range = R }) == 0, "aim: out of launch range scores zero")
+end
+
+-- Infantry AT targets: players' contraptions (seated vehicle, owned big ACF builds), never PB's own pastes ------------
+do
+	PB.Infantry = PB.Infantry or {}
+	dofile(Root .. "lua/pb/sv_infantry_targets.lua")
+	local Inf = PB.Infantry
+	local function Ent(Con, Owner, Parent) local E = { Con = Con } function E:GetParent() return Parent end function E:CFW_GetContraption() return self.Con end function E:CPPIGetOwner() return Owner end return E end
+	local Ply = { Valid = true } function Ply:Alive() return true end function Ply:IsPlayer() return true end
+	local Heli = { totalMass = 6000, ents = {}, entsbyclass = { acf_engine = {} } }
+	local Root = Ent(Heli, Ply)
+	local Seat = Ent(Heli, Ply, Root)
+	Heli.ents[Root] = true
+	function Ply:InVehicle() return true end
+	function Ply:GetVehicle() return Seat end
+	local Tank = { totalMass = 40000, ents = {}, entsbyclass = { acf_gun = {} } }
+	Tank.ents[Ent(Tank, Ply)] = true
+	local Junk = { totalMass = 500, ents = {}, entsbyclass = { acf_gun = {} } }
+	Junk.ents[Ent(Junk, Ply)] = true
+	local PBCon = { totalMass = 50000, ents = {}, entsbyclass = { acf_gun = {} } }
+	local PBE = Ent(PBCon, Ply) PBE.PB_Unit = {}
+	PBCon.ents[PBE] = true
+	CFW = { Contraptions = { [Heli] = true, [Tank] = true, [Junk] = true, [PBCon] = true } }
+	local OldAll = player.GetAll
+	player.GetAll = function() return { Ply } end
+	local L = Inf.PlayerTargets(100)
+	local By = {}
+	for _, T in ipairs(L) do By[T.Con] = T end
+	Check(#L == 2 and By[Heli] and By[Tank], "targets: the seated aircraft and the owned tank are targets; props and PB pastes are not (" .. #L .. ")")
+	Check(By[Heli] and By[Heli].Ent == Root and By[Heli].Value > By[Tank].Value * 0 and By[Tank].Role == "MBT", "targets: aims at the root entity; heavy builds count as armour")
+	Check(By[Heli] and By[Heli].Value == math.Clamp(6000 / 100, 40, 500) * 1.5, "targets: a manned contraption is worth more")
+	Check(Inf.PlayerTargets(101) == L, "targets: rescans at most every 2 s")
+	CFW, player.GetAll = nil, OldAll
+end
+
+-- Hunting: a spare squad goes for the lone hostile vehicle and stops at standoff range ----------------------------------
+do
+	local Inf = PB.Infantry
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local Friend, Foe = {}, {}
+	local Lone = { Key = 1, P = Vector(2500, 0, 0), Escorts = 0, Value = 400, Side = Foe }
+	local Escorted = { Key = 2, P = Vector(1500, 0, 0), Escorts = 3, Value = 400, Side = Foe }
+	local Own = { Key = 3, P = Vector(800, 0, 0), Escorts = 0, Value = 500, Side = Friend }
+	local Far = { Key = 4, P = Vector(9000, 0, 0), Escorts = 0, Value = 900, Side = Foe }
+	Inf.ATTargets = function() return { Escorted, Own, Far, Lone } end
+	Inf.ATHostile = function(_, T) return T.Side == Foe end
+	local Orders = 0
+	Inf.SetOrder = function(S, O) S.Order = O Orders = Orders + 1 end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Check(Inf.Hunt(Sq, 0, 3000) and Sq.Order.Target == Lone, "hunt: picks the lone hostile vehicle over an escorted one, a friendly or one out of reach")
+	Check(Sq.Order and math.abs(Sq.Order.Pos:Distance(Lone.P) - 1600) < 1, "hunt: stands off at half the launch range (" .. (Sq.Order and math.floor(Sq.Order.Pos:Distance(Lone.P)) or -1) .. " u)")
+	Inf.Hunt(Sq, 1, 3000)
+	Check(Orders == 1, "hunt: an unchanged hunt does not reissue the order")
+	Inf.ATTargets = function() return { Escorted, Own } end
+	Check(not Inf.Hunt({ Pos = Vector(0, 0, 0) }, 2, 3000), "hunt: nothing lone and hostile in reach means no hunt")
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
+end
+
+-- Infantry AT survival and the ACF launcher (combat-2): SWEP aim, cost-aware cadence, ambush, cover spots ---------------
+do
+	local Inf = PB.Infantry
+	local Rad, Deg = math.rad, math.deg
+	local AMeta = {}
+	AMeta.__index = AMeta
+	local OldAngle, OldGCV, OldMask = Angle, GetConVar, MASK_SOLID_BRUSHONLY
+	Angle = function(P, Y, R) return setmetatable({ p = P or 0, y = Y or 0, r = R or 0 }, AMeta) end
+	function AMeta:Forward() local P, Y = Rad(self.p), Rad(self.y) return Vector(math.cos(P) * math.cos(Y), math.cos(P) * math.sin(Y), -math.sin(P)) end
+	function VMeta:Angle() local H = math.sqrt(self.x ^ 2 + self.y ^ 2) return Angle(-Deg(math.atan2(self.z, H)), Deg(math.atan2(self.y, self.x)), 0) end
+	function VMeta:Cross(O) return Vector(self.y * O.z - self.z * O.y, self.z * O.x - self.x * O.z, self.x * O.y - self.y * O.x) end
+	function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
+	VMeta.__unm = function(A) return Vector(-A.x, -A.y, -A.z) end
+	GetConVar = function() return nil end
+	dofile(Root .. "lua/pb/sv_infantry_swep.lua")
+	dofile(Root .. "lua/pb/sv_infantry_cover.lua")
+
+	-- The pack's dumb rocket (82 m/s, falls at sv_gravity): PB's aim lands it on a crossing target.
+	local Speed, G = 82 * 39.37, 600
+	for _, Case in ipairs({ { Vector(1800, 0, 0), Vector(0, 0, 0), "still" }, { Vector(1500, 600, 0), Vector(0, 500, 0), "crossing" } }) do
+		local Dir = Inf.SwepAim(Vector(0, 0, 0), Case[1], Case[2], Speed, G):Forward()
+		local Best = math.huge
+		for I = 1, 200 do
+			local T = I * 0.01
+			local P = Dir * (Speed * T) + Vector(0, 0, -0.5 * G * T * T)
+			Best = math.min(Best, P:Distance(Case[1] + Case[2] * T))
+		end
+		Check(Best < 40, "swep: aimed rocket meets the " .. Case[3] .. " target (" .. math.floor(Best) .. " u miss)")
+	end
+	-- Cost-aware cadence: an expensive target is fired at sooner than a cheap one; the factor is bounded.
+	local Cd = PB.ATAim.Cooldown
+	Check(Cd(5, "normal", 600) < Cd(5, "normal", 60) and math.abs(Cd(5, "quick", 150) - 3) < 1e-9, "cadence: dear targets sooner, quick = 0.6x")
+	Check(Cd(5, "patient", 1) <= 5 * 1.6 * 1.3 + 1e-9 and Cd(5, "?", 1e9) >= 5 * 0.75 - 1e-9, "cadence: bounded")
+
+	-- Ambush: a moving lone vehicle is met beside its predicted path, on the squad's side, not chased.
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local Mover = { Key = 9, P = Vector(2000, 0, 0), V = Vector(0, 400, 0), Escorts = 0, Value = 300 }
+	Inf.ATTargets = function() return { Mover } end
+	Inf.ATHostile = function() return true end
+	Inf.SetOrder = function(S, O) S.Order = O end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Inf.Hunt(Sq, 0, 4000)
+	local Gp = Sq.Order and Sq.Order.Pos
+	Check(Gp and Gp.y > 1000 and math.abs(Gp.x - 400) < 1, "hunt: ambush ahead of a moving vehicle, beside its path on the squad's side (" .. (Gp and string.format("%.0f,%.0f", Gp.x, Gp.y) or "none") .. ")")
+
+	-- Cover: 15 candidates, wall 50 u high at x = -250 between squad and threat; hidden spots first, peek flagged, cached.
+	local Traces = 0
+	MASK_SOLID_BRUSHONLY = 0
+	util.TraceLine = function(T)
+		Traces = Traces + 1
+		local O, A, B = T.output, T.start, T.endpos
+		O.StartSolid, O.HitNormal = false, Vector(0, 0, 1)
+		if A.x == B.x and A.y == B.y then O.Hit, O.HitPos = true, Vector(A.x, A.y, 0) return O end
+		local F = (A.x - B.x) ~= 0 and (-250 - A.x) / (B.x - A.x)
+		O.Hit = F and F > 0 and F < 1 and (A.z + (B.z - A.z) * F) <= 50 or false
+		return O
+	end
+	local Sq2 = {}
+	local Threat = Vector(2000, 0, 60)
+	local Spots = Inf.CoverSpots(Sq2, Vector(0, 0, 0), Threat, 0)
+	local Hid, Order = 0, true
+	for I, S in ipairs(Spots) do if S.Hidden then Hid = Hid + 1 if I > Hid then Order = false end end end
+	Check(#Spots == 6 and Hid == 4 and Order and Spots[1].Peek, "cover: keeps 6, the 4 behind the wall first, hull-down peek flagged (" .. Hid .. " hidden)")
+	Check(Traces == 34, "cover: 15 x 2 traces plus one peek trace per kept hidden spot (" .. Traces .. ")")
+	Inf.CoverSpots(Sq2, Vector(50, 0, 0), Threat + Vector(100, 0, 0), 5)
+	Check(Traces == 34, "cover: cached while squad and threat stay put")
+	Inf.CoverSpots(Sq2, Vector(0, 0, 0), Threat, 16)
+	Check(Traces == 68, "cover: refreshed after 15 s")
+	-- Posture: riflemen go to hidden spots, the AT soldier is left to the AT job.
+	local Moves = {}
+	local function NPC(AT) local N = { PB_AT = AT, P = Vector(0, 0, 0) } function N:GetPos() return self.P end function N:SetLastPosition(P) Moves[self] = P end function N:SetSchedule() end return N end
+	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
+	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
+	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")
+
+	Angle, GetConVar, MASK_SOLID_BRUSHONLY = OldAngle, OldGCV, OldMask
+	VMeta.Angle, VMeta.Cross, VMeta.Normalize, VMeta.__unm = nil, nil, nil, nil
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
+end
+
+-- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------
+do
+	local Aim, Inf = PB.ATAim, PB.Infantry
+	Check(Aim.LaunchRange(3200, "IFV", 0.55) == 4800 and Aim.LaunchRange(3200, "LT", 1) == 4800, "reach: light vehicles are engaged at the light reach whatever the adaptive range")
+	Check(math.abs(Aim.LaunchRange(3200, "MBT", 0.55) - 1760) < 1e-6 and math.abs(Aim.LaunchRange(3200, nil, 0.8) - 2560) < 1e-6, "reach: armour and unknown keep the adaptive range factor")
+	Check(Aim.Standoff(3200, "IFV") > Aim.LaunchRange(3200, "MBT", 1) and Aim.Standoff(3200, "IFV") < 4800 and Aim.Standoff(3200, "MBT") == 1600, "reach: hunt standoff inside the light reach, half range against armour")
+	Check(Aim.SpeedCtx(Vector(300, 0, 0)) == "fast" and Aim.SpeedCtx(Vector(100, 100, 900)) == "slow" and Aim.SpeedCtx(nil) == "slow", "reach: speed bucket uses ground speed")
+	Check(Aim.ThreatMix({ { Cls = "light", Cost = 200 }, { Cls = "armor", Cost = 150 }, { Cls = "inf", Cost = 900 } }) == "light", "mix: light vehicles most of the vehicle cost (infantry ignored)")
+	Check(Aim.ThreatMix({ { Cls = "light", Cost = 100 }, { Cls = "heavy", Cost = 450 } }) == "armor" and Aim.ThreatMix({ { Cls = "inf", Cost = 45 } }) == nil and Aim.ThreatMix(nil) == nil, "mix: armour-heavy, or nothing known")
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local IFV = { Key = 7, P = Vector(5000, 0, 0), Escorts = 0, Value = 300, Role = "IFV" }
+	Inf.ATTargets = function() return { IFV } end
+	Inf.ATHostile = function() return true end
+	Inf.SetOrder = function(S, O) S.Order = O end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Inf.Hunt(Sq, 0, 8000)
+	local D = Sq.Order and Sq.Order.Pos:Distance(IFV.P) or -1
+	Check(math.abs(D - Aim.Standoff(3200, "IFV")) < 1, "hunt: a still light vehicle is hunted from the light standoff (" .. math.floor(D) .. " u)")
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
 print(string.format("%d passed, %d failed", Passed, Failures))

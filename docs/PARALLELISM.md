@@ -52,6 +52,57 @@ but the server operator must install it. All of these argue for the optional-dri
 - Real A* cost on a large map with many units (probe `nav_paths`).
 - Whether `file.AsyncRead` ever blocks for small files.
 
+## 6. Measured hitches and heap (task perf, 2026-11-19)
+
+Runs `perf-1`, `perf-600`, `perf-2` (`python tools/analyze.py <tag>-<map>`; the scheduler now keeps the first 12
+slow ticks and how much GC freed inside each one).
+
+**Start-up, gm_bigcity_improved (same shape on construct):** before play, `veh_warmup` used to decode and precache a
+dupe in one tick (899 ms). It now yields between model precaches: 13 ticks of 31-306 ms, the worst being one
+`util.PrecacheModel` (not divisible). First play tick: 261-295 ms, of which `commander.infantry` -> `inf.spawn` is
+264-280 ms (first NPC spawn; infantry area, not this task). *Fixed (round 3):* the cost was the first `weapon_acf_bazooka` (272-308 ms cold,
+probe `inf_warm`), which the warm-up never created. `sv_infantry_warmup.lua` now builds each warm-up NPC like
+`SpawnSoldier` (squad, spawn flags, `Activate`, every weapon a kind fields including `Inf.ATWeapon()`); perf3-a..e have
+no slow `inf.spawn` tick at play start. Tick at t=1 s: 261-295 ms; afterwards no tick over 100 ms
+except pastes (perf-2 bigcity: ticks over 100 ms only at t=1 and t=5).
+
+**Steady state, gm_bigcity_improved (600 s):** PB mean 0.55 ms/tick, server tick mean 15.26 ms (15.15 = on time).
+Ticks over 100 ms: 34 in 600 s, all 100-260 ms, at pastes, unit steps or GC steps. The heap swings 52 -> 177 MB per GC
+cycle: the server makes ~120 MB of garbage per cycle, and LuaJIT GC steps of 20-25 MB inside a single tick cost
+~100 ms. That garbage is the next server-wide target (PB's per-tick closures are already gone, commit 7ed6bdc).
+
+**P5 heap floor (per-fifth minimum, MB):** flatgrass 50.9, 72.9, 70.6, 73.1, 79.3; bigcity_improved 51.1, 75.6,
+84.0, 84.0, 83.2 (g3 before this branch, flatgrass: 59.2, 69.0, 71.0, 75.2, 86.1). Bigcity is flat after warm-up;
+flatgrass still rises ~6 MB over 8 min (gate: 5 MB per 10 min, so borderline, **not proven flat**). The census
+finds no PB owner: every PB list is trimmed (units, squads, missiles, slow ticks capped, adaptive stats evicted, path
+cache reset every 120 s), PB subsystem entry counts track live units, and the only growing global is `ACF`
+(+2.5k entries on flatgrass, far under 1 MB). Unattributed remainder: entity Lua tables, strings and userdata (the
+census counts tables only). Next step: a census of `ents.GetAll()` table sizes by class, and a run with PB idle
+(no bases) for the same 600 s to split PB-caused from map/addon growth.
+
+**Idle GC (round 3, `sv_scheduler.lua` `GcIdle`).** LuaJIT collects incrementally, but the work is paid by whoever
+allocates while a cycle runs, so a paste (ACF builds a fresh mesh per part) pays the sweep. Each tick PB spends the
+budget it did not use, capped at `Sched.GcMs` = 1 ms, on `collectgarbage("step", 0)` (one small basic step each).
+It helps only once the heap has grown past the lowest heap seen since its last cycle times the collector's own pause
+(read with `setpause` and restored at once; GC parameters are never left changed). First version started cycles at
+1.5x (perf3-b): 18-21 cycles in 150 s, each with an atomic phase LuaJIT cannot split, and seconds with a tick over
+100 ms went to 7 and 7. With the native pause (perf3-c) PB finishes about one cycle per 150 s and the collector the
+rest; A/B against GcMs = 0 is in docs/PASTE.md 3e (worst paste 40 vs 104 ms on construct). Cost: 1.5 s of steps per
+150 s (~0.15 ms/tick in 150 s runs, 5.4 s per 600 s = ~0.14 ms/tick). Residue: 50-54 single steps per 600 s take
+70-97 ms and free nothing (`gc_long_last`: mark or atomic phase, which LuaJIT cannot split). They happen with or
+without PB; PB only decides that they land in a light PB tick instead of on top of other work. 600 s flatgrass before
+(perf-600) / after (perf3-600): seconds with a tick over 100 ms 27 / 21, over 50 ms 66 / 74, mean tick 15.31 / 15.30.
+The atomic phase's cost grows with the number of live userdata and written-to tables; less server garbage is the only
+lever left (the largest PB-visible source is ACF's per-part volumetric mesh, docs/PASTE.md 3e).
+
+**P5, round 3 (perf3-600, 600 s flatgrass + construct, census now includes entity Lua tables by class `E.`/`N.` and
+the registry `R.`):** heap floor per fifth flatgrass 47.0, 70.6, 71.1, 73.3, 76.7; construct 50.7, 70.8, 75.5, 77.7,
+79.1 MB: still ~+6-8 MB over fifths 2-5, **not proven flat, owner not named**. Ruled out: live entities are flat
+(~800-1100, 6 units all run), entity-table growth from t=20 s follows the live count per class (more vehicles than
+at t=20, not leaked wrecks), PB lists are bounded (`U.LastAttacker` "growth" is the census counting the referenced
+unit's whole table, not a leak), `G.ACF` +250-500 entries. Remaining candidates are invisible to a table census:
+strings, userdata, upvalues. Next step unchanged: a 600 s run with PB idle (no bases) to split PB from map/addons.
+
 ## Sources (web, not installed)
 
 - gmod_lanes: https://github.com/danielga/gmod_lanes

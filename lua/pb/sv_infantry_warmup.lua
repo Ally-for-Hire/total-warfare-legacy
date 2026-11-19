@@ -1,6 +1,8 @@
 -- Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua).
+-- Each warm-up NPC is built the way SpawnSoldier builds a real one (squad, spawn flags, Activate, every weapon a kind
+-- can carry including the anti-armour one), so nothing is first-used by the first real squad.
 
-local CurTime, IsValid, Vector = CurTime, IsValid, Vector
+local IsValid, Vector, SysTime = IsValid, Vector, SysTime
 local Inf = PB.Infantry
 
 local function WarmModels()
@@ -11,31 +13,54 @@ local function WarmModels()
 	return Models
 end
 
+local function WarmPairs() -- every distinct (kind, weapon) a real squad can field
+	local Out, ATs = {}, Inf.ATWeapons and Inf.ATWeapons() or {}
+	for Kind, Def in SortedPairs(Inf.Kinds) do
+		local Seen = {}
+		for _, W in ipairs(Def.Weapons) do
+			if not Seen[W] then Seen[W] = true Out[#Out + 1] = { Kind, Def, W } end
+		end
+		for _, AT in ipairs(ATs) do if not Seen[AT] then Seen[AT] = true Out[#Out + 1] = { Kind, Def, AT } end end
+	end
+	return Out
+end
+
+local function SpawnPoint()
+	local S = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
+	return IsValid(S) and S:GetPos() or nil
+end
+
+-- Inf.WarmStats: one row per warm-up NPC ({ Kind, Weapon, Ms }); the probe reports it (cold cost per pair).
 PB.Sched.Warmup = function()
 	local Done = PB.Sched.Span("inf.warmup")
 	for _, M in ipairs(WarmModels()) do
 		if util.IsValidModel(M) then util.PrecacheModel(M) end
 		PB.Sched.Yield()
 	end
-	local Spawn = ents.FindByClass("info_player_start")[1]
-	if Spawn then
-		for _, Def in pairs(Inf.Kinds) do
-			for _, W in ipairs(Def.Weapons) do
-				local NPC = ents.Create(Def.Class)
-				if IsValid(NPC) then
-					NPC:SetPos(Spawn:GetPos() + Vector(0, 0, 8))
-					for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
-					NPC:SetKeyValue("additionalequipment", W)
-					NPC:Spawn()
-					NPC:Remove() -- gone before its first AI think
-				end
-				Done()
-				Done = PB.Sched.Span("inf.warmup")
-				coroutine.yield() -- one kind-weapon pair per tick
-			end
-		end
-	end
 	Done()
+	local Pos, Stats = SpawnPoint(), {}
+	Inf.WarmStats = Stats
+	if not Pos then Stats.NoSpawnPoint = true return end
+	for _, Pair in ipairs(WarmPairs()) do
+		local Kind, Def, W = Pair[1], Pair[2], Pair[3]
+		Done = PB.Sched.Span("inf.warmup")
+		local T0 = SysTime()
+		local NPC = ents.Create(Def.Class)
+		if IsValid(NPC) then
+			NPC:SetPos(Pos + Vector(0, 0, 8))
+			NPC:SetKeyValue("squadname", "pb_warmup")
+			NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192)))
+			for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
+			NPC:SetKeyValue("additionalequipment", W)
+			Inf.ShimOwner(NPC)
+			NPC:Spawn()
+			NPC:Activate()
+			NPC:Remove() -- gone before its first AI think
+		end
+		Stats[#Stats + 1] = { Kind = Kind, Weapon = W, Ms = (SysTime() - T0) * 1000 }
+		Done()
+		coroutine.yield() -- one kind-weapon pair per tick
+	end
 end
 
 hook.Add("InitPostEntity", "PB_InfantryWarmup", function() PB.Sched.Job("inf_warmup", PB.Sched.Warmup) end)

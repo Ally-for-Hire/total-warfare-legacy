@@ -85,8 +85,19 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
-hook.Add("PB_ATLaunched", "PBTest", function() C.at_launched = (C.at_launched or 0) + 1 end)
-hook.Add("PB_ATDetonated", "PBTest", function() C.at_detonated = (C.at_detonated or 0) + 1 end)
+hook.Add("PB_ATLaunched", "PBTest", function(NPC, _, Prof)
+	C.at_launched = (C.at_launched or 0) + 1 local K = Prof == "swep" and "at_launch_swep" or "at_launch_guided" C[K] = (C[K] or 0) + 1
+	local W = Prof == "swep" and IsValid(NPC) and NPC.PB_SwepM and NPC.PB_SwepM.Launcher -- which pack launcher (combat-3)
+	if W then C["at_launch_" .. W] = (C["at_launch_" .. W] or 0) + 1 end
+end)
+hook.Add("PB_ATDetonated", "PBTest", function(M, _, Why)
+	C.at_detonated = (C.at_detonated or 0) + 1 local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1
+	local U = M and M.Target and M.Target.Unit -- a target inside its own base safe zone takes no ACF damage (sv_factions)
+	if U and U.InSafe then C.at_end_insafe = (C.at_end_insafe or 0) + 1 end
+end)
+hook.Add("PB_ATEnded", "PBTest", function(_, Why) local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATDamage", "PBTest", function(_, Kind, Amount) local K = "at_dmg_" .. Kind C[K] = (C[K] or 0) + math.floor(Amount or 0) C["at_hits_" .. Kind] = (C["at_hits_" .. Kind] or 0) + 1 end)
+hook.Add("PB_ATKill", "PBTest", function(U, Kind) C["at_kills_" .. Kind] = (C["at_kills_" .. Kind] or 0) + 1 Log("infantry %s killed %s (%s)", Kind, U.Entry.Name, U.Role) end)
 hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local U = Ent.PB_Unit
 	if not U or not U.Alive then return end
@@ -98,7 +109,7 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
 	local P = U.Pos
-	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
+	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
 	do
 		local Now, Valid, Phys0 = 0, 0, 0
@@ -118,7 +129,10 @@ hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("ca
 hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
 hook.Add("ACF_OnDamageEntity", "PBTest", function(Ent, _, Dmg)
 	local Inf = Dmg and Dmg.GetInflictor and Dmg:GetInflictor()
-	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then C.hits = C.hits + 1 end
+	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then
+		C.hits = C.hits + 1
+		if C.hits == 1 then Log("first contact: %s hit %s at t=%.0f s", Inf.PB_Unit.Entry.Name, Ent.PB_Unit.Entry.Name, CurTime() - (Start or CurTime())) end
+	end
 end)
 
 -- Wall-clock tick interval: > 15.2 ms at 66 tick means the server is lagging.
@@ -166,6 +180,7 @@ local function Sample()
 			tgt = U.Target ~= nil, vis = U.Target and U.Target.Visible or false, order = U.Order and U.Order.Type or "none",
 			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
 			safe = U.InSafe or false, err = U.Errors,
+			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
 		}
 	end
 	local Zones = {}
@@ -201,8 +216,9 @@ local function Sample()
 	Rows[#Rows + 1] = {
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
-		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
+		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, gc_long = PB.Sched.Stats.GcLong or 0, gc_long_max = math.floor(PB.Sched.Stats.GcLongMaxMs or 0), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
+		gen = PB.Commander.GeneralStats and PB.Commander.GeneralStats() or nil,
 	}
 end
 
@@ -220,15 +236,75 @@ local function Census()
 		end
 		return N
 	end
+	local T0 = SysTime()
 	for K, V in pairs(PB or {}) do
 		if type(V) == "table" then Out[tostring(K)] = Count(V, 1) end
 	end
+	-- Per-field totals across live units (counted without the shared Seen, so a field is never hidden by another owner).
+	for _, U in ipairs(PB.Units and PB.Units.List or {}) do
+		for K, V in pairs(U) do
+			if type(V) == "table" and not (getmetatable(V) and getmetatable(V).MetaName) then
+				local Old = Seen
+				Seen = {}
+				Out["U." .. tostring(K)] = (Out["U." .. tostring(K)] or 0) + Count(V, 2)
+				Seen = Old
+			end
+		end
+	end
+	-- Other addons' globals (task P5: name the owner when PB is flat). Depth 4, PB and engine roots skipped.
+	local Skip = { PB = true, _G = true, package = true, _R = true, _LOADED = true, debug = true }
+	Seen[_G] = true
+	for K, V in pairs(_G) do
+		if type(K) == "string" and type(V) == "table" and not Skip[K] and not (getmetatable(V) and getmetatable(V).MetaName) then
+			local N = Count(V, 3)
+			if N >= 200 then Out["G." .. K] = N end
+		end
+	end
+	-- Entity Lua tables by class (task P5: the heap the table census above cannot see), and the registry (callback refs).
+	for _, E in ipairs(ents.GetAll()) do
+		local Cl, T = E:GetClass(), E.GetTable and E:GetTable()
+		Out["N." .. Cl] = (Out["N." .. Cl] or 0) + 1
+		if type(T) == "table" then Out["E." .. Cl] = (Out["E." .. Cl] or 0) + Count(T, 4) end
+	end
+	local R = 0
+	for _ in pairs(debug.getregistry()) do R = R + 1 end
+	Out["R.registry"] = R
+	Out._census_ms = math.floor((SysTime() - T0) * 1000)
 	return Out
 end
 
 local CensusFirst
 
+-- Duel bench (job.duel = role): one Red squad spawns 1800 u from Blue's first ready vehicle and hunts whichever Blue vehicle
+-- is current (Blue's commander may recycle and replace it). Logged: every kill with its cause, and the squad's fate.
+local Duel = { Bases = {}, Kills = {} }
+hook.Add("PB_UnitReady", "PBTest_Duel", function(U)
+	if not Job.duel or U.Base ~= Duel.Bases.Blue or not IsValid(Duel.Bases.Red) then return end
+	if Duel.Squad then Duel.Unit, Duel.UT = U, CurTime() return end
+	local Dir = Duel.Bases.Red:GetPos() - U.Pos
+	Dir.z = 0
+	Dir:Normalize()
+	local Tr = util.TraceLine({ start = U.Pos + Dir * 1800 + Vector(0, 0, 600), endpos = U.Pos + Dir * 1800 - Vector(0, 0, 2000), mask = MASK_SOLID_BRUSHONLY })
+	local Squad = Tr.Hit and PB.Infantry.SpawnSquad(Duel.Bases.Red, Tr.HitPos + Vector(0, 0, 8))
+	if not Squad then Log("duel: squad spawn failed (hit=%s)", tostring(Tr.Hit)) return end
+	Duel.Unit, Duel.UT, Duel.Squad, Duel.T0, Duel.Size = U, CurTime(), Squad, CurTime(), #Squad.Members
+	Log("duel start %s (%s) vs squad of %d at %.0f u", U.Entry.Name, U.Role, #Squad.Members, Tr.HitPos:Distance(U.Pos))
+	timer.Create("PBTest_Duel", 2, 0, function()
+		if Duel.Unit and Duel.Unit.Alive and Duel.Unit.InSafe then C.duel_insafe_s = (C.duel_insafe_s or 0) + 2 end
+		if #Duel.Squad.Members > 0 and Duel.Unit and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
+	end)
+end)
+hook.Add("PB_UnitDied", "PBTest_Duel", function(U)
+	if not (Duel.Squad and U.Base == Duel.Bases.Blue) then return end
+	local Con = IsValid(U.Baseplate) and PB.Infantry.ConOf(U.Baseplate)
+	local Why = not IsValid(U.Ctrl) and "controller_destroyed" or (Con and Con.ACF_AllCrewKilled) and "crew_killed" or string.format("hp=%.2f", U.Health or -1)
+	Duel.Kills[#Duel.Kills + 1] = string.format("%s:%s:%.1fs:%s", U.Entry.Name, tostring(U.InfHit or "other"), CurTime() - (Duel.UT or Duel.T0), Why)
+	Log("duel kill %s", Duel.Kills[#Duel.Kills])
+end)
+hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
+
 local function Finish(Reason)
+	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
 	Sample()
@@ -236,7 +312,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -293,6 +369,7 @@ local function Setup()
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
 
+	if Job.duel then Job.only = { Job.duel } RunConsoleCommand("pb_infantry", "0") end -- duel: only the probe spawns infantry
 	-- Restrict the library if the job asks (e.g. a single vehicle type).
 	if Job.only then
 		for ID, E in pairs(PB.Vehicles.Library) do
@@ -322,7 +399,8 @@ local function Setup()
 			Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
 			Base:Spawn()
 			Base:Activate()
-			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
+			Duel.Bases[S[2]] = Base
+			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.duel and (S[2] == "Red" and 0 or 1) or Job.units or 3,
 				Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
 			Base:SetPoints(Job.points or 1500)
 		end
@@ -395,7 +473,7 @@ local function Setup()
 		for ID, E in pairs(PB.Vehicles.Library) do if not E.Unsupported then Ids[#Ids + 1] = ID end end
 		table.sort(Ids)
 		local N = 0
-		timer.Create("PBTest_Bench", 2, 0, function()
+		timer.Create("PBTest_Bench", 3, 0, function()
 			N = N + 1
 			local E = PB.Vehicles.Library[Ids[N]]
 			if not E then return end
@@ -420,15 +498,33 @@ local function Setup()
 			local Pre = type(Fn) == "function" and Fn()
 			local PreMs = (SysTime() - T0) * 1000
 			T0 = SysTime()
-			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
+			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0, "ad2") -- before: AdvDupe2 in one tick
 			local PasteMs = (SysTime() - T0) * 1000
 			local Want, Got = {}, {} -- entities per class in the file vs created (task 1.4)
 			local Cached = PB.Vehicles.Decode(E)
 			for _, En in pairs(Cached and Cached.Dupe.Entities or {}) do Want[En.Class] = (Want[En.Class] or 0) + 1 end
 			for _, En in ipairs(List or {}) do Got[En:GetClass()] = (Got[En:GetClass()] or 0) + 1 end
 			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, want = Want, got = Got, err = Err }
-			if List then PB.Vehicles.RemoveEnts(List) end
-			if N >= #Ids then Finish("duration") end
+			if List then timer.Simple(0.2, function() PB.Vehicles.RemoveEnts(List) end) end -- after ACF next-tick link timers
+			local Row = Bench[#Bench]
+			timer.Simple(0.3, function() -- after: PB's incremental paster, one slice per tick (task P1)
+				local Ok, PErr = PB.Vehicles.SpawnAsync(E, A + Vector(0, 0, 4), 0, function() return true end, function(L, _, Err2, Job)
+					local GotPB = {}
+					for _, En in ipairs(L or {}) do GotPB[En:GetClass()] = (GotPB[En:GetClass()] or 0) + 1 end
+					Row.pb_max_ms, Row.pb_final_ms, Row.pb_wall_ms, Row.pb_ticks = Job and Job.MaxMs, Job and Job.FinalMs, Job and Job.WallMs, Job and Job.Ticks
+					Row.pb_ents, Row.pb_err, Row.got_pb = L and #L or 0, Err2, GotPB
+					Row.pb_split, Row.pb_worst_ent_ms, Row.pb_worst_ent = Job and Job.Split, Job and Job.WorstEntMs, Job and Job.WorstEntClass
+					if L then timer.Simple(0.5, function() PB.Vehicles.RemoveEnts(L) end) end -- after ACF's next-tick link timers
+					if N >= #Ids then timer.Simple(0.5, function() Finish("duration") end) end
+				end)
+				if not Ok then Row.pb_err = PErr if N >= #Ids then Finish("duration") end end
+			end)
+		end)
+	end
+	if Job.inject == "nav_inf" then -- docs/HANG.md: a path request to a non-finite goal (a hunt on a flung contact)
+		timer.Simple(30, function()
+			Log("inject: nav request to an inf goal")
+			PB.Nav.Request({}, Vector(0, 0, 0), Vector(math.huge, 0, 0), nil, function(_, Why) Log("inject: nav_inf answered %s", tostring(Why)) end)
 		end)
 	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
@@ -451,6 +547,62 @@ local function Setup()
 	end)
 end
 
+-- Hang hunt (job.watchdog, docs/HANG.md). Two pieces:
+--  * beat.txt every second: entity/physics counts, PB scheduler jobs, the last slow ticks and 40 recorder events, so
+--    after a freeze the file shows the server's last second;
+--  * a Lua count hook (JIT off, so loops cannot hide in compiled traces): if Lua is still running 5 s after the last
+--    Tick started, it writes hang_lua.txt with debug.traceback() and throws to break the loop. No hang_lua.txt after a
+--    freeze means the main thread was stuck outside Lua (engine / physics).
+local function StartWatchdog()
+	if jit and jit.off then jit.off() jit.flush() end
+	local TickT0, Reported = SysTime(), false
+	hook.Add("Tick", "PBTest_WatchTick", function() TickT0 = SysTime() end)
+	local function Check()
+		if SysTime() - TickT0 < 5 or Reported then return end
+		Reported = true
+		local Jobs = {}
+		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		file.Write(DIR .. "/hang_lua.txt", string.format("lua busy %.1f s since last Tick; T=%.1f; jobs=%s\n%s\n", SysTime() - TickT0, CurTime() - (Start or 0), table.concat(Jobs, ","), debug.traceback("watchdog", 2)))
+		error("PB watchdog: Lua ran 5 s without a Tick (see data/pb_selftest/hang_lua.txt)")
+	end
+	local function Arm() if debug.gethook() ~= Check then debug.sethook(Check, "", 100000) end end
+	Arm()
+	timer.Create("PBTest_Beat", 1, 0, function()
+		Arm() -- another addon may have replaced it
+		Reported = false
+		local L = { string.format("T=%.1f sys=%.1f ents=%d", CurTime() - (Start or CurTime()), SysTime(), ents.GetCount()) }
+		local Awake, Phys = 0, 0
+		for _, E in ipairs(ents.GetAll()) do
+			local P = E:GetPhysicsObject()
+			if IsValid(P) then Phys = Phys + 1 if P:IsMotionEnabled() and P:IsAsleep() == false then Awake = Awake + 1 end end
+		end
+		L[#L + 1] = string.format("phys=%d awake=%d", Phys, Awake)
+		local Jobs = {}
+		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		L[#L + 1] = "jobs=" .. table.concat(Jobs, ",")
+		local Us = PB.Units.All()
+		for I = 1, #Us do -- close unit pairs: two contraptions overlapping is the physics-stall suspect
+			local A = Us[I]
+			for J = I + 1, #Us do
+				local B = Us[J]
+				if A.Pos and B.Pos and A.Pos:DistToSqr(B.Pos) < 400 * 400 then
+					L[#L + 1] = string.format("close u%d u%d d=%.0f act=%s/%s at %.0f,%.0f,%.0f", A.Id, B.Id, A.Pos:Distance(B.Pos), tostring(A.Activated), tostring(B.Activated), A.Pos.x, A.Pos.y, A.Pos.z)
+				end
+			end
+		end
+		for _, S in ipairs(PB.Sched.Stats.Slow or {}) do
+			L[#L + 1] = string.format("slow at=%.1f ms=%.1f task=%s units=%.1f job=%s %.1f", S.At, S.Ms, tostring(S.Task), S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0)
+		end
+		local R = PB.Debug and PB.Debug.Ring
+		if R then
+			local Ev = {}
+			R:Each(function(S) Ev[#Ev + 1] = string.format("ev %.1f %s u=%s %s", S.T or 0, tostring(S.K), tostring(S.U), tostring(S.M)) end)
+			for I = math.max(1, #Ev - 39), #Ev do L[#L + 1] = Ev[I] end
+		end
+		file.Write(DIR .. "/beat.txt", table.concat(L, "\n"))
+	end)
+end
+
 hook.Add("InitPostEntity", "PBTest", function()
 	file.CreateDir(DIR)
 	file.Delete(DIR .. "/done.txt")
@@ -458,6 +610,7 @@ hook.Add("InitPostEntity", "PBTest", function()
 	RunConsoleCommand("pb_spawn_interval", tostring(Job.spawn_interval or 3))
 	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
 	if Job.debug then RunConsoleCommand("pb_debug", "1") end
+	if Job.watchdog then RunConsoleCommand("pb_debug_record", "1") StartWatchdog() end
 	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
 	RunConsoleCommand("bot")
 	timer.Simple(6, function()
