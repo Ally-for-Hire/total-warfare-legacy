@@ -901,7 +901,7 @@ do
 		Worst = math.max(Worst, (St.GcMs or 0) - G)
 		if (St.GcCycles or 0) > C0 then break end
 	end
-	Check((St.GcCycles or 0) > C0 and (St.GcMs or 0) > M0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)")
+	Check((St.GcCycles or 0) > C0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)") -- os.clock may read 0 ms
 	Check(Worst <= Sched.GcMs * 3, string.format("idle GC: one tick spends about GcMs at most (worst %.2f ms)", Worst))
 end
 

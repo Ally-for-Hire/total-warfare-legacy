@@ -396,21 +396,49 @@ end
 
 -- Warm-up: decode every enabled dupe and load its models once at map start, before anyone plays. First-use decode
 -- (185-764 ms) and cold model loads made the first paste of each dupe cost up to 1.2 s (task 1.9, runs b15, w18).
+-- Part warm-up: one part of each class and model, built and removed, one per tick (first-use class cost and a model's
+-- first physics init, PASTE.md 3e). ACF installs its mass/model helpers 1 s after Initialize (contraption_sv.lua
+-- "ACF Meta Detour"); an ACF part built before that throws inside ACF, so this waits for them (10 s at most).
+local function WarmParts(Caches)
+	local Spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
+	if not IsValid(Spot) or not (PB.Paste and PB.Paste.WarmPart) then return end
+	local WarmPos, Warmed, Wait = Spot:GetPos() + Vector(0, 0, 64), {}, SysTime() + 10
+	while not (ACF and ACF.Contraption and ACF.Contraption.SetMass) and SysTime() < Wait do coroutine.yield() end
+	for _, C in ipairs(Caches) do
+		for _, Ent in pairs(C.Dupe.Entities) do
+			local Cl = type(Ent) == "table" and Ent.Class
+			local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
+			if Key and not Warmed[Key] then
+				Warmed[Key] = true
+				local Done, T0 = PB.Sched.Span("veh.warmpart"), SysTime()
+				local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
+				local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl] -- per class: the worst model, or a failure
+				if not Old or Ms > Old.Ms or not Ok then
+					V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
+				else
+					Old.N = Old.N + 1
+				end
+				Done()
+				coroutine.yield()
+			end
+		end
+	end
+end
+
 function V.Warmup()
 	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
-	local Ids = {}
+	local Ids, Caches = {}, {}
 	for ID, E in pairs(V.Library) do
 		if E.Enabled and not E.Unsupported then Ids[#Ids + 1] = ID end
 	end
 	table.sort(Ids)
-	local Spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
-	local WarmPos, Warmed = IsValid(Spot) and Spot:GetPos() + Vector(0, 0, 64), {}
 	V.WarmStats = {}
 	for _, ID in ipairs(Ids) do
 		local Done = PB.Sched.Span("veh.decode")
 		local C = V.Decode(V.Library[ID])
 		Done()
 		if C then -- model precache loads from disk: yield between models once the tick budget is spent
+			Caches[#Caches + 1] = C
 			local Seen = {}
 			for _, Ent in pairs(C.Dupe.Entities) do
 				local M = Ent.Model
@@ -422,29 +450,10 @@ function V.Warmup()
 					PB.Sched.Yield()
 				end
 			end
-			-- One part of each class and model not seen yet, built and removed, one per tick: first-use class cost and
-			-- first physics init of a model (PASTE.md 3e). WarmStats keeps the worst model per class.
-			for _, Ent in pairs(C.Dupe.Entities) do
-				local Cl = type(Ent) == "table" and Ent.Class
-				local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
-				if WarmPos and Key and not Warmed[Key] and PB.Paste and PB.Paste.WarmPart then
-					Warmed[Key] = true
-					Done = PB.Sched.Span("veh.warmpart")
-					local T0 = SysTime()
-					local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
-					local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl]
-					if not Old or Ms > Old.Ms or not Ok then
-						V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
-					else
-						Old.N = Old.N + 1
-					end
-					Done()
-					coroutine.yield()
-				end
-			end
 		end
 		coroutine.yield() -- at most one decode per tick
 	end
+	WarmParts(Caches)
 end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
