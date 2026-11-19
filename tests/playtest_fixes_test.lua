@@ -60,30 +60,30 @@ return function(Check, Root)
 	Check(Ok and Seen:IsValid() == false and Seen:IsPlayer() == false, "paste: the clip stand-in player answers player methods without erroring")
 	duplicator.EntityModifiers, hook.Run = SavedMods, SavedRun
 
-	-- Unreachable goals (sv_unit.lua): after two full ladder cycles the unit gives the goal up and holds; the same goal
-	-- re-issued by the commander becomes a hold instead of a new drive at it.
-	local U = setmetatable({ Id = 3, Entry = { Name = "T" }, StuckCount = 3, StuckTotal = 9, LadderLoops = 1, RouteTried = {},
-		Pos = Vector(0, 0, 0), Order = { Type = "attack", Pos = Vector(5000, 0, 0) }, Why = "stuck_driving",
-		Baseplate = { GetForward = function() return Vector(1, 0, 0) end } }, PB.Units.Meta)
-	U.Classify, U.ReportRoute, U.ReportSpot, U.Unobserved, U.Repath = function() end, function() end, function() end, function() return false end, function() end
-	local SavedNav, SavedMsg2 = PB.Nav, MsgN
-	PB.Nav = { MarkBad = function() end, Ready = false }
-	MsgN = function() end
-	local SavedChoke = PB.Units.Choke
-	PB.Units.Choke = { Report = function() end }
-	U:Unstick(100)
-	Check(U.InHold == true and U.Arrived == true and #U.BadGoals == 1, "ladder: a second full cycle gives the goal up and holds")
-	local SavedCT = CurTime
-	U.BadGoals[1].At = CurTime() -- sv_unit.lua keeps its own CurTime upvalue; stamp the memory with the live clock
-	local Repaths = 0
-	U.Repath = function() Repaths = Repaths + 1 end
-	U:SetOrder({ Type = "attack", Pos = Vector(5300, 200, 0) })
-	Check(U.InHold == true and Repaths == 0, "ladder: the same unreachable goal re-issued becomes a hold, not a new drive")
-	U:SetOrder({ Type = "attack", Pos = Vector(-6000, 0, 0) })
-	Check(U.InHold == false and Repaths == 1, "ladder: a different goal is driven at normally")
-	Check(U:GoalBad(Vector(5000, 0, 0), CurTime() + 91) == false, "ladder: an unreachable goal is forgotten after 90 s")
-	CurTime = SavedCT
-	PB.Nav, MsgN, PB.Units.Choke = SavedNav, SavedMsg2, SavedChoke
+	-- Reach attempts (sv_unit.lua + sv_brain.lua): a stalled attempt switches tool; a replaced order aborts without a lesson.
+	local SavedNav2 = PB.Nav
+	PB.Nav = PB.Nav or {}
+	PB.Nav.Request = function() end
+	local SavedVN = PB.VNav
+	PB.VNav = { Ready = false, NeedClass = function() return 2 end }
+	local U = setmetatable({ Id = 3, Entry = { Name = "T" }, StuckCount = 0, StuckTotal = 0, RouteTried = {}, Pos = Vector(0, 0, 0),
+		Footprint = 150, HalfW = 90, Diff = {}, Id = 3 }, PB.Units.Meta)
+	if not (PB.Brain and PB.Brain.New) then dofile(Root .. "lua/pb/sv_brain.lua") end
+	U.Brain = PB.Brain.New("unit:T", PB.Units.MOVE_TOOLS)
+	U:SetOrder({ Type = "attack", Pos = Vector(5000, 0, 0) })
+	local First = U.Reach and U.Reach.Key
+	Check(First ~= nil and U.RouteKey == First, "reach: an order starts an attempt and its tool picks the route")
+	U.Reach:Finish("stalled", CurTime())
+	U.ReachExclude[First] = true
+	U:BeginReach(CurTime())
+	Check(U.Reach.Key ~= First, "reach: after a stall the next attempt uses another tool")
+	local Old = U.Reach
+	U:SetOrder({ Type = "attack", Pos = Vector(-5000, 0, 0) })
+	Check(Old.Result == "aborted" and U.Brain.Rec.reach[Old.Key] == nil, "reach: a replaced order aborts the attempt without recording it")
+	U.Reach.Key, U.RouteKey = "direct", "direct"
+	U:Repath()
+	Check(#U.Path == 1 and U.PathWhy == "direct", "reach: the direct tool drives straight at the goal")
+	PB.Nav, PB.VNav = SavedNav2, SavedVN
 
 	-- Predictive steering: turning momentum is anticipated, so the nose does not overshoot the heading.
 	local St = PB.Units.Steer

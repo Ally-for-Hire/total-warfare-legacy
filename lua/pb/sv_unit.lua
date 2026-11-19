@@ -22,6 +22,16 @@ Units.NextId = Units.NextId or 0
 -- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
+-- The "reach" outcome's tools (sv_brain.lua): PB's vehicle lanes, the three route styles on the general nav graph, and
+-- driving straight at the goal. Each vehicle keeps its own record; nothing is shared or trained.
+Units.MOVE_TOOLS = {
+	lane   = { Prior = 0.65, Min = 15, Max = 150 },
+	std    = { Prior = 0.55, Min = 15, Max = 150 },
+	wide   = { Prior = 0.5,  Min = 15, Max = 150 },
+	alt    = { Prior = 0.4,  Min = 15, Max = 150 },
+	direct = { Prior = 0.2,  Min = 10, Max = 60 },
+}
+local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 Units.StallLogs = Units.StallLogs or 0
 -- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
 -- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
@@ -240,6 +250,7 @@ function Unit:Activate(Now)
 	self.UsesFCS = IsValid(T.TurretComputer) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
 	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
+	self.Brain = PB.Brain.New("unit:" .. tostring(self.Entry.Name), Units.MOVE_TOOLS)
 	self:RefreshWeapons()
 	self:RefreshParts()
 
@@ -330,13 +341,21 @@ function Unit:SetOrder(Order)
 	self.GoalBest, self.GoalBestT = nil, CurTime()
 	self.RouteTried = {}
 	self.RouteReported = true -- an order replaced mid-route says nothing about that route
-	-- The commander re-issues goals; one this unit could not reach is not driven at again (that was the endless loop):
-	-- it holds where it is and fights from there until the goal changes or the memory expires.
-	if Order and Order.Type ~= "retreat" and Order.Pos and self:GoalBad(Order.Pos, CurTime()) then
-		self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
-		return
-	end
+	if self.Reach then self.Reach:Abort() end
+	self.Reach, self.ReachExclude = nil, {}
+	if Order and Order.Pos then self:BeginReach(CurTime()) end
 	self:Repath()
+end
+
+--- Starts one attempt at reaching the order's goal with a tool drawn from this vehicle's own record (sv_brain.lua).
+function Unit:BeginReach(Now)
+	local Goal = self.Order and self.Order.Pos
+	if not (Goal and self.Brain and self.Pos) then return end
+	local Self = self
+	local function Left() local D = Self.Pos - Goal D.z = 0 return D:Length() end
+	self.Reach = self.Brain:Begin("reach", { Progress = Left, Done = function() return Self.Arrived end, Gain = REACH_GAIN,
+		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, Now, self.ReachExclude)
+	self.RouteKey = self.Reach.Key
 end
 
 local function Avoidances(U)
@@ -375,10 +394,14 @@ function Unit:Repath()
 		self.RouteTried = {} -- everything failed once: start over, the learned estimates still order them
 		for _, K in ipairs(PB.Nav.Modes) do Opts[#Opts + 1] = { Key = K, Prior = ROUTE_PRIOR[K] or 0.4 } end
 	end
-	local Key = Units.Route:Choose(Ctx, Opts) or "std"
+	local Key = self.Reach and self.Reach.Key or Units.Route:Choose(Ctx, Opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
-	local Planner = PB.VNav and PB.VNav.Ready and PB.VNav.Request or PB.Nav.Request -- vehicle lanes when built
+	if Key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
+		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { Goal }, false, 1
+		return
+	end
+	local Planner = (Key == "lane" and PB.VNav and PB.VNav.Ready) and PB.VNav.Request or PB.Nav.Request
 	Planner(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
 		self.PathPending = false
 		if not self.Alive then return end
@@ -1052,6 +1075,26 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
+	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
+	local Try = self.Reach
+	if Try then
+		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil then Try:Hold(SLOW_DT) end
+		local St = Try:Step(Now)
+		if St == "done" then
+			self.Reach = nil
+		elseif St ~= "running" then
+			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
+			self.ReachExclude[Try.Key] = true
+			Units.ReachFails = (Units.ReachFails or 0) + 1
+			if Units.StallLogs < 300 then
+				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
+					Try.Key, St, Now - Try.Started, Try.Chance, Try.Random and ", random" or ""))
+			end
+			self:BeginReach(Now)
+			self.StuckCount, self.StuckAnchor = 0, nil
+			self:Repath()
+		end
+	end
 	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then
 		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
 		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
@@ -1301,31 +1344,8 @@ function Unit:Unstick(Now)
 		self:ReportSpot(0)
 	end
 	if N == 3 and self:Unobserved() then self:Nudge(false) end
-	if N >= 4 and self.Order then
-		self.LadderLoops = (self.LadderLoops or 0) + 1
-		if self.LadderLoops >= 2 and self.Order.Type ~= "retreat" then
-			-- Two full cycles without getting through: this goal is out of reach for this hull. Remember it, hold here.
-			self.BadGoals = self.BadGoals or {}
-			self.BadGoals[#self.BadGoals + 1] = { Pos = self.Order.Pos, At = Now }
-			Units.GaveUp = (Units.GaveUp or 0) + 1
-			Units.GiveUps = Units.GiveUps or {}
-			table.insert(Units.GiveUps, 1, { Name = self.Entry.Name, At = math.floor(CurTime()), Goal = string.format("%d,%d,%d", self.Order.Pos.x, self.Order.Pos.y, self.Order.Pos.z),
-				From = string.format("%d,%d,%d", self.Pos.x, self.Pos.y, self.Pos.z), Stuck = self.StuckTotal, Why = self.Why, Path = self.PathWhy, Order = self.Order.Type })
-			Units.GiveUps[11] = nil
-			MsgN(string.format("[PB-stall] GIVE UP unit %d %s: goal %d,%d unreachable after %d stuck events; holding here",
-				self.Id, self.Entry.Name or "?", self.Order.Pos.x, self.Order.Pos.y, self.StuckTotal))
-			self.StuckCount, self.StuckAnchor, self.RouteTried = 0, nil, {}
-			self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
-			self.RepathAt = nil
-			return
-		end
-		-- Give up on this exact spot: aim at a nearby graph node instead, and start the ladder over.
-		local Probe = self.Order.Pos + VectorRand() * Vector(900, 900, 0)
-		local Node = PB.Nav.Ready and PB.Nav.Nearest(Probe)
-		self.Order.Pos = Node and PB.Nav.Pos[Node] or Probe
-		self.StuckCount = 1
-		self.RouteTried = {}
-	end
+	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
+	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = Now + Back + 0.1
 end
 
