@@ -70,7 +70,11 @@ if rows:
         if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
             print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
     if last.get("gc_idle_ms") is not None:  # scheduler idle GC: total ms spent and cycles it finished
-        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps")
+        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps, "
+              f"{last.get('gc_long', '?')} single steps over 5 ms (worst {last.get('gc_long_max', '?')} ms)")
+    tm = [x.get("tick_max") or 0 for x in rows if x["t"] >= 5]
+    if tm:  # per-second server tick peaks after start-up: the hitches a player feels
+        print(f"server tick peaks per second (t>=5): over 50 ms {sum(v > 50 for v in tm)}, over 100 ms {sum(v > 100 for v in tm)}, max {max(tm):.0f}")
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")

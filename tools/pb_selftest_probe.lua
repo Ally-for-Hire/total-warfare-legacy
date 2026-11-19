@@ -201,7 +201,7 @@ local function Sample()
 	Rows[#Rows + 1] = {
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
-		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
+		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, gc_long = PB.Sched.Stats.GcLong or 0, gc_long_max = math.floor(PB.Sched.Stats.GcLongMaxMs or 0), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 	}
 end

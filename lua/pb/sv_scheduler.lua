@@ -78,7 +78,13 @@ local function GcIdle(Stats)
 	local G0 = SysTime()
 	local Stop = G0 + Left
 	repeat
-		if collectgarbage("step", 0) then -- true: this step finished a cycle
+		local S0 = SysTime()
+		local Finished = collectgarbage("step", 0) -- true: this step finished a cycle
+		local D = (SysTime() - S0) * 1000
+		if D > 5 then -- one step that long is an unsplittable part (a big table's mark, the atomic phase)
+			Stats.GcLong, Stats.GcLongMaxMs = (Stats.GcLong or 0) + 1, math.max(Stats.GcLongMaxMs or 0, D)
+		end
+		if Finished then
 			GcLow = collectgarbage("count")
 			Stats.GcCycles = (Stats.GcCycles or 0) + 1
 			break
