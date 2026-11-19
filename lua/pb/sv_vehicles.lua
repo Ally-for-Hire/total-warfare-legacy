@@ -184,6 +184,23 @@ function V.Decode(E)
 	local Footprint, BaseYaw, HalfW = Analyze(Dupe)
 	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HalfW = HalfW, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
 	V.Cache[E.ID] = C
+	-- Volumetric ACF armours each convex by its saved material; a part with none is "Default", effectively unarmoured.
+	-- A dupe made for mass-based armour (no ACF_ArmorMesh / ACF_Armor on any prop) would field paper vehicles.
+	if ACF and ACF.ComputeVolumetricMesh and not E.Paper then
+		local Props, Armoured = 0, 0
+		for _, Ent in pairs(Dupe.Entities) do
+			local Cl = type(Ent) == "table" and Ent.Class
+			if Cl == "prop_physics" or (isstring(Cl) and Cl:sub(1, 10) == "primitive_") then
+				Props = Props + 1
+				local M = Ent.EntityMods
+				if M and (M.ACF_ArmorMesh or M.ACF_Armor) then Armoured = Armoured + 1 end
+			end
+		end
+		if Props > 0 and Armoured == 0 then
+			E.Paper = true
+			print("[PB] " .. tostring(E.Name) .. ": no armour data for this ACF's volumetric armour (" .. Props .. " plates on Default); not bought while armoured vehicles exist")
+		end
+	end
 	-- Its parts decide whether it is a ground vehicle (warmup decodes every enabled entry, so this lands before most buys).
 	if PB.Packs.PartsMobility(Dupe.Entities) == "Air" and V.Library[E.ID] == E and not E.PartsAir then
 		E.PartsAir, E.Mobility = true, "Aircraft"
