@@ -70,3 +70,17 @@ vphysics.dll at that instant).
 ## Not fixed here
 Where the inf positions are born (fling physics) is not removed; the general branch's `Nudge` cap reduces
 it. Other code that loops over position-derived bounds must check `PB.Nav.InWorld` first.
+
+## Second hang: ACF map-entity penetration loop (run m4, 2026-11-19)
+
+The rarer bigcity freeze (hangD3, m4 at T=177.7 s) is inside ACF-3, not PB. The probe watchdog traceback
+(`data/pb_selftest/hang_lua.txt`) is `world_pen_sh.lua:185` in `Ballistics.PenetrateMapEntity`, called from
+`OnImpact` -> `DoBulletsFlight`. Its `repeat ... until Back.Entity == Trace.Entity` loop only changes state when the
+back trace hits a non-world entity; when the back trace hits the world instead of the struck map entity, every
+iteration repeats the same trace forever. gm_bigcity_improved has many map entities (func_brush and similar), so ACF
+shells hitting them can trigger it; any ACF fight on such a map can, with or without PB.
+
+PB guard: `lua/pb/sv_acf_guards.lua` replaces that one function with an identical copy whose loop gives up after
+32 traces (no penetration), installed only when ACF's function is the known one (`world_pen_sh.lua`, line 171);
+otherwise it logs "skipped". Test: `tests/acf_guard_test.lua`. **Upstream report for the owner to file** (ACF-Team/ACF-3,
+tested at commit 2cb0265d): the loop needs an exit when `Back.HitWorld` and `Back.Entity ~= Trace.Entity`.
