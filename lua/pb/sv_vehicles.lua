@@ -51,6 +51,8 @@ function V.SeedBundled()
 		E.Unsupported = nil
 		if M.Mobility == "Aircraft" then
 			E.Unsupported = "aircraft - PB drives ground vehicles only"
+		elseif M.Mobility == "Other" then
+			E.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by PB"
 		elseif not M.Type then
 			E.Unsupported = "unknown ACF type '" .. tostring(M.RawType) .. "' (set a type override)"
 		end

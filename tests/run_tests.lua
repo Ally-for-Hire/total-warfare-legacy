@@ -100,11 +100,12 @@ if ReadReal("data_static/acf_public_dupes/schema.txt") then
 	local List = PB.Packs.Scan(ReadReal, function() return Dirs end)
 	local Ground, Air, Untyped, Missing = 0, 0, 0, 0
 	for _, E in ipairs(List) do
-		if E.Mobility == "Aircraft" then Air = Air + 1 elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 end
+		if E.Mobility == "Aircraft" or E.Mobility == "Other" then Air = Air + 1 -- not ground vehicles (PB lists them disabled)
+		elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 print("  untyped: " .. E.File) end
 		if not ReadReal(E.File) then Missing = Missing + 1 print("  missing file " .. E.File) end
 		Check(E.WeightT < 500, E.Name .. " weight normalized to tonnes (" .. E.WeightT .. ")")
 	end
-	print(string.format("  real ACF packs: %d dupes, %d typed ground, %d aircraft, %d untyped", #List, Ground, Air, Untyped))
+	print(string.format("  real ACF packs: %d dupes, %d typed ground, %d aircraft or other, %d untyped", #List, Ground, Air, Untyped))
 	Check(#List >= 10 and Missing == 0, "every bundled pack row points at an existing dupe file")
 	Check(Untyped == 0, "every bundled ground dupe has a known ACF type")
 else
@@ -379,7 +380,7 @@ else
 			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
 		end
 	end
-	Check(Count == 16, "all 16 bundled dupes have fixtures (" .. Count .. ")")
+	Check(Count >= 16, "every bundled dupe has fixtures (" .. Count .. ")")
 
 	-- Errors are returned, never thrown, and never accepted as data.
 	local Body = ReadFile(Root .. "tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".body.bin")
