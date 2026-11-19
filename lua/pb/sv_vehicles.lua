@@ -377,25 +377,19 @@ end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
 
--- Incremental paste (P1): yields between entities. Only our own paste coroutine is touched; any other paste (a
--- player's) runs normally. AD2 ignores what hooks return and keeps no state across a yield beyond its locals.
-V.SliceMs = 6
-hook.Add("AdvDupe2_PreCreateEntity", "PB_PasteYield", function()
-	local Co = V.PasteCo
-	if not Co or coroutine.running() ~= Co then return end
+-- Paste timing (P1 finding): AD2 fires PreCreateEntity at the start of every entity, so first/last firing split a
+-- paste into the entity loop and the tail (constraints, PostEntityPaste, FinishPasting). Measurement only: YIELDING
+-- here was tried (run p1a, 2026-11-19) and broke vehicles (no movement or fire: parts exist half-linked between ticks).
+hook.Add("AdvDupe2_PreCreateEntity", "PB_PasteTiming", function()
+	if not V.Timing then return end
 	local Now = SysTime()
-	local Used = (Now - V.SliceStart) * 1000
-	if Used < V.SliceMs then return end
-	local St = V.PasteStats
-	if St then St.MaxMs = math.max(St.MaxMs, Used) end
-	coroutine.yield()
-	V.SliceStart = SysTime()
+	V.Timing.First = V.Timing.First or Now
+	V.Timing.Last = Now
 end)
-
 
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	if #V.Queue == 0 then return end
-	if PB.Sched.JobRunning("veh_warmup") or PB.Sched.JobRunning("veh_paste") then return end -- one at a time; jobs end or fail on their own
+	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
 	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
 
@@ -422,27 +416,26 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 		return
 	end
 
-	-- The paste runs as a job: the PreCreateEntity hook below yields it between entities once a slice is used up,
-	-- so no single tick carries a whole 120-230 ms paste (task P1).
-	PB.Sched.Job("veh_paste", function()
-		V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0, WallMs = 0 }
-		V.PasteCo, V.SliceStart = coroutine.running(), SysTime()
-		local T0 = SysTime()
-		local Ok, List, Controllers, Err = pcall(V.Spawn, Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y)
-		V.PasteCo = nil
+	V.Timing = {}
+	local T0 = SysTime()
+	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y)
+	local Ms = (SysTime() - T0) * 1000
+	V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0 }
+	V.PasteStats.Count, V.PasteStats.LastMs = V.PasteStats.Count + 1, Ms
+	V.PasteStats.MaxMs = math.max(V.PasteStats.MaxMs, Ms)
+	local Tm = V.Timing
+	if Tm and Tm.First then
 		local St = V.PasteStats
-		St.Count, St.WallMs = St.Count + 1, (SysTime() - T0) * 1000
-		St.MaxMs = math.max(St.MaxMs, (SysTime() - V.SliceStart) * 1000) -- the last slice (the longest hitch is also tracked by the hook)
-		St.LastMs = St.WallMs
-		if not Ok then List, Err = nil, tostring(List) end
-		if not List then
-			if Req.OnFail then Req.OnFail(Err) end
-		elseif not IsValid(Req.Base) then
-			for _, E in ipairs(List) do if IsValid(E) then E:Remove() end end -- the base died while its vehicle was pasting
-		else
-			Req.OnSpawned(List, Controllers, Spot)
-		end
-	end)
+		St.LoopMs = math.max(St.LoopMs or 0, (Tm.Last - Tm.First) * 1000)               -- entity loop up to the last entity's start
+		St.TailMs = math.max(St.TailMs or 0, (SysTime() - Tm.Last) * 1000)              -- last entity + constraints + PostEntityPaste + FinishPasting
+		St.PreMs = math.max(St.PreMs or 0, (Tm.First - T0) * 1000)                      -- before the first entity (setup)
+	end
+	V.Timing = nil
+	if not List then
+		if Req.OnFail then Req.OnFail(Err) end
+		return
+	end
+	Req.OnSpawned(List, Controllers, Spot)
 end)
 
 function V.RemoveEnts(List)

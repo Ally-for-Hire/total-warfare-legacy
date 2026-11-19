@@ -238,7 +238,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
   Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
   "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
-- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** A paste still costs 122-232 ms in one tick. Spawn a
+- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
   dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
   following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
@@ -330,6 +330,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
 - 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
 - 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
+- 2026-11-19: R3 first pass done (docs/CAPABILITIES.md); gun fault guard added (ACF acf_gun threw in run g1); verdict regex now catches `[PB] unit N:` errors; P1 yield attempt failed and was reverted. Gate 1.G passes except that honest verdict flags the gun error; rerun as g2.
 - 2026-11-19: 1.6 and P2 done (m17 all gates pass, both maps). Gate 1.G (10 min) running as tag g1.
 - 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).
