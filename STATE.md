@@ -133,6 +133,18 @@ features.** Within a class keep list order. A task that finds new work writes it
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
+- [ ] **R2 Adaptive choice design (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+  choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
+  update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
+  persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
+  `tests/` proving it recovers from a failing option, and the first three uses (vehicle purchase, spawn spot, route).
+  Change no gameplay code. Escalate if it needs a new mechanism.
+- [ ] **R3 Capability inventory (read-only, then a decoder feature).** Using `tools/ad2_decode.py`, list for each of the
+  16 bundled dupes: guns (calibre, ammo), racks, turrets, radar, tracks/wheels, seats, and every E2/Starfall chip with its
+  declared `@inputs/@outputs` and what the code does (read the stored source). Record in `docs/CAPABILITIES.md` which
+  chip functions PB could replace by driving the AIO controller or Wire inputs, and the content hashes of the shipped
+  chips (for the trusted-by-hash rule).
+
 - [ ] **R1 Parallelism and outsourcing** (PLAN.md section "Parallelism and outsourcing"). For each heavy path
   (dupe decode, paste, nav build, A*, commander first run, profile) write down: can it move to build/install time, to a
   native call, to a background thread in a GMod binary module, or to a helper process? Check what binary modules exist

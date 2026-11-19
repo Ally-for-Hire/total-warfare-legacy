@@ -161,6 +161,32 @@ bit faster" but "take it off the main thread, or off the clock". Look for these,
 
 Every candidate gets a measured before/after in STATE.md (research task R1) before anything is adopted.
 
+### Adaptive choice and using everything a vehicle can do (owner directive 2026-11-19)
+
+Every player-facing backend decision is made by a constantly adapting selector, not a fixed rule: which vehicle to
+buy, where to spawn it, which route, which role or tactic, which zone to take, how to paste a particular dupe, which
+fallback to use. Each option carries a belief about how well it works in the current context; every action and
+outcome updates it; the next choice is drawn from those beliefs so the system keeps picking the best course of
+action whatever fails. This is the **Score** and **Ladder** mechanisms given memory, not a ninth mechanism (a design
+review decides if that changes). Required properties:
+
+- **Bounded and always recovering:** every option keeps a minimum probability so a failed option is retried; failure
+  lowers odds fast, evidence decays so old results fade; the bottom rung of the Ladder always works.
+- **Contextual and cheap:** keyed by map, faction, difficulty and role; O(options) numbers per decision, no
+  allocations on the hot path; persisted in one small file; resettable by an admin; fits the Budget.
+- **Hostile-safe (players are evil):** outcomes players can fake (decoy targets, bot farming, feeding kills) are
+  weighted by proven threat and capped per source, so no player can steer the learner; learning state is never taken
+  from a dupe, a net message or another addon.
+- **Explainable:** the menu can show why a choice was made (top options and their odds).
+
+**Use the vehicle's full functionality.** At decode time each dupe gets a capability inventory built from what it
+contains: guns (calibre, ammo types), racks and guidance, turrets and stabilizers, radar, engines and gearboxes, tracks
+or wheels, seats, and any chips with the inputs and outputs they declare. Role is chosen from capabilities, not only from
+the pack's type label. For E2 and Starfall chips: a chip whose source matches ACF's shipped dupe (by content hash)
+is trusted and may run; any other chip is stripped unless an admin approved it. Whenever a chip is stripped or fails,
+PB works out which of its functions are lost and does that job itself (for example through the AIO controller or Wire
+inputs it can legally drive), and records the outcome so the selector learns which substitutions work.
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.

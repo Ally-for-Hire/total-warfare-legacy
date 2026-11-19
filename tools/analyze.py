@@ -23,7 +23,7 @@ if rows:
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
     for e in r.get("sched_slow") or []:
-        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e['Task']} {e['TaskMs']:.0f} ms, units {e['UnitsMs']:.0f} ms, job {e.get('Job')} {e['JobMs']:.0f} ms")
+        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e['Task']} {e['TaskMs']:.0f} ms, units {e['UnitsMs']:.0f} ms, job {e.get('Job')} {e['JobMs']:.0f} ms, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
     for b in r.get("paste_bench") or []:
         print(f"  paste {b['name']:<22} {b['type']:<9} decode {b['decode_ms']:7.1f} ms  paste {b['paste_ms']:7.1f} ms  ents {b['ents']:>3} {b.get('err') or ''}")
     over = [(x["t"], round(x["tick_max"])) for x in rows if x["tick_max"] > 100]

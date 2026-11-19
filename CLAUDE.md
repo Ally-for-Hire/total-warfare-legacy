@@ -21,7 +21,8 @@ Read these three files at the start of every session, in this order, before anyt
 
 Work continuously, no waiting for confirmation between tasks. Pick the top-most open task of the highest class:
 **performance, then bugs, then features** (STATE.md "Standing priority"). Prefer moving heavy work off the main
-thread or out of run time (PLAN.md "Parallelism and outsourcing") over micro-optimizing it.
+thread or out of run time (PLAN.md "Parallelism and outsourcing") over micro-optimizing it. Player-facing choices
+should go through the adaptive selector once it exists (PLAN.md "Adaptive choice"); do not add new fixed if-ladders.
 
 ## Hard rules
 

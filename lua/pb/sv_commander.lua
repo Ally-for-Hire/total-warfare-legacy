@@ -296,9 +296,15 @@ PB.Sched.Every("commander", 1, function(Now)
 
 			if Now >= S.ReplanAt then
 				S.ReplanAt = Now + PLAN_EVERY
+				local Done = PB.Sched.Span("commander.plan")
 				local Infos = Plan(Base, Mine)
+				Done()
+				Done = PB.Sched.Span("commander.infantry")
 				if PB.Infantry then PB.Infantry.Plan(Base, Mine, Infos) end
+				Done()
+				Done = PB.Sched.Span("commander.produce")
 				if Now >= (S.BackoffUntil or 0) then Produce(Base, S, Infos, #Mine, Now) end
+				Done()
 			end
 		end
 	end

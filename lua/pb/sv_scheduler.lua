@@ -49,11 +49,21 @@ function Sched.Yield()
 	if coroutine.running() and not Sched.HasBudget() then coroutine.yield() end
 end
 
+-- Named spans: measure a block inside a tick; a slow tick's record lists every span that ran in it.
+local Spans = {}
+
+--- Starts a span; call the returned function to end it. Use around coarse blocks (once per second or rarer).
+function Sched.Span(Name)
+	local T0 = SysTime()
+	return function() Spans[Name] = (Spans[Name] or 0) + (SysTime() - T0) * 1000 end
+end
+
 -- Units hook in here (set by sv_unit.lua).
 Sched.UnitPump = Sched.UnitPump or function() end
 
 local function RunTick()
 	TickStart  = SysTime()
+	Spans = {}
 	TickBudget = PB.CV.BudgetMs:GetFloat() / 1000
 
 	if not PB.CV.Enabled:GetBool() then return end
@@ -94,7 +104,7 @@ local function RunTick()
 	if Ms > SLOW_MS then
 		local Slow = Stats.Slow or {}
 		Stats.Slow = Slow
-		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs }
+		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs, Spans = Spans }
 		if #Slow > 20 then table.remove(Slow, 1) end
 	end
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).

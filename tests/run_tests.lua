@@ -314,5 +314,22 @@ PB.Sched.Stats.Slow = nil
 Tick()
 Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
 
+-- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("span_test_task", 1, function()
+	local Done = PB.Sched.Span("phase_a")
+	local T0 = os.clock() while os.clock() - T0 < 0.04 do end
+	Done()
+	Done = PB.Sched.Span("phase_b")
+	Done()
+end)
+PB.Sched.Tasks.span_test_task.Next = 0
+Tick()
+local SpanEntry = PB.Sched.Stats.Slow and PB.Sched.Stats.Slow[#PB.Sched.Stats.Slow]
+Check(SpanEntry and SpanEntry.Spans and SpanEntry.Spans.phase_a and SpanEntry.Spans.phase_a >= 35 and SpanEntry.Spans.phase_b ~= nil,
+	"slow tick lists named spans with their ms")
+PB.Sched.Tasks.span_test_task = nil
+PB.Sched.Stats.Slow = nil
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
