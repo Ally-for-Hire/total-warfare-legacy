@@ -120,6 +120,8 @@ end
 local function ApplyMod(Job, Ent, Type, Data)
 	local Fn = duplicator.EntityModifiers[Type]
 	if not Fn then return end
+	-- Some bundled parts store a mass modifier without a mass; handlers then call SetMass(nil) and throw.
+	if Type == "mass" and not (type(Data) == "table" and tonumber(Data.Mass)) then return end
 	local Ok, Err = pcall(Fn, nil, Ent, Data)
 	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
 end
