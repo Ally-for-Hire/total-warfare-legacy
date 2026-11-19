@@ -8,8 +8,8 @@ duels. Probe lines: `duel kill <name>:<weapon>:<s since that vehicle was ready>:
 Cause `controller_destroyed` or `crew_killed` = mission kill by the HEAT jet (hull HP can still read 1.00).
 
 Modes: **sw** = ACF SWEP pack loaded (AT soldier holds `weapon_acf_bazooka`), **ns** = `--no-sweps` (HL2 RPG prop). In both
-modes the kills come from the PB guided missile: `at_dmg_swep` = 0 in every run, because the engine AI never
-targets vehicles with the bazooka.
+modes the kills in rounds 1-2 come from the PB guided missile: `at_dmg_swep` = 0 in every run, because the engine AI
+never targets vehicles with the bazooka (fixed in round 3: PB fires it).
 
 ## Round 1 (runs cmx-*, commit f6a311e, at_cooldown 8 s, jet aimed along the lead line)
 
@@ -63,6 +63,52 @@ not a statistic.
   wipe the squad in 9-22 s, often before the second missile. Next lever: survival, not warhead. Candidates are cover
   scoring for AT soldiers (docs/R7_FINDINGS.md (b)), launching from a longer standoff against light targets, and
   hunting from out of the vehicle's sight line.
-- The ACF bazooka SWEP adds nothing against vehicles (0 damage in every sw run). The PB missile carries both modes.
+- Rounds 1-2: the ACF bazooka SWEP added nothing against vehicles (0 damage in every sw run). Superseded by round 3.
 - Player vehicles and aircraft: selection is covered by headless tests only (`targets:` cases in tests/run_tests.lua).
   No run had a player, so this is unverified in game.
+
+## Round 3 (runs c3-*, commit 7f48262; c4-sw-IFV on 2b0aacb): PB fires the pack's launcher, cover, scoot, ambush, adaptive cadence
+
+Changes (combat-2): the AT soldier with the pack now fires `weapon_acf_bazooka` itself (PB steers `PrimaryAttack`, see
+docs/SWEPS.md "Why the bazooka did no vehicle damage") or PB's guided missile, chosen by `PB.Adapt` per context; after each
+launch he scoots to a cached cover spot (TPG ring, `sv_infantry_cover.lua`); riflemen hide from a hostile vehicle inside
+half the launch range (or screen forward on open ground); the AT soldier trails the riflemen and takes the deepest escort
+slot; hunts against a moving vehicle wait beside its predicted path; the cooldown is an adaptive cadence (0.6/1/1.6x)
+scaled by target value, and a launch that got its shooter killed scores half. Squad cost: 45 points (`SQUAD_PRICE`).
+
+"Before" = the same cell from round 2 (LT, ns IFV) or round 1 (sw IFV, MBT). Launches = pack rocket / guided.
+
+| Mode | Role | Map | Before: kills, squad | After: launches | After: damage (pack / guided) | After: kills (s after ready) | After: squad |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sw | LT | flatgrass | 0, wiped 13 s | 1 / 4 | 0 / 156 | 1 (guided 39.5) | wiped 68 s |
+| sw | LT | construct | 3, wiped 143 s | 6 / 4 | 661 / 26 | 3 (**pack 25.3, pack 38.7**, other 64.4) | wiped 88 s |
+| ns | LT | flatgrass | 1, wiped 14 s | 0 / 6 | - / 59 | 2 (guided 16.2, other 3.1) | wiped 43 s |
+| ns | LT | construct | 0, 1/4 alive | 0 / 4 | - / 793 | 1 (guided 74.4) | wiped 135 s |
+| sw | IFV | flatgrass | 0, wiped 17 s | 1 / 1 | 0 / 0 | 0 | wiped 23 s |
+| sw | IFV | construct | 1, wiped 88 s | 1 / 1 | 203 / 0 | 2 (**pack 76.0**, other 62.8) | wiped 108 s |
+| ns | IFV | flatgrass | 0, wiped 9 s | 0 / 3 | - / 0 | 0 | wiped 86 s |
+| ns | IFV | construct | 3, wiped 125 s | 0 / 3 | - / 23 | 1 (guided 77.0) | wiped 20 s |
+| sw | MBT | flatgrass | 4, wiped 72 s | 4 / 8 | 0 / 0 (8 fused, no ACF damage event: different MBT dupe) | 1 (other 113) | **4/4 alive** |
+| sw | MBT | construct | 4, wiped 79 s | 3 / 13 | 97 / 1242 | 2 (guided 11.6, 33.1) | **3/4 alive** |
+| ns | MBT | flatgrass | 3, wiped 76 s | 0 / 4 | - / 630 | 2 (guided 10.1, 22.6) | wiped 35 s |
+| ns | MBT | construct | 1, wiped 77 s | 0 / 10 | - / 925 | 4 (guided 4.5, 16.0, 17.3, 92.1) | 1/4 alive |
+
+Every run ended by duration with no PB error (vehicle-vs-vehicle gates fail by design in a duel).
+
+Summary (12 duels each, one seed, so a direction, not a statistic):
+
+- **Squad survival on open ground roughly doubled**: flatgrass mean time to wipe 34 s before, at least 67 s after (two
+  squads outlived the run). Construct: 4 of 6 squads lived longer or survived.
+- **Kills per squad (per 45 points) flat**: 20 kills before, 19 after (1.67 vs 1.58 per squad). Hiding trades some
+  firing time for survival; the MBT dip on flatgrass is a different library dupe in that run whose armour ate every jet.
+- **The pack's launcher now kills vehicles**: 3 kills (2 LT, 1 IFV) and 961 damage from `weapon_acf_bazooka`, against 0 in
+  every earlier run. Its 60 mm HEAT is weak against MBT armour (97 damage from 3 rockets), which is why weapon choice is
+  adaptive and the outcome score now scales with damage dealt (0.15-0.6 for a non-kill).
+- Still weak: a fast IFV on open ground (sw flatgrass wiped at 23 s after only 2 launches). Part of that was a dead zone,
+  fixed in 2b0aacb: the cover posture started at 0.6 x range, outside the adaptive "near" launch range (0.55 x), so a
+  squad on "near" sat in cover out of range. Confirm run below.
+- Confirm run c4-sw-IFV (2b0aacb): flatgrass wiped at 27 s, construct wiped at 30 s, one pack rocket each, no damage.
+  The dead-zone fix is not shown to help; **a fast IFV still beats a lone squad** in both terrains. Open items: the AT
+  soldier fires only once before the squad dies (cooldown 3-8 s vs 20-30 s survival), so next levers are launching
+  from beyond the IFV's effective range at first sight (skip the hunt approach), two AT soldiers per squad against
+  light vehicles, and a pack rocket faster than 82 m/s (SMAW/panzerschreck) for crossing targets.

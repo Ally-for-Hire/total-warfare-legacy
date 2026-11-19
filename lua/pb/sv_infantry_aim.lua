@@ -60,3 +60,12 @@ function Aim.Score(T)
 	local Focus = Inc < Need and (1 + 0.5 * Inc) or 0.2
 	return Value * Lone * Near * Focus
 end
+
+-- Cadence options for the adaptive AT cooldown (PB.Adapt context "cd:<armor|light|air>").
+Aim.CADENCE = { { Key = "quick", Prior = 0.5, F = 0.6 }, { Key = "normal", Prior = 0.55, F = 1 }, { Key = "patient", Prior = 0.45, F = 1.6 } }
+local CadF = {}
+for _, C in ipairs(Aim.CADENCE) do CadF[C.Key] = C.F end
+--- Seconds until a soldier fires again: base cooldown x adaptive cadence x target value (dear targets get it sooner).
+function Aim.Cooldown(Base, CadKey, Value)
+	return Base * (CadF[CadKey] or 1) * math.Clamp((150 / math.max(Value or 150, 1)) ^ 0.25, 0.75, 1.3)
+end

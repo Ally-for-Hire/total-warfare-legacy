@@ -42,6 +42,10 @@ local function EscortSlots(Unit, Count, Squad)
 	return Out
 end
 
+local function ATIndex(Members)
+	for I, N in ipairs(Members) do if IsValid(N) and N.PB_AT then return I end end
+end
+
 local function ThinkSquad(Squad, Now)
 	local Members = Squad.Members
 	if #Members == 0 then return end
@@ -59,11 +63,14 @@ local function ThinkSquad(Squad, Now)
 	if U and U.Activated and U.Pos then
 		local Slots = EscortSlots(U, #Members, Squad)
 		local Moving = U.Vel and U.Vel:Length() > 60
+		local Deep = #Members -- the AT soldier takes the deepest slot, the riflemen screen him
 		for I, N in ipairs(Members) do
-			if IsValid(N) then
+			if IsValid(N) and Now >= (N.PB_ScootUntil or 0) then
+				local S = I
+				if N.PB_AT then S = Deep elseif I == Deep then S = ATIndex(Members) or I end
 				-- Engaged soldiers fight on unless the tank is pulling away from them.
 				local Gap = N:GetPos():DistToSqr(U.Pos)
-				if not Engaged(N) or (Moving and Gap > 1200 * 1200) then MoveTo(N, Slots[I], Moving or Gap > 600 * 600) end
+				if not Engaged(N) or (Moving and Gap > 1200 * 1200) then MoveTo(N, Slots[S], Moving or Gap > 600 * 600) end
 			end
 		end
 		Squad.Pos = U.Pos
@@ -81,10 +88,18 @@ local function ThinkSquad(Squad, Now)
 	Squad.Pos = SumPos / Count
 
 	if Fighting then return end -- let the engine squad AI handle the contact
+	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
+	local Threat = Inf.VehicleThreat and Inf.VehicleThreat(Squad, Squad.Pos, Now, PB.CV.ATRange:GetFloat() * 0.5) -- inside every launch range
+	if Threat then Inf.TakeCover(Squad, Members, Squad.Pos, Threat.P, Now) return end
+	local Dir = Goal - Squad.Pos
+	Dir.z = 0
+	Dir:Normalize()
+	local Far = Squad.Pos:DistToSqr(Goal) > 900 * 900
 	for I, N in ipairs(Members) do
-		if IsValid(N) then
-			local Off = Angle(0, I * (360 / #Members), 0):Forward() * SLOT_SPACING
-			MoveTo(N, Goal + Off, Squad.Pos:DistToSqr(Goal) > 900 * 900)
+		if IsValid(N) and Now >= (N.PB_ScootUntil or 0) then
+			-- riflemen lead, ringed a little ahead of the goal; the AT soldier trails behind them
+			local At = N.PB_AT and Goal - Dir * 220 or Goal + Dir * 60 + Angle(0, I * (360 / #Members), 0):Forward() * SLOT_SPACING
+			MoveTo(N, At, Far)
 		end
 	end
 end
