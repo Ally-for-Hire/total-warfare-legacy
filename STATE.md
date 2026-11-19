@@ -16,7 +16,7 @@ branches into `main`, reruns the gates, and records results here.
 | general | 2 | R6: intel, threat->counter learning, plans (stage, pressure, flank, reserve), grouped orders | running |
 | mobility | 3 | R5: stall causes, unstuck ladder, wide-vehicle paths, bigcity 10-minute gates, more maps | running |
 | perf | 4 | P1 incremental homebrew paste, P5 heap creep, hot-path sweep | running |
-| client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | running |
+| client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | merged 96ddc77: one-click war, fix-it problems, HUD, net validation (181+42 tests). Open: probe calling war_start; owner runs docs/UX.md checklist; HuntTarget never set |
 | debug | 6 | D1: flight recorder, inspect commands, overlays, error bundles, run timeline (owner: "very robust debugging tools") | running |
 | research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | done: docs/R7_FINDINGS.md |
 
