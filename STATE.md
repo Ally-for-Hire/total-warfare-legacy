@@ -103,6 +103,22 @@ uns\.staging.json` printed at start; mid-run the
   every dupe key onto the entity (`table.Add`, `sv_clipboard.lua:864`): a homebrew paster whitelists keys; (4) the
   "public" dupes contain 8 E2 chips and 1 Starfall chip (code!) and depend on Primitive, prop2mesh and TankTracks;
   (5) ACF and Wire hook `AdvDupe2_PreCreateEntity` / `AdvDupe_FinishPasting`, which any paster must fire.
+- [x] **0.9a Fail-fast runs (owner request 2026-11-19: stop dead runs early, keep discretion).** The probe ends a run
+  `early: <why>` after a 6 s grace window (`--grace`) on: an error thrown by PB's own code (innermost non-C frame, or a
+  `[PB]` message from `ErrorNoHalt*`), a base that cannot spawn for 20 s, no vehicle ready by 90 s (`--ready-by`), or a
+  probe sampler crash. Errors thrown inside other addons are logged once as `OUTSIDE` with counts and never end a run.
+  `--keep-going` records fatals but runs the full duration (use for discovery runs that should catch MORE errors).
+  The harness also kills a run on a boot hang (no heartbeat 200 s after launch) or a server hang (heartbeat silent 45 s).
+  `--inject pb_error` makes a PB task throw at t=10 (test only). verdict.json gains `completed` and `outside_errors`.
+  *Result (verified, runs ff1/ff2):* `--duration 120 --inject pb_error` ended at probe t=16, `wall 85s` (a full run is
+  ~190 s), reason `early: PB error: [PB] task pb_injected_fault ...`; Primitive (135x), prop2mesh (18x), ACF-3 and
+  amh_courses errors were logged as OUTSIDE once each and did not stop it. DS restored.
+- [ ] **0.9b Parallel runner** (`tools/swarm.py`): N server instances at once, each a light clone (hardlinks for .vpk and
+  files, junctions for folders, own `addons/` without ACE, own empty `data/`, own port) so the main server is never touched
+  and nothing needs healing. `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x` runs one
+  instance per map concurrently with the same early-out rules and writes `tools/runs/<tag>-<map>/`. *Check:* two maps
+  finish in about the time of one; main DS addon listing unchanged; both verdicts printed.
+
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
 - [x] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
@@ -197,3 +213,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.8 done (docs/PASTE.md, tools/ad2_decode.py). Phase 0 complete.
 - 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
 - 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.
+- 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.

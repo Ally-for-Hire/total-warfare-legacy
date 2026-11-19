@@ -51,7 +51,7 @@ if rows:
 # ---- verdict: python tools/analyze.py <tag> --json [--gates a,b,c] -------------------------------
 ORIGINAL_LINKS = {"ACE-ACF-Profiling", "ACE-Weapons-Plus", "ACF-Extra-ClockEFFX", "ACF-Extras", "ArmoredCombatExtended"}
 DS_ADDONS = pathlib.Path(r"C:\Users\owner\gmodds\server\garrysmod\addons")
-GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "captured", "restored"]
+GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "captured", "restored"]  # "completed" is informational
 
 
 def verdict(r):
@@ -83,10 +83,11 @@ def verdict(r):
         "hit": c.get("hits", 0) > 0,
         "killed": c.get("kills", 0) > 0,
         "captured": c.get("caps", 0) > 0,
+        "completed": not str(r["reason"]).startswith("early"),
         "restored": now == ORIGINAL_LINKS and not (pathlib.Path(__file__).resolve().parent / "runs" / ".staging.json").exists(),
     }
     v["numbers"] = {"pb_errors": pb_errs[:5], "units_wanted_per_base": want, "max_units_per_base": most,
-                    "base_errors": [b.get("err") for b in last_bases if b.get("err")], "units_tracked": len(far),
+                    "base_errors": [b.get("err") for b in last_bases if b.get("err")], "outside_errors": r.get("outside", {}), "units_tracked": len(far),
                     "units_over_3000u": traveled, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}
     return v
 

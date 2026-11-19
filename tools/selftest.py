@@ -143,6 +143,36 @@ def preflight():
     return checks
 
 
+def stalled(out, t0, now):
+    """Why a run must be killed although the probe reported nothing, or None."""
+    prog = out / "progress.txt"
+    if not prog.exists():
+        return "no heartbeat 200 s after launch (boot hang)" if now - t0 > 200 else None
+    return "heartbeat stopped for 45 s (server hang)" if now - prog.stat().st_mtime > 45 else None
+
+
+def job_from_args(args):
+    """The probe's job file. Flags that only matter for failing runs are included only when set."""
+    job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
+    for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
+                     ("ready_by", args.ready_by), ("inject", args.inject)):
+        if val:
+            job[key] = val
+    return job
+
+
+def add_job_args(ap):
+    ap.add_argument("--duration", type=int, default=240)
+    ap.add_argument("--difficulty", type=int, default=3)
+    ap.add_argument("--units", type=int, default=3)
+    ap.add_argument("--nav", default="auto")
+    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--keep-going", action="store_true", help="record fatals but run the full duration (discovery runs)")
+    ap.add_argument("--grace", type=int, help="seconds to keep running after the first fatal (default 6)")
+    ap.add_argument("--ready-by", type=int, help="fatal if no vehicle is ready by this many seconds (default 90)")
+    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10")
+
+
 def launch(map_name):
     cmd = [str(DS / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
            "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv", "+maxplayers", "8"]
@@ -159,11 +189,7 @@ def kill(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", default="gm_construct")
-    ap.add_argument("--duration", type=int, default=240)
-    ap.add_argument("--difficulty", type=int, default=3)
-    ap.add_argument("--units", type=int, default=3)
-    ap.add_argument("--nav", default="auto")
-    ap.add_argument("--only", nargs="*")
+    add_job_args(ap)
     ap.add_argument("--tag", default="run")
     ap.add_argument("--heal-only", action="store_true")
     ap.add_argument("--preflight", action="store_true")
@@ -185,10 +211,7 @@ def main():
     shutil.rmtree(GM / "data" / "pb_bases", ignore_errors=True)  # no persisted bases from older runs
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
-    if args.only:
-        job["only"] = args.only
-    (OUT / "job.txt").write_text(json.dumps(job))
+    (OUT / "job.txt").write_text(json.dumps(job_from_args(args)))
     log = GM / "console.log"
     try:
         log.unlink()
@@ -203,6 +226,10 @@ def main():
             while time.time() < deadline and not (OUT / "done.txt").exists():
                 if p.poll() is not None:
                     print("srcds exited early rc=", p.returncode)
+                    break
+                why = stalled(OUT, t0, time.time())
+                if why:
+                    print("early-out:", why)
                     break
                 time.sleep(2)
         finally:
