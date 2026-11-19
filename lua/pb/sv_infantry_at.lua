@@ -27,7 +27,7 @@ local function Visible(From, To)
 	return not TraceOut.Hit
 end
 
-local function Detonate(M, Pos)
+local function Detonate(M, Pos, Why)
 	local Filler = PB.CV.ATFiller:GetFloat()
 	local Owner = IsValid(M.Owner) and M.Owner or game.GetWorld()
 	local Ok = false
@@ -42,7 +42,7 @@ local function Detonate(M, Pos)
 	local Fx = EffectData()
 	Fx:SetOrigin(Pos)
 	util.Effect("Explosion", Fx, true, true)
-	hook.Run("PB_ATDetonated", M, Pos)
+	hook.Run("PB_ATDetonated", M, Pos, Why)
 end
 
 --- Launches a guided missile from a soldier at a PB unit. Returns true when it left the tube.
@@ -55,6 +55,7 @@ function Inf.LaunchMissile(NPC, Unit)
 	local Dir = (Aim(Unit) - Start):GetNormalized()
 	Ent:SetAngles(Dir:Angle())
 	Ent:SetOwner(NPC)
+	Ent.PB_ATMissile = true
 	Ent:Spawn()
 	Ent:SetLocalVelocity(Dir * SPEED)
 	NPC:EmitSound("Weapon_RPG.NPC_Single")
@@ -92,6 +93,7 @@ PB.Sched.Every("infantry_missiles", 0.1, function(Now)
 		local M = List[I]
 		local Ent = M.Ent
 		if not IsValid(Ent) then
+			hook.Run("PB_ATEnded", M, "vanished") -- the engine exploded or removed it (touch, damage)
 			table.remove(List, I)
 		else
 			local Pos = Ent:GetPos()
@@ -104,11 +106,11 @@ PB.Sched.Every("infantry_missiles", 0.1, function(Now)
 				T = M.Target
 			end
 			if T and Pos:DistToSqr(Aim(T)) < FUSE * FUSE then
-				Detonate(M, Pos)
+				Detonate(M, Pos, "fuse")
 				Ent:Remove()
 				table.remove(List, I)
 			elseif Now - M.Born > LIFE or not T then
-				Detonate(M, Pos) -- out of fuel or nothing left to chase
+				Detonate(M, Pos, T and "life" or "lost") -- out of fuel or nothing left to chase
 				Ent:Remove()
 				table.remove(List, I)
 			else
@@ -121,4 +123,25 @@ PB.Sched.Every("infantry_missiles", 0.1, function(Now)
 			end
 		end
 	end
+end)
+
+-- Attribution: which infantry weapon hurt a PB unit (guided missile or ACF SWEP), so kills can be credited ------------
+local function InfantryKind(Inf, Att)
+	if IsValid(Inf) and Inf.PB_ATMissile then return "missile" end
+	local Own = IsValid(Inf) and (Inf.Owner or Inf:GetOwner())
+	if IsValid(Own) and Own.PB_Squad then return "swep" end
+	if IsValid(Att) and Att.PB_Squad then return "swep" end
+end
+
+hook.Add("ACF_OnDamageEntity", "PB_InfantryAT", function(Ent, _, DmgInfo)
+	local U = Ent.PB_Unit
+	if not (U and U.Alive and DmgInfo and DmgInfo.GetInflictor) then return end
+	local Kind = InfantryKind(DmgInfo:GetInflictor(), DmgInfo.GetAttacker and DmgInfo:GetAttacker())
+	if not Kind then return end
+	U.InfHit, U.InfHitT = Kind, CurTime()
+	hook.Run("PB_ATDamage", U, Kind, DmgInfo.GetDamage and DmgInfo:GetDamage() or 0)
+end)
+
+hook.Add("PB_UnitDied", "PB_InfantryAT", function(U)
+	if U.InfHit and CurTime() - (U.InfHitT or 0) < 20 then hook.Run("PB_ATKill", U, U.InfHit) end
 end)

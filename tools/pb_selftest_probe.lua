@@ -86,7 +86,10 @@ end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
 hook.Add("PB_ATLaunched", "PBTest", function() C.at_launched = (C.at_launched or 0) + 1 end)
-hook.Add("PB_ATDetonated", "PBTest", function() C.at_detonated = (C.at_detonated or 0) + 1 end)
+hook.Add("PB_ATDetonated", "PBTest", function(_, _, Why) C.at_detonated = (C.at_detonated or 0) + 1 local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATEnded", "PBTest", function(_, Why) local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATDamage", "PBTest", function(_, Kind, Amount) local K = "at_dmg_" .. Kind C[K] = (C[K] or 0) + math.floor(Amount or 0) C["at_hits_" .. Kind] = (C["at_hits_" .. Kind] or 0) + 1 end)
+hook.Add("PB_ATKill", "PBTest", function(U, Kind) C["at_kills_" .. Kind] = (C["at_kills_" .. Kind] or 0) + 1 Log("infantry %s killed %s (%s)", Kind, U.Entry.Name, U.Role) end)
 hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local U = Ent.PB_Unit
 	if not U or not U.Alive then return end
