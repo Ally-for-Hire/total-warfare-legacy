@@ -1225,16 +1225,25 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
 		return
 	end
+	local W = Units.Worst
 	if Now >= U.NextSlow then
 		U.NextSlow = Now + SLOW_DT
+		local T0 = SysTime()
 		U:Slow(Now)
+		local Ms = (SysTime() - T0) * 1000
+		if Ms > W.Slow then W.Slow, W.SlowWho = Ms, U.Entry and U.Entry.Name or "?" end
 		if not U.Alive then return end
 	end
 	if Now >= U.NextFast then
 		U.NextFast = Now + FAST_DT
+		local T0 = SysTime()
 		U:Fast(Now)
+		local Ms = (SysTime() - T0) * 1000
+		if Ms > W.Fast then W.Fast, W.FastWho = Ms, U.Entry and U.Entry.Name or "?" end
 	end
 end
+-- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).
+Units.Worst = Units.Worst or { Slow = 0, SlowWho = "", Fast = 0, FastWho = "" }
 
 PB.Sched.UnitPump = function(Now)
 	local List = Units.List
