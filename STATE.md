@@ -32,6 +32,8 @@ docs/HANG.md). One rarer freeze remains (run hangD3, bigcity ~100 s, no watchdog
 `tools/hang_where.py` next time). Engagement fixes merged on top (zones in a lane between bases, no reserve under 5
 units, front probes, learned assault threshold, nudge impulse capped: first contact 65-104 s; sim exchange 0.56 -> 0.66).
 
+Run m5 (2x gm_bigcity_improved 600 s, ACF loop guard installed): no hang, no PB errors, kills 2 and 1, shots ~3000 each; FAILED moved (stall recycles 15 and 14) and captured (run 2: 0 caps). Mobility on bigcity is now the bottleneck.
+
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
 
