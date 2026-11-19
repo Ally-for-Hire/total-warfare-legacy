@@ -4,7 +4,7 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
-- **Phase:** 0 — Safe ground
+- **Phase:** 0 — Safe ground (Gate 0 passed; 0.7 dependency audit and 0.8 paste spike remain, then Phase 1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
   PB Menu and HUD (no client has ever connected).
@@ -62,9 +62,19 @@ uns\.staging.json` printed at start; mid-run the
   GMod has no timer-count API (verified in installed lua/includes): timers are counted by a probe-only
   `timer.Simple` wrapper + `timer.Exists` on PB's static names. 60 s is too short to judge a leak trend; the
   soak gate (Phase 8) does that.
-- [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
+- [x] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
   restore). After each, run `--heal-only` and verify the five original links.
   *Check:* paste the three listings here. Then update the wiki page's harness notes.
+  *Result (verified 2026-11-19, scratch drivers `gate0.py`/`slow_restore.py` outside the repo):* each case ended with
+  `--heal-only` rc=0 and the DS addons = ACE-ACF-Profiling, ACE-Weapons-Plus, ACF-Extra-ClockEFFX, ACF-Extras,
+  ArmoredCombatExtended; autorun/server = sftool_serve_bench.lua only; no manifest; no srcds.
+  - mid-staging (killed 0.85 s): left `ACE-ACF-Profiling, ACF-3` + manifest -> `healed ... added 2 moved 0`.
+  - staging done (0.9 s) / mid-run (15 s): left `ACE-ACF-Profiling, ACF-3, pb_npc_bases`, `pb_selftest.lua`,
+    `sftool_serve_bench.lua.pbdisabled` + manifest -> `healed ... added 2 moved 1`.
+  - mid-restore (slowed relinks, killed with 3 of 5 links back): left `ACE-ACF-Profiling, ACE-Weapons-Plus,
+    ArmoredCombatExtended` + manifest -> healed to five.
+  Kills before staging begins (0.5 s / 0.7 s) are a clean no-op. Wiki page harness notes updated (wiki 590e1a51).
+  **Gate 0 passed.**
 - [ ] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
   and HL2 NPC classes: `grep -nE "ACF\.|AdvDupe2|CFW|WireLib|:CFW_|npc_" lua -r`. Write the list to
   `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
@@ -106,7 +116,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - (run t01) `base_scalable/init.lua:135 attempt to call field 'SetModel'` comes from ACF-3, not PB (not counted
   by the verdict; it contains no `pb_` marker).
 
-- Harness staging is crash-safe for a kill mid-run (0.1, 0.2); boot and mid-restore kills still to prove (0.6).
+- Harness staging is crash-safe (Gate 0 proven at four kill moments).
 - `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
   (seen in run t01): ring buffer likely has holes so `#Ring` is unreliable. Needs a failing test first; schedule
   as task 1.x after Phase 0.
@@ -133,3 +143,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.4 done (verdict.json; scans console.log; gate subsets).
 - 2026-11-19: owner decision: bypass AdvDupe2, homebrew paster (PLAN.md tiers, CLAUDE.md rule, STATE 0.8). 0.5a Percentile fixed.
 - 2026-11-19: 0.5 done. 0.6 moved above 0.7/0.8.
+- 2026-11-19: 0.6 done: Gate 0 passed.
