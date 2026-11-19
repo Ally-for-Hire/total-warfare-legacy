@@ -763,6 +763,16 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	end
 end)
 
+-- Engine damage (fall, crush, world, blast) never passes the ACF hook; keep the biggest recent hit per type for diagnosis.
+hook.Add("EntityTakeDamage", "PB_EngineDamage", function(Ent, DmgInfo)
+	local Unit = Ent.PB_Unit
+	if not Unit or not Unit.Alive then return end
+	local T = Unit.EngineDmg or {}
+	Unit.EngineDmg = T
+	local Type = DmgInfo:GetDamageType()
+	T[Type] = (T[Type] or 0) + DmgInfo:GetDamage()
+end)
+
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
