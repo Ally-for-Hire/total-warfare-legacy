@@ -25,7 +25,12 @@ ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping"
           "makespherical", "starfallex", "tanktracks"]
 # Maps that ship as Workshop archives: extracted once into MAPCACHE and junctioned into each clone's addons/.
 WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
-MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_lite": "1129969546/temp.gma"}
+MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_lite": "1129969546/temp.gma",
+            "awm_bigcity": "3782176462/gmpublisher.gma", "gm_city25": "523367894/GM_City25.gma"}
+# Workshop item 3409406786 "Empires Map Collection" (installed, nothing downloaded) holds seven large open maps; one archive, one shared cache.
+SHARED_GMAS = {"3409406786": "gmpublisher.gma"}
+for _m in ("emp_alpinerush_b3", "emp_insurrection_rc4", "emp_plunge_ob2", "emp_silo_rc5", "emp_fuel_a3_2013", "emp_blackmountain", "emp_caverats_rv1a"):
+    MAP_GMAS[_m] = "3409406786/gmpublisher.gma"
 MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/gmodds/mapcache"))
 # Staged add-ons outside the main server (name -> folder): the required ACF SWEP pack (newest upstream, ACF-Team/ACF-3-SWEPs).
 EXTRA = {"acf3_sweps": "C:/Users/owner/gmodds/addons_stage/acf3_sweps"}
@@ -108,7 +113,7 @@ def reset_instance(root, job_text, map_name=None, sweps=True):
             S.make_junction(gm / "addons" / name, folder)
     if map_name in MAP_GMAS:  # Workshop map: extracted once into a cache, then junctioned in (GMod does not mount a loose .gma)
         src = WORKSHOP / MAP_GMAS[map_name]
-        cache = MAPCACHE / map_name
+        cache = MAPCACHE / (src.parent.name if src.parent.name in SHARED_GMAS else map_name)
         if not (cache / "maps").is_dir():
             if not src.exists():
                 sys.exit(f"map {map_name}: {src} not found (subscribe to it on the Workshop)")
