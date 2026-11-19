@@ -8,8 +8,10 @@ drives them through ACF's **All-In-One controller**, sends them over the map's n
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
-- Advanced Duplicator 2 (used to decode and paste vehicle dupes server-side).
-- Wiremod (ACF dependency).
+- ACF-3-SWEPs (ACF-Team): infantry anti-armour. Without it the HL2 RPG fires PB's guided ACF missiles instead.
+- Wiremod (ACF dependency); Primitive and prop2mesh (parts of the bundled vehicles).
+- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself and falls back to AdvDupe2 only if its own
+  paster fails. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, docs/CHIPS.md).
 
 ## Quick start
 
@@ -21,6 +23,8 @@ drives them through ACF's **All-In-One controller**, sends them over the map's n
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
    never required. Details: `docs/UX.md`.
+5. Something looks wrong? Type `pb_debug` in the server console (status in one screen), or see `docs/DEBUGGING.md`
+   (symptom -> command; `pb_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
 
 ## Vehicles and types
 
