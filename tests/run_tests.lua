@@ -552,7 +552,7 @@ do
 	local More = Army(6, 150, "MBT", 3100, 0)
 	R = G:Think(World(24, Z1(), More))
 	local T = Tasks(R)
-	Check(G.Stats.Assaults == 1 and G.Stats.MinLaunchRatio >= Gen.Cfg.AssaultRatio, "general: assaults once massed, ratio " .. string.format("%.2f", G.Stats.MinLaunchRatio))
+	Check(G.Stats.Assaults == 1 and G.Stats.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and G.Stats.MinLaunchMargin >= 1, "general: assaults once massed over its learned threshold, ratio " .. string.format("%.2f", G.Stats.MinLaunchRatio))
 	Check((T.assault or 0) >= 2 and (T.reserve or 0) >= 1, "general: the wave attacks together while a reserve stays back (assault " .. (T.assault or 0) .. ", reserve " .. (T.reserve or 0) .. ")")
 	R = G:Think(World(28, Z1(2000), More))
 	Check(G.Stats.Fallbacks == 1 and G.Main.State == "stage", "general: a wave facing a much bigger force falls back to regroup")
@@ -629,7 +629,8 @@ do
 	for S = 1, 2 do
 		local St = W.Sides[S].Gen.Stats
 		local Opm = St.Orders / math.max(UnitMin[S], 1)
-		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatio, "general sim: side " .. S .. " assaults only when massed (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ")")
+		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and (St.MinLaunchMargin or 0) >= 1, "general sim: side " .. S .. " assaults only when massed over its learned threshold (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ", margin " .. string.format("%.2f", St.MinLaunchMargin or 0) .. ")")
+		Check((St.AssaultOut or 0) >= 3, "general sim: side " .. S .. " teaches the assault threshold (" .. tostring(St.AssaultOut) .. " outcomes)")
 		Check(St.ResHeld >= 0.8 * St.ResSamples, "general sim: side " .. S .. " keeps its reserve (" .. St.ResHeld .. "/" .. St.ResSamples .. ")")
 		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
 	end
