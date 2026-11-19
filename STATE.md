@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+Aim fix (38d828a): units hold fire when the muzzle trace hits world short of the target and creep forward to clear cover. Run aim2 (seed 22): ALL gates pass on 2x gm_bigcity_improved + construct; bigcity hits/shots 58/87 and 236/370 (was 70/1919, shells into buildings). Paster skips mass modifiers without a mass. Open perf: worst single unit Fast step 28-39 ms (AA-35, SPG-170); run ft1 splits it into aim/fire/drive.
+
 Run ch2 (main f06b0f8, 300 s): construct and flatgrass pass all gates (flatgrass: 6 missile + 1 SWEP kills); bigcity fails killed (7 ready, 1919 shots, 70 hits, 0 kills: units fire a lot but rarely hit in streets; next task: street LOS/aim on bigcity). Chip log lines now clean.
 
 Run m5 (2x gm_bigcity_improved 600 s, ACF loop guard installed): no hang, no PB errors, kills 2 and 1, shots ~3000 each; FAILED moved (stall recycles 15 and 14) and captured (run 2: 0 caps). Mobility on bigcity is now the bottleneck.
