@@ -68,7 +68,52 @@ function Units.Create(Base, Entry, Ents, Controllers)
 	return U
 end
 
-function Unit:Activate()
+--- Overlap guard (docs/HANG.md): the spawn spot is hull-checked once when the paste starts, but the incremental paste takes
+--- many ticks and a wedged or reversing unit can move into the frozen new vehicle meanwhile. Unfreezing a contraption
+--- inside another one gave VPhysics hundreds of deeply interpenetrating convex pairs and stalled the server for good
+--- (gm_bigcity_improved, 600 s runs). Returns the intruding unit when at least SPAWN_INTRUDE_PARTS of its parts lie
+--- inside this vehicle's bounding box (inset, so a neighbour merely touching it does not count).
+local SPAWN_INTRUDE_PARTS, SPAWN_INSET, SPAWN_BLOCK_MAX = 3, 12, 20
+function Unit:SpawnIntruder()
+	local Own, X0, Y0, Z0, X1, Y1, Z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+	for _, E in ipairs(self.Ents) do
+		if IsValid(E) then
+			Own[E] = true
+			local A, B = E:WorldSpaceAABB()
+			X0, Y0, Z0 = math_min(X0, A.x), math_min(Y0, A.y), math_min(Z0, A.z)
+			X1, Y1, Z1 = math_max(X1, B.x), math_max(Y1, B.y), math_max(Z1, B.z)
+		end
+	end
+	if X1 - X0 <= SPAWN_INSET * 2 or Y1 - Y0 <= SPAWN_INSET * 2 or Z1 - Z0 <= SPAWN_INSET * 2 then return nil end
+	local Hits = {}
+	for _, E in ipairs(ents.FindInBox(Vector(X0 + SPAWN_INSET, Y0 + SPAWN_INSET, Z0 + SPAWN_INSET), Vector(X1 - SPAWN_INSET, Y1 - SPAWN_INSET, Z1 - SPAWN_INSET))) do
+		local O = not Own[E] and E.PB_Unit
+		if O and O ~= self then
+			local N = (Hits[O] or 0) + 1
+			if N >= SPAWN_INTRUDE_PARTS then return O end
+			Hits[O] = N
+		end
+	end
+	return nil
+end
+
+function Unit:Activate(Now)
+	Now = Now or CurTime()
+	-- Never unfreeze into another vehicle: wait (frozen parts are static to the solver) and give up with a refund.
+	local Intruder = self:SpawnIntruder()
+	if Intruder then
+		self.SpawnBlockedSince = self.SpawnBlockedSince or Now
+		self.Why = "spawn_blocked"
+		if Now - self.SpawnBlockedSince >= SPAWN_BLOCK_MAX then
+			MsgN(string.format("[PB-stall] DESPAWN unit %d %s why=spawn_blocked by unit %s for %d s (refunded, never unfrozen)",
+				self.Id or 0, self.Entry and self.Entry.Name or "?", tostring(Intruder.Id), SPAWN_BLOCK_MAX))
+			if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+			return self:Despawn(0)
+		end
+		self.ActivateAt = Now + 1
+		return
+	end
+	self.SpawnBlockedSince = nil
 	-- Pick the controller that is actually wired to a baseplate.
 	local Ctrl
 	for _, C in ipairs(self.Controllers) do
@@ -1006,7 +1051,7 @@ local Cursor = 1
 
 local function Pump(U, Now) -- a named function: a closure per unit per tick was steady garbage (task perf)
 	if not U.Activated then
-		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate() Done() end -- rare: one span per unit life
+		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
 		return
 	end
 	if Now >= U.NextSlow then

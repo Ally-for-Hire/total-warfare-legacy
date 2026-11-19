@@ -147,6 +147,19 @@ Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready, Nav.PathCache = Pos,
 -- Nearest
 Check(Nav.Nearest(Vector(810, 790, 0)) == Id(2, 2), "Nearest picks the closest grid node")
 Check(Nav.Nearest(Vector(-5000, -5000, 0)) == Id(0, 0), "Nearest falls back to brute force far outside the hash")
+-- Server hang (docs/HANG.md): an inf / huge position made the grid walks in Nearest and MarkBad loop forever (inf + 1 == inf).
+-- A count hook turns a regression into a failure instead of a frozen test run.
+for _, Bad in ipairs({ math.huge, -math.huge, 1e30, 0 / 0 }) do
+	local Ok, Err = pcall(function()
+		debug.sethook(function() error("endless loop") end, "", 5e6)
+		local N = Nav.Nearest(Vector(Bad, 0, 0))
+		Nav.MarkBad(Vector(0, Bad, 0), 5)
+		debug.sethook()
+		return N
+	end)
+	debug.sethook()
+	Check(Ok and Err == nil, "Nearest / MarkBad return at once for a non-finite position " .. tostring(Bad) .. " (" .. tostring(Err) .. ")")
+end
 
 -- Path around the wall
 local Result
@@ -300,6 +313,39 @@ for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NUL
 	local Ghost = { Baseplate = Case[2], Ctrl = Case[3], Die = function() Died = Died + 1 end }
 	local Ok, Err = pcall(PB.Units.Meta.Fast, Ghost, 0)
 	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
+end
+
+-- A new vehicle must never be unfrozen inside another unit: that stalled VPhysics for good (docs/HANG.md) ------
+do
+	local function Part(Lo, Hi, Owner) return { PB_Unit = Owner, WorldSpaceAABB = function() return Lo, Hi end } end
+	local Other = { Id = 7 }
+	local Points, Removed, Activated = 100, 0, false
+	local Base = { GetPoints = function() return Points end, SetPoints = function(_, P) Points = P end }
+	local Mine = Part(Vector(0, 0, 0), Vector(400, 300, 150))
+	local U = setmetatable({ Id = 9, Ents = { Mine }, Base = Base, Price = 40, Entry = { Name = "T" }, Controllers = {}, Spawned = 0 }, PB.Units.Meta)
+	local InBox = {}
+	local OldEnts, OldRemove, OldMsg = ents, PB.Vehicles and PB.Vehicles.RemoveEnts, MsgN
+	ents = { FindInBox = function() return InBox end, FindByClass = function() return {} end }
+	PB.Vehicles = PB.Vehicles or {}
+	PB.Vehicles.RemoveEnts = function() Removed = Removed + 1 end
+	MsgN = function() end
+	U.Shutdown = function() end
+	local Inside = Part(Vector(100, 100, 20), Vector(200, 200, 90), Other)
+	InBox = { Mine, Inside, Inside, Inside }
+	Check(U:SpawnIntruder() == Other, "three foreign parts inside a new vehicle's box name the intruder")
+	InBox = { Mine, Inside, Inside }
+	Check(U:SpawnIntruder() == nil, "two foreign parts (a neighbour touching) do not block activation")
+	InBox = { Mine, Mine, Mine }
+	Check(U:SpawnIntruder() == nil, "the vehicle's own parts never count")
+	InBox = { Mine, Inside, Inside, Inside }
+	U:Activate(100)
+	Check(U.Activated ~= true and U.ActivateAt == 101 and U.Why == "spawn_blocked" and Removed == 0, "blocked spawn stays frozen and retries in 1 s")
+	U:Activate(119)
+	Check(Removed == 0, "still waiting before the 20 s limit")
+	U:Activate(120)
+	Check(Removed == 1 and Points == 140, "after 20 s blocked the vehicle is despawned with a full refund (points " .. Points .. ")")
+	ents, MsgN = OldEnts, OldMsg
+	PB.Vehicles.RemoveEnts = OldRemove
 end
 
 -- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
