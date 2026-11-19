@@ -52,6 +52,7 @@ Server("sv_war.lua")
 Server("sv_debug.lua")
 Server("sv_debug_cmd.lua")
 Server("sv_debug_overlay.lua")
+Server("sv_live.lua")
 
 Client("cl_hud.lua")
 Client("cl_menu.lua")

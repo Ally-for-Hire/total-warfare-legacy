@@ -1,0 +1,123 @@
+"""Live testing in the owner's own GMod client (docs/LIVE.md).
+
+    python tools/live.py start [--map gm_bigcity_improved_lite]   launch the client into a singleplayer map (or, when it
+                                                                  is already running, turn live reports and logging on)
+    python tools/live.py cmd "<console command>" [...]            run console commands in the running client
+    python tools/live.py report [--seats]                         write and print a live report (pb_live_report)
+    python tools/live.py watch                                    stream PB problems from the client console (one per line)
+
+Launching or sending commands brings the game window forward: only do it when the owner asked for live testing.
+"""
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+import time
+
+GM = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod")
+EXE = GM / "gmod.exe"
+REPORT = GM / "garrysmod" / "data" / "pb_live" / "report.json"
+LOG = GM / "garrysmod" / "console.log"
+PATTERNS = ("[pb_npc_bases]", "lua/pb/", "[PB-stall] RECYCLE", "[PB-stall] GIVE UP", "[PB-stall] DESPAWN", "paste failed",
+            "pausing vehicle", "prop protection rejected", "Timer Failed", "attempt to ", "[PB-live]", "TEAM KILL")
+
+
+def running():
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    return "gmod.exe" in out
+
+
+def send(*commands):
+    """Each command is 'name arg arg'; -hijack hands them to the running client."""
+    argv = [str(EXE), "-hijack"]
+    for c in commands:
+        parts = c.split()
+        argv += ["+" + parts[0]] + parts[1:]
+    subprocess.Popen(argv)
+
+
+def start(map_name):
+    if running():
+        send("con_logfile console.log", "pb_live 1")
+        print("client running: live reports and console logging turned on")
+        return
+    subprocess.Popen([str(EXE), "-condebug", "+gamemode", "sandbox", "+maxplayers", "1", "+map", map_name, "+pb_live", "1"])
+    print(f"launched the client into {map_name} (singleplayer); live reports every 60 s")
+
+
+def report(seats):
+    if not running():
+        sys.exit("the client is not running (python tools/live.py start)")
+    before = REPORT.stat().st_mtime if REPORT.exists() else 0
+    send("pb_live_report seats" if seats else "pb_live_report")
+    for _ in range(40):
+        time.sleep(0.5)
+        if REPORT.exists() and REPORT.stat().st_mtime > before:
+            break
+    else:
+        sys.exit("no new report after 20 s (is a map loaded and PB running?)")
+    time.sleep(0.3)
+    show(json.loads(REPORT.read_text(encoding="utf-8")))
+
+
+def show(r):
+    t = r.get("Tick", {})
+    print(f"{r.get('Map')} t={r.get('Time')}s window={r.get('Window')}s | server tick avg {t.get('AvgMs', 0):.1f} ms, worst {t.get('MaxMs', 0):.0f} ms,"
+          f" >50 ms {t.get('Over50')} / >100 ms {t.get('Over100')} | PB {r.get('PB', {}).get('AvgMs') or 0:.2f} ms/tick, heap {r.get('PB', {}).get('HeapKB')} KB")
+    print("counters:", r.get("Counters"), "| team kills:", r.get("TeamKills"), "| paste:", r.get("Paste"))
+    for e in r.get("Errors", [])[:12]:
+        print(f"  ERROR x{e['N']} {'PB' if e.get('PB') else e.get('Addon') or 'other'}: {e['Text'][:200]}")
+    for u in r.get("Units", []):
+        print(f"  unit {u.get('Name')} ({u.get('Base')}) why={u.get('Why')} stuck={u.get('Stuck')} hold={u.get('Hold')}")
+    for p in r.get("Players", []):
+        print(f"  player {p.get('Name')} in_vehicle={p.get('InVehicle')}")
+        for s in p.get("Seats", []):
+            print(f"    own seat {s.get('Class')} crews={s.get('Crews')} unlinked={s.get('UnlinkedCrews')} all_crew_killed={s.get('AllCrewKilled')}"
+                  f" restricted={s.get('SeatRestricted')} legal={s.get('LegalSeat')} pb={s.get('PB')}")
+            for name, verdict in (s.get("Hooks") or {}).items():
+                if verdict != "nil":
+                    print(f"      hook {name}: {verdict}")
+
+
+def watch():
+    """Follows console.log from its current end; prints only PB-relevant problem lines (for a monitor)."""
+    pos = LOG.stat().st_size if LOG.exists() else 0
+    while True:
+        if LOG.exists():
+            size = LOG.stat().st_size
+            if size < pos:
+                pos = 0  # the client restarted and the log was truncated
+            if size > pos:
+                with open(LOG, "rb") as f:
+                    f.seek(pos)
+                    chunk = f.read(size - pos)
+                pos = size
+                for line in chunk.decode("utf-8", "replace").splitlines():
+                    if any(p in line for p in PATTERNS):
+                        print(line[:300], flush=True)
+        time.sleep(1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="what", required=True)
+    s = sub.add_parser("start"); s.add_argument("--map", default="gm_bigcity_improved_lite")
+    c = sub.add_parser("cmd"); c.add_argument("commands", nargs="+")
+    r = sub.add_parser("report"); r.add_argument("--seats", action="store_true")
+    sub.add_parser("watch")
+    a = ap.parse_args()
+    if a.what == "start":
+        start(a.map)
+    elif a.what == "cmd":
+        if not running():
+            sys.exit("the client is not running")
+        send(*a.commands)
+    elif a.what == "report":
+        report(a.seats)
+    else:
+        watch()
+
+
+if __name__ == "__main__":
+    main()

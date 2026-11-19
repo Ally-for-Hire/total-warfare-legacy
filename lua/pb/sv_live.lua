@@ -1,0 +1,147 @@
+-- Live play reports for the owner's own game (tools/live.py, docs/LIVE.md). With pb_live 1 the server writes
+-- data/pb_live/report.json every REPORT_EVERY s: Lua errors (PB and other addons), tick health, units and their
+-- trouble, team kills, paste and prop-protection counters, and why each human's own seats can or cannot be entered.
+-- `pb_live_report` writes one now; `pb_live_report seats` also asks every CanPlayerEnterVehicle hook by name which
+-- one refuses the player's own seats (explicit only: some hooks show the player a warning when asked).
+
+PB = PB or {}
+PB.Live = PB.Live or {}
+local L = PB.Live
+L.Errors = L.Errors or {}
+local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 60 s for tools/live.py.", 0, 1)
+local REPORT_EVERY, MAX_ERRORS, MAX_SEATS = 60, 40, 8
+local SysTime, max, floor = SysTime, math.max, math.floor
+
+local function Reset() L.Ticks, L.TickSum, L.TickMax, L.Over50, L.Over100, L.TeamKills, L.Since = 0, 0, 0, 0, 0, 0, CurTime() end
+if not L.Since then Reset() end
+
+-- Server frame health between reports (wall time between ticks: what the player feels as lag).
+local LastT
+hook.Add("Tick", "PB_LiveTick", function()
+	if not CV:GetBool() then LastT = nil return end
+	local Now = SysTime()
+	if LastT then
+		local Ms = (Now - LastT) * 1000
+		L.Ticks, L.TickSum, L.TickMax = L.Ticks + 1, L.TickSum + Ms, max(L.TickMax, Ms)
+		if Ms > 50 then L.Over50 = L.Over50 + 1 end
+		if Ms > 100 then L.Over100 = L.Over100 + 1 end
+	end
+	LastT = Now
+end)
+
+-- Lua errors, deduplicated by their first line; PB's own are flagged.
+hook.Add("OnLuaError", "PB_Live", function(Err, Realm, Stack, Name)
+	if not CV:GetBool() then return end
+	local Text = tostring(Err)
+	local Key = Text:sub(1, 140)
+	local E = L.Errors[Key]
+	if not E then
+		if table.Count(L.Errors) >= MAX_ERRORS then return end
+		local Top = type(Stack) == "table" and type(Stack[1]) == "table" and (Stack[1].File or Stack[1].short_src) or ""
+		local Low = string.lower(Text .. " " .. tostring(Top) .. " " .. tostring(Name))
+		E = { Text = Text:sub(1, 300), Addon = tostring(Name or ""), Realm = tostring(Realm or ""), N = 0, PB = Low:find("pb_npc_bases", 1, true) ~= nil or Low:find("lua/pb/", 1, true) ~= nil, First = floor(CurTime()) }
+		L.Errors[Key] = E
+	end
+	E.N, E.Last = E.N + 1, floor(CurTime())
+end)
+
+-- Team kills: a soldier or vehicle killed by its own side.
+local function SideOf(E)
+	if not IsValid(E) then return end
+	if E.PB_Squad then return E.PB_Squad.Base end
+	if E.PB_Unit then return E.PB_Unit.Base end
+	if E.PB_ATM then return E.PB_ATM.Squad and E.PB_ATM.Squad.Base end
+end
+hook.Add("OnNPCKilled", "PB_LiveTK", function(NPC, Att, Inf)
+	if not (CV:GetBool() and NPC.PB_Squad) then return end
+	local S = SideOf(Att) or SideOf(Inf)
+	if S and not PB.BasesHostile(S, NPC.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end
+end)
+hook.Add("PB_UnitDied", "PB_LiveTK", function(U, K)
+	if CV:GetBool() and K and K ~= U and not PB.BasesHostile(K.Base, U.Base) then L.TeamKills = L.TeamKills + 1 end
+end)
+
+--- Why a player's own seat would refuse them, without asking hooks (no side effects): ACF crew and legality state.
+local function SeatState(Ply, Seat)
+	local S = { Class = Seat:GetClass(), Model = Seat:GetModel(), PB = Seat.PB_Unit ~= nil }
+	local Con = Seat.CFW_GetContraption and Seat:CFW_GetContraption()
+	if Con then
+		S.AllCrewKilled = Con.ACF_AllCrewKilled or false
+		local Crews, Unlinked = 0, 0
+		for E in pairs(Con.ents or {}) do
+			if IsValid(E) and E:GetClass() == "acf_crew" then
+				Crews = Crews + 1
+				if not next(E.Targets or {}) then Unlinked = Unlinked + 1 end
+			end
+		end
+		S.Crews, S.UnlinkedCrews = Crews, Unlinked
+	end
+	S.SeatRestricted = Seat:GetTable().ACF_Restricted or false
+	if Seat.ACF then S.LegalSeat = Seat.ACF.LegalSeat end
+	return S
+end
+
+--- Asks each CanPlayerEnterVehicle hook on its own which one refuses (explicit command only: hooks may notify).
+local function AskHooks(Ply, Seat)
+	local Out = {}
+	for Name, Fn in pairs(hook.GetTable().CanPlayerEnterVehicle or {}) do
+		local Ok, R = pcall(Fn, Ply, Seat, 0)
+		if not Ok then Out[tostring(Name)] = "error: " .. tostring(R):sub(1, 120)
+		elseif R == false then Out[tostring(Name)] = "REFUSES" end
+	end
+	local Ok, GM = pcall(function() return GAMEMODE.CanPlayerEnterVehicle and GAMEMODE:CanPlayerEnterVehicle(Ply, Seat, 0) end)
+	Out["(gamemode)"] = Ok and tostring(GM) or "error"
+	return Out
+end
+
+function L.Build(WithHooks)
+	local Sched = PB.Sched and PB.Sched.Stats or {}
+	local R = {
+		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
+		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
+		PB = { AvgMs = Sched.AvgMs, PeakMs = Sched.PeakMs, HeapKB = floor(collectgarbage("count")) },
+		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
+		Counters = {
+			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
+			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
+			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
+			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
+		},
+		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
+	}
+	for _, E in pairs(L.Errors) do R.Errors[#R.Errors + 1] = E end
+	table.sort(R.Errors, function(A, B) return A.N > B.N end)
+	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
+		if U.Alive then
+			R.Units[#R.Units + 1] = { Name = U.Entry and U.Entry.Name, Base = IsValid(U.Base) and U.Base:GetFactionName() or "?", Why = U.Why,
+				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate }
+		end
+	end
+	for _, Ply in ipairs(player.GetHumans()) do
+		local P = { Name = Ply:Nick(), InVehicle = Ply:InVehicle(), Seats = {} }
+		for _, E in ipairs(ents.GetAll()) do
+			if #P.Seats >= MAX_SEATS then break end
+			if E:IsVehicle() and E.CPPIGetOwner and E:CPPIGetOwner() == Ply then
+				local S = SeatState(Ply, E)
+				if WithHooks then S.Hooks = AskHooks(Ply, E) end
+				P.Seats[#P.Seats + 1] = S
+			end
+		end
+		R.Players[#R.Players + 1] = P
+	end
+	return R
+end
+
+function L.Write(WithHooks)
+	file.CreateDir("pb_live")
+	file.Write("pb_live/report.json", util.TableToJSON(L.Build(WithHooks), true))
+	Reset()
+end
+
+timer.Create("PB_LiveReport", REPORT_EVERY, 0, function() if CV:GetBool() then L.Write(false) end end)
+
+concommand.Add("pb_live_report", function(Ply, _, Args)
+	if IsValid(Ply) and not (Ply:IsListenServerHost() or Ply:IsAdmin()) then return end
+	L.Write(Args[1] == "seats")
+	MsgN("[PB-live] report written: data/pb_live/report.json" .. (Args[1] == "seats" and " (with seat hooks)" or ""))
+end)
