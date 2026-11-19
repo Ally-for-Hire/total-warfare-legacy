@@ -184,7 +184,7 @@ the others (none of the installed ones returns one).
   GC costs, not fixed costs. Y-266 G ran while the server was loaded (its AD2 paste took 490 ms against ~150 elsewhere).
 
 **Remaining plan (exact):**
-1. Pre-warm part classes at map start: in `veh_warmup`, after the precache, create and remove one entity of each
+1. *(Done, section 3e: every class and model, waits for ACF.)* Pre-warm part classes at map start: in `veh_warmup`, after the precache, create and remove one entity of each
    distinct class in the library off-map, one per tick (removes first-use cost from play-time pastes). Measure with this
    bench: gate = no single part over 15 ms.
 2. Chip compiles: split the final tick into two ticks. Tick A: chips, chip constraints, every `PostEntityPaste` except
@@ -198,7 +198,51 @@ fallbacks in 103 PB pastes; vehicles drive, fire and kill (perf-600: 9212 / 3567
 tick is 9-14 ms (perf-2). Play-time paste ticks still reach 97-191 ms, each on one part's creation (`prop_physics`
 191 ms, `acf_ammo` 97 ms); slow-tick records show some of these ticks freed 20-25 MB of Lua heap inside the tick
 (a GC step), so they are GC and physics stalls landing on the part being made, not PB work. Gate in play: **not met**;
-the structural cost (one-tick tail) is gone, the remaining spikes need step 1 above plus less garbage server-wide.
+the structural cost (one-tick tail) is gone, the remaining spikes need step 1 above plus less garbage server-wide. *Update: section 3e attributes and cuts them.*
+
+## 3e. Play-time spikes attributed and cut (task perf round 3, 2026-11-19)
+
+Runs `perf3-a`..`perf3-e` (150 s, gm_construct + gm_bigcity_improved, seed 11). Every play-time part over 20 ms is now
+recorded (`PB.Paste.Spikes`: class, model, factory ms vs modifiers, Lua heap delta inside the part; analyze prints
+`slow part`), so a spike says whether it was the part or GC.
+
+**Attribution (perf3-a, before the fixes below):** the spikes were part factories, not GC: every slow part had a
+*positive* heap delta. Worst: `acf_turret_motor` 128 ms, `prop_vehicle_prisoner_pod` 87 ms, `acf_ammo` 81-86 ms (the
+first paste), `acf_rack` 42 ms: first appearances of a class or model. One class is slow every time: `acf_crew`
+20-50 ms and ~0.9 MB allocated per crew. Cause, in ACF itself: `ACF.Activate` -> `ComputeVolumetricMesh`
+(`acf/core/networking/model_data/volumetrics_sh.lua:269`) rebuilds a triangle mesh with fresh Vectors for every
+armourable part, per entity, not cached per model. It runs inside the factory call, so PB cannot slice it; the fix
+belongs in ACF (cache the mesh data per model and scale). It is also a large share of the server's garbage.
+GC does land in pastes once a cycle is running: with idle GC off (perf3-d) bigcity had 14 parts in a row at 22-163 ms
+with the heap falling (a sweep paid part by part), and an E2 compile inside a final tick freed 25.7 MB (perf3-c).
+
+**Fixes:**
+1. Part warm-up (`sv_vehicles.lua` `WarmParts`, `PB.Paste.WarmPart`): after every dupe is decoded and precached, one
+   part of each distinct class and model in the library is built through the paste path (factory and modifiers)
+   off to the side and removed in the same tick, one per tick (~120 ticks). It waits until ACF's mass/model helpers
+   exist (ACF installs them 1 s after `Initialize`, `contraption_sv.lua` "ACF Meta Detour"; built earlier,
+   `acf_baseplate`/`acf_controller` threw inside ACF in perf3-c). `V.WarmStats` (probe `veh_warm`) gives the worst
+   cold cost per class and why a part was not built.
+2. Idle GC in the scheduler (`sv_scheduler.lua` `GcIdle`, docs/PARALLELISM.md 6).
+3. The paster no longer makes a closure per part (`Capture` is one module function).
+
+**A/B, idle GC off (perf3-d) vs on (perf3-c), same warm-up:** worst paste tick construct 104 / 40 ms, bigcity
+163 / 114 ms; seconds with a server tick over 100 ms 8 / 2 and 3 / 1; slow parts 11 / 0 and 16 / 1. One sample each.
+
+**After, final code (perf3-e):** after start-up (t >= 5 s) no second had a server tick over 100 ms on either map
+(perf-2 before: 3 and 1; perf3-a: 6 and 2). Worst paste tick: construct 41 ms (the E2 compile in a final tick),
+bigcity 78 ms (one `acf_ammo` at t=1.2, the first paste, probably before the warm-up reached that class; every other
+part <= 25 ms). Every class and model warmed without an ACF error (chips skipped by design). Gate (< 50 ms worst
+play-spawn tick): met on construct, not on bigcity (that one part). Warm-up then became two passes (one part per
+class first, then the other models); perf3-f construct: warm-up done at t=-1.6 s (before play), worst paste tick
+50 ms (one prisoner pod at t=0.7, 46 ms), no tick over 100 ms after start-up. perf3-g bigcity: warm-up done at
+t=-1.6 s, worst paste tick 86 ms from `acf_ammo` (83 ms) and `acf_engine` (70 ms) at t=86, both already warmed and
+with no GC inside: a per-part ACF cost (scaled crates rebuild their volumetric mesh per entity), not first use. The
+bigcity gate needs the ACF-side mesh cache. (perf3-f bigcity hung mid-play once, heartbeat lost for 45 s, no PB error
+in the log; not reproduced in perf3-g on the same code; unexplained.)
+
+**Left:** the E2 compile in the final tick (8-35 ms, 101 ms when GC lands in it). Splitting it into its own tick
+(3d remaining plan, step 2) caps the final tick at the compile; not done. `acf_crew` per-part cost: ACF-side.
 
 ## 4. Findings that change the plan (c)
 

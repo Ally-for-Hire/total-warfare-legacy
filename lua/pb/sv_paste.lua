@@ -77,6 +77,7 @@ local function MakeProp(Pos, Ang, Model, _, Data) -- AD2's MakeProp: no spawn ef
 end
 
 local function Create(V)
+	P.LastWhy = nil
 	hook.Run("AdvDupe2_PreCreateEntity", V, nil) -- ACF converts old tables here (acf/core/entities/compat.lua)
 	local Class = V.Class
 	if scripted_ents.GetMember(Class, "DoNotDuplicate") then return nil end
@@ -98,7 +99,9 @@ local function Create(V)
 		if Class == "prop_physics" then
 			Ent = MakeProp(unpack(Args, 1, #EC.Args))
 		else
-			Ent, Sent = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args)), true
+			local Why
+			Ent, Why = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args))
+			Sent, P.LastWhy = true, Why -- ACF factories return nil and a reason instead of throwing
 		end
 	end
 	if not IsValid(Ent) then return nil end
@@ -171,29 +174,44 @@ local function Place(V, Pos, Ang)
 	return true
 end
 
+-- Play-time parts over SPIKE_MS (class, model, factory vs modifier ms, heap delta: negative = a GC step ran inside it).
+local SPIKE_MS = 20
+P.Spikes = P.Spikes or {}
+
+local CaptureJob -- the job whose factory is running: everything created meanwhile is its to remove on failure
+local function Capture(E) local Owned = CaptureJob and CaptureJob.Owned if Owned then Owned[#Owned + 1] = E end end
+
 local function Spawn(Job, K, Src)
-	local S0 = SysTime()
+	local S0, G0 = SysTime(), collectgarbage("count")
 	local V = table.Copy(Src) -- the cached dupe is never modified
 	Job.EntityList[K] = V
-	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
+	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then Job.Why = "no placement" return end
 	local Mark = #Job.Owned
-	local Capture = function(E) Job.Owned[#Job.Owned + 1] = E end
+	CaptureJob = Job
 	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
 	local Ok, Ent = pcall(Create, V)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = false end
 	hook.Remove("OnEntityCreated", "PB_PasteCapture")
+	CaptureJob = nil
 	if not Ok then -- AD2 removes what a failed factory left behind
 		Report(Job, V.Class .. ": " .. tostring(Ent))
 		for I = #Job.Owned, Mark + 1, -1 do SafeRemoveEntity(Job.Owned[I]) Job.Owned[I] = nil end
 		return
 	end
-	if not Ent then return end
+	if not Ent then Job.Why = "factory: " .. tostring(P.LastWhy) return end
 	Job.Created[K] = Ent
+	local S1 = SysTime()
 	local FOk, Err = pcall(Finish, Job, Ent, V)
 	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
 	local Ms = (SysTime() - S0) * 1000 -- the slowest single part, to find what overshoots a slice
 	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
+	if Ms > SPIKE_MS and not Job.Warm then
+		local Sp = P.Spikes
+		if #Sp >= 16 then table.remove(Sp, 1) end
+		Sp[#Sp + 1] = { At = CurTime(), Class = V.Class, Model = tostring(V.Model), Ms = Ms, CreateMs = (S1 - S0) * 1000,
+			GcKb = math.floor(collectgarbage("count") - G0) }
+	end
 end
 
 -- AdvDupe_FinishPasting listeners that only act on each pasted part by itself (no cross-part or chip state), so PB may
@@ -325,6 +343,22 @@ function P.Run(Dupe, Pos, Ang)
 	DisablePropCreateEffect = nil
 	if not Ok then Discard(Job) return nil, tostring(Err) end
 	return Valid(Job), nil, Job
+end
+
+--- Builds one part of a dupe (factory and modifiers, as a paste does) and removes it in the same call: map-start
+--- warm-up, so the first play-time paste does not pay a class's first-use cost (class tables, ACF init). No chips.
+--- Returns whether the part was built, and why not.
+function P.WarmPart(Src, Pos, Ang)
+	if type(Src) ~= "table" or CHIPS[Src.Class] then return false end
+	local Job = NewJob(nil, Pos, Ang)
+	Job.Warm = true
+	local Was = DisablePropCreateEffect
+	DisablePropCreateEffect = true
+	local Ok, Err = pcall(Spawn, Job, 1, Src)
+	DisablePropCreateEffect = Was
+	local Made = IsValid(Job.Created[1])
+	Discard(Job)
+	return Ok and Made, not Ok and tostring(Err) or Job.Why or (not Made and "removed while finishing") or nil
 end
 
 --- Starts building Dupe (a PB.Codec table; never modified) at Pos/Ang over the next ticks. Opts.Alive() returning false

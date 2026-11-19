@@ -102,7 +102,11 @@ if rows:
     print("server ticks over 100 ms (t, ms):", over)
     cf, cl = r.get("census_first") or {}, r.get("census_last") or {}
     grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)
-    pbg = [g for g in grown if not g[1].startswith(("G.", "_"))][:5]
+    pbg = [g for g in grown if not g[1].startswith(("G.", "_", "E.", "N.", "R."))][:5]
+    eg = [g for g in grown if g[1].startswith(("E.", "R."))][:8]
+    if cf and eg:  # task P5: entity Lua tables by class (E.) with live counts (N.), and the registry (R.)
+        print("entity table growth (entries, t=20s -> end): " + ", ".join(
+            f"{k} {a}->{b} (n {cf.get('N.' + k[2:], '-')}->{cl.get('N.' + k[2:], '-')})" for _, k, a, b in eg))
     if cf and pbg and pbg[0][0] > 0:
         print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
     og = [g for g in grown if g[1].startswith("G.")][:6]
@@ -114,9 +118,30 @@ if rows:
         n = len(kb) // 5
         if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
             print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
+    if last.get("gc_idle_ms") is not None:  # scheduler idle GC: total ms spent and cycles it finished
+        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps, "
+              f"{last.get('gc_long', '?')} single steps over 5 ms (worst {last.get('gc_long_max', '?')} ms)")
+    if r.get("gc_long_last"):  # the last long idle-GC steps: ms and heap freed in that step (0: mark or atomic phase)
+        print("long idle-GC steps (ms, freed KB):", [(e["Ms"], e["FreedKb"]) for e in r["gc_long_last"]])
+    tm = [x.get("tick_max") or 0 for x in rows if x["t"] >= 5]
+    if tm:  # per-second server tick peaks after start-up: the hitches a player feels
+        print(f"server tick peaks per second (t>=5): over 50 ms {sum(v > 50 for v in tm)}, over 100 ms {sum(v > 100 for v in tm)}, max {max(tm):.0f}")
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
+    for e in r.get("part_spikes") or []:  # play-time parts over 20 ms: factory vs modifiers, heap delta (<0 = GC ran inside)
+        print(f"  slow part at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms {e['Class']} {e['Model']} (factory {e['CreateMs']:.0f} ms, heap {e['GcKb']:+d} KB)")
+    iw = r.get("inf_warm")
+    if iw:  # infantry warm-up cost per (kind, weapon), cold
+        print("infantry warm-up ms:", "no spawn point" if isinstance(iw, dict) else [(e["Kind"], e["Weapon"], round(e["Ms"])) for e in iw])
+    vw = r.get("veh_warm")
+    if vw:  # part-class warm-up: cold build cost per class at map start
+        print("part warm-up ms:", sorted(((k, round(e["Ms"]), e["Ok"], e.get("N", 1)) for k, e in vw.items()), key=lambda x: -x[1]), "(class, worst ms, built, models)")
+        if r.get("veh_warm_done"):
+            print(f"part warm-up finished at t={r['veh_warm_done'] - (r.get('start') or 0):.1f}")
+        bad = {k: e.get("Why") for k, e in vw.items() if not e["Ok"]}
+        if bad:
+            print("part warm-up not built:", bad)
     w = (last.get("paste") or {}).get("Worst")
     if w:  # task P1: breakdown of the worst play-time PB paste
         print("worst play paste:", w)

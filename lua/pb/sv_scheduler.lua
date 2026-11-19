@@ -58,6 +58,44 @@ function Sched.Span(Name)
 	return function() Spans[Name] = (Spans[Name] or 0) + (SysTime() - T0) * 1000 end
 end
 
+-- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
+-- once (docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
+-- in quiet ticks. It helps only once the heap has grown GcPause times past the lowest heap seen since the last cycle
+-- (the collector's own pause, read once and restored at once): starting cycles earlier would add atomic phases, which
+-- LuaJIT cannot split (30-100 ms each at this heap size, run perf3-b). A cycle the collector finishes by itself drops
+-- the heap, which lowers the floor and stops PB helping. GC parameters are left as found; GcMs = 0 turns it off.
+local NativePause = collectgarbage("setpause", 200)
+collectgarbage("setpause", NativePause)
+Sched.GcMs, Sched.GcPause = 1, (tonumber(NativePause) or 200) / 100
+local GcLow = math.huge
+
+local function GcIdle(Stats)
+	local Left = math.min(TickBudget - (SysTime() - TickStart), Sched.GcMs / 1000)
+	if Left <= 0 then return end
+	local Kb = collectgarbage("count")
+	if Kb < GcLow then GcLow = Kb end
+	if Kb < GcLow * Sched.GcPause then return end
+	local G0 = SysTime()
+	local Stop = G0 + Left
+	repeat
+		local S0, K0 = SysTime(), collectgarbage("count")
+		local Finished = collectgarbage("step", 0) -- true: this step finished a cycle
+		local D = (SysTime() - S0) * 1000
+		if D > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
+			Stats.GcLong, Stats.GcLongMaxMs = (Stats.GcLong or 0) + 1, math.max(Stats.GcLongMaxMs or 0, D)
+			local L = Stats.GcLongLast or {}
+			Stats.GcLongLast = L
+			L[(Stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(D), FreedKb = math.floor(K0 - collectgarbage("count")) }
+		end
+		if Finished then
+			GcLow = collectgarbage("count")
+			Stats.GcCycles = (Stats.GcCycles or 0) + 1
+			break
+		end
+	until SysTime() >= Stop
+	Stats.GcMs = (Stats.GcMs or 0) + (SysTime() - G0) * 1000
+end
+
 -- Units hook in here (set by sv_unit.lua).
 Sched.UnitPump = Sched.UnitPump or function() end
 
@@ -97,8 +135,9 @@ local function RunTick()
 		if coroutine.status(Job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end
 
-	local Ms = (SysTime() - TickStart) * 1000
 	local Stats = Sched.Stats
+	if Sched.GcMs > 0 then GcIdle(Stats) end
+	local Ms = (SysTime() - TickStart) * 1000
 	Stats.Ticks = Stats.Ticks + 1
 	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
 	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)
