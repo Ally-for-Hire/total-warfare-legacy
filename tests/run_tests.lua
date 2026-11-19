@@ -885,9 +885,13 @@ end
 -- Idle GC (scheduler): quiet ticks finish a GC cycle with PB's small steps, each tick within GcMs
 do
 	local St, Sched = PB.Sched.Stats, PB.Sched
+	collectgarbage("collect")
+	Tick() -- PB notes the heap floor
 	local C0, M0 = St.GcCycles or 0, St.GcMs or 0
-	local Junk = {}
-	for I = 1, 200000 do Junk[I] = { I } end
+	Tick()
+	Check((St.GcMs or 0) == M0, "idle GC: no help while the heap is under the collector's pause")
+	local Junk, Need = {}, collectgarbage("count") * (Sched.GcPause + 0.5)
+	while collectgarbage("count") < Need do Junk[#Junk + 1] = { #Junk } end
 	Junk = nil
 	local Worst, Ticks = 0, 0
 	for I = 1, 3000 do

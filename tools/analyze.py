@@ -81,7 +81,10 @@ if rows:
         print("infantry warm-up ms:", "no spawn point" if isinstance(iw, dict) else [(e["Kind"], e["Weapon"], round(e["Ms"])) for e in iw])
     vw = r.get("veh_warm")
     if vw:  # part-class warm-up: cold build cost per class at map start
-        print("part warm-up ms:", sorted(((k, round(e["Ms"]), e["Ok"]) for k, e in vw.items()), key=lambda x: -x[1]))
+        print("part warm-up ms:", sorted(((k, round(e["Ms"]), e["Ok"], e.get("N", 1)) for k, e in vw.items()), key=lambda x: -x[1]), "(class, worst ms, built, models)")
+        bad = {k: e.get("Why") for k, e in vw.items() if not e["Ok"]}
+        if bad:
+            print("part warm-up not built:", bad)
     w = (last.get("paste") or {}).get("Worst")
     if w:  # task P1: breakdown of the worst play-time PB paste
         print("worst play paste:", w)

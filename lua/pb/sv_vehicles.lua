@@ -422,15 +422,22 @@ function V.Warmup()
 					PB.Sched.Yield()
 				end
 			end
-			-- One part of each class not seen yet, built and removed, one per tick (first-use class cost, PASTE.md 3d)
+			-- One part of each class and model not seen yet, built and removed, one per tick: first-use class cost and
+			-- first physics init of a model (PASTE.md 3e). WarmStats keeps the worst model per class.
 			for _, Ent in pairs(C.Dupe.Entities) do
 				local Cl = type(Ent) == "table" and Ent.Class
-				if WarmPos and isstring(Cl) and not Warmed[Cl] and PB.Paste and PB.Paste.WarmPart then
-					Warmed[Cl] = true
+				local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
+				if WarmPos and Key and not Warmed[Key] and PB.Paste and PB.Paste.WarmPart then
+					Warmed[Key] = true
 					Done = PB.Sched.Span("veh.warmpart")
 					local T0 = SysTime()
-					local Ok = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
-					V.WarmStats[Cl] = { Ms = (SysTime() - T0) * 1000, Ok = Ok }
+					local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
+					local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl]
+					if not Old or Ms > Old.Ms or not Ok then
+						V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
+					else
+						Old.N = Old.N + 1
+					end
 					Done()
 					coroutine.yield()
 				end

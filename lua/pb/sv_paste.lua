@@ -77,6 +77,7 @@ local function MakeProp(Pos, Ang, Model, _, Data) -- AD2's MakeProp: no spawn ef
 end
 
 local function Create(V)
+	P.LastWhy = nil
 	hook.Run("AdvDupe2_PreCreateEntity", V, nil) -- ACF converts old tables here (acf/core/entities/compat.lua)
 	local Class = V.Class
 	if scripted_ents.GetMember(Class, "DoNotDuplicate") then return nil end
@@ -98,7 +99,9 @@ local function Create(V)
 		if Class == "prop_physics" then
 			Ent = MakeProp(unpack(Args, 1, #EC.Args))
 		else
-			Ent, Sent = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args)), true
+			local Why
+			Ent, Why = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args))
+			Sent, P.LastWhy = true, Why -- ACF factories return nil and a reason instead of throwing
 		end
 	end
 	if not IsValid(Ent) then return nil end
@@ -182,7 +185,7 @@ local function Spawn(Job, K, Src)
 	local S0, G0 = SysTime(), collectgarbage("count")
 	local V = table.Copy(Src) -- the cached dupe is never modified
 	Job.EntityList[K] = V
-	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
+	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then Job.Why = "no placement" return end
 	local Mark = #Job.Owned
 	CaptureJob = Job
 	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
@@ -196,7 +199,7 @@ local function Spawn(Job, K, Src)
 		for I = #Job.Owned, Mark + 1, -1 do SafeRemoveEntity(Job.Owned[I]) Job.Owned[I] = nil end
 		return
 	end
-	if not Ent then return end
+	if not Ent then Job.Why = "factory: " .. tostring(P.LastWhy) return end
 	Job.Created[K] = Ent
 	local S1 = SysTime()
 	local FOk, Err = pcall(Finish, Job, Ent, V)
@@ -344,17 +347,18 @@ end
 
 --- Builds one part of a dupe (factory and modifiers, as a paste does) and removes it in the same call: map-start
 --- warm-up, so the first play-time paste does not pay a class's first-use cost (class tables, ACF init). No chips.
+--- Returns whether the part was built, and why not.
 function P.WarmPart(Src, Pos, Ang)
 	if type(Src) ~= "table" or CHIPS[Src.Class] then return false end
 	local Job = NewJob(nil, Pos, Ang)
 	Job.Warm = true
 	local Was = DisablePropCreateEffect
 	DisablePropCreateEffect = true
-	local Ok = pcall(Spawn, Job, 1, Src)
+	local Ok, Err = pcall(Spawn, Job, 1, Src)
 	DisablePropCreateEffect = Was
 	local Made = IsValid(Job.Created[1])
 	Discard(Job)
-	return Ok and Made
+	return Ok and Made, not Ok and tostring(Err) or Job.Why or (not Made and "removed while finishing") or nil
 end
 
 --- Starts building Dupe (a PB.Codec table; never modified) at Pos/Ang over the next ticks. Opts.Alive() returning false
