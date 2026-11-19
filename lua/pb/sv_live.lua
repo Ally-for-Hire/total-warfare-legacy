@@ -249,6 +249,10 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		local Host = IsValid(Ply) and Ply or player.GetHumans()[1]
 		if not (IsValid(Host) and AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then MsgN("[PB-live] pastetest: no player or AdvDupe2") return end
 		local Pick
+		if Args[2] == "file" then -- a player's own dupe file under data/: pastetest file advdupe2/<path>.txt
+			local Rel = table.concat(Args, " ", 3)
+			Pick = { Name = Rel, File = Rel, Root = "DATA" }
+		end
 		for _, E in pairs(PB.Vehicles.Library or {}) do if not Pick and E.Name == "T-85M" then Pick = E end end
 		for _, E in pairs(PB.Vehicles.Library or {}) do if not Pick and E.Role == "MBT" then Pick = E end end
 		local Raw = Pick and file.Read(Pick.File or Pick.ID, Pick.Root or "DATA")
@@ -284,6 +288,54 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 			file.CreateDir("pb_live")
 			file.Write("pb_live/pastetest" .. (Bare and "_bare" or "") .. ".json", util.TableToJSON(R, true))
 			MsgN("[PB-live] pastetest written")
+			-- Dupe entities that did not come out, with the factory's reason (ACF returns nil + why instead of throwing).
+			R.Missing = {}
+			for Idx, V in pairs(Dupe.Entities) do
+				if not IsValid(Created and Created[Idx]) and #R.Missing < 15 then
+					local Why = "?"
+					local EC = duplicator.FindEntityClass(V.Class)
+					if EC and EC.Func then
+						local Args = {}
+						for I, Key in ipairs(EC.Args or {}) do
+							if Key == "Pos" or Key == "pos" then Args[I] = Where elseif Key == "Angle" or Key == "Ang" or Key == "ang" then Args[I] = Angle()
+							elseif Key == "Data" then Args[I] = V else Args[I] = V[Key] end
+						end
+						local Ok3, Ent3, Why3 = pcall(EC.Func, Host, unpack(Args, 1, #(EC.Args or {})))
+						Why = Ok3 and (IsValid(Ent3) and "spawns fine on its own" or tostring(Why3)) or ("error: " .. tostring(Ent3))
+						if Ok3 and IsValid(Ent3) then Ent3:Remove() end
+					else Why = "no duplicator class" end
+					R.Missing[#R.Missing + 1] = { Index = Idx, Class = V.Class, Why = Why:sub(1, 200) }
+				end
+			end
+			-- Links the dupe asks for that did not take: ask Link() itself why (engine -> gearboxes, gun -> crates).
+			R.LinkRefusals = {}
+			for Idx, V in pairs(Dupe.Entities) do
+				local E, U = Created and Created[Idx], V.ACF_UserData
+				if IsValid(E) and type(U) == "table" and E.Link and #R.LinkRefusals < 12 then
+					for _, Field in ipairs({ "Gearboxes", "Crates", "FuelTanks", "Engines" }) do
+						for _, TIdx in ipairs(type(U[Field]) == "table" and U[Field] or {}) do
+							local T = Created[TIdx]
+							if not IsValid(T) then
+								R.LinkRefusals[#R.LinkRefusals + 1] = { From = V.Class, Field = Field, Target = TIdx, Why = "target was not created" }
+							else
+								local Ok4, Res, Msg = pcall(E.Link, E, T)
+								if not (Ok4 and Res) then
+									R.LinkRefusals[#R.LinkRefusals + 1] = { From = V.Class, To = T:GetClass(), Field = Field, Why = Ok4 and tostring(Msg) or ("error: " .. tostring(Res)) }
+								end
+							end
+						end
+					end
+				end
+			end
+			-- ACF's own verdict on the direct paste, to compare with the tool paste (pastes.json)
+			for _, E in pairs(Created or {}) do
+				if IsValid(E) and E:GetClass() == "acf_baseplate" and ACF and ACF.RunAllBaseplateAutotests then
+					local Ok2, Res, Faults = pcall(ACF.RunAllBaseplateAutotests, E)
+					R.AutotestFaults, R.AutotestFailed = Ok2 and Faults or -1, {}
+					for _, T in ipairs(Ok2 and Res or {}) do if not T.OK then R.AutotestFailed[T.Test.ID] = istable(T.Results) and #T.Results or 1 end end
+				end
+			end
+			file.Write("pb_live/pastetest" .. (Bare and "_bare" or "") .. ".json", util.TableToJSON(R, true))
 			timer.Simple(30, function() for _, E in pairs(Created or {}) do if IsValid(E) then E:Remove() end end end)
 		end)
 		return
