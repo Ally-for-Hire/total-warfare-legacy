@@ -8,6 +8,8 @@ local Units, V = PB.Units, PB.Vehicles
 local PLAN_EVERY, MAX_POINTS = 4, 2500
 
 -- How well a vehicle of ACF type `Have` substitutes for a wanted type (rows = wanted).
+Cmd.Buy = Cmd.Buy or PB.Adapt.New({ Name = "vehicle purchase" })
+
 local AFFINITY = {
 	LT        = { LT = 1, Transport = 0.75, IFV = 0.7, AA = 0.4, MBT = 0.35, SPG = 0.15 },
 	Transport = { Transport = 1, LT = 0.85, IFV = 0.7, AA = 0.3, MBT = 0.2, SPG = 0.1 },
@@ -254,6 +256,19 @@ local function Produce(Base, S, Infos, Live, Now)
 	end
 	if not Best then return end
 
+	-- Adaptive purchase: among everything affordable, pick by what has worked for this role (the Score is the prior).
+	local Cands = {}
+	for _, E in ipairs(Options) do
+		if V.Price(E) <= Points then
+			Cands[#Cands + 1] = { Key = E.ID, Prior = math.min(0.95, 0.15 + 0.8 * (AFFINITY[Want][V.Role(E)] or 0.3) * math.sqrt(V.Power(E)) / math.max(BestScore, 1e-6)), Entry = E }
+		end
+	end
+	local BuyCtx = "role:" .. Want
+	local Pick = Cmd.Buy:Choose(BuyCtx, Cands)
+	if Pick then
+		for _, C in ipairs(Cands) do if C.Key == Pick then Best = C.Entry break end end
+	end
+
 	local Price = V.Price(Best)
 	Base:SetPoints(Points - Price)
 	S.Pending = S.Pending + 1
@@ -267,7 +282,9 @@ local function Produce(Base, S, Infos, Live, Now)
 		OnSpawned = function(List, Controllers)
 			S.Pending = math.max(0, S.Pending - 1)
 			S.Stats.Spawned = S.Stats.Spawned + 1
-			Units.Create(Base, Best, List, Controllers)
+			S.LastError = nil -- a success clears the last failure, so the base no longer reports a stale one
+			local U = Units.Create(Base, Best, List, Controllers)
+			if U then U.BuyCtx = BuyCtx end
 		end,
 		OnFail = function(Err)
 			S.Pending = math.max(0, S.Pending - 1)
@@ -319,3 +336,10 @@ function Cmd.OnBaseRemoved(Base)
 		if Z:GetCapBase() == Base then Z:SetCapBase(NULL) end
 	end
 end
+
+-- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
+hook.Add("PB_UnitDied", "PB_CmdLearn", function(U)
+	if not U.BuyCtx or not U.Entry or not U.Entry.ID then return end
+	local Life = math.max(0, CurTime() - (U.Spawned or CurTime()))
+	Cmd.Buy:Report(U.BuyCtx, U.Entry.ID, math.min(1, Life / 180 * 0.6 + math.min(U.Kills or 0, 2) * 0.2), "unit:" .. tostring(U.Id))
+end)

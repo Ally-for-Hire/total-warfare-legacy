@@ -768,6 +768,7 @@ function Unit:Die()
 	local Killer = self.LastAttacker
 	if IsValid(self.Base) and self.Base.PBState then self.Base.PBState.Stats.Lost = self.Base.PBState.Stats.Lost + 1 end
 	if Killer and IsValid(Killer.Base) and Killer.Base.PBState then Killer.Base.PBState.Stats.Kills = Killer.Base.PBState.Stats.Kills + 1 end
+	if Killer then Killer.Kills = (Killer.Kills or 0) + 1 end
 	hook.Run("PB_UnitDied", self, Killer)
 
 	local Ents = self.Ents

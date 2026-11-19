@@ -32,13 +32,18 @@ within about 20-40 reports (measured in `tests/run_tests.lua`, headless simulati
 - Memory bounded (`MaxContexts`); `Import` caps counts and key lengths.
 - Pure Lua, no engine calls: it cannot fail the game; callers must still pass a fallback when `Choose` returns nil.
 
+## Uses
+
+1. **Vehicle purchase (wired, 2026-11-19).** `sv_commander.lua` `Produce`: every affordable roster entry is a candidate; its
+   Prior is its existing Score relative to the best (0.15-0.95); context is `role:<wanted type>`; `Cmd.Buy:Choose` picks.
+   Outcome (on `PB_UnitDied`): `min(1, lifetime/180*0.6 + min(kills,2)*0.2)`, source `unit:<id>`. Saved per map to
+   `data/pb_bases/adapt/<map>.json` every 120 s when changed, on shutdown, loaded at InitPostEntity (`sv_persist.lua`).
+   Not yet verified in a long run that the learned estimates move play in a useful direction: check `Export()` after a soak.
+
 ## Not done yet (next steps)
 
-1. First use: vehicle purchase in `sv_commander.lua` `Produce` (Prior from the existing Score; outcome from the unit's
-   result: kills, zone captured, survived N seconds). Needs a decision on what counts as success: write it with the
-   Score weights first, then wire it.
-2. Second use: spawn spot (Prior from clearance; outcome = reached its zone / got stuck).
-3. Third use: route choice (Prior from path length; outcome = arrived without a stuck event).
-4. Persistence: save `Export()` per map in `sv_persist.lua`; load with `Import()` at map start.
-5. Capability use (owner: "use the full functionality of the vehicle"): see `docs/CAPABILITIES.md`; the selector can rank
+1. Second use: spawn spot (Prior from clearance; outcome = reached its zone / got stuck).
+2. Third use: route choice (Prior from path length; outcome = arrived without a stuck event).
+3. Capability use (owner: "use the full functionality of the vehicle"): see `docs/CAPABILITIES.md`; the selector can rank
    per-vehicle control modes (AIO only, AIO plus trusted chip, chip removed) once the inventory is read by code.
+4. Show the learned estimates in the PB Menu (admin view) and a reset button.
