@@ -507,9 +507,32 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 	Nav.LastIter = Iter
 end
 
--- Drops near-collinear nodes so vehicles get a few long legs instead of dozens of short ones.
-local function Simplify(Ids, From, To)
+-- Hull-aware smoothing (task mobility-2: wide hulls scraped walls on bigcity street corners). Traces are world-only
+-- (props move, units are handled by the drive probe) and time-sliced with the search.
+local WallTr = { mask = MASK_PLAYERSOLID_BRUSHONLY, output = {} }
+local LIFT, Traces = Vector(0, 0, 48), 0
+local function Sliced() Traces = Traces + 1 if Traces % 16 == 0 then Yield() end end
+local function HullClear(A, B, Half)
+	WallTr.start, WallTr.endpos = A + LIFT, B + LIFT
+	WallTr.mins, WallTr.maxs = Vector(-Half, -Half, 0), Vector(Half, Half, 40)
+	util_TraceHull(WallTr)
+	Sliced()
+	return not WallTr.output.Hit
+end
+local function WallDist(P, Dir, Range)
+	WallTr.start, WallTr.endpos = P + LIFT, P + LIFT + Dir * Range
+	util_TraceLine(WallTr)
+	Sliced()
+	return (WallTr.output.Fraction or 1) * Range
+end
+
+-- Drops near-collinear nodes so vehicles get a few long legs instead of dozens of short ones. With a hull width, a node is
+-- only dropped when the straight leg past it is clear for that hull, and every kept waypoint is moved toward the middle
+-- of the corridor (between the walls within reach), so a wide vehicle following the legs keeps its flanks off the walls.
+-- Always builds new vectors: the inputs are the graph's own node positions.
+local function Simplify(Ids, From, To, Width)
 	local NPos = Nav.Pos
+	local Half = math.min((Width or 0) * 0.5, 120)
 	local Pts = { From }
 	for I = 1, #Ids do Pts[#Pts + 1] = NPos[Ids[I]] end
 	Pts[#Pts + 1] = To
@@ -521,9 +544,22 @@ local function Simplify(Ids, From, To)
 		D1.z, D2.z = 0, 0
 		local L1, L2 = D1:Length(), D2:Length()
 		local Keep = L1 > 1 and L2 > 1 and D1:Dot(D2) / (L1 * L2) < 0.985 or math.abs(B.z - A.z) > 96
-		if Keep or A:DistToSqr(B) > 2500 * 2500 then Out[#Out + 1] = B end
+		if Keep or A:DistToSqr(B) > 2500 * 2500 or (Half > 0 and not HullClear(A, C, Half)) then Out[#Out + 1] = B end
 	end
 	Out[#Out + 1] = Pts[#Pts]
+	if Half > 0 then
+		local Range = Half + 100
+		for I = 2, #Out - 1 do
+			local Dir = Out[I + 1] - Out[I - 1]
+			Dir.z = 0
+			local L = Dir:Length()
+			if L > 1 then
+				local Side = Vector(-Dir.y / L, Dir.x / L, 0)
+				local Shift = (WallDist(Out[I], Side, Range) - WallDist(Out[I], Side * -1, Range)) * 0.5
+				Out[I] = Out[I] + Side * Shift
+			end
+		end
+	end
 	table.remove(Out, 1) -- the vehicle is already at From
 	return Out
 end
@@ -563,7 +599,7 @@ local function Solve(Req)
 	local O = Req.Opts or {}
 	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed)
 	if not Ids then return nil, "noroute" end
-	return Simplify(Ids, Req.From, Req.To), "ok"
+	return Simplify(Ids, Req.From, Req.To, O.Width), "ok"
 end
 
 function Nav.Drain()

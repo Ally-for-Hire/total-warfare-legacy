@@ -119,3 +119,23 @@ function Packs.Scan(ReadFile, FindDirs)
 	end
 	return List
 end
+
+--- Mobility read from the dupe's own parts, because pack metadata can be wrong (the Bandidi helicopter is listed as a
+--- Tracked MBT): "Air" when it carries rotor/wing airfoils and no tracks or wheels, "Tracked" with track entities,
+--- "Wheeled" with wheel models, nil when the parts do not say. Pure: only reads the decoded entity table.
+function Packs.PartsMobility(Entities)
+	local Air, Tracks, Wheels = 0, 0, 0
+	for _, Ent in pairs(Entities or {}) do
+		local C, M = Ent.Class, Ent.Model
+		if C == "primitive_airfoil" then Air = Air + 1
+		elseif isstring(C) and C:find("^sent_tanktracks") then Tracks = Tracks + 1
+		elseif isstring(M) then
+			M = M:lower()
+			if M:find("wheel", 1, true) and not M:find("flywheel", 1, true) then Wheels = Wheels + 1 end -- not gearbox flywheels
+		end
+	end
+	if Tracks > 0 then return "Tracked" end
+	if Air > 0 and Wheels < 2 then return "Air" end
+	if Wheels >= 2 then return "Wheeled" end
+	return nil
+end

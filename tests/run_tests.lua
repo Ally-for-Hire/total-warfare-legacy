@@ -45,7 +45,13 @@ ErrorNoHaltWithStack = print
 navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end }
-util = {}
+util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
+local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall
+	local O, F = T.output or {}, TestWall and TestWall(T) or 1
+	O.Hit, O.Fraction, O.HitPos = F < 1, F, T.endpos
+	return O
+end
+util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
 bit = require("bit")
 player = { GetAll = function() return {} end }
 math.Rand = function(A, B) return A + (B - A) * math.random() end
@@ -182,6 +188,23 @@ if Result then
 	Check(CrossedAt and math.abs(CrossedAt - 7200) < 1, "path crosses the wall only through the gap (" .. tostring(CrossedAt) .. ")")
 	Check(math.abs(Len - (7600 + 2 * 7200)) < 1, "path is shortest (got " .. Len .. ")")
 end
+
+-- Hull-aware smoothing (task mobility-2): a wide hull's waypoints move off a wall beside the corridor; the graph is untouched.
+TestWall = function(T) -- a wall along x = 3500, 100 u west of the route's long northward leg at x = 3600
+	local A, B = T.start.x, T.endpos.x
+	if (A - 3500) * (B - 3500) < 0 then return (3500 - A) / (B - A) end
+	return 1
+end
+local Wide
+Nav.Request({ 3 }, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(P) Wide = P end, { Width = 200 })
+for _ = 1, 5 do Tick() end
+TestWall = nil
+local Off, Near = true, 0
+for _, P in ipairs(Wide or {}) do
+	if P.x > 3500 and P.x < 3700 and P.y > 1000 and P.y < 6000 then Near = Near + 1 Off = Off and P.x > 3600 + 25 end
+end
+Check(Wide and Near > 0 and Off, "wide-hull waypoints near a wall are moved off it (" .. Near .. " near)")
+Check(Pos[Id(0, 18)].y == 7200 and Pos[Id(19, 18)].y == 7200, "smoothing never moves the graph's own nodes")
 
 -- Avoidance penalty steers a straight route away from a danger point
 local Straight, Avoided
@@ -426,6 +449,10 @@ else
 			local Oracle = loadfile(Root .. "tests/fixtures/" .. Name .. ".oracle.txt")()
 			local Ok, Why = Same(Dupe, Oracle, "dupe")
 			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
+			-- Classification by parts (task mobility-2): the Bandidi rotorcraft (pack metadata: Tracked MBT) and the Porjee boat
+			-- (one airfoil, no wheels or tracks; already unsupported as 'Other') read Air, no ground vehicle does.
+			local Mob = PB.Packs.PartsMobility(Dupe.Entities)
+			Check((Mob == "Air") == (Name:find("bandidi", 1, true) ~= nil or Name:find("porjee", 1, true) ~= nil), Name .. " classified by its parts as " .. tostring(Mob))
 		end
 	end
 	Check(Count >= 16, "every bundled dupe has fixtures (" .. Count .. ")")

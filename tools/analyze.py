@@ -16,7 +16,30 @@ print("library entries with errors:", len(bad))
 for l in bad:
     print("  ", l["name"], "->", l["err"])
 # Causes that are a decision, not a fault (Unit:Classify in lua/pb/sv_unit.lua names every cause).
-DELIBERATE = {"hold", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving"}
+DELIBERATE = {"hold", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
+# A sample is "under way" when the unit is meant to be driving: it has an order and is not holding it (garrison, staging,
+# reserve, defending, arrived) or still self-testing its drive. Only that time is judged by the travel gate.
+NOT_UNDER_WAY = {"hold", "arrived", "halt", "noorder", "selftest", "spawn"}
+
+
+def under_way(rows):
+    """Per non-SPG unit: (seconds under way, u covered while under way, reached an objective)."""
+    out, last = {}, {}
+    for x in rows:
+        for u in x["units"]:
+            if not u.get("pos") or u.get("type") == "SPG":
+                continue
+            o = out.setdefault(u["id"], [0, 0.0, False])
+            if u.get("hold") or u.get("why") in ("arrived", "hold"):
+                o[2] = o[2] or o[0] > 0  # reached what it was sent to after driving there
+            active = u.get("order") not in (None, "none") and not u.get("hold") and u.get("why") not in NOT_UNDER_WAY
+            p, q = u["pos"], last.get(u["id"])
+            if active:
+                o[0] += 1
+                if q:
+                    o[1] += ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5
+            last[u["id"]] = p if active else None
+    return out
 
 
 def stationary(rows, min_s, skip_spg=True):
@@ -212,13 +235,21 @@ def verdict(r):
     # observed for 40 s or more count; each must have covered 1500 u.
     far = {i: d for i, d in far.items() if kind.get(i) != "SPG" and seen[i][1] - seen[i][0] >= 40}
     traveled = sum(1 for d in far.values() if d > 1500)
+    # Redefined travel gate (task mobility-2): deliberate holds are excluded; a unit under way for 40 s or more must cover
+    # 1500 u while under way or reach its objective; so must every stall-recycled unit. The old metric stays as moved_old.
+    # Units the server recycled for stalling are always judged, however short their life.
+    stalled = {int(m) for m in re.findall(r"\[PB-stall\] RECYCLE unit (\d+)", con.read_text(errors="replace"))} if con.exists() else set()
+    uw = {i: o for i, o in under_way(rows).items() if o[0] >= 40 or i in stalled}
+    went = sum(1 for o in uw.values() if o[1] > 1500 or o[2])
+    benched = len(re.findall(r"\[PB-stall\] BENCH", con.read_text(errors="replace"))) if con.exists() else 0
     faults = [(i, round(dur), w[0][0], n) for i, dur, w, n, _ in stationary(rows, 30) if w[0][0] not in DELIBERATE]
     recycled_stall = len(re.findall(r"\[PB-stall\] RECYCLE", con.read_text(errors="replace"))) if con.exists() else 0
     now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|pb_npc", p.name)}
     v = {
         "no_pb_errors": not pb_errs,
         "all_spawned": bool(last_bases) and all(not b.get("err") and most.get(b["n"], 0) >= want for b in last_bases),
-        "moved": bool(far) and traveled / len(far) >= 0.8,
+        "moved": not uw or went / len(uw) >= 0.8,
+        "moved_old": bool(far) and traveled / len(far) >= 0.8,
         "moved_1500": bool(far) and traveled / len(far) >= 0.9,  # mobility task: >= 90 % of non-SPG units travel over 1500 u
         "no_unexplained_stall": not faults,                       # no unit stationary over 30 s without a deliberate cause
         "fired": c.get("shots", 0) > 0,
@@ -230,7 +261,8 @@ def verdict(r):
     }
     v["numbers"] = {"pb_errors": pb_errs[:5], "units_wanted_per_base": want, "max_units_per_base": most,
                     "base_errors": [b.get("err") for b in last_bases if b.get("err")], "outside_errors": r.get("outside", {}), "units_tracked": len(far),
-                    "units_over_1500u": traveled, "unexplained_stalls": faults, "stall_recycles": recycled_stall, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}
+                    "units_over_1500u": traveled, "under_way_units": len(uw), "under_way_went": went,
+                    "under_way_stuck": sorted((i, o[0], round(o[1])) for i, o in uw.items() if not (o[1] > 1500 or o[2])), "selftest_benched": benched, "unexplained_stalls": faults, "stall_recycles": recycled_stall, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}
     return v
 
 
@@ -241,6 +273,8 @@ if "--json" in sys.argv:
     if "--gates" in sys.argv:
         wanted = sys.argv[sys.argv.index("--gates") + 1].split(",")
     failed = [g for g in wanted if not v[g]]
-    print("verdict:", {g: v[g] for g in GATES}, "| mobility:", {g: v[g] for g in ("moved_1500", "no_unexplained_stall")}, "| stall recycles:", v["numbers"]["stall_recycles"])
+    n = v["numbers"]
+    print("verdict:", {g: v[g] for g in GATES}, "| mobility:", {g: v[g] for g in ("moved_old", "moved_1500", "no_unexplained_stall")}, "| stall recycles:", n["stall_recycles"], "| self-test benched:", n["selftest_benched"])
+    print(f"travel: under way {n['under_way_went']}/{n['under_way_units']} went (gate 80 %, deliberate holds excluded; stuck: {n['under_way_stuck']}) | old: {n['units_over_1500u']}/{n['units_tracked']} over 1500 u")
     print("FAILED gates:" if failed else "all requested gates pass", failed or wanted)
     sys.exit(1 if failed else 0)

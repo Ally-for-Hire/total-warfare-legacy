@@ -74,6 +74,9 @@ end
 --- (gm_bigcity_improved, 600 s runs). Returns the intruding unit when at least SPAWN_INTRUDE_PARTS of its parts lie
 --- inside this vehicle's bounding box (inset, so a neighbour merely touching it does not count).
 local SPAWN_INTRUDE_PARTS, SPAWN_INSET, SPAWN_BLOCK_MAX = 3, 12, 20
+-- Drive self-test length per stage, and the gap between two vehicles of one base being unfrozen (they leave in file).
+local DRIVE_TEST, RELEASE_GAP = 3, 3
+Units.LastRelease = Units.LastRelease or setmetatable({}, { __mode = "k" })
 function Unit:SpawnIntruder()
 	local Own, X0, Y0, Z0, X1, Y1, Z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
 	for _, E in ipairs(self.Ents) do
@@ -99,6 +102,8 @@ end
 
 function Unit:Activate(Now)
 	Now = Now or CurTime()
+	local Last = Units.LastRelease[self.Base]
+	if Last and Now - Last < RELEASE_GAP then self.ActivateAt = Last + RELEASE_GAP return end
 	-- Never unfreeze into another vehicle: wait (frozen parts are static to the solver) and give up with a refund.
 	local Intruder = self:SpawnIntruder()
 	if Intruder then
@@ -180,6 +185,10 @@ function Unit:Activate(Now)
 	self.Activated = true
 	self.Pos = self.Baseplate:GetPos()
 	self.SpawnPos = self.Pos
+	local Half = math_min(self.Footprint * 0.5, 120) -- waypoint shortcuts are checked for the real hull width
+	self.ShortMins, self.ShortMaxs = Vector(-Half, -Half, 0), Vector(Half, Half, 40)
+	if IsValid(self.Base) then Units.LastRelease[self.Base] = Now end
+	self.TestUntil, self.TestStage, self.TestPos, self.TestYaw = Now + DRIVE_TEST, 0, self.Pos, self.Baseplate:GetAngles().y
 	self.Vel = self.Baseplate:GetVelocity()
 	hook.Run("PB_UnitReady", self)
 end
@@ -565,6 +574,12 @@ function Unit:Drive(Now)
 	local Fwd = BP:GetForward()
 	local MyYaw = Fwd:Angle().y
 
+	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
+		self.WantsMove = false
+		self:Act("MoveForward", true) self:Act("MoveBack", false) self:Act("TurnLeft", true) self:Act("TurnRight", false) self:Act("Brake", false)
+		return
+	end
+
 	if Now < self.RecoverUntil then
 		S = true
 		A, D = self.RecoverTurn > 0, self.RecoverTurn < 0
@@ -595,6 +610,12 @@ function Unit:Drive(Now)
 			local Last = self.PathIdx >= #self.Path
 
 			local Reach = math_max(220, self.Footprint * 0.8)
+			local Nx = not Last and self.Path[self.PathIdx + 1]
+			if Nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
+				local Bx, By = Nx.x - WP.x, Nx.y - WP.y
+				local L = math_sqrt((To.x * To.x + To.y * To.y) * (Bx * Bx + By * By))
+				if L > 0 and To.x * Bx + To.y * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
+			end
 			if Dist < Reach then
 				if Last then
 					if not self.Arrived then self:ReportRoute(self.RouteStuck and 0.5 or 1) end
@@ -752,6 +773,8 @@ function Unit:Slow(Now)
 		return self:Recycle()
 	end
 
+	if self.TestUntil and self:SelfTest(Now) then return end
+
 	-- Stuck detection & the unstick ladder (Unit:Unstick). Turning on the spot is progress, not a stall.
 	local Speed = self.Vel:Length() * KMH
 	local Phys = self.Baseplate:GetPhysicsObject()
@@ -782,11 +805,9 @@ function Unit:Slow(Now)
 		self:ReportRoute(0)
 		self:ReportSpot(0)
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
-		local E = self.Entry
-		if E then
-			E.Stalls = (E.Stalls or 0) + 1
-			if E.Stalls >= 2 then E.Immobile = true end -- pack metadata can be wrong (a helicopter listed as Tracked): trust behaviour
-		end
+		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
+		-- wedged says nothing about the dupe.
+		if not self.EverMoved then PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id) end
 		return self:Recycle()
 	end
 
@@ -829,7 +850,7 @@ function Unit:Slow(Now)
 	if P and self.PathIdx < #P then
 		ProbeData.start = self.Pos + UP * 60
 		ProbeData.endpos = P[self.PathIdx + 1] + UP * 60
-		ProbeData.mins, ProbeData.maxs = Vector(-30, -30, 0), Vector(30, 30, 40)
+		ProbeData.mins, ProbeData.maxs = self.ShortMins, self.ShortMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		if not ProbeOut.Hit then self.PathIdx = self.PathIdx + 1 end
@@ -849,6 +870,7 @@ end
 function Unit:Classify(Now)
 	local W
 	if self.Baseplate:GetUp().z < 0.25 then W = "flipped"
+	elseif self.TestUntil then W = "selftest"
 	elseif not self.Order then W = "noorder"
 	elseif self.InHold then W = "hold"
 	elseif self.Arrived then W = "arrived"
@@ -871,13 +893,48 @@ function Unit:Classify(Now)
 			self.Stalled = true
 			PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 			local E = self.Entry
-			if E then E.Immobile = true end
-			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; dupe benched", self.Id, E and E.Name or "?"))
+			PB.Vehicles.DriveReport(E, 0, "nodrive:" .. self.Id)
+			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, E and E.Name or "?"))
 			return self:Recycle()
 		end
 	elseif W ~= "nodrive" then
 		self.NoDriveT = nil
 	end
+end
+
+--- Drive self-test right after activation (task mobility-2). Under throttle and a turn the vehicle must move 50 u or turn
+--- 20 degrees within DRIVE_TEST s. If not: release the parking brake and re-engage gear 1, then try the other steering mode
+--- (car / tank); a dupe still without motion is refunded in full and reported to PB.Vehicles.Drive, so after a second such
+--- failure its commander stops buying it on this map. Returns true when the unit was removed.
+function Unit:SelfTest(Now)
+	local Dx, Dy = self.Pos.x - self.TestPos.x, self.Pos.y - self.TestPos.y
+	local Turned = math_abs(math_NormalizeAngle(self.Baseplate:GetAngles().y - self.TestYaw))
+	if Dx * Dx + Dy * Dy > 50 * 50 or Turned > 20 then
+		self.TestUntil = nil
+		PB.Vehicles.DriveReport(self.Entry, 1, "unit:" .. self.Id)
+		return false
+	end
+	if Now < self.TestUntil then return false end
+	local T, C = self.T, self.Ctrl
+	self.TestStage = self.TestStage + 1
+	if self.TestStage == 1 then
+		if C.SetWireParkingBrake then C:SetWireParkingBrake(T, false) end
+		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
+		if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+	elseif self.TestStage == 2 then
+		C:SetForceCarSteering(not C:GetForceCarSteering())
+		self.CanNeutral = T.CanNeutral and not (T.CanSteer or C:GetForceCarSteering())
+	else
+		self.TestUntil, self.Stalled = nil, true
+		PB.Vehicles.DriveReport(self.Entry, 0, "unit:" .. self.Id)
+		MsgN(string.format("[PB-stall] BENCH unit %d %s why=selftest no motion under throttle after brake release and both steering modes; refunded (not a stall recycle)",
+			self.Id, self.Entry and self.Entry.Name or "?"))
+		if IsValid(self.Base) then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+		self:Despawn(0)
+		return true
+	end
+	self.TestPos, self.TestYaw, self.TestUntil = self.Pos, self.Baseplate:GetAngles().y, Now + DRIVE_TEST
+	return false
 end
 
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
