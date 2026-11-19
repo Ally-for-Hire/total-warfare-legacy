@@ -197,6 +197,24 @@ local function Place(Ply, Count, Add, UseNav)
 		if Want then
 			Sep = math.sqrt((Want[1].x - Want[2].x) ^ 2 + (Want[1].y - Want[2].y) ^ 2)
 			Center = Vector((Want[1].x + Want[2].x) / 2, (Want[1].y + Want[2].y) / 2, Here.z)
+		elseif Count == 2 and Cands and #Cands > 1 then
+			-- Two armies: the longest drivable axis (the far ends of the player's connected area), pulled in to PRESET_SEP.
+			local function Far(P)
+				local B, BD = nil, -1
+				for _, C in ipairs(Cands) do
+					local D = (C.x - P.x) ^ 2 + (C.y - P.y) ^ 2
+					if D > BD then B, BD = C, D end
+				end
+				return B
+			end
+			local A = Far(Here)
+			local B = Far(A)
+			local D = math.sqrt((A.x - B.x) ^ 2 + (A.y - B.y) ^ 2)
+			local Mx, My = (A.x + B.x) / 2, (A.y + B.y) / 2
+			local K = D > PRESET_SEP and PRESET_SEP / D or 1
+			Want = { { x = Mx + (A.x - Mx) * K, y = My + (A.y - My) * K }, { x = Mx + (B.x - Mx) * K, y = My + (B.y - My) * K } }
+			Sep = D * K
+			Center = Vector(Mx, My, Here.z)
 		else
 			Want = NC.WantPoints(Here.x, Here.y, Yaw, Count, Sep / 2)
 		end
