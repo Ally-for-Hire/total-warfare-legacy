@@ -236,6 +236,40 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		end)
 		return
 	end
+	if Args[1] == "armor" then
+		-- Volumetric armour audit: convexes left on the "Default" material are effectively unarmoured. "Lost" counts
+		-- entities whose saved materials (ACF_ArmorMesh) name armour but whose live convexes are all Default: a restore
+		-- that failed, as opposed to a dupe that never had armour data.
+		local Out = {}
+		local function Audit(Key, E)
+			local M = E.ACF_Volumetric_Mesh
+			if not M then return end
+			local R = Out[Key] or { Ents = 0, Convexes = 0, Default = 0, NoData = 0, Lost = 0 }
+			Out[Key] = R
+			R.Ents = R.Ents + 1
+			local Def = 0
+			for _, C in ipairs(M.Convexes or {}) do
+				R.Convexes = R.Convexes + 1
+				if C.Material == nil or C.Material == "Default" then R.Default, Def = R.Default + 1, Def + 1 end
+			end
+			local Saved = E.EntityMods and E.EntityMods.ACF_ArmorMesh
+			if not Saved and not (E.EntityMods and E.EntityMods.ACF_Armor) then R.NoData = R.NoData + 1 end
+			if Saved and Saved.Materials and Def == #(M.Convexes or {}) and Def > 0 then
+				for _, Mat in pairs(Saved.Materials) do if Mat ~= "Default" then R.Lost = R.Lost + 1 break end end
+			end
+		end
+		for _, E in ipairs(ents.GetAll()) do
+			if E.PB_Unit then Audit("pb", E)
+			else
+				local O = E.CPPIGetOwner and E:CPPIGetOwner()
+				if IsValid(O) and O:IsPlayer() then Audit("player " .. O:Nick(), E) end
+			end
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/armor.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] armour audit written: data/pb_live/armor.json")
+		return
+	end
 	if Args[1] == "owners" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/owners.json", util.TableToJSON(Owners(), true))
