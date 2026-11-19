@@ -1,5 +1,4 @@
--- Chip stripping (owner directive 2026-11-19: "for public vehicles strip the chips when we use them and just use their
--- functionality"). PB never runs a bundled vehicle's E2/Starfall chips. At decode, PB.Chips.Strip removes every chip,
+-- Chip stripping. PB never runs a bundled vehicle's E2/Starfall chips. At decode, PB.Chips.Strip removes every chip,
 -- its constraints and the Wire links it fed, and turns each link it understands into a binding: PB drives that input
 -- itself from the unit's own drive intent (Unit.Actions, the same W/A/S/D the AIO controller gets). Links from chips PB
 -- does not know are dropped and logged. What each known chip did, from its source: docs/CHIPS.md.
