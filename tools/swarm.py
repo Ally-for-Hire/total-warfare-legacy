@@ -19,6 +19,9 @@ MAX_PARALLEL = 4
 # Addons a clone loads besides ACF-3 and PB (ACE family and unrelated test addons are left out on purpose).
 ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping", "sprops", "improved-weight",
           "makespherical", "starfallex", "tanktracks"]
+# Maps that ship as Workshop archives: mounted into the clone's addons/ as <map>.gma (hardlink, no copy).
+WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", r"C:\Program Files (x86)\Steam\steamapps\workshop\contentĀ0"))
+MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_lite": "1129969546/temp.gma"}
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
 GM_SKIP = {"addons", "addons$1", "data", "console.log", "sv.db", "clientside_errors.txt", "GameState.txt",
@@ -83,7 +86,7 @@ def snapshot(dst):
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
-def reset_instance(root, job_text):
+def reset_instance(root, job_text, map_name=None):
     """Fresh per-run state: addon set, probe, data, log."""
     gm = root / "garrysmod"
     remove_tree(gm / "addons")
@@ -93,6 +96,14 @@ def reset_instance(root, job_text):
         if src.exists():
             S.make_junction(gm / "addons" / name, real_target(src))
     S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
+    if map_name in MAP_GMAS:
+        src = WORKSHOP / MAP_GMAS[map_name]
+        if not src.exists():
+            sys.exit(f"map {map_name}: {src} not found (subscribe to it on the Workshop)")
+        try:
+            os.link(src, gm / "addons" / f"{map_name}.gma")
+        except OSError:
+            shutil.copyfile(src, gm / "addons" / f"{map_name}.gma")
     snapshot(gm / "addons" / "pb_npc_bases")  # a copy, so editing the repo while a run boots or plays cannot affect it
     remove_tree(gm / "data")
     (gm / "data" / "pb_selftest").mkdir(parents=True)
@@ -149,7 +160,7 @@ def main():
         for n, m in enumerate(maps):
             tag = f"{args.tag}-{m}" + (f"-{n + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
-            reset_instance(root, job_text)
+            reset_instance(root, job_text, m)
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
             print(f"started {tag} on port {BASE_PORT + n}")
         while any(r["state"] == "running" for r in runs):

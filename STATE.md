@@ -123,7 +123,7 @@ uns\.staging.json` printed at start; mid-run the
   once (ports 27115/27116) in `wall 113s`; main DS afterwards: the five original links, no ACF-3/pb, no srcds left.
   Both runs ended early (probe t=42 and t=24 of 60) on the same real PB bug (task 1.7). flatgrass: navmesh 773 nodes;
   only 1 vehicle per base and 0 captures in 24 s (not yet investigated; see 1.6).
-  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
+  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N] [--seed N]`; up to 4 at once (the seed used is stored in result.json; runs snapshot the addon, so editing during a run is safe).
   The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
 ### Standing priority (owner, 2026-11-19)
@@ -273,7 +273,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
 - [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
-- [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
+- [x] **1.G Gate 1 PASSED 2026-11-19 (run g3, 600 s each, ACF 2cb0265d + Primitive ceed7de + CFW a2a909d): both gm_construct and gm_flatgrass pass all 8 gates (construct: 11 caps, 45 kills, 6979 shots; flatgrass: 11 caps, 46 kills, 10321 shots; 0 PB errors).** Original text: 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
   zero PB Lua errors. Paste both verdicts here.
 
