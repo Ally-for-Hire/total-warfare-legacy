@@ -1,0 +1,35 @@
+AddCSLuaFile("shared.lua")
+AddCSLuaFile("cl_init.lua")
+include("shared.lua")
+
+function ENT:SpawnFunction(_, Tr, ClassName)
+	if not Tr.Hit then return end
+	local Ent = ents.Create(ClassName)
+	Ent:SetPos(Tr.HitPos)
+	Ent:SetManual(true)
+	Ent:Spawn()
+	Ent:Activate()
+	return Ent
+end
+
+function ENT:Initialize()
+	self:SetModel("models/props_c17/signpole001.mdl")
+	self:SetMoveType(MOVETYPE_NONE)
+	self:SetSolid(SOLID_NONE)
+	self:SetCollisionGroup(COLLISION_GROUP_IN_VEHICLE)
+	self:DrawShadow(false)
+	self.PB_Indestructible = true
+
+	if self:GetRadius() <= 0 then self:SetRadius(PB.CV.ZoneRadius:GetFloat()) end
+	if self:GetZoneName() == "" then self:SetZoneName(PB.Zones and PB.Zones.NextName() or "Zone") end
+
+	if PB.Zones then PB.Zones.Register(self) end
+end
+
+function ENT:UpdateTransmitState()
+	return TRANSMIT_ALWAYS
+end
+
+function ENT:OnRemove()
+	if PB.Zones then PB.Zones.Unregister(self) end
+end

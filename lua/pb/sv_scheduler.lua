@@ -1,0 +1,96 @@
+-- Time-budgeted cooperative scheduler.
+-- Everything PB does per tick goes through here so total cost stays under pb_budget_ms:
+--   * periodic tasks (fixed interval, cheap bookkeeping)
+--   * coroutine jobs (long work like nav graph builds) that yield when the budget runs out
+--   * a round-robin unit queue drained by sv_unit.lua via PB.Sched.HasBudget()
+
+local SysTime = SysTime
+local CurTime = CurTime
+
+PB.Sched = PB.Sched or {}
+local Sched = PB.Sched
+
+Sched.Tasks = Sched.Tasks or {}   -- name -> { Interval, Next, Fn }
+Sched.Jobs  = Sched.Jobs or {}    -- ordered list of { Name, Co }
+Sched.Stats = Sched.Stats or { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+
+local TickStart, TickBudget = 0, 0.002
+
+function Sched.HasBudget()
+	return SysTime() - TickStart < TickBudget
+end
+
+function Sched.Elapsed()
+	return SysTime() - TickStart
+end
+
+--- Registers (or replaces) a periodic task. Interval in seconds.
+function Sched.Every(Name, Interval, Fn)
+	Sched.Tasks[Name] = { Interval = Interval, Next = CurTime() + math.Rand(0, Interval), Fn = Fn }
+end
+
+--- Starts a coroutine job. Inside it, call PB.Sched.Yield() often; it only yields when over budget.
+function Sched.Job(Name, Fn)
+	for I = #Sched.Jobs, 1, -1 do
+		if Sched.Jobs[I].Name == Name then table.remove(Sched.Jobs, I) end
+	end
+	Sched.Jobs[#Sched.Jobs + 1] = { Name = Name, Co = coroutine.create(Fn) }
+end
+
+function Sched.JobRunning(Name)
+	for _, Job in ipairs(Sched.Jobs) do
+		if Job.Name == Name then return true end
+	end
+	return false
+end
+
+function Sched.Yield()
+	if coroutine.running() and not Sched.HasBudget() then coroutine.yield() end
+end
+
+-- Units hook in here (set by sv_unit.lua).
+Sched.UnitPump = Sched.UnitPump or function() end
+
+local function RunTick()
+	TickStart  = SysTime()
+	TickBudget = PB.CV.BudgetMs:GetFloat() / 1000
+
+	if not PB.CV.Enabled:GetBool() then return end
+
+	local Now = CurTime()
+
+	for Name, Task in pairs(Sched.Tasks) do
+		if Now >= Task.Next then
+			Task.Next = Now + Task.Interval
+			local Ok, Err = pcall(Task.Fn, Now)
+			if not Ok then ErrorNoHaltWithStack("[PB] task " .. Name .. ": " .. tostring(Err) .. "\n") end
+		end
+	end
+
+	-- Units get the bulk of the budget; jobs use what is left (always at least one resume).
+	Sched.UnitPump(Now)
+
+	local Job = Sched.Jobs[1]
+	if Job then
+		local Ok, Err = coroutine.resume(Job.Co)
+		if not Ok then ErrorNoHaltWithStack("[PB] job " .. Job.Name .. ": " .. tostring(Err) .. "\n") end
+		if coroutine.status(Job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
+	end
+
+	local Ms = (SysTime() - TickStart) * 1000
+	local Stats = Sched.Stats
+	Stats.Ticks = Stats.Ticks + 1
+	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
+	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)
+end
+
+hook.Add("Tick", "PB_Scheduler", RunTick)
+
+concommand.Add("pb_status", function(Ply)
+	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
+	local S = Sched.Stats
+	local Msg = string.format("[PB] avg %.3f ms/tick, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
+		S.AvgMs, S.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
+		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
+	if IsValid(Ply) then Ply:PrintMessage(HUD_PRINTCONSOLE, Msg) else print(Msg) end
+end)
