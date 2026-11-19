@@ -244,7 +244,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
 - [ ] **P2 Split `sv_infantry.lua`** (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
   driver split happens (Phase 2); no behaviour change.
-- [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
+- [x] **1.4 Quantify and fix the nil-player damage (run m14 measured, m15 fixed, 2026-11-19).** Measured: 100 % of Primitive (377 shape, 18 convex_hull, 2 ladder) and prop2mesh (59) entities were missing; cause `ply:CheckLimit` on a nil player (primitive util.lua:25, prop2mesh.lua:57). Fix: `PasteGuarded` wraps just those classes' duplicator functions with a stand-in owner table for one paste and restores them (sv_vehicles.lua). Result m15: shape 377/377, prop2mesh 59/59, ladder 2/2. Still missing: `primitive_convex_hull` 18 (class does not exist in the installed Primitive: engine says unknown entity type; dupe/version mismatch, skipped gracefully). E2/Starfall chips already spawned. Original text: Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
   vehicle still has hull/armor. Start from the table in 1.5 (created vs in file) and the `OUTSIDE` error counts. Then write the fix task: candidates are a placeholder owner entity, or stripping the
   affected classes (decision belongs to the paste driver design, docs/PASTE.md; escalate if it needs a new mechanism).
@@ -330,4 +330,5 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
 - 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
 - 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
+- 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).

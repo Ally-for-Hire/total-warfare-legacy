@@ -28,6 +28,18 @@ if rows:
         print(f"  paste {b['name']:<22} {b['type']:<9} read {b.get('read_ms', 0):5.1f} | decompress {b.get('decompress_ms', 0):6.1f} | AD2 decode {b['decode_ms']:6.1f} | PB codec {b.get('codec_ms', 0):6.1f} | pre-decoded load {b.get('pre_ms', 0):6.1f} ms (ok {b.get('pre_ok')}, {b.get('pre_bytes', 0)} B) | paste {b['paste_ms']:7.1f} ms | ents {b['ents']:>3} {b.get('err') or ''}")
     for b in r.get("npc_bench") or []:
         print(f"  npc {b['kind']:<8} weapon {b['weapon'] or '(none)':<14} spawn ms (1st..4th): {b['ms']}")
+    pb = r.get("paste_bench") or []
+    if pb:
+        want, got = {}, {}
+        for b in pb:
+            for k, v in b.get("want", {}).items():
+                want[k] = want.get(k, 0) + v
+            for k, v in b.get("got", {}).items():
+                got[k] = got.get(k, 0) + v
+        print("  entities in files vs created, by class (missing first):")
+        for k in sorted(want, key=lambda c: got.get(c, 0) - want[c]):
+            print(f"    {k:<28} want {want[k]:>4}  got {got.get(k, 0):>4}  missing {want[k] - got.get(k, 0):>4}")
+        print("  outside errors:", {k[:70]: v for k, v in sorted((r.get("outside") or {}).items(), key=lambda kv: -kv[1])[:6]})
     over = [(x["t"], round(x["tick_max"])) for x in rows if x["tick_max"] > 100]
     print("server ticks over 100 ms (t, ms):", over)
     if rows[0].get("leak"):

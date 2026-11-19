@@ -178,8 +178,49 @@ end)
 
 -- No player is involved in a PB paste: AdvDupe2's Paste has a complete Player == nil path (docs/PASTE.md 4.1),
 -- so nothing about undo lists, cleanup, limits or the Player metatable is touched.
+-- Primitive and prop2mesh entity factories call ply:CheckLimit(...) with no nil check, so a player-less paste lost
+-- every one of them (task 1.4: 456 entities in the bundled dupes). For the duration of one paste, those classes get
+-- a stand-in owner. It is a plain table: IsValid() is false for it, so Primitive skips its owner-only branch, and
+-- prop2mesh just stores it. The registry is restored afterwards, even on error.
+local OwnerStub = { CheckLimit = function() return true end }
+
+local function IsStubClass(Class)
+	return type(Class) == "string" and (Class:sub(1, 10) == "primitive_" or Class == "sent_prop2mesh" or Class == "sent_prop2mesh_legacy")
+end
+
+local function WithOwnerStub(Ents)
+	local Reg, Saved = duplicator.EntityClasses, {}
+	if type(Reg) ~= "table" then return Saved end
+	local Seen = {}
+	for _, Data in pairs(Ents) do
+		local Class = type(Data) == "table" and Data.Class
+		if IsStubClass(Class) and not Seen[Class] then
+			Seen[Class] = true
+			local Entry = Reg[Class]
+			local Func = type(Entry) == "table" and Entry.Func
+			if isfunction(Func) then
+				Saved[Class] = Func
+				Entry.Func = function(Ply, ...)
+					if Ply == nil then Ply = OwnerStub end
+					return Func(Ply, ...)
+				end
+			end
+		end
+	end
+	return Saved
+end
+
+local function RestoreOwnerStub(Saved)
+	for Class, Func in pairs(Saved) do
+		local Entry = duplicator.EntityClasses[Class]
+		if type(Entry) == "table" then Entry.Func = Func end
+	end
+end
+
 local function PasteGuarded(Ents, Cons, Pos, Ang)
+	local Saved = WithOwnerStub(Ents)
 	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, nil, Ents, Cons, Pos, Ang, nil, true)
+	RestoreOwnerStub(Saved)
 	if not Ok then return nil, tostring(Created) end
 	return Created
 end

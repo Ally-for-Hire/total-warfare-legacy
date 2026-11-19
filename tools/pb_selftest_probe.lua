@@ -328,7 +328,11 @@ local function Setup()
 			T0 = SysTime()
 			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
 			local PasteMs = (SysTime() - T0) * 1000
-			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
+			local Want, Got = {}, {} -- entities per class in the file vs created (task 1.4)
+			local Cached = PB.Vehicles.Decode(E)
+			for _, En in pairs(Cached and Cached.Dupe.Entities or {}) do Want[En.Class] = (Want[En.Class] or 0) + 1 end
+			for _, En in ipairs(List or {}) do Got[En:GetClass()] = (Got[En:GetClass()] or 0) + 1 end
+			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, want = Want, got = Got, err = Err }
 			if List then PB.Vehicles.RemoveEnts(List) end
 			if N >= #Ids then Finish("duration") end
 		end)
