@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Run ws9 (4 infantry squads per base, was 2; seed 22, war-start 360 s): ALL gates pass on 3 maps; kills incl. infantry construct 9, flatgrass 21 (17 vehicle + missiles), bigcity 1 (25 hits: armies met late, one seed); PB mean 0.79-1.03 ms/tick, unchanged. Kept.**
+
 **MILESTONE run ws8 (2026-11-19, seed 22, the player path "Start a war here", 360 s): ALL gates pass on gm_construct, gm_bigcity_improved and gm_flatgrass (kills 4/2/13, caps 3/3/6, no PB errors). General fallback 0.7 -> 0.9 (sim vs rusher exchange 0.58 -> 1.00).**
 
 **First real client connection (2026-11-19, run cl1, gm_construct war): the owner's GMod client connected to a test server (use the LAN IP the server prints, not 127.0.0.1), loaded PB's 75 client Lua files, ran the HUD ~3 min with a live war, opened `pb_menu`: zero PB client errors. `pb_debug_overlay` correctly refused a non-admin. Not verified: how the menu and HUD look (window was not visible for a screenshot).**
