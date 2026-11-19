@@ -178,32 +178,21 @@ hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(Ply, Ent)
 	if Ent.PB_IsBase and Ent.PBState then Ent.PBState.OwnerSID = Ply:SteamID64() end
 end)
 
--- No player is involved in a PB paste: AdvDupe2's Paste has a complete Player == nil path (docs/PASTE.md 4.1),
--- so nothing about undo lists, cleanup, limits or the Player metatable is touched.
--- Primitive and prop2mesh entity factories call ply:CheckLimit(...) with no nil check, so a player-less paste lost
--- every one of them (task 1.4: 456 entities in the bundled dupes). For the duration of one paste, those classes get
--- a stand-in owner. It is a plain table: IsValid() is false for it, so Primitive skips its owner-only branch, and
--- prop2mesh just stores it. The registry is restored afterwards, even on error.
-local OwnerStub = { CheckLimit = function() return true end }
-
-local function IsStubClass(Class)
-	return type(Class) == "string" and (Class:sub(1, 10) == "primitive_" or Class == "sent_prop2mesh" or Class == "sent_prop2mesh_legacy")
-end
-
+-- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). AdvDupe2's player-less Paste stays as the
+-- fallback (docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
+-- paster's stand-in owner for the duration of one paste; the registry is restored afterwards, even on error.
 local function WithOwnerStub(Ents)
 	local Reg, Saved = duplicator.EntityClasses, {}
 	if type(Reg) ~= "table" then return Saved end
-	local Seen = {}
 	for _, Data in pairs(Ents) do
 		local Class = type(Data) == "table" and Data.Class
-		if IsStubClass(Class) and not Seen[Class] then
-			Seen[Class] = true
+		if PB.Paste.IsStubClass(Class) and not Saved[Class] then
 			local Entry = Reg[Class]
 			local Func = type(Entry) == "table" and Entry.Func
 			if isfunction(Func) then
 				Saved[Class] = Func
 				Entry.Func = function(Ply, ...)
-					if Ply == nil then Ply = OwnerStub end
+					if Ply == nil then Ply = PB.Paste.OwnerStub end
 					return Func(Ply, ...)
 				end
 			end
@@ -219,12 +208,16 @@ local function RestoreOwnerStub(Saved)
 	end
 end
 
-local function PasteGuarded(Ents, Cons, Pos, Ang)
+local function PasteAD2(C, Pos, Ang)
+	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then return nil, "Advanced Duplicator 2 is not installed" end
+	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
 	local Saved = WithOwnerStub(Ents)
 	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, nil, Ents, Cons, Pos, Ang, nil, true)
 	RestoreOwnerStub(Saved)
 	if not Ok then return nil, tostring(Created) end
-	return Created
+	local List = {}
+	for _, Ent in pairs(Created) do if IsValid(Ent) then List[#List + 1] = Ent end end
+	return List
 end
 
 local HullTr = {}
@@ -290,34 +283,49 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 	end
 end
 
---- Synchronously pastes a library entry. Returns entity list, controller (or nil, error).
-function V.Spawn(E, Pos, Yaw)
-	local C, Err = V.Decode(E)
-	if not C then E.Error = Err return nil, nil, Err end
-	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
-		return nil, nil, "Advanced Duplicator 2 is not installed" -- the paste step still needs it (docs/PASTE.md)
+local function PasteAt(C, Pos, Yaw)
+	return Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0)
+end
+
+--- Entity list and controllers of a finished paste; removes the parts when no controller came out.
+local function Collect(E, List, Err)
+	if not List then E.Error = Err return nil, nil, Err end
+	local Controllers = {}
+	for _, Ent in ipairs(List) do
+		if Ent:GetClass() == "acf_controller" then Controllers[#Controllers + 1] = Ent end
 	end
-
-	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
-	local Created, PErr = PasteGuarded(Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))
-	if not Created then E.Error = PErr return nil, nil, PErr end
-
-	local List, Controllers = {}, {}
-	for _, Ent in pairs(Created) do
-		if IsValid(Ent) then
-			List[#List + 1] = Ent
-			if Ent:GetClass() == "acf_controller" then Controllers[#Controllers + 1] = Ent end
-		end
-	end
-
 	if #Controllers == 0 then
-		for _, Ent in ipairs(List) do Ent:Remove() end
+		V.RemoveEnts(List)
 		E.Error = "paste produced no controller"
 		return nil, nil, E.Error
 	end
-
 	E.Error = nil
 	return List, Controllers
+end
+
+--- Pastes a library entry in this call (admin test spawns, the bench). Mode "ad2" forces the AdvDupe2 path; otherwise
+--- PB's paster, falling back to AdvDupe2 when it fails. Returns entity list, controllers (or nil, nil, error).
+function V.Spawn(E, Pos, Yaw, Mode)
+	local C, Err = V.Decode(E)
+	if not C then E.Error = Err return nil, nil, Err end
+	local P, A = PasteAt(C, Pos, Yaw)
+	local List, PErr
+	if Mode ~= "ad2" then List, PErr = PB.Paste.Run(C.Dupe, P, A) end
+	if not List then List, PErr = PasteAD2(C, P, A) end
+	return Collect(E, List, PErr)
+end
+
+--- Pastes a library entry over the next ticks with PB's paster. Done(List, Controllers, Err) is called once.
+--- Alive() returning false aborts the paste and removes its parts. Returns false when it could not start.
+function V.SpawnAsync(E, Pos, Yaw, Alive, Done)
+	local C, Err = V.Decode(E)
+	if not C then E.Error = Err return false, Err end
+	local P, A = PasteAt(C, Pos, Yaw)
+	return PB.Paste.Start(C.Dupe, P, A, { Alive = Alive, Done = function(List, PErr, Job)
+		if not List and not Alive() then return Done(nil, nil, PErr, Job) end -- aborted with its owner: not the dupe's fault
+		local L, Ctrls, CErr = Collect(E, List, PErr and ("PB paster: " .. tostring(PErr)))
+		Done(L, Ctrls, CErr, Job)
+	end })
 end
 
 -- Profiling -------------------------------------------------------------------------------------
@@ -415,18 +423,38 @@ end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
 
--- Paste timing: AD2 fires PreCreateEntity at the start of every entity, so the first and last firing split a paste
--- into the entity loop and the tail (constraints, PostEntityPaste, FinishPasting). Measurement only: never yield here,
--- a vehicle must be fully pasted within one tick (parts and chips react to half-built neighbours; see docs/PASTE.md 3b).
-hook.Add("AdvDupe2_PreCreateEntity", "PB_PasteTiming", function()
-	if not V.Timing then return end
-	local Now = SysTime()
-	V.Timing.First = V.Timing.First or Now
-	V.Timing.Last = Now
-end)
+-- Paste statistics (probe field `paste`): MaxMs is the worst single server tick spent pasting, the hitch a player feels.
+local function Record(Ms, Job, Mode)
+	local St = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0, Fallbacks = 0 }
+	V.PasteStats = St
+	St.Count, St.LastMs, St.Mode = St.Count + 1, Ms, Mode
+	St.MaxMs = math.max(St.MaxMs, Ms)
+	if Job then
+		St.WallMs = math.max(St.WallMs or 0, Job.WallMs or 0)
+		St.FinalMs = math.max(St.FinalMs or 0, Job.FinalMs or 0)
+		St.Ticks = math.max(St.Ticks or 0, Job.Ticks or 0)
+	end
+end
+
+-- After this many PB paster failures in a row, pastes go straight to AdvDupe2 for the rest of the map.
+local PASTER_FAILS = 3
+V.PasterFails = V.PasterFails or 0
+
+local function Fallback(Req, Spot, Yaw, Why)
+	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(Why) .. ")")
+	local T0 = SysTime()
+	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Yaw, "ad2")
+	Record((SysTime() - T0) * 1000, nil, "ad2")
+	V.PasteStats.Fallbacks = V.PasteStats.Fallbacks + 1
+	if not List then
+		if Req.OnFail then Req.OnFail(Err) end
+		return
+	end
+	Req.OnSpawned(List, Controllers, Spot)
+end
 
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
-	if #V.Queue == 0 then return end
+	if #V.Queue == 0 or PB.Paste.Active then return end
 	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
 	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
@@ -448,32 +476,28 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	V.LastPaste = Now
 	V.LastByBase[Req.Base] = Now
 
-	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry) or {}).Footprint or 150, Req.Yaw or Req.Base:GetAngles().y, { Req.Base })
+	local Yaw = Req.Yaw or Req.Base:GetAngles().y
+	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry) or {}).Footprint or 150, Yaw, { Req.Base })
 	if not Spot then
 		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
 		return
 	end
 
-	V.Timing = {}
-	local T0 = SysTime()
-	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y)
-	local Ms = (SysTime() - T0) * 1000
-	V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0 }
-	V.PasteStats.Count, V.PasteStats.LastMs = V.PasteStats.Count + 1, Ms
-	V.PasteStats.MaxMs = math.max(V.PasteStats.MaxMs, Ms)
-	local Tm = V.Timing
-	if Tm and Tm.First then
-		local St = V.PasteStats
-		St.LoopMs = math.max(St.LoopMs or 0, (Tm.Last - Tm.First) * 1000)               -- entity loop up to the last entity's start
-		St.TailMs = math.max(St.TailMs or 0, (SysTime() - Tm.Last) * 1000)              -- last entity + constraints + PostEntityPaste + FinishPasting
-		St.PreMs = math.max(St.PreMs or 0, (Tm.First - T0) * 1000)                      -- before the first entity (setup)
-	end
-	V.Timing = nil
-	if not List then
+	if V.PasterFails >= PASTER_FAILS then return Fallback(Req, Spot, Yaw, "PB paster disabled after repeated failures") end
+	local Base = Req.Base
+	local Started, Err = V.SpawnAsync(Req.Entry, Spot, Yaw, function() return IsValid(Base) end, function(List, Controllers, PErr, Job)
+		if List then
+			V.PasterFails = 0
+			Record(Job.MaxMs, Job, "pb")
+			return Req.OnSpawned(List, Controllers, Spot)
+		end
+		if not IsValid(Base) then return end -- aborted with its base: nothing to report to
+		V.PasterFails = V.PasterFails + 1
+		Fallback(Req, Spot, Yaw, PErr)
+	end)
+	if not Started then
 		if Req.OnFail then Req.OnFail(Err) end
-		return
 	end
-	Req.OnSpawned(List, Controllers, Spot)
 end)
 
 function V.RemoveEnts(List)

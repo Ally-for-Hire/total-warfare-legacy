@@ -468,5 +468,8 @@ do
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
 end
 
+-- Incremental paster (task P1)
+dofile(Root .. "tests/paste_test.lua")(Check, Root)
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

@@ -1,0 +1,315 @@
+-- PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so
+-- spawning a vehicle never hitches the server, with no player and without AdvDupe2. It follows AdvDupe2's player-less
+-- Paste step for step (advdupe2 sv_clipboard.lua: CreateEntityFromTable :951, Paste :1165, CreateConstraintFromTable
+-- :526, ApplyEntityModifiers :736) with three deliberate differences, each needed because the vehicle now exists
+-- across ticks (docs/PASTE.md 3b, 3c):
+--  1. Parts stay solid while building. AD2 makes every part non-solid until its tail; ACF detours SetNotSolid with a
+--     next-tick legality check (ACF contraption_sv.lua:466), and a part caught non-solid is disabled for
+--     ACF.IllegalDisableTime (30 s): guns unload, engines stop. That was the failed P1 yield. Parts are frozen, so solid
+--     parts never push each other.
+--  2. Code chips (E2, Starfall) and their constraints are made in the final tick, so no chip timer sees half a vehicle.
+--  3. Generic (unregistered) classes skip AD2's non-strict table.Add (it appends values under integer keys: junk).
+-- Entities, then constraints, are spread over ticks (every part is frozen); PostEntityPaste, parenting, solidity and
+-- AdvDupe_FinishPasting run together in the final tick, in AD2's order. Unfreezing stays with the unit (sv_unit.lua).
+
+PB.Paste = PB.Paste or {}
+local P = PB.Paste
+
+P.SliceMs = 5 -- entity and constraint work per tick; one part can overshoot it, the probe reports the worst tick
+P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
+
+local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
+local CHIPS = { gmod_wire_expression2 = true, starfall_processor = true }
+local POS = { pos = true, Pos = true, position = true, Position = true }
+local ANG = { ang = true, Ang = true, angle = true, Angle = true }
+local MODEL = { model = true, Model = true }
+
+-- Primitive and prop2mesh factories call ply:CheckLimit with no nil check (task 1.4). A plain table: IsValid() is false
+-- for it, so Primitive skips its owner-only branch and prop2mesh just stores it.
+P.OwnerStub = { CheckLimit = function() return true end }
+function P.IsStubClass(Class)
+	return type(Class) == "string" and (Class:sub(1, 10) == "primitive_" or Class == "sent_prop2mesh" or Class == "sent_prop2mesh_legacy")
+end
+
+local Deadline = math.huge
+local function Pause()
+	if SysTime() > Deadline then coroutine.yield() end
+end
+
+local function Report(_, Msg)
+	P.Stats.ModErrors = P.Stats.ModErrors + 1
+	if P.Stats.ModErrors <= 20 then print("[PB] paste: " .. tostring(Msg)) end
+end
+P.Report = Report
+
+-- Creation (AD2 CreateEntityFromTable, Player == nil) ----------------------------------------------------------------
+
+local function DoGenericPhysics(Ent, Data)
+	if type(Data.PhysicsObjects) ~= "table" then return end
+	for Bone, Args in pairs(Data.PhysicsObjects) do
+		local Phys = Ent:GetPhysicsObjectNum(Bone)
+		if IsValid(Phys) then Phys:SetPos(Args.Pos) Phys:SetAngles(Args.Angle) Phys:EnableMotion(false) end
+	end
+end
+
+local function Generic(Data)
+	if not util.IsValidModel(Data.Model) then return nil end
+	local Ent = ents.Create(Data.Class)
+	if not IsValid(Ent) then return nil end
+	duplicator.DoGeneric(Ent, Data)
+	Ent:Spawn()
+	Ent:Activate()
+	DoGenericPhysics(Ent, Data)
+	return Ent
+end
+
+local function MakeProp(Pos, Ang, Model, _, Data) -- AD2's MakeProp: no spawn effect, frozen
+	if Data.ModelScale then Data.ModelScale = math.Clamp(Data.ModelScale, 1e-5, 1e5) end
+	if not util.IsValidModel(Model) then return nil end
+	Data.Pos, Data.Angle, Data.Model, Data.Frozen = Pos, Ang, Model, true
+	local Prop = ents.Create("prop_physics")
+	if not IsValid(Prop) then return nil end
+	duplicator.DoGeneric(Prop, Data)
+	Prop:Spawn()
+	DoGenericPhysics(Prop, Data)
+	if Data.Flex then duplicator.DoFlex(Prop, Data.Flex, Data.FlexScale) end
+	return Prop
+end
+
+local function Create(V)
+	hook.Run("AdvDupe2_PreCreateEntity", V, nil) -- ACF converts old tables here (acf/core/entities/compat.lua)
+	local Class = V.Class
+	if scripted_ents.GetMember(Class, "DoNotDuplicate") then return nil end
+	if hook.Run("AdvDupe2_CanCreateEntity", nil, Class) == false then return nil end
+	local EC = duplicator.FindEntityClass(Class)
+	local Ent, Sent
+	if not EC then
+		Ent, Sent = Generic(V), true
+	else
+		local Args = {}
+		for I, Key in pairs(EC.Args) do
+			if POS[Key] then Key = "Pos" elseif ANG[Key] then Key = "Angle" elseif MODEL[Key] then Key = "Model" end
+			local Val = V[Key]
+			if Key == "VehicleTable" and type(Val) == "table" and type(Val.KeyValues) == "table" then
+				Val.KeyValues = { limitview = Val.KeyValues.limitview, vehiclescript = Val.KeyValues.vehiclescript }
+			end
+			Args[I] = Key == "Data" and V or Val
+		end
+		if Class == "prop_physics" then
+			Ent = MakeProp(unpack(Args, 1, #EC.Args))
+		else
+			Ent, Sent = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args)), true
+		end
+	end
+	if not IsValid(Ent) then return nil end
+	if Sent then
+		for Bone = 0, Ent:GetPhysicsObjectCount() - 1 do
+			local Phys = Ent:GetPhysicsObjectNum(Bone)
+			if IsValid(Phys) then Phys:EnableMotion(false) end
+		end
+		if V.Skin then Ent:SetSkin(V.Skin) end
+		if type(V.BodyG) == "table" then for K, B in pairs(V.BodyG) do Ent:SetBodygroup(K, B) end end
+		if Ent.RestoreNetworkVars then Ent:RestoreNetworkVars(V.DT) end
+	end
+	return Ent
+end
+
+local function ApplyMod(Job, Ent, Type, Data)
+	local Fn = duplicator.EntityModifiers[Type]
+	if not Fn then return end
+	local Ok, Err = pcall(Fn, nil, Ent, Data)
+	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
+end
+
+local function Finish(Job, Ent, V) -- AD2 Paste, per created entity (the non-solid step is left out: see the header)
+	Ent.BoneMods = table.Copy(V.BoneMods)
+	Ent.EntityMods = table.Copy(V.EntityMods)
+	Ent.PhysicsObjects = table.Copy(V.PhysicsObjects)
+	if V.CollisionGroup then Ent:SetCollisionGroup(V.CollisionGroup) end
+	if Ent.OnDuplicated then Ent:OnDuplicated(V) end
+	local Mods = Ent.EntityMods
+	if type(Mods) == "table" then
+		if type(Mods.trail) == "table" then
+			Mods.trail.EndSize = math.Clamp(tonumber(Mods.trail.EndSize) or 0, 0, 1024)
+			Mods.trail.StartSize = math.Clamp(tonumber(Mods.trail.StartSize) or 0, 0, 1024)
+		end
+		for Type, Data in SortedPairs(Mods) do ApplyMod(Job, Ent, Type, Data) end
+		if Mods.mass then ApplyMod(Job, Ent, "mass", Mods.mass) end         -- AD2 applies these two again, last
+		if Mods.buoyancy then ApplyMod(Job, Ent, "buoyancy", Mods.buoyancy) end
+	end
+	if type(Ent.BoneMods) == "table" and type(Ent.PhysicsObjects) == "table" then
+		for Type, Fn in pairs(duplicator.BoneModifiers) do
+			for Bone in pairs(Ent.PhysicsObjects) do
+				local BM = Ent.BoneMods[Bone]
+				if type(BM) == "table" and BM[Type] then
+					local Ok, Err = pcall(Fn, nil, Ent, Bone, Ent:GetPhysicsObjectNum(Bone), BM[Type])
+					if not Ok then Report(Job, "bone modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
+				end
+			end
+		end
+	end
+	Ent.SolidMod = not Ent:IsSolid()
+end
+
+--- World placement of every bone (AD2 Paste, the OrigPos == nil branch). False when the table has no usable bone 0.
+local function Place(V, Pos, Ang)
+	local PO = V.PhysicsObjects
+	local P0 = type(PO) == "table" and PO[0]
+	if type(P0) ~= "table" or not isvector(P0.Pos) or not isangle(P0.Angle) then return false end
+	if type(V.BuildDupeInfo) ~= "table" then V.BuildDupeInfo = {} end
+	local Info = V.BuildDupeInfo
+	Info.PhysicsObjects = table.Copy(PO)
+	local Base = P0.Pos
+	Info.PhysicsObjects[0].Pos = Vector(0, 0, 0)
+	for I, B in pairs(Info.PhysicsObjects) do
+		if type(B) ~= "table" or not isvector(B.Pos) or not isangle(B.Angle) then return false end
+		PO[I].Pos, PO[I].Angle = LocalToWorld(B.Pos + Base, B.Angle, Pos, Ang)
+		PO[I].Frozen = true
+	end
+	V.Pos, V.Angle = PO[0].Pos, PO[0].Angle
+	Info.PosReset, Info.AngleReset = V.Pos, V.Angle
+	return true
+end
+
+local function Spawn(Job, K, Src)
+	local V = table.Copy(Src) -- the cached dupe is never modified
+	Job.EntityList[K] = V
+	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
+	local Mark = #Job.Owned
+	local Capture = function(E) Job.Owned[#Job.Owned + 1] = E end
+	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
+	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
+	local Ok, Ent = pcall(Create, V)
+	if AdvDupe2 then AdvDupe2.SpawningEntity = false end
+	hook.Remove("OnEntityCreated", "PB_PasteCapture")
+	if not Ok then -- AD2 removes what a failed factory left behind
+		Report(Job, V.Class .. ": " .. tostring(Ent))
+		for I = #Job.Owned, Mark + 1, -1 do SafeRemoveEntity(Job.Owned[I]) Job.Owned[I] = nil end
+		return
+	end
+	if not Ent then return end
+	Job.Created[K] = Ent
+	local FOk, Err = pcall(Finish, Job, Ent, V)
+	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
+end
+
+-- The build, in AD2's order --------------------------------------------------------------------------------------------
+
+local function Build(Job)
+	local Dupe, Chips = Job.Dupe, {}
+	for K, Src in pairs(Dupe.Entities) do
+		if type(Src) == "table" and CHIPS[Src.Class] then Chips[K] = Src else Spawn(Job, K, Src) Pause() end
+	end
+	local Later = {}
+	for _, Src in pairs(Dupe.Constraints or {}) do
+		local Waits = false
+		for _, CE in pairs(type(Src) == "table" and type(Src.Entity) == "table" and Src.Entity or {}) do
+			if type(CE) == "table" and Chips[CE.Index] then Waits = true end
+		end
+		if Waits then Later[#Later + 1] = Src else P.MakeConstraint(Job, Src) Pause() end -- MakeConstraint: sv_paste_constraints.lua
+	end
+
+	coroutine.yield("final") -- the rest runs in one tick, so nothing sees a vehicle with only some links restored
+	for K, Src in pairs(Chips) do Spawn(Job, K, Src) end
+	for _, Src in ipairs(Later) do P.MakeConstraint(Job, Src) end
+	local Created, List = Job.Created, Job.EntityList
+	for K, Ent in pairs(Created) do
+		if IsValid(Ent) then
+			if Ent.PostEntityPaste then
+				local Ok, Err = pcall(Ent.PostEntityPaste, Ent, nil, Ent, Created)
+				if not Ok then Report(Job, "PostEntityPaste " .. tostring(Err)) end
+			end
+			local Phys = Ent:GetPhysicsObject()
+			if IsValid(Phys) then Phys:EnableMotion(false) end
+			local Parent = Created[List[K].BuildDupeInfo.DupeParentID]
+			if IsValid(Parent) then Ent:SetParent(Parent) end
+			Ent:SetNotSolid(Ent.SolidMod)
+		end
+	end
+	local Ok, Err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, { {
+		EntityList = List, CreatedEntities = Created, ConstraintList = Job.ConstraintList,
+		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil,
+	} }, 1)
+	if not Ok then Report(Job, "FinishPasting " .. tostring(Err)) end
+end
+
+local function NewJob(Dupe, Pos, Ang, Opts)
+	return { Dupe = Dupe, Pos = Pos, Ang = Ang, Opts = Opts or {}, T0 = SysTime(), Ticks = 0, MaxMs = 0, FinalMs = 0,
+		Created = {}, EntityList = {}, ConstraintList = {}, Constraints = {}, Owned = {} }
+end
+
+local function Valid(Job)
+	local Out = {}
+	for _, Ent in pairs(Job.Created) do if IsValid(Ent) then Out[#Out + 1] = Ent end end
+	return Out
+end
+
+local function Discard(Job)
+	for _, Ent in pairs(Job.Created) do SafeRemoveEntity(Ent) end
+	for _, Ent in ipairs(Job.Owned) do SafeRemoveEntity(Ent) end
+end
+
+--- Builds Dupe at Pos/Ang in this call (tests, admin test spawns). Returns the created entities, or nil and an error.
+function P.Run(Dupe, Pos, Ang)
+	if type(Dupe) ~= "table" or type(Dupe.Entities) ~= "table" then return nil, "no entities" end
+	local Job = NewJob(Dupe, Pos, Ang)
+	DisablePropCreateEffect = true
+	local Ok, Err = pcall(function() -- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
+		local Co = coroutine.create(Build)
+		local R1, R2 = coroutine.resume(Co, Job)
+		if R1 and coroutine.status(Co) ~= "dead" then R1, R2 = coroutine.resume(Co) end
+		if not R1 then error(R2, 0) end
+	end)
+	DisablePropCreateEffect = nil
+	if not Ok then Discard(Job) return nil, tostring(Err) end
+	return Valid(Job), nil, Job
+end
+
+--- Starts building Dupe (a PB.Codec table; never modified) at Pos/Ang over the next ticks. Opts.Alive() returning false
+--- aborts and removes the parts; Opts.Done(List, Err, Job) is called once at the end. One paste at a time.
+function P.Start(Dupe, Pos, Ang, Opts)
+	if P.Active then return false, "another paste is running" end
+	if type(Dupe) ~= "table" or type(Dupe.Entities) ~= "table" then return false, "no entities" end
+	local Job = NewJob(Dupe, Pos, Ang, Opts)
+	Job.Co = coroutine.create(Build)
+	P.Active = Job
+	return true
+end
+
+local function Close(Job, Err)
+	P.Active = nil
+	local St = P.Stats
+	Job.WallMs = (SysTime() - Job.T0) * 1000
+	if Err then
+		St.Fail, St.LastErr = St.Fail + 1, tostring(Err)
+		Discard(Job)
+	else
+		St.Count = St.Count + 1
+		St.MaxMs, St.FinalMaxMs = math.max(St.MaxMs, Job.MaxMs), math.max(St.FinalMaxMs, Job.FinalMs)
+		St.WallMaxMs, St.TicksMax = math.max(St.WallMaxMs, Job.WallMs), math.max(St.TicksMax, Job.Ticks)
+	end
+	P.Last = { WallMs = Job.WallMs, MaxMs = Job.MaxMs, FinalMs = Job.FinalMs, Ticks = Job.Ticks, Err = Err and tostring(Err) } -- numbers only: the job holds a dupe copy
+	if Job.Opts.Done then Job.Opts.Done(not Err and Valid(Job) or nil, Err, Job) end
+end
+
+--- Advances the active paste by one slice. Runs every tick from the scheduler.
+function P.Step()
+	local Job = P.Active
+	if not Job then return end
+	if Job.Opts.Alive and not Job.Opts.Alive() then return Close(Job, "aborted: the owner is gone") end
+	local T0 = SysTime()
+	Deadline = T0 + P.SliceMs / 1000
+	DisablePropCreateEffect = true
+	local Ok, Res = coroutine.resume(Job.Co, Job)
+	DisablePropCreateEffect = nil
+	Deadline = math.huge
+	local Ms = (SysTime() - T0) * 1000
+	Job.Ticks = Job.Ticks + 1
+	Job.MaxMs = math.max(Job.MaxMs, Ms)
+	if Job.InFinal then Job.FinalMs = Ms end
+	if Res == "final" then Job.InFinal = true end
+	if not Ok then return Close(Job, Res) end
+	if coroutine.status(Job.Co) == "dead" then Close(Job) end
+end
+
+PB.Sched.Every("paste_step", 0, P.Step)
