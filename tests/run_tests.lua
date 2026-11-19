@@ -468,5 +468,143 @@ do
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
 end
 
+-- General and intel (R6, docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
+dofile(Root .. "lua/pb/sv_intel.lua")
+dofile(Root .. "lua/pb/sv_general.lua")
+do
+	local Gen, Intel = PB.General, PB.Intel
+	local Seed = 777
+	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
+	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+	local function Pt(X, Y) return { x = X, y = Y, z = 0 } end
+	local function Zn(Id, X, Y, Owner, Enemy, Cls)
+		Enemy = Enemy or 0
+		return { Id = Id, Name = "z" .. Id, Pos = Pt(X, Y), Radius = 600, Owner = Owner, Value = 1, Contact = Enemy, Enemy = Enemy, EnemyCls = Enemy > 0 and { [Cls or "armor"] = Enemy } or {} }
+	end
+	local function Army(N, Cost, Class, X, Y)
+		local Out = {}
+		for I = 1, N do Out[I] = { Id = I, Cost = Cost, Class = Class, Pos = Pt(X + (I % 4) * 40, Y + (I % 3) * 40) } end
+		return Out
+	end
+	local function World(Now, Zones, Units, Threats, Roles)
+		return { Now = Now, Home = Pt(0, 0), Zones = Zones, Units = Units, Threats = Threats or {}, Roles = Roles or { "LT", "IFV", "MBT", "AA", "SPG" }, Income = 15 }
+	end
+	local function Tasks(R)
+		local T = {}
+		for _, O in ipairs(R.Orders) do T[O.Task] = (T[O.Task] or 0) + 1 end
+		return T
+	end
+
+	-- Masses before assaulting: two tanks do not attack a zone held by 400; six do, together, keeping a reserve.
+	local G = Gen.New()
+	local function Z1(E) return { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, E or 400) } end
+	local Few = Army(2, 150, "MBT", 3100, 0)
+	local R
+	for K = 1, 5 do R = G:Think(World(K * 4, Z1(), Few)) end
+	Check(G.Stats.Assaults == 0 and R.Plan == "build-up" and R.Target and R.Target.Id == 2, "general: too weak to assault, it builds up (" .. tostring(R.Plan) .. ")")
+	local More = Army(6, 150, "MBT", 3100, 0)
+	R = G:Think(World(24, Z1(), More))
+	local T = Tasks(R)
+	Check(G.Stats.Assaults == 1 and G.Stats.MinLaunchRatio >= Gen.Cfg.AssaultRatio, "general: assaults once massed, ratio " .. string.format("%.2f", G.Stats.MinLaunchRatio))
+	Check((T.assault or 0) >= 2 and (T.reserve or 0) >= 1, "general: the wave attacks together while a reserve stays back (assault " .. (T.assault or 0) .. ", reserve " .. (T.reserve or 0) .. ")")
+	R = G:Think(World(28, Z1(2000), More))
+	Check(G.Stats.Fallbacks == 1 and G.Main.State == "stage", "general: a wave facing a much bigger force falls back to regroup")
+
+	-- Picks the weak spot; keeps a reserve.
+	G = Gen.New()
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1), Zn(2, 12000, 3000, -1, 600), Zn(3, 12000, -3000, -1, 100) }, Army(8, 150, "MBT", 3100, 0)))
+	Check(R.Target and R.Target.Id == 3, "general: chooses the weakly held zone (" .. tostring(R.Target and R.Target.Id) .. ")")
+	Check(G.Reserve.Cost >= 0.25 * 1200 and G.Reserve.Cost <= 1.5 * 0.25 * 1200, "general: keeps a quarter of the army in reserve (" .. G.Reserve.Cost .. ")")
+
+	-- A small threat is answered locally; a hopeless one is let go and no unit is fed into it.
+	G = Gen.New()
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1, 100, "light"), Zn(3, 4000, 8000, 1, 5000, "heavy"), Zn(4, 14000, 0, -1, 200) }, Army(8, 150, "IFV", 3500, 0)))
+	local DefendsZ1, IntoZ3 = false, false
+	for _, O in ipairs(R.Orders) do
+		if O.Task == "defend" and O.Zone and O.Zone.Id == 1 then DefendsZ1 = true end
+		if O.Zone and O.Zone.Id == 3 then IntoZ3 = true end
+	end
+	Check(DefendsZ1, "general: a small threat to a held zone gets a local defence")
+	Check(not IntoZ3 and G.Stats.Abandons == 1, "general: a zone it cannot hold is let go, no unit sent there")
+
+	-- Omniscient about players: a lone big player tank is hunted by massed cheaper units.
+	G = Gen.New()
+	local Ply = { Key = "p1", Cls = "heavy", Cost = 1500, Pos = Pt(8000, 0), Age = 0, Player = true }
+	R = G:Think(World(4, { Zn(1, 4000, 0, 1), Zn(2, 20000, 0, 0) }, Army(30, 150, "MBT", 3100, 0), { Ply }))
+	Check(R.Target and R.Target.Id == "hp1" and G.Stats.Assaults == 1, "general: hunts the lone player tank with mass (" .. tostring(R.Target and R.Target.Id) .. ")")
+
+	-- A counter that keeps losing is replaced: air threat -> AA first; after AA keeps dying to it, IFV is bought more.
+	G = Gen.New()
+	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true }
+	local Roles = { "AA", "IFV", "MBT" }
+	local function Wants(N)
+		local C = {}
+		for K = 1, N do
+			local Q = G:Think(World(K * 4, { Zn(1, 4000, 0, 1) }, Army(2, 100, "LT", 3100, 0), { Air }, Roles))
+			C[Q.Want] = (C[Q.Want] or 0) + 1
+			R = Q
+		end
+		return C
+	end
+	local Before = Wants(60)
+	Check((Before.AA or 0) > 30 and R.WantCls == "air" and R.Plan == "counter", "general: answers a player aircraft with AA (AA " .. (Before.AA or 0) .. "/60, plan " .. tostring(R.Plan) .. ")")
+	for K = 1, 80 do Gen.Learn(nil, 1500, "air", "AA", 150, "light", "victim" .. K) end
+	local After = Wants(60)
+	Check((After.IFV or 0) > (After.AA or 0), "general: switches composition when AA keeps losing (IFV " .. (After.IFV or 0) .. " vs AA " .. (After.AA or 0) .. ")")
+	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+
+	-- Intel: unseen contacts fade and are forgotten, seen-again players do not, looking at an empty spot clears it.
+	local I = Intel.New()
+	I:See("a", "armor", 200, Pt(0, 0), 0)
+	I:See("p", "air", 900, Pt(50000, 0), 0, true)
+	I:See("p", "air", 900, Pt(50000, 0), 60, true)
+	local Th = {}
+	for _, X in ipairs(I:Threats(60)) do Th[X.Key] = X.Cost end
+	Check(math.abs(Th.a - 100) < 1 and Th.p == 900, "intel: unseen contact halves per half-life, re-seen player stays exact")
+	I:Sweep(70, { Pt(100, 100) })
+	Check(I.Mem.a == nil and I.Mem.p ~= nil, "intel: looking at where a contact was, and not seeing it, forgets it")
+	local Zs = { Zn(9, 0, 0, 0) }
+	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
+	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
+
+	-- Two generals in a toy war (tests/general_sim.lua): they mass, keep reserves, do not thrash.
+	local Sim = dofile(Root .. "tests/general_sim.lua")
+	math.randomseed(3)
+	local W = Sim.New()
+	local UnitMin = { 0, 0 }
+	local Ok, Err = pcall(function()
+		for _ = 1, 1200 do
+			Sim.Step(W)
+			for _, U in ipairs(W.Units) do UnitMin[U.Side] = UnitMin[U.Side] + 1 / 60 end
+		end
+	end)
+	Check(Ok, "general sim: 20 minutes without an error " .. tostring(Err))
+	for S = 1, 2 do
+		local St = W.Sides[S].Gen.Stats
+		local Opm = St.Orders / math.max(UnitMin[S], 1)
+		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatio, "general sim: side " .. S .. " assaults only when massed (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ")")
+		Check(St.ResHeld >= 0.8 * St.ResSamples, "general sim: side " .. S .. " keeps its reserve (" .. St.ResHeld .. "/" .. St.ResSamples .. ")")
+		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
+	end
+	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
+	print(string.format("  general sim (20 min): exchange ratio side1 %.2f side2 %.2f, zones %d/%d", Sim.Ratio(W, 1), Sim.Ratio(W, 2), Sim.Held(W, 1), Sim.Held(W, 2)))
+	math.randomseed(3)
+	local N = Sim.New({ Naive = 2 })
+	Sim.Run(N, 1200)
+	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+
+	-- Cost: one think over 20 zones, 60 units, 40 threats.
+	G = Gen.New()
+	local Zb, Th2 = {}, {}
+	for K = 1, 20 do Zb[K] = Zn(K, K * 1500, (K % 4) * 2000, K < 7 and 1 or K > 14 and -1 or 0) end
+	for K = 1, 40 do Th2[K] = { Key = K, Cls = Gen.Classes[K % 6 + 1], Cost = 150, Pos = Pt(15000 + (K % 8) * 1000, (K % 5) * 1000), Age = 1 } end
+	local Big = Army(60, 200, "IFV", 2000, 0)
+	local T0 = os.clock()
+	for K = 1, 50 do Intel.ZoneEstimates(Zb, Th2) G:Think(World(K * 4, Zb, Big, Th2)) end
+	local Ms = (os.clock() - T0) / 50 * 1000
+	Check(Ms < 5, string.format("general: one think (20 zones, 60 units, 40 threats) costs %.2f ms", Ms))
+	print(string.format("  general think: %.2f ms (20 zones, 60 units, 40 threats)", Ms))
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
