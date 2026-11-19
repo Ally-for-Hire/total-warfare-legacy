@@ -1,7 +1,9 @@
--- Chip stripping. PB never runs a bundled vehicle's E2/Starfall chips. At decode, PB.Chips.Strip removes every chip,
--- its constraints and the Wire links it fed, and turns each link it understands into a binding: PB drives that input
--- itself from the unit's own drive intent (Unit.Actions, the same W/A/S/D the AIO controller gets). Links from chips PB
--- does not know are dropped and logged. What each known chip did, from its source: docs/CHIPS.md.
+-- Chip stripping. PB does not run a bundled vehicle's E2/Starfall chips, except suspension chips (every wire they drive
+-- goes into a suspension part), which keep working. At decode, PB.Chips.Strip removes the other chips, their constraints
+-- and the Wire links they fed. A link it understands becomes either an AIO job (the controller links the gearbox and
+-- then throttles, shifts and steers through it itself) or, where the AIO has no equivalent, a binding PB drives from
+-- the unit's drive intent (Unit.Actions, the same W/A/S/D the AIO gets). Other links are dropped and logged.
+-- What each known chip did, from its source: docs/CHIPS.md.
 
 PB = PB or {}
 PB.Chips = PB.Chips or {}
@@ -9,33 +11,23 @@ local Chips = PB.Chips
 
 Chips.Classes = { gmod_wire_expression2 = true, starfall_processor = true }
 Chips.ByCtrl = setmetatable({}, { __mode = "k" }) -- controller entity -> resolved bindings of its vehicle
+-- A chip is kept when every wire it drives goes into one of these.
+Chips.Suspension = { gmod_wire_hydraulic = true, gmod_wire_winch = true, gmod_wire_elastic = true, gmod_wire_muscle = true }
+local AIO = "aio" -- marker: this output is the AIO drivetrain's job (link the controller to the gearbox)
 
 local function Moving(A) return A.MoveForward or A.MoveBack or A.TurnLeft or A.TurnRight end
 local function Const(V) return function() return V end end
 
 -- Known chips by @name: output -> value function (Actions, Speed km/h, target entity).
 Chips.Known = {
-	-- y-266_g: throttle 100 while any drive key is held; FLIR toggle (cosmetic, off).
-	["Customs"] = { Throttle = function(A) return Moving(A) and 100 or 0 end, FLIR = Const(0) },
-	-- boomba_porjee_lt1 transmission controller: throttle 100 on any key, last gear (reverse) when backing, else a
-	-- forward gear. The chip's RPM shifting is approximated by speed (one gear per 15 km/h, never the reverse gear).
-	["TVMC"] = {
-		Throttle = function(A) return Moving(A) and 100 or 0 end,
-		Gear = function(A, Speed, Ent)
-			local Max = tonumber(Ent.MaxGear) or (istable(Ent.Gears) and #Ent.Gears) or 2
-			if A.MoveBack then return Max end
-			return math.Clamp(1 + math.floor(Speed / 15), 1, math.max(Max - 1, 1))
-		end,
-	},
-	-- boomba_porjee_lt1 steering turrets.
+	-- y-266_g: throttle 100 while any drive key is held (AIO drivetrain does this); FLIR toggle (cosmetic, off).
+	["Customs"] = { Throttle = AIO, FLIR = Const(0) },
+	-- boomba_porjee_lt1 transmission controller: throttle, reverse, shifting and transfer-case steering, all of which the
+	-- AIO drivetrain does once it is linked to the gearbox.
+	["TVMC"] = { Throttle = AIO, Gear = AIO, Clutch = AIO, BrakeLatch = AIO },
+	-- boomba_porjee_lt1 steering mounts: the AIO has no turret-bearing steering, so PB drives these.
 	["WSWSWSWS"] = { Bearing = function(A) return A.MoveForward and 45 or A.MoveBack and -45 or 0 end },
 	["ADADADADAD"] = { Bearing = function(A) return A.TurnLeft and 45 or A.TurnRight and -45 or 0 end },
-	-- didikrup LT2 hydraulic suspension at rest (H = 18 + 10, V = 0): rear pair 31.7/30.7, the rest 29.
-	["Hydrawlic (CDUMod)"] = {
-		Constant = Const(30000), Damping = Const(3300),
-		H1 = Const(31.7), H2 = Const(30.7), H3 = Const(29), H4 = Const(29), H5 = Const(29), H6 = Const(29),
-		H7 = Const(31.7), H8 = Const(30.7), H9 = Const(29), H10 = Const(29), H11 = Const(29), H12 = Const(29),
-	},
 }
 
 local function ChipName(Src)
@@ -49,9 +41,24 @@ end
 function Chips.Strip(Dupe)
 	local Report, Bindings = { Removed = 0, Bound = 0, Dropped = {}, Names = {} }, {}
 	if type(Dupe) ~= "table" or type(Dupe.Entities) ~= "table" then return Bindings, Report end
-	local Gone = {}
+	local Gone, Feeds = {}, {}
 	for K, Src in pairs(Dupe.Entities) do
 		if type(Src) == "table" and Chips.Classes[Src.Class] then Gone[tonumber(K) or K] = ChipName(Src) end
+	end
+	-- What each chip drives: a chip whose every output link goes into a suspension part stays.
+	for _, Src in pairs(Dupe.Entities) do
+		local Info = type(Src) == "table" and type(Src.EntityMods) == "table" and Src.EntityMods.WireDupeInfo
+		for _, W in pairs(type(Info) == "table" and type(Info.Wires) == "table" and Info.Wires or {}) do
+			local From = type(W) == "table" and (tonumber(W.Src) or W.Src)
+			if From and Gone[From] then
+				Feeds[From] = Feeds[From] or { Susp = true }
+				if not Chips.Suspension[Src.Class] then Feeds[From].Susp = false end
+			end
+		end
+	end
+	Report.Kept = {}
+	for K, F in pairs(Feeds) do
+		if F.Susp then Report.Kept[#Report.Kept + 1] = Gone[K] Gone[K] = nil end
 	end
 	for K in pairs(Gone) do
 		Dupe.Entities[K], Dupe.Entities[tostring(K)] = nil, nil
@@ -78,7 +85,8 @@ function Chips.Strip(Dupe)
 					Wires[Input] = nil
 					local Fn = Chips.Known[From] and Chips.Known[From][W.SrcId]
 					if Fn then
-						Bindings[#Bindings + 1] = { Ent = tonumber(K) or K, Input = Input, Chip = From, Out = W.SrcId, Fn = Fn }
+						Bindings[#Bindings + 1] = { Ent = tonumber(K) or K, Class = Src.Class, Input = Input, Chip = From, Out = W.SrcId,
+							Fn = Fn ~= AIO and Fn or nil, AIO = Fn == AIO or nil }
 						Report.Bound = Report.Bound + 1
 					else
 						Report.Dropped[#Report.Dropped + 1] = From .. "." .. tostring(W.SrcId) .. " -> " .. tostring(Src.Class) .. "." .. tostring(Input)
@@ -93,10 +101,20 @@ end
 --- Turns bindings into live ones for one pasted vehicle (Created: dupe index -> entity) and registers them on its controllers.
 function Chips.Attach(Bindings, Created, Ctrls)
 	if not (Bindings and Bindings[1] and Created) then return nil end
-	local Live = {}
+	local Live, Gearbox = {}, nil
 	for _, B in ipairs(Bindings) do
 		local Ent = Created[B.Ent] or Created[tostring(B.Ent)]
-		if IsValid(Ent) and Ent.TriggerInput then Live[#Live + 1] = { Ent = Ent, Input = B.Input, Fn = B.Fn } end
+		if B.AIO and IsValid(Ent) then
+			if Ent:GetClass() == "acf_gearbox" then Gearbox = Gearbox or Ent
+			elseif istable(Ent.Gearboxes) then Gearbox = Gearbox or next(Ent.Gearboxes) end
+		elseif IsValid(Ent) and Ent.TriggerInput and B.Fn then Live[#Live + 1] = { Ent = Ent, Input = B.Input, Fn = B.Fn } end
+	end
+	-- The AIO drives the drivetrain once it has the main gearbox; only link when the controller has none.
+	for _, C in ipairs(Ctrls or {}) do
+		if IsValid(C) and IsValid(Gearbox) and not IsValid(C.Gearbox) and C.Link then
+			local Ok, Done, Why = pcall(C.Link, C, Gearbox)
+			if not (Ok and Done) then print("[PB] chips: AIO could not take the gearbox: " .. tostring(Ok and Why or Done)) end
+		end
 	end
 	if not Live[1] then return nil end
 	for _, C in ipairs(Ctrls or {}) do if IsValid(C) then Chips.ByCtrl[C] = Live end end

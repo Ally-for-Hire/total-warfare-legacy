@@ -169,9 +169,10 @@ function V.Decode(E)
 
 	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, docs/CHIPS.md).
 	local ChipBindings, ChipReport = PB.Chips.Strip(Dupe)
-	if ChipReport.Removed > 0 then
-		print(string.format("[PB] %s: stripped %d chip(s) (%s); PB drives %d input(s) itself%s", tostring(E.Name or E.ID), ChipReport.Removed,
-			table.concat(ChipReport.Names, ", "), ChipReport.Bound, #ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
+	if ChipReport.Removed > 0 or (ChipReport.Kept and ChipReport.Kept[1]) then
+		print(string.format("[PB] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or PB driven%s", tostring(E.Name or E.ID),
+			ChipReport.Removed, table.concat(ChipReport.Names, ", "), table.concat(ChipReport.Kept or {}, ", "), ChipReport.Bound,
+			#ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
 	end
 	local Footprint, BaseYaw = Analyze(Dupe)
 	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
