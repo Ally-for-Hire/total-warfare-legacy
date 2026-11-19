@@ -769,7 +769,9 @@ function Unit:Slow(Now)
 			Order = self.Order
 		end
 	end
-	if Order and Order.Type == "retreat" and self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2 then
+	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
+	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
+	if Order and Order.Type == "retreat" and (self.Arrived or self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		return self:Recycle()
 	end
 
