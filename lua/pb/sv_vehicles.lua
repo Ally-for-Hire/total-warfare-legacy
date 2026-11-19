@@ -178,46 +178,14 @@ end
 
 -- Paste -----------------------------------------------------------------------------------------
 
---- Picks the player a paste is attributed to (ACF/AdvDupe2 permission checks require one).
-function V.PickOwner(Base)
-	local Want = Base.PBState and Base.PBState.OwnerSID
-	local Admin, Any
-	for _, P in ipairs(player.GetAll()) do -- bots count: dedicated servers can attribute to a bot
-		if Want and P:SteamID64() == Want then return P end
-		if not Admin and P:IsAdmin() then Admin = P end
-		Any = Any or P
-	end
-	return Admin or Any
-end
-
 hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(Ply, Ent)
 	if Ent.PB_IsBase and Ent.PBState then Ent.PBState.OwnerSID = Ply:SteamID64() end
 end)
 
--- During a PB paste the vehicle must not land in the attributed player's undo list, cleanup list
--- or entity limits: it belongs to the NPC faction, not to them.
-local Noop = function() end
-hook.Add("PlayerCheckLimit", "PB_PasteLimits", function()
-	if PB.Pasting then return true end
-end)
-
-local function PasteGuarded(Ply, Ents, Cons, Pos, Ang)
-	local U = undo
-	local OC, OA, OS, OF = U.Create, U.AddEntity, U.SetPlayer, U.Finish
-	local Meta = FindMetaTable("Player")
-	local OCl, OCo = Meta.AddCleanup, Meta.AddCount
-
-	U.Create, U.AddEntity, U.SetPlayer, U.Finish = Noop, Noop, Noop, Noop
-	Meta.AddCleanup, Meta.AddCount = Noop, Noop
-	PB.Pasting = true
-	Ply.AdvDupe2 = Ply.AdvDupe2 or {}
-
-	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, Ply, Ents, Cons, Pos, Ang, nil, true)
-
-	PB.Pasting = false
-	U.Create, U.AddEntity, U.SetPlayer, U.Finish = OC, OA, OS, OF
-	Meta.AddCleanup, Meta.AddCount = OCl, OCo
-
+-- No player is involved in a PB paste: AdvDupe2's Paste has a complete Player == nil path (docs/PASTE.md 4.1),
+-- so nothing about undo lists, cleanup, limits or the Player metatable is touched.
+local function PasteGuarded(Ents, Cons, Pos, Ang)
+	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, nil, Ents, Cons, Pos, Ang, nil, true)
 	if not Ok then return nil, tostring(Created) end
 	return Created
 end
@@ -250,13 +218,12 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 end
 
 --- Synchronously pastes a library entry. Returns entity list, controller (or nil, error).
-function V.Spawn(E, Pos, Yaw, Owner)
+function V.Spawn(E, Pos, Yaw)
 	local C, Err = V.Decode(E)
 	if not C then E.Error = Err return nil, nil, Err end
-	if not IsValid(Owner) then return nil, nil, "no player online to attribute the paste to" end
 
 	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
-	local Created, PErr = PasteGuarded(Owner, Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))
+	local Created, PErr = PasteGuarded(Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))
 	if not Created then E.Error = PErr return nil, nil, PErr end
 
 	local List, Controllers = {}, {}
@@ -365,7 +332,6 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	V.LastPaste = Now
 	V.LastByBase[Req.Base] = Now
 
-	local Owner = V.PickOwner(Req.Base)
 	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry) or {}).Footprint or 150, Req.Yaw or Req.Base:GetAngles().y, { Req.Base })
 	if not Spot then
 		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
@@ -373,7 +339,7 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	end
 
 	local T0 = SysTime()
-	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y, Owner)
+	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y)
 	local Ms = (SysTime() - T0) * 1000
 	V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0 }
 	V.PasteStats.Count, V.PasteStats.LastMs = V.PasteStats.Count + 1, Ms

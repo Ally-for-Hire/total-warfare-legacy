@@ -119,11 +119,27 @@ uns\.staging.json` printed at start; mid-run the
   - Memory: Lua 30.2 MB -> 44.5 MB by t=150 s, flat (44.45 MB) for the last 30 s: warm-up, not a leak; 180 s is too
     short to prove it (soak gate, Phase 8). Timers/hooks stable (tm_simple 6->4, pb_hooks 27->27).
   - Wall time 247 s for a 180 s job (boot ~60 s).
-- [ ] **1.2 Spawn without a player.** Pass `Player = nil` to the existing paste call, delete the
+- [x] **1.2 Spawn without a player.** Pass `Player = nil` to the existing paste call, delete the
   `PlayerCheckLimit`/`AddCleanup`/`AddCount` stubs and `V.PickOwner`'s requirement (docs/PASTE.md section 4.1: AD2 supports
   it; unverified at runtime). Failing check first: run p1a-style `--duration 60`: `all_spawned` is false today
   (`base err = no player online`). *Done when:* both bases report `units >= 1` and no `err`; if a call crashes with a nil
   player, record the exact error here and escalate (do not re-add the player hack).
+  *Result (verified 2026-11-19, run t12, 60 s, diff +8/-42 in sv_vehicles.lua/sv_net.lua, 43 tests + guard green):*
+  both bases `units 3`, no `err`; counters `ready 8, shots 288, hits 116, kills 2, caps 4` (first time ever);
+  verdict: all gates pass except `moved` (5 of 8 vehicles travelled > 3000 u; gate needs 90 %). No metatable/undo swapping left.
+  **New evidence (outside code is hostile):** with a nil player, Primitive (`primitive/core/util.lua:25`, 470 console
+  lines) and prop2mesh (`prop2mesh.lua:57`, 76 lines) throw `attempt to index local 'ply' (a nil value)`; the paste
+  still returns controllers, but some Primitive/prop2mesh entities may not have been created (see 1.4).
+  Paste cost: `MaxMs 1547`, `LastMs 143` (one synchronous paste froze the server 1.5 s); ents 946.
+- [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
+  `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
+  vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
+  affected classes (decision belongs to the paste driver design, docs/PASTE.md; escalate if it needs a new mechanism).
+- [ ] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
+  dupes; record the table here. The fix (incremental, budgeted spawn) belongs to the Phase 2 paste driver; this task only
+  records numbers and which dupes exceed 100 ms.
+- [ ] **1.6 Movement.** Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
+  Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
 - [ ] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
   `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
   Do not fix the hitch in this task; write the fix as 1.4 with the evidence. Also record what else ran at those
@@ -180,3 +196,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.7 done (docs/DEPENDENCIES.md).
 - 2026-11-19: 0.8 done (docs/PASTE.md, tools/ad2_decode.py). Phase 0 complete.
 - 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
+- 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.

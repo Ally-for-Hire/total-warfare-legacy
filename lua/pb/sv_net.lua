@@ -191,7 +191,7 @@ Commands.veh_test = function(Ply, Args)
 	if not E then return end
 	local Pos, Tr = AimPos(Ply)
 	if not Tr.Hit then return Reply(Ply, "Aim at open ground for the test spawn.", true) end
-	local List, Controllers, Err = V.Spawn(E, Pos, Ply:EyeAngles().y, Ply)
+	local List, Controllers, Err = V.Spawn(E, Pos, Ply:EyeAngles().y)
 	if not List then return Reply(Ply, "Test spawn failed: " .. tostring(Err), true) end
 	Reply(Ply, "Test spawned " .. E.Name .. "; profiling in 3s, removing in 20s.")
 	timer.Simple(3, function()
