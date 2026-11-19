@@ -54,14 +54,22 @@ uns\.staging.json` printed at start; mid-run the
   full set rc=1 (`no_pb_errors all_spawned moved fired hit killed` fail, `captured restored` pass);
   `--gates captured,restored` rc=0; `--gates no_pb_errors` rc=1 (quotes `[pb_npc_bases] attempt to compare number
   with nil`). The verdict also scans the archived console.log, because the probe's own error list missed it.
-- [ ] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
+- [x] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
   PB hook count, entity count by `PB_Unit`/`PB_Squad`. (Entity total is already there.)
   *Check:* one 60 s run; `analyze.py` prints first and last value of each.
+  *Result (verified 2026-11-19, run t05, 61 rows, 0 PB errors, DS restored):* leak first->last: gc_kb 30052->37082,
+  tm_simple 7->4, tm_named 3->1, pb_hooks 27->27, ents_unit 0->0, ents_squad 8->16 (total ents 344, npcs 16).
+  GMod has no timer-count API (verified in installed lua/includes): timers are counted by a probe-only
+  `timer.Simple` wrapper + `timer.Exists` on PB's static names. 60 s is too short to judge a leak trend; the
+  soak gate (Phase 8) does that.
+- [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
+  restore). After each, run `--heal-only` and verify the five original links.
+  *Check:* paste the three listings here. Then update the wiki page's harness notes.
 - [ ] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
   and HL2 NPC classes: `grep -nE "ACF\.|AdvDupe2|CFW|WireLib|:CFW_|npc_" lua -r`. Write the list to
   `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
   happens if it is missing. Change no code. This list drives the Phase 2 driver split.
-  *Check:* the file exists and every grep hit appears in it. (Do this after 0.6.)
+  *Check:* the file exists and every grep hit appears in it. (Do this after 0.6; 0.8 is independent.)
 - [ ] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
   Read the installed AD2 sources (`addons_stage/advdupe2/lua/advdupe2/sh_codec.lua`, `sv_clipboard.lua`,
   and ACF's `DoSpawn`/entity `ApplyDupeInfo` paths) and write `docs/PASTE.md`: (a) the exact bytes of a v5 file
@@ -72,10 +80,6 @@ uns\.staging.json` printed at start; mid-run the
   ones decoded offline in Python with a class histogram, (e) an honest list of what is unverified.
   Change no code. *Check:* `docs/PASTE.md` exists with (a)-(e). Design of the driver itself is then an Opus task
   (new driver, same layer; gate: all 16 bundled dupes spawn identically to AD2 on a test run).
-- [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
-  restore). After each, run `--heal-only` and verify the five original links.
-  *Check:* paste the three listings here. Then update the wiki page's harness notes.
-
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
 - [ ] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
@@ -91,6 +95,9 @@ Later phases are expanded into tasks when their turn comes (PLAN.md section 4). 
 into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
+- **(run t05) Server hitch of 4.3 s** (`tick worst 4319 ms`, `PB peak 4157 ms`) during the run; likely the nav
+  build or a start-up job not yielding. Locate in task 1.1 (check `Nav.Build` yield points and map-load time);
+  Gate 1 must show worst tick < 100 ms after start-up.
 - (0.5a) FIXED: `Percentile` ring hole killed the probe's sampler timer (GMod removes a timer that errors).
 - **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
   `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
@@ -125,3 +132,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.3 done (preflight, positive and negative tested).
 - 2026-11-19: 0.4 done (verdict.json; scans console.log; gate subsets).
 - 2026-11-19: owner decision: bypass AdvDupe2, homebrew paster (PLAN.md tiers, CLAUDE.md rule, STATE 0.8). 0.5a Percentile fixed.
+- 2026-11-19: 0.5 done. 0.6 moved above 0.7/0.8.
