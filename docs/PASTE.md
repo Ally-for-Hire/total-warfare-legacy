@@ -140,6 +140,59 @@ Mid-paste exposure that remains: ACF's periodic legality checks start 1-3 s afte
 see half a vehicle. None of the registered restrictions applies to a non-active, frozen part except `not_solid`, and the
 measured wall time is in the results below.
 
+## 3d. P1 results (2026-11-19, `--paste-bench` on gm_construct, all 16 bundled dupes)
+
+Runs: `perf-pb1` (paster as first landed), `perf-pb2` (same, with the final-tick split instrumented), `perf-pb3`
+(FinishPasting listeners one by one, proper_clipping sliced). AD2 = AdvDupe2's paste in one tick (the old path).
+
+| Dupe | ents | AD2 one tick (pb3) | PB worst tick pb1 | PB worst tick pb3 | PB final tick pb3 | wall pb3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| BandidiSonikGynaeBoombaLT2 | 46 | 170.6 | 27.0 | 28.8 | 28.8 | 161 |
+| didikruppididldoboombarolla LT2 | 94 | 221.5 | 14.3 | 14.3 | 14.3 | 228 |
+| To Let Bol | 69 | 197.3 | 46.3 | 12.9 | 5.8 | 259 |
+| Ur Inal | 73 | 141.4 | 45.7 | 12.5 | 6.6 | 269 |
+| AA15 | 58 | 107.0 | 66.0 | 38.0 | 9.5 | 459 |
+| AA-35 | 67 | 152.8 | 41.6 | 10.8 | 5.6 | 204 |
+| IFV-10030 | 90 | 230.4 | 119.7 | 12.1 | 8.0 | 473 |
+| LT-85 | 64 | 180.1 | 75.7 | 15.5 | 7.0 | 362 |
+| SPG-152 | 61 | 74.3 | 15.5 | 55.0 | 8.7 | 198 |
+| SPG-170 | 77 | 152.0 | 107.9 | 11.5 | 6.3 | 323 |
+| WCV-105 | 117 | 200.4 | 161.4 | 11.1 | 7.3 | 710 |
+| WFV-25 | 103 | 182.0 | 152.6 | 15.2 | 8.3 | 529 |
+| WPV-12 | 41 | 205.7 | 39.9 | 11.6 | 6.7 | 207 |
+| WTV-12 | 43 | 79.9 | 33.6 | 12.2 | 6.1 | 199 |
+| T-85M | 79 | 340.8 | 43.0 | 19.3 | 8.0 | 354 |
+| Y-266 G | 79 | 489.8 | 55.3 | 80.5 | 60.3 | 1357 |
+
+All times ms. Every PB paste built the same entity count as AD2.
+
+**What the instrumentation showed (pb2):** the final tick was 34-212 ms of `AdvDupe_FinishPasting`, not chips (0-1 ms)
+and not `PostEntityPaste` (1-27 ms). Per-listener timing (pb3) put it in proper_clipping's listener, which re-runs
+`ProperClipping.ClipPhysics` for every clipped part (physics mesh rebuild). That listener only touches each part by
+itself, so PB now calls it once per part, sliced, in the ticks after the final tick and before `Done` (the vehicle is
+complete, frozen and not yet a unit). Every other listener (E2 and Starfall `dupefinished`, Primitive, ACF scalable
+parent fix, Wire lever) still runs once with the whole vehicle in the final tick, as in AD2. Listeners are called one
+at a time from `hook.GetTable()` (object-keyed hooks get the object first, as GMod does); `hook.Call` is the
+fallback when the hook library is unknown. One difference from `hook.Call`: a listener returning a value does not stop
+the others (none of the installed ones returns one).
+
+**Gate (<30 ms worst tick):** met for 12 of 16 dupes. The rest are single indivisible items PB cannot slice from outside:
+- an E2 compile inside its `PostEntityPaste` (`ApplyDupeInfo` -> `Setup`, `wire/.../gmod_wire_expression2/init.lua:819`): 23.8 ms;
+- the Starfall compile inside `SF_dupefinished` (`starfall_processor/init.lua:162`): 25.5 ms;
+- one part's creation: `acf_crew` 6-80 ms, `acf_gearbox` 53.6 ms, `primitive_shape` 33.7 ms, prisoner pod 8-17 ms. These
+  vary run to run for the same dupe (SPG-152's gearbox was not the worst part in pb2), so they look like first-use and
+  GC costs, not fixed costs. Y-266 G ran while the server was loaded (its AD2 paste took 490 ms against ~150 elsewhere).
+
+**Remaining plan (exact):**
+1. Pre-warm part classes at map start: in `veh_warmup`, after the precache, create and remove one entity of each
+   distinct class in the library off-map, one per tick (removes first-use cost from play-time pastes). Measure with this
+   bench: gate = no single part over 15 ms.
+2. Chip compiles: split the final tick into two ticks. Tick A: chips, chip constraints, every `PostEntityPaste` except
+   E2's. Tick B: E2 `PostEntityPaste` (compile) and the whole-vehicle listeners. Needs a check that no chip reads
+   another chip during `dupefinished` across that boundary; still caps at the largest single compile (~25 ms).
+3. The bench and gameplay probes now record `Split` (`Chips`, `Post`, `Finish`, `PostBy`, `FinishBy`) and the slowest
+   part per paste, so both steps can be judged by `analyze.py` alone.
+
 ## 4. Findings that change the plan (c)
 
 1. **AD2's paste already works with `Player = nil`** (the `if Player ... else ...` branches at `sv_clipboard.lua:1208-1273`,
