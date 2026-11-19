@@ -251,6 +251,7 @@ function Unit:Activate(Now)
 	end
 
 	self.Activated = true
+	self.ActivatedAt = CurTime()
 	self.Pos = self.Baseplate:GetPos()
 	self.SpawnPos = self.Pos
 	local Half = math_min(self.Footprint * 0.5, 120) -- waypoint shortcuts are checked for the real hull width
