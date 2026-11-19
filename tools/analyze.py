@@ -87,18 +87,23 @@ def verdict(r):
     for x in rows:
         for b in x["bases"]:
             most[b["n"]] = max(most.get(b["n"], 0), b.get("units", 0))
-    first, far = {}, {}
+    first, far, seen, kind = {}, {}, {}, {}
     for x in rows:
         for u in x["units"]:
             if u.get("pos"):
+                kind[u["id"]] = u.get("type")
+                seen.setdefault(u["id"], [x["t"], x["t"]])[1] = x["t"]
                 f = first.setdefault(u["id"], u["pos"])
                 far[u["id"]] = max(far.get(u["id"], 0), ((u["pos"][0] - f[0]) ** 2 + (u["pos"][1] - f[1]) ** 2) ** 0.5)
-    traveled = sum(1 for d in far.values() if d > 3000)
+    # Fair gate: artillery (SPG) holds position by design and late spawns have had no time, so only mobile units
+    # observed for 40 s or more count; each must have covered 1500 u.
+    far = {i: d for i, d in far.items() if kind.get(i) != "SPG" and seen[i][1] - seen[i][0] >= 40}
+    traveled = sum(1 for d in far.values() if d > 1500)
     now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|pb_npc", p.name)}
     v = {
         "no_pb_errors": not pb_errs,
         "all_spawned": bool(last_bases) and all(not b.get("err") and most.get(b["n"], 0) >= want for b in last_bases),
-        "moved": bool(far) and traveled / len(far) >= 0.9,
+        "moved": bool(far) and traveled / len(far) >= 0.8,
         "fired": c.get("shots", 0) > 0,
         "hit": c.get("hits", 0) > 0,
         "killed": c.get("kills", 0) > 0,

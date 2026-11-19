@@ -247,7 +247,8 @@ local function Produce(Base, S, Infos, Live, Now)
 	end
 
 	-- Save up for a much better fit if it is affordable soon.
-	if Dream and DreamScore > BestScore * 1.4 then
+	-- (A base with fewer than two units never saves: an empty base is helpless, see run m16 flatgrass Red.)
+	if Dream and Live >= 2 and DreamScore > BestScore * 1.4 then
 		local Rate = (5 + 2.5 * Base:GetZonesHeld()) * PB.Difficulty[Base:GetDifficulty()].Income * Base:GetIncomeMult()
 		if Rate > 0 and (V.Price(Dream) - Points) / Rate < 40 then return end
 	end

@@ -26,7 +26,7 @@ Inf.KindOrder = { "combine", "rebels", "police" }
 
 local PROFICIENCY = { WEAPON_PROFICIENCY_POOR, WEAPON_PROFICIENCY_AVERAGE, WEAPON_PROFICIENCY_GOOD, WEAPON_PROFICIENCY_VERY_GOOD }
 local SQUAD_PRICE = 45
-local SLOT_SPACING = 140
+Inf.SlotSpacing = 140
 
 function Inf.All() return Inf.Squads end
 
@@ -124,42 +124,6 @@ end
 -- The engine loads models, weapons and AI data the first time an NPC of a kind spawns: 0.4-1.8 s per kind, and
 -- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
 
-local function WarmModels()
-	local Models = { "models/combine_soldier.mdl", "models/combine_soldier_prisonguard.mdl", "models/combine_super_soldier.mdl", "models/police.mdl" }
-	for _, Pattern in ipairs({ "models/humans/group03/male_%02d.mdl", "models/humans/group03/female_%02d.mdl" }) do
-		for I = 1, 9 do Models[#Models + 1] = string.format(Pattern, I) end
-	end
-	return Models
-end
-
-PB.Sched.Warmup = function()
-	local Done = PB.Sched.Span("inf.warmup")
-	for _, M in ipairs(WarmModels()) do
-		if util.IsValidModel(M) then util.PrecacheModel(M) end
-		PB.Sched.Yield()
-	end
-	local Spawn = ents.FindByClass("info_player_start")[1]
-	if Spawn then
-		for _, Def in pairs(Inf.Kinds) do
-			for _, W in ipairs(Def.Weapons) do
-				local NPC = ents.Create(Def.Class)
-				if IsValid(NPC) then
-					NPC:SetPos(Spawn:GetPos() + Vector(0, 0, 8))
-					for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
-					NPC:SetKeyValue("additionalequipment", W)
-					NPC:Spawn()
-					NPC:Remove() -- gone before its first AI think
-				end
-				Done()
-				Done = PB.Sched.Span("inf.warmup")
-				coroutine.yield() -- one kind-weapon pair per tick
-			end
-		end
-	end
-	Done()
-end
-
-hook.Add("InitPostEntity", "PB_InfantryWarmup", function() PB.Sched.Job("inf_warmup", PB.Sched.Warmup) end)
 
 --- Spawns a squad next to a base. Returns the squad or nil.
 function Inf.SpawnSquad(Base)
@@ -224,102 +188,6 @@ function Inf.Attach(Squad, Unit)
 	Squad.Escort = Unit
 	if Unit then Unit.Squad = Squad end
 end
-
-local function Engaged(NPC)
-	local E = NPC:GetEnemy()
-	return IsValid(E) and E:GetPos():DistToSqr(NPC:GetPos()) < 3500 * 3500
-end
-
-local function MoveTo(NPC, Pos, Run)
-	if NPC:GetPos():DistToSqr(Pos) < 200 * 200 then return end
-	if NPC:IsCurrentSchedule(Run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO) and NPC.PB_Goal and NPC.PB_Goal:DistToSqr(Pos) < 150 * 150 then return end
-	NPC.PB_Goal = Pos
-	NPC:SetLastPosition(Pos)
-	NPC:SetSchedule(Run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
-end
-
--- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat.
-local function EscortSlots(Unit, Count, Squad)
-	local Pos = Unit.Pos
-	local Away
-	if Unit.Target and Unit.Target.Point then
-		Away = (Pos - Unit.Target.Point)
-	elseif Unit.ThreatDir and CurTime() - (Unit.ThreatTime or 0) < 20 then
-		Away = -Unit.ThreatDir
-	else
-		Away = -Unit.Baseplate:GetForward() -- trail behind when no threat is known
-	end
-	Away.z = 0
-	Away:Normalize()
-	local Right = Away:Cross(Vector(0, 0, 1))
-	local Back = (Unit.Footprint or 150) + 120
-	local Out = {}
-	for I = 1, Count do
-		local Side = (I % 2 == 0 and 1 or -1) * math.ceil(I / 2) * SLOT_SPACING * 0.8
-		local Depth = Back + math.floor((I - 1) / 2) * 60
-		Out[I] = Pos + Away * Depth + Right * Side
-	end
-	return Out
-end
-
-local function ThinkSquad(Squad, Now)
-	local Members = Squad.Members
-	if #Members == 0 then return end
-
-	-- Escort lost? Fall back to the escort's last order.
-	local U = Squad.Escort
-	if U and not U.Alive then
-		Inf.Attach(Squad, nil)
-		U = nil
-	end
-
-	local Fighting = false
-	for _, N in ipairs(Members) do if IsValid(N) and Engaged(N) then Fighting = true break end end
-
-	if U and U.Activated and U.Pos then
-		local Slots = EscortSlots(U, #Members, Squad)
-		local Moving = U.Vel and U.Vel:Length() > 60
-		for I, N in ipairs(Members) do
-			if IsValid(N) then
-				-- Engaged soldiers fight on unless the tank is pulling away from them.
-				local Gap = N:GetPos():DistToSqr(U.Pos)
-				if not Engaged(N) or (Moving and Gap > 1200 * 1200) then MoveTo(N, Slots[I], Moving or Gap > 600 * 600) end
-			end
-		end
-		Squad.Pos = U.Pos
-		return
-	end
-
-	local Order = Squad.Order
-	if not Order then return end
-	local Goal = Order.Pos
-	local SumPos, Count = Vector(), 0
-	for _, N in ipairs(Members) do
-		if IsValid(N) then SumPos:Add(N:GetPos()) Count = Count + 1 end
-	end
-	if Count == 0 then return end
-	Squad.Pos = SumPos / Count
-
-	if Fighting then return end -- let the engine squad AI handle the contact
-	for I, N in ipairs(Members) do
-		if IsValid(N) then
-			local Off = Angle(0, I * (360 / #Members), 0):Forward() * SLOT_SPACING
-			MoveTo(N, Goal + Off, Squad.Pos:DistToSqr(Goal) > 900 * 900)
-		end
-	end
-end
-
-PB.Sched.Every("infantry_think", 0.25, function(Now)
-	-- Spread squads across ticks: each squad thinks once a second.
-	for _, S in ipairs(Inf.Squads) do
-		if Now >= S.NextThink then
-			S.NextThink = Now + 1
-			local Ok, Err = pcall(ThinkSquad, S, Now)
-			if not Ok then ErrorNoHaltWithStack("[PB] squad " .. S.Id .. ": " .. tostring(Err) .. "\n") end
-			if not PB.Sched.HasBudget() then break end
-		end
-	end
-end)
 
 -- Commander integration: production and assignment -------------------------------------------
 
