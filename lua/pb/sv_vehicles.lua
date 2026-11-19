@@ -404,25 +404,28 @@ local function WarmParts(Caches)
 	if not IsValid(Spot) or not (PB.Paste and PB.Paste.WarmPart) then return end
 	local WarmPos, Warmed, Wait = Spot:GetPos() + Vector(0, 0, 64), {}, SysTime() + 10
 	while not (ACF and ACF.Contraption and ACF.Contraption.SetMass) and SysTime() < Wait do coroutine.yield() end
-	for _, C in ipairs(Caches) do
-		for _, Ent in pairs(C.Dupe.Entities) do
-			local Cl = type(Ent) == "table" and Ent.Class
-			local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
-			if Key and not Warmed[Key] then
-				Warmed[Key] = true
-				local Done, T0 = PB.Sched.Span("veh.warmpart"), SysTime()
-				local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
-				local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl] -- per class: the worst model, or a failure
-				if not Old or Ms > Old.Ms or not Ok then
-					V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
-				else
-					Old.N = Old.N + 1
+	for Pass = 1, 2 do -- pass 1: one part per class (the large first-use costs, early); pass 2: every other model
+		for _, C in ipairs(Caches) do
+			for _, Ent in pairs(C.Dupe.Entities) do
+				local Cl = type(Ent) == "table" and Ent.Class
+				local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
+				if Key and not Warmed[Key] and (Pass == 2 or not Warmed[Cl]) then
+					Warmed[Key], Warmed[Cl] = true, true
+					local Done, T0 = PB.Sched.Span("veh.warmpart"), SysTime()
+					local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
+					local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl] -- per class: the worst model, or a failure
+					if not Old or Ms > Old.Ms or not Ok then
+						V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
+					else
+						Old.N = Old.N + 1
+					end
+					Done()
+					coroutine.yield()
 				end
-				Done()
-				coroutine.yield()
 			end
 		end
 	end
+	V.WarmDoneAt = CurTime()
 end
 
 function V.Warmup()

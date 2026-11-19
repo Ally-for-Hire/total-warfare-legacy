@@ -88,6 +88,8 @@ if rows:
     vw = r.get("veh_warm")
     if vw:  # part-class warm-up: cold build cost per class at map start
         print("part warm-up ms:", sorted(((k, round(e["Ms"]), e["Ok"], e.get("N", 1)) for k, e in vw.items()), key=lambda x: -x[1]), "(class, worst ms, built, models)")
+        if r.get("veh_warm_done"):
+            print(f"part warm-up finished at t={r['veh_warm_done'] - (r.get('start') or 0):.1f}")
         bad = {k: e.get("Why") for k, e in vw.items() if not e["Ok"]}
         if bad:
             print("part warm-up not built:", bad)

@@ -229,6 +229,12 @@ with the heap falling (a sweep paid part by part), and an E2 compile inside a fi
 **A/B, idle GC off (perf3-d) vs on (perf3-c), same warm-up:** worst paste tick construct 104 / 40 ms, bigcity
 163 / 114 ms; seconds with a server tick over 100 ms 8 / 2 and 3 / 1; slow parts 11 / 0 and 16 / 1. One sample each.
 
+**After, final code (perf3-e):** after start-up (t >= 5 s) no second had a server tick over 100 ms on either map
+(perf-2 before: 3 and 1; perf3-a: 6 and 2). Worst paste tick: construct 41 ms (the E2 compile in a final tick),
+bigcity 78 ms (one `acf_ammo` at t=1.2, the first paste, probably before the warm-up reached that class; every other
+part <= 25 ms). Every class and model warmed without an ACF error (chips skipped by design). Gate (< 50 ms worst
+play-spawn tick): met on construct, not on bigcity (that one part).
+
 **Left:** the E2 compile in the final tick (8-35 ms, 101 ms when GC lands in it). Splitting it into its own tick
 (3d remaining plan, step 2) caps the final tick at the compile; not done. `acf_crew` per-part cost: ACF-side.
 
