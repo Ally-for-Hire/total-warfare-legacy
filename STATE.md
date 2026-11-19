@@ -40,6 +40,11 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Idle GC A/B (2026-11-19, 2x2 runs, 10 min flatgrass war-start):** off: >100 ms seconds 40/57, PB 0.78/0.88 ms/tick,
+worst tick 260-335 ms; on: 75/71, 1.12/1.05 ms, worst 148 ms. Default is now OFF (9ad64d7). Remaining stutter (~50
+seconds per 10 min over 100 ms) is LuaJIT's atomic phase on a ~100 MB heap plus paste spikes: shrinking the heap
+(owner outside PB's tables) is the next lever.
+
 **TOP OPEN PERF (soak1, 20 min war-start, bigcity + flatgrass, all gates pass, no errors/hangs):** (1) Lua heap floor
 climbs 49 -> 117 MB (bigcity) and 49 -> 133 MB (flatgrass), peak 293 MB; PB's own tables are bounded (dead units leave
 Units.List; debug recorder ring 2048 + capped tracks), G.ACF barely grows: the owner is outside PB's tables (ACF bullets/
