@@ -321,6 +321,8 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 						if F > Exit + 0.05 then ExitYaw, Exit = Facing + Off, F end
 					end
 					Prior = Prior + (Exit - 0.6) * 0.5 - (Exit < 0.35 and 0.3 or 0)
+					-- A way out through cells where this width wedged before (learned, Units.Choke) is a worse spot.
+					if PB.Units and PB.Units.ChokePenalty then Prior = Prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(Footprint, Down.HitPos, ExitYaw)) end
 					Cands[#Cands + 1] = { P = Down.HitPos, Key = Key, Prior = math.Clamp(Prior, 0.1, 0.95), Yaw = ExitYaw }
 					if #Cands >= 5 then break end
 				end

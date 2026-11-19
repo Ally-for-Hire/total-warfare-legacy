@@ -1389,5 +1389,25 @@ do
 	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
+-- Choke learning (mobility-3): wedge cells per hull width class steer A* and spawn spots ---------------------------------
+do
+	local U = PB.Units
+	U.Choke = PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+	local Cell, Ctx = U.ChokeKey(Vector(8500, 7400, 0)), U.ChokeCtx(300)
+	local Avoid = {}
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 0, "choke: nothing learned, nothing avoided")
+	for I = 1, 3 do U.Choke:Report(Ctx, Cell, 0, "unit:" .. I) end
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 1 and Avoid[1][4] and Avoid[1][3] > 4 and Avoid[1][1].x == 33 * 256 + 128, "choke: three wedged units make the cell a flat A* avoidance for that width class")
+	Avoid = {}
+	U.ChokeAvoid(120, Avoid)
+	Check(#Avoid == 0, "choke: a narrow hull (other width class) is not steered away")
+	for I = 4, 9 do U.Choke:Report(Ctx, Cell, 1, "unit:" .. I) end
+	Avoid = {}
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
