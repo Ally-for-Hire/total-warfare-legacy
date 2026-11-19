@@ -24,16 +24,21 @@ Each task names its files and its check. If a task is too big, split it here bef
   file renamed, and the probe path. Delete it only after a fully successful restore.
   *Check:* run `python tools/selftest.py --duration 20 --tag t01`; manifest exists during the run
   (print its path), is gone after; server addon listing matches the five original links.
-  *Result (verified 2026-11-19):* `restore manifest: ...	oolsuns\.staging.json` printed at start; mid-run the
+  *Result (verified 2026-11-19):* `restore manifest: ...	ools
+uns\.staging.json` printed at start; mid-run the
   file listed 4 removed links, 2 added junctions, 1 renamed bench file; after the run `DS addon set
   restored; manifest removed.`, `.staging.json` gone, DS addons = ACE-ACF-Profiling, ACE-Weapons-Plus,
   ACF-Extra-ClockEFFX, ACF-Extras, ArmoredCombatExtended, probe removed, `sftool_serve_bench.lua` back.
   Restore is now manifest-driven and idempotent (`restore()`), so task 0.2 only needs to call it at startup.
   Note: `ACE-ACF-Profiling` is a dangling link; the harness skips it (same as before).
-- [ ] **0.2 Self-heal on start.** If `.staging.json` exists at startup, restore from it before doing
+- [x] **0.2 Self-heal on start.** If `.staging.json` exists at startup, restore from it before doing
   anything else, and print what was restored.
   *Check:* start a run, kill the python process after ~15 s (`taskkill /F /PID`), kill `srcds.exe`,
   run `python tools/selftest.py --heal-only`; addon listing matches the original five.
+  *Result (verified 2026-11-19):* killed harness at 15 s + `srcds.exe`; DS was half-swapped (ACE-ACF-Profiling,
+  ACF-3, pb_npc_bases; manifest present). `--heal-only` printed `healed: removed [4 ACE links] added 2 moved 1`,
+  rc=0; listing back to the five originals, probe gone, bench script restored, no srcds. Every run also
+  heals at startup before touching anything.
 - [ ] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
   running, or if ACF-3 / AdvDupe2 / CFW / wire are missing from where the harness expects them.
   *Check:* `python tools/selftest.py --preflight` prints each dependency and OK/MISSING, exit code 0.
@@ -69,7 +74,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
 
-- Harness staging: manifest written (0.1); startup self-heal still missing (0.2).
+- Harness staging is crash-safe for a kill mid-run (0.1, 0.2); boot and mid-restore kills still to prove (0.6).
 - `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
   (seen in run t01): ring buffer likely has holes so `#Ring` is unreliable. Needs a failing test first; schedule
   as task 1.x after Phase 0.
@@ -91,3 +96,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 - 2026-11-19: repo moved to `garrysmod/addons/pb_npc_bases`. Plan, rules and this ledger written.
 - 2026-11-19: 0.1 done (manifest + idempotent restore in selftest.py). Found Percentile bug (see defects).
+- 2026-11-19: 0.2 done (startup heal + --heal-only, crash-tested at 15 s).

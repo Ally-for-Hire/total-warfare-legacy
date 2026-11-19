@@ -109,6 +109,21 @@ class Staging:
             print("DS addon set restored; manifest removed.")
 
 
+def heal():
+    """If a crashed run left a manifest, undo it first. Returns True when nothing is left to undo."""
+    if not MANIFEST.exists():
+        return True
+    print("found leftover manifest, restoring:", MANIFEST)
+    m = json.loads(MANIFEST.read_text())
+    errs = restore(m)
+    if errs:
+        print("HEAL ERRORS (manifest kept):", errs)
+        return False
+    MANIFEST.unlink()
+    print("healed: removed", list(m["removed"]), "added", len(m["added"]), "moved", len(m["moved"]))
+    return True
+
+
 def launch(map_name):
     cmd = [str(DS / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
            "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv", "+maxplayers", "8"]
@@ -131,7 +146,13 @@ def main():
     ap.add_argument("--nav", default="auto")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--tag", default="run")
+    ap.add_argument("--heal-only", action="store_true")
     args = ap.parse_args()
+
+    if not heal():
+        sys.exit("could not restore the server from a previous crash; fix by hand first")
+    if args.heal_only:
+        return 0
 
     if subprocess.run(["tasklist", "/FI", "IMAGENAME eq srcds.exe"], capture_output=True, text=True).stdout.count("srcds.exe"):
         sys.exit("srcds.exe already running; refusing to start a second one")
