@@ -581,6 +581,12 @@ function Unit:UpdateFire(Now)
 		TrData.filter = self.T.Filter
 		util_TraceLine(TrData)
 		local Hit = TrOut.Entity
+		-- The eye can see over or around cover the muzzle cannot: a world hit well short of the aim point wastes the shot.
+		if TrOut.HitWorld and TrOut.Fraction < 0.92 then
+			Can = false
+			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
+			if self.InHold and Now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = Now, Now + 1.5 end
+		end
 		if IsValid(Hit) then
 			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
 			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
@@ -652,6 +658,9 @@ function Unit:Drive(Now)
 	if Now < self.RecoverUntil then
 		S = true
 		A, D = self.RecoverTurn > 0, self.RecoverTurn < 0
+	elseif self.PeekUntil and Now < self.PeekUntil then
+		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
+		W = true
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
