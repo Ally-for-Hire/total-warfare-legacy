@@ -66,6 +66,23 @@ if rows:
                 moved[u["id"]] = max(moved.get(u["id"], 0), d)
     for i, d in moved.items():
         print(f"  unit {i} {first[i][1]} ({first[i][2]}) max displacement {d:.0f}u")
+    # Longest stretch each unit stayed within 100 u of where the stretch began (Phase 3 gate: none over 20 s, except
+    # units holding a zone or artillery; the order is not in the samples, so this only lists candidates).
+    track = {}
+    for x in rows:
+        for u in x["units"]:
+            if u.get("pos"):
+                track.setdefault(u["id"], []).append((x["t"], u["pos"]))
+    for i, pts in track.items():
+        best, start = 0, 0
+        for j, (t, p) in enumerate(pts):
+            f = pts[start][1]
+            while ((p[0]-f[0])**2 + (p[1]-f[1])**2) ** 0.5 > 100 and start < j:
+                start += 1
+                f = pts[start][1]
+            best = max(best, t - pts[start][0])
+        if best > 20 and first[i][2] != "SPG":
+            print(f"  stationary {best:.0f}s: unit {i} {first[i][1]} ({first[i][2]})")
 
 
 # ---- verdict: python tools/analyze.py <tag> --json [--gates a,b,c] -------------------------------
@@ -76,7 +93,7 @@ GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "capt
 
 def verdict(r):
     c, rows = r["counters"], r["rows"]
-    pb_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/pb/|\bpb_", e.lower())]
+    pb_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/pb/|\bpb_|\[pb\] ", e.lower())]
     con = run / "console.log"  # the probe's list misses errors raised outside its hook; scan the server log too
     if con.exists():
         pb_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()

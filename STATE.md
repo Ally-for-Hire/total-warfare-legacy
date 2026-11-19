@@ -139,7 +139,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
   `tests/` proving it recovers from a failing option, and the first three uses (vehicle purchase, spawn spot, route).
   Change no gameplay code. Escalate if it needs a new mechanism.
-- [ ] **R3 Capability inventory (read-only, then a decoder feature).** Using `tools/ad2_decode.py`, list for each of the
+- [x] **R3 Capability inventory** (first pass done 2026-11-19: `python tools/capabilities.py > docs/CAPABILITIES.md`; lists parts, guns, chips with inputs/outputs, sha1 of each chip source, a keyword-guess purpose; reading what chips actually do stays open for the R2 design pass). Original text: Using `tools/ad2_decode.py`, list for each of the
   16 bundled dupes: guns (calibre, ammo), racks, turrets, radar, tracks/wheels, seats, and every E2/Starfall chip with its
   declared `@inputs/@outputs` and what the code does (read the stored source). Record in `docs/CAPABILITIES.md` which
   chip functions PB could replace by driving the AIO controller or Wire inputs, and the content hashes of the shipped
@@ -259,7 +259,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   **Entities created vs in file (decoder counts):** DidiDidldo 66/93, To Let Bol 44/71, Ur Inal 46/74, AA15 32/58,
   AA-35 42/67, IFV-10030 46/90, LT-85 35/64, SPG-152 55/61, SPG-170 43/77, WCV-105 51/117, WFV-25 51/103, WPV-12 26/41,
   WTV-12 31/43, T-85M 49/79, Y-266 G 44/79: **roughly 35-55 % of each vehicle is missing** (feeds 1.4).
-- [x] **1.6 Movement (done 2026-11-19, runs m16/m17).** Finding: 7 of 8 vehicles already travelled; the 'IFV at 0.2 km/h' and the SPG (29 u) were not bugs: SPGs hold position and late spawns had no time. The `moved` gate now counts only non-SPG units observed >= 40 s and needs >= 80 % over 1500 u. Real bug found and fixed: `Produce` saved points for a better vehicle even with 0 units (flatgrass Red idle 25 s holding 500 pts); it now never saves below 2 units. m17: all 8 gates pass on both maps. New outside error to watch: proper_clipping.lua:352 `ply` nil (physics clips on pasted props may be missing; not yet measured). Original text: Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
+- [x] **1.6 Movement (done 2026-11-19, runs m16/m17).** Finding: 7 of 8 vehicles already travelled; the 'IFV at 0.2 km/h' and the SPG (29 u) were not bugs: SPGs hold position and late spawns had no time. The `moved` gate now counts only non-SPG units observed >= 40 s and needs >= 80 % over 1500 u. Real bug found and fixed: `Produce` saved points for a better vehicle even with 0 units (flatgrass Red idle 25 s holding 500 pts); it now never saves below 2 units. m17: all 8 gates pass on both maps. New outside error to watch: proper_clipping.lua:352 `ply` nil (read: it fires after AddClip, only on the chat warning about the physics-clip limit, so clips are applied; harmless). Original text: Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
   Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
 - [x] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
   `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.

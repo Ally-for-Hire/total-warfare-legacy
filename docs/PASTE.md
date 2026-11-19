@@ -83,6 +83,16 @@ Sources: AD2 `sv_clipboard.lua` Paste `:1165-1295`, CreateEntityFromTable `:951-
    HitPos, Player}}, 1)`. **Wire depends on this** to restore wire links and E2 state
    (`wire/lua/wire/server/wirelib.lua:1569-1578`, `gmod_wire_expression2/core/core.lua:79`).
 
+## 3b. Incremental paste by yielding in the entity hook (P1, 2026-11-19)
+
+AD2's own queue (`JobManager`) needs a valid player, so it cannot run player-less. But `AdvDupe2_PreCreateEntity` fires
+once per entity inside the paste loop (step 2 above) and AD2 ignores what hooks return. PB runs each paste as a scheduler
+job (`veh_paste`) and a PB hook on that event calls `coroutine.yield()` between entities once a 6 ms slice is used up
+(`V.SliceMs`). LuaJIT yields across `pcall`, so `PasteGuarded` keeps its pcall. Only PB's own coroutine is affected.
+Known limits: the steps after the entity loop (constraints, PostEntityPaste, FinishPasting) still run in one slice;
+`DisablePropCreateEffect` (an AD2 global) stays true across the yields; if the base dies mid-paste the vehicle finishes
+pasting and is then removed. Measured results: see STATE.md P1.
+
 ## 4. Findings that change the plan (c)
 
 1. **AD2's paste already works with `Player = nil`** (the `if Player ... else ...` branches at `sv_clipboard.lua:1208-1273`,

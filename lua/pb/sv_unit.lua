@@ -563,7 +563,17 @@ function Unit:Fast(Now)
 	C:ProcessTurrets(T, Aim)
 
 	self:UpdateFire(Now)
-	C:ProcessGuns(T)
+	if Now >= (self.GunsOffUntil or 0) then
+		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
+		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.
+		local Ok, Err = pcall(C.ProcessGuns, C, T)
+		if not Ok then
+			self.GunFaults = (self.GunFaults or 0) + 1
+			self.GunsOffUntil = Now + 5 * self.GunFaults
+			self:Act("Fire1", false) self:Act("Fire2", false) self:Act("Fire3", false)
+			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
+		end
+	end
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
 
 	self:Drive(Now)
