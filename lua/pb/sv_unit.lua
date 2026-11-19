@@ -750,6 +750,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Inf = DmgInfo:GetInflictor()
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
+	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
 		if Attacker.Pos and Victim.Pos then

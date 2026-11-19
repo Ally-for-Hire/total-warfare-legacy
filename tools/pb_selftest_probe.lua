@@ -85,7 +85,10 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
-hook.Add("PB_UnitDied", "PBTest", function(U, K) C.kills = C.kills + 1 Log("died %s killer=%s", U.Entry.Name, K and K.Entry.Name or "?") end)
+hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	local P = U.Pos
+	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
+		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none") end)
 hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
 hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
 hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
