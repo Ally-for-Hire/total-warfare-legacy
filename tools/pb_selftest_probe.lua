@@ -311,7 +311,7 @@ hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Due
 
 local function Finish(Reason)
 	local W = PB.Units and PB.Units.Worst
-	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho) end
+	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end

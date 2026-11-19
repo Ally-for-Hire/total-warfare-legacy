@@ -742,9 +742,12 @@ function Unit:Fast(Now)
 	self.Vel = BP:GetVelocity()
 
 	local T = self.T
+	local W, T0 = Units.Worst, SysTime()
 	local Aim = self:ComputeAim(Now)
 	T.HitPos = Aim
 	C:ProcessTurrets(T, Aim)
+	local T1 = SysTime()
+	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(Now)
 	if Now >= (self.GunsOffUntil or 0) then
@@ -759,9 +762,13 @@ function Unit:Fast(Now)
 		end
 	end
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
+	local T2 = SysTime()
+	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:Drive(Now)
 	C:ProcessDrivetrain(T)
+	local T3 = SysTime()
+	if (T3 - T2) * 1000 > W.Drive then W.Drive, W.DriveWho = (T3 - T2) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
@@ -1243,7 +1250,11 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 	end
 end
 -- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).
-Units.Worst = Units.Worst or { Slow = 0, SlowWho = "", Fast = 0, FastWho = "" }
+Units.Worst = Units.Worst or {}
+for _, K in ipairs({ "Slow", "Fast", "Aim", "Fire", "Drive" }) do
+	Units.Worst[K] = Units.Worst[K] or 0
+	Units.Worst[K .. "Who"] = Units.Worst[K .. "Who"] or ""
+end
 
 PB.Sched.UnitPump = function(Now)
 	local List = Units.List
