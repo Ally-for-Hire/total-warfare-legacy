@@ -22,10 +22,19 @@ if rows:
     print(f"PB avg ms: mean {sum(pb)/len(pb):.3f} max {max(pb):.3f} | PB p99 max {max(p99):.3f} | PB peak {max(series('pb_peak')):.2f}")
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
-    for e in r.get("sched_slow") or []:
-        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e['Task']} {e['TaskMs']:.0f} ms, units {e['UnitsMs']:.0f} ms, job {e.get('Job')} {e['JobMs']:.0f} ms, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
+    seen = {(e["At"], e["Ms"]) for e in r.get("sched_slow") or []}
+    for e in [x for x in r.get("sched_slow_first") or [] if (x["At"], x["Ms"]) not in seen] + (r.get("sched_slow") or []):
+        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e['Task']} {e['TaskMs']:.0f} ms, units {e['UnitsMs']:.0f} ms, job {e.get('Job')} {e['JobMs']:.0f} ms, GC freed {e.get('GcFreedKb', '?')} KB, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
     for b in r.get("paste_bench") or []:
         print(f"  paste {b['name']:<22} {b['type']:<9} read {b.get('read_ms', 0):5.1f} | decompress {b.get('decompress_ms', 0):6.1f} | AD2 decode {b['decode_ms']:6.1f} | PB codec {b.get('codec_ms', 0):6.1f} | pre-decoded load {b.get('pre_ms', 0):6.1f} ms (ok {b.get('pre_ok')}, {b.get('pre_bytes', 0)} B) | paste {b['paste_ms']:7.1f} ms | ents {b['ents']:>3} {b.get('err') or ''}")
+    for b in r.get("paste_bench") or []:  # task P1: AdvDupe2 one-tick paste vs PB's incremental paster
+        if "pb_max_ms" in b:
+            print(f"  P1 {b['name']:<22} AD2 one tick {b['paste_ms']:6.1f} ms ({b['ents']:>3} ents) | PB worst tick {b['pb_max_ms'] or 0:5.1f}, final {b['pb_final_ms'] or 0:5.1f}, wall {b['pb_wall_ms'] or 0:6.1f} ms over {b['pb_ticks']} ticks ({b['pb_ents']:>3} ents) {b.get('pb_err') or ''}")
+            sp = b.get("pb_split") or {}
+            if sp or b.get("pb_worst_ent"):
+                print(f"     final tick: chips {sp.get('Chips', 0):.1f} + PostEntityPaste {sp.get('Post', 0):.1f} + FinishPasting {sp.get('Finish', 0):.1f} ms | slowest part {b.get('pb_worst_ent')} {b.get('pb_worst_ent_ms') or 0:.1f} ms | PostEntityPaste by class: { {k: round(v, 1) for k, v in sorted((sp.get('PostBy') or {}).items(), key=lambda kv: -kv[1])[:4]} } | FinishPasting by listener: { {k: round(v, 1) for k, v in sorted((sp.get('FinishBy') or {}).items(), key=lambda kv: -kv[1])[:4]} }")
+            if b.get("got") != b.get("got_pb"):
+                print(f"     class counts differ: AD2 {b.get('got')} PB {b.get('got_pb')}")
     for b in r.get("npc_bench") or []:
         print(f"  npc {b['kind']:<8} weapon {b['weapon'] or '(none)':<14} spawn ms (1st..4th): {b['ms']}")
     pb = r.get("paste_bench") or []
@@ -43,15 +52,25 @@ if rows:
     over = [(x["t"], round(x["tick_max"])) for x in rows if x["tick_max"] > 100]
     print("server ticks over 100 ms (t, ms):", over)
     cf, cl = r.get("census_first") or {}, r.get("census_last") or {}
-    grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)[:5]
-    if cf and grown and grown[0][0] > 0:
-        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in grown))
+    grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)
+    pbg = [g for g in grown if not g[1].startswith(("G.", "_"))][:5]
+    if cf and pbg and pbg[0][0] > 0:
+        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
+    og = [g for g in grown if g[1].startswith("G.")][:6]
+    if og:  # task P5: other addons' globals, to name a non-PB owner
+        print(f"global table growth (census {cf.get('_census_ms')}/{cl.get('_census_ms')} ms): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in og))
     kb = [x["lua_kb"] for x in rows if x.get("lua_kb")]
     if kb:  # Lua heap: a steady climb over a long run is a leak; a sawtooth is normal GC
         print(f"lua heap: first {kb[0]} KB, min {min(kb)}, max {max(kb)}, last {kb[-1]}")
+        n = len(kb) // 5
+        if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
+            print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
+    w = (last.get("paste") or {}).get("Worst")
+    if w:  # task P1: breakdown of the worst play-time PB paste
+        print("worst play paste:", w)
     print("paste:", last.get("paste"), "| queue:", last.get("queue"), "| ents:", last.get("ents"), "| npcs:", last.get("npcs"))
     print("bases:", last["bases"])
     print("zones:", last["zones"])

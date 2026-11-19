@@ -401,6 +401,13 @@ function Unit:ComputeAim(Now)
 	return self.AimPoint
 end
 
+local function Aligned(G, MinDeg, Aim, Dist)
+	if not IsValid(G) then return false end
+	local Dir = (Aim - G:GetPos()):GetNormalized()
+	local Tol = math_max(MinDeg, math_deg(math.atan(70 / math_max(Dist, 1))))
+	return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
+end
+
 function Unit:UpdateFire(Now)
 	local Tgt = self.Target
 	local Can = Tgt and Tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
@@ -424,15 +431,9 @@ function Unit:UpdateFire(Now)
 	if Can then
 		local Aim = self.AimPoint
 		local Dist = self:Muzzle():Distance(Aim)
-		local function Aligned(G, MinDeg)
-			if not IsValid(G) then return false end
-			local Dir = (Aim - G:GetPos()):GetNormalized()
-			local Tol = math_max(MinDeg, math_deg(math.atan(70 / math_max(Dist, 1))))
-			return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
-		end
-		Fire1 = Aligned(self.Gun1, 0.6)
-		Fire2 = Aligned(self.Gun2, 3) and (Dist < 4500 or Tgt.Ply ~= nil or Tgt.Npc ~= nil)
-		if Aligned(self.Gun3, 5) and Now >= self.NextMissile and (Tgt.Power or 0) >= 1 then
+		Fire1 = Aligned(self.Gun1, 0.6, Aim, Dist)
+		Fire2 = Aligned(self.Gun2, 3, Aim, Dist) and (Dist < 4500 or Tgt.Ply ~= nil or Tgt.Npc ~= nil)
+		if Aligned(self.Gun3, 5, Aim, Dist) and Now >= self.NextMissile and (Tgt.Power or 0) >= 1 then
 			Fire3 = true
 			self.NextMissile = Now + 5
 		end
@@ -461,25 +462,25 @@ end
 
 -- Driving -----------------------------------------------------------------------------------------
 
+local function Steer(U, Err, Deadband)
+	local AbsErr = math_abs(Err)
+	local Band = U.Turning and Deadband * 0.4 or Deadband
+	if AbsErr <= Band then U.Turning = false return false, false end
+	U.Turning = true
+	-- Pulse small corrections so brake-steer does not overshoot.
+	local Duty = math_Clamp(AbsErr / 25, 0.3, 1)
+	U.PWM = U.PWM + Duty
+	if U.PWM < 1 then return false, false end
+	U.PWM = U.PWM - 1
+	return Err > 0, Err < 0
+end
+
 function Unit:Drive(Now)
 	local W, A, S, D, Brake = false, false, false, false, false
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
 	local Fwd = BP:GetForward()
 	local MyYaw = Fwd:Angle().y
-
-	local function Steer(Err, Deadband)
-		local AbsErr = math_abs(Err)
-		local Band = self.Turning and Deadband * 0.4 or Deadband
-		if AbsErr <= Band then self.Turning = false return false, false end
-		self.Turning = true
-		-- Pulse small corrections so brake-steer does not overshoot.
-		local Duty = math_Clamp(AbsErr / 25, 0.3, 1)
-		self.PWM = self.PWM + Duty
-		if self.PWM < 1 then return false, false end
-		self.PWM = self.PWM - 1
-		return Err > 0, Err < 0
-	end
 
 	if Now < self.RecoverUntil then
 		S = true
@@ -494,7 +495,7 @@ function Unit:Drive(Now)
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
 			local Err = math_abs(E1) < math_abs(E2) and E1 or E2
-			A, D = Steer(Err, 12)
+			A, D = Steer(self, Err, 12)
 			if self.CanNeutral then W = false else W = A or D end
 			Brake = not (A or D)
 		else
@@ -530,7 +531,7 @@ function Unit:Drive(Now)
 				W = not self.CanNeutral -- neutral steer pivots in place; others need throttle
 				if Speed > 18 then W, Brake = false, true end
 			else
-				A, D = Steer(Err, 7)
+				A, D = Steer(self, Err, 7)
 				W = true
 				local Cap = (Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999)
 				if Speed > Cap then W = false end
@@ -830,6 +831,22 @@ end
 
 local Cursor = 1
 
+local function Pump(U, Now) -- a named function: a closure per unit per tick was steady garbage (task perf)
+	if not U.Activated then
+		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate() Done() end -- rare: one span per unit life
+		return
+	end
+	if Now >= U.NextSlow then
+		U.NextSlow = Now + SLOW_DT
+		U:Slow(Now)
+		if not U.Alive then return end
+	end
+	if Now >= U.NextFast then
+		U.NextFast = Now + FAST_DT
+		U:Fast(Now)
+	end
+end
+
 PB.Sched.UnitPump = function(Now)
 	local List = Units.List
 	local N = #List
@@ -841,21 +858,7 @@ PB.Sched.UnitPump = function(Now)
 		local U = List[Cursor]
 		Cursor = Cursor + 1
 		if U then
-			local Ok, Err = pcall(function()
-				if not U.Activated then
-					if Now >= U.ActivateAt then U:Activate() end
-					return
-				end
-				if Now >= U.NextSlow then
-					U.NextSlow = Now + SLOW_DT
-					U:Slow(Now)
-					if not U.Alive then return end
-				end
-				if Now >= U.NextFast then
-					U.NextFast = Now + FAST_DT
-					U:Fast(Now)
-				end
-			end)
+			local Ok, Err = pcall(Pump, U, Now)
 			if not Ok then
 				U.Errors = U.Errors + 1
 				ErrorNoHaltWithStack("[PB] unit " .. U.Id .. ": " .. tostring(Err) .. "\n")
