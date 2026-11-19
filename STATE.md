@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Run ws7 (war-start construct 360 s, + self-destructing dupes count as undrivable): ALL gates pass (11 kills, 5 caps); didikrup LT2 bought once instead of 5x. "unexplained_deaths" are mostly infantry/missile kills (why=removed, last damage rpg_missile/acf_missile): the probe credits only PB-vehicle killers.**
+
 **Run ws6 (war-start, 360 s, after the zone fix 2a6b88b): bigcity and flatgrass pass ALL gates (kills 5/18, caps 3/5); construct 8 kills 5 caps, fails only `moved`.** Root cause of quiet wars: a same-tick zone regeneration counted the zones it had just removed and made none, so every Start-a-war war had 0 zones.
 
 "Start a war here" now tested end to end (probe `--war-start`: a bot player presses it). Fixed: bigcity preset put
