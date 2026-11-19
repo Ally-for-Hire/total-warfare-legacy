@@ -280,6 +280,7 @@ local function ExitFrac(Ground, Footprint, Yaw, Len, Filter)
 	return ExitTr.output.StartSolid and 0 or ExitTr.output.Fraction
 end
 
+local SPOT_LEVEL_DZ = 120 -- a spawn spot this far above or below the base is on another level
 local EXIT_OFFSETS = { 0, 45, -45 }
 --- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
 --- with (the clearest exit near Facing; nil from the navmesh fallback, meaning keep Facing).
@@ -314,6 +315,10 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 					local Prior = 0.9 - 0.1 * #Cands
 					local Wid = Node and Nav.Wid and Nav.Wid[Node]
 					if Wid then Prior = Prior + (Wid >= Footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
+					-- Another level than the base (a pit, a lower road, a roof): graph links down are one way, so a vehicle spawned
+					-- there has no route back (bigcity mob3d: AA15 / WCV units at z -11290, 111 noroute searches). Last choice only.
+					local Dz = math.abs(Down.HitPos.z - Center.z)
+					if Dz > SPOT_LEVEL_DZ then Prior = Prior - 0.5 end
 					-- A clear drivable exit toward the front (or 45 degrees off it): spawned facing it. Walled-in spots lose.
 					local ExitYaw, Exit = Facing, -1
 					for _, Off in ipairs(EXIT_OFFSETS) do
