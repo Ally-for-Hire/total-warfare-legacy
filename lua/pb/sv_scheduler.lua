@@ -63,7 +63,7 @@ Sched.UnitPump = Sched.UnitPump or function() end
 
 local function RunTick()
 	TickStart  = SysTime()
-	Spans = {}
+	if next(Spans) ~= nil then Spans = {} end -- a new table only after a span ran: slow-tick records keep the old one
 	TickBudget = PB.CV.BudgetMs:GetFloat() / 1000
 
 	if not PB.CV.Enabled:GetBool() then return end
