@@ -55,14 +55,18 @@ Read these three files at the start of every session, in this order, before anyt
 | 1 | Syntax, every file | `for f in $(find lua tools -name "*.lua"); do luajit -bl "$f" > /dev/null || echo "FAIL $f"; done` | instant |
 | 2 | Headless logic tests | `luajit tests/run_tests.lua` | 1 s |
 | 3 | Regression guard | `python C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py lua tests tools` | 1 s |
-| 4 | One server scenario | `python tools/selftest.py --duration 120 --tag <name>` then `python tools/analyze.py <name>` | 3–6 min |
+| 4 | Server scenarios, in parallel | `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag <name>` (prints verdicts; details: `python tools/analyze.py <name>-<map>`) | 2–4 min |
 
-Run 1–3 after **every** edit. Run 4 only when the task says so, and only one scenario per launch.
+Run 1–3 after **every** edit. Run 4 only when the task says so. Runs end early on the first fatal PB error
+(fail-fast; a short grace window); use `--keep-going` only for discovery runs that should find more errors.
+Errors thrown inside other addons are listed as OUTSIDE and never end a run.
 
 ## Server runs
 
-- Never launch the real game client. Never start a second `srcds.exe`.
-- The dedicated server normally runs ACE; the harness swaps in ACF-3 and must swap back.
+- Never launch the real game client unless the owner asks. Parallel runs use `tools/swarm.py`: each instance is a light
+  clone under `C:/Users/owner/gmodds/swarm/` and the main server is never touched. Never start `srcds.exe` by hand and
+  never kill by image name (`taskkill /IM`); the harness kills only the PIDs it started.
+- The old single-run `tools/selftest.py` swaps the main server's addons (ACE out, ACF-3 in) and must swap back.
   After every run, verify: `ls -la C:/Users/owner/gmodds/server/garrysmod/addons | grep -E "ACF|ACE|Armored|pb_npc"`
   must show the five original links (`ACE-ACF-Profiling`, `ACE-Weapons-Plus`, `ACF-Extra-ClockEFFX`,
   `ACF-Extras`, `ArmoredCombatExtended`) and **no** `ACF-3` or `pb_npc_bases`. If not, restore before anything else.

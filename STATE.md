@@ -113,11 +113,18 @@ uns\.staging.json` printed at start; mid-run the
   *Result (verified, runs ff1/ff2):* `--duration 120 --inject pb_error` ended at probe t=16, `wall 85s` (a full run is
   ~190 s), reason `early: PB error: [PB] task pb_injected_fault ...`; Primitive (135x), prop2mesh (18x), ACF-3 and
   amh_courses errors were logged as OUTSIDE once each and did not stop it. DS restored.
-- [ ] **0.9b Parallel runner** (`tools/swarm.py`): N server instances at once, each a light clone (hardlinks for .vpk and
+- [x] **0.9b Parallel runner** (`tools/swarm.py`): N server instances at once, each a light clone (hardlinks for .vpk and
   files, junctions for folders, own `addons/` without ACE, own empty `data/`, own port) so the main server is never touched
   and nothing needs healing. `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x` runs one
   instance per map concurrently with the same early-out rules and writes `tools/runs/<tag>-<map>/`. *Check:* two maps
   finish in about the time of one; main DS addon listing unchanged; both verdicts printed.
+  *Result (verified, runs sw1, sw2):* instance build 0.9 s (vpk hardlinks, junctions; no extra disk); one clone ran
+  clean (`sw1`: 31 samples, ready 5, shots 119). `--maps gm_construct,gm_flatgrass --duration 60` ran two servers at
+  once (ports 27115/27116) in `wall 113s`; main DS afterwards: the five original links, no ACF-3/pb, no srcds left.
+  Both runs ended early (probe t=42 and t=24 of 60) on the same real PB bug (task 1.7). flatgrass: navmesh 773 nodes;
+  only 1 vehicle per base and 0 captures in 24 s (not yet investigated; see 1.6).
+  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
+  The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
@@ -147,6 +154,11 @@ uns\.staging.json` printed at start; mid-run the
   lines) and prop2mesh (`prop2mesh.lua:57`, 76 lines) throw `attempt to index local 'ply' (a nil value)`; the paste
   still returns controllers, but some Primitive/prop2mesh entities may not have been created (see 1.4).
   Paste cost: `MaxMs 1547`, `LastMs 143` (one synchronous paste froze the server 1.5 s); ents 946.
+- [ ] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
+  the baseplate is removed mid-run; found by fail-fast in runs sw2-gm_construct (unit 4) and sw2-gm_flatgrass (unit 1);
+  `Slow` checks `IsValid(self.Baseplate)` but `Fast` runs first. Failing check first: a headless test that builds a
+  Unit with an invalid baseplate and calls `Fast` (extend tests/run_tests.lua with the minimal mocks), or the swarm run
+  as the failing probe. *Done when:* a 60 s two-map swarm has no `early: PB error`.
 - [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
   vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
