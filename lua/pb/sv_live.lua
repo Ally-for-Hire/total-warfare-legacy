@@ -237,6 +237,52 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		end)
 		return
 	end
+	if Args[1] == "pastetest" then
+		-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
+		-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches
+		-- PB's global CPPI wrapper off for that paste, so the two runs say whether PB is involved.
+		local Host = IsValid(Ply) and Ply or player.GetHumans()[1]
+		if not (IsValid(Host) and AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then MsgN("[PB-live] pastetest: no player or AdvDupe2") return end
+		local Pick
+		for _, E in pairs(PB.Vehicles.Library or {}) do if not Pick and E.Name == "T-85M" then Pick = E end end
+		for _, E in pairs(PB.Vehicles.Library or {}) do if not Pick and E.Role == "MBT" then Pick = E end end
+		local Raw = Pick and file.Read(Pick.File or Pick.ID, Pick.Root or "DATA")
+		local Dupe = Raw and PB.Codec.Decode(Raw)
+		if not Dupe then MsgN("[PB-live] pastetest: no dupe") return end
+		local Bare = Args[2] == "bare"
+		local Meta, G = FindMetaTable("Entity"), PB.ACFGuards
+		local Wrapped = Bare and G and G.CPPIOriginal and Meta.CPPISetOwner == G.CPPIGuarded
+		if Wrapped then Meta.CPPISetOwner = G.CPPIOriginal end
+		local Where = Host:GetPos() + Host:GetForward() * 700 + Vector(0, 0, 80)
+		local Ok, Created = pcall(AdvDupe2.duplicator.Paste, Host, Dupe.Entities, Dupe.Constraints or {}, Where, Angle(0, Host:EyeAngles().y, 0), nil, true)
+		if Wrapped then Meta.CPPISetOwner = G.CPPIGuarded end
+		if not Ok then MsgN("[PB-live] pastetest: paste error " .. tostring(Created)) return end
+		timer.Simple(3, function()
+			local R = { Dupe = Pick.Name, Bare = Bare, Ents = 0, Crews = 0, CrewsUnlinked = 0, Guns = 0, GunsNoAmmo = 0, Convexes = 0,
+				DefaultConvexes = 0, NoEntityMods = 0, NotOwned = 0, ArmorMeshMods = 0 }
+			for _, E in pairs(Created or {}) do
+				if IsValid(E) then
+					R.Ents = R.Ents + 1
+					local C = E:GetClass()
+					if C == "acf_crew" then R.Crews = R.Crews + 1 if not next(E.Targets or {}) then R.CrewsUnlinked = R.CrewsUnlinked + 1 end end
+					if C == "acf_gun" then R.Guns = R.Guns + 1 if not next(E.Crates or {}) then R.GunsNoAmmo = R.GunsNoAmmo + 1 end end
+					local M = E.ACF_Volumetric_Mesh
+					for _, Cv in ipairs(M and M.Convexes or {}) do
+						R.Convexes = R.Convexes + 1
+						if Cv.Material == nil or Cv.Material == "Default" then R.DefaultConvexes = R.DefaultConvexes + 1 end
+					end
+					if not E.EntityMods or not next(E.EntityMods) then R.NoEntityMods = R.NoEntityMods + 1 end
+					if E.EntityMods and E.EntityMods.ACF_ArmorMesh then R.ArmorMeshMods = R.ArmorMeshMods + 1 end
+					if E.CPPIGetOwner and E:CPPIGetOwner() ~= Host then R.NotOwned = R.NotOwned + 1 end
+				end
+			end
+			file.CreateDir("pb_live")
+			file.Write("pb_live/pastetest" .. (Bare and "_bare" or "") .. ".json", util.TableToJSON(R, true))
+			MsgN("[PB-live] pastetest written")
+			timer.Simple(30, function() for _, E in pairs(Created or {}) do if IsValid(E) then E:Remove() end end end)
+		end)
+		return
+	end
 	if Args[1] == "armor" then
 		-- Volumetric armour audit: convexes left on the "Default" material are effectively unarmoured. "Lost" counts
 		-- entities whose saved materials (ACF_ArmorMesh) name armour but whose live convexes are all Default: a restore
@@ -283,19 +329,25 @@ end)
 
 -- File command channel (tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
 -- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.
-local ALLOWED = { "^pb_", "^con_logfile$" }
+local ALLOWED = { "^pb_", "^con_logfile$" } -- pb_live_cl_prof is a client command: in singleplayer the console is shared
 timer.Create("PB_LiveCmd", 2, 0, function()
 	local T = file.Read("pb_live/cmd.txt", "DATA")
 	if not T or T == "" then return end
 	file.Write("pb_live/cmd.txt", "")
 	for Line in T:gmatch("[^\r\n]+") do
-		local Cmd = Line:match("^%s*(%S+)")
+		-- "cl <pb command>" runs a PB client command on every human client (client profiling, HUD checks).
+		local ClCmd = Line:match("^%s*cl%s+(pb_.*)$")
+		local Cmd = not ClCmd and Line:match("^%s*(%S+)")
+		if ClCmd then
+			for _, P in ipairs(player.GetHumans()) do P:ConCommand(ClCmd) end
+			MsgN("[PB-live] sent to clients: " .. ClCmd)
+		end
 		local Ok = false
 		for _, P in ipairs(ALLOWED) do if Cmd and Cmd:find(P) then Ok = true end end
 		if Ok then
 			game.ConsoleCommand(Line .. "\n")
 			MsgN("[PB-live] ran: " .. Line)
-		else
+		elseif not ClCmd then
 			MsgN("[PB-live] refused (not a PB command): " .. Line)
 		end
 	end
