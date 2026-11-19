@@ -1122,6 +1122,10 @@ function Unit:Slow(Now)
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+		Units.Recycles = Units.Recycles or {}
+		table.insert(Units.Recycles, 1, { Name = self.Entry.Name, Why = self.Why, MovedEver = self.EverMoved or false, Stuck = self.StuckTotal,
+			Amphibious = self.Amphibious or false, Water = IsValid(self.Baseplate) and self.Baseplate:WaterLevel() or -1 })
+		Units.Recycles[11] = nil
 		self.Stalled = true
 		self:ReportRoute(0)
 		self:ReportSpot(0)
