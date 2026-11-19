@@ -33,7 +33,10 @@ Chips.Known = {
 local function ChipName(Src)
 	local Code = Src._original or Src.code or ""
 	if not isstring(Code) then return "?" end
-	return Code:match("@name%s+([^\r\n]+)") and Code:match("@name%s+([^\r\n]+)"):gsub("%s+$", "") or (Src.Class == "starfall_processor" and "starfall" or "unnamed")
+	-- Stored E2 sources may separate lines with bytes other than \n, so the name ends at the first non-printable byte.
+	local Name = Code:match("@name[ \t]+([\32-\126]+)")
+	if Name then return (Name:gsub("%s+$", "")) end
+	return Src.Class == "starfall_processor" and "starfall" or "unnamed"
 end
 
 --- Removes chips from a decoded dupe (in place). Returns bindings { Ent = index, Input, Chip, Out, Fn } and a report

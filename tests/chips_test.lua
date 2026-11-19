@@ -9,7 +9,7 @@ return function(Check, Root)
 		[3] = { Class = "gmod_wire_expression2", _original = "@name Customs\n@inputs Pod:wirelink F\n" },
 		[4] = { Class = "starfall_processor", code = "" },
 		[5] = { Class = "acf_turret", EntityMods = { WireDupeInfo = { Wires = { Bearing = { Src = 6, SrcId = "Bearing" }, Extra = { Src = 4, SrcId = "Out" } } } } },
-		[6] = { Class = "gmod_wire_expression2", _original = "@name ADADADADAD\n" },
+		[6] = { Class = "gmod_wire_expression2", _original = "@name ADADADADAD\226\128\168@inputs A D" },
 		[7] = { Class = "gmod_wire_expression2", _original = "@name Hydrawlic (CDUMod)\n" },
 		[8] = { Class = "gmod_wire_hydraulic", EntityMods = { WireDupeInfo = { Wires = { Length = { Src = 7, SrcId = "H1" } } } } },
 	}, Constraints = { { Type = "Weld", Entity = { { Index = 1 }, { Index = 3 } } }, { Type = "Weld", Entity = { { Index = 1 }, { Index = 2 } } } } }
