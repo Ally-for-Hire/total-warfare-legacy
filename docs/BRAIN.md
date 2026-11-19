@@ -25,9 +25,14 @@ tool works, attempt random tools. Things must never "do things forever".
 The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay as reflexes inside an attempt; the old
 "give up and hold" and goal shuffling are gone (the attempt stalls and the brain switches tool).
 
+## Bounded without a tool set
+
+- Squad cover: at most 25 s against one threat, then 30 s of carrying on with the order (the AT soldier keeps engaging).
+- General assaults: 300 s from launch without taking the objective ends the assault as a failure (`AssaultMax`).
+- Anti-armour missiles: end by fuse, impact, lost target or lifetime (`sv_infantry_at.lua`).
+
 ## Next
 
-Cover (`sv_infantry_cover.lua`), anti-armour launches (`sv_infantry_at.lua`),
-general objectives (`sv_general.lua`): same machine, their own outcomes and tools.
+Cover spot choice, anti-armour weapon choice (already adaptive) and general objective choice as full tool sets.
 
 Live: `pb_live_report` includes `Brain.Stats` and the last 10 results; the console logs `[PB-brain]` on each failed attempt.

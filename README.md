@@ -125,3 +125,13 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - Pasting is synchronous (one vehicle per `pb_spawn_interval`); very large dupes still cause a short
   hitch at spawn time.
 - Ammo type selection (AP vs HE) is left to whatever the crates feed.
+
+## Notes for this build
+
+- **ACF-3:** use the `dev` branch (or newer). Dupes saved on `dev` keep their links in `ACF_UserData`; `master` drops
+  them on paste. PB reads controller links in both formats (`lua/pb/sv_acf_compat.lua`).
+- **Live testing in your own game:** `tools/live.py` and `pb_live_report` (docs/LIVE.md): reports, lag and render
+  profiles, paste watch with ACF autotest, ownership dumps.
+- **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
+  saved per map (docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (docs/VNAV.md). **Soldiers:**
+  `pb_infantry_engine 1` for PB's NextBot soldiers (docs/SOLDIER.md).
