@@ -39,61 +39,74 @@ def remove_junction(link):
     subprocess.run(["cmd", "/c", "rmdir", os.path.normpath(str(link))], check=True, capture_output=True)
 
 
+MANIFEST = REPO / "tools" / "runs" / ".staging.json"
+
+
+def save_manifest(m):
+    """Written BEFORE each change so a crash between change and save is still undoable."""
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text(json.dumps(m, indent=1))
+
+
+def restore(m):
+    """Undo everything the manifest lists. Idempotent: safe to run twice or after a partial run."""
+    errs = []
+    steps = [(lambda: pathlib.Path(m["probe"]).unlink(missing_ok=True), "probe")]
+    for d, s in m["moved"]:
+        steps.append((lambda d=d, s=s: pathlib.Path(d).rename(s) if os.path.exists(d) and not os.path.exists(s) else None, "rename " + s))
+    for p in m["added"]:
+        steps.append((lambda p=p: remove_junction(p) if junction_target(p) is not None else None, "unlink " + p))
+    for name, t in m["removed"].items():
+        steps.append((lambda name=name, t=t: None if os.path.exists(ADDONS / name) else make_junction(ADDONS / name, t.replace("\\\\?\\", "")), "relink " + name))
+    for fn, what in steps:
+        try:
+            fn()
+        except Exception as e:
+            errs.append(f"{what}: {e}")
+    return errs
+
+
 class Staging:
-    """Swaps ACE conflicts out and ACF-3 + PB in; restores everything on exit."""
+    """Swaps ACE conflicts out and ACF-3 + PB in; restores everything on exit via the manifest."""
 
     def __enter__(self):
-        self.removed, self.added, self.moved = {}, [], []
+        self.m = {"probe": str(PROBE_DST), "removed": {}, "added": [], "moved": []}
+        save_manifest(self.m)
+        print("restore manifest:", MANIFEST)
         for name in CONFLICTS:
             p = ADDONS / name
             if p.exists():
                 t = junction_target(p)
                 if t is None:
                     raise RuntimeError(f"{p} is a real folder, refusing to touch it")
+                self.m["removed"][name] = t
+                save_manifest(self.m)
                 remove_junction(p)
-                self.removed[name] = t
         for name, target in (("ACF-3", ACF3), ("pb_npc_bases", REPO)):
             p = ADDONS / name
             if p.exists():
                 if junction_target(p) is None:
                     raise RuntimeError(f"{p} exists and is not a junction")
                 continue
+            self.m["added"].append(str(p))
+            save_manifest(self.m)
             make_junction(p, target)
-            self.added.append(p)
         for s in STALE:
             if s.exists():
                 d = s.with_suffix(".lua.pbdisabled")
+                self.m["moved"].append([str(d), str(s)])
+                save_manifest(self.m)
                 s.rename(d)
-                self.moved.append((d, s))
         shutil.copyfile(REPO / "tools" / "pb_selftest_probe.lua", PROBE_DST)
         return self
 
     def __exit__(self, *exc):
-        errs = []
-        for f in (PROBE_DST,):
-            try:
-                f.unlink()
-            except FileNotFoundError:
-                pass
-        for d, s in self.moved:
-            try:
-                d.rename(s)
-            except Exception as e:
-                errs.append(str(e))
-        for p in self.added:
-            try:
-                remove_junction(p)
-            except Exception as e:
-                errs.append(str(e))
-        for name, t in self.removed.items():
-            try:
-                make_junction(ADDONS / name, t.replace("\\\\?\\", ""))
-            except Exception as e:
-                errs.append(f"restore {name}: {e}")
+        errs = restore(self.m)
         if errs:
-            print("RESTORE ERRORS:", errs)
+            print("RESTORE ERRORS (manifest kept at", MANIFEST, "):", errs)
         else:
-            print("DS addon set restored.")
+            MANIFEST.unlink(missing_ok=True)
+            print("DS addon set restored; manifest removed.")
 
 
 def launch(map_name):
