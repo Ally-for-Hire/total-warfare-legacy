@@ -114,10 +114,19 @@ function Inf.ShimOwner(NPC)
 	NPC.UniqueID = function() return "0" end
 end
 
+--- True when infantry use PB's NextBot soldiers (lua/entities/pb_soldier.lua) instead of HL2 engine NPCs.
+function Inf.UseBots() return PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() == 1 and scripted_ents.Get("pb_soldier") ~= nil end
+local BOT_MODELS = {
+	combine = function() return "models/combine_soldier.mdl" end,
+	rebels = function() return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9)) end,
+	police = function() return "models/police.mdl" end,
+}
+
 local AT_SLOT, AT_SLOT2 = 2, 4 -- one anti-armour soldier in every four; a second one when the squad composes "2at"
 --- Every launcher an AT soldier carries: the pack's installed launchers (fastest first), else the HL2 RPG prop (PB fires
 --- the guided missile). Warm-up spawns each once.
 function Inf.ATWeapons()
+	if Inf.UseBots() then return { "weapon_rpg" } end -- a NextBot cannot hold a SWEP: PB fires the guided missile
 	local L = Inf.HasSweps() and Inf.Launchers and Inf.Launchers()
 	return L and #L > 0 and L or { "weapon_rpg" }
 end
@@ -156,7 +165,8 @@ end)
 local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	local Def = Inf.Kinds[Kind]
 	local Done = PB.Sched.Span("inf.create")
-	local NPC = ents.Create(Def.Class)
+	local Bot = Inf.UseBots()
+	local NPC = ents.Create(Bot and "pb_soldier" or Def.Class)
 	Done()
 	if not IsValid(NPC) then return end
 	NPC:SetPos(Pos)
@@ -170,6 +180,7 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	-- fires the guided missile (sv_infantry_at.lua).
 	if AT then Weapon = Inf.ATWeapon() end
 	NPC:SetKeyValue("additionalequipment", Weapon)
+	if Bot then NPC.PBModel, NPC.PBHealth, NPC.PBWeapon = (BOT_MODELS[Kind] or BOT_MODELS.combine)(), Def.Health, Weapon end
 	Inf.ShimOwner(NPC)
 	Done = PB.Sched.Span("inf.spawn")
 	NPC:Spawn()

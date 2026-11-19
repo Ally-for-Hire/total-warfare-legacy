@@ -455,6 +455,7 @@ hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
 	if IsValid(E) and E:GetClass() == "pb_zone" and not PBTestZoneTrace then PBTestZoneTrace = true Log("first zone removed: %s", debug.traceback("", 2):gsub("%s+", " "):sub(1, 600)) end
 end)
 local function Setup()
+	if Job.infantry_engine and PB and PB.CV and PB.CV.InfantryEngine then PB.CV.InfantryEngine:SetInt(Job.infantry_engine) Log("infantry engine %d", Job.infantry_engine) end
 	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
 	WrapFire("acf_gun", "shots")
