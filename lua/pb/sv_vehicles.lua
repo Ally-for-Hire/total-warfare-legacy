@@ -230,7 +230,19 @@ end
 local HullTr = {}
 local HullData = { output = HullTr, mask = MASK_SOLID }
 
+local function HullClear(Ground, Footprint, Filter)
+	HullData.start = Ground + Vector(0, 0, 24)
+	HullData.endpos = Ground + Vector(0, 0, 26)
+	HullData.mins = Vector(-Footprint, -Footprint, 0)
+	HullData.maxs = Vector(Footprint, Footprint, 120)
+	HullData.filter = Filter
+	util.TraceHull(HullData)
+	return not HullTr.Hit
+end
+
 --- Finds a clear ground spot around Center for a vehicle with the given footprint radius.
+--- Ladder: rays around the preferred facing first; then known-drivable navmesh nodes nearest the base (city streets,
+--- tight yards); the caller reports failure only when both find nothing.
 function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 	local Step = 360 / 12
 	for Ring = 1, 4 do
@@ -241,16 +253,23 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 			local Dir = Angle(0, Yaw, 0):Forward()
 			local P = Center + Dir * Dist
 			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
-			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid then
-				HullData.start = Down.HitPos + Vector(0, 0, 24)
-				HullData.endpos = Down.HitPos + Vector(0, 0, 26)
-				HullData.mins = Vector(-Footprint, -Footprint, 0)
-				HullData.maxs = Vector(Footprint, Footprint, 120)
-				HullData.filter = Filter
-				util.TraceHull(HullData)
-				if not HullTr.Hit then return Down.HitPos end
-			end
+			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid and HullClear(Down.HitPos, Footprint, Filter) then return Down.HitPos end
 		end
+	end
+
+	local Nav = PB.Nav
+	if not (Nav and Nav.Ready) then return end
+	local Root = Nav.Nearest(Center)
+	local Comp = Root and Nav.Comp[Root]
+	local Near, MaxD2 = {}, 3500 * 3500
+	for N = 1, Nav.Count do
+		local D2 = Nav.Pos[N]:DistToSqr(Center)
+		if D2 < MaxD2 and D2 > 200 * 200 and (not Comp or Nav.Comp[N] == Comp) then Near[#Near + 1] = { N = N, D2 = D2 } end
+	end
+	table.sort(Near, function(A, B) return A.D2 < B.D2 end)
+	for I = 1, math.min(#Near, 40) do
+		local P = Nav.Pos[Near[I].N]
+		if HullClear(P, Footprint, Filter) then return P end
 	end
 end
 
