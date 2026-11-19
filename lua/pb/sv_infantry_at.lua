@@ -291,7 +291,7 @@ PB.Sched.Every("infantry_missiles", STEP, function(Now)
 				local TP, TV = TState(T)
 				local Lead = Aim.LeadPoint(Pos, TP, TV, SPEED, 4)
 				if Pos:DistToSqr(TP) < FUSE * FUSE then
-					Why, Dir = "fuse", (Lead - Pos):GetNormalized()
+					Why, Dir = "fuse", (TP - UP * 24 - Pos):GetNormalized() -- the jet is near-instant: aim it at the hull centre, not the lead point
 				else
 					local Want = (Aim.Waypoint(Pos, Lead, M.Profile) - Pos):GetNormalized()
 					Dir = (Ent:GetForward() * (1 - TURN) + Want * TURN):GetNormalized()
