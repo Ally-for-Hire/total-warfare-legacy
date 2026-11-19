@@ -27,12 +27,14 @@ engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategi
      0.5 for zones (destroyed units are rebought, a zone keeps paying), 1 for hunts, 1.25 for players.
    - **Stage then assault**: the body gathers at a rally point *behind* our zone nearest the target (toward home,
      where the reachable enemy is under half the body) and launches only when the gathered cost is at least the need
-     and at least 75 % of the body is there (or after 150 s). Only the gathered wave attacks; latecomers wait.
+     and at least 75 % of the body is there (or after 150 s). Only the gathered wave attacks; latecomers wait. An
+     objective with no known enemy needs no massing: the whole body goes at once (found on gm_bigcity_improved, where
+     staging before empty zones delayed every capture past the 150 s run).
    - **Fall back**: a wave under 0.7x of what it faces (or emptied) returns to staging. A threatened rally moves.
    - **Let go**: a threatened zone that is neither defended locally nor the best objective is given up on purpose
      (logged once: "let z go"), so no units are fed into a lost fight.
-   - **Reserve**: 25 % of the army (from 3 units) holds behind the zone nearest home; it joins the main body when the
-     main body defends one of our zones, and is rebuilt from the waiting main body afterwards.
+   - **Reserve**: once any enemy is known, 25 % of the army (from 3 units) holds behind the zone nearest home; it
+     joins the main body when the main body defends one of our zones, and is rebuilt from the waiting main body.
    - **Pressure**: up to 20 % of the army (cheapest, fastest units first) takes empty zones and probes faded ones.
    - **Evade**: a waiting unit (reserve or staging) that a stronger enemy can reach (1.2x our cost around it) falls
      back home instead of being overrun where it stands.
@@ -71,14 +73,14 @@ keeps 25 % reserve; local defence for a small threat, lets a hopeless zone go wi
 dying; 20-minute two-general war: >= 5 assaults each, reserve held >= 80 % of thinks, <= 12 objective switches and
 <= 4 orders per unit-minute, no errors.
 
-**Honest result against a naive rusher** (every unit drives to the nearest zone it does not hold, all the time):
-over 8 seeds the general holds about as many zones (2.5-3.6 vs 3.4-4.5 on average depending on tuning) but its
-exchange ratio is **below 1 (0.57-0.68)**. The naive army is a single blob at the unit cap, and the general never
-gets the 1.5x local superiority it requires, so it mostly dodges and grabs zones rather than winning fights. Before
-this pass the leftover version lost far more (12 000 cost per 20 minutes at 0.7, 70 % of it feeding defences at under
-0.5x local strength); the current one loses 8 000-11 000. Not solved: making a careful general beat a relentless
-blob needs either a learned assault ratio (adapt the 1.5 from outcomes) or a real defender advantage (cover, hull-down)
-that the toy does not model. Smart vs smart is roughly even (0.6-1.8 per seed), as it should be.
+**Honest result against a naive rusher** (every unit drives to the nearest zone it does not hold, all the time),
+8 seeds x 20 minutes: the general **wins on territory** (4.6 vs 2.4 zones held at the end on average, ahead on 6 of
+8 seeds) and loses very little (1 550 cost in total over 8 games), but in the few fights it takes its exchange ratio
+is still **below 1 (0.55)**. The naive army is a single blob at the unit cap; the general never gets the 1.5x local
+superiority it requires, so it dodges it and takes zones elsewhere. The leftover version lost 12 000 cost per game at
+0.7, 70 % of it feeding defences at under 0.5x local strength. Next lever: a learned assault ratio (adapt the 1.5
+from wave outcomes) and defender advantage, which the toy does not model. Smart vs smart is roughly even (0.55-1.83
+per side per seed).
 
 Fixed on the way: the order dedupe compared rebuilt zone tables, so every member was re-ordered every think
 (7.5 orders per unit-minute); and an emptied assault wave could stay in `go` forever against an empty zone.
@@ -91,6 +93,20 @@ general's objective first) for infantry and the production fallback. `Produce` b
 as `[PB] general <faction>: ...` (objective, ASSAULT, fall back, let go, took). `PB.Commander.GeneralStats()` gives
 plan, army, reserve, assaults, fallbacks, let-go count, switches, groups, orders, evades, killed/lost cost and the
 exchange per faction; the self-test probe stores it in every row as `gen`.
+
+## Evidence (server runs, 150 s, seed 11, slot 2)
+
+| Run | Code | Map | Gates failed | Notes |
+| --- | --- | --- | --- | --- |
+| general-1 | fbb56f9 | gm_construct | none | 14 general decisions, exchange Red 0.4 / Blue 1.0 |
+| general-1 | fbb56f9 | gm_bigcity_improved | moved, killed, captured | regression: staging before empty zones |
+| general-base | main 8167e45 | gm_bigcity_improved | killed | baseline for the regression |
+| general-2 | d34ccae | gm_construct | killed | 4 captures, 85 hits, 0 kills in 150 s |
+| general-2 | d34ccae | gm_bigcity_improved | captured | units on capture orders crawl (0-13 km/h, stuck counts rising, 6 recycled); baseline captured 1 |
+
+No PB errors in any run. `killed` and `captured` at 150 s are single-event gates (0 vs 1) and moved between runs of
+the same code; longer runs are needed to judge them. Probe rows carry `gen` (plan, assaults, fallbacks, let-go,
+switches, groups, orders, evades, killed/lost cost, exchange per faction).
 
 ## Tuning knobs
 
