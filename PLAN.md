@@ -62,6 +62,28 @@ One-way dependencies, top depends on bottom. Nothing below knows anything above 
  core/      scheduler, guard, registry, log     (budget, circuit breakers, handles, leak ledger)
 ```
 
+### Simple code, simple outputs, complex problems
+
+The whole addon is a handful of general mechanisms, each with one small output. Complexity comes
+from combining them, never from special cases. If a feature needs a new `if kind == ...`, the
+abstraction is wrong — fix the abstraction.
+
+| General mechanism | Its entire output | What it replaces |
+| --- | --- | --- |
+| **Actor** | position, power, side | every "is it a tank / soldier / player / inserted AI" branch |
+| **Order** | a place and an intent | attack, defend, capture, escort, retreat, recall as separate systems |
+| **Score** | one number per option | hand-written decision trees: target choice, vehicle choice, zone choice, route choice all pick the max score |
+| **Influence field** | a number at a point (threat, safety, friendliness) | flanking, cover, safe zones, avoidance, formations, kiting leashes — all read the same field |
+| **Ladder** | the next thing to try | every fallback: nav source, unstuck, spawn spot, failure handling are ordered lists walked the same way |
+| **Budget** | may I run now: yes/no | lag control, rate limits, paste limits, population caps, anti-spam — one token-bucket primitive |
+| **Guard** | result or disabled | every pcall, breaker, and third-party failure path |
+| **Handle** | owned thing, released with its owner | every cleanup routine and leak fix |
+
+Tests of the rule: a new unit kind (say helicopters, or another NPC pack) is one driver and one
+data row; a new tactic is one scoring term; a new exploit fix is one field or one ladder rung.
+Anti-abuse is not a separate layer of patches — it falls out of scores (decoys score low),
+ladders (blocked things try the next option), and budgets (spam runs out of tokens).
+
 Rules that keep it small:
 
 - **Actor interface.** Vehicles and squads expose the same six methods (`Pos`, `Power`, `Side`,
@@ -166,10 +188,34 @@ Assume every player is hostile to the system. Threat model and required answers:
 | Corrupt or hostile save files | versioned schema, validation on load, quarantine bad files, never crash on load |
 | Other addons erroring inside our callbacks | every external call under the guard; repeated failures trip a breaker for that driver only |
 
+**In-game threat vectors.** Players attacking the system through play itself, with no exploits
+at all — just doing their best to confuse, trap, farm or stall it:
+
+| Attack through gameplay | Answer |
+| --- | --- |
+| Walls, boxes, pits, ramps or props built to trap or funnel vehicles and squads | unstuck ladder; obstacles become nav penalties map-wide; actors never need any single route |
+| Bodyblocking: standing or parking in front of tanks, in spawn pads, in doorways | friendly blockers are routed around, then pushed past at crawl speed; pads re-pick; no order waits on a player moving |
+| Kiting and baiting: luring units off objectives, into water, off cliffs, across the map | leash every chase to the order's area; contact memory decays; terrain an actor cannot survive is never a goal |
+| Decoys and spam targets (cheap props, empty vehicles, parked dupes) to soak fire or attention | targets are scored by proven threat (has it damaged us, is it armed, is it crewed), not by presence |
+| Peek-and-hide to farm kills from cover or from inside a safe zone | no firing out of safe zones for anyone; repeated unseen hits trigger smoke, relocate, flank — never stand and die |
+| Friendly-status abuse: body-shielding enemies, blocking shots, then attacking after the timer | a friendly in the line of fire delays a shot briefly, never forever; repeat provocations escalate the timer faster |
+| Aggro games: tagging one unit to drag a faction around, provoking two factions into each other | aggro is per side and proportional; AI factions never change their war because of a player's hit |
+| Zone games: tapping capture progress, idling in a zone to freeze it, zone-hopping | presence must be armed and alive to count; contest needs comparable power; stalled zones resolve by power |
+| Stealing, entering, towing, welding to, or building onto AI vehicles | foreign constraints/parents on an AI contraption are detected and severed or the unit recycles |
+| Weaponizing Insert AI: boxed-in turrets, flying or glitch builds, hundreds of cheap bots, AI as free base defence | readiness check, per-player cap and budget, same leash and legality as every actor, owner pays upkeep |
+| Economy griefing: feeding kills to one side, destroying own AI for refunds, camping the recycle point | no income from player actions; refunds only for undamaged recycles; spawn pads rotate |
+| Stalemate forcing: making a match unwinnable or endless | commanders detect no-progress and change plan, then target, then composition |
+| Simply overwhelming it with player armor | this is allowed to work — losing well (retreat, regroup, counterattack) is the correct behavior |
+
+Design rule behind every row: **no actor, order or system may depend on a player behaving.**
+Anything that can wait on a player has a timeout and a next option.
+
 **Failure ladder (global):** degrade feature → pause one faction → pause production →
 graceful system pause with a broadcast reason and automatic timed retry. The pause removes nothing
 the player built and resumes by itself. Permanent shutdown does not exist.
 
+- **Gate (gameplay):** scripted griefer bots run every row of the in-game table against a live
+  battle; after each, both factions are still fighting, no actor is idle or stuck, and nothing was gained.
 - **Gate:** a fuzz bot runs every net intent with random and adversarial payloads for 30 minutes
   while a battle runs: zero errors, tick interval unaffected, state consistent afterwards.
 
