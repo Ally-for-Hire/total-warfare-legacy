@@ -126,6 +126,19 @@ uns\.staging.json` printed at start; mid-run the
   Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
   The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
+### Standing priority (owner, 2026-11-19)
+
+Loop continuously. Always take the top-most open task of the highest class: **performance first, then bugs, then
+features.** Within a class keep list order. A task that finds new work writes it into the list in its class.
+
+### Research (read-only; do in order of payoff, results become tasks)
+
+- [ ] **R1 Parallelism and outsourcing** (PLAN.md section "Parallelism and outsourcing"). For each heavy path
+  (dupe decode, paste, nav build, A*, commander first run, profile) write down: can it move to build/install time, to a
+  native call, to a background thread in a GMod binary module, or to a helper process? Check what binary modules exist
+  for GMod (threading, async file/http, LZMA) and what installing one needs on a dedicated server. Output
+  `docs/PARALLELISM.md` with measured numbers where possible, a ranked list, and risks. Change no code.
+
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
 - [x] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.

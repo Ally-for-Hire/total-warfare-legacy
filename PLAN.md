@@ -140,6 +140,27 @@ Rules that keep it small:
 - **Data over code.** Types, difficulty, infantry kits, tactics weights are tables in one config file.
 - Budget per file: aim ≤ 300 lines. A file that grows past it is split by responsibility, not trimmed.
 
+### Parallelism and outsourcing (owner request 2026-11-19: look for every means)
+
+GMod runs Lua on one thread, and PB's measured stalls are all synchronous work on it (STATE.md 1.3, 1.5: decode
+185-764 ms, paste 150-1900 ms, commander 3.7 s). The default answer to "this is slow" is therefore not "make it a
+bit faster" but "take it off the main thread, or off the clock". Look for these, in this order, for every heavy path:
+
+1. **Do it at build time or install time, not run time.** Pre-decode the bundled dupes (tools/ad2_decode.py is the
+   oracle) into a compact table that loads fast; cache derived data (nav graph, profiles, prices) on disk.
+2. **Use native work that already exists.** `util.Decompress`, `util.JSONToTable`, `file.AsyncRead`, `http` async, and
+   spreading a job across ticks with the scheduler budget. Measure each before and after.
+3. **Binary modules (`gmsv_*.dll`, GMod's native module interface) with their own threads**: background A*, LZMA and
+   deserialization, geometry batches, with results handed back to Lua through a queue polled in the budgeted tick.
+   Research what exists and what a tiny purpose-built module would cost (32 vs 64-bit branch, signing, server
+   hosting rules, crash risk). Outside code stays hostile and optional: PB must run correctly without any module,
+   through the same driver interface, just slower; a module that fails to load or crashes the load check is skipped.
+4. **Separate helper processes** (for example a local tool that precomputes data and writes a file PB reads), only for
+   offline or install-time work, never required at runtime.
+5. **Spread across servers' idle time**: hibernation-aware work, and doing expensive setup while no player is online.
+
+Every candidate gets a measured before/after in STATE.md (research task R1) before anything is adopted.
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.
