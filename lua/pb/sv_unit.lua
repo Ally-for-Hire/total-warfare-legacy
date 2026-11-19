@@ -74,6 +74,11 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+-- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
+-- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
+local DRIVE_DT = 1 / 30
+local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
+local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 
@@ -676,18 +681,15 @@ end
 
 -- Driving -----------------------------------------------------------------------------------------
 
+--- Predictive steering: where the nose will point once its current turning momentum runs out decides the input.
+--- Releases the turn before the heading is reached and counter-steers when it is about to overshoot.
 local function Steer(U, Err, Deadband)
-	local AbsErr = math_abs(Err)
-	local Band = U.Turning and Deadband * 0.4 or Deadband
-	if AbsErr <= Band then U.Turning = false return false, false end
+	local Pred = Err - (U.YawRate or 0) * STEER_LEAD
+	if math_abs(Pred) <= Deadband then U.Turning = false return false, false end
 	U.Turning = true
-	-- Pulse small corrections so brake-steer does not overshoot.
-	local Duty = math_Clamp(AbsErr / 25, 0.3, 1)
-	U.PWM = U.PWM + Duty
-	if U.PWM < 1 then return false, false end
-	U.PWM = U.PWM - 1
-	return Err > 0, Err < 0
+	return Pred > 0, Pred < 0
 end
+Units.Steer = Steer -- tests
 
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
 function Unit:IsCasemate()
@@ -792,14 +794,18 @@ function Unit:Drive(Now)
 			local Err = math_NormalizeAngle(Yaw - MyYaw)
 			local AbsErr = math_abs(Err)
 
-			if AbsErr > 55 then
-				A, D = Err > 0, Err < 0
+			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
+			-- only with a straight approach).
+			local Tight = Now - (self.BlockT or -99) < TIGHT_FOR or Now - (self.LastStuckT or -99) < TIGHT_FOR * 2
+			local PivotAt = Tight and 20 or 55
+			if AbsErr > PivotAt then
+				A, D = Steer(self, Err, 3)
 				W = not self.CanNeutral -- neutral steer pivots in place; others need throttle
-				if Speed > 18 then W, Brake = false, true end
+				if Speed > (Tight and 6 or 18) then W, Brake = false, true end
 			else
-				A, D = Steer(self, Err, 7)
+				A, D = Steer(self, Err, Tight and 3 or 5)
 				W = true
-				local Cap = (Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999)
+				local Cap = Tight and 8 or ((Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999))
 				if Speed > Cap then W = false end
 				if Speed > Cap * 1.8 then Brake = true end
 			end
@@ -817,6 +823,25 @@ function Unit:Drive(Now)
 end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
+
+--- The drive lane (DRIVE_DT): fresh pose, yaw rate, the drive decision and the AIO drivetrain inputs.
+function Unit:DriveStep(Now)
+	local BP, C = self.Baseplate, self.Ctrl
+	if not IsValid(BP) or not IsValid(C) then return end -- Fast/Slow handle a removed vehicle
+	local T0 = SysTime()
+	self.Pos = BP:GetPos()
+	self.Vel = BP:GetVelocity()
+	local Yaw = BP:GetAngles().y
+	if self.LastYaw and self.LastYawT and Now > self.LastYawT then
+		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
+	end
+	self.LastYaw, self.LastYawT = Yaw, Now
+	self:Drive(Now)
+	C:ProcessDrivetrain(self.T)
+	local Ms = (SysTime() - T0) * 1000
+	local W = Units.Worst
+	if Ms > W.Drive then W.Drive, W.DriveWho = Ms, self.Entry and self.Entry.Name or "?" end
+end
 
 function Unit:Fast(Now)
 	local BP, C = self.Baseplate, self.Ctrl
@@ -847,11 +872,6 @@ function Unit:Fast(Now)
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
-
-	self:Drive(Now)
-	C:ProcessDrivetrain(T)
-	local T3 = SysTime()
-	if (T3 - T2) * 1000 > W.Drive then W.Drive, W.DriveWho = (T3 - T2) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
@@ -1177,6 +1197,7 @@ end
 ---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
 function Unit:Unstick(Now)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
+	self.LastStuckT = Now
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
@@ -1346,6 +1367,11 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		U:Fast(Now)
 		local Ms = (SysTime() - T0) * 1000
 		if Ms > W.Fast then W.Fast, W.FastWho = Ms, U.Entry and U.Entry.Name or "?" end
+		if not U.Alive then return end
+	end
+	if Now >= (U.NextDrive or 0) then
+		U.NextDrive = Now + DRIVE_DT
+		U:DriveStep(Now)
 	end
 end
 -- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).

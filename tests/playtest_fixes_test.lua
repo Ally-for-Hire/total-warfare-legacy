@@ -85,6 +85,15 @@ return function(Check, Root)
 	CurTime = SavedCT
 	PB.Nav, MsgN, PB.Units.Choke = SavedNav, SavedMsg2, SavedChoke
 
+	-- Predictive steering: turning momentum is anticipated, so the nose does not overshoot the heading.
+	local St = PB.Units.Steer
+	local L, R = St({}, 20, 3)
+	Check(L == true and R == false, "steer: 20 deg to the left from rest turns left")
+	L, R = St({ YawRate = 100 }, 20, 3)
+	Check(L == false and R == true, "steer: already swinging left fast enough to overshoot, it counter-steers")
+	L, R = St({ YawRate = 60 }, 20, 3)
+	Check(L == false and R == false, "steer: momentum alone will reach the heading, it releases the turn")
+
 	-- Casemate detection: the main gun on no turret.
 	local Turret = { GetClass = function() return "acf_turret" end, GetParent = function() return nil end }
 	local Hull = { GetClass = function() return "acf_baseplate" end, GetParent = function() return nil end }

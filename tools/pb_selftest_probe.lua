@@ -493,6 +493,45 @@ local function Setup()
 						tostring(PB.PlayerHostileTo(Ply, B)), tostring(Sees))
 				end
 			end)
+			-- Owner playtest: "I can't get into my own tank; the crew says it must be linked to something". The bot pastes a
+			-- crewed library tank as its own through AdvDupe2 (raw dupe, chips and all), then checks crew links and seats.
+			timer.Simple(45, function()
+				if not IsValid(Ply) or not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then Log("own_tank: no AdvDupe2") return end
+				local Pick
+				for _, E in pairs(PB.Vehicles.Library or {}) do
+					if not Pick and (E.Name == "T-85M" or E.Name == "LT-85" or E.Role == "MBT") then Pick = E end
+				end
+				local Raw = Pick and file.Read(Pick.File or Pick.ID, Pick.Root or "DATA")
+				local Dupe = Raw and PB.Codec.Decode(Raw)
+				if not Dupe then Log("own_tank: no dupe to paste") return end
+				local Where = Ply:GetPos() + Ply:GetForward() * 600 + Vector(0, 0, 60)
+				local Ok, Created = pcall(AdvDupe2.duplicator.Paste, Ply, Dupe.Entities, Dupe.Constraints or {}, Where, Angle(0, Ply:EyeAngles().y, 0), nil, true)
+				if not Ok then Log("own_tank: paste error %s", tostring(Created)) return end
+				timer.Simple(3, function()
+					if not IsValid(Ply) then return end
+					local Crews, Unlinked, Seats, NotMine, PBTagged = 0, 0, {}, 0, 0
+					for _, E in pairs(Created or {}) do
+						if IsValid(E) then
+							if E:GetClass() == "acf_crew" then Crews = Crews + 1 if not next(E.Targets or {}) then Unlinked = Unlinked + 1 end end
+							if E:IsVehicle() then Seats[#Seats + 1] = E end
+							if E.CPPIGetOwner and E:CPPIGetOwner() ~= Ply then NotMine = NotMine + 1 end
+							if E.PB_Unit then PBTagged = PBTagged + 1 end
+						end
+					end
+					local Entered, Verdict = false, nil
+					for _, S in ipairs(Seats) do
+						if not Entered then
+							Verdict = hook.Run("CanPlayerEnterVehicle", Ply, S, 0)
+							Ply:EnterVehicle(S)
+							Entered = Ply:InVehicle()
+						end
+					end
+					C.own_tank_unlinked, C.own_tank_entered = Unlinked, Entered and 1 or 0
+					Log("own_tank: %s crews=%d unlinked=%d seats=%d entered=%s (CanPlayerEnterVehicle=%s) parts not owned by the player=%d tagged as PB=%d",
+						tostring(Pick.Name), Crews, Unlinked, #Seats, tostring(Entered), tostring(Verdict), NotMine, PBTagged)
+					if Ply:InVehicle() then Ply:ExitVehicle() end
+				end)
+			end)
 			-- Owner playtest: "I can't get into my own vehicles". The bot spawns its own seat the sandbox way and gets in.
 			timer.Simple(30, function()
 				if not IsValid(Ply) then return end
