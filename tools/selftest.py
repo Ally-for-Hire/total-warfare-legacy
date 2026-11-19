@@ -155,7 +155,7 @@ def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject)):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("npc_bench", args.npc_bench or None)):
         if val:
             job[key] = val
     return job
@@ -170,6 +170,8 @@ def add_job_args(ap):
     ap.add_argument("--keep-going", action="store_true", help="record fatals but run the full duration (discovery runs)")
     ap.add_argument("--grace", type=int, help="seconds to keep running after the first fatal (default 6)")
     ap.add_argument("--ready-by", type=int, help="fatal if no vehicle is ready by this many seconds (default 90)")
+    ap.add_argument("--paste-bench", action="store_true", help="no bases: time decode and paste of every library dupe")
+    ap.add_argument("--npc-bench", action="store_true", help="no bases: time NPC spawns per infantry kind, cold and warm")
     ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10")
 
 

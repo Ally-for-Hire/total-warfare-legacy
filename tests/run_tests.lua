@@ -289,5 +289,116 @@ for N = 1, 600 do
 	end
 end
 
+-- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
+-- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
+dofile(Root .. "lua/pb/sv_unit.lua")
+local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
+for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
+	local Died = 0
+	local Ghost = { Baseplate = Case[2], Ctrl = Case[3], Die = function() Died = Died + 1 end }
+	local Ok, Err = pcall(PB.Units.Meta.Fast, Ghost, 0)
+	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
+end
+
+-- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("slow_test_task", 1, function() local T0 = os.clock() while os.clock() - T0 < 0.06 do end end)
+PB.Sched.Tasks.slow_test_task.Next = 0
+Tick()
+local Slow = PB.Sched.Stats.Slow
+local Entry = Slow and Slow[#Slow]
+Check(Entry and Entry.Task == "slow_test_task" and Entry.TaskMs >= 50 and Entry.Ms >= 50,
+	"slow tick names its heaviest task (" .. tostring(Entry and Entry.Task) .. ")")
+PB.Sched.Tasks.slow_test_task = nil
+PB.Sched.Stats.Slow = nil
+Tick()
+Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
+
+-- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("span_test_task", 1, function()
+	local Done = PB.Sched.Span("phase_a")
+	local T0 = os.clock() while os.clock() - T0 < 0.04 do end
+	Done()
+	Done = PB.Sched.Span("phase_b")
+	Done()
+end)
+PB.Sched.Tasks.span_test_task.Next = 0
+Tick()
+local SpanEntry = PB.Sched.Stats.Slow and PB.Sched.Stats.Slow[#PB.Sched.Stats.Slow]
+Check(SpanEntry and SpanEntry.Spans and SpanEntry.Spans.phase_a and SpanEntry.Spans.phase_a >= 35 and SpanEntry.Spans.phase_b ~= nil,
+	"slow tick lists named spans with their ms")
+PB.Sched.Tasks.span_test_task = nil
+PB.Sched.Stats.Slow = nil
+
+-- Pure-Lua AdvDupe2 v5 decoder against the Python oracle (task P4) -----------------------------------------
+Angle = Angle or function(P, Y, R) return { p = P, y = Y, r = R } end
+local function ReadFile(Path)
+	local F = io.open(Path, "rb")
+	if not F then return nil end
+	local S = F:read("*a")
+	F:close()
+	return S
+end
+
+local IndexText = ReadFile(Root .. "tests/fixtures/index.txt")
+if not IndexText then
+	print("SKIPPED decoder fixtures: run  python tests/gen_fixtures.py")
+else
+	dofile(Root .. "lua/pb/sv_dupecodec.lua")
+	local Codec = PB.Codec
+	local JUNK = { OnDieFunctions = true, ImprovedWeight = true, SolidMod = true, ClassData = true }
+	local function Skip(K) return type(K) == "table" or (type(K) == "string" and (K:sub(1, 1) == "_" or JUNK[K] or false)) end
+	local function Same(A, B, Path)
+		if type(A) ~= type(B) then return false, Path .. ": " .. type(A) .. " vs " .. type(B) end
+		if type(A) ~= "table" then
+			if A ~= B then return false, Path .. ": " .. tostring(A) .. " vs " .. tostring(B) end
+			return true
+		end
+		for K, V in pairs(B) do
+			if not Skip(K) then
+				local Ok, Why = Same(A[K], V, Path .. "/" .. tostring(K))
+				if not Ok then return false, Why end
+			end
+		end
+		for K in pairs(A) do
+			if not Skip(K) and B[K] == nil then return false, Path .. "/" .. tostring(K) .. ": extra key" end
+		end
+		return true
+	end
+
+	local Count = 0
+	for Name in IndexText:gmatch("[^\r\n]+") do
+		Count = Count + 1
+		local Body = ReadFile(Root .. "tests/fixtures/" .. Name .. ".body.bin")
+		local Dupe, Err = Codec.Read(Body)
+		Check(Dupe ~= nil, Name .. " decodes (" .. tostring(Err) .. ")")
+		if Dupe then
+			local Oracle = loadfile(Root .. "tests/fixtures/" .. Name .. ".oracle.txt")()
+			local Ok, Why = Same(Dupe, Oracle, "dupe")
+			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
+		end
+	end
+	Check(Count == 16, "all 16 bundled dupes have fixtures (" .. Count .. ")")
+
+	-- Errors are returned, never thrown, and never accepted as data.
+	local Body = ReadFile(Root .. "tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".body.bin")
+	for Label, Bad in pairs({ truncated = Body:sub(1, 100), empty = "", ["bad back-reference"] = "\255\247\9\0\246", ["trailing bytes"] = "\0\0" }) do
+		local Ok, Val, Err = pcall(Codec.Read, Bad)
+		Check(Ok and Val == nil and type(Err) == "string", "decoder rejects " .. Label .. " without throwing")
+	end
+
+	-- Container: magic, revision, info block, payload handed to util.Decompress with a size cap.
+	local Raw = ReadFile(Root .. "tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".raw.bin")
+	local Asked
+	util.Decompress = function(Payload, Max) Asked = Max return Body end
+	local Info, Got = Codec.Parse(Raw)
+	Check(Info ~= nil and Got == Body and Asked == Codec.MaxSize and Info.check == "\r\n\t\n", "container parses and requests a capped decompress")
+	local NoMagic = Codec.Parse("XXXX" .. Raw:sub(5))
+	Check(NoMagic == nil, "container with wrong magic is rejected")
+	local Rev4 = Codec.Parse(Raw:sub(1, 4) .. "\4" .. Raw:sub(6))
+	Check(Rev4 == nil, "container with an unsupported revision is rejected")
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

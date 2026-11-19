@@ -126,6 +126,60 @@ uns\.staging.json` printed at start; mid-run the
   Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
   The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
+### Standing priority (owner, 2026-11-19)
+
+Loop continuously. Always take the top-most open task of the highest class: **performance first, then bugs, then
+features.** Within a class keep list order. A task that finds new work writes it into the list in its class.
+
+### Research (read-only; do in order of payoff, results become tasks)
+
+- [ ] **R2 Adaptive choice design (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+  choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
+  update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
+  persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
+  `tests/` proving it recovers from a failing option, and the first three uses (vehicle purchase, spawn spot, route).
+  Change no gameplay code. Escalate if it needs a new mechanism.
+- [ ] **R3 Capability inventory (read-only, then a decoder feature).** Using `tools/ad2_decode.py`, list for each of the
+  16 bundled dupes: guns (calibre, ammo), racks, turrets, radar, tracks/wheels, seats, and every E2/Starfall chip with its
+  declared `@inputs/@outputs` and what the code does (read the stored source). Record in `docs/CAPABILITIES.md` which
+  chip functions PB could replace by driving the AIO controller or Wire inputs, and the content hashes of the shipped
+  chips (for the trusted-by-hash rule).
+
+- [x] **R1 Parallelism and outsourcing** (first pass done; open measurements listed in the doc) (PLAN.md section "Parallelism and outsourcing"). For each heavy path
+  (dupe decode, paste, nav build, A*, commander first run, profile) write down: can it move to build/install time, to a
+  native call, to a background thread in a GMod binary module, or to a helper process? Check what binary modules exist
+  for GMod (threading, async file/http, LZMA) and what installing one needs on a dedicated server. Output
+  `docs/PARALLELISM.md` with measured numbers where possible, a ranked list, and risks. Change no code.
+  *Result (2026-11-19):* `docs/PARALLELISM.md`: 10 candidates ranked. Top: pre-decode the bundled dupes at build time (removes the
+  ~5.5 s of map-start decode), own string decoder (AD2 uses a temp file), persisted derived data, then incremental paste
+  (P1). Threaded options exist (`gmod_lanes` Lua Lanes, `gmodx`/Tokio, `gmsv_async_stdout`) but are optional, unverified here,
+  and not yet justified: A* is at most 46 ms in the worst tick. New measurement task: **P3**.
+- [x] **P3 Size the decode win.** Add `util.Decompress`-only and `AdvDupe2.Decode` timings (and raw payload size) per dupe to
+  `--paste-bench`; then prototype pre-decoded loading in `tools/` (Python writes a compact JSON/PB format from
+  `ad2_decode.py`; probe times loading it). Done when a table shows decode vs pre-decoded load for all 15 dupes.
+  *Result (verified 2026-11-19, run p3 `--paste-bench`, gm_construct; tools/ad2_to_lua.py is the prototype converter):*
+  per dupe, in game: file read 0.5-1.3 ms; **`util.Decompress` alone 1.0-6.7 ms**; `AdvDupe2.Decode` 158-773 ms;
+  pre-decoded Lua load 10.8-111 ms (mostly 10-30; 63-111 outliers are probably GC). **So ~99 % of AD2's decode time is
+  its Lua deserializer (byte-by-byte reads through `data/ad2temp.txt`), not LZMA.** Pre-decoded form costs 7.2 MB of source
+  (vs 675 KB of AD2 files). Conclusion: a string-based pure-Lua reader of the decompressed bytes should reach the
+  pre-decoded numbers with no shipped data, no temp file, and for any dupe (custom ones too): task P4.
+- [x] **P4 Pure-Lua v5 decoder on a string (performance + AD2 bypass).** New `lua/pb/sh_dupecodec.lua`: `Codec.Parse(raw)` ->
+  info table + decompressed body via `util.Decompress(payload, MaxSize)`, and `Codec.Read(body)` -> table, following
+  docs/PASTE.md section 1 exactly (tags 0-255, back-references, int16/uint32/double little-endian via byte math, bounds
+  checks everywhere, depth and size caps; errors returned, never thrown). Tests first: `tests/gen_fixtures.py` writes the
+  decompressed bodies and oracle JSON (from tools/ad2_decode.py) for all 16 dupes into `tests/fixtures/` (gitignored);
+  `tests/run_tests.lua` decodes each body headless and compares with the oracle (values, vectors, back-references).
+  Then wire `V.Decode` to use it and time it with `--paste-bench`. *Done when:* all 16 dupes match the oracle headless and the
+  in-game decode column is < 60 ms per dupe.
+  *Result (verified 2026-11-19; tests first: suite failed on the missing file, then `88 passed, 0 failed` in 0.6 s):*
+  `lua/pb/sv_dupecodec.lua` (150 lines): `Codec.Read/Parse/Decode`, bounds-checked, depth/value/size capped, never throws.
+  All 16 bundled dupes match the Python oracle exactly (doubles bit for bit); truncated, empty, bad back-reference,
+  trailing-bytes, wrong-magic and wrong-revision inputs return errors. `V.Decode` now uses it; the AD2-installed check moved
+  to `V.Spawn` (paste still needs AD2). **In game (run p4b, two maps): PB codec 3.5-31 ms per dupe vs AD2 decode 155-770 ms
+  (25-40x faster)**, including file read and `util.Decompress`. Gameplay run p4c on both maps: no PB errors, ready 8/7,
+  shots 772/533, hits 266/332, kills 3/4. Library entries now load even when AD2 is absent. Fixtures:
+  `python tests/gen_fixtures.py` (gitignored; run_tests prints SKIPPED if missing).
+
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
 - [x] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
@@ -154,24 +208,69 @@ uns\.staging.json` printed at start; mid-run the
   lines) and prop2mesh (`prop2mesh.lua:57`, 76 lines) throw `attempt to index local 'ply' (a nil value)`; the paste
   still returns controllers, but some Primitive/prop2mesh entities may not have been created (see 1.4).
   Paste cost: `MaxMs 1547`, `LastMs 143` (one synchronous paste froze the server 1.5 s); ents 946.
-- [ ] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
+- [x] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
   the baseplate is removed mid-run; found by fail-fast in runs sw2-gm_construct (unit 4) and sw2-gm_flatgrass (unit 1);
   `Slow` checks `IsValid(self.Baseplate)` but `Fast` runs first. Failing check first: a headless test that builds a
   Unit with an invalid baseplate and calls `Fast` (extend tests/run_tests.lua with the minimal mocks), or the swarm run
   as the failing probe. *Done when:* a 60 s two-map swarm has no `early: PB error`.
-- [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
+  *Result (verified 2026-11-19):* test first: 2 new cases failed (`sv_unit.lua:556 GetPos`, `:560 ComputeAim`), passed
+  after the 3-line guard in `Unit:Fast` (`if not IsValid(BP) or not IsValid(C) then return self:Die() end`; `Die` is
+  idempotent): `45 passed, 0 failed`, guard PASS. Swarm `sw3` (gm_construct + gm_flatgrass, 60 s): both ran the full
+  duration, 61 samples each, `no_pb_errors` true. construct: ready 7, shots 932, hits 0, kills 1, caps 3; flatgrass:
+  ready 6, shots 148, hits 204, kills 3, caps 1, `all_spawned` false (a base had < 3 units). Remaining failed gates
+  (`moved`, `hit` on construct, `all_spawned` on flatgrass) feed 1.4-1.6.
+- [x] **1.8 Commander's first run (3.7 s).** Task `commander` froze the server 3685-3696 ms at t~0 on both maps and
+  468-556 ms later. Read `sv_commander.lua` for what runs synchronously on first call (library decode/profile,
+  infantry squad spawns, zone assessment); instrument it with named sub-timers (test first), name the part, then write
+  the fix task. Do not guess.
+  *Result (verified 2026-11-19; runs c18, c18b, n18, w18; new `PB.Sched.Span(name)` with a test, 48 pass):* the freeze is
+  `commander.infantry` -> `inf.spawn` = the engine's `NPC:Spawn()`+`Activate()`: 3.5-4.0 s first squad, 574-589 ms later
+  squads; plan and produce cost 0. NPC bench (`--npc-bench`): warm combine/police spawn 0.2 ms, but the first spawn of each
+  kind costs 430-920 ms, and rebels (random model each spawn) 110-1800 ms even warm: it is asset loading, not NPC logic.
+  Fix: `inf_warmup` job at map start (precache infantry models, spawn-and-remove one NPC per kind and weapon, one pair
+  per tick); `Inf.SpawnSquad` waits while it runs. Result run w18: no commander or infantry stall during play (they moved
+  to before play, about 3 s spread over ~12 ticks); squads spawn at t=1.
+- [x] **1.9 Decode at load time.** Interim lever from 1.5: decode every enabled dupe once at library load (before play)
+  so first-use decode (185-764 ms) never lands inside a paste. Check: h13-style run shows `vehicle_paste` ms drop by the
+  decode share (compare with the b15 table).
+  *Result (verified, run w19):* `veh_warmup` job at map start decodes every enabled dupe and precaches its models, one dupe
+  per tick; `vehicle_paste` waits while it runs (and never blocks forever). Worst paste in play: **1184 ms -> 232 ms**
+  (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
+  Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
+  "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
+- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** A paste still costs 122-232 ms in one tick. Spawn a
+  dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
+  following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
+  `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
+- [ ] **P2 Split `sv_infantry.lua`** (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
+  driver split happens (Phase 2); no behaviour change.
+- [x] **1.4 Quantify and fix the nil-player damage (run m14 measured, m15 fixed, 2026-11-19).** Measured: 100 % of Primitive (377 shape, 18 convex_hull, 2 ladder) and prop2mesh (59) entities were missing; cause `ply:CheckLimit` on a nil player (primitive util.lua:25, prop2mesh.lua:57). Fix: `PasteGuarded` wraps just those classes' duplicator functions with a stand-in owner table for one paste and restores them (sv_vehicles.lua). Result m15: shape 377/377, prop2mesh 59/59, ladder 2/2. Still missing: `primitive_convex_hull` 18 (class does not exist in the installed Primitive: engine says unknown entity type; dupe/version mismatch, skipped gracefully). E2/Starfall chips already spawned. Original text: Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
-  vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
+  vehicle still has hull/armor. Start from the table in 1.5 (created vs in file) and the `OUTSIDE` error counts. Then write the fix task: candidates are a placeholder owner entity, or stripping the
   affected classes (decision belongs to the paste driver design, docs/PASTE.md; escalate if it needs a new mechanism).
-- [ ] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
+- [x] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
   dupes; record the table here. The fix (incremental, budgeted spawn) belongs to the Phase 2 paste driver; this task only
   records numbers and which dupes exceed 100 ms.
+  *Result (verified 2026-11-19, run b15, `--paste-bench`, both maps agree within ~30 %; gm_construct numbers):*
+  decode (AD2.Decode, once per dupe, cached) 185-764 ms; paste 147-1537 ms; **all 15 supported dupes exceed 100 ms**.
+  Worst: DidiDidldoBoombaRolla 405 + 1537 ms (flatgrass 1975 ms), To Let Bol 578, T-85M 608, SPG-152 410, WCV-105 409,
+  Y-266 G 445; lightest: WTV-12 157, AA15 171, WPV-12 188 ms. Budget is 2 ms per tick: the fix is the Phase 2
+  incremental paste driver; the interim lever is decoding every dupe at load time instead of at first use.
+  **Entities created vs in file (decoder counts):** DidiDidldo 66/93, To Let Bol 44/71, Ur Inal 46/74, AA15 32/58,
+  AA-35 42/67, IFV-10030 46/90, LT-85 35/64, SPG-152 55/61, SPG-170 43/77, WCV-105 51/117, WFV-25 51/103, WPV-12 26/41,
+  WTV-12 31/43, T-85M 49/79, Y-266 G 44/79: **roughly 35-55 % of each vehicle is missing** (feeds 1.4).
 - [ ] **1.6 Movement.** Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
   Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
-- [ ] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
+- [x] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
   `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
   Do not fix the hitch in this task; write the fix as 1.4 with the evidence. Also record what else ran at those
   times (squad spawns, zone generation, persistence save) from the console log.
+  *Result (verified 2026-11-19, run h13, gm_construct + gm_flatgrass, 90 s; test first: 1 fail -> 47 pass):* the scheduler
+  now records any tick over 30 ms with the heaviest task, unit-pump ms and job (`Sched.Stats.Slow`, printed by
+  `analyze.py`). Every server tick over 100 ms matched a PB tick one-to-one, so PB causes all the hitches:
+  - `commander` task, first run: **3685 ms (construct) / 3696 ms (flatgrass)** at t~0; later 468-556 ms.
+  - `vehicle_paste` task: **130-1187 ms per paste**, 8-11 pastes per 90 s run.
+  - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
 - [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
@@ -226,3 +325,10 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
 - 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.
 - 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.
+- 2026-11-19: 1.7 done (Unit:Fast guard, regression test). Swarm sw3 clean on two maps.
+- 2026-11-19: 1.3 and 1.5 done: hitches are all PB (commander 3.7 s first run, vehicle_paste 130-1190 ms); every dupe pastes over budget; 35-55 % of entities missing per vehicle (priority for 1.4). Tasks 1.8, 1.9 written.
+- 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
+- 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
+- 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
+- 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
+- 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).

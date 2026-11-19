@@ -74,6 +74,12 @@ class Reader:
         raise ValueError(f"no deserializer for tag {t} at byte {self.i - 1}")
 
 
+def body_of(raw):
+    """The decompressed payload bytes (what PB's Lua decoder reads) of a v5 file."""
+    end = raw.index(b"")
+    return lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(raw[end + 2:])
+
+
 def decode(raw):
     if raw[:4] != b"AD2F":
         raise ValueError("not an AdvDupe2 file")

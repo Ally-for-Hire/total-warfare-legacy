@@ -96,7 +96,9 @@ end
 
 local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	local Def = Inf.Kinds[Kind]
+	local Done = PB.Sched.Span("inf.create")
 	local NPC = ents.Create(Def.Class)
+	Done()
 	if not IsValid(NPC) then return end
 	NPC:SetPos(Pos)
 	NPC:SetAngles(Angle(0, math.Rand(0, 360), 0))
@@ -104,8 +106,10 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
 	NPC:SetKeyValue("additionalequipment", Def.Weapons[(Slot - 1) % #Def.Weapons + 1])
+	Done = PB.Sched.Span("inf.spawn")
 	NPC:Spawn()
 	NPC:Activate()
+	Done()
 	NPC:SetHealth(Def.Health)
 	NPC:SetMaxHealth(Def.Health)
 	NPC:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(Squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
@@ -116,8 +120,50 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	return NPC
 end
 
+-- Warm-up ---------------------------------------------------------------------------------------------
+-- The engine loads models, weapons and AI data the first time an NPC of a kind spawns: 0.4-1.8 s per kind, and
+-- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
+
+local function WarmModels()
+	local Models = { "models/combine_soldier.mdl", "models/combine_soldier_prisonguard.mdl", "models/combine_super_soldier.mdl", "models/police.mdl" }
+	for _, Pattern in ipairs({ "models/humans/group03/male_%02d.mdl", "models/humans/group03/female_%02d.mdl" }) do
+		for I = 1, 9 do Models[#Models + 1] = string.format(Pattern, I) end
+	end
+	return Models
+end
+
+PB.Sched.Warmup = function()
+	local Done = PB.Sched.Span("inf.warmup")
+	for _, M in ipairs(WarmModels()) do
+		if util.IsValidModel(M) then util.PrecacheModel(M) end
+		PB.Sched.Yield()
+	end
+	local Spawn = ents.FindByClass("info_player_start")[1]
+	if Spawn then
+		for _, Def in pairs(Inf.Kinds) do
+			for _, W in ipairs(Def.Weapons) do
+				local NPC = ents.Create(Def.Class)
+				if IsValid(NPC) then
+					NPC:SetPos(Spawn:GetPos() + Vector(0, 0, 8))
+					for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
+					NPC:SetKeyValue("additionalequipment", W)
+					NPC:Spawn()
+					NPC:Remove() -- gone before its first AI think
+				end
+				Done()
+				Done = PB.Sched.Span("inf.warmup")
+				coroutine.yield() -- one kind-weapon pair per tick
+			end
+		end
+	end
+	Done()
+end
+
+hook.Add("InitPostEntity", "PB_InfantryWarmup", function() PB.Sched.Job("inf_warmup", PB.Sched.Warmup) end)
+
 --- Spawns a squad next to a base. Returns the squad or nil.
 function Inf.SpawnSquad(Base)
+	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	local Size = PB.CV.SquadSize:GetInt()
 	if Inf.NPCCount() + Size > PB.CV.MaxNPCs:GetInt() then return end
 
@@ -138,7 +184,9 @@ function Inf.SpawnSquad(Base)
 	if #Squad.Members == 0 then return end
 
 	Inf.Squads[#Inf.Squads + 1] = Squad
+	local Done = PB.Sched.Span("inf.relate")
 	for _, N in ipairs(Squad.Members) do RelateAll(N, Base) end
+	Done()
 	hook.Run("PB_SquadSpawned", Squad)
 	return Squad
 end

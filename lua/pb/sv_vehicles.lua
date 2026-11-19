@@ -152,17 +152,11 @@ function V.Decode(E)
 	local C = V.Cache[E.ID]
 	if C then return C end
 
-	if not AdvDupe2 or not AdvDupe2.Decode or not (AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
-		return nil, "Advanced Duplicator 2 is not installed"
-	end
-
 	local Raw = file.Read(Path, E.Root or "DATA")
 	if not Raw then return nil, "cannot read " .. Path end
 
-	local Ok, Success, Dupe = pcall(AdvDupe2.Decode, Raw)
-	if not Ok then return nil, "decode error: " .. tostring(Success) end
-	if not Success or not istable(Dupe) then return nil, "decode failed: " .. tostring(Dupe) end
-	if not Dupe.Entities or not Dupe.HeadEnt then return nil, "not an AdvDupe2 contraption" end
+	local Dupe, DecodeErr = PB.Codec.Decode(Raw) -- PB's own reader: AD2's deserializer is ~99 % of its decode time
+	if not Dupe then return nil, "decode failed: " .. tostring(DecodeErr) end
 
 	local HasController = false
 	for _, Ent in pairs(Dupe.Entities) do
@@ -184,8 +178,49 @@ end)
 
 -- No player is involved in a PB paste: AdvDupe2's Paste has a complete Player == nil path (docs/PASTE.md 4.1),
 -- so nothing about undo lists, cleanup, limits or the Player metatable is touched.
+-- Primitive and prop2mesh entity factories call ply:CheckLimit(...) with no nil check, so a player-less paste lost
+-- every one of them (task 1.4: 456 entities in the bundled dupes). For the duration of one paste, those classes get
+-- a stand-in owner. It is a plain table: IsValid() is false for it, so Primitive skips its owner-only branch, and
+-- prop2mesh just stores it. The registry is restored afterwards, even on error.
+local OwnerStub = { CheckLimit = function() return true end }
+
+local function IsStubClass(Class)
+	return type(Class) == "string" and (Class:sub(1, 10) == "primitive_" or Class == "sent_prop2mesh" or Class == "sent_prop2mesh_legacy")
+end
+
+local function WithOwnerStub(Ents)
+	local Reg, Saved = duplicator.EntityClasses, {}
+	if type(Reg) ~= "table" then return Saved end
+	local Seen = {}
+	for _, Data in pairs(Ents) do
+		local Class = type(Data) == "table" and Data.Class
+		if IsStubClass(Class) and not Seen[Class] then
+			Seen[Class] = true
+			local Entry = Reg[Class]
+			local Func = type(Entry) == "table" and Entry.Func
+			if isfunction(Func) then
+				Saved[Class] = Func
+				Entry.Func = function(Ply, ...)
+					if Ply == nil then Ply = OwnerStub end
+					return Func(Ply, ...)
+				end
+			end
+		end
+	end
+	return Saved
+end
+
+local function RestoreOwnerStub(Saved)
+	for Class, Func in pairs(Saved) do
+		local Entry = duplicator.EntityClasses[Class]
+		if type(Entry) == "table" then Entry.Func = Func end
+	end
+end
+
 local function PasteGuarded(Ents, Cons, Pos, Ang)
+	local Saved = WithOwnerStub(Ents)
 	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, nil, Ents, Cons, Pos, Ang, nil, true)
+	RestoreOwnerStub(Saved)
 	if not Ok then return nil, tostring(Created) end
 	return Created
 end
@@ -221,6 +256,9 @@ end
 function V.Spawn(E, Pos, Yaw)
 	local C, Err = V.Decode(E)
 	if not C then E.Error = Err return nil, nil, Err end
+	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
+		return nil, nil, "Advanced Duplicator 2 is not installed" -- the paste step still needs it (docs/PASTE.md)
+	end
 
 	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
 	local Created, PErr = PasteGuarded(Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))
@@ -310,8 +348,38 @@ function V.QueuedFor(Base)
 	return N
 end
 
+-- Warm-up: decode every enabled dupe and load its models once at map start, before anyone plays. First-use decode
+-- (185-764 ms) and cold model loads made the first paste of each dupe cost up to 1.2 s (task 1.9, runs b15, w18).
+function V.Warmup()
+	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
+	local Ids = {}
+	for ID, E in pairs(V.Library) do
+		if E.Enabled and not E.Unsupported then Ids[#Ids + 1] = ID end
+	end
+	table.sort(Ids)
+	for _, ID in ipairs(Ids) do
+		local Done = PB.Sched.Span("veh.warmup")
+		local C = V.Decode(V.Library[ID])
+		if C then
+			local Seen = {}
+			for _, Ent in pairs(C.Dupe.Entities) do
+				local M = Ent.Model
+				if isstring(M) and not Seen[M] then
+					Seen[M] = true
+					if util.IsValidModel(M) then util.PrecacheModel(M) end
+				end
+			end
+		end
+		Done()
+		coroutine.yield() -- one dupe per tick
+	end
+end
+
+hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
+
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	if #V.Queue == 0 then return end
+	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
 	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
 

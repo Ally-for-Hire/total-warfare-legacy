@@ -140,6 +140,53 @@ Rules that keep it small:
 - **Data over code.** Types, difficulty, infantry kits, tactics weights are tables in one config file.
 - Budget per file: aim ≤ 300 lines. A file that grows past it is split by responsibility, not trimmed.
 
+### Parallelism and outsourcing (owner request 2026-11-19: look for every means)
+
+GMod runs Lua on one thread, and PB's measured stalls are all synchronous work on it (STATE.md 1.3, 1.5: decode
+185-764 ms, paste 150-1900 ms, commander 3.7 s). The default answer to "this is slow" is therefore not "make it a
+bit faster" but "take it off the main thread, or off the clock". Look for these, in this order, for every heavy path:
+
+1. **Do it at build time or install time, not run time.** Pre-decode the bundled dupes (tools/ad2_decode.py is the
+   oracle) into a compact table that loads fast; cache derived data (nav graph, profiles, prices) on disk.
+2. **Use native work that already exists.** `util.Decompress`, `util.JSONToTable`, `file.AsyncRead`, `http` async, and
+   spreading a job across ticks with the scheduler budget. Measure each before and after.
+3. **Binary modules (`gmsv_*.dll`, GMod's native module interface) with their own threads**: background A*, LZMA and
+   deserialization, geometry batches, with results handed back to Lua through a queue polled in the budgeted tick.
+   Research what exists and what a tiny purpose-built module would cost (32 vs 64-bit branch, signing, server
+   hosting rules, crash risk). Outside code stays hostile and optional: PB must run correctly without any module,
+   through the same driver interface, just slower; a module that fails to load or crashes the load check is skipped.
+4. **Separate helper processes** (for example a local tool that precomputes data and writes a file PB reads), only for
+   offline or install-time work, never required at runtime.
+5. **Spread across servers' idle time**: hibernation-aware work, and doing expensive setup while no player is online.
+
+Every candidate gets a measured before/after in STATE.md (research task R1) before anything is adopted.
+
+### Adaptive choice and using everything a vehicle can do (owner directive 2026-11-19)
+
+Every player-facing backend decision is made by a constantly adapting selector, not a fixed rule: which vehicle to
+buy, where to spawn it, which route, which role or tactic, which zone to take, how to paste a particular dupe, which
+fallback to use. Each option carries a belief about how well it works in the current context; every action and
+outcome updates it; the next choice is drawn from those beliefs so the system keeps picking the best course of
+action whatever fails. This is the **Score** and **Ladder** mechanisms given memory, not a ninth mechanism (a design
+review decides if that changes). Required properties:
+
+- **Bounded and always recovering:** every option keeps a minimum probability so a failed option is retried; failure
+  lowers odds fast, evidence decays so old results fade; the bottom rung of the Ladder always works.
+- **Contextual and cheap:** keyed by map, faction, difficulty and role; O(options) numbers per decision, no
+  allocations on the hot path; persisted in one small file; resettable by an admin; fits the Budget.
+- **Hostile-safe (players are evil):** outcomes players can fake (decoy targets, bot farming, feeding kills) are
+  weighted by proven threat and capped per source, so no player can steer the learner; learning state is never taken
+  from a dupe, a net message or another addon.
+- **Explainable:** the menu can show why a choice was made (top options and their odds).
+
+**Use the vehicle's full functionality.** At decode time each dupe gets a capability inventory built from what it
+contains: guns (calibre, ammo types), racks and guidance, turrets and stabilizers, radar, engines and gearboxes, tracks
+or wheels, seats, and any chips with the inputs and outputs they declare. Role is chosen from capabilities, not only from
+the pack's type label. For E2 and Starfall chips: a chip whose source matches ACF's shipped dupe (by content hash)
+is trusted and may run; any other chip is stripped unless an admin approved it. Whenever a chip is stripped or fails,
+PB works out which of its functions are lost and does that job itself (for example through the AIO controller or Wire
+inputs it can legally drive), and records the outcome so the selector learns which substitutions work.
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.

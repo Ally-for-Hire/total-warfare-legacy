@@ -17,6 +17,13 @@ Read these three files at the start of every session, in this order, before anyt
 5. Green → tick the box, commit (`git add -A && git commit`), go to 1.
    Red → fix and rerun. **Third red in a row on the same task → stop and use the escalation rule.**
 
+## Priority and looping
+
+Work continuously, no waiting for confirmation between tasks. Pick the top-most open task of the highest class:
+**performance, then bugs, then features** (STATE.md "Standing priority"). Prefer moving heavy work off the main
+thread or out of run time (PLAN.md "Parallelism and outsourcing") over micro-optimizing it. Player-facing choices
+should go through the adaptive selector once it exists (PLAN.md "Adaptive choice"); do not add new fixed if-ladders.
+
 ## Hard rules
 
 - **Never claim something works without output that shows it.** "Should work" is a failure.
@@ -53,7 +60,7 @@ Read these three files at the start of every session, in this order, before anyt
 | # | Check | Command (run from the repo root) | Cost |
 | --- | --- | --- | --- |
 | 1 | Syntax, every file | `for f in $(find lua tools -name "*.lua"); do luajit -bl "$f" > /dev/null || echo "FAIL $f"; done` | instant |
-| 2 | Headless logic tests | `luajit tests/run_tests.lua` | 1 s |
+| 2 | Headless logic tests | `python tests/gen_fixtures.py` (once per clone) then `luajit tests/run_tests.lua`; `SKIPPED` means fixtures are missing | 1 s |
 | 3 | Regression guard | `python C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py lua tests tools` | 1 s |
 | 4 | Server scenarios, in parallel | `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag <name>` (prints verdicts; details: `python tools/analyze.py <name>-<map>`) | 2–4 min |
 

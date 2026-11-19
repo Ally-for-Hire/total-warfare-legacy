@@ -91,6 +91,10 @@ def reset_instance(root, job_text):
     remove_tree(gm / "data")
     (gm / "data" / "pb_selftest").mkdir(parents=True)
     (gm / "data" / "pb_selftest" / "job.txt").write_text(job_text)
+    pre = S.REPO / "tools" / "runs" / "predecoded"  # prototype pre-decoded dupes (tools/ad2_to_lua.py), if generated
+    if pre.is_dir():
+        for f in pre.glob("pre_*.txt"):
+            shutil.copyfile(f, gm / "data" / "pb_selftest" / f.name)
     (gm / "console.log").unlink(missing_ok=True)
     auto = gm / "lua" / "autorun" / "server"
     auto.mkdir(parents=True, exist_ok=True)
