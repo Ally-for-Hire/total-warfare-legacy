@@ -24,6 +24,18 @@ Inf.Kinds = {
 }
 Inf.KindOrder = { "combine", "rebels", "police" }
 
+-- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is a required component: infantry anti-armour weapons come from it.
+-- Without it PB still runs on plain HL2 weapons (a safe fallback), but infantry cannot hurt armour and PB says so.
+function Inf.HasSweps()
+	return weapons.Get("weapon_acf_bazooka") ~= nil
+end
+
+hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
+	if not Inf.HasSweps() then
+		MsgN("[PB] REQUIRED component missing: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs). Infantry will use HL2 weapons and cannot hurt armour.")
+	end
+end)
+
 local PROFICIENCY = { WEAPON_PROFICIENCY_POOR, WEAPON_PROFICIENCY_AVERAGE, WEAPON_PROFICIENCY_GOOD, WEAPON_PROFICIENCY_VERY_GOOD }
 local SQUAD_PRICE = 45
 Inf.SlotSpacing = 140
@@ -94,6 +106,16 @@ function Inf.KindFor(Base)
 	return Inf.KindOrder[(Idx - 1) % #Inf.KindOrder + 1]
 end
 
+--- ACF projectiles and the pack's base entity read the owner's player identity; NPCs have none (docs/SWEPS.md).
+function Inf.ShimOwner(NPC)
+	NPC.Nick = function() return "PB Infantry" end
+	NPC.SteamID = function() return "NPC" end
+	NPC.SteamID64 = function() return "0" end
+	NPC.UniqueID = function() return "0" end
+end
+
+local AT_SLOT, AT_WEAPON = 2, "weapon_acf_bazooka" -- one anti-armour soldier in every four
+
 local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	local Def = Inf.Kinds[Kind]
 	local Done = PB.Sched.Span("inf.create")
@@ -105,7 +127,15 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	NPC:SetKeyValue("squadname", Squad.Name)
 	NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
-	NPC:SetKeyValue("additionalequipment", Def.Weapons[(Slot - 1) % #Def.Weapons + 1])
+	local Weapon = Def.Weapons[(Slot - 1) % #Def.Weapons + 1]
+	if Slot % 4 == AT_SLOT % 4 then
+		NPC.PB_AT = true
+		-- With the ACF SWEP pack the soldier carries the real launcher; without it the HL2 RPG is only the prop and PB
+		-- fires the guided missile (sv_infantry_at.lua).
+		Weapon = Inf.HasSweps() and AT_WEAPON or "weapon_rpg"
+	end
+	NPC:SetKeyValue("additionalequipment", Weapon)
+	Inf.ShimOwner(NPC)
 	Done = PB.Sched.Span("inf.spawn")
 	NPC:Spawn()
 	NPC:Activate()

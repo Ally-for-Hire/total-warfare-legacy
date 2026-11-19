@@ -123,7 +123,7 @@ uns\.staging.json` printed at start; mid-run the
   once (ports 27115/27116) in `wall 113s`; main DS afterwards: the five original links, no ACF-3/pb, no srcds left.
   Both runs ended early (probe t=42 and t=24 of 60) on the same real PB bug (task 1.7). flatgrass: navmesh 773 nodes;
   only 1 vehicle per base and 0 captures in 24 s (not yet investigated; see 1.6).
-  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
+  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N] [--seed N]`; up to 4 at once (the seed used is stored in result.json; runs snapshot the addon, so editing during a run is safe).
   The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
 ### Standing priority (owner, 2026-11-19)
@@ -242,6 +242,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
   following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
+- [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-19).** Per-fifth minimum of collectgarbage count: construct 66 -> 78 MB, flatgrass 61 -> 88 MB over 10 min (entities bounded, no entity leak). Unattributed: PB (path/sample tables, adaptive stats, spans) or ACF/Wire/other. Measure with a 30-minute soak with PB idle versus active and PB table sizes at the end. Gate: floor growth under 5 MB per 10 min.
 - [x] **P2 Split `sv_infantry.lua`** (done 2026-11-19: now sv_infantry.lua 245 lines + sv_infantry_warmup.lua + sv_infantry_brain.lua; 88 tests pass) (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
   driver split happens (Phase 2); no behaviour change.
 - [x] **1.4 Quantify and fix the nil-player damage (run m14 measured, m15 fixed, 2026-11-19).** Measured: 100 % of Primitive (377 shape, 18 convex_hull, 2 ladder) and prop2mesh (59) entities were missing; cause `ply:CheckLimit` on a nil player (primitive util.lua:25, prop2mesh.lua:57). Fix: `PasteGuarded` wraps just those classes' duplicator functions with a stand-in owner table for one paste and restores them (sv_vehicles.lua). Result m15: shape 377/377, prop2mesh 59/59, ladder 2/2. Still missing: `primitive_convex_hull` 18 (class does not exist in the installed Primitive: engine says unknown entity type; dupe/version mismatch, skipped gracefully). E2/Starfall chips already spawned. Original text: Compare per-dupe entity counts created vs in the file (decoder:
@@ -273,7 +274,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
 - [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
-- [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
+- [x] **1.G Gate 1 PASSED 2026-11-19 (run g3, 600 s each, ACF 2cb0265d + Primitive ceed7de + CFW a2a909d): both gm_construct and gm_flatgrass pass all 8 gates (construct: 11 caps, 45 kills, 6979 shots; flatgrass: 11 caps, 46 kills, 10321 shots; 0 PB errors).** Original text: 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
   zero PB Lua errors. Paste both verdicts here.
 

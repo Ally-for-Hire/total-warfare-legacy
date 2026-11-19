@@ -454,9 +454,18 @@ function Nav.Request(Requester, From, To, Avoid, Callback)
 end
 
 local function Solve(Req)
-	local S = Nav.Nearest(Req.From)
-	if not S then return end
-	local G = Nav.Nearest(Req.To, Nav.Comp[S])
+	-- The goal decides the component: a vehicle whose nearest node sits on a tiny disconnected island (kerbs, pads,
+	-- fenced yards on big maps) must route from the nearest node of the goal's component, not strand itself.
+	local S, G = nil, Nav.Nearest(Req.To)
+	if G then
+		local Near, D = Nav.Nearest(Req.From, Nav.Comp[G])
+		if Near and D < 900 * 900 then S = Near end
+	end
+	if not S then
+		S = Nav.Nearest(Req.From)
+		if not S then return end
+		G = Nav.Nearest(Req.To, Nav.Comp[S])
+	end
 	if not G then return end
 	if S == G then return { Req.To } end
 

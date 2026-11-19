@@ -401,6 +401,24 @@ else
 	Check(Rev4 == nil, "container with an unsupported revision is rejected")
 end
 
+-- A vehicle starting on a tiny disconnected island still gets a real route (found on gm_bigcity: 72 components) ---
+do
+	local Island = 401
+	Pos[Island], Adj[Island], Comp[Island] = Vector(-60, -60, 0), {}, 2
+	local K = math.floor(-60 / 512) * 65536 + math.floor(-60 / 512)
+	Hash[K] = Hash[K] or {}
+	table.insert(Hash[K], Island)
+	Nav.Count = 401
+	Nav.PathCache = {}
+	local Got
+	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(P) Got = P end)
+	for _ = 1, 5 do Tick() end
+	Check(Got ~= nil and #Got >= 2, "path from a one-node island routes through the goal's component (" .. tostring(Got and #Got) .. " waypoints)")
+	table.remove(Hash[K])
+	Pos[Island], Adj[Island], Comp[Island] = nil, nil, nil
+	Nav.Count, Nav.PathCache = 400, {}
+end
+
 -- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------
 dofile(Root .. "lua/pb/sv_adapt.lua")
 do

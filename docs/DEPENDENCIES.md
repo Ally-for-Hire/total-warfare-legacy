@@ -84,3 +84,15 @@ No direct calls (`WireLib` has no hits). Reached only through ACF.
 3. Paste mutates `Player` metatable functions and a global hook; both belong in the paste driver and disappear
    once PB spawns entities itself without a player.
 4. CFW calls at `sv_unit.lua:148` and `:592` lack existence checks, while the same call elsewhere has them.
+
+## Required component: ACF SWEPs (owner decision 2026-11-19)
+
+ACF-3-SWEPs (github.com/ACF-Team/ACF-3-SWEPs; Workshop copy also seen as item 2923573966) supplies the infantry
+anti-armour weapons (`weapon_acf_bazooka`, `weapon_acf3r_smaw`, `weapon_acf_fim92`, `weapon_acf_panzerschreck`, rifles, MGs...).
+- Detection: `PB.Infantry.HasSweps()` (`weapons.Get("weapon_acf_bazooka")`); shown in the menu snapshot (`HasSweps`) and
+  as a console warning at map start when missing.
+- Fallback when missing (safe by design): infantry keep HL2 weapons and cannot hurt armour; nothing errors.
+- The pack's weapons are not NPC-aware (no `NPCShoot_Primary`): PB must drive them (give the weapon, call the attack
+  from the unit brain). Feasibility is measured by the `--swep-bench` probe job; results in docs/SWEPS.md.
+- Custom NPC SWEPs with guided munitions (anti-armour, anti-air) are planned as a separate small addon, also required.
+- Test clones load it from `gmodds/addons_stage/acf3_sweps` (newest upstream, 3f90fc5 2026-10-25).

@@ -85,7 +85,34 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
-hook.Add("PB_UnitDied", "PBTest", function(U, K) C.kills = C.kills + 1 Log("died %s killer=%s", U.Entry.Name, K and K.Entry.Name or "?") end)
+hook.Add("PB_ATLaunched", "PBTest", function() C.at_launched = (C.at_launched or 0) + 1 end)
+hook.Add("PB_ATDetonated", "PBTest", function() C.at_detonated = (C.at_detonated or 0) + 1 end)
+hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
+	local U = Ent.PB_Unit
+	if not U or not U.Alive then return end
+	local R = U.RemovedLog or {}
+	U.RemovedLog = R
+	R[Ent:GetClass()] = (R[Ent:GetClass()] or 0) + 1
+	local P = Ent:GetPos()
+	U.RemovedAt = U.RemovedAt or string.format("t+%.1fs z=%d", CurTime() - (U.Spawned or CurTime()), P.z)
+end)
+hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	local P = U.Pos
+	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
+		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
+	do
+		local Now, Valid, Phys0 = 0, 0, 0
+		for _, E in ipairs(U.Ents or {}) do
+			if IsValid(E) then
+				Valid = Valid + 1
+				local Ph = E:GetPhysicsObject()
+				if IsValid(Ph) then Now = Now + Ph:GetMass() else Phys0 = Phys0 + 1 end
+			end
+		end
+		local Con = IsValid(U.Ctrl) and U.Ctrl.CFW_GetContraption and U.Ctrl:CFW_GetContraption()
+		Log("  mass: initial=%.0f now=%.0f ents_valid=%d/%d no_phys=%d crew_all_killed=%s", U.InitialMass or -1, Now, Valid, #(U.Ents or {}), Phys0, tostring(Con and Con.ACF_AllCrewKilled))
+	end
+	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s; entities removed while alive: %s first at %s", util.TableToJSON(U.EngineDmg or {}), util.TableToJSON(U.RemovedLog or {}), tostring(U.RemovedAt)) end)
 hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
 hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
 hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
@@ -179,6 +206,28 @@ local function Sample()
 	}
 end
 
+-- Census: table entries held under each PB subsystem (entities and functions are not followed). Taken early and at the
+-- end of a run; growth in one subsystem points at the leak (task P5).
+local function Census()
+	local Out, Seen = {}, {}
+	local function Count(T, Depth)
+		if Seen[T] or Depth > 6 then return 0 end
+		Seen[T] = true
+		local N = 0
+		for K, V in pairs(T) do
+			N = N + 1
+			if type(V) == "table" and not (getmetatable(V) and getmetatable(V).MetaName) then N = N + Count(V, Depth + 1) end
+		end
+		return N
+	end
+	for K, V in pairs(PB or {}) do
+		if type(V) == "table" then Out[tostring(K)] = Count(V, 1) end
+	end
+	return Out
+end
+
+local CensusFirst
+
 local function Finish(Reason)
 	if Done then return end
 	Done = true
@@ -187,7 +236,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -207,7 +256,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -253,9 +302,19 @@ local function Setup()
 		end
 	end
 
+	do -- map hazards: damaging triggers that can kill spawned vehicles (see V.FindSpawnSpot)
+		local H = {}
+		for _, C in ipairs({ "trigger_hurt", "trigger_hurt_ghost", "point_hurt", "func_nobuild" }) do
+			for _, E in ipairs(ents.FindByClass(C)) do
+				local Mn, Mx = E:WorldSpaceAABB()
+				H[#H + 1] = string.format("%s %d,%d,%d..%d,%d,%d", C, Mn.x, Mn.y, Mn.z, Mx.x, Mx.y, Mx.z)
+			end
+		end
+		Notes[#Notes + 1] = "hazards: " .. (#H > 0 and table.concat(H, " | ") or "none")
+	end
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	if not (Job.paste_bench or Job.npc_bench) then
+	if not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("pb_base")
@@ -269,6 +328,7 @@ local function Setup()
 		end
 	end
 	Start = CurTime()
+	timer.Simple(20, function() if PB then CensusFirst = Census() end end)
 	TickMax, TickSum, TickN = 0, 0, 0 -- the first sample must not include server boot and warm-up
 	if Job.npc_bench then -- cold vs warm NPC spawn cost, with and without a weapon (task 1.8)
 		local Plan = {}
@@ -296,6 +356,38 @@ local function Setup()
 			for _, E in ipairs(Made) do E:Remove() end
 			NPCBench[#NPCBench + 1] = { kind = P[1], weapon = P[3], ms = Times }
 			if N >= #Plan then Finish("duration") end
+		end)
+	end
+	if Job.swep_bench then -- can an NPC hold and fire the ACF SWEPs when PB drives them? (docs/SWEPS.md)
+		local Cands = { "weapon_acf_bazooka", "weapon_acf3r_smaw", "weapon_acf_panzerschreck", "weapon_acf_fim92", "weapon_acf_m4a1", "weapon_acf_amr", "weapon_acf_grenadelauncher" }
+		local N = 0
+		timer.Create("PBTest_SwepBench", 2, 0, function()
+			N = N + 1
+			local W = Cands[N]
+			if not W then return Finish("duration") end
+			local R = { weapon = W, registered = weapons.Get(W) ~= nil }
+			local NPC = ents.Create("npc_combine_s")
+			NPC:SetPos(A + Vector(0, 0, 8))
+			NPC:Spawn()
+			NPC:Activate()
+			if Job.swep_shim then NPC.Nick = function() return "PB Infantry" end NPC.SteamID = function() return "NPC" end NPC.SteamID64 = function() return "0" end NPC.UniqueID = function() return "0" end end -- scripted ACF projectiles call Owner:Nick()
+			local Ok, Wep = pcall(NPC.Give, NPC, W)
+			R.give_ok, R.gave = Ok, IsValid(Wep) and Wep:GetClass() or tostring(Wep)
+			local Held = NPC:GetActiveWeapon()
+			R.held = IsValid(Held) and Held:GetClass() or "none"
+			if IsValid(Held) and Held:GetClass() == W then
+				NPC:SetAngles(Angle(0, 0, 0))
+				local Before = #ents.GetAll()
+				local Ok2, Err = pcall(Held.PrimaryAttack, Held)
+				R.attack_ok, R.attack_err = Ok2, not Ok2 and tostring(Err) or nil
+				R.new_ents = #ents.GetAll() - Before
+				R.can_primary = Held.CanPrimaryAttack and select(2, pcall(Held.CanPrimaryAttack, Held)) or "n/a"
+				R.clip = Held:Clip1()
+				R.npc_funcs = { NPCShoot_Primary = Held.NPCShoot_Primary ~= nil, GetNPCBulletSpread = Held.GetNPCBulletSpread ~= nil }
+			end
+			Notes[#Notes + 1] = "swep_bench " .. util.TableToJSON(R)
+			NPCBench[#NPCBench + 1] = R
+			NPC:Remove()
 		end)
 	end
 	if Job.paste_bench then -- time decode and paste of every library entry, one every 2 s (task 1.5)

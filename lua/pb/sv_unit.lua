@@ -610,6 +610,15 @@ function Unit:Slow(Now)
 			if IsValid(Phys) then Mass = Mass + Phys:GetMass() end
 		end
 	end
+	-- Part masses are still being applied for a few seconds after a paste (deferred mass modifiers: a vehicle read 90 t at
+	-- spawn and 12.7 t once settled), so the baseline is measured after they settle; until then the unit counts as whole.
+	if not self.MassSettled then
+		if Now - self.Spawned >= 4 then
+			self.InitialMass, self.MassSettled = math_max(Mass, 1), true
+		else
+			Mass = self.InitialMass
+		end
+	end
 	self.Health = Mass / self.InitialMass
 	if self.Health < 0.2 then return self:Die() end
 
@@ -750,6 +759,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Inf = DmgInfo:GetInflictor()
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
+	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
 		if Attacker.Pos and Victim.Pos then
@@ -760,6 +770,16 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 		Victim.ThreatDir = (DmgInfo.Origin - Victim.Pos):GetNormalized()
 		Victim.ThreatTime = CurTime()
 	end
+end)
+
+-- Engine damage (fall, crush, world, blast) never passes the ACF hook; keep the biggest recent hit per type for diagnosis.
+hook.Add("EntityTakeDamage", "PB_EngineDamage", function(Ent, DmgInfo)
+	local Unit = Ent.PB_Unit
+	if not Unit or not Unit.Alive then return end
+	local T = Unit.EngineDmg or {}
+	Unit.EngineDmg = T
+	local Type = DmgInfo:GetDamageType()
+	T[Type] = (T[Type] or 0) + DmgInfo:GetDamage()
 end)
 
 -- Lifecycle ---------------------------------------------------------------------------------------

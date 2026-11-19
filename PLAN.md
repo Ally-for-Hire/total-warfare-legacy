@@ -187,6 +187,52 @@ is trusted and may run; any other chip is stripped unless an admin approved it. 
 PB works out which of its functions are lost and does that job itself (for example through the AIO controller or Wire
 inputs it can legally drive), and records the outcome so the selector learns which substitutions work.
 
+### Design north star: a MOBA-style general contest (owner directive 2026-11-19)
+
+Play like League of Legends: lots of small units fighting small battles constantly, while a few big units shift the tide.
+The twist: **the small units pack a punch and will destroy a lone big unit, and intentionally do so**. The game is a
+strategic battle between two competent, constantly adapting generals who understand threats and deploy units to answer
+them, using positioning, composition and strategy. The owner's examples (grain of salt, all of them must be emergent
+behaviour of a cost-efficient general, not scripted): spend long periods building up areas and units for assaults while
+keeping pressure on; flank and probe for weak spots in the enemy's claim; minimise losses and keep reserves so that
+not everything falls.
+
+What this means for the design (to be turned into tasks by the design pass, not guessed here):
+- **Cost efficiency is the general's first principle.** Every decision is scored by expected value per point spent:
+  buy the cheapest counter to the threat actually seen, trade infantry for armour when the exchange rate favours it,
+  retreat or recycle when a fight is a losing trade. The adaptive selector (docs/ADAPTIVE.md) learns the exchange
+  rates from real outcomes (per matchup: our unit type vs theirs, cost lost vs cost destroyed).
+- **Rock-paper-scissors with teeth.** Infantry squads need anti-armour punch (AT weapons, flanking, ambush from cover)
+  so a lone tank that wanders ahead of its screen dies; tanks must be escorted, screened and supported (AA, SPG) to
+  survive. Tune damage and cost so that N cheap units beat one expensive unit when they have positioning, and lose
+  badly without it. Measure it: a headless duel matrix (unit type x unit type x count) sets the exchange-rate table.
+- **Two generals with a shared model.** Each side keeps a belief about the enemy (contacts, last seen, composition,
+  front line, weak points) and a plan layer on top of the existing orders: staging areas (mass up behind a front),
+  pressure (small constant skirmishes for tempo and income), assault (committed push on the weakest zone when the force
+  ratio is favourable), flank (second axis chosen from the influence field), reserve (a share of points and units kept
+  back, released when a front breaks), fall-back (preserve units when the ratio turns).
+- **Lanes and waves.** Constant low-cost minion-like infantry waves along the paths between bases and zones give the
+  "small battles constantly" tempo; big units are timing windows (bought when the general judges the counter is absent).
+- **Legibility for players.** The player never has to think (see Anticipatory design): the front, the plan (assault,
+  hold, flank) and the reason for it are visible in the world and in the spectator HUD.
+- **Proof.** Scenario tests with scripted opposing compositions where the intended behaviour must emerge from the
+  scoring (a lone tank is killed by a screen; a screened tank wins; a general with a reserve survives a feint), plus
+  long self-play runs measuring cost efficiency (points destroyed per point lost) for each general version.
+
+**Knowledge and counters (owner addendum 2026-11-19).**
+- The **generals are omniscient about players**: the plan layer always knows what players have fielded (class, rough
+  strength, position) and reacts to it, because players are crafty and can bring anything (VTOLs, planes, massive min-maxed
+  tanks) and the AI must have some answer so it does not simply die. The **individual units are not omniscient**: they
+  see what their sensors and squad share; the general only turns its knowledge into orders, purchases and staging.
+  (Knowledge of AI-vs-AI opponents stays belief-based, built from contacts.)
+- **A counter for everything.** The general keeps a threat table (what threatens us -> cheapest effective answer): air
+  -> AA vehicles and AA infantry, heavy armour -> massed anti-armour infantry, guided missiles and SPG, VTOL/plane ->
+  AA plus fast interceptors; the table is learned (docs/ADAPTIVE.md), seeded by costs and ACF stats.
+- **ACF SWEPs are a required component** for infantry punch (installed pack: ACF-3-SWEPs, upstream ACF-Team). They are
+  not NPC-aware, so PB drives them for NPCs. The owner is considering **custom ACF NPC SWEPs with guided munitions** for
+  exactly this (anti-armour, anti-air); build them as a small separate addon PB treats as required, with a fallback to
+  plain HL2 weapons and a clear message when the component is missing.
+
 ### Anticipatory design and continuous research (owner directive 2026-11-19)
 
 - **Out-intuit the player, always.** The player never has to think: the right thing already happened before they asked.

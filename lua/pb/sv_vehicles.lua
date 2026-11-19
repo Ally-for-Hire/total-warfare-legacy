@@ -230,8 +230,40 @@ end
 local HullTr = {}
 local HullData = { output = HullTr, mask = MASK_SOLID }
 
+--- True when a damaging map trigger overlaps the vehicle's footprint (maps have kill zones, acid, out-of-bounds hurt volumes).
+local function InHazard(Ground, Footprint)
+	for _, E in ipairs(ents.FindInBox(Ground - Vector(Footprint, Footprint, 40), Ground + Vector(Footprint, Footprint, 200))) do
+		local C = E:GetClass()
+		if C == "trigger_hurt" or C == "trigger_hurt_ghost" or C == "point_hurt" or C == "func_nobuild" then return true end
+	end
+	return false
+end
+
+local function HullClear(Ground, Footprint, Filter)
+	if InHazard(Ground, Footprint) then return false end
+	HullData.start = Ground + Vector(0, 0, 24)
+	HullData.endpos = Ground + Vector(0, 0, 26)
+	HullData.mins = Vector(-Footprint, -Footprint, 0)
+	HullData.maxs = Vector(Footprint, Footprint, 120)
+	HullData.filter = Filter
+	util.TraceHull(HullData)
+	return not HullTr.Hit
+end
+
 --- Finds a clear ground spot around Center for a vehicle with the given footprint radius.
+--- Ladder: rays around the preferred facing first; then known-drivable navmesh nodes nearest the base (city streets,
+--- tight yards); the caller reports failure only when both find nothing.
 function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
+	-- A spot must lie on the base's own navmesh component, within 250 u (3D) of a node: that rules out rooftops,
+	-- overhangs and fenced-off islands that a straight-down trace happily accepts on a city map.
+	local Nav = PB.Nav
+	local Root = Nav and Nav.Ready and Nav.Nearest(Center)
+	local Comp = Root and Nav.Comp[Root]
+	local function OnNav(P)
+		if not Comp then return true end
+		local N, D2 = Nav.Nearest(P, Comp)
+		return N ~= nil and D2 < 250 * 250
+	end
 	local Step = 360 / 12
 	for Ring = 1, 4 do
 		local Dist = 250 + Footprint * 1.4 * Ring
@@ -241,16 +273,20 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 			local Dir = Angle(0, Yaw, 0):Forward()
 			local P = Center + Dir * Dist
 			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
-			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid then
-				HullData.start = Down.HitPos + Vector(0, 0, 24)
-				HullData.endpos = Down.HitPos + Vector(0, 0, 26)
-				HullData.mins = Vector(-Footprint, -Footprint, 0)
-				HullData.maxs = Vector(Footprint, Footprint, 120)
-				HullData.filter = Filter
-				util.TraceHull(HullData)
-				if not HullTr.Hit then return Down.HitPos end
-			end
+			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid and OnNav(Down.HitPos) and HullClear(Down.HitPos, Footprint, Filter) then return Down.HitPos end
 		end
+	end
+
+	if not (Nav and Nav.Ready) then return end
+	local Near, MaxD2 = {}, 3500 * 3500
+	for N = 1, Nav.Count do
+		local D2 = Nav.Pos[N]:DistToSqr(Center)
+		if D2 < MaxD2 and D2 > 200 * 200 and (not Comp or Nav.Comp[N] == Comp) then Near[#Near + 1] = { N = N, D2 = D2 } end
+	end
+	table.sort(Near, function(A, B) return A.D2 < B.D2 end)
+	for I = 1, math.min(#Near, 40) do
+		local P = Nav.Pos[Near[I].N]
+		if HullClear(P, Footprint, Filter) then return P end
 	end
 end
 
