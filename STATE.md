@@ -40,6 +40,11 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 27 | Map with no navmesh/nodes far below the origin (gm_desertdriving_2017): grid of 0 nodes | grid centred on (0,0,0) | spawn-point centres, rebuild when players/bases appear (live: 1922 nodes, lanes 31k edges) | F R |
 | 28 | Lag from HL2 NPC AI | engine schedules, sensing, relationship table, server corpses | PB NextBot soldiers `pb_infantry_engine 1` (`lua/entities/pb_soldier.lua`); A/B abn/abb: same server cost at 12 soldiers, 4x AT launches, 14x missile damage, kills 2 vs 0; vehicles no longer treat soldiers as walls | F R (default 0 until a live look) |
 | 29 | Live testing in the owner's client | | `tools/live.py` + `lua/pb/sv_live.lua` (docs/LIVE.md), monitor on `live.py watch` | F |
+| 30 | Rockets still ERROR model | `rpg_missile` sets its own model in Spawn | PB missile body `lua/entities/pb_missile.lua` (needs a map reload to register) | F (look: O) |
+| 31 | Things doing things forever | open-ended loops in brains | per-vehicle predict -> attempt -> record brains (`sv_brain.lua`, docs/BRAIN.md), vehicle movement converted; squads, AT, general next | partly |
+| 32 | Tanks show sides/rear to enemies | drove the route regardless of the enemy | back along the route facing a close visible enemy; always face the threat when stopped | F T |
+| 33 | Vehicles waste ammo on safe-zone soldiers | soldiers in their own base were targets | not targeted there, and immune there | F |
+| 34 | Own tank: links/armour/seat | not reproduced: in-game AD2 paste as the player keeps links and armour; no player-owned entity existed when checked | `pb_live_report ents/pastetest/seats` the moment it is spawned | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
