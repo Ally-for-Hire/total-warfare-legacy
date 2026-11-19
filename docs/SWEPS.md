@@ -88,3 +88,11 @@ Read from the staged pack (`addons_stage/acf3_sweps`, `weapon_acf_bazooka.lua`, 
 - **Weapon choice is adaptive** (`PB.Adapt` context `w:<armor|light|air>`): `swep` (the pack's rocket) or `guided`
   (PB's ATGM-warhead missile). Priors favour the pack's rocket against light vehicles and the guided missile against
   MBT/SPG; air is guided only (a dumb 82 m/s rocket cannot catch aircraft). Without the pack every launch is guided.
+
+## Three launchers per AT soldier (combat-3, 2026-11-19)
+
+AT soldiers now carry every installed pack launcher (`Inf.AT_LAUNCHERS`: `weapon_acf3r_smaw` 83 mm HEAA 208 m/s,
+`weapon_acf_panzerschreck` 88 mm 110 m/s, `weapon_acf_bazooka` 60 mm 82 m/s; all share `weapon_acf_base` and the same
+`Adapter.FireMissile` path). The base `PrimaryAttack` checks neither next-fire time nor deploy state, so PB fires the
+chosen held launcher directly (`Inf.SwepOf(NPC, Class)`; `SelectWeapon` is only the look). Choice: `PB.Adapt` context
+`l:<fast|slow>` by target ground speed. Warm-up spawns each launcher once. Results: docs/MATCHUPS.md round 4.

@@ -100,7 +100,7 @@ Summary (12 duels each, one seed, so a direction, not a statistic):
 - **Squad survival on open ground roughly doubled**: flatgrass mean time to wipe 34 s before, at least 67 s after (two
   squads outlived the run). Construct: 4 of 6 squads lived longer or survived.
 - **Kills per squad (per 45 points) flat**: 20 kills before, 19 after (1.67 vs 1.58 per squad). Hiding trades some
-  firing time for survival; the MBT dip on flatgrass is a different library dupe in that run whose armour ate every jet.
+  firing time for survival; the MBT dip on flatgrass is a different library dupe in that run (CORRECTION, round 4: not its armour; it sat stuck inside its base safe zone, which blocks all ACF damage).
 - **The pack's launcher now kills vehicles**: 3 kills (2 LT, 1 IFV) and 961 damage from `weapon_acf_bazooka`, against 0 in
   every earlier run. Its 60 mm HEAT is weak against MBT armour (97 damage from 3 rockets), which is why weapon choice is
   adaptive and the outcome score now scales with damage dealt (0.15-0.6 for a non-kill).
@@ -112,3 +112,52 @@ Summary (12 duels each, one seed, so a direction, not a statistic):
   soldier fires only once before the squad dies (cooldown 3-8 s vs 20-30 s survival), so next levers are launching
   from beyond the IFV's effective range at first sight (skip the hunt approach), two AT soldiers per squad against
   light vehicles, and a pack rocket faster than 82 m/s (SMAW/panzerschreck) for crossing targets.
+
+## Round 4 (combat-3, commit 5bf53f2): light-vehicle reach, 2-AT squads, launcher per target speed, safe-zone fix; 3 seeds
+
+Changes: against light vehicles (any role but MBT/SPG) the AT soldier launches at 1.5 x `pb_at_range` (4800 u) on first
+sight and hunts from 0.85 x that (`Aim.LaunchRange`, `Aim.Standoff`); armour keeps the adaptive near/mid/far range.
+Riflemen scatter to cover as soon as a light vehicle is inside that reach (armour: half range, as before). Squads compose
+one or two AT soldiers (`PB.Adapt` context `comp:<light|armor>`, from the general's intel threat mix, else on first
+vehicle contact; scored on wipe by the squad's vehicle damage and kills). AT soldiers carry every installed pack launcher
+(SMAW 83 mm 208 m/s, panzerschreck 88 mm 110 m/s, bazooka 60 mm 82 m/s) and `PB.Adapt` context `l:<fast|slow>` picks one
+per shot by target ground speed (fast = over 250 u/s). Units inside their own base safe zone are no longer AT targets.
+
+**Why one MBT took no damage (round 3 sw MBT flatgrass).** Not armour and not non-ACF props: the dupe
+(`BandidiSonikGynaeBoombaLT2`, 1.6 t, filed as MBT) was stuck (`why=nodrive`) beside its base the whole run, inside
+the base safe zone, where `sv_factions.lua` `ACF_PreDamageEntity` blocks all ACF damage and the unit never fires (hence
+the squad 4/4 alive). 8 jets fused and produced no damage event at all. New probe counters prove the pattern: the old
+code (c5b, 12 runs) detonated **17** missiles on targets inside their safe zone (`at_end_insafe`, all wasted); the new
+code (c5n, 18 runs) **0**. The fix is targeting, not warhead: the 152 mm HEAT and top attack were never the limit there.
+
+Runs: before = `c5b-<role>-s<22|33>` (HEAD 4fe12ae, 2 seeds; round 3 seed 11 is listed above), after =
+`c5n-<role>-s<11|22|33>` (5bf53f2, 3 seeds). sw mode (pack loaded), 150 s, both maps. Kills = vehicles killed by the
+squad (`InfHit` set); lifetime = s from squad spawn to wipe, a squad alive at the end counts 150 (a lower bound).
+All 30 runs ended by duration with 0 PB errors and no hang (vehicle-vs-vehicle gates fail by design in a duel).
+
+| Role | Map | Kills before, mean (min-max), n=2 | Kills after, n=3 | Lifetime before | Lifetime after | AT damage before / after |
+| --- | --- | --- | --- | --- | --- | --- |
+| IFV | construct | 1.0 (1-1) | 1.7 (1-3) | 99 (65-134) | 138 (114-150; 2 alive) | 566 / 2947 |
+| IFV | flatgrass | 1.0 (1-1) | **0.0 (0-0)** | 23 (11-36) | 14 (11-19) | 110 / 15 |
+| LT | construct | 4.0 (4-4) | 2.7 (1-4) | 67 (16-118) | 65 (23-92) | 650 / 831 |
+| LT | flatgrass | 1.0 (1-1) | 1.7 (0-3) | 40 (30-49) | 48 (20-70) | 46 / 211 |
+| MBT | construct | 3.0 (1-5) | 2.7 (2-3) | 93 (69-117) | 68 (24-150; 1 alive) | 2350 / 959 |
+| MBT | flatgrass | 0.5 (0-1) | **1.7 (1-2)** | 93 (35-150; 1 alive) | 82 (34-150; 1 alive) | 158 / 1877 |
+
+Reading (n = 2-3 per cell, the spread is wide, so these are directions):
+
+- **MBT on open ground fixed**: 0.5 -> 1.7 kills per squad, every after-run killed at least one MBT (before: one run
+  with zero). Over all roles kills per squad are flat: 1.75 before (21 / 12), 1.72 after (31 / 18); the gains (MBT flatgrass,
+  IFV construct, LT flatgrass) are offset by LT construct and IFV flatgrass.
+- **2-AT squads hit harder**: squads that composed `2at` averaged 2.3 kills (7 runs), `1at` 1.4 (11 runs), mixed roles.
+- **Launcher choice works**: of 36 pack shots, SMAW 21, panzerschreck 11, bazooka 4 (before: bazooka only, 20 shots);
+  pack rocket damage 3547 total over 12 runs before (296 per run), 9511 over 18 after (528 per run).
+- **Still not met: a fast IFV on open ground.** Flatgrass IFV squads die in 11-19 s and fire 1-2 pack rockets with no
+  guided launch and ~0 damage. The duel spawns the squad 1800 u from the vehicle in its full view on open ground, so it
+  is inside the IFV's gun range before the first launch; the longer reach cannot help there. Next levers: approach
+  out of sight (spawn/hunt from behind cover or terrain), a guided first shot against fast targets (the guided missile
+  steers; the dumb rocket missed every time here), and checking pack rocket hit rate against crossing IFVs
+  (`at_hits_swep` per launch).
+- Not done: riflemen aiming at exposed crew. ACF-3 crew are `acf_crew` entities inside the hull; HL2 rifle AI shoots only
+  NPC/player enemies, so this needs PB-driven rifle fire like the launcher path. Small arms already do some damage
+  (`at_dmg_smallarms` up to 6988 in one run).
