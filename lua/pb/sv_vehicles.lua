@@ -230,7 +230,17 @@ end
 local HullTr = {}
 local HullData = { output = HullTr, mask = MASK_SOLID }
 
+--- True when a damaging map trigger overlaps the vehicle's footprint (maps have kill zones, acid, out-of-bounds hurt volumes).
+local function InHazard(Ground, Footprint)
+	for _, E in ipairs(ents.FindInBox(Ground - Vector(Footprint, Footprint, 40), Ground + Vector(Footprint, Footprint, 200))) do
+		local C = E:GetClass()
+		if C == "trigger_hurt" or C == "trigger_hurt_ghost" or C == "point_hurt" or C == "func_nobuild" then return true end
+	end
+	return false
+end
+
 local function HullClear(Ground, Footprint, Filter)
+	if InHazard(Ground, Footprint) then return false end
 	HullData.start = Ground + Vector(0, 0, 24)
 	HullData.endpos = Ground + Vector(0, 0, 26)
 	HullData.mins = Vector(-Footprint, -Footprint, 0)

@@ -85,11 +85,20 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
+hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
+	local U = Ent.PB_Unit
+	if not U or not U.Alive then return end
+	local R = U.RemovedLog or {}
+	U.RemovedLog = R
+	R[Ent:GetClass()] = (R[Ent:GetClass()] or 0) + 1
+	local P = Ent:GetPos()
+	U.RemovedAt = U.RemovedAt or string.format("t+%.1fs z=%d", CurTime() - (U.Spawned or CurTime()), P.z)
+end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
 	local P = U.Pos
 	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
-	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s", util.TableToJSON(U.EngineDmg or {})) end)
+	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s; entities removed while alive: %s first at %s", util.TableToJSON(U.EngineDmg or {}), util.TableToJSON(U.RemovedLog or {}), tostring(U.RemovedAt)) end)
 hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
 hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
 hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
@@ -279,6 +288,16 @@ local function Setup()
 		end
 	end
 
+	do -- map hazards: damaging triggers that can kill spawned vehicles (see V.FindSpawnSpot)
+		local H = {}
+		for _, C in ipairs({ "trigger_hurt", "trigger_hurt_ghost", "point_hurt", "func_nobuild" }) do
+			for _, E in ipairs(ents.FindByClass(C)) do
+				local Mn, Mx = E:WorldSpaceAABB()
+				H[#H + 1] = string.format("%s %d,%d,%d..%d,%d,%d", C, Mn.x, Mn.y, Mn.z, Mx.x, Mx.y, Mx.z)
+			end
+		end
+		Notes[#Notes + 1] = "hazards: " .. (#H > 0 and table.concat(H, " | ") or "none")
+	end
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
 	if not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
