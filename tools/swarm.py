@@ -6,6 +6,9 @@ nothing to restore if a run dies. Each instance gets its own port. Runs end earl
 
     python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x [--keep-going] [--units 3] ...
 
+Several workers (git worktrees of this repo) may run at once: give each its own --slot; a machine-wide cap
+(PB_MAX_SERVERS, default 6) makes later launches wait. The addon tested is the checkout this script lives in.
+
 Results: tools/runs/<tag>-<map>/ (console.log, result.json, verdict.json), same as selftest.py.
 """
 import argparse, os, pathlib, shutil, subprocess, sys, time
@@ -16,6 +19,7 @@ import selftest as S  # shared: paths, junction helpers, job file, hang detectio
 SWARM = pathlib.Path(os.environ.get("PB_SWARM", r"C:\Users\owner\gmodds\swarm"))
 BASE_PORT = 27115
 MAX_PARALLEL = 4
+MAX_SERVERS = int(os.environ.get("PB_MAX_SERVERS", "6"))  # whole machine, all agents together (RAM is the limit)
 # Addons a clone loads besides ACF-3 and PB (ACE family and unrelated test addons are left out on purpose).
 ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping", "sprops", "improved-weight",
           "makespherical", "starfallex", "tanktracks"]
@@ -126,6 +130,22 @@ def reset_instance(root, job_text, map_name=None, sweps=True):
     shutil.copyfile(S.REPO / "tools" / "pb_selftest_probe.lua", auto / "pb_selftest.lua")
 
 
+def servers_running():
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq srcds.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    return sum(1 for l in out.splitlines() if l.lower().startswith('"srcds.exe"'))
+
+
+def wait_for_capacity(need, slot):
+    """Several agents share the machine: wait (staggered by slot) until `need` more servers fit under MAX_SERVERS."""
+    time.sleep(slot * 1.5)
+    waited = 0
+    while servers_running() + need > MAX_SERVERS:
+        if waited % 60 == 0:
+            print(f"waiting for server capacity ({servers_running()} running, cap {MAX_SERVERS})", flush=True)
+        time.sleep(5)
+        waited += 5
+
+
 def launch(root, map_name, n):
     cmd = [str(root / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
            "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv",
@@ -153,6 +173,7 @@ def main():
     S.add_job_args(ap)
     ap.add_argument("--maps", default="gm_construct,gm_flatgrass")
     ap.add_argument("--tag", default="swarm")
+    ap.add_argument("--slot", type=int, default=0, help="parallel workers: each slot owns clones i(4*slot)..i(4*slot+3) and their ports")
     ap.add_argument("--no-sweps", action="store_true", help="leave the ACF SWEP pack out (tests the HL2-only fallback)")
     args = ap.parse_args()
     maps = [m for m in args.maps.split(",") if m]
@@ -163,10 +184,11 @@ def main():
             sys.exit("preflight failed: " + what)
 
     job_text = __import__("json").dumps(S.job_from_args(args))
+    wait_for_capacity(len(maps), args.slot)
     runs, t0 = [], time.time()
     try:
-        for n, m in enumerate(maps):
-            tag = f"{args.tag}-{m}" + (f"-{n + 1}" if maps.count(m) > 1 else "")
+        for n, m in enumerate(maps, args.slot * 4):
+            tag = f"{args.tag}-{m}" + (f"-{n % 4 + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
             reset_instance(root, job_text, m, not args.no_sweps)
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
