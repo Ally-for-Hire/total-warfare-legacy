@@ -22,7 +22,7 @@ PB.CV = {
 	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
-	SquadsPerBase  = Var("squads_per_base", 2, "Infantry squads each base keeps alive.", 0, 8),
+	SquadsPerBase  = Var("squads_per_base", 4, "Infantry squads each base keeps alive (cheap, punchy: constant small fights).", 0, 8),
 	SquadSize      = Var("squad_size", 4, "Soldiers per infantry squad.", 1, 8),
 	MaxNPCs        = Var("max_npcs", 40, "Global cap on live PB infantry NPCs.", 0, 200),
 	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
