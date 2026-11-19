@@ -40,6 +40,15 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**TOP OPEN PERF (soak1, 20 min war-start, bigcity + flatgrass, all gates pass, no errors/hangs):** (1) Lua heap floor
+climbs 49 -> 117 MB (bigcity) and 49 -> 133 MB (flatgrass), peak 293 MB; PB's own tables are bounded (dead units leave
+Units.List; debug recorder ring 2048 + capped tracks), G.ACF barely grows: the owner is outside PB's tables (ACF bullets/
+effects, prop2mesh/proper_clipping caches, engine). Next: census by global table with byte estimates, or a soak with
+PB idle and players spawning/removing the same dupes, to name the owner. (2) Hitches: 169 of 1200 s had a tick > 100 ms;
+idle-GC steps of 147-165 ms freeing ~0 KB happened 204 times (LuaJIT atomic phase over a 100-290 MB heap; the idle-GC
+step lands it in PB's budget, without it allocation would land it anyway). Next: measure ticks with idle GC off
+(GcMs=0) vs on in a 10-min run; try collectgarbage("setstepmul") tuning; shrink the heap per (1).
+
 **Duel duel1 (IFV vs 4-man squad, speed-aware AT weapon choice 247facc): squad survives 42-50 s (was 11-19 s) but still 0 kills; the AA-35 stops to shoot, so most shots are not "fast" context. Open.**
 
 **Run ws9 (4 infantry squads per base, was 2; seed 22, war-start 360 s): ALL gates pass on 3 maps; kills incl. infantry construct 9, flatgrass 21 (17 vehicle + missiles), bigcity 1 (25 hits: armies met late, one seed); PB mean 0.79-1.03 ms/tick, unchanged. Kept.**
