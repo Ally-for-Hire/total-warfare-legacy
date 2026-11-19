@@ -46,10 +46,14 @@ uns\.staging.json` printed at start; mid-run the
   ACF-3 staged + bundled dupes, advdupe2/cfw/wire on server), rc=0. Negative: `PB_ACF3=C:/nope/ACF-3` ->
   `MISSING ACF-3 staged`, `preflight failed: ...`, rc=1, server untouched (5 links, no manifest).
   Every real run now runs preflight first.
-- [ ] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
+- [x] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
   with booleans: `no_pb_errors`, `all_spawned`, `moved`, `fired`, `hit`, `killed`, `captured`,
   `restored`, plus the numbers behind each. Exit code 0 only if all requested gates pass.
   *Check:* run it on an existing run folder; file exists; exit code matches content.
+  *Result (verified 2026-11-19):* `python tools/analyze.py t01 --json` wrote `tools/runs/t01/verdict.json`;
+  full set rc=1 (`no_pb_errors all_spawned moved fired hit killed` fail, `captured restored` pass);
+  `--gates captured,restored` rc=0; `--gates no_pb_errors` rc=1 (quotes `[pb_npc_bases] attempt to compare number
+  with nil`). The verdict also scans the archived console.log, because the probe's own error list missed it.
 - [ ] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
   PB hook count, entity count by `PB_Unit`/`PB_Squad`. (Entity total is already there.)
   *Check:* one 60 s run; `analyze.py` prints first and last value of each.
@@ -77,6 +81,12 @@ Later phases are expanded into tasks when their turn comes (PLAN.md section 4). 
 into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
+- **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
+  `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
+  defect; decide the fix in 1.1 (task: attribute to a fake/none owner path, verified against AD2/ACF source).
+- (run t01) Probe ended on its watchdog (`reason: watchdog`) with 1 sample row; 20 s job took 201 s wall.
+- (run t01) `base_scalable/init.lua:135 attempt to call field 'SetModel'` comes from ACF-3, not PB (not counted
+  by the verdict; it contains no `pb_` marker).
 
 - Harness staging is crash-safe for a kill mid-run (0.1, 0.2); boot and mid-restore kills still to prove (0.6).
 - `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
@@ -102,3 +112,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.1 done (manifest + idempotent restore in selftest.py). Found Percentile bug (see defects).
 - 2026-11-19: 0.2 done (startup heal + --heal-only, crash-tested at 15 s).
 - 2026-11-19: 0.3 done (preflight, positive and negative tested).
+- 2026-11-19: 0.4 done (verdict.json; scans console.log; gate subsets).
