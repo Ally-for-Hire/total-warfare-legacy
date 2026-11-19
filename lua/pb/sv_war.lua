@@ -83,7 +83,11 @@ end
 -- map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
 local SkyTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local UpA, UpB = Vector(0, 0, 40), Vector(0, 0, 32768)
+local WetP = Vector()
 local function Outdoors(P)
+	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
+	WetP:SetUnpacked(P.x, P.y, P.z + 24)
+	if bit.band(util.PointContents(WetP), CONTENTS_WATER) ~= 0 then return false end
 	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
 	util.TraceLine(SkyTr)
 	local O = SkyTr.output

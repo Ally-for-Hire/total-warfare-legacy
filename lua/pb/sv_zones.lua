@@ -102,7 +102,8 @@ function Generate()
 	for I, P in ipairs(Candidates) do
 		SkyTr.start, SkyTr.endpos = P + Vector(0, 0, 40), P + Up
 		util.TraceLine(SkyTr)
-		if SkyTr.output.HitSky or not SkyTr.output.Hit then Sky[#Sky + 1] = P end
+		local Dry = bit.band(util.PointContents(P + Vector(0, 0, 24)), CONTENTS_WATER) == 0
+		if Dry and (SkyTr.output.HitSky or not SkyTr.output.Hit) then Sky[#Sky + 1] = P end
 		if I % 64 == 0 then PB.Sched.Yield() end
 	end
 	if #Sky > 0 then Candidates = Sky end
