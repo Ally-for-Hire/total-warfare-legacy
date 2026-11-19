@@ -123,6 +123,7 @@ function Generate()
 		Placed = Placed + 1
 	end
 
+	print(string.format("[PB] zones: placed %d of %d wanted (%d candidate nodes in the base's navmesh component of %d nodes)", Placed, Want, #Candidates, Nav.Count))
 	hook.Run("PB_ZonesChanged")
 	return true, Placed
 end
