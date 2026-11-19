@@ -1180,6 +1180,8 @@ end
 dofile(Root .. "tests/paste_test.lua")(Check, Root)
 -- ACF endless-loop guard (docs/HANG.md)
 dofile(Root .. "tests/acf_guard_test.lua")(Check, Root)
+-- Chip stripping (docs/CHIPS.md)
+dofile(Root .. "tests/chips_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
