@@ -191,6 +191,16 @@ function Unit:Activate(Now)
 	end
 
 	self.Ctrl = Ctrl
+	if IsValid(Ctrl.Baseplate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
+		local U = self
+		Ctrl.Baseplate:CallOnRemove("PB_EarlyRemove", function()
+			if U.Alive and CurTime() - U.Spawned < 12 and not U.RemovalLogged then
+				U.RemovalLogged = true
+				local Where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
+				MsgN("[PB-stall] baseplate of " .. tostring(U.Entry.Name) .. " removed " .. math.floor((CurTime() - U.Spawned) * 10) / 10 .. " s after spawn by " .. Where:sub(1, 400))
+			end
+		end)
+	end
 	local T = Ctrl:GetTable()
 	self.T = T
 	self.Baseplate = T.Baseplate
@@ -1164,6 +1174,12 @@ end
 
 function Unit:Die(Why)
 	if not self.Alive then return end
+	if Why == "removed" and CurTime() - self.Spawned < 12 then -- every part vanished in the first seconds: not a fight, a bad dupe on this server
+		MsgN(string.format("[PB-stall] DESPAWN %s why=removed_early age=%.1f s (parts vanished right after spawn; counted against its drive, not bought again after two)",
+			tostring(self.Entry.Name), CurTime() - self.Spawned))
+		PB.Vehicles.DriveReport(self.Entry, 0, "early:" .. self.Id)
+		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+	end
 	self.DeathWhy = Why or "?"
 	self:Shutdown()
 	local Killer = self.LastAttacker
