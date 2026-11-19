@@ -4,7 +4,7 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
-- **Phase:** 0 — Safe ground (Gate 0 passed; 0.8 paste spike remains, then Phase 1)
+- **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
   PB Menu and HUD (no client has ever connected).
@@ -86,7 +86,7 @@ uns\.staging.json` printed at start; mid-run the
   guarded only by the unit pump (`sv_unit.lua:796`), so one ACF rename kills every unit and production re-spawns
   them (churn; needs the Phase 6 breaker); the wrapped `ACF_PreFireWeapon` function and the damage hooks have no
   pcall; paste swaps `Player` metatable functions (global side effect).
-- [ ] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
+- [x] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
   Read the installed AD2 sources (`addons_stage/advdupe2/lua/advdupe2/sh_codec.lua`, `sv_clipboard.lua`,
   and ACF's `DoSpawn`/entity `ApplyDupeInfo` paths) and write `docs/PASTE.md`: (a) the exact bytes of a v5 file
   and how `util.Decompress` + deserialize recovers `Entities`/`Constraints`/`HeadEnt` (AD2 already uses
@@ -96,13 +96,21 @@ uns\.staging.json` printed at start; mid-run the
   ones decoded offline in Python with a class histogram, (e) an honest list of what is unverified.
   Change no code. *Check:* `docs/PASTE.md` exists with (a)-(e). Design of the driver itself is then an Opus task
   (new driver, same layer; gate: all 16 bundled dupes spawn identically to AD2 on a test run).
+  *Result (verified 2026-11-19):* `docs/PASTE.md` (a)-(e) + proposed shape + unverified list; `tools/ad2_decode.py`
+  (152 lines) decodes all 16 bundled dupes with zero trailing bytes (`16 dupes decoded`). Headlines: (1) v5 format fully
+  specified, decompress is the engine's `util.Decompress` (AD2 itself uses it); (2) AD2's paste already supports
+  `Player = nil`, so PB's player-picking and Player-metatable stubs are unnecessary; (3) AD2's default mode copies
+  every dupe key onto the entity (`table.Add`, `sv_clipboard.lua:864`): a homebrew paster whitelists keys; (4) the
+  "public" dupes contain 8 E2 chips and 1 Starfall chip (code!) and depend on Primitive, prop2mesh and TankTracks;
+  (5) ACF and Wire hook `AdvDupe2_PreCreateEntity` / `AdvDupe_FinishPasting`, which any paster must fire.
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
 - [ ] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
   Record here exactly what happened: how many vehicles spawned, activated, moved, fired; every PB error.
   Do not fix anything in this task — only observe and write the findings as new tasks 1.2+ below.
 - [ ] **1.2+** (written by task 1.1 from evidence; one defect per task, each with its own failing
-  test or probe assertion first)
+  test or probe assertion first). Candidate for 1.2, from 0.8: stop requiring a player; pass `Player = nil` to the
+  existing paste call and delete the metatable stubs (AD2 supports it, read in source; unverified at runtime).
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
   zero PB Lua errors. Paste both verdicts here.
@@ -151,3 +159,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.5 done. 0.6 moved above 0.7/0.8.
 - 2026-11-19: 0.6 done: Gate 0 passed.
 - 2026-11-19: 0.7 done (docs/DEPENDENCIES.md).
+- 2026-11-19: 0.8 done (docs/PASTE.md, tools/ad2_decode.py). Phase 0 complete.
