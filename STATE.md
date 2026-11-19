@@ -48,6 +48,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Paste spike source (ACF, 2cb0265d): ACF detours Entity:PhysicsInitConvex/PhysicsInitMultiConvex and runs ComputeVolumetricMesh(self) in a timer.Simple(0) for every new part (lua/acf/core/networking/model_data/volumetrics_sh.lua:405-420), with no per-model cache: acf_ammo/acf_engine parts cost 70-83 ms each on the next tick, outside PB's budget. Fix belongs in ACF (cache the volumetric mesh by model+scale); candidate upstream issue for the owner.**
+
 **Heap budget: PB's decoded-dupe cache (V.Cache, 20 dupes) holds ~30 MB (headless measure) for the whole session, static, not growing. Stripping runtime keys saves 8 MB only with the risky `_`/ImprovedWeight/SolidMod keys; ClassData+OnDieFunctions alone save 0.4 MB. Freeing it needs a time-sliced decoder (re-decode costs 3-31 ms in one tick). The growth beyond ~90 MB is outside PB.**
 
 **Idle GC A/B (2026-11-19, 2x2 runs, 10 min flatgrass war-start):** off: >100 ms seconds 40/57, PB 0.78/0.88 ms/tick,
