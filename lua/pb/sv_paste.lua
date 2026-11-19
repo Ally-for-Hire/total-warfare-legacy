@@ -175,18 +175,22 @@ end
 local SPIKE_MS = 20
 P.Spikes = P.Spikes or {}
 
+local CaptureJob -- the job whose factory is running: everything created meanwhile is its to remove on failure
+local function Capture(E) local Owned = CaptureJob and CaptureJob.Owned if Owned then Owned[#Owned + 1] = E end end
+
 local function Spawn(Job, K, Src)
 	local S0, G0 = SysTime(), collectgarbage("count")
 	local V = table.Copy(Src) -- the cached dupe is never modified
 	Job.EntityList[K] = V
 	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
 	local Mark = #Job.Owned
-	local Capture = function(E) Job.Owned[#Job.Owned + 1] = E end
+	CaptureJob = Job
 	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
 	local Ok, Ent = pcall(Create, V)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = false end
 	hook.Remove("OnEntityCreated", "PB_PasteCapture")
+	CaptureJob = nil
 	if not Ok then -- AD2 removes what a failed factory left behind
 		Report(Job, V.Class .. ": " .. tostring(Ent))
 		for I = #Job.Owned, Mark + 1, -1 do SafeRemoveEntity(Job.Owned[I]) Job.Owned[I] = nil end
