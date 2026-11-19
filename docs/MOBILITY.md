@@ -40,3 +40,17 @@ Fixes:
 
 Not a stall, seen in m5: `didikruppididldoboombarolla LT2` dies at age 4-5 s with every part removed: its AIO controller
 has no linked baseplate, so `Unit:Activate` despawns it after 4 s (dupe/link problem, bought 3 times in run 2).
+- Later in the same task: the drive probe sweeps 16-76 u above the baseplate (was 60-120: kerbs and low walls were
+  invisible, logged as stuck_driving); A* adds a steep-link cost for vehicle widths (tan > 0.25, x8); a retreater that
+  reached the end of its route recycles as planned (two why=arrived stall recycles in mob2b).
+
+Results (seed 11; stall recycles per run; travel = new gate; all no PB errors, captured true):
+| Run | bigcity 1 | bigcity 2 | lite | construct 150 s |
+| --- | --- | --- | --- | --- |
+| m5 (main) | 15, 13/16 | 14, 12/17 (captured false) | - | - |
+| mob2a | 6, 13/13 | 14, 16/18 | 8, 14/16 | - |
+| mob2b | 10, 13/14 | 8, 12/13 | 9, 10/14 (fail) | - |
+| mob2c (final) | 9, 14/15 | 6, 12/14 | 0, 8/8 | 1, 6/6, all gates pass |
+Gate "stall recycles <= 3" is NOT met on bigcity (9, 6). The remaining causes (mob2c): blocked_world 13, stuck_driving 2, at
+Blue's yard exit (x 8400-8700, y 7150-7600), (10100, 7500) and (5200-6300, 6550-6870). Self-test benched 0 in every run
+(Bandidi is no longer bought; the other bundled dupes all drive).
