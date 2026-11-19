@@ -555,10 +555,11 @@ end
 --    freeze means the main thread was stuck outside Lua (engine / physics).
 local function StartWatchdog()
 	if jit and jit.off then jit.off() jit.flush() end
-	local TickT0, Reported = SysTime(), false
-	hook.Add("Tick", "PBTest_WatchTick", function() TickT0 = SysTime() end)
+	local TickT0, Reported, Ticked = SysTime(), false, false
+	hook.Add("Tick", "PBTest_WatchTick", function() TickT0, Ticked = SysTime(), true end)
 	local function Check()
-		if SysTime() - TickT0 < 5 or Reported then return end
+		-- Not before the first Tick: map load spawns entities for longer than 5 s before ticking starts.
+		if not Ticked or SysTime() - TickT0 < 5 or Reported then return end
 		Reported = true
 		local Jobs = {}
 		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
