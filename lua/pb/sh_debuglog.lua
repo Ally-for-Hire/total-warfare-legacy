@@ -363,7 +363,7 @@ function D.WhyNotMoving(U, Now, Ctx)
 	Ctx = Ctx or {}
 	if not U.Alive then return "It is dead." end
 	if not U.Activated then return "It is still activating after its paste (" .. Ago(Now, U.Spawned) .. " ago)." end
-	if U.Entry and U.Entry.Immobile then return "Its dupe is marked immobile after repeated stalls, so it is not expected to drive." end
+	if U.Entry and PB.Vehicles and PB.Vehicles.Immobile and PB.Vehicles.Immobile(U.Entry) then return "Its dupe failed the drive self-test on this map, so it is not expected to drive." end
 	local O = U.Order
 	if not O then return "It has no order: its commander has not assigned it yet (plans every 4 s; see pb_debug_base)." end
 	if U.PathPending then return fmt("It is waiting for a route from the nav queue (%d requests queued).", Ctx.NavQueue or 0) end

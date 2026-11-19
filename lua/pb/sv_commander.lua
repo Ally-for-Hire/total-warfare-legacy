@@ -109,12 +109,12 @@ local function Roster(Base)
 	local Allowed = Base.PBState.Roster
 	local Restricted = next(Allowed) ~= nil
 	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Error and not E.Immobile and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+		if E.Enabled and not E.Error and not V.Immobile(E) and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #Out == 0 then
 		for ID, E in pairs(V.Library) do
-			if E.Enabled and not E.Immobile and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+			if E.Enabled and not V.Immobile(E) and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 		end
 	end
 	return Out
@@ -239,6 +239,11 @@ local function Strategize(Base, S, Mine)
 		local U = O.Unit.Ref
 		if U and U.Alive then U:SetOrder({ Type = O.Type, Zone = O.Zone and O.Zone.Ent or nil, Pos = Vector(O.X, O.Y, O.Z), Task = O.Task }) end
 	end
+	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.
+	local Main = G.Main
+	local HuntId = Main and Main.Target and tostring(Main.Target):match("^hp(%d+)$")
+	local Ply = HuntId and Player(tonumber(HuntId))
+	S.HuntTarget = IsValid(Ply) and Ply or nil
 	local Infos = Assess(Base)
 	local Focus = R.Target and R.Target.Ent or R.Rally and R.Rally.Ent
 	for I, Info in ipairs(Infos) do

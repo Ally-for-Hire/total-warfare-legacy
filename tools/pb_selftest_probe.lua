@@ -79,7 +79,13 @@ local function WrapFire(Class, Key)
 	local Orig = Stored.t.Shoot
 	Stored.t.PBTestWrapped = true
 	Stored.t.Shoot = function(Self, ...)
-		if Self.PB_Unit then C[Key] = C[Key] + 1 end
+		local U = Self.PB_Unit
+		if U then
+			C[Key] = C[Key] + 1
+			local T = U.Target
+			local K = Key .. (not T and "_notarget" or T.Unit and "_at_vehicle" or T.Npc and "_at_infantry" or T.Ply and "_at_player" or "_at_other")
+			C[K] = (C[K] or 0) + 1
+		end
 		return Orig(Self, ...)
 	end
 end
@@ -304,6 +310,10 @@ end)
 hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
+	local W = PB.Units and PB.Units.Worst
+	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
+	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
+	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
@@ -555,10 +565,11 @@ end
 --    freeze means the main thread was stuck outside Lua (engine / physics).
 local function StartWatchdog()
 	if jit and jit.off then jit.off() jit.flush() end
-	local TickT0, Reported = SysTime(), false
-	hook.Add("Tick", "PBTest_WatchTick", function() TickT0 = SysTime() end)
+	local TickT0, Reported, Ticked = SysTime(), false, false
+	hook.Add("Tick", "PBTest_WatchTick", function() TickT0, Ticked = SysTime(), true end)
 	local function Check()
-		if SysTime() - TickT0 < 5 or Reported then return end
+		-- Not before the first Tick: map load spawns entities for longer than 5 s before ticking starts.
+		if not Ticked or SysTime() - TickT0 < 5 or Reported then return end
 		Reported = true
 		local Jobs = {}
 		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
@@ -609,7 +620,7 @@ hook.Add("InitPostEntity", "PBTest", function()
 	RunConsoleCommand("pb_min_players", "0")
 	RunConsoleCommand("pb_spawn_interval", tostring(Job.spawn_interval or 3))
 	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
-	if Job.debug then RunConsoleCommand("pb_debug", "1") end
+	if Job.debug then RunConsoleCommand("pb_debug_draw", "1") end
 	if Job.watchdog then RunConsoleCommand("pb_debug_record", "1") StartWatchdog() end
 	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
 	RunConsoleCommand("bot")

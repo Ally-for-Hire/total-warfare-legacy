@@ -120,6 +120,8 @@ end
 local function ApplyMod(Job, Ent, Type, Data)
 	local Fn = duplicator.EntityModifiers[Type]
 	if not Fn then return end
+	-- Some bundled parts store a mass modifier without a mass; handlers then call SetMass(nil) and throw.
+	if Type == "mass" and not (type(Data) == "table" and tonumber(Data.Mass)) then return end
 	local Ok, Err = pcall(Fn, nil, Ent, Data)
 	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
 end
@@ -252,6 +254,26 @@ local function FinishPasting(Job, Data)
 	return Deferred, By
 end
 
+--- ACF's controller PostEntityPaste restores every link in one loop, so one throwing or refused link (a turret, a gun)
+--- silently drops the ones after it, and an AIO with no baseplate cannot drive (the didikrup LT2 dupe despawned at 4 s).
+--- After PostEntityPaste, a controller still missing its baseplate links it again from the saved dupe data, and says why
+--- if ACF refuses. Returns true when a relink was needed.
+function P.RelinkController(Job, K, Ent, List, Created)
+	if Ent:GetClass() ~= "acf_controller" or IsValid(Ent.Baseplate) then return false end
+	local Mods = type(List[K]) == "table" and type(List[K].EntityMods) == "table" and List[K].EntityMods
+	local Ref = Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]
+	local Target = Ref and Created[Ref]
+	if not IsValid(Target) or not Ent.Link then
+		Report(Job, "controller has no baseplate in the dupe (entity mod Baseplate " .. tostring(Ref) .. ")")
+		return false
+	end
+	local Ok, Linked, Why = pcall(Ent.Link, Ent, Target)
+	if not Ok then Report(Job, "controller baseplate relink: " .. tostring(Linked)) end
+	if Ok and not Linked then Report(Job, "controller baseplate relink refused: " .. tostring(Why)) end
+	P.Stats.Relinked = (P.Stats.Relinked or 0) + 1
+	return true
+end
+
 -- The build, in AD2's order --------------------------------------------------------------------------------------------
 
 local function Build(Job)
@@ -283,6 +305,7 @@ local function Build(Job)
 				local Cl = Ent:GetClass()
 				PostBy[Cl] = (PostBy[Cl] or 0) + (SysTime() - Q0) * 1000
 			end
+			P.RelinkController(Job, K, Ent, List, Created)
 			local Phys = Ent:GetPhysicsObject()
 			if IsValid(Phys) then Phys:EnableMotion(false) end
 			local Parent = Created[List[K].BuildDupeInfo.DupeParentID]

@@ -45,7 +45,13 @@ ErrorNoHaltWithStack = print
 navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end }
-util = {}
+util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
+local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall
+	local O, F = T.output or {}, TestWall and TestWall(T) or 1
+	O.Hit, O.Fraction, O.HitPos = F < 1, F, T.endpos
+	return O
+end
+util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
 bit = require("bit")
 player = { GetAll = function() return {} end }
 math.Rand = function(A, B) return A + (B - A) * math.random() end
@@ -183,6 +189,23 @@ if Result then
 	Check(math.abs(Len - (7600 + 2 * 7200)) < 1, "path is shortest (got " .. Len .. ")")
 end
 
+-- Hull-aware smoothing (task mobility-2): a wide hull's waypoints move off a wall beside the corridor; the graph is untouched.
+TestWall = function(T) -- a wall along x = 3500, 100 u west of the route's long northward leg at x = 3600
+	local A, B = T.start.x, T.endpos.x
+	if (A - 3500) * (B - 3500) < 0 then return (3500 - A) / (B - A) end
+	return 1
+end
+local Wide
+Nav.Request({ 3 }, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(P) Wide = P end, { Width = 200 })
+for _ = 1, 5 do Tick() end
+TestWall = nil
+local Off, Near = true, 0
+for _, P in ipairs(Wide or {}) do
+	if P.x > 3500 and P.x < 3700 and P.y > 1000 and P.y < 6000 then Near = Near + 1 Off = Off and P.x > 3600 + 25 end
+end
+Check(Wide and Near > 0 and Off, "wide-hull waypoints near a wall are moved off it (" .. Near .. " near)")
+Check(Pos[Id(0, 18)].y == 7200 and Pos[Id(19, 18)].y == 7200, "smoothing never moves the graph's own nodes")
+
 -- Avoidance penalty steers a straight route away from a danger point
 local Straight, Avoided
 Nav.PathCache = {}
@@ -211,6 +234,17 @@ local function MinDistTo(Path, C)
 	return M
 end
 Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalized path goes straight through")
+-- Steep links (task mobility-2: vehicles stalled climbing at bigcity's yard exit): a vehicle-width search goes around a
+-- steep bump on its straight line; a walker (no width) keeps the straight line.
+for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
+local Walk, Drive
+Nav.PathCache = {}
+Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Walk = P end)
+Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Drive = P end, { Width = 100 })
+for _ = 1, 5 do Tick() end
+local function TopZ(P) local M = 0 for _, Q in ipairs(P or {}) do M = math.max(M, Q.z) end return M end
+Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
+for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
 Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
@@ -426,6 +460,10 @@ else
 			local Oracle = loadfile(Root .. "tests/fixtures/" .. Name .. ".oracle.txt")()
 			local Ok, Why = Same(Dupe, Oracle, "dupe")
 			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
+			-- Classification by parts (task mobility-2): the Bandidi rotorcraft (pack metadata: Tracked MBT) and the Porjee boat
+			-- (one airfoil, no wheels or tracks; already unsupported as 'Other') read Air, no ground vehicle does.
+			local Mob = PB.Packs.PartsMobility(Dupe.Entities)
+			Check((Mob == "Air") == (Name:find("bandidi", 1, true) ~= nil or Name:find("porjee", 1, true) ~= nil), Name .. " classified by its parts as " .. tostring(Mob))
 		end
 	end
 	Check(Count >= 16, "every bundled dupe has fixtures (" .. Count .. ")")
@@ -1142,6 +1180,8 @@ end
 dofile(Root .. "tests/paste_test.lua")(Check, Root)
 -- ACF endless-loop guard (docs/HANG.md)
 dofile(Root .. "tests/acf_guard_test.lua")(Check, Root)
+-- Chip stripping (docs/CHIPS.md)
+dofile(Root .. "tests/chips_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
@@ -1349,6 +1389,26 @@ do
 	local D = Sq.Order and Sq.Order.Pos:Distance(IFV.P) or -1
 	Check(math.abs(D - Aim.Standoff(3200, "IFV")) < 1, "hunt: a still light vehicle is hunted from the light standoff (" .. math.floor(D) .. " u)")
 	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
+end
+
+-- Choke learning (mobility-3): wedge cells per hull width class steer A* and spawn spots ---------------------------------
+do
+	local U = PB.Units
+	U.Choke = PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+	local Cell, Ctx = U.ChokeKey(Vector(8500, 7400, 0)), U.ChokeCtx(300)
+	local Avoid = {}
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 0, "choke: nothing learned, nothing avoided")
+	for I = 1, 3 do U.Choke:Report(Ctx, Cell, 0, "unit:" .. I) end
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 1 and Avoid[1][4] and Avoid[1][3] > 4 and Avoid[1][1].x == 33 * 256 + 128, "choke: three wedged units make the cell a flat A* avoidance for that width class")
+	Avoid = {}
+	U.ChokeAvoid(120, Avoid)
+	Check(#Avoid == 0, "choke: a narrow hull (other width class) is not steered away")
+	for I = 4, 9 do U.Choke:Report(Ctx, Cell, 1, "unit:" .. I) end
+	Avoid = {}
+	U.ChokeAvoid(300, Avoid)
+	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
 end
 
 print(string.format("%d passed, %d failed", Passed, Failures))

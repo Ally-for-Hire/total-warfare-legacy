@@ -28,6 +28,7 @@ function V.Load()
 	local Raw = file.Read(LIB_FILE, "DATA")
 	local Tbl = Raw and util.JSONToTable(Raw)
 	V.Library = istable(Tbl) and Tbl or {}
+	for _, E in pairs(V.Library) do if istable(E) then E.Immobile = nil end end -- old global flag: immobility is per map now (V.Immobile)
 end
 V.Load()
 
@@ -46,10 +47,10 @@ function V.SeedBundled()
 		end
 		E.Bundled, E.File, E.Root = true, M.File, "GAME"
 		E.Name = E.CustomName or M.Name
-		E.Type, E.RawType, E.Mobility = M.Type, M.RawType, M.Mobility
+		E.Type, E.RawType, E.Mobility = M.Type, M.RawType, E.PartsAir and "Aircraft" or M.Mobility -- parts beat metadata (V.Decode)
 		E.MetaCost, E.WeightT, E.Pack, E.PackName, E.Author, E.Description = M.Cost, M.WeightT, M.Pack, M.PackName, M.Author, M.Description
 		E.Unsupported = nil
-		if M.Mobility == "Aircraft" then
+		if E.Mobility == "Aircraft" then
 			E.Unsupported = "aircraft - PB drives ground vehicles only"
 		elseif M.Mobility == "Other" then
 			E.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by PB"
@@ -166,9 +167,24 @@ function V.Decode(E)
 	end
 	if not HasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
 
+	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, docs/CHIPS.md).
+	local ChipBindings, ChipReport = PB.Chips.Strip(Dupe)
+	if ChipReport.Removed > 0 or (ChipReport.Kept and ChipReport.Kept[1]) then
+		print(string.format("[PB] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or PB driven%s", tostring(E.Name or E.ID),
+			ChipReport.Removed, table.concat(ChipReport.Names, ", "), table.concat(ChipReport.Kept or {}, ", "), ChipReport.Bound,
+			#ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
+	end
 	local Footprint, BaseYaw = Analyze(Dupe)
-	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0 }
+	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
 	V.Cache[E.ID] = C
+	-- Its parts decide whether it is a ground vehicle (warmup decodes every enabled entry, so this lands before most buys).
+	if PB.Packs.PartsMobility(Dupe.Entities) == "Air" and V.Library[E.ID] == E and not E.PartsAir then
+		E.PartsAir, E.Mobility = true, "Aircraft"
+		E.Unsupported = "aircraft by its parts (airfoils, no wheels or tracks) - PB drives ground vehicles only"
+		if E.Role == "auto" then E.Enabled = false end
+		V.Save()
+		print("[PB] " .. tostring(E.Name) .. ": typed by its parts as an aircraft, not bought for ground war")
+	end
 	return C
 end
 
@@ -250,7 +266,31 @@ V.Spot = V.Spot or PB.Adapt.New({ Name = "spawn spot" })
 function V.SpotCtx(BasePos) return "s:" .. math.floor(BasePos.x / 1024) .. ":" .. math.floor(BasePos.y / 1024) end
 function V.SpotKey(Pos) return math.floor(Pos.x / 256) .. "," .. math.floor(Pos.y / 256) end
 
---- Finds a clear ground spot around Center for a vehicle with the given footprint radius.
+--- Drive self-test outcomes (Unit:SelfTest), learned per map like the other selectors (saved in data/pb_bases/adapt/<map>.json):
+--- 1 = the dupe moved under throttle here, 0 = it did not even after brake release and the other steering mode. A dupe
+--- whose estimate falls below IMMOBILE_AT (two failures on this map, fewer if it never passed) is not bought here again.
+V.Drive = V.Drive or PB.Adapt.New({ Name = "drive self-test" })
+local DRIVE_PRIOR, IMMOBILE_AT = 0.6, 0.35
+function V.DriveReport(E, Outcome, Source) if E and E.ID then V.Drive:Report("drive", E.ID, Outcome, Source) end end
+function V.Immobile(E) return E ~= nil and E.ID ~= nil and V.Drive:Estimate("drive", E.ID, DRIVE_PRIOR) < IMMOBILE_AT end
+
+--- How far (0..1 of Len) a hull of the vehicle's width can drive straight out of a spot along Yaw: world and props, so a
+--- spot facing a wall, a fence or a parked vehicle scores low. One trace.
+local ExitTr = { mask = MASK_SOLID, output = {} }
+local function ExitFrac(Ground, Footprint, Yaw, Len, Filter)
+	local Half = math.min(Footprint * 0.6, 150)
+	ExitTr.start = Ground + Vector(0, 0, 30)
+	ExitTr.endpos = ExitTr.start + Angle(0, Yaw, 0):Forward() * Len
+	ExitTr.mins, ExitTr.maxs = Vector(-8, -Half, 0), Vector(8, Half, 70)
+	ExitTr.filter = Filter
+	util.TraceHull(ExitTr)
+	return ExitTr.output.StartSolid and 0 or ExitTr.output.Fraction
+end
+
+local SPOT_LEVEL_DZ = 120 -- a spawn spot this far above or below the base is on another level
+local EXIT_OFFSETS = { 0, 45, -45 }
+--- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
+--- with (the clearest exit near Facing; nil from the navmesh fallback, meaning keep Facing).
 --- Ladder: rays around the preferred facing first (several clear candidates, then the learned choice among them); then
 --- known-drivable navmesh nodes nearest the base (city streets, tight yards); the caller reports failure only when both find nothing.
 function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
@@ -282,7 +322,20 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 					local Prior = 0.9 - 0.1 * #Cands
 					local Wid = Node and Nav.Wid and Nav.Wid[Node]
 					if Wid then Prior = Prior + (Wid >= Footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
-					Cands[#Cands + 1] = { P = Down.HitPos, Key = Key, Prior = math.Clamp(Prior, 0.1, 0.95) }
+					-- Another level than the base (a pit, a lower road, a roof): graph links down are one way, so a vehicle spawned
+					-- there has no route back (bigcity mob3d: AA15 / WCV units at z -11290, 111 noroute searches). Last choice only.
+					local Dz = math.abs(Down.HitPos.z - Center.z)
+					if Dz > SPOT_LEVEL_DZ then Prior = Prior - 0.5 end
+					-- A clear drivable exit toward the front (or 45 degrees off it): spawned facing it. Walled-in spots lose.
+					local ExitYaw, Exit = Facing, -1
+					for _, Off in ipairs(EXIT_OFFSETS) do
+						local F = ExitFrac(Down.HitPos, Footprint, Facing + Off, 700, Filter)
+						if F > Exit + 0.05 then ExitYaw, Exit = Facing + Off, F end
+					end
+					Prior = Prior + (Exit - 0.6) * 0.5 - (Exit < 0.35 and 0.3 or 0)
+					-- A way out through cells where this width wedged before (learned, Units.Choke) is a worse spot.
+					if PB.Units and PB.Units.ChokePenalty then Prior = Prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(Footprint, Down.HitPos, ExitYaw)) end
+					Cands[#Cands + 1] = { P = Down.HitPos, Key = Key, Prior = math.Clamp(Prior, 0.1, 0.95), Yaw = ExitYaw }
 					if #Cands >= 5 then break end
 				end
 			end
@@ -293,8 +346,8 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 		local Opts = {}
 		for I, C in ipairs(Cands) do Opts[I] = { Key = C.Key, Prior = C.Prior } end
 		local Pick = V.Spot:Choose(V.SpotCtx(Center), Opts)
-		for _, C in ipairs(Cands) do if C.Key == Pick then return C.P end end
-		return Cands[1].P
+		for _, C in ipairs(Cands) do if C.Key == Pick then return C.P, C.Yaw end end
+		return Cands[1].P, Cands[1].Yaw
 	end
 
 	if not (Nav and Nav.Ready) then return end
@@ -351,6 +404,7 @@ function V.SpawnAsync(E, Pos, Yaw, Alive, Done)
 	return PB.Paste.Start(C.Dupe, P, A, { Alive = Alive, Done = function(List, PErr, Job)
 		if not List and not Alive() then return Done(nil, nil, PErr, Job) end -- aborted with its owner: not the dupe's fault
 		local L, Ctrls, CErr = Collect(E, List, PErr and ("PB paster: " .. tostring(PErr)))
+		if L and Job then PB.Chips.Attach(C.ChipBindings, Job.Created, Ctrls) end
 		Done(L, Ctrls, CErr, Job)
 	end })
 end
@@ -545,8 +599,14 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	V.LastPaste = Now
 	V.LastByBase[Req.Base] = Now
 
+	local Dec = V.Decode(Req.Entry)
+	if Req.Entry.Mobility == "Aircraft" then -- never sent on ground paths, whatever bought it
+		if Req.OnFail then Req.OnFail(Req.Entry.Unsupported or "aircraft") end
+		return
+	end
 	local Yaw = Req.Yaw or Req.Base:GetAngles().y
-	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry) or {}).Footprint or 150, Yaw, { Req.Base })
+	local Spot, ExitYaw = V.FindSpawnSpot(Req.Base:GetPos(), (Dec or {}).Footprint or 150, Yaw, { Req.Base })
+	Yaw = ExitYaw or Yaw
 	if not Spot then
 		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
 		return

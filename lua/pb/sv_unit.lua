@@ -23,6 +23,51 @@ Units.NextId = Units.NextId or 0
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
 Units.StallLogs = Units.StallLogs or 0
+-- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
+-- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
+-- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
+-- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
+Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+local CHOKE_PRIOR, CHOKE_R, CHOKE_W = 1, 330, 12
+function Units.ChokeCtx(Footprint) return "c:" .. math.floor((Footprint or 150) / 60) end
+function Units.ChokeKey(Pos) return math.floor(Pos.x / 256) .. "," .. math.floor(Pos.y / 256) end
+
+--- Calls Fn(centre Vector, badness 0..1) for every bad cell of the width class (at most 48, the worst first is not needed:
+--- unlearned cells are not stored at all).
+local function EachChoke(Footprint, Fn)
+	local C = Units.Choke.Stats[Units.ChokeCtx(Footprint)]
+	if not C then return end
+	local N = 0
+	for Key, E in pairs(C) do
+		local Bad = 1 - (E.Win + 2 * CHOKE_PRIOR) / (E.Win + E.Lose + 2)
+		local X, Y = string.match(Key, "^(-?%d+),(-?%d+)$")
+		if Bad > 0.2 and X then
+			N = N + 1
+			if N > 48 then return end
+			Fn(Vector(tonumber(X) * 256 + 128, tonumber(Y) * 256 + 128, 0), Bad)
+		end
+	end
+end
+
+--- Appends {pos, radiusSqr, weight} A* avoidances (flat: nodes are matched on x/y only, see Units.ChokeFlat) for a hull.
+function Units.ChokeAvoid(Footprint, Avoid)
+	EachChoke(Footprint, function(Pos, Bad)
+		if #Avoid < 40 then Avoid[#Avoid + 1] = { Pos, CHOKE_R * CHOKE_R, Bad * CHOKE_W, true } end
+	end)
+end
+
+--- Spawn-spot penalty (0..): bad cells within 350 u of the 700 u leg a vehicle drives first, so the roster leaves the yard
+--- by a way that has not wedged this width before.
+function Units.ChokePenalty(Footprint, From, Yaw)
+	local Dir, Pen = Angle(0, Yaw, 0):Forward(), 0
+	EachChoke(Footprint, function(Pos, Bad)
+		local D = Pos - From
+		D.z = 0
+		local T = math.Clamp(D:Dot(Dir), 0, 700)
+		if (D - Dir * T):LengthSqr() < 350 * 350 then Pen = Pen + Bad end
+	end)
+	return Pen
+end
 
 local Unit = Units.Meta or {}
 Unit.__index = Unit
@@ -74,6 +119,9 @@ end
 --- (gm_bigcity_improved, 600 s runs). Returns the intruding unit when at least SPAWN_INTRUDE_PARTS of its parts lie
 --- inside this vehicle's bounding box (inset, so a neighbour merely touching it does not count).
 local SPAWN_INTRUDE_PARTS, SPAWN_INSET, SPAWN_BLOCK_MAX = 3, 12, 20
+-- Drive self-test length per stage, and the gap between two vehicles of one base being unfrozen (they leave in file).
+local DRIVE_TEST, RELEASE_GAP = 3, 3
+Units.LastRelease = Units.LastRelease or setmetatable({}, { __mode = "k" })
 function Unit:SpawnIntruder()
 	local Own, X0, Y0, Z0, X1, Y1, Z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
 	for _, E in ipairs(self.Ents) do
@@ -99,6 +147,8 @@ end
 
 function Unit:Activate(Now)
 	Now = Now or CurTime()
+	local Last = Units.LastRelease[self.Base]
+	if Last and Now - Last < RELEASE_GAP then self.ActivateAt = Last + RELEASE_GAP return end
 	-- Never unfreeze into another vehicle: wait (frozen parts are static to the solver) and give up with a refund.
 	local Intruder = self:SpawnIntruder()
 	if Intruder then
@@ -120,14 +170,37 @@ function Unit:Activate(Now)
 		if IsValid(C) and IsValid(C.Baseplate) then Ctrl = C break end
 	end
 	if not Ctrl then
+		if CurTime() - self.Spawned > 2 and not self.Relinked then -- a link ACF lost or refused: drive it from the dupe's own baseplate
+			self.Relinked = true
+			local Plate
+			for _, E in ipairs(self.Ents) do if IsValid(E) and E:GetClass() == "acf_baseplate" then Plate = E break end end
+			for _, C in ipairs(self.Controllers) do
+				if IsValid(C) and IsValid(Plate) and C.Link then
+					local Ok, Linked, Why = pcall(C.Link, C, Plate)
+					MsgN(string.format("[PB-stall] RELINK %s controller to its baseplate: %s", self.Entry.Name or "?", Ok and tostring(Linked) .. " " .. tostring(Why) or "error " .. tostring(Linked)))
+				end
+			end
+			if not IsValid(Plate) then MsgN("[PB-stall] RELINK " .. tostring(self.Entry.Name) .. ": the dupe has no valid baseplate (" .. #self.Ents .. " parts)") end
+		end
 		if CurTime() - self.Spawned > 4 then
 			self.Entry.Error = "AIO controller has no baseplate linked"
+			MsgN("[PB-stall] DESPAWN " .. tostring(self.Entry.Name) .. " why=no_baseplate (AIO controller has none linked, even after a relink)")
 			return self:Despawn(0)
 		end
 		return
 	end
 
 	self.Ctrl = Ctrl
+	if IsValid(Ctrl.Baseplate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
+		local U = self
+		Ctrl.Baseplate:CallOnRemove("PB_EarlyRemove", function()
+			if U.Alive and CurTime() - U.Spawned < 12 and not U.RemovalLogged then
+				U.RemovalLogged = true
+				local Where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
+				MsgN("[PB-stall] baseplate of " .. tostring(U.Entry.Name) .. " removed " .. math.floor((CurTime() - U.Spawned) * 10) / 10 .. " s after spawn by " .. Where:sub(1, 400))
+			end
+		end)
+	end
 	local T = Ctrl:GetTable()
 	self.T = T
 	self.Baseplate = T.Baseplate
@@ -180,6 +253,10 @@ function Unit:Activate(Now)
 	self.Activated = true
 	self.Pos = self.Baseplate:GetPos()
 	self.SpawnPos = self.Pos
+	local Half = math_min(self.Footprint * 0.5, 120) -- waypoint shortcuts are checked for the real hull width
+	self.ShortMins, self.ShortMaxs = Vector(-Half, -Half, 0), Vector(Half, Half, 40)
+	if IsValid(self.Base) then Units.LastRelease[self.Base] = Now end
+	self.TestUntil, self.TestStage, self.TestPos, self.TestYaw = Now + DRIVE_TEST, 0, self.Pos, self.Baseplate:GetAngles().y
 	self.Vel = self.Baseplate:GetVelocity()
 	hook.Run("PB_UnitReady", self)
 end
@@ -250,6 +327,7 @@ local function Avoidances(U)
 			if #Avoid > 24 then break end
 		end
 	end
+	Units.ChokeAvoid(U.Footprint, Avoid)
 	return Avoid
 end
 
@@ -503,6 +581,12 @@ function Unit:UpdateFire(Now)
 		TrData.filter = self.T.Filter
 		util_TraceLine(TrData)
 		local Hit = TrOut.Entity
+		-- The eye can see over or around cover the muzzle cannot: a world hit well short of the aim point wastes the shot.
+		if TrOut.HitWorld and TrOut.Fraction < 0.92 then
+			Can = false
+			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
+			if self.InHold and Now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = Now, Now + 1.5 end
+		end
 		if IsValid(Hit) then
 			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
 			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
@@ -565,9 +649,18 @@ function Unit:Drive(Now)
 	local Fwd = BP:GetForward()
 	local MyYaw = Fwd:Angle().y
 
+	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
+		self.WantsMove = false
+		self:Act("MoveForward", true) self:Act("MoveBack", false) self:Act("TurnLeft", true) self:Act("TurnRight", false) self:Act("Brake", false)
+		return
+	end
+
 	if Now < self.RecoverUntil then
 		S = true
 		A, D = self.RecoverTurn > 0, self.RecoverTurn < 0
+	elseif self.PeekUntil and Now < self.PeekUntil then
+		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
+		W = true
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
@@ -595,6 +688,12 @@ function Unit:Drive(Now)
 			local Last = self.PathIdx >= #self.Path
 
 			local Reach = math_max(220, self.Footprint * 0.8)
+			local Nx = not Last and self.Path[self.PathIdx + 1]
+			if Nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
+				local Bx, By = Nx.x - WP.x, Nx.y - WP.y
+				local L = math_sqrt((To.x * To.x + To.y * To.y) * (Bx * Bx + By * By))
+				if L > 0 and To.x * Bx + To.y * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
+			end
 			if Dist < Reach then
 				if Last then
 					if not self.Arrived then self:ReportRoute(self.RouteStuck and 0.5 or 1) end
@@ -643,9 +742,12 @@ function Unit:Fast(Now)
 	self.Vel = BP:GetVelocity()
 
 	local T = self.T
+	local W, T0 = Units.Worst, SysTime()
 	local Aim = self:ComputeAim(Now)
 	T.HitPos = Aim
 	C:ProcessTurrets(T, Aim)
+	local T1 = SysTime()
+	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(Now)
 	if Now >= (self.GunsOffUntil or 0) then
@@ -660,9 +762,13 @@ function Unit:Fast(Now)
 		end
 	end
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
+	local T2 = SysTime()
+	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:Drive(Now)
 	C:ProcessDrivetrain(T)
+	local T3 = SysTime()
+	if (T3 - T2) * 1000 > W.Drive then W.Drive, W.DriveWho = (T3 - T2) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
@@ -748,9 +854,13 @@ function Unit:Slow(Now)
 			Order = self.Order
 		end
 	end
-	if Order and Order.Type == "retreat" and self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2 then
+	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
+	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
+	if Order and Order.Type == "retreat" and (self.Arrived or self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		return self:Recycle()
 	end
+
+	if self.TestUntil and self:SelfTest(Now) then return end
 
 	-- Stuck detection & the unstick ladder (Unit:Unstick). Turning on the spot is progress, not a stall.
 	local Speed = self.Vel:Length() * KMH
@@ -768,7 +878,10 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
-	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then self.StuckCount, self.StuckAnchor = 0, nil end
+	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then
+		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
+		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
+	end
 	if not self.SpotDone and self.SpawnPos and self.Pos:DistToSqr(self.SpawnPos) > 1500 * 1500 then self:ReportSpot(1) end
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
@@ -782,11 +895,9 @@ function Unit:Slow(Now)
 		self:ReportRoute(0)
 		self:ReportSpot(0)
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
-		local E = self.Entry
-		if E then
-			E.Stalls = (E.Stalls or 0) + 1
-			if E.Stalls >= 2 then E.Immobile = true end -- pack metadata can be wrong (a helicopter listed as Tracked): trust behaviour
-		end
+		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
+		-- wedged says nothing about the dupe.
+		if not self.EverMoved then PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id) end
 		return self:Recycle()
 	end
 
@@ -795,7 +906,9 @@ function Unit:Slow(Now)
 		local Fwd = self.Baseplate:GetForward()
 		local Len = 220 + self.Vel:Length() * 0.8
 		local Half = math_min(self.Footprint * 0.5, 120)
-		ProbeData.start = self.Pos + UP * 60
+		-- Low enough to see kerbs, planters and low walls (bigcity mob2a: "stuck_driving" with nothing seen ahead was a
+		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below.
+		ProbeData.start = self.Pos + UP * 16
 		ProbeData.endpos = ProbeData.start + Fwd * Len
 		ProbeData.mins, ProbeData.maxs = Vector(-8, -Half, 0), Vector(8, Half, 60)
 		ProbeData.filter = self.T.Filter
@@ -805,6 +918,7 @@ function Unit:Slow(Now)
 			local O = IsValid(Ent) and Ent.PB_Unit
 			if O == self then O = nil end
 			self.BlockT, self.BlockKind, self.Blocker = Now, O and "unit" or "world", O
+			if not O then self.BlockEnt, self.BlockHit, self.BlockNz = Ent, ProbeOut.HitPos, ProbeOut.HitNormal.z end
 			-- Right of way: the lower id keeps going, but only while it really is going. A blocker that is parked, holding
 			-- or stuck itself is driven around instead of waited for (that wait was the nose-to-nose deadlock), and nobody
 			-- waits more than a few seconds in total.
@@ -829,7 +943,7 @@ function Unit:Slow(Now)
 	if P and self.PathIdx < #P then
 		ProbeData.start = self.Pos + UP * 60
 		ProbeData.endpos = P[self.PathIdx + 1] + UP * 60
-		ProbeData.mins, ProbeData.maxs = Vector(-30, -30, 0), Vector(30, 30, 40)
+		ProbeData.mins, ProbeData.maxs = self.ShortMins, self.ShortMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		if not ProbeOut.Hit then self.PathIdx = self.PathIdx + 1 end
@@ -849,6 +963,7 @@ end
 function Unit:Classify(Now)
 	local W
 	if self.Baseplate:GetUp().z < 0.25 then W = "flipped"
+	elseif self.TestUntil then W = "selftest"
 	elseif not self.Order then W = "noorder"
 	elseif self.InHold then W = "hold"
 	elseif self.Arrived then W = "arrived"
@@ -871,13 +986,48 @@ function Unit:Classify(Now)
 			self.Stalled = true
 			PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 			local E = self.Entry
-			if E then E.Immobile = true end
-			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; dupe benched", self.Id, E and E.Name or "?"))
+			PB.Vehicles.DriveReport(E, 0, "nodrive:" .. self.Id)
+			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, E and E.Name or "?"))
 			return self:Recycle()
 		end
 	elseif W ~= "nodrive" then
 		self.NoDriveT = nil
 	end
+end
+
+--- Drive self-test right after activation (task mobility-2). Under throttle and a turn the vehicle must move 50 u or turn
+--- 20 degrees within DRIVE_TEST s. If not: release the parking brake and re-engage gear 1, then try the other steering mode
+--- (car / tank); a dupe still without motion is refunded in full and reported to PB.Vehicles.Drive, so after a second such
+--- failure its commander stops buying it on this map. Returns true when the unit was removed.
+function Unit:SelfTest(Now)
+	local Dx, Dy = self.Pos.x - self.TestPos.x, self.Pos.y - self.TestPos.y
+	local Turned = math_abs(math_NormalizeAngle(self.Baseplate:GetAngles().y - self.TestYaw))
+	if Dx * Dx + Dy * Dy > 50 * 50 or Turned > 20 then
+		self.TestUntil = nil
+		PB.Vehicles.DriveReport(self.Entry, 1, "unit:" .. self.Id)
+		return false
+	end
+	if Now < self.TestUntil then return false end
+	local T, C = self.T, self.Ctrl
+	self.TestStage = self.TestStage + 1
+	if self.TestStage == 1 then
+		if C.SetWireParkingBrake then C:SetWireParkingBrake(T, false) end
+		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
+		if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+	elseif self.TestStage == 2 then
+		C:SetForceCarSteering(not C:GetForceCarSteering())
+		self.CanNeutral = T.CanNeutral and not (T.CanSteer or C:GetForceCarSteering())
+	else
+		self.TestUntil, self.Stalled = nil, true
+		PB.Vehicles.DriveReport(self.Entry, 0, "unit:" .. self.Id)
+		MsgN(string.format("[PB-stall] BENCH unit %d %s why=selftest no motion under throttle after brake release and both steering modes; refunded (not a stall recycle)",
+			self.Id, self.Entry and self.Entry.Name or "?"))
+		if IsValid(self.Base) then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+		self:Despawn(0)
+		return true
+	end
+	self.TestPos, self.TestYaw, self.TestUntil = self.Pos, self.Baseplate:GetAngles().y, Now + DRIVE_TEST
+	return false
 end
 
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
@@ -930,6 +1080,10 @@ local function StallLog(U, Rung)
 	MsgN(string.format("[PB-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
 		U.Id, U.Entry.Name or "?", U.StuckTotal, Rung, tostring(U.Why), tostring(U.RouteKey), tostring(U.PathWhy), U.Vel:Length() * KMH,
 		U.Baseplate:GetUp().z, U.Blocker and U.Blocker.Entry and U.Blocker.Entry.Name or "-", P.x, P.y, P.z))
+	if U.Why == "blocked_world" and U.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
+		local E, H = U.BlockEnt, U.BlockHit
+		MsgN(string.format("[PB-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(E) and E:GetClass() or "world", IsValid(E) and tostring(E:GetModel()) or "-", H.x, H.y, H.z, U.BlockNz or 0))
+	end
 end
 
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
@@ -943,8 +1097,22 @@ function Unit:Unstick(Now)
 	self:Classify(Now)
 	StallLog(self, N)
 
+	if self.Why == "blocked_world" then -- remember where this width wedged against the world (Units.Choke)
+		self.ChokeKey = Units.ChokeKey(self.Pos + self.Baseplate:GetForward() * 100)
+		Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 0, "unit:" .. self.Id)
+	end
+
 	self.RecoverTurn = self.RecoverTurn and -self.RecoverTurn or (math_random(0, 1) == 0 and -1 or 1)
 	local Back = N <= 1 and 1.6 or 2.4
+	-- Two units queued at the same choke: the later id backs off further and waits, so the other gets through.
+	for _, O in ipairs(Units.List) do
+		if O ~= self and O.Alive and O.Id < self.Id and O.WantsMove and O.Pos and O.Pos:DistToSqr(self.Pos) < 450 * 450
+			and not PB.BasesHostile(O.Base, self.Base) then
+			Back = Back + 1.5
+			self.YieldUntil = Now + Back + 2
+			break
+		end
+	end
 	if self.Blocker and self.Blocker.Id and self.Id > self.Blocker.Id and self.BlockT and Now - self.BlockT < 3 then Back = Back + 1.2 end -- the later id gives way for longer
 	self.RecoverUntil = Now + Back
 	if N >= 2 then
@@ -1022,6 +1190,12 @@ end
 
 function Unit:Die(Why)
 	if not self.Alive then return end
+	if Why == "removed" and CurTime() - self.Spawned < 12 then -- every part vanished in the first seconds: not a fight, a bad dupe on this server
+		MsgN(string.format("[PB-stall] DESPAWN %s why=removed_early age=%.1f s (parts vanished right after spawn; counted against its drive, not bought again after two)",
+			tostring(self.Entry.Name), CurTime() - self.Spawned))
+		PB.Vehicles.DriveReport(self.Entry, 0, "early:" .. self.Id)
+		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
+	end
 	self.DeathWhy = Why or "?"
 	self:Shutdown()
 	local Killer = self.LastAttacker
@@ -1058,15 +1232,28 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
 		return
 	end
+	local W = Units.Worst
 	if Now >= U.NextSlow then
 		U.NextSlow = Now + SLOW_DT
+		local T0 = SysTime()
 		U:Slow(Now)
+		local Ms = (SysTime() - T0) * 1000
+		if Ms > W.Slow then W.Slow, W.SlowWho = Ms, U.Entry and U.Entry.Name or "?" end
 		if not U.Alive then return end
 	end
 	if Now >= U.NextFast then
 		U.NextFast = Now + FAST_DT
+		local T0 = SysTime()
 		U:Fast(Now)
+		local Ms = (SysTime() - T0) * 1000
+		if Ms > W.Fast then W.Fast, W.FastWho = Ms, U.Entry and U.Entry.Name or "?" end
 	end
+end
+-- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).
+Units.Worst = Units.Worst or {}
+for _, K in ipairs({ "Slow", "Fast", "Aim", "Fire", "Drive" }) do
+	Units.Worst[K] = Units.Worst[K] or 0
+	Units.Worst[K .. "Who"] = Units.Worst[K .. "Who"] or ""
 end
 
 PB.Sched.UnitPump = function(Now)
