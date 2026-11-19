@@ -133,7 +133,7 @@ features.** Within a class keep list order. A task that finds new work writes it
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
-- [ ] **R2 Adaptive choice design (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+- [~] **R2 Adaptive choice: selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
   choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
   update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
   persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in

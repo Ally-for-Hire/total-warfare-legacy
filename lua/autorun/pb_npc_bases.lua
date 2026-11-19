@@ -21,6 +21,7 @@ end
 Shared("sh_config.lua")
 
 Server("sv_scheduler.lua")
+Server("sv_adapt.lua")
 Server("sv_factions.lua")
 Server("sv_nav.lua")
 Server("sv_zones.lua")
