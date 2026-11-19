@@ -377,9 +377,9 @@ end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
 
--- Paste timing (P1 finding): AD2 fires PreCreateEntity at the start of every entity, so first/last firing split a
--- paste into the entity loop and the tail (constraints, PostEntityPaste, FinishPasting). Measurement only: YIELDING
--- here was tried (run p1a, 2026-11-19) and broke vehicles (no movement or fire: parts exist half-linked between ticks).
+-- Paste timing: AD2 fires PreCreateEntity at the start of every entity, so the first and last firing split a paste
+-- into the entity loop and the tail (constraints, PostEntityPaste, FinishPasting). Measurement only: never yield here,
+-- a vehicle must be fully pasted within one tick (parts and chips react to half-built neighbours; see docs/PASTE.md 3b).
 hook.Add("AdvDupe2_PreCreateEntity", "PB_PasteTiming", function()
 	if not V.Timing then return end
 	local Now = SysTime()
