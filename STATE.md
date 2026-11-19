@@ -28,6 +28,10 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 15 | Can't enter own spawned vehicles | not PB's seat lock (PB units only); suspect frozen server dropping +use | probe `seat_enter` with Nadmod | O |
 | 16 | No in-game sound | suspect: singleplayer server stalls starve the mixer (try `snd_restart`) | re-check after 2-3 | O |
 | 17 | Vehicle driving generally bad | many causes | 11, 12, 14 first; more after runs | O |
+| 18 | Vehicles spawn without their clips (found in run pt1, Nadmod) | proper_clipping asks CanTool for a nil player; Nadmod refuses; handler throws on `ply:ChatPrint` | ApplyMod answers CanTool yes for clip modifiers on player-less pastes; stand-in player | F T |
+| 19 | AA units "path=noroute" out of a narrow base (owner live log) | the new strict gap rule had no way out on bigcity lite | strict search first, soft fallback (`Nav.Stats.StrictMiss`) | F |
+| 20 | ULib error from clip_compat.lua (owner live log) | another clip addon's deferred hook calls `ply:IsValid()` on the stand-in | stand-in answers player methods; any other method is a no-op | F T |
+| 21 | CFW `mass_sv.lua:9 newMass nil` on some pastes | a mass modifier path calls SetMass(nil); source not found yet | minor, open | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
