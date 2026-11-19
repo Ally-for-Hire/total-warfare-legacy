@@ -137,3 +137,14 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 - Reserve share is a fixed number, not learned. The assault ratio is learned (above) but not yet verified to converge
   in a long server soak.
 - Aircraft are not bought (roster excludes them); `air` threats are answered by AA vehicles and learned substitutes.
+
+## Tuning log
+
+| Date | Change | Evidence |
+| --- | --- | --- |
+| 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
+| 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
+| 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |
+
+The sim is sensitive (single-parameter changes swing the exchange ratio from 1.00 to 0.00), so every change here is
+checked in real war-start runs, not only in tests/general_sim.lua.
