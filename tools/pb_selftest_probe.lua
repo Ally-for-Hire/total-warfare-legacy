@@ -112,6 +112,19 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	R[Ent:GetClass()] = (R[Ent:GetClass()] or 0) + 1
 	local P = Ent:GetPos()
 	U.RemovedAt = U.RemovedAt or string.format("t+%.1fs z=%d", CurTime() - (U.Spawned or CurTime()), P.z)
+	-- Whole vehicles vanished with no damage in one map basin: name who removed the baseplate and which brushes are there.
+	if Ent == U.Baseplate and (C.removal_traces or 0) < 6 then
+		C.removal_traces = (C.removal_traces or 0) + 1
+		local Near = {}
+		for _, E in ipairs(ents.FindInSphere(P, 400)) do
+			local Cl = E:GetClass()
+			if Cl:find("trigger", 1, true) or Cl:find("func_", 1, true) or Cl:find("point_", 1, true) then Near[Cl] = (Near[Cl] or 0) + 1 end
+		end
+		local Parts = {}
+		for Cl, N in pairs(Near) do Parts[#Parts + 1] = Cl .. "x" .. N end
+		Log("baseplate removed: %s at %d,%d,%d water=%d brushes=[%s] by%s", U.Entry.Name, P.x, P.y, P.z, Ent:WaterLevel(),
+			table.concat(Parts, " "), (debug.traceback("", 2) or ""):gsub("\n", " <"))
+	end
 end)
 -- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side.
 hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
@@ -124,7 +137,11 @@ hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
 		if E.PB_ATM then return E.PB_ATM.Squad and E.PB_ATM.Squad.Base end
 	end
 	local S = SideOf(Att) or SideOf(Inf)
-	if S and not PB.BasesHostile(S, Sq.Base) then C.team_kills_inf = (C.team_kills_inf or 0) + 1 end
+	if S and not PB.BasesHostile(S, Sq.Base) then
+		C.team_kills_inf = (C.team_kills_inf or 0) + 1
+		local Key = "tk_" .. (IsValid(Att) and Att:GetClass() or "none") .. "_" .. (IsValid(Inf) and Inf:GetClass() or "none")
+		C[Key] = (C[Key] or 0) + 1
+	end
 end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	-- kills_all: vehicle kills plus deaths whose last damage came from infantry rockets/missiles (credited to no unit).
