@@ -89,7 +89,7 @@ def snapshot(dst):
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
-def reset_instance(root, job_text, map_name=None):
+def reset_instance(root, job_text, map_name=None, sweps=True):
     """Fresh per-run state: addon set, probe, data, log."""
     gm = root / "garrysmod"
     remove_tree(gm / "addons")
@@ -99,7 +99,7 @@ def reset_instance(root, job_text, map_name=None):
         if src.exists():
             S.make_junction(gm / "addons" / name, real_target(src))
     S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
-    for name, folder in EXTRA.items():
+    for name, folder in (EXTRA.items() if sweps else []):
         if pathlib.Path(folder).is_dir():
             S.make_junction(gm / "addons" / name, folder)
     if map_name in MAP_GMAS:  # Workshop map: extracted once into a cache, then junctioned in (GMod does not mount a loose .gma)
@@ -153,6 +153,7 @@ def main():
     S.add_job_args(ap)
     ap.add_argument("--maps", default="gm_construct,gm_flatgrass")
     ap.add_argument("--tag", default="swarm")
+    ap.add_argument("--no-sweps", action="store_true", help="leave the ACF SWEP pack out (tests the HL2-only fallback)")
     args = ap.parse_args()
     maps = [m for m in args.maps.split(",") if m]
     if not 1 <= len(maps) <= MAX_PARALLEL:
@@ -167,7 +168,7 @@ def main():
         for n, m in enumerate(maps):
             tag = f"{args.tag}-{m}" + (f"-{n + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
-            reset_instance(root, job_text, m)
+            reset_instance(root, job_text, m, not args.no_sweps)
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
             print(f"started {tag} on port {BASE_PORT + n}")
         while any(r["state"] == "running" for r in runs):

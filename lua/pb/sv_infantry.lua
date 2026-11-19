@@ -128,7 +128,12 @@ local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for K, Val in pairs(Def.KeyValues or {}) do NPC:SetKeyValue(K, Val) end
 	local Weapon = Def.Weapons[(Slot - 1) % #Def.Weapons + 1]
-	if Slot % 4 == AT_SLOT % 4 and Inf.HasSweps() then Weapon = AT_WEAPON end
+	if Slot % 4 == AT_SLOT % 4 then
+		NPC.PB_AT = true
+		-- With the ACF SWEP pack the soldier carries the real launcher; without it the HL2 RPG is only the prop and PB
+		-- fires the guided missile (sv_infantry_at.lua).
+		Weapon = Inf.HasSweps() and AT_WEAPON or "weapon_rpg"
+	end
 	NPC:SetKeyValue("additionalequipment", Weapon)
 	Inf.ShimOwner(NPC)
 	Done = PB.Sched.Span("inf.spawn")

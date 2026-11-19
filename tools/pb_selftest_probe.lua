@@ -85,6 +85,8 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
+hook.Add("PB_ATLaunched", "PBTest", function() C.at_launched = (C.at_launched or 0) + 1 end)
+hook.Add("PB_ATDetonated", "PBTest", function() C.at_detonated = (C.at_detonated or 0) + 1 end)
 hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local U = Ent.PB_Unit
 	if not U or not U.Alive then return end
