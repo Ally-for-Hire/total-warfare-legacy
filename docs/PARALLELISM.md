@@ -88,8 +88,20 @@ It helps only once the heap has grown past the lowest heap seen since its last c
 1.5x (perf3-b): 18-21 cycles in 150 s, each with an atomic phase LuaJIT cannot split, and seconds with a tick over
 100 ms went to 7 and 7. With the native pause (perf3-c) PB finishes about one cycle per 150 s and the collector the
 rest; A/B against GcMs = 0 is in docs/PASTE.md 3e (worst paste 40 vs 104 ms on construct). Cost: 1.5 s of steps per
-150 s (~0.15 ms/tick). Residue: single steps can take 55-69 ms (a big table marked in one step, unsplittable);
-`gc_long` in the probe counts steps over 5 ms. Mean server tick unchanged (15.04-15.06 ms on, 15.0-15.2 off).
+150 s (~0.15 ms/tick in 150 s runs, 5.4 s per 600 s = ~0.14 ms/tick). Residue: 50-54 single steps per 600 s take
+70-97 ms and free nothing (`gc_long_last`: mark or atomic phase, which LuaJIT cannot split). They happen with or
+without PB; PB only decides that they land in a light PB tick instead of on top of other work. 600 s flatgrass before
+(perf-600) / after (perf3-600): seconds with a tick over 100 ms 27 / 21, over 50 ms 66 / 74, mean tick 15.31 / 15.30.
+The atomic phase's cost grows with the number of live userdata and written-to tables; less server garbage is the only
+lever left (the largest PB-visible source is ACF's per-part volumetric mesh, docs/PASTE.md 3e).
+
+**P5, round 3 (perf3-600, 600 s flatgrass + construct, census now includes entity Lua tables by class `E.`/`N.` and
+the registry `R.`):** heap floor per fifth flatgrass 47.0, 70.6, 71.1, 73.3, 76.7; construct 50.7, 70.8, 75.5, 77.7,
+79.1 MB: still ~+6-8 MB over fifths 2-5, **not proven flat, owner not named**. Ruled out: live entities are flat
+(~800-1100, 6 units all run), entity-table growth from t=20 s follows the live count per class (more vehicles than
+at t=20, not leaked wrecks), PB lists are bounded (`U.LastAttacker` "growth" is the census counting the referenced
+unit's whole table, not a leak), `G.ACF` +250-500 entries. Remaining candidates are invisible to a table census:
+strings, userdata, upvalues. Next step unchanged: a 600 s run with PB idle (no bases) to split PB from map/addons.
 
 ## Sources (web, not installed)
 
