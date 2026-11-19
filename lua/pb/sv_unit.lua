@@ -237,6 +237,7 @@ function Unit:Activate(Now)
 	self.CanNeutral = T.CanNeutral and not (T.CanSteer or Ctrl:GetForceCarSteering())
 	self.UsesFCS = IsValid(T.TurretComputer) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
+	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
 	self:RefreshWeapons()
 	self:RefreshParts()
 
@@ -375,14 +376,16 @@ function Unit:Repath()
 	local Key = Units.Route:Choose(Ctx, Opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
-	PB.Nav.Request(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
+	local Planner = PB.VNav and PB.VNav.Ready and PB.VNav.Request or PB.Nav.Request -- vehicle lanes when built
+	Planner(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = Why
 		self.Path = Path or { Goal } -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = Path == nil
 		self.PathIdx = 1
-	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal })
+	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal,
+		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or FP * 0.55) })
 end
 
 --- Tells PB.Adapt how the current route did (0 = failed, 1 = arrived clean). Once per route.
@@ -836,6 +839,15 @@ function Unit:DriveStep(Now)
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
 	end
 	self.LastYaw, self.LastYawT = Yaw, Now
+	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
+	local VN = PB.VNav
+	if VN and VN.Ready then
+		local LP = self.LanePos
+		if not LP then self.LanePos = Vector(self.Pos) elseif LP:DistToSqr(self.Pos) > (VN.Step * 0.9) ^ 2 then
+			VN.Drove(LP, self.Pos)
+			LP:Set(self.Pos)
+		end
+	end
 	self:Drive(Now)
 	C:ProcessDrivetrain(self.T)
 	local Ms = (SysTime() - T0) * 1000
@@ -1198,6 +1210,7 @@ end
 function Unit:Unstick(Now)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
 	self.LastStuckT = Now
+	if PB.VNav and PB.VNav.Ready then PB.VNav.Wedged(self.Pos, self.Baseplate:GetForward()) end
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount

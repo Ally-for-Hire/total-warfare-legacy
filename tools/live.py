@@ -20,7 +20,7 @@ EXE = GM / "gmod.exe"
 REPORT = GM / "garrysmod" / "data" / "pb_live" / "report.json"
 LOG = GM / "garrysmod" / "console.log"
 PATTERNS = ("[pb_npc_bases]", "lua/pb/", "[PB-stall] RECYCLE", "[PB-stall] GIVE UP", "[PB-stall] DESPAWN", "paste failed",
-            "pausing vehicle", "prop protection rejected", "Timer Failed", "attempt to ", "[PB-live]", "TEAM KILL")
+            "pausing vehicle", "prop protection rejected", "[PB-live]", "TEAM KILL", "vehicle lanes")
 
 
 def running():
@@ -42,8 +42,33 @@ def start(map_name):
         send("con_logfile console.log", "pb_live 1")
         print("client running: live reports and console logging turned on")
         return
-    subprocess.Popen([str(EXE), "-condebug", "+gamemode", "sandbox", "+maxplayers", "1", "+map", map_name, "+pb_live", "1"])
-    print(f"launched the client into {map_name} (singleplayer); live reports every 60 s")
+    # +map on the command line runs before Steam mounts the Workshop, so Workshop maps "do not exist" yet: launch,
+    # wait for the mount, then load the map, then turn reports on once PB has loaded (pb_live is archived after that).
+    pos = LOG.stat().st_size if LOG.exists() else 0
+    subprocess.Popen([str(EXE), "-condebug", "+gamemode", "sandbox"])
+    print("launched the client; waiting for the Workshop mount")
+    if not wait_for(lambda line: "workshop addons!" in line and "Mounted 0 of" not in line, pos, 240):
+        sys.exit("no Workshop mount seen in 240 s")
+    send("maxplayers 1", "map " + map_name)
+    print(f"loading {map_name} (singleplayer)")
+    if not wait_for(lambda line: line.startswith("[PB]"), pos, 300):
+        sys.exit("PB did not report in 300 s (map missing or addon not loaded?)")
+    send("pb_live 1")
+    print("PB loaded; live reports every 60 s")
+
+
+def wait_for(match, pos, timeout):
+    """Waits until a console.log line after byte pos matches."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if LOG.exists() and LOG.stat().st_size > pos:
+            with open(LOG, "rb") as f:
+                f.seek(pos)
+                for line in f.read().decode("utf-8", "replace").splitlines():
+                    if match(line):
+                        return True
+        time.sleep(1)
+    return False
 
 
 def report(seats):
