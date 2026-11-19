@@ -166,6 +166,7 @@ local function Sample()
 			tgt = U.Target ~= nil, vis = U.Target and U.Target.Visible or false, order = U.Order and U.Order.Type or "none",
 			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
 			safe = U.InSafe or false, err = U.Errors,
+			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
 		}
 	end
 	local Zones = {}
@@ -236,7 +237,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end

@@ -250,9 +250,16 @@ local function HullClear(Ground, Footprint, Filter)
 	return not HullTr.Hit
 end
 
+--- Spawn spots learn: every clear candidate is offered to PB.Adapt (context = the base's area, option = a 256 u cell of the
+--- map), prior = how good the ray order says it is. A spot whose vehicle stalled (Unit:ReportSpot 0) loses share; one whose
+--- vehicle got away keeps it. The map's own geometry decides which spots are bad, nothing is hand-listed.
+V.Spot = V.Spot or PB.Adapt.New({ Name = "spawn spot" })
+function V.SpotCtx(BasePos) return "s:" .. math.floor(BasePos.x / 1024) .. ":" .. math.floor(BasePos.y / 1024) end
+function V.SpotKey(Pos) return math.floor(Pos.x / 256) .. "," .. math.floor(Pos.y / 256) end
+
 --- Finds a clear ground spot around Center for a vehicle with the given footprint radius.
---- Ladder: rays around the preferred facing first; then known-drivable navmesh nodes nearest the base (city streets,
---- tight yards); the caller reports failure only when both find nothing.
+--- Ladder: rays around the preferred facing first (several clear candidates, then the learned choice among them); then
+--- known-drivable navmesh nodes nearest the base (city streets, tight yards); the caller reports failure only when both find nothing.
 function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 	-- A spot must lie on the base's own navmesh component, within 250 u (3D) of a node: that rules out rooftops,
 	-- overhangs and fenced-off islands that a straight-down trace happily accepts on a city map.
@@ -260,11 +267,12 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 	local Root = Nav and Nav.Ready and Nav.Nearest(Center)
 	local Comp = Root and Nav.Comp[Root]
 	local function OnNav(P)
-		if not Comp then return true end
+		if not Comp then return true, nil end
 		local N, D2 = Nav.Nearest(P, Comp)
-		return N ~= nil and D2 < 250 * 250
+		return N ~= nil and D2 < 250 * 250, N
 	end
 	local Step = 360 / 12
+	local Cands, Seen = {}, {}
 	for Ring = 1, 4 do
 		local Dist = 250 + Footprint * 1.4 * Ring
 		for I = 0, 11 do
@@ -273,8 +281,27 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 			local Dir = Angle(0, Yaw, 0):Forward()
 			local P = Center + Dir * Dist
 			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
-			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid and OnNav(Down.HitPos) and HullClear(Down.HitPos, Footprint, Filter) then return Down.HitPos end
+			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid then
+				local Ok, Node = OnNav(Down.HitPos)
+				local Key = V.SpotKey(Down.HitPos)
+				if Ok and not Seen[Key] and HullClear(Down.HitPos, Footprint, Filter) then
+					Seen[Key] = true
+					local Prior = 0.9 - 0.1 * #Cands
+					local Wid = Node and Nav.Wid and Nav.Wid[Node]
+					if Wid then Prior = Prior + (Wid >= Footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
+					Cands[#Cands + 1] = { P = Down.HitPos, Key = Key, Prior = math.Clamp(Prior, 0.1, 0.95) }
+					if #Cands >= 5 then break end
+				end
+			end
 		end
+		if #Cands >= 5 then break end
+	end
+	if #Cands > 0 then
+		local Opts = {}
+		for I, C in ipairs(Cands) do Opts[I] = { Key = C.Key, Prior = C.Prior } end
+		local Pick = V.Spot:Choose(V.SpotCtx(Center), Opts)
+		for _, C in ipairs(Cands) do if C.Key == Pick then return C.P end end
+		return Cands[1].P
 	end
 
 	if not (Nav and Nav.Ready) then return end
