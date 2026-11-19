@@ -76,8 +76,10 @@ Units.Meta = Unit
 local FAST_DT, SLOW_DT = 0.1, 0.5
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
-local DRIVE_DT = 1 / 30
+local DRIVE_DT = 1 / 15
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
+-- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
+local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -687,7 +689,8 @@ end
 --- Predictive steering: where the nose will point once its current turning momentum runs out decides the input.
 --- Releases the turn before the heading is reached and counter-steers when it is about to overshoot.
 local function Steer(U, Err, Deadband)
-	local Pred = Err - (U.YawRate or 0) * STEER_LEAD
+	if U.Wheeled then Deadband = Deadband + 5 end
+	local Pred = Err - (U.YawRate or 0) * (U.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
 	if math_abs(Pred) <= Deadband then U.Turning = false return false, false end
 	U.Turning = true
 	return Pred > 0, Pred < 0
@@ -735,7 +738,8 @@ function Unit:Drive(Now)
 	end
 
 	if Now < self.RecoverUntil then
-		S = true
+		-- A vehicle that cannot reverse arcs forward away from the obstacle instead of pushing a reverse that never comes.
+		if self.NoReverse then W = true else S = true end
 		A, D = self.RecoverTurn > 0, self.RecoverTurn < 0
 	elseif self.PeekUntil and Now < self.PeekUntil then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
@@ -800,7 +804,7 @@ function Unit:Drive(Now)
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
 			local Tight = Now - (self.BlockT or -99) < TIGHT_FOR or Now - (self.LastStuckT or -99) < TIGHT_FOR * 2
-			local PivotAt = Tight and 20 or 55
+			local PivotAt = Tight and 20 or (self.Wheeled and 35 or 55)
 			if AbsErr > PivotAt then
 				A, D = Steer(self, Err, 3)
 				W = not self.CanNeutral -- neutral steer pivots in place; others need throttle
@@ -818,10 +822,20 @@ function Unit:Drive(Now)
 
 	if not (W or A or D or S) then self.WantsMove = false end
 
-	self:Act("MoveForward", W)
-	self:Act("MoveBack", S)
-	self:Act("TurnLeft", A)
-	self:Act("TurnRight", D)
+	-- Dwell: a turn or throttle command stays at least its hold time before it may change (brake is never delayed).
+	local Turn, Thr = A and 1 or (D and -1 or 0), W and 1 or (S and -1 or 0)
+	if Turn ~= (self.CmdTurn or 0) and Now - (self.CmdTurnT or -99) >= (self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD) then
+		self.CmdTurn, self.CmdTurnT = Turn, Now
+	end
+	if Brake then Thr = 0 end
+	if Thr ~= (self.CmdThr or 0) and (Brake or Now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
+		self.CmdThr, self.CmdThrT = Thr, Now
+	end
+	local CT, CW = self.CmdTurn or 0, self.CmdThr or 0
+	self:Act("MoveForward", CW == 1)
+	self:Act("MoveBack", CW == -1)
+	self:Act("TurnLeft", CT == 1)
+	self:Act("TurnRight", CT == -1)
 	self:Act("Brake", Brake)
 end
 
@@ -839,6 +853,23 @@ function Unit:DriveStep(Now)
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
 	end
 	self.LastYaw, self.LastYawT = Yaw, Now
+	if self.Wheeled == nil then
+		local CT = C:GetTable()
+		self.Wheeled = (CT.CanSteer or (C.GetForceCarSteering and C:GetForceCarSteering())) and true or false
+	end
+	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
+	if not self.NoReverse then
+		if (self.CmdThr or 0) == -1 then
+			self.BackSince = self.BackSince or Now
+			if Now - self.BackSince > 1.2 then
+				if self.Vel:Dot(BP:GetForward()) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
+				self.BackSince = nil
+				if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
+			end
+		else
+			self.BackSince = nil
+		end
+	end
 	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
 	local VN = PB.VNav
 	if VN and VN.Ready then
