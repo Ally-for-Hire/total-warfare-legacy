@@ -335,7 +335,7 @@ Commands.veh_test = function(Ply, Args)
 	Reply(Ply, "Test spawned " .. E.Name .. "; measuring in 3 s, removing in 20 s.")
 	timer.Simple(3, function()
 		local Ctrl
-		for _, C in ipairs(Controllers) do if IsValid(C) and IsValid(C.Baseplate) then Ctrl = C break end end
+		for _, C in ipairs(Controllers) do if IsValid(C) and IsValid(PB.ACFLink(C, "Baseplate")) then Ctrl = C break end end
 		if not Ctrl then
 			E.Error = "AIO controller has no baseplate linked"
 			if IsValid(Ply) then Reply(Ply, E.Name .. ": " .. NC.Humanize(E.Error), true) end

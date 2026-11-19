@@ -53,17 +53,20 @@ local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wal
 end
 util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
 bit = require("bit")
+math.NormalizeAngle = math.NormalizeAngle or function(A) return (A + 180) % 360 - 180 end
 player = { GetAll = function() return {} end }
 math.Rand = function(A, B) return A + (B - A) * math.random() end
 math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
 table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
 MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
+MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(V) return { GetFloat = function() return V end, GetInt = function() return V end, GetBool = function() return V ~= 0 end } end
 PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
+dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
@@ -1187,6 +1190,10 @@ dofile(Root .. "tests/acf_guard_test.lua")(Check, Root)
 dofile(Root .. "tests/chips_test.lua")(Check, Root)
 -- Real-server playtest fixes (prop protection, unreachable goals, casemates, splash near allies)
 dofile(Root .. "tests/playtest_fixes_test.lua")(Check, Root)
+-- Vehicle lanes (docs/VNAV.md)
+dofile(Root .. "tests/vnav_test.lua")(Check, Root)
+-- Brains: predict -> attempt -> record (docs/BRAIN.md)
+dofile(Root .. "tests/brain_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

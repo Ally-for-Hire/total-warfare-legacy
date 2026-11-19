@@ -78,6 +78,16 @@ local function Finalize(G, Source)
 		Bucket[#Bucket + 1] = N
 	end
 
+	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may.
+	local Water, WP = {}, Vector()
+	for N = 1, G.Count do
+		local P = G.Pos[N]
+		WP:SetUnpacked(P.x, P.y, P.z + 24)
+		if bit.band(util.PointContents(WP), CONTENTS_WATER) ~= 0 then Water[N] = true end
+		if N % 256 == 0 then Yield() end
+	end
+	Nav.Water = Water
+
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = G.Pos, G.Adj, Comp, Hash, G.Count
 	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.
 	Nav.Wid, Nav.Rough = G.Wid, G.Rough
@@ -215,6 +225,13 @@ local function GridCenters()
 	if #Centers == 0 then
 		for _, Ply in ipairs(player.GetAll()) do Centers[#Centers + 1] = Ply:GetPos() end
 	end
+	-- At map start there are neither bases nor players: spawn points give real ground. The map origin did not (a map
+	-- whose ground lies at z = -8000 got a grid of 0 nodes: every down-trace ended above the ground).
+	if #Centers == 0 then
+		for _, Cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel" }) do
+			for _, E in ipairs(ents.FindByClass(Cls)) do Centers[#Centers + 1] = E:GetPos() end
+		end
+	end
 	if #Centers == 0 then Centers[1] = Vector(0, 0, 0) end
 	return Centers
 end
@@ -300,6 +317,12 @@ function Nav.Build(Force)
 end
 
 hook.Add("InitPostEntity", "PB_NavBuild", function() timer.Simple(4, function() Nav.Build() end) end)
+-- No usable graph yet (a map with neither navmesh nor nodes whose first grid found no ground): build again around the
+-- players and bases once there are some.
+timer.Create("PB_NavRetry", 10, 0, function()
+	if Nav.Ready or PB.Sched.JobRunning("nav_build") then return end
+	if #player.GetAll() > 0 or #PB.ActiveBases() > 0 then Nav.Build(true) end
+end)
 concommand.Add("pb_nav_rebuild", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	Nav.Build(true)
@@ -443,9 +466,10 @@ end
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
 local STEEP_K = 8
 local HARD_NARROW = 0.5
-local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict)
+local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict, AllowWater)
 	Gen = Gen + 1
 	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
+	local NWater = Nav.Water or Empty
 	local GoalPos = NPos[Goal]
 	local Size, Now = 0, CurTime()
 	local NK, RK = NARROW_K[Mode] or 2, ROUGH_K[Mode] or 0.3
@@ -494,12 +518,14 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict)
 				local Wd = NWid[Nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
-				if Closed[Nb] ~= Gen and not (Strict and Wd and Wd < Width * HARD_NARROW and Nb ~= Goal) then
+				local Wet = Width > 0 and not AllowWater and NWater[Nb]
+				if Closed[Nb] ~= Gen and not (Strict and ((Wd and Wd < Width * HARD_NARROW) or Wet) and Nb ~= Goal) then
 					local NbPos = NPos[Nb]
 					local Mul = 1
 					if Avoid then Mul = Mul + NodePenalty(NbPos, Avoid) end
 					if Wd and Wd < Width then Mul = Mul + (1 - Wd / Width) * NK end
 					if NRough[Nb] then Mul = Mul + RK end
+					if Wet then Mul = Mul + 8 end -- soft pass only: water is a last resort for vehicles
 					local PT = PenT[Nb]
 					if PT and PT > Now then Mul = Mul + PenW[Nb] * (PT - Now) / BAD_TTL end
 					if Mode == 3 then Mul = Mul + ((Nb * 7919 + Seed * 104729) % 1009) / 1009 * 0.9 end
@@ -613,10 +639,10 @@ local function Solve(Req)
 	local O = Req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
 	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
-	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, (O.Width or 0) > 0)
+	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, (O.Width or 0) > 0, O.Water)
 	if not Ids and (O.Width or 0) > 0 then
 		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
-		Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, false)
+		Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, false, O.Water)
 	end
 	if not Ids then return nil, "noroute" end
 	return Simplify(Ids, Req.From, Req.To, O.Width), "ok"

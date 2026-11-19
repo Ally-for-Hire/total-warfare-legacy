@@ -96,3 +96,4 @@ hook.Add("InitPostEntity", "PB_ACFGuards", function()
 	MsgN("[PB] prop-protection owner guard: " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
 end)
 if FindMetaTable and FindMetaTable("Entity") and GAMEMODE then G.InstallCPPI() end -- lua refresh mid-game
+

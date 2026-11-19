@@ -32,6 +32,22 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 19 | AA units "path=noroute" out of a narrow base (owner live log) | the new strict gap rule had no way out on bigcity lite | strict search first, soft fallback (`Nav.Stats.StrictMiss`) | F |
 | 20 | ULib error from clip_compat.lua (owner live log) | another clip addon's deferred hook calls `ply:IsValid()` on the stand-in | stand-in answers player methods; any other method is a no-op | F T |
 | 21 | CFW `mass_sv.lua:9 newMass nil` on some pastes | a mass modifier path calls SetMass(nil); source not found yet | minor, open | O |
+| 22 | Vehicles routed into gaps their size cannot pass (NPC navmesh sized for people) | | PB vehicle lanes (`sv_vnav.lua`, docs/VNAV.md): hull-swept lattice, cached, experience trust; run pt3: construct 8/8 gates, hits 0 -> 597 | F T R |
+| 23 | Steering spammed inputs, oversteer, wheeled vehicles miss targets, some cannot reverse | 10 Hz pulsed bang-bang; no dwell | 15 Hz drive lane, yaw-rate prediction, input dwell 0.3/0.5 s, precision mode, no-reverse learning (forward-arc recovery) | F T (feel: O) |
+| 24 | Corpses: persistent lag | server ragdolls are full physics objects | PB corpses: debris, 8 s, max 6 (server and client); PB NextBot soldiers have client-side corpses only | F |
+| 25 | Own tank: no links, unarmoured convexes; PB vehicles too | not PB's hooks (headless own-tank paste links and enters; ACF armour modifiers registered live); suspects: owner's ACF dev build, outside addons (ACF-Extras/ACE load errors, SF/E2 Prop Delete Guard) | live tools: `pb_live_report seats/owners/prof` | O |
+| 26 | Idle lag (owner) | desertdriving idle: 66.4/67 ticks, all hooks 36 ms/s (PB 0.9); bigcity war: 34 ticks > 100 ms per minute with PB 0.26 ms/tick -> engine/entities, not PB Lua | corpses (24), calmer driving (23); profile during a war next | partly |
+| 27 | Map with no navmesh/nodes far below the origin (gm_desertdriving_2017): grid of 0 nodes | grid centred on (0,0,0) | spawn-point centres, rebuild when players/bases appear (live: 1922 nodes, lanes 31k edges) | F R |
+| 28 | Lag from HL2 NPC AI | engine schedules, sensing, relationship table, server corpses | PB NextBot soldiers `pb_infantry_engine 1` (`lua/entities/pb_soldier.lua`); A/B abn/abb: same server cost at 12 soldiers, 4x AT launches, 14x missile damage, kills 2 vs 0; vehicles no longer treat soldiers as walls | F R (default 0 until a live look) |
+| 29 | Live testing in the owner's client | | `tools/live.py` + `lua/pb/sv_live.lua` (docs/LIVE.md), monitor on `live.py watch` | F |
+| 30 | Rockets still ERROR model | `rpg_missile` sets its own model in Spawn | PB missile body `lua/entities/pb_missile.lua` (needs a map reload to register) | F (look: O) |
+| 31 | Things doing things forever | open-ended loops in brains | per-vehicle predict -> attempt -> record brains (`sv_brain.lua`, docs/BRAIN.md), vehicle movement converted; squads, AT, general next | partly |
+| 32 | Tanks show sides/rear to enemies | drove the route regardless of the enemy | back along the route facing a close visible enemy; always face the threat when stopped | F T |
+| 33 | Vehicles waste ammo on safe-zone soldiers | soldiers in their own base were targets | not targeted there, and immune there | F |
+| 34 | Own tank: links/armour/seat | NOT PB. The tank was saved on ACF `dev` (links as `LINKED_ENTITY_ARRAY_FIELD`s in `ACF_UserData`); the owner's ACF was on `master`, which has no such fields, so every saved link was dropped on paste (reproduced with PB stopped and with a direct AD2 paste). Fixed on the owner's machine: `addons/acf-3` switched to `dev` fast-forwarded to `origin/dev` 1c18e15b (dev also converts old `ACFGearboxes`/`ACFCrates` formats). Undo: `git checkout master` | fixed (game restart needed; verify) |
+| 35 | Squads doing things forever | | squad movement on brains (direct / flank left / flank right / walk) | F |
+| 36 | Client FPS: vehicles drawn twice | dupes render physical props under a visual mesh | ACF's own visibility fix applied to PB vehicles that have a prop2mesh | F (FPS: O) |
+| 37 | War placed under the map (generated navmesh) | largest nav piece was underground | war sites and zones only under open sky | F |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

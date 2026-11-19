@@ -64,4 +64,7 @@ PB.Sched.Warmup = function()
 	end
 end
 
-hook.Add("InitPostEntity", "PB_InfantryWarmup", function() PB.Sched.Job("inf_warmup", PB.Sched.Warmup) end)
+hook.Add("InitPostEntity", "PB_InfantryWarmup", function()
+	if PB.Infantry.UseBots and PB.Infantry.UseBots() then return end -- PB soldiers have no engine first-use cost to pay
+	PB.Sched.Job("inf_warmup", PB.Sched.Warmup)
+end)

@@ -145,7 +145,14 @@ local function Analyze(Dupe)
 			if Ent.Class == "acf_baseplate" and P.Angle then BaseYaw = P.Angle.y end
 		end
 	end
-	return Footprint + 40, BaseYaw or 0
+	-- Half-width across the hull (baseplate frame): what a lane must clear, unlike the turning radius above.
+	local Yaw, HalfW = math.rad(-(BaseYaw or 0)), 40
+	local C, S = math.cos(Yaw), math.sin(Yaw)
+	for _, Ent in pairs(Dupe.Entities) do
+		local P = Ent.PhysicsObjects and Ent.PhysicsObjects[0]
+		if P and P.Pos then HalfW = math.max(HalfW, math.abs(P.Pos.x * S + P.Pos.y * C)) end
+	end
+	return Footprint + 40, BaseYaw or 0, HalfW + 30
 end
 
 --- Decodes a library entry (or a DATA-relative path for entries not in the library yet).
@@ -174,9 +181,29 @@ function V.Decode(E)
 			ChipReport.Removed, table.concat(ChipReport.Names, ", "), table.concat(ChipReport.Kept or {}, ", "), ChipReport.Bound,
 			#ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
 	end
-	local Footprint, BaseYaw = Analyze(Dupe)
-	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
+	local Footprint, BaseYaw, HalfW = Analyze(Dupe)
+	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
+	local Amphibious = false
+	for _, Ent in pairs(Dupe.Entities) do if type(Ent) == "table" and Ent.Class == "acf_waterjet" then Amphibious = true break end end
+	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HalfW = HalfW, Amphibious = Amphibious, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
 	V.Cache[E.ID] = C
+	-- Volumetric ACF armours each convex by its saved material; a part with none is "Default", effectively unarmoured.
+	-- A dupe made for mass-based armour (no ACF_ArmorMesh / ACF_Armor on any prop) would field paper vehicles.
+	if ACF and ACF.ComputeVolumetricMesh and not E.Paper then
+		local Props, Armoured = 0, 0
+		for _, Ent in pairs(Dupe.Entities) do
+			local Cl = type(Ent) == "table" and Ent.Class
+			if Cl == "prop_physics" or (isstring(Cl) and Cl:sub(1, 10) == "primitive_") then
+				Props = Props + 1
+				local M = Ent.EntityMods
+				if M and (M.ACF_ArmorMesh or M.ACF_Armor) then Armoured = Armoured + 1 end
+			end
+		end
+		if Props > 0 and Armoured == 0 then
+			E.Paper = true
+			print("[PB] " .. tostring(E.Name) .. ": no armour data for this ACF's volumetric armour (" .. Props .. " plates on Default); not bought while armoured vehicles exist")
+		end
+	end
 	-- Its parts decide whether it is a ground vehicle (warmup decodes every enabled entry, so this lands before most buys).
 	if PB.Packs.PartsMobility(Dupe.Entities) == "Air" and V.Library[E.ID] == E and not E.PartsAir then
 		E.PartsAir, E.Mobility = true, "Aircraft"

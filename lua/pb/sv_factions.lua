@@ -184,6 +184,14 @@ hook.Add("ACF_PreDamageEntity", "PB_SafeZones", function(Ent)
 
 	local Unit = Ent.PB_Unit
 	if Unit and PB.CV.SafeZone:GetBool() and Unit.InSafe then return false end
+	local Sq = Ent.PB_Squad
+	if Sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(Sq.Base, Ent:GetPos()) then return false end
+end)
+
+-- Soldiers are as safe in their own base as its vehicles are (engine damage too: bullets, blasts).
+hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(Ent)
+	local Sq = Ent.PB_Squad
+	if Sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(Sq.Base, Ent:GetPos()) then return true end
 end)
 
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).

@@ -79,11 +79,49 @@ local function Ground(Pos)
 	return G
 end
 
+-- Open sky above a point: the war belongs on the surface. A generated navmesh can cover large areas under or inside the
+-- map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
+local SkyTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local UpA, UpB = Vector(0, 0, 40), Vector(0, 0, 32768)
+local WetP = Vector()
+local function Outdoors(P)
+	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
+	WetP:SetUnpacked(P.x, P.y, P.z + 24)
+	if bit.band(util.PointContents(WetP), CONTENTS_WATER) ~= 0 then return false end
+	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
+	util.TraceLine(SkyTr)
+	local O = SkyTr.output
+	return O.HitSky or not O.Hit
+end
+
 local function NavCandidates(Anchor)
 	local Nav = PB.Nav
 	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
 	local Root = Nav.Nearest(Anchor)
 	local Comp = Root and Nav.Comp[Root]
+	local Stride = math.max(1, math.floor(Nav.Count / 1500))
+	-- Sample the graph, counting nodes under open sky per connected piece.
+	local Sky, SkyBest, SkyBestN, Outdoor = {}, nil, 0, {}
+	for N = 1, Nav.Count, Stride do
+		local C = Nav.Comp[N]
+		if C and Outdoors(Nav.Pos[N]) then
+			Outdoor[#Outdoor + 1] = N
+			Sky[C] = (Sky[C] or 0) + 1
+			if Sky[C] > SkyBestN then SkyBest, SkyBestN = C, Sky[C] end
+		end
+	end
+	if SkyBestN > 0 then
+		-- The player's own piece when it has room under the sky; else the piece with the most open ground.
+		if not (Comp and (Sky[Comp] or 0) >= math.min(40, SkyBestN * 0.4)) then Comp = SkyBest end
+		local Cands, Comps = {}, {}
+		local Keep = math.max(1, math.floor(#Outdoor / 700))
+		for I = 1, #Outdoor, Keep do
+			local N = Outdoor[I]
+			if Nav.Comp[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Comp end
+		end
+		return Cands, Comps
+	end
+	-- No sky anywhere (an indoor map): the largest connected piece, as before.
 	local Counts, Best, BestN = {}, nil, 0
 	for N = 1, Nav.Count do
 		local C = Nav.Comp[N]
@@ -92,12 +130,11 @@ local function NavCandidates(Anchor)
 			if Counts[C] > BestN then Best, BestN = C, Counts[C] end
 		end
 	end
-	-- Off the graph, or on a small piece (a courtyard, a spawn room): the war goes on the largest connected piece.
 	if not Comp or (Counts[Comp] or 0) < BestN * 0.4 then Comp = Best end
 	if not Comp then return end
 	local Cands, Comps = {}, {}
-	local Stride = math.max(1, math.floor(Nav.Count / 700))
-	for N = 1, Nav.Count, Stride do
+	local Stride2 = math.max(1, math.floor(Nav.Count / 700))
+	for N = 1, Nav.Count, Stride2 do
 		if Nav.Comp[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Comp end
 	end
 	return Cands, Comps
@@ -173,7 +210,9 @@ end
 --- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases).
 local function Place(Ply, Count, Add, UseNav)
 	local Existing = PB.ActiveBases()
-	local Here = Ply:GetPos()
+	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
+	local Tr = Ply:GetEyeTrace()
+	local Here = (Tr and Tr.Hit and not Tr.HitSky) and Tr.HitPos or Ply:GetPos()
 	local Yaw = Ply:EyeAngles().y
 	local Excl = PB.CV.Exclusion:GetFloat()
 
@@ -330,6 +369,11 @@ function War.End(Ply)
 	hook.Run("PB_ZonesChanged")
 	Say(Ply, N > 0 and ("War ended: " .. N .. " bases and all their units were removed.") or "There was no war to end.", N == 0)
 end
+
+concommand.Add("pb_war_end", function(Ply)
+	if IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply)) then return end
+	War.End(Ply)
+end, nil, "End the current war: every PB base, its units and the auto zones are removed.")
 
 --- The side that needs a hand most: fewest vehicles, then least supply.
 function War.WeakestBase()

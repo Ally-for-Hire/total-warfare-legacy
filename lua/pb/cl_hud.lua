@@ -14,6 +14,13 @@ local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB un
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
+-- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
+-- singleplayer client throttles its frames and the server ticks inside them).
+local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
+timer.Create("PB_LiveFocus", 1, 0, function()
+	local F = system.HasFocus() and "1" or "0"
+	if FocusVar:GetString() ~= F then RunConsoleCommand("pb_live_focus", F) end
+end)
 
 PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}
@@ -423,4 +430,88 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(Now) end
 	DrawHunt(Now)
+end)
+
+
+-- Client-side corpses of PB soldiers (servers without server ragdolls): same rule as the server's, 8 s and at most 6,
+-- so a long war does not pile up ragdolls that cost every client frames.
+local Corpses = {}
+hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(Owner, Rag)
+	if not (IsValid(Owner) and IsValid(Rag) and Owner:GetNWBool("PB_Inf", false)) then return end
+	for I = #Corpses, 1, -1 do if not IsValid(Corpses[I]) then table.remove(Corpses, I) end end
+	Corpses[#Corpses + 1] = Rag
+	while #Corpses > 6 do
+		local Old = table.remove(Corpses, 1)
+		if IsValid(Old) then Old:Remove() end
+	end
+	timer.Simple(8, function() if IsValid(Rag) then Rag:Remove() end end)
+end)
+
+-- Client lag profile (tools/live.py, docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
+-- frames show up as server lag. `pb_live_cl_prof` times every client render/think hook by name for 5 s, plus real frame
+-- times, and writes data/pb_live/cl_prof.json.
+local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreRender", "PostRender",
+	"RenderScene", "RenderScreenspaceEffects", "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
+	"PostDrawTranslucentRenderables", "CalcView", "CreateMove", "PreDrawHalos", "PostDrawEffects", "NeedsDepthPass", "PreDrawViewModel" }
+concommand.Add("pb_live_cl_prof", function()
+	local Saved, Cost, Seen = {}, {}, {}
+	for _, Ev in ipairs(CL_EVENTS) do
+		if not Seen[Ev] then
+			Seen[Ev] = true
+			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
+				if isfunction(Fn) then
+					local Key = Ev .. " / " .. tostring(Name)
+					Saved[#Saved + 1] = { Ev, Name, Fn }
+					hook.Add(Ev, Name, function(...)
+						local T = SysTime()
+						local A, B, C, D, E, F = Fn(...)
+						Cost[Key] = (Cost[Key] or 0) + (SysTime() - T)
+						return A, B, C, D, E, F
+					end)
+				end
+			end
+		end
+	end
+	local Frames, Worst, Last, T0 = 0, 0, SysTime(), SysTime()
+	hook.Add("Think", "PB_LiveClFrames", function()
+		local Now = SysTime()
+		Frames, Worst, Last = Frames + 1, math.max(Worst, Now - Last), Now
+	end)
+	timer.Simple(5, function() xpcall(function()
+		hook.Remove("Think", "PB_LiveClFrames")
+		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
+		local Wall = SysTime() - T0
+		local Hooks = {}
+		for K, V in pairs(Cost) do Hooks[#Hooks + 1] = { Hook = K, MsPerSec = V * 1000 / Wall } end
+		table.sort(Hooks, function(A, B) return A.MsPerSec > B.MsPerSec end)
+		while #Hooks > 25 do table.remove(Hooks) end
+		local Sum = 0
+		for _, H in ipairs(Hooks) do Sum = Sum + H.MsPerSec end
+		local Classes = {}
+		for _, E in ipairs(ents.GetAll()) do local C = E:GetClass() Classes[C] = (Classes[C] or 0) + 1 end
+		local Top = {}
+		for K, V in pairs(Classes) do Top[#Top + 1] = { K, V } end
+		table.sort(Top, function(A, B) return A[2] > B[2] end)
+		while #Top > 15 do table.remove(Top) end
+		local Models = {}
+		for _, E in ipairs(ents.GetAll()) do
+			local C = E:GetClass()
+			if C == "class C_BaseFlex" or C == "prop_physics" or C:find("prop2mesh", 1, true) or C == "base_anim" then
+				local K = C .. " " .. (E:GetModel() or "?") .. (E:GetNoDraw() and " (nodraw)" or "")
+				Models[K] = (Models[K] or 0) + 1
+			end
+		end
+		local TopM = {}
+		for K, V in pairs(Models) do TopM[#TopM + 1] = { K, V } end
+		table.sort(TopM, function(A, B) return A[2] > B[2] end)
+		while #TopM > 15 do table.remove(TopM) end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Models = TopM, FPS = Frames / Wall, WorstFrameMs = Worst * 1000, HooksMsPerSec = Sum,
+			Hooks = Hooks, Entities = #ents.GetAll(), Classes = Top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
+		MsgN("[PB-live] client profile written: data/pb_live/cl_prof.json")
+	end, function(Err)
+		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
+	end) end)
 end)

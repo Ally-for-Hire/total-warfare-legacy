@@ -105,12 +105,23 @@ end
 
 -- Production --------------------------------------------------------------------------------------
 
+--- True when this vehicle type's own brain record (sv_brain.lua, saved per map) shows it almost never reaches its goals
+--- here: at least 6 reach attempts and under 15 % success. Such a type is not bought while better ones exist.
+local function PoorMover(E)
+	local Rec = PB.Brain and PB.Brain.Store and PB.Brain.Store["veh:" .. tostring(E.ID or E.Name)]
+	local R = Rec and Rec.reach
+	if not R then return false end
+	local Tries, Wins = 0, 0
+	for _, T in pairs(R) do Tries, Wins = Tries + (T.Tries or 0), Wins + (T.Wins or 0) end
+	return Tries >= 6 and Wins / Tries < 0.15
+end
+
 local function Roster(Base)
 	local Out = {}
 	local Allowed = Base.PBState.Roster
 	local Restricted = next(Allowed) ~= nil
 	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Error and not V.Immobile(E) and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+		if E.Enabled and not E.Error and not E.Paper and not V.Immobile(E) and not PoorMover(E) and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #Out == 0 then

@@ -121,7 +121,7 @@ end
 -- ply:ChatPrint when refused. A PB paste has no player, so prop protection refuses and the handler throws: every
 -- visual clip was lost. For the synchronous call the tool check is answered yes; the stand-in player absorbs the
 -- refusal message of the handler's deferred physics-clip check, so visual clips apply and physics clips are skipped.
-local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true }
+local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true, improved_clipping = true }
 -- Hooks run later by other clip addons receive this object as "the player" (ULib calls ply:IsValid() on it), so it
 -- answers the usual player methods as an invalid non-player, and any other method call returns nil instead of erroring.
 local function No() return false end
@@ -149,7 +149,9 @@ local function ApplyMod(Job, Ent, Type, Data)
 		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
 		hook.Run = P.HookRun
 	else
-		Ok, Err = pcall(Fn, nil, Ent, Data)
+		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
+		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
+		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
 	end
 	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
 end
@@ -220,9 +222,12 @@ local function Spawn(Job, K, Src)
 	local Mark = #Job.Owned
 	CaptureJob = Job
 	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
+	-- Restore whatever AdvDupe2 had: a player's queued AD2 paste spans many ticks with this flag held, and PB pasting a
+	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
+	local PrevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
 	local Ok, Ent = pcall(Create, V)
-	if AdvDupe2 then AdvDupe2.SpawningEntity = false end
+	if AdvDupe2 then AdvDupe2.SpawningEntity = PrevSpawning end
 	hook.Remove("OnEntityCreated", "PB_PasteCapture")
 	CaptureJob = nil
 	if not Ok then -- AD2 removes what a failed factory left behind
@@ -288,9 +293,11 @@ end
 --- After PostEntityPaste, a controller still missing its baseplate links it again from the saved dupe data, and says why
 --- if ACF refuses. Returns true when a relink was needed.
 function P.RelinkController(Job, K, Ent, List, Created)
-	if Ent:GetClass() ~= "acf_controller" or IsValid(Ent.Baseplate) then return false end
+	if Ent:GetClass() ~= "acf_controller" or IsValid(PB.ACFLink(Ent, "Baseplate")) then return false end
 	local Mods = type(List[K]) == "table" and type(List[K].EntityMods) == "table" and List[K].EntityMods
-	local Ref = Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]
+	local UD = type(List[K]) == "table" and type(List[K].ACF_UserData) == "table" and List[K].ACF_UserData
+	-- master: EntityMods.Baseplate = { index }; dev: ACF_UserData.Baseplate = index
+	local Ref = (Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]) or (UD and tonumber(UD.Baseplate))
 	local Target = Ref and Created[Ref]
 	if not IsValid(Target) or not Ent.Link then
 		Report(Job, "controller has no baseplate in the dupe (entity mod Baseplate " .. tostring(Ref) .. ")")

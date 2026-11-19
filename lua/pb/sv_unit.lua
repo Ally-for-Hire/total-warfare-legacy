@@ -22,6 +22,16 @@ Units.NextId = Units.NextId or 0
 -- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
+-- The "reach" outcome's tools (sv_brain.lua): PB's vehicle lanes, the three route styles on the general nav graph, and
+-- driving straight at the goal. Each vehicle keeps its own record; nothing is shared or trained.
+Units.MOVE_TOOLS = {
+	lane   = { Prior = 0.65, Min = 15, Max = 150 },
+	std    = { Prior = 0.55, Min = 15, Max = 150 },
+	wide   = { Prior = 0.5,  Min = 15, Max = 150 },
+	alt    = { Prior = 0.4,  Min = 15, Max = 150 },
+	direct = { Prior = 0.2,  Min = 10, Max = 60 },
+}
+local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 Units.StallLogs = Units.StallLogs or 0
 -- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
 -- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
@@ -76,8 +86,10 @@ Units.Meta = Unit
 local FAST_DT, SLOW_DT = 0.1, 0.5
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
-local DRIVE_DT = 1 / 30
+local DRIVE_DT = 1 / 15
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
+-- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
+local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -172,7 +184,7 @@ function Unit:Activate(Now)
 	-- Pick the controller that is actually wired to a baseplate.
 	local Ctrl
 	for _, C in ipairs(self.Controllers) do
-		if IsValid(C) and IsValid(C.Baseplate) then Ctrl = C break end
+		if IsValid(C) and IsValid(PB.ACFLink(C, "Baseplate")) then Ctrl = C break end
 	end
 	if not Ctrl then
 		if CurTime() - self.Spawned > 2 and not self.Relinked then -- a link ACF lost or refused: drive it from the dupe's own baseplate
@@ -196,9 +208,10 @@ function Unit:Activate(Now)
 	end
 
 	self.Ctrl = Ctrl
-	if IsValid(Ctrl.Baseplate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
+	local CtrlPlate = PB.ACFLink(Ctrl, "Baseplate")
+	if IsValid(CtrlPlate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
 		local U = self
-		Ctrl.Baseplate:CallOnRemove("PB_EarlyRemove", function()
+		CtrlPlate:CallOnRemove("PB_EarlyRemove", function()
 			if U.Alive and CurTime() - U.Spawned < 12 and not U.RemovalLogged then
 				U.RemovalLogged = true
 				local Where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
@@ -208,7 +221,7 @@ function Unit:Activate(Now)
 	end
 	local T = Ctrl:GetTable()
 	self.T = T
-	self.Baseplate = T.Baseplate
+	self.Baseplate = PB.ACFLink(T, "Baseplate")
 
 	-- We are the driver: make sure the AIO is allowed to drive, aim and shoot.
 	Ctrl:SetDisableMobility(false)
@@ -228,15 +241,18 @@ function Unit:Activate(Now)
 	T.CamParent, T.CamOffset = Ctrl, vector_origin
 	Ctrl:AnalyzeCams()
 
-	for Turret in pairs(T.Turrets or {}) do if IsValid(Turret) then Turret:TriggerInput("Active", true) end end
+	PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", true) end)
 	for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
-	if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+	local GB = PB.ACFLink(T, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
 	for Gb in pairs(T.GearboxEnds or {}) do if IsValid(Gb) then Gb:TriggerInput("Gear", 1) end end
 	for Gb in pairs(T.GearboxIntermediates or {}) do if IsValid(Gb) then Gb:TriggerInput("Gear", 1) end end
 
 	self.CanNeutral = T.CanNeutral and not (T.CanSteer or Ctrl:GetForceCarSteering())
-	self.UsesFCS = IsValid(T.TurretComputer) or Ctrl:GetEnableFCS()
+	self.UsesFCS = IsValid(PB.ACFLink(T, "TurretComputer")) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
+	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
+	self.Amphibious = (PB.Vehicles.Cache[self.Entry.ID] or {}).Amphibious or false
+	self.Brain = PB.Brain.New("veh:" .. tostring(self.Entry.ID or self.Entry.Name), Units.MOVE_TOOLS) -- shared by every vehicle of this type
 	self:RefreshWeapons()
 	self:RefreshParts()
 
@@ -327,13 +343,23 @@ function Unit:SetOrder(Order)
 	self.GoalBest, self.GoalBestT = nil, CurTime()
 	self.RouteTried = {}
 	self.RouteReported = true -- an order replaced mid-route says nothing about that route
-	-- The commander re-issues goals; one this unit could not reach is not driven at again (that was the endless loop):
-	-- it holds where it is and fights from there until the goal changes or the memory expires.
-	if Order and Order.Type ~= "retreat" and Order.Pos and self:GoalBad(Order.Pos, CurTime()) then
-		self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
-		return
-	end
+	if self.Reach then self.Reach:Abort() end
+	self.Reach, self.ReachExclude = nil, {}
+	if Order and Order.Pos then self:BeginReach(CurTime()) end
 	self:Repath()
+end
+
+--- Starts one attempt at reaching the order's goal with a tool drawn from this vehicle's own record (sv_brain.lua).
+function Unit:BeginReach(Now)
+	local Goal = self.Order and self.Order.Pos
+	if not (Goal and self.Brain and self.Pos) then return end
+	local Self = self
+	local function Left() local D = Self.Pos - Goal D.z = 0 return D:Length() end
+	-- The right tool depends on where from and where to: coarse cells (4096 u), falling back to the type's overall record.
+	local Outcome = string.format("reach:%d:%d:%d:%d", math.floor(self.Pos.x / 4096), math.floor(self.Pos.y / 4096), math.floor(Goal.x / 4096), math.floor(Goal.y / 4096))
+	self.Reach = self.Brain:Begin(Outcome, { Progress = Left, Done = function() return Self.Arrived end, Gain = REACH_GAIN,
+		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, Now, self.ReachExclude)
+	self.RouteKey = self.Reach.Key
 end
 
 local function Avoidances(U)
@@ -372,17 +398,23 @@ function Unit:Repath()
 		self.RouteTried = {} -- everything failed once: start over, the learned estimates still order them
 		for _, K in ipairs(PB.Nav.Modes) do Opts[#Opts + 1] = { Key = K, Prior = ROUTE_PRIOR[K] or 0.4 } end
 	end
-	local Key = Units.Route:Choose(Ctx, Opts) or "std"
+	local Key = self.Reach and self.Reach.Key or Units.Route:Choose(Ctx, Opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
-	PB.Nav.Request(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
+	if Key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
+		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { Goal }, false, 1
+		return
+	end
+	local Planner = (Key == "lane" and PB.VNav and PB.VNav.Ready) and PB.VNav.Request or PB.Nav.Request
+	Planner(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = Why
 		self.Path = Path or { Goal } -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = Path == nil
 		self.PathIdx = 1
-	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal })
+	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
+		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or FP * 0.55) })
 end
 
 --- Tells PB.Adapt how the current route did (0 = failed, 1 = arrived clean). Once per route.
@@ -467,8 +499,10 @@ function Unit:Sense(Now)
 	end
 	if PB.Infantry then
 		local MyBase = self.Base
+		local Safe = PB.CV.SafeZone:GetBool()
 		PB.Infantry.EachMember(function(N, Sq)
-			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) then
+			-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
+			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) and not (Safe and PB.InSafeZone(Sq.Base, N:GetPos())) then
 				local D = N:GetPos():DistToSqr(MyPos)
 				if D < Range2 then Cands[#Cands + 1] = { Npc = N, D = D, Power = 0.2 } end
 			end
@@ -672,7 +706,7 @@ function Unit:UpdateFire(Now)
 	self:Act("FireSmoke", Now < self.SmokeUntil)
 
 	-- Turret computers need a lase to compute superelevation.
-	if Can and IsValid(self.T.TurretComputer) and IsValid(self.Gun1) and Now >= self.NextLase then
+	if Can and IsValid(PB.ACFLink(self.T, "TurretComputer")) and IsValid(self.Gun1) and Now >= self.NextLase then
 		self.NextLase = Now + 1.5
 		self.T.HitPos = self.AimPoint
 		self.Ctrl:LaseTarget(self.T)
@@ -684,12 +718,25 @@ end
 --- Predictive steering: where the nose will point once its current turning momentum runs out decides the input.
 --- Releases the turn before the heading is reached and counter-steers when it is about to overshoot.
 local function Steer(U, Err, Deadband)
-	local Pred = Err - (U.YawRate or 0) * STEER_LEAD
+	if U.Wheeled then Deadband = Deadband + 5 end
+	local Pred = Err - (U.YawRate or 0) * (U.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
 	if math_abs(Pred) <= Deadband then U.Turning = false return false, false end
 	U.Turning = true
 	return Pred > 0, Pred < 0
 end
 Units.Steer = Steer -- tests
+
+local REVERSE_RANGE_SQR = 3500 * 3500
+--- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
+--- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
+function Unit:ReverseFacing(RouteYaw, WaypointDist)
+	if self.NoReverse or WaypointDist > 2500 then return false end
+	local Tgt = self.Target
+	local TP = Tgt and Tgt.Visible and (Tgt.Point or self.AimPoint)
+	if not TP or self.Pos:DistToSqr(TP) > REVERSE_RANGE_SQR then return false end
+	local EnemyYaw = (TP - self.Pos):Angle().y
+	return math_abs(math_NormalizeAngle(RouteYaw - EnemyYaw)) > 110
+end
 
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
 function Unit:IsCasemate()
@@ -732,7 +779,8 @@ function Unit:Drive(Now)
 	end
 
 	if Now < self.RecoverUntil then
-		S = true
+		-- A vehicle that cannot reverse arcs forward away from the obstacle instead of pushing a reverse that never comes.
+		if self.NoReverse then W = true else S = true end
 		A, D = self.RecoverTurn > 0, self.RecoverTurn < 0
 	elseif self.PeekUntil and Now < self.PeekUntil then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
@@ -749,10 +797,13 @@ function Unit:Drive(Now)
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
-		if Tgt and Tgt.Visible and self.Diff.Angling and Now >= self.HaltUntil then
-			local TP = Tgt.Point or self.Pos
+		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
+			or (self.ThreatDir and Now - (self.ThreatTime or -99) < 8 and self.Pos + self.ThreatDir * 1000)
+		if Threat and Now >= self.HaltUntil then
+			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
+			local TP = Threat
 			local ToYaw = (TP - self.Pos):Angle().y
-			local Off = self.Traits.Angle
+			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
 			local Err = math_abs(E1) < math_abs(E2) and E1 or E2
@@ -791,13 +842,17 @@ function Unit:Drive(Now)
 
 			local Yaw = To:Angle().y
 			if Now < self.AvoidUntil then Yaw = Yaw + self.AvoidBias end
-			local Err = math_NormalizeAngle(Yaw - MyYaw)
+			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
+			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
+			local Rev = self:ReverseFacing(Yaw, Dist)
+			local NoseYaw = Rev and Yaw + 180 or Yaw
+			local Err = math_NormalizeAngle(NoseYaw - MyYaw)
 			local AbsErr = math_abs(Err)
 
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
 			local Tight = Now - (self.BlockT or -99) < TIGHT_FOR or Now - (self.LastStuckT or -99) < TIGHT_FOR * 2
-			local PivotAt = Tight and 20 or 55
+			local PivotAt = Tight and 20 or (self.Wheeled and 35 or 55)
 			if AbsErr > PivotAt then
 				A, D = Steer(self, Err, 3)
 				W = not self.CanNeutral -- neutral steer pivots in place; others need throttle
@@ -806,8 +861,14 @@ function Unit:Drive(Now)
 				A, D = Steer(self, Err, Tight and 3 or 5)
 				W = true
 				local Cap = Tight and 8 or ((Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999))
+				if Rev then Cap = math_min(Cap, 14) end
 				if Speed > Cap then W = false end
 				if Speed > Cap * 1.8 then Brake = true end
+			end
+			if Rev and W then
+				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
+				W, S = false, true
+				A, D = D, A
 			end
 			self.WantsMove = W or A or D
 		end
@@ -815,10 +876,20 @@ function Unit:Drive(Now)
 
 	if not (W or A or D or S) then self.WantsMove = false end
 
-	self:Act("MoveForward", W)
-	self:Act("MoveBack", S)
-	self:Act("TurnLeft", A)
-	self:Act("TurnRight", D)
+	-- Dwell: a turn or throttle command stays at least its hold time before it may change (brake is never delayed).
+	local Turn, Thr = A and 1 or (D and -1 or 0), W and 1 or (S and -1 or 0)
+	if Turn ~= (self.CmdTurn or 0) and Now - (self.CmdTurnT or -99) >= (self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD) then
+		self.CmdTurn, self.CmdTurnT = Turn, Now
+	end
+	if Brake then Thr = 0 end
+	if Thr ~= (self.CmdThr or 0) and (Brake or Now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
+		self.CmdThr, self.CmdThrT = Thr, Now
+	end
+	local CT, CW = self.CmdTurn or 0, self.CmdThr or 0
+	self:Act("MoveForward", CW == 1)
+	self:Act("MoveBack", CW == -1)
+	self:Act("TurnLeft", CT == 1)
+	self:Act("TurnRight", CT == -1)
 	self:Act("Brake", Brake)
 end
 
@@ -836,6 +907,32 @@ function Unit:DriveStep(Now)
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
 	end
 	self.LastYaw, self.LastYawT = Yaw, Now
+	if self.Wheeled == nil then
+		local CT = C:GetTable()
+		self.Wheeled = (CT.CanSteer or (C.GetForceCarSteering and C:GetForceCarSteering())) and true or false
+	end
+	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
+	if not self.NoReverse then
+		if (self.CmdThr or 0) == -1 then
+			self.BackSince = self.BackSince or Now
+			if Now - self.BackSince > 1.2 then
+				if self.Vel:Dot(BP:GetForward()) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
+				self.BackSince = nil
+				if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
+			end
+		else
+			self.BackSince = nil
+		end
+	end
+	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
+	local VN = PB.VNav
+	if VN and VN.Ready then
+		local LP = self.LanePos
+		if not LP then self.LanePos = Vector(self.Pos) elseif LP:DistToSqr(self.Pos) > (VN.Step * 0.9) ^ 2 then
+			VN.Drove(LP, self.Pos)
+			LP:Set(self.Pos)
+		end
+	end
 	self:Drive(Now)
 	C:ProcessDrivetrain(self.T)
 	local Ms = (SysTime() - T0) * 1000
@@ -869,7 +966,7 @@ function Unit:Fast(Now)
 			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
 		end
 	end
-	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
+	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then C:ProcessGuidance(T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
@@ -889,7 +986,8 @@ function Unit:Fast(Now)
 end
 
 local ProbeOut = {}
-local ProbeData = { output = ProbeOut, mask = MASK_SOLID }
+-- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
+local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
 function Unit:Slow(Now)
 	-- Death / disable checks.
@@ -980,7 +1078,34 @@ function Unit:Slow(Now)
 	else
 		self.StuckTime = 0
 	end
+	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
+	if not self.Amphibious and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
+		self.WaterCheckAt = Now + 3
+		self.Why = "water"
+		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+		self:Unstick(Now)
+	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
+	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
+	local Try = self.Reach
+	if Try then
+		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil then Try:Hold(SLOW_DT) end
+		local St = Try:Step(Now)
+		if St == "done" then
+			self.Reach = nil
+		elseif St ~= "running" then
+			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
+			self.ReachExclude[Try.Key] = true
+			Units.ReachFails = (Units.ReachFails or 0) + 1
+			if Units.StallLogs < 300 then
+				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
+					Try.Key, St, Now - Try.Started, Try.Chance, Try.Random and ", random" or ""))
+			end
+			self:BeginReach(Now)
+			self.StuckCount, self.StuckAnchor = 0, nil
+			self:Repath()
+		end
+	end
 	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then
 		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
 		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
@@ -997,6 +1122,10 @@ function Unit:Slow(Now)
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+		Units.Recycles = Units.Recycles or {}
+		table.insert(Units.Recycles, 1, { Name = self.Entry.Name, Why = self.Why, MovedEver = self.EverMoved or false, Stuck = self.StuckTotal,
+			Amphibious = self.Amphibious or false, Water = IsValid(self.Baseplate) and self.Baseplate:WaterLevel() or -1 })
+		Units.Recycles[11] = nil
 		self.Stalled = true
 		self:ReportRoute(0)
 		self:ReportSpot(0)
@@ -1119,7 +1248,7 @@ function Unit:SelfTest(Now)
 	if self.TestStage == 1 then
 		if C.SetWireParkingBrake then C:SetWireParkingBrake(T, false) end
 		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
-		if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+		local GB = PB.ACFLink(T, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
 	elseif self.TestStage == 2 then
 		C:SetForceCarSteering(not C:GetForceCarSteering())
 		self.CanNeutral = T.CanNeutral and not (T.CanSteer or C:GetForceCarSteering())
@@ -1139,7 +1268,7 @@ end
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
 function Unit:DriveOk()
 	local T = self.T
-	if not T or not IsValid(T.Gearbox) or not next(T.Wheels or {}) then return false end
+	if not T or not IsValid(PB.ACFLink(T, "Gearbox")) or not next(T.Wheels or {}) then return false end
 	for Engine in pairs(T.Engines or {}) do
 		if IsValid(Engine) and Engine.Active ~= false then return true end
 	end
@@ -1198,6 +1327,7 @@ end
 function Unit:Unstick(Now)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
 	self.LastStuckT = Now
+	if PB.VNav and PB.VNav.Ready then PB.VNav.Wedged(self.Pos, self.Baseplate:GetForward()) end
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
@@ -1229,27 +1359,8 @@ function Unit:Unstick(Now)
 		self:ReportSpot(0)
 	end
 	if N == 3 and self:Unobserved() then self:Nudge(false) end
-	if N >= 4 and self.Order then
-		self.LadderLoops = (self.LadderLoops or 0) + 1
-		if self.LadderLoops >= 2 and self.Order.Type ~= "retreat" then
-			-- Two full cycles without getting through: this goal is out of reach for this hull. Remember it, hold here.
-			self.BadGoals = self.BadGoals or {}
-			self.BadGoals[#self.BadGoals + 1] = { Pos = self.Order.Pos, At = Now }
-			Units.GaveUp = (Units.GaveUp or 0) + 1
-			MsgN(string.format("[PB-stall] GIVE UP unit %d %s: goal %d,%d unreachable after %d stuck events; holding here",
-				self.Id, self.Entry.Name or "?", self.Order.Pos.x, self.Order.Pos.y, self.StuckTotal))
-			self.StuckCount, self.StuckAnchor, self.RouteTried = 0, nil, {}
-			self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
-			self.RepathAt = nil
-			return
-		end
-		-- Give up on this exact spot: aim at a nearby graph node instead, and start the ladder over.
-		local Probe = self.Order.Pos + VectorRand() * Vector(900, 900, 0)
-		local Node = PB.Nav.Ready and PB.Nav.Nearest(Probe)
-		self.Order.Pos = Node and PB.Nav.Pos[Node] or Probe
-		self.StuckCount = 1
-		self.RouteTried = {}
-	end
+	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
+	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = Now + Back + 0.1
 end
 
@@ -1302,7 +1413,7 @@ function Unit:Shutdown()
 		local T = self.Ctrl:GetTable()
 		T.Active = false
 		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", false) end end
-		for Turret in pairs(T.Turrets or {}) do if IsValid(Turret) then Turret:TriggerInput("Active", false) end end
+		PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", false) end)
 		pcall(self.Ctrl.ProcessGuns, self.Ctrl, T) -- releases fire timers
 	end
 	Remove(self)
@@ -1407,4 +1518,19 @@ end
 concommand.Add("pb_clear_units", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	for I = #Units.List, 1, -1 do Units.List[I]:Despawn(0) end
+end)
+
+-- Render trim: many dupes draw both their physical props and a visual mesh (prop2mesh) over them, so each vehicle is
+-- drawn twice. ACF's autotester flags it and ships the fix (physical / parented armour props to alpha 0); PB applies
+-- it to its own vehicles once they are ready, only when a visual mesh exists (otherwise the props are the body).
+local TRIM_TESTS = { "Optimization/PhysicalVisibility", "Optimization/ParentedVisibility" }
+hook.Add("PB_UnitReady", "PB_RenderTrim", function(U)
+	timer.Simple(1, function()
+		if not (U.Alive and IsValid(U.Baseplate) and ACF and ACF.RunBaseplateAutotest) then return end
+		local HasMesh = false
+		for _, E in ipairs(U.Ents or {}) do if IsValid(E) and E:GetClass() == "sent_prop2mesh" then HasMesh = true break end end
+		if not HasMesh then return end
+		for _, ID in ipairs(TRIM_TESTS) do pcall(ACF.RunBaseplateAutotest, U.Baseplate, ID, true) end
+		Units.Trimmed = (Units.Trimmed or 0) + 1
+	end)
 end)
