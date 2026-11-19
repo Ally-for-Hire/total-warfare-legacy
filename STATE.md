@@ -32,6 +32,14 @@ docs/HANG.md). One rarer freeze remains (run hangD3, bigcity ~100 s, no watchdog
 `tools/hang_where.py` next time). Engagement fixes merged on top (zones in a lane between bases, no reserve under 5
 units, front probes, learned assault threshold, nudge impulse capped: first contact 65-104 s; sim exchange 0.56 -> 0.66).
 
+Owner directives (2026-11-19, later): work directly, no subagents; strip chips from public vehicles and use AIO
+functionality where applicable; only suspension chips stay. Done: `lua/pb/sv_chips.lua` + docs/CHIPS.md (suspension
+chips kept; drivetrain chips handed to the AIO via a gearbox link; turret-bearing steering driven by PB; cosmetic chips
+removed). Run ch1 (construct + flatgrass 300 s): all gates pass; Y-266 G now drives (0 -> 1664/2910 u). ACF loop bug
+filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's player hunts; `pb_debug` is the status
+command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
+(choke learning, controller relink): bigcity recycles 8/6.
+
 Run m5 (2x gm_bigcity_improved 600 s, ACF loop guard installed): no hang, no PB errors, kills 2 and 1, shots ~3000 each; FAILED moved (stall recycles 15 and 14) and captured (run 2: 0 caps). Mobility on bigcity is now the bottleneck.
 
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
