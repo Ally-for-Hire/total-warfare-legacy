@@ -472,8 +472,10 @@ function Unit:Sense(Now)
 	end
 	if PB.Infantry then
 		local MyBase = self.Base
+		local Safe = PB.CV.SafeZone:GetBool()
 		PB.Infantry.EachMember(function(N, Sq)
-			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) then
+			-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
+			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) and not (Safe and PB.InSafeZone(Sq.Base, N:GetPos())) then
 				local D = N:GetPos():DistToSqr(MyPos)
 				if D < Range2 then Cands[#Cands + 1] = { Npc = N, D = D, Power = 0.2 } end
 			end
@@ -697,6 +699,18 @@ local function Steer(U, Err, Deadband)
 end
 Units.Steer = Steer -- tests
 
+local REVERSE_RANGE_SQR = 3500 * 3500
+--- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
+--- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
+function Unit:ReverseFacing(RouteYaw, WaypointDist)
+	if self.NoReverse or WaypointDist > 2500 then return false end
+	local Tgt = self.Target
+	local TP = Tgt and Tgt.Visible and (Tgt.Point or self.AimPoint)
+	if not TP or self.Pos:DistToSqr(TP) > REVERSE_RANGE_SQR then return false end
+	local EnemyYaw = (TP - self.Pos):Angle().y
+	return math_abs(math_NormalizeAngle(RouteYaw - EnemyYaw)) > 110
+end
+
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
 function Unit:IsCasemate()
 	if self.Casemate ~= nil then return self.Casemate end
@@ -756,10 +770,13 @@ function Unit:Drive(Now)
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
-		if Tgt and Tgt.Visible and self.Diff.Angling and Now >= self.HaltUntil then
-			local TP = Tgt.Point or self.Pos
+		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
+			or (self.ThreatDir and Now - (self.ThreatTime or -99) < 8 and self.Pos + self.ThreatDir * 1000)
+		if Threat and Now >= self.HaltUntil then
+			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
+			local TP = Threat
 			local ToYaw = (TP - self.Pos):Angle().y
-			local Off = self.Traits.Angle
+			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
 			local Err = math_abs(E1) < math_abs(E2) and E1 or E2
@@ -798,7 +815,11 @@ function Unit:Drive(Now)
 
 			local Yaw = To:Angle().y
 			if Now < self.AvoidUntil then Yaw = Yaw + self.AvoidBias end
-			local Err = math_NormalizeAngle(Yaw - MyYaw)
+			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
+			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
+			local Rev = self:ReverseFacing(Yaw, Dist)
+			local NoseYaw = Rev and Yaw + 180 or Yaw
+			local Err = math_NormalizeAngle(NoseYaw - MyYaw)
 			local AbsErr = math_abs(Err)
 
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
@@ -813,8 +834,14 @@ function Unit:Drive(Now)
 				A, D = Steer(self, Err, Tight and 3 or 5)
 				W = true
 				local Cap = Tight and 8 or ((Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999))
+				if Rev then Cap = math_min(Cap, 14) end
 				if Speed > Cap then W = false end
 				if Speed > Cap * 1.8 then Brake = true end
+			end
+			if Rev and W then
+				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
+				W, S = false, true
+				A, D = D, A
 			end
 			self.WantsMove = W or A or D
 		end

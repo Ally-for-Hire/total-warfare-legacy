@@ -118,6 +118,8 @@ function L.Build(WithHooks)
 				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate }
 		end
 	end
+	R.Focused = true
+	for _, Ply in ipairs(player.GetHumans()) do if Ply:GetInfoNum("pb_live_focus", 1) == 0 then R.Focused = false end end
 	for _, Ply in ipairs(player.GetHumans()) do
 		local P = { Name = Ply:Nick(), InVehicle = Ply:InVehicle(), Seats = {} }
 		for _, E in ipairs(ents.GetAll()) do
@@ -315,6 +317,49 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		file.CreateDir("pb_live")
 		file.Write("pb_live/armor.json", util.TableToJSON(Out, true))
 		MsgN("[PB-live] armour audit written: data/pb_live/armor.json")
+		return
+	end
+	if Args[1] == "physab" then
+		-- A/B of PB vehicles' physics cost: 3 s of tick times as they are, 3 s with every PB part frozen, then restored.
+		local Parts = {}
+		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
+			for _, E in ipairs(U.Ents or {}) do
+				local P = IsValid(E) and E:GetPhysicsObject()
+				if IsValid(P) and P:IsMotionEnabled() then Parts[#Parts + 1] = P end
+			end
+		end
+		local Win = { {}, {} }
+		local Phase, Last = 1, SysTime()
+		hook.Add("Tick", "PB_LivePhysAB", function()
+			local Now = SysTime()
+			local W = Win[Phase]
+			if W then W[#W + 1] = (Now - Last) * 1000 end
+			Last = Now
+		end)
+		local function Stats(W)
+			local Sum, Max, Over = 0, 0, 0
+			for _, Ms in ipairs(W) do Sum, Max = Sum + Ms, math.max(Max, Ms) if Ms > 50 then Over = Over + 1 end end
+			return { Ticks = #W, AvgMs = #W > 0 and Sum / #W or 0, MaxMs = Max, Over50 = Over }
+		end
+		timer.Simple(3, function()
+			Phase = 2
+			for _, P in ipairs(Parts) do if IsValid(P) then P:EnableMotion(false) end end
+			timer.Simple(3, function()
+				Phase = 3
+				hook.Remove("Tick", "PB_LivePhysAB")
+				for _, P in ipairs(Parts) do if IsValid(P) then P:EnableMotion(true) P:Wake() end end
+				file.CreateDir("pb_live")
+				file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #Parts, Live = Stats(Win[1]), Frozen = Stats(Win[2]) }, true))
+				MsgN("[PB-live] physics A/B written")
+			end)
+		end)
+		return
+	end
+	if Args[1] == "clinfo" then -- what the clients report back (userinfo convars), to check the client command path
+		local Out = {}
+		for _, P in ipairs(player.GetHumans()) do Out[P:Nick()] = { pb_hud_units = P:GetInfoNum("pb_hud_units", -1), pb_hud = P:GetInfoNum("pb_hud", -1) } end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/clinfo.json", util.TableToJSON(Out, true))
 		return
 	end
 	if Args[1] == "owners" then

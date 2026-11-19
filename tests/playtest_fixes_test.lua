@@ -112,6 +112,21 @@ return function(Check, Root)
 	C2.LastHit, C2.LastAttacker = 8, C2.Target.Unit
 	Check(C2:TurnToFight(10) == true, "turn to fight: a turreted unit hit by the target it sees stops to fight")
 
+	-- Face the enemy: back along a route that leads away from a close visible enemy; not when it cannot reverse.
+	local SavedNA = math.NormalizeAngle
+	math.NormalizeAngle = math.NormalizeAngle or function(A) return (A + 180) % 360 - 180 end
+	local VM = getmetatable(Vector(0, 0, 0))
+	local SavedAngle = VM.Angle
+	VM.Angle = VM.Angle or function(V) return { y = math.deg(math.atan2(V.y, V.x)), p = 0, r = 0 } end
+	local R1 = setmetatable({ Pos = Vector(0, 0, 0), Target = { Visible = true, Point = Vector(-2000, 0, 0) } }, PB.Units.Meta)
+	Check(R1:ReverseFacing(0, 800) == true, "face enemy: route east, enemy west and close -> back along the route")
+	Check(R1:ReverseFacing(180, 800) == false, "face enemy: route toward the enemy -> drive forward")
+	R1.NoReverse = true
+	Check(R1:ReverseFacing(0, 800) == false, "face enemy: a vehicle that cannot reverse turns around instead")
+	R1.NoReverse, R1.Target.Point = nil, Vector(-9000, 0, 0)
+	Check(R1:ReverseFacing(0, 800) == false, "face enemy: a far enemy does not make it reverse")
+	VM.Angle, math.NormalizeAngle = SavedAngle, SavedNA
+
 	-- Splash veto: an ally near the aim point holds fire; the target itself and enemies do not.
 	local SavedHostile, SavedList, SavedInf = PB.BasesHostile, PB.Units.List, PB.Infantry
 	PB.BasesHostile = function(A, B) return A ~= B end

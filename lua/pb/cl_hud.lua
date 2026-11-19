@@ -14,6 +14,13 @@ local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB un
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
+-- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
+-- singleplayer client throttles its frames and the server ticks inside them).
+local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
+timer.Create("PB_LiveFocus", 1, 0, function()
+	local F = system.HasFocus() and "1" or "0"
+	if FocusVar:GetString() ~= F then RunConsoleCommand("pb_live_focus", F) end
+end)
 
 PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}
@@ -470,7 +477,7 @@ concommand.Add("pb_live_cl_prof", function()
 		local Now = SysTime()
 		Frames, Worst, Last = Frames + 1, math.max(Worst, Now - Last), Now
 	end)
-	timer.Simple(5, function()
+	timer.Simple(5, function() xpcall(function()
 		hook.Remove("Think", "PB_LiveClFrames")
 		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
 		local Wall = SysTime() - T0
@@ -490,7 +497,7 @@ concommand.Add("pb_live_cl_prof", function()
 		for _, E in ipairs(ents.GetAll()) do
 			local C = E:GetClass()
 			if C == "class C_BaseFlex" or C == "prop_physics" or C:find("prop2mesh", 1, true) or C == "base_anim" then
-				local K = C .. " " .. tostring(E:GetModel()) .. (E:GetNoDraw() and " (nodraw)" or "")
+				local K = C .. " " .. (E:GetModel() or "?") .. (E:GetNoDraw() and " (nodraw)" or "")
 				Models[K] = (Models[K] or 0) + 1
 			end
 		end
@@ -502,5 +509,9 @@ concommand.Add("pb_live_cl_prof", function()
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Models = TopM, FPS = Frames / Wall, WorstFrameMs = Worst * 1000, HooksMsPerSec = Sum,
 			Hooks = Hooks, Entities = #ents.GetAll(), Classes = Top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
 		MsgN("[PB-live] client profile written: data/pb_live/cl_prof.json")
-	end)
+	end, function(Err)
+		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
+	end) end)
 end)

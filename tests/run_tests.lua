@@ -53,6 +53,7 @@ local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wal
 end
 util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
 bit = require("bit")
+math.NormalizeAngle = math.NormalizeAngle or function(A) return (A + 180) % 360 - 180 end
 player = { GetAll = function() return {} end }
 math.Rand = function(A, B) return A + (B - A) * math.random() end
 math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
