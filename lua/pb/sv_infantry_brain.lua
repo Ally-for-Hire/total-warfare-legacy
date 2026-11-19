@@ -138,10 +138,21 @@ local function ThinkSquad(Squad, Now)
 	-- because its autocannon out-ranges the squad (scatter on contact).
 	local Aim, R = PB.ATAim, PB.CV.ATRange:GetFloat()
 	local Threat = Inf.VehicleThreat and Inf.VehicleThreat(Squad, Squad.Pos, Now, R * Aim.LIGHT_REACH)
+	-- Cover is bounded: 25 s against one threat, then 30 s of carrying on with the order (the AT soldier keeps
+	-- engaging). A vehicle parked in range used to pin the squad in cover forever.
+	if Threat and Now < (Squad.CoverBreakUntil or 0) then Threat = nil end
 	if Threat and (Aim.IsLight(Threat.Role) or Threat.P:DistToSqr(Squad.Pos) < R * R * 0.25) then
-		Inf.TakeCover(Squad, Members, Squad.Pos, Threat.P, Now)
-		SquadReach(Squad, Goal, Now, true)
-		return
+		Squad.CoverSince = Squad.CoverSince or Now
+		if Now - Squad.CoverSince > 25 then
+			Squad.CoverSince, Squad.CoverBreakUntil = nil, Now + 30
+			Inf.CoverBreaks = (Inf.CoverBreaks or 0) + 1
+		else
+			Inf.TakeCover(Squad, Members, Squad.Pos, Threat.P, Now)
+			SquadReach(Squad, Goal, Now, true)
+			return
+		end
+	else
+		Squad.CoverSince = nil
 	end
 	local Target, Run = SquadReach(Squad, Goal, Now, false)
 	local Dir = Target - Squad.Pos
