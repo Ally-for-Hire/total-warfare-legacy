@@ -26,6 +26,12 @@ The DakTank gamemode was possibly "DakTank proving grounds", made by the DakTank
 disk). ACE infantry weapons may be used when ACE is installed (optional driver, low priority: ACE has no workable
 dupes, so ACF stays the vehicle stack).
 
+Merged 2026-11-19 (e550adb): **server hang root cause fixed** (`Nav.Nearest`/`MarkBad`/overlay looped `for X=CX-R,CX+R`
+with CX = inf from a flung unit; `inf+1 == inf`; guard `PB.Nav.InWorld`, proven by `--inject nav_inf` + `--watchdog`,
+docs/HANG.md). One rarer freeze remains (run hangD3, bigcity ~100 s, no watchdog; use `tools/hang_dump.ps1` +
+`tools/hang_where.py` next time). Engagement fixes merged on top (zones in a lane between bases, no reserve under 5
+units, front probes, learned assault threshold, nudge impulse capped: first contact 65-104 s; sim exchange 0.56 -> 0.66).
+
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
 
