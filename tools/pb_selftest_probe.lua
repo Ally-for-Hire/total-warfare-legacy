@@ -401,7 +401,22 @@ local function Setup()
 	end
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	if not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
+	if Job.war_start then -- the player-facing path: a (bot) player presses "Start a war here" (PB.War.Start)
+		RunConsoleCommand("bot")
+		local Tries = 0
+		local function Press()
+			local Ply = player.GetBots()[1]
+			Tries = Tries + 1
+			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
+			Ply:SetPos(A + Vector(0, 0, 16))
+			local Made = PB.War.Start(Ply, { sides = 2 })
+			local Info = {}
+			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
+			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #PB.ActiveBases())
+			C.war_bases = Made and #Made or 0
+		end
+		Press()
+	elseif not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("pb_base")
