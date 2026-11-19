@@ -610,6 +610,15 @@ function Unit:Slow(Now)
 			if IsValid(Phys) then Mass = Mass + Phys:GetMass() end
 		end
 	end
+	-- Part masses are still being applied for a few seconds after a paste (deferred mass modifiers: a vehicle read 90 t at
+	-- spawn and 12.7 t once settled), so the baseline is measured after they settle; until then the unit counts as whole.
+	if not self.MassSettled then
+		if Now - self.Spawned >= 4 then
+			self.InitialMass, self.MassSettled = math_max(Mass, 1), true
+		else
+			Mass = self.InitialMass
+		end
+	end
 	self.Health = Mass / self.InitialMass
 	if self.Health < 0.2 then return self:Die() end
 

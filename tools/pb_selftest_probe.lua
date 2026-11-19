@@ -98,6 +98,18 @@ hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1
 	local P = U.Pos
 	Log("died %s killer=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
+	do
+		local Now, Valid, Phys0 = 0, 0, 0
+		for _, E in ipairs(U.Ents or {}) do
+			if IsValid(E) then
+				Valid = Valid + 1
+				local Ph = E:GetPhysicsObject()
+				if IsValid(Ph) then Now = Now + Ph:GetMass() else Phys0 = Phys0 + 1 end
+			end
+		end
+		local Con = IsValid(U.Ctrl) and U.Ctrl.CFW_GetContraption and U.Ctrl:CFW_GetContraption()
+		Log("  mass: initial=%.0f now=%.0f ents_valid=%d/%d no_phys=%d crew_all_killed=%s", U.InitialMass or -1, Now, Valid, #(U.Ents or {}), Phys0, tostring(Con and Con.ACF_AllCrewKilled))
+	end
 	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s; entities removed while alive: %s first at %s", util.TableToJSON(U.EngineDmg or {}), util.TableToJSON(U.RemovedLog or {}), tostring(U.RemovedAt)) end)
 hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
 hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
