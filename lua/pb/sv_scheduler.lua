@@ -85,7 +85,7 @@ local function RunTick()
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).
 	local Ring = Stats.Ring
 	if not Ring then Ring = {} Stats.Ring = Ring end
-	local Slot = Stats.Ticks % 512 + 1
+	local Slot = (Stats.Ticks - 1) % 512 + 1 -- first tick writes slot 1: no hole for #Ring
 	Ring[Slot] = Ms
 end
 

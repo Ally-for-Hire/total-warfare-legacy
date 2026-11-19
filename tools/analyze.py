@@ -22,6 +22,9 @@ if rows:
     print(f"PB avg ms: mean {sum(pb)/len(pb):.3f} max {max(pb):.3f} | PB p99 max {max(p99):.3f} | PB peak {max(series('pb_peak')):.2f}")
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
+    if rows[0].get("leak"):
+        for k in rows[0]["leak"]:
+            print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
     print("paste:", last.get("paste"), "| queue:", last.get("queue"), "| ents:", last.get("ents"), "| npcs:", last.get("npcs"))
     print("bases:", last["bases"])
     print("zones:", last["zones"])

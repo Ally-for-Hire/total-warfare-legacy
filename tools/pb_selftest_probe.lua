@@ -49,6 +49,29 @@ hook.Add("Tick", "PBTest_TickTime", function()
 	LastTick = Now
 end)
 
+-- Leak counters, sampled every second. GMod has no timer-count API, so pending timer.Simple calls are
+-- counted by a probe-only wrapper and PB's static timer names are asked with timer.Exists.
+local SimplePending = 0
+local OrigSimple = timer.Simple
+timer.Simple = function(Delay, Fn)
+	SimplePending = SimplePending + 1
+	return OrigSimple(Delay, function() SimplePending = SimplePending - 1 return Fn() end)
+end
+local PBTimers = { "PB_WrapLethalWatch", "PB_PersistSave", "PB_ZonesAutoDebounce" }
+
+local function LeakCounters()
+	local Named, Hooks, Units, Squads = 0, 0, 0, 0
+	for _, N in ipairs(PBTimers) do if timer.Exists(N) then Named = Named + 1 end end
+	for _, Fns in pairs(hook.GetTable()) do
+		for Name in pairs(Fns) do if type(Name) == "string" and string.sub(Name, 1, 3) == "PB_" then Hooks = Hooks + 1 end end
+	end
+	for _, E in ipairs(ents.GetAll()) do
+		if E.PB_Unit then Units = Units + 1 end
+		if E.PB_Squad then Squads = Squads + 1 end
+	end
+	return { gc_kb = math.Round(collectgarbage("count")), tm_simple = SimplePending, tm_named = Named, pb_hooks = Hooks, ents_unit = Units, ents_squad = Squads }
+end
+
 local function Sample()
 	local T = CurTime() - Start
 	local Units = {}
@@ -96,7 +119,7 @@ local function Sample()
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
 		tick_avg = TickAvg, tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
-		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C),
+		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 	}
 end
 
