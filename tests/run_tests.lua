@@ -59,6 +59,7 @@ PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
 dofile(Root .. "lua/pb/sv_scheduler.lua")
+dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
@@ -417,6 +418,52 @@ do
 	table.remove(Hash[K])
 	Pos[Island], Adj[Island], Comp[Island] = nil, nil, nil
 	Nav.Count, Nav.PathCache = 400, {}
+end
+
+-- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
+do
+	local function Route(Opts, From, To)
+		local Got
+		Nav.Request({}, From, To, nil, function(P) Got = P end, Opts)
+		for _ = 1, 8 do Tick() end
+		return Got
+	end
+	local function MinMid(Path, Pred)
+		local M = math.huge
+		for I = 1, #Path - 1 do M = math.min(M, Pred(Path[I])) end
+		return M
+	end
+	-- the straight row y = 4000 (Y = 10) is a narrow lane (100 u), everything else is a 600 u road
+	Nav.Wid = {}
+	for N = 1, 400 do Nav.Wid[N] = 600 end
+	for X = 0, 19 do Nav.Wid[Id(X, 10)] = 100 end
+	local From, To = Vector(0, 4000, 0), Vector(7600, 4000, 0)
+	local Narrow = Route({ Width = 80, Mode = 1 }, From, To)
+	local Wide = Route({ Width = 300, Mode = 2 }, From, To)
+	Check(Narrow and MinMid(Narrow, function(P) return math.abs(P.y - 4000) end) < 1, "a narrow vehicle takes the short lane")
+	Check(Wide and MinMid(Wide, function(P) return math.abs(P.y - 4000) end) > 300, "a wide vehicle leaves the narrow lane for the road")
+	Nav.Wid = nil
+
+	-- a spot marked bad is steered around, and forgotten once the memory has faded
+	Nav.PenW, Nav.PenT = {}, {}
+	local Bad = Vector(3800, 4000, 0)
+	Nav.MarkBad(Bad, 20, 450)
+	local Around = Route({ Mode = 1 }, From, To)
+	Check(Around and MinDistTo(Around, Bad) >= 400, "a stuck spot is routed around (" .. string.format("%.0f", Around and MinDistTo(Around, Bad) or -1) .. " u)")
+	Now = Now + 400
+	local Healed = Route({ Mode = 1 }, From, To)
+	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
+	Nav.PenW, Nav.PenT = {}, {}
+
+	-- mode 3 offers a different route than mode 1 for some seeds
+	local Base = Route({ Mode = 1 }, From, To)
+	local Differs = false
+	for Seed = 1, 6 do
+		local Alt = Route({ Mode = 3, Seed = Seed }, From, To)
+		if Alt and Base and (#Alt ~= #Base or MinDistTo(Alt, Vector(3800, 4000, 0)) > 150) then Differs = true end
+	end
+	Check(Differs, "alt mode finds a different route")
+	Check(Nav.Stats.Searches >= 7 and Nav.Stats.WorstSliceMs >= 0, "nav stats are counted")
 end
 
 -- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------

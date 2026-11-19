@@ -19,6 +19,10 @@ PB.Units = PB.Units or {}
 local Units = PB.Units
 Units.List = Units.List or {}
 Units.NextId = Units.NextId or 0
+-- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
+Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
+local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
+Units.StallLogs = Units.StallLogs or 0
 
 local Unit = Units.Meta or {}
 Unit.__index = Unit
@@ -54,7 +58,7 @@ function Units.Create(Base, Entry, Ents, Controllers)
 		Role = PB.Vehicles.Role(Entry), Traits = PB.TypeTraits(PB.Vehicles.Role(Entry)), Power = PB.Vehicles.Power(Entry), Price = PB.Vehicles.Price(Entry),
 		Diff = Diff, NextFast = 0, NextSlow = 0, Health = 1, Errors = 0,
 		Path = nil, PathIdx = 1, Order = nil, PWM = 0, Turning = false,
-		StuckTime = 0, StuckCount = 0, RecoverUntil = 0, AvoidUntil = 0, AvoidBias = 0, YieldUntil = 0,
+		StuckTime = 0, StuckCount = 0, StuckTotal = 0, YieldTotal = 0, Why = "spawn", RouteTried = {}, RecoverUntil = 0, AvoidUntil = 0, AvoidBias = 0, YieldUntil = 0,
 		AimOffset = Vector(), AimOffsetTarget = Vector(), NextAimRoll = 0, NextLase = 0, NextMissile = 0,
 		SmokeUntil = 0, NextSmoke = 0, HaltUntil = 0, FlipTime = 0, LastHit = 0, KeyParts = {},
 	}, Unit)
@@ -130,6 +134,7 @@ function Unit:Activate()
 
 	self.Activated = true
 	self.Pos = self.Baseplate:GetPos()
+	self.SpawnPos = self.Pos
 	self.Vel = self.Baseplate:GetVelocity()
 	hook.Run("PB_UnitReady", self)
 end
@@ -178,6 +183,8 @@ function Unit:SetOrder(Order)
 	self.Arrived = false
 	self.InHold = false
 	self.StuckCount = 0
+	self.RouteTried = {}
+	self.RouteReported = true -- an order replaced mid-route says nothing about that route
 	self:Repath()
 end
 
@@ -201,16 +208,47 @@ local function Avoidances(U)
 	return Avoid
 end
 
+--- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
+--- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 function Unit:Repath()
 	if not self.Order or not self.Pos then return end
 	local Goal = self.Order.Pos
+	local FP = self.Footprint or 150
+	local Ctx = "r:" .. math.floor(FP / 60) .. ":" .. math.floor(Goal.x / 1024) .. ":" .. math.floor(Goal.y / 1024)
+	local Opts = {}
+	for _, K in ipairs(PB.Nav.Modes) do
+		if not self.RouteTried[K] then Opts[#Opts + 1] = { Key = K, Prior = ROUTE_PRIOR[K] or 0.4 } end
+	end
+	if #Opts == 0 then
+		self.RouteTried = {} -- everything failed once: start over, the learned estimates still order them
+		for _, K in ipairs(PB.Nav.Modes) do Opts[#Opts + 1] = { Key = K, Prior = ROUTE_PRIOR[K] or 0.4 } end
+	end
+	local Key = Units.Route:Choose(Ctx, Opts) or "std"
+	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
-	PB.Nav.Request(self, self.Pos, Goal, Avoidances(self), function(Path)
+	PB.Nav.Request(self, self.Pos, Goal, Avoidances(self), function(Path, Why)
 		self.PathPending = false
 		if not self.Alive then return end
+		self.PathWhy = Why
 		self.Path = Path or { Goal } -- no graph route: drive straight and let avoidance cope
+		self.PathFallback = Path == nil
 		self.PathIdx = 1
-	end)
+	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal })
+end
+
+--- Tells PB.Adapt how the current route did (0 = failed, 1 = arrived clean). Once per route.
+function Unit:ReportRoute(Outcome)
+	if self.RouteReported or not self.RouteKey then return end
+	self.RouteReported = true
+	Units.Route:Report(self.RouteCtx, self.RouteKey, Outcome, "unit:" .. self.Id)
+end
+
+--- Spawn-spot learning: 1 = this spot's vehicle got away (travelled), 0 = it stalled. Once per unit.
+function Unit:ReportSpot(Outcome)
+	if self.SpotDone or not self.SpawnPos then return end
+	self.SpotDone = true
+	local V = PB.Vehicles
+	if V and V.SpotKey and IsValid(self.Base) then V.Spot:Report(V.SpotCtx(self.Base:GetPos()), V.SpotKey(self.SpawnPos), Outcome, "unit:" .. self.Id) end
 end
 
 function Unit:Waypoint()
@@ -514,6 +552,7 @@ function Unit:Drive(Now)
 			local Reach = math_max(220, self.Footprint * 0.8)
 			if Dist < Reach then
 				if Last then
+					if not self.Arrived then self:ReportRoute(self.RouteStuck and 0.5 or 1) end
 					self.Arrived = true
 					self.InHold = (self.Order and self.Order.Type ~= "retreat")
 				else
@@ -625,7 +664,12 @@ function Unit:Slow(Now)
 
 	if self.Baseplate:GetUp().z < 0.25 then
 		self.FlipTime = self.FlipTime + SLOW_DT
-		if self.FlipTime > 6 then return self:Die() end
+		-- Unobserved and upside down: a small flank lift every few seconds (never in front of a player), then give up.
+		if self.FlipTime > 3 and Now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
+			self.NextNudge, self.Nudges = Now + 4, (self.Nudges or 0) + 1
+			if self:Unobserved() then self:Nudge(true) end
+		end
+		if self.FlipTime > 16 then return self:Die() end
 	else
 		self.FlipTime = 0
 	end
@@ -663,34 +707,36 @@ function Unit:Slow(Now)
 		return self:Recycle()
 	end
 
-	-- Stuck detection & recovery.
+	-- Stuck detection & the unstick ladder (Unit:Unstick). Turning on the spot is progress, not a stall.
 	local Speed = self.Vel:Length() * KMH
-	if self.WantsMove and Now >= self.RecoverUntil and Speed < 2 then
+	local Phys = self.Baseplate:GetPhysicsObject()
+	local Moving = Speed >= 2 or (IsValid(Phys) and math_abs(Phys:GetAngleVelocity().z) > 8)
+	self.Moving = Moving
+	if Moving then self.YieldTotal = math_max(0, self.YieldTotal - 0.25) end
+	if self.WantsMove and Now >= self.RecoverUntil and not Moving then
 		self.StuckTime = self.StuckTime + SLOW_DT
 		if self.StuckTime > 2.5 then
 			self.StuckTime = 0
-			self.StuckCount = self.StuckCount + 1
-			self.RecoverUntil = Now + 1.6
-			self.RecoverTurn = math_random(0, 1) == 0 and -1 or 1
-			if self.StuckCount >= 4 and self.Order then
-				-- Give up on this route; nudge the goal and repath.
-				self.Order.Pos = self.Order.Pos + VectorRand() * Vector(600, 600, 0)
-				self.StuckCount = 0
-			end
-			timer.Simple(1.7, function() if self.Alive then self:Repath() end end)
+			self:Unstick(Now)
 		end
 	else
 		self.StuckTime = 0
 	end
+	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
+	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then self.StuckCount, self.StuckAnchor = 0, nil end
+	if not self.SpotDone and self.SpawnPos and self.Pos:DistToSqr(self.SpawnPos) > 1500 * 1500 then self:ReportSpot(1) end
 
-	-- Liveness watchdog, the last rung of the unstuck ladder: a unit that wants to move but has gone nowhere for a long
-	-- time (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
+	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
+	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
 	if not self.ProgPos or self.Pos:DistToSqr(self.ProgPos) > 300 * 300 or not self.WantsMove then
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT = self.Pos, Now
-	elseif Now - self.ProgT > (self.EverMoved and 45 or 15) then -- a vehicle that never moved at all is judged sooner
+	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		self.Stalled = true
+		self:ReportRoute(0)
+		self:ReportSpot(0)
+		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		local E = self.Entry
 		if E then
 			E.Stalls = (E.Stalls or 0) + 1
@@ -711,9 +757,16 @@ function Unit:Slow(Now)
 		util_TraceHull(ProbeData)
 		if ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
 			local Ent = ProbeOut.Entity
-			local Friendly = IsValid(Ent) and Ent.PB_Unit and not PB.BasesHostile(Ent.PB_Unit.Base, self.Base)
-			if Friendly and Ent.PB_Unit.Id < self.Id then
-				self.YieldUntil = Now + 1.0 -- lower id has right of way
+			local O = IsValid(Ent) and Ent.PB_Unit
+			if O == self then O = nil end
+			self.BlockT, self.BlockKind, self.Blocker = Now, O and "unit" or "world", O
+			-- Right of way: the lower id keeps going, but only while it really is going. A blocker that is parked, holding
+			-- or stuck itself is driven around instead of waited for (that wait was the nose-to-nose deadlock), and nobody
+			-- waits more than a few seconds in total.
+			local Friendly = O and not PB.BasesHostile(O.Base, self.Base)
+			if Friendly and O.Id < self.Id and O.Moving and O.WantsMove and not O.InHold and self.YieldTotal < 8 then
+				self.YieldUntil = Now + 1.0
+				self.YieldTotal = self.YieldTotal + 1
 			else
 				local Best, BestFrac = 40, -1
 				for _, Side in ipairs({ 40, -40 }) do
@@ -737,11 +790,131 @@ function Unit:Slow(Now)
 		if not ProbeOut.Hit then self.PathIdx = self.PathIdx + 1 end
 	end
 
+	self:Classify(Now)
+
 	-- A held position is re-evaluated when the commander changes orders; leave hold if pushed off.
 	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
 		self.InHold = false
 		self:Repath()
 	end
+end
+
+--- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
+--- causes: hold, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
+function Unit:Classify(Now)
+	local W
+	if self.Baseplate:GetUp().z < 0.25 then W = "flipped"
+	elseif not self.Order then W = "noorder"
+	elseif self.InHold then W = "hold"
+	elseif self.Arrived then W = "arrived"
+	elseif Now < self.HaltUntil then W = "halt"
+	elseif Now < self.YieldUntil then W = "yield"
+	elseif Now < self.RecoverUntil then W = "recover"
+	elseif self.Moving then W = "moving"
+	elseif self.PathPending then W = "pathwait"
+	elseif not self.WantsMove then W = "idle"
+	elseif self.PathFallback and self.StuckTotal > 0 then W = "nopath"
+	elseif self.BlockT and Now - self.BlockT < 2 then W = self.BlockKind == "unit" and "blocked_unit" or "blocked_world"
+	elseif not self:DriveOk() then W = "nodrive"
+	else W = "stuck_driving" end -- drivetrain fine, nothing ahead, still not moving: wedged or high-centred
+	self.Why = W
+	-- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
+	-- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit.
+	if W == "nodrive" and not self.EverMoved and not self.Stalled then
+		self.NoDriveT = self.NoDriveT or Now
+		if Now - self.NoDriveT > 8 and self.T and not next(self.T.Wheels or {}) then
+			self.Stalled = true
+			PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+			local E = self.Entry
+			if E then E.Immobile = true end
+			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; dupe benched", self.Id, E and E.Name or "?"))
+			return self:Recycle()
+		end
+	elseif W ~= "nodrive" then
+		self.NoDriveT = nil
+	end
+end
+
+--- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
+function Unit:DriveOk()
+	local T = self.T
+	if not T or not IsValid(T.Gearbox) or not next(T.Wheels or {}) then return false end
+	for Engine in pairs(T.Engines or {}) do
+		if IsValid(Engine) and Engine.Active ~= false then return true end
+	end
+	return false
+end
+
+local ObsData = { mask = MASK_SOLID_BRUSHONLY }
+--- True when no living player is within 2500 u with a clear line to the vehicle (so a nudge cannot be seen).
+function Unit:Unobserved()
+	local Pos = self.Pos + UP * 40
+	for _, P in ipairs(player.GetAll()) do
+		if P:Alive() and P:GetPos():DistToSqr(Pos) < 2500 * 2500 then
+			ObsData.start, ObsData.endpos = P:EyePos(), Pos
+			if util_TraceLine(ObsData).Fraction > 0.98 then return false end
+		end
+	end
+	return true
+end
+
+--- Small physical help for a wedged or upside-down vehicle (callers check Unobserved first): an upward impulse, or a lift of
+--- the lower flank to roll it back onto its tracks. Bounded: the ladder uses it a handful of times per unit.
+function Unit:Nudge(Upright)
+	local BP = self.Baseplate
+	local Phys = IsValid(BP) and BP:GetPhysicsObject()
+	if not Phys or not IsValid(Phys) then return end
+	local Total = self.InitialMass or Phys:GetMass()
+	Phys:Wake()
+	if Upright then
+		local Right = BP:GetRight()
+		local Sign = Right.z > 0.1 and -1 or (Right.z < -0.1 and 1 or ((self.Nudges or 0) % 2 == 0 and 1 or -1))
+		Phys:ApplyForceOffset(UP * Total * 300, BP:GetPos() + Right * Sign * 120)
+	else
+		Phys:ApplyForceCenter(UP * Total * 160 + BP:GetForward() * Total * 60)
+	end
+end
+
+local function StallLog(U, Rung)
+	Units.StallLogs = Units.StallLogs + 1
+	if Units.StallLogs > 300 or U.StuckTotal > 8 then return end -- bounded: a bad map must not flood the console
+	local P = U.Pos
+	MsgN(string.format("[PB-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
+		U.Id, U.Entry.Name or "?", U.StuckTotal, Rung, tostring(U.Why), tostring(U.RouteKey), tostring(U.PathWhy), U.Vel:Length() * KMH,
+		U.Baseplate:GetUp().z, U.Blocker and U.Blocker.Entry and U.Blocker.Entry.Name or "-", P.x, P.y, P.z))
+end
+
+--- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
+---  1 reverse and turn away   2 remember the spot as bad, give this route up and try another mode   3 a hop if unobserved
+---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
+function Unit:Unstick(Now)
+	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
+	self.StuckAnchor = self.StuckAnchor or self.Pos
+	self.RouteStuck = true
+	local N = self.StuckCount
+	self:Classify(Now)
+	StallLog(self, N)
+
+	self.RecoverTurn = self.RecoverTurn and -self.RecoverTurn or (math_random(0, 1) == 0 and -1 or 1)
+	local Back = N <= 1 and 1.6 or 2.4
+	if self.Blocker and self.Blocker.Id and self.Id > self.Blocker.Id and self.BlockT and Now - self.BlockT < 3 then Back = Back + 1.2 end -- the later id gives way for longer
+	self.RecoverUntil = Now + Back
+	if N >= 2 then
+		PB.Nav.MarkBad(self.Pos + self.Baseplate:GetForward() * ((self.Footprint or 150) + 120), 4 + N)
+		self.RouteTried[self.RouteKey or "std"] = true
+		self:ReportRoute(0)
+		self:ReportSpot(0)
+	end
+	if N == 3 and self:Unobserved() then self:Nudge(false) end
+	if N >= 4 and self.Order then
+		-- Give up on this exact spot: aim at a nearby graph node instead, and start the ladder over.
+		local Probe = self.Order.Pos + VectorRand() * Vector(900, 900, 0)
+		local Node = PB.Nav.Ready and PB.Nav.Nearest(Probe)
+		self.Order.Pos = Node and PB.Nav.Pos[Node] or Probe
+		self.StuckCount = 1
+		self.RouteTried = {}
+	end
+	self.RepathAt = Now + Back + 0.1
 end
 
 function Unit:OutOfAmmo()

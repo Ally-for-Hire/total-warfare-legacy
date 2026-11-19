@@ -18,7 +18,7 @@ local function Cell(V) return math_floor(V.x / CELL), math_floor(V.y / CELL) end
 
 -- Graph construction helpers ---------------------------------------------------------------------
 
-local function NewGraph() return { Pos = {}, Adj = {}, Count = 0 } end
+local function NewGraph() return { Pos = {}, Adj = {}, Count = 0, Wid = {}, Rough = {} } end
 
 local function AddNode(G, Pos)
 	local N = G.Count + 1
@@ -71,6 +71,9 @@ local function Finalize(G, Source)
 	end
 
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = G.Pos, G.Adj, Comp, Hash, G.Count
+	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.
+	Nav.Wid, Nav.Rough = G.Wid, G.Rough
+	Nav.PenW, Nav.PenT = {}, {} -- decaying "vehicles got stuck here" memory (Nav.MarkBad)
 	Nav.Source, Nav.Ready, Nav.Generation = Source, G.Count > 0, (Nav.Generation or 0) + 1
 	Nav.PathCache = {}
 
@@ -79,6 +82,9 @@ local function Finalize(G, Source)
 end
 
 -- Source 1: navmesh ------------------------------------------------------------------------------
+
+local RoughOut = {}
+local RoughTr = { output = RoughOut, mask = MASK_SOLID_BRUSHONLY }
 
 local function BuildFromNavmesh()
 	if not (navmesh and navmesh.IsLoaded and navmesh.IsLoaded()) then return end
@@ -89,7 +95,15 @@ local function BuildFromNavmesh()
 
 	for _, Area in ipairs(Areas) do
 		if not Area:IsUnderwater() and Area:GetSizeX() >= 40 and Area:GetSizeY() >= 40 then
-			IdOf[Area:GetID()] = AddNode(G, Area:GetCenter())
+			local N = AddNode(G, Area:GetCenter())
+			IdOf[Area:GetID()] = N
+			G.Wid[N] = math.min(Area:GetSizeX(), Area:GetSizeY())
+			-- Soft ground (grass, dirt, sand) is slow and bogs wheels: roads and paving are preferred. One short trace per area.
+			RoughTr.start = G.Pos[N] + Vector(0, 0, 24)
+			RoughTr.endpos = G.Pos[N] - Vector(0, 0, 24)
+			util_TraceLine(RoughTr)
+			local MT = RoughOut.MatType
+			if RoughOut.Hit and (MT == MAT_GRASS or MT == MAT_DIRT or MT == MAT_SAND or MT == MAT_SNOW or MT == MAT_FOLIAGE) then G.Rough[N] = true end
 		end
 		Yield()
 	end
@@ -330,6 +344,8 @@ end
 local GScore, Came, Stamp, Closed = {}, {}, {}, {}
 local HeapId, HeapF = {}, {}
 local Gen = 0
+local SliceT = 0
+local Empty = {}
 
 local function HeapPush(Size, Id, F)
 	Size = Size + 1
@@ -361,6 +377,47 @@ local function HeapPop(Size)
 	return TopId, Size
 end
 
+-- Route modes (learned per goal area and vehicle size through PB.Adapt, see Unit:Repath): 1 = shortest, 2 = stay on wide
+-- roads and hard ground, 3 = a deliberately different route (per-node cost jitter) for when the others got stuck.
+Nav.Modes = { "std", "wide", "alt" }
+local NARROW_K, ROUGH_K = { 2, 5, 3 }, { 0.3, 1, 0.5 }
+
+--- Stamps a "got stuck here" penalty on the nodes around Pos; it fades linearly to nothing over TTL seconds, so a
+--- one-off blocker (a wedged unit, a prop) is forgotten while a real choke stays avoided as long as it keeps happening.
+local BAD_TTL, BAD_MAX = 150, 400
+function Nav.MarkBad(Pos, Weight, Radius)
+	if not Nav.Ready then return end
+	local Now, R2 = CurTime(), (Radius or 350) ^ 2
+	local CX, CY = Cell(Pos)
+	local PenW, PenT, NPos = Nav.PenW, Nav.PenT, Nav.Pos
+	Nav.BadCount = Nav.BadCount or 0
+	for X = CX - 1, CX + 1 do
+		for Y = CY - 1, CY + 1 do
+			local Bucket = Nav.Hash[CellKey(X, Y)]
+			if Bucket then
+				for I = 1, #Bucket do
+					local N = Bucket[I]
+					if NPos[N]:DistToSqr(Pos) < R2 then
+						local Left = PenT[N] and math.max(0, (PenT[N] - Now) / BAD_TTL) or 0
+						local W = math.min(20, (PenW[N] or 0) * Left + Weight)
+						if not PenW[N] then Nav.BadCount = Nav.BadCount + 1 end
+						PenW[N], PenT[N] = W, Now + BAD_TTL
+					end
+				end
+			end
+		end
+	end
+end
+
+local function PruneBad()
+	local Now, PenW, PenT, N = CurTime(), Nav.PenW, Nav.PenT, 0
+	if not PenW then return end
+	for K, T in pairs(PenT) do
+		if T < Now then PenW[K], PenT[K] = nil, nil else N = N + 1 end
+	end
+	Nav.BadCount = N
+end
+
 local function NodePenalty(Pos, Avoid)
 	local P = 0
 	for I = 1, #Avoid do
@@ -370,12 +427,18 @@ local function NodePenalty(Pos, Avoid)
 	return P
 end
 
---- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight}, ... }
-local function AStar(Start, Goal, Avoid, MaxIter)
+--- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight}, ... }.
+--- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
+local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 	Gen = Gen + 1
-	local NPos, NAdj = Nav.Pos, Nav.Adj
+	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
 	local GoalPos = NPos[Goal]
-	local Size = 0
+	local Size, Now = 0, CurTime()
+	local NK, RK = NARROW_K[Mode] or 2, ROUGH_K[Mode] or 0.3
+	Width = Width or 0
+	Seed = Seed or 0
+	local Gen0 = Nav.Generation
+	SliceT = SysTime()
 
 	Stamp[Start], GScore[Start], Came[Start], Closed[Start] = Gen, 0, nil, nil
 	Size = HeapPush(Size, Start, NPos[Start]:Distance(GoalPos))
@@ -385,6 +448,7 @@ local function AStar(Start, Goal, Avoid, MaxIter)
 		local Cur
 		Cur, Size = HeapPop(Size)
 		if Cur == Goal then
+			Nav.LastIter = Iter
 			local Out, N = {}, Goal
 			while N do
 				Out[#Out + 1] = N
@@ -399,7 +463,15 @@ local function AStar(Start, Goal, Avoid, MaxIter)
 		if Closed[Cur] ~= Gen then
 			Closed[Cur] = Gen
 			Iter = Iter + 1
-			if Iter > MaxIter then return end
+			if Iter > MaxIter then Nav.LastIter = Iter return end
+			if Iter % 192 == 0 then
+				local St, T1 = Nav.Stats, SysTime()
+				if (T1 - SliceT) * 1000 > St.WorstSliceMs then St.WorstSliceMs = (T1 - SliceT) * 1000 end
+				local Ticks = PB.Sched.Stats.Ticks
+				Yield() -- the shared scratch arrays are only touched by this job, so waiting mid-search is safe
+				if PB.Sched.Stats.Ticks ~= Ticks then SliceT = SysTime() end -- it really yielded: a new slice starts
+				if Nav.Generation ~= Gen0 then return end -- graph rebuilt underneath us
+			end
 
 			local CurPos, CurG = NPos[Cur], GScore[Cur]
 			local L = NAdj[Cur]
@@ -407,9 +479,15 @@ local function AStar(Start, Goal, Avoid, MaxIter)
 				local Nb = L[I]
 				if Closed[Nb] ~= Gen then
 					local NbPos = NPos[Nb]
-					local Step = CurPos:Distance(NbPos)
-					if Avoid then Step = Step * (1 + NodePenalty(NbPos, Avoid)) end
-					local TG = CurG + Step
+					local Mul = 1
+					if Avoid then Mul = Mul + NodePenalty(NbPos, Avoid) end
+					local Wd = NWid[Nb]
+					if Wd and Wd < Width then Mul = Mul + (1 - Wd / Width) * NK end
+					if NRough[Nb] then Mul = Mul + RK end
+					local PT = PenT[Nb]
+					if PT and PT > Now then Mul = Mul + PenW[Nb] * (PT - Now) / BAD_TTL end
+					if Mode == 3 then Mul = Mul + ((Nb * 7919 + Seed * 104729) % 1009) / 1009 * 0.9 end
+					local TG = CurG + CurPos:Distance(NbPos) * Mul
 					if Stamp[Nb] ~= Gen or TG < GScore[Nb] then
 						Stamp[Nb], GScore[Nb], Came[Nb], Closed[Nb] = Gen, TG, Cur, nil
 						Size = HeapPush(Size, Nb, TG + NbPos:Distance(GoalPos))
@@ -418,6 +496,7 @@ local function AStar(Start, Goal, Avoid, MaxIter)
 			end
 		end
 	end
+	Nav.LastIter = Iter
 end
 
 -- Drops near-collinear nodes so vehicles get a few long legs instead of dozens of short ones.
@@ -441,19 +520,23 @@ local function Simplify(Ids, From, To)
 	return Out
 end
 
--- Request queue (drained within budget) ----------------------------------------------------------
+-- Request queue (drained inside the scheduler budget by the nav_solve job) -------------------------------------
 
 Nav.Queue = Nav.Queue or {}
+Nav.Stats = Nav.Stats or { Searches = 0, Fails = 0, Iter = 0, MaxIter = 0, WorstSliceMs = 0, WorstSearchMs = 0, TotalMs = 0 }
 
---- Asynchronously finds a path. Callback(pathVectors|nil). Requester is any table (dedupes requests).
-function Nav.Request(Requester, From, To, Avoid, Callback)
+--- Asynchronously finds a path. Callback(pathVectors|nil, why). Requester is any table (dedupes requests).
+--- Opts (all optional): Width = hull width the vehicle needs, Mode = 1..3 (see Nav.Modes), Seed = variation for mode 3.
+function Nav.Request(Requester, From, To, Avoid, Callback, Opts)
 	for I = #Nav.Queue, 1, -1 do
 		if Nav.Queue[I].Requester == Requester then table.remove(Nav.Queue, I) end
 	end
-	Nav.Queue[#Nav.Queue + 1] = { Requester = Requester, From = From, To = To, Avoid = Avoid, Callback = Callback }
+	Nav.Queue[#Nav.Queue + 1] = { Requester = Requester, From = From, To = To, Avoid = Avoid, Callback = Callback, Opts = Opts }
+	if not PB.Sched.JobRunning("nav_solve") then PB.Sched.Job("nav_solve", Nav.Drain) end
 end
 
 local function Solve(Req)
+	if not Nav.Ready then return nil, "nonav" end
 	-- The goal decides the component: a vehicle whose nearest node sits on a tiny disconnected island (kerbs, pads,
 	-- fenced yards on big maps) must route from the nearest node of the goal's component, not strand itself.
 	local S, G = nil, Nav.Nearest(Req.To)
@@ -463,36 +546,36 @@ local function Solve(Req)
 	end
 	if not S then
 		S = Nav.Nearest(Req.From)
-		if not S then return end
+		if not S then return nil, "nonav" end
 		G = Nav.Nearest(Req.To, Nav.Comp[S])
 	end
-	if not G then return end
-	if S == G then return { Req.To } end
+	if not G then return nil, "nogoal" end
+	if S == G then return { Req.To }, "ok" end
 
-	local Key = not Req.Avoid and (S * 70000 + G) or nil
-	local Ids = Key and Nav.PathCache[Key]
-	if not Ids then
-		Ids = AStar(S, G, Req.Avoid, 30000)
-		if Ids and Key then Nav.PathCache[Key] = Ids end
-	end
-	if not Ids then return end
-	return Simplify(Ids, Req.From, Req.To)
+	local O = Req.Opts or {}
+	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed)
+	if not Ids then return nil, "noroute" end
+	return Simplify(Ids, Req.From, Req.To), "ok"
 end
 
-PB.Sched.Every("nav_paths", 0, function()
-	local Q = Nav.Queue
-	if #Q == 0 or not Nav.Ready then return end
-	repeat
-		local Req = table.remove(Q, 1)
-		local Ok, Path = pcall(Solve, Req)
-		if not Ok then ErrorNoHalt("[PB] path: " .. tostring(Path) .. "\n") Path = nil end
-		Req.Callback(Path)
-	until #Q == 0 or not PB.Sched.HasBudget()
-end)
+function Nav.Drain()
+	local St = Nav.Stats
+	while #Nav.Queue > 0 do
+		local Req = table.remove(Nav.Queue, 1)
+		local T0 = SysTime()
+		local Ok, Path, Why = pcall(Solve, Req)
+		if not Ok then ErrorNoHalt("[PB] path: " .. tostring(Path) .. "\n") Path, Why = nil, "error" end
+		local Ms = (SysTime() - T0) * 1000 -- includes time spent yielded; the slice cost is bounded by the scheduler budget
+		St.Searches, St.Iter = St.Searches + 1, St.Iter + (Nav.LastIter or 0)
+		St.MaxIter = math.max(St.MaxIter, Nav.LastIter or 0)
+		St.TotalMs = St.TotalMs + Ms
+		if not Path then St.Fails = St.Fails + 1 end
+		Req.Callback(Path, Why)
+		Yield()
+	end
+end
 
-PB.Sched.Every("nav_cache_flush", 120, function()
-	Nav.PathCache = {}
-end)
+PB.Sched.Every("nav_cache_flush", 30, PruneBad)
 
 --- Synchronous helper for setup code (zone generation). Not for per-tick use.
 function Nav.Connected(A, B)
