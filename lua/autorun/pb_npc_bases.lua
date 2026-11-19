@@ -19,6 +19,7 @@ local function Client(Name)
 end
 
 Shared("sh_config.lua")
+Shared("sh_debuglog.lua")
 
 Server("sv_scheduler.lua")
 Server("sv_adapt.lua")
@@ -38,6 +39,10 @@ Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_net.lua")
 Server("sv_war.lua")
+Server("sv_debug.lua")
+Server("sv_debug_cmd.lua")
+Server("sv_debug_overlay.lua")
 
 Client("cl_hud.lua")
 Client("cl_menu.lua")
+Client("cl_debug.lua")

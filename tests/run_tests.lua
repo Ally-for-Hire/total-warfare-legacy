@@ -635,5 +635,252 @@ do
 	Check(#Many == 16 and Kept == 16, "feed: the pending list is bounded")
 end
 
+-- Debugger (sh_debuglog.lua, sv_debug.lua, sv_debug_cmd.lua): ring, filters, dump format, arg checks, invariants ------
+dofile(Root .. "lua/pb/sh_debuglog.lua")
+do
+	local D = PB.DebugLog
+	local JNULL = {}
+	local function ParseJSON(S) -- strict enough to prove the encoder emits valid JSON
+		local I = 1
+		local function WS() I = S:find("[^ \t\r\n]", I) or #S + 1 end
+		local Val
+		local function Str()
+			local Out = {}
+			I = I + 1
+			while true do
+				local C = S:sub(I, I)
+				if C == '"' then I = I + 1 return table.concat(Out) end
+				if C == "" then error("eof in string") end
+				if C:byte() < 32 then error("raw control char in string") end
+				if C == "\\" then
+					local E = S:sub(I + 1, I + 1)
+					if E == "u" then Out[#Out + 1] = string.char(tonumber(S:sub(I + 2, I + 5), 16)) I = I + 6
+					else Out[#Out + 1] = ({ n = "\n", r = "\r", t = "\t" })[E] or E I = I + 2 end
+				else Out[#Out + 1] = C I = I + 1 end
+			end
+		end
+		local function Seq(Close, Item)
+			I = I + 1 WS()
+			if S:sub(I, I) == Close then I = I + 1 return end
+			while true do
+				Item() WS()
+				local N = S:sub(I, I)
+				I = I + 1
+				if N == Close then return end
+				if N ~= "," then error("expected , at " .. I) end
+			end
+		end
+		function Val()
+			WS()
+			local C = S:sub(I, I)
+			if C == "{" then local T = {} Seq("}", function() WS() local K = Str() WS() assert(S:sub(I, I) == ":", "colon") I = I + 1 T[K] = Val() end) return T end
+			if C == "[" then local T = {} Seq("]", function() T[#T + 1] = Val() end) return T end
+			if C == '"' then return Str() end
+			for W, V in pairs({ null = JNULL, ["true"] = true, ["false"] = false }) do if S:sub(I, I + #W - 1) == W then I = I + #W return V end end
+			local N = S:match("^-?%d+%.?%d*[eE]?[-+]?%d*", I)
+			if not N then error("bad value at " .. I) end
+			I = I + #N
+			return tonumber(N)
+		end
+		local V = Val()
+		WS()
+		assert(I > #S, "trailing data")
+		return V
+	end
+
+	-- Ring: fixed slots, oldest dropped, order kept
+	local R = D.NewRing(16)
+	local First = R.Slots[1]
+	for I = 1, 40 do R:Push(I, I % 2 == 0 and "death" or "order", I % 5, I % 3 == 0 and "Red" or "Blue", "msg " .. I) end
+	local Ts = {}
+	R:Each(function(S) Ts[#Ts + 1] = S.T end)
+	Check(R.Count == 16 and #R.Slots == 16 and R.Slots[1] == First and Ts[1] == 25 and Ts[16] == 40, "debug ring: bounded, reuses its slots, keeps the newest in order")
+	Check(D.NewRing(1e9).Size == 16384 and D.NewRing(0 / 0).Size == 1024, "debug ring: size is clamped and NaN-safe")
+	local function Q(Str) local F = assert(D.ParseFilter(Str)) return R:Query(F, 40) end
+	local Deaths = Q("kind=death last=3")
+	Check(#Deaths == 3 and Deaths[1].T == 36 and Deaths[3].T == 40, "debug filter: kind + last keeps the newest, oldest first")
+	Check(#Q("base=red") == 5 and #Q("since=5") == 6 and #Q("msg 3") == 10 and #Q("unit=2 kind=death") == 1, "debug filter: base, since, words and unit")
+	local Bad = 0
+	for _, S in ipairs({ "bogus=1", "kind=nope", ("x"):rep(201), "unit=abc", "a b c d e f g h i", "since=-1" }) do if D.ParseFilter(S) == nil then Bad = Bad + 1 end end
+	Check(Bad == 6, "debug filter: rejects unknown keys/kinds, long input, non-numbers, too many terms (" .. Bad .. "/6)")
+
+	-- JSON encoder
+	local T = { a = 0 / 0, b = 'q"\n\1', c = { 1, 2, 3 }, v = Vector(1.26, 2, 3), n = 1.5, e = {}, inf = math.huge }
+	T.self = T
+	local Ok, P = pcall(ParseJSON, D.ToJSON(T))
+	Check(Ok and P.a == JNULL and P.inf == JNULL and P.b == 'q"\n\1' and P.c[3] == 3 and math.abs(P.v[1] - 1.3) < 1e-9 and P.self == "<cut>" and P.n == 1.5,
+		"debug json: valid, NaN/inf -> null, escapes, vectors, cycles cut (" .. tostring(Ok and "ok" or P) .. ")")
+	local Big, Y = {}, 0
+	for I = 1, 2000 do Big[I] = { t = I, m = "x" } end
+	local J = D.ToJSON(Big, function() Y = Y + 1 end)
+	Check(Y > 0 and #ParseJSON(J) == 2000, "debug json: yields while encoding large dumps (" .. Y .. " yields)")
+
+	-- Argument checks and rate limit
+	Check(D.ParseUnitArg("look") == "look" and D.ParseUnitArg("12") == 12 and not D.ParseUnitArg("1.5") and not D.ParseUnitArg("-3")
+		and not D.ParseUnitArg("1e99") and not D.ParseUnitArg("nan") and not D.ParseUnitArg("12; quit"), "debug args: unit id or look only")
+	Check(not D.ParseNumber("0.05", 0.1, 4) and D.ParseNumber("2", 0.1, 4) == 2 and not D.ParseNumber("inf", 0.1, 4), "debug args: bounded finite numbers")
+	Check(D.ParseLayers("units,nav") == 5 and D.ParseLayers("all") == 127 and D.ParseLayers("off") == 0 and D.ParseLayers("units units") == 1
+		and not D.ParseLayers("units,bogus"), "debug args: overlay layers")
+	local L = D.NewLimiter(1, 3)
+	local A = { L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 1.01), L:Allow("q", 0) }
+	Check(A[1] and A[3] and not A[4] and A[5] and A[6], "debug rate limit: burst, refill, per caller")
+
+	-- Overlay codec: round trip, caps, every UInt fits its bit width
+	local Q2, BitsOk = {}, true
+	local W = {
+		UInt = function(V, Bits) if V ~= math.floor(V) or V < 0 or V >= 2 ^ Bits then BitsOk = false end Q2[#Q2 + 1] = V end,
+		Float = function(V) Q2[#Q2 + 1] = V end, String = function(V) Q2[#Q2 + 1] = V end, Bool = function(V) Q2[#Q2 + 1] = V end }
+	local Pos = 0
+	local Rd = {}
+	local function Pop() Pos = Pos + 1 return Q2[Pos] end
+	Rd.UInt, Rd.Float, Rd.String, Rd.Bool = Pop, Pop, Pop, Pop
+	local Fr = { Mask = 127, units = {}, paths = { { Id = 3, Pts = { Vector(1, 2, 3), Vector(4, 5, 6) } } },
+		nav = { Nodes = { Vector(0, 0, 0), Vector(100, 0, 0) }, Edges = { { 1, 2, true }, { 1, 400, false } } },
+		zones = { { Pos = Vector(9, 9, 9), Radius = 650, Col = { 255, 0, 0 }, Label = ("z"):rep(300) } },
+		spawn = { { Pos = Vector(1, 1, 1), Ok = false, Label = "too steep" } }, missiles = { { Pos = Vector(), Tgt = Vector(1, 0, 0) } },
+		plan = { { Pos = Vector(), Col = { 0, 0, 255 }, Label = "Red: capture Alpha x2" } } }
+	for I = 1, 60 do Fr.units[I] = { Id = I, Pos = Vector(I, 0, 0), Col = { 10, 20, 30 }, Label = "u" .. I, Tgt = I % 2 == 0 and Vector(0, I, 0) or nil } end
+	D.PackOverlay(W, Fr)
+	local U2 = D.UnpackOverlay(Rd)
+	Check(BitsOk and Pos == #Q2, "debug overlay: every field fits its width and the reader consumes exactly what was written")
+	Check(#U2.units == D.OverlayCaps.units and U2.units[2].Tgt.y == 2 and U2.units[1].Tgt == nil and U2.paths[1].Pts[2].z == 6
+		and #U2.nav.Edges == 1 and U2.nav.Edges[1][3] == true and #U2.zones[1].Label == 96 and U2.spawn[1].Label == "too steep"
+		and U2.missiles[1].Tgt.x == 1 and U2.plan[1].Col[3] == 255, "debug overlay: round trip keeps data, applies caps, drops edges to unsent nodes")
+	Q2, Pos = {}, 0
+	D.PackOverlay(W, { Mask = 0 })
+	Check(#Q2 == 1 and D.UnpackOverlay(Rd).Mask == 0, "debug overlay: an empty frame is one byte (clears the client)")
+
+	-- Invariants
+	local St = {}
+	local Ctx = { Now = 0, Units = { { Id = 1, Alive = true, Ents = 5, ValidEnts = 0 }, { Id = 2, Alive = true, ValidEnts = 3, Order = "capture", HasPath = false, PathPending = true } },
+		Bases = { { Name = "Red", Points = -5 }, { Name = "Blue", Points = 10 } }, Orphans = 2, SlowTasks = { ["task x"] = 3, ["task y"] = 1 }, Sizes = {} }
+	local function Keys(List) local K = {} for _, F in ipairs(List) do K[F.Key] = F end return K end
+	local K1 = Keys(D.CheckInvariants(Ctx, St))
+	Check(K1["noents:1"] and K1["money:Red"] and not K1["money:Blue"] and K1.orphans and K1["slow:task x"] and not K1["slow:task y"] and not K1["nopath:2"],
+		"debug invariants: no entities, negative money, orphans, repeated slow task (and no false no-path at t=0)")
+	Ctx.Now = 25
+	local K2 = Keys(D.CheckInvariants(Ctx, St))
+	Check(K2["nopath:2"] and K2["nopath:2"].Cause:find("queue"), "debug invariants: order without a path for 20 s names the stuck nav queue")
+	Ctx.Units[2].HasPath = true
+	D.CheckInvariants(Ctx, St)
+	Check(St.NoPath[2] == nil, "debug invariants: no-path timer resets when a path arrives")
+	local Grow, Flat = {}, {}
+	for I = 1, 6 do
+		Grow = Keys(D.CheckInvariants({ Now = I, Sizes = { cache = 100 + I, steady = 500 } }, St))
+	end
+	Check(Grow["grow:cache"] and not Grow["grow:steady"], "debug invariants: flags a table that grows on every check, not a large stable one")
+	for I = 1, 6 do Flat = Keys(D.CheckInvariants({ Now = I, Sizes = { small = I } }, {})) end
+	Check(not Flat["grow:small"], "debug invariants: small tables may grow")
+
+	-- Plain-sentence diagnostics
+	local Base = { Id = 1, Alive = true, Activated = true, Order = { Type = "capture" }, Path = { Vector(), Vector(1, 0, 0) }, PathIdx = 1, WantsMove = true }
+	local function With(Fields) local U = {} for K, V in pairs(Base) do U[K] = V end for K, V in pairs(Fields) do U[K] = V end return U end
+	local M = D.WhyNotMoving
+	Check(M(With({ Order = false }), 0):find("no order") and M(With({ PathPending = true }), 0, { NavQueue = 4 }):find("4 requests")
+		and M(With({ RecoverUntil = 5, StuckCount = 2 }), 0):find("unstuck") and M(With({}), 0, { Speed = 0 }):find("not moving")
+		and M(With({}), 0, { Speed = 30 }):find("30 km/h") and M(With({ Arrived = true }), 0):find("holding") and M(With({ Alive = false }), 0):find("dead"),
+		"debug why-moving: one sentence per cause")
+	local S = D.WhyNotShooting
+	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("safe zone") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
+		and S(With({}), 0):find("no target") and S(With({ Target = { Visible = false } }), 0):find("line of sight")
+		and S(With({ Target = { Visible = true }, AimValid = true }), 0):find("engaging") and S(With({}), 0, { HasGun = false }):find("no working main gun"),
+		"debug why-shooting: one sentence per cause")
+
+	-- sv_debug.lua under mocks: off costs nothing, hooks record, death/error dumps are valid JSON with the right shape
+	local CVs, Written, Prints = {}, {}, {}
+	local SavedCreate, SavedPrint = CreateConVar, print
+	CreateConVar = function(Name, Def)
+		local V = tonumber(Def) or 0
+		local C = { GetBool = function() return V ~= 0 end, GetFloat = function() return V end, GetInt = function() return V end, Set = function(_, X) V = X end }
+		CVs[Name] = C
+		return C
+	end
+	cvars = { AddChangeCallback = function() end }
+	file.Write = function(N, Str) Written[N] = Str end
+	file.CreateDir, file.Find, file.Delete = function() end, function() return {} end, function() end
+	MsgN = function() end
+	ents = { FindByClass = function() return {} end }
+	HUD_PRINTCONSOLE = 2
+	game.GetTimeScale = function() return 1 end
+	PB.Units.List = {}
+	PB.CV.SafeZone = CV(1)
+	dofile(Root .. "lua/pb/sv_debug.lua")
+	local Dbg = PB.Debug
+	Dbg.Apply()
+	hook.Run("PB_UnitDied", { Id = 99 }, nil)
+	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no tasks registered, hooks record nothing")
+	CVs.pb_debug_record:Set(1)
+	Dbg.Apply()
+	Check(Dbg.On and PB.Sched.Tasks.debug_poll and PB.Sched.Tasks.debug_invariants, "debug recorder on: poller and invariant tasks registered")
+	local U = { Id = 7, Alive = true, Activated = true, Pos = Vector(10, 20, 0), Vel = Vector(), Role = "MBT", Entry = { Name = "T-1", ID = "t1" }, Spawned = Now,
+		Order = { Type = "capture", Pos = Vector(500, 0, 0) }, Path = { Vector(0, 0, 0), Vector(500, 0, 0) }, PathIdx = 1, StuckCount = 0, Ents = {} }
+	PB.Units.List = { U }
+	hook.Run("PB_UnitReady", U)
+	PB.Sched.Tasks.debug_poll.Fn(Now)
+	U.StuckCount = 1
+	PB.Sched.Tasks.debug_poll.Fn(Now + 0.5)
+	U.LastDmg = { Class = "acf_gun", Type = 1, Amount = 50, At = Now }
+	hook.Run("PB_UnitDied", U, { Id = 3 })
+	PB.Units.List = {} -- the real unit pump (sv_unit.lua) must not run the fake unit
+	for _ = 1, 20 do Tick() end
+	local DeathFile
+	for N, Str in pairs(Written) do if N:find("_death_u7_", 1, true) then DeathFile = Str end end
+	local DOk, Dump = pcall(ParseJSON, DeathFile or "")
+	local Kinds, OnlyU7 = {}, true
+	for _, E in ipairs(DOk and Dump.events or {}) do Kinds[E.k] = true if E.u ~= 7 then OnlyU7 = false end end
+	Check(DOk and Dump.meta.reason == "death" and Dump.meta.unit == 7 and Dump.tracks["7"] and Dump.perf and Dump.zones and Dump.bases and OnlyU7,
+		"debug dump: death dump is valid JSON with meta/events/tracks/perf/zones/bases for that unit only (" .. tostring(DOk or Dump) .. ")")
+	Check(Kinds.spawn and Kinds.order and Kinds.path and Kinds.stall and Kinds.death, "debug recorder: spawn, order, path, stall and death events recorded")
+	local Death
+	Dbg.Ring:Each(function(E) if E.K == "death" then Death = E end end)
+	Check(Death and Death.M:find("acf_gun") and Death.M:find("killer unit 3"), "debug recorder: death names its cause and killer (" .. tostring(Death and Death.M) .. ")")
+	hook.Run("OnLuaError", "lua/pb/sv_unit.lua:10: boom", "server", {}, "pb_npc_bases")
+	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
+	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
+	for _ = 1, 20 do Tick() end
+	local ErrFile, Faults = false, 0
+	for N in pairs(Written) do if N:find("_error_", 1, true) then ErrFile = true end end
+	Dbg.Ring:Each(function(E) if E.K == "fault" then Faults = Faults + 1 end end)
+	Check(ErrFile and Faults == 1, "debug recorder: PB error -> black-box dump; outside fault recorded once (" .. Faults .. ")")
+
+	-- Commands: validation messages from the console, superadmin gate, rate limit
+	local Cmds = {}
+	concommand.Add = function(Name, Fn) Cmds[Name] = Fn end
+	print = function(Line) Prints[#Prints + 1] = tostring(Line) end
+	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
+	local function Run(Name, ArgStr, Ply)
+		local Args = {}
+		for W2 in ArgStr:gmatch("%S+") do Args[#Args + 1] = W2 end
+		Prints = {}
+		Cmds[Name](Ply, Name, Args, ArgStr)
+		return table.concat(Prints, "\n")
+	end
+	local function CountActions() local N = 0 Dbg.Ring:Each(function(E) if E.K == "action" then N = N + 1 end end) return N end
+	PB.Units.List = { U }
+	local Out = { Run("pb_debug_events", "bogus=1"), Run("pb_debug_timescale", "9"), Run("pb_debug_unit", "look"), Run("pb_debug_kill", "abc"), Run("pb_debug_why", "7"),
+		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
+	PB.Units.List = {}
+	print = SavedPrint
+	Check(Out[1]:find("unknown filter key") and Out[2]:find("between") and Out[3]:find("needs a player") and Out[4]:find("id number") and Out[6]:find("order type"),
+		"debug commands: bad arguments get one clear line")
+	Check(Out[5]:find("Not moving%?") and Out[5]:find("Not shooting%?") and Out[7]:find("death") and Out[8]:find("recorder ON"), "debug commands: why, events and status read in a console")
+	Check(CountActions() == 0, "debug commands: rejected actions are not logged as actions")
+	local Msgs = {}
+	local Ply = { IsSuperAdmin = function() return false end, SteamID = function() return "S1" end, Nick = function() return "p" end, PrintMessage = function(_, _, M2) Msgs[#Msgs + 1] = M2 end }
+	Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "")
+	Check(Msgs[1] and Msgs[1]:find("superadmin only"), "debug commands: non-superadmins are refused")
+	Ply.IsSuperAdmin = function() return true end
+	Msgs = {}
+	for _ = 1, 30 do Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "") end
+	local Limited = 0
+	for _, M2 in ipairs(Msgs) do if M2:find("rate limit") then Limited = Limited + 1 end end
+	Check(Limited >= 15, "debug commands: a flooding superadmin is rate-limited (" .. Limited .. " of 30 refused)")
+	CVs.pb_debug_record:Set(0)
+	Dbg.Apply()
+	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil, "debug recorder off again: tasks removed")
+	CreateConVar = SavedCreate
+	concommand.Add = function() end
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
