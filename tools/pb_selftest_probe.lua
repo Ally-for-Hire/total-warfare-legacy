@@ -220,9 +220,31 @@ local function Census()
 		end
 		return N
 	end
+	local T0 = SysTime()
 	for K, V in pairs(PB or {}) do
 		if type(V) == "table" then Out[tostring(K)] = Count(V, 1) end
 	end
+	-- Per-field totals across live units (counted without the shared Seen, so a field is never hidden by another owner).
+	for _, U in ipairs(PB.Units and PB.Units.List or {}) do
+		for K, V in pairs(U) do
+			if type(V) == "table" and not (getmetatable(V) and getmetatable(V).MetaName) then
+				local Old = Seen
+				Seen = {}
+				Out["U." .. tostring(K)] = (Out["U." .. tostring(K)] or 0) + Count(V, 2)
+				Seen = Old
+			end
+		end
+	end
+	-- Other addons' globals (task P5: name the owner when PB is flat). Depth 4, PB and engine roots skipped.
+	local Skip = { PB = true, _G = true, package = true, _R = true, _LOADED = true, debug = true }
+	Seen[_G] = true
+	for K, V in pairs(_G) do
+		if type(K) == "string" and type(V) == "table" and not Skip[K] and not (getmetatable(V) and getmetatable(V).MetaName) then
+			local N = Count(V, 3)
+			if N >= 200 then Out["G." .. K] = N end
+		end
+	end
+	Out._census_ms = math.floor((SysTime() - T0) * 1000)
 	return Out
 end
 
@@ -435,6 +457,7 @@ local function Setup()
 					for _, En in ipairs(L or {}) do GotPB[En:GetClass()] = (GotPB[En:GetClass()] or 0) + 1 end
 					Row.pb_max_ms, Row.pb_final_ms, Row.pb_wall_ms, Row.pb_ticks = Job and Job.MaxMs, Job and Job.FinalMs, Job and Job.WallMs, Job and Job.Ticks
 					Row.pb_ents, Row.pb_err, Row.got_pb = L and #L or 0, Err2, GotPB
+					Row.pb_split, Row.pb_worst_ent_ms, Row.pb_worst_ent = Job and Job.Split, Job and Job.WorstEntMs, Job and Job.WorstEntClass
 					if L then PB.Vehicles.RemoveEnts(L) end
 					if N >= #Ids then timer.Simple(0.5, function() Finish("duration") end) end
 				end)

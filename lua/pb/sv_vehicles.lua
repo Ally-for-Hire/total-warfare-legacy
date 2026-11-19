@@ -404,20 +404,23 @@ function V.Warmup()
 	end
 	table.sort(Ids)
 	for _, ID in ipairs(Ids) do
-		local Done = PB.Sched.Span("veh.warmup")
+		local Done = PB.Sched.Span("veh.decode")
 		local C = V.Decode(V.Library[ID])
-		if C then
+		Done()
+		if C then -- model precache loads from disk: yield between models once the tick budget is spent
 			local Seen = {}
 			for _, Ent in pairs(C.Dupe.Entities) do
 				local M = Ent.Model
 				if isstring(M) and not Seen[M] then
 					Seen[M] = true
+					Done = PB.Sched.Span("veh.precache")
 					if util.IsValidModel(M) then util.PrecacheModel(M) end
+					Done()
+					PB.Sched.Yield()
 				end
 			end
 		end
-		Done()
-		coroutine.yield() -- one dupe per tick
+		coroutine.yield() -- at most one decode per tick
 	end
 end
 

@@ -172,6 +172,7 @@ local function Place(V, Pos, Ang)
 end
 
 local function Spawn(Job, K, Src)
+	local S0 = SysTime()
 	local V = table.Copy(Src) -- the cached dupe is never modified
 	Job.EntityList[K] = V
 	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
@@ -191,6 +192,8 @@ local function Spawn(Job, K, Src)
 	Job.Created[K] = Ent
 	local FOk, Err = pcall(Finish, Job, Ent, V)
 	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
+	local Ms = (SysTime() - S0) * 1000 -- the slowest single part, to find what overshoots a slice
+	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
 end
 
 -- The build, in AD2's order --------------------------------------------------------------------------------------------
@@ -210,14 +213,19 @@ local function Build(Job)
 	end
 
 	coroutine.yield("final") -- the rest runs in one tick, so nothing sees a vehicle with only some links restored
+	local F0 = SysTime()
 	for K, Src in pairs(Chips) do Spawn(Job, K, Src) end
 	for _, Src in ipairs(Later) do P.MakeConstraint(Job, Src) end
+	local F1, PostBy = SysTime(), {}
 	local Created, List = Job.Created, Job.EntityList
 	for K, Ent in pairs(Created) do
 		if IsValid(Ent) then
 			if Ent.PostEntityPaste then
+				local Q0 = SysTime()
 				local Ok, Err = pcall(Ent.PostEntityPaste, Ent, nil, Ent, Created)
 				if not Ok then Report(Job, "PostEntityPaste " .. tostring(Err)) end
+				local Cl = Ent:GetClass()
+				PostBy[Cl] = (PostBy[Cl] or 0) + (SysTime() - Q0) * 1000
 			end
 			local Phys = Ent:GetPhysicsObject()
 			if IsValid(Phys) then Phys:EnableMotion(false) end
@@ -226,15 +234,17 @@ local function Build(Job)
 			Ent:SetNotSolid(Ent.SolidMod)
 		end
 	end
+	local F2 = SysTime()
 	local Ok, Err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, { {
 		EntityList = List, CreatedEntities = Created, ConstraintList = Job.ConstraintList,
 		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil,
 	} }, 1)
 	if not Ok then Report(Job, "FinishPasting " .. tostring(Err)) end
+	Job.Split = { Chips = (F1 - F0) * 1000, Post = (F2 - F1) * 1000, Finish = (SysTime() - F2) * 1000, PostBy = PostBy } -- final-tick cost split
 end
 
 local function NewJob(Dupe, Pos, Ang, Opts)
-	return { Dupe = Dupe, Pos = Pos, Ang = Ang, Opts = Opts or {}, T0 = SysTime(), Ticks = 0, MaxMs = 0, FinalMs = 0,
+	return { Dupe = Dupe, Pos = Pos, Ang = Ang, Opts = Opts or {}, T0 = SysTime(), Ticks = 0, MaxMs = 0, FinalMs = 0, WorstEntMs = 0,
 		Created = {}, EntityList = {}, ConstraintList = {}, Constraints = {}, Owned = {} }
 end
 
@@ -288,7 +298,8 @@ local function Close(Job, Err)
 		St.MaxMs, St.FinalMaxMs = math.max(St.MaxMs, Job.MaxMs), math.max(St.FinalMaxMs, Job.FinalMs)
 		St.WallMaxMs, St.TicksMax = math.max(St.WallMaxMs, Job.WallMs), math.max(St.TicksMax, Job.Ticks)
 	end
-	P.Last = { WallMs = Job.WallMs, MaxMs = Job.MaxMs, FinalMs = Job.FinalMs, Ticks = Job.Ticks, Err = Err and tostring(Err) } -- numbers only: the job holds a dupe copy
+	P.Last = { WallMs = Job.WallMs, MaxMs = Job.MaxMs, FinalMs = Job.FinalMs, Ticks = Job.Ticks, Err = Err and tostring(Err),
+		WorstEntMs = Job.WorstEntMs, WorstEntClass = Job.WorstEntClass, Split = Job.Split } -- numbers only: the job holds a dupe copy
 	if Job.Opts.Done then Job.Opts.Done(not Err and Valid(Job) or nil, Err, Job) end
 end
 

@@ -29,6 +29,9 @@ if rows:
     for b in r.get("paste_bench") or []:  # task P1: AdvDupe2 one-tick paste vs PB's incremental paster
         if "pb_max_ms" in b:
             print(f"  P1 {b['name']:<22} AD2 one tick {b['paste_ms']:6.1f} ms ({b['ents']:>3} ents) | PB worst tick {b['pb_max_ms'] or 0:5.1f}, final {b['pb_final_ms'] or 0:5.1f}, wall {b['pb_wall_ms'] or 0:6.1f} ms over {b['pb_ticks']} ticks ({b['pb_ents']:>3} ents) {b.get('pb_err') or ''}")
+            sp = b.get("pb_split") or {}
+            if sp or b.get("pb_worst_ent"):
+                print(f"     final tick: chips {sp.get('Chips', 0):.1f} + PostEntityPaste {sp.get('Post', 0):.1f} + FinishPasting {sp.get('Finish', 0):.1f} ms | slowest part {b.get('pb_worst_ent')} {b.get('pb_worst_ent_ms') or 0:.1f} ms | PostEntityPaste by class: { {k: round(v, 1) for k, v in sorted((sp.get('PostBy') or {}).items(), key=lambda kv: -kv[1])[:4]} }")
             if b.get("got") != b.get("got_pb"):
                 print(f"     class counts differ: AD2 {b.get('got')} PB {b.get('got_pb')}")
     for b in r.get("npc_bench") or []:
@@ -48,12 +51,19 @@ if rows:
     over = [(x["t"], round(x["tick_max"])) for x in rows if x["tick_max"] > 100]
     print("server ticks over 100 ms (t, ms):", over)
     cf, cl = r.get("census_first") or {}, r.get("census_last") or {}
-    grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)[:5]
-    if cf and grown and grown[0][0] > 0:
-        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in grown))
+    grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)
+    pbg = [g for g in grown if not g[1].startswith(("G.", "_"))][:5]
+    if cf and pbg and pbg[0][0] > 0:
+        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
+    og = [g for g in grown if g[1].startswith("G.")][:6]
+    if og:  # task P5: other addons' globals, to name a non-PB owner
+        print(f"global table growth (census {cf.get('_census_ms')}/{cl.get('_census_ms')} ms): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in og))
     kb = [x["lua_kb"] for x in rows if x.get("lua_kb")]
     if kb:  # Lua heap: a steady climb over a long run is a leak; a sawtooth is normal GC
         print(f"lua heap: first {kb[0]} KB, min {min(kb)}, max {max(kb)}, last {kb[-1]}")
+        n = len(kb) // 5
+        if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
+            print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
