@@ -38,6 +38,12 @@ Read these three files at the start of every session, in this order, before anyt
   assertion, watch it fail, then fix.
 - **Everything is hostile.** Any value from a player, a dupe, a save file, a convar or another
   addon is validated at the door and bounded. Players in game are evil.
+- **Outside code is hostile and optional.** Hard dependencies are GMod, ACF-3 and what ACF-3
+  itself requires (CFW, Wire), plus AdvDupe2 for pasting. Add no others. Before writing a
+  feature, check whether GMod or ACF already provides it and reuse that. Every third-party call
+  goes in that dependency's driver, behind the Guard, with its result type-checked; check that a
+  function exists before relying on it; assume any entity can be removed between two lines; never
+  leave a global, metatable or convar changed. See PLAN.md "Dependencies and outside code".
 - **Leave no mess.** After any server run, confirm the dedicated server's addon set is restored
   (see Server runs). Remove probes and temp files you created.
 

@@ -84,6 +84,49 @@ data row; a new tactic is one scoring term; a new exploit fix is one field or on
 Anti-abuse is not a separate layer of patches — it falls out of scores (decoys score low),
 ladders (blocked things try the next option), and budgets (spam runs out of tokens).
 
+### Dependencies and outside code
+
+**Depend on as little as possible, and get everything we can out of it.**
+
+| Tier | What | Rule |
+| --- | --- | --- |
+| Always there | Garry's Mod itself (entities, NPCs, navmesh, net, file, duplicator, physics) | first choice for every need |
+| Already required by ACF-3 | ACF-3, Contraption Framework (CFW), Wiremod | use freely, through a driver; exhaust what these offer before writing our own (cost, legality, crew, contraptions, damage, the bundled dupes, the AIO controller) |
+| The one extra | Advanced Duplicator 2 (needed to paste ACF's bundled dupes) | one driver; if missing or failing, vehicles pause and infantry-only play continues |
+| Everything else | prop protection, admin mods, NPC packs, map tools, other AI addons | never required; never called directly; detected by capability, used only through an optional driver |
+
+No new dependency without the owner's say-so. Before writing a feature, check whether GMod or ACF
+already does it; reuse beats rebuild (ACF's legality instead of our own, the engine's squad AI
+instead of our own firefight logic, CAMI/CPPI when present instead of our own permission system).
+
+**Outside code is hostile too.** Other addons will error, detour globals, return garbage, remove
+our entities, and change between updates. Rules:
+
+- **One door per dependency.** Every third-party call lives in that dependency's driver, behind the
+  Guard. The rest of PB sees plain Lua values, never foreign tables or entities' internals.
+- **Probe capabilities, not versions.** At load and on a slow timer, each driver checks that the
+  exact functions and fields it uses exist and have the right type, and reports a capability list.
+  Missing capability = that feature is off with a stated reason; nothing else is affected.
+- **Validate everything that comes back.** Type, range, validity and NaN checks on every value
+  from a driver or a hook argument. A bad value is dropped and counted, never propagated.
+- **Never trust our hooks' callers or our own return path.** Hook callbacks do the minimum, never
+  error outward, and never return a value unless we mean to override. One namespaced id per hook.
+- **Touch others as little as possible.** No global overrides, no metatable edits left in place,
+  no convar changes that outlive the call. The single wrapped ACF hook and the temporary paste
+  stubs are the only exceptions; both are scoped, re-verified, and restored in a guarded finally.
+- **Assume our things get deleted.** Any entity can vanish between two lines (cleanup, another
+  addon, an admin). Handles are re-validated at use; a lost entity releases its owner cleanly.
+- **Survive load order and reloads.** No reliance on being loaded before or after anyone; late
+  binding through the drivers; Lua refresh and map cleanup leave no duplicate hooks or timers.
+- **Breakers, not crashes.** Repeated failures in one driver open its breaker: the feature pauses,
+  the reason shows in the PB Menu, a timed retry closes it again. Other drivers keep running.
+- **Conflict report.** A status page lists detected addons that touch the same hooks or entities
+  (prop protection, anti-lag, entity limiters, other NPC systems) and what PB did about each.
+
+Degradation order when outside things fail: ACF missing → PB idles with a clear message.
+AdvDupe2 missing → infantry only. CFW/legality odd → vehicles that fail readiness are skipped.
+Navmesh absent → node graph → traced grid → hold position.
+
 Rules that keep it small:
 
 - **Actor interface.** Vehicles and squads expose the same six methods (`Pos`, `Power`, `Side`,
@@ -216,6 +259,10 @@ the player built and resumes by itself. Permanent shutdown does not exist.
 
 - **Gate (gameplay):** scripted griefer bots run every row of the in-game table against a live
   battle; after each, both factions are still fighting, no actor is idle or stuck, and nothing was gained.
+- **Gate (outside code):** a chaos addon, loaded only in tests, randomly errors inside shared
+  hooks, removes PB entities, returns wrong types from stubbed driver calls, and hides each
+  dependency in turn. After each fault PB is still running or cleanly paused with a reason, and
+  resumes by itself when the fault ends.
 - **Gate:** a fuzz bot runs every net intent with random and adversarial payloads for 30 minutes
   while a battle runs: zero errors, tick interval unaffected, state consistent afterwards.
 

@@ -38,6 +38,11 @@ Each task names its files and its check. If a task is too big, split it here bef
 - [ ] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
   PB hook count, entity count by `PB_Unit`/`PB_Squad`. (Entity total is already there.)
   *Check:* one 60 s run; `analyze.py` prints first and last value of each.
+- [ ] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
+  and HL2 NPC classes: `grep -nE "ACF\.|AdvDupe2|CFW|WireLib|:CFW_|npc_" lua -r`. Write the list to
+  `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
+  happens if it is missing. Change no code. This list drives the Phase 2 driver split.
+  *Check:* the file exists and every grep hit appears in it. (Do this after 0.6.)
 - [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
   restore). After each, run `--heal-only` and verify the five original links.
   *Check:* paste the three listings here. Then update the wiki page's harness notes.
