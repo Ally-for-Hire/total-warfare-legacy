@@ -932,7 +932,8 @@ function Unit:Fast(Now)
 end
 
 local ProbeOut = {}
-local ProbeData = { output = ProbeOut, mask = MASK_SOLID }
+-- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
+local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
 function Unit:Slow(Now)
 	-- Death / disable checks.

@@ -58,6 +58,7 @@ math.Rand = function(A, B) return A + (B - A) * math.random() end
 math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
 table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
 MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
+MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(V) return { GetFloat = function() return V end, GetInt = function() return V end, GetBool = function() return V ~= 0 end } end
 PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }

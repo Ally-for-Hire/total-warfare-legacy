@@ -18,3 +18,13 @@ leaves a server-side physics ragdoll. A PB soldier runs a small PB brain:
   AT code are unchanged.
 
 A/B: `python tools/swarm.py --maps gm_construct --war-start --seed 55 --infantry-engine 0|1` (runs abn / abb).
+
+| run abn/abb (6 min, construct, seed 55, 12 soldiers) | HL2 NPCs | PB soldiers |
+|---|---|---|
+| server tick avg / samples > 100 ms / worst | 15.8 ms / 36 / 456 ms | 15.9 ms / 34 / 526 ms |
+| shots at infantry, AT launches, missile damage | 167, 6, 363 | 928, 25, 5142 |
+| vehicle kills | 0 | 2 |
+
+At 12 soldiers the cost is the same (infantry is not where this server's spikes come from); PB soldiers fight far
+better. The vehicle obstacle probe treated soldiers as walls (fixed: the probe ignores CONTENTS_MONSTER). Default stays
+0 until a live session confirms the look and feel.
