@@ -443,7 +443,7 @@ end
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
 local STEEP_K = 8
 local HARD_NARROW = 0.5
-local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
+local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict)
 	Gen = Gen + 1
 	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
 	local GoalPos = NPos[Goal]
@@ -494,7 +494,7 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 				local Wd = NWid[Nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
-				if Closed[Nb] ~= Gen and not (Wd and Wd < Width * HARD_NARROW and Nb ~= Goal) then
+				if Closed[Nb] ~= Gen and not (Strict and Wd and Wd < Width * HARD_NARROW and Nb ~= Goal) then
 					local NbPos = NPos[Nb]
 					local Mul = 1
 					if Avoid then Mul = Mul + NodePenalty(NbPos, Avoid) end
@@ -611,7 +611,13 @@ local function Solve(Req)
 	if S == G then return { Req.To }, "ok" end
 
 	local O = Req.Opts or {}
-	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed)
+	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
+	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
+	local Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, (O.Width or 0) > 0)
+	if not Ids and (O.Width or 0) > 0 then
+		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
+		Ids = AStar(S, G, Req.Avoid, 40000, O.Width, O.Mode, O.Seed, false)
+	end
 	if not Ids then return nil, "noroute" end
 	return Simplify(Ids, Req.From, Req.To, O.Width), "ok"
 end

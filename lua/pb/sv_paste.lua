@@ -122,7 +122,16 @@ end
 -- visual clip was lost. For the synchronous call the tool check is answered yes; the stand-in player absorbs the
 -- refusal message of the handler's deferred physics-clip check, so visual clips apply and physics clips are skipped.
 local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true }
-local ClipOwner = { ChatPrint = function() end }
+-- Hooks run later by other clip addons receive this object as "the player" (ULib calls ply:IsValid() on it), so it
+-- answers the usual player methods as an invalid non-player, and any other method call returns nil instead of erroring.
+local function No() return false end
+local function Nop() end
+local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = Nop, IsValid = No, IsPlayer = No,
+	IsAdmin = No, IsSuperAdmin = No, IsWorld = No, IsBot = No, IsUserGroup = No, CheckGroup = No,
+	SteamID = function() return "" end, SteamID64 = function() return "0" end, UniqueID = function() return "0" end,
+	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
+	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
+	{ __index = function() return Nop end })
 local function AllowTool(Name, ...)
 	if Name == "CanTool" then return true end
 	return P.HookRun(Name, ...)

@@ -52,6 +52,12 @@ return function(Check, Root)
 	PB.Paste.ApplyMod({}, {}, "proper_clipping", { 1, 2 })
 	Check(Applied == 2 and Said == 0, "paste: clip modifiers apply on a player-less paste even when prop protection refuses tools")
 	Check(hook.Run("CanTool") == false, "paste: the tool answer is restored after the clip modifier")
+	-- Later hooks from other clip addons get the stand-in as "the player": it must survive player-method calls.
+	local Seen
+	duplicator.EntityModifiers = { proper_clipping = function(Ply) Seen = Ply end }
+	PB.Paste.ApplyMod({}, {}, "proper_clipping", {})
+	local Ok = pcall(function() return Seen:IsValid(), Seen:IsAdmin(), Seen:SteamID(), Seen:SomethingElse() end)
+	Check(Ok and Seen:IsValid() == false and Seen:IsPlayer() == false, "paste: the clip stand-in player answers player methods without erroring")
 	duplicator.EntityModifiers, hook.Run = SavedMods, SavedRun
 
 	-- Unreachable goals (sv_unit.lua): after two full ladder cycles the unit gives the goal up and holds; the same goal
