@@ -19,6 +19,12 @@ branches into `main`, reruns the gates, and records results here.
 | client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | running |
 | research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | done: docs/R7_FINDINGS.md |
 
+Owner answers to R7 questions (2026-11-19): "emp maps" = the `gm_emp_*` family (not installed here: the owner must
+subscribe before PB can test on them; TPG's spawn/capture presets for six of them are in docs/R7_FINDINGS.md (c)).
+The DakTank gamemode was possibly "DakTank proving grounds", made by the DakTank author (unconfirmed, not found on
+disk). ACE infantry weapons may be used when ACE is installed (optional driver, low priority: ACE has no workable
+dupes, so ACF stays the vehicle stack).
+
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
 
