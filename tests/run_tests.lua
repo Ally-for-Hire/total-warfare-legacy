@@ -59,6 +59,7 @@ PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
 dofile(Root .. "lua/pb/sv_scheduler.lua")
+dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
@@ -419,6 +420,52 @@ do
 	Nav.Count, Nav.PathCache = 400, {}
 end
 
+-- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
+do
+	local function Route(Opts, From, To)
+		local Got
+		Nav.Request({}, From, To, nil, function(P) Got = P end, Opts)
+		for _ = 1, 8 do Tick() end
+		return Got
+	end
+	local function MinMid(Path, Pred)
+		local M = math.huge
+		for I = 1, #Path - 1 do M = math.min(M, Pred(Path[I])) end
+		return M
+	end
+	-- the straight row y = 4000 (Y = 10) is a narrow lane (100 u), everything else is a 600 u road
+	Nav.Wid = {}
+	for N = 1, 400 do Nav.Wid[N] = 600 end
+	for X = 0, 19 do Nav.Wid[Id(X, 10)] = 100 end
+	local From, To = Vector(0, 4000, 0), Vector(7600, 4000, 0)
+	local Narrow = Route({ Width = 80, Mode = 1 }, From, To)
+	local Wide = Route({ Width = 300, Mode = 2 }, From, To)
+	Check(Narrow and MinMid(Narrow, function(P) return math.abs(P.y - 4000) end) < 1, "a narrow vehicle takes the short lane")
+	Check(Wide and MinMid(Wide, function(P) return math.abs(P.y - 4000) end) > 300, "a wide vehicle leaves the narrow lane for the road")
+	Nav.Wid = nil
+
+	-- a spot marked bad is steered around, and forgotten once the memory has faded
+	Nav.PenW, Nav.PenT = {}, {}
+	local Bad = Vector(3800, 4000, 0)
+	Nav.MarkBad(Bad, 20, 450)
+	local Around = Route({ Mode = 1 }, From, To)
+	Check(Around and MinDistTo(Around, Bad) >= 400, "a stuck spot is routed around (" .. string.format("%.0f", Around and MinDistTo(Around, Bad) or -1) .. " u)")
+	Now = Now + 400
+	local Healed = Route({ Mode = 1 }, From, To)
+	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
+	Nav.PenW, Nav.PenT = {}, {}
+
+	-- mode 3 offers a different route than mode 1 for some seeds
+	local Base = Route({ Mode = 1 }, From, To)
+	local Differs = false
+	for Seed = 1, 6 do
+		local Alt = Route({ Mode = 3, Seed = Seed }, From, To)
+		if Alt and Base and (#Alt ~= #Base or MinDistTo(Alt, Vector(3800, 4000, 0)) > 150) then Differs = true end
+	end
+	Check(Differs, "alt mode finds a different route")
+	Check(Nav.Stats.Searches >= 7 and Nav.Stats.WorstSliceMs >= 0, "nav stats are counted")
+end
+
 -- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------
 dofile(Root .. "lua/pb/sv_adapt.lua")
 do
@@ -605,6 +652,423 @@ do
 	Check(Ms < 5, string.format("general: one think (20 zones, 60 units, 40 threats) costs %.2f ms", Ms))
 	print(string.format("  general think: %.2f ms (20 zones, 60 units, 40 threats)", Ms))
 end
+
+
+-- Net validation, rate limits, placement, diagnosis, auto difficulty (lua/pb/sv_netcheck.lua) -----------------------
+do
+	dofile(Root .. "lua/pb/sv_netcheck.lua")
+	local NC = PB.NetCheck
+	local inf, nan = math.huge, 0 / 0
+
+	-- scalars
+	Check(NC.Num(nan, 0, 1, 7) == 7 and NC.Num(inf, 0, 1, 7) == 7 and NC.Num("5", 0, 9, 7) == 7 and NC.Num(nil, 0, 1) == nil, "net: Num rejects NaN, inf, strings, nil")
+	Check(NC.Num(99, 0, 10) == 10 and NC.Num(-99, 0, 10) == 0, "net: Num clamps")
+	Check(NC.Int(2.6, 1, 4) == 3 and NC.Int(100, 1, 4) == 4 and NC.Int({}, 1, 4, 2) == 2, "net: Int rounds, clamps, defaults")
+	Check(NC.Str(12, 5) == nil and NC.Str("  hi\0there\n ", 40) == "hithere", "net: Str rejects non-strings, strips control chars and spaces")
+	Check(#NC.Str(string.rep("a", 500), 32) == 32, "net: Str truncates")
+	local Cut = NC.Str("ab" .. string.rep("\xE2\x82\xAC", 5), 6) -- euro sign is 3 bytes; byte 6 lands mid-character
+	Check(Cut == "ab\xE2\x82\xAC", "net: Str never leaves half a UTF-8 character")
+	Check(NC.EntIndex(5) == 5 and NC.EntIndex(0) == nil and NC.EntIndex(1.5) == nil and NC.EntIndex(1e9) == nil and NC.EntIndex(nan) == nil and NC.EntIndex("5") == nil, "net: EntIndex bounds")
+
+	-- decoded-table bounds
+	local Deep = { a = { b = { c = { d = { e = 1 } } } } }
+	Check(NC.Bounded({ a = 1, b = { c = "x" } }, 4, 50, 16) and not NC.Bounded(Deep, 4, 50, 16), "net: Bounded rejects deep tables")
+	local Wide = {} for I = 1, 500 do Wide[I] = I end
+	Check(not NC.Bounded(Wide, 4, 400, 16) and not NC.Bounded({ s = string.rep("x", 600) }, 4, 400, 512), "net: Bounded rejects wide tables and long strings")
+	Check(not NC.Bounded({ f = print }, 4, 50, 16) and not NC.Bounded({ [true] = 1 }, 4, 50, 16) and not NC.Bounded({ n = nan }, 4, 50, 16), "net: Bounded rejects functions, odd keys, NaN")
+
+	-- rate gate: burst, refill, cooldown, per-player isolation, forget
+	local G = NC.NewGate(2, 10)
+	local Ok1 = G:Allow("p1", "x", 4, nil, 0)
+	local Ok2 = G:Allow("p1", "x", 4, nil, 0)
+	local Ok3, Why3 = G:Allow("p1", "x", 4, nil, 0)
+	Check(Ok1 and Ok2 and not Ok3 and Why3 == "rate", "net: gate runs out of tokens (burst 10, cost 4)")
+	Check(G:Allow("p2", "x", 4, nil, 0), "net: another player is not affected by p1's flood")
+	Check(G:Allow("p1", "x", 4, nil, 2), "net: tokens refill with time")
+	local C = NC.NewGate(100, 100)
+	Check(C:Allow("p", "c", 1, 5, 10) and not C:Allow("p", "c", 1, 5, 12) and C:Allow("p", "c", 1, 5, 15.5), "net: per-command cooldown")
+	Check(C:Allow("p", "other", 1, 5, 12), "net: cooldown is per command")
+	Check(C:Allow("p", "c", 1, 5, 3), "net: a clock that went backwards does not lock a player out")
+	C:Forget("p")
+	Check(C:Allow("p", "c", 1, 5, 15.6), "net: Forget clears cooldowns")
+	local Flood = NC.NewGate(12, 30)
+	local Allowed = 0
+	for I = 1, 1000 do if Flood:Allow("evil", "base_update", 2, nil, I * 0.001) then Allowed = Allowed + 1 end end
+	Check(Allowed <= 15 + 7, "net: 1000 commands in one second are cut to " .. Allowed)
+
+	-- config sanitising
+	Check(NC.CleanConfig("x") == nil and NC.CleanConfig(nil) == nil, "net: CleanConfig needs a table")
+	local Cfg = NC.CleanConfig({ Name = "  Foo\0  ", Color = { x = 5, y = -1, z = nan }, Difficulty = 99, MaxUnits = -4, Exclusion = 1, Income = inf,
+		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(K) return K == "combine" end)
+	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
+	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 300 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
+	Check(Cfg.Active == nil and Cfg.AutoDiff == false and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
+	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
+	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
+	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
+	Check(NC.CleanConfig({ Infantry = "combine" }, function(K) return K == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+
+	-- convars
+	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }
+	Check(NC.CvarValue("max_units", Fake, 50) == "10" and NC.CvarValue("max_units", Fake, -3) == "1" and NC.CvarValue("max_units", Fake, true) == "1", "net: CvarValue clamps to the convar's own bounds")
+	Check(NC.CvarValue("max_units", Fake, nan) == nil and NC.CvarValue("max_units", Fake, "x") == nil and NC.CvarValue("max_units", Fake, {}) == nil and NC.CvarValue("max_units", nil, 1) == nil, "net: CvarValue rejects junk")
+	Check(NC.CvarValue("nav_source", Fake, "grid") == "grid" and NC.CvarValue("nav_source", Fake, "rm -rf") == nil and NC.CvarValue("nav_source", Fake, 3) == nil, "net: string convars are whitelisted")
+
+	-- every command in sv_net.lua has a spec row and the other way round
+	local F = io.open(Root .. "lua/pb/sv_net.lua", "rb")
+	if F then
+		local Src = F:read("*a") F:close()
+		local Seen, Missing = {}, {}
+		for Name in Src:gmatch("\nCommands%.([%w_]+)%s*=") do
+			Seen[Name] = true
+			if not NC.CmdSpec[Name] then Missing[#Missing + 1] = Name end
+		end
+		Check(#Missing == 0, "net: every Commands.* has a CmdSpec row (missing: " .. table.concat(Missing, ",") .. ")")
+		local Dead = {}
+		for Name in pairs(NC.CmdSpec) do if not Seen[Name] then Dead[#Dead + 1] = Name end end
+		Check(#Dead == 0, "net: every CmdSpec row has a handler (dead: " .. table.concat(Dead, ",") .. ")")
+		local Bad = {}
+		for Name, S in pairs(NC.CmdSpec) do if not (S.Cost and S.Cost > 0 and #Name <= 24) then Bad[#Bad + 1] = Name end end
+		Check(#Bad == 0, "net: every command costs tokens and has a short name")
+		local Pub = {}
+		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
+		table.sort(Pub)
+		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
+	end
+
+	-- placement
+	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
+	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
+	Check(NC.WarSeparation(100000) <= 8000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays bounded")
+	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
+	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
+
+	local Cands, Comps = {}, {}
+	for X = 0, 9 do for Y = 0, 9 do Cands[#Cands + 1] = { x = X * 1000, y = Y * 1000 } Comps[#Cands] = (X < 5) and 1 or 2 end end
+	local Picked = NC.PickSpots(Cands, { { x = 0, y = 0 }, { x = 9000, y = 9000 } }, { Comp = Comps, MinSep = 1000 })
+	Check(#Picked == 2 and Cands[Picked[1]].x < 5000 and Cands[Picked[2]].x < 5000, "war: both armies stay in one connected area (the far corner is on another island)")
+	local P2 = NC.PickSpots(Cands, { { x = 0, y = 0 }, { x = 9000, y = 9000 } }, { MinSep = 1000 })
+	Check(#P2 == 2 and Cands[P2[2]].x == 9000 and Cands[P2[2]].y == 9000, "war: two armies get the two wanted corners")
+	local Valids = 0
+	local P3 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Valid = function(I) Valids = Valids + 1 return Cands[I].x >= 3000 end, MaxChecks = 5 })
+	Check(#P3 == 0 and Valids <= 10, "war: ground checks are bounded (" .. Valids .. " calls)")
+	local P4 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Existing = { { x = 0, y = 0 } }, MinSep = 1500 })
+	Check(#P4 == 1 and (Cands[P4[1]].x ^ 2 + Cands[P4[1]].y ^ 2) >= 1500 ^ 2, "war: a new army keeps its distance from an existing one")
+	local P5, R5 = NC.PickSpots({ { x = 0, y = 0 }, { x = 800, y = 0 } }, { { x = 0, y = 0 }, { x = 0, y = 0 } }, { MinSep = 1500 })
+	Check(#P5 == 2 and R5 == true, "war: on a tiny map the spacing relaxes instead of failing")
+	Check(#NC.PickSpots({}, { { x = 0, y = 0 } }, {}) == 0, "war: no candidates, no crash")
+
+	-- auto difficulty never leaves 2..4, needs two readings, has a cooldown
+	local St, Dif = {}, 3
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 3, "diff: one strong reading changes nothing")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 2, "diff: two strong readings ease a winner by one")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 2, "diff: cooldown and the floor hold")
+	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 2, "diff: never below Regular")
+	local S2, D2 = {}, 3
+	for T = 0, 3000, 30 do D2 = NC.AdaptDifficulty(S2, D2, -0.9, T) end Check(D2 == 4, "diff: a loser is sharpened up to Ace and no further")
+	local S3, D3 = {}, 3
+	for T = 0, 600, 30 do D3 = NC.AdaptDifficulty(S3, D3, (math.floor(T / 30) % 2 == 0) and 0.9 or -0.9, T) end Check(D3 == 3, "diff: an alternating signal does not move it")
+	Check(NC.Lead(0, 0, 0, 0, 2) == 0 and NC.Lead(50, 0, 5, 5, 2) > 0.35 and NC.Lead(0, 50, 0, 5, 2) < -0.35, "diff: lead is 0 for nothing, positive for a winner, negative for a loser")
+	Check(NC.Lead(1e9, 0, 99, 1, 1) <= 1 and NC.Lead(0, 1e9, 0, 1, 1) >= -1, "diff: lead stays within -1..1")
+
+	-- plain-language text
+	Check(NC.Humanize(nil) == "" and NC.Humanize("Advanced Duplicator 2 is not installed"):find("Workshop") ~= nil, "text: known errors become instructions")
+	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
+	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
+	Check(NC.OrderText(nil) == "Idle" and NC.OrderText("capture", "Bravo") == "Capturing Bravo" and NC.OrderText("retreat", "Bravo") == "Retreating", "text: order labels")
+	Check(NC.OrderText("zzz weird") ~= "" and #NC.OrderText("x", string.rep("q", 99)) <= 40, "text: unknown orders and long zone names are bounded")
+
+	-- diagnosis: every problem a player can see has a sentence, and a button where a fix exists
+	local Healthy = { Enabled = true, HasACF = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
+		Bases = 2, Zones = 5, ZoneCount = 5, LibraryEnabled = 9, Errors = {} }
+	Check(#NC.Diagnose(Healthy) == 0, "problems: a healthy war lists nothing")
+	local function Find(Facts, Id)
+		for _, P in ipairs(NC.Diagnose(Facts)) do if P.Id == Id then return P end end
+	end
+	local function With(Key, Val) local T = {} for K, V in pairs(Healthy) do T[K] = V end T[Key] = Val return T end
+	local P = Find(With("HasSweps", false), "no_sweps")
+	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
+	P = Find(With("HasPaste", false), "no_paste")
+	Check(P and P.Text:find("Advanced Duplicator 2") and P.Link and P.Sev == 3, "problems: no AdvDupe2 names exactly what is missing")
+	P = Find(With("NavReady", false), "nav_missing")
+	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
+	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")
+	P = Find(With("NavSource", "grid"), "nav_grid")
+	Check(P and P.Fix == "nav_generate" and P.Sev == 1, "problems: grid navigation is information with a navmesh button")
+	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
+	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
+	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
+	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")
+	local Order = NC.Diagnose({ Enabled = false, HasACF = false, Bases = 1, NavReady = true, NavSource = "grid" })
+	local Sorted = true
+	for I = 2, #Order do if Order[I - 1].Sev < Order[I].Sev then Sorted = false end end
+	Check(Sorted and #Order >= 3, "problems: most serious first")
+	Check(#NC.Diagnose({}) >= 0, "problems: an empty facts table does not throw")
+	for _, Row in ipairs(NC.Diagnose({ Enabled = false, HasACF = true, HasPaste = false, LibraryEnabled = 0, Bases = 1, NavReady = false, Errors = { { Text = "no spawn" } } })) do
+		Check(type(Row.Text) == "string" and #Row.Text < 400 and not Row.Text:find("nil") and (not Row.Fix or Row.FixLabel), "problems: " .. Row.Id .. " is one plain sentence" .. (Row.Fix and " with a labelled button" or ""))
+	end
+
+	-- kill feed merging
+	local Feed = {}
+	for _ = 1, 30 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
+	Check(#Feed == 1 and Feed[1].N == 30, "feed: thirty identical kills are one line with a count")
+	for _ = 1, 100 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
+	Check(Feed[1].N == 31, "feed: the count is capped at what the wire format holds")
+	local Many, Kept = {}, 0
+	for I = 1, 100 do if NC.FeedAdd(Many, { VK = 1, VB = I, VR = 0, KK = 0, KB = 0, KR = 0, VN = "", KN = "" }, 16) then Kept = Kept + 1 end end
+	Check(#Many == 16 and Kept == 16, "feed: the pending list is bounded")
+end
+
+-- Debugger (sh_debuglog.lua, sv_debug.lua, sv_debug_cmd.lua): ring, filters, dump format, arg checks, invariants ------
+dofile(Root .. "lua/pb/sh_debuglog.lua")
+do
+	local D = PB.DebugLog
+	local JNULL = {}
+	local function ParseJSON(S) -- strict enough to prove the encoder emits valid JSON
+		local I = 1
+		local function WS() I = S:find("[^ \t\r\n]", I) or #S + 1 end
+		local Val
+		local function Str()
+			local Out = {}
+			I = I + 1
+			while true do
+				local C = S:sub(I, I)
+				if C == '"' then I = I + 1 return table.concat(Out) end
+				if C == "" then error("eof in string") end
+				if C:byte() < 32 then error("raw control char in string") end
+				if C == "\\" then
+					local E = S:sub(I + 1, I + 1)
+					if E == "u" then Out[#Out + 1] = string.char(tonumber(S:sub(I + 2, I + 5), 16)) I = I + 6
+					else Out[#Out + 1] = ({ n = "\n", r = "\r", t = "\t" })[E] or E I = I + 2 end
+				else Out[#Out + 1] = C I = I + 1 end
+			end
+		end
+		local function Seq(Close, Item)
+			I = I + 1 WS()
+			if S:sub(I, I) == Close then I = I + 1 return end
+			while true do
+				Item() WS()
+				local N = S:sub(I, I)
+				I = I + 1
+				if N == Close then return end
+				if N ~= "," then error("expected , at " .. I) end
+			end
+		end
+		function Val()
+			WS()
+			local C = S:sub(I, I)
+			if C == "{" then local T = {} Seq("}", function() WS() local K = Str() WS() assert(S:sub(I, I) == ":", "colon") I = I + 1 T[K] = Val() end) return T end
+			if C == "[" then local T = {} Seq("]", function() T[#T + 1] = Val() end) return T end
+			if C == '"' then return Str() end
+			for W, V in pairs({ null = JNULL, ["true"] = true, ["false"] = false }) do if S:sub(I, I + #W - 1) == W then I = I + #W return V end end
+			local N = S:match("^-?%d+%.?%d*[eE]?[-+]?%d*", I)
+			if not N then error("bad value at " .. I) end
+			I = I + #N
+			return tonumber(N)
+		end
+		local V = Val()
+		WS()
+		assert(I > #S, "trailing data")
+		return V
+	end
+
+	-- Ring: fixed slots, oldest dropped, order kept
+	local R = D.NewRing(16)
+	local First = R.Slots[1]
+	for I = 1, 40 do R:Push(I, I % 2 == 0 and "death" or "order", I % 5, I % 3 == 0 and "Red" or "Blue", "msg " .. I) end
+	local Ts = {}
+	R:Each(function(S) Ts[#Ts + 1] = S.T end)
+	Check(R.Count == 16 and #R.Slots == 16 and R.Slots[1] == First and Ts[1] == 25 and Ts[16] == 40, "debug ring: bounded, reuses its slots, keeps the newest in order")
+	Check(D.NewRing(1e9).Size == 16384 and D.NewRing(0 / 0).Size == 1024, "debug ring: size is clamped and NaN-safe")
+	local function Q(Str) local F = assert(D.ParseFilter(Str)) return R:Query(F, 40) end
+	local Deaths = Q("kind=death last=3")
+	Check(#Deaths == 3 and Deaths[1].T == 36 and Deaths[3].T == 40, "debug filter: kind + last keeps the newest, oldest first")
+	Check(#Q("base=red") == 5 and #Q("since=5") == 6 and #Q("msg 3") == 10 and #Q("unit=2 kind=death") == 1, "debug filter: base, since, words and unit")
+	local Bad = 0
+	for _, S in ipairs({ "bogus=1", "kind=nope", ("x"):rep(201), "unit=abc", "a b c d e f g h i", "since=-1" }) do if D.ParseFilter(S) == nil then Bad = Bad + 1 end end
+	Check(Bad == 6, "debug filter: rejects unknown keys/kinds, long input, non-numbers, too many terms (" .. Bad .. "/6)")
+
+	-- JSON encoder
+	local T = { a = 0 / 0, b = 'q"\n\1', c = { 1, 2, 3 }, v = Vector(1.26, 2, 3), n = 1.5, e = {}, inf = math.huge }
+	T.self = T
+	local Ok, P = pcall(ParseJSON, D.ToJSON(T))
+	Check(Ok and P.a == JNULL and P.inf == JNULL and P.b == 'q"\n\1' and P.c[3] == 3 and math.abs(P.v[1] - 1.3) < 1e-9 and P.self == "<cut>" and P.n == 1.5,
+		"debug json: valid, NaN/inf -> null, escapes, vectors, cycles cut (" .. tostring(Ok and "ok" or P) .. ")")
+	local Big, Y = {}, 0
+	for I = 1, 2000 do Big[I] = { t = I, m = "x" } end
+	local J = D.ToJSON(Big, function() Y = Y + 1 end)
+	Check(Y > 0 and #ParseJSON(J) == 2000, "debug json: yields while encoding large dumps (" .. Y .. " yields)")
+
+	-- Argument checks and rate limit
+	Check(D.ParseUnitArg("look") == "look" and D.ParseUnitArg("12") == 12 and not D.ParseUnitArg("1.5") and not D.ParseUnitArg("-3")
+		and not D.ParseUnitArg("1e99") and not D.ParseUnitArg("nan") and not D.ParseUnitArg("12; quit"), "debug args: unit id or look only")
+	Check(not D.ParseNumber("0.05", 0.1, 4) and D.ParseNumber("2", 0.1, 4) == 2 and not D.ParseNumber("inf", 0.1, 4), "debug args: bounded finite numbers")
+	Check(D.ParseLayers("units,nav") == 5 and D.ParseLayers("all") == 127 and D.ParseLayers("off") == 0 and D.ParseLayers("units units") == 1
+		and not D.ParseLayers("units,bogus"), "debug args: overlay layers")
+	local L = D.NewLimiter(1, 3)
+	local A = { L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 0), L:Allow("p", 1.01), L:Allow("q", 0) }
+	Check(A[1] and A[3] and not A[4] and A[5] and A[6], "debug rate limit: burst, refill, per caller")
+
+	-- Overlay codec: round trip, caps, every UInt fits its bit width
+	local Q2, BitsOk = {}, true
+	local W = {
+		UInt = function(V, Bits) if V ~= math.floor(V) or V < 0 or V >= 2 ^ Bits then BitsOk = false end Q2[#Q2 + 1] = V end,
+		Float = function(V) Q2[#Q2 + 1] = V end, String = function(V) Q2[#Q2 + 1] = V end, Bool = function(V) Q2[#Q2 + 1] = V end }
+	local Pos = 0
+	local Rd = {}
+	local function Pop() Pos = Pos + 1 return Q2[Pos] end
+	Rd.UInt, Rd.Float, Rd.String, Rd.Bool = Pop, Pop, Pop, Pop
+	local Fr = { Mask = 127, units = {}, paths = { { Id = 3, Pts = { Vector(1, 2, 3), Vector(4, 5, 6) } } },
+		nav = { Nodes = { Vector(0, 0, 0), Vector(100, 0, 0) }, Edges = { { 1, 2, true }, { 1, 400, false } } },
+		zones = { { Pos = Vector(9, 9, 9), Radius = 650, Col = { 255, 0, 0 }, Label = ("z"):rep(300) } },
+		spawn = { { Pos = Vector(1, 1, 1), Ok = false, Label = "too steep" } }, missiles = { { Pos = Vector(), Tgt = Vector(1, 0, 0) } },
+		plan = { { Pos = Vector(), Col = { 0, 0, 255 }, Label = "Red: capture Alpha x2" } } }
+	for I = 1, 60 do Fr.units[I] = { Id = I, Pos = Vector(I, 0, 0), Col = { 10, 20, 30 }, Label = "u" .. I, Tgt = I % 2 == 0 and Vector(0, I, 0) or nil } end
+	D.PackOverlay(W, Fr)
+	local U2 = D.UnpackOverlay(Rd)
+	Check(BitsOk and Pos == #Q2, "debug overlay: every field fits its width and the reader consumes exactly what was written")
+	Check(#U2.units == D.OverlayCaps.units and U2.units[2].Tgt.y == 2 and U2.units[1].Tgt == nil and U2.paths[1].Pts[2].z == 6
+		and #U2.nav.Edges == 1 and U2.nav.Edges[1][3] == true and #U2.zones[1].Label == 96 and U2.spawn[1].Label == "too steep"
+		and U2.missiles[1].Tgt.x == 1 and U2.plan[1].Col[3] == 255, "debug overlay: round trip keeps data, applies caps, drops edges to unsent nodes")
+	Q2, Pos = {}, 0
+	D.PackOverlay(W, { Mask = 0 })
+	Check(#Q2 == 1 and D.UnpackOverlay(Rd).Mask == 0, "debug overlay: an empty frame is one byte (clears the client)")
+
+	-- Invariants
+	local St = {}
+	local Ctx = { Now = 0, Units = { { Id = 1, Alive = true, Ents = 5, ValidEnts = 0 }, { Id = 2, Alive = true, ValidEnts = 3, Order = "capture", HasPath = false, PathPending = true } },
+		Bases = { { Name = "Red", Points = -5 }, { Name = "Blue", Points = 10 } }, Orphans = 2, SlowTasks = { ["task x"] = 3, ["task y"] = 1 }, Sizes = {} }
+	local function Keys(List) local K = {} for _, F in ipairs(List) do K[F.Key] = F end return K end
+	local K1 = Keys(D.CheckInvariants(Ctx, St))
+	Check(K1["noents:1"] and K1["money:Red"] and not K1["money:Blue"] and K1.orphans and K1["slow:task x"] and not K1["slow:task y"] and not K1["nopath:2"],
+		"debug invariants: no entities, negative money, orphans, repeated slow task (and no false no-path at t=0)")
+	Ctx.Now = 25
+	local K2 = Keys(D.CheckInvariants(Ctx, St))
+	Check(K2["nopath:2"] and K2["nopath:2"].Cause:find("queue"), "debug invariants: order without a path for 20 s names the stuck nav queue")
+	Ctx.Units[2].HasPath = true
+	D.CheckInvariants(Ctx, St)
+	Check(St.NoPath[2] == nil, "debug invariants: no-path timer resets when a path arrives")
+	local Grow, Flat = {}, {}
+	for I = 1, 6 do
+		Grow = Keys(D.CheckInvariants({ Now = I, Sizes = { cache = 100 + I, steady = 500 } }, St))
+	end
+	Check(Grow["grow:cache"] and not Grow["grow:steady"], "debug invariants: flags a table that grows on every check, not a large stable one")
+	for I = 1, 6 do Flat = Keys(D.CheckInvariants({ Now = I, Sizes = { small = I } }, {})) end
+	Check(not Flat["grow:small"], "debug invariants: small tables may grow")
+
+	-- Plain-sentence diagnostics
+	local Base = { Id = 1, Alive = true, Activated = true, Order = { Type = "capture" }, Path = { Vector(), Vector(1, 0, 0) }, PathIdx = 1, WantsMove = true }
+	local function With(Fields) local U = {} for K, V in pairs(Base) do U[K] = V end for K, V in pairs(Fields) do U[K] = V end return U end
+	local M = D.WhyNotMoving
+	Check(M(With({ Order = false }), 0):find("no order") and M(With({ PathPending = true }), 0, { NavQueue = 4 }):find("4 requests")
+		and M(With({ RecoverUntil = 5, StuckCount = 2 }), 0):find("unstuck") and M(With({}), 0, { Speed = 0 }):find("not moving")
+		and M(With({}), 0, { Speed = 30 }):find("30 km/h") and M(With({ Arrived = true }), 0):find("holding") and M(With({ Alive = false }), 0):find("dead"),
+		"debug why-moving: one sentence per cause")
+	local S = D.WhyNotShooting
+	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("safe zone") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
+		and S(With({}), 0):find("no target") and S(With({ Target = { Visible = false } }), 0):find("line of sight")
+		and S(With({ Target = { Visible = true }, AimValid = true }), 0):find("engaging") and S(With({}), 0, { HasGun = false }):find("no working main gun"),
+		"debug why-shooting: one sentence per cause")
+
+	-- sv_debug.lua under mocks: off costs nothing, hooks record, death/error dumps are valid JSON with the right shape
+	local CVs, Written, Prints = {}, {}, {}
+	local SavedCreate, SavedPrint = CreateConVar, print
+	CreateConVar = function(Name, Def)
+		local V = tonumber(Def) or 0
+		local C = { GetBool = function() return V ~= 0 end, GetFloat = function() return V end, GetInt = function() return V end, Set = function(_, X) V = X end }
+		CVs[Name] = C
+		return C
+	end
+	cvars = { AddChangeCallback = function() end }
+	file.Write = function(N, Str) Written[N] = Str end
+	file.CreateDir, file.Find, file.Delete = function() end, function() return {} end, function() end
+	MsgN = function() end
+	ents = { FindByClass = function() return {} end }
+	HUD_PRINTCONSOLE = 2
+	game.GetTimeScale = function() return 1 end
+	PB.Units.List = {}
+	PB.CV.SafeZone = CV(1)
+	dofile(Root .. "lua/pb/sv_debug.lua")
+	local Dbg = PB.Debug
+	Dbg.Apply()
+	hook.Run("PB_UnitDied", { Id = 99 }, nil)
+	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no tasks registered, hooks record nothing")
+	CVs.pb_debug_record:Set(1)
+	Dbg.Apply()
+	Check(Dbg.On and PB.Sched.Tasks.debug_poll and PB.Sched.Tasks.debug_invariants, "debug recorder on: poller and invariant tasks registered")
+	local U = { Id = 7, Alive = true, Activated = true, Pos = Vector(10, 20, 0), Vel = Vector(), Role = "MBT", Entry = { Name = "T-1", ID = "t1" }, Spawned = Now,
+		Order = { Type = "capture", Pos = Vector(500, 0, 0) }, Path = { Vector(0, 0, 0), Vector(500, 0, 0) }, PathIdx = 1, StuckCount = 0, Ents = {} }
+	PB.Units.List = { U }
+	hook.Run("PB_UnitReady", U)
+	PB.Sched.Tasks.debug_poll.Fn(Now)
+	U.StuckCount = 1
+	PB.Sched.Tasks.debug_poll.Fn(Now + 0.5)
+	U.LastDmg = { Class = "acf_gun", Type = 1, Amount = 50, At = Now }
+	hook.Run("PB_UnitDied", U, { Id = 3 })
+	PB.Units.List = {} -- the real unit pump (sv_unit.lua) must not run the fake unit
+	for _ = 1, 20 do Tick() end
+	local DeathFile
+	for N, Str in pairs(Written) do if N:find("_death_u7_", 1, true) then DeathFile = Str end end
+	local DOk, Dump = pcall(ParseJSON, DeathFile or "")
+	local Kinds, OnlyU7 = {}, true
+	for _, E in ipairs(DOk and Dump.events or {}) do Kinds[E.k] = true if E.u ~= 7 then OnlyU7 = false end end
+	Check(DOk and Dump.meta.reason == "death" and Dump.meta.unit == 7 and Dump.tracks["7"] and Dump.perf and Dump.zones and Dump.bases and OnlyU7,
+		"debug dump: death dump is valid JSON with meta/events/tracks/perf/zones/bases for that unit only (" .. tostring(DOk or Dump) .. ")")
+	Check(Kinds.spawn and Kinds.order and Kinds.path and Kinds.stall and Kinds.death, "debug recorder: spawn, order, path, stall and death events recorded")
+	local Death
+	Dbg.Ring:Each(function(E) if E.K == "death" then Death = E end end)
+	Check(Death and Death.M:find("acf_gun") and Death.M:find("killer unit 3"), "debug recorder: death names its cause and killer (" .. tostring(Death and Death.M) .. ")")
+	hook.Run("OnLuaError", "lua/pb/sv_unit.lua:10: boom", "server", {}, "pb_npc_bases")
+	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
+	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
+	for _ = 1, 20 do Tick() end
+	local ErrFile, Faults = false, 0
+	for N in pairs(Written) do if N:find("_error_", 1, true) then ErrFile = true end end
+	Dbg.Ring:Each(function(E) if E.K == "fault" then Faults = Faults + 1 end end)
+	Check(ErrFile and Faults == 1, "debug recorder: PB error -> black-box dump; outside fault recorded once (" .. Faults .. ")")
+
+	-- Commands: validation messages from the console, superadmin gate, rate limit
+	local Cmds = {}
+	concommand.Add = function(Name, Fn) Cmds[Name] = Fn end
+	print = function(Line) Prints[#Prints + 1] = tostring(Line) end
+	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
+	local function Run(Name, ArgStr, Ply)
+		local Args = {}
+		for W2 in ArgStr:gmatch("%S+") do Args[#Args + 1] = W2 end
+		Prints = {}
+		Cmds[Name](Ply, Name, Args, ArgStr)
+		return table.concat(Prints, "\n")
+	end
+	local function CountActions() local N = 0 Dbg.Ring:Each(function(E) if E.K == "action" then N = N + 1 end end) return N end
+	PB.Units.List = { U }
+	local Out = { Run("pb_debug_events", "bogus=1"), Run("pb_debug_timescale", "9"), Run("pb_debug_unit", "look"), Run("pb_debug_kill", "abc"), Run("pb_debug_why", "7"),
+		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
+	PB.Units.List = {}
+	print = SavedPrint
+	Check(Out[1]:find("unknown filter key") and Out[2]:find("between") and Out[3]:find("needs a player") and Out[4]:find("id number") and Out[6]:find("order type"),
+		"debug commands: bad arguments get one clear line")
+	Check(Out[5]:find("Not moving%?") and Out[5]:find("Not shooting%?") and Out[7]:find("death") and Out[8]:find("recorder ON"), "debug commands: why, events and status read in a console")
+	Check(CountActions() == 0, "debug commands: rejected actions are not logged as actions")
+	local Msgs = {}
+	local Ply = { IsSuperAdmin = function() return false end, SteamID = function() return "S1" end, Nick = function() return "p" end, PrintMessage = function(_, _, M2) Msgs[#Msgs + 1] = M2 end }
+	Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "")
+	Check(Msgs[1] and Msgs[1]:find("superadmin only"), "debug commands: non-superadmins are refused")
+	Ply.IsSuperAdmin = function() return true end
+	Msgs = {}
+	for _ = 1, 30 do Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "") end
+	local Limited = 0
+	for _, M2 in ipairs(Msgs) do if M2:find("rate limit") then Limited = Limited + 1 end end
+	Check(Limited >= 15, "debug commands: a flooding superadmin is rate-limited (" .. Limited .. " of 30 refused)")
+	CVs.pb_debug_record:Set(0)
+	Dbg.Apply()
+	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil, "debug recorder off again: tasks removed")
+	CreateConVar = SavedCreate
+	concommand.Add = function() end
+end
+
+-- Incremental paster (task P1)
+dofile(Root .. "tests/paste_test.lua")(Check, Root)
 
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

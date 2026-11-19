@@ -28,7 +28,15 @@ function ENT:SetupDataTables()
 	self:NetworkVar("String", 2, "InfantryKind", { KeyName = "pb_infantry" })
 end
 
+--- The faction colour as a Color. The same table is returned until the colour changes (no allocation per call
+--- apart from the engine's Vector); callers must not modify it.
 function ENT:GetColorObj()
 	local V = self:GetFactionColor()
-	return Color(V.x * 255, V.y * 255, V.z * 255)
+	local R, G, B = math.floor(V.x * 255 + 0.5), math.floor(V.y * 255 + 0.5), math.floor(V.z * 255 + 0.5)
+	local C = self.PB_ColObj
+	if not C or C.r ~= R or C.g ~= G or C.b ~= B then
+		C = Color(R, G, B)
+		self.PB_ColObj = C
+	end
+	return C
 end

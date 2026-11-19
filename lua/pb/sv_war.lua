@@ -1,0 +1,418 @@
+-- The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with
+-- fix buttons, the auto-difficulty director, and the welcome notice. Pure decisions live in sv_netcheck.lua (tested);
+-- this file does the GMod calls. Every function is safe to call with a bad argument and never throws into the game.
+
+PB.War = PB.War or {}
+local War = PB.War
+local NC = PB.NetCheck
+
+local Pending = {}   -- [player] = { Args, Until }: a war requested before navigation finished
+local PENDING_TIMEOUT = 90
+
+local function Say(Ply, Text, Bad)
+	if IsValid(Ply) and PB.NotifyPlayer then PB.NotifyPlayer(Ply, Text, Bad and Color(255, 110, 90) or Color(130, 230, 140)) end
+end
+War.Say = Say
+
+-- Facts and problems ----------------------------------------------------------------------------------------------
+
+local FactsCache, FactsAt = nil, -1
+
+--- Everything NC.Diagnose needs, gathered once per second at most.
+function War.Facts()
+	local Now = CurTime()
+	if FactsCache and Now - FactsAt < 1 then return FactsCache end
+	local Nav = PB.Nav or {}
+	local Bases = PB.ActiveBases()
+	local Errors = {}
+	for _, B in ipairs(Bases) do
+		local E = B.PBState and B.PBState.LastError
+		if E then Errors[#Errors + 1] = { Base = B:GetFactionName(), Text = E } end
+	end
+	local Total, Enabled = 0, 0
+	for _, E in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
+		Total = Total + 1
+		if E.Enabled and not E.Unsupported then Enabled = Enabled + 1 end
+	end
+	local Inf = PB.Infantry
+	FactsCache = {
+		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil, HasPaste = PB.Paste ~= nil or AdvDupe2 ~= nil,
+		HasSweps = Inf and Inf.HasSweps and Inf.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
+		NavReady = Nav.Ready == true, NavSource = Nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
+		Bases = #Bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),
+		LibraryTotal = Total, LibraryEnabled = Enabled, Errors = Errors,
+	}
+	FactsAt = Now
+	return FactsCache
+end
+
+function War.Problems(CanEdit)
+	local List = NC.Diagnose(War.Facts())
+	if CanEdit then return List end
+	-- Players who cannot press the fixes still see what is wrong, with a pointer to an admin instead of a button.
+	local Out = {}
+	for _, P in ipairs(List) do
+		if P.Admin then
+			Out[#Out + 1] = { Id = P.Id, Sev = P.Sev, Text = P.Text .. " Ask an admin to fix it." }
+		else
+			Out[#Out + 1] = P
+		end
+	end
+	return Out
+end
+
+-- Placement ----------------------------------------------------------------------------------------------------------
+
+local DownTrace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local HullTrace = { mask = MASK_SOLID, mins = Vector(-70, -70, 4), maxs = Vector(70, 70, 120), output = {} }
+
+--- Flat, dry, clear ground at (or just under/over) Pos. Returns the ground position or nil.
+local function Ground(Pos)
+	DownTrace.start, DownTrace.endpos = Pos + Vector(0, 0, 160), Pos - Vector(0, 0, 400)
+	local R = util.TraceLine(DownTrace)
+	if not R.Hit or R.HitSky or R.StartSolid or R.HitNormal.z < 0.9 then return end
+	local G = R.HitPos
+	if bit.band(util.PointContents(G + Vector(0, 0, 24)), CONTENTS_WATER) ~= 0 then return end
+	HullTrace.start, HullTrace.endpos = G, G
+	local H = util.TraceHull(HullTrace)
+	if H.StartSolid or H.Hit then return end
+	return G
+end
+
+local function NavCandidates(Anchor)
+	local Nav = PB.Nav
+	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
+	local Root = Nav.Nearest(Anchor)
+	local Comp = Root and Nav.Comp[Root]
+	if not Comp then -- the anchor is off the graph: use the largest connected piece
+		local Counts, Best, BestN = {}, nil, 0
+		for N = 1, Nav.Count do
+			local C = Nav.Comp[N]
+			if C then
+				Counts[C] = (Counts[C] or 0) + 1
+				if Counts[C] > BestN then Best, BestN = C, Counts[C] end
+			end
+		end
+		Comp = Best
+	end
+	if not Comp then return end
+	local Cands, Comps = {}, {}
+	local Stride = math.max(1, math.floor(Nav.Count / 700))
+	for N = 1, Nav.Count, Stride do
+		if Nav.Comp[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Comp end
+	end
+	return Cands, Comps
+end
+
+-- Without navigation yet: rings of ground points around the anchor.
+local function RingCandidates(Anchor, Radius)
+	local Cands = {}
+	for Ring = 1, 4 do
+		for A = 0, 359, 15 do
+			local R = Radius * Ring / 3
+			Cands[#Cands + 1] = Vector(Anchor.x + math.cos(math.rad(A)) * R, Anchor.y + math.sin(math.rad(A)) * R, Anchor.z)
+		end
+	end
+	return Cands
+end
+
+-- Hand-placed spawn pairs for known maps (data only; from docs/R7_FINDINGS.md section c, TPG upstream). Never trusted:
+-- a preset is used only when every point has a nav node within PRESET_REACH, then the normal ground checks still apply.
+PB.MapPresets = PB.MapPresets or {
+	gm_emp_arid = { { 13127, -11026 }, { -11004, 12164 } }, gm_emp_bush = { { -11392, -11104 }, { 10060, 11788 } },
+	gm_emp_manticore = { { -6670, -3958 }, { 10288, 2047 } }, gm_emp_midbridge = { { 632, -9715 }, { -628, 9755 } },
+	gm_emp_palmbay = { { -6577, -8994 }, { 8857, 10746 } }, gm_emp_commandergrad = { { 3216, 12558 }, { -7078, -13608 } },
+	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
+}
+local PRESET_REACH = 2500
+
+local function PresetWants(Cands, Count)
+	local P = PB.MapPresets[game.GetMap()]
+	if not (P and Count == 2 and Cands and #Cands > 0) then return end
+	local Want = {}
+	for I = 1, 2 do
+		local X, Y = P[I] and P[I][1], P[I] and P[I][2]
+		if not (NC.Finite(X) and NC.Finite(Y)) then return end
+		local Near = math.huge
+		for _, C in ipairs(Cands) do Near = math.min(Near, (C.x - X) ^ 2 + (C.y - Y) ^ 2) end
+		if Near > PRESET_REACH ^ 2 then return end -- map version differs or the point is off the drivable area
+		Want[I] = { x = X, y = Y }
+	end
+	return Want
+end
+
+local function BaseAt(Ground, Face, Ply, Cfg)
+	local Base = ents.Create("pb_base")
+	if not IsValid(Base) then return end
+	Base:SetPos(Ground + Vector(0, 0, 2))
+	Base:SetAngles(Angle(0, (Face - Ground):Angle().y, 0))
+	Base:Spawn()
+	Base:Activate()
+	if not IsValid(Base) then return end
+	if IsValid(Ply) then Base.PBState.OwnerSID = Ply:SteamID64() end
+	if Cfg then Base:ApplyConfig(Cfg) end
+	return Base
+end
+
+local function ScheduleZones()
+	local function Try()
+		if PB.Nav and PB.Nav.Ready and not PB.Sched.JobRunning("zones_gen") then PB.Zones.AutoGenerate() end
+	end
+	timer.Simple(2.5, Try)
+end
+
+--- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases).
+local function Place(Ply, Count, Add, UseNav)
+	local Existing = PB.ActiveBases()
+	local Here = Ply:GetPos()
+	local Yaw = Ply:EyeAngles().y
+	local Excl = PB.CV.Exclusion:GetFloat()
+
+	local Anchor = Here
+	if Add and Existing[1] then Anchor = Existing[1]:GetPos() end
+	local Cands, Comps
+	if UseNav then Cands, Comps = NavCandidates(Anchor) end
+	local Sep
+	if Cands and #Cands > 0 then
+		Sep = NC.WarSeparation(NC.Extent(Cands))
+	else
+		Sep = 6000
+		Cands, Comps = RingCandidates(Add and Anchor or Here, Sep), nil
+	end
+
+	local Want, Center = nil, Here
+	local Anchors = {}
+	for _, B in ipairs(Existing) do Anchors[#Anchors + 1] = { x = B:GetPos().x, y = B:GetPos().y } end
+	if not Add then
+		Want = PresetWants(Cands, Count)
+		if Want then
+			Sep = math.sqrt((Want[1].x - Want[2].x) ^ 2 + (Want[1].y - Want[2].y) ^ 2)
+			Center = Vector((Want[1].x + Want[2].x) / 2, (Want[1].y + Want[2].y) / 2, Here.z)
+		else
+			Want = NC.WantPoints(Here.x, Here.y, Yaw, Count, Sep / 2)
+		end
+	elseif #Existing == 1 then
+		local E = Existing[1]:GetPos()
+		local Dx, Dy = Here.x - E.x, Here.y - E.y
+		local L = math.sqrt(Dx * Dx + Dy * Dy)
+		if L < 500 then Dx, Dy, L = math.cos(math.rad(Yaw)), math.sin(math.rad(Yaw)), 1 end
+		Want = { { x = E.x + Dx / L * Sep, y = E.y + Dy / L * Sep } }
+		Center = E
+	else
+		local Cx, Cy = 0, 0
+		for _, A in ipairs(Anchors) do Cx, Cy = Cx + A.x, Cy + A.y end
+		Cx, Cy = Cx / #Anchors, Cy / #Anchors
+		local Ax, Ay = Anchors[2].x - Anchors[1].x, Anchors[2].y - Anchors[1].y
+		local L = math.max(1, math.sqrt(Ax * Ax + Ay * Ay))
+		local Side = (#Existing % 2 == 0) and 1 or -1
+		Want = { { x = Cx - Ay / L * Sep * 0.5 * Side, y = Cy + Ax / L * Sep * 0.5 * Side } }
+		Center = Vector(Cx, Cy, Existing[1]:GetPos().z)
+	end
+
+	local GroundOf = {}
+	local Picked, Relaxed = NC.PickSpots(Cands, Want, {
+		Comp = Comps, Existing = Anchors, MinSep = math.max(Sep * 0.55, 1200),
+		Valid = function(I) local G = Ground(Cands[I]) if G then GroundOf[I] = G return true end end,
+	})
+	if #Picked < #Want then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
+
+	local Made = {}
+	for _, I in ipairs(Picked) do
+		local B = BaseAt(GroundOf[I], Center, Ply)
+		if not B then
+			for _, M in ipairs(Made) do if IsValid(M) then M:Remove() end end
+			return nil, "The server could not create a base (entity limit?). Nothing was changed."
+		end
+		Made[#Made + 1] = B
+	end
+
+	-- On a small map the bases are closer than the default safe radius allows: shrink it so zones fit between them.
+	local All = PB.ActiveBases()
+	for _, B in ipairs(Made) do
+		local Nearest = math.huge
+		for _, O in ipairs(All) do
+			if O ~= B then Nearest = math.min(Nearest, O:GetPos():Distance(B:GetPos())) end
+		end
+		if Nearest < math.huge then B:SetExclusion(NC.ExclusionFor(Nearest, Excl)) end
+	end
+	ScheduleZones()
+	return Made, nil, Relaxed
+end
+
+local function Names(List)
+	local T = {}
+	for _, B in ipairs(List) do T[#T + 1] = B:GetFactionName() end
+	return table.concat(T, " vs ")
+end
+
+--- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
+function War.Start(Ply, Args, FromPending)
+	if not IsValid(Ply) then return end
+	local Add = Args.add == true
+	local Have = #PB.ActiveBases()
+	local Sides = NC.Int(Args.sides, 2, 4, 2)
+	local Need = Add and 1 or math.max(Sides - Have, 0)
+
+	if Have + math.max(Need, 0) > NC.MaxBases then
+		return Say(Ply, "That is the most armies this map can hold (" .. NC.MaxBases .. "). Use End war to start over.", true)
+	end
+	if Need == 0 then
+		return Say(Ply, "A war is already running. Press Join to pick a side, or Add another side.", false)
+	end
+
+	local NavOk = PB.Nav and PB.Nav.Ready
+	if not NavOk and not FromPending then
+		Pending[Ply] = { Args = Args, Until = CurTime() + PENDING_TIMEOUT }
+		if PB.Nav and not PB.Sched.JobRunning("nav_build") then PB.Nav.Build() end
+		return Say(Ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
+	end
+
+	local Made, Err = Place(Ply, Need, Add, NavOk)
+	if not Made then return Say(Ply, Err, true) end
+
+	local All = PB.ActiveBases()
+	if PB.Notify then PB.Notify("War started: " .. Names(All), Color(255, 220, 90)) end
+	Say(Ply, "War started: " .. Names(All) .. ". Nobody shoots you unless you attack them. Open the menu to join a side.", false)
+	return Made
+end
+
+hook.Add("PB_NavReady", "PB_WarPending", function()
+	for Ply, P in pairs(Pending) do
+		Pending[Ply] = nil
+		if IsValid(Ply) and PB.CanEdit(Ply) then War.Start(Ply, P.Args, true) end
+	end
+end)
+
+PB.Sched.Every("war_pending", 3, function(Now)
+	for Ply, P in pairs(Pending) do
+		if not IsValid(Ply) then Pending[Ply] = nil
+		elseif Now > P.Until then
+			Pending[Ply] = nil
+			Say(Ply, "Navigation took too long, so the war starts with simpler placement.", true)
+			War.Start(Ply, P.Args, true)
+		end
+	end
+end)
+
+function War.End(Ply)
+	local N = 0
+	for _, B in ipairs(PB.ActiveBases()) do B:Remove() N = N + 1 end
+	PB.Zones.ClearAuto()
+	hook.Run("PB_ZonesChanged")
+	Say(Ply, N > 0 and ("War ended: " .. N .. " bases and all their units were removed.") or "There was no war to end.", N == 0)
+end
+
+--- The side that needs a hand most: fewest vehicles, then least supply.
+function War.WeakestBase()
+	local Best, BestScore
+	for _, B in ipairs(PB.ActiveBases()) do
+		local Score = B:GetUnitCount() * 100 + B:GetPoints() / 10 + B:GetZonesHeld() * 50
+		if not Best or Score < BestScore then Best, BestScore = B, Score end
+	end
+	return Best
+end
+
+-- Fixes (what the buttons in the problem list run). Server-side ids; the client only names one. ------------------------
+
+local Fixes = {}
+War.Fixes = Fixes
+
+Fixes.resume = function() RunConsoleCommand("pb_enabled", "1") return true, "PB resumed." end
+Fixes.veh_reseed = function() PB.Vehicles.SeedBundled() return true, "Reloaded ACF's bundled vehicles." end
+Fixes.nav_rebuild = function() PB.Nav.Build(true) return true, "Building navigation now." end
+Fixes.zone_regen = function()
+	local Ok, Err = PB.Zones.AutoGenerate()
+	if Ok then return true, "Creating capture zones..." end
+	return false, "Zones cannot be made yet: " .. NC.Humanize(Err)
+end
+Fixes.add_enemy = function(Ply) War.Start(Ply, { add = true }) return true end
+Fixes.retry = function()
+	for _, E in pairs(PB.Vehicles.Library) do E.Error = nil end
+	for _, B in ipairs(PB.ActiveBases()) do
+		if B.PBState then B.PBState.LastError, B.PBState.BackoffUntil = nil, nil end
+		if PB.Commander then PB.Commander.Replan(B) end
+	end
+	FactsAt = -1
+	return true, "Trying again."
+end
+-- nav_generate is the engine's own command: it freezes the server for minutes, so it only runs when the admin is alone.
+Fixes.nav_generate = function(Ply)
+	if #player.GetHumans() > 1 then
+		return false, "Other players are connected and generating a navmesh freezes the server for minutes. Do it when you are alone."
+	end
+	RunConsoleCommand("nav_generate")
+	return true, "Navmesh generation started; the server may freeze for a few minutes. When the console says it is done, press Build navigation. If nothing happens the server console needs sv_cheats 1 for this command (PB never changes that for you)."
+end
+
+--- Runs the fix of a problem that exists right now. The client only sends a problem id; it can never pick an arbitrary function.
+function War.RunFix(Ply, Id)
+	if type(Id) ~= "string" then return end
+	FactsAt = -1
+	for _, P in ipairs(NC.Diagnose(War.Facts())) do
+		if P.Id == Id and P.Fix and Fixes[P.Fix] then
+			local Ok, Done, Msg = pcall(Fixes[P.Fix], Ply)
+			if not Ok then
+				ErrorNoHalt("[PB] fix " .. P.Fix .. ": " .. tostring(Done) .. "\n")
+				return Say(Ply, "That fix did not work. The server console has the details.", true)
+			end
+			if Msg then Say(Ply, Msg, not Done) end
+			FactsAt = -1
+			return
+		end
+	end
+	Say(Ply, "That problem is already gone.", false)
+end
+
+-- Problem announcements to admins (once per problem) --------------------------------------------------------------------
+
+local Announced = {}
+
+PB.Sched.Every("war_problems", 5, function()
+	if #player.GetHumans() == 0 then return end
+	local Now = {}
+	for _, P in ipairs(NC.Diagnose(War.Facts())) do
+		if P.Sev >= 2 then
+			Now[P.Id] = true
+			if not Announced[P.Id] then
+				Announced[P.Id] = true
+				if PB.Notify then PB.Notify(P.Text .. " (open the PB menu: !pb)", Color(255, 170, 70), true) end
+			end
+		end
+	end
+	for Id in pairs(Announced) do if not Now[Id] then Announced[Id] = nil end end
+end)
+
+-- Auto difficulty --------------------------------------------------------------------------------------------------------
+
+PB.Sched.Every("war_director", 30, function(Now)
+	local Bases = PB.ActiveBases()
+	if #Bases < 2 then return end
+	local Total = #PB.Zones.All()
+	for _, B in ipairs(Bases) do
+		local S = B.PBState
+		if S and S.AutoDiff ~= false and B:GetBaseActive() and S.Stats then
+			S.Dir = S.Dir or { K0 = S.Stats.Kills, L0 = S.Stats.Lost }
+			local D = S.Dir
+			local Lead = NC.Lead(S.Stats.Kills - D.K0, S.Stats.Lost - D.L0, B:GetZonesHeld(), Total, #Bases)
+			local Cur = B:GetDifficulty()
+			local New = NC.AdaptDifficulty(D, Cur, Lead, Now)
+			if New ~= Cur then
+				B:SetDifficulty(New)
+				D.K0, D.L0 = S.Stats.Kills, S.Stats.Lost
+				S.DiffNote = (New > Cur) and "sharpened to keep the war close" or "eased to keep the war close"
+				print(string.format("[PB] auto difficulty: %s %d -> %d (lead %.2f)", B:GetFactionName(), Cur, New, Lead))
+			end
+		end
+	end
+end)
+
+-- Welcome ------------------------------------------------------------------------------------------------------------------
+
+hook.Add("PlayerInitialSpawn", "PB_Welcome", function(Ply)
+	timer.Simple(12, function()
+		if not IsValid(Ply) or #PB.ActiveBases() < 2 then return end
+		local Stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
+			or "Their units ignore you until you attack them."
+		PB.NotifyPlayer(Ply, "A war is running on this map. " .. Stance .. " Say !pb to pick a side or just watch.", Color(255, 220, 90))
+	end)
+end)

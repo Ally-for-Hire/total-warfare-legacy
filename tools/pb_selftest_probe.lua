@@ -166,6 +166,7 @@ local function Sample()
 			tgt = U.Target ~= nil, vis = U.Target and U.Target.Visible or false, order = U.Order and U.Order.Type or "none",
 			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
 			safe = U.InSafe or false, err = U.Errors,
+			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
 		}
 	end
 	local Zones = {}
@@ -221,9 +222,31 @@ local function Census()
 		end
 		return N
 	end
+	local T0 = SysTime()
 	for K, V in pairs(PB or {}) do
 		if type(V) == "table" then Out[tostring(K)] = Count(V, 1) end
 	end
+	-- Per-field totals across live units (counted without the shared Seen, so a field is never hidden by another owner).
+	for _, U in ipairs(PB.Units and PB.Units.List or {}) do
+		for K, V in pairs(U) do
+			if type(V) == "table" and not (getmetatable(V) and getmetatable(V).MetaName) then
+				local Old = Seen
+				Seen = {}
+				Out["U." .. tostring(K)] = (Out["U." .. tostring(K)] or 0) + Count(V, 2)
+				Seen = Old
+			end
+		end
+	end
+	-- Other addons' globals (task P5: name the owner when PB is flat). Depth 4, PB and engine roots skipped.
+	local Skip = { PB = true, _G = true, package = true, _R = true, _LOADED = true, debug = true }
+	Seen[_G] = true
+	for K, V in pairs(_G) do
+		if type(K) == "string" and type(V) == "table" and not Skip[K] and not (getmetatable(V) and getmetatable(V).MetaName) then
+			local N = Count(V, 3)
+			if N >= 200 then Out["G." .. K] = N end
+		end
+	end
+	Out._census_ms = math.floor((SysTime() - T0) * 1000)
 	return Out
 end
 
@@ -237,7 +260,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -396,7 +419,7 @@ local function Setup()
 		for ID, E in pairs(PB.Vehicles.Library) do if not E.Unsupported then Ids[#Ids + 1] = ID end end
 		table.sort(Ids)
 		local N = 0
-		timer.Create("PBTest_Bench", 2, 0, function()
+		timer.Create("PBTest_Bench", 3, 0, function()
 			N = N + 1
 			local E = PB.Vehicles.Library[Ids[N]]
 			if not E then return end
@@ -421,15 +444,27 @@ local function Setup()
 			local Pre = type(Fn) == "function" and Fn()
 			local PreMs = (SysTime() - T0) * 1000
 			T0 = SysTime()
-			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
+			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0, "ad2") -- before: AdvDupe2 in one tick
 			local PasteMs = (SysTime() - T0) * 1000
 			local Want, Got = {}, {} -- entities per class in the file vs created (task 1.4)
 			local Cached = PB.Vehicles.Decode(E)
 			for _, En in pairs(Cached and Cached.Dupe.Entities or {}) do Want[En.Class] = (Want[En.Class] or 0) + 1 end
 			for _, En in ipairs(List or {}) do Got[En:GetClass()] = (Got[En:GetClass()] or 0) + 1 end
 			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, want = Want, got = Got, err = Err }
-			if List then PB.Vehicles.RemoveEnts(List) end
-			if N >= #Ids then Finish("duration") end
+			if List then timer.Simple(0.2, function() PB.Vehicles.RemoveEnts(List) end) end -- after ACF next-tick link timers
+			local Row = Bench[#Bench]
+			timer.Simple(0.3, function() -- after: PB's incremental paster, one slice per tick (task P1)
+				local Ok, PErr = PB.Vehicles.SpawnAsync(E, A + Vector(0, 0, 4), 0, function() return true end, function(L, _, Err2, Job)
+					local GotPB = {}
+					for _, En in ipairs(L or {}) do GotPB[En:GetClass()] = (GotPB[En:GetClass()] or 0) + 1 end
+					Row.pb_max_ms, Row.pb_final_ms, Row.pb_wall_ms, Row.pb_ticks = Job and Job.MaxMs, Job and Job.FinalMs, Job and Job.WallMs, Job and Job.Ticks
+					Row.pb_ents, Row.pb_err, Row.got_pb = L and #L or 0, Err2, GotPB
+					Row.pb_split, Row.pb_worst_ent_ms, Row.pb_worst_ent = Job and Job.Split, Job and Job.WorstEntMs, Job and Job.WorstEntClass
+					if L then timer.Simple(0.5, function() PB.Vehicles.RemoveEnts(L) end) end -- after ACF's next-tick link timers
+					if N >= #Ids then timer.Simple(0.5, function() Finish("duration") end) end
+				end)
+				if not Ok then Row.pb_err = PErr if N >= #Ids then Finish("duration") end end
+			end)
 		end)
 	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws

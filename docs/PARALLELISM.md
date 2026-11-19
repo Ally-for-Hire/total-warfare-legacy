@@ -52,6 +52,31 @@ but the server operator must install it. All of these argue for the optional-dri
 - Real A* cost on a large map with many units (probe `nav_paths`).
 - Whether `file.AsyncRead` ever blocks for small files.
 
+## 6. Measured hitches and heap (task perf, 2026-11-19)
+
+Runs `perf-1`, `perf-600`, `perf-2` (`python tools/analyze.py <tag>-<map>`; the scheduler now keeps the first 12
+slow ticks and how much GC freed inside each one).
+
+**Start-up, gm_bigcity_improved (same shape on construct):** before play, `veh_warmup` used to decode and precache a
+dupe in one tick (899 ms). It now yields between model precaches: 13 ticks of 31-306 ms, the worst being one
+`util.PrecacheModel` (not divisible). First play tick: 261-295 ms, of which `commander.infantry` -> `inf.spawn` is
+264-280 ms (first NPC spawn; infantry area, not this task). Tick at t=1 s: 261-295 ms; afterwards no tick over 100 ms
+except pastes (perf-2 bigcity: ticks over 100 ms only at t=1 and t=5).
+
+**Steady state, gm_bigcity_improved (600 s):** PB mean 0.55 ms/tick, server tick mean 15.26 ms (15.15 = on time).
+Ticks over 100 ms: 34 in 600 s, all 100-260 ms, at pastes, unit steps or GC steps. The heap swings 52 -> 177 MB per GC
+cycle: the server makes ~120 MB of garbage per cycle, and LuaJIT GC steps of 20-25 MB inside a single tick cost
+~100 ms. That garbage is the next server-wide target (PB's per-tick closures are already gone, commit 7ed6bdc).
+
+**P5 heap floor (per-fifth minimum, MB):** flatgrass 50.9, 72.9, 70.6, 73.1, 79.3; bigcity_improved 51.1, 75.6,
+84.0, 84.0, 83.2 (g3 before this branch, flatgrass: 59.2, 69.0, 71.0, 75.2, 86.1). Bigcity is flat after warm-up;
+flatgrass still rises ~6 MB over 8 min (gate: 5 MB per 10 min, so borderline, **not proven flat**). The census
+finds no PB owner: every PB list is trimmed (units, squads, missiles, slow ticks capped, adaptive stats evicted, path
+cache reset every 120 s), PB subsystem entry counts track live units, and the only growing global is `ACF`
+(+2.5k entries on flatgrass, far under 1 MB). Unattributed remainder: entity Lua tables, strings and userdata (the
+census counts tables only). Next step: a census of `ents.GetAll()` table sizes by class, and a run with PB idle
+(no bases) for the same 600 s to split PB-caused from map/addon growth.
+
 ## Sources (web, not installed)
 
 - gmod_lanes: https://github.com/danielga/gmod_lanes

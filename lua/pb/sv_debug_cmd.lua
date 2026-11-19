@@ -1,0 +1,327 @@
+-- PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller.
+-- Output is plain text that reads in a headless console. Commands never throw: a failure prints one line.
+-- Guide: docs/DEBUGGING.md (symptom -> command).
+
+local D, Dbg = PB.DebugLog, PB.Debug
+local Safe, Log, XY = Dbg.Safe, Dbg.Log, Dbg.XY
+local fmt = string.format
+
+local InfoLimit, ActionLimit = D.NewLimiter(4, 10), D.NewLimiter(1, 3)
+
+local function Reply(Ply, Line)
+	Line = tostring(Line)
+	if not IsValid(Ply) then print(Line) return end
+	for I = 1, #Line, 200 do Ply:PrintMessage(HUD_PRINTCONSOLE, Line:sub(I, I + 199)) end
+end
+
+local Help = {}
+
+--- Fn(Ply, Args, ArgStr); an action returns true when it did something (that is logged as an "action" event).
+local function Command(Name, Usage, Fn, Action)
+	Help[#Help + 1] = Name .. " " .. Usage
+	concommand.Add(Name, function(Ply, _, Args, ArgStr)
+		if IsValid(Ply) then
+			if not Ply:IsSuperAdmin() then Reply(Ply, "[PB-debug] superadmin only") return end
+			if not (Action and ActionLimit or InfoLimit):Allow(Ply:SteamID(), SysTime()) then Reply(Ply, "[PB-debug] slow down (rate limit)") return end
+		end
+		local Ok, Err = pcall(Fn, Ply, Args or {}, tostring(ArgStr or ""):sub(1, 240))
+		local Done = Ok and Err == true
+		if not Ok then Reply(Ply, "[PB-debug] " .. Name .. " failed: " .. tostring(Err)) end
+		if Action and Done then Log("action", nil, nil, Name .. " " .. tostring(ArgStr or "") .. " by " .. (IsValid(Ply) and Ply:Nick() or "console")) end
+	end, nil, "PB debug: " .. Name .. " " .. Usage)
+end
+
+-- Lookups ------------------------------------------------------------------------------------------------------------
+
+local function AimPos(Ply)
+	if not IsValid(Ply) then return nil end
+	return Ply:GetEyeTrace().HitPos
+end
+
+--- Unit by id, or by what the caller looks at ("look": the entity's unit, else the nearest unit to the aim point).
+local function FindUnit(Ply, Arg)
+	local Want, Err = D.ParseUnitArg(Arg)
+	if not Want then return nil, Err end
+	local List = PB.Units and PB.Units.List or {}
+	if Want ~= "look" then
+		for _, U in ipairs(List) do if U.Id == Want then return U end end
+		return nil, "no live unit " .. Want .. " (pb_debug_units lists them)"
+	end
+	if not IsValid(Ply) then return nil, "'look' needs a player; give a unit id" end
+	local Tr = Ply:GetEyeTrace()
+	if IsValid(Tr.Entity) and Tr.Entity.PB_Unit then return Tr.Entity.PB_Unit end
+	local Best, BestD = nil, 800 * 800
+	for _, U in ipairs(List) do
+		if U.Pos then
+			local D2 = U.Pos:DistToSqr(Tr.HitPos)
+			if D2 < BestD then Best, BestD = U, D2 end
+		end
+	end
+	return Best, Best == nil and "no PB unit under or near your crosshair" or nil
+end
+
+local function FindBase(Arg)
+	local Bases = Safe(PB.ActiveBases) or {}
+	Arg = tostring(Arg or ""):lower()
+	local Idx = tonumber(Arg)
+	if Idx and Bases[Idx] then return Bases[Idx] end
+	for _, B in ipairs(Bases) do
+		local N = Dbg.BaseName(B)
+		if N and N:lower():find(Arg, 1, true) and Arg ~= "" then return B end
+	end
+	return nil, "no base matches '" .. Arg .. "' (pb_debug_base lists them)"
+end
+
+local function UnitCtx(U)
+	local G = U.Gun1
+	return { Speed = U.Vel and U.Vel:Length() * 0.09144 or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
+		HasGun = IsValid(G), NoAmmo = U.OutOfAmmo and Safe(U.OutOfAmmo, U) or false, SafeZone = PB.CV.SafeZone:GetBool() }
+end
+
+local function Why(U)
+	local Now, Ctx = CurTime(), UnitCtx(U)
+	return "Not moving? " .. D.WhyNotMoving(U, Now, Ctx), "Not shooting? " .. D.WhyNotShooting(U, Now, Ctx)
+end
+
+local function PrintEvents(Ply, F, Header)
+	local Rows = Dbg.Ring:Query(F, CurTime())
+	Reply(Ply, Header .. fmt(" (%d shown; recorder %s, %d recorded)", #Rows, Dbg.On and "on" or "OFF", Dbg.Ring.Seq))
+	for _, S in ipairs(Rows) do Reply(Ply, "  " .. D.FormatEvent(S, Dbg.T0)) end
+end
+
+-- Status and inspection ------------------------------------------------------------------------------------------------
+
+Command("pb_debug_status", "", function(Ply)
+	local S, St = PB.Sched.Stats, Dbg.Stats
+	Reply(Ply, fmt("[PB-debug] recorder %s (pb_debug_record), %d events (ring %d), %d dumps (last %s), %d invariant findings, recorder %.3f ms/poll",
+		Dbg.On and "ON" or "off", Dbg.Ring.Seq, Dbg.Ring.Size, St.Dumps, tostring(St.LastDump or "none"), St.Findings, St.CostMs))
+	Reply(Ply, fmt("  scheduler avg %.3f ms, p99 %.3f, peak %.2f, budget %.2f | units %d | bases %d | nav %s %s (%d nodes) | timescale %.2f",
+		S.AvgMs, PB.Sched.Percentile(0.99), S.PeakMs, PB.CV.BudgetMs:GetFloat(), PB.Units and #PB.Units.List or 0, #(Safe(PB.ActiveBases) or {}),
+		tostring(PB.Nav and PB.Nav.Source), PB.Nav and PB.Nav.Ready and "ready" or "NOT ready", PB.Nav and PB.Nav.Count or 0, game.GetTimeScale()))
+	Reply(Ply, "  commands: " .. table.concat(Help, " | "))
+end)
+
+Command("pb_debug_units", "", function(Ply)
+	for _, U in ipairs(PB.Units and PB.Units.List or {}) do
+		Reply(Ply, fmt("  u%-4d %-10s %-9s hp %3.0f%% order %-18s %s", U.Id, tostring(Dbg.BaseName(U.Base)):sub(1, 10), tostring(U.Role),
+			(U.Health or 0) * 100, U.Order and tostring(U.Order.Type) or "none", D.WhyNotMoving(U, CurTime(), UnitCtx(U))))
+	end
+end)
+
+Command("pb_debug_unit", "<id|look>", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	local Now, O, T = CurTime(), U.Order, U.Target
+	Reply(Ply, fmt("[PB-debug] unit %d  %s  %s '%s'  hp %.0f%%  alive %.0f s  kills %d  errors %d", U.Id, tostring(Dbg.BaseName(U.Base)), tostring(U.Role),
+		tostring(U.Entry and U.Entry.Name), (U.Health or 0) * 100, Now - (U.Spawned or Now), U.Kills or 0, U.Errors or 0))
+	Reply(Ply, fmt("  pos %s  speed %.0f km/h  order %s%s  path %s/%s%s", U.Pos and table.concat(XY(U.Pos), " ") or "?", UnitCtx(U).Speed,
+		O and tostring(O.Type) or "none", O and O.Pos and U.Pos and fmt(" (%.0f u)", O.Pos:Distance(U.Pos)) or "",
+		tostring(U.PathIdx), U.Path and #U.Path or "-", U.PathPending and " (pending)" or ""))
+	Reply(Ply, fmt("  target %s visible %s aim %s | stuck %d (%.1f s) | gun faults %d | in safe zone %s | last hit %s",
+		T and (T.Unit and ("unit " .. T.Unit.Id) or IsValid(T.Ply) and T.Ply:Nick() or IsValid(T.Npc) and T.Npc:GetClass() or "?") or "none",
+		tostring(T and T.Visible), tostring(U.AimValid), U.StuckCount or 0, U.StuckTime or 0, U.GunFaults or 0, tostring(U.InSafe),
+		U.LastDmg and fmt("%s %.0f s ago", tostring(U.LastDmg.Class), Now - (U.LastDmg.At or Now)) or "never"))
+	local A, B = Why(U)
+	Reply(Ply, "  " .. A)
+	Reply(Ply, "  " .. B)
+	PrintEvents(Ply, { Unit = U.Id, Last = 10 }, "  recent events")
+end)
+
+Command("pb_debug_why", "<id|look>", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	local A, B = Why(U)
+	Reply(Ply, fmt("[PB-debug] unit %d (%s %s): %s %s", U.Id, tostring(Dbg.BaseName(U.Base)), tostring(U.Role), A, B))
+	PrintEvents(Ply, { Unit = U.Id, Last = 5 }, "  last events")
+end)
+
+Command("pb_debug_base", "[name|index]", function(Ply, Args)
+	local Only, Err = nil, nil
+	if Args[1] then Only, Err = FindBase(Args[1]) end
+	if Args[1] and not Only then Reply(Ply, "[PB-debug] " .. Err) return end
+	for I, B in ipairs(Safe(PB.ActiveBases) or {}) do
+		if not Only or Only == B then
+			local S = B.PBState or {}
+			local St = S.Stats or {}
+			local Mine = PB.Units and PB.Units.ForBase(B) or {}
+			Reply(Ply, fmt("[PB-debug] base %d '%s' %s | money %.0f | diff %s | units %d + %d pending (max %s) | zones %s | spawned %s lost %s kills %s",
+				I, tostring(Dbg.BaseName(B)), Safe(B.GetBaseActive, B) and "ACTIVE" or "PAUSED", Safe(B.GetPoints, B) or 0, tostring(Safe(B.GetDifficulty, B)),
+				#Mine, S.Pending or 0, tostring(Safe(B.GetMaxUnits, B)), tostring(Safe(B.GetZonesHeld, B)), tostring(St.Spawned), tostring(St.Lost), tostring(St.Kills)))
+			local Squads = PB.Infantry and PB.Infantry.ForBase and Safe(PB.Infantry.ForBase, B) or {}
+			Reply(Ply, fmt("  squads %d | queued pastes %d | last spawn error: %s%s", #Squads, PB.Vehicles and Safe(PB.Vehicles.QueuedFor, B) or 0,
+				tostring(S.LastError or "none"), (S.BackoffUntil or 0) > CurTime() and fmt(" (backing off %.0f s)", S.BackoffUntil - CurTime()) or ""))
+			PrintEvents(Ply, { Kinds = { plan = true, purchase = true, capture = true, lost = true, spawn = true }, Base = tostring(Dbg.BaseName(B)):lower(), Last = 6 }, "  recent plan/purchase/zone events")
+		end
+	end
+end)
+
+Command("pb_debug_adapt", "[context words]", function(Ply, _, ArgStr)
+	local Buy = PB.Commander and PB.Commander.Buy
+	if not (Buy and Buy.Stats) then Reply(Ply, "[PB-debug] no adaptive purchase selector loaded") return end
+	local Lib = PB.Vehicles and PB.Vehicles.Library or {}
+	local Want = ArgStr:lower()
+	for Ctx, C in pairs(Buy.Stats) do
+		if Want == "" or tostring(Ctx):lower():find(Want, 1, true) then
+			local Rows = {}
+			for Key, E in pairs(C) do Rows[#Rows + 1] = { Key = Key, E = E, Est = Safe(Buy.Estimate, Buy, Ctx, Key, 0.5) or 0 } end
+			table.sort(Rows, function(A, B) return A.Est > B.Est end)
+			Reply(Ply, fmt("[PB-debug] adapt '%s' (%d options seen)", tostring(Ctx), #Rows))
+			for _, R in ipairs(Rows) do
+				local L = Lib[R.Key]
+				Reply(Ply, fmt("  %-28s est %.2f  wins %.2f  losses %.2f", tostring(L and L.Name or R.Key):sub(1, 28), R.Est, R.E.Win or 0, R.E.Lose or 0))
+			end
+		end
+	end
+	PrintEvents(Ply, { Kinds = { purchase = true }, Last = 8 }, "  recent purchases")
+end)
+
+Command("pb_debug_nav", "", function(Ply)
+	local Nav = PB.Nav or {}
+	local Comps = {}
+	local NComp = 0
+	for _, C in pairs(Nav.Comp or {}) do if not Comps[C] then Comps[C] = true NComp = NComp + 1 end end
+	local Cache = 0
+	for _ in pairs(Nav.PathCache or {}) do Cache = Cache + 1 end
+	Reply(Ply, fmt("[PB-debug] nav %s, %s, %d nodes, %d components, queue %d, path cache %d, build job %s", tostring(Nav.Source),
+		Nav.Ready and "ready" or "NOT ready", Nav.Count or 0, NComp, Nav.Queue and #Nav.Queue or 0, Cache, tostring(PB.Sched.JobRunning("nav_build"))))
+	local P = AimPos(Ply)
+	if P and Nav.Ready and Nav.Nearest then
+		local N, D2 = Nav.Nearest(P)
+		if N then
+			local Adj = Nav.Adj[N] or {}
+			Reply(Ply, fmt("  nearest node to your aim: %d (%.0f u away), component %s, %d links", N, math.sqrt(D2 or 0), tostring(Nav.Comp[N]), #Adj))
+		end
+	end
+	PrintEvents(Ply, { Kinds = { path = true, stall = true }, Last = 8 }, "  recent path/stall events")
+end)
+
+Command("pb_debug_perf", "", function(Ply)
+	local P = Dbg.Perf()
+	Reply(Ply, fmt("[PB-debug] PB avg %.3f ms, p50 %.3f, p99 %.3f, peak %.2f, budget %.2f, %d ticks, Lua %d KB, recorder %.3f ms/poll, invariants %.2f ms/check",
+		P.avg_ms, P.p50, P.p99, P.peak_ms, P.budget_ms, P.ticks, P.lua_kb, P.recorder_ms or 0, P.invariant_ms or 0))
+	Reply(Ply, "  tasks: " .. table.concat(P.tasks, " ") .. " | jobs: " .. (#P.jobs > 0 and table.concat(P.jobs, " ") or "none"))
+	if P.paste then Reply(Ply, fmt("  pastes %d, last %.0f ms, max %.0f ms", P.paste.Count or 0, P.paste.LastMs or 0, P.paste.MaxMs or 0)) end
+	for _, S in ipairs(P.slow or {}) do
+		Reply(Ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f", (S.At or 0) - (Dbg.T0 or 0), S.Ms or 0, tostring(S.Task), S.TaskMs or 0,
+			S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0))
+	end
+end)
+
+Command("pb_debug_events", "[kind=a,b unit=N base=name since=S last=N words]", function(Ply, _, ArgStr)
+	local F, Err = D.ParseFilter(ArgStr)
+	if not F then Reply(Ply, "[PB-debug] " .. Err) return end
+	PrintEvents(Ply, F, "[PB-debug] events")
+end)
+
+Command("pb_debug_dump", "[unit id]", function(Ply, Args)
+	local Id = Args[1] and D.ParseNumber(Args[1], 1, 1e7)
+	if Args[1] and not Id then Reply(Ply, "[PB-debug] unit id must be a number") return end
+	Reply(Ply, "[PB-debug] dump written: " .. Dbg.Dump(Id and "unit" or "manual", Id, true))
+end)
+
+-- Actions -----------------------------------------------------------------------------------------------------------------
+
+Command("pb_debug_kill", "<id|look>", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	U.LastDmg = { Class = "pb_debug_kill", Type = 0, Amount = 0, At = CurTime() }
+	U:Die()
+	Reply(Ply, "[PB-debug] killed unit " .. U.Id)
+	return true
+end, true)
+
+Command("pb_debug_recycle", "<id|look>", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	U:Recycle()
+	Reply(Ply, "[PB-debug] recycled unit " .. U.Id)
+	return true
+end, true)
+
+Command("pb_debug_teleport", "<id|look> [x y z]", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	local To
+	if Args[4] then
+		local X, Y, Z = D.ParseNumber(Args[2], -65536, 65536), D.ParseNumber(Args[3], -65536, 65536), D.ParseNumber(Args[4], -65536, 65536)
+		if not (X and Y and Z) then Reply(Ply, "[PB-debug] x y z must be numbers within the map") return end
+		To = Vector(X, Y, Z)
+	else
+		To = AimPos(Ply)
+		if not To then Reply(Ply, "[PB-debug] from the console give x y z") return end
+	end
+	if not IsValid(U.Baseplate) then Reply(Ply, "[PB-debug] unit has no baseplate") return end
+	local Delta = To + Vector(0, 0, 60) - U.Baseplate:GetPos()
+	for _, E in ipairs(U.Ents or {}) do
+		if IsValid(E) and not IsValid(E:GetParent()) then
+			E:SetPos(E:GetPos() + Delta)
+			local Phys = E:GetPhysicsObject()
+			if IsValid(Phys) then Phys:SetVelocityInstantaneous(vector_origin) Phys:Wake() end
+		end
+	end
+	U.ProgPos, U.ProgT = nil, nil
+	Safe(U.Repath, U)
+	Reply(Ply, "[PB-debug] moved unit " .. U.Id .. " to " .. table.concat(XY(To), " "))
+	return true
+end, true)
+
+Command("pb_debug_order", "<id|look> <capture|defend|attack|retreat|hold> [zone name|here]", function(Ply, Args)
+	local U, Err = FindUnit(Ply, Args[1])
+	if not U then Reply(Ply, "[PB-debug] " .. Err) return end
+	local Type = tostring(Args[2] or ""):lower()
+	if not D.OrderTypes[Type] then Reply(Ply, "[PB-debug] order type must be capture, defend, attack, retreat or hold") return end
+	local Where, Zone = tostring(Args[3] or ""):lower(), nil
+	local Pos = (Type == "retreat" or Type == "hold") and (Type == "retreat" and IsValid(U.Base) and U.Base:GetPos() or U.Pos) or nil
+	if Where == "here" then Pos = AimPos(Ply) end
+	if Where ~= "" and Where ~= "here" then
+		for _, Z in ipairs(Safe(PB.Zones.All) or {}) do
+			if tostring(Safe(Z.GetZoneName, Z)):lower() == Where then Zone, Pos = Z, Z:GetPos() end
+		end
+		if not Zone then Reply(Ply, "[PB-debug] no zone named '" .. Where .. "'") return end
+	end
+	if not Pos then Reply(Ply, "[PB-debug] give a zone name or 'here' for " .. Type) return end
+	U:SetOrder({ Type = Type, Zone = Zone, Pos = Pos })
+	Reply(Ply, fmt("[PB-debug] unit %d ordered to %s %s (the commander may reassign it at its next plan)", U.Id, Type, Zone and Where or table.concat(XY(Pos), " ")))
+	return true
+end, true)
+
+Command("pb_debug_pause", "<base> [0|1]", function(Ply, Args)
+	local B, Err = FindBase(Args[1])
+	if not B then Reply(Ply, "[PB-debug] " .. Err) return end
+	local Active = not Safe(B.GetBaseActive, B)
+	if Args[2] then Active = Args[2] == "0" end
+	B:SetBaseActive(Active)
+	Reply(Ply, fmt("[PB-debug] base '%s' is now %s (production and planning; live units keep their last orders)", tostring(Dbg.BaseName(B)), Active and "ACTIVE" or "PAUSED"))
+	return true
+end, true)
+
+Command("pb_debug_spawn", "<base> <library id|name words>", function(Ply, Args)
+	local B, Err = FindBase(Args[1])
+	if not B then Reply(Ply, "[PB-debug] " .. Err) return end
+	local Want = tostring(table.concat(Args, " ", 2)):lower()
+	local Pick
+	for Id, E in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
+		if Want ~= "" and (tostring(Id):lower() == Want or tostring(E.Name or ""):lower():find(Want, 1, true)) then Pick = E break end
+	end
+	if not Pick then Reply(Ply, "[PB-debug] no library entry matches '" .. Want .. "'") return end
+	if #PB.Vehicles.Queue >= 8 then Reply(Ply, "[PB-debug] paste queue is full (8); wait") return end
+	local S = B.PBState
+	PB.Vehicles.Enqueue({ Base = B, Entry = Pick, Yaw = B:GetAngles().y,
+		OnSpawned = function(List, Controllers)
+			if S and S.Stats then S.Stats.Spawned = (S.Stats.Spawned or 0) + 1 end
+			PB.Units.Create(B, Pick, List, Controllers)
+		end,
+		OnFail = function(E) Log("spawn", nil, B, "debug spawn of " .. tostring(Pick.Name) .. " failed: " .. tostring(E)) MsgN("[PB-debug] spawn failed: " .. tostring(E)) end })
+	Reply(Ply, fmt("[PB-debug] queued '%s' for base '%s' (pastes respect pb_spawn_interval; free of charge)", tostring(Pick.Name), tostring(Dbg.BaseName(B))))
+	return true
+end, true)
+
+Command("pb_debug_timescale", "<0.1-4>", function(Ply, Args)
+	local S, Err = D.ParseNumber(Args[1], 0.1, 4)
+	if not S then Reply(Ply, "[PB-debug] timescale " .. Err) return end
+	game.SetTimeScale(S)
+	Reply(Ply, fmt("[PB-debug] timescale %.2f (pb_debug_timescale 1 to restore)", S))
+	return true
+end, true)
+
+Dbg.Command, Dbg.Reply, Dbg.FindUnit = Command, Reply, FindUnit
