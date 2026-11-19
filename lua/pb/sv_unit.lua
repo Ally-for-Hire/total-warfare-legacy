@@ -401,6 +401,16 @@ function Unit:Repath()
 	local Key = self.Reach and self.Reach.Key or Units.Route:Choose(Ctx, Opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
+	-- A straight drive must stay dry (sampled every 200 u), unless the vehicle swims; otherwise it is a normal route.
+	if Key == "direct" and not self.Amphibious and util.PointContents then
+		local From, D = self.Pos, Goal - self.Pos
+		local Steps = math_max(1, math.floor(D:Length() / 200))
+		for I = 1, Steps do
+			local P = From + D * (I / Steps)
+			P.z = P.z + 24
+			if bit.band(util.PointContents(P) or 0, CONTENTS_WATER) ~= 0 then Key = "std" self.RouteKey = "std" break end
+		end
+	end
 	if Key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { Goal }, false, 1
 		return
