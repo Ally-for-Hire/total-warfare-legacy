@@ -171,8 +171,12 @@ local function Place(V, Pos, Ang)
 	return true
 end
 
+-- Play-time parts over SPIKE_MS (class, model, factory vs modifier ms, heap delta: negative = a GC step ran inside it).
+local SPIKE_MS = 20
+P.Spikes = P.Spikes or {}
+
 local function Spawn(Job, K, Src)
-	local S0 = SysTime()
+	local S0, G0 = SysTime(), collectgarbage("count")
 	local V = table.Copy(Src) -- the cached dupe is never modified
 	Job.EntityList[K] = V
 	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then return end
@@ -190,10 +194,17 @@ local function Spawn(Job, K, Src)
 	end
 	if not Ent then return end
 	Job.Created[K] = Ent
+	local S1 = SysTime()
 	local FOk, Err = pcall(Finish, Job, Ent, V)
 	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
 	local Ms = (SysTime() - S0) * 1000 -- the slowest single part, to find what overshoots a slice
 	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
+	if Ms > SPIKE_MS and not Job.Warm then
+		local Sp = P.Spikes
+		if #Sp >= 16 then table.remove(Sp, 1) end
+		Sp[#Sp + 1] = { At = CurTime(), Class = V.Class, Model = tostring(V.Model), Ms = Ms, CreateMs = (S1 - S0) * 1000,
+			GcKb = math.floor(collectgarbage("count") - G0) }
+	end
 end
 
 -- AdvDupe_FinishPasting listeners that only act on each pasted part by itself (no cross-part or chip state), so PB may

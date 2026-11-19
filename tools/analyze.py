@@ -68,6 +68,11 @@ if rows:
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
+    for e in r.get("part_spikes") or []:  # play-time parts over 20 ms: factory vs modifiers, heap delta (<0 = GC ran inside)
+        print(f"  slow part at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms {e['Class']} {e['Model']} (factory {e['CreateMs']:.0f} ms, heap {e['GcKb']:+d} KB)")
+    iw = r.get("inf_warm")
+    if iw:  # infantry warm-up cost per (kind, weapon), cold
+        print("infantry warm-up ms:", "no spawn point" if isinstance(iw, dict) else [(e["Kind"], e["Weapon"], round(e["Ms"])) for e in iw])
     w = (last.get("paste") or {}).get("Worst")
     if w:  # task P1: breakdown of the worst play-time PB paste
         print("worst play paste:", w)

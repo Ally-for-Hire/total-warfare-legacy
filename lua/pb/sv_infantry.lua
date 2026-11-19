@@ -115,6 +115,7 @@ function Inf.ShimOwner(NPC)
 end
 
 local AT_SLOT, AT_WEAPON = 2, "weapon_acf_bazooka" -- one anti-armour soldier in every four
+function Inf.ATWeapon() return Inf.HasSweps() and AT_WEAPON or "weapon_rpg" end -- warm-up spawns it too
 
 local function SpawnSoldier(Squad, Kind, Pos, Slot)
 	local Def = Inf.Kinds[Kind]
