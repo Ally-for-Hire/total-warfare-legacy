@@ -9,13 +9,17 @@ tool works, attempt random tools. Things must never "do things forever".
   the caller's estimate. A tool is drawn with weight chance^3.
 - **Attempt:** one tool, a deadline of 2.5x the expected time (clamped per tool), and a progress probe: no gain of `Gain`
   for `Stall` seconds ends it. Clocks pause while the owner is busy on purpose (`Try:Hold`).
-- **Record:** done / stalled / expired go into the owner's record; a replaced goal aborts without a lesson.
+- **Record:** done / stalled / expired go into the record; a replaced goal aborts without a lesson. Records are shared
+  by name (one per vehicle type, one per squad kind) and saved per map (`data/pb/brains/<map>.json`), so later vehicles
+  start from what earlier ones of the same type found. Outcomes are keyed by coarse start and goal cells (4096 u),
+  falling back to the kind's overall record for places the type has not seen.
   A failed tool is excluded for the current goal; once every tool has failed, tools are drawn uniformly at random.
 
 ## Converted
 
 | Brain | Outcome | Tools | Probe |
 |---|---|---|---|
+| squad movement (`sv_infantry_brain.lua`) | reach the squad order's goal | `direct`, `flank_left` / `flank_right` (via a point 800 u to the side), `walk` | squad centre to goal; gain 150 u per 15 s; done within 400 u; paused while fighting or taking cover; escorts follow their vehicle as before |
 | vehicle movement (`sv_unit.lua`) | reach the order's goal | `lane` (PB vehicle lanes), `std` / `wide` / `alt` (general nav route styles), `direct` | distance to goal; gain 200 u per 12 s; expected = distance / 250 u/s + 8 s; paused while fighting, holding, yielding or recovering |
 
 The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay as reflexes inside an attempt; the old
@@ -23,7 +27,7 @@ The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay
 
 ## Next
 
-Squad movement and cover (`sv_infantry_brain.lua`, `sv_infantry_cover.lua`), anti-armour launches (`sv_infantry_at.lua`),
+Cover (`sv_infantry_cover.lua`), anti-armour launches (`sv_infantry_at.lua`),
 general objectives (`sv_general.lua`): same machine, their own outcomes and tools.
 
 Live: `pb_live_report` includes `Brain.Stats` and the last 10 results; the console logs `[PB-brain]` on each failed attempt.

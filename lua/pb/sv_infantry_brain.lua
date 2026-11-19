@@ -42,6 +42,51 @@ local function EscortSlots(Unit, Count, Squad)
 	return Out
 end
 
+-- The squad "reach" outcome (sv_brain.lua, docs/BRAIN.md): one record per squad kind, shared and saved per map.
+Inf.SQUAD_TOOLS = {
+	direct      = { Prior = 0.6,  Min = 15, Max = 120 },
+	flank_left  = { Prior = 0.4,  Min = 20, Max = 150 },
+	flank_right = { Prior = 0.4,  Min = 20, Max = 150 },
+	walk        = { Prior = 0.35, Min = 20, Max = 180 },
+}
+local FLANK_OFFSET, SQUAD_DONE2 = 800, 400 * 400
+
+--- Keeps one reach attempt per squad order; returns the point to move to now and whether to run.
+local function SquadReach(Squad, Goal, Now, Busy)
+	if not PB.Brain then return Goal, true end
+	Squad.Brain = Squad.Brain or PB.Brain.New("squad:" .. tostring(Squad.Kind), Inf.SQUAD_TOOLS)
+	if Squad.ReachGoal ~= Goal then
+		if Squad.Reach then Squad.Reach:Abort() end
+		Squad.ReachGoal, Squad.ReachExclude, Squad.Reach, Squad.FlankDone = Goal, {}, nil, false
+	end
+	local function Left() return Squad.Pos:Distance(Goal) end
+	if not Squad.Reach then
+		local Outcome = string.format("sreach:%d:%d:%d:%d", math.floor(Squad.Pos.x / 4096), math.floor(Squad.Pos.y / 4096), math.floor(Goal.x / 4096), math.floor(Goal.y / 4096))
+		Squad.Reach = Squad.Brain:Begin(Outcome, { Progress = Left, Done = function() return Squad.Pos:DistToSqr(Goal) < SQUAD_DONE2 end,
+			Gain = 150, Stall = 15, Expected = Left() / 150 + 10 }, Now, Squad.ReachExclude)
+		Squad.FlankDone = false
+	end
+	local Try = Squad.Reach
+	if Busy then Try:Hold(1) end
+	local St = Try:Step(Now)
+	if St == "done" then Squad.Reach = nil return Goal, false end
+	if St ~= "running" then
+		Squad.ReachExclude[Try.Key] = true
+		Squad.Reach = nil
+		return SquadReach(Squad, Goal, Now, false)
+	end
+	local K = Try.Key
+	if (K == "flank_left" or K == "flank_right") and not Squad.FlankDone then
+		local Dir = Goal - Squad.Pos
+		Dir.z = 0
+		Dir:Normalize()
+		local Side = Vector(-Dir.y, Dir.x, 0) * (K == "flank_left" and FLANK_OFFSET or -FLANK_OFFSET)
+		local Mid = (Squad.Pos + Goal) * 0.5 + Side
+		if Squad.Pos:DistToSqr(Mid) < 400 * 400 then Squad.FlankDone = true else return Mid, true end
+	end
+	return Goal, K ~= "walk"
+end
+
 local function ATIndex(Members)
 	for I, N in ipairs(Members) do if IsValid(N) and N.PB_AT then return I end end
 end
@@ -87,7 +132,7 @@ local function ThinkSquad(Squad, Now)
 	if Count == 0 then return end
 	Squad.Pos = SumPos / Count
 
-	if Fighting then return end -- let the engine squad AI handle the contact
+	if Fighting then SquadReach(Squad, Goal, Now, true) return end -- let the engine squad AI handle the contact
 	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
 	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
 	-- because its autocannon out-ranges the squad (scatter on contact).
@@ -95,16 +140,18 @@ local function ThinkSquad(Squad, Now)
 	local Threat = Inf.VehicleThreat and Inf.VehicleThreat(Squad, Squad.Pos, Now, R * Aim.LIGHT_REACH)
 	if Threat and (Aim.IsLight(Threat.Role) or Threat.P:DistToSqr(Squad.Pos) < R * R * 0.25) then
 		Inf.TakeCover(Squad, Members, Squad.Pos, Threat.P, Now)
+		SquadReach(Squad, Goal, Now, true)
 		return
 	end
-	local Dir = Goal - Squad.Pos
+	local Target, Run = SquadReach(Squad, Goal, Now, false)
+	local Dir = Target - Squad.Pos
 	Dir.z = 0
 	Dir:Normalize()
-	local Far = Squad.Pos:DistToSqr(Goal) > 900 * 900
+	local Far = Run and Squad.Pos:DistToSqr(Target) > 900 * 900
 	for I, N in ipairs(Members) do
 		if IsValid(N) and Now >= (N.PB_ScootUntil or 0) then
 			-- riflemen lead, ringed a little ahead of the goal; the AT soldier trails behind them
-			local At = N.PB_AT and Goal - Dir * 220 or Goal + Dir * 60 + Angle(0, I * (360 / #Members), 0):Forward() * SLOT_SPACING
+			local At = N.PB_AT and Target - Dir * 220 or Target + Dir * 60 + Angle(0, I * (360 / #Members), 0):Forward() * SLOT_SPACING
 			MoveTo(N, At, Far)
 		end
 	end
