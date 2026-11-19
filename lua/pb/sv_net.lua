@@ -31,8 +31,26 @@ local function Reply(Ply, Text, Bad)
 	net.Send(Ply)
 end
 
+-- Where the player means to place something: under the crosshair when that is usable ground, otherwise open ground
+-- a few metres in front of them. The player never has to aim precisely (sky, walls, steep slopes, far away all work).
+local DownData = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+
+local function GroundAt(Pos)
+	DownData.start, DownData.endpos = Pos + Vector(0, 0, 300), Pos - Vector(0, 0, 1500)
+	local R = util.TraceLine(DownData)
+	if R.Hit and not R.HitSky and not R.StartSolid and R.HitNormal.z >= 0.7 then return R end
+end
+
 local function AimPos(Ply)
 	local Tr = Ply:GetEyeTrace()
+	if Tr.Hit and not Tr.HitSky and Tr.HitNormal.z >= 0.7 and Tr.StartPos:DistToSqr(Tr.HitPos) < 6000 * 6000 then return Tr.HitPos, Tr end
+	local Fwd = Ply:EyeAngles():Forward()
+	Fwd.z = 0
+	Fwd:Normalize()
+	for _, Dist in ipairs({ 500, 250, 0 }) do
+		local R = GroundAt(Ply:GetPos() + Fwd * Dist)
+		if R then return R.HitPos, R end
+	end
 	return Tr.HitPos, Tr
 end
 
