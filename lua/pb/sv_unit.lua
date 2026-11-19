@@ -676,8 +676,9 @@ function Unit:Slow(Now)
 	-- Liveness watchdog, the last rung of the unstuck ladder: a unit that wants to move but has gone nowhere for a long
 	-- time (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
 	if not self.ProgPos or self.Pos:DistToSqr(self.ProgPos) > 300 * 300 or not self.WantsMove then
+		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT = self.Pos, Now
-	elseif Now - self.ProgT > 45 then
+	elseif Now - self.ProgT > (self.EverMoved and 45 or 15) then -- a vehicle that never moved at all is judged sooner
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		self.Stalled = true
 		local E = self.Entry

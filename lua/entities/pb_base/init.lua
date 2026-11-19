@@ -8,6 +8,16 @@ local PALETTE = {
 	Vector(0.6, 0.3, 0.85), Vector(0.1, 0.8, 0.8), Vector(0.95, 0.5, 0.15), Vector(0.8, 0.8, 0.8),
 }
 
+-- Auto names match the auto colour (same index), so a new team is recognisable at a glance with no setup.
+local COLOR_WORDS = { "Crimson", "Azure", "Verdant", "Amber", "Violet", "Teal", "Ember", "Slate" }
+local NOUNS = { "Guard", "Legion", "Vanguard", "Wolves", "Corps", "Talons", "Hawks", "Armor" }
+
+local function AutoName(Index)
+	local Word = COLOR_WORDS[(Index - 1) % #COLOR_WORDS + 1]
+	local Round = math.floor((Index - 1) / #COLOR_WORDS)
+	return Word .. " " .. NOUNS[(Index - 1 + Round) % #NOUNS + 1] .. (Round > 0 and " " .. (Round + 1) or "")
+end
+
 local function NewID()
 	return string.format("%08x%06x", os.time(), math.random(0, 0xFFFFFF))
 end
@@ -42,7 +52,7 @@ function ENT:Initialize()
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
-	if self:GetFactionName() == "" then self:SetFactionName("Faction " .. (Count + 1)) end
+	if self:GetFactionName() == "" then self:SetFactionName(AutoName(Count + 1)) end
 	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(Count % #PALETTE) + 1]) end
 	if self:GetDifficulty() == 0 then self:SetDifficulty(3) end
 	if self:GetMaxUnits() == 0 and Fresh then self:SetMaxUnits(6) end
