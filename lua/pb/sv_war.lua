@@ -206,7 +206,9 @@ end
 --- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases).
 local function Place(Ply, Count, Add, UseNav)
 	local Existing = PB.ActiveBases()
-	local Here = Ply:GetPos()
+	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
+	local Tr = Ply:GetEyeTrace()
+	local Here = (Tr and Tr.Hit and not Tr.HitSky) and Tr.HitPos or Ply:GetPos()
 	local Yaw = Ply:EyeAngles().y
 	local Excl = PB.CV.Exclusion:GetFloat()
 

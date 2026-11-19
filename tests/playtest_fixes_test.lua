@@ -85,6 +85,19 @@ return function(Check, Root)
 	Check(#U.Path == 1 and U.PathWhy == "direct", "reach: the direct tool drives straight at the goal")
 	PB.Nav, PB.VNav = SavedNav2, SavedVN
 
+	-- ACF link accessors: dev keeps links in ACF_LiveData (arrays), master on the entity (sets).
+	local SV = IsValid
+	IsValid = function(X) return type(X) == "table" and X.Valid == true end
+	local GBx, T1, T2 = { Valid = true }, { Valid = true }, { Valid = true }
+	local Dev = { ACF_LiveData = { Gearbox = GBx, Turrets = { T1, T2 } } }
+	local Master = { Gearbox = GBx, Turrets = { [T1] = true, [T2] = true } }
+	local NDev, NMaster = 0, 0
+	PB.ACFEach(Dev, "Turrets", function() NDev = NDev + 1 end)
+	PB.ACFEach(Master, "Turrets", function() NMaster = NMaster + 1 end)
+	Check(PB.ACFLink(Dev, "Gearbox") == GBx and PB.ACFLink(Master, "Gearbox") == GBx and NDev == 2 and NMaster == 2,
+		"acf links: controller links read the same on ACF dev (ACF_LiveData arrays) and master (entity sets)")
+	IsValid = SV
+
 	-- Predictive steering: turning momentum is anticipated, so the nose does not overshoot the heading.
 	local St = PB.Units.Steer
 	local L, R = St({}, 20, 3)

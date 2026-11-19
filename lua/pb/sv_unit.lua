@@ -184,7 +184,7 @@ function Unit:Activate(Now)
 	-- Pick the controller that is actually wired to a baseplate.
 	local Ctrl
 	for _, C in ipairs(self.Controllers) do
-		if IsValid(C) and IsValid(C.Baseplate) then Ctrl = C break end
+		if IsValid(C) and IsValid(PB.ACFLink(C, "Baseplate")) then Ctrl = C break end
 	end
 	if not Ctrl then
 		if CurTime() - self.Spawned > 2 and not self.Relinked then -- a link ACF lost or refused: drive it from the dupe's own baseplate
@@ -208,9 +208,10 @@ function Unit:Activate(Now)
 	end
 
 	self.Ctrl = Ctrl
-	if IsValid(Ctrl.Baseplate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
+	local CtrlPlate = PB.ACFLink(Ctrl, "Baseplate")
+	if IsValid(CtrlPlate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
 		local U = self
-		Ctrl.Baseplate:CallOnRemove("PB_EarlyRemove", function()
+		CtrlPlate:CallOnRemove("PB_EarlyRemove", function()
 			if U.Alive and CurTime() - U.Spawned < 12 and not U.RemovalLogged then
 				U.RemovalLogged = true
 				local Where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
@@ -220,7 +221,7 @@ function Unit:Activate(Now)
 	end
 	local T = Ctrl:GetTable()
 	self.T = T
-	self.Baseplate = T.Baseplate
+	self.Baseplate = PB.ACFLink(T, "Baseplate")
 
 	-- We are the driver: make sure the AIO is allowed to drive, aim and shoot.
 	Ctrl:SetDisableMobility(false)
@@ -240,14 +241,14 @@ function Unit:Activate(Now)
 	T.CamParent, T.CamOffset = Ctrl, vector_origin
 	Ctrl:AnalyzeCams()
 
-	for Turret in pairs(T.Turrets or {}) do if IsValid(Turret) then Turret:TriggerInput("Active", true) end end
+	PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", true) end)
 	for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
-	if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+	local GB = PB.ACFLink(T, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
 	for Gb in pairs(T.GearboxEnds or {}) do if IsValid(Gb) then Gb:TriggerInput("Gear", 1) end end
 	for Gb in pairs(T.GearboxIntermediates or {}) do if IsValid(Gb) then Gb:TriggerInput("Gear", 1) end end
 
 	self.CanNeutral = T.CanNeutral and not (T.CanSteer or Ctrl:GetForceCarSteering())
-	self.UsesFCS = IsValid(T.TurretComputer) or Ctrl:GetEnableFCS()
+	self.UsesFCS = IsValid(PB.ACFLink(T, "TurretComputer")) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
 	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
 	self.Brain = PB.Brain.New("veh:" .. tostring(self.Entry.ID or self.Entry.Name), Units.MOVE_TOOLS) -- shared by every vehicle of this type
@@ -704,7 +705,7 @@ function Unit:UpdateFire(Now)
 	self:Act("FireSmoke", Now < self.SmokeUntil)
 
 	-- Turret computers need a lase to compute superelevation.
-	if Can and IsValid(self.T.TurretComputer) and IsValid(self.Gun1) and Now >= self.NextLase then
+	if Can and IsValid(PB.ACFLink(self.T, "TurretComputer")) and IsValid(self.Gun1) and Now >= self.NextLase then
 		self.NextLase = Now + 1.5
 		self.T.HitPos = self.AimPoint
 		self.Ctrl:LaseTarget(self.T)
@@ -964,7 +965,7 @@ function Unit:Fast(Now)
 			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
 		end
 	end
-	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
+	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then C:ProcessGuidance(T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
@@ -1235,7 +1236,7 @@ function Unit:SelfTest(Now)
 	if self.TestStage == 1 then
 		if C.SetWireParkingBrake then C:SetWireParkingBrake(T, false) end
 		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
-		if IsValid(T.Gearbox) then T.Gearbox:TriggerInput("Gear", 1) end
+		local GB = PB.ACFLink(T, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
 	elseif self.TestStage == 2 then
 		C:SetForceCarSteering(not C:GetForceCarSteering())
 		self.CanNeutral = T.CanNeutral and not (T.CanSteer or C:GetForceCarSteering())
@@ -1255,7 +1256,7 @@ end
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
 function Unit:DriveOk()
 	local T = self.T
-	if not T or not IsValid(T.Gearbox) or not next(T.Wheels or {}) then return false end
+	if not T or not IsValid(PB.ACFLink(T, "Gearbox")) or not next(T.Wheels or {}) then return false end
 	for Engine in pairs(T.Engines or {}) do
 		if IsValid(Engine) and Engine.Active ~= false then return true end
 	end
@@ -1400,7 +1401,7 @@ function Unit:Shutdown()
 		local T = self.Ctrl:GetTable()
 		T.Active = false
 		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", false) end end
-		for Turret in pairs(T.Turrets or {}) do if IsValid(Turret) then Turret:TriggerInput("Active", false) end end
+		PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", false) end)
 		pcall(self.Ctrl.ProcessGuns, self.Ctrl, T) -- releases fire timers
 	end
 	Remove(self)

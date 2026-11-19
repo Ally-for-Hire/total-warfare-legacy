@@ -66,6 +66,7 @@ PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCoun
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
+dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")

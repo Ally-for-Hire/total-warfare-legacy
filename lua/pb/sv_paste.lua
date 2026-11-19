@@ -293,9 +293,11 @@ end
 --- After PostEntityPaste, a controller still missing its baseplate links it again from the saved dupe data, and says why
 --- if ACF refuses. Returns true when a relink was needed.
 function P.RelinkController(Job, K, Ent, List, Created)
-	if Ent:GetClass() ~= "acf_controller" or IsValid(Ent.Baseplate) then return false end
+	if Ent:GetClass() ~= "acf_controller" or IsValid(PB.ACFLink(Ent, "Baseplate")) then return false end
 	local Mods = type(List[K]) == "table" and type(List[K].EntityMods) == "table" and List[K].EntityMods
-	local Ref = Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]
+	local UD = type(List[K]) == "table" and type(List[K].ACF_UserData) == "table" and List[K].ACF_UserData
+	-- master: EntityMods.Baseplate = { index }; dev: ACF_UserData.Baseplate = index
+	local Ref = (Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]) or (UD and tonumber(UD.Baseplate))
 	local Target = Ref and Created[Ref]
 	if not IsValid(Target) or not Ent.Link then
 		Report(Job, "controller has no baseplate in the dupe (entity mod Baseplate " .. tostring(Ref) .. ")")

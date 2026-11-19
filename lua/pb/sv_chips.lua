@@ -114,7 +114,7 @@ function Chips.Attach(Bindings, Created, Ctrls)
 	end
 	-- The AIO drives the drivetrain once it has the main gearbox; only link when the controller has none.
 	for _, C in ipairs(Ctrls or {}) do
-		if IsValid(C) and IsValid(Gearbox) and not IsValid(C.Gearbox) and C.Link then
+		if IsValid(C) and IsValid(Gearbox) and not IsValid(PB.ACFLink(C, "Gearbox")) and C.Link then
 			local Ok, Done, Why = pcall(C.Link, C, Gearbox)
 			if not (Ok and Done) then print("[PB] chips: AIO could not take the gearbox: " .. tostring(Ok and Why or Done)) end
 		end
