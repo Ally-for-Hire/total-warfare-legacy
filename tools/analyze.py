@@ -72,7 +72,7 @@ if rows:
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
     for e in r.get("sched_slow") or []:
-        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e['Task']} {e['TaskMs']:.0f} ms, units {e['UnitsMs']:.0f} ms, job {e.get('Job')} {e['JobMs']:.0f} ms, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
+        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e.get('Task')} {e.get('TaskMs',0):.0f} ms, units {e.get('UnitsMs',0):.0f} ms, job {e.get('Job')} {e.get('JobMs',0):.0f} ms, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
     for b in r.get("paste_bench") or []:
         print(f"  paste {b['name']:<22} {b['type']:<9} read {b.get('read_ms', 0):5.1f} | decompress {b.get('decompress_ms', 0):6.1f} | AD2 decode {b['decode_ms']:6.1f} | PB codec {b.get('codec_ms', 0):6.1f} | pre-decoded load {b.get('pre_ms', 0):6.1f} ms (ok {b.get('pre_ok')}, {b.get('pre_bytes', 0)} B) | paste {b['paste_ms']:7.1f} ms | ents {b['ents']:>3} {b.get('err') or ''}")
     for b in r.get("npc_bench") or []:

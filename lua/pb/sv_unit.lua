@@ -817,6 +817,21 @@ function Unit:Classify(Now)
 	elseif not self:DriveOk() then W = "nodrive"
 	else W = "stuck_driving" end -- drivetrain fine, nothing ahead, still not moving: wedged or high-centred
 	self.Why = W
+	-- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
+	-- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit.
+	if W == "nodrive" and not self.EverMoved and not self.Stalled then
+		self.NoDriveT = self.NoDriveT or Now
+		if Now - self.NoDriveT > 8 and self.T and not next(self.T.Wheels or {}) then
+			self.Stalled = true
+			PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+			local E = self.Entry
+			if E then E.Immobile = true end
+			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; dupe benched", self.Id, E and E.Name or "?"))
+			return self:Recycle()
+		end
+	elseif W ~= "nodrive" then
+		self.NoDriveT = nil
+	end
 end
 
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
