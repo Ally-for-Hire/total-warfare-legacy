@@ -1,0 +1,77 @@
+# State
+
+The live ledger. Updated after every task. If this file and reality disagree, fix this file first.
+
+## Now
+
+- **Phase:** 0 — Safe ground
+- **Last green commit:** see `git log -1`
+- **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
+  PB Menu and HUD (no client has ever connected).
+- **Verified:** addon loads on the dedicated server with no PB errors; 16 bundled ACF dupes seeded;
+  navmesh builds on `gm_construct` (1133 nodes, 45 components); zones generate and capture;
+  38 headless tests pass.
+
+## Task queue
+
+Rules: top unchecked task only; paste the check's real output under it; tick; commit.
+Each task names its files and its check. If a task is too big, split it here before starting.
+
+### Phase 0 — Safe ground
+
+- [ ] **0.1 Restore manifest.** In `tools/selftest.py`, before changing anything, write
+  `tools/runs/.staging.json` listing every link removed (name + target), every link added, every
+  file renamed, and the probe path. Delete it only after a fully successful restore.
+  *Check:* run `python tools/selftest.py --duration 20 --tag t01`; manifest exists during the run
+  (print its path), is gone after; server addon listing matches the five original links.
+- [ ] **0.2 Self-heal on start.** If `.staging.json` exists at startup, restore from it before doing
+  anything else, and print what was restored.
+  *Check:* start a run, kill the python process after ~15 s (`taskkill /F /PID`), kill `srcds.exe`,
+  run `python tools/selftest.py --heal-only`; addon listing matches the original five.
+- [ ] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
+  running, or if ACF-3 / AdvDupe2 / CFW / wire are missing from where the harness expects them.
+  *Check:* `python tools/selftest.py --preflight` prints each dependency and OK/MISSING, exit code 0.
+- [ ] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
+  with booleans: `no_pb_errors`, `all_spawned`, `moved`, `fired`, `hit`, `killed`, `captured`,
+  `restored`, plus the numbers behind each. Exit code 0 only if all requested gates pass.
+  *Check:* run it on an existing run folder; file exists; exit code matches content.
+- [ ] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
+  PB hook count, entity count by `PB_Unit`/`PB_Squad`. (Entity total is already there.)
+  *Check:* one 60 s run; `analyze.py` prints first and last value of each.
+- [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
+  restore). After each, run `--heal-only` and verify the five original links.
+  *Check:* paste the three listings here. Then update the wiki page's harness notes.
+
+### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
+
+- [ ] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
+  Record here exactly what happened: how many vehicles spawned, activated, moved, fired; every PB error.
+  Do not fix anything in this task — only observe and write the findings as new tasks 1.2+ below.
+- [ ] **1.2+** (written by task 1.1 from evidence; one defect per task, each with its own failing
+  test or probe assertion first)
+- [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
+  ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
+  zero PB Lua errors. Paste both verdicts here.
+
+Later phases are expanded into tasks when their turn comes (PLAN.md section 4). Expanding a phase
+into tasks is itself a task; if the expansion needs design judgment, escalate.
+
+## Known defects
+
+- Harness staging is not crash-safe (tasks 0.1–0.2).
+- `gm_construct` navmesh has 45 components; spawn spots, zones and goals are not yet forced into
+  one component (Phase 3, but watch for it in Phase 1 results).
+- Paste hitch is unmeasured (probe records `paste.MaxMs`; look at it in 1.1).
+- `sv_factions.lua` `PlayerFrom` treats any entity owner as a player source; review in Phase 5.
+
+## Blocked
+
+(nothing)
+
+## Questions for the owner
+
+(nothing)
+
+## Log
+
+- 2026-11-19: repo moved to `garrysmod/addons/pb_npc_bases`. Plan, rules and this ledger written.

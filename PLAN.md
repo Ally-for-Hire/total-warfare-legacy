@@ -253,6 +253,10 @@ the player built and resumes by itself. Permanent shutdown does not exist.
 
 ## 5. How to work
 
+**Executing agent: read `CLAUDE.md` (operating rules) and `STATE.md` (task queue) first.**
+This plan is the design; `STATE.md` is the step-by-step queue; `CLAUDE.md` is how to take a step.
+Design questions go to the owner or a stronger model, never into the code.
+
 - Cheapest proof first: headless LuaJIT → regression guard → one dedicated-server scenario.
   Never launch the real game client without explicit go-ahead.
 - One scenario per server launch, minimized, no focus steal; restore is verified after every run.
