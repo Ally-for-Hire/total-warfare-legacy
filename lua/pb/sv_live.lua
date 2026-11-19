@@ -459,3 +459,62 @@ timer.Create("PB_LiveCmd", 2, 0, function()
 		end
 	end
 end)
+
+-- Player paste watch (owner: "my AdvDupe2 tank comes out unlinked / cannot be entered"): when a player's AdvDupe2 paste
+-- finishes, record its size and run ACF's autotester 3 s later; any player part removed within 2 minutes of spawning is
+-- logged with whoever called Remove(). Results go into data/pb_live/pastes.json (newest first).
+L.Pastes = L.Pastes or {}
+local function SavePastes()
+	file.CreateDir("pb_live")
+	file.Write("pb_live/pastes.json", util.TableToJSON(L.Pastes, true))
+end
+hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(Data)
+	if not CV:GetBool() then return end
+	local Info = Data and Data[1]
+	local Ply = Info and Info.Player
+	local Created = Info and Info.CreatedEntities
+	if not (IsValid(Ply) and type(Created) == "table") then return end
+	local Rec = { Player = Ply:Nick(), At = math.floor(CurTime()), Parts = 0, Baseplates = {}, Removed = {} }
+	for _, E in pairs(Created) do
+		if IsValid(E) then
+			Rec.Parts = Rec.Parts + 1
+			E.PB_LivePaste, E.PB_LiveBorn = Rec, CurTime()
+			if E:GetClass() == "acf_baseplate" then Rec.Baseplates[#Rec.Baseplates + 1] = E end
+		end
+	end
+	table.insert(L.Pastes, 1, Rec)
+	L.Pastes[6] = nil
+	timer.Simple(3, function()
+		Rec.Autotest = {}
+		for _, BP in ipairs(Rec.Baseplates) do
+			if IsValid(BP) and ACF and ACF.RunAllBaseplateAutotests then
+				local Ok, Results, Faults = pcall(ACF.RunAllBaseplateAutotests, BP)
+				local Sum = { Faults = Ok and Faults or -1, Failed = {} }
+				for _, T in ipairs(Ok and Results or {}) do
+					if not T.OK then
+						local First = istable(T.Results) and T.Results[1]
+						Sum.Failed[T.Test.ID] = { N = istable(T.Results) and #T.Results or 1,
+							First = First and ((IsValid(First.Ent) and First.Ent:GetClass() .. ": " or "") .. tostring(First.Msg)) or tostring(T.Results) }
+					end
+				end
+				Rec.Autotest[#Rec.Autotest + 1] = Sum
+			end
+		end
+		for I, BP in ipairs(Rec.Baseplates) do Rec.Baseplates[I] = IsValid(BP) and BP:EntIndex() or -1 end
+		SavePastes()
+	end)
+end)
+do
+	local EMeta = FindMetaTable("Entity")
+	local Orig = EMeta.PBLiveOrigRemove or EMeta.Remove
+	EMeta.PBLiveOrigRemove = Orig
+	EMeta.Remove = function(Self, ...)
+		local Rec = Self.PB_LivePaste
+		if Rec and CurTime() - (Self.PB_LiveBorn or 0) < 120 and #Rec.Removed < 10 then
+			Rec.Removed[#Rec.Removed + 1] = { Class = Self:GetClass(), After = math.floor(CurTime() - Self.PB_LiveBorn),
+				By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
+			SavePastes()
+		end
+		return Orig(Self, ...)
+	end
+end
