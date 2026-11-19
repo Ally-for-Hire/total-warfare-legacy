@@ -203,6 +203,7 @@ local function Sample()
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
 		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
+		gen = PB.Commander.GeneralStats and PB.Commander.GeneralStats() or nil,
 	}
 end
 

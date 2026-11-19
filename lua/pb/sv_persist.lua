@@ -95,13 +95,14 @@ function P.SaveAdapt()
 	if not Dirty or not PB.Commander or not PB.Commander.Buy then return end
 	Dirty = false
 	file.CreateDir("pb_bases/adapt")
-	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export() }))
+	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export(), Counter = PB.General and PB.General.Counter:Export() }))
 end
 
 function P.LoadAdapt()
 	local Raw = file.Read(AdaptFile(), "DATA")
 	local Data = Raw and #Raw < 2e6 and util.JSONToTable(Raw)
 	if type(Data) == "table" and PB.Commander and PB.Commander.Buy then PB.Commander.Buy:Import(Data.Buy) end
+	if type(Data) == "table" and PB.General then PB.General.Counter:Import(Data.Counter) end -- threat -> counter table
 end
 
 hook.Add("PB_UnitDied", "PB_PersistAdapt", function() Dirty = true end)

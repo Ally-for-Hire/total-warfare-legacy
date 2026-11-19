@@ -201,9 +201,40 @@ function Intel.World(Base, Mine, Roles)
 	return { Now = Now, Home = Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Roles, Income = Income(Base) }
 end
 
--- A dead unit leaves every memory at once (its killer's side saw it die).
-hook.Add("PB_UnitDied", "PB_Intel", function(U)
+-- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table
+-- (killer class did well against the victim's, the victim's did badly against the killer's) and books the exchange,
+-- in cost units, for both generals. A PB unit killed by a player credits that player (proven-threat weighting).
+local function GenOf(Base) return IsValid(Base) and Base.PBState and Base.PBState.General end
+
+hook.Add("PB_UnitDied", "PB_Intel", function(U, Killer)
 	for _, I in pairs(Intel.ByBase) do I:Forget(U.Id) end
+	local Gen = PB.General
+	if not Gen or not U.Role then return end
+	local Cost, Cls = U.Price or 100, Gen.ThreatClass(U.Role, U.Price)
+	local Mine = GenOf(U.Base)
+	if Mine then Mine.Stats.LostCost = Mine.Stats.LostCost + Cost end
+	if Killer and Killer.Role then
+		local Theirs = GenOf(Killer.Base)
+		if Theirs then Theirs.Stats.KilledCost = Theirs.Stats.KilledCost + Cost end
+		Gen.Learn(Killer.Role, Killer.Price, Gen.ThreatClass(Killer.Role, Killer.Price), U.Role, Cost, Cls, "unit:" .. tostring(Killer.Id))
+		return
+	end
+	local P = U.PB_LastPly
+	if IsValid(P) and CurTime() - (U.PB_LastPlyAt or 0) < 15 then
+		P.PB_Kills = (P.PB_Kills or 0) + 1
+		local T = P.PB_Threat
+		Gen.Learn(nil, T and T.Cost or 40, T and T.Cls or "inf", U.Role, Cost, Cls, "ply:" .. tostring(P:UserID()))
+	end
+end)
+
+-- A PB unit that kills a player: its class answered that player's class (players are priced like vehicles).
+hook.Add("PlayerDeath", "PB_Intel", function(Ply, Inflictor, Attacker)
+	local K = (IsValid(Inflictor) and Inflictor.PB_Unit) or (IsValid(Attacker) and Attacker.PB_Unit)
+	if not K or not K.Role or not PB.General then return end
+	local T = Ply.PB_Threat
+	local Theirs = GenOf(K.Base)
+	if Theirs then Theirs.Stats.KilledCost = Theirs.Stats.KilledCost + (T and T.Cost or 40) end
+	PB.General.Learn(K.Role, K.Price, PB.General.ThreatClass(K.Role, K.Price), nil, T and T.Cost or 40, T and T.Cls or "inf", "unit:" .. tostring(K.Id))
 end)
 
 -- Who among the players hurt a PB unit (ACF attributes damage to the gun's owner): used for proven-threat weighting.
