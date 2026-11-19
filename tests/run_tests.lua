@@ -468,5 +468,172 @@ do
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
 end
 
+
+-- Net validation, rate limits, placement, diagnosis, auto difficulty (lua/pb/sv_netcheck.lua) -----------------------
+do
+	dofile(Root .. "lua/pb/sv_netcheck.lua")
+	local NC = PB.NetCheck
+	local inf, nan = math.huge, 0 / 0
+
+	-- scalars
+	Check(NC.Num(nan, 0, 1, 7) == 7 and NC.Num(inf, 0, 1, 7) == 7 and NC.Num("5", 0, 9, 7) == 7 and NC.Num(nil, 0, 1) == nil, "net: Num rejects NaN, inf, strings, nil")
+	Check(NC.Num(99, 0, 10) == 10 and NC.Num(-99, 0, 10) == 0, "net: Num clamps")
+	Check(NC.Int(2.6, 1, 4) == 3 and NC.Int(100, 1, 4) == 4 and NC.Int({}, 1, 4, 2) == 2, "net: Int rounds, clamps, defaults")
+	Check(NC.Str(12, 5) == nil and NC.Str("  hi\0there\n ", 40) == "hithere", "net: Str rejects non-strings, strips control chars and spaces")
+	Check(#NC.Str(string.rep("a", 500), 32) == 32, "net: Str truncates")
+	local Cut = NC.Str("ab" .. string.rep("\xE2\x82\xAC", 5), 6) -- euro sign is 3 bytes; byte 6 lands mid-character
+	Check(Cut == "ab\xE2\x82\xAC", "net: Str never leaves half a UTF-8 character")
+	Check(NC.EntIndex(5) == 5 and NC.EntIndex(0) == nil and NC.EntIndex(1.5) == nil and NC.EntIndex(1e9) == nil and NC.EntIndex(nan) == nil and NC.EntIndex("5") == nil, "net: EntIndex bounds")
+
+	-- decoded-table bounds
+	local Deep = { a = { b = { c = { d = { e = 1 } } } } }
+	Check(NC.Bounded({ a = 1, b = { c = "x" } }, 4, 50, 16) and not NC.Bounded(Deep, 4, 50, 16), "net: Bounded rejects deep tables")
+	local Wide = {} for I = 1, 500 do Wide[I] = I end
+	Check(not NC.Bounded(Wide, 4, 400, 16) and not NC.Bounded({ s = string.rep("x", 600) }, 4, 400, 512), "net: Bounded rejects wide tables and long strings")
+	Check(not NC.Bounded({ f = print }, 4, 50, 16) and not NC.Bounded({ [true] = 1 }, 4, 50, 16) and not NC.Bounded({ n = nan }, 4, 50, 16), "net: Bounded rejects functions, odd keys, NaN")
+
+	-- rate gate: burst, refill, cooldown, per-player isolation, forget
+	local G = NC.NewGate(2, 10)
+	local Ok1 = G:Allow("p1", "x", 4, nil, 0)
+	local Ok2 = G:Allow("p1", "x", 4, nil, 0)
+	local Ok3, Why3 = G:Allow("p1", "x", 4, nil, 0)
+	Check(Ok1 and Ok2 and not Ok3 and Why3 == "rate", "net: gate runs out of tokens (burst 10, cost 4)")
+	Check(G:Allow("p2", "x", 4, nil, 0), "net: another player is not affected by p1's flood")
+	Check(G:Allow("p1", "x", 4, nil, 2), "net: tokens refill with time")
+	local C = NC.NewGate(100, 100)
+	Check(C:Allow("p", "c", 1, 5, 10) and not C:Allow("p", "c", 1, 5, 12) and C:Allow("p", "c", 1, 5, 15.5), "net: per-command cooldown")
+	Check(C:Allow("p", "other", 1, 5, 12), "net: cooldown is per command")
+	Check(C:Allow("p", "c", 1, 5, 3), "net: a clock that went backwards does not lock a player out")
+	C:Forget("p")
+	Check(C:Allow("p", "c", 1, 5, 15.6), "net: Forget clears cooldowns")
+	local Flood = NC.NewGate(12, 30)
+	local Allowed = 0
+	for I = 1, 1000 do if Flood:Allow("evil", "base_update", 2, nil, I * 0.001) then Allowed = Allowed + 1 end end
+	Check(Allowed <= 15 + 7, "net: 1000 commands in one second are cut to " .. Allowed)
+
+	-- config sanitising
+	Check(NC.CleanConfig("x") == nil and NC.CleanConfig(nil) == nil, "net: CleanConfig needs a table")
+	local Cfg = NC.CleanConfig({ Name = "  Foo\0  ", Color = { x = 5, y = -1, z = nan }, Difficulty = 99, MaxUnits = -4, Exclusion = 1, Income = inf,
+		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(K) return K == "combine" end)
+	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
+	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 300 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
+	Check(Cfg.Active == nil and Cfg.AutoDiff == false and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
+	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
+	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
+	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
+	Check(NC.CleanConfig({ Infantry = "combine" }, function(K) return K == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+
+	-- convars
+	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }
+	Check(NC.CvarValue("max_units", Fake, 50) == "10" and NC.CvarValue("max_units", Fake, -3) == "1" and NC.CvarValue("max_units", Fake, true) == "1", "net: CvarValue clamps to the convar's own bounds")
+	Check(NC.CvarValue("max_units", Fake, nan) == nil and NC.CvarValue("max_units", Fake, "x") == nil and NC.CvarValue("max_units", Fake, {}) == nil and NC.CvarValue("max_units", nil, 1) == nil, "net: CvarValue rejects junk")
+	Check(NC.CvarValue("nav_source", Fake, "grid") == "grid" and NC.CvarValue("nav_source", Fake, "rm -rf") == nil and NC.CvarValue("nav_source", Fake, 3) == nil, "net: string convars are whitelisted")
+
+	-- every command in sv_net.lua has a spec row and the other way round
+	local F = io.open(Root .. "lua/pb/sv_net.lua", "rb")
+	if F then
+		local Src = F:read("*a") F:close()
+		local Seen, Missing = {}, {}
+		for Name in Src:gmatch("\nCommands%.([%w_]+)%s*=") do
+			Seen[Name] = true
+			if not NC.CmdSpec[Name] then Missing[#Missing + 1] = Name end
+		end
+		Check(#Missing == 0, "net: every Commands.* has a CmdSpec row (missing: " .. table.concat(Missing, ",") .. ")")
+		local Dead = {}
+		for Name in pairs(NC.CmdSpec) do if not Seen[Name] then Dead[#Dead + 1] = Name end end
+		Check(#Dead == 0, "net: every CmdSpec row has a handler (dead: " .. table.concat(Dead, ",") .. ")")
+		local Bad = {}
+		for Name, S in pairs(NC.CmdSpec) do if not (S.Cost and S.Cost > 0 and #Name <= 24) then Bad[#Bad + 1] = Name end end
+		Check(#Bad == 0, "net: every command costs tokens and has a short name")
+		local Pub = {}
+		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
+		table.sort(Pub)
+		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
+	end
+
+	-- placement
+	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
+	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
+	Check(NC.WarSeparation(100000) <= 8000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays bounded")
+	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
+	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
+
+	local Cands, Comps = {}, {}
+	for X = 0, 9 do for Y = 0, 9 do Cands[#Cands + 1] = { x = X * 1000, y = Y * 1000 } Comps[#Cands] = (X < 5) and 1 or 2 end end
+	local Picked = NC.PickSpots(Cands, { { x = 0, y = 0 }, { x = 9000, y = 9000 } }, { Comp = Comps, MinSep = 1000 })
+	Check(#Picked == 2 and Cands[Picked[1]].x < 5000 and Cands[Picked[2]].x < 5000, "war: both armies stay in one connected area (the far corner is on another island)")
+	local P2 = NC.PickSpots(Cands, { { x = 0, y = 0 }, { x = 9000, y = 9000 } }, { MinSep = 1000 })
+	Check(#P2 == 2 and Cands[P2[2]].x == 9000 and Cands[P2[2]].y == 9000, "war: two armies get the two wanted corners")
+	local Valids = 0
+	local P3 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Valid = function(I) Valids = Valids + 1 return Cands[I].x >= 3000 end, MaxChecks = 5 })
+	Check(#P3 == 0 and Valids <= 10, "war: ground checks are bounded (" .. Valids .. " calls)")
+	local P4 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Existing = { { x = 0, y = 0 } }, MinSep = 1500 })
+	Check(#P4 == 1 and (Cands[P4[1]].x ^ 2 + Cands[P4[1]].y ^ 2) >= 1500 ^ 2, "war: a new army keeps its distance from an existing one")
+	local P5, R5 = NC.PickSpots({ { x = 0, y = 0 }, { x = 800, y = 0 } }, { { x = 0, y = 0 }, { x = 0, y = 0 } }, { MinSep = 1500 })
+	Check(#P5 == 2 and R5 == true, "war: on a tiny map the spacing relaxes instead of failing")
+	Check(#NC.PickSpots({}, { { x = 0, y = 0 } }, {}) == 0, "war: no candidates, no crash")
+
+	-- auto difficulty never leaves 2..4, needs two readings, has a cooldown
+	local St, Dif = {}, 3
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 3, "diff: one strong reading changes nothing")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 2, "diff: two strong readings ease a winner by one")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 2, "diff: cooldown and the floor hold")
+	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 2, "diff: never below Regular")
+	local S2, D2 = {}, 3
+	for T = 0, 3000, 30 do D2 = NC.AdaptDifficulty(S2, D2, -0.9, T) end Check(D2 == 4, "diff: a loser is sharpened up to Ace and no further")
+	local S3, D3 = {}, 3
+	for T = 0, 600, 30 do D3 = NC.AdaptDifficulty(S3, D3, (math.floor(T / 30) % 2 == 0) and 0.9 or -0.9, T) end Check(D3 == 3, "diff: an alternating signal does not move it")
+	Check(NC.Lead(0, 0, 0, 0, 2) == 0 and NC.Lead(50, 0, 5, 5, 2) > 0.35 and NC.Lead(0, 50, 0, 5, 2) < -0.35, "diff: lead is 0 for nothing, positive for a winner, negative for a loser")
+	Check(NC.Lead(1e9, 0, 99, 1, 1) <= 1 and NC.Lead(0, 1e9, 0, 1, 1) >= -1, "diff: lead stays within -1..1")
+
+	-- plain-language text
+	Check(NC.Humanize(nil) == "" and NC.Humanize("Advanced Duplicator 2 is not installed"):find("Workshop") ~= nil, "text: known errors become instructions")
+	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
+	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
+	Check(NC.OrderText(nil) == "Idle" and NC.OrderText("capture", "Bravo") == "Capturing Bravo" and NC.OrderText("retreat", "Bravo") == "Retreating", "text: order labels")
+	Check(NC.OrderText("zzz weird") ~= "" and #NC.OrderText("x", string.rep("q", 99)) <= 40, "text: unknown orders and long zone names are bounded")
+
+	-- diagnosis: every problem a player can see has a sentence, and a button where a fix exists
+	local Healthy = { Enabled = true, HasACF = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
+		Bases = 2, Zones = 5, ZoneCount = 5, LibraryEnabled = 9, Errors = {} }
+	Check(#NC.Diagnose(Healthy) == 0, "problems: a healthy war lists nothing")
+	local function Find(Facts, Id)
+		for _, P in ipairs(NC.Diagnose(Facts)) do if P.Id == Id then return P end end
+	end
+	local function With(Key, Val) local T = {} for K, V in pairs(Healthy) do T[K] = V end T[Key] = Val return T end
+	local P = Find(With("HasSweps", false), "no_sweps")
+	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
+	P = Find(With("HasPaste", false), "no_paste")
+	Check(P and P.Text:find("Advanced Duplicator 2") and P.Link and P.Sev == 3, "problems: no AdvDupe2 names exactly what is missing")
+	P = Find(With("NavReady", false), "nav_missing")
+	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
+	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")
+	P = Find(With("NavSource", "grid"), "nav_grid")
+	Check(P and P.Fix == "nav_generate" and P.Sev == 1, "problems: grid navigation is information with a navmesh button")
+	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
+	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
+	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
+	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")
+	local Order = NC.Diagnose({ Enabled = false, HasACF = false, Bases = 1, NavReady = true, NavSource = "grid" })
+	local Sorted = true
+	for I = 2, #Order do if Order[I - 1].Sev < Order[I].Sev then Sorted = false end end
+	Check(Sorted and #Order >= 3, "problems: most serious first")
+	Check(#NC.Diagnose({}) >= 0, "problems: an empty facts table does not throw")
+	for _, Row in ipairs(NC.Diagnose({ Enabled = false, HasACF = true, HasPaste = false, LibraryEnabled = 0, Bases = 1, NavReady = false, Errors = { { Text = "no spawn" } } })) do
+		Check(type(Row.Text) == "string" and #Row.Text < 400 and not Row.Text:find("nil") and (not Row.Fix or Row.FixLabel), "problems: " .. Row.Id .. " is one plain sentence" .. (Row.Fix and " with a labelled button" or ""))
+	end
+
+	-- kill feed merging
+	local Feed = {}
+	for _ = 1, 30 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
+	Check(#Feed == 1 and Feed[1].N == 30, "feed: thirty identical kills are one line with a count")
+	for _ = 1, 100 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
+	Check(Feed[1].N == 31, "feed: the count is capped at what the wire format holds")
+	local Many, Kept = {}, 0
+	for I = 1, 100 do if NC.FeedAdd(Many, { VK = 1, VB = I, VR = 0, KK = 0, KB = 0, KR = 0, VN = "", KN = "" }, 16) then Kept = Kept + 1 end end
+	Check(#Many == 16 and Kept == 16, "feed: the pending list is bounded")
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

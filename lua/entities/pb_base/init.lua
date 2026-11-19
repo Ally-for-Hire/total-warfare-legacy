@@ -18,6 +18,24 @@ local function AutoName(Index)
 	return Word .. " " .. NOUNS[(Index - 1 + Round) % #NOUNS + 1] .. (Round > 0 and " " .. (Round + 1) or "")
 end
 
+-- First palette slot no other base uses (by colour or by auto name), so a removed base's look is reused and two bases
+-- never look alike. All slots taken: continue the sequence (names get a numeral).
+local function FreeIndex()
+	local Bases = PB.ActiveBases()
+	for I = 1, #PALETTE do
+		local Used = false
+		for _, B in ipairs(Bases) do
+			local C = B:GetFactionColor()
+			if B:GetFactionName() == AutoName(I) or (math.abs(C.x - PALETTE[I].x) < 0.02 and math.abs(C.y - PALETTE[I].y) < 0.02 and math.abs(C.z - PALETTE[I].z) < 0.02) then
+				Used = true
+				break
+			end
+		end
+		if not Used then return I end
+	end
+	return #Bases + 1
+end
+
 local function NewID()
 	return string.format("%08x%06x", os.time(), math.random(0, 0xFFFFFF))
 end
@@ -46,14 +64,14 @@ function ENT:Initialize()
 
 	-- Defaults only for fields nothing (dupe / persistence) has filled yet.
 	local Fresh = self:GetPersistID() == ""
-	local Count = #PB.ActiveBases()
+	local Slot = FreeIndex()
 	if Fresh then
 		self:SetPersistID(NewID())
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
-	if self:GetFactionName() == "" then self:SetFactionName(AutoName(Count + 1)) end
-	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(Count % #PALETTE) + 1]) end
+	if self:GetFactionName() == "" then self:SetFactionName(AutoName(Slot)) end
+	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(Slot - 1) % #PALETTE + 1]) end
 	if self:GetDifficulty() == 0 then self:SetDifficulty(3) end
 	if self:GetMaxUnits() == 0 and Fresh then self:SetMaxUnits(6) end
 	if self:GetExclusion() <= 0 then self:SetExclusion(PB.CV.Exclusion:GetFloat()) end
@@ -86,6 +104,7 @@ function ENT:GetConfig()
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
 		Exclusion = self:GetExclusion(), Income = self:GetIncomeMult(), Active = self:GetBaseActive(),
 		Persistent = self:GetPersistent(), Roster = Roster, Infantry = self:GetInfantryKind(),
+		AutoDiff = self.PBState.AutoDiff ~= false,
 	}
 end
 
@@ -102,6 +121,7 @@ function ENT:ApplyConfig(Cfg)
 	if isnumber(Cfg.Income) then self:SetIncomeMult(math.Clamp(Cfg.Income, 0, 10)) end
 	if isbool(Cfg.Active) then self:SetBaseActive(Cfg.Active) end
 	if isbool(Cfg.Persistent) then self:SetPersistent(Cfg.Persistent) end
+	if isbool(Cfg.AutoDiff) then self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } } self.PBState.AutoDiff = Cfg.AutoDiff end
 	if isstring(Cfg.Infantry) and (Cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[Cfg.Infantry])) then self:SetInfantryKind(Cfg.Infantry) end
 	if istable(Cfg.Roster) then
 		local Roster = {}
