@@ -125,6 +125,7 @@ PB.MapPresets = PB.MapPresets or {
 }
 local PRESET_REACH = 2500
 local PRESET_MAX_SEP, PRESET_SEP = 10000, 9000
+local WAR_POINTS, WAR_INCOME = 1200, 2 -- default base: 300 points, income x1 (slow build-up, no early fights)
 
 local function PresetWants(Cands, Count)
 	local P = PB.MapPresets[game.GetMap()]
@@ -226,7 +227,9 @@ local function Place(Ply, Count, Add, UseNav)
 
 	local Made = {}
 	for _, I in ipairs(Picked) do
-		local B = BaseAt(GroundOf[I], Center, Ply)
+		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
+		local B = BaseAt(GroundOf[I], Center, Ply, { Income = WAR_INCOME })
+		if B then B:SetPoints(math.max(B:GetPoints(), WAR_POINTS)) end
 		if not B then
 			for _, M in ipairs(Made) do if IsValid(M) then M:Remove() end end
 			return nil, "The server could not create a base (entity limit?). Nothing was changed."
