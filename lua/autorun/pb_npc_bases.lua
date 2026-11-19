@@ -1,0 +1,34 @@
+-- PB NPC Bases - loader.
+-- Persistent ACF NPC bases that capture map zones with AIO-controlled ACF vehicles.
+-- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
+
+PB = PB or {}
+PB.Version = "0.1.0"
+
+local function Shared(Name)
+	if SERVER then AddCSLuaFile("pb/" .. Name) end
+	include("pb/" .. Name)
+end
+
+local function Server(Name)
+	if SERVER then include("pb/" .. Name) end
+end
+
+local function Client(Name)
+	if SERVER then AddCSLuaFile("pb/" .. Name) else include("pb/" .. Name) end
+end
+
+Shared("sh_config.lua")
+
+Server("sv_scheduler.lua")
+Server("sv_factions.lua")
+Server("sv_nav.lua")
+Server("sv_zones.lua")
+Server("sv_vehicles.lua")
+Server("sv_unit.lua")
+Server("sv_commander.lua")
+Server("sv_persist.lua")
+Server("sv_net.lua")
+
+Client("cl_hud.lua")
+Client("cl_menu.lua")

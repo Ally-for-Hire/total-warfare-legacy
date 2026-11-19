@@ -1,0 +1,6 @@
+{
+	"title": "PB NPC Bases (ACF)",
+	"type": "tool",
+	"tags": ["fun", "build"],
+	"ignore": ["*.md", ".git/*", "tools/*", "tests/*"]
+}

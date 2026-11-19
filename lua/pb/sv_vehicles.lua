@@ -1,0 +1,341 @@
+-- Vehicle library: Advanced Duplicator 2 files that contain an ACF All-In-One controller.
+-- Decoded dupes are cached once; every paste goes through one global, rate-limited queue so the
+-- unavoidable paste hitch never stacks. Each vehicle is profiled live (ACF cost, mass, guns,
+-- power-to-weight) the first time it spawns, which is what the commanders use to pick roles.
+
+PB.Vehicles = PB.Vehicles or {}
+local V = PB.Vehicles
+
+local LIB_FILE = "pb_bases/vehicles.json"
+local SEARCH_ROOTS = { "pb_vehicles", "advdupe2" }
+
+V.Library    = V.Library or {}   -- [id] = entry
+V.Cache      = V.Cache or {}     -- [path] = { Dupe, YawOffset, Footprint, HeadZ }
+V.Queue      = V.Queue or {}
+V.LastPaste  = V.LastPaste or 0
+V.LastByBase = V.LastByBase or {}
+
+-- Library persistence ---------------------------------------------------------------------------
+
+function V.Save()
+	file.CreateDir("pb_bases")
+	file.Write(LIB_FILE, util.TableToJSON(V.Library, true))
+end
+
+function V.Load()
+	local Raw = file.Read(LIB_FILE, "DATA")
+	local Tbl = Raw and util.JSONToTable(Raw)
+	V.Library = istable(Tbl) and Tbl or {}
+end
+V.Load()
+
+local function SafeName(Path)
+	return string.StripExtension(string.GetFileFromFilename(Path))
+end
+
+--- Recursively lists dupe files the server can read (depth/entry capped for big collections).
+function V.ListFiles()
+	local Out = {}
+	local function Walk(Dir, Depth)
+		if Depth > 5 or #Out >= 800 then return end
+		local Files, Dirs = file.Find(Dir .. "/*", "DATA")
+		for _, F in ipairs(Files or {}) do
+			if string.EndsWith(F, ".txt") then Out[#Out + 1] = Dir .. "/" .. F end
+		end
+		for _, D in ipairs(Dirs or {}) do Walk(Dir .. "/" .. D, Depth + 1) end
+	end
+	for _, Root in ipairs(SEARCH_ROOTS) do Walk(Root, 0) end
+	return Out
+end
+
+function V.Add(Path, Name, Role)
+	if not isstring(Path) or not file.Exists(Path, "DATA") then return false, "file not found" end
+	if string.find(Path, "..", 1, true) then return false, "bad path" end
+	V.Library[Path] = V.Library[Path] or { ID = Path, Enabled = true, Role = "auto", CostOverride = 0 }
+	local E = V.Library[Path]
+	E.Name = Name and Name ~= "" and string.sub(Name, 1, 48) or E.Name or SafeName(Path)
+	if Role and (Role == "auto" or PB.Roles[Role]) then E.Role = Role end
+	V.Cache[Path] = nil
+	V.Save()
+	return true
+end
+
+function V.Remove(ID)
+	V.Library[ID] = nil
+	V.Cache[ID] = nil
+	V.Save()
+end
+
+function V.Role(E)
+	if E.Role and E.Role ~= "auto" and PB.Roles[E.Role] then return E.Role end
+	return E.Profile and E.Profile.AutoRole or "medium"
+end
+
+--- Supply price. The cheapest profiled enabled vehicle costs 100; others scale by ACF cost.
+function V.Price(E)
+	if E.CostOverride and E.CostOverride > 0 then return E.CostOverride end
+	local Cost = E.Profile and E.Profile.Cost
+	if not Cost or Cost <= 0 then return 150 end
+	local Cheapest = math.huge
+	for _, O in pairs(V.Library) do
+		local C = O.Enabled and O.Profile and O.Profile.Cost
+		if C and C > 0 and C < Cheapest then Cheapest = C end
+	end
+	return math.Clamp(math.Round(100 * Cost / Cheapest), 60, 600)
+end
+
+--- Combat power estimate used for force ratios (1 = cheapest vehicle).
+function V.Power(E)
+	return V.Price(E) / 100
+end
+
+-- Decoding --------------------------------------------------------------------------------------
+
+local function Analyze(Dupe)
+	local Footprint, BaseYaw = 60, nil
+	for _, Ent in pairs(Dupe.Entities) do
+		local P = Ent.PhysicsObjects and Ent.PhysicsObjects[0]
+		if P and P.Pos then
+			Footprint = math.max(Footprint, math.sqrt(P.Pos.x * P.Pos.x + P.Pos.y * P.Pos.y))
+			if Ent.Class == "acf_baseplate" and P.Angle then BaseYaw = P.Angle.y end
+		end
+	end
+	return Footprint + 40, BaseYaw or 0
+end
+
+function V.Decode(Path)
+	local C = V.Cache[Path]
+	if C then return C end
+
+	if not AdvDupe2 or not AdvDupe2.Decode or not (AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
+		return nil, "Advanced Duplicator 2 is not installed"
+	end
+
+	local Raw = file.Read(Path, "DATA")
+	if not Raw then return nil, "cannot read " .. Path end
+
+	local Ok, Success, Dupe = pcall(AdvDupe2.Decode, Raw)
+	if not Ok then return nil, "decode error: " .. tostring(Success) end
+	if not Success or not istable(Dupe) then return nil, "decode failed: " .. tostring(Dupe) end
+	if not Dupe.Entities or not Dupe.HeadEnt then return nil, "not an AdvDupe2 contraption" end
+
+	local HasController = false
+	for _, Ent in pairs(Dupe.Entities) do
+		if Ent.Class == "acf_controller" then HasController = true break end
+	end
+	if not HasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
+
+	local Footprint, BaseYaw = Analyze(Dupe)
+	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0 }
+	V.Cache[Path] = C
+	return C
+end
+
+-- Paste -----------------------------------------------------------------------------------------
+
+--- Picks the player a paste is attributed to (ACF/AdvDupe2 permission checks require one).
+function V.PickOwner(Base)
+	local Want = Base.PBState and Base.PBState.OwnerSID
+	local Admin, Any
+	for _, P in ipairs(player.GetHumans()) do
+		if Want and P:SteamID64() == Want then return P end
+		if not Admin and P:IsAdmin() then Admin = P end
+		Any = Any or P
+	end
+	return Admin or Any
+end
+
+hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(Ply, Ent)
+	if Ent.PB_IsBase and Ent.PBState then Ent.PBState.OwnerSID = Ply:SteamID64() end
+end)
+
+-- During a PB paste the vehicle must not land in the attributed player's undo list, cleanup list
+-- or entity limits: it belongs to the NPC faction, not to them.
+local Noop = function() end
+hook.Add("PlayerCheckLimit", "PB_PasteLimits", function()
+	if PB.Pasting then return true end
+end)
+
+local function PasteGuarded(Ply, Ents, Cons, Pos, Ang)
+	local U = undo
+	local OC, OA, OS, OF = U.Create, U.AddEntity, U.SetPlayer, U.Finish
+	local Meta = FindMetaTable("Player")
+	local OCl, OCo = Meta.AddCleanup, Meta.AddCount
+
+	U.Create, U.AddEntity, U.SetPlayer, U.Finish = Noop, Noop, Noop, Noop
+	Meta.AddCleanup, Meta.AddCount = Noop, Noop
+	PB.Pasting = true
+	Ply.AdvDupe2 = Ply.AdvDupe2 or {}
+
+	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, Ply, Ents, Cons, Pos, Ang, nil, true)
+
+	PB.Pasting = false
+	U.Create, U.AddEntity, U.SetPlayer, U.Finish = OC, OA, OS, OF
+	Meta.AddCleanup, Meta.AddCount = OCl, OCo
+
+	if not Ok then return nil, tostring(Created) end
+	return Created
+end
+
+local HullTr = {}
+local HullData = { output = HullTr, mask = MASK_SOLID }
+
+--- Finds a clear ground spot around Center for a vehicle with the given footprint radius.
+function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
+	local Step = 360 / 12
+	for Ring = 1, 4 do
+		local Dist = 250 + Footprint * 1.4 * Ring
+		for I = 0, 11 do
+			-- 0, +30, -30, +60, -60 ... degrees around the preferred facing
+			local Yaw = Facing + math.ceil(I / 2) * Step * (I % 2 == 0 and 1 or -1)
+			local Dir = Angle(0, Yaw, 0):Forward()
+			local P = Center + Dir * Dist
+			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
+			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid then
+				HullData.start = Down.HitPos + Vector(0, 0, 24)
+				HullData.endpos = Down.HitPos + Vector(0, 0, 26)
+				HullData.mins = Vector(-Footprint, -Footprint, 0)
+				HullData.maxs = Vector(Footprint, Footprint, 120)
+				HullData.filter = Filter
+				util.TraceHull(HullData)
+				if not HullTr.Hit then return Down.HitPos end
+			end
+		end
+	end
+end
+
+--- Synchronously pastes a library entry. Returns entity list, controller (or nil, error).
+function V.Spawn(E, Pos, Yaw, Owner)
+	local C, Err = V.Decode(E.ID)
+	if not C then E.Error = Err return nil, nil, Err end
+	if not IsValid(Owner) then return nil, nil, "no player online to attribute the paste to" end
+
+	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
+	local Created, PErr = PasteGuarded(Owner, Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))
+	if not Created then E.Error = PErr return nil, nil, PErr end
+
+	local List, Controllers = {}, {}
+	for _, Ent in pairs(Created) do
+		if IsValid(Ent) then
+			List[#List + 1] = Ent
+			if Ent:GetClass() == "acf_controller" then Controllers[#Controllers + 1] = Ent end
+		end
+	end
+
+	if #Controllers == 0 then
+		for _, Ent in ipairs(List) do Ent:Remove() end
+		E.Error = "paste produced no controller"
+		return nil, nil, E.Error
+	end
+
+	E.Error = nil
+	return List, Controllers
+end
+
+-- Profiling -------------------------------------------------------------------------------------
+
+local function AutoRole(P)
+	if P.Caliber >= 100 and P.Mass >= 40000 then return "heavy" end
+	if P.Caliber >= 90 and P.PW < 14 and P.Mass < 40000 then return "destroyer" end
+	if P.Mass < 18000 or (P.PW >= 24 and P.Caliber < 60) then return "light" end
+	if P.Caliber < 50 or P.Racks > 0 and P.Caliber < 75 then return "support" end
+	return "medium"
+end
+
+--- Measures a live vehicle and stores the profile on its library entry.
+function V.Profile(E, Ctrl)
+	if not IsValid(Ctrl) then return end
+	local Con = Ctrl.CFW_GetContraption and Ctrl:CFW_GetContraption()
+	if not Con then return end
+
+	local P = { Mass = 0, Caliber = 0, MuzzleVel = 0, Power = 0, Guns = 0, Racks = 0, Crew = 0, Ents = 0, Cost = 0 }
+	for Ent in pairs(Con.ents or {}) do
+		if IsValid(Ent) then
+			P.Ents = P.Ents + 1
+			local Phys = Ent:GetPhysicsObject()
+			if IsValid(Phys) then P.Mass = P.Mass + Phys:GetMass() end
+		end
+	end
+	for Gun in pairs(Ctrl.Guns or {}) do
+		if IsValid(Gun) and not (Ctrl.GunsSmoke and Ctrl.GunsSmoke[Gun]) then
+			P.Guns = P.Guns + 1
+			if (Gun.Caliber or 0) > P.Caliber then
+				P.Caliber = Gun.Caliber or 0
+				P.MuzzleVel = Gun.BulletData and Gun.BulletData.MuzzleVel or 0
+			end
+		end
+	end
+	for Rack in pairs(Ctrl.Racks or {}) do if IsValid(Rack) then P.Racks = P.Racks + 1 end end
+	for Eng in pairs(Ctrl.Engines or {}) do if IsValid(Eng) then P.Power = P.Power + (Eng.PeakPower or 0) end end
+	for _ in pairs(Con.entsbyclass and Con.entsbyclass.acf_crew or {}) do P.Crew = P.Crew + 1 end
+
+	local CostSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
+	if CostSystem and CostSystem.CalcCostsFromContraption then
+		local Ok, Cost = pcall(CostSystem.CalcCostsFromContraption, Con)
+		if Ok and isnumber(Cost) then P.Cost = Cost end
+	end
+	if P.Cost <= 0 then P.Cost = P.Mass / 100 + P.Caliber * 3 end
+
+	P.PW = P.Mass > 0 and P.Power / (P.Mass / 1000) or 0 -- kW per tonne
+	P.AutoRole = AutoRole(P)
+	P.When = os.time()
+	E.Profile = P
+	V.Save()
+	return P
+end
+
+-- Global paste queue ----------------------------------------------------------------------------
+
+--- Request = { Base, Entry, OnSpawned(entList, controllers) , OnFail(err) }
+function V.Enqueue(Req)
+	V.Queue[#V.Queue + 1] = Req
+end
+
+function V.QueuedFor(Base)
+	local N = 0
+	for _, R in ipairs(V.Queue) do if R.Base == Base then N = N + 1 end end
+	return N
+end
+
+PB.Sched.Every("vehicle_paste", 0.25, function(Now)
+	if #V.Queue == 0 then return end
+	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
+	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
+
+	-- Fairness: the base that pasted least recently goes first.
+	local Pick, PickT = nil, math.huge
+	for I = #V.Queue, 1, -1 do
+		local R = V.Queue[I]
+		if not IsValid(R.Base) then
+			table.remove(V.Queue, I)
+		else
+			local T = V.LastByBase[R.Base] or 0
+			if T <= PickT then Pick, PickT = I, T end
+		end
+	end
+	if not Pick then return end
+
+	local Req = table.remove(V.Queue, Pick)
+	V.LastPaste = Now
+	V.LastByBase[Req.Base] = Now
+
+	local Owner = V.PickOwner(Req.Base)
+	local Spot = V.FindSpawnSpot(Req.Base:GetPos(), (V.Decode(Req.Entry.ID) or {}).Footprint or 150, Req.Yaw or Req.Base:GetAngles().y, { Req.Base })
+	if not Spot then
+		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
+		return
+	end
+
+	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y, Owner)
+	if not List then
+		if Req.OnFail then Req.OnFail(Err) end
+		return
+	end
+	Req.OnSpawned(List, Controllers, Spot)
+end)
+
+function V.RemoveEnts(List)
+	for _, Ent in ipairs(List or {}) do
+		if IsValid(Ent) then Ent:Remove() end
+	end
+end

@@ -1,0 +1,240 @@
+-- Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation.
+-- Zones are pb_zone entities so their state networks for free; manual zones persist per map,
+-- auto zones are regenerated (never inside any base's exclusion radius).
+
+PB.Zones = PB.Zones or {}
+local Zones = PB.Zones
+Zones.Set = Zones.Set or {}
+
+function Zones.Register(Z) Zones.Set[Z] = true end
+function Zones.Unregister(Z) Zones.Set[Z] = nil end
+
+function Zones.All()
+	local Out = {}
+	for Z in pairs(Zones.Set) do
+		if IsValid(Z) then Out[#Out + 1] = Z else Zones.Set[Z] = nil end
+	end
+	return Out
+end
+
+function Zones.NextName()
+	local Used = {}
+	for _, Z in ipairs(Zones.All()) do Used[Z:GetZoneName()] = true end
+	for _, Name in ipairs(PB.ZoneNames) do
+		if not Used[Name] then return Name end
+	end
+	return "Zone " .. (#Zones.All() + 1)
+end
+
+function Zones.Create(Pos, Name, Radius, Manual)
+	local Z = ents.Create("pb_zone")
+	if not IsValid(Z) then return end
+	Z:SetPos(Pos)
+	Z:SetManual(Manual and true or false)
+	if Name then Z:SetZoneName(Name) end
+	if Radius then Z:SetRadius(Radius) end
+	Z:Spawn()
+	return Z
+end
+
+function Zones.ClearAuto()
+	for _, Z in ipairs(Zones.All()) do
+		if not Z:GetManual() then Z:Remove() end
+	end
+end
+
+local function OutsideExclusions(Pos, Pad)
+	for _, Base in ipairs(PB.ActiveBases()) do
+		local R = Base:GetExclusion() + Pad
+		if Base:GetPos():DistToSqr(Pos) < R * R then return false end
+	end
+	return true
+end
+
+--- Farthest-point sampling over the drivable component of the first base, biased toward the
+--- middle of the bases so zones sit between factions instead of in map corners.
+--- Runs as a budgeted scheduler job (thousands of candidates x anchors would otherwise hitch).
+local Generate = function() end
+function Zones.AutoGenerate()
+	if not PB.Nav.Ready or #PB.ActiveBases() == 0 then return false, "nav not ready or no bases" end
+	PB.Sched.Job("zones_gen", function()
+		local Ok, Err = Generate()
+		if Ok == false then print("[PB] zone generation: " .. tostring(Err)) end
+	end)
+	return true
+end
+
+function Generate()
+	local Nav = PB.Nav
+	local Bases = PB.ActiveBases()
+	if not Nav.Ready or #Bases == 0 then return false, "nav not ready or no bases" end
+
+	Zones.ClearAuto()
+	local Want = PB.CV.ZoneCount:GetInt() - #Zones.All()
+	if Want <= 0 then return true end
+
+	local Root = Nav.Nearest(Bases[1]:GetPos())
+	if not Root then return false, "no nav node near base" end
+	local Comp = Nav.Comp[Root]
+
+	local Centroid = Vector()
+	for _, B in ipairs(Bases) do Centroid:Add(B:GetPos()) end
+	Centroid:Div(#Bases)
+
+	local Radius = PB.CV.ZoneRadius:GetFloat()
+	local Candidates = {}
+	local Stride = math.max(1, math.floor(Nav.Count / 4000))
+	for N = 1, Nav.Count, Stride do
+		if Nav.Comp[N] == Comp and OutsideExclusions(Nav.Pos[N], Radius) then
+			Candidates[#Candidates + 1] = Nav.Pos[N]
+		end
+	end
+	if #Candidates == 0 then return false, "no candidate nodes outside exclusion radii" end
+
+	local Anchors = {}
+	for _, B in ipairs(Bases) do Anchors[#Anchors + 1] = B:GetPos() end
+	for _, Z in ipairs(Zones.All()) do Anchors[#Anchors + 1] = Z:GetPos() end
+
+	-- Spread scale: farther-apart bases => more spread allowed.
+	local Spread = 4000
+	for _, B in ipairs(Bases) do Spread = math.max(Spread, B:GetPos():Distance(Centroid)) end
+	local MinSpacing = math.max(Radius * 2.4, 1400)
+
+	local Placed = 0
+	for _ = 1, Want do
+		local Best, BestScore = nil, -math.huge
+		for I = 1, #Candidates do
+			local P = Candidates[I]
+			local MinD = math.huge
+			for J = 1, #Anchors do
+				local D = P:DistToSqr(Anchors[J])
+				if D < MinD then MinD = D end
+			end
+			MinD = math.sqrt(MinD)
+			if MinD >= MinSpacing then
+				local Score = math.min(MinD, 6000) - 0.35 * math.max(0, P:Distance(Centroid) - Spread * 0.6)
+				if Score > BestScore then Best, BestScore = P, Score end
+			end
+			if I % 250 == 0 then PB.Sched.Yield() end
+		end
+		if not Best then break end
+		Zones.Create(Best + Vector(0, 0, 2), nil, Radius, false)
+		Anchors[#Anchors + 1] = Best
+		Placed = Placed + 1
+	end
+
+	hook.Run("PB_ZonesChanged")
+	return true, Placed
+end
+
+-- Generate once nav is ready and at least one base exists (and when the first base appears).
+local function MaybeAutoGenerate()
+	if not PB.Nav.Ready or #PB.ActiveBases() == 0 then return end
+	for _, Z in ipairs(Zones.All()) do
+		if not Z:GetManual() then return end -- already have auto zones
+	end
+	if PB.CV.ZoneCount:GetInt() > #Zones.All() and not PB.Sched.JobRunning("zones_gen") then Zones.AutoGenerate() end
+end
+hook.Add("PB_NavReady", "PB_ZonesAuto", function() timer.Simple(1, MaybeAutoGenerate) end)
+hook.Add("PB_BaseChanged", "PB_ZonesAuto", function() timer.Create("PB_ZonesAutoDebounce", 2, 1, MaybeAutoGenerate) end)
+
+-- Capture simulation ---------------------------------------------------------------------------
+
+local function SideKey(Base)
+	local A = Base:GetAlliance()
+	return A ~= 0 and ("a" .. A) or Base
+end
+
+local Present = {}
+
+PB.Sched.Every("zones_capture", 1, function()
+	local CapTime = PB.CV.CaptureTime:GetFloat()
+	local AllZones = Zones.All()
+	if #AllZones == 0 then return end
+
+	local Units = PB.Units and PB.Units.All() or {}
+	local Players = player.GetAll()
+
+	for _, Z in ipairs(AllZones) do
+		local ZPos, R = Z:GetPos(), Z:GetRadius()
+		local R2 = R * R
+		table.Empty(Present)
+
+		-- Power per side (alliance), and the strongest base inside each side.
+		for I = 1, #Units do
+			local U = Units[I]
+			if U.Alive and U.Pos and U.Pos:DistToSqr(ZPos) < R2 and IsValid(U.Base) then
+				local Key = SideKey(U.Base)
+				local S = Present[Key]
+				if not S then S = { Power = 0, Best = U.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
+				S.Power = S.Power + 1
+				S.ByBase[U.Base] = (S.ByBase[U.Base] or 0) + 1
+				if S.ByBase[U.Base] > S.BestPower then S.Best, S.BestPower = U.Base, S.ByBase[U.Base] end
+			end
+		end
+		for I = 1, #Players do
+			local P = Players[I]
+			local Base = P:Alive() and PB.PlayerBase(P)
+			if Base and P:GetPos():DistToSqr(ZPos) < R2 then
+				local Key = SideKey(Base)
+				local S = Present[Key]
+				if not S then S = { Power = 0, Best = Base, BestPower = 0, ByBase = {} } Present[Key] = S end
+				S.Power = S.Power + 1
+			end
+		end
+
+		local Sides, Only = 0, nil
+		for _, S in pairs(Present) do Sides = Sides + 1 Only = S end
+
+		Z:SetContested(Sides > 1)
+		if Sides == 1 then
+			local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
+			local Rate = math.sqrt(math.min(Only.Power, 4)) / CapTime
+			local Progress = Z:GetProgress()
+
+			local OwnerFriendly = IsValid(Owner) and not PB.BasesHostile(Owner, Only.Best)
+			if OwnerFriendly then
+				Z:SetProgress(math.min(1, Progress + Rate))
+				Z:SetCapBase(Owner)
+			elseif IsValid(Owner) then
+				-- Neutralize the enemy hold first.
+				Progress = Progress - Rate
+				if Progress <= 0 then
+					Z:SetOwnerBase(NULL)
+					Z:SetCapBase(Only.Best)
+					Z:SetProgress(0)
+					hook.Run("PB_ZoneLost", Z, Owner)
+				else
+					Z:SetProgress(Progress)
+				end
+			else
+				if not IsValid(Cap) or PB.BasesHostile(Cap, Only.Best) then
+					Z:SetCapBase(Only.Best)
+					Progress = 0
+				end
+				Progress = Progress + Rate
+				if Progress >= 1 then
+					Z:SetProgress(1)
+					Z:SetOwnerBase(Z:GetCapBase())
+					hook.Run("PB_ZoneCaptured", Z, Z:GetCapBase())
+				else
+					Z:SetProgress(Progress)
+				end
+			end
+		elseif Sides == 0 and not IsValid(Z:GetOwnerBase()) and Z:GetProgress() > 0 then
+			Z:SetProgress(math.max(0, Z:GetProgress() - 0.5 / CapTime)) -- abandoned partial caps decay
+		end
+	end
+
+	-- Per-base zone counts (drives income and the base HUD).
+	local Held = {}
+	for _, Z in ipairs(AllZones) do
+		local O = Z:GetOwnerBase()
+		if IsValid(O) then Held[O] = (Held[O] or 0) + 1 end
+	end
+	for _, Base in ipairs(PB.ActiveBases()) do Base:SetZonesHeld(Held[Base] or 0) end
+end)
+
+hook.Add("PB_ZoneCaptured", "PB_Notify", function(Z, Base)
+	if PB.Notify and IsValid(Base) then PB.Notify(Base:GetFactionName() .. " captured " .. Z:GetZoneName(), Base:GetColorObj()) end
+end)

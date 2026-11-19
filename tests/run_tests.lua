@@ -1,0 +1,233 @@
+-- Headless tests for PB's pure logic (pathfinding, capture simulation) under plain LuaJIT.
+-- Run from the addon root:  luajit tests/run_tests.lua
+-- GMod APIs are mocked just far enough to load sv_scheduler.lua, sv_nav.lua and sv_zones.lua.
+
+local Failures, Passed = 0, 0
+local function Check(Cond, Msg)
+	if Cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. Msg) end
+end
+
+-- Minimal Vector / Angle ------------------------------------------------------------------------
+local VMeta = {}
+VMeta.__index = VMeta
+function Vector(X, Y, Z) return setmetatable({ x = X or 0, y = Y or 0, z = Z or 0 }, VMeta) end
+VMeta.__add = function(A, B) return Vector(A.x + B.x, A.y + B.y, A.z + B.z) end
+VMeta.__sub = function(A, B) return Vector(A.x - B.x, A.y - B.y, A.z - B.z) end
+VMeta.__mul = function(A, B)
+	if type(A) == "number" then A, B = B, A end
+	if type(B) == "number" then return Vector(A.x * B, A.y * B, A.z * B) end
+	return Vector(A.x * B.x, A.y * B.y, A.z * B.z)
+end
+VMeta.__div = function(A, B) return Vector(A.x / B, A.y / B, A.z / B) end
+VMeta.__eq = function(A, B) return A.x == B.x and A.y == B.y and A.z == B.z end
+function VMeta:Length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
+function VMeta:DistToSqr(O) return (self.x - O.x) ^ 2 + (self.y - O.y) ^ 2 + (self.z - O.z) ^ 2 end
+function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
+function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
+function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
+function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
+vector_origin = Vector()
+
+-- Mocked GMod environment -----------------------------------------------------------------------
+local Hooks, Now = {}, 0
+hook = {
+	Add = function(Name, Id, Fn) Hooks[Name] = Hooks[Name] or {} Hooks[Name][Id] = Fn end,
+	Run = function(Name, ...) for _, Fn in pairs(Hooks[Name] or {}) do local R = Fn(...) if R ~= nil then return R end end end,
+}
+timer = { Simple = function() end, Create = function() end, Remove = function() end }
+concommand = { Add = function() end }
+CurTime = function() return Now end
+SysTime = os.clock
+IsValid = function(E) return E ~= nil and E ~= NULL and (type(E) ~= "table" or E.Valid ~= false) end
+NULL = setmetatable({ Valid = false }, {})
+ErrorNoHalt = print
+ErrorNoHaltWithStack = print
+navmesh = nil
+file = { Exists = function() return false end }
+game = { GetMap = function() return "test" end }
+util = {}
+bit = require("bit")
+player = { GetAll = function() return {} end }
+math.Rand = function(A, B) return A + (B - A) * math.random() end
+math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
+table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
+MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
+
+local function CV(V) return { GetFloat = function() return V end, GetInt = function() return V end, GetBool = function() return V ~= 0 end } end
+PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
+PB.ActiveBases = function() return {} end
+
+local Root = (arg and arg[0] or "tests/run_tests.lua"):gsub("tests[/\\]run_tests%.lua$", "")
+dofile(Root .. "lua/pb/sv_scheduler.lua")
+dofile(Root .. "lua/pb/sv_nav.lua")
+dofile(Root .. "lua/pb/sv_zones.lua")
+
+local function Tick() Now = Now + 0.015 Hooks.Tick.PB_Scheduler() end
+
+-- Build a 20x20 grid graph with a wall at x = 10 except a gap at y = 18 ---------------------------
+local Nav = PB.Nav
+local Pos, Adj, Comp, Hash = {}, {}, {}, {}
+local function Id(X, Y) return X * 20 + Y + 1 end
+for X = 0, 19 do
+	for Y = 0, 19 do
+		Pos[Id(X, Y)], Adj[Id(X, Y)], Comp[Id(X, Y)] = Vector(X * 400, Y * 400, 0), {}, 1
+	end
+end
+local function Blocked(X) return X == 10 end
+for X = 0, 19 do
+	for Y = 0, 19 do
+		if not (Blocked(X) and Y ~= 18) then
+			for _, D in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+				local NX, NY = X + D[1], Y + D[2]
+				if NX >= 0 and NX < 20 and NY >= 0 and NY < 20 and not (Blocked(NX) and NY ~= 18) then
+					table.insert(Adj[Id(X, Y)], Id(NX, NY))
+				end
+			end
+		end
+	end
+end
+for N = 1, 400 do
+	local K = math.floor(Pos[N].x / 512) * 65536 + math.floor(Pos[N].y / 512)
+	Hash[K] = Hash[K] or {}
+	table.insert(Hash[K], N)
+end
+Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready, Nav.PathCache = Pos, Adj, Comp, Hash, 400, true, {}
+
+-- Nearest
+Check(Nav.Nearest(Vector(810, 790, 0)) == Id(2, 2), "Nearest picks the closest grid node")
+Check(Nav.Nearest(Vector(-5000, -5000, 0)) == Id(0, 0), "Nearest falls back to brute force far outside the hash")
+
+-- Path around the wall
+local Result
+Nav.Request({}, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(P) Result = P end)
+for _ = 1, 5 do Tick() end
+Check(Result ~= nil, "A* returns a path")
+if Result then
+	local Len, Prev = 0, Vector(0, 0, 0)
+	local CrossedAt
+	for _, P in ipairs(Result) do
+		Len = Len + Prev:Distance(P)
+		-- where does this segment cross the wall line x = 4000?
+		if (Prev.x - 4000) * (P.x - 4000) <= 0 and Prev.x ~= P.x then
+			local T = (4000 - Prev.x) / (P.x - Prev.x)
+			CrossedAt = Prev.y + (P.y - Prev.y) * T
+		end
+		Prev = P
+	end
+	Check(CrossedAt and math.abs(CrossedAt - 7200) < 1, "path crosses the wall only through the gap (" .. tostring(CrossedAt) .. ")")
+	Check(math.abs(Len - (7600 + 2 * 7200)) < 1, "path is shortest (got " .. Len .. ")")
+end
+
+-- Avoidance penalty steers a straight route away from a danger point
+local Straight, Avoided
+Nav.PathCache = {}
+for X = 0, 19 do -- remove the wall for this test
+	for Y = 0, 19 do
+		local L = {}
+		for _, D in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+			local NX, NY = X + D[1], Y + D[2]
+			if NX >= 0 and NX < 20 and NY >= 0 and NY < 20 then L[#L + 1] = Id(NX, NY) end
+		end
+		Adj[Id(X, Y)] = L
+	end
+end
+Nav.Request({}, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Straight = P end)
+Nav.Request({ 2 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), { { Vector(3800, 4000, 0), 1500 * 1500, 10 } }, function(P) Avoided = P end)
+for _ = 1, 5 do Tick() end
+local function SegDist(A, B, C)
+	local AB, AC = B - A, C - A
+	local L = AB:Dot(AB)
+	local T = L > 0 and math.Clamp(AC:Dot(AB) / L, 0, 1) or 0
+	return (A + AB * T):Distance(C)
+end
+local function MinDistTo(Path, C)
+	local M, Prev = math.huge, Vector(0, 4000, 0)
+	for _, P in ipairs(Path or {}) do M = math.min(M, SegDist(Prev, P, C)) Prev = P end
+	return M
+end
+Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalized path goes straight through")
+Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
+Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
+
+-- Capture simulation ----------------------------------------------------------------------------
+local function MockBase(Alliance)
+	return { Alliance = Alliance, Held = 0, GetAlliance = function(S) return S.Alliance end, SetZonesHeld = function(S, N) S.Held = N end,
+		GetFactionName = function() return "B" end }
+end
+local BaseA, BaseB, BaseC = MockBase(0), MockBase(0), MockBase(0)
+PB.ActiveBases = function() return { BaseA, BaseB, BaseC } end
+PB.BasesHostile = function(A, B) if A == B then return false end return A.Alliance == 0 or A.Alliance ~= B.Alliance end
+PB.PlayerBase = function() end
+
+local function MockZone(P)
+	local Z = { P = P, R = 500, Prog = 0, Owner = NULL, Cap = NULL, Cont = false, Manual = true }
+	function Z:GetPos() return self.P end
+	function Z:GetRadius() return self.R end
+	function Z:GetProgress() return self.Prog end
+	function Z:SetProgress(V) self.Prog = V end
+	function Z:GetOwnerBase() return self.Owner end
+	function Z:SetOwnerBase(B) self.Owner = B end
+	function Z:GetCapBase() return self.Cap end
+	function Z:SetCapBase(B) self.Cap = B end
+	function Z:SetContested(V) self.Cont = V end
+	function Z:GetManual() return true end
+	function Z:GetZoneName() return "Z" end
+	return Z
+end
+local Zone = MockZone(Vector(0, 0, 0))
+PB.Zones.Set[Zone] = true
+
+local UnitsList = {}
+PB.Units = { All = function() return UnitsList end }
+local Captured
+hook.Add("PB_ZoneCaptured", "test", function(Z, B) Captured = B end)
+
+local function Run(Seconds)
+	for _ = 1, Seconds do
+		Now = Now + 1
+		PB.Sched.Tasks.zones_capture.Next = 0
+		PB.Sched.Tasks.zones_capture.Fn(Now)
+	end
+end
+
+UnitsList[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = BaseA }
+Run(11)
+Check(Zone.Owner == BaseA and Captured == BaseA, "one vehicle captures a neutral zone in capture_time")
+Check(BaseA.Held == 1, "zone count reported to the owner base")
+
+UnitsList[2] = { Alive = true, Pos = Vector(-100, 0, 0), Base = BaseB }
+local Before = Zone.Prog
+Run(3)
+Check(Zone.Cont and Zone.Prog == Before and Zone.Owner == BaseA, "two hostile sides contest: progress frozen")
+
+UnitsList[1].Alive = false
+Run(11)
+Check(Zone.Owner == NULL or Zone.Owner == BaseB, "enemy neutralizes the hold first")
+Run(11)
+Check(Zone.Owner == BaseB, "then captures it")
+
+-- Allies do not contest each other.
+BaseA.Alliance, BaseB.Alliance = 3, 3
+UnitsList[1].Alive = true
+Run(2)
+Check(not Zone.Cont and Zone.Owner == BaseB, "allied bases share a zone without contesting")
+
+-- Exclusion radius: auto generation never places zones inside a base's safe radius.
+PB.Zones.Set = {}
+local Placed = {}
+PB.Zones.Create = function(P) Placed[#Placed + 1] = P end
+PB.CV.ZoneCount = CV(5)
+local function PosBase(P) local B = MockBase(0) B.GetPos = function() return P end B.GetExclusion = function() return 2500 end return B end
+local B1, B2 = PosBase(Vector(0, 0, 0)), PosBase(Vector(7600, 7600, 0))
+PB.ActiveBases = function() return { B1, B2 } end
+PB.Zones.AutoGenerate()
+for _ = 1, 200 do Tick() if not PB.Sched.JobRunning("zones_gen") then break end end
+Check(#Placed >= 3, "auto generation places zones (" .. #Placed .. ")")
+local Clear = true
+for _, P in ipairs(Placed) do
+	if P:Distance(B1:GetPos()) < 2500 + 500 or P:Distance(B2:GetPos()) < 2500 + 500 then Clear = false end
+end
+Check(Clear, "no auto zone inside a base exclusion radius (+ zone radius)")
+
+print(string.format("%d passed, %d failed", Passed, Failures))
+os.exit(Failures == 0 and 0 or 1)
