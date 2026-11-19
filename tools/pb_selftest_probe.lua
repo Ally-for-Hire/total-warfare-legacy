@@ -231,35 +231,35 @@ end
 
 local CensusFirst
 
--- Duel bench (job.duel = role): when Blue's lone vehicle is ready, one Red squad spawns 1800 u from it and hunts it.
-local Duel = { Bases = {} }
+-- Duel bench (job.duel = role): one Red squad spawns 1800 u from Blue's first ready vehicle and hunts whichever Blue vehicle
+-- is current (Blue's commander may recycle and replace it). Logged: every kill with its cause, and the squad's fate.
+local Duel = { Bases = {}, Kills = {} }
 hook.Add("PB_UnitReady", "PBTest_Duel", function(U)
-	if not Job.duel or Duel.Unit or U.Base ~= Duel.Bases.Blue or not IsValid(Duel.Bases.Red) then return end
+	if not Job.duel or U.Base ~= Duel.Bases.Blue or not IsValid(Duel.Bases.Red) then return end
+	if Duel.Squad then Duel.Unit, Duel.UT = U, CurTime() return end
 	local Dir = Duel.Bases.Red:GetPos() - U.Pos
 	Dir.z = 0
 	Dir:Normalize()
 	local Tr = util.TraceLine({ start = U.Pos + Dir * 1800 + Vector(0, 0, 600), endpos = U.Pos + Dir * 1800 - Vector(0, 0, 2000), mask = MASK_SOLID_BRUSHONLY })
 	local Squad = Tr.Hit and PB.Infantry.SpawnSquad(Duel.Bases.Red, Tr.HitPos + Vector(0, 0, 8))
 	if not Squad then Log("duel: squad spawn failed (hit=%s)", tostring(Tr.Hit)) return end
-	Duel.Unit, Duel.Squad, Duel.T0, Duel.Size = U, Squad, CurTime(), #Squad.Members
+	Duel.Unit, Duel.UT, Duel.Squad, Duel.T0, Duel.Size = U, CurTime(), Squad, CurTime(), #Squad.Members
 	Log("duel start %s (%s) vs squad of %d at %.0f u", U.Entry.Name, U.Role, #Squad.Members, Tr.HitPos:Distance(U.Pos))
 	timer.Create("PBTest_Duel", 2, 0, function()
-		if Duel.Squad and #Duel.Squad.Members > 0 and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
+		if #Duel.Squad.Members > 0 and Duel.Unit and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
 	end)
 end)
 hook.Add("PB_UnitDied", "PBTest_Duel", function(U)
-	if U ~= Duel.Unit or Duel.Result then return end
-	Duel.Result = string.format("vehicle_killed ttk=%.1f by=%s squad_left=%d/%d", CurTime() - Duel.T0, tostring(U.InfHit or "other"), #Duel.Squad.Members, Duel.Size)
-	Log("duel result %s", Duel.Result)
+	if not (Duel.Squad and U.Base == Duel.Bases.Blue) then return end
+	local Con = IsValid(U.Baseplate) and PB.Infantry.ConOf(U.Baseplate)
+	local Why = not IsValid(U.Ctrl) and "controller_destroyed" or (Con and Con.ACF_AllCrewKilled) and "crew_killed" or string.format("hp=%.2f", U.Health or -1)
+	Duel.Kills[#Duel.Kills + 1] = string.format("%s:%s:%.1fs:%s", U.Entry.Name, tostring(U.InfHit or "other"), CurTime() - (Duel.UT or Duel.T0), Why)
+	Log("duel kill %s", Duel.Kills[#Duel.Kills])
 end)
-hook.Add("PB_SquadWiped", "PBTest_Duel", function(S)
-	if S ~= Duel.Squad or Duel.Result then return end
-	Duel.Result = string.format("squad_wiped after=%.1f vehicle_hp=%.2f", CurTime() - Duel.T0, Duel.Unit.Health or -1)
-	Log("duel result %s", Duel.Result)
-end)
+hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
-	if Job.duel and not Duel.Result then Log("duel result %s", Duel.Unit and string.format("timeout after=%.1f vehicle_hp=%.2f squad_left=%d/%d", CurTime() - Duel.T0, Duel.Unit.Health or -1, #Duel.Squad.Members, Duel.Size) or "no_duel (vehicle never ready)") end
+	if Job.duel then Log("duel result role=%s kills=%d [%s] squad=%s", Job.duel, #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
 	Sample()
