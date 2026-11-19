@@ -43,7 +43,8 @@ return function(Check, Root)
 			local E = NewEnt(Class)
 			E.Pos = Pos
 			if Class == "acf_controller" then
-				E.PostEntityPaste = function() Event("postpaste " .. Class) end
+				E.PostEntityPaste = function() Event("postpaste " .. Class) end -- ACF's loop dropped the baseplate link (relink test)
+				E.Link = function(Self, T) if T.Class == "acf_baseplate" then Self.Baseplate = T Event("relink") return true end return false, "no" end
 			end
 			Event("create " .. Class)
 			return E
@@ -92,7 +93,7 @@ return function(Check, Root)
 			Entities = {
 				[1] = { Class = "acf_baseplate", PhysicsObjects = Bone(0) },
 				[2] = { Class = "acf_gun", PhysicsObjects = Bone(10), BuildDupeInfo = { DupeParentID = 1 } },
-				[3] = { Class = "acf_controller", PhysicsObjects = Bone(20) },
+				[3] = { Class = "acf_controller", PhysicsObjects = Bone(20), EntityMods = { Baseplate = { 1 } } },
 				[4] = { Class = "gmod_wire_expression2", PhysicsObjects = Bone(30) },
 				[5] = { Class = "acf_gun" },                                   -- hostile: no physics table
 				[6] = { Class = 42, PhysicsObjects = Bone(1) },               -- hostile: class is not a string
@@ -135,6 +136,8 @@ return function(Check, Root)
 	local Finishes = 0
 	for _, L in ipairs(Log) do if L == "finish" then Finishes = Finishes + 1 end end
 	Check(Finishes == 1 and hook.LastFinish and hook.LastFinish[1].CreatedEntities[3] == Ctrl, "paste: FinishPasting fires once with AD2's data shape")
+	Check(Ctrl and Ctrl.Baseplate and Ctrl.Baseplate.Class == "acf_baseplate" and At("relink") > At("postpaste acf_controller"),
+		"paste: a controller left without its baseplate by PostEntityPaste is relinked from the dupe's Baseplate mod")
 	Check(Gun and Gun.Parent ~= nil and Gun.Parent.Class == "acf_baseplate", "paste: parenting restored")
 	Check(Ctrl and Ctrl.Phys.Motion == false and Ctrl.Solid, "paste: parts end frozen and solid")
 	Check(Src.Entities[1].Pos == nil and Src.Entities[1].PhysicsObjects[0].Pos.x == 0, "paste: the cached dupe is not modified")
