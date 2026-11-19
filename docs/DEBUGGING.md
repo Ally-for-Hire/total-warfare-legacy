@@ -114,3 +114,11 @@ The server packer and the shared codec are tested headless (`tests/run_tests.lua
 - `sv_commander.lua` `Produce`: `hook.Run("PB_Purchase", Base, Entry, BuyCtx, Cands)` (purchases are logged at `PB_UnitReady`, so failed pastes are only seen through `LastError`).
 - `sv_scheduler.lua`: a `PB_SchedError` hook in the task/job error paths (now caught through `OnLuaError`).
 - `sh_config.lua`: rename the `pb_debug` convar (e.g. `pb_debug_draw`) so `pb_debug` can become the status command; until then it is `pb_debug_status`.
+
+## Verified (2026-11-19, run dbg-ab, gm_construct 150 s, seed 11, recorder on vs off side by side)
+
+- No PB errors in either clone. Recorder clone: 252 events, `gm_construct_live.json` written, 4 invariant findings
+  (warm-up jobs `veh_warmup`/`inf_warmup` and `vehicle_paste` heaviest in repeated slow ticks: known paste hitches).
+- Overhead: PB mean 0.554 ms/tick on vs 0.555 off; worst server tick 582 vs 604 ms (paste-dominated, noise);
+  recorder 0.029 ms per poll, invariants 0.22 ms per 5 s check.
+- Not exercised live: death and error dumps (no PB unit was killed, no PB error), commands from a client, overlays.
