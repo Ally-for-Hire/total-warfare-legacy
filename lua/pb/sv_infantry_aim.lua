@@ -69,3 +69,28 @@ for _, C in ipairs(Aim.CADENCE) do CadF[C.Key] = C.F end
 function Aim.Cooldown(Base, CadKey, Value)
 	return Base * (CadF[CadKey] or 1) * math.Clamp((150 / math.max(Value or 150, 1)) ^ 0.25, 0.75, 1.3)
 end
+
+-- Light/fast vehicles out-range a squad that closes in (MATCHUPS round 3): against them the AT soldier launches at the
+-- longest reach on first sight and hunts from it. Armour keeps the adaptive near/mid/far choice. Role nil = unknown = armour.
+Aim.LIGHT_REACH, Aim.FAST = 1.5, 250 -- x pb_at_range; u/s of ground speed that counts as fast
+function Aim.IsLight(Role) return Role ~= nil and Role ~= "MBT" and Role ~= "SPG" end
+--- Launch range against a target of Role: MaxRange x the adaptive range factor for armour, x LIGHT_REACH for the rest.
+function Aim.LaunchRange(MaxRange, Role, RangeF) return MaxRange * (Aim.IsLight(Role) and Aim.LIGHT_REACH or RangeF or 0.8) end
+--- Hunt standoff: half the launch range against armour, just inside the light reach against light vehicles.
+function Aim.Standoff(MaxRange, Role) return MaxRange * (Aim.IsLight(Role) and Aim.LIGHT_REACH * 0.85 or 0.5) end
+--- "fast" or "slow" from a velocity (horizontal speed), for the pack launcher choice.
+function Aim.SpeedCtx(V) return V and (V.x * V.x + V.y * V.y) > Aim.FAST * Aim.FAST and "fast" or "slow" end
+--- The general's threat picture (Intel threats: { Cls, Cost }) -> "light" when light vehicles are most of the hostile
+--- vehicle cost, "armor" when armour/artillery are, nil when no vehicle is known (infantry does not count).
+function Aim.ThreatMix(Threats)
+	local Light, All = 0, 0
+	for _, T in ipairs(Threats or {}) do
+		if T.Cls ~= "inf" then
+			local C = max(tonumber(T.Cost) or 0, 0)
+			All = All + C
+			if T.Cls == "light" then Light = Light + C end
+		end
+	end
+	if All <= 0 then return nil end
+	return Light * 2 >= All and "light" or "armor"
+end

@@ -14,13 +14,13 @@ local function WarmModels()
 end
 
 local function WarmPairs() -- every distinct (kind, weapon) a real squad can field
-	local Out, AT = {}, Inf.ATWeapon and Inf.ATWeapon()
+	local Out, ATs = {}, Inf.ATWeapons and Inf.ATWeapons() or {}
 	for Kind, Def in SortedPairs(Inf.Kinds) do
 		local Seen = {}
 		for _, W in ipairs(Def.Weapons) do
 			if not Seen[W] then Seen[W] = true Out[#Out + 1] = { Kind, Def, W } end
 		end
-		if AT and not Seen[AT] then Out[#Out + 1] = { Kind, Def, AT } end
+		for _, AT in ipairs(ATs) do if not Seen[AT] then Seen[AT] = true Out[#Out + 1] = { Kind, Def, AT } end end
 	end
 	return Out
 end

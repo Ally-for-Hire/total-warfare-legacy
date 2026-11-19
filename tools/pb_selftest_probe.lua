@@ -85,8 +85,16 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
-hook.Add("PB_ATLaunched", "PBTest", function(_, _, Prof) C.at_launched = (C.at_launched or 0) + 1 local K = Prof == "swep" and "at_launch_swep" or "at_launch_guided" C[K] = (C[K] or 0) + 1 end)
-hook.Add("PB_ATDetonated", "PBTest", function(_, _, Why) C.at_detonated = (C.at_detonated or 0) + 1 local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATLaunched", "PBTest", function(NPC, _, Prof)
+	C.at_launched = (C.at_launched or 0) + 1 local K = Prof == "swep" and "at_launch_swep" or "at_launch_guided" C[K] = (C[K] or 0) + 1
+	local W = Prof == "swep" and IsValid(NPC) and NPC.PB_SwepM and NPC.PB_SwepM.Launcher -- which pack launcher (combat-3)
+	if W then C["at_launch_" .. W] = (C["at_launch_" .. W] or 0) + 1 end
+end)
+hook.Add("PB_ATDetonated", "PBTest", function(M, _, Why)
+	C.at_detonated = (C.at_detonated or 0) + 1 local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1
+	local U = M and M.Target and M.Target.Unit -- a target inside its own base safe zone takes no ACF damage (sv_factions)
+	if U and U.InSafe then C.at_end_insafe = (C.at_end_insafe or 0) + 1 end
+end)
 hook.Add("PB_ATEnded", "PBTest", function(_, Why) local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
 hook.Add("PB_ATDamage", "PBTest", function(_, Kind, Amount) local K = "at_dmg_" .. Kind C[K] = (C[K] or 0) + math.floor(Amount or 0) C["at_hits_" .. Kind] = (C["at_hits_" .. Kind] or 0) + 1 end)
 hook.Add("PB_ATKill", "PBTest", function(U, Kind) C["at_kills_" .. Kind] = (C["at_kills_" .. Kind] or 0) + 1 Log("infantry %s killed %s (%s)", Kind, U.Entry.Name, U.Role) end)
@@ -282,6 +290,7 @@ hook.Add("PB_UnitReady", "PBTest_Duel", function(U)
 	Duel.Unit, Duel.UT, Duel.Squad, Duel.T0, Duel.Size = U, CurTime(), Squad, CurTime(), #Squad.Members
 	Log("duel start %s (%s) vs squad of %d at %.0f u", U.Entry.Name, U.Role, #Squad.Members, Tr.HitPos:Distance(U.Pos))
 	timer.Create("PBTest_Duel", 2, 0, function()
+		if Duel.Unit and Duel.Unit.Alive and Duel.Unit.InSafe then C.duel_insafe_s = (C.duel_insafe_s or 0) + 2 end
 		if #Duel.Squad.Members > 0 and Duel.Unit and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
 	end)
 end)
@@ -295,7 +304,7 @@ end)
 hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
-	if Job.duel then Log("duel result role=%s kills=%d [%s] squad=%s", Job.duel, #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
+	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
 	Sample()

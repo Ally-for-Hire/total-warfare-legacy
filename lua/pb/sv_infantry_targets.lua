@@ -80,13 +80,20 @@ hook.Add("ACF_OnDamageEntity", "PB_InfantryAT", function(Ent, Result, DmgInfo)
 	if not Kind then return end
 	local Dmg = Amount(Result)
 	if Kind ~= "smallarms" then U.InfHit, U.InfHitT, U.InfHitM = Kind, CurTime(), M end
-	if M then M.Dmg = M.Dmg + Dmg end
+	if M then
+		M.Dmg = M.Dmg + Dmg
+		if M.Squad then M.Squad.ATDmg = (M.Squad.ATDmg or 0) + Dmg end -- squad composition score (Inf.ComposeAT)
+	end
 	hook.Run("PB_ATDamage", U, Kind, Dmg)
 end)
 
 hook.Add("PB_UnitDied", "PB_InfantryAT", function(U)
 	if not (U.InfHit and CurTime() - (U.InfHitT or 0) < 20) then return end
-	if U.InfHitM then U.InfHitM.Killed = true end
+	local M = U.InfHitM
+	if M then
+		M.Killed = true
+		if M.Squad then M.Squad.ATKills = (M.Squad.ATKills or 0) + 1 end
+	end
 	hook.Run("PB_ATKill", U, U.InfHit)
 end)
 
@@ -109,7 +116,7 @@ function Inf.Hunt(Squad, Now, Radius)
 	if not Best then return false end
 	local Away = Vector(From.x - Best.P.x, From.y - Best.P.y, 0)
 	local L = Away:Length()
-	local Stand = math.min(PB.CV.ATRange:GetFloat() * 0.5, L)
+	local Stand = math.min(PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), Best.Role), L)
 	local Goal = L > 1 and Best.P + Away * (Stand / L) or From
 	local V = Best.V
 	local Spd = V and math.sqrt(V.x * V.x + V.y * V.y) or 0
@@ -117,7 +124,7 @@ function Inf.Hunt(Squad, Now, Radius)
 		local Fut = Best.P + Vector(V.x, V.y, 0) * math.min(6, L / Spd)
 		local Side = Vector(-V.y / Spd, V.x / Spd, 0)
 		if Side:Dot(From - Fut) < 0 then Side = -Side end
-		Goal = Fut + Side * PB.CV.ATRange:GetFloat() * 0.5
+		Goal = Fut + Side * PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), Best.Role)
 	end
 	if not (Squad.Order and Squad.Order.Type == "hunt" and Squad.Order.Target == Best and Squad.Order.Pos:DistToSqr(Goal) < 250 * 250) then
 		Inf.SetOrder(Squad, { Type = "hunt", Pos = Goal, Target = Best })
