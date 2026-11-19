@@ -364,6 +364,11 @@ function War.End(Ply)
 	Say(Ply, N > 0 and ("War ended: " .. N .. " bases and all their units were removed.") or "There was no war to end.", N == 0)
 end
 
+concommand.Add("pb_war_end", function(Ply)
+	if IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply)) then return end
+	War.End(Ply)
+end, nil, "End the current war: every PB base, its units and the auto zones are removed.")
+
 --- The side that needs a hand most: fewest vehicles, then least supply.
 function War.WeakestBase()
 	local Best, BestScore
