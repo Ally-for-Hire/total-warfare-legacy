@@ -234,6 +234,17 @@ local function MinDistTo(Path, C)
 	return M
 end
 Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalized path goes straight through")
+-- Steep links (task mobility-2: vehicles stalled climbing at bigcity's yard exit): a vehicle-width search goes around a
+-- steep bump on its straight line; a walker (no width) keeps the straight line.
+for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
+local Walk, Drive
+Nav.PathCache = {}
+Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Walk = P end)
+Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Drive = P end, { Width = 100 })
+for _ = 1, 5 do Tick() end
+local function TopZ(P) local M = 0 for _, Q in ipairs(P or {}) do M = math.max(M, Q.z) end return M end
+Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
+for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
 Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 

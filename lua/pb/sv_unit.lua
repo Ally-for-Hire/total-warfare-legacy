@@ -816,7 +816,9 @@ function Unit:Slow(Now)
 		local Fwd = self.Baseplate:GetForward()
 		local Len = 220 + self.Vel:Length() * 0.8
 		local Half = math_min(self.Footprint * 0.5, 120)
-		ProbeData.start = self.Pos + UP * 60
+		-- Low enough to see kerbs, planters and low walls (bigcity mob2a: "stuck_driving" with nothing seen ahead was a
+		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below.
+		ProbeData.start = self.Pos + UP * 16
 		ProbeData.endpos = ProbeData.start + Fwd * Len
 		ProbeData.mins, ProbeData.maxs = Vector(-8, -Half, 0), Vector(8, Half, 60)
 		ProbeData.filter = self.T.Filter

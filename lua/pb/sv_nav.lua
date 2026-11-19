@@ -437,6 +437,7 @@ end
 
 --- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight}, ... }.
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
+local STEEP_K = 8
 local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 	Gen = Gen + 1
 	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
@@ -495,7 +496,13 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 					local PT = PenT[Nb]
 					if PT and PT > Now then Mul = Mul + PenW[Nb] * (PT - Now) / BAD_TTL end
 					if Mode == 3 then Mul = Mul + ((Nb * 7919 + Seed * 104729) % 1009) / 1009 * 0.9 end
-					local TG = CurG + CurPos:Distance(NbPos) * Mul
+					local D = CurPos:Distance(NbPos)
+					if Width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
+						local Dz = math.abs(NbPos.z - CurPos.z)
+						local H2 = D * D - Dz * Dz
+						if Dz > 0.25 * D then Mul = Mul + (H2 > 1 and Dz / math_sqrt(H2) - 0.25 or 4) * STEEP_K end
+					end
+					local TG = CurG + D * Mul
 					if Stamp[Nb] ~= Gen or TG < GScore[Nb] then
 						Stamp[Nb], GScore[Nb], Came[Nb], Closed[Nb] = Gen, TG, Cur, nil
 						Size = HeapPush(Size, Nb, TG + NbPos:Distance(GoalPos))
