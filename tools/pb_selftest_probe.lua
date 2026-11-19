@@ -244,6 +244,15 @@ local function Census()
 			if N >= 200 then Out["G." .. K] = N end
 		end
 	end
+	-- Entity Lua tables by class (task P5: the heap the table census above cannot see), and the registry (callback refs).
+	for _, E in ipairs(ents.GetAll()) do
+		local Cl, T = E:GetClass(), E.GetTable and E:GetTable()
+		Out["N." .. Cl] = (Out["N." .. Cl] or 0) + 1
+		if type(T) == "table" then Out["E." .. Cl] = (Out["E." .. Cl] or 0) + Count(T, 4) end
+	end
+	local R = 0
+	for _ in pairs(debug.getregistry()) do R = R + 1 end
+	Out["R.registry"] = R
 	Out._census_ms = math.floor((SysTime() - T0) * 1000)
 	return Out
 end

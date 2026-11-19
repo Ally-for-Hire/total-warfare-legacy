@@ -53,7 +53,11 @@ if rows:
     print("server ticks over 100 ms (t, ms):", over)
     cf, cl = r.get("census_first") or {}, r.get("census_last") or {}
     grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)
-    pbg = [g for g in grown if not g[1].startswith(("G.", "_"))][:5]
+    pbg = [g for g in grown if not g[1].startswith(("G.", "_", "E.", "N.", "R."))][:5]
+    eg = [g for g in grown if g[1].startswith(("E.", "R."))][:8]
+    if cf and eg:  # task P5: entity Lua tables by class (E.) with live counts (N.), and the registry (R.)
+        print("entity table growth (entries, t=20s -> end): " + ", ".join(
+            f"{k} {a}->{b} (n {cf.get('N.' + k[2:], '-')}->{cl.get('N.' + k[2:], '-')})" for _, k, a, b in eg))
     if cf and pbg and pbg[0][0] > 0:
         print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
     og = [g for g in grown if g[1].startswith("G.")][:6]
