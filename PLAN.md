@@ -266,10 +266,28 @@ All nine gates green on the final commit, recorded with their numbers in `docs/R
 2-hour soak and the 30-minute fuzz run attached; no file over budget without a written reason;
 no third-party call outside `drivers/`; a stranger's first battle in under a minute.
 
-## 7. Decisions needed from the owner
+## 7. Owner decisions (settled 2026-11-19)
 
-1. Permanent home for the repo (the session folder is temporary).
-2. Final public name (working title: "PB NPC Bases").
-3. Support ACE as well as ACF-3 at launch, or ACF-3 only with ACE as a later driver? (Plan assumes later.)
-4. Infantry: stock HL2 NPCs only at launch, or also optional support for popular NPC packs?
-5. May custom player dupes with E2/Starfall chips be used by AI, or admin-approved only? (Plan assumes admin-approved.)
+1. **Home:** the repo lives at `garrysmod/addons/pb_npc_bases` (a real folder, not a link).
+2. **Name:** "PB NPC Bases" stays as the working title.
+3. **ACF-3 only at launch.** ACE arrives later as one more driver.
+4. **Infantry: stock HL2 NPCs only** for now.
+5. **Custom dupes need admin approval, and the approval path itself is hostile ground.**
+
+Standing assumption for every design choice: **everything is hostile; players in game are evil.**
+
+### Admin approval that cannot be used against admins
+
+Approval is a queue admins pull from, never something players can push at them.
+
+| Abuse | Answer |
+| --- | --- |
+| Flooding the queue | one pending request per player; global queue cap; oldest-first; excess is refused with a cooldown, not queued |
+| Resubmitting after denial, or tiny variations of the same dupe | requests are keyed by content hash; a denied hash stays denied; per-player cooldown doubles on each denial |
+| Notification spam, sounds, popups aimed at admins | no pushes at all: one quiet counter in the PB Menu; admins can mute a player's requests or all requests |
+| Huge or slow dupes to stall the server during review | size, entity and decode-time caps are enforced before a request can exist; nothing is pasted until approved |
+| Hiding payloads so the admin approves something else | review shows a server-computed summary (classes, counts, chips, cost, mass, guns) plus a frozen, non-functional preview; the approved hash is what spawns, byte for byte |
+| Bait-and-switch after approval | approval binds to the hash; any change is a new request |
+| Impersonating or pressuring admins, fake "approved" messages | status comes only from the server UI, never from chat; approvals are logged with who and when |
+| Approved-dupe misuse later | approval is revocable; revoking recycles every live copy; approvals can be per-player or server-wide |
+| No admin online | requests simply wait and expire; bundled ACF vehicles always work without approval |
