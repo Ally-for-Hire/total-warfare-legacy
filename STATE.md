@@ -17,7 +17,7 @@ branches into `main`, reruns the gates, and records results here.
 | mobility | 3 | R5: stall causes, unstuck ladder, wide-vehicle paths, bigcity 10-minute gates, more maps | running |
 | perf | 4 | P1 incremental homebrew paste, P5 heap creep, hot-path sweep | running |
 | client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | running |
-| research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | running |
+| research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | done: docs/R7_FINDINGS.md |
 
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
