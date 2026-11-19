@@ -101,7 +101,8 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
-| `pb_hud`, `pb_hud_units` | client HUD toggles |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
+| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,
 `PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.

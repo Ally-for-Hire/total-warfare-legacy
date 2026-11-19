@@ -442,6 +442,7 @@ end
 --- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight[, flat]}, ... }.
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
 local STEEP_K = 8
+local HARD_NARROW = 0.5
 local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 	Gen = Gen + 1
 	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
@@ -490,11 +491,13 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed)
 			local L = NAdj[Cur]
 			for I = 1, #L do
 				local Nb = L[I]
-				if Closed[Nb] ~= Gen then
+				local Wd = NWid[Nb]
+				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
+				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
+				if Closed[Nb] ~= Gen and not (Wd and Wd < Width * HARD_NARROW and Nb ~= Goal) then
 					local NbPos = NPos[Nb]
 					local Mul = 1
 					if Avoid then Mul = Mul + NodePenalty(NbPos, Avoid) end
-					local Wd = NWid[Nb]
 					if Wd and Wd < Width then Mul = Mul + (1 - Wd / Width) * NK end
 					if NRough[Nb] then Mul = Mul + RK end
 					local PT = PenT[Nb]
