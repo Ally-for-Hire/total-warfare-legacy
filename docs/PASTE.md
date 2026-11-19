@@ -233,7 +233,13 @@ with the heap falling (a sweep paid part by part), and an E2 compile inside a fi
 (perf-2 before: 3 and 1; perf3-a: 6 and 2). Worst paste tick: construct 41 ms (the E2 compile in a final tick),
 bigcity 78 ms (one `acf_ammo` at t=1.2, the first paste, probably before the warm-up reached that class; every other
 part <= 25 ms). Every class and model warmed without an ACF error (chips skipped by design). Gate (< 50 ms worst
-play-spawn tick): met on construct, not on bigcity (that one part).
+play-spawn tick): met on construct, not on bigcity (that one part). Warm-up then became two passes (one part per
+class first, then the other models); perf3-f construct: warm-up done at t=-1.6 s (before play), worst paste tick
+50 ms (one prisoner pod at t=0.7, 46 ms), no tick over 100 ms after start-up. perf3-g bigcity: warm-up done at
+t=-1.6 s, worst paste tick 86 ms from `acf_ammo` (83 ms) and `acf_engine` (70 ms) at t=86, both already warmed and
+with no GC inside: a per-part ACF cost (scaled crates rebuild their volumetric mesh per entity), not first use. The
+bigcity gate needs the ACF-side mesh cache. (perf3-f bigcity hung mid-play once, heartbeat lost for 45 s, no PB error
+in the log; not reproduced in perf3-g on the same code; unexplained.)
 
 **Left:** the E2 compile in the final tick (8-35 ms, 101 ms when GC lands in it). Splitting it into its own tick
 (3d remaining plan, step 2) caps the final tick at the compile; not done. `acf_crew` per-part cost: ACF-side.
