@@ -89,7 +89,7 @@ local function ThinkSquad(Squad, Now)
 
 	if Fighting then return end -- let the engine squad AI handle the contact
 	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
-	local Threat = Inf.VehicleThreat and Inf.VehicleThreat(Squad, Squad.Pos, Now, PB.CV.ATRange:GetFloat() * 0.6)
+	local Threat = Inf.VehicleThreat and Inf.VehicleThreat(Squad, Squad.Pos, Now, PB.CV.ATRange:GetFloat() * 0.5) -- inside every launch range
 	if Threat then Inf.TakeCover(Squad, Members, Squad.Pos, Threat.P, Now) return end
 	local Dir = Goal - Squad.Pos
 	Dir.z = 0
