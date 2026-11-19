@@ -136,7 +136,9 @@ Command("pb_debug_why", "<id|look>", function(Ply, Args)
 end)
 
 Command("pb_debug_base", "[name|index]", function(Ply, Args)
-	local Only = Args[1] and FindBase(Args[1])
+	local Only, Err = nil, nil
+	if Args[1] then Only, Err = FindBase(Args[1]) end
+	if Args[1] and not Only then Reply(Ply, "[PB-debug] " .. Err) return end
 	for I, B in ipairs(Safe(PB.ActiveBases) or {}) do
 		if not Only or Only == B then
 			local S = B.PBState or {}
