@@ -13,9 +13,63 @@ local Start, Done
 
 local function Log(Fmt, ...) local S = string.format(Fmt, ...) print("[PBTEST] " .. S) Notes[#Notes + 1] = S end
 
+-- Fail fast: the first fatal condition opens a short grace window (to catch cascading errors), then the run ends
+-- with reason "early: <why>". job.keep_going = true records the same fatals but runs the full duration.
+local Fatal, FatalAt
+local Grace = Job.grace or 6
+local function MarkFatal(Why)
+	if Fatal then return end
+	Fatal, FatalAt = Why, SysTime()
+	Log("FATAL: %s%s", Why, Job.keep_going and " (keep_going: continuing)" or "")
+end
+
+local function IsPBText(Text)
+	Text = string.lower(Text)
+	return string.find(Text, "pb_npc_bases", 1, true) or string.find(Text, "[pb]", 1, true) or string.find(Text, "lua/pb/", 1, true)
+end
+
+-- Fatal only when PB's own code threw: the innermost non-C frame decides. Errors raised inside another addon
+-- (even when PB called it) are counted as OUTSIDE and logged once; they are findings, not run-enders.
+local Outside = {}
+local function Origin(Err, Stack)
+	local File = string.match(tostring(Err), "^([^:]+%.lua):")
+	if File then return File end
+	if type(Stack) == "table" then
+		for _, F in ipairs(Stack) do
+			local Src = type(F) == "table" and (F.File or F.short_src or F.source) or nil
+			if Src and not string.find(Src, "[C]", 1, true) then return Src end
+		end
+	end
+end
+
 hook.Add("OnLuaError", "PBTest", function(Err, Realm, Stack, Name)
 	if #Errors < 200 then Errors[#Errors + 1] = tostring(Err) end
+	local File = Origin(Err, Stack)
+	if File and IsPBText(File) then
+		MarkFatal("PB Lua error: " .. tostring(Err))
+	elseif IsPBText(tostring(Err)) or IsPBText(tostring(Name)) then
+		MarkFatal("PB Lua error: " .. tostring(Err))
+	else
+		local Key = string.sub(tostring(Err), 1, 120)
+		if not Outside[Key] then Log("OUTSIDE error (not fatal): %s", Key) end
+		Outside[Key] = (Outside[Key] or 0) + 1
+	end
 end)
+
+-- Errors PB reports itself (scheduler pcalls use ErrorNoHaltWithStack and never reach OnLuaError).
+for _, Fn in ipairs({ "ErrorNoHalt", "ErrorNoHaltWithStack" }) do
+	local Orig = _G[Fn]
+	_G[Fn] = function(...)
+		local Parts = {}
+		for I = 1, select("#", ...) do Parts[I] = tostring((select(I, ...))) end
+		local Text = table.concat(Parts)
+		if IsPBText(Text) then
+			if #Errors < 200 then Errors[#Errors + 1] = Text end
+			MarkFatal("PB error: " .. string.sub(Text, 1, 160))
+		end
+		return Orig(...)
+	end
+end
 
 local function WrapFire(Class, Key)
 	local Stored = scripted_ents.GetStored(Class)
@@ -48,6 +102,29 @@ hook.Add("Tick", "PBTest_TickTime", function()
 	end
 	LastTick = Now
 end)
+
+-- Leak counters, sampled every second. GMod has no timer-count API, so pending timer.Simple calls are
+-- counted by a probe-only wrapper and PB's static timer names are asked with timer.Exists.
+local SimplePending = 0
+local OrigSimple = timer.Simple
+timer.Simple = function(Delay, Fn)
+	SimplePending = SimplePending + 1
+	return OrigSimple(Delay, function() SimplePending = SimplePending - 1 return Fn() end)
+end
+local PBTimers = { "PB_WrapLethalWatch", "PB_PersistSave", "PB_ZonesAutoDebounce" }
+
+local function LeakCounters()
+	local Named, Hooks, Units, Squads = 0, 0, 0, 0
+	for _, N in ipairs(PBTimers) do if timer.Exists(N) then Named = Named + 1 end end
+	for _, Fns in pairs(hook.GetTable()) do
+		for Name in pairs(Fns) do if type(Name) == "string" and string.sub(Name, 1, 3) == "PB_" then Hooks = Hooks + 1 end end
+	end
+	for _, E in ipairs(ents.GetAll()) do
+		if E.PB_Unit then Units = Units + 1 end
+		if E.PB_Squad then Squads = Squads + 1 end
+	end
+	return { gc_kb = math.Round(collectgarbage("count")), tm_simple = SimplePending, tm_named = Named, pb_hooks = Hooks, ents_unit = Units, ents_squad = Squads }
+end
 
 local function Sample()
 	local T = CurTime() - Start
@@ -96,7 +173,7 @@ local function Sample()
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
 		tick_avg = TickAvg, tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
-		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C),
+		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 	}
 end
 
@@ -108,9 +185,32 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
+end
+
+local BadSince = {}
+local LastBeat = 0
+
+-- Called once a second: dead-run detectors, heartbeat for the harness, and the early exit.
+local function CheckFatal()
+	local T = CurTime() - Start
+	local Last = Rows[#Rows]
+	for _, B in ipairs(Last and Last.bases or {}) do
+		if B.err then
+			BadSince[B.n] = BadSince[B.n] or T
+			if T - BadSince[B.n] >= (Job.spawn_dead_after or 20) then MarkFatal("base " .. B.n .. " cannot spawn: " .. tostring(B.err)) end
+		else
+			BadSince[B.n] = nil
+		end
+	end
+	if C.ready == 0 and Job.vehicles ~= false and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if SysTime() - LastBeat >= 5 then
+		LastBeat = SysTime()
+		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
+	end
+	if Fatal and not Job.keep_going and SysTime() - FatalAt >= Grace then Finish("early: " .. Fatal) end
 end
 
 local function PickSpots()
@@ -165,6 +265,9 @@ local function Setup()
 		Base:SetPoints(Job.points or 1500)
 	end
 	Start = CurTime()
+	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
+		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
+	end
 	-- Aggro check: the bot "kills" one Red soldier at t=40 -> Red (only) hostile to it for one minute.
 	timer.Simple(Job.aggro_at or 40, function()
 		local Bot = player.GetBots()[1]
@@ -175,7 +278,9 @@ local function Setup()
 		end
 	end)
 	timer.Create("PBTest_Sample", 1, 0, function()
-		Sample()
+		local Ok, Err = pcall(Sample) -- a throwing timer is removed by GMod; end the run instead of going blind
+		if not Ok then return Finish("early: probe sampler: " .. tostring(Err)) end
+		CheckFatal()
 		if CurTime() - Start >= Duration then Finish("duration") end
 	end)
 end

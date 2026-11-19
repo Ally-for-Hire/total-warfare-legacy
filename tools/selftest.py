@@ -39,61 +39,138 @@ def remove_junction(link):
     subprocess.run(["cmd", "/c", "rmdir", os.path.normpath(str(link))], check=True, capture_output=True)
 
 
+MANIFEST = REPO / "tools" / "runs" / ".staging.json"
+
+
+def save_manifest(m):
+    """Written BEFORE each change so a crash between change and save is still undoable."""
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text(json.dumps(m, indent=1))
+
+
+def restore(m):
+    """Undo everything the manifest lists. Idempotent: safe to run twice or after a partial run."""
+    errs = []
+    steps = [(lambda: pathlib.Path(m["probe"]).unlink(missing_ok=True), "probe")]
+    for d, s in m["moved"]:
+        steps.append((lambda d=d, s=s: pathlib.Path(d).rename(s) if os.path.exists(d) and not os.path.exists(s) else None, "rename " + s))
+    for p in m["added"]:
+        steps.append((lambda p=p: remove_junction(p) if junction_target(p) is not None else None, "unlink " + p))
+    for name, t in m["removed"].items():
+        steps.append((lambda name=name, t=t: None if os.path.exists(ADDONS / name) else make_junction(ADDONS / name, t.replace("\\\\?\\", "")), "relink " + name))
+    for fn, what in steps:
+        try:
+            fn()
+        except Exception as e:
+            errs.append(f"{what}: {e}")
+    return errs
+
+
 class Staging:
-    """Swaps ACE conflicts out and ACF-3 + PB in; restores everything on exit."""
+    """Swaps ACE conflicts out and ACF-3 + PB in; restores everything on exit via the manifest."""
 
     def __enter__(self):
-        self.removed, self.added, self.moved = {}, [], []
+        self.m = {"probe": str(PROBE_DST), "removed": {}, "added": [], "moved": []}
+        save_manifest(self.m)
+        print("restore manifest:", MANIFEST)
         for name in CONFLICTS:
             p = ADDONS / name
             if p.exists():
                 t = junction_target(p)
                 if t is None:
                     raise RuntimeError(f"{p} is a real folder, refusing to touch it")
+                self.m["removed"][name] = t
+                save_manifest(self.m)
                 remove_junction(p)
-                self.removed[name] = t
         for name, target in (("ACF-3", ACF3), ("pb_npc_bases", REPO)):
             p = ADDONS / name
             if p.exists():
                 if junction_target(p) is None:
                     raise RuntimeError(f"{p} exists and is not a junction")
                 continue
+            self.m["added"].append(str(p))
+            save_manifest(self.m)
             make_junction(p, target)
-            self.added.append(p)
         for s in STALE:
             if s.exists():
                 d = s.with_suffix(".lua.pbdisabled")
+                self.m["moved"].append([str(d), str(s)])
+                save_manifest(self.m)
                 s.rename(d)
-                self.moved.append((d, s))
         shutil.copyfile(REPO / "tools" / "pb_selftest_probe.lua", PROBE_DST)
         return self
 
     def __exit__(self, *exc):
-        errs = []
-        for f in (PROBE_DST,):
-            try:
-                f.unlink()
-            except FileNotFoundError:
-                pass
-        for d, s in self.moved:
-            try:
-                d.rename(s)
-            except Exception as e:
-                errs.append(str(e))
-        for p in self.added:
-            try:
-                remove_junction(p)
-            except Exception as e:
-                errs.append(str(e))
-        for name, t in self.removed.items():
-            try:
-                make_junction(ADDONS / name, t.replace("\\\\?\\", ""))
-            except Exception as e:
-                errs.append(f"restore {name}: {e}")
+        errs = restore(self.m)
         if errs:
-            print("RESTORE ERRORS:", errs)
+            print("RESTORE ERRORS (manifest kept at", MANIFEST, "):", errs)
         else:
-            print("DS addon set restored.")
+            MANIFEST.unlink(missing_ok=True)
+            print("DS addon set restored; manifest removed.")
+
+
+def heal():
+    """If a crashed run left a manifest, undo it first. Returns True when nothing is left to undo."""
+    if not MANIFEST.exists():
+        return True
+    print("found leftover manifest, restoring:", MANIFEST)
+    m = json.loads(MANIFEST.read_text())
+    errs = restore(m)
+    if errs:
+        print("HEAL ERRORS (manifest kept):", errs)
+        return False
+    MANIFEST.unlink()
+    print("healed: removed", list(m["removed"]), "added", len(m["added"]), "moved", len(m["moved"]))
+    return True
+
+
+def running(image):
+    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}"], capture_output=True, text=True).stdout
+    return image.lower() in out.lower()
+
+
+def preflight():
+    """Every precondition for a safe run. Returns [(name, ok, detail)]."""
+    checks = [
+        ("srcds.exe not running", not running("srcds.exe"), "a second server would collide"),
+        ("gmod.exe not running", not running("gmod.exe"), "the game client must be closed"),
+        ("srcds.exe present", (DS / "srcds.exe").exists(), str(DS / "srcds.exe")),
+        ("ACF-3 staged", (ACF3 / "lua" / "acf").is_dir(), str(ACF3)),
+        ("ACF-3 bundled dupes", (ACF3 / "data_static" / "acf_public_dupes").is_dir(), "vehicle library source"),
+    ]
+    for dep, marker in (("advdupe2", "lua/advdupe2"), ("cfw", "lua/cfw"), ("wire", "lua/wire")):
+        checks.append((dep + " on server", (ADDONS / dep / marker).is_dir(), str(ADDONS / dep)))
+    return checks
+
+
+def stalled(out, t0, now):
+    """Why a run must be killed although the probe reported nothing, or None."""
+    prog = out / "progress.txt"
+    if not prog.exists():
+        return "no heartbeat 200 s after launch (boot hang)" if now - t0 > 200 else None
+    return "heartbeat stopped for 45 s (server hang)" if now - prog.stat().st_mtime > 45 else None
+
+
+def job_from_args(args):
+    """The probe's job file. Flags that only matter for failing runs are included only when set."""
+    job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
+    for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
+                     ("ready_by", args.ready_by), ("inject", args.inject)):
+        if val:
+            job[key] = val
+    return job
+
+
+def add_job_args(ap):
+    ap.add_argument("--duration", type=int, default=240)
+    ap.add_argument("--difficulty", type=int, default=3)
+    ap.add_argument("--units", type=int, default=3)
+    ap.add_argument("--nav", default="auto")
+    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--keep-going", action="store_true", help="record fatals but run the full duration (discovery runs)")
+    ap.add_argument("--grace", type=int, help="seconds to keep running after the first fatal (default 6)")
+    ap.add_argument("--ready-by", type=int, help="fatal if no vehicle is ready by this many seconds (default 90)")
+    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10")
 
 
 def launch(map_name):
@@ -112,24 +189,29 @@ def kill(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", default="gm_construct")
-    ap.add_argument("--duration", type=int, default=240)
-    ap.add_argument("--difficulty", type=int, default=3)
-    ap.add_argument("--units", type=int, default=3)
-    ap.add_argument("--nav", default="auto")
-    ap.add_argument("--only", nargs="*")
+    add_job_args(ap)
     ap.add_argument("--tag", default="run")
+    ap.add_argument("--heal-only", action="store_true")
+    ap.add_argument("--preflight", action="store_true")
     args = ap.parse_args()
 
-    if subprocess.run(["tasklist", "/FI", "IMAGENAME eq srcds.exe"], capture_output=True, text=True).stdout.count("srcds.exe"):
-        sys.exit("srcds.exe already running; refusing to start a second one")
+    if not heal():
+        sys.exit("could not restore the server from a previous crash; fix by hand first")
+    if args.heal_only:
+        return 0
+    checks = preflight()
+    bad = [c for c in checks if not c[1]]
+    if args.preflight or bad:
+        for name, ok, detail in checks:
+            print(f"{'OK     ' if ok else 'MISSING'} {name}  ({detail})")
+        if bad:
+            sys.exit("preflight failed: " + ", ".join(c[0] for c in bad))
+        return 0
 
     shutil.rmtree(GM / "data" / "pb_bases", ignore_errors=True)  # no persisted bases from older runs
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
-    if args.only:
-        job["only"] = args.only
-    (OUT / "job.txt").write_text(json.dumps(job))
+    (OUT / "job.txt").write_text(json.dumps(job_from_args(args)))
     log = GM / "console.log"
     try:
         log.unlink()
@@ -144,6 +226,10 @@ def main():
             while time.time() < deadline and not (OUT / "done.txt").exists():
                 if p.poll() is not None:
                     print("srcds exited early rc=", p.returncode)
+                    break
+                why = stalled(OUT, t0, time.time())
+                if why:
+                    print("early-out:", why)
                     break
                 time.sleep(2)
         finally:

@@ -1,5 +1,5 @@
 """Summarize a selftest run: python tools/analyze.py <tag> [--units]"""
-import json, pathlib, sys
+import json, pathlib, re, sys
 
 run = pathlib.Path(__file__).resolve().parent / "runs" / sys.argv[1]
 r = json.loads((run / "result.json").read_text())
@@ -22,6 +22,9 @@ if rows:
     print(f"PB avg ms: mean {sum(pb)/len(pb):.3f} max {max(pb):.3f} | PB p99 max {max(p99):.3f} | PB peak {max(series('pb_peak')):.2f}")
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
+    if rows[0].get("leak"):
+        for k in rows[0]["leak"]:
+            print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
     print("paste:", last.get("paste"), "| queue:", last.get("queue"), "| ents:", last.get("ents"), "| npcs:", last.get("npcs"))
     print("bases:", last["bases"])
     print("zones:", last["zones"])
@@ -43,3 +46,59 @@ if rows:
                 moved[u["id"]] = max(moved.get(u["id"], 0), d)
     for i, d in moved.items():
         print(f"  unit {i} {first[i][1]} ({first[i][2]}) max displacement {d:.0f}u")
+
+
+# ---- verdict: python tools/analyze.py <tag> --json [--gates a,b,c] -------------------------------
+ORIGINAL_LINKS = {"ACE-ACF-Profiling", "ACE-Weapons-Plus", "ACF-Extra-ClockEFFX", "ACF-Extras", "ArmoredCombatExtended"}
+DS_ADDONS = pathlib.Path(r"C:\Users\owner\gmodds\server\garrysmod\addons")
+GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "captured", "restored"]  # "completed" is informational
+
+
+def verdict(r):
+    c, rows = r["counters"], r["rows"]
+    pb_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/pb/|\bpb_", e.lower())]
+    con = run / "console.log"  # the probe's list misses errors raised outside its hook; scan the server log too
+    if con.exists():
+        pb_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()
+                    if re.search(r"\[pb_npc_bases\]|addons/pb_npc_bases/lua", l, re.I) and re.search(r"attempt to|error", l, re.I)]
+    want = r["job"].get("units", 0)
+    most = {}
+    last_bases = rows[-1]["bases"] if rows else []
+    for x in rows:
+        for b in x["bases"]:
+            most[b["n"]] = max(most.get(b["n"], 0), b.get("units", 0))
+    first, far = {}, {}
+    for x in rows:
+        for u in x["units"]:
+            if u.get("pos"):
+                f = first.setdefault(u["id"], u["pos"])
+                far[u["id"]] = max(far.get(u["id"], 0), ((u["pos"][0] - f[0]) ** 2 + (u["pos"][1] - f[1]) ** 2) ** 0.5)
+    traveled = sum(1 for d in far.values() if d > 3000)
+    now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|pb_npc", p.name)}
+    v = {
+        "no_pb_errors": not pb_errs,
+        "all_spawned": bool(last_bases) and all(not b.get("err") and most.get(b["n"], 0) >= want for b in last_bases),
+        "moved": bool(far) and traveled / len(far) >= 0.9,
+        "fired": c.get("shots", 0) > 0,
+        "hit": c.get("hits", 0) > 0,
+        "killed": c.get("kills", 0) > 0,
+        "captured": c.get("caps", 0) > 0,
+        "completed": not str(r["reason"]).startswith("early"),
+        "restored": now == ORIGINAL_LINKS and not (pathlib.Path(__file__).resolve().parent / "runs" / ".staging.json").exists(),
+    }
+    v["numbers"] = {"pb_errors": pb_errs[:5], "units_wanted_per_base": want, "max_units_per_base": most,
+                    "base_errors": [b.get("err") for b in last_bases if b.get("err")], "outside_errors": r.get("outside", {}), "units_tracked": len(far),
+                    "units_over_3000u": traveled, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}
+    return v
+
+
+if "--json" in sys.argv:
+    v = verdict(r)
+    (run / "verdict.json").write_text(json.dumps(v, indent=1))
+    wanted = GATES
+    if "--gates" in sys.argv:
+        wanted = sys.argv[sys.argv.index("--gates") + 1].split(",")
+    failed = [g for g in wanted if not v[g]]
+    print("verdict:", {g: v[g] for g in GATES})
+    print("FAILED gates:" if failed else "all requested gates pass", failed or wanted)
+    sys.exit(1 if failed else 0)

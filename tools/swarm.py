@@ -1,0 +1,184 @@
+"""Run several PB scenarios at once, each on its own light clone of the dedicated server.
+
+A clone shares the 7 GB server through links (hardlinks for files, junctions for folders) and owns only what a
+run writes: addons/, data/, lua/, cfg/, settings/, console.log. The main server is never modified, so there is
+nothing to restore if a run dies. Each instance gets its own port. Runs end early on the probe's fail-fast rules.
+
+    python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x [--keep-going] [--units 3] ...
+
+Results: tools/runs/<tag>-<map>/ (console.log, result.json, verdict.json), same as selftest.py.
+"""
+import argparse, os, pathlib, shutil, subprocess, sys, time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import selftest as S  # shared: paths, junction helpers, job file, hang detection
+
+SWARM = pathlib.Path(os.environ.get("PB_SWARM", r"C:\Users\owner\gmodds\swarm"))
+BASE_PORT = 27115
+MAX_PARALLEL = 4
+# Addons a clone loads besides ACF-3 and PB (ACE family and unrelated test addons are left out on purpose).
+ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping", "sprops", "improved-weight",
+          "makespherical", "starfallex", "tanktracks"]
+TOP_SKIP = {"garrysmod", "logs", "steamapps"}
+GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
+GM_SKIP = {"addons", "addons$1", "data", "console.log", "sv.db", "clientside_errors.txt", "GameState.txt",
+           "stats.txt", "download", "downloadlists", "cache"}
+
+
+def real_target(path):
+    t = S.junction_target(path)
+    return t.replace("\\\\?\\", "") if t else str(path)
+
+
+def remove_tree(path):
+    """rmtree that never follows a junction: a link is unlinked, only real folders are recursed."""
+    path = pathlib.Path(path)
+    if not path.exists() and not os.path.islink(path):
+        return
+    if S.junction_target(path) is not None:
+        S.remove_junction(path)
+        return
+    for child in list(path.iterdir()):
+        if child.is_dir() or S.junction_target(child) is not None:
+            remove_tree(child)
+        else:
+            child.unlink()
+    path.rmdir()
+
+
+def link_entry(src, dst):
+    if dst.exists():
+        return
+    if src.is_dir():
+        S.make_junction(dst, src)
+    else:
+        os.link(src, dst)  # hardlink: no extra disk, same volume as the server
+
+
+def ensure_instance(n):
+    """Builds (once) the clone for instance n and returns its root."""
+    root = SWARM / f"i{n}"
+    gm = root / "garrysmod"
+    gm.mkdir(parents=True, exist_ok=True)
+    for e in S.DS.iterdir():
+        if e.name not in TOP_SKIP and e.suffix not in (".mdmp", ".log", ".err"):
+            link_entry(e, root / e.name)
+    (root / "logs").mkdir(exist_ok=True)
+    for e in S.GM.iterdir():
+        if e.name in GM_SKIP:
+            continue
+        if e.name in GM_COPY:
+            if not (gm / e.name).exists():
+                shutil.copytree(e, gm / e.name)
+        else:
+            link_entry(e, gm / e.name)
+    for name in ("addons", "data", "download", "downloadlists"):
+        (gm / name).mkdir(exist_ok=True)
+    return root
+
+
+def reset_instance(root, job_text):
+    """Fresh per-run state: addon set, probe, data, log."""
+    gm = root / "garrysmod"
+    remove_tree(gm / "addons")
+    (gm / "addons").mkdir()
+    for name in ADDONS:
+        src = S.ADDONS / name
+        if src.exists():
+            S.make_junction(gm / "addons" / name, real_target(src))
+    S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
+    S.make_junction(gm / "addons" / "pb_npc_bases", S.REPO)
+    remove_tree(gm / "data")
+    (gm / "data" / "pb_selftest").mkdir(parents=True)
+    (gm / "data" / "pb_selftest" / "job.txt").write_text(job_text)
+    (gm / "console.log").unlink(missing_ok=True)
+    auto = gm / "lua" / "autorun" / "server"
+    auto.mkdir(parents=True, exist_ok=True)
+    (auto / "sftool_serve_bench.lua").unlink(missing_ok=True)
+    shutil.copyfile(S.REPO / "tools" / "pb_selftest_probe.lua", auto / "pb_selftest.lua")
+
+
+def launch(root, map_name, n):
+    cmd = [str(root / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
+           "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv",
+           "+maxplayers", "8", "-port", str(BASE_PORT + n), "-clientport", str(BASE_PORT + 100 + n)]
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 7  # minimized, no focus steal
+    return subprocess.Popen(cmd, cwd=str(root), creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=si)
+
+
+def archive(root, run_tag):
+    gm, out = root / "garrysmod", root / "garrysmod" / "data" / "pb_selftest"
+    dst = S.REPO / "tools" / "runs" / run_tag
+    dst.mkdir(parents=True, exist_ok=True)
+    if (gm / "console.log").exists():
+        shutil.copyfile(gm / "console.log", dst / "console.log")
+    if (out / "result.txt").exists():
+        shutil.copyfile(out / "result.txt", dst / "result.json")
+        return True
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    S.add_job_args(ap)
+    ap.add_argument("--maps", default="gm_construct,gm_flatgrass")
+    ap.add_argument("--tag", default="swarm")
+    args = ap.parse_args()
+    maps = [m for m in args.maps.split(",") if m]
+    if not 1 <= len(maps) <= MAX_PARALLEL:
+        sys.exit(f"1-{MAX_PARALLEL} maps at a time")
+    for what, ok in (("ACF-3 staged", (S.ACF3 / "lua" / "acf").is_dir()), ("main server", (S.DS / "srcds.exe").exists())):
+        if not ok:
+            sys.exit("preflight failed: " + what)
+
+    job_text = __import__("json").dumps(S.job_from_args(args))
+    runs, t0 = [], time.time()
+    try:
+        for n, m in enumerate(maps):
+            tag = f"{args.tag}-{m}" + (f"-{n + 1}" if maps.count(m) > 1 else "")
+            root = ensure_instance(n)
+            reset_instance(root, job_text)
+            runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
+            print(f"started {tag} on port {BASE_PORT + n}")
+        while any(r["state"] == "running" for r in runs):
+            now = time.time()
+            for r in runs:
+                if r["state"] != "running":
+                    continue
+                out = r["root"] / "garrysmod" / "data" / "pb_selftest"
+                why = None
+                if (out / "done.txt").exists():
+                    r["state"] = "done"
+                elif r["p"].poll() is not None:
+                    why = f"srcds exited rc={r['p'].returncode}"
+                else:
+                    why = S.stalled(out, t0, now)
+                if why:
+                    r["state"], r["why"] = "killed", why
+                    print(f"[{r['tag']}] early-out: {why}")
+                if r["state"] != "running":
+                    S.kill(r["p"])
+            time.sleep(2)
+    finally:
+        for r in runs:
+            S.kill(r["p"])  # only the PIDs we started; never by image name
+    time.sleep(2)
+    print(f"wall {time.time() - t0:.0f}s")
+
+    worst = 0
+    for r in runs:
+        if not archive(r["root"], r["tag"]):
+            print(f"[{r['tag']}] NO RESULT ({r.get('why', 'probe never finished')})")
+            worst = 2
+            continue
+        res = subprocess.run([sys.executable, str(S.REPO / "tools" / "analyze.py"), r["tag"], "--json"], capture_output=True, text=True)
+        lines = [l for l in res.stdout.splitlines() if l.startswith(("reason:", "verdict:", "FAILED", "all requested"))]
+        print(f"[{r['tag']}] " + "\n    ".join(lines))
+        worst = max(worst, 1 if res.returncode else 0)
+    return worst
+
+
+if __name__ == "__main__":
+    sys.exit(main())

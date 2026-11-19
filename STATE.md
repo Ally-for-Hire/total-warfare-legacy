@@ -4,7 +4,7 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
-- **Phase:** 0 — Safe ground
+- **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
   PB Menu and HUD (no client has ever connected).
@@ -19,41 +19,161 @@ Each task names its files and its check. If a task is too big, split it here bef
 
 ### Phase 0 — Safe ground
 
-- [ ] **0.1 Restore manifest.** In `tools/selftest.py`, before changing anything, write
+- [x] **0.1 Restore manifest.** In `tools/selftest.py`, before changing anything, write
   `tools/runs/.staging.json` listing every link removed (name + target), every link added, every
   file renamed, and the probe path. Delete it only after a fully successful restore.
   *Check:* run `python tools/selftest.py --duration 20 --tag t01`; manifest exists during the run
   (print its path), is gone after; server addon listing matches the five original links.
-- [ ] **0.2 Self-heal on start.** If `.staging.json` exists at startup, restore from it before doing
+  *Result (verified 2026-11-19):* `restore manifest: ...	ools
+uns\.staging.json` printed at start; mid-run the
+  file listed 4 removed links, 2 added junctions, 1 renamed bench file; after the run `DS addon set
+  restored; manifest removed.`, `.staging.json` gone, DS addons = ACE-ACF-Profiling, ACE-Weapons-Plus,
+  ACF-Extra-ClockEFFX, ACF-Extras, ArmoredCombatExtended, probe removed, `sftool_serve_bench.lua` back.
+  Restore is now manifest-driven and idempotent (`restore()`), so task 0.2 only needs to call it at startup.
+  Note: `ACE-ACF-Profiling` is a dangling link; the harness skips it (same as before).
+- [x] **0.2 Self-heal on start.** If `.staging.json` exists at startup, restore from it before doing
   anything else, and print what was restored.
   *Check:* start a run, kill the python process after ~15 s (`taskkill /F /PID`), kill `srcds.exe`,
   run `python tools/selftest.py --heal-only`; addon listing matches the original five.
-- [ ] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
+  *Result (verified 2026-11-19):* killed harness at 15 s + `srcds.exe`; DS was half-swapped (ACE-ACF-Profiling,
+  ACF-3, pb_npc_bases; manifest present). `--heal-only` printed `healed: removed [4 ACE links] added 2 moved 1`,
+  rc=0; listing back to the five originals, probe gone, bench script restored, no srcds. Every run also
+  heals at startup before touching anything.
+- [x] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
   running, or if ACF-3 / AdvDupe2 / CFW / wire are missing from where the harness expects them.
   *Check:* `python tools/selftest.py --preflight` prints each dependency and OK/MISSING, exit code 0.
-- [ ] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
+  *Result (verified 2026-11-19):* `--preflight` printed 8 lines, all `OK` (srcds/gmod not running, srcds.exe,
+  ACF-3 staged + bundled dupes, advdupe2/cfw/wire on server), rc=0. Negative: `PB_ACF3=C:/nope/ACF-3` ->
+  `MISSING ACF-3 staged`, `preflight failed: ...`, rc=1, server untouched (5 links, no manifest).
+  Every real run now runs preflight first.
+- [x] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
   with booleans: `no_pb_errors`, `all_spawned`, `moved`, `fired`, `hit`, `killed`, `captured`,
   `restored`, plus the numbers behind each. Exit code 0 only if all requested gates pass.
   *Check:* run it on an existing run folder; file exists; exit code matches content.
-- [ ] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
+  *Result (verified 2026-11-19):* `python tools/analyze.py t01 --json` wrote `tools/runs/t01/verdict.json`;
+  full set rc=1 (`no_pb_errors all_spawned moved fired hit killed` fail, `captured restored` pass);
+  `--gates captured,restored` rc=0; `--gates no_pb_errors` rc=1 (quotes `[pb_npc_bases] attempt to compare number
+  with nil`). The verdict also scans the archived console.log, because the probe's own error list missed it.
+- [x] **0.5 Probe leak counters.** Add to each sample: `collectgarbage("count")`, timer count,
   PB hook count, entity count by `PB_Unit`/`PB_Squad`. (Entity total is already there.)
   *Check:* one 60 s run; `analyze.py` prints first and last value of each.
-- [ ] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
+  *Result (verified 2026-11-19, run t05, 61 rows, 0 PB errors, DS restored):* leak first->last: gc_kb 30052->37082,
+  tm_simple 7->4, tm_named 3->1, pb_hooks 27->27, ents_unit 0->0, ents_squad 8->16 (total ents 344, npcs 16).
+  GMod has no timer-count API (verified in installed lua/includes): timers are counted by a probe-only
+  `timer.Simple` wrapper + `timer.Exists` on PB's static names. 60 s is too short to judge a leak trend; the
+  soak gate (Phase 8) does that.
+- [x] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
+  restore). After each, run `--heal-only` and verify the five original links.
+  *Check:* paste the three listings here. Then update the wiki page's harness notes.
+  *Result (verified 2026-11-19, scratch drivers `gate0.py`/`slow_restore.py` outside the repo):* each case ended with
+  `--heal-only` rc=0 and the DS addons = ACE-ACF-Profiling, ACE-Weapons-Plus, ACF-Extra-ClockEFFX, ACF-Extras,
+  ArmoredCombatExtended; autorun/server = sftool_serve_bench.lua only; no manifest; no srcds.
+  - mid-staging (killed 0.85 s): left `ACE-ACF-Profiling, ACF-3` + manifest -> `healed ... added 2 moved 0`.
+  - staging done (0.9 s) / mid-run (15 s): left `ACE-ACF-Profiling, ACF-3, pb_npc_bases`, `pb_selftest.lua`,
+    `sftool_serve_bench.lua.pbdisabled` + manifest -> `healed ... added 2 moved 1`.
+  - mid-restore (slowed relinks, killed with 3 of 5 links back): left `ACE-ACF-Profiling, ACE-Weapons-Plus,
+    ArmoredCombatExtended` + manifest -> healed to five.
+  Kills before staging begins (0.5 s / 0.7 s) are a clean no-op. Wiki page harness notes updated (wiki 590e1a51).
+  **Gate 0 passed.**
+- [x] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
   and HL2 NPC classes: `grep -nE "ACF\.|AdvDupe2|CFW|WireLib|:CFW_|npc_" lua -r`. Write the list to
   `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
   happens if it is missing. Change no code. This list drives the Phase 2 driver split.
-  *Check:* the file exists and every grep hit appears in it. (Do this after 0.6.)
-- [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
-  restore). After each, run `--heal-only` and verify the five original links.
-  *Check:* paste the three listings here. Then update the wiki page's harness notes.
+  *Check:* the file exists and every grep hit appears in it. (Do this after 0.6; 0.8 is independent.)
+  *Result (verified 2026-11-19):* `docs/DEPENDENCIES.md` (45 table rows). The task's exact grep gave 19 hits;
+  a script confirmed all 19 are covered (`19 hits; 0 missing`). Because that pattern misses controller methods,
+  hooks and `acf_*` classes, the audit used a wider grep (~90 lines). Headline findings: ACF controller calls are
+  guarded only by the unit pump (`sv_unit.lua:796`), so one ACF rename kills every unit and production re-spawns
+  them (churn; needs the Phase 6 breaker); the wrapped `ACF_PreFireWeapon` function and the damage hooks have no
+  pcall; paste swaps `Player` metatable functions (global side effect).
+- [x] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
+  Read the installed AD2 sources (`addons_stage/advdupe2/lua/advdupe2/sh_codec.lua`, `sv_clipboard.lua`,
+  and ACF's `DoSpawn`/entity `ApplyDupeInfo` paths) and write `docs/PASTE.md`: (a) the exact bytes of a v5 file
+  and how `util.Decompress` + deserialize recovers `Entities`/`Constraints`/`HeadEnt` (AD2 already uses
+  `util.Decompress`, verified), (b) the minimum per-entity steps to spawn an ACF part without a player
+  (class, model, pos/ang, DT vars, `PostEntityPaste`/`ApplyDupeInfo`, ACF links, constraints, wire links),
+  (c) which hooks/limits/permission checks AD2 adds that PB does NOT need, (d) every dupe in the 16 bundled
+  ones decoded offline in Python with a class histogram, (e) an honest list of what is unverified.
+  Change no code. *Check:* `docs/PASTE.md` exists with (a)-(e). Design of the driver itself is then an Opus task
+  (new driver, same layer; gate: all 16 bundled dupes spawn identically to AD2 on a test run).
+  *Result (verified 2026-11-19):* `docs/PASTE.md` (a)-(e) + proposed shape + unverified list; `tools/ad2_decode.py`
+  (152 lines) decodes all 16 bundled dupes with zero trailing bytes (`16 dupes decoded`). Headlines: (1) v5 format fully
+  specified, decompress is the engine's `util.Decompress` (AD2 itself uses it); (2) AD2's paste already supports
+  `Player = nil`, so PB's player-picking and Player-metatable stubs are unnecessary; (3) AD2's default mode copies
+  every dupe key onto the entity (`table.Add`, `sv_clipboard.lua:864`): a homebrew paster whitelists keys; (4) the
+  "public" dupes contain 8 E2 chips and 1 Starfall chip (code!) and depend on Primitive, prop2mesh and TankTracks;
+  (5) ACF and Wire hook `AdvDupe2_PreCreateEntity` / `AdvDupe_FinishPasting`, which any paster must fire.
+- [x] **0.9a Fail-fast runs (owner request 2026-11-19: stop dead runs early, keep discretion).** The probe ends a run
+  `early: <why>` after a 6 s grace window (`--grace`) on: an error thrown by PB's own code (innermost non-C frame, or a
+  `[PB]` message from `ErrorNoHalt*`), a base that cannot spawn for 20 s, no vehicle ready by 90 s (`--ready-by`), or a
+  probe sampler crash. Errors thrown inside other addons are logged once as `OUTSIDE` with counts and never end a run.
+  `--keep-going` records fatals but runs the full duration (use for discovery runs that should catch MORE errors).
+  The harness also kills a run on a boot hang (no heartbeat 200 s after launch) or a server hang (heartbeat silent 45 s).
+  `--inject pb_error` makes a PB task throw at t=10 (test only). verdict.json gains `completed` and `outside_errors`.
+  *Result (verified, runs ff1/ff2):* `--duration 120 --inject pb_error` ended at probe t=16, `wall 85s` (a full run is
+  ~190 s), reason `early: PB error: [PB] task pb_injected_fault ...`; Primitive (135x), prop2mesh (18x), ACF-3 and
+  amh_courses errors were logged as OUTSIDE once each and did not stop it. DS restored.
+- [x] **0.9b Parallel runner** (`tools/swarm.py`): N server instances at once, each a light clone (hardlinks for .vpk and
+  files, junctions for folders, own `addons/` without ACE, own empty `data/`, own port) so the main server is never touched
+  and nothing needs healing. `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x` runs one
+  instance per map concurrently with the same early-out rules and writes `tools/runs/<tag>-<map>/`. *Check:* two maps
+  finish in about the time of one; main DS addon listing unchanged; both verdicts printed.
+  *Result (verified, runs sw1, sw2):* instance build 0.9 s (vpk hardlinks, junctions; no extra disk); one clone ran
+  clean (`sw1`: 31 samples, ready 5, shots 119). `--maps gm_construct,gm_flatgrass --duration 60` ran two servers at
+  once (ports 27115/27116) in `wall 113s`; main DS afterwards: the five original links, no ACF-3/pb, no srcds left.
+  Both runs ended early (probe t=42 and t=24 of 60) on the same real PB bug (task 1.7). flatgrass: navmesh 773 nodes;
+  only 1 vehicle per base and 0 captures in 24 s (not yet investigated; see 1.6).
+  Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N]`; up to 4 at once.
+  The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
-- [ ] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
+- [x] **1.1 First real run.** `python tools/selftest.py --duration 180 --tag p1a` then analyze.
   Record here exactly what happened: how many vehicles spawned, activated, moved, fired; every PB error.
   Do not fix anything in this task — only observe and write the findings as new tasks 1.2+ below.
-- [ ] **1.2+** (written by task 1.1 from evidence; one defect per task, each with its own failing
-  test or probe assertion first)
+  *Result (run p1a, gm_construct, 180 s, 181 samples, DS restored, 0 PB Lua errors; verdict: only `no_pb_errors`,
+  `captured`, `restored` pass):*
+  - **Vehicles: 0 spawned / 0 activated / 0 moved / 0 fired.** Both bases: `err: no player online to attribute the
+    paste to`; `paste.Count 22` attempts, each failing in <0.003 ms. (Known cause; see 1.2.)
+  - Infantry: 4 squads x 4 NPCs alive with `capture` orders, `engaged 0`; zones captured 3 (Golf, Echo by Red,
+    Foxtrot by Blue); `ents 317 -> 344`, `npcs 16`.
+  - **Hitches:** worst server tick 3905 ms at t=1 (PB's own tick cost peak 3808 ms), then 453 ms @4 s, 542 ms @9 s,
+    342 ms @21 s, 286 ms @74 s, 432 ms @103 s. Normal ticks 15-31 ms. PB average 0.56 ms. Source unknown (see 1.3).
+  - Memory: Lua 30.2 MB -> 44.5 MB by t=150 s, flat (44.45 MB) for the last 30 s: warm-up, not a leak; 180 s is too
+    short to prove it (soak gate, Phase 8). Timers/hooks stable (tm_simple 6->4, pb_hooks 27->27).
+  - Wall time 247 s for a 180 s job (boot ~60 s).
+- [x] **1.2 Spawn without a player.** Pass `Player = nil` to the existing paste call, delete the
+  `PlayerCheckLimit`/`AddCleanup`/`AddCount` stubs and `V.PickOwner`'s requirement (docs/PASTE.md section 4.1: AD2 supports
+  it; unverified at runtime). Failing check first: run p1a-style `--duration 60`: `all_spawned` is false today
+  (`base err = no player online`). *Done when:* both bases report `units >= 1` and no `err`; if a call crashes with a nil
+  player, record the exact error here and escalate (do not re-add the player hack).
+  *Result (verified 2026-11-19, run t12, 60 s, diff +8/-42 in sv_vehicles.lua/sv_net.lua, 43 tests + guard green):*
+  both bases `units 3`, no `err`; counters `ready 8, shots 288, hits 116, kills 2, caps 4` (first time ever);
+  verdict: all gates pass except `moved` (5 of 8 vehicles travelled > 3000 u; gate needs 90 %). No metatable/undo swapping left.
+  **New evidence (outside code is hostile):** with a nil player, Primitive (`primitive/core/util.lua:25`, 470 console
+  lines) and prop2mesh (`prop2mesh.lua:57`, 76 lines) throw `attempt to index local 'ply' (a nil value)`; the paste
+  still returns controllers, but some Primitive/prop2mesh entities may not have been created (see 1.4).
+  Paste cost: `MaxMs 1547`, `LastMs 143` (one synchronous paste froze the server 1.5 s); ents 946.
+- [ ] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
+  the baseplate is removed mid-run; found by fail-fast in runs sw2-gm_construct (unit 4) and sw2-gm_flatgrass (unit 1);
+  `Slow` checks `IsValid(self.Baseplate)` but `Fast` runs first. Failing check first: a headless test that builds a
+  Unit with an invalid baseplate and calls `Fast` (extend tests/run_tests.lua with the minimal mocks), or the swarm run
+  as the failing probe. *Done when:* a 60 s two-map swarm has no `early: PB error`.
+- [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
+  `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
+  vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
+  affected classes (decision belongs to the paste driver design, docs/PASTE.md; escalate if it needs a new mechanism).
+- [ ] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
+  dupes; record the table here. The fix (incremental, budgeted spawn) belongs to the Phase 2 paste driver; this task only
+  records numbers and which dupes exceed 100 ms.
+- [ ] **1.6 Movement.** Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
+  Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
+- [ ] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
+  `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
+  Do not fix the hitch in this task; write the fix as 1.4 with the evidence. Also record what else ran at those
+  times (squad spawns, zone generation, persistence save) from the console log.
+- [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
+  180 s scenario and write tasks for whatever fails first.)
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
   zero PB Lua errors. Paste both verdicts here.
@@ -62,8 +182,22 @@ Later phases are expanded into tasks when their turn comes (PLAN.md section 4). 
 into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
+- **(runs t05, p1a) Server hitches** (3.9-4.3 s at start, then 300-540 ms stalls through the run; see 1.1 result, task 1.3). Earlier note: **Server hitch of 4.3 s** (`tick worst 4319 ms`, `PB peak 4157 ms`) during the run; likely the nav
+  build or a start-up job not yielding. Locate in task 1.1 (check `Nav.Build` yield points and map-load time);
+  Gate 1 must show worst tick < 100 ms after start-up.
+- (0.5a) FIXED: `Percentile` ring hole killed the probe's sampler timer (GMod removes a timer that errors).
+- **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
+  `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
+  defect. The homebrew paster (0.8 -> Phase 2) removes the need for a player entirely; until then 1.1 only observes.
+- (run t01) FIXED by 0.5a: probe ended on its watchdog because the sampler died.
+- (run t01) `base_scalable/init.lua:135 attempt to call field 'SetModel'` comes from ACF-3, not PB (not counted
+  by the verdict; it contains no `pb_` marker).
 
-- Harness staging is not crash-safe (tasks 0.1–0.2).
+- Harness staging is crash-safe (Gate 0 proven at four kill moments).
+- `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
+  (seen in run t01): ring buffer likely has holes so `#Ring` is unreliable. Needs a failing test first; schedule
+  as task 1.x after Phase 0.
+- A 20 s probe run takes ~200 s wall (boot + 240 s deadline slack); check why in 1.1.
 - `gm_construct` navmesh has 45 components; spawn spots, zones and goals are not yet forced into
   one component (Phase 3, but watch for it in Phase 1 results).
 - Paste hitch is unmeasured (probe records `paste.MaxMs`; look at it in 1.1).
@@ -80,3 +214,15 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 ## Log
 
 - 2026-11-19: repo moved to `garrysmod/addons/pb_npc_bases`. Plan, rules and this ledger written.
+- 2026-11-19: 0.1 done (manifest + idempotent restore in selftest.py). Found Percentile bug (see defects).
+- 2026-11-19: 0.2 done (startup heal + --heal-only, crash-tested at 15 s).
+- 2026-11-19: 0.3 done (preflight, positive and negative tested).
+- 2026-11-19: 0.4 done (verdict.json; scans console.log; gate subsets).
+- 2026-11-19: owner decision: bypass AdvDupe2, homebrew paster (PLAN.md tiers, CLAUDE.md rule, STATE 0.8). 0.5a Percentile fixed.
+- 2026-11-19: 0.5 done. 0.6 moved above 0.7/0.8.
+- 2026-11-19: 0.6 done: Gate 0 passed.
+- 2026-11-19: 0.7 done (docs/DEPENDENCIES.md).
+- 2026-11-19: 0.8 done (docs/PASTE.md, tools/ad2_decode.py). Phase 0 complete.
+- 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
+- 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.
+- 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.

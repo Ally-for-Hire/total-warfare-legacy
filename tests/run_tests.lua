@@ -278,5 +278,16 @@ for _, P in ipairs(Placed) do
 end
 Check(Clear, "no auto zone inside a base exclusion radius (+ zone radius)")
 
+-- Percentile must work from the very first tick (a hole in the ring made table.sort fail on nil,
+-- which killed the probe's sampler timer; found in run t01) ----------------------------------------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+for N = 1, 600 do
+	Tick()
+	if N == 1 or N == 2 or N == 511 or N == 513 or N == 600 then
+		local Ok, P = pcall(PB.Sched.Percentile, 0.99)
+		Check(Ok and type(P) == "number", "Percentile returns a number after tick " .. N .. " (" .. tostring(P) .. ")")
+	end
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
