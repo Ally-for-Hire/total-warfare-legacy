@@ -179,6 +179,28 @@ local function Sample()
 	}
 end
 
+-- Census: table entries held under each PB subsystem (entities and functions are not followed). Taken early and at the
+-- end of a run; growth in one subsystem points at the leak (task P5).
+local function Census()
+	local Out, Seen = {}, {}
+	local function Count(T, Depth)
+		if Seen[T] or Depth > 6 then return 0 end
+		Seen[T] = true
+		local N = 0
+		for K, V in pairs(T) do
+			N = N + 1
+			if type(V) == "table" and not (getmetatable(V) and getmetatable(V).MetaName) then N = N + Count(V, Depth + 1) end
+		end
+		return N
+	end
+	for K, V in pairs(PB or {}) do
+		if type(V) == "table" then Out[tostring(K)] = Count(V, 1) end
+	end
+	return Out
+end
+
+local CensusFirst
+
 local function Finish(Reason)
 	if Done then return end
 	Done = true
@@ -187,7 +209,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -269,6 +291,7 @@ local function Setup()
 		end
 	end
 	Start = CurTime()
+	timer.Simple(20, function() if PB then CensusFirst = Census() end end)
 	TickMax, TickSum, TickN = 0, 0, 0 -- the first sample must not include server boot and warm-up
 	if Job.npc_bench then -- cold vs warm NPC spawn cost, with and without a weapon (task 1.8)
 		local Plan = {}

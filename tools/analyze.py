@@ -42,6 +42,10 @@ if rows:
         print("  outside errors:", {k[:70]: v for k, v in sorted((r.get("outside") or {}).items(), key=lambda kv: -kv[1])[:6]})
     over = [(x["t"], round(x["tick_max"])) for x in rows if x["tick_max"] > 100]
     print("server ticks over 100 ms (t, ms):", over)
+    cf, cl = r.get("census_first") or {}, r.get("census_last") or {}
+    grown = sorted(((cl[k] - cf.get(k, 0), k, cf.get(k, 0), cl[k]) for k in cl), reverse=True)[:5]
+    if cf and grown and grown[0][0] > 0:
+        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in grown))
     kb = [x["lua_kb"] for x in rows if x.get("lua_kb")]
     if kb:  # Lua heap: a steady climb over a long run is a leak; a sawtooth is normal GC
         print(f"lua heap: first {kb[0]} KB, min {min(kb)}, max {max(kb)}, last {kb[-1]}")

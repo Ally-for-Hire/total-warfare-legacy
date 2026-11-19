@@ -20,7 +20,7 @@ MAX_PARALLEL = 4
 ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping", "sprops", "improved-weight",
           "makespherical", "starfallex", "tanktracks"]
 # Maps that ship as Workshop archives: mounted into the clone's addons/ as <map>.gma (hardlink, no copy).
-WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", r"C:\Program Files (x86)\Steam\steamapps\workshop\contentĀ0"))
+WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
 MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_lite": "1129969546/temp.gma"}
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
