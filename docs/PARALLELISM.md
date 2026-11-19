@@ -20,7 +20,7 @@ results or reading, not tests.
 | # | Idea | Targets (measured cost) | Needs outside code? | Verdict |
 | --- | --- | --- | --- | --- |
 | 1 | **Pre-decode at build/install time.** Ship the bundled dupes already decoded into a compact PB format (tools/ad2_decode.py is the oracle). | decode 185-764 ms per dupe, ~5.5 s total, paid at every map start now | none | **Do first.** Removes the cost entirely; loads with `util.JSONToTable`/`file.Read`. Measure load time vs AD2 decode (not yet measured). |
-| 2 | **Own decoder on a string, no temp file.** AD2's `deserialize` writes and reads `data/ad2temp.txt` through globals (`sh_codec.lua:336`). | part of the 185-764 ms | none | Part of the homebrew paster (docs/PASTE.md). Measure `util.Decompress` alone vs `AdvDupe2.Decode` to size the gain. |
+| 2 | **Own decoder on a string, no temp file.** AD2's `deserialize` writes and reads `data/ad2temp.txt` through globals (`sh_codec.lua:336`). | **measured (P3): `util.Decompress` is 1-7 ms, AD2 decode 158-773 ms, so ~99 % is the Lua deserializer** | none | **Now the top item** (task P4). Beats shipping pre-decoded data (7.2 MB, 11-112 ms load) because it also handles custom dupes. |
 | 3 | **Cache derived data on disk** (nav graph, per-dupe profile and price, capability inventory). | nav build, profiling | none | Do with the adaptive-choice persistence (R2). |
 | 4 | **Warm-up jobs at map start.** Done for infantry and vehicles. | first-use stalls 0.4-1.8 s (fixed) | none | Done (1.8, 1.9). Same pattern for any new first-use cost. |
 | 5 | **Spread work across ticks inside the Budget.** | paste 122-232 ms (P1), zone generation | none | P1. |

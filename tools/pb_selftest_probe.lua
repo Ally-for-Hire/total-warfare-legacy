@@ -305,13 +305,27 @@ local function Setup()
 			N = N + 1
 			local E = PB.Vehicles.Library[Ids[N]]
 			if not E then return end
+			-- Decode pieces, uncached (warm-up already cached V.Decode): file read, util.Decompress alone, the full AD2 decode,
+			-- and loading the pre-decoded Lua form produced by tools/ad2_to_lua.py (task P3).
 			local T0 = SysTime()
-			PB.Vehicles.Decode(E)
+			local Raw = file.Read(E.File or E.ID, E.Root or "DATA") or ""
+			local ReadMs = (SysTime() - T0) * 1000
+			T0 = SysTime()
+			local Cut = string.find(Raw, "", 1, true)
+			local Dec = Cut and util.Decompress(string.sub(Raw, Cut + 2), 32e6) or ""
+			local DecompressMs = (SysTime() - T0) * 1000
+			T0 = SysTime()
+			pcall(AdvDupe2.Decode, Raw)
 			local DecodeMs = (SysTime() - T0) * 1000
+			T0 = SysTime()
+			local Src = file.Read("pb_selftest/pre_" .. (string.gsub(E.ID, "[^%w]", "_")) .. ".txt", "DATA")
+			local Fn = Src and CompileString(Src, "pre", false)
+			local Pre = type(Fn) == "function" and Fn()
+			local PreMs = (SysTime() - T0) * 1000
 			T0 = SysTime()
 			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
 			local PasteMs = (SysTime() - T0) * 1000
-			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
+			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
 			if List then PB.Vehicles.RemoveEnts(List) end
 			if N >= #Ids then Finish("duration") end
 		end)

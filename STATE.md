@@ -154,9 +154,23 @@ features.** Within a class keep list order. A task that finds new work writes it
   ~5.5 s of map-start decode), own string decoder (AD2 uses a temp file), persisted derived data, then incremental paste
   (P1). Threaded options exist (`gmod_lanes` Lua Lanes, `gmodx`/Tokio, `gmsv_async_stdout`) but are optional, unverified here,
   and not yet justified: A* is at most 46 ms in the worst tick. New measurement task: **P3**.
-- [ ] **P3 Size the decode win.** Add `util.Decompress`-only and `AdvDupe2.Decode` timings (and raw payload size) per dupe to
+- [x] **P3 Size the decode win.** Add `util.Decompress`-only and `AdvDupe2.Decode` timings (and raw payload size) per dupe to
   `--paste-bench`; then prototype pre-decoded loading in `tools/` (Python writes a compact JSON/PB format from
   `ad2_decode.py`; probe times loading it). Done when a table shows decode vs pre-decoded load for all 15 dupes.
+  *Result (verified 2026-11-19, run p3 `--paste-bench`, gm_construct; tools/ad2_to_lua.py is the prototype converter):*
+  per dupe, in game: file read 0.5-1.3 ms; **`util.Decompress` alone 1.0-6.7 ms**; `AdvDupe2.Decode` 158-773 ms;
+  pre-decoded Lua load 10.8-111 ms (mostly 10-30; 63-111 outliers are probably GC). **So ~99 % of AD2's decode time is
+  its Lua deserializer (byte-by-byte reads through `data/ad2temp.txt`), not LZMA.** Pre-decoded form costs 7.2 MB of source
+  (vs 675 KB of AD2 files). Conclusion: a string-based pure-Lua reader of the decompressed bytes should reach the
+  pre-decoded numbers with no shipped data, no temp file, and for any dupe (custom ones too): task P4.
+- [ ] **P4 Pure-Lua v5 decoder on a string (performance + AD2 bypass).** New `lua/pb/sh_dupecodec.lua`: `Codec.Parse(raw)` ->
+  info table + decompressed body via `util.Decompress(payload, MaxSize)`, and `Codec.Read(body)` -> table, following
+  docs/PASTE.md section 1 exactly (tags 0-255, back-references, int16/uint32/double little-endian via byte math, bounds
+  checks everywhere, depth and size caps; errors returned, never thrown). Tests first: `tests/gen_fixtures.py` writes the
+  decompressed bodies and oracle JSON (from tools/ad2_decode.py) for all 16 dupes into `tests/fixtures/` (gitignored);
+  `tests/run_tests.lua` decodes each body headless and compares with the oracle (values, vectors, back-references).
+  Then wire `V.Decode` to use it and time it with `--paste-bench`. *Done when:* all 16 dupes match the oracle headless and the
+  in-game decode column is < 60 ms per dupe.
 
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
@@ -307,3 +321,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.3 and 1.5 done: hitches are all PB (commander 3.7 s first run, vehicle_paste 130-1190 ms); every dupe pastes over budget; 35-55 % of entities missing per vehicle (priority for 1.4). Tasks 1.8, 1.9 written.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
 - 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
+- 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
