@@ -201,7 +201,7 @@ local function Sample()
 	Rows[#Rows + 1] = {
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
 		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
-		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
+		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 	}
 end
@@ -258,7 +258,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, inf_warm = PB.Infantry and PB.Infantry.WarmStats }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end

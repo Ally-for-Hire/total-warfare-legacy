@@ -65,6 +65,8 @@ if rows:
         n = len(kb) // 5
         if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
             print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
+    if last.get("gc_idle_ms") is not None:  # scheduler idle GC: total ms spent and cycles it finished
+        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps")
     if rows[0].get("leak"):
         for k in rows[0]["leak"]:
             print(f"leak {k}: first {rows[0]['leak'][k]} last {last['leak'][k]}")
@@ -73,6 +75,9 @@ if rows:
     iw = r.get("inf_warm")
     if iw:  # infantry warm-up cost per (kind, weapon), cold
         print("infantry warm-up ms:", "no spawn point" if isinstance(iw, dict) else [(e["Kind"], e["Weapon"], round(e["Ms"])) for e in iw])
+    vw = r.get("veh_warm")
+    if vw:  # part-class warm-up: cold build cost per class at map start
+        print("part warm-up ms:", sorted(((k, round(e["Ms"]), e["Ok"]) for k, e in vw.items()), key=lambda x: -x[1]))
     w = (last.get("paste") or {}).get("Worst")
     if w:  # task P1: breakdown of the worst play-time PB paste
         print("worst play paste:", w)

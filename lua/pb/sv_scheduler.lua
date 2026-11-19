@@ -58,6 +58,32 @@ function Sched.Span(Name)
 	return function() Spans[Name] = (Spans[Name] or 0) + (SysTime() - T0) * 1000 end
 end
 
+-- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
+-- once (~100 ms, docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so cycles
+-- finish in quiet ticks. After a cycle it waits until the heap grows GcPause times past what survived. GC parameters
+-- are never changed (no global state left behind); GcMs = 0 turns it off.
+Sched.GcMs, Sched.GcPause = 1, 1.5
+local GcOn, GcFloor = true, 0
+
+local function GcIdle(Stats)
+	local Left = math.min(TickBudget - (SysTime() - TickStart), Sched.GcMs / 1000)
+	if Left <= 0 then return end
+	if not GcOn then
+		if collectgarbage("count") < GcFloor * Sched.GcPause then return end
+		GcOn = true
+	end
+	local G0 = SysTime()
+	local Stop = G0 + Left
+	repeat
+		if collectgarbage("step", 0) then -- true: this step finished a cycle
+			GcOn, GcFloor = false, collectgarbage("count")
+			Stats.GcCycles = (Stats.GcCycles or 0) + 1
+			break
+		end
+	until SysTime() >= Stop
+	Stats.GcMs = (Stats.GcMs or 0) + (SysTime() - G0) * 1000
+end
+
 -- Units hook in here (set by sv_unit.lua).
 Sched.UnitPump = Sched.UnitPump or function() end
 
@@ -97,8 +123,9 @@ local function RunTick()
 		if coroutine.status(Job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end
 
-	local Ms = (SysTime() - TickStart) * 1000
 	local Stats = Sched.Stats
+	if Sched.GcMs > 0 then GcIdle(Stats) end
+	local Ms = (SysTime() - TickStart) * 1000
 	Stats.Ticks = Stats.Ticks + 1
 	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
 	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)

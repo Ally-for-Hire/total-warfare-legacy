@@ -189,4 +189,18 @@ return function(Check, Root)
 	hook.GetTable = nil
 	hook.Hooks.AdvDupe_FinishPasting = nil
 	P.SliceMs = 5
+
+	-- WarmPart: one part built through the paste path and removed in the same call; the cached table is not modified.
+	local Src, N0 = Dupe().Entities[2], #All
+	local WOk = P.WarmPart(Src, Vector(5, 0, 0), Angle(0, 0, 0))
+	local Built = All[N0 + 1]
+	Check(WOk and #All == N0 + 1 and Built.Class == "acf_gun" and Built.Valid == false and Src.Pos == nil,
+		"paste: WarmPart builds one part and removes it, source untouched")
+	N0 = #All
+	Check(P.WarmPart(Dupe().Entities[4], Vector(), Angle(0, 0, 0)) == false and #All == N0, "paste: WarmPart skips chips")
+	local Bad = P.WarmPart(Dupe().Entities[7], Vector(), Angle(0, 0, 0))
+	local Left = 0
+	for I = N0 + 1, #All do if All[I].Valid ~= false then Left = Left + 1 end end
+	Check(Bad == false and Left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
+	Check(P.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
 end

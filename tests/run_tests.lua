@@ -882,6 +882,25 @@ do
 	concommand.Add = function() end
 end
 
+-- Idle GC (scheduler): quiet ticks finish a GC cycle with PB's small steps, each tick within GcMs
+do
+	local St, Sched = PB.Sched.Stats, PB.Sched
+	local C0, M0 = St.GcCycles or 0, St.GcMs or 0
+	local Junk = {}
+	for I = 1, 200000 do Junk[I] = { I } end
+	Junk = nil
+	local Worst, Ticks = 0, 0
+	for I = 1, 3000 do
+		local G = St.GcMs or 0
+		Tick()
+		Ticks = I
+		Worst = math.max(Worst, (St.GcMs or 0) - G)
+		if (St.GcCycles or 0) > C0 then break end
+	end
+	Check((St.GcCycles or 0) > C0 and (St.GcMs or 0) > M0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)")
+	Check(Worst <= Sched.GcMs * 3, string.format("idle GC: one tick spends about GcMs at most (worst %.2f ms)", Worst))
+end
+
 -- Incremental paster (task P1)
 dofile(Root .. "tests/paste_test.lua")(Check, Root)
 

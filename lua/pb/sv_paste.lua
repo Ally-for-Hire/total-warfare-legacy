@@ -338,6 +338,21 @@ function P.Run(Dupe, Pos, Ang)
 	return Valid(Job), nil, Job
 end
 
+--- Builds one part of a dupe (factory and modifiers, as a paste does) and removes it in the same call: map-start
+--- warm-up, so the first play-time paste does not pay a class's first-use cost (class tables, ACF init). No chips.
+function P.WarmPart(Src, Pos, Ang)
+	if type(Src) ~= "table" or CHIPS[Src.Class] then return false end
+	local Job = NewJob(nil, Pos, Ang)
+	Job.Warm = true
+	local Was = DisablePropCreateEffect
+	DisablePropCreateEffect = true
+	local Ok = pcall(Spawn, Job, 1, Src)
+	DisablePropCreateEffect = Was
+	local Made = IsValid(Job.Created[1])
+	Discard(Job)
+	return Ok and Made
+end
+
 --- Starts building Dupe (a PB.Codec table; never modified) at Pos/Ang over the next ticks. Opts.Alive() returning false
 --- aborts and removes the parts; Opts.Done(List, Err, Job) is called once at the end. One paste at a time.
 function P.Start(Dupe, Pos, Ang, Opts)

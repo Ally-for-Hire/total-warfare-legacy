@@ -403,6 +403,9 @@ function V.Warmup()
 		if E.Enabled and not E.Unsupported then Ids[#Ids + 1] = ID end
 	end
 	table.sort(Ids)
+	local Spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
+	local WarmPos, Warmed = IsValid(Spot) and Spot:GetPos() + Vector(0, 0, 64), {}
+	V.WarmStats = {}
 	for _, ID in ipairs(Ids) do
 		local Done = PB.Sched.Span("veh.decode")
 		local C = V.Decode(V.Library[ID])
@@ -417,6 +420,19 @@ function V.Warmup()
 					if util.IsValidModel(M) then util.PrecacheModel(M) end
 					Done()
 					PB.Sched.Yield()
+				end
+			end
+			-- One part of each class not seen yet, built and removed, one per tick (first-use class cost, PASTE.md 3d)
+			for _, Ent in pairs(C.Dupe.Entities) do
+				local Cl = type(Ent) == "table" and Ent.Class
+				if WarmPos and isstring(Cl) and not Warmed[Cl] and PB.Paste and PB.Paste.WarmPart then
+					Warmed[Cl] = true
+					Done = PB.Sched.Span("veh.warmpart")
+					local T0 = SysTime()
+					local Ok = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
+					V.WarmStats[Cl] = { Ms = (SysTime() - T0) * 1000, Ok = Ok }
+					Done()
+					coroutine.yield()
 				end
 			end
 		end
