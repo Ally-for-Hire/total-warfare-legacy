@@ -62,6 +62,16 @@ uns\.staging.json` printed at start; mid-run the
   `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
   happens if it is missing. Change no code. This list drives the Phase 2 driver split.
   *Check:* the file exists and every grep hit appears in it. (Do this after 0.6.)
+- [ ] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
+  Read the installed AD2 sources (`addons_stage/advdupe2/lua/advdupe2/sh_codec.lua`, `sv_clipboard.lua`,
+  and ACF's `DoSpawn`/entity `ApplyDupeInfo` paths) and write `docs/PASTE.md`: (a) the exact bytes of a v5 file
+  and how `util.Decompress` + deserialize recovers `Entities`/`Constraints`/`HeadEnt` (AD2 already uses
+  `util.Decompress`, verified), (b) the minimum per-entity steps to spawn an ACF part without a player
+  (class, model, pos/ang, DT vars, `PostEntityPaste`/`ApplyDupeInfo`, ACF links, constraints, wire links),
+  (c) which hooks/limits/permission checks AD2 adds that PB does NOT need, (d) every dupe in the 16 bundled
+  ones decoded offline in Python with a class histogram, (e) an honest list of what is unverified.
+  Change no code. *Check:* `docs/PASTE.md` exists with (a)-(e). Design of the driver itself is then an Opus task
+  (new driver, same layer; gate: all 16 bundled dupes spawn identically to AD2 on a test run).
 - [ ] **0.6 Gate 0.** Kill the harness at three different moments (during boot, mid-run, during
   restore). After each, run `--heal-only` and verify the five original links.
   *Check:* paste the three listings here. Then update the wiki page's harness notes.
@@ -81,9 +91,10 @@ Later phases are expanded into tasks when their turn comes (PLAN.md section 4). 
 into tasks is itself a task; if the expansion needs design judgment, escalate.
 
 ## Known defects
+- (0.5a) FIXED: `Percentile` ring hole killed the probe's sampler timer (GMod removes a timer that errors).
 - **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
   `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
-  defect; decide the fix in 1.1 (task: attribute to a fake/none owner path, verified against AD2/ACF source).
+  defect. The homebrew paster (0.8 -> Phase 2) removes the need for a player entirely; until then 1.1 only observes.
 - (run t01) Probe ended on its watchdog (`reason: watchdog`) with 1 sample row; 20 s job took 201 s wall.
 - (run t01) `base_scalable/init.lua:135 attempt to call field 'SetModel'` comes from ACF-3, not PB (not counted
   by the verdict; it contains no `pb_` marker).
@@ -113,3 +124,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.2 done (startup heal + --heal-only, crash-tested at 15 s).
 - 2026-11-19: 0.3 done (preflight, positive and negative tested).
 - 2026-11-19: 0.4 done (verdict.json; scans console.log; gate subsets).
+- 2026-11-19: owner decision: bypass AdvDupe2, homebrew paster (PLAN.md tiers, CLAUDE.md rule, STATE 0.8). 0.5a Percentile fixed.

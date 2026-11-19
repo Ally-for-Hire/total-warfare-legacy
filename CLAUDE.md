@@ -39,7 +39,8 @@ Read these three files at the start of every session, in this order, before anyt
 - **Everything is hostile.** Any value from a player, a dupe, a save file, a convar or another
   addon is validated at the door and bounded. Players in game are evil.
 - **Outside code is hostile and optional.** Hard dependencies are GMod, ACF-3 and what ACF-3
-  itself requires (CFW, Wire), plus AdvDupe2 for pasting. Add no others. Before writing a
+  itself requires (CFW, Wire). AdvDupe2 is AVOIDED (owner, 2026-11-19): do not add new AD2 calls;
+  PB is moving to its own paste driver (STATE.md 0.8, Phase 2). Add no others. Before writing a
   feature, check whether GMod or ACF already provides it and reuse that. Every third-party call
   goes in that dependency's driver, behind the Guard, with its result type-checked; check that a
   function exists before relying on it; assume any entity can be removed between two lines; never

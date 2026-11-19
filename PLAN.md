@@ -57,7 +57,7 @@ One-way dependencies, top depends on bottom. Nothing below knows anything above 
  net/       intents in, snapshots out           (validation, rate limits, permissions — the only door)
  game/      commander, zones, factions, aggro   (rules; no entity or ACF calls)
  actors/    vehicle brain, squad brain          (one actor = one table + one interface)
- drivers/   acf_aio, hl2_npc, advdupe2, packs   (ALL third-party calls live here, each behind pcall)
+ drivers/   acf_aio, hl2_npc, paste (own decoder + spawner; AD2 only as fallback), packs   (ALL third-party calls live here, each behind pcall)
  world/     nav, spawn validation, spatial grid (pure geometry; unit-testable headless)
  core/      scheduler, guard, registry, log     (budget, circuit breakers, handles, leak ledger)
 ```
@@ -92,7 +92,7 @@ ladders (blocked things try the next option), and budgets (spam runs out of toke
 | --- | --- | --- |
 | Always there | Garry's Mod itself (entities, NPCs, navmesh, net, file, duplicator, physics) | first choice for every need |
 | Already required by ACF-3 | ACF-3, Contraption Framework (CFW), Wiremod | use freely, through a driver; exhaust what these offer before writing our own (cost, legality, crew, contraptions, damage, the bundled dupes, the AIO controller) |
-| The one extra | Advanced Duplicator 2 (needed to paste ACF's bundled dupes) | one driver; if missing or failing, vehicles pause and infantry-only play continues |
+| Avoided | Advanced Duplicator 2 (owner decision 2026-11-19: "bypass it as much as possible") | PB's own paste driver decodes the dupe file (GMod `util.Decompress`, the same call AD2 uses, `sh_codec.lua:25-26`) and spawns the entities itself, with no player needed. AD2 is a fallback driver only, used if the homebrew path cannot handle a specific dupe; the goal is to need it for nothing |
 | Everything else | prop protection, admin mods, NPC packs, map tools, other AI addons | never required; never called directly; detected by capability, used only through an optional driver |
 
 No new dependency without the owner's say-so. Before writing a feature, check whether GMod or ACF
@@ -124,7 +124,7 @@ our entities, and change between updates. Rules:
   (prop protection, anti-lag, entity limiters, other NPC systems) and what PB did about each.
 
 Degradation order when outside things fail: ACF missing → PB idles with a clear message.
-AdvDupe2 missing → infantry only. CFW/legality odd → vehicles that fail readiness are skipped.
+Homebrew paste fails on a dupe → that dupe is disabled (AD2 fallback only if present). No paste path at all → infantry only. CFW/legality odd → vehicles that fail readiness are skipped.
 Navmesh absent → node graph → traced grid → hold position.
 
 Rules that keep it small:
