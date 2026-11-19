@@ -193,6 +193,13 @@ the others (none of the installed ones returns one).
 3. The bench and gameplay probes now record `Split` (`Chips`, `Post`, `Finish`, `PostBy`, `FinishBy`) and the slowest
    part per paste, so both steps can be judged by `analyze.py` alone.
 
+**In play (runs `perf-600` 600 s flatgrass + bigcity_improved, `perf-2` 150 s bigcity_improved + construct):** 0 AD2
+fallbacks in 103 PB pastes; vehicles drive, fire and kill (perf-600: 9212 / 3567 shots). The worst play paste's final
+tick is 9-14 ms (perf-2). Play-time paste ticks still reach 97-191 ms, each on one part's creation (`prop_physics`
+191 ms, `acf_ammo` 97 ms); slow-tick records show some of these ticks freed 20-25 MB of Lua heap inside the tick
+(a GC step), so they are GC and physics stalls landing on the part being made, not PB work. Gate in play: **not met**;
+the structural cost (one-tick tail) is gone, the remaining spikes need step 1 above plus less garbage server-wide.
+
 ## 4. Findings that change the plan (c)
 
 1. **AD2's paste already works with `Player = nil`** (the `if Player ... else ...` branches at `sv_clipboard.lua:1208-1273`,
