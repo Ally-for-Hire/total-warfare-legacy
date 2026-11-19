@@ -18,7 +18,13 @@ PB.CV = {
 	ZoneRadius     = Var("zone_radius", 650, "Default capture radius of a zone.", 150, 4000),
 	CaptureTime    = Var("capture_time", 25, "Seconds for one vehicle to fully capture a neutral zone.", 3, 600),
 	EngageRange    = Var("engage_range", 9000, "Max range (units) at which PB vehicles engage targets.", 1000, 60000),
-	PlayersHostile = Var("players_hostile", 1, "1 = players that have not joined a faction are valid targets.", 0, 1),
+	PlayersHostile = Var("players_hostile", 0, "1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*).", 0, 1),
+	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
+	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
+	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
+	SquadsPerBase  = Var("squads_per_base", 2, "Infantry squads each base keeps alive.", 0, 8),
+	SquadSize      = Var("squad_size", 4, "Soldiers per infantry squad.", 1, 8),
+	MaxNPCs        = Var("max_npcs", 40, "Global cap on live PB infantry NPCs.", 0, 200),
 	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
 	WreckTime      = Var("wreck_time", 25, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),
@@ -26,6 +32,7 @@ PB.CV = {
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),
 	Debug          = Var("debug", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer).", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
+	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
 }
 
 -- Vehicle types: the same type names ACF uses for its bundled public dupes

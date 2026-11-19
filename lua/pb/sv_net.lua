@@ -17,6 +17,13 @@ function PB.Notify(Text, Col, AdminOnly)
 	end
 end
 
+function PB.NotifyPlayer(Ply, Text, Col)
+	net.Start(PB.Net.Note)
+	net.WriteString(Text)
+	net.WriteColor(Col or color_white, false)
+	net.Send(Ply)
+end
+
 local function Reply(Ply, Text, Bad)
 	net.Start(PB.Net.Note)
 	net.WriteString(Text)
@@ -37,9 +44,12 @@ local function Snapshot(Ply)
 		Nav = { Source = PB.Nav.Source, Count = PB.Nav.Count, Ready = PB.Nav.Ready },
 		Perf = { Avg = PB.Sched.Stats.AvgMs, Peak = PB.Sched.Stats.PeakMs, Queue = #V.Queue },
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
+		NPCs = PB.Infantry and PB.Infantry.NPCCount() or 0, Squads = PB.Infantry and #PB.Infantry.All() or 0, MyAggro = {},
 		Bases = {}, Vehicles = {}, Zones = {},
 	}
 	for _, B in ipairs(PB.ActiveBases()) do
+		local Left = PB.AggroLeft(Ply, B)
+		if Left > 0 then S.MyAggro[#S.MyAggro + 1] = { Name = B:GetFactionName(), Left = math.ceil(Left) } end
 		local Cfg = B:GetConfig()
 		Cfg.Ent = B:EntIndex()
 		Cfg.Points = math.floor(B:GetPoints())

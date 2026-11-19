@@ -36,12 +36,103 @@ function PB.PlayerBase(Ply)
 	return PB.FindBaseByID(ID)
 end
 
+-- Allied bases share one "side": provoking one provokes its allies.
+function PB.SideKey(Base)
+	local A = Base:GetAlliance()
+	return A ~= 0 and ("a" .. A) or Base:GetPersistID()
+end
+
 function PB.PlayerHostileTo(Ply, Base)
 	if not IsValid(Ply) or not Ply:Alive() then return false end
 	local Mine = PB.PlayerBase(Ply)
-	if Mine then return PB.BasesHostile(Mine, Base) end
-	return PB.CV.PlayersHostile:GetBool()
+	if Mine and PB.BasesHostile(Mine, Base) then return true end
+	if not Mine and PB.CV.PlayersHostile:GetBool() then return true end
+	-- Otherwise friendly, unless this player provoked Base's side recently (even its own members).
+	local Aggro = Ply.PB_Aggro
+	local A = Aggro and Aggro[PB.SideKey(Base)]
+	return A ~= nil and CurTime() < A.Until
 end
+
+--- Seconds left on a player's hostility toward Base's side (0 = friendly).
+function PB.AggroLeft(Ply, Base)
+	local A = Ply.PB_Aggro and Ply.PB_Aggro[PB.SideKey(Base)]
+	return A and math.max(0, A.Until - CurTime()) or 0
+end
+
+--- A player attacked (Killed = false) or killed (true) something belonging to Base.
+--- Hostility lasts aggro_minutes_per_kill per kill (at least one step for any attack), capped.
+function PB.Provoke(Ply, Base, Killed)
+	if not (IsValid(Ply) and Ply:IsPlayer() and IsValid(Base)) then return end
+	Ply.PB_Aggro = Ply.PB_Aggro or {}
+	local Key, Now = PB.SideKey(Base), CurTime()
+	local A = Ply.PB_Aggro[Key]
+	if not A or Now >= A.Until then A = { Kills = 0, Until = Now } Ply.PB_Aggro[Key] = A end
+	local Was = A.Until > Now
+	if Killed then A.Kills = A.Kills + 1 end
+	local Steps = math.max(A.Kills, 1)
+	local Len = math.min(Steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
+	A.Until = math.max(A.Until, Now + Len)
+	if PB.NotifyPlayer and (not Was or Killed) then
+		PB.NotifyPlayer(Ply, string.format("%s now treats you as an enemy for %d:%02d", Base:GetFactionName(),
+			math.floor((A.Until - Now) / 60), math.floor((A.Until - Now) % 60)), Color(255, 90, 70))
+	end
+end
+
+-- Who owns a PB thing (vehicle part or soldier)?
+local function PBOwner(Ent)
+	if not IsValid(Ent) then return end
+	if Ent.PB_Unit then return Ent.PB_Unit.Base end
+	if Ent.PB_Squad then return Ent.PB_Squad.Base end
+	if Ent.PB_IsBase then return Ent end
+end
+PB.PBOwner = PBOwner
+
+local function PlayerFrom(Attacker)
+	if not IsValid(Attacker) then return end
+	if Attacker:IsPlayer() then return Attacker end
+	if Attacker:IsVehicle() and IsValid(Attacker:GetDriver()) then return Attacker:GetDriver() end
+	-- Player-owned guns/props (ACF shells report the gun or its owner).
+	local Owner = Attacker.CPPIGetOwner and Attacker:CPPIGetOwner() or (Attacker.GetOwner and Attacker:GetOwner())
+	if IsValid(Owner) and Owner:IsPlayer() and not Attacker.PB_Unit then return Owner end
+end
+
+hook.Add("EntityTakeDamage", "PB_Aggro", function(Target, Dmg)
+	local Base = PBOwner(Target)
+	if not Base then return end
+	-- PB pastes are attributed to a real player for ACF permissions; never blame them for NPC fire.
+	local Inflictor = Dmg:GetInflictor()
+	if IsValid(Inflictor) and (Inflictor.PB_Unit or Inflictor.PB_Squad) then return end
+	local Ply = PlayerFrom(Dmg:GetAttacker()) or PlayerFrom(Dmg:GetInflictor())
+	if Ply and not (Target.PB_Unit and Target.PB_Unit.InSafe) then
+		PB.Provoke(Ply, Base, false)
+		if Target.PB_Unit then Target.PB_Unit.LastPlayerHit, Target.PB_Unit.LastPlayerHitT = Ply, CurTime() end
+	end
+end)
+
+hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(Ent, _, DmgInfo)
+	local Unit = Ent.PB_Unit
+	if not Unit or not DmgInfo or not DmgInfo.GetAttacker then return end
+	local Inf = DmgInfo.GetInflictor and DmgInfo:GetInflictor()
+	if IsValid(Inf) and Inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
+	local Ply = PlayerFrom(DmgInfo:GetAttacker()) or PlayerFrom(Inf)
+	if Ply then
+		PB.Provoke(Ply, Unit.Base, false)
+		Unit.LastPlayerHit, Unit.LastPlayerHitT = Ply, CurTime()
+	end
+end)
+
+hook.Add("OnNPCKilled", "PB_Aggro", function(NPC, Attacker, Inflictor)
+	local Base = PBOwner(NPC)
+	local Ply = Base and (PlayerFrom(Attacker) or PlayerFrom(Inflictor))
+	if Ply then PB.Provoke(Ply, Base, true) end
+end)
+
+hook.Add("PB_UnitDied", "PB_Aggro", function(U)
+	if IsValid(U.LastPlayerHit) and CurTime() - (U.LastPlayerHitT or 0) < 15 and IsValid(U.Base) then
+		PB.Provoke(U.LastPlayerHit, U.Base, true)
+	end
+end)
+-- Aggro deliberately persists through the player's death.
 
 --- True when a position is inside a base's safe radius.
 function PB.InSafeZone(Base, Pos)

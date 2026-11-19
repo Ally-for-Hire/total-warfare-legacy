@@ -75,7 +75,7 @@ function ENT:GetConfig()
 		ID = self:GetPersistID(), Name = self:GetFactionName(), Color = self:GetFactionColor(),
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
 		Exclusion = self:GetExclusion(), Income = self:GetIncomeMult(), Active = self:GetBaseActive(),
-		Persistent = self:GetPersistent(), Roster = Roster,
+		Persistent = self:GetPersistent(), Roster = Roster, Infantry = self:GetInfantryKind(),
 	}
 end
 
@@ -92,6 +92,7 @@ function ENT:ApplyConfig(Cfg)
 	if isnumber(Cfg.Income) then self:SetIncomeMult(math.Clamp(Cfg.Income, 0, 10)) end
 	if isbool(Cfg.Active) then self:SetBaseActive(Cfg.Active) end
 	if isbool(Cfg.Persistent) then self:SetPersistent(Cfg.Persistent) end
+	if isstring(Cfg.Infantry) and (Cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[Cfg.Infantry])) then self:SetInfantryKind(Cfg.Infantry) end
 	if istable(Cfg.Roster) then
 		local Roster = {}
 		for _, ID in ipairs(Cfg.Roster) do if isstring(ID) then Roster[ID] = true end end
@@ -124,6 +125,7 @@ end
 
 function ENT:OnRemove()
 	PB.UnregisterBase(self)
+	if PB.Infantry then PB.Infantry.OnBaseRemoved(self) end
 	if PB.Commander then PB.Commander.OnBaseRemoved(self) end
 	hook.Run("PB_BaseChanged", self)
 end

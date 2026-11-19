@@ -57,6 +57,18 @@ local function Assess(Base)
 				end
 			end
 		end
+		if PB.Infantry then
+			PB.Infantry.EachMember(function(N, Sq)
+				if IsValid(N) and N:GetPos():DistToSqr(ZPos) < R2 then
+					if PB.BasesHostile(Sq.Base, Base) then
+						Threat = Threat + 0.2
+						ThreatPos:Add(N:GetPos() * 0.2)
+					else
+						Friendly = Friendly + 0.2
+					end
+				end
+			end)
+		end
 		for _, P in ipairs(player.GetAll()) do
 			if PB.PlayerHostileTo(P, Base) and P:GetPos():DistToSqr(ZPos) < R2 then
 				local W = IsValid(P:GetVehicle()) and 1.2 or 0.3
@@ -285,6 +297,7 @@ PB.Sched.Every("commander", 1, function(Now)
 			if Now >= S.ReplanAt then
 				S.ReplanAt = Now + PLAN_EVERY
 				local Infos = Plan(Base, Mine)
+				if PB.Infantry then PB.Infantry.Plan(Base, Mine, Infos) end
 				if Now >= (S.BackoffUntil or 0) then Produce(Base, S, Infos, #Mine, Now) end
 			end
 		end

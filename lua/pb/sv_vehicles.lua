@@ -182,7 +182,7 @@ end
 function V.PickOwner(Base)
 	local Want = Base.PBState and Base.PBState.OwnerSID
 	local Admin, Any
-	for _, P in ipairs(player.GetHumans()) do
+	for _, P in ipairs(player.GetAll()) do -- bots count: dedicated servers can attribute to a bot
 		if Want and P:SteamID64() == Want then return P end
 		if not Admin and P:IsAdmin() then Admin = P end
 		Any = Any or P
@@ -372,7 +372,12 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 		return
 	end
 
+	local T0 = SysTime()
 	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y, Owner)
+	local Ms = (SysTime() - T0) * 1000
+	V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0 }
+	V.PasteStats.Count, V.PasteStats.LastMs = V.PasteStats.Count + 1, Ms
+	V.PasteStats.MaxMs = math.max(V.PasteStats.MaxMs, Ms)
 	if not List then
 		if Req.OnFail then Req.OnFail(Err) end
 		return

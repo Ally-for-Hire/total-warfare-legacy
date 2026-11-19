@@ -159,6 +159,13 @@ local function Open()
 		local MaxU = Slider(Right, "Max vehicles alive", 0, 32)
 		local Excl = Slider(Right, "Safe / exclusion radius", 500, 12000)
 		local Income = Slider(Right, "Income multiplier", 0, 5, 2)
+		Label(Right, "Infantry")
+		local InfBox = Right:Add("DComboBox")
+		InfBox:Dock(TOP)
+		InfBox:AddChoice("Automatic (by base order)", "")
+		InfBox:AddChoice("Combine soldiers", "combine")
+		InfBox:AddChoice("Rebels", "rebels")
+		InfBox:AddChoice("Metro police", "police")
 		local Active = Check(Right, "Active (produces and commands vehicles)")
 		local Persist = Check(Right, "Persistent (respawns after map restart / cleanup)")
 
@@ -183,6 +190,7 @@ local function Open()
 				Alliance = math.Round(Alliance:GetValue()), Difficulty = math.Round(Diff:GetValue()),
 				MaxUnits = math.Round(MaxU:GetValue()), Exclusion = Excl:GetValue(), Income = Income:GetValue(),
 				Active = Active:GetChecked(), Persistent = Persist:GetChecked(), Roster = R,
+				Infantry = select(2, InfBox:GetSelected()) or "",
 			}
 		end
 
@@ -218,6 +226,8 @@ local function Open()
 			Income:SetValue(B.Income or 1)
 			Active:SetChecked(B.Active)
 			Persist:SetChecked(B.Persistent)
+			local Kinds = { [""] = 1, combine = 2, rebels = 3, police = 4 }
+			InfBox:ChooseOptionID(Kinds[B.Infantry or ""] or 1)
 			local Allowed = {}
 			for _, ID in ipairs(B.Roster or {}) do Allowed[ID] = true end
 			Roster:Clear()
@@ -449,7 +459,13 @@ local function Open()
 		CV("spawn_exclusion", "Default base safe radius", 500, 12000)
 		CV("wreck_time", "Wreck cleanup (s)", 0, 300)
 		CV("budget_ms", "AI CPU budget per tick (ms)", 0.25, 10, 2)
-		CB("players_hostile", "Players without a faction are targets")
+		CB("players_hostile", "Players without a faction are ALWAYS targets (off = friendly until provoked)")
+		CV("aggro_minutes_per_kill", "Provoked: minutes hostile per kill", 0, 10)
+		CV("aggro_max_minutes", "Provoked: max minutes hostile", 0, 30)
+		CB("infantry", "Bases field NPC infantry squads")
+		CV("squads_per_base", "Squads per base", 0, 8)
+		CV("squad_size", "Soldiers per squad", 1, 8)
+		CV("max_npcs", "Global infantry cap", 0, 120)
 		CB("safe_zone", "Base safe zones (no damage, no firing inside own base)")
 		CB("bypass_player_check", "Let NPC vehicles fire without a seated player (crew rules still apply)")
 		CB("debug", "Debug overlay (paths, aim lines)")
@@ -491,7 +507,8 @@ local function Open()
 				(S.HasACF and S.HasAD2) and nil or Color(190, 40, 30))
 			Line(string.format("Navigation: %s, %d nodes%s", S.Nav.Source or "?", S.Nav.Count or 0, S.Nav.Ready and "" or " (building...)"))
 			Line(string.format("AI cost: %.3f ms/tick average, %.3f ms peak", S.Perf.Avg or 0, S.Perf.Peak or 0))
-			Line(string.format("Live vehicles: %d, paste queue: %d", S.UnitCount or 0, S.Perf.Queue or 0))
+			Line(string.format("Live vehicles: %d, infantry: %d in %d squads, paste queue: %d", S.UnitCount or 0, S.NPCs or 0, S.Squads or 0, S.Perf.Queue or 0))
+			for _, A in ipairs(S.MyAggro or {}) do Line(string.format("%s treats you as an enemy for %ds more", A.Name, A.Left), Color(190, 60, 40)) end
 			Line(string.format("Bases: %d, zones: %d, library vehicles: %d", #(S.Bases or {}), #(S.Zones or {}), #(S.Vehicles or {})))
 			if not S.CanEdit then Line("You are viewing read-only (admin required to edit).", Color(150, 90, 20)) end
 		end

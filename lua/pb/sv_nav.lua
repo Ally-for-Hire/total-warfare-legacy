@@ -262,13 +262,17 @@ function Nav.Build(Force)
 	if PB.Sched.JobRunning("nav_build") then return end
 	if Nav.Ready and not Force then return end
 
+	local Forced = PB.CV.NavSource:GetString()
 	PB.Sched.Job("nav_build", function()
-		local G = BuildFromNavmesh()
-		if G then return Finalize(G, "navmesh") end
-
-		G = BuildFromAIN()
-		if G then return Finalize(G, "ai nodes") end
-
+		local G
+		if Forced == "auto" or Forced == "navmesh" then
+			G = BuildFromNavmesh()
+			if G then return Finalize(G, "navmesh") end
+		end
+		if Forced == "auto" or Forced == "ain" then
+			G = BuildFromAIN()
+			if G then return Finalize(G, "ai nodes") end
+		end
 		Finalize(BuildFromGrid(), "grid")
 	end)
 end

@@ -82,15 +82,30 @@ local function RunTick()
 	Stats.Ticks = Stats.Ticks + 1
 	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
 	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)
+	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).
+	local Ring = Stats.Ring
+	if not Ring then Ring = {} Stats.Ring = Ring end
+	local Slot = Stats.Ticks % 512 + 1
+	Ring[Slot] = Ms
 end
 
 hook.Add("Tick", "PB_Scheduler", RunTick)
 
+--- Percentile (0-1) of the last 512 tick costs in ms.
+function Sched.Percentile(Q)
+	local Ring = Sched.Stats.Ring
+	if not Ring or #Ring == 0 then return 0 end
+	local Copy = {}
+	for I = 1, #Ring do Copy[I] = Ring[I] end
+	table.sort(Copy)
+	return Copy[math.max(1, math.ceil(#Copy * Q))]
+end
+
 concommand.Add("pb_status", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	local S = Sched.Stats
-	local Msg = string.format("[PB] avg %.3f ms/tick, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
-		S.AvgMs, S.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
+	local Msg = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
+		S.AvgMs, Sched.Percentile(0.99), S.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
 		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
 	if IsValid(Ply) then Ply:PrintMessage(HUD_PRINTCONSOLE, Msg) else print(Msg) end
 end)

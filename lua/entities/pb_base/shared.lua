@@ -25,6 +25,7 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Float",  2, "IncomeMult",  { KeyName = "pb_income" })
 	self:NetworkVar("Bool",   0, "BaseActive",  { KeyName = "pb_active" })
 	self:NetworkVar("Bool",   1, "Persistent",  { KeyName = "pb_persist" })
+	self:NetworkVar("String", 2, "InfantryKind", { KeyName = "pb_infantry" })
 end
 
 function ENT:GetColorObj()

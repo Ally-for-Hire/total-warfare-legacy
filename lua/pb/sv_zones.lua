@@ -172,6 +172,17 @@ PB.Sched.Every("zones_capture", 1, function()
 				if S.ByBase[U.Base] > S.BestPower then S.Best, S.BestPower = U.Base, S.ByBase[U.Base] end
 			end
 		end
+		-- Infantry count a quarter vehicle each toward capture.
+		if PB.Infantry then
+			PB.Infantry.EachMember(function(N, Sq)
+				if IsValid(N) and IsValid(Sq.Base) and N:GetPos():DistToSqr(ZPos) < R2 then
+					local Key = SideKey(Sq.Base)
+					local S = Present[Key]
+					if not S then S = { Power = 0, Best = Sq.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
+					S.Power = S.Power + 0.25
+				end
+			end)
+		end
 		for I = 1, #Players do
 			local P = Players[I]
 			local Base = P:Alive() and PB.PlayerBase(P)
@@ -189,7 +200,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		Z:SetContested(Sides > 1)
 		if Sides == 1 then
 			local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
-			local Rate = math.sqrt(math.min(Only.Power, 4)) / CapTime
+			local Rate = math.sqrt(math.min(math.max(Only.Power, 0.25), 4)) / CapTime
 			local Progress = Z:GetProgress()
 
 			local OwnerFriendly = IsValid(Owner) and not PB.BasesHostile(Owner, Only.Best)
