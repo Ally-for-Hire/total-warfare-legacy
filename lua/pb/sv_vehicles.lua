@@ -244,6 +244,16 @@ end
 --- Ladder: rays around the preferred facing first; then known-drivable navmesh nodes nearest the base (city streets,
 --- tight yards); the caller reports failure only when both find nothing.
 function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
+	-- A spot must lie on the base's own navmesh component, within 250 u (3D) of a node: that rules out rooftops,
+	-- overhangs and fenced-off islands that a straight-down trace happily accepts on a city map.
+	local Nav = PB.Nav
+	local Root = Nav and Nav.Ready and Nav.Nearest(Center)
+	local Comp = Root and Nav.Comp[Root]
+	local function OnNav(P)
+		if not Comp then return true end
+		local N, D2 = Nav.Nearest(P, Comp)
+		return N ~= nil and D2 < 250 * 250
+	end
 	local Step = 360 / 12
 	for Ring = 1, 4 do
 		local Dist = 250 + Footprint * 1.4 * Ring
@@ -253,14 +263,11 @@ function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
 			local Dir = Angle(0, Yaw, 0):Forward()
 			local P = Center + Dir * Dist
 			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
-			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid and HullClear(Down.HitPos, Footprint, Filter) then return Down.HitPos end
+			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid and OnNav(Down.HitPos) and HullClear(Down.HitPos, Footprint, Filter) then return Down.HitPos end
 		end
 	end
 
-	local Nav = PB.Nav
 	if not (Nav and Nav.Ready) then return end
-	local Root = Nav.Nearest(Center)
-	local Comp = Root and Nav.Comp[Root]
 	local Near, MaxD2 = {}, 3500 * 3500
 	for N = 1, Nav.Count do
 		local D2 = Nav.Pos[N]:DistToSqr(Center)
