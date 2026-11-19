@@ -449,7 +449,7 @@ local function Setup()
 			for _, En in pairs(Cached and Cached.Dupe.Entities or {}) do Want[En.Class] = (Want[En.Class] or 0) + 1 end
 			for _, En in ipairs(List or {}) do Got[En:GetClass()] = (Got[En:GetClass()] or 0) + 1 end
 			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, want = Want, got = Got, err = Err }
-			if List then PB.Vehicles.RemoveEnts(List) end
+			if List then timer.Simple(0.2, function() PB.Vehicles.RemoveEnts(List) end) end -- after ACF next-tick link timers
 			local Row = Bench[#Bench]
 			timer.Simple(0.3, function() -- after: PB's incremental paster, one slice per tick (task P1)
 				local Ok, PErr = PB.Vehicles.SpawnAsync(E, A + Vector(0, 0, 4), 0, function() return true end, function(L, _, Err2, Job)
@@ -458,7 +458,7 @@ local function Setup()
 					Row.pb_max_ms, Row.pb_final_ms, Row.pb_wall_ms, Row.pb_ticks = Job and Job.MaxMs, Job and Job.FinalMs, Job and Job.WallMs, Job and Job.Ticks
 					Row.pb_ents, Row.pb_err, Row.got_pb = L and #L or 0, Err2, GotPB
 					Row.pb_split, Row.pb_worst_ent_ms, Row.pb_worst_ent = Job and Job.Split, Job and Job.WorstEntMs, Job and Job.WorstEntClass
-					if L then PB.Vehicles.RemoveEnts(L) end
+					if L then timer.Simple(0.5, function() PB.Vehicles.RemoveEnts(L) end) end -- after ACF's next-tick link timers
 					if N >= #Ids then timer.Simple(0.5, function() Finish("duration") end) end
 				end)
 				if not Ok then Row.pb_err = PErr if N >= #Ids then Finish("duration") end end

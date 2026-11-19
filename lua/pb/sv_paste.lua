@@ -196,6 +196,44 @@ local function Spawn(Job, K, Src)
 	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
 end
 
+-- AdvDupe_FinishPasting listeners that only act on each pasted part by itself (no cross-part or chip state), so PB may
+-- call them once per part over several ticks. proper_clipping rebuilds clipped physics there: most of the final tick.
+P.PerPartFinish = { proper_clipping = true }
+
+--- AD2's hook.Call("AdvDupe_FinishPasting", nil, Data, 1), one listener at a time (timed; a throwing one does not stop
+--- the rest). Returns the per-part listeners left for later and the cost of each listener run now.
+local function FinishPasting(Job, Data)
+	local Tab, Deferred, By = hook.GetTable and hook.GetTable().AdvDupe_FinishPasting, {}, {}
+	if type(Tab) ~= "table" then -- unknown hook library: AD2's exact call
+		local Ok, Err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, Data, 1)
+		if not Ok then Report(Job, "FinishPasting " .. tostring(Err)) end
+		return Deferred, By
+	end
+	local Copy = {}
+	for Name, Fn in pairs(Tab) do Copy[Name] = Fn end -- a listener may add or remove hooks
+	for Name, Fn in pairs(Copy) do
+		if type(Fn) ~= "function" then -- not a listener
+		elseif type(Name) ~= "string" then -- object-keyed hook: GMod passes the object first and drops it once invalid
+			if IsValid(Name) then
+				local Ok, Err = pcall(Fn, Name, Data, 1)
+				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
+			end
+		else
+			if P.PerPartFinish[Name] then
+				Deferred[Name] = Fn
+			else
+				local T0 = SysTime()
+				local Ok, Err = pcall(Fn, Data, 1)
+				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
+				By[tostring(Name)] = (SysTime() - T0) * 1000
+			end
+		end
+	end
+	local GM = gmod and gmod.GetGamemode and gmod.GetGamemode()
+	if GM and type(GM.AdvDupe_FinishPasting) == "function" then pcall(GM.AdvDupe_FinishPasting, GM, Data, 1) end
+	return Deferred, By
+end
+
 -- The build, in AD2's order --------------------------------------------------------------------------------------------
 
 local function Build(Job)
@@ -235,12 +273,26 @@ local function Build(Job)
 		end
 	end
 	local F2 = SysTime()
-	local Ok, Err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, { {
-		EntityList = List, CreatedEntities = Created, ConstraintList = Job.ConstraintList,
-		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil,
-	} }, 1)
-	if not Ok then Report(Job, "FinishPasting " .. tostring(Err)) end
-	Job.Split = { Chips = (F1 - F0) * 1000, Post = (F2 - F1) * 1000, Finish = (SysTime() - F2) * 1000, PostBy = PostBy } -- final-tick cost split
+	local Data = { { EntityList = List, CreatedEntities = Created, ConstraintList = Job.ConstraintList,
+		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil } }
+	local Deferred, FinishBy = FinishPasting(Job, Data)
+	Job.Split = { Chips = (F1 - F0) * 1000, Post = (F2 - F1) * 1000, Finish = (SysTime() - F2) * 1000, PostBy = PostBy, FinishBy = FinishBy }
+	-- Per-part listeners after the final tick, one part per call and sliced: the vehicle is complete, frozen and not yet
+	-- handed to a unit (Done runs after this), so nothing sees it between slices.
+	local One = {}
+	local Part = { { EntityList = List, CreatedEntities = One, ConstraintList = Job.ConstraintList,
+		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil } }
+	for Name, Fn in pairs(Deferred) do
+		for K, Ent in pairs(Created) do
+			if IsValid(Ent) then
+				Pause()
+				One[K] = Ent
+				local Ok, Err = pcall(Fn, Part, 1)
+				One[K] = nil
+				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
+			end
+		end
+	end
 end
 
 local function NewJob(Dupe, Pos, Ang, Opts)
@@ -317,7 +369,7 @@ function P.Step()
 	local Ms = (SysTime() - T0) * 1000
 	Job.Ticks = Job.Ticks + 1
 	Job.MaxMs = math.max(Job.MaxMs, Ms)
-	if Job.InFinal then Job.FinalMs = Ms end
+	if Job.InFinal then Job.FinalMs, Job.InFinal = Ms, false end -- the tick after the "final" yield is the final tick
 	if Res == "final" then Job.InFinal = true end
 	if not Ok then return Close(Job, Res) end
 	if coroutine.status(Job.Co) == "dead" then Close(Job) end

@@ -157,5 +157,36 @@ return function(Check, Root)
 	All, Log = {}, {}
 	local List = P.Run(Dupe(), Vector(), Angle(0, 0, 0))
 	Check(List and #List == 4 and table.concat(Log, ","):find("finish", 1, true), "paste: synchronous run builds the same vehicle")
+
+	-- Per-listener FinishPasting (hook.GetTable available): whole-vehicle listeners once in the final tick with every part;
+	-- per-part listeners (proper_clipping) one part per call in later slices, all before Done; a throwing one stops nothing.
+	All, Log, Result, Err = {}, {}, nil, nil
+	hook.GetTable = function() return hook.Hooks end
+	local Whole, Per, DoneAt = {}, {}, nil
+	hook.Add("AdvDupe_FinishPasting", "E2_dupefinished", function(D, N)
+		local C = 0
+		for _ in pairs(D[1].CreatedEntities) do C = C + 1 end
+		Whole[#Whole + 1] = { Step = Step, Count = C, N = N }
+	end)
+	hook.Add("AdvDupe_FinishPasting", "A_thrower", function() error("listener blew up") end)
+	hook.Add("AdvDupe_FinishPasting", "proper_clipping", function(D)
+		local C = 0
+		for _ in pairs(D[1].CreatedEntities) do C = C + 1 end
+		Per[#Per + 1] = { Step = Step, Count = C }
+	end)
+	P.SliceMs = -1
+	P.Start(Dupe(), Vector(), Angle(0, 0, 0), { Done = function(L, E) Result, Err, DoneAt = L, E, Step end })
+	for I = 1, 60 do
+		Step = I
+		P.Step()
+		if DoneAt then break end
+	end
+	local PerOk = #Per == 4
+	for _, R in ipairs(Per) do PerOk = PerOk and R.Count == 1 and Whole[1] and R.Step > Whole[1].Step and R.Step <= DoneAt end
+	Check(Result and #Whole == 1 and Whole[1].Count == 4 and Whole[1].N == 1, "paste: whole-vehicle FinishPasting listener runs once with every part")
+	Check(PerOk, "paste: per-part FinishPasting listener runs once per part after the final tick, before Done (" .. #Per .. ")")
+	Check(not table.concat(Log, ","):find("finish", 1, true), "paste: listeners are called one by one, not through hook.Call")
+	hook.GetTable = nil
+	hook.Hooks.AdvDupe_FinishPasting = nil
 	P.SliceMs = 5
 end
