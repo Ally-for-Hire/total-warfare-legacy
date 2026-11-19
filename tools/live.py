@@ -33,8 +33,16 @@ def running():
     return "gmod.exe" in out
 
 
+CMDFILE = GM / "garrysmod" / "data" / "pb_live" / "cmd.txt"
+
+
 def send(*commands):
-    """Each command is 'name arg arg'; -hijack hands them to the running client."""
+    """Each command is 'name arg arg'. Written to PB's file channel (pb_* and con_logfile only, read every 2 s) and also
+    handed to the client with -hijack (which does not reach every client)."""
+    CMDFILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(CMDFILE, "a", encoding="utf-8") as f:
+        for c in commands:
+            f.write(c + chr(10))
     argv = [str(EXE), "-hijack"]
     for c in commands:
         parts = c.split()
@@ -110,10 +118,39 @@ def show(r):
                     print(f"      hook {name}: {verdict}")
 
 
+def report_events(r, seen, last):
+    """New or growing errors and counter jumps from a live report (works when the client writes no console.log)."""
+    out = []
+    for e in r.get("Errors", []):
+        key = e["Text"][:140]
+        if e["N"] > seen.get(key, 0):
+            out.append(f"[live-report] ERROR x{e['N']} {'PB' if e.get('PB') else (e.get('Addon') or 'other')}: {e['Text'][:200]}")
+            seen[key] = e["N"]
+    c = r.get("Counters", {})
+    for k in ("Recycled", "GaveUp"):
+        if c.get(k, 0) > last.get(k, 0):
+            out.append(f"[live-report] {k} {last.get(k, 0)} -> {c.get(k)}")
+        last[k] = c.get(k, 0)
+    if r.get("TeamKills"):
+        out.append(f"[live-report] team kills in the last window: {r['TeamKills']}")
+    t = r.get("Tick", {})
+    if t.get("Over100", 0) > 10:
+        out.append(f"[live-report] lag: {t['Over100']} ticks > 100 ms in {r.get('Window')} s (worst {t.get('MaxMs', 0):.0f} ms, PB {r.get('PB', {}).get('AvgMs') or 0:.2f} ms/tick)")
+    return out
+
+
 def watch():
-    """Follows console.log from its current end; prints only PB-relevant problem lines (for a monitor)."""
+    """Follows console.log from its current end and the live report; prints only PB-relevant problems (for a monitor)."""
     pos = LOG.stat().st_size if LOG.exists() else 0
+    rep_mtime, seen, last = REPORT.stat().st_mtime if REPORT.exists() else 0, {}, {}
     while True:
+        if REPORT.exists() and REPORT.stat().st_mtime > rep_mtime:
+            rep_mtime = REPORT.stat().st_mtime
+            try:
+                for line in report_events(json.loads(REPORT.read_text(encoding="utf-8")), seen, last):
+                    print(line, flush=True)
+            except (ValueError, OSError):
+                pass
         if LOG.exists():
             size = LOG.stat().st_size
             if size < pos:

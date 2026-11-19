@@ -106,6 +106,7 @@ function L.Build(WithHooks)
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
+			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
 		},
 		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
 	}
@@ -278,4 +279,24 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 	end
 	L.Write(Args[1] == "seats")
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (Args[1] == "seats" and " (with seat hooks)" or ""))
+end)
+
+-- File command channel (tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
+-- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.
+local ALLOWED = { "^pb_", "^con_logfile$" }
+timer.Create("PB_LiveCmd", 2, 0, function()
+	local T = file.Read("pb_live/cmd.txt", "DATA")
+	if not T or T == "" then return end
+	file.Write("pb_live/cmd.txt", "")
+	for Line in T:gmatch("[^\r\n]+") do
+		local Cmd = Line:match("^%s*(%S+)")
+		local Ok = false
+		for _, P in ipairs(ALLOWED) do if Cmd and Cmd:find(P) then Ok = true end end
+		if Ok then
+			game.ConsoleCommand(Line .. "\n")
+			MsgN("[PB-live] ran: " .. Line)
+		else
+			MsgN("[PB-live] refused (not a PB command): " .. Line)
+		end
+	end
 end)
