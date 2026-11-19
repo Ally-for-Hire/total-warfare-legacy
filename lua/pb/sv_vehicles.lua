@@ -182,7 +182,10 @@ function V.Decode(E)
 			#ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
 	end
 	local Footprint, BaseYaw, HalfW = Analyze(Dupe)
-	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HalfW = HalfW, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
+	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
+	local Amphibious = false
+	for _, Ent in pairs(Dupe.Entities) do if type(Ent) == "table" and Ent.Class == "acf_waterjet" then Amphibious = true break end end
+	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HalfW = HalfW, Amphibious = Amphibious, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
 	V.Cache[E.ID] = C
 	-- Volumetric ACF armours each convex by its saved material; a part with none is "Default", effectively unarmoured.
 	-- A dupe made for mass-based armour (no ACF_ArmorMesh / ACF_Armor on any prop) would field paper vehicles.

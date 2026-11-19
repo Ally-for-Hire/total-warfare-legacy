@@ -251,6 +251,7 @@ function Unit:Activate(Now)
 	self.UsesFCS = IsValid(PB.ACFLink(T, "TurretComputer")) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
 	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
+	self.Amphibious = (PB.Vehicles.Cache[self.Entry.ID] or {}).Amphibious or false
 	self.Brain = PB.Brain.New("veh:" .. tostring(self.Entry.ID or self.Entry.Name), Units.MOVE_TOOLS) -- shared by every vehicle of this type
 	self:RefreshWeapons()
 	self:RefreshParts()
@@ -412,7 +413,7 @@ function Unit:Repath()
 		self.Path = Path or { Goal } -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = Path == nil
 		self.PathIdx = 1
-	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal,
+	end, { Width = FP * 1.1, Mode = MODE_INDEX[Key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
 		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or FP * 0.55) })
 end
 
@@ -1078,7 +1079,7 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
-	if Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
+	if not self.Amphibious and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
 		self.WaterCheckAt = Now + 3
 		self.Why = "water"
 		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
