@@ -100,11 +100,12 @@ if ReadReal("data_static/acf_public_dupes/schema.txt") then
 	local List = PB.Packs.Scan(ReadReal, function() return Dirs end)
 	local Ground, Air, Untyped, Missing = 0, 0, 0, 0
 	for _, E in ipairs(List) do
-		if E.Mobility == "Aircraft" then Air = Air + 1 elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 end
+		if E.Mobility == "Aircraft" or E.Mobility == "Other" then Air = Air + 1 -- not ground vehicles (PB lists them disabled)
+		elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 print("  untyped: " .. E.File) end
 		if not ReadReal(E.File) then Missing = Missing + 1 print("  missing file " .. E.File) end
 		Check(E.WeightT < 500, E.Name .. " weight normalized to tonnes (" .. E.WeightT .. ")")
 	end
-	print(string.format("  real ACF packs: %d dupes, %d typed ground, %d aircraft, %d untyped", #List, Ground, Air, Untyped))
+	print(string.format("  real ACF packs: %d dupes, %d typed ground, %d aircraft or other, %d untyped", #List, Ground, Air, Untyped))
 	Check(#List >= 10 and Missing == 0, "every bundled pack row points at an existing dupe file")
 	Check(Untyped == 0, "every bundled ground dupe has a known ACF type")
 else
@@ -379,7 +380,7 @@ else
 			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
 		end
 	end
-	Check(Count == 16, "all 16 bundled dupes have fixtures (" .. Count .. ")")
+	Check(Count >= 16, "every bundled dupe has fixtures (" .. Count .. ")")
 
 	-- Errors are returned, never thrown, and never accepted as data.
 	local Body = ReadFile(Root .. "tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".body.bin")
@@ -398,6 +399,55 @@ else
 	Check(NoMagic == nil, "container with wrong magic is rejected")
 	local Rev4 = Codec.Parse(Raw:sub(1, 4) .. "\4" .. Raw:sub(6))
 	Check(Rev4 == nil, "container with an unsupported revision is rejected")
+end
+
+-- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------
+dofile(Root .. "lua/pb/sv_adapt.lua")
+do
+	local Seed = 12345
+	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
+	local Chance = { good = 0.8, mid = 0.5, bad = 0.2 }
+	local Opts = { { Key = "good", Prior = 0.5 }, { Key = "mid", Prior = 0.5 }, { Key = "bad", Prior = 0.5 } }
+
+	local S = PB.Adapt.New({ Rand = Rand })
+	local function Run(Sel, N, Src)
+		local Picks = {}
+		for I = 1, N do
+			local K = Sel:Choose("c", Opts)
+			Picks[K] = (Picks[K] or 0) + 1
+			Sel:Report("c", K, Rand() < Chance[K] and 1 or 0, Src and (Src .. (I % 20)) or "u" .. (I % 20))
+		end
+		return Picks
+	end
+	Run(S, 200)
+	local P = Run(S, 300)
+	Check((P.good or 0) > 150, "adaptive: favours the best option after learning (" .. (P.good or 0) .. "/300)")
+	Check((P.bad or 0) > 0 and (P.mid or 0) > 0, "adaptive: still explores the others (floor)")
+
+	Chance.good = 0 -- the favourite starts failing every time
+	local Q = Run(S, 250)
+	local R2 = Run(S, 150)
+	Check((R2.mid or 0) > (R2.good or 0), "adaptive: recovers when the best option fails (mid " .. (R2.mid or 0) .. " vs good " .. (R2.good or 0) .. ")")
+
+	-- A single source flooding fake successes for a bad option cannot make it the favourite.
+	local T = PB.Adapt.New({ Rand = Rand })
+	Chance.good = 0.8
+	Run(T, 300)
+	local Counted = 0
+	for _ = 1, 500 do if T:Report("c", "bad", 1, "attacker") then Counted = Counted + 1 end end
+	Check(Counted <= 5, "adaptive: one source's flood is capped (" .. Counted .. " of 500 counted)")
+	local Pk = Run(T, 300)
+	Check((Pk.good or 0) > (Pk.bad or 0) * 2, "adaptive: flooded option does not take over (good " .. (Pk.good or 0) .. " vs bad " .. (Pk.bad or 0) .. ")")
+
+	-- Hostile inputs and persistence
+	Check(S:Report("c", "good", 0 / 0, "x") == false and S:Report(nil, "good", 1) == false, "adaptive: NaN outcome and nil context are ignored")
+	Check(S:Choose("c", {}) == nil and S:Choose("c", { { Key = "only" } }) == "only", "adaptive: empty and single option lists")
+	local U = PB.Adapt.New({ Rand = Rand })
+	Check(U:Import(S:Export()) and math.abs(U:Estimate("c", "mid", 0.5) - S:Estimate("c", "mid", 0.5)) < 0.01, "adaptive: export then import keeps the estimates")
+	Check(U:Import({ c = { good = { 1e308 * 10, 0 }, evil = "x" }, [5] = {} }) == true and U:Estimate("c", "good", 0.5) <= 1, "adaptive: import rejects non-finite and mistyped data")
+	local Small = PB.Adapt.New({ MaxContexts = 3 })
+	for I = 1, 10 do Small:Report("ctx" .. I, "k", 1, "s") end
+	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
 end
 
 print(string.format("%d passed, %d failed", Passed, Failures))

@@ -77,6 +77,12 @@ def ensure_instance(n):
     return root
 
 
+def snapshot(dst):
+    """Copies the addon (lua, data, addon.json...) without git, tests, tools/runs and other bulk."""
+    skip = shutil.ignore_patterns(".git", "runs", "fixtures", "__pycache__", "docs", "tests")
+    shutil.copytree(S.REPO, dst, ignore=skip)
+
+
 def reset_instance(root, job_text):
     """Fresh per-run state: addon set, probe, data, log."""
     gm = root / "garrysmod"
@@ -87,7 +93,7 @@ def reset_instance(root, job_text):
         if src.exists():
             S.make_junction(gm / "addons" / name, real_target(src))
     S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
-    S.make_junction(gm / "addons" / "pb_npc_bases", S.REPO)
+    snapshot(gm / "addons" / "pb_npc_bases")  # a copy, so editing the repo while a run boots or plays cannot affect it
     remove_tree(gm / "data")
     (gm / "data" / "pb_selftest").mkdir(parents=True)
     (gm / "data" / "pb_selftest" / "job.txt").write_text(job_text)

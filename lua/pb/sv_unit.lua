@@ -563,7 +563,17 @@ function Unit:Fast(Now)
 	C:ProcessTurrets(T, Aim)
 
 	self:UpdateFire(Now)
-	C:ProcessGuns(T)
+	if Now >= (self.GunsOffUntil or 0) then
+		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
+		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.
+		local Ok, Err = pcall(C.ProcessGuns, C, T)
+		if not Ok then
+			self.GunFaults = (self.GunFaults or 0) + 1
+			self.GunsOffUntil = Now + 5 * self.GunFaults
+			self:Act("Fire1", false) self:Act("Fire2", false) self:Act("Fire3", false)
+			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
+		end
+	end
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
 
 	self:Drive(Now)
@@ -663,6 +673,22 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 
+	-- Liveness watchdog, the last rung of the unstuck ladder: a unit that wants to move but has gone nowhere for a long
+	-- time (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
+	if not self.ProgPos or self.Pos:DistToSqr(self.ProgPos) > 300 * 300 or not self.WantsMove then
+		if self.ProgPos and self.WantsMove then self.EverMoved = true end
+		self.ProgPos, self.ProgT = self.Pos, Now
+	elseif Now - self.ProgT > (self.EverMoved and 45 or 15) then -- a vehicle that never moved at all is judged sooner
+		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+		self.Stalled = true
+		local E = self.Entry
+		if E then
+			E.Stalls = (E.Stalls or 0) + 1
+			if E.Stalls >= 2 then E.Immobile = true end -- pack metadata can be wrong (a helicopter listed as Tracked): trust behaviour
+		end
+		return self:Recycle()
+	end
+
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
 	if self.WantsMove and Now >= self.AvoidUntil then
 		local Fwd = self.Baseplate:GetForward()
@@ -758,6 +784,7 @@ function Unit:Die()
 	local Killer = self.LastAttacker
 	if IsValid(self.Base) and self.Base.PBState then self.Base.PBState.Stats.Lost = self.Base.PBState.Stats.Lost + 1 end
 	if Killer and IsValid(Killer.Base) and Killer.Base.PBState then Killer.Base.PBState.Stats.Kills = Killer.Base.PBState.Stats.Kills + 1 end
+	if Killer then Killer.Kills = (Killer.Kills or 0) + 1 end
 	hook.Run("PB_UnitDied", self, Killer)
 
 	local Ents = self.Ents

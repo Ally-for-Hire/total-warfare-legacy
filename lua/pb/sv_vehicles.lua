@@ -51,6 +51,8 @@ function V.SeedBundled()
 		E.Unsupported = nil
 		if M.Mobility == "Aircraft" then
 			E.Unsupported = "aircraft - PB drives ground vehicles only"
+		elseif M.Mobility == "Other" then
+			E.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by PB"
 		elseif not M.Type then
 			E.Unsupported = "unknown ACF type '" .. tostring(M.RawType) .. "' (set a type override)"
 		end
@@ -377,6 +379,16 @@ end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
 
+-- Paste timing: AD2 fires PreCreateEntity at the start of every entity, so the first and last firing split a paste
+-- into the entity loop and the tail (constraints, PostEntityPaste, FinishPasting). Measurement only: never yield here,
+-- a vehicle must be fully pasted within one tick (parts and chips react to half-built neighbours; see docs/PASTE.md 3b).
+hook.Add("AdvDupe2_PreCreateEntity", "PB_PasteTiming", function()
+	if not V.Timing then return end
+	local Now = SysTime()
+	V.Timing.First = V.Timing.First or Now
+	V.Timing.Last = Now
+end)
+
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	if #V.Queue == 0 then return end
 	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
@@ -406,12 +418,21 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 		return
 	end
 
+	V.Timing = {}
 	local T0 = SysTime()
 	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Req.Yaw or Req.Base:GetAngles().y)
 	local Ms = (SysTime() - T0) * 1000
 	V.PasteStats = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0 }
 	V.PasteStats.Count, V.PasteStats.LastMs = V.PasteStats.Count + 1, Ms
 	V.PasteStats.MaxMs = math.max(V.PasteStats.MaxMs, Ms)
+	local Tm = V.Timing
+	if Tm and Tm.First then
+		local St = V.PasteStats
+		St.LoopMs = math.max(St.LoopMs or 0, (Tm.Last - Tm.First) * 1000)               -- entity loop up to the last entity's start
+		St.TailMs = math.max(St.TailMs or 0, (SysTime() - Tm.Last) * 1000)              -- last entity + constraints + PostEntityPaste + FinishPasting
+		St.PreMs = math.max(St.PreMs or 0, (Tm.First - T0) * 1000)                      -- before the first entity (setup)
+	end
+	V.Timing = nil
 	if not List then
 		if Req.OnFail then Req.OnFail(Err) end
 		return

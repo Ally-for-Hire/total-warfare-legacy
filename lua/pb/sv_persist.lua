@@ -86,3 +86,25 @@ hook.Add("PostCleanupMap", "PB_PersistLoad", function()
 		end)
 	end)
 end)
+
+-- Learned choices (adaptive selectors) are kept per map in their own file, so a bad or missing file never touches bases.
+local function AdaptFile() return "pb_bases/adapt/" .. game.GetMap() .. ".json" end
+local Dirty = false
+
+function P.SaveAdapt()
+	if not Dirty or not PB.Commander or not PB.Commander.Buy then return end
+	Dirty = false
+	file.CreateDir("pb_bases/adapt")
+	file.Write(AdaptFile(), util.TableToJSON({ Version = 1, Buy = PB.Commander.Buy:Export() }))
+end
+
+function P.LoadAdapt()
+	local Raw = file.Read(AdaptFile(), "DATA")
+	local Data = Raw and #Raw < 2e6 and util.JSONToTable(Raw)
+	if type(Data) == "table" and PB.Commander and PB.Commander.Buy then PB.Commander.Buy:Import(Data.Buy) end
+end
+
+hook.Add("PB_UnitDied", "PB_PersistAdapt", function() Dirty = true end)
+hook.Add("InitPostEntity", "PB_PersistAdaptLoad", P.LoadAdapt)
+hook.Add("ShutDown", "PB_PersistAdaptSave", P.SaveAdapt)
+timer.Create("PB_PersistAdaptSave", 120, 0, P.SaveAdapt)

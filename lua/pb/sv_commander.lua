@@ -8,6 +8,8 @@ local Units, V = PB.Units, PB.Vehicles
 local PLAN_EVERY, MAX_POINTS = 4, 2500
 
 -- How well a vehicle of ACF type `Have` substitutes for a wanted type (rows = wanted).
+Cmd.Buy = Cmd.Buy or PB.Adapt.New({ Name = "vehicle purchase" })
+
 local AFFINITY = {
 	LT        = { LT = 1, Transport = 0.75, IFV = 0.7, AA = 0.4, MBT = 0.35, SPG = 0.15 },
 	Transport = { Transport = 1, LT = 0.85, IFV = 0.7, AA = 0.3, MBT = 0.2, SPG = 0.1 },
@@ -189,12 +191,12 @@ local function Roster(Base)
 	local Allowed = Base.PBState.Roster
 	local Restricted = next(Allowed) ~= nil
 	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Error and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+		if E.Enabled and not E.Error and not E.Immobile and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #Out == 0 then
 		for ID, E in pairs(V.Library) do
-			if E.Enabled and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+			if E.Enabled and not E.Immobile and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 		end
 	end
 	return Out
@@ -247,11 +249,25 @@ local function Produce(Base, S, Infos, Live, Now)
 	end
 
 	-- Save up for a much better fit if it is affordable soon.
-	if Dream and DreamScore > BestScore * 1.4 then
+	-- (A base with fewer than two units never saves: an empty base is helpless, see run m16 flatgrass Red.)
+	if Dream and Live >= 2 and DreamScore > BestScore * 1.4 then
 		local Rate = (5 + 2.5 * Base:GetZonesHeld()) * PB.Difficulty[Base:GetDifficulty()].Income * Base:GetIncomeMult()
 		if Rate > 0 and (V.Price(Dream) - Points) / Rate < 40 then return end
 	end
 	if not Best then return end
+
+	-- Adaptive purchase: among everything affordable, pick by what has worked for this role (the Score is the prior).
+	local Cands = {}
+	for _, E in ipairs(Options) do
+		if V.Price(E) <= Points then
+			Cands[#Cands + 1] = { Key = E.ID, Prior = math.min(0.95, 0.15 + 0.8 * (AFFINITY[Want][V.Role(E)] or 0.3) * math.sqrt(V.Power(E)) / math.max(BestScore, 1e-6)), Entry = E }
+		end
+	end
+	local BuyCtx = "role:" .. Want
+	local Pick = Cmd.Buy:Choose(BuyCtx, Cands)
+	if Pick then
+		for _, C in ipairs(Cands) do if C.Key == Pick then Best = C.Entry break end end
+	end
 
 	local Price = V.Price(Best)
 	Base:SetPoints(Points - Price)
@@ -266,7 +282,9 @@ local function Produce(Base, S, Infos, Live, Now)
 		OnSpawned = function(List, Controllers)
 			S.Pending = math.max(0, S.Pending - 1)
 			S.Stats.Spawned = S.Stats.Spawned + 1
-			Units.Create(Base, Best, List, Controllers)
+			S.LastError = nil -- a success clears the last failure, so the base no longer reports a stale one
+			local U = Units.Create(Base, Best, List, Controllers)
+			if U then U.BuyCtx = BuyCtx end
 		end,
 		OnFail = function(Err)
 			S.Pending = math.max(0, S.Pending - 1)
@@ -318,3 +336,15 @@ function Cmd.OnBaseRemoved(Base)
 		if Z:GetCapBase() == Base then Z:SetCapBase(NULL) end
 	end
 end
+
+-- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
+hook.Add("PB_UnitDied", "PB_CmdLearn", function(U)
+	if not U.BuyCtx or not U.Entry or not U.Entry.ID then return end
+	local Life = math.max(0, CurTime() - (U.Spawned or CurTime()))
+	Cmd.Buy:Report(U.BuyCtx, U.Entry.ID, math.min(1, Life / 180 * 0.6 + math.min(U.Kills or 0, 2) * 0.2), "unit:" .. tostring(U.Id))
+end)
+
+-- A unit the liveness watchdog recycled never got anywhere: that purchase failed outright.
+hook.Add("PB_UnitRecycled", "PB_CmdLearn", function(U)
+	if U.Stalled and U.BuyCtx and U.Entry and U.Entry.ID then Cmd.Buy:Report(U.BuyCtx, U.Entry.ID, 0, "unit:" .. tostring(U.Id)) end
+end)

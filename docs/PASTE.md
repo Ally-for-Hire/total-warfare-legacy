@@ -83,6 +83,19 @@ Sources: AD2 `sv_clipboard.lua` Paste `:1165-1295`, CreateEntityFromTable `:951-
    HitPos, Player}}, 1)`. **Wire depends on this** to restore wire links and E2 state
    (`wire/lua/wire/server/wirelib.lua:1569-1578`, `gmod_wire_expression2/core/core.lua:79`).
 
+## 3b. Tried and rejected: yielding between entities (P1, 2026-11-19)
+
+AD2's own queue (`JobManager`) needs a valid player, so it cannot run player-less. `AdvDupe2_PreCreateEntity` fires once
+per entity inside the paste loop and AD2 ignores what hooks return, so PB tried running each paste as a scheduler job and
+`coroutine.yield()`-ing in a PB hook once a 6 ms slice was used (LuaJIT yields across pcall, so it ran without errors).
+**It broke the vehicles**: in run p1a (2 maps, 90 s) all 6 units per map spawned and reported ready, but none fired a shot,
+and they crawled at 0-6 km/h, while the identical code with the slice set to infinity (run p1b) passed every gate. A
+half-pasted vehicle that lives across ticks (CFW contraption membership, ACF links, wire and E2 initialisation all react
+to entities that exist before the rest do) is not equivalent to a paste in one tick. Reverted; the hook now only measures
+(`V.PasteStats.PreMs / LoopMs / TailMs`). **Consequence for P1:** a real fix needs a paster that creates the whole vehicle
+detached from the world (or hidden from CFW/ACF until complete), or that pre-stages work that does not depend on the other
+entities (model precache, table building, class lookup) so that the final one-tick paste is short. Both need design (Opus).
+
 ## 4. Findings that change the plan (c)
 
 1. **AD2's paste already works with `Player = nil`** (the `if Player ... else ...` branches at `sv_clipboard.lua:1208-1273`,

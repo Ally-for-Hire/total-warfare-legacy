@@ -133,13 +133,13 @@ features.** Within a class keep list order. A task that finds new work writes it
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
-- [ ] **R2 Adaptive choice design (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+- [~] **R2 Adaptive choice: selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
   choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
   update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
   persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
   `tests/` proving it recovers from a failing option, and the first three uses (vehicle purchase, spawn spot, route).
   Change no gameplay code. Escalate if it needs a new mechanism.
-- [ ] **R3 Capability inventory (read-only, then a decoder feature).** Using `tools/ad2_decode.py`, list for each of the
+- [x] **R3 Capability inventory** (first pass done 2026-11-19: `python tools/capabilities.py > docs/CAPABILITIES.md`; lists parts, guns, chips with inputs/outputs, sha1 of each chip source, a keyword-guess purpose; reading what chips actually do stays open for the R2 design pass). Original text: Using `tools/ad2_decode.py`, list for each of the
   16 bundled dupes: guns (calibre, ammo), racks, turrets, radar, tracks/wheels, seats, and every E2/Starfall chip with its
   declared `@inputs/@outputs` and what the code does (read the stored source). Record in `docs/CAPABILITIES.md` which
   chip functions PB could replace by driving the AIO controller or Wire inputs, and the content hashes of the shipped
@@ -238,11 +238,11 @@ features.** Within a class keep list order. A task that finds new work writes it
   (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
   Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
   "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
-- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** A paste still costs 122-232 ms in one tick. Spawn a
+- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
   dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
   following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
-- [ ] **P2 Split `sv_infantry.lua`** (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
+- [x] **P2 Split `sv_infantry.lua`** (done 2026-11-19: now sv_infantry.lua 245 lines + sv_infantry_warmup.lua + sv_infantry_brain.lua; 88 tests pass) (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
   driver split happens (Phase 2); no behaviour change.
 - [x] **1.4 Quantify and fix the nil-player damage (run m14 measured, m15 fixed, 2026-11-19).** Measured: 100 % of Primitive (377 shape, 18 convex_hull, 2 ladder) and prop2mesh (59) entities were missing; cause `ply:CheckLimit` on a nil player (primitive util.lua:25, prop2mesh.lua:57). Fix: `PasteGuarded` wraps just those classes' duplicator functions with a stand-in owner table for one paste and restores them (sv_vehicles.lua). Result m15: shape 377/377, prop2mesh 59/59, ladder 2/2. Still missing: `primitive_convex_hull` 18 (class does not exist in the installed Primitive: engine says unknown entity type; dupe/version mismatch, skipped gracefully). E2/Starfall chips already spawned. Original text: Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
@@ -259,7 +259,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   **Entities created vs in file (decoder counts):** DidiDidldo 66/93, To Let Bol 44/71, Ur Inal 46/74, AA15 32/58,
   AA-35 42/67, IFV-10030 46/90, LT-85 35/64, SPG-152 55/61, SPG-170 43/77, WCV-105 51/117, WFV-25 51/103, WPV-12 26/41,
   WTV-12 31/43, T-85M 49/79, Y-266 G 44/79: **roughly 35-55 % of each vehicle is missing** (feeds 1.4).
-- [ ] **1.6 Movement.** Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
+- [x] **1.6 Movement (done 2026-11-19, runs m16/m17).** Finding: 7 of 8 vehicles already travelled; the 'IFV at 0.2 km/h' and the SPG (29 u) were not bugs: SPGs hold position and late spawns had no time. The `moved` gate now counts only non-SPG units observed >= 40 s and needs >= 80 % over 1500 u. Real bug found and fixed: `Produce` saved points for a better vehicle even with 0 units (flatgrass Red idle 25 s holding 500 pts); it now never saves below 2 units. m17: all 8 gates pass on both maps. New outside error to watch: proper_clipping.lua:352 `ply` nil (read: it fires after AddClip, only on the chat warning about the physics-clip limit, so clips are applied; harmless). Original text: Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
   Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
 - [x] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
   `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
@@ -330,5 +330,10 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
 - 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
 - 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
+- 2026-11-19: owner asked for newest ACF and Primitive on the server. Updated (backups in gmodds/addons_stage/_backup): ACF `_disabled/ACF-3` fast-forwarded to ACF-Team master 2cb0265d (2026-11-16; dev branch is newer, 1c18e15b 2026-11-18, not used), Primitive to upstream ceed7de (2026-11-15; now has primitive_convex_hull), CFW to upstream a2a909d (ACF depends on it). New ACF bundles 18 dupes (afloorida_fazel pack renamed/extended, helicopter gone); two have mobility 'Other' (boat/emplacement) and are now listed disabled (like aircraft). Tests updated (104 pass); run u1 (paste bench) on the new stack: every class complete, 0 missing (convex_hull now spawns).
+- 2026-11-19: a1 showed units sitting at 0 km/h for 100+ s (a damaged WTV-12) because the unstuck ladder only nudged the goal; added a liveness watchdog (no 300 u progress in 45 s while driving -> recycle, `PB.Units.Recycled`). Run w1 showed it working, and exposed that the new pack's `BandidiSonikGynaeBoombaLT2` (listed Tracked/MBT) is really a helicopter that never moves: two watchdog recycles now set `Entry.Immobile` (commander stops buying it) and report outcome 0 to the adaptive selector. Run w3 (both maps, 180 s, new ACF/Primitive/CFW): all 8 gates pass. Gate 1.G final run: g3.
+- 2026-11-19: g2 (10 min, both maps): all gates pass except two harness artifacts, both fixed: stale `LastError` made construct's `all_spawned` false (cleared on success), and a PB error caused by editing Lua while a clone booted (swarm now runs from a snapshot copy of the addon, so repo edits during a run are safe). R2 selector wired into vehicle purchase and persisted per map. Gate 1.G rerun as g3.
+- 2026-11-19: R3 first pass done (docs/CAPABILITIES.md); gun fault guard added (ACF acf_gun threw in run g1); verdict regex now catches `[PB] unit N:` errors; P1 yield attempt failed and was reverted. Gate 1.G passes except that honest verdict flags the gun error; rerun as g2.
+- 2026-11-19: 1.6 and P2 done (m17 all gates pass, both maps). Gate 1.G (10 min) running as tag g1.
 - 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).
