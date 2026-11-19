@@ -63,8 +63,8 @@ end
 -- PB spawns its owner-less NPC vehicles. Nadmod PP indexes the nil player, so ACF's xpcall removes the part. Every ACF
 -- part of the vehicle fails, then the AdvDupe2 fallback fails the same way ("Axis Constraint could not find an entity")
 -- and the server spikes on each spawn. Calls with a valid player pass straight through. A call without one still goes
--- to the addon (some PP addons accept nil), but an error there is swallowed, so the part stays world-owned instead of
--- being deleted.
+-- to the addon first (some PP addons accept nil); if that throws, the world entity is offered as the owner (Nadmod
+-- treats it as "belongs to world"), and if that throws too the error is swallowed. The part is never deleted for it.
 G.CPPISwallowed = 0
 function G.InstallCPPI()
 	local Meta = FindMetaTable("Entity")
@@ -76,6 +76,11 @@ function G.InstallCPPI()
 		if IsValid(Ply) then return F(Ent, Ply, ...) end
 		local Ok, R = pcall(F, Ent, Ply, ...)
 		if Ok then return R end
+		local World = game and game.GetWorld and game.GetWorld()
+		if World and Ply ~= World then
+			local Ok2, R2 = pcall(F, Ent, World, ...)
+			if Ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return R2 end
+		end
 		G.CPPISwallowed = G.CPPISwallowed + 1
 		if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(R)) end
 		return true

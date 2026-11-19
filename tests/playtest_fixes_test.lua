@@ -28,7 +28,31 @@ return function(Check, Root)
 		Meta.CPPISetOwner({}, Ply)
 	end)
 	Check(Raised == false, "cppi guard: errors for real players are not hidden")
+	-- Nadmod-like: nil errors, the world entity means "belongs to world".
+	local World = { World = true }
+	local SavedGame = game
+	game = { GetWorld = function() return World end }
+	Meta.CPPISetOwner, G.CPPIGuarded, G.CPPISwallowed, G.CPPIWorld = nil, nil, 0, 0
+	local Owner
+	function Meta.CPPISetOwner(_, P) if P == nil then error("nil ply") end Owner = P return true end
+	G.InstallCPPI()
+	Check(Meta.CPPISetOwner({}, nil) == true and Owner == World and G.CPPIWorld == 1 and G.CPPISwallowed == 0,
+		"cppi guard: an owner-less part is offered to the world entity when nil is refused")
+	game = SavedGame
 	FindMetaTable, IsValid, MsgN = SavedFind, SavedValid, SavedMsg
+
+	-- Clip modifiers under prop protection (sv_paste.lua ApplyMod): CanTool refuses a player-less paste; clips still apply.
+	local SavedMods, SavedRun = duplicator.EntityModifiers, hook.Run
+	local Applied, Said = 0, 0
+	duplicator.EntityModifiers = { proper_clipping = function(Ply, Ent, Data)
+		if not hook.Run("CanTool", Ply, { Entity = Ent }, "proper_clipping") then Ply:ChatPrint("no") Said = Said + 1 return end
+		Applied = Applied + #Data
+	end }
+	hook.Run = function(Name) if Name == "CanTool" then return false end end -- prop protection: no player, no tool
+	PB.Paste.ApplyMod({}, {}, "proper_clipping", { 1, 2 })
+	Check(Applied == 2 and Said == 0, "paste: clip modifiers apply on a player-less paste even when prop protection refuses tools")
+	Check(hook.Run("CanTool") == false, "paste: the tool answer is restored after the clip modifier")
+	duplicator.EntityModifiers, hook.Run = SavedMods, SavedRun
 
 	-- Unreachable goals (sv_unit.lua): after two full ladder cycles the unit gives the goal up and holds; the same goal
 	-- re-issued by the commander becomes a hold instead of a new drive at it.
