@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Run ws6 (war-start, 360 s, after the zone fix 2a6b88b): bigcity and flatgrass pass ALL gates (kills 5/18, caps 3/5); construct 8 kills 5 caps, fails only `moved`.** Root cause of quiet wars: a same-tick zone regeneration counted the zones it had just removed and made none, so every Start-a-war war had 0 zones.
+
 "Start a war here" now tested end to end (probe `--war-start`: a bot player presses it). Fixed: bigcity preset put
 armies 28 km apart (presets pulled in to ~9000 u); construct placed them 3300 u apart (two armies now go on the longest
 drivable axis, pulled in to ~9000 u, like the probe's proven layout); war bases began with 300 pts x1 income (now 1200,
