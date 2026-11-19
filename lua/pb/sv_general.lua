@@ -457,7 +457,7 @@ function G:Think(W)
 			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
 			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
-				Main.State, Main.LaunchCost, Main.Wave = "go", Got, {}
+				Main.State, Main.LaunchCost, Main.Wave, Main.GoSince = "go", Got, {}, Now
 				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
 				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
 				Stats.Assaults = Stats.Assaults + 1
@@ -468,7 +468,7 @@ function G:Think(W)
 		else
 			local Wave = 0
 			for UId in pairs(Main.Wave) do Wave = Wave + ById[UId].Cost end
-			if Now - Main.Since > Cfg.AssaultMax and next(Main.Wave) then
+			if Now - (Main.GoSince or Main.Since) > Cfg.AssaultMax and next(Main.Wave) then
 				-- A wave that lives but never gets there (blocked, lost, pinned): bounded, like every other attempt.
 				Main.State, Main.Since, Main.Wave = "stage", Now, nil
 				Stats.AssaultTimeouts = (Stats.AssaultTimeouts or 0) + 1
