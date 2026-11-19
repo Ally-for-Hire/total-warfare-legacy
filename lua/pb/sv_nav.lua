@@ -16,6 +16,14 @@ local CELL = 512
 local function CellKey(CX, CY) return CX * 65536 + CY end
 local function Cell(V) return math_floor(V.x / CELL), math_floor(V.y / CELL) end
 
+--- True for a usable map position. Hang fix (docs/HANG.md): an inf or huge coordinate (a flung or exploded entity, a
+--- contact estimated from one) made Cell() return inf, and `for X = CX - 1, CX + 1` never ends there (inf + 1 == inf).
+--- Every grid walk over a caller's position checks this first. The comparisons are false for NaN too.
+local WORLD_LIM = 1e6
+function Nav.InWorld(P)
+	return P ~= nil and P.x > -WORLD_LIM and P.x < WORLD_LIM and P.y > -WORLD_LIM and P.y < WORLD_LIM
+end
+
 -- Graph construction helpers ---------------------------------------------------------------------
 
 local function NewGraph() return { Pos = {}, Adj = {}, Count = 0, Wid = {}, Rough = {} } end
@@ -301,7 +309,7 @@ end)
 
 --- Nearest node to Pos (optionally restricted to a connected component). Returns id, distSqr.
 function Nav.Nearest(Pos, Comp)
-	if not Nav.Ready then return end
+	if not Nav.Ready or not Nav.InWorld(Pos) then return end
 	local CX, CY = Cell(Pos)
 	local Best, BestD = nil, math.huge
 	local Hash, NPos, NComp = Nav.Hash, Nav.Pos, Nav.Comp
@@ -386,7 +394,7 @@ local NARROW_K, ROUGH_K = { 2, 5, 3 }, { 0.3, 1, 0.5 }
 --- one-off blocker (a wedged unit, a prop) is forgotten while a real choke stays avoided as long as it keeps happening.
 local BAD_TTL, BAD_MAX = 150, 400
 function Nav.MarkBad(Pos, Weight, Radius)
-	if not Nav.Ready then return end
+	if not Nav.Ready or not Nav.InWorld(Pos) then return end
 	local Now, R2 = CurTime(), (Radius or 350) ^ 2
 	local CX, CY = Cell(Pos)
 	local PenW, PenT, NPos = Nav.PenW, Nav.PenT, Nav.Pos

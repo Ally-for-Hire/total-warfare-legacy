@@ -155,7 +155,7 @@ def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel)):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None)):
         if val:
             job[key] = val
     return job
@@ -176,7 +176,8 @@ def add_job_args(ap):
     ap.add_argument("--swep-bench", action="store_true", help="probe whether an NPC can hold and fire the ACF SWEPs")
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
-    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10")
+    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (docs/HANG.md)")
+    ap.add_argument("--watchdog", action="store_true", help="hang hunt: recorder on, JIT off, 1 s beat file + Lua-loop watchdog (data/pb_selftest/beat.txt, hang_lua.txt)")
 
 
 def launch(map_name):

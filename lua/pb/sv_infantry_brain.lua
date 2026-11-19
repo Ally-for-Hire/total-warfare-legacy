@@ -60,7 +60,7 @@ local function ThinkSquad(Squad, Now)
 	local Fighting = false
 	for _, N in ipairs(Members) do if IsValid(N) and Engaged(N) then Fighting = true break end end
 
-	if U and U.Activated and U.Pos then
+	if U and U.Activated and U.Pos and IsValid(U.Baseplate) then -- baseplate can be gone before the unit notices it died
 		local Slots = EscortSlots(U, #Members, Squad)
 		local Moving = U.Vel and U.Vel:Length() > 60
 		local Deep = #Members -- the AT soldier takes the deepest slot, the riflemen screen him

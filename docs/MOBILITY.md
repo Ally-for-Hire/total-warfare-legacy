@@ -9,4 +9,4 @@
 
 ## Results (seed 11, 600 s, tags mob-1 / mob-2)
 Non-SPG units travelling >1500 u: lite 10/24 -> 16/27; improved 18/37 (mob-1). Gate (90%) NOT met: many units hold deliberately, and
-some dupes never drive (WTV-12/WPV-12 transports, Bandidi helicopter). mob-2 improved hung the server (heartbeat stop, no PB error).
+some dupes never drive (WTV-12/WPV-12 transports, Bandidi helicopter). mob-2 improved hung the server (heartbeat stop, no PB error): root cause and fix in docs/HANG.md (Nav grid walk on an inf position).

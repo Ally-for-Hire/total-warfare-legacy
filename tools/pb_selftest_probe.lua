@@ -509,6 +509,12 @@ local function Setup()
 			end)
 		end)
 	end
+	if Job.inject == "nav_inf" then -- docs/HANG.md: a path request to a non-finite goal (a hunt on a flung contact)
+		timer.Simple(30, function()
+			Log("inject: nav request to an inf goal")
+			PB.Nav.Request({}, Vector(0, 0, 0), Vector(math.huge, 0, 0), nil, function(_, Why) Log("inject: nav_inf answered %s", tostring(Why)) end)
+		end)
+	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
 		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
 	end
@@ -529,6 +535,62 @@ local function Setup()
 	end)
 end
 
+-- Hang hunt (job.watchdog, docs/HANG.md). Two pieces:
+--  * beat.txt every second: entity/physics counts, PB scheduler jobs, the last slow ticks and 40 recorder events, so
+--    after a freeze the file shows the server's last second;
+--  * a Lua count hook (JIT off, so loops cannot hide in compiled traces): if Lua is still running 5 s after the last
+--    Tick started, it writes hang_lua.txt with debug.traceback() and throws to break the loop. No hang_lua.txt after a
+--    freeze means the main thread was stuck outside Lua (engine / physics).
+local function StartWatchdog()
+	if jit and jit.off then jit.off() jit.flush() end
+	local TickT0, Reported = SysTime(), false
+	hook.Add("Tick", "PBTest_WatchTick", function() TickT0 = SysTime() end)
+	local function Check()
+		if SysTime() - TickT0 < 5 or Reported then return end
+		Reported = true
+		local Jobs = {}
+		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		file.Write(DIR .. "/hang_lua.txt", string.format("lua busy %.1f s since last Tick; T=%.1f; jobs=%s\n%s\n", SysTime() - TickT0, CurTime() - (Start or 0), table.concat(Jobs, ","), debug.traceback("watchdog", 2)))
+		error("PB watchdog: Lua ran 5 s without a Tick (see data/pb_selftest/hang_lua.txt)")
+	end
+	local function Arm() if debug.gethook() ~= Check then debug.sethook(Check, "", 100000) end end
+	Arm()
+	timer.Create("PBTest_Beat", 1, 0, function()
+		Arm() -- another addon may have replaced it
+		Reported = false
+		local L = { string.format("T=%.1f sys=%.1f ents=%d", CurTime() - (Start or CurTime()), SysTime(), ents.GetCount()) }
+		local Awake, Phys = 0, 0
+		for _, E in ipairs(ents.GetAll()) do
+			local P = E:GetPhysicsObject()
+			if IsValid(P) then Phys = Phys + 1 if P:IsMotionEnabled() and P:IsAsleep() == false then Awake = Awake + 1 end end
+		end
+		L[#L + 1] = string.format("phys=%d awake=%d", Phys, Awake)
+		local Jobs = {}
+		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		L[#L + 1] = "jobs=" .. table.concat(Jobs, ",")
+		local Us = PB.Units.All()
+		for I = 1, #Us do -- close unit pairs: two contraptions overlapping is the physics-stall suspect
+			local A = Us[I]
+			for J = I + 1, #Us do
+				local B = Us[J]
+				if A.Pos and B.Pos and A.Pos:DistToSqr(B.Pos) < 400 * 400 then
+					L[#L + 1] = string.format("close u%d u%d d=%.0f act=%s/%s at %.0f,%.0f,%.0f", A.Id, B.Id, A.Pos:Distance(B.Pos), tostring(A.Activated), tostring(B.Activated), A.Pos.x, A.Pos.y, A.Pos.z)
+				end
+			end
+		end
+		for _, S in ipairs(PB.Sched.Stats.Slow or {}) do
+			L[#L + 1] = string.format("slow at=%.1f ms=%.1f task=%s units=%.1f job=%s %.1f", S.At, S.Ms, tostring(S.Task), S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0)
+		end
+		local R = PB.Debug and PB.Debug.Ring
+		if R then
+			local Ev = {}
+			R:Each(function(S) Ev[#Ev + 1] = string.format("ev %.1f %s u=%s %s", S.T or 0, tostring(S.K), tostring(S.U), tostring(S.M)) end)
+			for I = math.max(1, #Ev - 39), #Ev do L[#L + 1] = Ev[I] end
+		end
+		file.Write(DIR .. "/beat.txt", table.concat(L, "\n"))
+	end)
+end
+
 hook.Add("InitPostEntity", "PBTest", function()
 	file.CreateDir(DIR)
 	file.Delete(DIR .. "/done.txt")
@@ -536,6 +598,7 @@ hook.Add("InitPostEntity", "PBTest", function()
 	RunConsoleCommand("pb_spawn_interval", tostring(Job.spawn_interval or 3))
 	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
 	if Job.debug then RunConsoleCommand("pb_debug", "1") end
+	if Job.watchdog then RunConsoleCommand("pb_debug_record", "1") StartWatchdog() end
 	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
 	RunConsoleCommand("bot")
 	timer.Simple(6, function()
