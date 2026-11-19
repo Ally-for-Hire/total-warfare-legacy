@@ -7,6 +7,7 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
+- **Join flow verified (join1):** "Fight for the side that needs help" makes the joined side friendly and the enemy hostile, and the enemy general's intel sees the player at once.
 - **Top open:** stutter (~50 s per 10 min with a tick > 100 ms: LuaJIT atomic GC on a ~100 MB heap, paste spikes);
   heap growth outside PB; infantry vs fast IFVs; owner checklist in docs/UX.md; gm_emp_* maps need subscribing.
 - **How to test:** `python tools/swarm.py --maps gm_construct,gm_bigcity_improved --duration 360 --war-start --keep-going`

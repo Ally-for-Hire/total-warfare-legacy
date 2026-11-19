@@ -445,6 +445,20 @@ local function Setup()
 			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
 			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #PB.ActiveBases())
 			C.war_bases = Made and #Made or 0
+			-- "Fight for the side that needs help": the bot joins the weakest side; check hostility and enemy intel.
+			timer.Simple(20, function()
+				if not IsValid(Ply) then return end
+				local Mine = PB.War.WeakestBase()
+				if not IsValid(Mine) then Log("war_join: no weakest base") return end
+				Ply.PB_FactionID = Mine:GetPersistID()
+				for _, B in ipairs(PB.ActiveBases()) do
+					local Ok, W = pcall(PB.Intel.World, B, PB.Units.ForBase(B), {})
+					local Sees = false
+					for _, T in ipairs(Ok and W and W.Threats or {}) do if T.Player then Sees = true end end
+					Log("war_join: %s %s; hostile=%s; its general sees the player=%s", B:GetFactionName(), B == Mine and "(joined)" or "(enemy)",
+						tostring(PB.PlayerHostileTo(Ply, B)), tostring(Sees))
+				end
+			end)
 		end
 		Press()
 	elseif not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
