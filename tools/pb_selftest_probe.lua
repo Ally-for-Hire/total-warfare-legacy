@@ -7,7 +7,7 @@ if not SERVER then return end
 local DIR = "pb_selftest"
 local Job = util.JSONToTable(file.Read(DIR .. "/job.txt", "DATA") or "") or {}
 local Duration = Job.duration or 240
-local Rows, Notes, Errors, Bench = {}, {}, {}, {}
+local Rows, Notes, Errors, Bench, NPCBench = {}, {}, {}, {}, {}
 local C = { shots = 0, rack_shots = 0, hits = 0, kills = 0, caps = 0, lost = 0, recycled = 0, ready = 0 }
 local Start, Done
 
@@ -185,7 +185,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -205,7 +205,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -253,7 +253,7 @@ local function Setup()
 
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	if not Job.paste_bench then
+	if not (Job.paste_bench or Job.npc_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("pb_base")
@@ -267,6 +267,35 @@ local function Setup()
 		end
 	end
 	Start = CurTime()
+	TickMax, TickSum, TickN = 0, 0, 0 -- the first sample must not include server boot and warm-up
+	if Job.npc_bench then -- cold vs warm NPC spawn cost, with and without a weapon (task 1.8)
+		local Plan = {}
+		for Kind, Def in pairs(PB.Infantry.Kinds) do
+			for _, W in ipairs({ Def.Weapons[1], "" }) do Plan[#Plan + 1] = { Kind, Def, W } end
+		end
+		table.sort(Plan, function(X, Y) return X[1] .. X[3] < Y[1] .. Y[3] end)
+		local N = 0
+		timer.Create("PBTest_NPCBench", 1, 0, function()
+			N = N + 1
+			local P = Plan[N]
+			if not P then return end
+			local Times, Made = {}, {}
+			for I = 1, 4 do
+				local NPC = ents.Create(P[2].Class)
+				NPC:SetPos(A + Vector(I * 60, 0, 8))
+				for K, Val in pairs(P[2].KeyValues or {}) do NPC:SetKeyValue(K, Val) end
+				if P[3] ~= "" then NPC:SetKeyValue("additionalequipment", P[3]) end
+				local T0 = SysTime()
+				NPC:Spawn()
+				NPC:Activate()
+				Times[I] = math.Round((SysTime() - T0) * 1000, 1)
+				Made[#Made + 1] = NPC
+			end
+			for _, E in ipairs(Made) do E:Remove() end
+			NPCBench[#NPCBench + 1] = { kind = P[1], weapon = P[3], ms = Times }
+			if N >= #Plan then Finish("duration") end
+		end)
+	end
 	if Job.paste_bench then -- time decode and paste of every library entry, one every 2 s (task 1.5)
 		local Ids = {}
 		for ID, E in pairs(PB.Vehicles.Library) do if not E.Unsupported then Ids[#Ids + 1] = ID end end

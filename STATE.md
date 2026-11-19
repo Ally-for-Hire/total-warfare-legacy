@@ -190,13 +190,31 @@ features.** Within a class keep list order. A task that finds new work writes it
   duration, 61 samples each, `no_pb_errors` true. construct: ready 7, shots 932, hits 0, kills 1, caps 3; flatgrass:
   ready 6, shots 148, hits 204, kills 3, caps 1, `all_spawned` false (a base had < 3 units). Remaining failed gates
   (`moved`, `hit` on construct, `all_spawned` on flatgrass) feed 1.4-1.6.
-- [ ] **1.8 Commander's first run (3.7 s).** Task `commander` froze the server 3685-3696 ms at t~0 on both maps and
+- [x] **1.8 Commander's first run (3.7 s).** Task `commander` froze the server 3685-3696 ms at t~0 on both maps and
   468-556 ms later. Read `sv_commander.lua` for what runs synchronously on first call (library decode/profile,
   infantry squad spawns, zone assessment); instrument it with named sub-timers (test first), name the part, then write
   the fix task. Do not guess.
-- [ ] **1.9 Decode at load time.** Interim lever from 1.5: decode every enabled dupe once at library load (before play)
+  *Result (verified 2026-11-19; runs c18, c18b, n18, w18; new `PB.Sched.Span(name)` with a test, 48 pass):* the freeze is
+  `commander.infantry` -> `inf.spawn` = the engine's `NPC:Spawn()`+`Activate()`: 3.5-4.0 s first squad, 574-589 ms later
+  squads; plan and produce cost 0. NPC bench (`--npc-bench`): warm combine/police spawn 0.2 ms, but the first spawn of each
+  kind costs 430-920 ms, and rebels (random model each spawn) 110-1800 ms even warm: it is asset loading, not NPC logic.
+  Fix: `inf_warmup` job at map start (precache infantry models, spawn-and-remove one NPC per kind and weapon, one pair
+  per tick); `Inf.SpawnSquad` waits while it runs. Result run w18: no commander or infantry stall during play (they moved
+  to before play, about 3 s spread over ~12 ticks); squads spawn at t=1.
+- [x] **1.9 Decode at load time.** Interim lever from 1.5: decode every enabled dupe once at library load (before play)
   so first-use decode (185-764 ms) never lands inside a paste. Check: h13-style run shows `vehicle_paste` ms drop by the
   decode share (compare with the b15 table).
+  *Result (verified, run w19):* `veh_warmup` job at map start decodes every enabled dupe and precaches its models, one dupe
+  per tick; `vehicle_paste` waits while it runs (and never blocks forever). Worst paste in play: **1184 ms -> 232 ms**
+  (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
+  Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
+  "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
+- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** A paste still costs 122-232 ms in one tick. Spawn a
+  dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
+  following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
+  `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
+- [ ] **P2 Split `sv_infantry.lua`** (377 lines; limit ~300): move warm-up and squad spawn into their own files when the
+  driver split happens (Phase 2); no behaviour change.
 - [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
   vehicle still has hull/armor. Start from the table in 1.5 (created vs in file) and the `OUTSIDE` error counts. Then write the fix task: candidates are a placeholder owner entity, or stripping the
@@ -280,3 +298,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.
 - 2026-11-19: 1.7 done (Unit:Fast guard, regression test). Swarm sw3 clean on two maps.
 - 2026-11-19: 1.3 and 1.5 done: hitches are all PB (commander 3.7 s first run, vehicle_paste 130-1190 ms); every dupe pastes over budget; 35-55 % of entities missing per vehicle (priority for 1.4). Tasks 1.8, 1.9 written.
+- 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).

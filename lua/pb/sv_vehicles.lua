@@ -310,8 +310,38 @@ function V.QueuedFor(Base)
 	return N
 end
 
+-- Warm-up: decode every enabled dupe and load its models once at map start, before anyone plays. First-use decode
+-- (185-764 ms) and cold model loads made the first paste of each dupe cost up to 1.2 s (task 1.9, runs b15, w18).
+function V.Warmup()
+	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
+	local Ids = {}
+	for ID, E in pairs(V.Library) do
+		if E.Enabled and not E.Unsupported then Ids[#Ids + 1] = ID end
+	end
+	table.sort(Ids)
+	for _, ID in ipairs(Ids) do
+		local Done = PB.Sched.Span("veh.warmup")
+		local C = V.Decode(V.Library[ID])
+		if C then
+			local Seen = {}
+			for _, Ent in pairs(C.Dupe.Entities) do
+				local M = Ent.Model
+				if isstring(M) and not Seen[M] then
+					Seen[M] = true
+					if util.IsValidModel(M) then util.PrecacheModel(M) end
+				end
+			end
+		end
+		Done()
+		coroutine.yield() -- one dupe per tick
+	end
+end
+
+hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
+
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	if #V.Queue == 0 then return end
+	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
 	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
 
