@@ -1506,3 +1506,18 @@ concommand.Add("pb_clear_units", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	for I = #Units.List, 1, -1 do Units.List[I]:Despawn(0) end
 end)
+
+-- Render trim: many dupes draw both their physical props and a visual mesh (prop2mesh) over them, so each vehicle is
+-- drawn twice. ACF's autotester flags it and ships the fix (physical / parented armour props to alpha 0); PB applies
+-- it to its own vehicles once they are ready, only when a visual mesh exists (otherwise the props are the body).
+local TRIM_TESTS = { "Optimization/PhysicalVisibility", "Optimization/ParentedVisibility" }
+hook.Add("PB_UnitReady", "PB_RenderTrim", function(U)
+	timer.Simple(1, function()
+		if not (U.Alive and IsValid(U.Baseplate) and ACF and ACF.RunBaseplateAutotest) then return end
+		local HasMesh = false
+		for _, E in ipairs(U.Ents or {}) do if IsValid(E) and E:GetClass() == "sent_prop2mesh" then HasMesh = true break end end
+		if not HasMesh then return end
+		for _, ID in ipairs(TRIM_TESTS) do pcall(ACF.RunBaseplateAutotest, U.Baseplate, ID, true) end
+		Units.Trimmed = (Units.Trimmed or 0) + 1
+	end)
+end)
