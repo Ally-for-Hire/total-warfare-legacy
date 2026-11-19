@@ -4,7 +4,7 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
-- **Phase:** 0 — Safe ground (Gate 0 passed; 0.7 dependency audit and 0.8 paste spike remain, then Phase 1)
+- **Phase:** 0 — Safe ground (Gate 0 passed; 0.8 paste spike remains, then Phase 1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
   PB Menu and HUD (no client has ever connected).
@@ -75,11 +75,17 @@ uns\.staging.json` printed at start; mid-run the
     ArmoredCombatExtended` + manifest -> healed to five.
   Kills before staging begins (0.5 s / 0.7 s) are a clean no-op. Wiki page harness notes updated (wiki 590e1a51).
   **Gate 0 passed.**
-- [ ] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
+- [x] **0.7 Dependency audit (read-only).** List every call PB makes into ACF, CFW, Wire, AdvDupe2
   and HL2 NPC classes: `grep -nE "ACF\.|AdvDupe2|CFW|WireLib|:CFW_|npc_" lua -r`. Write the list to
   `docs/DEPENDENCIES.md` as: file:line, what is called, is it guarded (pcall/exists-check), what
   happens if it is missing. Change no code. This list drives the Phase 2 driver split.
   *Check:* the file exists and every grep hit appears in it. (Do this after 0.6; 0.8 is independent.)
+  *Result (verified 2026-11-19):* `docs/DEPENDENCIES.md` (45 table rows). The task's exact grep gave 19 hits;
+  a script confirmed all 19 are covered (`19 hits; 0 missing`). Because that pattern misses controller methods,
+  hooks and `acf_*` classes, the audit used a wider grep (~90 lines). Headline findings: ACF controller calls are
+  guarded only by the unit pump (`sv_unit.lua:796`), so one ACF rename kills every unit and production re-spawns
+  them (churn; needs the Phase 6 breaker); the wrapped `ACF_PreFireWeapon` function and the damage hooks have no
+  pcall; paste swaps `Player` metatable functions (global side effect).
 - [ ] **0.8 Paste spike (read-only; owner decision 2026-11-19: bypass AdvDupe2, homebrew a specific tool).**
   Read the installed AD2 sources (`addons_stage/advdupe2/lua/advdupe2/sh_codec.lua`, `sv_clipboard.lua`,
   and ACF's `DoSpawn`/entity `ApplyDupeInfo` paths) and write `docs/PASTE.md`: (a) the exact bytes of a v5 file
@@ -144,3 +150,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: owner decision: bypass AdvDupe2, homebrew paster (PLAN.md tiers, CLAUDE.md rule, STATE 0.8). 0.5a Percentile fixed.
 - 2026-11-19: 0.5 done. 0.6 moved above 0.7/0.8.
 - 2026-11-19: 0.6 done: Gate 0 passed.
+- 2026-11-19: 0.7 done (docs/DEPENDENCIES.md).
