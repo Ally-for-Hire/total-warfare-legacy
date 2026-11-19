@@ -8,7 +8,7 @@ local Gen = PB.General
 local max, min, sqrt, huge = math.max, math.min, math.sqrt, math.huge
 
 Gen.Cfg = {
-	ReserveFrac = 0.25, ReserveMinUnits = 3, -- share of the army held back; released only when a front breaks
+	ReserveFrac = 0.25, ReserveMinUnits = 3, -- share of the army held back; joins the main body when it defends our zone
 	AssaultRatio = 1.5,   -- gathered strength over the (effective) enemy estimate before an assault launches
 	MinCost = 150,        -- smallest force sent anywhere
 	DefendRatio = 1.5,    -- a local defence brings 1.5x the threat, or does not go
@@ -20,7 +20,7 @@ Gen.Cfg = {
 	DistScale = 9000, Patience = 90, MoveTol = 600,
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
-	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- a chase is re-ordered only when the quarry moved 2000        -- contacts seen in the last 8 s worth at least 90 become hunt objectives
+	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).
