@@ -145,11 +145,18 @@ features.** Within a class keep list order. A task that finds new work writes it
   chip functions PB could replace by driving the AIO controller or Wire inputs, and the content hashes of the shipped
   chips (for the trusted-by-hash rule).
 
-- [ ] **R1 Parallelism and outsourcing** (PLAN.md section "Parallelism and outsourcing"). For each heavy path
+- [x] **R1 Parallelism and outsourcing** (first pass done; open measurements listed in the doc) (PLAN.md section "Parallelism and outsourcing"). For each heavy path
   (dupe decode, paste, nav build, A*, commander first run, profile) write down: can it move to build/install time, to a
   native call, to a background thread in a GMod binary module, or to a helper process? Check what binary modules exist
   for GMod (threading, async file/http, LZMA) and what installing one needs on a dedicated server. Output
   `docs/PARALLELISM.md` with measured numbers where possible, a ranked list, and risks. Change no code.
+  *Result (2026-11-19):* `docs/PARALLELISM.md`: 10 candidates ranked. Top: pre-decode the bundled dupes at build time (removes the
+  ~5.5 s of map-start decode), own string decoder (AD2 uses a temp file), persisted derived data, then incremental paste
+  (P1). Threaded options exist (`gmod_lanes` Lua Lanes, `gmodx`/Tokio, `gmsv_async_stdout`) but are optional, unverified here,
+  and not yet justified: A* is at most 46 ms in the worst tick. New measurement task: **P3**.
+- [ ] **P3 Size the decode win.** Add `util.Decompress`-only and `AdvDupe2.Decode` timings (and raw payload size) per dupe to
+  `--paste-bench`; then prototype pre-decoded loading in `tools/` (Python writes a compact JSON/PB format from
+  `ad2_decode.py`; probe times loading it). Done when a table shows decode vs pre-decoded load for all 15 dupes.
 
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
@@ -299,3 +306,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.7 done (Unit:Fast guard, regression test). Swarm sw3 clean on two maps.
 - 2026-11-19: 1.3 and 1.5 done: hitches are all PB (commander 3.7 s first run, vehicle_paste 130-1190 ms); every dupe pastes over budget; 35-55 % of entities missing per vehicle (priority for 1.4). Tasks 1.8, 1.9 written.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
+- 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
