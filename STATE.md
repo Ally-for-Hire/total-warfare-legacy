@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Heap budget: PB's decoded-dupe cache (V.Cache, 20 dupes) holds ~30 MB (headless measure) for the whole session, static, not growing. Stripping runtime keys saves 8 MB only with the risky `_`/ImprovedWeight/SolidMod keys; ClassData+OnDieFunctions alone save 0.4 MB. Freeing it needs a time-sliced decoder (re-decode costs 3-31 ms in one tick). The growth beyond ~90 MB is outside PB.**
+
 **Idle GC A/B (2026-11-19, 2x2 runs, 10 min flatgrass war-start):** off: >100 ms seconds 40/57, PB 0.78/0.88 ms/tick,
 worst tick 260-335 ms; on: 75/71, 1.12/1.05 ms, worst 148 ms. Default is now OFF (9ad64d7). Remaining stutter (~50
 seconds per 10 min over 100 ms) is LuaJIT's atomic phase on a ~100 MB heap plus paste spikes: shrinking the heap
