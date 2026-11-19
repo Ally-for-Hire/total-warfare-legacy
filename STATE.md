@@ -39,9 +39,13 @@ uns\.staging.json` printed at start; mid-run the
   ACF-3, pb_npc_bases; manifest present). `--heal-only` printed `healed: removed [4 ACE links] added 2 moved 1`,
   rc=0; listing back to the five originals, probe gone, bench script restored, no srcds. Every run also
   heals at startup before touching anything.
-- [ ] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
+- [x] **0.3 Refuse unsafe starts.** Exit with a clear message if `gmod.exe` or `srcds.exe` is
   running, or if ACF-3 / AdvDupe2 / CFW / wire are missing from where the harness expects them.
   *Check:* `python tools/selftest.py --preflight` prints each dependency and OK/MISSING, exit code 0.
+  *Result (verified 2026-11-19):* `--preflight` printed 8 lines, all `OK` (srcds/gmod not running, srcds.exe,
+  ACF-3 staged + bundled dupes, advdupe2/cfw/wire on server), rc=0. Negative: `PB_ACF3=C:/nope/ACF-3` ->
+  `MISSING ACF-3 staged`, `preflight failed: ...`, rc=1, server untouched (5 links, no manifest).
+  Every real run now runs preflight first.
 - [ ] **0.4 Verdict file.** `tools/analyze.py <tag> --json` writes `tools/runs/<tag>/verdict.json`
   with booleans: `no_pb_errors`, `all_spawned`, `moved`, `fired`, `hit`, `killed`, `captured`,
   `restored`, plus the numbers behind each. Exit code 0 only if all requested gates pass.
@@ -97,3 +101,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: repo moved to `garrysmod/addons/pb_npc_bases`. Plan, rules and this ledger written.
 - 2026-11-19: 0.1 done (manifest + idempotent restore in selftest.py). Found Percentile bug (see defects).
 - 2026-11-19: 0.2 done (startup heal + --heal-only, crash-tested at 15 s).
+- 2026-11-19: 0.3 done (preflight, positive and negative tested).

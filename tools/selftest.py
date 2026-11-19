@@ -124,6 +124,25 @@ def heal():
     return True
 
 
+def running(image):
+    out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}"], capture_output=True, text=True).stdout
+    return image.lower() in out.lower()
+
+
+def preflight():
+    """Every precondition for a safe run. Returns [(name, ok, detail)]."""
+    checks = [
+        ("srcds.exe not running", not running("srcds.exe"), "a second server would collide"),
+        ("gmod.exe not running", not running("gmod.exe"), "the game client must be closed"),
+        ("srcds.exe present", (DS / "srcds.exe").exists(), str(DS / "srcds.exe")),
+        ("ACF-3 staged", (ACF3 / "lua" / "acf").is_dir(), str(ACF3)),
+        ("ACF-3 bundled dupes", (ACF3 / "data_static" / "acf_public_dupes").is_dir(), "vehicle library source"),
+    ]
+    for dep, marker in (("advdupe2", "lua/advdupe2"), ("cfw", "lua/cfw"), ("wire", "lua/wire")):
+        checks.append((dep + " on server", (ADDONS / dep / marker).is_dir(), str(ADDONS / dep)))
+    return checks
+
+
 def launch(map_name):
     cmd = [str(DS / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
            "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv", "+maxplayers", "8"]
@@ -147,15 +166,21 @@ def main():
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--tag", default="run")
     ap.add_argument("--heal-only", action="store_true")
+    ap.add_argument("--preflight", action="store_true")
     args = ap.parse_args()
 
     if not heal():
         sys.exit("could not restore the server from a previous crash; fix by hand first")
     if args.heal_only:
         return 0
-
-    if subprocess.run(["tasklist", "/FI", "IMAGENAME eq srcds.exe"], capture_output=True, text=True).stdout.count("srcds.exe"):
-        sys.exit("srcds.exe already running; refusing to start a second one")
+    checks = preflight()
+    bad = [c for c in checks if not c[1]]
+    if args.preflight or bad:
+        for name, ok, detail in checks:
+            print(f"{'OK     ' if ok else 'MISSING'} {name}  ({detail})")
+        if bad:
+            sys.exit("preflight failed: " + ", ".join(c[0] for c in bad))
+        return 0
 
     shutil.rmtree(GM / "data" / "pb_bases", ignore_errors=True)  # no persisted bases from older runs
     shutil.rmtree(OUT, ignore_errors=True)
