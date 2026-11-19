@@ -1,4 +1,4 @@
--- Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (an HL2 rpg_missile body) at the
+-- Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the
 -- best hostile contraption in range: PB vehicles and players' vehicles or aircraft. Lone valuable targets come first and
 -- squads focus fire until a target has the missiles it needs (sv_infantry_aim.lua). Guidance leads the target and can
 -- dive onto the roof; the warhead is ACF's own HEAT round of a real ATGM (ACF.Missiles spec, shaped-charge jet), with a
@@ -176,9 +176,9 @@ util.PrecacheModel("models/weapons/w_missile.mdl")
 function Inf.LaunchMissile(NPC, T, Profile, Ctx, RangeKey)
 	if not (IsValid(NPC) and T and TAlive(T)) or #Inf.Missiles >= MAX_LIVE then return false end
 	local Start = NPC:GetPos() + Vector(0, 0, 60) + NPC:GetForward() * 20
-	local Ent = ents.Create("rpg_missile")
+	-- PB's own body (lua/entities/pb_missile.lua): a Lua-created rpg_missile showed the ERROR model in singleplayer.
+	local Ent = ents.Create(scripted_ents.Get("pb_missile") and "pb_missile" or "rpg_missile")
 	if not IsValid(Ent) then return false end
-	Ent:SetModel(MISSILE_MODEL) -- a Lua-created rpg_missile can show the ERROR model in singleplayer
 	local TP, TV = TState(T)
 	local Lead = Aim.LeadPoint(Start, TP, TV, SPEED, 4)
 	local Dir = (Aim.Waypoint(Start, Lead, Profile) - Start):GetNormalized()

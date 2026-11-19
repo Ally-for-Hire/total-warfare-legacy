@@ -1308,6 +1308,10 @@ function Unit:Unstick(Now)
 			self.BadGoals = self.BadGoals or {}
 			self.BadGoals[#self.BadGoals + 1] = { Pos = self.Order.Pos, At = Now }
 			Units.GaveUp = (Units.GaveUp or 0) + 1
+			Units.GiveUps = Units.GiveUps or {}
+			table.insert(Units.GiveUps, 1, { Name = self.Entry.Name, At = math.floor(CurTime()), Goal = string.format("%d,%d,%d", self.Order.Pos.x, self.Order.Pos.y, self.Order.Pos.z),
+				From = string.format("%d,%d,%d", self.Pos.x, self.Pos.y, self.Pos.z), Stuck = self.StuckTotal, Why = self.Why, Path = self.PathWhy, Order = self.Order.Type })
+			Units.GiveUps[11] = nil
 			MsgN(string.format("[PB-stall] GIVE UP unit %d %s: goal %d,%d unreachable after %d stuck events; holding here",
 				self.Id, self.Entry.Name or "?", self.Order.Pos.x, self.Order.Pos.y, self.StuckTotal))
 			self.StuckCount, self.StuckAnchor, self.RouteTried = 0, nil, {}

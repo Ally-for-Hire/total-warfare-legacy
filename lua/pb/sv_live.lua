@@ -110,6 +110,8 @@ function L.Build(WithHooks)
 		},
 		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
 	}
+	R.GiveUps = PB.Units and PB.Units.GiveUps or {}
+	R.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
 	for _, E in pairs(L.Errors) do R.Errors[#R.Errors + 1] = E end
 	table.sort(R.Errors, function(A, B) return A.N > B.N end)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
@@ -353,6 +355,34 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 				MsgN("[PB-live] physics A/B written")
 			end)
 		end)
+		return
+	end
+	if Args[1] == "ents" then
+		-- Everything spawned after map load (not map entities), grouped by prop-protection owner and PB tag.
+		local G = {}
+		for _, E in ipairs(ents.GetAll()) do
+			if E:MapCreationID() == -1 and not E:IsWeapon() and not E:IsPlayer() then
+				local O = E.CPPIGetOwner and E:CPPIGetOwner()
+				local Key = (IsValid(O) and O:IsPlayer() and ("player " .. O:Nick()) or tostring(O)) .. (E.PB_Unit and " [PB unit]" or (E.PB_Squad and " [PB soldier]" or ""))
+				local R = G[Key] or { N = 0, Seats = 0, Crews = 0, Baseplates = 0, Controllers = 0, Classes = {} }
+				G[Key] = R
+				R.N = R.N + 1
+				local C = E:GetClass()
+				if E:IsVehicle() then R.Seats = R.Seats + 1 end
+				if C == "acf_crew" then R.Crews = R.Crews + 1 end
+				if C == "acf_baseplate" then R.Baseplates = R.Baseplates + 1 end
+				if C == "acf_controller" then R.Controllers = R.Controllers + 1 end
+				R.Classes[C] = (R.Classes[C] or 0) + 1
+			end
+		end
+		for _, R in pairs(G) do
+			local L2 = {}
+			for C, N in pairs(R.Classes) do L2[#L2 + 1] = C .. "=" .. N end
+			table.sort(L2)
+			R.Classes = table.concat(L2, " ", 1, math.min(#L2, 12))
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/ents.json", util.TableToJSON(G, true))
 		return
 	end
 	if Args[1] == "clinfo" then -- what the clients report back (userinfo convars), to check the client command path
