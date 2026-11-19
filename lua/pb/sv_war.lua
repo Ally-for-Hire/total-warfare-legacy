@@ -87,7 +87,7 @@ local WetP = Vector()
 local function Outdoors(P)
 	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
 	WetP:SetUnpacked(P.x, P.y, P.z + 24)
-	if bit.band(util.PointContents(WetP), CONTENTS_WATER) ~= 0 then return false end
+	if util.PointContents and bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0 then return false end
 	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
 	util.TraceLine(SkyTr)
 	local O = SkyTr.output
