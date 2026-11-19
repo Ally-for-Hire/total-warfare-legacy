@@ -673,6 +673,15 @@ function Unit:Slow(Now)
 		self.StuckTime = 0
 	end
 
+	-- Liveness watchdog, the last rung of the unstuck ladder: a unit that wants to move but has gone nowhere for a long
+	-- time (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
+	if not self.ProgPos or self.Pos:DistToSqr(self.ProgPos) > 300 * 300 or not self.WantsMove then
+		self.ProgPos, self.ProgT = self.Pos, Now
+	elseif Now - self.ProgT > 45 then
+		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
+		return self:Recycle()
+	end
+
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
 	if self.WantsMove and Now >= self.AvoidUntil then
 		local Fwd = self.Baseplate:GetForward()
