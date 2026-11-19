@@ -155,8 +155,8 @@ end
 -- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
 
 
---- Spawns a squad next to a base. Returns the squad or nil.
-function Inf.SpawnSquad(Base)
+--- Spawns a squad next to a base (or at At). Returns the squad or nil.
+function Inf.SpawnSquad(Base, At)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	local Size = PB.CV.SquadSize:GetInt()
 	if Inf.NPCCount() + Size > PB.CV.MaxNPCs:GetInt() then return end
@@ -165,7 +165,7 @@ function Inf.SpawnSquad(Base)
 	local Squad = { Id = Inf.NextId, Base = Base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(Base),
 		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime() }
 
-	local Center = Base:GetPos() + Base:GetForward() * 220
+	local Center = At or Base:GetPos() + Base:GetForward() * 220
 	for I = 1, Size do
 		local Off = Angle(0, I * (360 / Size), 0):Forward() * 90
 		local Tr = util.TraceHull({ start = Center + Off + Vector(0, 0, 40), endpos = Center + Off - Vector(0, 0, 200),
@@ -252,7 +252,9 @@ function Inf.Plan(Base, Units, Infos)
 
 	for _, S in ipairs(Squads) do
 		if S.Escort and (not S.Escort.Alive or (S.Escort.Order and S.Escort.Order.Type == "retreat")) then Inf.Attach(S, nil) end
-		if not S.Escort then
+		if Inf.Hunt(S, CurTime(), 3000) then -- a lone hostile vehicle nearby beats escort duty: little units kill big ones
+			Inf.Attach(S, nil)
+		elseif not S.Escort then
 			local Pos = S.Pos or Base:GetPos()
 			local Best, BestI, BestD = nil, nil, math.huge
 			for I, U in ipairs(Needy) do

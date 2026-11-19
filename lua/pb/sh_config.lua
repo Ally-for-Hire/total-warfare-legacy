@@ -32,7 +32,7 @@ PB.CV = {
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided anti-armour missile (used when the ACF SWEP pack is missing).", 0.5, 60),
 	ATRange        = Var("at_range", 3200, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 8000),
-	ATCooldown     = Var("at_cooldown", 8, "Seconds between missiles from one anti-armour soldier.", 1, 60),
+	ATCooldown     = Var("at_cooldown", 5, "Seconds between missiles from one anti-armour soldier.", 1, 60),
 	Debug          = Var("debug", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer).", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),

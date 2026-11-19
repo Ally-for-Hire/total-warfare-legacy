@@ -86,7 +86,10 @@ end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
 hook.Add("PB_ATLaunched", "PBTest", function() C.at_launched = (C.at_launched or 0) + 1 end)
-hook.Add("PB_ATDetonated", "PBTest", function() C.at_detonated = (C.at_detonated or 0) + 1 end)
+hook.Add("PB_ATDetonated", "PBTest", function(_, _, Why) C.at_detonated = (C.at_detonated or 0) + 1 local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATEnded", "PBTest", function(_, Why) local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
+hook.Add("PB_ATDamage", "PBTest", function(_, Kind, Amount) local K = "at_dmg_" .. Kind C[K] = (C[K] or 0) + math.floor(Amount or 0) C["at_hits_" .. Kind] = (C["at_hits_" .. Kind] or 0) + 1 end)
+hook.Add("PB_ATKill", "PBTest", function(U, Kind) C["at_kills_" .. Kind] = (C["at_kills_" .. Kind] or 0) + 1 Log("infantry %s killed %s (%s)", Kind, U.Entry.Name, U.Role) end)
 hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local U = Ent.PB_Unit
 	if not U or not U.Alive then return end
@@ -252,7 +255,35 @@ end
 
 local CensusFirst
 
+-- Duel bench (job.duel = role): one Red squad spawns 1800 u from Blue's first ready vehicle and hunts whichever Blue vehicle
+-- is current (Blue's commander may recycle and replace it). Logged: every kill with its cause, and the squad's fate.
+local Duel = { Bases = {}, Kills = {} }
+hook.Add("PB_UnitReady", "PBTest_Duel", function(U)
+	if not Job.duel or U.Base ~= Duel.Bases.Blue or not IsValid(Duel.Bases.Red) then return end
+	if Duel.Squad then Duel.Unit, Duel.UT = U, CurTime() return end
+	local Dir = Duel.Bases.Red:GetPos() - U.Pos
+	Dir.z = 0
+	Dir:Normalize()
+	local Tr = util.TraceLine({ start = U.Pos + Dir * 1800 + Vector(0, 0, 600), endpos = U.Pos + Dir * 1800 - Vector(0, 0, 2000), mask = MASK_SOLID_BRUSHONLY })
+	local Squad = Tr.Hit and PB.Infantry.SpawnSquad(Duel.Bases.Red, Tr.HitPos + Vector(0, 0, 8))
+	if not Squad then Log("duel: squad spawn failed (hit=%s)", tostring(Tr.Hit)) return end
+	Duel.Unit, Duel.UT, Duel.Squad, Duel.T0, Duel.Size = U, CurTime(), Squad, CurTime(), #Squad.Members
+	Log("duel start %s (%s) vs squad of %d at %.0f u", U.Entry.Name, U.Role, #Squad.Members, Tr.HitPos:Distance(U.Pos))
+	timer.Create("PBTest_Duel", 2, 0, function()
+		if #Duel.Squad.Members > 0 and Duel.Unit and Duel.Unit.Alive then PB.Infantry.Hunt(Duel.Squad, CurTime(), 8000) end
+	end)
+end)
+hook.Add("PB_UnitDied", "PBTest_Duel", function(U)
+	if not (Duel.Squad and U.Base == Duel.Bases.Blue) then return end
+	local Con = IsValid(U.Baseplate) and PB.Infantry.ConOf(U.Baseplate)
+	local Why = not IsValid(U.Ctrl) and "controller_destroyed" or (Con and Con.ACF_AllCrewKilled) and "crew_killed" or string.format("hp=%.2f", U.Health or -1)
+	Duel.Kills[#Duel.Kills + 1] = string.format("%s:%s:%.1fs:%s", U.Entry.Name, tostring(U.InfHit or "other"), CurTime() - (Duel.UT or Duel.T0), Why)
+	Log("duel kill %s", Duel.Kills[#Duel.Kills])
+end)
+hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
+
 local function Finish(Reason)
+	if Job.duel then Log("duel result role=%s kills=%d [%s] squad=%s", Job.duel, #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
 	Sample()
@@ -317,6 +348,7 @@ local function Setup()
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
 
+	if Job.duel then Job.only = { Job.duel } RunConsoleCommand("pb_infantry", "0") end -- duel: only the probe spawns infantry
 	-- Restrict the library if the job asks (e.g. a single vehicle type).
 	if Job.only then
 		for ID, E in pairs(PB.Vehicles.Library) do
@@ -346,7 +378,8 @@ local function Setup()
 			Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
 			Base:Spawn()
 			Base:Activate()
-			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
+			Duel.Bases[S[2]] = Base
+			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.duel and (S[2] == "Red" and 0 or 1) or Job.units or 3,
 				Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
 			Base:SetPoints(Job.points or 1500)
 		end
