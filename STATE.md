@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+Startup: infantry warm-up first-use costs are single engine calls (first NPC per class 70-384 ms, first panzerschreck 238, bazooka 159; total ~1.1 s CPU at t=-6 s, before play): accepted as a loading burst. Steady state (ft1, seed 33, all gates pass on 3 maps): PB mean 0.85-1.08 ms/tick, server tick on time. Worst unit steps: AA-35 gun fire 23.7 ms (ACF Shoot), WCV-105 Slow 27.9 ms: single samples, watch.
+
 Aim fix (38d828a): units hold fire when the muzzle trace hits world short of the target and creep forward to clear cover. Run aim2 (seed 22): ALL gates pass on 2x gm_bigcity_improved + construct; bigcity hits/shots 58/87 and 236/370 (was 70/1919, shells into buildings). Paster skips mass modifiers without a mass. Open perf: worst single unit Fast step 28-39 ms (AA-35, SPG-170); run ft1 splits it into aim/fire/drive.
 
 Run ch2 (main f06b0f8, 300 s): construct and flatgrass pass all gates (flatgrass: 6 missile + 1 SWEP kills); bigcity fails killed (7 ready, 1919 shots, 70 hits, 0 kills: units fire a lot but rarely hit in streets; next task: street LOS/aim on bigcity). Chip log lines now clean.
