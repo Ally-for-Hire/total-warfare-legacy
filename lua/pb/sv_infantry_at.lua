@@ -33,6 +33,7 @@ local RangeF = {}
 for _, R in ipairs(RANGES) do RangeF[R.Key] = R.F end
 -- Which weapon (with the pack: its ACF launcher or PB's guided missile) and how fast to fire again. Cadence is
 -- cost-aware: the cooldown also scales with the target's value, and a shooter killed before the report halves the score.
+local WEAPONS_FAST = { { Key = "guided", Prior = 0.7 }, { Key = "swep", Prior = 0.4 } } -- fast ground targets: guidance first
 local WEAPONS = { armor = { { Key = "guided", Prior = 0.6 }, { Key = "swep", Prior = 0.45 } },
 	light = { { Key = "swep", Prior = 0.55 }, { Key = "guided", Prior = 0.5 } }, air = { { Key = "guided", Prior = 0.7 } } }
 local CADENCE = Aim.CADENCE
@@ -200,7 +201,9 @@ end
 local function Fire(NPC, Squad, T, Now, Cool)
 	local Ctx = Airborne(T.P) and "air" or ((T.Role == "MBT" or T.Role == "SPG") and "armor" or "light")
 	local HasSwep = Inf.SwepOf(NPC) ~= nil
-	local Weapon = HasSwep and Select:Choose("w:" .. Ctx, WEAPONS[Ctx]) or "guided"
+	-- Learned per target speed too: an unguided rocket that kills a parked IFV misses one doing 60 km/h.
+	local Fast = Ctx ~= "air" and Aim.SpeedCtx(T.V) == "fast"
+	local Weapon = HasSwep and Select:Choose("w:" .. Ctx .. (Fast and ":fast" or ""), Fast and WEAPONS_FAST or WEAPONS[Ctx]) or "guided"
 	local M
 	if Weapon == "swep" then
 		local Spd = Aim.SpeedCtx(T.V)
