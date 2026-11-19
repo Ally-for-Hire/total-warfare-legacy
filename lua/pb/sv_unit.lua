@@ -833,7 +833,7 @@ local Cursor = 1
 
 local function Pump(U, Now) -- a named function: a closure per unit per tick was steady garbage (task perf)
 	if not U.Activated then
-		if Now >= U.ActivateAt then U:Activate() end
+		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate() Done() end -- rare: one span per unit life
 		return
 	end
 	if Now >= U.NextSlow then

@@ -63,6 +63,7 @@ Sched.UnitPump = Sched.UnitPump or function() end
 
 local function RunTick()
 	TickStart  = SysTime()
+	local Gc0 = collectgarbage("count") -- a slow tick whose heap dropped ran a GC step (not PB work)
 	if next(Spans) ~= nil then Spans = {} end -- a new table only after a span ran: slow-tick records keep the old one
 	TickBudget = PB.CV.BudgetMs:GetFloat() / 1000
 
@@ -104,7 +105,7 @@ local function RunTick()
 	if Ms > SLOW_MS then
 		local Slow = Stats.Slow or {}
 		Stats.Slow = Slow
-		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs, Spans = Spans }
+		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs, Spans = Spans, GcFreedKb = math.floor(Gc0 - collectgarbage("count")) }
 		if #Slow > 20 then table.remove(Slow, 1) end
 	end
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).

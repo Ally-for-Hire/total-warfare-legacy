@@ -433,6 +433,10 @@ local function Record(Ms, Job, Mode)
 	St.Count, St.LastMs, St.Mode = St.Count + 1, Ms, Mode
 	St.MaxMs = math.max(St.MaxMs, Ms)
 	if Job then
+		if (Job.MaxMs or 0) >= (St.WorstMs or 0) then -- the worst PB paste's breakdown (numbers only; the job holds a dupe copy)
+			St.WorstMs = Job.MaxMs
+			St.Worst = { Final = Job.FinalMs, Ent = Job.WorstEntClass, EntMs = Job.WorstEntMs, Split = Job.Split, Ticks = Job.Ticks }
+		end
 		St.WallMs = math.max(St.WallMs or 0, Job.WallMs or 0)
 		St.FinalMs = math.max(St.FinalMs or 0, Job.FinalMs or 0)
 		St.Ticks = math.max(St.Ticks or 0, Job.Ticks or 0)
