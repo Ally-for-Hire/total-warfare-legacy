@@ -312,6 +312,22 @@ hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Due
 local function Finish(Reason)
 	local W = PB.Units and PB.Units.Worst
 	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
+	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		local S = B.PBState
+		local G = S and S.General
+		local M = G and G.Main
+		local N = 0
+		for _ in pairs(M and M.Members or {}) do N = N + 1 end
+		Notes[#Notes + 1] = string.format("general %s: %s, main state=%s target=%s members=%d, zones held=%d, units=%d",
+			B:GetFactionName(), G and "exists" or "NONE", tostring(M and M.State), tostring(M and M.Target), N, B:GetZonesHeld(), #(PB.Units.ForBase and PB.Units.ForBase(B) or {}))
+		local Ok, W = pcall(PB.Intel.World, B, PB.Units.ForBase(B), {})
+		if Ok and W then
+			local Z1 = W.Zones[1]
+			local U = G and Z1 and select(2, pcall(G.Utility, G, Z1, 500, W, Z1.MArmy or 1))
+			Notes[#Notes + 1] = string.format("  world: zones=%d threats=%d units=%d; zone1 owner=%s enemy=%s utility=%s", #W.Zones, #(W.Threats or {}), #(W.Units or {}),
+				tostring(Z1 and Z1.Owner), tostring(Z1 and Z1.Enemy), tostring(U))
+		else Notes[#Notes + 1] = "  world: error " .. tostring(W) end
+	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
@@ -374,6 +390,15 @@ local function PickSpots()
 	return A, B, A:Distance(B)
 end
 
+local LastZoneN = -1
+timer.Create("PBTest_ZoneWatch", 1, 0, function()
+	if not (PB and PB.Zones) then return end
+	local N = #PB.Zones.All()
+	if N ~= LastZoneN then Log("zones now %d (t=%.0f)", N, CurTime() - (Start or CurTime())) LastZoneN = N end
+end)
+hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
+	if IsValid(E) and E:GetClass() == "pb_zone" and not PBTestZoneTrace then PBTestZoneTrace = true Log("first zone removed: %s", debug.traceback("", 2):gsub("%s+", " "):sub(1, 600)) end
+end)
 local function Setup()
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
 	WrapFire("acf_gun", "shots")

@@ -359,6 +359,11 @@ function G:Think(W)
 		if Z.Owner == -1 then MaxE = max(MaxE, Z.Enemy) end
 		if Z.Owner ~= 1 or (Z.Contact > 0 and not Defending[Z.Id]) then
 			Z.U, Z.Need = self:Utility(Z, Off, W, Z.MArmy)
+			if Z.U ~= Z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
+				self.NaNSeen = true
+				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(Z.Name or Z.Id),
+					tostring(Z.Enemy), tostring(Z.MArmy), tostring(Off), tostring(W.Income), tostring(self.Ratio)))
+			end
 			if Z.U > BestU then Best, BestU, BestNeed = Z, Z.U, Z.Need end
 		end
 	end

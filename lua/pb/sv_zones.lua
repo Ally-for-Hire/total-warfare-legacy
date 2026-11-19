@@ -39,7 +39,9 @@ end
 
 function Zones.ClearAuto()
 	for _, Z in ipairs(Zones.All()) do
-		if not Z:GetManual() then Z:Remove() end
+		-- Unregister now: Remove() takes effect at the end of the tick, and a regeneration in this same tick must not
+		-- count the old zones (it would want 0 new ones and leave the map with none).
+		if not Z:GetManual() then Zones.Set[Z] = nil Z:Remove() end
 	end
 end
 
