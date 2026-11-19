@@ -27,6 +27,7 @@ local WEAPONS = {
 	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg" },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
+for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
 function ENT:Initialize()
@@ -61,21 +62,33 @@ function ENT:Give(Class) self.Weapons = self.Weapons or {} self.Weapons[Class] =
 function ENT:SelectWeapon(Class)
 	local W = WEAPONS[Class] or WEAPONS[DEFAULT_WEAPON]
 	self.WeaponClass, self.Wep = WEAPONS[Class] and Class or DEFAULT_WEAPON, W
-	if not IsValid(self.WeaponEnt) then
+	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
+	if IsValid(self.WeaponEnt) then
+		self.WeaponEnt:SetModel(W.Model)
+		self.WeaponEnt.PB_WeaponClass = self.WeaponClass
+		return
+	end
+	-- The visual weapon is attached one tick after spawn: during Initialize the body is not set up yet and a bonemerge
+	-- onto it does not show.
+	local Self = self
+	timer.Simple(0, function()
+		if not IsValid(Self) or IsValid(Self.WeaponEnt) then return end
 		local P = ents.Create("prop_dynamic")
 		if not IsValid(P) then return end
-		P:SetModel(W.Model)
-		P:SetParent(self)
-		P:AddEffects(EF_BONEMERGE)
+		P:SetModel((WEAPONS[Self.WeaponClass] or W).Model)
+		P:SetPos(Self:GetPos())
+		P:SetAngles(Self:GetAngles())
+		P:SetParent(Self)
+		P:SetMoveType(MOVETYPE_NONE)
 		P:SetSolid(SOLID_NONE)
 		P:Spawn()
-		self.WeaponEnt = P
-		self:DeleteOnRemove(P)
-	else
-		self.WeaponEnt:SetModel(W.Model)
-	end
-	-- GetClass on the visual returns prop_dynamic; PB's AT code reads the launcher through this field instead.
-	self.WeaponEnt.PB_WeaponClass = self.WeaponClass
+		P:AddEffects(bit.bor(EF_BONEMERGE, EF_BONEMERGE_FASTCULL))
+		P:SetColor(Color(255, 255, 255, 255))
+		-- GetClass on the visual returns prop_dynamic; PB's AT code reads the launcher through this field instead.
+		P.PB_WeaponClass = Self.WeaponClass
+		Self.WeaponEnt = P
+		Self:DeleteOnRemove(P)
+	end)
 end
 
 -- Targets -------------------------------------------------------------------------------------------------------------
@@ -120,6 +133,28 @@ function ENT:Scan()
 	self.Enemy = nil
 end
 
+-- HL2 models name activities by weapon; the first one this model actually has is used.
+local ANIMS = {
+	rifle  = { run = { ACT_RUN_RIFLE, ACT_RUN_AIM_RIFLE, ACT_RUN }, walk = { ACT_WALK_RIFLE, ACT_WALK_AIM_RIFLE, ACT_WALK },
+		idle = { ACT_IDLE_SMG1, ACT_IDLE_RIFLE, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_SMG1, ACT_IDLE_ANGRY, ACT_IDLE_SMG1, ACT_IDLE },
+		fire = { ACT_GESTURE_RANGE_ATTACK_SMG1, ACT_GESTURE_RANGE_ATTACK_AR2 } },
+	pistol = { run = { ACT_RUN_PISTOL, ACT_RUN }, walk = { ACT_WALK_PISTOL, ACT_WALK }, idle = { ACT_IDLE_PISTOL, ACT_IDLE },
+		angry = { ACT_IDLE_ANGRY_PISTOL, ACT_IDLE_ANGRY, ACT_IDLE }, fire = { ACT_GESTURE_RANGE_ATTACK_PISTOL } },
+	rpg    = { run = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walk = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
+		idle = { ACT_IDLE_RPG, ACT_IDLE_SMG1, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_RPG, ACT_IDLE_ANGRY, ACT_IDLE }, fire = {} },
+}
+local function Pick(Self, List)
+	for _, A in ipairs(List or {}) do if A and Self:SelectWeightedSequence(A) >= 0 then return A end end
+	return List and List[#List] or ACT_IDLE
+end
+local function AnimSet(Self)
+	if Self.AnimSet then return Self.AnimSet end
+	local Kind = Self.Wep and Self.Wep.Act
+	local T = ANIMS[(Kind == "pistol" and "pistol") or (Kind == "rpg" and "rpg") or "rifle"]
+	Self.AnimSet = { run = Pick(Self, T.run), walk = Pick(Self, T.walk), idle = Pick(Self, T.idle), angry = Pick(Self, T.angry), fire = T.fire[1] and Pick(Self, T.fire) or nil }
+	return Self.AnimSet
+end
+
 -- Fire ----------------------------------------------------------------------------------------------------------------
 
 local Bullet = { Num = 1, Tracer = 2, TracerName = "Tracer", Force = 2, Spread = Vector() }
@@ -144,6 +179,8 @@ function ENT:Shoot(Now)
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = Src, Aim:GetNormalized(), W.Dmg, W.Num, self
 	Bullet.Spread:SetUnpacked(S, S, 0)
 	self:FireBullets(Bullet)
+	local Fire = AnimSet(self).fire
+	if Fire then self:RestartGesture(Fire) end
 	self:EmitSound(W.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (W.Act == "ar2" and "Weapon_AR2.NPC_Single" or (W.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
 	self.BurstLeft = self.BurstLeft - 1
 	if self.BurstLeft <= 0 then
@@ -168,11 +205,16 @@ end
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(Self, Moving)
-	local Want = Moving and (Self.GoalRun and ACT_RUN or ACT_WALK) or (Self.Enemy and ACT_IDLE_ANGRY or ACT_IDLE)
+	local S = AnimSet(Self)
+	local Want = Moving and (Self.GoalRun and S.run or S.walk) or (Self.Enemy and S.angry or S.idle)
 	if Self.CurAct == Want then return end
 	Self.CurAct = Want
-	if Self:SelectWeightedSequence(Want) < 0 then Want = Moving and ACT_RUN or ACT_IDLE end
 	Self:StartActivity(Want)
+end
+
+-- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
+function ENT:BodyUpdate()
+	if self:GetVelocity():Length2DSqr() > 25 then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
 function ENT:RunBehaviour()
