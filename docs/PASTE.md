@@ -96,15 +96,60 @@ to entities that exist before the rest do) is not equivalent to a paste in one t
 detached from the world (or hidden from CFW/ACF until complete), or that pre-stages work that does not depend on the other
 entities (model precache, table building, class lookup) so that the final one-tick paste is short. Both need design (Opus).
 
+**Root cause (found 2026-11-19, read in source, then confirmed by the incremental paster in 3c):** AD2 makes every pasted
+part non-solid until its tail (`sv_clipboard.lua:1218`, `Ent:SetNotSolid(true)`). ACF detours `ENT:SetNotSolid` so
+that, for ACF entities, it queues `timer.Simple(0, ACF.CheckLegal)` (ACF `acf/contraption/contraption_sv.lua:466-474`).
+In a one-tick paste the tail restores solidity before that timer runs. Spread over ticks, the check runs mid-paste,
+sees "Not Solid" (`acf/core/legality/restrictions_sh.lua:50`) and disables the part for `ACF.IllegalDisableTime` = 30 s
+(`acf/core/globals.lua:198`, `state_sv.lua` Raise/Apply): guns `Disable()` -> `Unload()`, engines and gearboxes stop.
+That is exactly p1a (no shot, 0-6 km/h). The other `timer.Simple(0)` sites in ACF creation (controller `OnLinked`,
+baseplate cost, crew net message) only run after links that are restored in the tail, so they are not the cause.
+
+## 3c. PB's incremental paster (P1, 2026-11-19): `lua/pb/sv_paste.lua` + `sv_paste_constraints.lua`
+
+A player-less port of AD2's Paste (`CreateEntityFromTable`, `Paste`, `CreateConstraintFromTable`, `ApplyEntityModifiers`,
+`ApplyBoneModifiers`, `MakeProp`, `GenericDuplicatorFunction`), fed by `PB.Codec`'s table (each entity and constraint is
+`table.Copy`'d when it is built; the cached dupe is never modified). Order:
+
+1. Every non-chip entity, in `pairs` order: placement (AD2 step 1), `AdvDupe2_PreCreateEntity`, class factory
+   (`duplicator.FindEntityClass(...).Func`, AD2's `MakeProp` for `prop_physics`, generic path otherwise; Primitive and
+   prop2mesh get the stand-in owner directly, no registry swap), freeze, skin, body groups, `RestoreNetworkVars`, copies
+   of `BoneMods/EntityMods/PhysicsObjects`, collision group, `OnDuplicated`, entity modifiers (mass and buoyancy again
+   last), bone modifiers, `SolidMod`. A slice check after each entity (`PB.Paste.SliceMs`, default 5 ms).
+2. Every constraint that does not touch a chip, sliced the same way (all parts exist and are frozen).
+3. One final tick: chips (`gmod_wire_expression2`, `starfall_processor`), their constraints, then for every part
+   `PostEntityPaste`, `EnableMotion(false)`, parenting, `SetNotSolid(SolidMod)`, then `AdvDupe_FinishPasting` once with
+   AD2's data shape (Wire, E2/Starfall `dupefinished`, Primitive, proper_clipping listen to it).
+4. Unfreezing stays with the unit (`sv_unit.lua` Activate), as before.
+
+Deliberate differences from AD2: parts are never made non-solid (the root cause above; frozen parts do not push each
+other); chips are made last; the generic path skips AD2's non-strict `table.Add(entity:GetTable(), data)` (see 4.2);
+`AdvDupe2_CanCreateEntity == false` skips the entity instead of crashing on `Player:ChatPrint`; every factory, modifier,
+constraint, `PostEntityPaste` and the hook are pcall'd one by one, and what a throwing factory created is removed.
+`DisablePropCreateEffect` is set only inside a slice and cleared after it, so no global stays changed between ticks.
+
+Driver: `PB.Paste.Start(dupe, pos, ang, {Alive, Done})` (one paste at a time, stepped by the `paste_step` scheduler task
+every tick; `Alive()` false aborts and removes every part), `PB.Paste.Run` (same build in one call). `sv_vehicles.lua`:
+the queue (`vehicle_paste`) uses `V.SpawnAsync`; a failed PB paste (error or no controller) falls back to AD2 at once for
+that request, and after 3 failures in a row to AD2 for the rest of the map. `V.Spawn(E, pos, yaw, "ad2")` forces AD2.
+Headless test: `tests/paste_test.lua` (never non-solid, several ticks, chip in the final tick, chip constraint after the
+chip, PostEntityPaste after every constraint, FinishPasting once, parenting, abort removes all, hostile entries skipped).
+
+Mid-paste exposure that remains: ACF's periodic legality checks start 1-3 s after a part is created
+(`state_sv.lua` Schedule); a paste that takes longer than ~1 s wall time could let a contraption-dependent restriction
+see half a vehicle. None of the registered restrictions applies to a non-active, frozen part except `not_solid`, and the
+measured wall time is in the results below.
+
 ## 4. Findings that change the plan (c)
 
 1. **AD2's paste already works with `Player = nil`** (the `if Player ... else ...` branches at `sv_clipboard.lua:1208-1273`,
    and the engine `Paste` uses `Player or NULL`). PB's current workaround (pick a player, swap `AddCleanup`/`AddCount`
    on the Player metatable, fake `PlayerCheckLimit`) is unnecessary even if AD2 stayed. ACF's `DoSpawn` skips limits when
    the player is invalid (`registration.lua:239`). Failure paths call `Player:ChatPrint` (nil crash) on blacklisted classes.
-2. **AD2 in its default (non-strict) mode runs `table.Add(entity:GetTable(), data)`** (`sv_clipboard.lua:864`): every key
-   of the dupe table, including the stale `_contraption`, is written onto the new entity. A crafted dupe can set arbitrary
-   fields. PB's paster must restore only a whitelist: `Class Model PhysicsObjects ACF_UserData ACF_Version DT EntityMods
+2. **AD2 in its default (non-strict) mode runs `table.Add(entity:GetTable(), data)`** (`sv_clipboard.lua:864`).
+   *Correction (2026-11-19):* GMod's `table.Add` appends the source's *values* under new integer keys
+   (`lua/includes/extensions/table.lua:124`), it does not copy keys, so it cannot set named fields; it only litters the
+   entity table. PB's paster skips it. The whitelist idea below still holds for anything PB copies itself. PB's paster must restore only a whitelist: `Class Model PhysicsObjects ACF_UserData ACF_Version DT EntityMods
    BoneMods BuildDupeInfo CollisionGroup Skin BodyG` plus whatever the registered class's `Args` name.
 3. AD2 adds things PB does not need: permission checks (`IsAllowed`, `PlayerSpawnSENT`), undo/cleanup/limit accounting,
    per-player frozen-object tracking, chat/net reports, ghost/preview, file browsing, the timed spawn queue, `ad2temp.txt`.
