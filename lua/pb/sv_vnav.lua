@@ -14,7 +14,7 @@ local VN = PB.VNav
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
-local VERSION = 1
+local VERSION = 2 -- 2: water cells are not drivable
 local BASE_STEP, MAX_CELLS = 160, 90000
 VN.RADII = { 72, 120, 168, 216 }      -- clearance classes: hull half-size in units
 local RADII = VN.RADII
@@ -167,6 +167,8 @@ function VN.Build()
 		local CX, CY = (I - 1) % W, math_floor((I - 1) / W)
 		local X, Y = (CX + X0 + 0.5) * Step, (CY + Y0 + 0.5) * Step
 		local G = Ground(X, Y, ZH)
+		-- Water deeper than a hull's belly drowns engines and floats tanks off their tracks: not a lane.
+		if G then TA:SetUnpacked(X, Y, G + 24) if bit.band(util.PointContents(TA), CONTENTS_WATER) ~= 0 then G = nil end end
 		if G then
 			local K = 0
 			while K < #RADII and Fits(X, Y, G, K + 1) do K = K + 1 end

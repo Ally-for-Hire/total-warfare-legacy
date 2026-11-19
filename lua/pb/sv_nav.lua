@@ -78,6 +78,16 @@ local function Finalize(G, Source)
 		Bucket[#Bucket + 1] = N
 	end
 
+	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may.
+	local Water, WP = {}, Vector()
+	for N = 1, G.Count do
+		local P = G.Pos[N]
+		WP:SetUnpacked(P.x, P.y, P.z + 24)
+		if bit.band(util.PointContents(WP), CONTENTS_WATER) ~= 0 then Water[N] = true end
+		if N % 256 == 0 then Yield() end
+	end
+	Nav.Water = Water
+
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = G.Pos, G.Adj, Comp, Hash, G.Count
 	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.
 	Nav.Wid, Nav.Rough = G.Wid, G.Rough
@@ -459,6 +469,7 @@ local HARD_NARROW = 0.5
 local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict)
 	Gen = Gen + 1
 	local NPos, NAdj, NWid, NRough, PenW, PenT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
+	local NWater = Nav.Water or Empty
 	local GoalPos = NPos[Goal]
 	local Size, Now = 0, CurTime()
 	local NK, RK = NARROW_K[Mode] or 2, ROUGH_K[Mode] or 0.3
@@ -507,12 +518,14 @@ local function AStar(Start, Goal, Avoid, MaxIter, Width, Mode, Seed, Strict)
 				local Wd = NWid[Nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
-				if Closed[Nb] ~= Gen and not (Strict and Wd and Wd < Width * HARD_NARROW and Nb ~= Goal) then
+				local Wet = Width > 0 and NWater[Nb]
+				if Closed[Nb] ~= Gen and not (Strict and ((Wd and Wd < Width * HARD_NARROW) or Wet) and Nb ~= Goal) then
 					local NbPos = NPos[Nb]
 					local Mul = 1
 					if Avoid then Mul = Mul + NodePenalty(NbPos, Avoid) end
 					if Wd and Wd < Width then Mul = Mul + (1 - Wd / Width) * NK end
 					if NRough[Nb] then Mul = Mul + RK end
+					if Wet then Mul = Mul + 8 end -- soft pass only: water is a last resort for vehicles
 					local PT = PenT[Nb]
 					if PT and PT > Now then Mul = Mul + PenW[Nb] * (PT - Now) / BAD_TTL end
 					if Mode == 3 then Mul = Mul + ((Nb * 7919 + Seed * 104729) % 1009) / 1009 * 0.9 end

@@ -1077,6 +1077,13 @@ function Unit:Slow(Now)
 	else
 		self.StuckTime = 0
 	end
+	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
+	if Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
+		self.WaterCheckAt = Now + 3
+		self.Why = "water"
+		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+		self:Unstick(Now)
+	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
 	local Try = self.Reach
