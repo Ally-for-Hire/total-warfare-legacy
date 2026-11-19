@@ -467,6 +467,12 @@ local function Setup()
 			end)
 		end)
 	end
+	if Job.inject == "nav_inf" then -- docs/HANG.md: a path request to a non-finite goal (a hunt on a flung contact)
+		timer.Simple(30, function()
+			Log("inject: nav request to an inf goal")
+			PB.Nav.Request({}, Vector(0, 0, 0), Vector(math.huge, 0, 0), nil, function(_, Why) Log("inject: nav_inf answered %s", tostring(Why)) end)
+		end)
+	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
 		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
 	end
