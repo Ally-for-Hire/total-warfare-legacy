@@ -215,6 +215,13 @@ local function GridCenters()
 	if #Centers == 0 then
 		for _, Ply in ipairs(player.GetAll()) do Centers[#Centers + 1] = Ply:GetPos() end
 	end
+	-- At map start there are neither bases nor players: spawn points give real ground. The map origin did not (a map
+	-- whose ground lies at z = -8000 got a grid of 0 nodes: every down-trace ended above the ground).
+	if #Centers == 0 then
+		for _, Cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel" }) do
+			for _, E in ipairs(ents.FindByClass(Cls)) do Centers[#Centers + 1] = E:GetPos() end
+		end
+	end
 	if #Centers == 0 then Centers[1] = Vector(0, 0, 0) end
 	return Centers
 end
@@ -300,6 +307,12 @@ function Nav.Build(Force)
 end
 
 hook.Add("InitPostEntity", "PB_NavBuild", function() timer.Simple(4, function() Nav.Build() end) end)
+-- No usable graph yet (a map with neither navmesh nor nodes whose first grid found no ground): build again around the
+-- players and bases once there are some.
+timer.Create("PB_NavRetry", 10, 0, function()
+	if Nav.Ready or PB.Sched.JobRunning("nav_build") then return end
+	if #player.GetAll() > 0 or #PB.ActiveBases() > 0 then Nav.Build(true) end
+end)
 concommand.Add("pb_nav_rebuild", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	Nav.Build(true)

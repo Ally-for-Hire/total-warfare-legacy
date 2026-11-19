@@ -121,7 +121,7 @@ end
 -- ply:ChatPrint when refused. A PB paste has no player, so prop protection refuses and the handler throws: every
 -- visual clip was lost. For the synchronous call the tool check is answered yes; the stand-in player absorbs the
 -- refusal message of the handler's deferred physics-clip check, so visual clips apply and physics clips are skipped.
-local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true }
+local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true, improved_clipping = true }
 -- Hooks run later by other clip addons receive this object as "the player" (ULib calls ply:IsValid() on it), so it
 -- answers the usual player methods as an invalid non-player, and any other method call returns nil instead of erroring.
 local function No() return false end
@@ -149,7 +149,9 @@ local function ApplyMod(Job, Ent, Type, Data)
 		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
 		hook.Run = P.HookRun
 	else
-		Ok, Err = pcall(Fn, nil, Ent, Data)
+		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
+		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
+		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
 	end
 	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
 end
