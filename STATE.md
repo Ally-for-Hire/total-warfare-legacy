@@ -17,6 +17,7 @@ branches into `main`, reruns the gates, and records results here.
 | mobility | 3 | R5: stall causes, unstuck ladder, wide-vehicle paths, bigcity 10-minute gates, more maps | running |
 | perf | 4 | P1 incremental homebrew paste, P5 heap creep, hot-path sweep | running |
 | client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | running |
+| debug | 6 | D1: flight recorder, inspect commands, overlays, error bundles, run timeline (owner: "very robust debugging tools") | running |
 | research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | done: docs/R7_FINDINGS.md |
 
 Owner answers to R7 questions (2026-11-19): "emp maps" = the `gm_emp_*` family (not installed here: the owner must
