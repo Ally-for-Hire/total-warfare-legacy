@@ -107,6 +107,9 @@ local function RunTick()
 		Stats.Slow = Slow
 		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs, Spans = Spans, GcFreedKb = math.floor(Gc0 - collectgarbage("count")) }
 		if #Slow > 20 then table.remove(Slow, 1) end
+		local First = Stats.SlowFirst or {} -- the first ones too: start-up hitches would otherwise scroll out of Slow
+		Stats.SlowFirst = First
+		if #First < 12 then First[#First + 1] = Slow[#Slow] end
 	end
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).
 	local Ring = Stats.Ring
