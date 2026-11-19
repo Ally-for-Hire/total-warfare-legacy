@@ -156,7 +156,7 @@ def job_from_args(args):
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
                      ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None))):
-        if val:
+        if val or (key == "gc_ms" and val == 0):
             job[key] = val
     return job
 
