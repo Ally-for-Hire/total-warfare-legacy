@@ -27,3 +27,17 @@ in `tools/runs/<tag>-gm_flatgrass/result.json`.
 | NPC holds and `PrimaryAttack` fires ACF bullets without errors | PB infantry brain triggers the attack when an armoured target is visible (cooldown from the SWEP), fallback to HL2 weapon otherwise |
 | NPC holds but `PrimaryAttack` errors on player-only calls | wrap per weapon (fake owner methods) or build the custom NPC SWEPs |
 | NPC cannot hold the SWEP | PB spawns the weapon as a prop-like entity driven by the soldier (or custom NPC SWEPs) |
+
+## Results (2026-11-19, runs sw1, sw2, sw3 on gm_flatgrass, pack 3f90fc5)
+
+Correction to the first note above: the newest pack **does** define `NPCShoot_Primary` and `GetNPCBulletSpread` on every
+weapon tested (the earlier grep missed them).
+
+| Weapon | NPC holds it | `PrimaryAttack` as the NPC's owner |
+| --- | --- | --- |
+| bazooka, SMAW, panzerschreck (rocket launchers) | yes | spawns the rocket, then **errors** in `base_gmodentity.lua` `SetPlayer` because the owner lacks `Nick()` and `SteamID()`; with an identity shim (`Nick`, `SteamID`, `SteamID64`, `UniqueID` returning constants on the NPC) it fires cleanly |
+| FIM-92, M4A1, AMR, grenade launcher | yes | fires cleanly without the shim |
+
+So the required component works for NPCs with a four-line identity shim set on each soldier before the weapon is given
+(`Inf.ShimOwner`). Still to measure (duel test, STATE R6a): does the engine's NPC AI actually pull the trigger on armoured
+targets with these weapons, how much damage do they do to ACF armour, and how should PB steer it (AT role per squad).
