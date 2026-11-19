@@ -300,5 +300,19 @@ for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NUL
 	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
 end
 
+-- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("slow_test_task", 1, function() local T0 = os.clock() while os.clock() - T0 < 0.06 do end end)
+PB.Sched.Tasks.slow_test_task.Next = 0
+Tick()
+local Slow = PB.Sched.Stats.Slow
+local Entry = Slow and Slow[#Slow]
+Check(Entry and Entry.Task == "slow_test_task" and Entry.TaskMs >= 50 and Entry.Ms >= 50,
+	"slow tick names its heaviest task (" .. tostring(Entry and Entry.Task) .. ")")
+PB.Sched.Tasks.slow_test_task = nil
+PB.Sched.Stats.Slow = nil
+Tick()
+Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

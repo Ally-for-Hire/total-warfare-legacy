@@ -165,19 +165,40 @@ uns\.staging.json` printed at start; mid-run the
   duration, 61 samples each, `no_pb_errors` true. construct: ready 7, shots 932, hits 0, kills 1, caps 3; flatgrass:
   ready 6, shots 148, hits 204, kills 3, caps 1, `all_spawned` false (a base had < 3 units). Remaining failed gates
   (`moved`, `hit` on construct, `all_spawned` on flatgrass) feed 1.4-1.6.
+- [ ] **1.8 Commander's first run (3.7 s).** Task `commander` froze the server 3685-3696 ms at t~0 on both maps and
+  468-556 ms later. Read `sv_commander.lua` for what runs synchronously on first call (library decode/profile,
+  infantry squad spawns, zone assessment); instrument it with named sub-timers (test first), name the part, then write
+  the fix task. Do not guess.
+- [ ] **1.9 Decode at load time.** Interim lever from 1.5: decode every enabled dupe once at library load (before play)
+  so first-use decode (185-764 ms) never lands inside a paste. Check: h13-style run shows `vehicle_paste` ms drop by the
+  decode share (compare with the b15 table).
 - [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
-  vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
+  vehicle still has hull/armor. Start from the table in 1.5 (created vs in file) and the `OUTSIDE` error counts. Then write the fix task: candidates are a placeholder owner entity, or stripping the
   affected classes (decision belongs to the paste driver design, docs/PASTE.md; escalate if it needs a new mechanism).
-- [ ] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
+- [x] **1.5 Paste hitch.** One paste took 1547 ms. Measure per-dupe paste ms (probe already has `paste.MaxMs`) for all 16
   dupes; record the table here. The fix (incremental, budgeted spawn) belongs to the Phase 2 paste driver; this task only
   records numbers and which dupes exceed 100 ms.
+  *Result (verified 2026-11-19, run b15, `--paste-bench`, both maps agree within ~30 %; gm_construct numbers):*
+  decode (AD2.Decode, once per dupe, cached) 185-764 ms; paste 147-1537 ms; **all 15 supported dupes exceed 100 ms**.
+  Worst: DidiDidldoBoombaRolla 405 + 1537 ms (flatgrass 1975 ms), To Let Bol 578, T-85M 608, SPG-152 410, WCV-105 409,
+  Y-266 G 445; lightest: WTV-12 157, AA15 171, WPV-12 188 ms. Budget is 2 ms per tick: the fix is the Phase 2
+  incremental paste driver; the interim lever is decoding every dupe at load time instead of at first use.
+  **Entities created vs in file (decoder counts):** DidiDidldo 66/93, To Let Bol 44/71, Ur Inal 46/74, AA15 32/58,
+  AA-35 42/67, IFV-10030 46/90, LT-85 35/64, SPG-152 55/61, SPG-170 43/77, WCV-105 51/117, WFV-25 51/103, WPV-12 26/41,
+  WTV-12 31/43, T-85M 49/79, Y-266 G 44/79: **roughly 35-55 % of each vehicle is missing** (feeds 1.4).
 - [ ] **1.6 Movement.** Only 5 of 8 vehicles travelled > 3000 u in 60 s; one IFV sat at 0.2 km/h with a full path.
   Use `--units` output to find why (stuck counters, path index vs length, hold flags) and write the fix tasks.
-- [ ] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
+- [x] **1.3 Attribute the hitches.** Add per-task and per-job max cost to `PB.Sched.Stats` (test first in
   `tests/run_tests.lua`), print it from the probe row, rerun 60 s, and name the task/job behind each tick over 100 ms.
   Do not fix the hitch in this task; write the fix as 1.4 with the evidence. Also record what else ran at those
   times (squad spawns, zone generation, persistence save) from the console log.
+  *Result (verified 2026-11-19, run h13, gm_construct + gm_flatgrass, 90 s; test first: 1 fail -> 47 pass):* the scheduler
+  now records any tick over 30 ms with the heaviest task, unit-pump ms and job (`Sched.Stats.Slow`, printed by
+  `analyze.py`). Every server tick over 100 ms matched a PB tick one-to-one, so PB causes all the hitches:
+  - `commander` task, first run: **3685 ms (construct) / 3696 ms (flatgrass)** at t~0; later 468-556 ms.
+  - `vehicle_paste` task: **130-1187 ms per paste**, 8-11 pastes per 90 s run.
+  - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
 - [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
@@ -233,3 +254,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.
 - 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.
 - 2026-11-19: 1.7 done (Unit:Fast guard, regression test). Swarm sw3 clean on two maps.
+- 2026-11-19: 1.3 and 1.5 done: hitches are all PB (commander 3.7 s first run, vehicle_paste 130-1190 ms); every dupe pastes over budget; 35-55 % of entities missing per vehicle (priority for 1.4). Tasks 1.8, 1.9 written.

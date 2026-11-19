@@ -15,6 +15,7 @@ Sched.Jobs  = Sched.Jobs or {}    -- ordered list of { Name, Co }
 Sched.Stats = Sched.Stats or { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 
 local TickStart, TickBudget = 0, 0.002
+local SLOW_MS = 30 -- a tick over this is recorded with a breakdown of what ran (Stats.Slow, last 20)
 
 function Sched.HasBudget()
 	return SysTime() - TickStart < TickBudget
@@ -59,20 +60,28 @@ local function RunTick()
 
 	local Now = CurTime()
 
+	local HeavyTask, HeavyMs = nil, 0
 	for Name, Task in pairs(Sched.Tasks) do
 		if Now >= Task.Next then
 			Task.Next = Now + Task.Interval
+			local T0 = SysTime()
 			local Ok, Err = pcall(Task.Fn, Now)
 			if not Ok then ErrorNoHaltWithStack("[PB] task " .. Name .. ": " .. tostring(Err) .. "\n") end
+			local D = (SysTime() - T0) * 1000
+			if D > HeavyMs then HeavyTask, HeavyMs = Name, D end
 		end
 	end
 
 	-- Units get the bulk of the budget; jobs use what is left (always at least one resume).
+	local U0 = SysTime()
 	Sched.UnitPump(Now)
+	local UnitsMs = (SysTime() - U0) * 1000
 
-	local Job = Sched.Jobs[1]
+	local Job, JobMs = Sched.Jobs[1], 0
 	if Job then
+		local J0 = SysTime()
 		local Ok, Err = coroutine.resume(Job.Co)
+		JobMs = (SysTime() - J0) * 1000
 		if not Ok then ErrorNoHaltWithStack("[PB] job " .. Job.Name .. ": " .. tostring(Err) .. "\n") end
 		if coroutine.status(Job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end
@@ -82,6 +91,12 @@ local function RunTick()
 	Stats.Ticks = Stats.Ticks + 1
 	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
 	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)
+	if Ms > SLOW_MS then
+		local Slow = Stats.Slow or {}
+		Stats.Slow = Slow
+		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs }
+		if #Slow > 20 then table.remove(Slow, 1) end
+	end
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).
 	local Ring = Stats.Ring
 	if not Ring then Ring = {} Stats.Ring = Ring end

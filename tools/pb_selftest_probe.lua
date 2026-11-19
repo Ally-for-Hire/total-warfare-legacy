@@ -7,7 +7,7 @@ if not SERVER then return end
 local DIR = "pb_selftest"
 local Job = util.JSONToTable(file.Read(DIR .. "/job.txt", "DATA") or "") or {}
 local Duration = Job.duration or 240
-local Rows, Notes, Errors = {}, {}, {}
+local Rows, Notes, Errors, Bench = {}, {}, {}, {}
 local C = { shots = 0, rack_shots = 0, hits = 0, kills = 0, caps = 0, lost = 0, recycled = 0, ready = 0 }
 local Start, Done
 
@@ -185,7 +185,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -205,7 +205,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -253,18 +253,40 @@ local function Setup()
 
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
-	for _, S in ipairs(Specs) do
-		local Base = ents.Create("pb_base")
-		Base:SetPos(S[1] + Vector(0, 0, 4))
-		Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
-		Base:Spawn()
-		Base:Activate()
-		Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
-			Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
-		Base:SetPoints(Job.points or 1500)
+	if not Job.paste_bench then
+		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
+		for _, S in ipairs(Specs) do
+			local Base = ents.Create("pb_base")
+			Base:SetPos(S[1] + Vector(0, 0, 4))
+			Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
+			Base:Spawn()
+			Base:Activate()
+			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
+				Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
+			Base:SetPoints(Job.points or 1500)
+		end
 	end
 	Start = CurTime()
+	if Job.paste_bench then -- time decode and paste of every library entry, one every 2 s (task 1.5)
+		local Ids = {}
+		for ID, E in pairs(PB.Vehicles.Library) do if not E.Unsupported then Ids[#Ids + 1] = ID end end
+		table.sort(Ids)
+		local N = 0
+		timer.Create("PBTest_Bench", 2, 0, function()
+			N = N + 1
+			local E = PB.Vehicles.Library[Ids[N]]
+			if not E then return end
+			local T0 = SysTime()
+			PB.Vehicles.Decode(E)
+			local DecodeMs = (SysTime() - T0) * 1000
+			T0 = SysTime()
+			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
+			local PasteMs = (SysTime() - T0) * 1000
+			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
+			if List then PB.Vehicles.RemoveEnts(List) end
+			if N >= #Ids then Finish("duration") end
+		end)
+	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
 		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
 	end
