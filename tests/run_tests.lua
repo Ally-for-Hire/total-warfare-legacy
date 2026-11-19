@@ -1280,5 +1280,27 @@ do
 	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
 end
 
+-- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------
+do
+	local Aim, Inf = PB.ATAim, PB.Infantry
+	Check(Aim.LaunchRange(3200, "IFV", 0.55) == 4800 and Aim.LaunchRange(3200, "LT", 1) == 4800, "reach: light vehicles are engaged at the light reach whatever the adaptive range")
+	Check(math.abs(Aim.LaunchRange(3200, "MBT", 0.55) - 1760) < 1e-6 and math.abs(Aim.LaunchRange(3200, nil, 0.8) - 2560) < 1e-6, "reach: armour and unknown keep the adaptive range factor")
+	Check(Aim.Standoff(3200, "IFV") > Aim.LaunchRange(3200, "MBT", 1) and Aim.Standoff(3200, "IFV") < 4800 and Aim.Standoff(3200, "MBT") == 1600, "reach: hunt standoff inside the light reach, half range against armour")
+	Check(Aim.SpeedCtx(Vector(300, 0, 0)) == "fast" and Aim.SpeedCtx(Vector(100, 100, 900)) == "slow" and Aim.SpeedCtx(nil) == "slow", "reach: speed bucket uses ground speed")
+	Check(Aim.ThreatMix({ { Cls = "light", Cost = 200 }, { Cls = "armor", Cost = 150 }, { Cls = "inf", Cost = 900 } }) == "light", "mix: light vehicles most of the vehicle cost (infantry ignored)")
+	Check(Aim.ThreatMix({ { Cls = "light", Cost = 100 }, { Cls = "heavy", Cost = 450 } }) == "armor" and Aim.ThreatMix({ { Cls = "inf", Cost = 45 } }) == nil and Aim.ThreatMix(nil) == nil, "mix: armour-heavy, or nothing known")
+	local OldCV = PB.CV
+	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local IFV = { Key = 7, P = Vector(5000, 0, 0), Escorts = 0, Value = 300, Role = "IFV" }
+	Inf.ATTargets = function() return { IFV } end
+	Inf.ATHostile = function() return true end
+	Inf.SetOrder = function(S, O) S.Order = O end
+	local Sq = { Pos = Vector(0, 0, 0) }
+	Inf.Hunt(Sq, 0, 8000)
+	local D = Sq.Order and Sq.Order.Pos:Distance(IFV.P) or -1
+	Check(math.abs(D - Aim.Standoff(3200, "IFV")) < 1, "hunt: a still light vehicle is hunted from the light standoff (" .. math.floor(D) .. " u)")
+	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

@@ -36,6 +36,22 @@ for _, R in ipairs(RANGES) do RangeF[R.Key] = R.F end
 local WEAPONS = { armor = { { Key = "guided", Prior = 0.6 }, { Key = "swep", Prior = 0.45 } },
 	light = { { Key = "swep", Prior = 0.55 }, { Key = "guided", Prior = 0.5 } }, air = { { Key = "guided", Prior = 0.7 } } }
 local CADENCE = Aim.CADENCE
+-- Which pack launcher (PB.Adapt context "l:<fast|slow>", target ground speed): the 208 m/s SMAW leads a fast vehicle
+-- best; against slow ones the heavier panzerschreck jet competes. Only launchers the soldier holds are offered.
+local LAUNCHERS = { fast = { weapon_acf3r_smaw = 0.65, weapon_acf_panzerschreck = 0.45, weapon_acf_bazooka = 0.3 },
+	slow = { weapon_acf3r_smaw = 0.55, weapon_acf_panzerschreck = 0.55, weapon_acf_bazooka = 0.4 } }
+local Held, LPool, LOpts = {}, {}, {}
+local function ChooseLauncher(NPC, SpeedCtx)
+	Inf.HeldLaunchers(NPC, Held)
+	for I = #LOpts, 1, -1 do LOpts[I] = nil end
+	local Pri = LAUNCHERS[SpeedCtx]
+	for I, C in ipairs(Held) do
+		local O = LPool[I] or {}
+		LPool[I], O.Key, O.Prior = O, C, Pri[C] or 0.3
+		LOpts[I] = O
+	end
+	return #LOpts > 0 and Select:Choose("l:" .. SpeedCtx, LOpts) or nil
+end
 
 -- Targets: { Key, Unit? , Ent?, Ply?, Con?, Role, Value, Escorts } ----------------------------------------------------
 local function TEnt(T) if T.Unit then return T.Unit.Baseplate end return T.Ent end
@@ -69,7 +85,8 @@ end
 local function BuildCands(Now)
 	local Out, Units = {}, PB.Units.All()
 	for _, U in ipairs(Units) do
-		if U.Alive and U.Activated and IsValid(U.Baseplate) and U.Pos then
+		-- a unit in its own base safe zone takes no ACF damage (sv_factions.lua) and does not fire: no target, no threat
+		if U.Alive and U.Activated and IsValid(U.Baseplate) and U.Pos and not (U.InSafe and PB.CV.SafeZone:GetBool()) then
 			local T = U.PB_ATTarget or { Key = U, Unit = U, Role = U.Role, Value = U.Price or 150 }
 			U.PB_ATTarget = T
 			local E = 0
@@ -185,7 +202,11 @@ local function Fire(NPC, Squad, T, Now, Cool)
 	local HasSwep = Inf.SwepOf(NPC) ~= nil
 	local Weapon = HasSwep and Select:Choose("w:" .. Ctx, WEAPONS[Ctx]) or "guided"
 	local M
-	if Weapon == "swep" then M = Inf.FireSwep(NPC, T, T.P, T.V or vector_origin, Ctx, Squad.ATRangeKey) end
+	if Weapon == "swep" then
+		local Spd = Aim.SpeedCtx(T.V)
+		M = Inf.FireSwep(NPC, T, T.P, T.V or vector_origin, Ctx, Squad.ATRangeKey, ChooseLauncher(NPC, Spd))
+		if M then M.SpeedCtx = Spd end
+	end
 	if not M then M = Inf.LaunchMissile(NPC, T, Select:Choose(Ctx, PROFILES[Ctx]) or "direct", Ctx, Squad.ATRangeKey) end
 	if not M then return end
 	if M.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
@@ -209,12 +230,12 @@ PB.Sched.Every("infantry_at", 1, function(Now)
 		if Now >= (Squad.ATRangeUntil or 0) then
 			Squad.ATRangeKey, Squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", Now + 30
 		end
-		local Range = MaxRange * (RangeF[Squad.ATRangeKey] or 0.8)
+		local RF = RangeF[Squad.ATRangeKey] or 0.8
 		local Eye = NPC:GetPos() + Vector(0, 0, 60)
 		local N = 0
 		for _, T in ipairs(Cands) do
 			if Hostile(Squad, T) then
-				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = T.Value, T.P:Distance(Eye), Range, T.Escorts, Inf.ATIncoming[T.Key], Aim.Need(T.Role)
+				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = T.Value, T.P:Distance(Eye), Aim.LaunchRange(MaxRange, T.Role, RF), T.Escorts, Inf.ATIncoming[T.Key], Aim.Need(T.Role)
 				local S = Aim.Score(Q)
 				if S > 0 then
 					N = N + 1
@@ -230,7 +251,11 @@ PB.Sched.Every("infantry_at", 1, function(Now)
 			if not C then break end
 			C.S = -1
 			local T = C.T
-			if Visible(Eye, T.P) then Fire(NPC, Squad, T, Now, Cool) return end
+			if Visible(Eye, T.P) then
+				if not Squad.Comp then Inf.ComposeAT(Squad, Aim.IsLight(T.Role) and "light" or "armor") end -- no intel at spawn
+				Fire(NPC, Squad, T, Now, Cool)
+				return
+			end
 			First = First or T.P
 		end
 		if First then Inf.SeekShot(NPC, Squad, First, Now) end
@@ -257,6 +282,7 @@ local function Report(M)
 	if M.Ctx and M.Profile then Select:Report(M.Ctx, M.Profile, Outcome, Src, Weight) end
 	if M.RangeKey then Select:Report("range", M.RangeKey, Outcome, Src, Weight) end
 	if M.Ctx and M.Weapon then Select:Report("w:" .. M.Ctx, M.Weapon, Outcome, Src, Weight) end
+	if M.Launcher and M.SpeedCtx then Select:Report("l:" .. M.SpeedCtx, M.Launcher, Outcome, Src, Weight) end
 	if M.Ctx and M.CadKey then -- cost-aware: a launch that got its shooter killed is worth half
 		local Alive = IsValid(M.Owner) and M.Owner:Health() > 0
 		Select:Report("cd:" .. M.Ctx, M.CadKey, Outcome * (Alive and 1 or 0.5), Src, Weight)
