@@ -6,7 +6,10 @@
 --     ends it early. Nothing runs open-ended.
 --   - record: done / stalled / expired go into the owner's record. A failed tool is excluded for the current goal;
 --     when every tool has failed, tools are drawn uniformly at random (each attempt still bounded).
--- Pure Lua (no engine calls), tested headless in tests/brain_test.lua.
+-- Records are shared by name (one per vehicle type: every T-85M uses and adds to the same counts) and saved per map,
+-- so a later vehicle of that type starts from what earlier ones found (Brain.Save / Brain.Load). An outcome "kind:ctx"
+-- with no record yet falls back to the kind's overall record ("reach:..." -> "reach").
+-- Pure Lua apart from Save/Load, tested headless in tests/brain_test.lua.
 
 PB = PB or {}
 PB.Brain = PB.Brain or {}
@@ -15,6 +18,7 @@ local max, min, random = math.max, math.min, math.random
 
 Brain.Stats = Brain.Stats or { Begun = 0, Done = 0, Stalled = 0, Expired = 0, Random = 0 }
 Brain.Log = Brain.Log or {} -- last results across all owners (newest first), for debugging and live reports
+Brain.Store = Brain.Store or {} -- [name] = record table, shared by every brain of that name
 local LOG_MAX = 40
 
 local Meta = {}
@@ -24,7 +28,17 @@ TryMeta.__index = TryMeta
 
 --- Tools: { [key] = { Prior = 0..1, Guess = seconds, Min = s, Max = s } }. Name labels log entries.
 function Brain.New(Name, Tools)
-	return setmetatable({ Name = Name, Tools = Tools, Rec = {} }, Meta)
+	local Rec = Brain.Store[Name]
+	if not Rec then Rec = {} Brain.Store[Name] = Rec end
+	return setmetatable({ Name = Name, Tools = Tools, Rec = Rec }, Meta)
+end
+
+local function Kind(Outcome) return (tostring(Outcome):match("^([^:]+)")) end
+local function Lookup(B, Outcome, Key)
+	local R = B.Rec[Outcome] and B.Rec[Outcome][Key]
+	if R and R.Tries > 0 then return R end
+	local K = Kind(Outcome)
+	return K ~= Outcome and B.Rec[K] and B.Rec[K][Key] or nil
 end
 
 local function Record(B, Outcome, Key)
@@ -39,14 +53,14 @@ end
 function Meta:Chance(Outcome, Key)
 	local T = self.Tools[Key]
 	local Prior = T and T.Prior or 0.5
-	local R = self.Rec[Outcome] and self.Rec[Outcome][Key]
+	local R = Lookup(self, Outcome, Key)
 	if not R then return Prior end
 	return (R.Wins + Prior * 2) / (R.Tries + 2)
 end
 
 --- Expected seconds for Key to achieve Outcome (own successes, else the tool's guess, else Fallback).
 function Meta:Expected(Outcome, Key, Fallback)
-	local R = self.Rec[Outcome] and self.Rec[Outcome][Key]
+	local R = Lookup(self, Outcome, Key)
 	if R and R.Wins > 0 then return R.Secs / R.Wins end
 	local T = self.Tools[Key]
 	return T and T.Guess or Fallback or 30
@@ -109,13 +123,66 @@ function TryMeta:Abort() self.Result = self.Result or "aborted" end
 
 function TryMeta:Finish(Result, Now)
 	self.Result = Result
-	local R = Record(self.Brain, self.Outcome, self.Key)
-	R.Tries = R.Tries + 1
-	if Result == "done" then R.Wins, R.Secs = R.Wins + 1, R.Secs + (Now - self.Started) end
+	-- Into the specific outcome and the kind's overall record (the fallback for places this type has not seen).
+	local K = Kind(self.Outcome)
+	for _, O in ipairs(K ~= self.Outcome and { self.Outcome, K } or { self.Outcome }) do
+		local R = Record(self.Brain, O, self.Key)
+		R.Tries = R.Tries + 1
+		if Result == "done" then R.Wins, R.Secs = R.Wins + 1, R.Secs + (Now - self.Started) end
+	end
+	Brain.Dirty = true
 	local S = Brain.Stats
 	if Result == "done" then S.Done = S.Done + 1 elseif Result == "stalled" then S.Stalled = S.Stalled + 1 else S.Expired = S.Expired + 1 end
 	table.insert(Brain.Log, 1, { Brain = self.Brain.Name, Outcome = self.Outcome, Tool = self.Key, Result = Result, Random = self.Random,
 		Secs = math.floor(Now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100 })
 	Brain.Log[LOG_MAX + 1] = nil
 	return Result
+end
+
+-- Persistence (per map) ---------------------------------------------------------------------------------------------
+
+local MAX_OUTCOMES = 400 -- per name; the oldest-tried are dropped first when a type has seen too many places
+
+function Brain.Save(Path)
+	if not Brain.Dirty or not file then return end
+	Brain.Dirty = false
+	for _, Rec in pairs(Brain.Store) do
+		local N = 0
+		for _ in pairs(Rec) do N = N + 1 end
+		if N > MAX_OUTCOMES then
+			for O, Tools in pairs(Rec) do
+				local T = 0
+				for _, R in pairs(Tools) do T = T + R.Tries end
+				if T <= 1 and O:find(":", 1, true) then Rec[O] = nil N = N - 1 end
+				if N <= MAX_OUTCOMES then break end
+			end
+		end
+	end
+	file.CreateDir("pb/brains")
+	file.Write(Path, util.TableToJSON(Brain.Store))
+end
+
+function Brain.Load(Path)
+	local T = file and util.JSONToTable(file.Read(Path, "DATA") or "") or nil
+	if type(T) ~= "table" then return false end
+	for Name, Rec in pairs(T) do
+		local Live = Brain.Store[Name] or {}
+		Brain.Store[Name] = Live
+		for O, Tools in pairs(Rec) do
+			Live[O] = Live[O] or {}
+			for K, R in pairs(Tools) do
+				if type(R) == "table" and tonumber(R.Tries) then Live[O][K] = { Tries = tonumber(R.Tries), Wins = tonumber(R.Wins) or 0, Secs = tonumber(R.Secs) or 0 } end
+			end
+		end
+	end
+	return true
+end
+
+if hook and timer and game then
+	local function Path() return "pb/brains/" .. game.GetMap() .. ".json" end
+	hook.Add("InitPostEntity", "PB_BrainLoad", function()
+		if Brain.Load(Path()) then print("[PB] brains: loaded what earlier vehicles learned on " .. game.GetMap()) end
+	end)
+	timer.Create("PB_BrainSave", 60, 0, function() Brain.Save(Path()) end)
+	hook.Add("ShutDown", "PB_BrainSave", function() Brain.Save(Path()) end)
 end

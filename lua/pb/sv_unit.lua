@@ -250,7 +250,7 @@ function Unit:Activate(Now)
 	self.UsesFCS = IsValid(T.TurretComputer) or Ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
 	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
-	self.Brain = PB.Brain.New("unit:" .. tostring(self.Entry.Name), Units.MOVE_TOOLS)
+	self.Brain = PB.Brain.New("veh:" .. tostring(self.Entry.ID or self.Entry.Name), Units.MOVE_TOOLS) -- shared by every vehicle of this type
 	self:RefreshWeapons()
 	self:RefreshParts()
 
@@ -353,7 +353,9 @@ function Unit:BeginReach(Now)
 	if not (Goal and self.Brain and self.Pos) then return end
 	local Self = self
 	local function Left() local D = Self.Pos - Goal D.z = 0 return D:Length() end
-	self.Reach = self.Brain:Begin("reach", { Progress = Left, Done = function() return Self.Arrived end, Gain = REACH_GAIN,
+	-- The right tool depends on where from and where to: coarse cells (4096 u), falling back to the type's overall record.
+	local Outcome = string.format("reach:%d:%d:%d:%d", math.floor(self.Pos.x / 4096), math.floor(self.Pos.y / 4096), math.floor(Goal.x / 4096), math.floor(Goal.y / 4096))
+	self.Reach = self.Brain:Begin(Outcome, { Progress = Left, Done = function() return Self.Arrived end, Gain = REACH_GAIN,
 		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, Now, self.ReachExclude)
 	self.RouteKey = self.Reach.Key
 end

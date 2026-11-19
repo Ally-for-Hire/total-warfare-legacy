@@ -134,7 +134,7 @@ def report_events(r, seen, last):
     if r.get("TeamKills"):
         out.append(f"[live-report] team kills in the last window: {r['TeamKills']}")
     t = r.get("Tick", {})
-    if t.get("Over100", 0) > 10 and r.get("Focused", True):
+    if t.get("Over100", 0) > 10 and r.get("Focused", True) and t.get("MaxMs", 0) < 20000:  # a 20 s+ gap is a pause
         out.append(f"[live-report] lag: {t['Over100']} ticks > 100 ms in {r.get('Window')} s (worst {t.get('MaxMs', 0):.0f} ms, PB {r.get('PB', {}).get('AvgMs') or 0:.2f} ms/tick)")
     return out
 

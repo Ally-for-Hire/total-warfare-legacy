@@ -358,6 +358,37 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		end)
 		return
 	end
+	if Args[1] == "autotest" then
+		-- ACF's own autotester on every baseplate: which tests fail, with their first messages.
+		local Out = {}
+		for _, BP in ipairs(ents.FindByClass("acf_baseplate")) do
+			if ACF and ACF.RunAllBaseplateAutotests then
+				local Ok, Results, Faults = pcall(ACF.RunAllBaseplateAutotests, BP)
+				local O = BP.CPPIGetOwner and BP:CPPIGetOwner()
+				local R = { Index = BP:EntIndex(), Owner = IsValid(O) and O:IsPlayer() and O:Nick() or tostring(O), PB = BP.PB_Unit ~= nil,
+					Faults = Ok and Faults or -1, Failed = {} }
+				if Ok then
+					for _, T in ipairs(Results) do
+						if not T.OK then
+							local Msgs = {}
+							if istable(T.Results) then
+								for I = 1, math.min(#T.Results, 3) do
+									local F = T.Results[I]
+									Msgs[#Msgs + 1] = (IsValid(F.Ent) and F.Ent:GetClass() .. "#" .. F.Ent:EntIndex() .. ": " or "") .. tostring(F.Msg)
+								end
+							else Msgs[1] = tostring(T.Results) end
+							R.Failed[T.Test.ID] = { N = istable(T.Results) and #T.Results or 1, First = Msgs }
+						end
+					end
+				else R.Error = tostring(Results) end
+				Out[#Out + 1] = R
+			end
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/autotest.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] autotest written")
+		return
+	end
 	if Args[1] == "ents" then
 		-- Everything spawned after map load (not map entities), grouped by prop-protection owner and PB tag.
 		local G = {}

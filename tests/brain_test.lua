@@ -35,4 +35,12 @@ return function(Check, Root)
 	local Other = Brain.New("u", { a = { Prior = 0.9 } })
 	Check(Other:Chance("go", "a") == 0.9, "brain: records are per owner (nothing shared)")
 	Check(#Brain.Log > 0 and Brain.Log[1].Result == "done", "brain: results are logged for debugging")
+	-- Shared per vehicle type, specific places fall back to the kind's record.
+	local V1 = Brain.New("veh:T", { lane = { Prior = 0.5 }, direct = { Prior = 0.5 } })
+	local V2 = Brain.New("veh:T", { lane = { Prior = 0.5 }, direct = { Prior = 0.5 } })
+	local TT = V1:Begin("reach:1:1:2:2", { Progress = function() return 1 end, Done = function() return true end }, 0, { direct = true })
+	TT:Step(5)
+	Check(V2:Chance("reach:1:1:2:2", "lane") > 0.5, "brain: a second vehicle of the same type starts from the first one's success")
+	Check(V2:Chance("reach:9:9:9:9", "lane") > 0.5, "brain: an unseen place uses the type's overall record")
+	Check(Brain.New("veh:U", { lane = { Prior = 0.5 } }):Chance("reach:1:1:2:2", "lane") == 0.5, "brain: another vehicle type has its own record")
 end
