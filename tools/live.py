@@ -5,6 +5,9 @@
     python tools/live.py cmd "<console command>" [...]            run console commands in the running client
     python tools/live.py report [--seats]                         write and print a live report (pb_live_report)
     python tools/live.py watch                                    stream PB problems from the client console (one per line)
+    python tools/live.py cmd "pb_live_report prof"               5 s lag profile -> data/pb_live/prof.json (hooks by name,
+                                                                  entity census, awake physics objects, ticks per second)
+    python tools/live.py cmd "pb_live_report owners"             seat/crew ownership -> data/pb_live/owners.json
 
 Launching or sending commands brings the game window forward: only do it when the owner asked for live testing.
 """
@@ -14,6 +17,8 @@ import pathlib
 import subprocess
 import sys
 import time
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 GM = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod")
 EXE = GM / "gmod.exe"

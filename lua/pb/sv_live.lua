@@ -155,11 +155,87 @@ local function Owners()
 	return Out
 end
 
+-- Lag profile: times every per-tick hook of every addon by name for Seconds, plus an entity census (by class, and
+-- awake physics objects: what the physics solver is actually simulating) and the engine's own server frame time.
+local PROF_EVENTS = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
+	"EntityTakeDamage", "OnEntityCreated", "PlayerThink", "PhysicsCollide", "Tick" }
+local function FrameMs() if engine.ServerFrameTime then local A, B = engine.ServerFrameTime() return A * 1000, (B or 0) * 1000 end return -1, -1 end
+function L.Profile(Seconds, Done)
+	for _, S in ipairs(L.ProfSaved or {}) do hook.Add(S[1], S[2], S[3]) end -- a run that died left its wrappers
+	local Saved, Cost, Calls = {}, {}, {}
+	L.ProfSaved = Saved
+	local Seen = {}
+	for _, Ev in ipairs(PROF_EVENTS) do
+		if not Seen[Ev] then
+			Seen[Ev] = true
+			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
+				if isfunction(Fn) and Name ~= "PB_LiveTick" then
+					local Key = Ev .. " / " .. tostring(Name)
+					Saved[#Saved + 1] = { Ev, Name, Fn }
+					hook.Add(Ev, Name, function(...)
+						local T = SysTime()
+						local A, B, C, D, E, F = Fn(...)
+						Cost[Key], Calls[Key] = (Cost[Key] or 0) + (SysTime() - T), (Calls[Key] or 0) + 1
+						return A, B, C, D, E, F
+					end)
+				end
+			end
+		end
+	end
+	local F0 = FrameMs()
+	local T0, Ticks = SysTime(), 0
+	hook.Add("Tick", "PB_LiveProfTicks", function() Ticks = Ticks + 1 end)
+	timer.Simple(Seconds, function()
+		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
+		L.ProfSaved = nil
+		hook.Remove("Tick", "PB_LiveProfTicks")
+		local Wall = SysTime() - T0
+		local Hooks = {}
+		for K, V in pairs(Cost) do Hooks[#Hooks + 1] = { Hook = K, MsPerSec = V * 1000 / Seconds, Calls = Calls[K] } end
+		table.sort(Hooks, function(A, B) return A.MsPerSec > B.MsPerSec end)
+		local HookSum = 0
+		for _, H in ipairs(Hooks) do HookSum = HookSum + H.MsPerSec end
+		while #Hooks > 25 do table.remove(Hooks) end
+		local Classes, Awake, AwakeBy, Total = {}, 0, {}, 0
+		for _, E in ipairs(ents.GetAll()) do
+			Total = Total + 1
+			local C = E:GetClass()
+			Classes[C] = (Classes[C] or 0) + 1
+			local P = E:GetPhysicsObject()
+			if IsValid(P) and P:IsMotionEnabled() and not P:IsAsleep() then
+				Awake = Awake + 1
+				AwakeBy[C] = (AwakeBy[C] or 0) + 1
+			end
+		end
+		local function Top(T, N)
+			local L2 = {}
+			for K, V in pairs(T) do L2[#L2 + 1] = { K, V } end
+			table.sort(L2, function(A, B) return A[2] > B[2] end)
+			while #L2 > N do table.remove(L2) end
+			return L2
+		end
+		local F1, F1S = FrameMs()
+		Done({ Seconds = Seconds, Hooks = Hooks, Entities = Total, Classes = Top(Classes, 20), Awake = Awake, AwakeBy = Top(AwakeBy, 15),
+			ServerFrameMs = F1, ServerFrameStdMs = F1S, ServerFrameMsBefore = F0, TicksPerSec = Ticks / Wall, TickRate = 1 / engine.TickInterval(),
+			HooksMsPerSec = HookSum,
+			NPCs = #ents.FindByClass("npc_*"), Ragdolls = #ents.FindByClass("prop_ragdoll") })
+	end)
+end
+
 -- Who spawned what (sandbox's own record, independent of prop protection).
 hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(Ply, E) E.PB_LiveSpawner = Ply end)
 
 concommand.Add("pb_live_report", function(Ply, _, Args)
 	if IsValid(Ply) and not (Ply:IsListenServerHost() or Ply:IsAdmin()) then return end
+	if Args[1] == "prof" then
+		MsgN("[PB-live] profiling 5 s ...")
+		L.Profile(5, function(R)
+			file.CreateDir("pb_live")
+			file.Write("pb_live/prof.json", util.TableToJSON(R, true))
+			MsgN("[PB-live] profile written: data/pb_live/prof.json")
+		end)
+		return
+	end
 	if Args[1] == "owners" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/owners.json", util.TableToJSON(Owners(), true))

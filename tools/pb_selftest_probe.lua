@@ -104,6 +104,20 @@ end)
 hook.Add("PB_ATEnded", "PBTest", function(_, Why) local K = "at_end_" .. tostring(Why or "?") C[K] = (C[K] or 0) + 1 end)
 hook.Add("PB_ATDamage", "PBTest", function(_, Kind, Amount) local K = "at_dmg_" .. Kind C[K] = (C[K] or 0) + math.floor(Amount or 0) C["at_hits_" .. Kind] = (C["at_hits_" .. Kind] or 0) + 1 end)
 hook.Add("PB_ATKill", "PBTest", function(U, Kind) C["at_kills_" .. Kind] = (C["at_kills_" .. Kind] or 0) + 1 Log("infantry %s killed %s (%s)", Kind, U.Entry.Name, U.Role) end)
+-- Who calls Remove() on a live unit's baseplate (EntityRemoved runs at end of tick, after the caller is gone).
+do
+	local EMeta = FindMetaTable("Entity")
+	local Orig = EMeta.PBTestOrigRemove or EMeta.Remove
+	EMeta.PBTestOrigRemove = Orig
+	EMeta.Remove = function(Self, ...)
+		local U = Self.PB_Unit
+		if U and U.Alive and Self == U.Baseplate and (C.remove_callers or 0) < 8 then
+			C.remove_callers = (C.remove_callers or 0) + 1
+			Log("Remove() called on %s baseplate by%s", U.Entry and U.Entry.Name or "?", (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 900))
+		end
+		return Orig(Self, ...)
+	end
+end
 hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local U = Ent.PB_Unit
 	if not U or not U.Alive then return end
@@ -368,6 +382,8 @@ local function Finish(Reason)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
 	C.ff_held = 0 -- shots held because an ally stood within splash range of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.ff_held = C.ff_held + (U.FFHeld or 0) end
+	local VS = PB.VNav and PB.VNav.Stats or {}
+	C.vnav_ready, C.vnav_searches, C.vnav_fallbacks, C.vnav_build_s = PB.VNav and PB.VNav.Ready and 1 or 0, VS.Searches or 0, VS.Fallbacks or 0, VS.BuildS and math.floor(VS.BuildS) or -1
 	C.pp_rejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0 -- owner-less parts a prop protection addon rejected (kept world-owned)
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
