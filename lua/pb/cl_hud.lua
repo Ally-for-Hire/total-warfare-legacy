@@ -8,10 +8,12 @@
 
 PB = PB or {}
 
-local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB war HUD (scores, zones, unit labels, kill feed).")
-local HudUnits = CreateClientConVar("pb_hud_units", "1", true, false, "Show PB unit markers and labels.")
-local HudScores = CreateClientConVar("pb_hud_scores", "1", true, false, "Show the PB scoreboard.")
-local HudFeed = CreateClientConVar("pb_hud_feed", "1", true, false, "Show the PB kill feed.")
+-- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB menu > Settings).
+local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
+local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
+local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
+local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
+local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
 
 PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}
@@ -87,7 +89,7 @@ net.Receive(PB.Net.Units, function()
 		Bs.Ent[I], Bs.Kills[I], Bs.Lost[I], Bs.Inc[I] = Idx, net.ReadUInt(12), net.ReadUInt(12), net.ReadUInt(12)
 		Bs.Plan[I] = net.ReadString()
 		local E = Entity(Idx)
-		Bs.Name[I] = IsValid(E) and E:GetFactionName() or "?"
+		Bs.Name[I] = IsValid(E) and E.GetFactionName and E:GetFactionName() or "?"
 		NameByEnt[Idx] = Bs.Name[I]
 	end
 
@@ -189,7 +191,7 @@ local function Refresh(Now)
 	local PW = 0
 	for I = 1, Bs.N do
 		local E = Entity(Bs.Ent[I])
-		if IsValid(E) then
+		if IsValid(E) and E.GetFactionName then
 			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), E:GetColorObj()
 			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
 			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
@@ -228,7 +230,7 @@ end
 local RingPos, RingAng = Vector(), Angle()
 
 hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, Skybox, Skybox3D)
-	if Skybox or Skybox3D or Zs.N == 0 or not HudVar:GetBool() then return end
+	if Skybox or Skybox3D or Zs.N == 0 or not HudVar:GetBool() or not HudRings:GetBool() then return end
 	local Eye = EyePos()
 	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
 	for I = 1, Zs.N do
@@ -267,7 +269,7 @@ local function DrawScores()
 		surface.SetFont("PB_Score")
 		Text(Bs.Name[I] or "?", X + 14, RowY + 1, C.r, C.g, C.b, 255)
 		surface.SetFont("PB_Small")
-		Text(Bs.Row[I] or "", X + 14 + Bs.NameW[I] + 12, RowY + 4, 235, 235, 235, 255)
+		Text(Bs.Row[I] or "", X + 14 + (Bs.NameW[I] or 0) + 12, RowY + 4, 235, 235, 235, 255)
 	end
 	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
 	local RowY = Y + Bs.N * 24
@@ -308,8 +310,8 @@ local function DrawZones()
 			surface.DrawRect(S.x - Size / 2, S.y - Size / 2, Size, Size)
 			if C then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 			surface.DrawRect(S.x - Size / 2 + 2, S.y - Size / 2 + 2, Size - 4, Size - 4)
-			surface.SetFont("PB_Score")
-			Text(Zs.Init[I], S.x - 4, S.y - 9, 0, 0, 0, 255)
+			local IW, IH = Measure("PB_Score", Zs.Init[I]), draw.GetFontHeight("PB_Score")
+			Text(Zs.Init[I], S.x - IW / 2, S.y - IH / 2, 0, 0, 0, 255)
 			local P = Zs.Prog[I]
 			if P > 0 and P < 1 then
 				local K = Zs.CapCol[I]
@@ -389,10 +391,11 @@ local function DrawHunt(Now)
 	-- red frame around the screen
 	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], A * 0.5)
 	surface.DrawRect(0, 0, W, 6) surface.DrawRect(0, H - 6, W, 6) surface.DrawRect(0, 0, 6, H) surface.DrawRect(W - 6, 0, 6, H)
-	surface.SetFont("PB_Big")
-	Text(Hunt.Text, (W - Hunt.TextW) / 2, H * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
-	surface.SetFont("PB_Score")
-	Text(Hunt.Detail, (W - Hunt.DetailW) / 2, H * 0.12 + 36, 255, 255, 255, 255)
+	-- measured at draw time: widths taken when the message arrived go stale when fonts are rebuilt for a new resolution
+	local TW, TH = Measure("PB_Big", Hunt.Text), draw.GetFontHeight("PB_Big")
+	Text(Hunt.Text, (W - TW) / 2, H * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
+	local DW = Measure("PB_Score", Hunt.Detail)
+	Text(Hunt.Detail, (W - DW) / 2, H * 0.12 + TH + 4, 255, 255, 255, 255)
 
 	-- Where from: compare the bearing to the nearest hunter with where we are looking.
 	local Eye = EyePos()

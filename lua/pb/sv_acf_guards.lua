@@ -59,7 +59,35 @@ function G.Install()
 	return true
 end
 
+-- Prop protection owner guard. ACF factories call Entity:CPPISetOwner(Player) even when Player is nil, which is how
+-- PB spawns its owner-less NPC vehicles. Nadmod PP indexes the nil player, so ACF's xpcall removes the part. Every ACF
+-- part of the vehicle fails, then the AdvDupe2 fallback fails the same way ("Axis Constraint could not find an entity")
+-- and the server spikes on each spawn. Calls with a valid player pass straight through. A call without one still goes
+-- to the addon (some PP addons accept nil), but an error there is swallowed, so the part stays world-owned instead of
+-- being deleted.
+G.CPPISwallowed = 0
+function G.InstallCPPI()
+	local Meta = FindMetaTable("Entity")
+	local F = Meta and Meta.CPPISetOwner
+	if type(F) ~= "function" then return false, "no CPPI prop protection loaded" end
+	if F == G.CPPIGuarded then return true end
+	G.CPPIOriginal = F
+	G.CPPIGuarded = function(Ent, Ply, ...)
+		if IsValid(Ply) then return F(Ent, Ply, ...) end
+		local Ok, R = pcall(F, Ent, Ply, ...)
+		if Ok then return R end
+		G.CPPISwallowed = G.CPPISwallowed + 1
+		if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(R)) end
+		return true
+	end
+	Meta.CPPISetOwner = G.CPPIGuarded
+	return true
+end
+
 hook.Add("InitPostEntity", "PB_ACFGuards", function()
 	local Ok, Why = G.Install()
 	MsgN("[PB] ACF map-penetration loop guard: " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
+	Ok, Why = G.InstallCPPI()
+	MsgN("[PB] prop-protection owner guard: " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
 end)
+if FindMetaTable and FindMetaTable("Entity") and GAMEMODE then G.InstallCPPI() end -- lua refresh mid-game

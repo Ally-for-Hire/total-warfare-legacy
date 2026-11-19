@@ -1185,6 +1185,8 @@ dofile(Root .. "tests/paste_test.lua")(Check, Root)
 dofile(Root .. "tests/acf_guard_test.lua")(Check, Root)
 -- Chip stripping (docs/CHIPS.md)
 dofile(Root .. "tests/chips_test.lua")(Check, Root)
+-- Real-server playtest fixes (prop protection, unreachable goals, casemates, splash near allies)
+dofile(Root .. "tests/playtest_fixes_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

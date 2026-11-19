@@ -113,12 +113,26 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	local P = Ent:GetPos()
 	U.RemovedAt = U.RemovedAt or string.format("t+%.1fs z=%d", CurTime() - (U.Spawned or CurTime()), P.z)
 end)
+-- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side.
+hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
+	local Sq = NPC.PB_Squad
+	if not Sq then return end
+	local function SideOf(E)
+		if not IsValid(E) then return end
+		if E.PB_Squad then return E.PB_Squad.Base end
+		if E.PB_Unit then return E.PB_Unit.Base end
+		if E.PB_ATM then return E.PB_ATM.Squad and E.PB_ATM.Squad.Base end
+	end
+	local S = SideOf(Att) or SideOf(Inf)
+	if S and not PB.BasesHostile(S, Sq.Base) then C.team_kills_inf = (C.team_kills_inf or 0) + 1 end
+end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	-- kills_all: vehicle kills plus deaths whose last damage came from infantry rockets/missiles (credited to no unit).
 	local LD = U.LastDmg
 	local Cls = LD and (LD.Class or LD.Inflictor) or ""
 	if K or tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true) then C.kills_all = (C.kills_all or 0) + 1 end
 	if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	if K and K ~= U and not PB.BasesHostile(K.Base, U.Base) then C.team_kills = (C.team_kills or 0) + 1 Log("TEAM KILL %s killed ally %s", K.Entry.Name, U.Entry.Name) end
 	local P = U.Pos
 	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
@@ -335,6 +349,9 @@ local function Finish(Reason)
 	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
+	C.ff_held = 0 -- shots held because an ally stood within splash range of the aim point (living units only)
+	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.ff_held = C.ff_held + (U.FFHeld or 0) end
+	C.pp_rejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0 -- owner-less parts a prop protection addon rejected (kept world-owned)
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
@@ -458,6 +475,27 @@ local function Setup()
 					Log("war_join: %s %s; hostile=%s; its general sees the player=%s", B:GetFactionName(), B == Mine and "(joined)" or "(enemy)",
 						tostring(PB.PlayerHostileTo(Ply, B)), tostring(Sees))
 				end
+			end)
+			-- Owner playtest: "I can't get into my own vehicles". The bot spawns its own seat the sandbox way and gets in.
+			timer.Simple(30, function()
+				if not IsValid(Ply) then return end
+				local Seat = ents.Create("prop_vehicle_prisoner_pod")
+				if not IsValid(Seat) then Log("seat_enter: could not create a seat") return end
+				Seat:SetModel("models/nova/airboat_seat.mdl")
+				Seat:SetKeyValue("vehiclescript", "scripts/vehicles/prisoner_pod.txt")
+				Seat:SetPos(Ply:GetPos() + Ply:GetForward() * 80 + Vector(0, 0, 10))
+				Seat:Spawn() Seat:Activate()
+				if Seat.CPPISetOwner then Seat:CPPISetOwner(Ply) end
+				pcall(gamemode.Call, "PlayerSpawnedVehicle", Ply, Seat)
+				local Verdict = hook.Run("CanPlayerEnterVehicle", Ply, Seat, 0)
+				Ply:EnterVehicle(Seat)
+				timer.Simple(0.5, function()
+					if not IsValid(Ply) then return end
+					C.seat_ok = Ply:InVehicle() and 1 or 0
+					Log("seat_enter: %s (CanPlayerEnterVehicle=%s, owner=%s, prop protection=%s)", Ply:InVehicle() and "ok" or "FAILED",
+						tostring(Verdict), tostring(IsValid(Seat) and Seat.CPPIGetOwner and Seat:CPPIGetOwner()), NADMOD and "Nadmod" or (CPPI and CPPI.GetName and CPPI:GetName() or "none"))
+					if Ply:InVehicle() then Ply:ExitVehicle() end
+				end)
 			end)
 		end
 		Press()

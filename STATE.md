@@ -4,6 +4,31 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
+### Owner playtest catalogue (2026-11-19: singleplayer, gm_bigcity_improved_lite, Nadmod, DLib, PAC3, Outfitter)
+
+The first real play session. Lag beats spectacle: "if it's laggy no one will use it". Status: F = fixed in code,
+T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm.py --nadmod`), O = open.
+
+| # | Problem | Cause | Fix | Status |
+|---|---|---|---|---|
+| 1 | No vehicles, "paste produced no controller" | Nadmod `CPPISetOwner(nil)` errors; ACF deletes every owner-less part | `PB.ACFGuards.InstallCPPI`: nil-owner calls that error are swallowed, part stays world-owned | F T R? |
+| 2 | Server dying once vehicles spawn | after 3 failures the paster switched to AdvDupe2 for the map: whole vehicle in one tick | no live AD2 fallback (`V.AllowAD2Fallback` opt-in); 3 failures pause spawns 30 s | F R? |
+| 3 | Lag spikes, client FPS, lerp 105 ms | too much going on for an average server (24 vehicles, 32+ NPCs) | defaults: `max_units 4`, `squads_per_base 2`, `squad_size 3`, `max_npcs 12`, `spawn_interval 20` | F R? |
+| 4 | War pacing | wanted: mostly stalemate, probing, a big push sometimes | war bases start 600 pts at income x1; staging up to 240 s | F (feel: O) |
+| 5 | HUD error cl_hud.lua:270 | score row drawn before its name width was measured | nil-safe width | F |
+| 6 | HUD error cl_hud.lua:193 `GetFactionName` | entity index reused by a non-base entity | guard on the method | F |
+| 7 | HUD too much / off-centre | everything on by default; widths measured once, fixed offsets | opt-in parts (`pb_hud_units/scores/feed/rings` default 0); measure at draw time | F (look: O) |
+| 8 | Two kill feeds | PB feed on top of GMod's | PB feed opt-in; server sends feed/markers only to players who show them | F |
+| 9 | HL2 rocket is an ERROR model | Lua-created `rpg_missile` without a model in singleplayer | precache + SetModel | F (look: O) |
+| 10 | Allies kill each other | friendly veto only checked the first entity on the muzzle line | splash veto: no fire with an ally within 350 u of the aim point; probe counts `team_kills`, `team_kills_inf`, `ff_held` | F T R? |
+| 11 | Vehicles stuck on their own base | spawn spot ignored the base prop ("hit pb_base combine_interface001") | base no longer exempt from the spawn hull check | F R? |
+| 12 | Stuck repeating the same moves | ladder rung 4 reset to rung 1 forever; watchdog counted reverse-and-return as progress | 2 full cycles = goal unreachable, remembered 90 s, unit holds; watchdog progress = closer to goal | F T |
+| 13 | Drive into places their size cannot reach | same loop as 12; choke memory per width exists | 12 stops the repeat; size-aware routing: O | partly |
+| 14 | Ignore fire to keep driving (casemates) | no reaction to being hit except target preference | casemates stop and turn onto a visible target; anyone hit by the target it sees stops to fight | F T |
+| 15 | Can't enter own spawned vehicles | not PB's seat lock (PB units only); suspect frozen server dropping +use | probe `seat_enter` with Nadmod | O |
+| 16 | No in-game sound | suspect: singleplayer server stalls starve the mixer (try `snd_restart`) | re-check after 2-3 | O |
+| 17 | Vehicle driving generally bad | many causes | 11, 12, 14 first; more after runs | O |
+
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.

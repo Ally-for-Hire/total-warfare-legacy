@@ -168,12 +168,17 @@ local function Release(M)
 	if N then Inf.ATIncoming[K] = N > 1 and N - 1 or nil end
 end
 
+local MISSILE_MODEL = "models/weapons/w_missile_launch.mdl"
+util.PrecacheModel(MISSILE_MODEL)
+util.PrecacheModel("models/weapons/w_missile.mdl")
+
 --- Launches a guided missile from a soldier at a target (see BuildCands). Returns true when it left the tube.
 function Inf.LaunchMissile(NPC, T, Profile, Ctx, RangeKey)
 	if not (IsValid(NPC) and T and TAlive(T)) or #Inf.Missiles >= MAX_LIVE then return false end
 	local Start = NPC:GetPos() + Vector(0, 0, 60) + NPC:GetForward() * 20
 	local Ent = ents.Create("rpg_missile")
 	if not IsValid(Ent) then return false end
+	Ent:SetModel(MISSILE_MODEL) -- a Lua-created rpg_missile can show the ERROR model in singleplayer
 	local TP, TV = TState(T)
 	local Lead = Aim.LeadPoint(Start, TP, TV, SPEED, 4)
 	local Dir = (Aim.Waypoint(Start, Lead, Profile) - Start):GetNormalized()

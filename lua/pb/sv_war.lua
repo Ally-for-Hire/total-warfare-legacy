@@ -125,7 +125,7 @@ PB.MapPresets = PB.MapPresets or {
 }
 local PRESET_REACH = 2500
 local PRESET_MAX_SEP, PRESET_SEP = 10000, 9000
-local WAR_POINTS, WAR_INCOME = 1200, 2 -- default base: 300 points, income x1 (slow build-up, no early fights)
+local WAR_POINTS, WAR_INCOME = 600, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
 
 local function PresetWants(Cands, Count)
 	local P = PB.MapPresets[game.GetMap()]
