@@ -250,7 +250,8 @@ local function Retarget(M, Pos)
 end
 
 local function Report(M)
-	local Outcome = M.Killed and 1 or (M.Dmg > 0 and 0.4 or 0)
+	-- partial credit grows with damage dealt, so a weak warhead that only scratches scores below one that guts the target
+	local Outcome = M.Killed and 1 or (M.Dmg > 0 and math.min(0.6, 0.15 + M.Dmg / 300) or 0)
 	local Weight = M.Killed and math.Clamp(M.Value / 150, 0.5, 2) or 1 -- a kill of an expensive unit is worth more missiles
 	local Src = "sq:" .. tostring(M.Squad and M.Squad.Id or 0)
 	if M.Ctx and M.Profile then Select:Report(M.Ctx, M.Profile, Outcome, Src, Weight) end

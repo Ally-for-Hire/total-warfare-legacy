@@ -30,8 +30,8 @@ in `tools/runs/<tag>-gm_flatgrass/result.json`.
 
 ## Results (2026-11-19, runs sw1, sw2, sw3 on gm_flatgrass, pack 3f90fc5)
 
-Correction to the first note above: the newest pack **does** define `NPCShoot_Primary` and `GetNPCBulletSpread` on every
-weapon tested (the earlier grep missed them).
+Correction to the first note above: the base defines `GetNPCBulletSpread` (and burst/rest settings), but **not**
+`NPCShoot_Primary` (combat-2 re-check, see the last section).
 
 | Weapon | NPC holds it | `PrimaryAttack` as the NPC's owner |
 | --- | --- | --- |
@@ -46,7 +46,8 @@ targets with these weapons, how much damage do they do to ACF armour, and how sh
 
 Every fourth soldier is anti-armour (`PB_AT`). With the pack it carries `weapon_acf_bazooka` (the engine AI fires it at
 NPC enemies); with `--no-sweps` it carries the HL2 `weapon_rpg` as a prop. In **both** modes PB also launches its own guided
-missile (`lua/pb/sv_infantry_at.lua`), because the engine AI never picks a vehicle as an enemy:
+missile (`lua/pb/sv_infantry_at.lua`), because the engine AI never picks a vehicle as an enemy (since combat-2 the
+pack's own launcher is fired by PB too, see the last section):
 
 - Body: an `rpg_missile` made non-solid. PB's 10 Hz sweep is the contact fuse, plus a 260 u proximity fuse. (In run f1
   the engine's own touch explosion and lost targets left 4 of 7 missiles undetonated. Runs combat-mbt: 13/13 detonated.)
@@ -55,7 +56,7 @@ missile (`lua/pb/sv_infantry_at.lua`), because the engine AI never picks a vehic
   `[PB] infantry missile warhead: ACF HEAT 152 mm`. Fallback: `ACF.Damage.createExplosion` (`pb_at_filler` kg).
 - Guidance: constant-velocity intercept lead (`sv_infantry_aim.lua`), top attack (climbs, then dives inside 700 u) or
   direct. Profile per context (armour/light/air) and launch range (near/mid/far x `pb_at_range`) are `PB.Adapt` choices,
-  reported as kill = 1, damage = 0.4, miss = 0, with kills of expensive units weighted up.
+  reported as kill = 1, damage = 0.15-0.6 (scaled by damage), miss = 0, with kills of expensive units weighted up.
 - Targets: PB vehicles and players' contraptions (a seated vehicle or aircraft, or an owned ACF build of 3 t or more,
   from CFW, rescanned every 2 s). Hostility comes from `PB.BasesHostile` / `PB.PlayerHostileTo`. Score = value x
   loneliness x nearness, and squads focus a target until it has the missiles it needs (MBT/SPG 2, others 1).
@@ -64,3 +65,26 @@ missile (`lua/pb/sv_infantry_at.lua`), because the engine AI never picks a vehic
 - Cost: one 1 Hz job for AT soldiers, one 10 Hz job for all live missiles (at most 16).
 - Probe counters: `at_launched`, `at_end_<fuse|impact_target|impact_world|impact_other|lost|life|vanished>`,
   `at_hits_/at_dmg_<missile|swep|smallarms>`, `at_kills_<missile|swep>`. Results: docs/MATCHUPS.md.
+
+## Why the bazooka did no vehicle damage, and the fix (combat-2, 2026-11-19)
+
+Read from the staged pack (`addons_stage/acf3_sweps`, `weapon_acf_bazooka.lua`, `weapon_acf_base/sh_fire.lua`,
+`acf_sweps/acf_adapter.lua`) and ACF-3 (`acf/missiles/missiles_sv.lua`, `acf/damage/permissions/permissions_sv.lua`):
+
+- **Not the owner shim, ammo or permissions.** `PrimaryAttack` works for an NPC owner once `Inf.ShimOwner` is set: it
+  fires the pack's real ACF missile (`ACF.Missiles.ShoulderFiredRocket.M6A3`, 60 mm HEAT, dumb, 82 m/s, contact fuze)
+  via `Adapter.FireMissile` -> `ACF.Missiles.Create`/`Launch`. ACF's damage permission falls through to
+  `Permissions.DefaultCanDamage` for a non-player attacker, the same path PB's working guided missile uses.
+- **The cause is aim and trigger.** This pack version has no `NPCShoot_Primary` (the earlier note above was wrong; a fresh
+  grep finds none), so the engine uses GMod's default and calls `PrimaryAttack` only while shooting at the NPC's
+  `GetEnemy()`. An ACF contraption is a prop, never an NPC enemy, so the AI never fired at vehicles. And for an NPC
+  `SWEP:ResolveAim()` returns `Owner:GetAimVector()`, i.e. toward its NPC enemy, so even a forced shot would miss.
+- **Fix, without editing the pack** (`lua/pb/sv_infantry_swep.lua`): on first use PB replaces `ResolveAim` on that weapon
+  instance with a wrapper that returns PB's angle while PB fires (`W.PB_AimAng`) and the original otherwise. PB then
+  refills the 1-round clip, cancels a pending reload, and calls `PrimaryAttack` under `pcall`. The angle is the
+  intercept lead at 82 m/s plus the drop `0.5 * sv_gravity * t^2` (ACF missile flight adds gravity each step,
+  `acf/missiles/flight_sv.lua:91`); headless test: miss < 40 u against still and crossing targets. The launched
+  `acf_missile` is tagged (sphere query at the muzzle) so its damage and kill reach the adaptive report.
+- **Weapon choice is adaptive** (`PB.Adapt` context `w:<armor|light|air>`): `swep` (the pack's rocket) or `guided`
+  (PB's ATGM-warhead missile). Priors favour the pack's rocket against light vehicles and the guided missile against
+  MBT/SPG; air is guided only (a dumb 82 m/s rocket cannot catch aircraft). Without the pack every launch is guided.
