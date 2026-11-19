@@ -130,9 +130,6 @@ uns\.staging.json` printed at start; mid-run the
   times (squad spawns, zone generation, persistence save) from the console log.
 - [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
-- [ ] **(1.1 follow-ups)** (written by task 1.1 from evidence; one defect per task, each with its own failing
-  test or probe assertion first). Candidate for 1.2, from 0.8: stop requiring a player; pass `Player = nil` to the
-  existing paste call and delete the metatable stubs (AD2 supports it, read in source; unverified at runtime).
 - [ ] **1.G Gate 1.** 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
   zero PB Lua errors. Paste both verdicts here.
