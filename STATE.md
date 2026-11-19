@@ -154,11 +154,17 @@ uns\.staging.json` printed at start; mid-run the
   lines) and prop2mesh (`prop2mesh.lua:57`, 76 lines) throw `attempt to index local 'ply' (a nil value)`; the paste
   still returns controllers, but some Primitive/prop2mesh entities may not have been created (see 1.4).
   Paste cost: `MaxMs 1547`, `LastMs 143` (one synchronous paste froze the server 1.5 s); ents 946.
-- [ ] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
+- [x] **1.7 Baseplate gone in `Unit:Fast`.** `sv_unit.lua:556` (`BP:GetPos()`) raises `Tried to use a NULL entity!` when
   the baseplate is removed mid-run; found by fail-fast in runs sw2-gm_construct (unit 4) and sw2-gm_flatgrass (unit 1);
   `Slow` checks `IsValid(self.Baseplate)` but `Fast` runs first. Failing check first: a headless test that builds a
   Unit with an invalid baseplate and calls `Fast` (extend tests/run_tests.lua with the minimal mocks), or the swarm run
   as the failing probe. *Done when:* a 60 s two-map swarm has no `early: PB error`.
+  *Result (verified 2026-11-19):* test first: 2 new cases failed (`sv_unit.lua:556 GetPos`, `:560 ComputeAim`), passed
+  after the 3-line guard in `Unit:Fast` (`if not IsValid(BP) or not IsValid(C) then return self:Die() end`; `Die` is
+  idempotent): `45 passed, 0 failed`, guard PASS. Swarm `sw3` (gm_construct + gm_flatgrass, 60 s): both ran the full
+  duration, 61 samples each, `no_pb_errors` true. construct: ready 7, shots 932, hits 0, kills 1, caps 3; flatgrass:
+  ready 6, shots 148, hits 204, kills 3, caps 1, `all_spawned` false (a base had < 3 units). Remaining failed gates
+  (`moved`, `hit` on construct, `all_spawned` on flatgrass) feed 1.4-1.6.
 - [ ] **1.4 Quantify the nil-player damage.** Compare per-dupe entity counts created vs in the file (decoder:
   `tools/ad2_decode.py`) for the Primitive/prop2mesh classes after a paste; record how many are missing and whether the
   vehicle still has hull/armor. Then write the fix task: candidates are a placeholder owner entity, or stripping the
@@ -226,3 +232,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.1 done (run p1a): vehicles 0/0/0/0 (no-player paste), infantry captures zones, recurring 300-540 ms hitches. Tasks 1.2, 1.3 written.
 - 2026-11-19: 1.2 done (run t12): vehicles spawn, fire, hit, kill without a player. Tasks 1.4-1.6 written.
 - 2026-11-19: 0.9a done (fail-fast + hang detection). 0.9b (parallel runner) in progress.
+- 2026-11-19: 1.7 done (Unit:Fast guard, regression test). Swarm sw3 clean on two maps.

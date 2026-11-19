@@ -552,11 +552,12 @@ end
 -- Fast / slow ticks -------------------------------------------------------------------------------
 
 function Unit:Fast(Now)
-	local BP = self.Baseplate
+	local BP, C = self.Baseplate, self.Ctrl
+	if not IsValid(BP) or not IsValid(C) then return self:Die() end -- removed mid-run; Slow checks the same
 	self.Pos = BP:GetPos()
 	self.Vel = BP:GetVelocity()
 
-	local C, T = self.Ctrl, self.T
+	local T = self.T
 	local Aim = self:ComputeAim(Now)
 	T.HitPos = Aim
 	C:ProcessTurrets(T, Aim)

@@ -289,5 +289,16 @@ for N = 1, 600 do
 	end
 end
 
+-- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
+-- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
+dofile(Root .. "lua/pb/sv_unit.lua")
+local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
+for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
+	local Died = 0
+	local Ghost = { Baseplate = Case[2], Ctrl = Case[3], Die = function() Died = Died + 1 end }
+	local Ok, Err = pcall(PB.Units.Meta.Fast, Ghost, 0)
+	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
+end
+
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
