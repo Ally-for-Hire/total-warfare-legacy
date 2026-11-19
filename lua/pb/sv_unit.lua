@@ -1553,3 +1553,33 @@ function Units.Trim(U)
 	return N
 end
 hook.Add("PB_UnitReady", "PB_RenderTrim", function(U) timer.Simple(1, function() Units.Trim(U) end) end)
+
+-- Distance detail: past LOD_FAR from every human, a PB vehicle stops drawing its small detail parts (bounding radius
+-- under LOD_SMALL: bolts, hatches, track bits); its body and visual mesh stay, so it is still seen and fought at any
+-- range. Checked once a second per vehicle; parts come back when a player gets close.
+local LOD_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
+local function Detail(U, Show)
+	for _, E in ipairs(U.Ents or {}) do
+		if IsValid(E) and E ~= U.Baseplate and E:GetClass() ~= "sent_prop2mesh" then
+			if Show then
+				if E.PB_LodHidden then E.PB_LodHidden = nil E:SetNoDraw(false) end
+			elseif not E:GetNoDraw() and E:BoundingRadius() < LOD_SMALL then
+				E.PB_LodHidden = true
+				E:SetNoDraw(true)
+			end
+		end
+	end
+	U.LodFar = not Show
+end
+timer.Create("PB_UnitLod", 1, 0, function()
+	local Humans = player.GetHumans()
+	if #Humans == 0 then return end
+	for _, U in ipairs(Units.List) do
+		if U.Alive and U.Pos then
+			local Near = math.huge
+			for _, P in ipairs(Humans) do Near = math.min(Near, P:GetPos():DistToSqr(U.Pos)) end
+			if not U.LodFar and Near > LOD_FAR2 then Detail(U, false)
+			elseif U.LodFar and Near < LOD_NEAR2 then Detail(U, true) end
+		end
+	end
+end)
