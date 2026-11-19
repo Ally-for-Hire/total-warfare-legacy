@@ -14,12 +14,13 @@ drives them through ACF's **All-In-One controller**, sends them over the map's n
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. In game: `pb_menu` (or chat `!pb`, C-menu icon "PB Menu", Spawnmenu > Utilities > PB NPC Bases).
-3. **Vehicles** tab: ACF's bundled public vehicles are already listed with their ACF type, pack and
-   author. Optionally *Test spawn + profile* one (aim at open ground) to measure its live cost.
-4. **Bases** tab -> *Spawn new base where I'm aiming*. Place a second base somewhere else.
-   Different alliance numbers (or 0) = enemies; the same nonzero number = allies.
-5. Zones are generated automatically between the bases. Watch them fight.
+2. In game say `!pb` in chat (or console `pb_menu`, or the C-menu icon "PB Menu").
+3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
+   difficulty close by itself. Nobody shoots you until you attack them; the same menu has a one-click
+   **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
+   fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
+4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
+   never required. Details: `docs/UX.md`.
 
 ## Vehicles and types
 

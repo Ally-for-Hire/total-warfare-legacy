@@ -1,123 +1,423 @@
--- Client HUD: zone rings in the world, zone/unit markers on screen, notices.
--- Everything is distance-culled and reuses cached Color objects (no per-frame allocation beyond ToScreen).
+-- Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership,
+-- unit labels (class and current order), kill feed, and a "you are being hunted" warning.
+--
+-- Cost rules: everything that is text or a colour is built at the rate the data arrives (1-2 Hz) or at a 0.5 s refresh,
+-- never per frame; per frame only numbers go to surface.* (no Color/Vector/string creation). The only per-frame
+-- allocations left are the engine's own return values: ToScreen() tables (capped at MAX_DRAWN markers + zones),
+-- EyePos() and, while hunted, EyeAngles(). Everything is distance-culled and count-capped.
 
-local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show PB zone and vehicle markers.")
-local HudUnits = CreateClientConVar("pb_hud_units", "1", true, false, "Show PB vehicle markers.")
+PB = PB or {}
+
+local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB war HUD (scores, zones, unit labels, kill feed).")
+local HudUnits = CreateClientConVar("pb_hud_units", "1", true, false, "Show PB unit markers and labels.")
+local HudScores = CreateClientConVar("pb_hud_scores", "1", true, false, "Show the PB scoreboard.")
+local HudFeed = CreateClientConVar("pb_hud_feed", "1", true, false, "Show the PB kill feed.")
 
 PB.ClientZones = PB.ClientZones or {}
-PB.ClientUnits = PB.ClientUnits or {}
+PB.ClientBases = PB.ClientBases or {}
 
-local surface, draw, cam, math = surface, draw, cam, math
-local WHITE, SHADOW, NEUTRAL, CONTEST = Color(255, 255, 255), Color(0, 0, 0, 200), Color(200, 200, 200), Color(255, 220, 60)
-local ROLE_GLYPH = { "MBT", "LT", "IFV", "SPG", "AA", "T" } -- order = PB.TypeOrder
+local surface, math, string, CurTime = surface, math, string, CurTime
+local floor, min, max, sqrt, sin = math.floor, math.min, math.max, math.sqrt, math.sin
 
-net.Receive(PB.Net.Units, function()
-	local N = net.ReadUInt(8)
-	local List = {}
-	for I = 1, N do
-		List[I] = {
-			Base = Entity(net.ReadUInt(MAX_EDICT_BITS)), Pos = net.ReadVector(),
-			Health = net.ReadUInt(4) / 15, Role = net.ReadUInt(3), Engaged = net.ReadBool(),
-		}
-	end
-	PB.ClientUnits = List
-end)
+local WHITE, NEUTRAL = Color(255, 255, 255), Color(170, 170, 170)
+local ALERT = { 255, 70, 50 }
+local MAX_DRAWN, MAX_LABELS, MAX_FEED = 48, 14, 6
+local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
 
-net.Receive(PB.Net.Note, function()
-	local Text, Col = net.ReadString(), net.ReadColor(false)
-	chat.AddText(Col, "[PB] ", WHITE, Text)
-end)
+-- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
-local function BaseColor(Base)
-	if IsValid(Base) and Base.GetColorObj then return Base:GetColorObj() end
+local function MakeFonts()
+	local H = ScrH()
+	surface.CreateFont("PB_Small", { font = "Tahoma", size = max(12, floor(H / 80)), weight = 600, extended = true })
+	surface.CreateFont("PB_Score", { font = "Tahoma", size = max(14, floor(H / 62)), weight = 800, extended = true })
+	surface.CreateFont("PB_Big", { font = "Tahoma", size = max(22, floor(H / 36)), weight = 900, extended = true })
+end
+MakeFonts()
+hook.Add("OnScreenSizeChanged", "PB_HudFonts", function() MakeFonts() end)
+
+--- Text with a 1 px shadow, colour as numbers (no Color object per call).
+local function Text(Str, X, Y, R, G, B, A)
+	surface.SetTextColor(0, 0, 0, A * 0.8)
+	surface.SetTextPos(X + 1, Y + 1)
+	surface.DrawText(Str)
+	surface.SetTextColor(R, G, B, A)
+	surface.SetTextPos(X, Y)
+	surface.DrawText(Str)
+end
+
+local function Measure(Font, Str)
+	surface.SetFont(Font)
+	return (surface.GetTextSize(Str))
+end
+
+-- Received data (arrays reused between messages) ---------------------------------------------------------------
+
+local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA", Transport = "TRN" }
+local RoleName = {}
+for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
+
+local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
+local Us = { N = 0, X = {}, Y = {}, Z = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
+local Hunt = { N = 0, At = -10, Text = "", TextW = 0, Detail = "", DetailW = 0, X = 0, Y = 0, Z = 0, Dist = 0, Sub = "" }
+local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
+local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
+local NameByEnt = {}
+
+local function BaseName(EntIdx)
+	return NameByEnt[EntIdx] or "?"
+end
+
+local function BaseColorByEnt(EntIdx)
+	local E = Entity(EntIdx)
+	if IsValid(E) and E.GetColorObj then return E:GetColorObj() end
 	return NEUTRAL
 end
 
--- World rings --------------------------------------------------------------------------------------
+-- Units message -------------------------------------------------------------------------------------------------------
 
-hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, Skybox)
-	if Skybox or not HudVar:GetBool() then return end
+local Words, Order, D2 = {}, {}, {}
+local function ByDist(A, B) return D2[A] < D2[B] end
+
+net.Receive(PB.Net.Units, function()
+	local NB = net.ReadUInt(4)
+	Bs.N = NB
+	table.Empty(NameByEnt)
+	for I = 1, NB do
+		local Idx = net.ReadUInt(MAX_EDICT_BITS)
+		Bs.Ent[I], Bs.Kills[I], Bs.Lost[I], Bs.Inc[I] = Idx, net.ReadUInt(12), net.ReadUInt(12), net.ReadUInt(12)
+		Bs.Plan[I] = net.ReadString()
+		local E = Entity(Idx)
+		Bs.Name[I] = IsValid(E) and E:GetFactionName() or "?"
+		NameByEnt[Idx] = Bs.Name[I]
+	end
+
+	for I = 1, net.ReadUInt(4) do Words[I] = net.ReadString() end
+
+	local N = net.ReadUInt(7)
 	local Eye = EyePos()
-	for Z in pairs(PB.ClientZones) do
-		if IsValid(Z) then
-			local Pos = Z:GetPos()
-			if Eye:DistToSqr(Pos) < 9000 * 9000 then
-				local R = Z:GetRadius()
-				local Owner = Z:OwnerColor()
-				cam.Start3D2D(Pos + Vector(0, 0, 6), Angle(0, 0, 0), 1)
-					surface.DrawCircle(0, 0, R, Owner.r, Owner.g, Owner.b, 200)
-					surface.DrawCircle(0, 0, R - 4, Owner.r, Owner.g, Owner.b, 120)
-					local P = Z:GetProgress()
-					if P > 0 and P < 1 then
-						local Cap = BaseColor(Z:GetCapBase())
-						surface.DrawCircle(0, 0, R * P, Cap.r, Cap.g, Cap.b, 180)
-					end
-				cam.End3D2D()
-			end
+	for I = 1, N do
+		Us.B[I] = net.ReadUInt(3) + 1
+		Us.X[I], Us.Y[I], Us.Z[I] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		Us.HP[I] = net.ReadUInt(4) / 15
+		local Role = net.ReadUInt(3)
+		Us.Eng[I] = net.ReadBool()
+		local W = Words[net.ReadUInt(4)] or ""
+		local Count = net.ReadUInt(4)
+		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
+		local Label = W ~= "" and (Name .. " - " .. W) or Name
+		Us.Label[I] = Label
+		Us.LabelW[I] = Measure("PB_Small", Label)
+		D2[I] = (Us.X[I] - Eye.x) ^ 2 + (Us.Y[I] - Eye.y) ^ 2 + (Us.Z[I] - Eye.z) ^ 2
+		Order[I] = I
+	end
+	for I = N + 1, #Order do Order[I] = nil end
+	Us.N = N
+
+	-- The nearest MAX_DRAWN units are the only ones ever drawn (nearest first, so the first MAX_LABELS get text).
+	table.sort(Order, ByDist)
+	local ND = min(N, MAX_DRAWN)
+	for I = 1, ND do Us.Draw[I] = Order[I] end
+	Us.NDraw = ND
+
+	-- Hunt list
+	local K = net.ReadUInt(4)
+	Hunt.N = 0
+	local Names, Total, Nearest = {}, 0, math.huge
+	for _ = 1, K do
+		local BI = net.ReadUInt(3) + 1
+		local Count = net.ReadUInt(6)
+		local Dist = net.ReadUInt(14) * 2
+		local X, Y, Z = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		Names[#Names + 1] = string.upper(Bs.Name[BI] or "an army")
+		Total = Total + Count
+		if Dist < Nearest then Nearest, Hunt.X, Hunt.Y, Hunt.Z = Dist, X, Y, Z end
+	end
+	if K > 0 then
+		Hunt.N, Hunt.At, Hunt.Dist = K, CurTime(), Nearest
+		Hunt.Text = "YOU ARE BEING HUNTED BY " .. table.concat(Names, " + ")
+		Hunt.TextW = Measure("PB_Big", Hunt.Text)
+		Hunt.Detail = string.format("%d unit%s after you, nearest %d m", Total, Total == 1 and "" or "s", floor(Nearest * 0.0254))
+		Hunt.DetailW = Measure("PB_Score", Hunt.Detail)
+	end
+end)
+
+-- Kill feed -------------------------------------------------------------------------------------------------------------
+
+local function Side(Kind, BaseIdx, Role, Name, Soldier, Vehicle)
+	-- Kind: 0 none/soldier(victim) etc., resolved by the caller's tables.
+	local Col = BaseIdx ~= 0 and BaseColorByEnt(BaseIdx) or WHITE
+	if Name ~= "" then return Name, WHITE end
+	if Kind == Soldier then return BaseName(BaseIdx) .. " soldier", Col end
+	if Kind == Vehicle then return BaseName(BaseIdx) .. " " .. (RoleName[Role] or "vehicle"), Col end
+	return "something", WHITE
+end
+
+net.Receive(PB.Net.Feed, function()
+	local N = net.ReadUInt(5)
+	local Now = CurTime()
+	for _ = 1, N do
+		local VK, VB, VR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
+		local KK, KB, KR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
+		local Count, VN, KN = net.ReadUInt(5), net.ReadString(), net.ReadString()
+		local VText, VCol, KText, KCol
+		-- victim kinds: 0 soldier, 1 vehicle, 2 player. killer kinds: 1 soldier, 2 vehicle, 3 player.
+		if VK == 2 then VText, VCol = VN, WHITE else VText, VCol = Side(VK == 0 and 1 or 2, VB, VR, "", 1, 2) end
+		if KK == 3 then KText, KCol = KN, WHITE elseif KK == 0 then KText, KCol = "", WHITE else KText, KCol = Side(KK, KB, KR, "", 1, 2) end
+		local E = { Exp = Now + 8, KText = KText, KCol = KCol, VText = VText, VCol = VCol, Mid = KText ~= "" and "  >  " or "" }
+		E.VText = Count > 1 and (VText .. " x" .. Count) or VText
+		E.KW, E.MW, E.VW = Measure("PB_Small", E.KText), Measure("PB_Small", E.Mid), Measure("PB_Small", E.VText)
+		table.insert(Feed, 1, E)
+		for I = #Feed, MAX_FEED + 1, -1 do Feed[I] = nil end
+	end
+end)
+
+net.Receive(PB.Net.Note, function()
+	local Str, Col = net.ReadString(), net.ReadColor(false)
+	chat.AddText(Col, "[PB] ", WHITE, Str)
+end)
+
+-- Refresh (0.5 s): everything that reads entities or builds strings -------------------------------------------------
+
+local NextRefresh = 0
+
+local function ByName(A, B) return A:GetZoneName() < B:GetZoneName() end
+
+local function Refresh(Now)
+	NextRefresh = Now + 0.5
+
+	-- Bases: name, colour and a pre-built stats line.
+	local PW = 0
+	for I = 1, Bs.N do
+		local E = Entity(Bs.Ent[I])
+		if IsValid(E) then
+			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), E:GetColorObj()
+			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
+			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
+			Bs.Row[I] = string.format("Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
+				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
+		else
+			Bs.Col[I], Bs.Row[I] = NEUTRAL, ""
+		end
+		Bs.NameW[I] = Measure("PB_Score", Bs.Name[I])
+		PW = max(PW, Bs.NameW[I] + 18 + Measure("PB_Small", Bs.Row[I]) + 12)
+	end
+	Bs.PanelW = PW
+
+	-- Zones: sorted, with owner colour and a pre-built label.
+	local List = ZoneList
+	for I = #List, 1, -1 do List[I] = nil end
+	for Z in pairs(PB.ClientZones) do if IsValid(Z) then List[#List + 1] = Z end end
+	table.sort(List, ByName)
+	local Eye = EyePos()
+	for I, Z in ipairs(List) do
+		local P = Z:GetPos()
+		local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
+		Zs.X[I], Zs.Y[I], Zs.Z[I] = P.x, P.y, P.z
+		Zs.Name[I], Zs.Rad[I], Zs.Prog[I], Zs.Cont[I] = Z:GetZoneName(), Z:GetRadius(), Z:GetProgress(), Z:GetContested()
+		Zs.Col[I] = IsValid(Owner) and Owner:GetColorObj() or NEUTRAL
+		Zs.CapCol[I] = IsValid(Cap) and Cap:GetColorObj() or NEUTRAL
+		Zs.Init[I] = string.sub(Zs.Name[I], 1, 1)
+		local Label = string.format("%s  %dm", Zs.Name[I], floor(Eye:Distance(P) * 0.0254))
+		Zs.Label[I], Zs.LabelW[I] = Label, Measure("PB_Small", Label)
+	end
+	Zs.N = #List
+end
+
+-- World rings -----------------------------------------------------------------------------------------------------------
+
+local RingPos, RingAng = Vector(), Angle()
+
+hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, Skybox, Skybox3D)
+	if Skybox or Skybox3D or Zs.N == 0 or not HudVar:GetBool() then return end
+	local Eye = EyePos()
+	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
+	for I = 1, Zs.N do
+		local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] - Ez
+		local D2 = Dx * Dx + Dy * Dy + Dz * Dz
+		if D2 < 9000 * 9000 then
+			local R, C = Zs.Rad[I], Zs.Col[I]
+			RingPos:SetUnpacked(Zs.X[I], Zs.Y[I], Zs.Z[I] + 6)
+			cam.Start3D2D(RingPos, RingAng, 1)
+				surface.DrawCircle(0, 0, R, C.r, C.g, C.b, 200)
+				if D2 < 2500 * 2500 then surface.DrawCircle(0, 0, R - 4, C.r, C.g, C.b, 120) end
+				local P = Zs.Prog[I]
+				if P > 0 and P < 1 then
+					local K = Zs.CapCol[I]
+					surface.DrawCircle(0, 0, R * P, K.r, K.g, K.b, 180)
+				end
+			cam.End3D2D()
 		end
 	end
 end)
 
--- Screen markers -----------------------------------------------------------------------------------
+-- Screen drawing ---------------------------------------------------------------------------------------------------------
 
-local function Pill(X, Y, W, H, Col)
-	draw.RoundedBox(H / 2, X - W / 2, Y - H / 2, W, H, Col)
+local ScreenPos = Vector()
+
+local function DrawScores()
+	local X, Y = 16, 16
+	local Rows = Bs.N + 1
+	surface.SetDrawColor(0, 0, 0, 120)
+	surface.DrawRect(X - 6, Y - 6, max(Bs.PanelW, 200) + 12, Rows * 24 + 8)
+	for I = 1, Bs.N do
+		local C = Bs.Col[I] or NEUTRAL
+		local RowY = Y + (I - 1) * 24
+		surface.SetDrawColor(C.r, C.g, C.b, 255)
+		surface.DrawRect(X, RowY + 2, 8, 18)
+		surface.SetFont("PB_Score")
+		Text(Bs.Name[I] or "?", X + 14, RowY + 1, C.r, C.g, C.b, 255)
+		surface.SetFont("PB_Small")
+		Text(Bs.Row[I] or "", X + 14 + Bs.NameW[I] + 12, RowY + 4, 235, 235, 235, 255)
+	end
+	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
+	local RowY = Y + Bs.N * 24
+	surface.SetFont("PB_Small")
+	Text("Zones", X, RowY + 4, 200, 200, 200, 255)
+	local SX = X + 52
+	local Blink = floor(CurTime() * 3) % 2 == 0
+	for I = 1, Zs.N do
+		local C = Zs.Col[I]
+		local BX = SX + (I - 1) * 20
+		if Zs.Cont[I] and Blink then surface.SetDrawColor(255, 220, 60, 255) else surface.SetDrawColor(0, 0, 0, 200) end
+		surface.DrawRect(BX - 1, RowY + 3, 18, 18)
+		surface.SetDrawColor(C.r, C.g, C.b, 255)
+		surface.DrawRect(BX, RowY + 4, 16, 16)
+		local P = Zs.Prog[I]
+		if P > 0 and P < 1 then
+			local K = Zs.CapCol[I]
+			surface.SetDrawColor(K.r, K.g, K.b, 255)
+			surface.DrawRect(BX, RowY + 18, 16 * P, 2)
+		end
+	end
 end
 
-local BarBG = Color(0, 0, 0, 160)
-
-hook.Add("HUDPaint", "PB_Markers", function()
-	if not HudVar:GetBool() then return end
+local function DrawZones()
 	local Eye = EyePos()
-	local T = CurTime()
+	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
+	local Blink = floor(CurTime() * 3) % 2 == 0
+	surface.SetFont("PB_Small")
+	for I = 1, Zs.N do
+		ScreenPos:SetUnpacked(Zs.X[I], Zs.Y[I], Zs.Z[I] + 140)
+		local S = ScreenPos:ToScreen()
+		if S.visible then
+			local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] + 140 - Ez
+			local Dist = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
+			local C = (Zs.Cont[I] and Blink) and nil or Zs.Col[I]
+			local Size = max(18, min(34, 34 - Dist / 600))
+			surface.SetDrawColor(0, 0, 0, 200)
+			surface.DrawRect(S.x - Size / 2, S.y - Size / 2, Size, Size)
+			if C then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
+			surface.DrawRect(S.x - Size / 2 + 2, S.y - Size / 2 + 2, Size - 4, Size - 4)
+			surface.SetFont("PB_Score")
+			Text(Zs.Init[I], S.x - 4, S.y - 9, 0, 0, 0, 255)
+			local P = Zs.Prog[I]
+			if P > 0 and P < 1 then
+				local K = Zs.CapCol[I]
+				surface.SetDrawColor(0, 0, 0, 160)
+				surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40, 4)
+				surface.SetDrawColor(K.r, K.g, K.b, 255)
+				surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40 * P, 4)
+			end
+			if Dist < 6000 then
+				surface.SetFont("PB_Small")
+				Text(Zs.Label[I], S.x - Zs.LabelW[I] / 2, S.y + Size / 2 + 9, 255, 255, 255, 255)
+			end
+		end
+	end
+end
 
-	for Z in pairs(PB.ClientZones) do
-		if IsValid(Z) then
-			local Pos = Z:GetPos() + Vector(0, 0, 140)
-			local S = Pos:ToScreen()
+local function DrawUnits()
+	local Eye = EyePos()
+	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
+	for K = 1, Us.NDraw do
+		local I = Us.Draw[K]
+		local Dx, Dy, Dz = Us.X[I] - Ex, Us.Y[I] - Ey, Us.Z[I] - Ez
+		local D2 = Dx * Dx + Dy * Dy + Dz * Dz
+		if D2 < UNIT_RANGE_SQR then
+			ScreenPos:SetUnpacked(Us.X[I], Us.Y[I], Us.Z[I] + 150)
+			local S = ScreenPos:ToScreen()
 			if S.visible then
-				local Col = Z:OwnerColor()
-				local Dist = Eye:Distance(Pos)
-				local Contested = Z:GetContested()
-				local Size = math.Clamp(34 - Dist / 600, 18, 34)
-				if Contested and math.floor(T * 3) % 2 == 0 then Col = CONTEST end
-				Pill(S.x, S.y, Size, Size, SHADOW)
-				Pill(S.x, S.y, Size - 4, Size - 4, Col)
-				draw.SimpleText(string.sub(Z:GetZoneName(), 1, 1), "DermaDefaultBold", S.x, S.y, SHADOW, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-				local P = Z:GetProgress()
-				if P > 0 and P < 1 then
-					local Cap = BaseColor(Z:GetCapBase())
-					surface.SetDrawColor(BarBG)
-					surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40, 4)
-					surface.SetDrawColor(Cap)
-					surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40 * P, 4)
+				local C = Bs.Col[Us.B[I]] or NEUTRAL
+				local X, Y = S.x, S.y
+				surface.SetDrawColor(0, 0, 0, 220)
+				surface.DrawRect(X - 8, Y - 8, 16, 16)
+				surface.SetDrawColor(C.r, C.g, C.b, 255)
+				surface.DrawRect(X - 6, Y - 6, 12, 12)
+				surface.SetDrawColor(0, 0, 0, 160)
+				surface.DrawRect(X - 10, Y + 10, 20, 3)
+				local HP = Us.HP[I]
+				if HP > 0.5 then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
+				surface.DrawRect(X - 10, Y + 10, 20 * HP, 3)
+				if K <= MAX_LABELS and D2 < LABEL_RANGE_SQR then
+					surface.SetFont("PB_Small")
+					Text(Us.Label[I], X - Us.LabelW[I] / 2, Y - 26, 255, 255, 255, 255)
 				end
-				if Dist < 6000 then
-					draw.SimpleTextOutlined(string.format("%s  %dm", Z:GetZoneName(), Dist * 0.0254), "DermaDefault", S.x, S.y + Size / 2 + 9, WHITE, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, SHADOW)
+				if Us.Eng[I] then
+					surface.SetFont("PB_Score")
+					Text("!", X + 11, Y - 10, 255, 220, 60, 255)
 				end
 			end
 		end
 	end
+end
 
-	if not HudUnits:GetBool() then return end
-	for _, U in ipairs(PB.ClientUnits) do
-		local Pos = U.Pos + Vector(0, 0, 150)
-		if Eye:DistToSqr(Pos) < 14000 * 14000 then
-			local S = Pos:ToScreen()
-			if S.visible then
-				local Col = BaseColor(U.Base)
-				surface.SetDrawColor(SHADOW)
-				surface.DrawRect(S.x - 9, S.y - 9, 18, 18)
-				surface.SetDrawColor(Col)
-				surface.DrawRect(S.x - 7, S.y - 7, 14, 14)
-				draw.SimpleText(ROLE_GLYPH[U.Role] or "?", "DermaDefaultBold", S.x, S.y, SHADOW, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-				surface.SetDrawColor(BarBG)
-				surface.DrawRect(S.x - 10, S.y + 11, 20, 3)
-				surface.SetDrawColor(U.Health > 0.5 and Col or CONTEST)
-				surface.DrawRect(S.x - 10, S.y + 11, 20 * U.Health, 3)
-				if U.Engaged then draw.SimpleText("!", "DermaDefaultBold", S.x + 12, S.y - 10, CONTEST) end
-			end
-		end
+local function DrawFeed(Now)
+	local W = ScrW()
+	surface.SetFont("PB_Small")
+	local Y = 16
+	for I = #Feed, 1, -1 do if Now > Feed[I].Exp then table.remove(Feed, I) end end
+	for I = 1, #Feed do
+		local E = Feed[I]
+		local A = min(255, (E.Exp - Now) * 255)
+		local Total = E.KW + E.MW + E.VW
+		local X = W - 16 - Total
+		surface.SetDrawColor(0, 0, 0, A * 0.45)
+		surface.DrawRect(X - 6, Y - 2, Total + 12, 20)
+		surface.SetFont("PB_Small")
+		Text(E.KText, X, Y, E.KCol.r, E.KCol.g, E.KCol.b, A)
+		Text(E.Mid, X + E.KW, Y, 220, 220, 220, A)
+		Text(E.VText, X + E.KW + E.MW, Y, E.VCol.r, E.VCol.g, E.VCol.b, A)
+		Y = Y + 22
 	end
+end
+
+local function DrawHunt(Now)
+	if Hunt.N == 0 or Now - Hunt.At > 2.5 then return end
+	local W, H = ScrW(), ScrH()
+	local Pulse = 0.55 + 0.45 * sin(Now * 7)
+	local A = floor(255 * Pulse)
+	-- red frame around the screen
+	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], A * 0.5)
+	surface.DrawRect(0, 0, W, 6) surface.DrawRect(0, H - 6, W, 6) surface.DrawRect(0, 0, 6, H) surface.DrawRect(W - 6, 0, 6, H)
+	surface.SetFont("PB_Big")
+	Text(Hunt.Text, (W - Hunt.TextW) / 2, H * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
+	surface.SetFont("PB_Score")
+	Text(Hunt.Detail, (W - Hunt.DetailW) / 2, H * 0.12 + 36, 255, 255, 255, 255)
+
+	-- Where from: compare the bearing to the nearest hunter with where we are looking.
+	local Eye = EyePos()
+	local Bearing = math.deg(math.atan2(Hunt.Y - Eye.y, Hunt.X - Eye.x))
+	local Rel = (Bearing - EyeAngles().y + 180) % 360 - 180   -- -180..180, positive = to the left
+	local Arrow
+	if Rel > 150 or Rel < -150 then Arrow = "BEHIND YOU"
+	elseif Rel > 30 then Arrow = "<<< LEFT"
+	elseif Rel < -30 then Arrow = "RIGHT >>>"
+	else Arrow = "AHEAD" end
+	surface.SetFont("PB_Score")
+	local AW = Measure("PB_Score", Arrow)
+	local AX = Rel > 30 and Rel <= 150 and 24 or (Rel < -30 and Rel >= -150 and W - AW - 24 or (W - AW) / 2)
+	local AY = (Rel > 150 or Rel < -150) and H - 80 or ((Rel > 30 or Rel < -30) and H / 2 or H * 0.12 + 66)
+	Text(Arrow, AX, AY, 255, 220, 60, 255)
+end
+
+hook.Add("HUDPaint", "PB_Hud", function()
+	if not HudVar:GetBool() then return end
+	local Now = CurTime()
+	if Now >= NextRefresh then Refresh(Now) end
+
+	if HudScores:GetBool() and Bs.N > 0 then DrawScores() end
+	DrawZones()
+	if HudUnits:GetBool() then DrawUnits() end
+	if HudFeed:GetBool() then DrawFeed(Now) end
+	DrawHunt(Now)
 end)

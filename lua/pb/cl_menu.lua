@@ -1,26 +1,48 @@
--- PB Menu: spawn and customize bases, manage the vehicle library, zones and settings.
+-- PB Menu. The first screen is the whole job for most players: one button to start a war (or join one), the problems
+-- that stop it with a fix button each, and the sides with a Join button. Everything else (bases, vehicle library, zones,
+-- settings, status) lives behind "Advanced options" and is never required.
 -- Open with: console `pb_menu`, chat `!pb`, the C-menu desktop icon, or Spawnmenu > Utilities > PB.
 
-PB.MenuState = PB.MenuState or nil
+PB.MenuState = PB.MenuState or {}
 
+--- Sends a command. Payloads over the server's limit are refused here rather than sent to be dropped.
 function PB.Cmd(Name, Args)
 	local Data = util.Compress(util.TableToJSON(Args or {}))
+	if not Data or #Data > 8000 or #Name > 24 then return false end
 	net.Start(PB.Net.Cmd)
 	net.WriteString(Name)
 	net.WriteUInt(#Data, 16)
 	net.WriteData(Data, #Data)
 	net.SendToServer()
+	return true
 end
 
 local Menu -- the open frame, if any
 
+--- The server sends only the sections that changed (Live, Bases, Zones, Vehicles, Mine). Merge them into one state and
+--- lift the fields of Live and Mine to the top so panels read S.CanEdit, S.Nav, S.Problems directly.
+local function Merge(Tbl)
+	local S = PB.MenuState
+	for Key, Val in pairs(Tbl) do S[Key] = Val end
+	for _, Sec in ipairs({ "Live", "Mine" }) do
+		if Tbl[Sec] and istable(Tbl[Sec]) then
+			for Key, Val in pairs(Tbl[Sec]) do S[Key] = Val end
+		end
+	end
+	S.Nav, S.Perf = S.Nav or {}, S.Perf or {}
+	return S
+end
+
 net.Receive(PB.Net.State, function()
 	local Kind = net.ReadString()
 	local Size = net.ReadUInt(32)
-	local Tbl = util.JSONToTable(util.Decompress(net.ReadData(Size)) or "") or {}
+	if Size == 0 or Size > 60000 then return end
+	local Json = util.Decompress(net.ReadData(Size) or "")
+	local Tbl = Json and util.JSONToTable(Json)
+	if not istable(Tbl) then return end
 	if Kind == "state" then
-		PB.MenuState = Tbl
-		if IsValid(Menu) then Menu:OnState(Tbl) end
+		local S = Merge(Tbl)
+		if IsValid(Menu) then Menu:OnState(S) end
 	elseif Kind == "files" and IsValid(Menu) then
 		Menu:OnFiles(Tbl)
 	end
@@ -90,9 +112,27 @@ local function FindRow(Rows, Field, Key)
 	for _, R in ipairs(Rows or {}) do if R[Field] == Key then return R end end
 end
 
+--- Server colours arrive as { x, y, z } in 0..1 (JSON has no Vector type).
 local function ColorFromVec(V)
-	if isvector(V) then return Color(V.x * 255, V.y * 255, V.z * 255) end
+	if istable(V) or isvector(V) then
+		local R, G, B = tonumber(V.x), tonumber(V.y), tonumber(V.z)
+		if R and G and B then return Color(math.Clamp(R, 0, 1) * 255, math.Clamp(G, 0, 1) * 255, math.Clamp(B, 0, 1) * 255) end
+	end
 	return Color(255, 255, 255)
+end
+
+local GREEN, AMBER, RED = Color(130, 230, 140), Color(255, 170, 70), Color(255, 110, 90)
+
+local function Say(Text, Col)
+	chat.AddText(Col or GREEN, "[PB] ", color_white, Text)
+end
+
+--- "Red Lions", "Red Lions vs Blue Wolves", "A, B and C" for the headline.
+local function NameList(Bases)
+	local N = {}
+	for _, B in ipairs(Bases) do N[#N + 1] = B.Name or "?" end
+	if #N <= 2 then return table.concat(N, " vs ") end
+	return table.concat(N, ", ", 1, #N - 1) .. " and " .. N[#N]
 end
 
 -- Frame --------------------------------------------------------------------------------------------
@@ -101,16 +141,278 @@ local function Open()
 	if IsValid(Menu) then Menu:MakePopup() return end
 
 	Menu = vgui.Create("DFrame")
-	Menu:SetTitle("PB Menu - NPC Bases v" .. PB.Version)
+	Menu:SetTitle("PB War")
 	Menu:SetSize(math.min(ScrW() - 40, 980), math.min(ScrH() - 40, 640))
+	Menu:SetMinWidth(640)
+	Menu:SetMinHeight(420)
 	Menu:Center()
 	Menu:MakePopup()
 	Menu:SetSizable(true)
 
-	local Sheet = Menu:Add("DPropertySheet")
-	Sheet:Dock(FILL)
-
 	local Panels = {}
+
+	-- Advanced options (hidden until asked for; nothing in here is ever required) -----------------------------------
+	local Adv = Menu:Add("DPanel")
+	Adv:Dock(FILL)
+	Adv:SetPaintBackground(false)
+	Adv:SetVisible(false)
+
+	local Sheet -- created below, inside Adv, after the back button so the button keeps its row
+
+	-- War view: the whole job for most players -----------------------------------------------------------------
+	local WarView = Menu:Add("DPanel")
+	WarView:Dock(FILL)
+	WarView:SetPaintBackground(false)
+
+	local function ShowAdvanced(On)
+		Adv:SetVisible(On)
+		WarView:SetVisible(not On)
+		Menu:SetTitle(On and "PB Advanced options" or "PB War")
+	end
+
+	do
+		local Bottom = WarView:Add("DPanel")
+		Bottom:Dock(BOTTOM)
+		Bottom:SetTall(30)
+		Bottom:DockMargin(0, 6, 0, 0)
+		Bottom:SetPaintBackground(false)
+
+		local AdvBtn = Bottom:Add("DButton")
+		AdvBtn:SetText("Advanced options...")
+		AdvBtn:Dock(RIGHT)
+		AdvBtn:SetWide(150)
+		AdvBtn.DoClick = function() ShowAdvanced(true) end
+
+		local AddBtn = Bottom:Add("DButton")
+		AddBtn:SetText("Add another side")
+		AddBtn:Dock(LEFT)
+		AddBtn:SetWide(140)
+		AddBtn:DockMargin(0, 0, 6, 0)
+		AddBtn.DoClick = function() PB.Cmd("war_start", { add = true }) end
+
+		local EndBtn = Bottom:Add("DButton")
+		EndBtn:SetText("End the war")
+		EndBtn:Dock(LEFT)
+		EndBtn:SetWide(110)
+		EndBtn:DockMargin(0, 0, 6, 0)
+		EndBtn.DoClick = function()
+			Derma_Query("End the war? Every army and all their vehicles are removed.", "PB", "End the war", function() PB.Cmd("war_end", {}) end, "Keep it")
+		end
+
+		local HudBox = Bottom:Add("DCheckBoxLabel")
+		HudBox:SetText("Show war HUD")
+		HudBox:SetDark(true)
+		HudBox:SetConVar("pb_hud")
+		HudBox:Dock(FILL)
+		HudBox:DockMargin(8, 7, 0, 0)
+
+		local Head = WarView:Add("DLabel")
+		Head:SetFont("DermaLarge")
+		Head:SetDark(true)
+		Head:SetWrap(true)
+		Head:SetAutoStretchVertical(true)
+		Head:Dock(TOP)
+
+		Head:SetText("Checking on the war...")
+
+		local Sub = WarView:Add("DLabel")
+		Sub:SetDark(true)
+		Sub:SetWrap(true)
+		Sub:SetAutoStretchVertical(true)
+		Sub:Dock(TOP)
+		Sub:DockMargin(0, 4, 0, 8)
+
+		-- The one big button. What it does depends on the state; the player never chooses between buttons.
+		local Go = WarView:Add("DButton")
+		Go:SetFont("DermaLarge")
+		Go:Dock(TOP)
+		Go:SetTall(54)
+		Go:DockMargin(0, 0, 0, 8)
+		local GoAction
+
+		Go.DoClick = function()
+			if GoAction then GoAction() end
+		end
+
+		local Scroll = WarView:Add("DScrollPanel")
+		Scroll:Dock(FILL)
+
+		local ProbBox = Scroll:Add("DPanel")
+		ProbBox:Dock(TOP)
+		ProbBox:SetPaintBackground(false)
+		local SideBox = Scroll:Add("DPanel")
+		SideBox:Dock(TOP)
+		SideBox:SetPaintBackground(false)
+		SideBox:DockMargin(0, 6, 0, 0)
+
+		local ProbSig = ""
+		local SideSig, SideRows = "", {}
+		local ROW = 46
+
+		local function RebuildProblems(List)
+			local Sig = {}
+			for _, P in ipairs(List) do Sig[#Sig + 1] = tostring(P.Id) .. "|" .. tostring(P.Text) .. "|" .. tostring(P.Sev) .. "|" .. tostring(P.FixLabel) end
+			Sig = table.concat(Sig, "\n")
+			if Sig == ProbSig then return end
+			ProbSig = Sig
+			ProbBox:Clear()
+			local Shown = 0
+			for _, P in ipairs(List) do
+				if Shown >= 6 then break end
+				Shown = Shown + 1
+				local Row = ProbBox:Add("DPanel")
+				Row:Dock(TOP)
+				Row:SetTall(ROW)
+				Row:DockMargin(0, 0, 0, 4)
+				local Col = (P.Sev or 1) >= 3 and RED or ((P.Sev or 1) == 2 and AMBER or Color(120, 170, 230))
+				Row.Paint = function(_, W, H)
+					surface.SetDrawColor(235, 235, 235, 255)
+					surface.DrawRect(0, 0, W, H)
+					surface.SetDrawColor(Col.r, Col.g, Col.b, 255)
+					surface.DrawRect(0, 0, 6, H)
+				end
+				-- A fix button, or a link to copy when the fix is installing something. Informational rows have neither.
+				local Act
+				if P.Fix and P.Id then
+					Act = Row:Add("DButton")
+					Act:SetText(P.FixLabel or "Fix it")
+					Act.DoClick = function() PB.Cmd("fix", { id = P.Id }) end
+				elseif isstring(P.Link) then
+					Act = Row:Add("DButton")
+					Act:SetText(P.LinkLabel or "Copy link")
+					Act.DoClick = function() SetClipboardText(P.Link) Say("Link copied. Paste it into your web browser.") end
+				end
+				if Act then
+					Act:Dock(RIGHT)
+					Act:SetWide(190)
+					Act:DockMargin(4, 6, 6, 6)
+				end
+				local T = Row:Add("DLabel")
+				T:SetText(tostring(P.Text or ""))
+				T:SetDark(true)
+				T:SetWrap(true)
+				T:Dock(FILL)
+				T:DockMargin(14, 2, 4, 2)
+				T:SetTooltip(tostring(P.Text or ""))
+			end
+			ProbBox:SetTall(Shown * (ROW + 4))
+		end
+
+		local function RebuildSides(Bases, Mine, CanEdit)
+			local Sig = {}
+			for _, B in ipairs(Bases) do Sig[#Sig + 1] = tostring(B.ID) end
+			Sig = table.concat(Sig, ",") .. "|" .. tostring(Mine)
+			if Sig ~= SideSig then
+				SideSig = Sig
+				SideBox:Clear()
+				SideRows = {}
+				for _, B in ipairs(Bases) do
+					local Row = SideBox:Add("DPanel")
+					Row:Dock(TOP)
+					Row:SetTall(ROW)
+					Row:DockMargin(0, 0, 0, 4)
+					local R = { Panel = Row }
+					Row.Paint = function(_, W, H)
+						local C = R.Col or color_white
+						surface.SetDrawColor(235, 235, 235, 255)
+						surface.DrawRect(0, 0, W, H)
+						surface.SetDrawColor(C.r, C.g, C.b, 255)
+						surface.DrawRect(0, 0, 10, H)
+					end
+					R.Join = Row:Add("DButton")
+					R.Join:Dock(RIGHT)
+					R.Join:SetWide(190)
+					R.Join:DockMargin(4, 6, 6, 6)
+					local ID = B.ID
+					local IsMine = (Mine == ID)
+					R.Join:SetText(IsMine and "Leave this side" or "Fight for this side")
+					R.Join.DoClick = function() PB.Cmd("base_join", { id = IsMine and "" or ID }) end
+					R.Name = Row:Add("DLabel")
+					R.Name:SetFont("DermaDefaultBold")
+					R.Name:SetDark(true)
+					R.Name:Dock(TOP)
+					R.Name:DockMargin(18, 5, 4, 0)
+					R.Stats = Row:Add("DLabel")
+					R.Stats:SetDark(true)
+					R.Stats:Dock(FILL)
+					R.Stats:DockMargin(18, 0, 4, 0)
+					SideRows[ID] = R
+				end
+				SideBox:SetTall(#Bases * (ROW + 4))
+			end
+			for _, B in ipairs(Bases) do
+				local R = SideRows[B.ID]
+				if R then
+					R.Col = ColorFromVec(B.Color)
+					R.Name:SetText((B.Name or "?") .. ((Mine == B.ID) and "   (your side)" or ""))
+					R.Stats:SetText(string.format("%d vehicles   supply %d   %d zones   %d kills, %d lost%s", B.Units or 0, B.Points or 0, B.ZonesHeld or 0,
+						B.Stats and B.Stats.Kills or 0, B.Stats and B.Stats.Lost or 0, B.DiffNote and ("   (" .. B.DiffNote .. ")") or ""))
+				end
+			end
+		end
+
+		Panels.War = function(S)
+			local Bases, Edit = S.Bases or {}, S.CanEdit == true
+			local Mine = S.MyFaction
+			if Mine == "" then Mine = nil end
+			local MyBase = Mine and FindRow(Bases, "ID", Mine)
+			if Mine and not MyBase then Mine = nil end
+
+			-- Headline and sub line: say what is happening in a sentence, and what happens to me.
+			if #Bases == 0 then
+				Head:SetText("No war yet.")
+				Sub:SetText(Edit and "Press the button and PB picks the ground, the names and the colours for you." or "An admin needs to start the war. You can watch from here as soon as one is running.")
+			elseif #Bases == 1 then
+				Head:SetText(NameList(Bases) .. " has no enemy.")
+				Sub:SetText(Edit and "Add another side and the fighting starts." or "An admin needs to add an enemy.")
+			else
+				Head:SetText(NameList(Bases))
+				if MyBase then
+					Sub:SetText("You are fighting for " .. MyBase.Name .. ". Its units will not shoot you.")
+				elseif #(S.MyAggro or {}) > 0 then
+					Sub:SetText(S.MyAggro[1].Name .. " is hunting you for " .. S.MyAggro[1].Left .. " more seconds. Join a side and the hunt stops.")
+				else
+					Sub:SetText("You are on nobody's side: nobody shoots you unless you attack them. Join a side to fight, or just watch.")
+				end
+			end
+
+			-- The big button.
+			if #Bases < 2 then
+				if Edit then
+					Go:SetText("Start a war here")
+					Go:SetEnabled(true)
+					GoAction = function() PB.Cmd("war_start", { sides = 2 }) end
+				else
+					Go:SetText("Waiting for an admin to start the war")
+					Go:SetEnabled(false)
+					GoAction = nil
+				end
+			elseif MyBase then
+				Go:SetText("Leave " .. MyBase.Name)
+				Go:SetEnabled(true)
+				GoAction = function() PB.Cmd("base_join", { id = "" }) end
+			else
+				Go:SetText("Fight for the side that needs help")
+				Go:SetEnabled(true)
+				GoAction = function() PB.Cmd("base_join", { id = "auto" }) end
+			end
+
+			RebuildProblems(S.Problems or {})
+			RebuildSides(Bases, Mine, Edit)
+			AddBtn:SetVisible(Edit and #Bases >= 1 and #Bases < 8)
+			EndBtn:SetVisible(Edit and #Bases >= 1)
+		end
+	end
+
+	local Back = Adv:Add("DButton")
+	Back:SetText("< Back to the war")
+	Back:Dock(TOP)
+	Back:SetTall(26)
+	Back:DockMargin(0, 0, 0, 4)
+	Back.DoClick = function() ShowAdvanced(false) end
+
+	Sheet = Adv:Add("DPropertySheet")
+	Sheet:Dock(FILL)
 
 	-- Bases tab -------------------------------------------------------------------------------
 	do
@@ -155,7 +457,9 @@ local function Open()
 		Mixer:SetAlphaBar(false)
 		Mixer:SetPalette(false)
 		local Alliance = Slider(Right, "Alliance (0 = fights everyone; same number = allies)", 0, 20)
-		local Diff = Slider(Right, "Difficulty (1 Recruit .. 4 Ace)", 1, 4)
+		local AutoDiff = Check(Right, "Adjust difficulty by itself to keep the war close (recommended)")
+		local Diff = Slider(Right, "Difficulty (1 Recruit .. 4 Ace); used only when the box above is off", 1, 4)
+		AutoDiff.OnChange = function(_, On) Diff:SetEnabled(not On) end
 		local MaxU = Slider(Right, "Max vehicles alive", 0, 32)
 		local Excl = Slider(Right, "Safe / exclusion radius", 500, 12000)
 		local Income = Slider(Right, "Income multiplier", 0, 5, 2)
@@ -189,7 +493,7 @@ local function Open()
 				Name = Name:GetValue(), Color = { x = C.r / 255, y = C.g / 255, z = C.b / 255 },
 				Alliance = math.Round(Alliance:GetValue()), Difficulty = math.Round(Diff:GetValue()),
 				MaxUnits = math.Round(MaxU:GetValue()), Exclusion = Excl:GetValue(), Income = Income:GetValue(),
-				Active = Active:GetChecked(), Persistent = Persist:GetChecked(), Roster = R,
+				Active = Active:GetChecked(), Persistent = Persist:GetChecked(), Roster = R, AutoDiff = AutoDiff:GetChecked(),
 				Infantry = select(2, InfBox:GetSelected()) or "",
 			}
 		end
@@ -221,6 +525,8 @@ local function Open()
 			Mixer:SetColor(ColorFromVec(B.Color))
 			Alliance:SetValue(B.Alliance or 0)
 			Diff:SetValue(B.Difficulty or 3)
+			AutoDiff:SetChecked(B.AutoDiff ~= false)
+			Diff:SetEnabled(B.AutoDiff == false)
 			MaxU:SetValue(B.MaxUnits or 6)
 			Excl:SetValue(B.Exclusion or 2500)
 			Income:SetValue(B.Income or 1)
@@ -255,7 +561,8 @@ local function Open()
 			elseif Shown and not FindRow(S.Bases, "ID", Shown) then
 				Shown = nil
 			end
-			for _, C in ipairs({ Name, Mixer, Alliance, Diff, MaxU, Excl, Income, Active, Persist, Buttons, Danger }) do C:SetEnabled(S.CanEdit) end
+			for _, C in ipairs({ Name, Mixer, Alliance, AutoDiff, MaxU, Excl, Income, Active, Persist, Buttons, Danger }) do C:SetEnabled(S.CanEdit == true) end
+			Diff:SetEnabled(S.CanEdit == true and not AutoDiff:GetChecked())
 			Spawn:SetEnabled(S.CanEdit)
 			ColorL:SetText(Shown and "Faction color" or "Faction color (select a base)")
 		end
@@ -475,6 +782,8 @@ local function Open()
 		Hud:SetConVar("pb_hud")
 		local HudU = Check(P, "Show vehicle markers")
 		HudU:SetConVar("pb_hud_units")
+		Check(P, "Show the scoreboard"):SetConVar("pb_hud_scores")
+		Check(P, "Show the kill feed"):SetConVar("pb_hud_feed")
 
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)
@@ -505,6 +814,7 @@ local function Open()
 			end
 			Line("Dependencies: ACF " .. (S.HasACF and "OK" or "MISSING") .. ", Advanced Duplicator 2 " .. (S.HasAD2 and "OK" or "MISSING"),
 				(S.HasACF and S.HasAD2) and nil or Color(190, 40, 30))
+			Line("Infantry weapons: " .. (S.HasSweps and "ACF weapon pack" or "built-in HL2 RPG fallback (the ACF weapon pack is not installed)"))
 			Line(string.format("Navigation: %s, %d nodes%s", S.Nav.Source or "?", S.Nav.Count or 0, S.Nav.Ready and "" or " (building...)"))
 			Line(string.format("AI cost: %.3f ms/tick average, %.3f ms peak", S.Perf.Avg or 0, S.Perf.Peak or 0))
 			Line(string.format("Live vehicles: %d, infantry: %d in %d squads, paste queue: %d", S.UnitCount or 0, S.NPCs or 0, S.Squads or 0, S.Perf.Queue or 0))
@@ -515,7 +825,11 @@ local function Open()
 	end
 
 	function Menu:OnState(S)
-		for _, Fn in pairs(Panels) do Fn(S) end
+		-- One broken panel must not blank the rest of the menu.
+		for Name, Fn in pairs(Panels) do
+			local Ok, Err = pcall(Fn, S)
+			if not Ok then ErrorNoHalt("[PB] menu panel " .. Name .. ": " .. tostring(Err) .. "\n") end
+		end
 	end
 
 	-- Keep the server snapshot stream alive while the menu is open.
@@ -527,7 +841,7 @@ local function Open()
 		PB.Cmd("sub", { on = false })
 		timer.Remove("PB_MenuSub")
 	end
-	if PB.MenuState then Menu:OnState(PB.MenuState) end
+	if next(PB.MenuState) then Menu:OnState(PB.MenuState) end
 end
 
 concommand.Add("pb_menu", Open)

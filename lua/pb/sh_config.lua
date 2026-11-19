@@ -83,6 +83,7 @@ PB.Net = {
 	State = "pb_state",  -- server -> client menu snapshot
 	Units = "pb_units",  -- server -> client compact unit markers for the HUD
 	Note  = "pb_note",   -- server -> client notifications
+	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 }
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",

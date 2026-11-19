@@ -4,6 +4,31 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
+### Parallel workstreams (manager: Fable, started 2026-11-19 04:20)
+
+Each worker has its own git worktree under `C:/Users/owner/gmodds/wt/<name>` (branch `ws/<name>`), a swarm `--slot`,
+and the shared rules in `C:/Users/owner/gmodds/wt/BRIEF.md`. Workers do not edit STATE/PLAN; the manager merges
+branches into `main`, reruns the gates, and records results here.
+
+| Worker | Slot | Scope | Status |
+| --- | --- | --- | --- |
+| combat | 1 | F1 + R6a: infantry AT/AA lethality, player vehicles/aircraft as targets, docs/MATCHUPS.md | running |
+| general | 2 | R6: intel, threat->counter learning, plans (stage, pressure, flank, reserve), grouped orders | running |
+| mobility | 3 | R5: stall causes, unstuck ladder, wide-vehicle paths, bigcity 10-minute gates, more maps | running |
+| perf | 4 | P1 incremental homebrew paste, P5 heap creep, hot-path sweep | running |
+| client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | merged 96ddc77: one-click war, fix-it problems, HUD, net validation (181+42 tests). Open: probe calling war_start; owner runs docs/UX.md checklist; HuntTarget never set |
+| debug | 6 | D1: flight recorder, inspect commands, overlays, error bundles, run timeline (owner: "very robust debugging tools") | merged 796852d: recorder (0.03 ms/poll, no measurable tick cost), pb_debug_* commands, overlays, tools/timeline.py + diffruns.py, docs/DEBUGGING.md. Open: add hooks PB_UnitOrder, PB_UnitPath, PB_SpawnProbe, PB_Purchase, PB_SchedError after gameplay branches merge; rename convar pb_debug -> pb_debug_draw; death/error dumps and client overlay not yet exercised |
+| research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | done: docs/R7_FINDINGS.md |
+
+Owner answers to R7 questions (2026-11-19): "emp maps" = the `gm_emp_*` family (not installed here: the owner must
+subscribe before PB can test on them; TPG's spawn/capture presets for six of them are in docs/R7_FINDINGS.md (c)).
+The DakTank gamemode was possibly "DakTank proving grounds", made by the DakTank author (unconfirmed, not found on
+disk). ACE infantry weapons may be used when ACE is installed (optional driver, low priority: ACE has no workable
+dupes, so ACF stays the vehicle stack).
+
+F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
+no PB errors on either map. Lethality per missile not yet measured (combat worker).
+
 - **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
