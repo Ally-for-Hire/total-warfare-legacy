@@ -34,6 +34,10 @@ for _m in ("emp_alpinerush_b3", "emp_insurrection_rc4", "emp_plunge_ob2", "emp_s
 MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/gmodds/mapcache"))
 # Staged add-ons outside the main server (name -> folder): the required ACF SWEP pack (newest upstream, ACF-Team/ACF-3-SWEPs).
 EXTRA = {"acf3_sweps": "C:/Users/owner/gmodds/addons_stage/acf3_sweps"}
+# Optional Workshop add-ons from the main game's cache (--nadmod): extracted once into MAPCACHE like the maps.
+# Nadmod Prop Protection broke every owner-less ACF part in the owner's playtest (2026-11-19).
+GMCACHE = pathlib.Path(os.environ.get("PB_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))
+OPTIONAL_GMAS = {"nadmod": "159298542.gma"}
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
 GM_SKIP = {"addons", "addons$1", "data", "console.log", "sv.db", "clientside_errors.txt", "GameState.txt",
@@ -98,7 +102,7 @@ def snapshot(dst):
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
-def reset_instance(root, job_text, map_name=None, sweps=True):
+def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
     """Fresh per-run state: addon set, probe, data, log."""
     gm = root / "garrysmod"
     remove_tree(gm / "addons")
@@ -120,6 +124,14 @@ def reset_instance(root, job_text, map_name=None, sweps=True):
             import gma_extract
             gma_extract.extract(src, cache)
         S.make_junction(gm / "addons" / map_name, cache)
+    for name in optional:
+        src, cache = GMCACHE / OPTIONAL_GMAS[name], MAPCACHE / ("addon_" + name)
+        if not (cache / "lua").is_dir():
+            if not src.exists():
+                sys.exit(f"{name}: {src} not found (subscribe to it on the Workshop)")
+            import gma_extract
+            gma_extract.extract(src, cache)
+        S.make_junction(gm / "addons" / name, cache)
     snapshot(gm / "addons" / "pb_npc_bases")  # a copy, so editing the repo while a run boots or plays cannot affect it
     remove_tree(gm / "data")
     (gm / "data" / "pb_selftest").mkdir(parents=True)
@@ -180,6 +192,7 @@ def main():
     ap.add_argument("--tag", default="swarm")
     ap.add_argument("--slot", type=int, default=0, help="parallel workers: each slot owns clones i(4*slot)..i(4*slot+3) and their ports")
     ap.add_argument("--no-sweps", action="store_true", help="leave the ACF SWEP pack out (tests the HL2-only fallback)")
+    ap.add_argument("--nadmod", action="store_true", help="load Nadmod Prop Protection (Workshop 159298542) like the owner's game")
     args = ap.parse_args()
     maps = [m for m in args.maps.split(",") if m]
     if not 1 <= len(maps) <= MAX_PARALLEL:
@@ -195,7 +208,7 @@ def main():
         for n, m in enumerate(maps, args.slot * 4):
             tag = f"{args.tag}-{m}" + (f"-{n % 4 + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
-            reset_instance(root, job_text, m, not args.no_sweps)
+            reset_instance(root, job_text, m, not args.no_sweps, ("nadmod",) if args.nadmod else ())
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
             print(f"started {tag} on port {BASE_PORT + n}")
         while any(r["state"] == "running" for r in runs):

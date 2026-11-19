@@ -84,17 +84,16 @@ local function NavCandidates(Anchor)
 	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
 	local Root = Nav.Nearest(Anchor)
 	local Comp = Root and Nav.Comp[Root]
-	if not Comp then -- the anchor is off the graph: use the largest connected piece
-		local Counts, Best, BestN = {}, nil, 0
-		for N = 1, Nav.Count do
-			local C = Nav.Comp[N]
-			if C then
-				Counts[C] = (Counts[C] or 0) + 1
-				if Counts[C] > BestN then Best, BestN = C, Counts[C] end
-			end
+	local Counts, Best, BestN = {}, nil, 0
+	for N = 1, Nav.Count do
+		local C = Nav.Comp[N]
+		if C then
+			Counts[C] = (Counts[C] or 0) + 1
+			if Counts[C] > BestN then Best, BestN = C, Counts[C] end
 		end
-		Comp = Best
 	end
+	-- Off the graph, or on a small piece (a courtyard, a spawn room): the war goes on the largest connected piece.
+	if not Comp or (Counts[Comp] or 0) < BestN * 0.4 then Comp = Best end
 	if not Comp then return end
 	local Cands, Comps = {}, {}
 	local Stride = math.max(1, math.floor(Nav.Count / 700))
@@ -125,14 +124,24 @@ PB.MapPresets = PB.MapPresets or {
 	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
 }
 local PRESET_REACH = 2500
+local PRESET_MAX_SEP, PRESET_SEP = 10000, 9000
+local WAR_POINTS, WAR_INCOME = 600, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
 
 local function PresetWants(Cands, Count)
 	local P = PB.MapPresets[game.GetMap()]
 	if not (P and Count == 2 and Cands and #Cands > 0) then return end
 	local Want = {}
+	local X1, Y1, X2, Y2 = P[1] and P[1][1], P[1] and P[1][2], P[2] and P[2][1], P[2] and P[2][2]
+	if not (NC.Finite(X1) and NC.Finite(Y1) and NC.Finite(X2) and NC.Finite(Y2)) then return end
+	-- Presets are whole-map team spawns; PB armies fight best ~9000 u apart. Keep the axis, pull both ends in.
+	local D = math.sqrt((X2 - X1) ^ 2 + (Y2 - Y1) ^ 2)
+	if D > PRESET_MAX_SEP then
+		local Mx, My, K = (X1 + X2) / 2, (Y1 + Y2) / 2, PRESET_SEP / D
+		X1, Y1, X2, Y2 = Mx + (X1 - Mx) * K, My + (Y1 - My) * K, Mx + (X2 - Mx) * K, My + (Y2 - My) * K
+	end
+	local Pts = { { X1, Y1 }, { X2, Y2 } }
 	for I = 1, 2 do
-		local X, Y = P[I] and P[I][1], P[I] and P[I][2]
-		if not (NC.Finite(X) and NC.Finite(Y)) then return end
+		local X, Y = Pts[I][1], Pts[I][2]
 		local Near = math.huge
 		for _, C in ipairs(Cands) do Near = math.min(Near, (C.x - X) ^ 2 + (C.y - Y) ^ 2) end
 		if Near > PRESET_REACH ^ 2 then return end -- map version differs or the point is off the drivable area
@@ -188,6 +197,24 @@ local function Place(Ply, Count, Add, UseNav)
 		if Want then
 			Sep = math.sqrt((Want[1].x - Want[2].x) ^ 2 + (Want[1].y - Want[2].y) ^ 2)
 			Center = Vector((Want[1].x + Want[2].x) / 2, (Want[1].y + Want[2].y) / 2, Here.z)
+		elseif Count == 2 and Cands and #Cands > 1 then
+			-- Two armies: the longest drivable axis (the far ends of the player's connected area), pulled in to PRESET_SEP.
+			local function Far(P)
+				local B, BD = nil, -1
+				for _, C in ipairs(Cands) do
+					local D = (C.x - P.x) ^ 2 + (C.y - P.y) ^ 2
+					if D > BD then B, BD = C, D end
+				end
+				return B
+			end
+			local A = Far(Here)
+			local B = Far(A)
+			local D = math.sqrt((A.x - B.x) ^ 2 + (A.y - B.y) ^ 2)
+			local Mx, My = (A.x + B.x) / 2, (A.y + B.y) / 2
+			local K = D > PRESET_SEP and PRESET_SEP / D or 1
+			Want = { { x = Mx + (A.x - Mx) * K, y = My + (A.y - My) * K }, { x = Mx + (B.x - Mx) * K, y = My + (B.y - My) * K } }
+			Sep = D * K
+			Center = Vector(Mx, My, Here.z)
 		else
 			Want = NC.WantPoints(Here.x, Here.y, Yaw, Count, Sep / 2)
 		end
@@ -218,7 +245,9 @@ local function Place(Ply, Count, Add, UseNav)
 
 	local Made = {}
 	for _, I in ipairs(Picked) do
-		local B = BaseAt(GroundOf[I], Center, Ply)
+		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
+		local B = BaseAt(GroundOf[I], Center, Ply, { Income = WAR_INCOME })
+		if B then B:SetPoints(math.max(B:GetPoints(), WAR_POINTS)) end
 		if not B then
 			for _, M in ipairs(Made) do if IsValid(M) then M:Remove() end end
 			return nil, "The server could not create a base (entity limit?). Nothing was changed."

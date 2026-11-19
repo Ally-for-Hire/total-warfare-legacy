@@ -74,6 +74,11 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+-- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
+-- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
+local DRIVE_DT = 1 / 30
+local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
+local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 
@@ -251,6 +256,7 @@ function Unit:Activate(Now)
 	end
 
 	self.Activated = true
+	self.ActivatedAt = CurTime()
 	self.Pos = self.Baseplate:GetPos()
 	self.SpawnPos = self.Pos
 	local Half = math_min(self.Footprint * 0.5, 120) -- waypoint shortcuts are checked for the real hull width
@@ -300,13 +306,33 @@ end
 -- Orders & pathing --------------------------------------------------------------------------------
 
 --- Order = { Type = "capture"|"defend"|"attack"|"retreat"|"hold", Zone = ent|nil, Pos = Vector }
+local GIVEUP_MEMORY, GIVEUP_R2 = 90, 800 * 800
+
+--- True when Pos is near a goal this unit already failed to reach (ladder ran out twice) in the last GIVEUP_MEMORY s.
+function Unit:GoalBad(Pos, Now)
+	for I = #(self.BadGoals or {}), 1, -1 do
+		local G = self.BadGoals[I]
+		if Now - G.At > GIVEUP_MEMORY then table.remove(self.BadGoals, I)
+		elseif Pos and G.Pos:DistToSqr(Pos) < GIVEUP_R2 then return true end
+	end
+	return false
+end
+
 function Unit:SetOrder(Order)
 	self.Order = Order
 	self.Arrived = false
 	self.InHold = false
 	self.StuckCount = 0
+	self.LadderLoops = 0
+	self.GoalBest, self.GoalBestT = nil, CurTime()
 	self.RouteTried = {}
 	self.RouteReported = true -- an order replaced mid-route says nothing about that route
+	-- The commander re-issues goals; one this unit could not reach is not driven at again (that was the endless loop):
+	-- it holds where it is and fights from there until the goal changes or the memory expires.
+	if Order and Order.Type ~= "retreat" and Order.Pos and self:GoalBad(Order.Pos, CurTime()) then
+		self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
+		return
+	end
 	self:Repath()
 end
 
@@ -569,6 +595,26 @@ local function Aligned(G, MinDeg, Aim, Dist)
 	return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
 end
 
+local FF_SPLASH_SQR = 350 * 350
+--- True when a non-hostile vehicle or soldier (not the target) is within splash range of Point.
+function Unit:FriendNear(Point, Tgt)
+	for _, O in ipairs(Units.List) do
+		if O ~= self and O.Alive and O ~= Tgt.Unit and O.Pos and not PB.BasesHostile(O.Base, self.Base)
+			and O.Pos:DistToSqr(Point) < FF_SPLASH_SQR then return true end
+	end
+	local Inf = PB.Infantry
+	if Inf and Inf.Squads then
+		for _, S in ipairs(Inf.Squads) do
+			if not PB.BasesHostile(S.Base, self.Base) then
+				for _, N in ipairs(S.Members) do
+					if N ~= Tgt.Npc and IsValid(N) and N:GetPos():DistToSqr(Point) < FF_SPLASH_SQR then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
 function Unit:UpdateFire(Now)
 	local Tgt = self.Target
 	local Can = Tgt and Tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
@@ -591,6 +637,12 @@ function Unit:UpdateFire(Now)
 			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
 			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
 			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false end
+		end
+		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
+		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
+		if Can and self.AimPoint and self:FriendNear(self.AimPoint, Tgt) then
+			Can = false
+			self.FFHeld = (self.FFHeld or 0) + 1
 		end
 	end
 
@@ -629,17 +681,41 @@ end
 
 -- Driving -----------------------------------------------------------------------------------------
 
+--- Predictive steering: where the nose will point once its current turning momentum runs out decides the input.
+--- Releases the turn before the heading is reached and counter-steers when it is about to overshoot.
 local function Steer(U, Err, Deadband)
-	local AbsErr = math_abs(Err)
-	local Band = U.Turning and Deadband * 0.4 or Deadband
-	if AbsErr <= Band then U.Turning = false return false, false end
+	local Pred = Err - (U.YawRate or 0) * STEER_LEAD
+	if math_abs(Pred) <= Deadband then U.Turning = false return false, false end
 	U.Turning = true
-	-- Pulse small corrections so brake-steer does not overshoot.
-	local Duty = math_Clamp(AbsErr / 25, 0.3, 1)
-	U.PWM = U.PWM + Duty
-	if U.PWM < 1 then return false, false end
-	U.PWM = U.PWM - 1
-	return Err > 0, Err < 0
+	return Pred > 0, Pred < 0
+end
+Units.Steer = Steer -- tests
+
+--- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
+function Unit:IsCasemate()
+	if self.Casemate ~= nil then return self.Casemate end
+	local G, Turret = self.Gun1, false
+	local E = IsValid(G) and G:GetParent()
+	for _ = 1, 6 do
+		if not IsValid(E) then break end
+		if E:GetClass() == "acf_turret" then Turret = true break end
+		E = E:GetParent()
+	end
+	self.Casemate = IsValid(G) and not Turret
+	return self.Casemate
+end
+
+local FIGHT_RANGE_SQR, HIT_MEMORY = 6000 * 6000, 4
+--- Stop the route and fight: a casemate with a visible target in range, or any unit hit in the last few seconds by
+--- the target it can see. Never while retreating; a standoff hold (SPG) already stops on its own.
+function Unit:TurnToFight(Now)
+	local Tgt = self.Target
+	if not (Tgt and Tgt.Visible) or (self.Order and self.Order.Type == "retreat") then return false end
+	if self.InSafe and PB.CV.SafeZone:GetBool() then return false end
+	local TP = Tgt.Point or self.AimPoint
+	if not TP or self.Pos:DistToSqr(TP) > FIGHT_RANGE_SQR then return false end
+	if self:IsCasemate() then return true end
+	return Now - (self.LastHit or -99) < HIT_MEMORY and Tgt.Unit ~= nil and Tgt.Unit == self.LastAttacker
 end
 
 function Unit:Drive(Now)
@@ -661,6 +737,15 @@ function Unit:Drive(Now)
 	elseif self.PeekUntil and Now < self.PeekUntil then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
 		W = true
+	elseif self:TurnToFight(Now) then
+		-- A fixed gun only bears where the hull points: stop and turn onto the target (fine deadband), fire when aligned.
+		local Tgt = self.Target
+		local TP = Tgt.Point or self.AimPoint or self.Pos
+		local Err = math_NormalizeAngle((TP - self.Pos):Angle().y - MyYaw)
+		A, D = Steer(self, Err, self:IsCasemate() and 2 or 10)
+		if not self.CanNeutral then W = A or D end
+		Brake = not (A or D)
+		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
@@ -709,14 +794,18 @@ function Unit:Drive(Now)
 			local Err = math_NormalizeAngle(Yaw - MyYaw)
 			local AbsErr = math_abs(Err)
 
-			if AbsErr > 55 then
-				A, D = Err > 0, Err < 0
+			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
+			-- only with a straight approach).
+			local Tight = Now - (self.BlockT or -99) < TIGHT_FOR or Now - (self.LastStuckT or -99) < TIGHT_FOR * 2
+			local PivotAt = Tight and 20 or 55
+			if AbsErr > PivotAt then
+				A, D = Steer(self, Err, 3)
 				W = not self.CanNeutral -- neutral steer pivots in place; others need throttle
-				if Speed > 18 then W, Brake = false, true end
+				if Speed > (Tight and 6 or 18) then W, Brake = false, true end
 			else
-				A, D = Steer(self, Err, 7)
+				A, D = Steer(self, Err, Tight and 3 or 5)
 				W = true
-				local Cap = (Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999)
+				local Cap = Tight and 8 or ((Last and Dist < 700) and 12 or (AbsErr > 25 and 18 or 999))
 				if Speed > Cap then W = false end
 				if Speed > Cap * 1.8 then Brake = true end
 			end
@@ -734,6 +823,25 @@ function Unit:Drive(Now)
 end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
+
+--- The drive lane (DRIVE_DT): fresh pose, yaw rate, the drive decision and the AIO drivetrain inputs.
+function Unit:DriveStep(Now)
+	local BP, C = self.Baseplate, self.Ctrl
+	if not IsValid(BP) or not IsValid(C) then return end -- Fast/Slow handle a removed vehicle
+	local T0 = SysTime()
+	self.Pos = BP:GetPos()
+	self.Vel = BP:GetVelocity()
+	local Yaw = BP:GetAngles().y
+	if self.LastYaw and self.LastYawT and Now > self.LastYawT then
+		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
+	end
+	self.LastYaw, self.LastYawT = Yaw, Now
+	self:Drive(Now)
+	C:ProcessDrivetrain(self.T)
+	local Ms = (SysTime() - T0) * 1000
+	local W = Units.Worst
+	if Ms > W.Drive then W.Drive, W.DriveWho = Ms, self.Entry and self.Entry.Name or "?" end
+end
 
 function Unit:Fast(Now)
 	local BP, C = self.Baseplate, self.Ctrl
@@ -764,11 +872,6 @@ function Unit:Fast(Now)
 	if IsValid(T.GuidanceComputer) then C:ProcessGuidance(T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
-
-	self:Drive(Now)
-	C:ProcessDrivetrain(T)
-	local T3 = SysTime()
-	if (T3 - T2) * 1000 > W.Drive then W.Drive, W.DriveWho = (T3 - T2) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
@@ -886,7 +989,10 @@ function Unit:Slow(Now)
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
 	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
-	if not self.ProgPos or self.Pos:DistToSqr(self.ProgPos) > 300 * 300 or not self.WantsMove then
+	local GoalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
+	local Closer = GoalD and (not self.GoalBest or GoalD < self.GoalBest - 300)
+	if GoalD and (not self.GoalBest or GoalD < self.GoalBest) then self.GoalBest = GoalD end
+	if not self.ProgPos or not self.WantsMove or Closer or (not GoalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
@@ -1091,6 +1197,7 @@ end
 ---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
 function Unit:Unstick(Now)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
+	self.LastStuckT = Now
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
@@ -1123,6 +1230,19 @@ function Unit:Unstick(Now)
 	end
 	if N == 3 and self:Unobserved() then self:Nudge(false) end
 	if N >= 4 and self.Order then
+		self.LadderLoops = (self.LadderLoops or 0) + 1
+		if self.LadderLoops >= 2 and self.Order.Type ~= "retreat" then
+			-- Two full cycles without getting through: this goal is out of reach for this hull. Remember it, hold here.
+			self.BadGoals = self.BadGoals or {}
+			self.BadGoals[#self.BadGoals + 1] = { Pos = self.Order.Pos, At = Now }
+			Units.GaveUp = (Units.GaveUp or 0) + 1
+			MsgN(string.format("[PB-stall] GIVE UP unit %d %s: goal %d,%d unreachable after %d stuck events; holding here",
+				self.Id, self.Entry.Name or "?", self.Order.Pos.x, self.Order.Pos.y, self.StuckTotal))
+			self.StuckCount, self.StuckAnchor, self.RouteTried = 0, nil, {}
+			self.Arrived, self.InHold, self.Path, self.PathIdx = true, true, {}, 1
+			self.RepathAt = nil
+			return
+		end
 		-- Give up on this exact spot: aim at a nearby graph node instead, and start the ladder over.
 		local Probe = self.Order.Pos + VectorRand() * Vector(900, 900, 0)
 		local Node = PB.Nav.Ready and PB.Nav.Nearest(Probe)
@@ -1247,6 +1367,11 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		U:Fast(Now)
 		local Ms = (SysTime() - T0) * 1000
 		if Ms > W.Fast then W.Fast, W.FastWho = Ms, U.Entry and U.Entry.Name or "?" end
+		if not U.Alive then return end
+	end
+	if Now >= (U.NextDrive or 0) then
+		U.NextDrive = Now + DRIVE_DT
+		U:DriveStep(Now)
 	end
 end
 -- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).

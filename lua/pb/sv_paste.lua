@@ -117,14 +117,43 @@ local function Create(V)
 	return Ent
 end
 
+-- Clip modifiers (proper_clipping and the formats it imports) ask CanTool for the paster's player and call
+-- ply:ChatPrint when refused. A PB paste has no player, so prop protection refuses and the handler throws: every
+-- visual clip was lost. For the synchronous call the tool check is answered yes; the stand-in player absorbs the
+-- refusal message of the handler's deferred physics-clip check, so visual clips apply and physics clips are skipped.
+local CLIP_MODS = { proper_clipping = true, clips = true, clipping_all_prop_clips = true }
+-- Hooks run later by other clip addons receive this object as "the player" (ULib calls ply:IsValid() on it), so it
+-- answers the usual player methods as an invalid non-player, and any other method call returns nil instead of erroring.
+local function No() return false end
+local function Nop() end
+local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = Nop, IsValid = No, IsPlayer = No,
+	IsAdmin = No, IsSuperAdmin = No, IsWorld = No, IsBot = No, IsUserGroup = No, CheckGroup = No,
+	SteamID = function() return "" end, SteamID64 = function() return "0" end, UniqueID = function() return "0" end,
+	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
+	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
+	{ __index = function() return Nop end })
+local function AllowTool(Name, ...)
+	if Name == "CanTool" then return true end
+	return P.HookRun(Name, ...)
+end
+
 local function ApplyMod(Job, Ent, Type, Data)
 	local Fn = duplicator.EntityModifiers[Type]
 	if not Fn then return end
 	-- Some bundled parts store a mass modifier without a mass; handlers then call SetMass(nil) and throw.
 	if Type == "mass" and not (type(Data) == "table" and tonumber(Data.Mass)) then return end
-	local Ok, Err = pcall(Fn, nil, Ent, Data)
+	local Ok, Err
+	if CLIP_MODS[Type] then
+		P.HookRun = hook.Run
+		hook.Run = AllowTool
+		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
+		hook.Run = P.HookRun
+	else
+		Ok, Err = pcall(Fn, nil, Ent, Data)
+	end
 	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
 end
+P.ApplyMod = ApplyMod -- tests
 
 local function Finish(Job, Ent, V) -- AD2 Paste, per created entity (the non-solid step is left out: see the header)
 	Ent.BoneMods = table.Copy(V.BoneMods)

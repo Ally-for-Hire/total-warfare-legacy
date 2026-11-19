@@ -33,6 +33,7 @@ local RangeF = {}
 for _, R in ipairs(RANGES) do RangeF[R.Key] = R.F end
 -- Which weapon (with the pack: its ACF launcher or PB's guided missile) and how fast to fire again. Cadence is
 -- cost-aware: the cooldown also scales with the target's value, and a shooter killed before the report halves the score.
+local WEAPONS_FAST = { { Key = "guided", Prior = 0.7 }, { Key = "swep", Prior = 0.4 } } -- fast ground targets: guidance first
 local WEAPONS = { armor = { { Key = "guided", Prior = 0.6 }, { Key = "swep", Prior = 0.45 } },
 	light = { { Key = "swep", Prior = 0.55 }, { Key = "guided", Prior = 0.5 } }, air = { { Key = "guided", Prior = 0.7 } } }
 local CADENCE = Aim.CADENCE
@@ -167,12 +168,17 @@ local function Release(M)
 	if N then Inf.ATIncoming[K] = N > 1 and N - 1 or nil end
 end
 
+local MISSILE_MODEL = "models/weapons/w_missile_launch.mdl"
+util.PrecacheModel(MISSILE_MODEL)
+util.PrecacheModel("models/weapons/w_missile.mdl")
+
 --- Launches a guided missile from a soldier at a target (see BuildCands). Returns true when it left the tube.
 function Inf.LaunchMissile(NPC, T, Profile, Ctx, RangeKey)
 	if not (IsValid(NPC) and T and TAlive(T)) or #Inf.Missiles >= MAX_LIVE then return false end
 	local Start = NPC:GetPos() + Vector(0, 0, 60) + NPC:GetForward() * 20
 	local Ent = ents.Create("rpg_missile")
 	if not IsValid(Ent) then return false end
+	Ent:SetModel(MISSILE_MODEL) -- a Lua-created rpg_missile can show the ERROR model in singleplayer
 	local TP, TV = TState(T)
 	local Lead = Aim.LeadPoint(Start, TP, TV, SPEED, 4)
 	local Dir = (Aim.Waypoint(Start, Lead, Profile) - Start):GetNormalized()
@@ -200,7 +206,9 @@ end
 local function Fire(NPC, Squad, T, Now, Cool)
 	local Ctx = Airborne(T.P) and "air" or ((T.Role == "MBT" or T.Role == "SPG") and "armor" or "light")
 	local HasSwep = Inf.SwepOf(NPC) ~= nil
-	local Weapon = HasSwep and Select:Choose("w:" .. Ctx, WEAPONS[Ctx]) or "guided"
+	-- Learned per target speed too: an unguided rocket that kills a parked IFV misses one doing 60 km/h.
+	local Fast = Ctx ~= "air" and Aim.SpeedCtx(T.V) == "fast"
+	local Weapon = HasSwep and Select:Choose("w:" .. Ctx .. (Fast and ":fast" or ""), Fast and WEAPONS_FAST or WEAPONS[Ctx]) or "guided"
 	local M
 	if Weapon == "swep" then
 		local Spd = Aim.SpeedCtx(T.V)

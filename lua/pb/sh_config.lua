@@ -11,8 +11,8 @@ end
 
 PB.CV = {
 	Enabled        = Var("enabled", 1, "Master switch for PB NPC bases (0 pauses all AI and production).", 0, 1),
-	MaxUnits       = Var("max_units", 24, "Global cap on live PB vehicles across every base.", 0, 128),
-	SpawnInterval  = Var("spawn_interval", 6, "Minimum seconds between any two vehicle pastes (spreads paste hitches).", 1, 120),
+	MaxUnits       = Var("max_units", 4, "Global cap on live PB vehicles across every base (low by default: average servers lag first).", 0, 128),
+	SpawnInterval  = Var("spawn_interval", 20, "Minimum seconds between any two vehicle pastes (spreads paste hitches).", 1, 120),
 	Exclusion      = Var("spawn_exclusion", 2500, "Default radius (units) around a base that is never a capture zone and is a safe zone.", 500, 20000),
 	ZoneCount      = Var("zone_count", 7, "Auto-generated capture zones per map.", 0, 26),
 	ZoneRadius     = Var("zone_radius", 650, "Default capture radius of a zone.", 150, 4000),
@@ -23,8 +23,8 @@ PB.CV = {
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 2, "Infantry squads each base keeps alive.", 0, 8),
-	SquadSize      = Var("squad_size", 4, "Soldiers per infantry squad.", 1, 8),
-	MaxNPCs        = Var("max_npcs", 40, "Global cap on live PB infantry NPCs.", 0, 200),
+	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
+	MaxNPCs        = Var("max_npcs", 12, "Global cap on live PB infantry NPCs.", 0, 200),
 	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
 	WreckTime      = Var("wreck_time", 25, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),

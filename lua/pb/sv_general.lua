@@ -15,9 +15,9 @@ Gen.Cfg = {
 	MinCost = 150,        -- smallest force sent anywhere
 	DefendRatio = 1.5,    -- a local defence brings 1.5x the threat, or does not go
 	LocalFrac = 0.3, LocalReach = 5000, -- local defence: threats up to 30 % of the army, from units within reach
-	FallbackRatio = 0.7,  -- an attacking wave under 0.7x of what it faces regroups at the rally point
+	FallbackRatio = 0.9,  -- an attacking wave under 0.9x of what it faces regroups at the rally point (sim: 0.7 traded 0.58, 0.9 traded 1.00)
 	PressureFrac = 0.2, ProbeCost = 60, -- cheap units take empty zones and probe faded enemy zones
-	GatherR = 1000, RallyMin = 1800, StageMax = 150, MinCommit = 25, SwitchMargin = 1.35,
+	GatherR = 1000, RallyMin = 1800, StageMax = 240, MinCommit = 25, SwitchMargin = 1.35,
 	ZoneWorth = 400, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
 	DistScale = 9000, Patience = 90, MoveTol = 600,
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
@@ -224,7 +224,7 @@ function G:Think(W)
 		if T.Age <= Cfg.HuntAge and T.Cost >= Cfg.HuntMin then
 			local L = self:ThreatAt(W, T.Pos)
 			local H = { Id = "h" .. tostring(T.Key), Name = "hunt " .. T.Cls, Pos = T.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = L, Enemy = L, EnemyCls = { [T.Cls] = L }, Hunt = true, KillWorth = T.Player and 1.25 or 1 } -- removes a raider
+				Contact = L, Enemy = L, EnemyCls = { [T.Cls] = L }, Hunt = true, KillWorth = T.Player and 1 or 0.75 } -- removes a raider, but is no substitute for holding ground
 			Hunts[#Hunts + 1] = H
 			ZById[H.Id] = H
 		end
@@ -359,6 +359,11 @@ function G:Think(W)
 		if Z.Owner == -1 then MaxE = max(MaxE, Z.Enemy) end
 		if Z.Owner ~= 1 or (Z.Contact > 0 and not Defending[Z.Id]) then
 			Z.U, Z.Need = self:Utility(Z, Off, W, Z.MArmy)
+			if Z.U ~= Z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
+				self.NaNSeen = true
+				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(Z.Name or Z.Id),
+					tostring(Z.Enemy), tostring(Z.MArmy), tostring(Off), tostring(W.Income), tostring(self.Ratio)))
+			end
 			if Z.U > BestU then Best, BestU, BestNeed = Z, Z.U, Z.Need end
 		end
 	end

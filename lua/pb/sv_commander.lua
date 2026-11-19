@@ -3,6 +3,7 @@
 
 PB.Commander = PB.Commander or {}
 local Cmd = PB.Commander
+local SELF_DEATH_WINDOW = 10 -- s after activation
 local Units, V = PB.Units, PB.Vehicles
 
 local PLAN_EVERY, MAX_POINTS = 4, 2500
@@ -310,7 +311,12 @@ function Cmd.OnBaseRemoved(Base)
 end
 
 -- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
-hook.Add("PB_UnitDied", "PB_CmdLearn", function(U)
+hook.Add("PB_UnitDied", "PB_CmdLearn", function(U, Killer)
+	-- Dead within seconds of driving off with no enemy involved: the vehicle breaks itself on this map (a dupe whose
+	-- suspension or links fail). It counts as undrivable here, so after a few the roster stops offering it (V.Immobile).
+	if not Killer and U.ActivatedAt and CurTime() - U.ActivatedAt < SELF_DEATH_WINDOW and U.Entry then
+		PB.Vehicles.DriveReport(U.Entry, 0, "unit:" .. tostring(U.Id))
+	end
 	if not U.BuyCtx or not U.Entry or not U.Entry.ID then return end
 	local Life = math.max(0, CurTime() - (U.Spawned or CurTime()))
 	Cmd.Buy:Report(U.BuyCtx, U.Entry.ID, math.min(1, Life / 180 * 0.6 + math.min(U.Kills or 0, 2) * 0.2), "unit:" .. tostring(U.Id))

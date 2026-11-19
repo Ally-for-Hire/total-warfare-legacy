@@ -64,9 +64,11 @@ end
 -- (the collector's own pause, read once and restored at once): starting cycles earlier would add atomic phases, which
 -- LuaJIT cannot split (30-100 ms each at this heap size, run perf3-b). A cycle the collector finishes by itself drops
 -- the heap, which lowers the floor and stops PB helping. GC parameters are left as found; GcMs = 0 turns it off.
+-- Default OFF: A/B soak (2x2 runs, 10 min flatgrass war) had fewer >100 ms seconds without it (40-57 vs 71-75) and
+-- lower PB cost (0.78-0.88 vs 1.05-1.12 ms/tick); with it the worst single tick was lower (148 vs 260-335 ms).
 local NativePause = collectgarbage("setpause", 200)
 collectgarbage("setpause", NativePause)
-Sched.GcMs, Sched.GcPause = 1, (tonumber(NativePause) or 200) / 100
+Sched.GcMs, Sched.GcPause = 0, (tonumber(NativePause) or 200) / 100
 local GcLow = math.huge
 
 local function GcIdle(Stats)

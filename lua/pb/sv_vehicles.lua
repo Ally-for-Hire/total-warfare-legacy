@@ -559,9 +559,13 @@ local function Record(Ms, Job, Mode)
 	end
 end
 
--- After this many PB paster failures in a row, pastes go straight to AdvDupe2 for the rest of the map.
-local PASTER_FAILS = 3
+-- After PASTER_FAILS PB paster failures in a row the paster pauses PASTER_PAUSE s, then tries again. AdvDupe2 is no
+-- longer a live fallback: it builds the whole vehicle in one tick (a 0.5-2 s freeze on an average server) and fails the
+-- same way PB's paster did (a prop protection addon that rejects owner-less parts breaks both).
+local PASTER_FAILS, PASTER_PAUSE = 3, 30
 V.PasterFails = V.PasterFails or 0
+V.PasterPausedUntil = V.PasterPausedUntil or 0
+V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (tools/tests); never on by default
 
 local function Fallback(Req, Spot, Yaw, Why)
 	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(Why) .. ")")
@@ -577,7 +581,7 @@ local function Fallback(Req, Spot, Yaw, Why)
 end
 
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
-	if #V.Queue == 0 or PB.Paste.Active then return end
+	if #V.Queue == 0 or PB.Paste.Active or Now < V.PasterPausedUntil then return end
 	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
 	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
@@ -605,14 +609,13 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 		return
 	end
 	local Yaw = Req.Yaw or Req.Base:GetAngles().y
-	local Spot, ExitYaw = V.FindSpawnSpot(Req.Base:GetPos(), (Dec or {}).Footprint or 150, Yaw, { Req.Base })
+	local Spot, ExitYaw = V.FindSpawnSpot(Req.Base:GetPos(), (Dec or {}).Footprint or 150, Yaw, {})
 	Yaw = ExitYaw or Yaw
 	if not Spot then
 		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
 		return
 	end
 
-	if V.PasterFails >= PASTER_FAILS then return Fallback(Req, Spot, Yaw, "PB paster disabled after repeated failures") end
 	local Base = Req.Base
 	local Started, Err = V.SpawnAsync(Req.Entry, Spot, Yaw, function() return IsValid(Base) end, function(List, Controllers, PErr, Job)
 		if List then
@@ -622,7 +625,13 @@ PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 		end
 		if not IsValid(Base) then return end -- aborted with its base: nothing to report to
 		V.PasterFails = V.PasterFails + 1
-		Fallback(Req, Spot, Yaw, PErr)
+		if V.PasterFails >= PASTER_FAILS then
+			V.PasterFails, V.PasterPausedUntil = 0, CurTime() + PASTER_PAUSE
+			print("[PB] paste: " .. PASTER_FAILS .. " failures in a row; pausing vehicle spawns for " .. PASTER_PAUSE .. " s")
+		end
+		if V.AllowAD2Fallback then return Fallback(Req, Spot, Yaw, PErr) end
+		print("[PB] paste failed: " .. tostring(PErr))
+		if Req.OnFail then Req.OnFail(PErr) end
 	end)
 	if not Started then
 		if Req.OnFail then Req.OnFail(Err) end

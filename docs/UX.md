@@ -77,7 +77,12 @@ UI go through `NC.Humanize` (known causes become instructions; unknown ones are 
 Scoreboard (supply, income per minute, vehicles, zones, kills, losses, current plan per army), one square per zone in the
 owner's colour with a flashing outline while contested and a progress bar while being captured, world rings and zone
 markers, unit markers with class and current order ("MBT - Capturing Bravo"), kill feed (merged: thirty identical kills are
-one line with a count), hunted warning. Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`.
+one line with a count), hunted warning. Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`.
+
+**Default is minimal:** only zone markers and the hunted warning (`pb_hud 1`, every other part 0). The war is meant
+to be felt around the player, not read off the screen; the parts are opt-in in PB menu > Settings. GMod's own kill feed
+already lists NPC deaths, so the PB feed is off by default (two feeds read as a bug). The server sends unit markers and
+the feed only to players who show them.
 
 Cost rules: text and colours are built when data arrives (1 Hz markers, 2 Hz feed) or on a 0.5 s refresh, never per frame.
 Per frame only numbers go to `surface.*`. Remaining per-frame allocation is the engine's own: `ToScreen()` tables (capped at

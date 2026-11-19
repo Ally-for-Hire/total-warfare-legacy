@@ -32,12 +32,13 @@ end
 
 -- Inf.WarmStats: one row per warm-up NPC ({ Kind, Weapon, Ms }); the probe reports it (cold cost per pair).
 PB.Sched.Warmup = function()
-	local Done = PB.Sched.Span("inf.warmup")
 	for _, M in ipairs(WarmModels()) do
+		local Done = PB.Sched.Span("inf.warmup") -- measured per step, so the span is work, not wall time across yields
 		if util.IsValidModel(M) then util.PrecacheModel(M) end
+		Done()
 		PB.Sched.Yield()
 	end
-	Done()
+	local Done
 	local Pos, Stats = SpawnPoint(), {}
 	Inf.WarmStats = Stats
 	if not Pos then Stats.NoSpawnPoint = true return end

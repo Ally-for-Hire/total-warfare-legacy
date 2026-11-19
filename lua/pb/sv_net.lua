@@ -560,8 +560,9 @@ PB.Sched.Every("hud_units", 1, function()
 		end
 		net.WriteUInt(#Words, 4)
 		for _, W in ipairs(Words) do net.WriteString(string.sub(W, 1, 40)) end
-		net.WriteUInt(Mk.N, 7)
-		for I = 1, Mk.N do
+		local NMk = P:GetInfoNum("pb_hud_units", 0) ~= 0 and Mk.N or 0 -- markers only for players who show them
+		net.WriteUInt(NMk, 7)
+		for I = 1, NMk do
 			net.WriteUInt(Mk.Base[I], 3)
 			net.WriteInt(Mk.X[I], 16) net.WriteInt(Mk.Y[I], 16) net.WriteInt(Mk.Z[I], 16)
 			net.WriteUInt(Mk.Health[I], 4)
@@ -632,7 +633,7 @@ PB.Sched.Every("hud_feed", 0.5, function()
 	if #Feed == 0 then return end
 	local To = {}
 	for _, P in ipairs(player.GetHumans()) do
-		if P:GetInfoNum("pb_hud", 1) ~= 0 then To[#To + 1] = P end
+		if P:GetInfoNum("pb_hud", 1) ~= 0 and P:GetInfoNum("pb_hud_feed", 0) ~= 0 then To[#To + 1] = P end
 	end
 	if #To > 0 then
 		net.Start(PB.Net.Feed)

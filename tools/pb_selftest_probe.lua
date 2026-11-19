@@ -112,8 +112,44 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 	R[Ent:GetClass()] = (R[Ent:GetClass()] or 0) + 1
 	local P = Ent:GetPos()
 	U.RemovedAt = U.RemovedAt or string.format("t+%.1fs z=%d", CurTime() - (U.Spawned or CurTime()), P.z)
+	-- Whole vehicles vanished with no damage in one map basin: name who removed the baseplate and which brushes are there.
+	if Ent == U.Baseplate and (C.removal_traces or 0) < 6 then
+		C.removal_traces = (C.removal_traces or 0) + 1
+		local Near = {}
+		for _, E in ipairs(ents.FindInSphere(P, 400)) do
+			local Cl = E:GetClass()
+			if Cl:find("trigger", 1, true) or Cl:find("func_", 1, true) or Cl:find("point_", 1, true) then Near[Cl] = (Near[Cl] or 0) + 1 end
+		end
+		local Parts = {}
+		for Cl, N in pairs(Near) do Parts[#Parts + 1] = Cl .. "x" .. N end
+		Log("baseplate removed: %s at %d,%d,%d water=%d brushes=[%s] by%s", U.Entry.Name, P.x, P.y, P.z, Ent:WaterLevel(),
+			table.concat(Parts, " "), (debug.traceback("", 2) or ""):gsub("\n", " <"))
+	end
 end)
-hook.Add("PB_UnitDied", "PBTest", function(U, K) if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+-- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side.
+hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
+	local Sq = NPC.PB_Squad
+	if not Sq then return end
+	local function SideOf(E)
+		if not IsValid(E) then return end
+		if E.PB_Squad then return E.PB_Squad.Base end
+		if E.PB_Unit then return E.PB_Unit.Base end
+		if E.PB_ATM then return E.PB_ATM.Squad and E.PB_ATM.Squad.Base end
+	end
+	local S = SideOf(Att) or SideOf(Inf)
+	if S and not PB.BasesHostile(S, Sq.Base) then
+		C.team_kills_inf = (C.team_kills_inf or 0) + 1
+		local Key = "tk_" .. (IsValid(Att) and Att:GetClass() or "none") .. "_" .. (IsValid(Inf) and Inf:GetClass() or "none")
+		C[Key] = (C[Key] or 0) + 1
+	end
+end)
+hook.Add("PB_UnitDied", "PBTest", function(U, K)
+	-- kills_all: vehicle kills plus deaths whose last damage came from infantry rockets/missiles (credited to no unit).
+	local LD = U.LastDmg
+	local Cls = LD and (LD.Class or LD.Inflictor) or ""
+	if K or tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true) then C.kills_all = (C.kills_all or 0) + 1 end
+	if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	if K and K ~= U and not PB.BasesHostile(K.Base, U.Base) then C.team_kills = (C.team_kills or 0) + 1 Log("TEAM KILL %s killed ally %s", K.Entry.Name, U.Entry.Name) end
 	local P = U.Pos
 	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
 		P and string.format("%d,%d,%d", P.x, P.y, P.z) or "?", D and string.format("type=%d class=%s amount=%.0f ago=%.1f", D.Type, D.Class, D.Amount, CurTime() - D.At) or "none")
@@ -312,8 +348,27 @@ hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Due
 local function Finish(Reason)
 	local W = PB.Units and PB.Units.Worst
 	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
+	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		local S = B.PBState
+		local G = S and S.General
+		local M = G and G.Main
+		local N = 0
+		for _ in pairs(M and M.Members or {}) do N = N + 1 end
+		Notes[#Notes + 1] = string.format("general %s: %s, main state=%s target=%s members=%d, zones held=%d, units=%d",
+			B:GetFactionName(), G and "exists" or "NONE", tostring(M and M.State), tostring(M and M.Target), N, B:GetZonesHeld(), #(PB.Units.ForBase and PB.Units.ForBase(B) or {}))
+		local Ok, W = pcall(PB.Intel.World, B, PB.Units.ForBase(B), {})
+		if Ok and W then
+			local Z1 = W.Zones[1]
+			local U = G and Z1 and select(2, pcall(G.Utility, G, Z1, 500, W, Z1.MArmy or 1))
+			Notes[#Notes + 1] = string.format("  world: zones=%d threats=%d units=%d; zone1 owner=%s enemy=%s utility=%s", #W.Zones, #(W.Threats or {}), #(W.Units or {}),
+				tostring(Z1 and Z1.Owner), tostring(Z1 and Z1.Enemy), tostring(U))
+		else Notes[#Notes + 1] = "  world: error " .. tostring(W) end
+	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
+	C.ff_held = 0 -- shots held because an ally stood within splash range of the aim point (living units only)
+	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.ff_held = C.ff_held + (U.FFHeld or 0) end
+	C.pp_rejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0 -- owner-less parts a prop protection addon rejected (kept world-owned)
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
@@ -374,7 +429,17 @@ local function PickSpots()
 	return A, B, A:Distance(B)
 end
 
+local LastZoneN = -1
+timer.Create("PBTest_ZoneWatch", 1, 0, function()
+	if not (PB and PB.Zones) then return end
+	local N = #PB.Zones.All()
+	if N ~= LastZoneN then Log("zones now %d (t=%.0f)", N, CurTime() - (Start or CurTime())) LastZoneN = N end
+end)
+hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
+	if IsValid(E) and E:GetClass() == "pb_zone" and not PBTestZoneTrace then PBTestZoneTrace = true Log("first zone removed: %s", debug.traceback("", 2):gsub("%s+", " "):sub(1, 600)) end
+end)
 local function Setup()
+	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
@@ -401,7 +466,96 @@ local function Setup()
 	end
 	local A, B, Sep = PickSpots()
 	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
-	if not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
+	if Job.war_start then -- the player-facing path: a (bot) player presses "Start a war here" (PB.War.Start)
+		RunConsoleCommand("bot")
+		local Tries = 0
+		local function Press()
+			local Ply = player.GetBots()[1]
+			Tries = Tries + 1
+			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
+			Ply:SetPos(A + Vector(0, 0, 16))
+			local Made = PB.War.Start(Ply, { sides = 2 })
+			local Info = {}
+			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
+			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #PB.ActiveBases())
+			C.war_bases = Made and #Made or 0
+			-- "Fight for the side that needs help": the bot joins the weakest side; check hostility and enemy intel.
+			timer.Simple(20, function()
+				if not IsValid(Ply) then return end
+				local Mine = PB.War.WeakestBase()
+				if not IsValid(Mine) then Log("war_join: no weakest base") return end
+				Ply.PB_FactionID = Mine:GetPersistID()
+				for _, B in ipairs(PB.ActiveBases()) do
+					local Ok, W = pcall(PB.Intel.World, B, PB.Units.ForBase(B), {})
+					local Sees = false
+					for _, T in ipairs(Ok and W and W.Threats or {}) do if T.Player then Sees = true end end
+					Log("war_join: %s %s; hostile=%s; its general sees the player=%s", B:GetFactionName(), B == Mine and "(joined)" or "(enemy)",
+						tostring(PB.PlayerHostileTo(Ply, B)), tostring(Sees))
+				end
+			end)
+			-- Owner playtest: "I can't get into my own tank; the crew says it must be linked to something". The bot pastes a
+			-- crewed library tank as its own through AdvDupe2 (raw dupe, chips and all), then checks crew links and seats.
+			timer.Simple(45, function()
+				if not IsValid(Ply) or not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then Log("own_tank: no AdvDupe2") return end
+				local Pick
+				for _, E in pairs(PB.Vehicles.Library or {}) do
+					if not Pick and (E.Name == "T-85M" or E.Name == "LT-85" or E.Role == "MBT") then Pick = E end
+				end
+				local Raw = Pick and file.Read(Pick.File or Pick.ID, Pick.Root or "DATA")
+				local Dupe = Raw and PB.Codec.Decode(Raw)
+				if not Dupe then Log("own_tank: no dupe to paste") return end
+				local Where = Ply:GetPos() + Ply:GetForward() * 600 + Vector(0, 0, 60)
+				local Ok, Created = pcall(AdvDupe2.duplicator.Paste, Ply, Dupe.Entities, Dupe.Constraints or {}, Where, Angle(0, Ply:EyeAngles().y, 0), nil, true)
+				if not Ok then Log("own_tank: paste error %s", tostring(Created)) return end
+				timer.Simple(3, function()
+					if not IsValid(Ply) then return end
+					local Crews, Unlinked, Seats, NotMine, PBTagged = 0, 0, {}, 0, 0
+					for _, E in pairs(Created or {}) do
+						if IsValid(E) then
+							if E:GetClass() == "acf_crew" then Crews = Crews + 1 if not next(E.Targets or {}) then Unlinked = Unlinked + 1 end end
+							if E:IsVehicle() then Seats[#Seats + 1] = E end
+							if E.CPPIGetOwner and E:CPPIGetOwner() ~= Ply then NotMine = NotMine + 1 end
+							if E.PB_Unit then PBTagged = PBTagged + 1 end
+						end
+					end
+					local Entered, Verdict = false, nil
+					for _, S in ipairs(Seats) do
+						if not Entered then
+							Verdict = hook.Run("CanPlayerEnterVehicle", Ply, S, 0)
+							Ply:EnterVehicle(S)
+							Entered = Ply:InVehicle()
+						end
+					end
+					C.own_tank_unlinked, C.own_tank_entered = Unlinked, Entered and 1 or 0
+					Log("own_tank: %s crews=%d unlinked=%d seats=%d entered=%s (CanPlayerEnterVehicle=%s) parts not owned by the player=%d tagged as PB=%d",
+						tostring(Pick.Name), Crews, Unlinked, #Seats, tostring(Entered), tostring(Verdict), NotMine, PBTagged)
+					if Ply:InVehicle() then Ply:ExitVehicle() end
+				end)
+			end)
+			-- Owner playtest: "I can't get into my own vehicles". The bot spawns its own seat the sandbox way and gets in.
+			timer.Simple(30, function()
+				if not IsValid(Ply) then return end
+				local Seat = ents.Create("prop_vehicle_prisoner_pod")
+				if not IsValid(Seat) then Log("seat_enter: could not create a seat") return end
+				Seat:SetModel("models/nova/airboat_seat.mdl")
+				Seat:SetKeyValue("vehiclescript", "scripts/vehicles/prisoner_pod.txt")
+				Seat:SetPos(Ply:GetPos() + Ply:GetForward() * 80 + Vector(0, 0, 10))
+				Seat:Spawn() Seat:Activate()
+				if Seat.CPPISetOwner then Seat:CPPISetOwner(Ply) end
+				pcall(gamemode.Call, "PlayerSpawnedVehicle", Ply, Seat)
+				local Verdict = hook.Run("CanPlayerEnterVehicle", Ply, Seat, 0)
+				Ply:EnterVehicle(Seat)
+				timer.Simple(0.5, function()
+					if not IsValid(Ply) then return end
+					C.seat_ok = Ply:InVehicle() and 1 or 0
+					Log("seat_enter: %s (CanPlayerEnterVehicle=%s, owner=%s, prop protection=%s)", Ply:InVehicle() and "ok" or "FAILED",
+						tostring(Verdict), tostring(IsValid(Seat) and Seat.CPPIGetOwner and Seat:CPPIGetOwner()), NADMOD and "Nadmod" or (CPPI and CPPI.GetName and CPPI:GetName() or "none"))
+					if Ply:InVehicle() then Ply:ExitVehicle() end
+				end)
+			end)
+		end
+		Press()
+	elseif not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("pb_base")

@@ -4,6 +4,44 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
+### Owner playtest catalogue (2026-11-19: singleplayer, gm_bigcity_improved_lite, Nadmod, DLib, PAC3, Outfitter)
+
+The first real play session. Lag beats spectacle: "if it's laggy no one will use it". Status: F = fixed in code,
+T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm.py --nadmod`), O = open.
+
+| # | Problem | Cause | Fix | Status |
+|---|---|---|---|---|
+| 1 | No vehicles, "paste produced no controller" | Nadmod `CPPISetOwner(nil)` errors; ACF deletes every owner-less part | `PB.ACFGuards.InstallCPPI`: nil-owner calls that error are swallowed, part stays world-owned | F T R? |
+| 2 | Server dying once vehicles spawn | after 3 failures the paster switched to AdvDupe2 for the map: whole vehicle in one tick | no live AD2 fallback (`V.AllowAD2Fallback` opt-in); 3 failures pause spawns 30 s | F R? |
+| 3 | Lag spikes, client FPS, lerp 105 ms | too much going on for an average server (24 vehicles, 32+ NPCs) | defaults: `max_units 4`, `squads_per_base 2`, `squad_size 3`, `max_npcs 12`, `spawn_interval 20` | F R? |
+| 4 | War pacing | wanted: mostly stalemate, probing, a big push sometimes | war bases start 600 pts at income x1; staging up to 240 s | F (feel: O) |
+| 5 | HUD error cl_hud.lua:270 | score row drawn before its name width was measured | nil-safe width | F |
+| 6 | HUD error cl_hud.lua:193 `GetFactionName` | entity index reused by a non-base entity | guard on the method | F |
+| 7 | HUD too much / off-centre | everything on by default; widths measured once, fixed offsets | opt-in parts (`pb_hud_units/scores/feed/rings` default 0); measure at draw time | F (look: O) |
+| 8 | Two kill feeds | PB feed on top of GMod's | PB feed opt-in; server sends feed/markers only to players who show them | F |
+| 9 | HL2 rocket is an ERROR model | Lua-created `rpg_missile` without a model in singleplayer | precache + SetModel | F (look: O) |
+| 10 | Allies kill each other | friendly veto only checked the first entity on the muzzle line | splash veto: no fire with an ally within 350 u of the aim point; probe counts `team_kills`, `team_kills_inf`, `ff_held` | F T R? |
+| 11 | Vehicles stuck on their own base | spawn spot ignored the base prop ("hit pb_base combine_interface001") | base no longer exempt from the spawn hull check | F R? |
+| 12 | Stuck repeating the same moves | ladder rung 4 reset to rung 1 forever; watchdog counted reverse-and-return as progress | 2 full cycles = goal unreachable, remembered 90 s, unit holds; watchdog progress = closer to goal | F T |
+| 13 | Drive into places their size cannot reach | same loop as 12; choke memory per width exists | 12 stops the repeat; size-aware routing: O | partly |
+| 14 | Ignore fire to keep driving (casemates) | no reaction to being hit except target preference | casemates stop and turn onto a visible target; anyone hit by the target it sees stops to fight | F T |
+| 15 | Can't enter own spawned vehicles | not PB's seat lock (PB units only); suspect frozen server dropping +use | probe `seat_enter` with Nadmod | O |
+| 16 | No in-game sound | suspect: singleplayer server stalls starve the mixer (try `snd_restart`) | re-check after 2-3 | O |
+| 17 | Vehicle driving generally bad | many causes | 11, 12, 14 first; more after runs | O |
+| 18 | Vehicles spawn without their clips (found in run pt1, Nadmod) | proper_clipping asks CanTool for a nil player; Nadmod refuses; handler throws on `ply:ChatPrint` | ApplyMod answers CanTool yes for clip modifiers on player-less pastes; stand-in player | F T |
+| 19 | AA units "path=noroute" out of a narrow base (owner live log) | the new strict gap rule had no way out on bigcity lite | strict search first, soft fallback (`Nav.Stats.StrictMiss`) | F |
+| 20 | ULib error from clip_compat.lua (owner live log) | another clip addon's deferred hook calls `ply:IsValid()` on the stand-in | stand-in answers player methods; any other method is a no-op | F T |
+| 21 | CFW `mass_sv.lua:9 newMass nil` on some pastes | a mass modifier path calls SetMass(nil); source not found yet | minor, open | O |
+
+- **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
+  gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
+  or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
+- **Join flow verified (join1):** "Fight for the side that needs help" makes the joined side friendly and the enemy hostile, and the enemy general's intel sees the player at once.
+- **Top open:** stutter (~50 s per 10 min with a tick > 100 ms: LuaJIT atomic GC on a ~100 MB heap, paste spikes);
+  heap growth outside PB; infantry vs fast IFVs; owner checklist in docs/UX.md; gm_emp_* maps need subscribing.
+- **How to test:** `python tools/swarm.py --maps gm_construct,gm_bigcity_improved --duration 360 --war-start --keep-going`
+  (results in tools/runs/<tag>-<map>/, `python tools/analyze.py <tag>-<map>`). Headless: `luajit tests/run_tests.lua`.
+
 ### Parallel workstreams (manager: Fable, started 2026-11-19 04:20)
 
 Each worker has its own git worktree under `C:/Users/owner/gmodds/wt/<name>` (branch `ws/<name>`), a swarm `--slot`,
@@ -40,6 +78,44 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**Paste spike source (ACF, 2cb0265d): ACF detours Entity:PhysicsInitConvex/PhysicsInitMultiConvex and runs ComputeVolumetricMesh(self) in a timer.Simple(0) for every new part (lua/acf/core/networking/model_data/volumetrics_sh.lua:405-420), with no per-model cache: acf_ammo/acf_engine parts cost 70-83 ms each on the next tick, outside PB's budget. Fix belongs in ACF (cache the volumetric mesh by model+scale); candidate upstream issue for the owner.**
+
+**Heap budget: PB's decoded-dupe cache (V.Cache, 20 dupes) holds ~30 MB (headless measure) for the whole session, static, not growing. Stripping runtime keys saves 8 MB only with the risky `_`/ImprovedWeight/SolidMod keys; ClassData+OnDieFunctions alone save 0.4 MB. Freeing it needs a time-sliced decoder (re-decode costs 3-31 ms in one tick). The growth beyond ~90 MB is outside PB.**
+
+**Idle GC A/B (2026-11-19, 2x2 runs, 10 min flatgrass war-start):** off: >100 ms seconds 40/57, PB 0.78/0.88 ms/tick,
+worst tick 260-335 ms; on: 75/71, 1.12/1.05 ms, worst 148 ms. Default is now OFF (9ad64d7). Remaining stutter (~50
+seconds per 10 min over 100 ms) is LuaJIT's atomic phase on a ~100 MB heap plus paste spikes: shrinking the heap
+(owner outside PB's tables) is the next lever.
+
+**TOP OPEN PERF (soak1, 20 min war-start, bigcity + flatgrass, all gates pass, no errors/hangs):** (1) Lua heap floor
+climbs 49 -> 117 MB (bigcity) and 49 -> 133 MB (flatgrass), peak 293 MB; PB's own tables are bounded (dead units leave
+Units.List; debug recorder ring 2048 + capped tracks), G.ACF barely grows: the owner is outside PB's tables (ACF bullets/
+effects, prop2mesh/proper_clipping caches, engine). Next: census by global table with byte estimates, or a soak with
+PB idle and players spawning/removing the same dupes, to name the owner. (2) Hitches: 169 of 1200 s had a tick > 100 ms;
+idle-GC steps of 147-165 ms freeing ~0 KB happened 204 times (LuaJIT atomic phase over a 100-290 MB heap; the idle-GC
+step lands it in PB's budget, without it allocation would land it anyway). Next: measure ticks with idle GC off
+(GcMs=0) vs on in a 10-min run; try collectgarbage("setstepmul") tuning; shrink the heap per (1).
+
+**Duel duel1 (IFV vs 4-man squad, speed-aware AT weapon choice 247facc): squad survives 42-50 s (was 11-19 s) but still 0 kills; the AA-35 stops to shoot, so most shots are not "fast" context. Open.**
+
+**Run ws9 (4 infantry squads per base, was 2; seed 22, war-start 360 s): ALL gates pass on 3 maps; kills incl. infantry construct 9, flatgrass 21 (17 vehicle + missiles), bigcity 1 (25 hits: armies met late, one seed); PB mean 0.79-1.03 ms/tick, unchanged. Kept.**
+
+**MILESTONE run ws8 (2026-11-19, seed 22, the player path "Start a war here", 360 s): ALL gates pass on gm_construct, gm_bigcity_improved and gm_flatgrass (kills 4/2/13, caps 3/3/6, no PB errors). General fallback 0.7 -> 0.9 (sim vs rusher exchange 0.58 -> 1.00).**
+
+**First real client connection (2026-11-19, run cl1, gm_construct war): the owner's GMod client connected to a test server (use the LAN IP the server prints, not 127.0.0.1), loaded PB's 75 client Lua files, ran the HUD ~3 min with a live war, opened `pb_menu`: zero PB client errors. `pb_debug_overlay` correctly refused a non-admin. Not verified: how the menu and HUD look (window was not visible for a screenshot).**
+
+**Run ws7 (war-start construct 360 s, + self-destructing dupes count as undrivable): ALL gates pass (11 kills, 5 caps); didikrup LT2 bought once instead of 5x. "unexplained_deaths" are mostly infantry/missile kills (why=removed, last damage rpg_missile/acf_missile): the probe credits only PB-vehicle killers.**
+
+**Run ws6 (war-start, 360 s, after the zone fix 2a6b88b): bigcity and flatgrass pass ALL gates (kills 5/18, caps 3/5); construct 8 kills 5 caps, fails only `moved`.** Root cause of quiet wars: a same-tick zone regeneration counted the zones it had just removed and made none, so every Start-a-war war had 0 zones.
+
+"Start a war here" now tested end to end (probe `--war-start`: a bot player presses it). Fixed: bigcity preset put
+armies 28 km apart (presets pulled in to ~9000 u); construct placed them 3300 u apart (two armies now go on the longest
+drivable axis, pulled in to ~9000 u, like the probe's proven layout); war bases began with 300 pts x1 income (now 1200,
+x2); generals only hunted (hunt kill value 1 -> 0.75; sim vs rusher zones 2-5 -> 5-2, exchange 1.00 -> 0.58). Run ws4
+(war-start bigcity 480 s): 860 hits, 4 kills, 0 captures before the weight change; ws5 checks the change.
+
+Startup: infantry warm-up first-use costs are single engine calls (first NPC per class 70-384 ms, first panzerschreck 238, bazooka 159; total ~1.1 s CPU at t=-6 s, before play): accepted as a loading burst. Steady state (ft1, seed 33, all gates pass on 3 maps): PB mean 0.85-1.08 ms/tick, server tick on time. Worst unit steps: AA-35 gun fire 23.7 ms (ACF Shoot), WCV-105 Slow 27.9 ms: single samples, watch.
+
 Aim fix (38d828a): units hold fire when the muzzle trace hits world short of the target and creep forward to clear cover. Run aim2 (seed 22): ALL gates pass on 2x gm_bigcity_improved + construct; bigcity hits/shots 58/87 and 236/370 (was 70/1919, shells into buildings). Paster skips mass modifiers without a mass. Open perf: worst single unit Fast step 28-39 ms (AA-35, SPG-170); run ft1 splits it into aim/fire/drive.
 
 Run ch2 (main f06b0f8, 300 s): construct and flatgrass pass all gates (flatgrass: 6 missile + 1 SWEP kills); bigcity fails killed (7 ready, 1919 shots, 70 hits, 0 kills: units fire a lot but rarely hit in streets; next task: street LOS/aim on bigcity). Chip log lines now clean.
@@ -49,13 +125,7 @@ Run m5 (2x gm_bigcity_improved 600 s, ACF loop guard installed): no hang, no PB 
 F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
 no PB errors on either map. Lethality per missile not yet measured (combat worker).
 
-- **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
-- **Last green commit:** see `git log -1`
-- **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
-  PB Menu and HUD (no client has ever connected).
-- **Verified:** addon loads on the dedicated server with no PB errors; 16 bundled ACF dupes seeded;
-  navmesh builds on `gm_construct` (1133 nodes, 45 components); zones generate and capture;
-  38 headless tests pass.
+
 
 ## Task queue
 
