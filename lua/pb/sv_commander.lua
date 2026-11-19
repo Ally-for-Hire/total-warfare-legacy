@@ -1,5 +1,5 @@
--- Per-base strategic AI: income, zone priorities, force assignment and vehicle selection.
--- Event-driven replans (zone captured/lost, unit ready/died) plus a slow periodic pass.
+-- Per-base strategic AI: income, the general's plan (sv_general.lua, docs/GENERAL.md) turned into unit orders, and
+-- vehicle selection from the general's composition request. Event-driven replans plus a slow periodic pass.
 
 PB.Commander = PB.Commander or {}
 local Cmd = PB.Commander
@@ -102,88 +102,6 @@ local function Assess(Base)
 	return Out
 end
 
-local function OrderFor(Info, Base, U)
-	local Z = Info.Zone
-	local ZPos, R = Z:GetPos(), Z:GetRadius()
-	if Info.Mine then
-		-- Defend: take a firing position on the threatened side, inside the zone.
-		local Dir = Info.ThreatPos and (Info.ThreatPos - ZPos) or (ZPos - Base:GetPos())
-		Dir.z = 0
-		Dir:Normalize()
-		local Side = Angle(0, math.Rand(-35, 35), 0)
-		Dir:Rotate(Side)
-		return { Type = "defend", Zone = Z, Pos = ZPos + Dir * R * 0.55 }
-	end
-	local Off = VectorRand() * Vector(R * 0.35, R * 0.35, 0)
-	return { Type = Info.Threat > 0 and "attack" or "capture", Zone = Z, Pos = ZPos + Off }
-end
-
--- Force assignment --------------------------------------------------------------------------------
-
-local function Plan(Base, MyUnits)
-	local Infos = Assess(Base)
-	local ByZone = {}
-	for _, I in ipairs(Infos) do ByZone[I.Zone] = I end
-
-	local Free = {}
-	for _, U in ipairs(MyUnits) do
-		if U.Activated and U.Alive and not (U.Order and U.Order.Type == "retreat") then
-			local Cur = U.Order and U.Order.Zone
-			local Info = Cur and ByZone[Cur]
-			-- Stickiness: keep working the current zone while it still needs power.
-			if Info and Info.Assigned < math.max(Info.Need, Info.Mine and 0 or 1) then
-				Info.Assigned = Info.Assigned + U.Power
-			else
-				Free[#Free + 1] = U
-			end
-		end
-	end
-
-	local function TakeNearest(Pos, PreferRole)
-		local Best, BestI, BestScore = nil, nil, math.huge
-		for I, U in ipairs(Free) do
-			local Score = U.Pos:Distance(Pos)
-			if PreferRole == "LT" and not U.Traits.Capturer then Score = Score * 1.6
-			elseif PreferRole and PreferRole ~= "LT" and U.Role ~= PreferRole then Score = Score * 1.6 end
-			if Score < BestScore then Best, BestI, BestScore = U, I, Score end
-		end
-		if BestI then table.remove(Free, BestI) end
-		return Best
-	end
-
-	for _, Info in ipairs(Infos) do
-		local Prefer = (not Info.Mine and Info.Threat == 0) and "LT" or (Info.Threat > 1.5 and "MBT" or nil)
-		while Info.Assigned < Info.Need and #Free > 0 do
-			local U = TakeNearest(Info.Zone:GetPos(), Prefer)
-			U:SetOrder(OrderFor(Info, Base, U))
-			Info.Assigned = Info.Assigned + U.Power
-		end
-		if #Free == 0 then break end
-	end
-
-	-- Leftovers: reinforce the top priority zone, or push toward the nearest enemy base.
-	for _, U in ipairs(Free) do
-		local Top = Infos[1]
-		if Top then
-			if not (U.Order and U.Order.Zone == Top.Zone) then U:SetOrder(OrderFor(Top, Base, U)) end
-		elseif not U.Order then
-			local Enemy, BestD = nil, math.huge
-			for _, B in ipairs(PB.ActiveBases()) do
-				if PB.BasesHostile(B, Base) then
-					local D = B:GetPos():Distance(U.Pos)
-					if D < BestD then Enemy, BestD = B, D end
-				end
-			end
-			if Enemy then
-				local Dir = (U.Pos - Enemy:GetPos()):GetNormalized()
-				U:SetOrder({ Type = "attack", Pos = Enemy:GetPos() + Dir * (Enemy:GetExclusion() + 900) })
-			end
-		end
-	end
-
-	return Infos
-end
-
 -- Production --------------------------------------------------------------------------------------
 
 local function Roster(Base)
@@ -224,7 +142,7 @@ local function WantedRole(Infos, Base)
 	return Heavy >= 2 and "MBT" or "IFV"
 end
 
-local function Produce(Base, S, Infos, Live, Now)
+local function Produce(Base, S, Infos, Live, Now, R)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
 	if Live + S.Pending >= Base:GetMaxUnits() then return end
@@ -234,7 +152,7 @@ local function Produce(Base, S, Infos, Live, Now)
 	local Options = Roster(Base)
 	if #Options == 0 then return end
 
-	local Want = WantedRole(Infos, Base)
+	local Want = R and AFFINITY[R.Want] and R.Want or WantedRole(Infos, Base) -- the general asks for a counter
 	local Points = Base:GetPoints()
 	local Best, BestScore, Dream, DreamScore = nil, 0, nil, 0
 	for _, E in ipairs(Options) do
@@ -284,7 +202,7 @@ local function Produce(Base, S, Infos, Live, Now)
 			S.Stats.Spawned = S.Stats.Spawned + 1
 			S.LastError = nil -- a success clears the last failure, so the base no longer reports a stale one
 			local U = Units.Create(Base, Best, List, Controllers)
-			if U then U.BuyCtx = BuyCtx end
+			if U then U.BuyCtx, U.BuyPlan, U.BuyCls = BuyCtx, R and R.Plan, R and R.WantCls end
 		end,
 		OnFail = function(Err)
 			S.Pending = math.max(0, S.Pending - 1)
@@ -294,6 +212,55 @@ local function Produce(Base, S, Infos, Live, Now)
 			if PB.Notify then PB.Notify("[" .. Base:GetFactionName() .. "] spawn failed: " .. tostring(Err), Color(255, 120, 80), true) end
 		end,
 	})
+end
+
+-- The general ------------------------------------------------------------------------------------
+
+local function RolesOf(Base)
+	local Out, Seen = {}, {}
+	for _, E in ipairs(Roster(Base)) do
+		local Role = V.Role(E)
+		if not Seen[Role] then Seen[Role] = true Out[#Out + 1] = Role end
+	end
+	return Out
+end
+
+-- The general decides (grouped orders: rally, then attack together); the commander only translates. Infos (zone
+-- assessment) still feeds infantry and the production fallback, with the general's objective moved to the front.
+local function Strategize(Base, S, Mine)
+	local G = S.General
+	if not G then
+		local Name = Base:GetFactionName()
+		G = PB.General.New({ Name = Name, Log = function(M) MsgN("[PB] general " .. Name .. ": " .. M) end })
+		S.General = G
+	end
+	local R = G:Think(PB.Intel.World(Base, Mine, RolesOf(Base)))
+	for _, O in ipairs(R.Orders) do
+		local U = O.Unit.Ref
+		if U and U.Alive then U:SetOrder({ Type = O.Type, Zone = O.Zone and O.Zone.Ent or nil, Pos = Vector(O.X, O.Y, O.Z), Task = O.Task }) end
+	end
+	local Infos = Assess(Base)
+	local Focus = R.Target and R.Target.Ent or R.Rally and R.Rally.Ent
+	for I, Info in ipairs(Infos) do
+		if Info.Zone == Focus then table.remove(Infos, I) table.insert(Infos, 1, Info) break end
+	end
+	return R, Infos
+end
+
+--- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
+function Cmd.GeneralStats()
+	local Out = {}
+	for _, B in ipairs(PB.ActiveBases()) do
+		local G = B.PBState and B.PBState.General
+		if G then
+			local St = G.Stats
+			Out[B:GetFactionName()] = { plan = G.Plan, want = G.Want, vs = G.WantCls, army = G.Army, reserve = G.ResCost,
+				assaults = St.Assaults, fallbacks = St.Fallbacks, letgo = St.Abandons, switches = St.Switches, groups = St.Groups,
+				orders = St.Orders, evades = St.Evades, killed = St.KilledCost, lost = St.LostCost,
+				exchange = St.LostCost > 0 and math.Round(St.KilledCost / St.LostCost, 2) or nil, plans = St.Plans }
+		end
+	end
+	return Out
 end
 
 -- Main loop ---------------------------------------------------------------------------------------
@@ -315,13 +282,13 @@ PB.Sched.Every("commander", 1, function(Now)
 			if Now >= S.ReplanAt then
 				S.ReplanAt = Now + PLAN_EVERY
 				local Done = PB.Sched.Span("commander.plan")
-				local Infos = Plan(Base, Mine)
+				local R, Infos = Strategize(Base, S, Mine)
 				Done()
 				Done = PB.Sched.Span("commander.infantry")
 				if PB.Infantry then PB.Infantry.Plan(Base, Mine, Infos) end
 				Done()
 				Done = PB.Sched.Span("commander.produce")
-				if Now >= (S.BackoffUntil or 0) then Produce(Base, S, Infos, #Mine, Now) end
+				if Now >= (S.BackoffUntil or 0) then Produce(Base, S, Infos, #Mine, Now, R) end
 				Done()
 			end
 		end
