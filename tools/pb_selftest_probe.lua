@@ -318,6 +318,9 @@ local function Setup()
 			pcall(AdvDupe2.Decode, Raw)
 			local DecodeMs = (SysTime() - T0) * 1000
 			T0 = SysTime()
+			PB.Codec.Decode(Raw)
+			local CodecMs = (SysTime() - T0) * 1000
+			T0 = SysTime()
 			local Src = file.Read("pb_selftest/pre_" .. (string.gsub(E.ID, "[^%w]", "_")) .. ".txt", "DATA")
 			local Fn = Src and CompileString(Src, "pre", false)
 			local Pre = type(Fn) == "function" and Fn()
@@ -325,7 +328,7 @@ local function Setup()
 			T0 = SysTime()
 			local List, _, Err = PB.Vehicles.Spawn(E, A + Vector(0, 0, 4), 0)
 			local PasteMs = (SysTime() - T0) * 1000
-			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
+			Bench[#Bench + 1] = { id = Ids[N], name = E.Name, type = PB.Vehicles.Role(E), decode_ms = DecodeMs, codec_ms = CodecMs, read_ms = ReadMs, decompress_ms = DecompressMs, pre_ms = PreMs, pre_ok = istable(Pre), raw_bytes = #Raw, dec_bytes = #Dec, pre_bytes = Src and #Src or 0, paste_ms = PasteMs, ents = List and #List or 0, err = Err }
 			if List then PB.Vehicles.RemoveEnts(List) end
 			if N >= #Ids then Finish("duration") end
 		end)

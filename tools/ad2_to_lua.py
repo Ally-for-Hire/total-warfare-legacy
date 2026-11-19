@@ -29,7 +29,7 @@ def esc(s):
 
 
 def num(n):
-    return repr(n) if isinstance(n, int) else ("%.9g" % n)
+    return repr(n)  # round-trip exact: the decoder test compares doubles bit for bit
 
 
 def lua(v, depth=0):

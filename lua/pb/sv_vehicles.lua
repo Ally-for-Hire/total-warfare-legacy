@@ -152,17 +152,11 @@ function V.Decode(E)
 	local C = V.Cache[E.ID]
 	if C then return C end
 
-	if not AdvDupe2 or not AdvDupe2.Decode or not (AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
-		return nil, "Advanced Duplicator 2 is not installed"
-	end
-
 	local Raw = file.Read(Path, E.Root or "DATA")
 	if not Raw then return nil, "cannot read " .. Path end
 
-	local Ok, Success, Dupe = pcall(AdvDupe2.Decode, Raw)
-	if not Ok then return nil, "decode error: " .. tostring(Success) end
-	if not Success or not istable(Dupe) then return nil, "decode failed: " .. tostring(Dupe) end
-	if not Dupe.Entities or not Dupe.HeadEnt then return nil, "not an AdvDupe2 contraption" end
+	local Dupe, DecodeErr = PB.Codec.Decode(Raw) -- PB's own reader: AD2's deserializer is ~99 % of its decode time
+	if not Dupe then return nil, "decode failed: " .. tostring(DecodeErr) end
 
 	local HasController = false
 	for _, Ent in pairs(Dupe.Entities) do
@@ -221,6 +215,9 @@ end
 function V.Spawn(E, Pos, Yaw)
 	local C, Err = V.Decode(E)
 	if not C then E.Error = Err return nil, nil, Err end
+	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then
+		return nil, nil, "Advanced Duplicator 2 is not installed" -- the paste step still needs it (docs/PASTE.md)
+	end
 
 	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
 	local Created, PErr = PasteGuarded(Ents, Cons, Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0))

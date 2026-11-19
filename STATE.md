@@ -163,7 +163,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   its Lua deserializer (byte-by-byte reads through `data/ad2temp.txt`), not LZMA.** Pre-decoded form costs 7.2 MB of source
   (vs 675 KB of AD2 files). Conclusion: a string-based pure-Lua reader of the decompressed bytes should reach the
   pre-decoded numbers with no shipped data, no temp file, and for any dupe (custom ones too): task P4.
-- [ ] **P4 Pure-Lua v5 decoder on a string (performance + AD2 bypass).** New `lua/pb/sh_dupecodec.lua`: `Codec.Parse(raw)` ->
+- [x] **P4 Pure-Lua v5 decoder on a string (performance + AD2 bypass).** New `lua/pb/sh_dupecodec.lua`: `Codec.Parse(raw)` ->
   info table + decompressed body via `util.Decompress(payload, MaxSize)`, and `Codec.Read(body)` -> table, following
   docs/PASTE.md section 1 exactly (tags 0-255, back-references, int16/uint32/double little-endian via byte math, bounds
   checks everywhere, depth and size caps; errors returned, never thrown). Tests first: `tests/gen_fixtures.py` writes the
@@ -171,6 +171,14 @@ features.** Within a class keep list order. A task that finds new work writes it
   `tests/run_tests.lua` decodes each body headless and compares with the oracle (values, vectors, back-references).
   Then wire `V.Decode` to use it and time it with `--paste-bench`. *Done when:* all 16 dupes match the oracle headless and the
   in-game decode column is < 60 ms per dupe.
+  *Result (verified 2026-11-19; tests first: suite failed on the missing file, then `88 passed, 0 failed` in 0.6 s):*
+  `lua/pb/sv_dupecodec.lua` (150 lines): `Codec.Read/Parse/Decode`, bounds-checked, depth/value/size capped, never throws.
+  All 16 bundled dupes match the Python oracle exactly (doubles bit for bit); truncated, empty, bad back-reference,
+  trailing-bytes, wrong-magic and wrong-revision inputs return errors. `V.Decode` now uses it; the AD2-installed check moved
+  to `V.Spawn` (paste still needs AD2). **In game (run p4b, two maps): PB codec 3.5-31 ms per dupe vs AD2 decode 155-770 ms
+  (25-40x faster)**, including file read and `util.Decompress`. Gameplay run p4c on both maps: no PB errors, ready 8/7,
+  shots 772/533, hits 266/332, kills 3/4. Library entries now load even when AD2 is absent. Fixtures:
+  `python tests/gen_fixtures.py` (gitignored; run_tests prints SKIPPED if missing).
 
 ### Phase 1 — Prove the core loop (vehicles only: run with `pb_infantry 0`)
 
@@ -322,3 +330,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.8 and 1.9 done: infantry and vehicle first-use stalls moved to before play (commander 3.7 s -> 0, worst paste 1184 -> 232 ms). Tasks P1, P2 written. Owner directive recorded: adaptive choice + full capability use (R2, R3); parallelism/outsourcing research (R1).
 - 2026-11-19: R1 first pass done (docs/PARALLELISM.md); P3 written.
 - 2026-11-19: P3 done: AD2 decode time is ~99 % deserializer, LZMA is 1-7 ms. P4 (pure-Lua decoder, tested against the Python oracle) written; doing it next.
+- 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).

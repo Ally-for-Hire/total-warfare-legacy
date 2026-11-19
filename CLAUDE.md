@@ -60,7 +60,7 @@ should go through the adaptive selector once it exists (PLAN.md "Adaptive choice
 | # | Check | Command (run from the repo root) | Cost |
 | --- | --- | --- | --- |
 | 1 | Syntax, every file | `for f in $(find lua tools -name "*.lua"); do luajit -bl "$f" > /dev/null || echo "FAIL $f"; done` | instant |
-| 2 | Headless logic tests | `luajit tests/run_tests.lua` | 1 s |
+| 2 | Headless logic tests | `python tests/gen_fixtures.py` (once per clone) then `luajit tests/run_tests.lua`; `SKIPPED` means fixtures are missing | 1 s |
 | 3 | Regression guard | `python C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py lua tests tools` | 1 s |
 | 4 | Server scenarios, in parallel | `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag <name>` (prints verdicts; details: `python tools/analyze.py <name>-<map>`) | 2–4 min |
 
