@@ -4,6 +4,24 @@ The live ledger. Updated after every task. If this file and reality disagree, fi
 
 ## Now
 
+### Parallel workstreams (manager: Fable, started 2026-11-19 04:20)
+
+Each worker has its own git worktree under `C:/Users/owner/gmodds/wt/<name>` (branch `ws/<name>`), a swarm `--slot`,
+and the shared rules in `C:/Users/owner/gmodds/wt/BRIEF.md`. Workers do not edit STATE/PLAN; the manager merges
+branches into `main`, reruns the gates, and records results here.
+
+| Worker | Slot | Scope | Status |
+| --- | --- | --- | --- |
+| combat | 1 | F1 + R6a: infantry AT/AA lethality, player vehicles/aircraft as targets, docs/MATCHUPS.md | running |
+| general | 2 | R6: intel, threat->counter learning, plans (stage, pressure, flank, reserve), grouped orders | running |
+| mobility | 3 | R5: stall causes, unstuck ladder, wide-vehicle paths, bigcity 10-minute gates, more maps | running |
+| perf | 4 | P1 incremental homebrew paste, P5 heap creep, hot-path sweep | running |
+| client | 5 | R4: zero-decision menu, fix-it errors, HUD/labels/kill feed, net validation | running |
+| research | - | R7: DakTank, EMP maps, ACE NPCs, AAS, commander-AI techniques -> docs/R7_FINDINGS.md | running |
+
+F1 first result (run f1, `--no-sweps`, 150 s): construct 7 guided missiles launched, 3 detonated, 8 kills overall,
+no PB errors on either map. Lethality per missile not yet measured (combat worker).
+
 - **Phase:** 0 — Safe ground (Gate 0 passed; Phase 0 complete; next: 1.1)
 - **Last green commit:** see `git log -1`
 - **Unverified in game:** vehicle spawn → drive → fire (never observed), infantry squads, player aggro,
