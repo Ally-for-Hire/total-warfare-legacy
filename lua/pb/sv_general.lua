@@ -185,8 +185,7 @@ function G:Think(W)
 	Stats.Thinks = Stats.Thinks + 1
 	local Zones, Units, Out = W.Zones, W.Units, {}
 	local ById, ZById, Army, NArmy, Free, ByRole = {}, {}, 0, 0, {}, {}
-	for I, U in ipairs(Units) do
-		U.Seq = I
+	for _, U in ipairs(Units) do
 		if not U.Busy and not U.Fixed then
 			ById[U.Id], Army, NArmy = U, Army + U.Cost, NArmy + 1
 			ByRole[U.Class] = (ByRole[U.Class] or 0) + U.Cost
@@ -324,7 +323,7 @@ function G:Think(W)
 		if Res.Cost >= ResWant * 0.6 then Stats.ResHeld = Stats.ResHeld + 1 end
 	end
 
-	-- 3. Main effort: choose the objective with the best value per cost risked; stick to it unless clearly beaten.
+	-- 3. Main effort: choose the objective with the best expected net value; stick to it unless clearly beaten.
 	local Off = Army - Res.Cost
 	for _, Gr in pairs(Defending) do Off = Off - Gr.Cost end
 	local Best, BestU, BestNeed, MaxE = nil, -huge, 0, 0
