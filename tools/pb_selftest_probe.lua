@@ -91,6 +91,23 @@ local function WrapFire(Class, Key)
 end
 
 hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
+-- ACF's autotester on every PB vehicle 5 s after it is ready: which faults PB's paste leaves (links, fuel, crew, armour).
+hook.Add("PB_UnitReady", "PBTest_Autotest", function(U)
+	timer.Simple(5, function()
+		if not (U.Alive and IsValid(U.Baseplate) and ACF and ACF.RunAllBaseplateAutotests) then return end
+		local Ok, Results, Faults = pcall(ACF.RunAllBaseplateAutotests, U.Baseplate)
+		if not Ok then Log("autotest %s: error %s", U.Entry.Name, tostring(Results)) return end
+		local Parts = {}
+		for _, T in ipairs(Results) do
+			if not T.OK then
+				local N = istable(T.Results) and #T.Results or 1
+				Parts[#Parts + 1] = T.Test.ID .. "=" .. N
+				C["autotest_" .. T.Test.ID] = (C["autotest_" .. T.Test.ID] or 0) + N
+			end
+		end
+		Log("autotest %s: %d faults [%s]", U.Entry.Name, Faults or 0, table.concat(Parts, " "))
+	end)
+end)
 hook.Add("PB_ATLaunched", "PBTest", function(NPC, _, Prof)
 	C.at_launched = (C.at_launched or 0) + 1 local K = Prof == "swep" and "at_launch_swep" or "at_launch_guided" C[K] = (C[K] or 0) + 1
 	local W = Prof == "swep" and IsValid(NPC) and NPC.PB_SwepM and NPC.PB_SwepM.Launcher -- which pack launcher (combat-3)
