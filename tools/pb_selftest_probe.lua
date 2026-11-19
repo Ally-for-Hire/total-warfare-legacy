@@ -6,6 +6,8 @@ if not SERVER then return end
 
 local DIR = "pb_selftest"
 local Job = util.JSONToTable(file.Read(DIR .. "/job.txt", "DATA") or "") or {}
+local Seed = tonumber(Job.seed) or os.time() % 100000 -- recorded in result.json: rerun with --seed to repeat a run
+math.randomseed(Seed)
 local Duration = Job.duration or 240
 local Rows, Notes, Errors, Bench, NPCBench = {}, {}, {}, {}, {}
 local C = { shots = 0, rack_shots = 0, hits = 0, kills = 0, caps = 0, lost = 0, recycled = 0, ready = 0 }
@@ -185,7 +187,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, start = Start, paste_bench = Bench, npc_bench = NPCBench }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
