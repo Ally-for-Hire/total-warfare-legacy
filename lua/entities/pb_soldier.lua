@@ -270,6 +270,12 @@ end
 -- Death: no server ragdoll (the client builds its own, which cl_hud caps), and the NPC hooks PB listens to still run.
 function ENT:OnKilled(Dmg)
 	hook.Run("OnNPCKilled", self, Dmg:GetAttacker(), Dmg:GetInflictor())
-	self:BecomeRagdollOnClient()
-	SafeRemoveEntityDelayed(self, 0.2)
+	if isfunction(self.BecomeRagdollOnClient) then
+		self:BecomeRagdollOnClient()
+		SafeRemoveEntityDelayed(self, 0.2)
+	else
+		-- Not available on NextBots in every build: a server ragdoll, which PB's corpse rule (sv_infantry.lua) turns to
+		-- debris, removes after 8 s and caps at 6. BecomeRagdoll removes the bot itself.
+		self:BecomeRagdoll(Dmg)
+	end
 end
