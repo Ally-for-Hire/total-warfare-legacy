@@ -293,7 +293,9 @@ function G:Think(W)
 	-- 2. Reserve: a share of the army waits near home; surplus beyond 1.5x the share goes back to work.
 	local PrevT = Main.Target and ZById[Main.Target]
 	local Breaking = PrevT and PrevT.Owner == 1 and (PrevT.Contact or 0) > 0 -- the main body defends: the reserve joins it
-	local ResWant = NArmy >= Cfg.ReserveMinUnits and not Breaking and Army * Cfg.ReserveFrac or 0
+	local Known = W.Threats and #W.Threats > 0 -- a reserve backs us against a known enemy, not against nothing
+	if not Known then for _, Z in ipairs(Zones) do if Z.Enemy > 0 then Known = true break end end end
+	local ResWant = NArmy >= Cfg.ReserveMinUnits and Known and not Breaking and Army * Cfg.ReserveFrac or 0
 	local ResPos, ResSafe = W.Home, max(ResWant, Res.Cost, 1) * 0.8
 	for _, Z in ipairs(Zones) do
 		if Z.Owner == 1 and Z.Contact <= 0 and (ResPos == W.Home or D2(Z.Pos, W.Home) < D2(ResPos, W.Home)) then
@@ -402,9 +404,11 @@ function G:Think(W)
 			for _, U in pairs(Main.Members) do
 				if D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Got, GotN = Got + U.Cost, GotN + 1 end
 			end
-			if Got >= Need and GotN >= min(2, Main.N) and (Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
+			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
+			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
+			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
 				Main.State, Main.LaunchCost, Main.Wave = "go", Got, {}
-				for UId, U in pairs(Main.Members) do if D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
+				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
 				Stats.Assaults = Stats.Assaults + 1
 				Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
 				self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(Cur.Name or Cur.Id), GotN, Got, E, Got / max(E, 1)))
