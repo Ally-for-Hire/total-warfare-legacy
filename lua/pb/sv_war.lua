@@ -84,17 +84,16 @@ local function NavCandidates(Anchor)
 	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
 	local Root = Nav.Nearest(Anchor)
 	local Comp = Root and Nav.Comp[Root]
-	if not Comp then -- the anchor is off the graph: use the largest connected piece
-		local Counts, Best, BestN = {}, nil, 0
-		for N = 1, Nav.Count do
-			local C = Nav.Comp[N]
-			if C then
-				Counts[C] = (Counts[C] or 0) + 1
-				if Counts[C] > BestN then Best, BestN = C, Counts[C] end
-			end
+	local Counts, Best, BestN = {}, nil, 0
+	for N = 1, Nav.Count do
+		local C = Nav.Comp[N]
+		if C then
+			Counts[C] = (Counts[C] or 0) + 1
+			if Counts[C] > BestN then Best, BestN = C, Counts[C] end
 		end
-		Comp = Best
 	end
+	-- Off the graph, or on a small piece (a courtyard, a spawn room): the war goes on the largest connected piece.
+	if not Comp or (Counts[Comp] or 0) < BestN * 0.4 then Comp = Best end
 	if not Comp then return end
 	local Cands, Comps = {}, {}
 	local Stride = math.max(1, math.floor(Nav.Count / 700))
@@ -125,14 +124,23 @@ PB.MapPresets = PB.MapPresets or {
 	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
 }
 local PRESET_REACH = 2500
+local PRESET_MAX_SEP, PRESET_SEP = 10000, 9000
 
 local function PresetWants(Cands, Count)
 	local P = PB.MapPresets[game.GetMap()]
 	if not (P and Count == 2 and Cands and #Cands > 0) then return end
 	local Want = {}
+	local X1, Y1, X2, Y2 = P[1] and P[1][1], P[1] and P[1][2], P[2] and P[2][1], P[2] and P[2][2]
+	if not (NC.Finite(X1) and NC.Finite(Y1) and NC.Finite(X2) and NC.Finite(Y2)) then return end
+	-- Presets are whole-map team spawns; PB armies fight best ~9000 u apart. Keep the axis, pull both ends in.
+	local D = math.sqrt((X2 - X1) ^ 2 + (Y2 - Y1) ^ 2)
+	if D > PRESET_MAX_SEP then
+		local Mx, My, K = (X1 + X2) / 2, (Y1 + Y2) / 2, PRESET_SEP / D
+		X1, Y1, X2, Y2 = Mx + (X1 - Mx) * K, My + (Y1 - My) * K, Mx + (X2 - Mx) * K, My + (Y2 - My) * K
+	end
+	local Pts = { { X1, Y1 }, { X2, Y2 } }
 	for I = 1, 2 do
-		local X, Y = P[I] and P[I][1], P[I] and P[I][2]
-		if not (NC.Finite(X) and NC.Finite(Y)) then return end
+		local X, Y = Pts[I][1], Pts[I][2]
 		local Near = math.huge
 		for _, C in ipairs(Cands) do Near = math.min(Near, (C.x - X) ^ 2 + (C.y - Y) ^ 2) end
 		if Near > PRESET_REACH ^ 2 then return end -- map version differs or the point is off the drivable area
