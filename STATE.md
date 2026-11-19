@@ -40,6 +40,8 @@ filed upstream: ACF-Team/ACF-3#738. Also: HUD hunted flag set from the general's
 command (draw convar renamed `pb_debug_draw`); probe watchdog no longer fires during map load. Mobility round 3 merged
 (choke learning, controller relink): bigcity recycles 8/6.
 
+**MILESTONE run ws8 (2026-11-19, seed 22, the player path "Start a war here", 360 s): ALL gates pass on gm_construct, gm_bigcity_improved and gm_flatgrass (kills 4/2/13, caps 3/3/6, no PB errors). General fallback 0.7 -> 0.9 (sim vs rusher exchange 0.58 -> 1.00).**
+
 **First real client connection (2026-11-19, run cl1, gm_construct war): the owner's GMod client connected to a test server (use the LAN IP the server prints, not 127.0.0.1), loaded PB's 75 client Lua files, ran the HUD ~3 min with a live war, opened `pb_menu`: zero PB client errors. `pb_debug_overlay` correctly refused a non-admin. Not verified: how the menu and HUD look (window was not visible for a screenshot).**
 
 **Run ws7 (war-start construct 360 s, + self-destructing dupes count as undrivable): ALL gates pass (11 kills, 5 caps); didikrup LT2 bought once instead of 5x. "unexplained_deaths" are mostly infantry/missile kills (why=removed, last damage rpg_missile/acf_missile): the probe credits only PB-vehicle killers.**
