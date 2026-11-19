@@ -8,7 +8,7 @@ dedicated-server console. When it is off it costs nothing: the observer hooks te
 | How | Effect |
 | --- | --- |
 | `pb_debug_record 1` | Flight recorder, invariant checks, black-box dumps. Archived. |
-| `pb_debug 1` | Same, plus the old `debugoverlay` path/aim lines (listen server, `developer 1`). |
+| `pb_debug_draw 1` | Same, plus the old `debugoverlay` path/aim lines (listen server, `developer 1`). |
 | `data/pb_bases/debug/autostart.txt` exists | Sets `pb_debug_record 1` at boot (dedicated servers, test runs). |
 | `pb_debug_overlay <layers>` | Superadmin overlay in your own client (needs no recorder). |
 
@@ -113,7 +113,7 @@ The server packer and the shared codec are tested headless (`tests/run_tests.lua
 - `sv_vehicles.lua` `FindSpawnSpot`: `hook.Run("PB_SpawnProbe", Pos, Ok, Reason)` for real hull/nav rejects in the spawn overlay.
 - `sv_commander.lua` `Produce`: `hook.Run("PB_Purchase", Base, Entry, BuyCtx, Cands)` (purchases are logged at `PB_UnitReady`, so failed pastes are only seen through `LastError`).
 - `sv_scheduler.lua`: a `PB_SchedError` hook in the task/job error paths (now caught through `OnLuaError`).
-- `sh_config.lua`: rename the `pb_debug` convar (e.g. `pb_debug_draw`) so `pb_debug` can become the status command; until then it is `pb_debug_status`.
+- Done: the draw convar is now `pb_debug_draw`, and `pb_debug` is the status command (alias of `pb_debug_status`).
 
 ## Verified (2026-11-19, run dbg-ab, gm_construct 150 s, seed 11, recorder on vs off side by side)
 

@@ -609,7 +609,7 @@ hook.Add("InitPostEntity", "PBTest", function()
 	RunConsoleCommand("pb_min_players", "0")
 	RunConsoleCommand("pb_spawn_interval", tostring(Job.spawn_interval or 3))
 	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
-	if Job.debug then RunConsoleCommand("pb_debug", "1") end
+	if Job.debug then RunConsoleCommand("pb_debug_draw", "1") end
 	if Job.watchdog then RunConsoleCommand("pb_debug_record", "1") StartWatchdog() end
 	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
 	RunConsoleCommand("bot")

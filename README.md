@@ -96,7 +96,7 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_menu` | open the PB Menu |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug` | server settings (also in the menu) |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
 | `pb_hud`, `pb_hud_units` | client HUD toggles |
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,

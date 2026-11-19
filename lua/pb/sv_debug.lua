@@ -421,7 +421,7 @@ function Dbg.Apply()
 end
 
 cvars.AddChangeCallback("pb_debug_record", function() Dbg.Apply() end, "PB_Debug")
-cvars.AddChangeCallback("pb_debug", function() Dbg.Apply() end, "PB_Debug")
+cvars.AddChangeCallback("pb_debug_draw", function() Dbg.Apply() end, "PB_Debug")
 -- data/pb_bases/debug/autostart.txt turns recording on from boot (dedicated servers, tools/debugrun.py test runs).
 timer.Simple(0, function()
 	if file.Exists(DIR .. "/autostart.txt", "DATA") and not CVRecord:GetBool() then RunConsoleCommand("pb_debug_record", "1") end

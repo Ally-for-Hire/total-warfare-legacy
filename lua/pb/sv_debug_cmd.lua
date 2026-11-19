@@ -325,3 +325,10 @@ Command("pb_debug_timescale", "<0.1-4>", function(Ply, Args)
 end, true)
 
 Dbg.Command, Dbg.Reply, Dbg.FindUnit = Command, Reply, FindUnit
+
+-- `pb_debug` is the short name for the status command (the old pb_debug draw convar is now pb_debug_draw).
+do
+	local Table = concommand.GetTable and concommand.GetTable()
+	local Status = Table and Table.pb_debug_status
+	if Status then concommand.Add("pb_debug", Status, nil, "PB debug status (same as pb_debug_status)") end
+end
