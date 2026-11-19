@@ -1,0 +1,197 @@
+-- PB headless self-test probe. Deployed by tools/selftest.py into the dedicated server's
+-- lua/autorun/server/ for one run, then removed. Reads data/pb_selftest/job.txt (JSON), spawns
+-- two hostile bases far apart on the nav graph, lets them fight, samples state once a second,
+-- and writes data/pb_selftest/result.txt + done.txt.
+if not SERVER then return end
+
+local DIR = "pb_selftest"
+local Job = util.JSONToTable(file.Read(DIR .. "/job.txt", "DATA") or "") or {}
+local Duration = Job.duration or 240
+local Rows, Notes, Errors = {}, {}, {}
+local C = { shots = 0, rack_shots = 0, hits = 0, kills = 0, caps = 0, lost = 0, recycled = 0, ready = 0 }
+local Start, Done
+
+local function Log(Fmt, ...) local S = string.format(Fmt, ...) print("[PBTEST] " .. S) Notes[#Notes + 1] = S end
+
+hook.Add("OnLuaError", "PBTest", function(Err, Realm, Stack, Name)
+	if #Errors < 200 then Errors[#Errors + 1] = tostring(Err) end
+end)
+
+local function WrapFire(Class, Key)
+	local Stored = scripted_ents.GetStored(Class)
+	if not Stored or not Stored.t.Shoot or Stored.t.PBTestWrapped then return end
+	local Orig = Stored.t.Shoot
+	Stored.t.PBTestWrapped = true
+	Stored.t.Shoot = function(Self, ...)
+		if Self.PB_Unit then C[Key] = C[Key] + 1 end
+		return Orig(Self, ...)
+	end
+end
+
+hook.Add("PB_UnitReady", "PBTest", function(U) C.ready = C.ready + 1 Log("ready %s (%s) base=%s", U.Entry.Name, U.Role, U.Base:GetFactionName()) end)
+hook.Add("PB_UnitDied", "PBTest", function(U, K) C.kills = C.kills + 1 Log("died %s killer=%s", U.Entry.Name, K and K.Entry.Name or "?") end)
+hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
+hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
+hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
+hook.Add("ACF_OnDamageEntity", "PBTest", function(Ent, _, Dmg)
+	local Inf = Dmg and Dmg.GetInflictor and Dmg:GetInflictor()
+	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then C.hits = C.hits + 1 end
+end)
+
+-- Wall-clock tick interval: > 15.2 ms at 66 tick means the server is lagging.
+local LastTick, TickMax, TickSum, TickN = nil, 0, 0, 0
+hook.Add("Tick", "PBTest_TickTime", function()
+	local Now = SysTime()
+	if LastTick then
+		local Dt = (Now - LastTick) * 1000
+		TickMax, TickSum, TickN = math.max(TickMax, Dt), TickSum + Dt, TickN + 1
+	end
+	LastTick = Now
+end)
+
+local function Sample()
+	local T = CurTime() - Start
+	local Units = {}
+	for _, U in ipairs(PB.Units.All()) do
+		Units[#Units + 1] = {
+			id = U.Id, name = U.Entry.Name, type = U.Role, base = IsValid(U.Base) and U.Base:GetFactionName() or "?",
+			act = U.Activated, pos = U.Pos and { math.Round(U.Pos.x), math.Round(U.Pos.y), math.Round(U.Pos.z) } or nil,
+			kmh = U.Vel and math.Round(U.Vel:Length() * 0.09144, 1) or 0, hp = math.Round(U.Health, 2),
+			tgt = U.Target ~= nil, vis = U.Target and U.Target.Visible or false, order = U.Order and U.Order.Type or "none",
+			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
+			safe = U.InSafe or false, err = U.Errors,
+		}
+	end
+	local Zones = {}
+	for _, Z in ipairs(PB.Zones.All()) do
+		local O = Z:GetOwnerBase()
+		Zones[#Zones + 1] = { n = Z:GetZoneName(), o = IsValid(O) and O:GetFactionName() or "", p = math.Round(Z:GetProgress(), 2), c = Z:GetContested() }
+	end
+	local Bases = {}
+	for _, B in ipairs(PB.ActiveBases()) do
+		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetZonesHeld(), err = B.PBState.LastError }
+	end
+	local Squads = {}
+	for _, S in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
+		local Alive, Gap, Engaged = 0, 0, 0
+		for _, N in ipairs(S.Members) do
+			if IsValid(N) then
+				Alive = Alive + 1
+				if S.Escort and S.Escort.Pos then Gap = math.max(Gap, N:GetPos():Distance(S.Escort.Pos)) end
+				if IsValid(N:GetEnemy()) then Engaged = Engaged + 1 end
+			end
+		end
+		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
+			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil }
+	end
+	local Aggro = {}
+	local Bot = player.GetBots()[1]
+	if IsValid(Bot) then
+		for _, B in ipairs(PB.ActiveBases()) do Aggro[B:GetFactionName()] = PB.PlayerHostileTo(Bot, B) end
+	end
+	local TickAvg = TickN > 0 and TickSum / TickN or 0
+	local TickPeak = TickMax
+	TickMax, TickSum, TickN = 0, 0, 0
+	Rows[#Rows + 1] = {
+		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
+		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
+		tick_avg = TickAvg, tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
+		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C),
+	}
+end
+
+local function Finish(Reason)
+	if Done then return end
+	Done = true
+	Sample()
+	local Lib = {}
+	for ID, E in pairs(PB.Vehicles.Library) do
+		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
+	end
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib }))
+	file.Write(DIR .. "/done.txt", Reason)
+	print("[PBTEST] DONE " .. Reason)
+end
+
+local function PickSpots()
+	local Nav = PB.Nav
+	-- Largest component, then two far-apart nodes in it (bounded by job.max_sep).
+	local Size = {}
+	for N = 1, Nav.Count do local K = Nav.Comp[N] Size[K] = (Size[K] or 0) + 1 end
+	local Best, BestN = nil, 0
+	for K, N in pairs(Size) do if N > BestN then Best, BestN = K, N end end
+	local Ids = {}
+	for N = 1, Nav.Count do if Nav.Comp[N] == Best then Ids[#Ids + 1] = N end end
+	local MaxSep = Job.max_sep or 9000
+	local function Far(From)
+		local B, BD = nil, -1
+		for _, N in ipairs(Ids) do
+			local D = Nav.Pos[N]:Distance(From)
+			if D <= MaxSep and D > BD then B, BD = N, D end
+		end
+		return Nav.Pos[B], BD
+	end
+	local A = Nav.Pos[Ids[math.floor(#Ids / 2) + 1]]
+	local B = Far(A)
+	A = Far(B)
+	return A, B, A:Distance(B)
+end
+
+local function Setup()
+	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
+	WrapFire("acf_gun", "shots")
+	WrapFire("acf_rack", "rack_shots")
+
+	-- Restrict the library if the job asks (e.g. a single vehicle type).
+	if Job.only then
+		for ID, E in pairs(PB.Vehicles.Library) do
+			local Keep = false
+			for _, Want in ipairs(Job.only) do if string.find(string.lower(E.Name), string.lower(Want), 1, true) or PB.Vehicles.Role(E) == Want then Keep = true end end
+			E.Enabled = Keep and not E.Unsupported
+		end
+	end
+
+	local A, B, Sep = PickSpots()
+	Log("nav=%s nodes=%d base separation=%.0f", PB.Nav.Source, PB.Nav.Count, Sep)
+	local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
+	for _, S in ipairs(Specs) do
+		local Base = ents.Create("pb_base")
+		Base:SetPos(S[1] + Vector(0, 0, 4))
+		Base:SetAngles(Angle(0, (S == Specs[1] and B - A or A - B):Angle().y, 0))
+		Base:Spawn()
+		Base:Activate()
+		Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.units or 3,
+			Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
+		Base:SetPoints(Job.points or 1500)
+	end
+	Start = CurTime()
+	-- Aggro check: the bot "kills" one Red soldier at t=40 -> Red (only) hostile to it for one minute.
+	timer.Simple(Job.aggro_at or 40, function()
+		local Bot = player.GetBots()[1]
+		local Red = PB.ActiveBases()[1]
+		if IsValid(Bot) and IsValid(Red) then
+			Log("aggro: provoking %s with bot %s", Red:GetFactionName(), Bot:Nick())
+			PB.Provoke(Bot, Red, true)
+		end
+	end)
+	timer.Create("PBTest_Sample", 1, 0, function()
+		Sample()
+		if CurTime() - Start >= Duration then Finish("duration") end
+	end)
+end
+
+hook.Add("InitPostEntity", "PBTest", function()
+	file.CreateDir(DIR)
+	file.Delete(DIR .. "/done.txt")
+	RunConsoleCommand("pb_min_players", "0")
+	RunConsoleCommand("pb_spawn_interval", tostring(Job.spawn_interval or 3))
+	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
+	if Job.debug then RunConsoleCommand("pb_debug", "1") end
+	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
+	RunConsoleCommand("bot")
+	timer.Simple(6, function()
+		if Job.nav and Job.nav ~= "auto" then PB.Nav.Build(true) end
+		Setup()
+	end)
+	timer.Simple(Duration + 120, function() Finish("watchdog") end)
+end)

@@ -7,13 +7,14 @@ local Units, V = PB.Units, PB.Vehicles
 
 local PLAN_EVERY, MAX_POINTS = 4, 2500
 
--- How well a vehicle of role `Have` substitutes for a wanted role.
+-- How well a vehicle of ACF type `Have` substitutes for a wanted type (rows = wanted).
 local AFFINITY = {
-	light     = { light = 1, support = 0.8, medium = 0.6, destroyer = 0.3, heavy = 0.2 },
-	medium    = { medium = 1, heavy = 0.8, destroyer = 0.7, support = 0.6, light = 0.4 },
-	heavy     = { heavy = 1, medium = 0.8, destroyer = 0.75, support = 0.3, light = 0.15 },
-	destroyer = { destroyer = 1, heavy = 0.85, medium = 0.7, support = 0.35, light = 0.2 },
-	support   = { support = 1, medium = 0.7, light = 0.6, destroyer = 0.4, heavy = 0.4 },
+	LT        = { LT = 1, Transport = 0.75, IFV = 0.7, AA = 0.4, MBT = 0.35, SPG = 0.15 },
+	Transport = { Transport = 1, LT = 0.85, IFV = 0.7, AA = 0.3, MBT = 0.2, SPG = 0.1 },
+	IFV       = { IFV = 1, LT = 0.7, MBT = 0.6, AA = 0.55, Transport = 0.4, SPG = 0.3 },
+	MBT       = { MBT = 1, LT = 0.55, IFV = 0.5, SPG = 0.45, AA = 0.3, Transport = 0.1 },
+	SPG       = { SPG = 1, MBT = 0.7, LT = 0.35, IFV = 0.35, AA = 0.25, Transport = 0.05 },
+	AA        = { AA = 1, IFV = 0.7, LT = 0.5, MBT = 0.4, Transport = 0.3, SPG = 0.2 },
 }
 
 local function State(Base)
@@ -55,6 +56,18 @@ local function Assess(Base)
 					Friendly = Friendly + U.Power
 				end
 			end
+		end
+		if PB.Infantry then
+			PB.Infantry.EachMember(function(N, Sq)
+				if IsValid(N) and N:GetPos():DistToSqr(ZPos) < R2 then
+					if PB.BasesHostile(Sq.Base, Base) then
+						Threat = Threat + 0.2
+						ThreatPos:Add(N:GetPos() * 0.2)
+					else
+						Friendly = Friendly + 0.2
+					end
+				end
+			end)
 		end
 		for _, P in ipairs(player.GetAll()) do
 			if PB.PlayerHostileTo(P, Base) and P:GetPos():DistToSqr(ZPos) < R2 then
@@ -128,7 +141,8 @@ local function Plan(Base, MyUnits)
 		local Best, BestI, BestScore = nil, nil, math.huge
 		for I, U in ipairs(Free) do
 			local Score = U.Pos:Distance(Pos)
-			if PreferRole and U.Role ~= PreferRole then Score = Score * 1.6 end
+			if PreferRole == "LT" and not U.Traits.Capturer then Score = Score * 1.6
+			elseif PreferRole and PreferRole ~= "LT" and U.Role ~= PreferRole then Score = Score * 1.6 end
 			if Score < BestScore then Best, BestI, BestScore = U, I, Score end
 		end
 		if BestI then table.remove(Free, BestI) end
@@ -136,7 +150,7 @@ local function Plan(Base, MyUnits)
 	end
 
 	for _, Info in ipairs(Infos) do
-		local Prefer = (not Info.Mine and Info.Threat == 0) and "light" or (Info.Threat > 1.5 and "heavy" or nil)
+		local Prefer = (not Info.Mine and Info.Threat == 0) and "LT" or (Info.Threat > 1.5 and "MBT" or nil)
 		while Info.Assigned < Info.Need and #Free > 0 do
 			local U = TakeNearest(Info.Zone:GetPos(), Prefer)
 			U:SetOrder(OrderFor(Info, Base, U))
@@ -175,12 +189,12 @@ local function Roster(Base)
 	local Allowed = Base.PBState.Roster
 	local Restricted = next(Allowed) ~= nil
 	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Error and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+		if E.Enabled and not E.Error and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #Out == 0 then
 		for ID, E in pairs(V.Library) do
-			if E.Enabled and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+			if E.Enabled and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 		end
 	end
 	return Out
@@ -194,16 +208,18 @@ local function EnemyHeaviness(Base)
 	return N > 0 and Sum / N or 1
 end
 
+-- Picks the ACF type the most urgent unmet job calls for.
 local function WantedRole(Infos, Base)
 	local Heavy = EnemyHeaviness(Base)
 	for _, Info in ipairs(Infos) do
 		if Info.Assigned < Info.Need then
-			if Info.Threat >= 1.5 or Heavy >= 2 then return Info.Mine and "destroyer" or "heavy" end
-			if not Info.Mine and Info.Threat == 0 and Info.Dist > 3500 then return "light" end
-			return "medium"
+			-- Holding ground against armor: standoff guns; taking it: MBTs.
+			if Info.Threat >= 1.5 or Heavy >= 2 then return Info.Mine and "SPG" or "MBT" end
+			if not Info.Mine and Info.Threat == 0 then return Info.Dist > 3500 and "LT" or "Transport" end
+			return Info.Threat > 0 and "MBT" or "IFV"
 		end
 	end
-	return Heavy >= 2 and "destroyer" or "medium"
+	return Heavy >= 2 and "MBT" or "IFV"
 end
 
 local function Produce(Base, S, Infos, Live, Now)
@@ -281,6 +297,7 @@ PB.Sched.Every("commander", 1, function(Now)
 			if Now >= S.ReplanAt then
 				S.ReplanAt = Now + PLAN_EVERY
 				local Infos = Plan(Base, Mine)
+				if PB.Infantry then PB.Infantry.Plan(Base, Mine, Infos) end
 				if Now >= (S.BackoffUntil or 0) then Produce(Base, S, Infos, #Mine, Now) end
 			end
 		end

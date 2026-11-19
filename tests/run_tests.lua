@@ -62,6 +62,55 @@ dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
+-- Bundled ACF public dupe packs -----------------------------------------------------------------
+isstring = function(V) return type(V) == "string" end
+isnumber = function(V) return type(V) == "number" end
+do -- load the real type table from sh_config.lua with just enough mocks
+	local SavedPB = PB
+	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
+	CreateConVar = function() return CV(0) end
+	PB = {}
+	dofile(Root .. "lua/pb/sh_config.lua")
+	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
+	PB = SavedPB
+end
+dofile(Root .. "lua/pb/sv_packs.lua")
+
+local Parsed = PB.Packs.ParseSQL([[
+-- comment with 'quote'
+INSERT INTO PackData (packid, packname, author, contact) VALUES ('p1', 'Pack One', 'Len', '');
+INSERT INTO DupeData (path, name, cost, weight, type, mobility, packid, description) VALUES
+('a', 'Tank A', 12.5, 24273.29, 'Light Tank', 'Tracked', 'p1', 'it''s fast, (really)'),
+('b', 'Heli', 7, 1.85, 'Fighter', 'Aircraft', 'p1', NULL);
+]])
+Check(Parsed.PackData and Parsed.PackData[1].author == "Len", "pack row parsed")
+local A, B = Parsed.DupeData and Parsed.DupeData[1], Parsed.DupeData and Parsed.DupeData[2]
+Check(A and A.description == "it's fast, (really)" and A.cost == 12.5, "escaped quotes, commas and parens inside strings")
+Check(B and B.description == nil and B.mobility == "Aircraft", "NULL and second tuple parsed")
+Check(PB.NormalizeType("Light Tank") == "LT" and PB.NormalizeType("LT") == "LT" and PB.NormalizeType("Fighter") == nil, "ACF type spellings normalize")
+
+-- Against the real ACF-3 checkout when present (path override: PB_ACF_ROOT env var).
+local AcfRoot = os.getenv("PB_ACF_ROOT") or "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/addons/ACF-3/"
+local function ReadReal(Path) local F = io.open(AcfRoot .. Path, "rb") if not F then return end local T = F:read("*a") F:close() return T end
+if ReadReal("data_static/acf_public_dupes/schema.txt") then
+	local Dirs = {}
+	local P = io.popen('dir /b /ad "' .. (AcfRoot .. "data_static/acf_public_dupes"):gsub("/", "\\") .. '" 2>nul')
+	for L in P:lines() do Dirs[#Dirs + 1] = L end
+	P:close()
+	local List = PB.Packs.Scan(ReadReal, function() return Dirs end)
+	local Ground, Air, Untyped, Missing = 0, 0, 0, 0
+	for _, E in ipairs(List) do
+		if E.Mobility == "Aircraft" then Air = Air + 1 elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 end
+		if not ReadReal(E.File) then Missing = Missing + 1 print("  missing file " .. E.File) end
+		Check(E.WeightT < 500, E.Name .. " weight normalized to tonnes (" .. E.WeightT .. ")")
+	end
+	print(string.format("  real ACF packs: %d dupes, %d typed ground, %d aircraft, %d untyped", #List, Ground, Air, Untyped))
+	Check(#List >= 10 and Missing == 0, "every bundled pack row points at an existing dupe file")
+	Check(Untyped == 0, "every bundled ground dupe has a known ACF type")
+else
+	print("  (ACF-3 checkout not found; skipped real-pack checks)")
+end
+
 local function Tick() Now = Now + 0.015 Hooks.Tick.PB_Scheduler() end
 
 -- Build a 20x20 grid graph with a wall at x = 10 except a gap at y = 18 ---------------------------

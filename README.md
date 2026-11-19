@@ -1,8 +1,9 @@
 # PB NPC Bases (ACF)
 
-Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base spawns your ACF vehicles
-(AdvDupe2 dupes driven by ACF's **All-In-One controller**), sends them out over the map's
-navigation to **capture zones**, and fights every other hostile base and unaligned players.
+Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
+ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
+drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
+**capture zones**, and fights every other hostile base and unaligned players.
 
 ## Requirements
 
@@ -13,15 +14,33 @@ navigation to **capture zones**, and fights every other hostile base and unalign
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. Copy your vehicle dupes (`.txt` from `data/advdupe2/...`) into `garrysmod/data/pb_vehicles/`,
-   or pick them straight from `data/advdupe2/` in the menu.
-3. In game: `pb_menu` (or chat `!pb`, C-menu icon "PB Menu", Spawnmenu > Utilities > PB NPC Bases).
-4. **Vehicles** tab -> *Add vehicle file...* -> pick a dupe -> *Test spawn + profile* (aim at open ground).
-5. **Bases** tab -> *Spawn new base where I'm aiming*. Place a second base somewhere else.
+2. In game: `pb_menu` (or chat `!pb`, C-menu icon "PB Menu", Spawnmenu > Utilities > PB NPC Bases).
+3. **Vehicles** tab: ACF's bundled public vehicles are already listed with their ACF type, pack and
+   author. Optionally *Test spawn + profile* one (aim at open ground) to measure its live cost.
+4. **Bases** tab -> *Spawn new base where I'm aiming*. Place a second base somewhere else.
    Different alliance numbers (or 0) = enemies; the same nonzero number = allies.
-6. Zones are generated automatically between the bases. Watch them fight.
+5. Zones are generated automatically between the bases. Watch them fight.
 
-## Vehicle requirements (your dupes)
+## Vehicles and types
+
+The library is built from each ACF pack's `pack.txt` metadata (parsed in Lua, no SQL). PB uses
+ACF's own type names, and each type fights differently:
+
+| ACF type | Behavior |
+| --- | --- |
+| MBT | front line; stop-to-shoot; angles its hull 25 deg to threats; sent to take contested zones |
+| LT (Light Tank) | fast capturer; shoots on the move; wide flanking routes |
+| IFV | capturer/support; shoots on the move; slight hull angle |
+| SPG | stops and fires from standoff (> 2500 u); sent to hold owned zones against armor |
+| AA | escort/support role against ground targets |
+| Transport | cheapest fast capturer of empty zones; widest flanks |
+
+Aircraft (ACF type "Fighter", mobility "Aircraft") are listed but disabled: the PB brain drives
+ground vehicles only. Prices come from ACF cost (pack metadata until a live profile replaces it).
+Any entry's type can be overridden in the menu. ACF's metadata is used as published: for example
+the Norinco pack currently lists AA-35 and SPG-170 as `IFV` with the same cost/weight as IFV-10030.
+
+Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they need:
 
 - An `acf_controller` linked to the baseplate (`acf_baseplate`), main gearbox, guns/racks and
   turrets - exactly as you would set it up for a player. PB does not need a seat.
@@ -36,7 +55,7 @@ navigation to **capture zones**, and fights every other hostile base and unalign
 | --- | --- |
 | `pb_base` | Faction HQ. Config in NetworkVars + dupe modifier; indestructible; safe radius. |
 | `pb_zone` | Capture point (manual zones persist; auto zones regenerate). |
-| Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose role/power best fits the job (light for far uncontested caps, heavy/TD vs armor, saves up for a better fit). |
+| Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty zones, MBT to take contested ones, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
 | Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 2 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
@@ -56,7 +75,8 @@ Bases marked *Persistent* and all manual zones are saved to `data/pb_bases/maps/
 and restored after map changes/restarts and after admin map cleanups - no perma-prop addon needed.
 Base config also lives in NetworkVars and a duplicator modifier, so sandbox *Make Persistent* and
 AdvDupe2 copies keep their settings; duplicate identities are detected and deduplicated.
-The vehicle library is `data/pb_bases/vehicles.json`.
+The vehicle library (per-entry enable, type/price overrides, live profiles) is `data/pb_bases/vehicles.json`;
+bundled entries refresh from ACF's packs on every map load.
 
 ## Important behavior notes
 
@@ -84,7 +104,9 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 ## Development
 
 - `luajit tests/run_tests.lua` - headless tests for pathfinding (wall gap, shortest path, flank
-  penalties), zone capture/contest/neutralize/ally rules, and exclusion-respecting zone generation.
+  penalties), zone capture/contest/neutralize/ally rules, exclusion-respecting zone generation, and
+  the ACF pack parser (synthetic SQL plus every real `pack.txt` in your ACF-3 checkout; set
+  `PB_ACF_ROOT` to point elsewhere).
 - Status: statically checked (LuaJIT parse, global audit, GMod regression guard) and logic-tested;
   **not yet run in a live GMod session**. See "Known gaps" below.
 

@@ -1,0 +1,229 @@
+# PB NPC Bases — Master Plan
+
+The build plan for taking PB from "working prototype" to a Workshop-grade addon. Written to be
+executed top to bottom by one agent. Every phase ends in a gate; do not start the next phase with
+a red gate. When this plan and the code disagree, fix one of them in the same commit.
+
+## 1. What we are building
+
+Drop a base, and a living armored war starts: factions field ACF's public vehicles and infantry
+squads, fight over zones with visible tactics, treat players fairly, and never lag, leak, or get
+stuck — on any map, for days.
+
+**Five pillars. Every decision is judged against them, in this order.**
+
+1. **Unbreakable.** No input, map, dupe, player, or other addon can permanently break it. Worst
+   case is a temporary, announced, self-healing pause.
+2. **Invisible cost.** Hard per-tick budget, measured continuously, with automatic load shedding.
+3. **Legibly smart.** Tactics a spectator can name: escorts, overwatch, flanks, retreats, combined arms.
+4. **Zero-setup.** One spawn, sane defaults, works with ACF's bundled vehicles on any map.
+5. **Small and readable.** A stranger can read any module in ten minutes. Size is a feature.
+
+## 2. Honest current state (2026-11-19)
+
+| Area | State |
+| --- | --- |
+| Scheduler, nav graph (navmesh / .ain / traced grid), async A* | written; 38 headless LuaJIT tests pass |
+| Zones, commander, per-map persistence, PB Menu, HUD | written; never seen by a client |
+| Vehicle brain driving the ACF AIO controller | written; **never observed driving or firing** |
+| ACF bundled public dupes + ACF types (MBT/LT/IFV/SPG/AA/Transport) | written; pack parser tested against all 16 real dupes |
+| Infantry squads, provoked-player aggro | written this session; **untested, uncommitted until this commit** |
+| Dedicated-server harness (`tools/selftest.py`, probe, `analyze.py`) | boots and loads PB cleanly; one 90 s smoke run only |
+
+Evidence from the single smoke run on `gm_construct`: addon loads with no PB Lua errors; library
+seeds 16 dupes; navmesh builds (1133 nodes, **45 disconnected components**); zones generate and two
+were captured. No vehicle `ready` event was logged in 90 s, so vehicle spawn/drive/fire is
+**unproven**. A second 180 s run was interrupted before producing results.
+
+Known defects and debts to clear first:
+
+- `selftest.py` staging is not crash-safe: an interrupt left the server's addon set half-swapped
+  (restored by hand). Must write a restore manifest before touching anything and self-heal on start.
+- 45 nav components: spawn points, zones and goals must all be validated against one component.
+- Synchronous paste hitch is unmeasured.
+- Repo lives in a session scratch folder that is deleted with the session. **Move it first.**
+- Not requested yet, in scope below: "Insert AI" for player tanks, abuse hardening, hard maps.
+
+Verified integration facts live in the wiki page `GMod-LLM-Wiki/wiki/scripts/pb-npc-bases.md`
+(driving the AIO without a player, the one ACF hook we wrap, server-side AdvDupe2 paste, pack format).
+Read it before touching `sv_unit.lua` or `sv_vehicles.lua`.
+
+## 3. Target architecture
+
+One-way dependencies, top depends on bottom. Nothing below knows anything above exists.
+
+```
+ ui/        menu, hud, notices                  (client only; reads snapshots, sends intents)
+ net/       intents in, snapshots out           (validation, rate limits, permissions — the only door)
+ game/      commander, zones, factions, aggro   (rules; no entity or ACF calls)
+ actors/    vehicle brain, squad brain          (one actor = one table + one interface)
+ drivers/   acf_aio, hl2_npc, advdupe2, packs   (ALL third-party calls live here, each behind pcall)
+ world/     nav, spawn validation, spatial grid (pure geometry; unit-testable headless)
+ core/      scheduler, guard, registry, log     (budget, circuit breakers, handles, leak ledger)
+```
+
+Rules that keep it small:
+
+- **Actor interface.** Vehicles and squads expose the same six methods (`Pos`, `Power`, `Side`,
+  `SetOrder`, `Tick`, `Release`). Commander, zones and targeting never branch on actor kind.
+- **Drivers are the only files that name ACF, AdvDupe2, CFW or NPC classes.** A driver that throws
+  is disabled by its breaker; the rest keeps running. Swapping ACF for ACE later means one new driver.
+- **Registry owns lifetime.** Every entity, timer, hook and callback PB creates is registered with
+  an owner. Releasing the owner releases everything. Leak tests assert the ledger returns to zero.
+- **One spatial grid** answers every "who is near X" query (targeting, capture, threat, avoidance).
+  No module loops over all actors on its own.
+- **Data over code.** Types, difficulty, infantry kits, tactics weights are tables in one config file.
+- Budget per file: aim ≤ 300 lines. A file that grows past it is split by responsibility, not trimmed.
+
+## 4. Phases
+
+Each phase lists its work and its gate. Gates are measured, not judged.
+
+### Phase 0 — Safe ground (do first, half a day)
+
+- Move the repo to a durable folder; re-point the `garrysmod/addons/pb_npc_bases` junction.
+- Harness: restore manifest written before any change; startup self-heal; `finally` restore;
+  refuses to run if the real GMod client is running; one command per scenario; machine-readable verdict.
+- Probe measures: tick interval (lag), PB ms avg/p99/max, paste ms, entity/timer/hook counts, Lua
+  memory, per-actor movement, shots, hits, kills, captures, errors.
+- **Gate:** kill the harness at three random moments; server addon set is identical afterwards every time.
+
+### Phase 1 — Prove the core loop
+
+Make two bases fight on `gm_construct` and `gm_flatgrass` with vehicles only.
+
+- Fix whatever stops spawn → activate → drive → aim → fire → kill → capture. Expect ACF legality,
+  crew, turret-control and link-timing surprises; fix them in the driver, never by disabling ACF rules.
+- Tune steering, reach radius, aim tolerance from recorded telemetry, per ACF type.
+- **Gate (10-minute run, each map):** every enabled bundled ground dupe spawns and activates; ≥ 90 %
+  of vehicles travel > 3000 u; shots, hits, kills and captures all > 0; zero PB Lua errors.
+
+### Phase 2 — Restructure to the target architecture
+
+Refactor only after Phase 1 is green, so behavior is pinned by tests first.
+
+- Split into the layers above; introduce registry, guard, spatial grid, actor interface.
+- Headless tests grow to cover every pure module (world, game, net validation).
+- **Gate:** Phase 1 gate still green; no file names a third-party API outside `drivers/`;
+  dependency check script passes (no upward `include`).
+
+### Phase 3 — Never stuck, any map
+
+- **Spawn validation:** hull-swept clearance for the real dupe footprint, ground slope, headroom,
+  same nav component as a zone, not inside props/players. Bases with no valid pad say so in the menu
+  and on the base, and offer "find nearest valid spot".
+- **Placement guards:** warn on bases too close together, zones unreachable, map too small.
+  Degrade (fewer/smaller vehicles, infantry-only) before refusing.
+- **Navigation ladder:** navmesh → .ain → traced grid → local "wander and hold" when no graph exists.
+  Width-aware edges per vehicle footprint; water, drops and doorways rejected per actor.
+- **Unstuck ladder:** steer → reverse-and-turn → repath with the blocked edge penalized → teleport
+  to last good node when unseen by players → recycle with refund. Blocked edges are remembered map-wide.
+- **Liveness watchdog:** any actor with no progress toward its order for N seconds escalates the ladder.
+- Test maps: generate nav-hostile layouts procedurally (mazes, islands, bridges, ramps, tight
+  urban grids, giant open maps) plus a rotation of real complex maps installed locally.
+- **Gate:** across ≥ 8 varied maps, 15 minutes each: zero actors stuck > 20 s; zero spawns inside
+  geometry; every base either operates or reports a specific, actionable reason.
+
+### Phase 4 — Tactics you can see
+
+- **Formations:** platoons of 2–4 vehicles with roles (point, wing, overwatch); infantry in wedge
+  behind armor, using hulls as cover.
+- **Combined arms:** infantry screen armor in close terrain; armor suppresses what pins infantry;
+  SPG holds overwatch on the zone the platoon attacks; LT scouts ahead and reports contacts.
+- **Shared knowledge:** per-side contact memory (last seen, heading, confidence) drives flanks and ambushes.
+- **Bounding overwatch, hull-down selection, fall-back-and-regroup, smoke to break contact.**
+- Squad behavior uses the engine's squad AI for the firefight and PB only for intent (where, with whom).
+- Difficulty changes decisions and coordination, not just aim.
+- **Gate:** scripted scenario replays show each named tactic firing under its trigger; a spectator
+  HUD mode labels the current tactic of every platoon (also the debugging tool).
+
+### Phase 5 — Players
+
+- **Default friendly.** A player who damages a faction is hostile to that side for 1 minute per
+  kill, capped at 5 (already drafted). Shown as a countdown on the HUD; decays, never permanent.
+- **Insert AI:** tool + context-menu action on the player's own ACF vehicle (must have an AIO
+  controller and pass a readiness check). Options: fight for my side, a chosen faction, or
+  independent. Owner can recall, take over (AI releases on seat entry) or dismiss. Uses the same
+  vehicle actor; counts against a per-player cap; never grants the lethal-check bypass to anything
+  the owner is not entitled to.
+- Join/leave factions, ping an objective, request escort.
+- **Gate:** bot-driven tests for every aggro transition and every Insert AI lifecycle path.
+
+### Phase 6 — Abuse-proofing
+
+Assume every player is hostile to the system. Threat model and required answers:
+
+| Attack | Answer |
+| --- | --- |
+| Net spam, oversized or malformed payloads | one validated door, per-player token bucket, size caps, schema checks |
+| Spawning/dismissing to churn pastes | per-player and global paste budgets, cooldowns, queue caps |
+| Crafted dupes (huge, non-ACF, exploit entities, chips running code) | class allowlist, entity/constraint caps, strip E2/Starfall/unknown classes unless admin opts in, decode time cap |
+| Using Insert AI or factions to bypass ACF legality or prop protection | AI never widens permissions; ownership stays with the player; legality re-checked on a timer |
+| Physgun, toolgun, remover, dupe-copy of PB entities | hook-level denial with admin override; copied bases get new identity; no state in dupes that grants power |
+| Blocking spawns, boxing in bases, trapping vehicles | spawn validation + unstuck ladder + recycle; griefing props near a base are reported, not fought |
+| Farming points/aggro, killing own AI | no reward loops players can drive; rate-limited income; self-kills ignored |
+| Killing the server with population | hard global caps on vehicles, NPCs, entities, projectiles in flight; shed load before caps bite |
+| Corrupt or hostile save files | versioned schema, validation on load, quarantine bad files, never crash on load |
+| Other addons erroring inside our callbacks | every external call under the guard; repeated failures trip a breaker for that driver only |
+
+**Failure ladder (global):** degrade feature → pause one faction → pause production →
+graceful system pause with a broadcast reason and automatic timed retry. The pause removes nothing
+the player built and resumes by itself. Permanent shutdown does not exist.
+
+- **Gate:** a fuzz bot runs every net intent with random and adversarial payloads for 30 minutes
+  while a battle runs: zero errors, tick interval unaffected, state consistent afterwards.
+
+### Phase 7 — Minimum lag, proven
+
+- Budgets: PB ≤ 0.5 ms average and ≤ 2 ms p99 per tick at 24 vehicles + 40 infantry; zero
+  steady-state allocations in tick paths; paste hitch spread across ticks.
+- Techniques, in order of payoff: incremental (multi-tick) paste; level-of-detail AI by distance to
+  nearest player (far actors tick slowly, simulate movement along the path, skip physics where safe);
+  spatial grid; staggered ticks; pooled tables and vectors; cached traces; adaptive budget that
+  shrinks when the server's own tick time rises; freeze/sleep idle contraptions; population scaling
+  with player count; client HUD drawing batched and culled.
+- Auto-governor: measured tick lag feeds back into caps before anyone notices.
+- Profiling with GProfiler and the probe; every optimization lands with a before/after number.
+- **Gate:** 2-hour soak at full population: budgets met, tick interval flat, Lua memory, entity,
+  timer and hook counts flat (no upward trend), ledger returns to zero after "remove all".
+
+### Phase 8 — Presentation
+
+- **PB Menu redesign:** one clean window, live map with bases, zones, platoons and fronts;
+  drag to place; faction cards; vehicle gallery using ACF's bundled thumbnails; first-run guide in
+  three steps; every setting explained in one line; admin and player views.
+- **HUD:** minimal diamond markers, capture ring, aggro countdown, kill feed line; all optional.
+- **Feel:** faction radio barks, capture stingers, spawn and recycle effects, wreck smoke; subtle.
+- Localization file; accessibility (color-blind palette, scale).
+- **Workshop page:** 30-second trailer, 6 captioned screenshots, a one-paragraph pitch, a "how it
+  stays fast" section with real numbers, FAQ, server-owner guide, changelog.
+- **Gate:** a first-time user reaches a running battle in under 60 seconds without reading anything.
+
+### Phase 9 — Ship
+
+- Developer docs: architecture page, hook/API reference, "write a driver" guide, "add a faction kit".
+- CI script: lint, headless tests, dependency check, one dedicated-server scenario.
+- Semantic version, changelog, license, `addon.json`, gma build, Workshop upload (owner does the upload).
+
+## 5. How to work
+
+- Cheapest proof first: headless LuaJIT → regression guard → one dedicated-server scenario.
+  Never launch the real game client without explicit go-ahead.
+- One scenario per server launch, minimized, no focus steal; restore is verified after every run.
+- Every bug found on the server becomes a headless test or a probe assertion before it is fixed.
+- Commit per green gate. Update README, this plan's state table and the wiki page in the same commit.
+- Unknown API? Read the installed source. Record what was verified, and what was not.
+
+## 6. Definition of done
+
+All nine gates green on the final commit, recorded with their numbers in `docs/RESULTS.md`; the
+2-hour soak and the 30-minute fuzz run attached; no file over budget without a written reason;
+no third-party call outside `drivers/`; a stranger's first battle in under a minute.
+
+## 7. Decisions needed from the owner
+
+1. Permanent home for the repo (the session folder is temporary).
+2. Final public name (working title: "PB NPC Bases").
+3. Support ACE as well as ACF-3 at launch, or ACF-3 only with ACE as a later driver? (Plan assumes later.)
+4. Infantry: stock HL2 NPCs only at launch, or also optional support for popular NPC packs?
+5. May custom player dupes with E2/Starfall chips be used by AI, or admin-approved only? (Plan assumes admin-approved.)

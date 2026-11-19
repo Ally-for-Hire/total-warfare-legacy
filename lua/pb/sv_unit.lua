@@ -51,7 +51,7 @@ function Units.Create(Base, Entry, Ents, Controllers)
 	local U = setmetatable({
 		Id = Units.NextId, Base = Base, Entry = Entry, Ents = Ents, Controllers = Controllers,
 		Alive = true, Activated = false, Spawned = CurTime(), ActivateAt = CurTime() + 1.2,
-		Role = PB.Vehicles.Role(Entry), Power = PB.Vehicles.Power(Entry), Price = PB.Vehicles.Price(Entry),
+		Role = PB.Vehicles.Role(Entry), Traits = PB.TypeTraits(PB.Vehicles.Role(Entry)), Power = PB.Vehicles.Power(Entry), Price = PB.Vehicles.Price(Entry),
 		Diff = Diff, NextFast = 0, NextSlow = 0, Health = 1, Errors = 0,
 		Path = nil, PathIdx = 1, Order = nil, PWM = 0, Turning = false,
 		StuckTime = 0, StuckCount = 0, RecoverUntil = 0, AvoidUntil = 0, AvoidBias = 0, YieldUntil = 0,
@@ -125,6 +125,7 @@ function Unit:Activate()
 	if not P or (P.When or 0) < os.time() - 86400 * 7 then
 		PB.Vehicles.Profile(self.Entry, Ctrl)
 		self.Role, self.Power, self.Price = PB.Vehicles.Role(self.Entry), PB.Vehicles.Power(self.Entry), PB.Vehicles.Price(self.Entry)
+		self.Traits = PB.TypeTraits(self.Role)
 	end
 
 	self.Activated = true
@@ -192,7 +193,7 @@ local function Avoidances(U)
 		-- Flanking: approach enemy-held ground away from where enemy armor was last seen.
 		for _, O in ipairs(Units.List) do
 			if O.Alive and O.Pos and PB.BasesHostile(O.Base, U.Base) then
-				Avoid[#Avoid + 1] = { O.Pos, 1800 * 1800, U.Role == "light" and 3 or 1.2 }
+				Avoid[#Avoid + 1] = { O.Pos, 1800 * 1800, U.Traits.Flank }
 			end
 			if #Avoid > 24 then break end
 		end
@@ -258,6 +259,7 @@ local function AimPointFor(U, Tgt)
 		end
 		return IsValid(O.Baseplate) and O.Baseplate:WorldSpaceCenter() + UP * 30 or O.Pos
 	end
+	if Tgt.Npc then return IsValid(Tgt.Npc) and Tgt.Npc:WorldSpaceCenter() or vector_origin end
 	local P = Tgt.Ply
 	local Veh = P:GetVehicle()
 	if IsValid(Veh) then return Veh:WorldSpaceCenter() end
@@ -275,6 +277,15 @@ function Unit:Sense(Now)
 			local D = O.Pos:DistToSqr(MyPos)
 			if D < Range2 then Cands[#Cands + 1] = { Unit = O, D = D, Power = O.Power } end
 		end
+	end
+	if PB.Infantry then
+		local MyBase = self.Base
+		PB.Infantry.EachMember(function(N, Sq)
+			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) then
+				local D = N:GetPos():DistToSqr(MyPos)
+				if D < Range2 then Cands[#Cands + 1] = { Npc = N, D = D, Power = 0.2 } end
+			end
+		end)
 	end
 	for _, P in ipairs(player.GetAll()) do
 		if P:Alive() and P:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, P) and not PB.InAnySafeZone(P:GetPos()) then
@@ -295,17 +306,18 @@ function Unit:Sense(Now)
 		local Point = AimPointFor(self, C)
 		local Vis = self:CanSee(Point, function(Hit)
 			if C.Unit then return Hit.PB_Unit == C.Unit end
+			if C.Npc then return Hit == C.Npc end
 			return Hit == C.Ply or Hit == C.Ply:GetVehicle()
 				or (Hit.CFW_GetContraption and IsValid(C.Ply:GetVehicle()) and Hit:CFW_GetContraption() == C.Ply:GetVehicle():CFW_GetContraption())
 		end)
 		local Dist = math_sqrt(C.D)
 		local Score = (0.5 + C.Power) / (1 + Dist / 2500) * (Vis and 3 or 0.25)
-		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply))
+		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
 		if Same then Score = Score * 1.4 end
 		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Score = Score * 2 end
 		if self.Order and self.Order.Zone and IsValid(self.Order.Zone) then
 			local ZR = self.Order.Zone:GetRadius() * 1.5
-			local TP = C.Unit and C.Unit.Pos or C.Ply:GetPos()
+			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
 			if TP:DistToSqr(self.Order.Zone:GetPos()) < ZR * ZR then Score = Score * 1.5 end
 		end
 		if Score > BestScore then
@@ -315,7 +327,7 @@ function Unit:Sense(Now)
 	end
 
 	if Best then
-		local Same = Cur and ((Best.Unit and Cur.Unit == Best.Unit) or (Best.Ply and Cur.Ply == Best.Ply))
+		local Same = Cur and ((Best.Unit and Cur.Unit == Best.Unit) or (Best.Ply and Cur.Ply == Best.Ply) or (Best.Npc and Cur.Npc == Best.Npc))
 		if Same then
 			Cur.Visible, Cur.Point, Cur.D = Best.Visible, Best.Point, Best.D
 			if Best.Visible then Cur.LastSeen = Now end
@@ -331,7 +343,10 @@ function Unit:Sense(Now)
 
 	-- Drop dead / invalid targets.
 	local T = self.Target
-	if T and ((T.Unit and not T.Unit.Alive) or (T.Ply and (not IsValid(T.Ply) or not T.Ply:Alive()))) then self.Target = nil end
+	if T and ((T.Unit and not T.Unit.Alive) or (T.Ply and (not IsValid(T.Ply) or not T.Ply:Alive()))
+		or (T.Npc and (not IsValid(T.Npc) or T.Npc:Health() <= 0))) then self.Target = nil end
+	-- A player who stopped being hostile (aggro expired) is no longer a target.
+	if self.Target and self.Target.Ply and not TargetHostile(self, self.Target.Ply) then self.Target = nil end
 end
 
 -- Ballistics: lead, drop and own-motion compensation (skipped where the AIO's FCS already does it).
@@ -349,11 +364,11 @@ function Unit:ComputeAim(Now)
 	local Point = Tgt.Point or AimPointFor(self, Tgt)
 	if Tgt.Unit then
 		Point = (Tgt.Unit.Activated and Tgt.Visible) and AimPointFor(self, Tgt) or Point
-	elseif IsValid(Tgt.Ply) and Tgt.Visible then
+	elseif (IsValid(Tgt.Ply) or IsValid(Tgt.Npc)) and Tgt.Visible then
 		Point = AimPointFor(self, Tgt)
 	end
 
-	local TVel = Tgt.Unit and Tgt.Unit.Vel or (IsValid(Tgt.Ply) and (IsValid(Tgt.Ply:GetVehicle()) and Tgt.Ply:GetVehicle():GetVelocity() or Tgt.Ply:GetVelocity())) or vector_origin
+	local TVel = Tgt.Unit and Tgt.Unit.Vel or (IsValid(Tgt.Npc) and Tgt.Npc:GetVelocity()) or (IsValid(Tgt.Ply) and (IsValid(Tgt.Ply:GetVehicle()) and Tgt.Ply:GetVehicle():GetVelocity() or Tgt.Ply:GetVelocity())) or vector_origin
 	local MyVel = self.Vel or vector_origin
 	local MV = self.MuzzleVel
 	local Lead = self.Diff.Lead
@@ -398,7 +413,11 @@ function Unit:UpdateFire(Now)
 		TrData.filter = self.T.Filter
 		util_TraceLine(TrData)
 		local Hit = TrOut.Entity
-		if IsValid(Hit) and Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
+		if IsValid(Hit) then
+			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
+			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
+			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false end
+		end
 	end
 
 	local Fire1, Fire2, Fire3 = false, false, false
@@ -412,13 +431,18 @@ function Unit:UpdateFire(Now)
 			return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
 		end
 		Fire1 = Aligned(self.Gun1, 0.6)
-		Fire2 = Aligned(self.Gun2, 3) and (Dist < 4500 or Tgt.Ply ~= nil)
+		Fire2 = Aligned(self.Gun2, 3) and (Dist < 4500 or Tgt.Ply ~= nil or Tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5) and Now >= self.NextMissile and (Tgt.Power or 0) >= 1 then
 			Fire3 = true
 			self.NextMissile = Now + 5
 		end
-		if Fire1 and self.Role ~= "light" and self.Role ~= "support" and IsValid(self.Gun1) and self.Gun1.State == "Loaded" and self.Diff.Angling then
+		if Fire1 and self.Traits.StopToShoot and IsValid(self.Gun1) and self.Gun1.State == "Loaded" and self.Diff.Angling then
 			self.HaltUntil = Now + 0.5 -- brief stop for an accurate shot
+		end
+		-- Standoff types (SPG) hold position and keep firing once the target is far enough away.
+		local Standoff = self.Traits.Standoff
+		if Standoff > 0 and Dist > Standoff and not (self.Order and self.Order.Type == "retreat") then
+			self.HaltUntil = math_max(self.HaltUntil, Now + 1.0)
 		end
 	end
 
@@ -466,7 +490,7 @@ function Unit:Drive(Now)
 		if Tgt and Tgt.Visible and self.Diff.Angling and Now >= self.HaltUntil then
 			local TP = Tgt.Point or self.Pos
 			local ToYaw = (TP - self.Pos):Angle().y
-			local Off = self.Role == "light" and 0 or 25
+			local Off = self.Traits.Angle
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
 			local Err = math_abs(E1) < math_abs(E2) and E1 or E2
@@ -715,6 +739,7 @@ end)
 
 function Unit:Shutdown()
 	self.Alive = false
+	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
 	if IsValid(self.Ctrl) then
 		local T = self.Ctrl:GetTable()
