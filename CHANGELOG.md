@@ -48,4 +48,6 @@
 
 ### Server owners
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
+- Renamed: the debug overlay convar is now `pb_debug_draw` (`pb_debug` is the debug status command; the two names
+  clashed). Every convar, command and hook is listed in `docs/REFERENCE.md`, generated from the source.
 - `python tools/check.py --gma`: compile, tests, regression guard, addon.json and a Workshop package build in one go.
