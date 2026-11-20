@@ -111,21 +111,27 @@ local function Add(E, Pos)
 	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
 end
 
+local ScanNear = {}
 function ENT:Scan()
 	local Base = self.PB_Base
 	Here, N = self:GetPos(), 0
-	for I = #Cands, 1, -1 do Cands[I] = nil end
-	local Inf = PB.Infantry
-	for _, S in ipairs(Inf and Inf.Squads or {}) do
-		if PB.BasesHostile(S.Base, Base) then
-			for _, M in ipairs(S.Members) do if IsValid(M) and M:Health() > 0 then Add(M, M:GetPos()) end end
+	-- CandD is keyed by entity: clear last scan's keys, or it keeps every entity this soldier ever saw alive.
+	for I = #Cands, 1, -1 do CandD[Cands[I]] = nil Cands[I] = nil end
+	-- Only what the shared grid finds near us (docs/MODEL.md G3; exact range test in Add, as before).
+	local Grid = PB.Grid
+	Grid.Build(CurTime())
+	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
+	for I = 1, Grid.Near(Here.x, Here.y, 3200, ScanNear) do -- 3200 = VIEW_RANGE
+		local Slot = ScanNear[I]
+		local K, R = Kind[Slot], Ref[Slot]
+		if K == 2 then
+			if PB.BasesHostile(Aux[Slot].Base, Base) and IsValid(R) and R:Health() > 0 then Add(R, R:GetPos()) end
+		elseif K == 1 then
+			local U = R
+			if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
+		elseif IsValid(R) and R:Alive() and (self.Rel[R] == D_HT or PB.PlayerHostileTo(R, Base)) then
+			Add(R, R:GetPos())
 		end
-	end
-	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
-		if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
-	end
-	for _, P in ipairs(player.GetAll()) do
-		if P:Alive() and (self.Rel[P] == D_HT or PB.PlayerHostileTo(P, Base)) then Add(P, P:GetPos()) end
 	end
 	table.sort(Cands, ByDist)
 	for I = 1, math.min(N, LOS_CHECKS) do

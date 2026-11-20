@@ -45,6 +45,7 @@ local function LoadPB(Cfg)
 	PB.VNav = { Ready = true, Request = Route, NeedClass = function() return 1 end, Drove = function() end, Wedged = function() end, Step = 160 }
 	PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
 		Profile = function() end, DriveReport = function() end, RemoveEnts = function(L) for _, E in ipairs(L) do E.Valid = false end end }
+	pcall(dofile, Root .. "lua/pb/sv_grid.lua") -- absent in older checkouts (A/B runs)
 	dofile(Root .. "lua/pb/sv_unit.lua")
 	local AmbOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 	return M, W, AmbOk
@@ -203,7 +204,7 @@ for _, Name in ipairs(ORDER) do
 				Rows[#Rows + 1] = R
 				Results[#Results + 1] = R
 				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %7.2f %8.1f %8.2f %9.1f %8.1f %3d/%-3d\n", N, R.LuaUsPerTick, R.CallsPerTick,
-					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant + R.Ghost, R.Alive))
+					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant, R.Alive))
 			end
 		end
 		if #Rows >= 2 then

@@ -345,6 +345,7 @@ end
 
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
+dofile(Root .. "lua/pb/sv_grid.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
@@ -1196,6 +1197,7 @@ dofile(Root .. "tests/vnav_test.lua")(Check, Root)
 -- Brains: predict -> attempt -> record (docs/BRAIN.md)
 dofile(Root .. "tests/brain_test.lua")(Check, Root)
 dofile(Root .. "tests/ambience_test.lua")(Check, Root)
+dofile(Root .. "tests/grid_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

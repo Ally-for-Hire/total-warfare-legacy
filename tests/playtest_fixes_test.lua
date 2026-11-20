@@ -227,7 +227,8 @@ return function(Check, Root)
 	local FC = { Valid = true, ProcessTurrets = function() Aims = Aims + 1 end, ProcessGuns = function() Guns = Guns + 1 end,
 		GetShiftTime = function() return 500 end, ProcessDrivetrainLowFreq = function() end }
 	local FP = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
-	local F = setmetatable({ Baseplate = FP, Ctrl = FC, T = {}, Actions = {}, NextShift = math.huge }, PB.Units.Meta)
+	local FTur = { Valid = true, TriggerInput = function(T, K, V) if K == "Active" then T.On = V end end }
+	local F = setmetatable({ Baseplate = FP, Ctrl = FC, T = { ACF_LiveData = { Turrets = { FTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, PB.Units.Meta)
 	F.ComputeAim = function() return Vector(1, 0, 0) end
 	F.UpdateFire = function(U) U.Actions.Fire1 = U.Shooting or false end
 	local SavedDebug = PB.CV.Debug
@@ -235,7 +236,16 @@ return function(Check, Root)
 	for I = 0, 9 do F:Fast(200 + I * 0.1) end
 	Check(Aims == 2 and Guns == 0, "fast: a calm vehicle rests its turrets at 2 Hz and never runs the gun handler")
 	Aims = 0
+	F.RestAt = nil
+	for I = 0, 24 do F:Fast(210 + I * 0.1) end -- a fresh calm spell: 2 s of rest aiming, then the turrets go off
+	Check(F.TurretsOn == false and FTur.On == false and Aims <= 5, "fast: calm for 2 s, the turrets are switched off (no ACF slew)")
+	Aims = 0
+	for I = 0, 9 do F:Fast(213 + I * 0.1) end
+	Check(Aims == 0, "fast: switched-off turrets are not aimed")
 	F.Target = {}
+	F:Fast(215)
+	Check(F.TurretsOn == true and FTur.On == true, "fast: a target switches the turrets on at once")
+	Aims = 0
 	for I = 0, 9 do F:Fast(201 + I * 0.1) end
 	Check(Aims == 10, "fast: with a target the turrets aim every Fast")
 	F.Shooting = true
@@ -244,6 +254,13 @@ return function(Check, Root)
 	F:Fast(202.2) F:Fast(202.3)
 	Check(Guns == 3, "fast: guns are processed while firing and once after the release")
 	PB.CV.Debug = SavedDebug
+
+	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
+	local MU = { Alive = true, MassNow = 1000 }
+	local MP = { PB_Unit = MU, PB_Mass = 200 }
+	hook.Run("EntityRemoved", MP)
+	hook.Run("EntityRemoved", MP)
+	Check(MU.MassNow == 800 and MP.PB_Mass == nil, "health: a removed part subtracts its mass exactly once")
 
 	-- Ghost travel (pb_ghost_travel): unseen and calm, a vehicle on a real route is carried along it frozen at its ride
 	-- height; a human coming near settles it on clear ground and makes it real again.
