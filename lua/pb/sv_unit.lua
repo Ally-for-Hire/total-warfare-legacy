@@ -1451,9 +1451,8 @@ function Unit:Slow(Now)
 	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
 	if not self.Amphibious and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
 		self.WaterCheckAt = Now + 3
-		self.Why = "water"
 		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
-		self:Unstick(Now)
+		self:Unstick(Now, "water")
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
@@ -1716,22 +1715,24 @@ end
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
 ---  1 reverse and turn away   2 remember the spot as bad, give this route up and try another mode   3 a hop if unobserved
 ---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
-function Unit:Unstick(Now)
+--- Why: the cause when the caller knows it ("water"); otherwise Classify names it. A water escape used to be relabelled
+--- by Classify as "moving" (the vehicle is still driving), which hid 54 water escapes in the live stall log.
+function Unit:Unstick(Now, Why)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
 	self.LastStuckT = Now
 	if PB.VNav and PB.VNav.Ready then PB.VNav.Wedged(self.Pos, self.Baseplate:GetForward()) end
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
+	if Why then self.Why = Why else self:Classify(Now) end
 	-- Third rung (the hop) with no progress since the first stall: a poor mover here. Once per vehicle life, a low mark
 	-- (0.1): with the 0.6 prior and a passed spawn test, five stalled vehicles bring the dupe under the roster's 0.35
 	-- (0.33) while one stall among good drives does not (0.78) (live: AA15 made 35% of all throttle-without-motion
 	-- stalls, passed its spawn drive test and kept being bought).
-	if N == 3 and not self.DriveNoted and PB.Vehicles and PB.Vehicles.DriveReport then
+	if N == 3 and self.Why ~= "water" and not self.DriveNoted and PB.Vehicles and PB.Vehicles.DriveReport then -- water is a routing fault, not the dupe's
 		self.DriveNoted = true
 		PB.Vehicles.DriveReport(self.Entry, 0.1, "stalls:" .. tostring(self.Id))
 	end
-	self:Classify(Now)
 	StallLog(self, N)
 
 	if self.Why == "blocked_world" then -- remember where this width wedged against the world (Units.Choke)
