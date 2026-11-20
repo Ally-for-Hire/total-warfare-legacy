@@ -60,6 +60,8 @@
 
 ### Server owners
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
+- Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
+  adds a minute (still capped by `pb_aggro_max`); 10 friendly minutes clear the record.
 - Props boxing a base in: the PB Menu's problem list names the base, how many player props sit in its spawn area and
   whose they are, with an admin button that removes exactly those props. PB never shoots or deletes them on its own.
 - Renamed: the debug overlay convar is now `pb_debug_draw` (`pb_debug` is the debug status command; the two names

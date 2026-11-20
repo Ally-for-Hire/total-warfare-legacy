@@ -18,7 +18,8 @@ drives them through ACF's **All-In-One controller**, sends them over the map's n
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game say `!pb` in chat (or console `pb_menu`, or the C-menu icon "PB Menu").
 3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
-   difficulty close by itself. Nobody shoots you until you attack them; the same menu has a one-click
+   difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
+   soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
