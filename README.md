@@ -133,6 +133,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 - **ACF-3:** use the `dev` branch (or newer). Dupes saved on `dev` keep their links in `ACF_UserData`; `master` drops
   them on paste. PB reads controller links in both formats (`lua/pb/sv_acf_compat.lua`).
+- **Translations:** HUD text comes from `resource/localization/<language>/pb_npc_bases.properties` (English included);
+  copy the English file to your language's folder and translate it. Menu text is not translatable yet.
 - **For developers:** `docs/ARCHITECTURE.md` (how the parts fit together) and `docs/REFERENCE.md` (every convar,
   command, hook and file, generated from the source).
 - **Live testing in your own game:** `tools/live.py` and `pb_live_report` (docs/LIVE.md): reports, lag and render

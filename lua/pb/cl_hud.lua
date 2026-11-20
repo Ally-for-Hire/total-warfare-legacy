@@ -58,6 +58,7 @@ local function Text(Str, X, Y, R, G, B, A)
 	surface.SetTextPos(X, Y)
 	surface.DrawText(Str)
 end
+local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
 
 local function Measure(Font, Str)
 	surface.SetFont(Font)
@@ -140,7 +141,8 @@ net.Receive(PB.Net.Units, function()
 		local W = Words[net.ReadUInt(4)] or ""
 		local Count = net.ReadUInt(4)
 		local T = Tac and PB.Tactics[net.ReadUInt(5)]
-		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
+		if T then T = PB.L("tactic." .. T:gsub(" ", "_"), T) end
+		local Name = Role == 0 and PB.L("hud.infantry", "Infantry x%d", Count) or (RoleName[Role] or "?")
 		if T then Name = Name .. " [" .. T .. "]" end
 		local Label = W ~= "" and (Name .. " - " .. W) or Name
 		Us.Label[I] = Label
@@ -172,9 +174,10 @@ net.Receive(PB.Net.Units, function()
 	end
 	if K > 0 then
 		Hunt.N, Hunt.At, Hunt.Dist = K, CurTime(), Nearest
-		Hunt.Text = "YOU ARE BEING HUNTED BY " .. table.concat(Names, " + ")
+		Hunt.Text = PB.L("hud.hunted", "YOU ARE BEING HUNTED BY %s", table.concat(Names, " + "))
 		Hunt.TextW = Measure("PB_Big", Hunt.Text)
-		Hunt.Detail = string.format("%d unit%s after you, nearest %d m", Total, Total == 1 and "" or "s", floor(Nearest * 0.0254))
+		Hunt.Detail = Total == 1 and PB.L("hud.hunted_one", "1 unit after you, nearest %d m", floor(Nearest * 0.0254))
+			or PB.L("hud.hunted_many", "%d units after you, nearest %d m", Total, floor(Nearest * 0.0254))
 		Hunt.DetailW = Measure("PB_Score", Hunt.Detail)
 	end
 end)
@@ -231,7 +234,7 @@ local function Refresh(Now)
 			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), FactionColor(E)
 			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
 			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
-			Bs.Row[I] = string.format("Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
+			Bs.Row[I] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
 				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
 		else
 			Bs.Col[I], Bs.Row[I] = NEUTRAL, ""
@@ -310,7 +313,7 @@ local function DrawScores()
 	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
 	local RowY = Y + Bs.N * 24
 	surface.SetFont("PB_Small")
-	Text("Zones", X, RowY + 4, 200, 200, 200, 255)
+	Text(ZonesWord, X, RowY + 4, 200, 200, 200, 255)
 	local SX = X + 52
 	local Blink = floor(CurTime() * 3) % 2 == 0
 	for I = 1, Zs.N do
@@ -439,7 +442,7 @@ local function DrawAggro(Now)
 				local B = Entity(A.Base)
 				local Name = IsValid(B) and B.GetFactionName and B:GetFactionName() or "A faction"
 				A.Col = FactionColor(B)
-				A.Label = string.format("%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
+				A.Label = PB.L("hud.hostile", "%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
 			end
 		end
 	end
