@@ -3,118 +3,199 @@
 -- climbing and turning come from the vehicle's own parts (engine power, mass, tracks or wheels), calibrated by how the
 -- dupe really drove, and the hull follows the ground with pitch, roll and a little suspension.
 --
--- This file holds the pure model (no engine calls; tests/fakedrive_test.lua): FD.Model builds a vehicle's limits,
--- FD.Step advances one drive step. Units are GMod's: 1 u = 1 inch, speeds in u/s, angles in degrees.
+-- The model (FD.Model, FD.Accel, FD.Step) is pure (no engine calls; tests/fakedrive_test.lua). The Unit methods at the
+-- bottom take a vehicle over: its free parts are frozen and placed every drive step from offsets read once; parented
+-- parts follow their parents. Units are GMod's: 1 u = 1 inch, speeds in u/s, angles in degrees.
+-- Naming: SCREAMING_SNAKE constants, PascalCase for state outside this scope and functions with side effects, camelCase
+-- for locals and parameters.
 
 PB = PB or {}
 PB.FakeDrive = PB.FakeDrive or {}
 local FD = PB.FakeDrive
 
-local G, U_PER_M = 9.81, 39.37
+local GRAVITY, U_PER_M = 9.81, 39.37
 local ETA = 0.7                                  -- engine power that reaches the ground (transmission, slip)
 local CRR = { tracked = 0.060, wheeled = 0.020 } -- rolling resistance (tracks: internal losses too)
 local MU = { tracked = 0.80, wheeled = 0.70 }    -- grip: caps acceleration, braking and climbing
 local DRAG = 5.0                                 -- 0.5 * air density * Cd * frontal area (kg/m) for a tank-sized hull
-local VMAX_M = { 2.5, 26 }                       -- top speed range a model may give (m/s; 9-94 km/h)
+local VMAX_MIN, VMAX_MAX = 2.5, 26               -- top speed range a model may give (m/s; 9-94 km/h)
 
 --- Top speed (m/s) where the power at the ground equals rolling resistance on a grade plus air drag:
---- ETA * P = (Crr cos a + sin a) m g v + DRAG v^3. Newton on v; P in W, M in kg.
-local function TopSpeed(P, M, Crr, Grade)
-	local Roll = (Crr * math.cos(Grade) + math.sin(Grade)) * M * G
-	local V = 10
+--- ETA * P = (Crr cos a + sin a) m g v + DRAG v^3. Newton on v; power in W, mass in kg.
+local function topSpeed(power, mass, crr, grade)
+	local roll = (crr * math.cos(grade) + math.sin(grade)) * mass * GRAVITY
+	local v = 10
 	for _ = 1, 12 do
-		local F = Roll * V + DRAG * V * V * V - ETA * P
-		local D = Roll + 3 * DRAG * V * V
-		V = math.max(0.1, V - F / D)
+		local f = roll * v + DRAG * v * v * v - ETA * power
+		local d = roll + 3 * DRAG * v * v
+		v = math.max(0.1, v - f / d)
 	end
-	return V
+	return v
 end
-FD.TopSpeed = TopSpeed
+FD.TopSpeed = topSpeed
 
---- A vehicle's limits from its parts. PowerKW: summed engine peak power (ACF PeakPower), MassKg: whole vehicle,
---- Tracked: drives on tracks (neutral steer), HalfL / HalfW: hull half length and width (u). Learned (optional): the
+--- A vehicle's limits from its parts. powerKw: summed engine peak power (ACF PeakPower), massKg: whole vehicle,
+--- tracked: drives on tracks (neutral steer), halfL / halfW: hull half length and width (u). learned (optional): the
 --- dupe's measured top speed (u/s) and yaw rate (deg/s) from real driving, which pull the prior toward the truth.
-function FD.Model(PowerKW, MassKg, Tracked, HalfL, HalfW, Learned)
-	local Kind = Tracked and "tracked" or "wheeled"
-	local P, M = math.max(1, (PowerKW or 0) * 1000), math.max(500, MassKg or 0)
-	local Vmax = math.min(VMAX_M[2], math.max(VMAX_M[1], TopSpeed(P, M, CRR[Kind], 0)))
-	local Mo = { Kind = Kind, P = P, M = M, Crr = CRR[Kind], Mu = MU[Kind], HalfL = HalfL or 120, HalfW = HalfW or 70 }
-	Mo.Vmax = Vmax * U_PER_M
+function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
+	local kind = tracked and "tracked" or "wheeled"
+	local power, mass = math.max(1, (powerKw or 0) * 1000), math.max(500, massKg or 0)
+	local vmax = math.min(VMAX_MAX, math.max(VMAX_MIN, topSpeed(power, mass, CRR[kind], 0)))
+	local model = { Kind = kind, P = power, M = mass, Crr = CRR[kind], Mu = MU[kind], HalfL = halfL or 120, HalfW = halfW or 70 }
+	model.Vmax = vmax * U_PER_M
 	-- Steepest grade it can climb at all: grip, and enough power to hold 1.5 m/s on it.
-	local GripMax = math.atan(Mo.Mu)
-	local Lo, Hi = 0, GripMax
+	local lo, hi = 0, math.atan(model.Mu)
 	for _ = 1, 20 do
-		local Mid = (Lo + Hi) / 2
-		if TopSpeed(P, M, Mo.Crr, Mid) >= 1.5 then Lo = Mid else Hi = Mid end
+		local mid = (lo + hi) / 2
+		if topSpeed(power, mass, model.Crr, mid) >= 1.5 then lo = mid else hi = mid end
 	end
-	Mo.ClimbDeg = math.deg(Lo)
-	-- Turning: tracks pivot (slower for a heavy, weak hull); wheels turn on a circle, faster with speed up to a cap.
-	local PW = P / M -- W/kg
-	Mo.PivotDps = Tracked and math.min(45, math.max(12, 6 + 1.6 * PW)) or 0
-	Mo.TurnRadius = Tracked and 0 or math.max(250, HalfL * 3.2)
-	if Learned then
-		if Learned.Vmax and Learned.Vmax > 0 then Mo.Vmax = 0.3 * Mo.Vmax + 0.7 * Learned.Vmax end
-		if Learned.Yaw and Learned.Yaw > 0 and Tracked then Mo.PivotDps = 0.3 * Mo.PivotDps + 0.7 * Learned.Yaw end
+	model.ClimbDeg = math.deg(lo)
+	-- Turning: tracks pivot (slower for a heavy, weak hull); wheels turn on a circle, faster with speed.
+	local powerPerKg = power / mass
+	model.PivotDps = tracked and math.min(45, math.max(12, 6 + 1.6 * powerPerKg)) or 0
+	model.TurnRadius = tracked and 0 or math.max(250, model.HalfL * 3.2)
+	if learned then
+		if learned.Vmax and learned.Vmax > 0 then model.Vmax = 0.3 * model.Vmax + 0.7 * learned.Vmax end
+		if learned.Yaw and learned.Yaw > 0 and tracked then model.PivotDps = 0.3 * model.PivotDps + 0.7 * learned.Yaw end
 	end
-	return Mo
+	return model
 end
 
---- Acceleration available at speed V (u/s) on grade A (radians, uphill positive), u/s^2: the lesser of grip and power,
+--- Acceleration available at speed v (u/s) on grade a (radians, uphill positive), u/s^2: the lesser of grip and power,
 --- minus rolling resistance, gravity along the slope and drag.
-function FD.Accel(Mo, V, A)
-	local Vm = math.max(1.5, math.abs(V) / U_PER_M)
-	local Push = math.min(Mo.Mu * G * math.cos(A), ETA * Mo.P / (Mo.M * Vm))
-	local Resist = Mo.Crr * G * math.cos(A) + G * math.sin(A) + DRAG * Vm * Vm / Mo.M
-	return (Push - Resist) * U_PER_M
+function FD.Accel(model, v, a)
+	local vm = math.max(1.5, math.abs(v) / U_PER_M)
+	local push = math.min(model.Mu * GRAVITY * math.cos(a), ETA * model.P / (model.M * vm))
+	local resist = model.Crr * GRAVITY * math.cos(a) + GRAVITY * math.sin(a) + DRAG * vm * vm / model.M
+	return (push - resist) * U_PER_M
 end
 
-local function Clamp(X, A, B) return X < A and A or (X > B and B or X) end
-local function Approach(X, To, Rate, Dt)
-	local K = math.min(1, Rate * Dt)
-	return X + (To - X) * K
-end
+local function clamp(x, lo, hi) return x < lo and lo or (x > hi and hi or x) end
+local function approach(x, to, rate, dt) return x + (to - x) * math.min(1, rate * dt) end
 
---- One drive step. S = { X, Y, Z, Yaw, V, P, R, PitchV } (P/R: pitch and roll in degrees), In = { Throttle -1..1,
---- Steer -1..1 (left positive) }, Ground(X, Y) -> height or nil. Returns S changed in place and the pitch/roll target.
---- Grade comes from the ground under the hull's four corners; pitch and roll follow it through a spring (suspension),
---- with squat under acceleration and dive under braking.
-function FD.Step(Mo, S, In, Dt, Ground)
-	local Rad = math.rad(S.Yaw)
-	local C, Sn = math.cos(Rad), math.sin(Rad)
-	local L, W = Mo.HalfL, Mo.HalfW
-	local Zf = Ground(S.X + C * L, S.Y + Sn * L) or S.Z
-	local Zb = Ground(S.X - C * L, S.Y - Sn * L) or S.Z
-	local Zl = Ground(S.X - Sn * W, S.Y + C * W) or S.Z
-	local Zr = Ground(S.X + Sn * W, S.Y - C * W) or S.Z
-	local PitchT = math.deg(math.atan2(Zf - Zb, 2 * L)) -- nose up positive
-	local RollT = math.deg(math.atan2(Zl - Zr, 2 * W))  -- left side up positive
-	local Grade = math.rad(PitchT)
+--- One drive step. state = { X, Y, Z, Yaw, V, P, R } (P/R: pitch and roll in degrees, nose up / left side up
+--- positive), input = { Throttle -1..1, Steer -1..1 (left positive) }, ground(x, y) -> height or nil. Changes state in
+--- place; returns it with the ground's pitch and roll. Grade comes from the ground under the hull's four corners;
+--- pitch and roll follow it through a spring (suspension), with squat under acceleration and dive under braking.
+function FD.Step(model, state, input, dt, ground)
+	local rad = math.rad(state.Yaw)
+	local c, s = math.cos(rad), math.sin(rad)
+	local halfL, halfW = model.HalfL, model.HalfW
+	local zFront = ground(state.X + c * halfL, state.Y + s * halfL) or state.Z
+	local zBack = ground(state.X - c * halfL, state.Y - s * halfL) or state.Z
+	local zLeft = ground(state.X - s * halfW, state.Y + c * halfW) or state.Z
+	local zRight = ground(state.X + s * halfW, state.Y - c * halfW) or state.Z
+	local pitchT = math.deg(math.atan2(zFront - zBack, 2 * halfL))
+	local rollT = math.deg(math.atan2(zLeft - zRight, 2 * halfW))
 	-- Speed: throttle asks for a share of top speed; the model decides how fast it gets there.
-	local Thr = Clamp(In.Throttle or 0, -1, 1)
-	local Want = Thr * (Thr >= 0 and Mo.Vmax or Mo.Vmax * 0.4)
-	local Climb = math.abs(PitchT) > Mo.ClimbDeg and PitchT * (Thr >= 0 and 1 or -1) > 0
-	if Climb then Want = 0 end -- too steep this way: it cannot climb it
-	local V0 = S.V
-	local A = FD.Accel(Mo, V0, Thr >= 0 and Grade or -Grade)
-	local Brake = Mo.Mu * G * U_PER_M
-	if Want > V0 then S.V = math.min(Want, V0 + math.max(0, A) * Dt)
-	else S.V = math.max(Want, V0 - Brake * Dt) end
+	local thr = clamp(input.Throttle or 0, -1, 1)
+	local want = thr * (thr >= 0 and model.Vmax or model.Vmax * 0.4)
+	if math.abs(pitchT) > model.ClimbDeg and pitchT * (thr >= 0 and 1 or -1) > 0 then want = 0 end -- too steep this way
+	local v0 = state.V
+	local a = FD.Accel(model, v0, math.rad(thr >= 0 and pitchT or -pitchT))
+	local brake = model.Mu * GRAVITY * U_PER_M
+	if want > v0 then state.V = math.min(want, v0 + math.max(0, a) * dt)
+	else state.V = math.max(want, v0 - brake * dt) end
 	-- Heading: tracks pivot at their rate (slower while moving fast); wheels turn on their circle (none standing still).
-	local Steer = Clamp(In.Steer or 0, -1, 1)
-	local YawRate
-	if Mo.Kind == "tracked" then
-		YawRate = Mo.PivotDps * (1 - 0.5 * math.min(1, math.abs(S.V) / Mo.Vmax))
-	else
-		YawRate = math.deg(math.abs(S.V) / Mo.TurnRadius)
-	end
-	S.Yaw = (S.Yaw + Steer * YawRate * Dt) % 360
-	Rad = math.rad(S.Yaw)
-	S.X, S.Y = S.X + math.cos(Rad) * S.V * Dt, S.Y + math.sin(Rad) * S.V * Dt
-	S.Z = Ground(S.X, S.Y) or S.Z
+	local yawRate
+	if model.Kind == "tracked" then yawRate = model.PivotDps * (1 - 0.5 * math.min(1, math.abs(state.V) / model.Vmax))
+	else yawRate = math.deg(math.abs(state.V) / model.TurnRadius) end
+	state.Yaw = (state.Yaw + clamp(input.Steer or 0, -1, 1) * yawRate * dt) % 360
+	rad = math.rad(state.Yaw)
+	state.X, state.Y = state.X + math.cos(rad) * state.V * dt, state.Y + math.sin(rad) * state.V * dt
+	state.Z = ground(state.X, state.Y) or state.Z
 	-- Suspension: pitch and roll chase the ground; acceleration squats the rear (nose up), braking dives it.
-	local Acc = (S.V - V0) / math.max(Dt, 1e-3) / U_PER_M -- m/s^2
-	local Squat = Clamp(Acc * 0.35, -2.5, 2.5)
-	S.P = Approach(S.P or PitchT, PitchT + Squat, 6, Dt)
-	S.R = Approach(S.R or RollT, RollT, 6, Dt)
-	return S, PitchT, RollT
+	local acc = (state.V - v0) / math.max(dt, 1e-3) / U_PER_M
+	state.P = approach(state.P or pitchT, pitchT + clamp(acc * 0.35, -2.5, 2.5), 6, dt)
+	state.R = approach(state.R or rollT, rollT, 6, dt)
+	return state, pitchT, rollT
+end
+
+-- Taking a vehicle over (server, with the unit code loaded) ----------------------------------------------------------
+
+FD.Learned = FD.Learned or {} -- [dupe id] = { Vmax, Yaw } measured while it drove on real physics
+
+local Units = PB.Units
+local Unit = Units and Units.Meta
+if not (Unit and SERVER) then return end
+
+local platePos, plateAng = Vector(), Angle()
+
+function FD.Enabled() return PB.CV and PB.CV.FakeDrive and PB.CV.FakeDrive:GetBool() or false end
+
+--- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.
+function Unit:FakeModel()
+	local con = IsValid(self.Ctrl) and self.Ctrl:CFW_GetContraption()
+	local powerKw = 0
+	for engine in pairs(con and con.entsbyclass and con.entsbyclass.acf_engine or {}) do
+		if IsValid(engine) then powerKw = powerKw + (tonumber(engine.PeakPower) or 0) end
+	end
+	local halfL = math.max(80, (self.Footprint or 150) * 0.5)
+	return FD.Model(powerKw, self.MassNow or 20000, not self.Wheeled, halfL, self.HalfW or halfL * 0.6, FD.Learned[self.Entry and self.Entry.ID])
+end
+
+--- Takes the vehicle over: freezes its free parts and records each one's offset from the baseplate (read once).
+function Unit:FakeBegin(now)
+	local bp = self.Baseplate
+	if self.Fake or self.Inserted or not IsValid(bp) then return false end
+	local pos, ang = bp:GetPos(), bp:GetAngles()
+	local groundZ = Units.GroundAt(pos.x, pos.y, pos.z)
+	if not groundZ then return false end
+	local set = {}
+	for _, ent in ipairs(self.Ents) do
+		if IsValid(ent) and not IsValid(ent:GetParent()) then
+			local localPos, localAng = WorldToLocal(ent:GetPos(), ent:GetAngles(), pos, ang)
+			local phys = ent:GetPhysicsObject()
+			if IsValid(phys) then phys:EnableMotion(false) end
+			set[#set + 1] = { E = ent, Pos = localPos, Ang = localAng }
+		end
+	end
+	local state = { X = pos.x, Y = pos.y, Z = groundZ, Yaw = ang.y, V = 0, P = -ang.p, R = ang.r }
+	self.FakeSet, self.FakeState, self.FakeRide, self.FakeT = set, state, pos.z - groundZ, now
+	self.FakeModelData = self:FakeModel()
+	self.FakeVel = Vector()
+	self.FakeGround = function(x, y) return Units.GroundAt(x, y, state.Z + 60) end
+	self.TestUntil = nil -- the physics self-test means nothing for a vehicle PB moves
+	self.Fake = true
+	Units.Faked = (Units.Faked or 0) + 1
+	return true
+end
+
+--- Hands the vehicle back to physics (death, the setting turned off): parts unfrozen where they stand.
+function Unit:FakeEnd()
+	if not self.Fake then return end
+	self.Fake = false
+	for _, part in ipairs(self.FakeSet or {}) do
+		local phys = IsValid(part.E) and part.E:GetPhysicsObject()
+		if phys and IsValid(phys) then phys:EnableMotion(true) phys:Wake() end
+	end
+	self.FakeSet, self.FakeState = nil, nil
+end
+
+--- One faked drive step from the drive brain's commands (CmdThr, CmdTurn): the model moves the state, a wall or unit
+--- the probe saw ahead or water stops it, and every free part is placed with the hull's pitch and roll.
+function Unit:FakeStep(now)
+	local state, model = self.FakeState, self.FakeModelData
+	local dt = math.min(0.3, now - (self.FakeT or now))
+	self.FakeT = now
+	if dt <= 0 then return end
+	local thr, turn = self.CmdThr or 0, self.CmdTurn or 0
+	if thr > 0 and self.BlockT and now - self.BlockT < 0.5 then thr = 0 state.V = math.min(state.V, 30) end
+	local oldX, oldY, oldZ = state.X, state.Y, state.Z
+	FD.Step(model, state, { Throttle = thr, Steer = turn }, dt, self.FakeGround)
+	if not self.Amphibious and Units.Wet(state.X, state.Y, state.Z) then
+		state.X, state.Y, state.Z, state.V = oldX, oldY, oldZ, 0
+	end
+	platePos:SetUnpacked(state.X, state.Y, state.Z + self.FakeRide)
+	plateAng.p, plateAng.y, plateAng.r = -state.P, state.Yaw, state.R
+	for _, part in ipairs(self.FakeSet) do
+		local ent = part.E
+		if IsValid(ent) then
+			local worldPos, worldAng = LocalToWorld(part.Pos, part.Ang, platePos, plateAng)
+			ent:SetPos(worldPos)
+			ent:SetAngles(worldAng)
+		end
+	end
+	local rad = math.rad(state.Yaw)
+	self.FakeVel:SetUnpacked(math.cos(rad) * state.V, math.sin(rad) * state.V, 0)
 end
