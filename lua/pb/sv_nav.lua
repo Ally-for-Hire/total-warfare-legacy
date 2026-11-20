@@ -348,7 +348,7 @@ end)
 concommand.Add("pb_nav_rebuild", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	Nav.Build(true)
-end)
+end, nil, "Rebuild PB's navigation for this map (slow; the result is cached).")
 
 -- Queries ----------------------------------------------------------------------------------------
 

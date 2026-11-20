@@ -28,3 +28,11 @@ When a zone changes hands each player hears what it means to them (sv_ambience.l
 took it (radio click, blip, click), their side lost it (radio click, warning bell, click), or, with no side, a soft blip
 when it happened within 8000 u. Two bits per player per capture (`pb_zone`). `pb_stingers 0` or the menu turns it off.
 Sounds: `npc/combine_soldier/vo/on1-2`, `off1-2`, `buttons/blip1`, `ambient/alarms/warningbell1` (HL2, checked).
+
+## Radio barks
+
+A side's players hear its radio (sv_ambience.lua `A.Bark`, cl_ambience.lua): a vehicle acquiring its first visible
+target ("contact", "contact confirmed", "engaging", "target my radial"), a vehicle lost ("one down", "heavy resistance",
+"requesting reinforcement"), a vehicle breaking contact ("displace"). Squelch on and off around the line; at most one
+per side and kind every 20 s. Players without a side hear nothing. `pb_radio 0` or the menu turns it off. Sounds:
+`npc/combine_soldier/vo/*` (HL2, checked).

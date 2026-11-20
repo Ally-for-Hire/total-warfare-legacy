@@ -1,6 +1,6 @@
 # Cost bench
 
-`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--soldiers 6,12,24,48] [--seconds 20] [--only park,fight] [--root <other checkout>] [--calib calib.txt] [--json out.json]`
+`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--soldiers 6,12,24,48] [--seconds 20] [--only park,fight] [--root <other checkout>] [--calib calib.txt] [--allocprof] [--json out.json]`
 
 Runs PB's real server code (sh_config, scheduler, adapt, brains, grid, sv_unit, ambience) on a counting mock engine
 (`tools/bench/mock.lua`) in a world of two armies (`tools/bench/world.lua`: contraptions of 9 free and 100 parented
@@ -18,6 +18,23 @@ Scenarios: `park` (hold, far apart), `park_awake` (dormancy off), `travel` (2000
 (ghost travel on), `fight` (3000 u apart, firing); soldiers (real `pb_soldier.lua`, Think when due and BodyUpdate every
 tick; locomotion is engine work and not run): `soldiers_idle`, `soldiers_near` (a player among them: animation runs),
 `soldiers_fight`. Timing uses QueryPerformanceCounter (os.clock ticks once a millisecond on Windows).
+
+**`--allocprof`** wraps each unit method (Fast, Slow, DriveStep, Drive, Sense, ComputeAim, UpdateFire, ...) and prints
+the KB/s and bytes per call each allocates, inclusive of what it calls. It found ComputeAim building ~15 Vector
+temporaries a call (2331 -> 241 B/call once done in numbers; fight at N=16: userdata 121 -> 84 a tick, table garbage
+594 -> 271 KB/s). The largest left is Sense: line-of-sight traces and aim points for candidates.
+
+**Chaos gate** (`luajit tools/bench/chaos.lua [--seconds 60] [--n 8] [--seed 7]`, in `tools/check.py`): the same world
+while AIO calls throw at random, vehicle parts vanish mid-fight and positions come back NaN. Gate: no error escapes
+PB's tick (counted by the tick's own guard, `Sched.TickEscapes`), PB never pauses itself, the scheduler keeps ticking,
+no half-dead units. It found every vehicle dying after 5 outside errors in its
+life; AIO calls now sit behind a per-call breaker (Unit:AIO backs off 2-30 s) and the kill rule counts errors per
+30 s window (90 s, 116 faults: 6 of 8 vehicles fight on; before: 0).
+
+**Heap soak** (`luajit tools/bench/soak.lua [--minutes 30] [--n 8]`, STATE P5): PB fights for simulated minutes while
+vehicles die and are replaced every 20 s and orders change; the heap is sampled after a full collect every minute and
+PB's long-lived tables are listed. 30 minutes, 97 vehicles: 8 KB/min retained growth (gate 50), every PB table small
+and bounded (the scheduler's 512-slot timing ring is the largest). Not in check.py (it takes about a minute).
 
 **Calibration.** `pb_live_report calib` in the owner's game writes `data/pb_live/calib.txt` (µs and KB per call for the
 engine calls PB makes, and the repeatable AIO calls, measured on a live PB vehicle). `--calib <that file>` adds a
@@ -37,6 +54,23 @@ All terms grow linearly in N up to 32; fight traces grow with the number of enga
 
 Soldiers (S = 48, per tick): idle 2.2 µs, 2 thinks a second per bot, no animation when nobody is near; firefight calls
 112.6 -> 44.1 and userdata 83.4 -> 48.2 after scans range-test by grid positions (growth exponent 1.38 -> 0.99).
+
+**PLAN Phase 7 budget** (PB <= 0.5 ms average per tick at 24 vehicles + 40 infantry), measured 2026-11-19 with
+`--sizes 24 --soldiers 48 --only fight,travel,soldiers_fight --seconds 15`: PB's own Lua per tick is travel 126-206 us
+(two runs; the drive lane runs every vehicle's steering), fight 56 us, soldiers_fight (48) 15 us, so PB's Lua is inside
+the budget. Not proven yet: the engine calls it makes (travel 33, fight 68, soldiers 44 per tick) cost real time that
+only `--calib` with the owner's calibration file can add. Travel's table garbage (612-875 KB/s) is the mock engine:
+`--allocprof` gives DriveStep 1104 B/call, of which 4 engine Vectors (pose, velocity, forward, the drivetrain's) are
+660 B at 165 B per mock Vector; Drive's remaining ~440 B/call has no table or Vector constructor on PB's travel path
+and is most likely the mock's own methods (not proven).
+
+**Drive level of detail** (sv_unit.lua Units.DriveDt): far from every player (8000 u), out of contact and on course
+(heading error under 12 degrees), the drive lane steps at 5 Hz instead of 15. travel at N=24: PB Lua 126-206 -> 91-101
+us, calls 33.3 -> 24.5, userdata 34.8 -> 24.6, AIO 4.80 -> 1.72 per tick; distance covered in 40 s unchanged (7569 vs
+7545 u with the far rate forced to 15 Hz). First try keyed it on "no turn command" and never engaged: steering makes
+small corrections every step even on a straight route. The fast lane of the same far, calm vehicles then steps at
+2.5 Hz (Units.FastDt; Sense runs in the slow step and clears DriveFar when a target appears): travel calls 24.5 ->
+18.9, userdata 24.6 -> 19.4 per tick; fight unchanged (67.4 calls).
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

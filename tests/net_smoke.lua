@@ -80,7 +80,7 @@ vgui = { Create = function() return Proxy() end }
 local NumProxy = Proxy
 surface = setmetatable({}, { __index = function(_, K) if K == "GetTextSize" then return function() return 40, 12 end end return function() end end })
 cam = setmetatable({}, { __index = function() return function() end end })
-draw = setmetatable({}, { __index = function() return function() end end })
+draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = function() return function() end end })
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
 TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, TEXT_ALIGN_TOP = 1, 4, 3
 function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end } end
@@ -122,9 +122,14 @@ end
 local ClientNet = { ReadUInt = Reader("u"), ReadInt = Reader("i"), ReadString = Reader("s"), ReadBool = Reader("b"), ReadColor = Reader("c") }
 
 -- Addon globals ---------------------------------------------------------------------------------------------------
-PB = { Version = "test", Net = { Cmd = "pb_cmd", State = "pb_state", Units = "pb_units", Note = "pb_note", Feed = "pb_feed" },
+PB = { Version = "test", Net = { Cmd = "pb_cmd", State = "pb_state", Units = "pb_units", Note = "pb_note", Feed = "pb_feed", -- keep in step with sh_config.lua PB.Net
+	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark" },
 	TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }, Types = {}, Difficulty = { { Name = "Recruit", Income = 1 }, { Name = "Regular", Income = 1 }, { Name = "Veteran", Income = 1 }, { Name = "Ace", Income = 1 } } }
 for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
+do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
+	local F = assert(io.open("lua/pb/sh_config.lua")) local Src = F:read("*a") F:close()
+	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
+end
 
 -- Server side ------------------------------------------------------------------------------------------------------
 local Ents = {}
@@ -238,6 +243,51 @@ Now = 1100
 local Ok = pcall(Packet, Admin, "war_start", { sides = 2 })
 PB.War.Boom = nil
 Check(Ok, "receiver: a handler that throws is contained (nothing propagates into the game)")
+
+-- Fuzz: every command handler gets random hostile payloads from an admin (past every cooldown); nothing may throw.
+do
+	local Names = { "sub", "base_spawn", "base_update", "base_remove", "base_clear_units", "base_goto", "base_join", "war_start",
+		"war_end", "fix", "veh_reseed", "veh_files", "veh_add", "veh_update", "veh_remove", "veh_test", "zone_add", "zone_remove",
+		"zone_update", "zone_regen", "zone_clear_auto", "nav_rebuild", "cvar", "save" }
+	local Keys = { "id", "on", "name", "cfg", "sides", "pos", "x", "y", "z", "radius", "value", "path", "file", "enabled", "cost", "role", "kind", "Difficulty", "Color" }
+	local Atoms = { function() return math.random() * 1e12 - 5e11 end, function() return 0 / 0 end, function() return math.huge end,
+		function() return -math.huge end, function() return "" end, function() return string.rep("A", 300) end, function() return "../../x" end,
+		function() return true end, function() return false end, function() return math.random(-5, 5) end }
+	local function Junk(D)
+		if D > 2 or math.random() < 0.5 then return Atoms[math.random(#Atoms)]() end
+		local T = {}
+		for _ = 1, math.random(0, 4) do T[math.random() < 0.6 and Keys[math.random(#Keys)] or math.random(1, 3)] = Junk(D + 1) end
+		return T
+	end
+	-- Engine-side helpers the handlers call (vehicle library, zones, nav, persistence) are not what is under test: any
+	-- missing one answers as a no-op, so only errors in the handlers' own argument handling remain.
+	local NoOp = { __index = function() return function() end end }
+	PB.Persist = PB.Persist or {}
+	for _, T in ipairs({ PB.Vehicles, PB.Zones, PB.Nav, PB.Persist }) do if T and not getmetatable(T) then setmetatable(T, NoOp) end end
+	Admin.GetEyeTrace = Admin.GetEyeTrace or function() return { Hit = true, HitPos = Vector(0, 0, 0), HitNormal = Vector(0, 0, 1), StartPos = Vector(0, 0, 64), Normal = Vector(1, 0, 0) } end
+	Admin.EyeAngles = Admin.EyeAngles or function() return { p = 0, y = 0, r = 0 } end
+	local SavedEnts = ents
+	ents = ents or { Create = function() return nil end, FindByClass = function() return {} end, GetAll = function() return {} end }
+	local SavedActive = PB.ActiveBases
+	PB.ActiveBases = function() return {} end -- base geometry is not under test here
+	local Errs, SavedErr = {}, ErrorNoHaltWithStack
+	ErrorNoHaltWithStack = function(M) Errs[#Errs + 1] = tostring(M) end
+	math.randomseed(1234)
+	local Calls0 = #PB.War.Calls
+	for _, Name in ipairs(Names) do
+		for _ = 1, 40 do
+			Now = Now + 30
+			local Args = Junk(0)
+			if type(Args) ~= "table" then Args = { id = Args } end
+			pcall(Packet, Admin, Name, Args)
+		end
+	end
+	ErrorNoHaltWithStack = SavedErr
+	PB.ActiveBases, ents = SavedActive, SavedEnts
+	local Seen = {}
+	for _, E in ipairs(Errs) do local K = E:sub(1, 160) if not Seen[K] then Seen[K] = true print("  fuzz error: " .. K) end end
+	Check(#Errs == 0, "fuzz: 24 commands x 40 hostile payloads, no handler throws (" .. #Errs .. " errors)")
+end
 
 -- flood: one non-admin spamming base_join
 local Before = #Queue

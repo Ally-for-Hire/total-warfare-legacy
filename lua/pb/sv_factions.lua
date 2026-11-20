@@ -60,16 +60,23 @@ function PB.AggroLeft(Ply, Base)
 end
 
 --- A player attacked (Killed = false) or killed (true) something belonging to Base.
---- Hostility lasts aggro_minutes_per_kill per kill (at least one step for any attack), capped.
+--- Hostility lasts aggro_minutes_per_kill per kill (at least one step for any attack), capped. Repeat offenders: a
+--- provocation within REPEAT_S of the last hostility ending starts one step higher than that one did (Repeat), so
+--- waiting out the timer and attacking again escalates instead of resetting; REPEAT_S friendly forgets it.
+local REPEAT_S = 600
 function PB.Provoke(Ply, Base, Killed)
 	if not (IsValid(Ply) and Ply:IsPlayer() and IsValid(Base)) then return end
 	Ply.PB_Aggro = Ply.PB_Aggro or {}
 	local Key, Now = PB.SideKey(Base), CurTime()
 	local A = Ply.PB_Aggro[Key]
-	if not A or Now >= A.Until then A = { Kills = 0, Until = Now } Ply.PB_Aggro[Key] = A end
+	if not A or Now >= A.Until then
+		local Repeat = (A and Now - A.Until < REPEAT_S) and (A.Repeat or 0) + 1 or 0
+		A = { Kills = 0, Until = Now, Repeat = Repeat }
+		Ply.PB_Aggro[Key] = A
+	end
 	local Was = A.Until > Now
 	if Killed then A.Kills = A.Kills + 1 end
-	local Steps = math.max(A.Kills, 1)
+	local Steps = math.max(A.Kills, 1) + A.Repeat
 	local Len = math.min(Steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
 	A.Until = math.max(A.Until, Now + Len)
 	A.Base = Base
@@ -213,8 +220,12 @@ hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(Ent)
 end)
 
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
-hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(_, Veh)
-	if Veh.PB_Unit then return false end
+hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(Ply, Veh)
+	local U = Veh.PB_Unit
+	if not U then return end
+	-- The owner of a vehicle given to the AI (sv_insert.lua) takes the wheel: the AI lets go at once.
+	if U.Inserted and U.Owner == Ply and PB.Insert then PB.Insert.Release(U, "you took the wheel") return end
+	return false
 end)
 
 -- Hammer/physgun protection for live NPC vehicles (admins can still remove via the menu).

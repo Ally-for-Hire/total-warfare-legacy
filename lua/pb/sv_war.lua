@@ -48,6 +48,11 @@ end
 
 function War.Problems(CanEdit)
 	local List = NC.Diagnose(War.Facts())
+	if PB.Grief then for _, R in ipairs(PB.Grief.Problems()) do List[#List + 1] = R end end
+	for _, T in ipairs(PB.Sched.Tripped and PB.Sched.Tripped(CurTime()) or {}) do
+		List[#List + 1] = { Id = "tripped_" .. T.Name, Sev = 2, Text = string.format(
+			"PB's \"%s\" keeps failing, so it is switched off for %d s and then retried by itself. The server console has the error.", T.Name, math.ceil(T.Left)) }
+	end
 	if CanEdit then return List end
 	-- Players who cannot press the fixes still see what is wrong, with a pointer to an admin instead of a button.
 	local Out = {}
@@ -423,6 +428,7 @@ Fixes.zone_regen = function()
 	return false, "Zones cannot be made yet: " .. NC.Humanize(Err)
 end
 Fixes.add_enemy = function(Ply) War.Start(Ply, { add = true }) return true end
+Fixes.grief_clear = function() local N = PB.Grief and PB.Grief.Clear() or 0 return true, "Removed " .. N .. " prop" .. (N == 1 and "" or "s") .. " from the bases' spawn areas." end
 Fixes.retry = function()
 	for _, E in pairs(PB.Vehicles.Library) do E.Error = nil end
 	for _, B in ipairs(PB.ActiveBases()) do
@@ -445,7 +451,7 @@ end
 function War.RunFix(Ply, Id)
 	if type(Id) ~= "string" then return end
 	FactsAt = -1
-	for _, P in ipairs(NC.Diagnose(War.Facts())) do
+	for _, P in ipairs(War.Problems(true)) do -- the full list, as an editor sees it (the command is admin-only)
 		if P.Id == Id and P.Fix and Fixes[P.Fix] then
 			local Ok, Done, Msg = pcall(Fixes[P.Fix], Ply)
 			if not Ok then

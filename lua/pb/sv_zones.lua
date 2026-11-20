@@ -4,6 +4,16 @@
 
 PB.Zones = PB.Zones or {}
 local Zones = PB.Zones
+
+--- A player counts toward holding or contesting a zone only while they can be fought there: alive, not noclipping,
+--- not spectating, not in god mode (one could otherwise freeze a zone from where nothing can touch them).
+function Zones.Fightable(P)
+	if not (IsValid(P) and P:Alive()) then return false end
+	if P.GetMoveType and P:GetMoveType() == MOVETYPE_NOCLIP then return false end
+	if P.GetObserverMode and P:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
+	if P.HasGodMode and P:HasGodMode() then return false end
+	return true
+end
 Zones.Set = Zones.Set or {}
 
 function Zones.Register(Z) Zones.Set[Z] = true end
@@ -188,6 +198,7 @@ local function SideKey(Base)
 end
 
 local Present = {}
+local CONTEST_SHARE = 0.25
 
 -- Who can be inside a zone: from the shared spatial grid (docs/MODEL.md G3: a superset, the exact tests below decide),
 -- or every vehicle, soldier and player when the grid is absent or the zone is wider than the grid answers.
@@ -233,7 +244,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		-- Power per side (alliance), and the strongest base inside each side.
 		for I = 1, NUn do
 			local U = NU[I]
-			if U.Alive and U.Pos and U.Pos:DistToSqr(ZPos) < R2 and IsValid(U.Base) then
+			if U.Alive and U.Activated ~= false and U.Pos and U.Pos:DistToSqr(ZPos) < R2 and IsValid(U.Base) then -- not while still being pasted
 				local Key = SideKey(U.Base)
 				local S = Present[Key]
 				if not S then S = { Power = 0, Best = U.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
@@ -254,7 +265,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		end
 		for I = 1, NPn do
 			local P = NP[I]
-			local Base = IsValid(P) and P:Alive() and PB.PlayerBase(P)
+			local Base = Zones.Fightable(P) and PB.PlayerBase(P)
 			if Base and P:GetPos():DistToSqr(ZPos) < R2 then
 				local Key = SideKey(Base)
 				local S = Present[Key]
@@ -263,8 +274,18 @@ PB.Sched.Every("zones_capture", 1, function()
 			end
 		end
 
-		local Sides, Only = 0, nil
-		for _, S in pairs(Present) do Sides = Sides + 1 Only = S end
+		-- A contest needs comparable power: a side under CONTEST_SHARE of the strongest one does not freeze the zone (one
+		-- soldier cannot stall four tanks); the strongest side then captures with what it has beyond the opposition.
+		local Sides, Only, Second = 0, nil, nil
+		for _, S in pairs(Present) do
+			Sides = Sides + 1
+			if not Only or S.Power > Only.Power then Second, Only = Only, S
+			elseif not Second or S.Power > Second.Power then Second = S end
+		end
+		if Sides > 1 and Second.Power < Only.Power * CONTEST_SHARE then
+			Sides = 1
+			Only = { Power = Only.Power - Second.Power, Best = Only.Best }
+		end
 
 		Z:SetContested(Sides > 1)
 		if Sides == 1 then

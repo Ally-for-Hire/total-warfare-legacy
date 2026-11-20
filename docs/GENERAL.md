@@ -145,6 +145,20 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 | 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
 | 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |
+| 2026-11-19 | Fire support: in a wave with direct-fire vehicles, SPGs hold SupportD = 2200 back on the rally side of the objective (Task "support") | The sim gave every role a 2000 u range, so SPGs held back never fired; it now gives SPGs 3000 (`Sim.RangeOf`; in the game they engage to 9000 and already stop at a 2500 standoff). Same sim, vs naive rusher: old general exchange 0.20, zones 4-3; with fire support 0.50, zones 6-1. War-start runs: not yet (no game while the owner plays) |
+| 2026-11-19 | Scouting: while the main body stages, its lowest-id LT holds ScoutD = 2500 in front of the objective (Task "scout"; counts as gathered, goes with the wave; Cfg.Scout) | Sim vs naive rusher over 8 seeds (1-8): off killed 4000 / lost 8650 (0.46), zone margin +16; on 4100 / 9250 (0.44), margin +22. Kept for the zones; the scout is sometimes lost. War-start runs: not yet |
+| 2026-11-19 | CORRECTION to the scouting row: its 8-seed numbers ran each game on the learned state the previous games left (Gen.Counter / Gen.Assault are global), so they were confounded. Clean A/B (`PB_GEN_AB=Scout PB_GEN_AB_SEEDS=24 luajit tests/run_tests.lua`, fresh learned state per game) | Formations off, 24 seeds vs rusher: scouting off exchange 0.42, zone margin +62; on 0.53, +74. Scouting kept |
+| 2026-11-19 | Formations: assault wedge on the objective (heaviest vehicle at the point, rows inside 0.8 of the zone radius) on; staging line abreast at the rally (inside 0.8 of GatherR) off | 24 seeds vs rusher with scouting: neither 0.53 / +74; wedge 0.80 / +50; line 0.59 / +56; both 0.65 / +24. Without scouting: neither 0.42 / +62, both 0.44 / +64. The wedge buys exchange for some territory; the line only cost territory. War-start runs: not yet |
+| 2026-11-19 | CORRECTION to the fire-support row: its 0.20 -> 0.50 was one back-to-back run (confounded like the scouting one). Clean A/B with a Cfg.Support switch (`PB_GEN_AB=Support PB_GEN_AB_SEEDS=24`, scouting and wedge on) | Off: exchange 0.61, zone margin +56; on: 0.80, +50. Fire support kept |
+| 2026-11-19 | Stalemate memory: each failed assault takes FailPenalty = 150 off that objective's utility, halving every FailHalf = 180 s; taking it clears the record (Cfg.Stalemate) | 24 seeds vs rusher: exchange 0.80 both, zone margin +50 -> +52 (the rusher never builds a defence that stalls an assault, so this sim cannot show the case it is for); general vs general deaths 616 -> 486 (fewer waves fed into one objective). Kept; war-start runs: not yet |
 
 The sim is sensitive (single-parameter changes swing the exchange ratio from 1.00 to 0.00), so every change here is
-checked in real war-start runs, not only in tests/general_sim.lua.
+checked in real war-start runs, not only in tests/general_sim.lua. Compare features with the A/B mode, never with
+back-to-back single runs: `PB_GEN_AB=<Cfg flags> [PB_GEN_OFF=<flags>] [PB_GEN_AB_SEEDS=24] luajit tests/run_tests.lua`
+runs each flag off and on over many seeds from fresh learned state.
+
+## Player pings
+
+A player of a side runs `pb_ping` (or the menu button) aiming at or near a zone: for 120 s that side's world model gives
+the zone `Value = 2.5` (sv_intel.lua `Intel.Ping`). Gain in `G:Utility` scales with Value, so the general pushes for the
+pinged zone when the trade is worth it and still refuses a losing one.

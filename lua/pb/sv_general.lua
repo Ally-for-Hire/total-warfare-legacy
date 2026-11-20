@@ -24,6 +24,14 @@ Gen.Cfg = {
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
 	EvadeFightD = 2000,               -- ...unless an enemy is already this close: running under fire costs more than fighting
+	-- Formations (Gen.Slot): assault wedge on the objective, staging line abreast at the rally. Sim, 24 seeds vs the rusher
+	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (docs/GENERAL.md).
+	FormLine = false, FormWedge = true, FormSpacing = 300,
+	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
+	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the
+	-- general stops feeding waves into the one objective it cannot take and tries another (it may come back later).
+	Stalemate = true, FailPenalty = 150, FailHalf = 180,
+	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
 
@@ -83,7 +91,7 @@ function Gen.New(Opts)
 	local S = setmetatable({ Groups = {}, Of = {}, Last = {}, NextGroup = 0, Name = "?", Log = function() end, Abandoned = {},
 		Owned = {}, LostAt = {}, Slot = {}, NextSlot = 0,
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
-			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0 } }, G)
+			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for K, V in pairs(Opts or {}) do S[K] = V end
 	S.Cfg = setmetatable(Opts and Opts.Cfg or {}, { __index = Gen.Cfg })
 	return S
@@ -122,6 +130,33 @@ function G:Order(Out, U, Type, Zone, P, Spread, Task, Tol)
 	self.Last[U.Id] = { Type = Type, Zone = ZId, X = X, Y = Y, Task = Task }
 	self.Stats.Orders = self.Stats.Orders + 1
 	Out[#Out + 1] = { Unit = U, Type = Type, Zone = Zone, X = X, Y = Y, Z = P.z or 0, Task = Task }
+end
+
+--- Formation slot K of N (Cfg.Formations): "line" is a line abreast across Dir centred on C; "wedge" puts slot 1 at C
+--- and pairs 2/3, 4/5, ... in widening rows behind it. Dir is a unit vector (Dx, Dy) toward the enemy. Returns x, y.
+function Gen.Slot(Kind, Cx, Cy, Dx, Dy, K, N, Sp)
+	local Px, Py = -Dy, Dx
+	if Kind == "line" then
+		local O = (K - (N + 1) / 2) * Sp
+		return Cx + Px * O, Cy + Py * O
+	end
+	local Row = math.floor(K / 2)
+	local Side = K % 2 == 0 and -1 or 1
+	return Cx - Dx * Row * Sp + Px * Side * Row * Sp, Cy - Dy * Row * Sp + Py * Side * Row * Sp
+end
+
+--- Ranks of the kept ids by cost (heaviest first: the strongest vehicle takes the point), ties by id. Fills Rank, returns N.
+local RankIds = {}
+local function RankByCost(Members, Keep, Rank)
+	for I = #RankIds, 1, -1 do RankIds[I] = nil end
+	for UId, U in pairs(Members) do if Keep(UId, U) then RankIds[#RankIds + 1] = UId end end
+	table.sort(RankIds, function(A, B)
+		local CA, CB = Members[A].Cost, Members[B].Cost
+		if CA ~= CB then return CA > CB end
+		return A < B
+	end)
+	for I, UId in ipairs(RankIds) do Rank[UId] = I end
+	return #RankIds
 end
 
 -- Expected net value (gain minus expected losses, in cost units) of the main body taking (or, for our own zone,
@@ -194,8 +229,23 @@ function G:PickRatio()
 	return tonumber(K) or self.Cfg.AssaultRatio
 end
 
+--- Failed assaults on objective Id still remembered now (each one's weight halves every FailHalf s).
+function G:FailWeight(Id)
+	local F = self.Failed and self.Failed[Id]
+	if not F then return 0 end
+	return F.N * 0.5 ^ ((self.Now - F.At) / self.Cfg.FailHalf)
+end
+
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
 function G:EndAssault(Main, Took)
+	if Main.Target ~= nil then
+		self.Failed = self.Failed or {}
+		if Took then self.Failed[Main.Target] = nil
+		else
+			self.Failed[Main.Target] = { N = self:FailWeight(Main.Target) + 1, At = self.Now }
+			self.Stats.Failures = (self.Stats.Failures or 0) + 1
+		end
+	end
 	if not Main.K0 then return end
 	if not Main.Learn then Main.K0, Main.L0 = nil, nil return end
 	local K, L = self.Stats.KilledCost - Main.K0, self.Stats.LostCost - Main.L0
@@ -360,6 +410,7 @@ function G:Think(W)
 		if Z.Owner == -1 then MaxE = max(MaxE, Z.Enemy) end
 		if Z.Owner ~= 1 or (Z.Contact > 0 and not Defending[Z.Id]) then
 			Z.U, Z.Need = self:Utility(Z, Off, W, Z.MArmy)
+			if Cfg.Stalemate and self.Failed then Z.U = Z.U - Cfg.FailPenalty * self:FailWeight(Z.Id) end
 			if Z.U ~= Z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
 				self.NaNSeen = true
 				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(Z.Name or Z.Id),
@@ -450,16 +501,25 @@ function G:Think(W)
 		end
 		local Rally = Main.Rally
 		if Main.State == "stage" then
+			-- Scouting: the main body's light tank (lowest id: stable across thinks) watches the objective while the rest
+			-- gather; what it sees feeds the side's contact memory and so the estimate the assault decision uses. It
+			-- counts as gathered and goes with the wave.
+			local Scout
+			if Cfg.Scout and not Cur.Hunt then
+				for UId, U in pairs(Main.Members) do if U.Class == "LT" and (not Scout or UId < Scout) then Scout = UId end end
+			end
+			Main.Scout = Scout
 			local Got, GotN = 0, 0
-			for _, U in pairs(Main.Members) do
-				if D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Got, GotN = Got + U.Cost, GotN + 1 end
+			for UId, U in pairs(Main.Members) do
+				if UId == Scout or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Got, GotN = Got + U.Cost, GotN + 1 end
 			end
 			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
 			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
 				Main.State, Main.LaunchCost, Main.Wave, Main.GoSince = "go", Got, {}, Now
 				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
-				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
+				for UId, U in pairs(Main.Members) do if Open or UId == Scout or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
+				Main.Scout = nil
 				Stats.Assaults = Stats.Assaults + 1
 				Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
 				Stats.MinLaunchMargin = min(Stats.MinLaunchMargin or huge, Got / max(E, 1) / self.Ratio) -- >= 1: never under the threshold
@@ -497,6 +557,26 @@ function G:Think(W)
 	end
 	for _, Gr in pairs(self.Groups) do
 		local Z = Gr.Target and ZById[Gr.Target]
+		-- Combined arms: a wave that has direct-fire vehicles keeps its artillery back on the rally side of the objective
+		-- (SupportD away), firing onto it, instead of driving the SPGs into the zone with the rest.
+		local Line = false
+		if Gr == Main and Z and Main.State == "go" and Cfg.Support then
+			for UId, U in pairs(Gr.Members) do if Main.Wave[UId] and U.Class ~= "SPG" and U.Class ~= "INF" then Line = true break end end
+		end
+		-- Formations: the staging body forms a line abreast at the rally facing the objective; the assault wave a wedge on
+		-- the objective, point toward the enemy. Support SPGs and the scout keep their own posts; hunts stay loose.
+		local Rank, NForm, Fx, Fy = nil, 0, 0, 0
+		if Gr == Main and Z and Main.Rally and (Cfg.FormLine or Cfg.FormWedge) and not Z.Hunt then
+			Fx, Fy = Z.Pos.x - Main.Rally.x, Z.Pos.y - Main.Rally.y
+			local L = max(sqrt(Fx * Fx + Fy * Fy), 1)
+			Fx, Fy = Fx / L, Fy / L
+			Rank = {}
+			if Main.State == "go" then
+				NForm = RankByCost(Gr.Members, function(UId, U) return Main.Wave[UId] and not (Line and U.Class == "SPG") end, Rank)
+			else
+				NForm = RankByCost(Gr.Members, function(UId) return UId ~= Main.Scout end, Rank)
+			end
+		end
 		for UId, U in pairs(Gr.Members) do
 			if Gr == Res then if not Evade(U) then self:Order(Out, U, "hold", nil, ResPos, 350, "reserve") end
 			elseif Gr.Task == "defend" then
@@ -509,8 +589,40 @@ function G:Think(W)
 				self:Order(Out, U, "defend", Z, P, Z.Radius * 0.3, "defend")
 			elseif Gr.Task == "pressure" then self:Order(Out, U, "capture", Z, Z.Pos, Z.Radius * 0.3, "pressure")
 			elseif Gr == Main then
-				if Z and Main.State == "go" and Main.Wave[UId] then self:Order(Out, U, Z.Owner == 1 and "defend" or Z.Contact > 0 and "attack" or "capture", Z, Z.Pos, Z.Radius * 0.35, "assault", Z.Hunt and Cfg.HuntTol or nil)
-				elseif not Evade(U) then self:Order(Out, U, "hold", Main.RallyZone, Main.Rally or ResPos, 400, "stage") end
+				if Line and U.Class == "SPG" and Main.Wave[UId] and not Z.Hunt then
+					local From = Main.Rally or U.Pos
+					local DX, DY = From.x - Z.Pos.x, From.y - Z.Pos.y
+					local L = max(sqrt(DX * DX + DY * DY), 1)
+					local K = min(Cfg.SupportD, L) / L
+					local N = #Out
+					self:Order(Out, U, "hold", Z, { x = Z.Pos.x + DX * K, y = Z.Pos.y + DY * K, z = Z.Pos.z }, 300, "support")
+					if #Out > N then Stats.Supports = Stats.Supports + 1 end
+				elseif Z and Main.State == "go" and Main.Wave[UId] then
+					local Type = Z.Owner == 1 and "defend" or Z.Contact > 0 and "attack" or "capture"
+					local K = Cfg.FormWedge and Rank and Rank[UId]
+					if K then
+						local Cx, Cy = Z.Pos.x + Fx * Z.Radius * 0.2, Z.Pos.y + Fy * Z.Radius * 0.2 -- the point just past the centre
+						-- The last row stays inside the zone (0.8 of its radius), or the rear of the wedge could never capture.
+						local Sp = min(Cfg.FormSpacing, Z.Radius * 0.8 / max(math.floor(NForm / 2), 1))
+						local X, Y = Gen.Slot("wedge", Cx, Cy, Fx, Fy, K, NForm, Sp)
+						self:Order(Out, U, Type, Z, { x = X, y = Y, z = Z.Pos.z }, 0, "assault")
+					else
+						self:Order(Out, U, Type, Z, Z.Pos, Z.Radius * 0.35, "assault", Z.Hunt and Cfg.HuntTol or nil)
+					end
+				elseif Evade(U) then -- a stronger enemy within reach: Evade ordered it home
+				elseif Z and Main.State == "stage" and UId == Main.Scout and Main.Rally then
+					local DX, DY = Main.Rally.x - Z.Pos.x, Main.Rally.y - Z.Pos.y
+					local L = max(sqrt(DX * DX + DY * DY), 1)
+					local K = min(Cfg.ScoutD, L * 0.6) / L
+					local N = #Out
+					self:Order(Out, U, "hold", Z, { x = Z.Pos.x + DX * K, y = Z.Pos.y + DY * K, z = Z.Pos.z }, 300, "scout")
+					if #Out > N then Stats.Scouts = Stats.Scouts + 1 end
+				elseif Cfg.FormLine and Rank and Rank[UId] then
+					-- The line stays inside the gather radius (0.8 of it each side), or its flanks would never count as gathered.
+					local Sp = min(Cfg.FormSpacing, 1.6 * Cfg.GatherR / max(NForm - 1, 1))
+					local X, Y = Gen.Slot("line", Main.Rally.x, Main.Rally.y, Fx, Fy, Rank[UId], NForm, Sp)
+					self:Order(Out, U, "hold", Main.RallyZone, { x = X, y = Y, z = Main.Rally.z or 0 }, 0, "stage")
+				else self:Order(Out, U, "hold", Main.RallyZone, Main.Rally or ResPos, 400, "stage") end
 			end
 		end
 	end

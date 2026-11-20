@@ -79,6 +79,25 @@ net.Receive(PB.Net.Zone, function()
 	if S[5] then timer.Simple(0.9, function() surface.PlaySound(S[5]) end) end
 end)
 
+-- Radio barks from the player's own side (sv_ambience.lua A.Bark): a squelch, an HL2 radio line, a squelch.
+local RadioVar = CreateClientConVar("pb_radio", "1", true, true, "Hear your side's radio (contact, unit down, displacing).")
+local BARK = {
+	[1] = { "npc/combine_soldier/vo/contact.wav", "npc/combine_soldier/vo/contactconfim.wav", "npc/combine_soldier/vo/engaging.wav", "npc/combine_soldier/vo/targetmyradial.wav" },
+	[2] = { "npc/combine_soldier/vo/onedown.wav", "npc/combine_soldier/vo/heavyresistance.wav", "npc/combine_soldier/vo/overwatchrequestreinforcement.wav" },
+	[3] = { "npc/combine_soldier/vo/displace.wav", "npc/combine_soldier/vo/displace2.wav" },
+}
+net.Receive(PB.Net.Bark, function()
+	local Lines = BARK[net.ReadUInt(2)]
+	if not Lines or not RadioVar:GetBool() then return end
+	surface.PlaySound("npc/combine_soldier/vo/on" .. math.random(1, 2) .. ".wav")
+	local Line = Lines[math.random(#Lines)]
+	timer.Simple(0.2, function()
+		local Ply = LocalPlayer()
+		if IsValid(Ply) then Ply:EmitSound(Line, 75, 100, 0.6, CHAN_STATIC) end
+	end)
+	timer.Simple(2.2, function() surface.PlaySound("npc/combine_soldier/vo/off" .. math.random(1, 3) .. ".wav") end)
+end)
+
 net.Receive(PB.Net.Amb, function()
 	local N = net.ReadUInt(3)
 	local On = Var:GetBool()

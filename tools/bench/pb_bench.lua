@@ -13,6 +13,7 @@ for I = 1, #Args do
 	elseif A == "--only" then Opt.only = {} for X in B:gmatch("[^,]+") do Opt.only[X] = true end
 	elseif A == "--json" then Opt.json = B
 	elseif A == "--seconds" then Opt.seconds = tonumber(B)
+	elseif A == "--allocprof" then Opt.allocprof = true
 	elseif A == "--calib" then Opt.calib = B
 	elseif A == "--soldiers" then Opt.soldiers = {} for X in B:gmatch("%d+") do Opt.soldiers[#Opt.soldiers + 1] = tonumber(X) end end
 end
@@ -157,6 +158,23 @@ local function Run(Name, Sc, N)
 	collectgarbage("collect")
 	collectgarbage("collect")
 	local HeldKB = (collectgarbage("count") - WorldKB) / N
+	-- --allocprof: KB allocated per call of each unit method (inclusive of what it calls; GC is stopped in the window).
+	local Prof = {}
+	if Opt.allocprof then
+		for _, Name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact", "CanSleep", "CanGhost" }) do
+			local Orig = PB.Units.Meta[Name]
+			if Orig then
+				local P = { Name = Name, N = 0, KB = 0 }
+				Prof[#Prof + 1] = P
+				PB.Units.Meta[Name] = function(...)
+					local K0 = collectgarbage("count")
+					local A, B2 = Orig(...)
+					P.N, P.KB = P.N + 1, P.KB + (collectgarbage("count") - K0)
+					return A, B2
+				end
+			end
+		end
+	end
 	-- Measured window.
 	M.Reset()
 	local Ticks, PBTime = 0, 0
@@ -209,6 +227,13 @@ local function Run(Name, Sc, N)
 	for K, X in pairs(M.Calls) do if K:sub(1, 4) ~= "acf." then PerTick[K] = X / Ticks end end
 	R.PredUsPerTick = Predict(PerTick, R.LuaUsPerTick)
 	for I = 1, math.min(8, #Top) do R.Top[I] = Top[I][1] .. "=" .. string.format("%.1f", Top[I][2] / Ticks) end
+	if Opt.allocprof then
+		table.sort(Prof, function(X, Y) return X.KB > Y.KB end)
+		R.Alloc = {}
+		for _, P in ipairs(Prof) do
+			if P.N > 0 then R.Alloc[#R.Alloc + 1] = string.format("%s %.1f KB/s (%.0f B/call)", P.Name, P.KB / Opt.seconds, P.KB * 1024 / P.N) end
+		end
+	end
 	return R
 end
 
@@ -326,6 +351,8 @@ for _, Name in ipairs(ORDER) do
 				A.N, B.N, Exp(A, B, "LuaUsPerTick"), Exp(A, B, "CallsPerTick"), Exp(A, B, "UDPerTick"), Exp(A, B, "Traces")))
 			io.write("  top calls/tick at N=" .. B.N .. ": " .. table.concat(B.Top, " ") .. "\n")
 		end
+		local Last = Rows[#Rows]
+		if Last and Last.Alloc then io.write("  allocation (inclusive) at N=" .. Last.N .. ": " .. table.concat(Last.Alloc, ", ") .. "\n") end
 	end
 end
 for _, Name in ipairs(SOLDIER_ORDER) do

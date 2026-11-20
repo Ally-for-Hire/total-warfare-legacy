@@ -100,20 +100,28 @@ end)
 -- Hunting: squads go after lone hostile vehicles on purpose (owner: little units deliberately kill solo big units) ------
 --- Gives a squad a standoff order against the best lone hostile vehicle within Radius. Returns true when it hunts.
 --- Lone = at most one friendly vehicle near it; value and loneliness decide, the goal is half the launch range away.
+--- Leash: a hunt is anchored where it began; a target farther than Radius + HUNT_LEASH from that anchor is let go (a
+--- vehicle that keeps backing off cannot drag the squad across the map one re-centred hunt at a time), and the squad
+--- returns to its escort or capture duty. The first search is unchanged (the anchor is where the squad stands).
+local HUNT_LEASH = 1500
+Inf.HUNT_LEASH = HUNT_LEASH
 function Inf.Hunt(Squad, Now, Radius)
 	local Lead = Squad.Members and Squad.Members[1]
 	local From = Squad.Pos or IsValid(Lead) and Lead:GetPos()
 	if not (From and Inf.ATTargets) then return false end
+	local Anchor = Squad.HuntAnchor or From
+	local Leash2 = (Radius + HUNT_LEASH) ^ 2
 	local Best, BestS
 	for _, T in ipairs(Inf.ATTargets(Now)) do
 		local Esc = T.Escorts or 0
-		if Esc <= 1 and T.P and Inf.ATHostile(Squad, T) then
+		if Esc <= 1 and T.P and T.P:DistToSqr(Anchor) < Leash2 and Inf.ATHostile(Squad, T) then
 			local D = T.P:Distance(From)
 			local S = D < Radius and (T.Value or 100) / (1 + Esc) * (1 - 0.5 * D / Radius)
 			if S and (not BestS or S > BestS) then Best, BestS = T, S end
 		end
 	end
-	if not Best then return false end
+	if not Best then Squad.HuntAnchor = nil return false end
+	Squad.HuntAnchor = Anchor
 	local Away = Vector(From.x - Best.P.x, From.y - Best.P.y, 0)
 	local L = Away:Length()
 	local Stand = math.min(PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), Best.Role), L)

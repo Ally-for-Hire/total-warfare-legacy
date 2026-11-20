@@ -35,5 +35,22 @@ return function(Check, Root)
 	local Fac = { Valid = true, EntIndex = function() return 42 end, GetFactionName = function() return "F" end, GetAlliance = function() return 0 end, GetPersistID = function() return "f1" end }
 	PB.Provoke(Ply, Fac, true)
 	Check(Msg and Msg[1] == 1 and Msg[2] == 42 and Msg[3] and Msg[3] > CurTime(), "aggro: a provoked player is told the hostile faction and until when")
+	-- Repeat offenders: waiting out the timer and attacking again escalates; ten friendly minutes forget it; still capped.
+	local SavedCT = CurTime
+	local T = 1000
+	CurTime = function() return T end
+	local P2 = { Valid = true, IsPlayer = function() return true end }
+	local function Left() return P2.PB_Aggro[PB.SideKey(Fac)].Until - T end
+	PB.Provoke(P2, Fac, false)
+	Check(Left() == 60, "aggro: a first attack is one step (1 min)")
+	T = 1100 PB.Provoke(P2, Fac, false)
+	Check(Left() == 120, "aggro: attacking again 40 s after it ended starts one step higher (2 min)")
+	T = 1300 PB.Provoke(P2, Fac, false)
+	Check(Left() == 180, "aggro: and higher again on the next repeat (3 min)")
+	T = 1300 + 180 + 601 PB.Provoke(P2, Fac, false)
+	Check(Left() == 60, "aggro: ten friendly minutes and the record is clean again")
+	for I = 1, 8 do T = T + Left() + 1 PB.Provoke(P2, Fac, false) end
+	Check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
+	CurTime = SavedCT
 	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = SavedNet, SavedNames, SavedCV, SavedNotify, SavedMEB, SavedColor
 end

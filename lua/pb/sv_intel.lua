@@ -157,10 +157,21 @@ local function Income(Base)
 end
 
 --- Builds the general's world picture for one base. Mine = that base's vehicle units, Roles = classes it can buy.
+-- Pings (sv_escort.lua pb_ping): a player of a side marks a zone; for PING_FOR s that side's general values it PING_VALUE
+-- times as much (Gain scales with Value in General:Utility), so it pushes for it when the trade is worth it, not blindly.
+Intel.PING_VALUE, Intel.PING_FOR = 2.5, 120
+Intel.Pings = Intel.Pings or setmetatable({}, { __mode = "k" })
+function Intel.Ping(Base, Zone, Now) Intel.Pings[Base] = { Zone = Zone, Until = Now + Intel.PING_FOR } end
+function Intel.PingedZone(Base, Now)
+	local P = Intel.Pings[Base]
+	if P and Now < P.Until and IsValid(P.Zone) then return P.Zone end
+end
+
 function Intel.World(Base, Mine, Roles)
 	local I, Now, Inf = Intel.For(Base), CurTime(), PB.Infantry
 	local Home = Base:GetPos()
 	local Obs, Units, Zones = { Home }, {}, {}
+	local Pinged = Intel.PingedZone(Base, Now)
 	for _, U in ipairs(Mine) do
 		if U.Alive and U.Pos then
 			Obs[#Obs + 1] = U.Pos
@@ -176,7 +187,8 @@ function Intel.World(Base, Mine, Roles)
 		local Owner = Z:GetOwnerBase()
 		local Side = not IsValid(Owner) and 0 or PB.BasesHostile(Owner, Base) and -1 or 1
 		if Side == 1 then Obs[#Obs + 1] = Z:GetPos() end
-		Zones[#Zones + 1] = { Id = Z:EntIndex(), Ent = Z, Name = Z.GetZoneName and Z:GetZoneName() or nil, Pos = Z:GetPos(), Radius = Z:GetRadius(), Owner = Side, Value = 1 }
+		Zones[#Zones + 1] = { Id = Z:EntIndex(), Ent = Z, Name = Z.GetZoneName and Z:GetZoneName() or nil, Pos = Z:GetPos(), Radius = Z:GetRadius(), Owner = Side,
+			Value = Z == Pinged and Intel.PING_VALUE or 1 }
 	end
 
 	for _, U in ipairs(PB.Units.All()) do

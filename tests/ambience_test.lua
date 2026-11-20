@@ -46,5 +46,12 @@ return function(Check, Root)
 	Sent = {}
 	A.Sting(Zn, BA, true)
 	Check(Sent[Mine] == 2 and Sent[Theirs] == nil and Sent[NearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
+	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
+	PB.Net.Bark = PB.Net.Bark or "pb_bark"
+	Sent = {}
+	Check(A.Bark(BA, 1) == true and Sent[Mine] == 1 and Sent[Theirs] == nil and Sent[NearN] == nil, "radio: a contact bark reaches only that side's players")
+	Sent = {}
+	Check(A.Bark(BA, 1) == false and Sent[Mine] == nil, "radio: the same bark is not repeated within 20 s")
+	Check(A.Bark(BA, 2) == true and Sent[Mine] == 2, "radio: a different kind still goes out")
 	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = SavedNet, SavedHumans, SavedPB, SavedHostile, SavedNames
 end

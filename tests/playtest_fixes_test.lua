@@ -266,6 +266,66 @@ return function(Check, Root)
 	Check(PB.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == Imp, "impact guard: installing twice does not wrap twice")
 	ACF = SavedACF
 
+	-- ComputeAim in numbers gives the old vector formula's point (lead x2, own motion, drop; dispersion off).
+	do
+		local SavedACF = ACF
+		ACF = { Gravity = Vector(0, 0, -600) }
+		local A = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(100, 0, 0), MuzzleVel = 30000, UsesFCS = false, NextAimRoll = math.huge,
+			AimOffset = Vector(), AimOffsetTarget = Vector(), Diff = { Lead = 0.8, AimError = 0, Settle = 1 },
+			Target = { Point = Vector(9000, 3000, 100), Visible = true, Unit = { Activated = false, Vel = Vector(-200, 300, 0) } } }, PB.Units.Meta)
+		local Got = A:ComputeAim(5)
+		local M, P, TV, MV = Vector(0, 0, 70), Vector(9000, 3000, 100), Vector(-200, 300, 0), Vector(100, 0, 0)
+		local T = M:Distance(P) / 30000
+		local Pred = P
+		for _ = 1, 2 do Pred = P + TV * (T * 0.8) Pred = Pred - MV * T T = M:Distance(Pred) / 30000 end
+		Pred = Pred + Vector(0, 0, 1) * (0.5 * 600 * T * T * (1 + T * 0.12))
+		Check(math.abs(Got.x - Pred.x) < 1e-6 and math.abs(Got.y - Pred.y) < 1e-6 and math.abs(Got.z - Pred.z) < 1e-6,
+			"aim: the allocation-free ComputeAim gives the vector formula's point")
+		Check(A:ComputeAim(6) == Got, "aim: the aim point is one Vector per unit, rewritten each call")
+		ACF = SavedACF
+	end
+
+	-- Watching: the turret faces the nearest fresh AI contact its side knows of; never a player, never a stale contact.
+	do
+		local SavedIntel, SavedER = PB.Intel, PB.CV.EngageRange
+		local Mem = {
+			a = { x = 3000, y = 0, z = 0, Seen = 95 },             -- AI contact, fresh
+			p = { x = 500, y = 0, z = 0, Seen = 100, Player = true }, -- a player: nearer, but never watched
+			o = { x = 1000, y = 0, z = 0, Seen = 10 },             -- stale
+		}
+		PB.Intel = { For = function() return { Mem = Mem } end }
+		PB.CV.EngageRange = { GetFloat = function() return 9000 end }
+		local Wu = setmetatable({ Base = { Valid = true }, Pos = Vector(0, 0, 0) }, PB.Units.Meta)
+		local W = Wu:WatchPoint(100)
+		Check(W and W.x == 3000 and W.z == 60, "watch: the nearest fresh AI contact, not a nearer player or a stale one")
+		Mem.a = nil
+		Wu.WatchAt = 0
+		Check(Wu:WatchPoint(101) == nil, "watch: nothing fresh in range, nothing to watch (turrets rest and switch off)")
+		PB.Intel, PB.CV.EngageRange = SavedIntel, SavedER
+	end
+
+	-- Bounding overwatch: two vehicles on one objective near contact take turns halting; alone or far from contact, never.
+	do
+		local Zn = {}
+		local function V(Id) return setmetatable({ Id = Id, Alive = true, Base = "a", Pos = Vector(Id * 100, 0, 0), ThreatTime = 95,
+			Order = { Type = "capture", Zone = Zn } }, PB.Units.Meta) end
+		local A, B = V(1), V(2)
+		for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+		PB.Units.List[1], PB.Units.List[2] = A, B
+		local H1, H2 = A:Overwatching(100), B:Overwatching(100)
+		Check(H1 ~= H2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
+		A.ThreatTime, B.ThreatTime = 105, 105 -- still in contact
+		Check(A:Overwatching(109) == H2 and B:Overwatching(109) == H1, "overwatch: they swap every 9 s")
+		A.ThreatTime, A.Watch, A.Target = -99, nil, nil
+		Check(A:Overwatching(120) == false and A:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
+		PB.Units.List[2] = nil
+		B.BoundAt = 0
+		Check(B:Overwatching(130) == false and B:Overwatching(139) == false, "overwatch: a vehicle alone never halts")
+		B.Order.Type = "defend"
+		Check(B:Overwatching(140) == false, "overwatch: only while advancing on a capture")
+		PB.Units.List[1] = nil
+	end
+
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
 	local MP = { PB_Unit = MU, PB_Mass = 200 }
@@ -371,6 +431,18 @@ return function(Check, Root)
 		"rescue: faces along the route, parts keep their layout")
 	G.Rescues = 2
 	Check(G:Rescue(GClock) == false, "rescue: at most twice per vehicle, then the normal recycle")
+	-- Break contact: three unseen hits -> smoke and a sideways move out of the hidden gun's lane.
+	G.Pos, G.Target, G.ThreatDir, G.NextRelocate, G.NextSmoke, G.SmokeUntil = Vector(0, 0, 50), nil, Vector(1, 0, 0), 0, 0, 0
+	G.Order, G.UnseenHits, G.UnseenLast = { Type = "defend", Pos = Vector(0, 0, 0) }, 3, GClock
+	G.Diff, G.Traits, G.RouteTried, G.Footprint, G.StuckTotal, G.StuckCount = { Flank = false }, { Flank = 1 }, {}, 150, 0, 0
+	Check(G:BreakContact(GClock) == true and G.SmokeUntil > GClock, "break contact: three unseen hits pop smoke and relocate")
+	local NP = G.Order.Pos
+	Check(math.abs(math.abs(NP.y) - 700) < 1e-6 and math.abs(NP.x + 200) < 1e-6 and G.Order.Relocated, "break contact: sideways to the threat, a little back, as the new hold point")
+	G.UnseenHits, G.UnseenLast = 3, GClock + 1
+	Check(G:BreakContact(GClock + 1) == false, "break contact: not again inside the cooldown")
+	G.NextRelocate, G.Target = 0, { Visible = true }
+	Check(G:BreakContact(GClock + 2) == false, "break contact: never while it can see the target")
+	G.Target = nil
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.

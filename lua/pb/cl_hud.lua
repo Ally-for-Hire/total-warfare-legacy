@@ -11,6 +11,7 @@ PB = PB or {}
 -- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB menu > Settings).
 local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
+CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
@@ -103,6 +104,7 @@ net.Receive(PB.Net.Units, function()
 	for I = 1, net.ReadUInt(4) do Words[I] = net.ReadString() end
 
 	local N = net.ReadUInt(7)
+	local Tac = net.ReadBool()
 	local Eye = EyePos()
 	for I = 1, N do
 		Us.B[I] = net.ReadUInt(3) + 1
@@ -112,7 +114,9 @@ net.Receive(PB.Net.Units, function()
 		Us.Eng[I] = net.ReadBool()
 		local W = Words[net.ReadUInt(4)] or ""
 		local Count = net.ReadUInt(4)
+		local T = Tac and PB.Tactics[net.ReadUInt(5)]
 		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
+		if T then Name = Name .. " [" .. T .. "]" end
 		local Label = W ~= "" and (Name .. " - " .. W) or Name
 		Us.Label[I] = Label
 		Us.LabelW[I] = Measure("PB_Small", Label)
@@ -546,7 +550,7 @@ concommand.Add("pb_live_cl_prof", function()
 		file.CreateDir("pb_live")
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
 	end) end)
-end)
+end, nil, "Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json).")
 
 -- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
 concommand.Add("pb_live_cl_fps", function(_, _, Args)
@@ -571,7 +575,7 @@ concommand.Add("pb_live_cl_fps", function(_, _, Args)
 			AvgMs = N > 0 and Sum / N * 1000 or 0, WorstMs = (Times[N] or 0) * 1000, Low1FPS = Low > 0 and K / Low or 0,
 			Focused = Unfocused == 0, UnfocusedFrames = Unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
 	end)
-end)
+end, nil, "Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json).")
 
 -- Class A/B (tools/live.py, docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
 -- most common entity classes hidden in turn (client-side, restored after), then every addon's render hooks off.
@@ -651,4 +655,4 @@ concommand.Add("pb_live_cl_classab", function()
 		end)
 	end
 	Next()
-end)
+end, nil, "Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json).")

@@ -36,7 +36,7 @@ PB.CV = {
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
 	ATRange        = Var("at_range", 3200, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 8000),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
-	Debug          = Var("debug", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer).", 0, 1),
+	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
 }
@@ -75,10 +75,10 @@ end
 
 -- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
 PB.Difficulty = {
-	[1] = { Name = "Recruit", AimError = 3.0, Settle = 4.0, Reaction = 1.6, Lead = 0.5, Income = 0.75, Angling = false, Flank = false, Weakspot = false, Retreat = 0.0 },
-	[2] = { Name = "Regular", AimError = 1.6, Settle = 3.0, Reaction = 1.0, Lead = 0.8, Income = 1.00, Angling = false, Flank = true,  Weakspot = false, Retreat = 0.25 },
-	[3] = { Name = "Veteran", AimError = 0.8, Settle = 2.0, Reaction = 0.6, Lead = 1.0, Income = 1.15, Angling = true,  Flank = true,  Weakspot = true,  Retreat = 0.30 },
-	[4] = { Name = "Ace",     AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Income = 1.35, Angling = true,  Flank = true,  Weakspot = true,  Retreat = 0.35 },
+	[1] = { Name = "Recruit", AimError = 3.0, Settle = 4.0, Reaction = 1.6, Lead = 0.5, Income = 0.75, Angling = false, Flank = false, Weakspot = false, HullDown = false, Retreat = 0.0 },
+	[2] = { Name = "Regular", AimError = 1.6, Settle = 3.0, Reaction = 1.0, Lead = 0.8, Income = 1.00, Angling = false, Flank = true,  Weakspot = false, HullDown = true , Retreat = 0.25 },
+	[3] = { Name = "Veteran", AimError = 0.8, Settle = 2.0, Reaction = 0.6, Lead = 1.0, Income = 1.15, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.30 },
+	[4] = { Name = "Ace",     AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Income = 1.35, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.35 },
 }
 
 PB.Net = {
@@ -89,8 +89,16 @@ PB.Net = {
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 }
+
+-- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
+-- order of entries is the wire format; at most 31.
+PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
+	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving" }
+PB.TacticIdx = {}
+for I, W in ipairs(PB.Tactics) do PB.TacticIdx[W] = I end
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",
 	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",

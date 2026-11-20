@@ -775,18 +775,26 @@ local function Open()
 		CV("max_npcs", "Global infantry cap", 0, 120)
 		CB("safe_zone", "Base safe zones (no damage, no firing inside own base)")
 		CB("bypass_player_check", "Let NPC vehicles fire without a seated player (crew rules still apply)")
-		CB("debug", "Debug overlay (paths, aim lines)")
+		CB("debug_draw", "Debug overlay (paths, aim lines)")
 
 		Label(P, "Client")
 		local Hud = Check(P, "Show zone & vehicle HUD markers")
 		Hud:SetConVar("pb_hud")
 		local HudU = Check(P, "Show vehicle markers")
 		HudU:SetConVar("pb_hud_units")
+		Check(P, "Label each vehicle's tactic (overwatch, hull-down, staging...)"):SetConVar("pb_hud_tactics")
 		Check(P, "Show the scoreboard"):SetConVar("pb_hud_scores")
 		Check(P, "Show the kill feed"):SetConVar("pb_hud_feed")
 		Check(P, "Show zone rings on the ground"):SetConVar("pb_hud_rings")
 		Check(P, "Hear and see distant battles"):SetConVar("pb_ambience")
 		Check(P, "Radio stinger when your side takes or loses a zone"):SetConVar("pb_stingers")
+		Check(P, "Hear your side's radio (contact, unit down, displacing)"):SetConVar("pb_radio")
+
+		Label(P, "Your vehicle")
+		Btn(P, "Give the vehicle I'm aiming at to my side's AI", function() RunConsoleCommand("pb_ai_insert") end)
+		Btn(P, "Take back my vehicles from the AI", function() RunConsoleCommand("pb_ai_recall") end)
+		Btn(P, "Call (or dismiss) an infantry escort", function() RunConsoleCommand("pb_request_escort") end)
+		Btn(P, "Ping the zone I'm aiming at as our objective", function() RunConsoleCommand("pb_ping") end)
 
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)
@@ -854,7 +862,7 @@ hook.Add("OnPlayerChat", "PB_MenuChat", function(Ply, Text)
 		Open()
 		return true
 	end
-end)
+end, nil, "Open the PB menu.")
 
 list.Set("DesktopWindows", "PBMenu", {
 	title = "PB Menu",

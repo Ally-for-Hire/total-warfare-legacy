@@ -25,6 +25,9 @@ function VMeta:DistToSqr(O) return (self.x - O.x) ^ 2 + (self.y - O.y) ^ 2 + (se
 function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
 function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
 function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
+function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
+VMeta.Cross = VMeta.Cross or function(A, B) return Vector(A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x) end
+VMeta.__unm = VMeta.__unm or function(A) return Vector(-A.x, -A.y, -A.z) end
 function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
 function VMeta:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
 vector_origin = Vector()
@@ -47,7 +50,8 @@ navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
-local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall
+local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
+	if TestTrace then return TestTrace(T, T.output or {}) end
 	local O, F = T.output or {}, TestWall and TestWall(T) or 1
 	O.Hit, O.Fraction, O.HitPos = F < 1, F, T.endpos
 	return O
@@ -84,6 +88,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
+	SavedPB.Tactics, SavedPB.TacticIdx = PB.Tactics, PB.TacticIdx
 	PB = SavedPB
 end
 dofile(Root .. "lua/pb/sv_packs.lua")
@@ -308,6 +313,21 @@ Run(11)
 Check(Zone.Owner == NULL or Zone.Owner == BaseB, "enemy neutralizes the hold first")
 Run(11)
 Check(Zone.Owner == BaseB, "then captures it")
+
+-- A token presence does not freeze a zone: four against one fifth of a vehicle is no contest.
+do
+	local Saved = { UnitsList[1], UnitsList[2], UnitsList[3], UnitsList[4], UnitsList[5] }
+	for I = 1, 4 do UnitsList[I] = { Alive = true, Pos = Vector(10 * I, 0, 0), Base = BaseA } end
+	UnitsList[5] = { Alive = true, Pos = Vector(-50, 0, 0), Base = BaseB, Activated = false } -- still being pasted: not present
+	local P0 = Zone.Prog
+	Run(1)
+	Check(not Zone.Cont, "zones: a vehicle still being pasted does not contest")
+	PB.Infantry = { EachMember = function() end, Squads = { { Base = BaseB, Members = { { Valid = true, GetPos = function() return Vector(0, 0, 0) end } } } } }
+	Run(1)
+	Check(not Zone.Cont, "zones: one soldier (a quarter vehicle) does not freeze a zone four vehicles hold")
+	PB.Infantry = nil
+	for I = 1, 5 do UnitsList[I] = Saved[I] end
+end
 
 -- Allies do not contest each other.
 BaseA.Alliance, BaseB.Alliance = 3, 3
@@ -704,6 +724,93 @@ do
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
 
+	-- Task breaker (sv_scheduler.lua): five errors in a minute switch one task off for 30 s (doubling to 10 min), then
+	-- it is retried by itself; the menu lists it while it is off.
+	do
+		local SE, SEW = ErrorNoHalt, ErrorNoHaltWithStack
+		local Logged = 0
+		ErrorNoHalt, ErrorNoHaltWithStack = function() Logged = Logged + 1 end, function() Logged = Logged + 1 end
+		local T = { Interval = 1, Next = 0 }
+		PB.Sched.Tasks.breaker_probe = T
+		for I = 1, 4 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 100 + I) end
+		Check(T.OffUntil == nil and #PB.Sched.Tripped(105) == 0, "breaker: four errors leave the task on")
+		PB.Sched.TaskFailed("breaker_probe", T, "boom", 105)
+		local Tr = PB.Sched.Tripped(106)
+		Check(T.OffUntil == 135 and #Tr == 1 and Tr[1].Name == "breaker_probe" and Tr[1].Err == "boom", "breaker: the fifth error in a minute switches it off for 30 s")
+		Check(#PB.Sched.Tripped(136) == 0, "breaker: after the backoff it is on again (retried)")
+		for I = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 140 + I) end
+		Check(T.OffUntil == 145 + 60, "breaker: failing again doubles the backoff")
+		for I = 1, 40 do for J = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 1000 * I + J) end end
+		Check(T.Backoff == 600, "breaker: the backoff never passes 10 minutes")
+		Check(Logged <= 4 + 1 + 5 * 41, "breaker: at most one stack per error until it trips, one line per trip")
+		PB.Sched.Tasks.breaker_probe = nil
+		ErrorNoHalt, ErrorNoHaltWithStack = SE, SEW
+	end
+
+	-- System pause (sv_scheduler.lua GuardedTick): an error escaping the tick is caught; five in a minute pause all of
+	-- PB for 60 s with a broadcast; it resumes by itself.
+	do
+		local SE, SEW, SN, SPump = ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify, PB.Sched.UnitPump
+		ErrorNoHalt, ErrorNoHaltWithStack = function() end, function() end
+		local Said = {}
+		PB.Notify = function(M) Said[#Said + 1] = M end
+		local Calls = 0
+		PB.Sched.UnitPump = function() Calls = Calls + 1 error("pump broke") end
+		local E0 = PB.Sched.TickEscapes
+		local Ok = true
+		for _ = 1, 5 do Ok = pcall(Tick) and Ok end
+		Check(Ok and PB.Sched.TickEscapes - E0 == 5 and PB.Sched.Paused(CurTime()) and Said[1] and Said[1]:find("paused itself", 1, true),
+			"system pause: escaping errors are caught; the fifth in a minute pauses PB and says why")
+		local C = Calls
+		for _ = 1, 10 do Tick() end
+		Check(Calls == C, "system pause: nothing runs while paused")
+		PB.Sched.UnitPump = SPump
+		PB.Sched.PausedUntil = CurTime() - 0.001
+		Tick()
+		Check(not PB.Sched.Paused(CurTime()) and Said[#Said] == "PB resumed.", "system pause: it resumes by itself and says so")
+		PB.Sched.PauseLen, PB.Sched.EscN, PB.Sched.EscSince = nil, 0, nil
+		ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify = SE, SEW, SN
+	end
+
+	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
+	do
+		local SG = Gen.New()
+		SG.Now = 1000
+		SG:EndAssault({ Target = 7 }, false)
+		SG:EndAssault({ Target = 7 }, false)
+		Check(math.abs(SG:FailWeight(7) - 2) < 1e-9 and SG.Stats.Failures == 2, "stalemate: two failed assaults on one objective are remembered")
+		SG.Now = 1000 + Gen.Cfg.FailHalf
+		Check(math.abs(SG:FailWeight(7) - 1) < 1e-9 and SG:FailWeight(8) == 0, "stalemate: the memory halves every FailHalf s; other objectives are untouched")
+		SG:EndAssault({ Target = 7 }, true)
+		Check(SG:FailWeight(7) == 0, "stalemate: taking the objective clears its failures")
+	end
+
+	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
+	do
+		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
+		local function P(F) return setmetatable({ Valid = true }, { __index = {
+			Alive = function() return F.Alive ~= false end, GetMoveType = function() return F.Noclip and MOVETYPE_NOCLIP or 2 end,
+			GetObserverMode = function() return F.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return F.God == true end } }) end
+		Check(PB.Zones.Fightable(P({})), "zone presence: a normal player counts")
+		Check(not PB.Zones.Fightable(P({ Noclip = true })) and not PB.Zones.Fightable(P({ Spec = true })) and not PB.Zones.Fightable(P({ God = true }))
+			and not PB.Zones.Fightable(P({ Alive = false })), "zone presence: noclip, spectator, god mode and dead players do not")
+	end
+
+	-- Formation slots (Gen.Slot): the wedge's point leads, pairs fall back symmetrically; the line is centred and even.
+	do
+		local X1, Y1 = Gen.Slot("wedge", 0, 0, 1, 0, 1, 5, 300)
+		local X2, Y2 = Gen.Slot("wedge", 0, 0, 1, 0, 2, 5, 300)
+		local X3, Y3 = Gen.Slot("wedge", 0, 0, 1, 0, 3, 5, 300)
+		local X4 = Gen.Slot("wedge", 0, 0, 1, 0, 4, 5, 300)
+		Check(X1 == 0 and Y1 == 0 and X2 == -300 and X3 == -300 and Y2 == -Y3 and math.abs(Y2) == 300 and X4 == -600,
+			"formation: wedge point at the front, pairs behind it on both sides, rows widening")
+		local LA, LB = Gen.Slot("line", 100, 0, 1, 0, 1, 3, 250), Gen.Slot("line", 100, 0, 1, 0, 3, 3, 250)
+		local _, YA = Gen.Slot("line", 100, 0, 1, 0, 1, 3, 250)
+		local _, YM = Gen.Slot("line", 100, 0, 1, 0, 2, 3, 250)
+		local _, YC = Gen.Slot("line", 100, 0, 1, 0, 3, 3, 250)
+		Check(LA == 100 and LB == 100 and YM == 0 and YA == -YC and math.abs(YA) == 250, "formation: line abreast across the direction, centred")
+	end
+
 	-- Two generals in a toy war (tests/general_sim.lua): they mass, keep reserves, do not thrash.
 	local Sim = dofile(Root .. "tests/general_sim.lua")
 	math.randomseed(3)
@@ -725,11 +832,46 @@ do
 		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
 	end
 	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
+	Check(W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts > 0, "general sim: a light tank scouts the objective while the main body stages (" .. (W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts) .. " scout orders)")
+	Check(W.Sides[1].Gen.Stats.Supports + W.Sides[2].Gen.Stats.Supports > 0, "general sim: assault waves hold their artillery back in fire support (" .. (W.Sides[1].Gen.Stats.Supports + W.Sides[2].Gen.Stats.Supports) .. " support orders)")
 	print(string.format("  general sim (20 min): exchange ratio side1 %.2f side2 %.2f, zones %d/%d", Sim.Ratio(W, 1), Sim.Ratio(W, 2), Sim.Held(W, 1), Sim.Held(W, 2)))
 	math.randomseed(3)
 	local N = Sim.New({ Naive = 2 })
 	Sim.Run(N, 1200)
 	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+	-- A/B of general features (docs/GENERAL.md): PB_GEN_AB=Formations,Scout [PB_GEN_OFF=...] runs each named Cfg flag off and on over
+	-- seeds 1-8 (PB_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
+	-- otherwise carry one game's lessons into the next and confound the comparison).
+	local AB = os.getenv("PB_GEN_AB")
+	if AB then
+		local SavedC, SavedA = Gen.Counter, Gen.Assault
+		local Off = {} -- PB_GEN_OFF=Scout holds those flags off for the whole A/B (to measure combinations)
+		for F in (os.getenv("PB_GEN_OFF") or ""):gmatch("[%w_]+") do Off[F] = Gen.Cfg[F] Gen.Cfg[F] = false end
+		local function Fresh()
+			Gen.Counter = PB.Adapt.New({ Name = "counter", Decay = 0.97 })
+			Gen.Assault = PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
+		end
+		for Flag in AB:gmatch("[%w_]+") do
+			local Saved = Gen.Cfg[Flag]
+			for _, On in ipairs({ false, true }) do
+				Gen.Cfg[Flag] = On
+				local K, L, Zn, D = 0, 0, 0, 0
+				for Seed = 1, tonumber(os.getenv("PB_GEN_AB_SEEDS") or 8) do
+					Fresh() math.randomseed(Seed)
+					local X = Sim.New({ Naive = 2 }) Sim.Run(X, 1200)
+					K, L, Zn = K + X.Sides[1].Killed, L + X.Sides[1].Lost, Zn + Sim.Held(X, 1) - Sim.Held(X, 2)
+					Fresh() math.randomseed(Seed)
+					local Y = Sim.New() Sim.Run(Y, 1200)
+					D = D + Y.Deaths
+				end
+				print(string.format("  A/B %s=%s: vs rusher killed %.0f lost %.0f (exchange %.2f), zone margin %+d; general vs general deaths %d",
+					Flag, tostring(On), K, L, K / math.max(L, 1), Zn, D))
+			end
+			Gen.Cfg[Flag] = Saved
+		end
+		Gen.Counter, Gen.Assault = SavedC, SavedA
+		for F, V in pairs(Off) do Gen.Cfg[F] = V end
+	end
 
 	-- Cost: one think over 20 zones, 60 units, 40 threats.
 	G = Gen.New()
@@ -1199,9 +1341,15 @@ dofile(Root .. "tests/brain_test.lua")(Check, Root)
 dofile(Root .. "tests/ambience_test.lua")(Check, Root)
 dofile(Root .. "tests/grid_test.lua")(Check, Root)
 dofile(Root .. "tests/war_test.lua")(Check, Root)
+dofile(Root .. "tests/hulldown_test.lua")(Check, Root)
+dofile(Root .. "tests/screen_test.lua")(Check, Root)
+dofile(Root .. "tests/grief_test.lua")(Check, Root)
 dofile(Root .. "tests/governor_test.lua")(Check, Root)
 dofile(Root .. "tests/hands_test.lua")(Check, Root)
 dofile(Root .. "tests/save_test.lua")(Check, Root)
+dofile(Root .. "tests/hunt_test.lua")(Check, Root)
+dofile(Root .. "tests/insert_test.lua")(Check, Root)
+dofile(Root .. "tests/escort_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

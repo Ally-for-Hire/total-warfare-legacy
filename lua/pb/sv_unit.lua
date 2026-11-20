@@ -89,12 +89,22 @@ Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
+-- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
+local UNSEEN_HITS, UNSEEN_WINDOW, RELOCATE_DIST, RELOCATE_COOLDOWN = 3, 20, 700, 30
 local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
 -- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; step rate, speed, turn
 local GHOST_FAR2, GHOST_NEAR2, GHOST_DT, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 0.2, 250, 45
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
+-- Drive level of detail (PLAN Phase 7): a vehicle far from every player (LOD_FAR), out of contact and not recovering
+-- steps its drive lane at DRIVE_DT_FAR while it is on course (heading error under LOD_ON_COURSE degrees: only small
+-- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
+-- hulls overshoot at 10 Hz). Far/near is decided at the slow rate.
+local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
+-- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
+-- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
+local FAST_DT_FAR = 0.4
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
@@ -306,6 +316,26 @@ function Unit:SetTurrets(On)
 	if self.T then PB.ACFEach(self.T, "Turrets", function(Turret) Turret:TriggerInput("Active", On) end) end
 end
 
+--- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call
+--- (2, 4, 8 ... 30 s) and the vehicle carries on; the error is reported once per call name. Returns the call's success.
+Units.AIOFaults = Units.AIOFaults or 0
+function Unit:AIO(Name, Now, ...)
+	local Off = self.AIOOff
+	if Off and Now < (Off[Name] or 0) then return false end
+	local C = self.Ctrl
+	local Ok, Err = pcall(C[Name], C, ...)
+	if Ok then return true end
+	Off = Off or {}
+	self.AIOOff = Off
+	local N = (self.AIOFails or {})[Name] or 0
+	self.AIOFails = self.AIOFails or {}
+	self.AIOFails[Name] = N + 1
+	Off[Name] = Now + math_min(2 ^ (N + 1), 30)
+	Units.AIOFaults = Units.AIOFaults + 1
+	if N == 0 then MsgN("[PB-outside] unit " .. tostring(self.Id) .. " " .. Name .. " error, backing off: " .. tostring(Err)) end
+	return false
+end
+
 function Unit:RefreshWeapons()
 	local C = self.Ctrl
 	self.Gun1, self.Gun2, self.Gun3 = C:GetGun1(), C:GetGun2(), C:GetGun3()
@@ -362,6 +392,7 @@ function Unit:SetOrder(Order)
 	self.Order = Order
 	self.Arrived = false
 	self.InHold = false
+	self.HdI, self.HdYaw, self.HdNext, self.HullDownSpot = nil, nil, 0, nil
 	self.StuckCount = 0
 	self.LadderLoops = 0
 	self.GoalBest, self.GoalBestT = nil, CurTime()
@@ -595,6 +626,7 @@ function Unit:Sense(Now)
 
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
+	local Pinning = PB.Infantry and PB.Infantry.Pinning
 	for I = 1, math_min(#Cands, 6) do
 		local C = Cands[I]
 		local Point = AimPointFor(self, C)
@@ -604,6 +636,7 @@ function Unit:Sense(Now)
 		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
 		if Same then Score = Score * 1.4 end
 		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Score = Score * 2 end
+		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Score = Score * 2 end -- it is fighting our infantry
 		if self.Order and self.Order.Zone and IsValid(self.Order.Zone) then
 			local ZR = self.Order.Zone:GetRadius() * 1.5
 			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
@@ -622,6 +655,7 @@ function Unit:Sense(Now)
 			if Best.Visible then Cur.LastSeen = Now end
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
+			if not Cur and Best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
 			self.Target = { Unit = Best.Unit, Npc = Best.Npc, Ply = Best.Ply, D = Best.D, Power = Best.Power, Visible = Best.Visible,
 				Point = Best.Point, Acquired = Now, LastSeen = Best.Visible and Now or 0 }
 		end
@@ -646,6 +680,8 @@ function Unit:ComputeAim(Now)
 		self.AimValid = false
 		local Dir = self.ThreatDir
 		if Dir and Now - (self.ThreatTime or 0) < 15 then return Muzzle + Dir * 3000 end
+		local W = self:WatchPoint(Now)
+		if W then return W end
 		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60
 	end
 
@@ -661,32 +697,120 @@ function Unit:ComputeAim(Now)
 	local MV = self.MuzzleVel
 	local Lead = self.Diff.Lead
 
-	local T = Muzzle:Distance(Point) / MV
-	local Pred = Point
+	-- Lead, own-motion and drop in plain numbers (this ran ~15 Vector temporaries a call at 10 Hz per engaged vehicle).
+	local Mx, My, Mz = Muzzle.x, Muzzle.y, Muzzle.z
+	local Px, Py, Pz = Point.x, Point.y, Point.z
+	local Tx, Ty, Tz = TVel.x, TVel.y, TVel.z
+	local Vx, Vy, Vz = MyVel.x, MyVel.y, MyVel.z
+	local Own = not self.UsesFCS
+	local Dx, Dy, Dz = Px - Mx, Py - My, Pz - Mz
+	local T = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / MV
+	local Qx, Qy, Qz = Px, Py, Pz
 	for _ = 1, 2 do
-		Pred = Point + TVel * (T * Lead)
-		if not self.UsesFCS then Pred = Pred - MyVel * T end
-		T = Muzzle:Distance(Pred) / MV
+		local K = T * Lead
+		Qx, Qy, Qz = Px + Tx * K, Py + Ty * K, Pz + Tz * K
+		if Own then Qx, Qy, Qz = Qx - Vx * T, Qy - Vy * T, Qz - Vz * T end
+		Dx, Dy, Dz = Qx - Mx, Qy - My, Qz - Mz
+		T = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / MV
 	end
-	if not self.UsesFCS then
+	if Own then
 		local G = ACF and ACF.Gravity and -ACF.Gravity.z or 600
-		Pred = Pred + UP * (0.5 * G * T * T * (1 + T * 0.12)) -- small drag allowance
+		Qz = Qz + 0.5 * G * T * T * (1 + T * 0.12) -- small drag allowance
 	end
 
-	-- Human-like dispersion that shrinks as the crew settles on the target.
+	-- Human-like dispersion that shrinks as the crew settles on the target (a uniform draw in the unit cube, as VectorRand).
+	local O, OT = self.AimOffset, self.AimOffsetTarget
 	if Now >= self.NextAimRoll then
 		self.NextAimRoll = Now + 1.2
 		local Settle = Now - (Tgt.Acquired or Now)
 		local ErrDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-Settle / self.Diff.Settle))
-		local Dist = Muzzle:Distance(Pred)
-		local R = math.tan(math_rad(ErrDeg)) * Dist
-		self.AimOffsetTarget = VectorRand() * R
+		local Ex, Ey, Ez = Qx - Mx, Qy - My, Qz - Mz
+		local R = math.tan(math_rad(ErrDeg)) * math_sqrt(Ex * Ex + Ey * Ey + Ez * Ez)
+		OT:SetUnpacked((math_random() * 2 - 1) * R, (math_random() * 2 - 1) * R, (math_random() * 2 - 1) * R)
 	end
-	self.AimOffset = LerpVector(0.25, self.AimOffset, self.AimOffsetTarget)
+	O:SetUnpacked(O.x + (OT.x - O.x) * 0.25, O.y + (OT.y - O.y) * 0.25, O.z + (OT.z - O.z) * 0.25)
 
 	self.AimValid = Tgt.Visible
-	self.AimPoint = Pred + self.AimOffset
-	return self.AimPoint
+	local AP = self.AimPointV
+	if not AP then AP = Vector() self.AimPointV = AP end -- one Vector per unit, rewritten each call
+	AP:SetUnpacked(Qx + O.x, Qy + O.y, Qz + O.z)
+	self.AimPoint = AP
+	return AP
+end
+
+-- Watching: with no target of its own, a vehicle lays its turret on the nearest enemy vehicle or squad its side saw in
+-- the last WATCH_FRESH s within engage range (the general's contact memory, sv_intel.lua), so it faces where the enemy is
+-- known to be before it appears. AI contacts only: players are known to generals exactly, and a turret tracking a player
+-- through a wall would be a cheat. Refreshed every WATCH_DT s; nil when there is nothing to watch.
+local WATCH_FRESH, WATCH_DT = 30, 2
+function Unit:WatchPoint(Now)
+	if Now < (self.WatchAt or 0) then return self.Watch end
+	self.WatchAt = Now + WATCH_DT
+	self.Watch = nil
+	local Intel = PB.Intel and PB.Intel.For and IsValid(self.Base) and PB.Intel.For(self.Base)
+	if not (Intel and Intel.Mem and self.Pos) then return nil end
+	local R = PB.CV.EngageRange:GetFloat()
+	local Best, BestD = nil, R * R
+	local Px, Py = self.Pos.x, self.Pos.y
+	for _, E in pairs(Intel.Mem) do
+		if not E.Player and Now - (E.Seen or -99) < WATCH_FRESH then
+			local Dx, Dy = E.x - Px, E.y - Py
+			local D = Dx * Dx + Dy * Dy
+			if D < BestD then Best, BestD = E, D end
+		end
+	end
+	if not Best then return nil end
+	local W = self.WatchV
+	if not W then W = Vector() self.WatchV = W end
+	W:SetUnpacked(Best.x, Best.y, (Best.z or self.Pos.z) + 60)
+	self.Watch = W
+	return W
+end
+
+-- Bounding overwatch: advancing on an objective near the enemy with at least one friend on the same objective, a vehicle
+-- alternates BOUND_DT s of driving with BOUND_DT s halted, hull to the threat (Unit:Drive's hold branch), and the two
+-- halves of a group are out of step (by unit id), so one half covers while the other moves. Near contact only (a
+-- target, a threat in the last 10 s, or a watched contact); plain travel is never slowed. Friends counted once a second.
+local BOUND_DT, BOUND_NEAR2 = 9, 2500 * 2500
+function Unit:Overwatching(Now)
+	local O = self.Order
+	if not O or O.Type ~= "capture" or self.Arrived or self.InHold or not self.Pos then self.Overwatch = false return false end
+	local Contact = (self.Target and self.Target.Visible) or Now - (self.ThreatTime or -99) < 10 or self.Watch ~= nil
+	if not Contact then self.Overwatch = false return false end
+	if Now >= (self.BoundAt or 0) then
+		self.BoundAt = Now + 1
+		local Friends = 0
+		for _, F in ipairs(Units.List) do
+			if F ~= self and F.Alive and F.Pos and F.Base == self.Base and F.Order and F.Order.Zone == O.Zone and F.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
+				Friends = Friends + 1
+			end
+		end
+		self.BoundFriends = Friends
+	end
+	local Halt = (self.BoundFriends or 0) > 0 and (math.floor(Now / BOUND_DT) + (self.Id or 0)) % 2 == 1
+	self.Overwatch = Halt
+	return Halt
+end
+
+-- Tactic label (the HUD's pb_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is
+-- doing right now, most specific first. An index into PB.Tactics; reads state only, no traces.
+local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support", scout = "scouting" }
+local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }
+function Unit:Tactic(Now)
+	local T = PB.TacticIdx
+	local O = self.Order
+	if self.Target and self.Target.Visible then return T["engaging"] end
+	if O and O.Relocated and not self.Arrived then return T["breaking contact"] end
+	if self.Overwatch then return T["overwatch"] end
+	if (self.BoundFriends or 0) > 0 and Now - (self.BoundAt or -99) < 2 then return T["bounding"] end
+	if self.PathWhy == "hulldown" and not self.Arrived then return T["to hull-down"] end
+	if self.InHold and self.HullDownSpot then return T["hull-down"] end
+	if STUCK_WHY[self.Why] then return T["stuck"] end
+	local Task = O and TASK_TACTIC[O.Task]
+	if Task then return T[Task] end
+	if self.InHold or self.Arrived then return T["holding"] end
+	if self.Moving then return T["moving"] end
+	return 0
 end
 
 local function Aligned(G, MinDeg, Aim, Dist)
@@ -697,6 +821,7 @@ local function Aligned(G, MinDeg, Aim, Dist)
 end
 
 local FF_SPLASH_SQR = 350 * 350
+local SHIELD_MAX = 4
 --- True when a non-hostile vehicle or soldier (not the target) is within splash range of Point.
 local FNear = {}
 function Unit:FriendNear(Point, Tgt)
@@ -723,7 +848,8 @@ function Unit:UpdateFire(Now)
 	local Can = Tgt and Tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
 		and Now - (Tgt.Acquired or Now) >= self.Diff.Reaction
 
-	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle.
+	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle, soldier or player.
+	local Shield = false
 	if Can then
 		TrData.start = self:Muzzle()
 		TrData.endpos = self.AimPoint
@@ -739,7 +865,7 @@ function Unit:UpdateFire(Now)
 		if IsValid(Hit) then
 			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
 			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
-			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false end
+			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false Shield = true end
 		end
 		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
 		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
@@ -747,6 +873,17 @@ function Unit:UpdateFire(Now)
 			Can = false
 			self.FFHeld = (self.FFHeld or 0) + 1
 		end
+	end
+
+	-- Body-shielding: a friendly player in the line of fire delays the shot, never forever. After SHIELD_MAX s of
+	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).
+	if Shield then
+		self.ShieldSince = self.ShieldSince or Now
+		if Now - self.ShieldSince >= SHIELD_MAX and self.AimPoint and self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, Now) then
+			self.ShieldSince, Units.Shielded = nil, (Units.Shielded or 0) + 1
+		end
+	else
+		self.ShieldSince = nil
 	end
 
 	local Fire1, Fire2, Fire3 = false, false, false
@@ -838,8 +975,8 @@ function Unit:Drive(Now)
 	local W, A, S, D, Brake = false, false, false, false, false
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
-	local Fwd = BP:GetForward()
-	local MyYaw = Fwd:Angle().y
+	local Fwd = self.Fwd or BP:GetForward() -- read once per step by Unit:DriveStep
+	local MyYaw = math_deg(math.atan2(Fwd.y, Fwd.x)) -- the yaw Fwd:Angle() would give, without an Angle per step
 
 	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
 		self.WantsMove = false
@@ -858,12 +995,12 @@ function Unit:Drive(Now)
 		-- A fixed gun only bears where the hull points: stop and turn onto the target (fine deadband), fire when aligned.
 		local Tgt = self.Target
 		local TP = Tgt.Point or self.AimPoint or self.Pos
-		local Err = math_NormalizeAngle((TP - self.Pos):Angle().y - MyYaw)
+		local Err = math_NormalizeAngle(math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x)) - MyYaw)
 		A, D = Steer(self, Err, self:IsCasemate() and 2 or 10)
 		if not self.CanNeutral then W = A or D end
 		Brake = not (A or D)
 		self.WantsMove = false -- stopped on purpose: not a stall
-	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
+	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil or self:Overwatching(Now) then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
 		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
@@ -871,7 +1008,7 @@ function Unit:Drive(Now)
 		if Threat and Now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
 			local TP = Threat
-			local ToYaw = (TP - self.Pos):Angle().y
+			local ToYaw = math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x))
 			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
@@ -887,17 +1024,16 @@ function Unit:Drive(Now)
 		if not WP then
 			Brake = true
 		else
-			local To = WP - self.Pos
-			To.z = 0
-			local Dist = To:Length()
+			local Tx, Ty = WP.x - self.Pos.x, WP.y - self.Pos.y -- flat offset to the waypoint, in numbers
+			local Dist = math_sqrt(Tx * Tx + Ty * Ty)
 			local Last = self.PathIdx >= #self.Path
 
-			local Reach = math_max(220, self.Footprint * 0.8)
+			local Reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local Nx = not Last and self.Path[self.PathIdx + 1]
 			if Nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
 				local Bx, By = Nx.x - WP.x, Nx.y - WP.y
-				local L = math_sqrt((To.x * To.x + To.y * To.y) * (Bx * Bx + By * By))
-				if L > 0 and To.x * Bx + To.y * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
+				local L = math_sqrt((Tx * Tx + Ty * Ty) * (Bx * Bx + By * By))
+				if L > 0 and Tx * Bx + Ty * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
 			end
 			if Dist < Reach then
 				if Last then
@@ -909,7 +1045,7 @@ function Unit:Drive(Now)
 				end
 			end
 
-			local Yaw = To:Angle().y
+			local Yaw = math_deg(math.atan2(Ty, Tx))
 			if Now < self.AvoidUntil then Yaw = Yaw + self.AvoidBias end
 			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
 			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
@@ -917,6 +1053,7 @@ function Unit:Drive(Now)
 			local NoseYaw = Rev and Yaw + 180 or Yaw
 			local Err = math_NormalizeAngle(NoseYaw - MyYaw)
 			local AbsErr = math_abs(Err)
+			self.DriveErr = AbsErr -- read by the pump's drive level of detail
 
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
@@ -970,7 +1107,11 @@ function Unit:DriveStep(Now)
 	if not IsValid(BP) or not IsValid(C) then return end -- Fast/Slow handle a removed vehicle
 	local T0 = SysTime()
 	self:ReadPose(BP, Now)
-	local Yaw = BP:GetAngles().y
+	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
+	-- forward vector's yaw gives the same rate as the plate's angles).
+	local Fwd = BP:GetForward()
+	self.Fwd = Fwd
+	local Yaw = math_deg(math.atan2(Fwd.y, Fwd.x))
 	if self.LastYaw and self.LastYawT and Now > self.LastYawT then
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
 	end
@@ -984,7 +1125,7 @@ function Unit:DriveStep(Now)
 		if (self.CmdThr or 0) == -1 then
 			self.BackSince = self.BackSince or Now
 			if Now - self.BackSince > 1.2 then
-				if self.Vel:Dot(BP:GetForward()) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
+				if self.Vel:Dot(Fwd) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
 				self.BackSince = nil
 				if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
 			end
@@ -1002,7 +1143,7 @@ function Unit:DriveStep(Now)
 		end
 	end
 	self:Drive(Now)
-	C:ProcessDrivetrain(self.T)
+	self:AIO("ProcessDrivetrain", Now, self.T)
 	local Ms = (SysTime() - T0) * 1000
 	local W = Units.Worst
 	if Ms > W.Drive then W.Drive, W.DriveWho = Ms, self.Entry and self.Entry.Name or "?" end
@@ -1018,7 +1159,7 @@ function Unit:Fast(Now)
 	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (docs/MODEL.md G1). A target or a threat switches them on at once.
-	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3
+	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3 and not self:WatchPoint(Now)
 	if Calm then
 		self.RestAt = self.RestAt or Now + TURRET_REST
 		if self.TurretsOn and Now >= self.RestAt then self:SetTurrets(false) end
@@ -1030,7 +1171,7 @@ function Unit:Fast(Now)
 		self.NextIdleAim = Now + IDLE_AIM_DT
 		local Aim = self:ComputeAim(Now)
 		T.HitPos = Aim
-		C:ProcessTurrets(T, Aim)
+		self:AIO("ProcessTurrets", Now, T, Aim)
 	end
 	local T1 = SysTime()
 	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
@@ -1060,13 +1201,13 @@ function Unit:Fast(Now)
 			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
 		end
 	end
-	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then C:ProcessGuidance(T) end
+	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then self:AIO("ProcessGuidance", Now, T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
-		C:ProcessDrivetrainLowFreq(T)
+		self:AIO("ProcessDrivetrainLowFreq", Now, T)
 	end
 
 	if PB.CV.Debug:GetBool() and self.Path then
@@ -1082,6 +1223,80 @@ end
 local ProbeOut = {}
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
+
+-- Hull-down: holding with a known threat, a vehicle looks for a spot near its hold point where the gun sees the threat
+-- over a crest while the hull is hidden (world line from gun height clear, from mid-hull height blocked), and moves
+-- there. HD_PER candidates are scored per slow tick (one ground and two line traces each), so a search of HD_N spots
+-- costs 3 * HD_N traces spread over HD_N / HD_PER half-seconds, never a burst. A finished search is kept until the threat
+-- bearing turns more than HD_TURN degrees or the order changes; with no threat nothing runs.
+local HD_N, HD_PER, HD_RETRY, HD_TURN, HD_LEASH2 = 13, 2, 15, 30, 600 * 600
+local HD_RING = { { 0, 0 }, { 220, 0 }, { 220, 45 }, { 220, -45 }, { 220, 90 }, { 220, -90 }, { 440, 0 }, { 440, 30 },
+	{ 440, -30 }, { 440, 60 }, { 440, -60 }, { 220, 135 }, { 220, -135 } } -- { radius, degrees off the threat bearing }
+local HdTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local HdFrom, HdTo = Vector(), Vector()
+local function HdClear(X, Y, Z, Tx, Ty, Tz)
+	HdFrom:SetUnpacked(X, Y, Z)
+	HdTo:SetUnpacked(Tx, Ty, Tz)
+	HdTr.start, HdTr.endpos = HdFrom, HdTo
+	util.TraceLine(HdTr)
+	return not HdTr.output.Hit
+end
+
+--- The point a holding vehicle should face: a visible target, a recent hit's direction, or a watched contact. Numbers.
+function Unit:ThreatPoint(Now)
+	local Tgt = self.Target
+	local P = Tgt and Tgt.Visible and Tgt.Point
+	if P then return P.x, P.y, P.z end
+	if self.ThreatDir and Now - (self.ThreatTime or -99) < 8 then
+		local D = self.ThreatDir
+		return self.Pos.x + D.x * 1500, self.Pos.y + D.y * 1500, self.Pos.z + 60
+	end
+	local W = self.Watch
+	if W then return W.x, W.y, W.z end
+end
+
+function Unit:HullDown(Now)
+	if not (self.InHold and self.Arrived and self.Diff.HullDown and self.Order and self.Order.Pos) then self.HdI = nil return end
+	if not self.HdI and Now < (self.HdNext or 0) then return end
+	local Tx, Ty, Tz = self:ThreatPoint(Now)
+	if not Tx then self.HdI = nil return end
+	local Px, Py = self.Pos.x, self.Pos.y
+	local Yaw = math_deg(math.atan2(Ty - Py, Tx - Px))
+	if not self.HdI then
+		-- Start a search only when the threat bearing moved since the last one.
+		if self.HdYaw and math_abs(math_NormalizeAngle(Yaw - self.HdYaw)) < HD_TURN then self.HdNext = Now + HD_RETRY return end
+		local G = Units.GroundAt(Px, Py, self.Pos.z)
+		local GunH = G and self:Muzzle().z - G
+		if not GunH or GunH < 50 then self.HdYaw, self.HdNext = Yaw, Now + HD_RETRY return end -- no hull to hide below the gun
+		self.HdI, self.HdYaw, self.HdGunH, self.HdG0, self.HdBestS, self.HdBestX, self.HdBestY = 1, Yaw, GunH, G, -1, Px, Py
+	end
+	local H = self.Order.Pos
+	local GunH, HullH = self.HdGunH, self.HdGunH * 0.45
+	for _ = 1, HD_PER do
+		local I = self.HdI
+		local C = HD_RING[I]
+		local A = math_rad(self.HdYaw + C[2])
+		local X, Y = Px + C[1] * math_cos(A), Py + C[1] * math.sin(A)
+		local Dx, Dy = X - H.x, Y - H.y
+		local G = I == 1 and self.HdG0 or Dx * Dx + Dy * Dy <= HD_LEASH2 and Units.GroundAt(X, Y, self.Pos.z) -- spot 1 is where it stands
+		if G and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then
+			local S = HdClear(X, Y, G + HullH, Tx, Ty, Tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
+			if S > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = S, X, Y end
+			if S == 2 and I == 1 then self.HdI = HD_N end -- already hull-down where it stands
+		end
+		self.HdI = self.HdI + 1
+		if self.HdI > HD_N then break end
+	end
+	if self.HdI <= HD_N then return end
+	self.HdI, self.HdNext = nil, Now + HD_RETRY
+	local Bx, By = self.HdBestX, self.HdBestY
+	self.HullDownSpot = self.HdBestS == 2
+	if self.HdBestS < 2 or (Bx - Px) ^ 2 + (By - Py) ^ 2 < 80 * 80 then return end
+	local G = self:ClearAt(Bx, By, self.Pos.z)
+	if not G then return end
+	self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "hulldown", { Vector(Bx, By, G) }, false, 1
+	self.Arrived, self.InHold = false, false
+end
 
 function Unit:Slow(Now)
 	-- Death / disable checks.
@@ -1192,7 +1407,7 @@ function Unit:Slow(Now)
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
 	local Try = self.Reach
 	if Try then
-		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil then Try:Hold(SLOW_DT) end
+		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil or self.Overwatch then Try:Hold(SLOW_DT) end
 		local St = Try:Step(Now)
 		if St == "done" then
 			self.Reach = nil
@@ -1252,7 +1467,8 @@ function Unit:Slow(Now)
 		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below.
 		ProbeData.start = self.Pos + UP * 16
 		ProbeData.endpos = ProbeData.start + Fwd * Len
-		ProbeData.mins, ProbeData.maxs = Vector(-8, -Half, 0), Vector(8, Half, 60)
+		if not self.ProbeMins then self.ProbeMins, self.ProbeMaxs = Vector(-8, -Half, 0), Vector(8, Half, 60) end -- per unit, once
+		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		if ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
@@ -1298,6 +1514,11 @@ function Unit:Slow(Now)
 		self.InHold = false
 		self:Repath()
 	end
+	self:HullDown(Now)
+
+	self:BreakContact(Now)
+	self.DriveFar = not self.Target and Now - (self.ThreatTime or -99) > 5 and Now >= self.RecoverUntil
+		and Now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(Now) then
@@ -1312,15 +1533,16 @@ function Unit:Slow(Now)
 end
 
 --- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
---- causes: hold, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
+--- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
 function Unit:Classify(Now)
 	local W
 	if self.Baseplate:GetUp().z < 0.25 then W = "flipped"
 	elseif self.TestUntil then W = "selftest"
 	elseif not self.Order then W = "noorder"
-	elseif self.InHold then W = "hold"
+	elseif self.InHold then W = self.HullDownSpot and "hulldown" or "hold"
 	elseif self.Arrived then W = "arrived"
 	elseif Now < self.HaltUntil then W = "halt"
+	elseif self.Overwatch then W = "overwatch"
 	elseif Now < self.YieldUntil then W = "yield"
 	elseif Now < self.RecoverUntil then W = "recover"
 	elseif self.Moving then W = "moving"
@@ -1499,6 +1721,12 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
 	if Victim.Dormant then Victim:WakeUp("hit") end
+	-- Hits from something it cannot see (one shell damages many parts: hits closer than 0.5 s are one) feed BreakContact.
+	local HitNow = CurTime()
+	if not (Victim.Target and Victim.Target.Visible) and HitNow - (Victim.UnseenLast or -99) > 0.5 then
+		if HitNow - (Victim.UnseenLast or -99) > UNSEEN_WINDOW then Victim.UnseenHits = 0 end
+		Victim.UnseenHits, Victim.UnseenLast = (Victim.UnseenHits or 0) + 1, HitNow
+	end
 	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
@@ -1565,18 +1793,21 @@ function Unit:Die(Why)
 	if Killer then Killer.Kills = (Killer.Kills or 0) + 1 end
 	hook.Run("PB_UnitDied", self, Killer)
 
+	if self.Inserted then return PB.Insert.Release(self, "destroyed") end -- a player's own vehicle: never removed by PB
 	local Ents = self.Ents
 	local Wreck = PB.CV.WreckTime:GetFloat()
 	timer.Simple(Wreck, function() PB.Vehicles.RemoveEnts(Ents) end)
 end
 
 function Unit:Despawn(Delay)
+	if self.Inserted then return PB.Insert.Release(self, "the AI let it go") end -- a player's own vehicle: never removed by PB
 	if self.Alive then self:Shutdown() end
 	local Ents = self.Ents
 	if (Delay or 0) <= 0 then PB.Vehicles.RemoveEnts(Ents) else timer.Simple(Delay, function() PB.Vehicles.RemoveEnts(Ents) end) end
 end
 
 function Unit:Recycle()
+	if self.Inserted then return PB.Insert.Release(self, "it got stuck") end -- no refund, nothing removed
 	if IsValid(self.Base) then
 		self.Base:SetPoints(self.Base:GetPoints() + self.Price * 0.6 * math_Clamp(self.Health, 0, 1))
 	end
@@ -1682,6 +1913,14 @@ local GOut = GTr.output
 local GPos, GFrom, GTo = Vector(), Vector(), Vector()
 
 --- Squared distance to the nearest living human (math.huge with none).
+--- Drive lane interval for this vehicle now (the drive level of detail above).
+function Units.DriveDt(U)
+	return (U.DriveFar and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+end
+
+--- Fast lane interval for this vehicle now.
+function Units.FastDt(U) return U.DriveFar and FAST_DT_FAR or FAST_DT end
+
 function Units.NearestHuman2(Pos)
 	local Best = math.huge
 	for _, P in ipairs(player.GetHumans()) do
@@ -1849,6 +2088,51 @@ function Unit:Settle()
 	self.GhostPlaced, self.GhostSet = false, nil
 end
 
+-- Break contact ------------------------------------------------------------------------------------
+-- Never stand and die: hit UNSEEN_HITS times within UNSEEN_WINDOW s by something it cannot see (a hidden gun, a peeker
+-- behind cover), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane, a little
+-- back) onto clear dry ground, and holds there; the commander's next order replaces it. Not while retreating; at most
+-- once per RELOCATE_COOLDOWN s.
+Units.Relocations = Units.Relocations or 0
+function Unit:BreakContact(Now)
+	if (self.UnseenHits or 0) < UNSEEN_HITS or Now - (self.UnseenLast or -99) > UNSEEN_WINDOW then return false end
+	if Now < (self.NextRelocate or 0) or (self.Order and self.Order.Type == "retreat") then return false end
+	if self.Target and self.Target.Visible then return false end
+	self.UnseenHits = 0
+	if Now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = Now + 0.4, Now + 30 end
+	local Dir = self.ThreatDir
+	if not Dir then local A = math_random() * 6.2832 Dir = Vector(math.cos(A), math.sin(A), 0) end
+	if self:Sidestep(Dir.x, Dir.y, Now) then
+		if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
+		return true
+	end
+	return false
+end
+
+--- Moves RELOCATE_DIST sideways to the flat direction (Dx, Dy) (a little back from it) onto clear dry ground, either
+--- side, as a "relocated" order the commander's next order replaces. At most once per RELOCATE_COOLDOWN s.
+function Unit:Sidestep(Dx, Dy, Now)
+	if Now < (self.NextRelocate or 0) then return false end
+	self.NextRelocate = Now + RELOCATE_COOLDOWN
+	local L = math_sqrt(Dx * Dx + Dy * Dy)
+	if L < 1e-6 then return false end
+	Dx, Dy = Dx / L, Dy / L
+	local Px, Py = -Dy, Dx
+	local First = math_random() < 0.5 and 1 or -1
+	for _, Side in ipairs({ First, -First }) do
+		local X = self.Pos.x + Px * Side * RELOCATE_DIST - Dx * 200
+		local Y = self.Pos.y + Py * Side * RELOCATE_DIST - Dy * 200
+		local G = self:ClearAt(X, Y, self.Pos.z)
+		if G then
+			local O = self.Order or {}
+			self:SetOrder({ Type = O.Type or "defend", Zone = O.Zone, Pos = Vector(X, Y, G), Task = O.Task, Relocated = true })
+			Units.Relocations = Units.Relocations + 1
+			return true
+		end
+	end
+	return false
+end
+
 -- Rescue -------------------------------------------------------------------------------------------
 -- A vehicle the watchdog gives up on used to be recycled: despawned and a new one pasted (up to ~100 ms of paste,
 -- hundreds of entities created and removed). Where no human can see it, one that has driven before is instead carried
@@ -1920,7 +2204,7 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if not U.Alive then return end
 	end
 	if Now >= U.NextFast then
-		U.NextFast = Now + FAST_DT
+		U.NextFast = Now + Units.FastDt(U)
 		local T0 = SysTime()
 		U:Fast(Now)
 		local Ms = (SysTime() - T0) * 1000
@@ -1928,7 +2212,7 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if not U.Alive then return end
 	end
 	if Now >= (U.NextDrive or 0) then
-		U.NextDrive = Now + DRIVE_DT
+		U.NextDrive = Now + Units.DriveDt(U)
 		U:DriveStep(Now)
 	end
 end
@@ -1952,6 +2236,9 @@ PB.Sched.UnitPump = function(Now)
 		if U then
 			local Ok, Err = pcall(Pump, U, Now)
 			if not Ok then
+				-- Errors in a window, not a lifetime: one that keeps failing dies, one hit by a rare outside error lives on.
+				if Now - (U.ErrorsSince or Now) > 30 then U.Errors, U.ErrorsSince = 0, nil end
+				U.ErrorsSince = U.ErrorsSince or Now
 				U.Errors = U.Errors + 1
 				ErrorNoHaltWithStack("[PB] unit " .. U.Id .. ": " .. tostring(Err) .. "\n")
 				if U.Errors >= 5 then U:Die("errors") end
@@ -1965,7 +2252,7 @@ end
 concommand.Add("pb_clear_units", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	for I = #Units.List, 1, -1 do Units.List[I]:Despawn(0) end
-end)
+end, nil, "Remove every live PB vehicle (admins).")
 
 -- Render trim: many dupes draw both their physical props and a visual mesh (prop2mesh) over them, so each vehicle is
 -- drawn twice. On a vehicle that has a visual mesh, PB stops drawing the parts ACF's autotester says should be invisible
