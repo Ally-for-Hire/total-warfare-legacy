@@ -30,7 +30,7 @@ def main():
     ap.add_argument("--restore", nargs="+", required=True)
     a = ap.parse_args()
     cols = ["t", "units", "soldiers", "ents", "hooks", "pb_tasks", "heap_kb", "pb_avg_ms", "pb_peak_ms", "tick_avg_ms",
-            "over50", "over100", "tick_max_ms", "recycled", "pastes", "errors"]
+            "over50", "over100", "tick_max_ms", "recycled", "water_escapes", "pastes", "errors"]
     send(f"pb_max_units {a.units}", "pb_governor 0")
     print(f"soak started: {a.minutes} min, pb_max_units {a.units}, governor off; restore after: {a.restore}", flush=True)
     seen, end = 0, time.time() + a.minutes * 60
@@ -52,7 +52,7 @@ def main():
                 row = [d.get("Time"), len(d.get("Units", [])), c.get("Soldiers"), c.get("Ents"), c.get("Hooks"), c.get("PBTasks"),
                        round(pb.get("HeapKB", 0)), round(pb.get("AvgMs", 0), 4), round(pb.get("PeakMs", 0), 2),
                        round(tk.get("AvgMs", 0), 2), tk.get("Over50"), tk.get("Over100"), round(tk.get("MaxMs", 0), 1),
-                       c.get("Recycled"), (d.get("Paste") or {}).get("Count"), len(d.get("Errors", []))]
+                       c.get("Recycled"), c.get("WaterEscapes"), (d.get("Paste") or {}).get("Count"), len(d.get("Errors", []))]
                 w.writerow(row)
                 f.flush()
                 print(" ".join(f"{k}={v}" for k, v in zip(cols, row)), flush=True)

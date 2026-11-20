@@ -37,6 +37,7 @@ Units.MOVE_TOOLS = {
 }
 local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 Units.StallLogs = Units.StallLogs or 0
+Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -- every stall by cause (never capped; pb_live report)
 -- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
 -- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
 -- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
@@ -1723,6 +1724,10 @@ function Unit:Nudge(Upright)
 end
 
 local function StallLog(U, Rung)
+	local W = tostring(U.Why)
+	Units.StallWhy[W] = (Units.StallWhy[W] or 0) + 1
+	local Now = CurTime()
+	if Now - Units.StallLogT0 > 3600 then Units.StallLogs, Units.StallLogT0 = 0, Now end -- 300 lines per rolling hour
 	Units.StallLogs = Units.StallLogs + 1
 	if Units.StallLogs > 300 or U.StuckTotal > 8 then return end -- bounded: a bad map must not flood the console
 	local P = U.Pos
