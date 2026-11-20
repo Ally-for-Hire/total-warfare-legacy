@@ -371,6 +371,12 @@ function War.End(Ply)
 	Say(Ply, N > 0 and ("War ended: " .. N .. " bases and all their units were removed.") or "There was no war to end.", N == 0)
 end
 
+concommand.Add("pb_war_start", function(Ply)
+	local Host = IsValid(Ply) and Ply or player.GetHumans()[1]
+	if not IsValid(Host) or (IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply))) then return end
+	War.Start(Host, { sides = 2 })
+end, nil, "Start a war where the (host) player is aiming, same as the menu's Start a war here.")
+
 concommand.Add("pb_war_end", function(Ply)
 	if IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply)) then return end
 	War.End(Ply)

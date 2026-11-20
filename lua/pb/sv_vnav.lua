@@ -346,7 +346,8 @@ end
 function VN.Search(S, G, Need, Avoid, MaxIter)
 	SGen = SGen + 1
 	local Gen, Gen0 = SGen, VN.Gen
-	local W, Step, Z, Trust = VN.W, VN.Step, VN.Z, VN.Trust
+	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
+	local W, Step, Z, Trust, E = VN.W, VN.Step, VN.Z, VN.Trust, VN.E
 	local GX, GY = (G - 1) % W, math_floor((G - 1) / W)
 	local function H(I)
 		local DXc, DYc = math_abs((I - 1) % W - GX), math_abs(math_floor((I - 1) / W) - GY)
@@ -374,9 +375,9 @@ function VN.Search(S, G, Need, Avoid, MaxIter)
 		local CG, ZC = GS[Cur], Z[Cur]
 		local Base = (Cur - 1) * 8
 		for D = 1, 8 do
-			local K = string_byte(VN.E, Base + D)
-			if K >= Need then
-				local Nb = Neighbor(Cur, D)
+			local K = string_byte(E, Base + D) or 0
+			local Nb = K >= Need and Neighbor(Cur, D)
+			if Nb and Z[Nb] then
 				local T = Trust[EdgeKey(Cur, D)]
 				if not (T and T <= DROP_AT) then
 					local Len = Step * DLEN[D]
