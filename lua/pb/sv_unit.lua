@@ -628,26 +628,48 @@ function Unit:Sense(Now)
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
 	local Pinning = PB.Infantry and PB.Infantry.Pinning
-	for I = 1, math_min(#Cands, 6) do
+	-- Score = Pre * (visible and 3 or 0.25), where Pre (power over distance, current target, attacker, pinning our
+	-- infantry, on our objective) is known before the line-of-sight trace. Candidates are checked in descending Pre and
+	-- the search stops once the best score so far reaches 3 * Pre of the next: no later candidate could win even if
+	-- visible. Same choice as scoring all of them (ties aside), with fewer traces and aim-point calls.
+	local Zone = self.Order and self.Order.Zone
+	local ZPos, ZR2
+	if Zone and IsValid(Zone) then
+		local ZR = Zone:GetRadius() * 1.5
+		ZPos, ZR2 = Zone:GetPos(), ZR * ZR
+	end
+	local NC = math_min(#Cands, 6)
+	for I = 1, NC do
 		local C = Cands[I]
+		local Pre = (0.5 + C.Power) / (1 + math_sqrt(C.D) / 2500)
+		if Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc)) then Pre = Pre * 1.4 end
+		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Pre = Pre * 2 end
+		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Pre = Pre * 2 end -- it is fighting our infantry
+		if ZPos then
+			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
+			if TP:DistToSqr(ZPos) < ZR2 then Pre = Pre * 1.5 end
+		end
+		C.Pre = Pre
+	end
+	for I = 2, NC do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
+		local C, J = Cands[I], I - 1
+		while J >= 1 and Cands[J].Pre < C.Pre do Cands[J + 1] = Cands[J] J = J - 1 end
+		Cands[J + 1] = C
+	end
+	local Traced = 0
+	for I = 1, NC do
+		local C = Cands[I]
+		if BestScore >= C.Pre * 3 then break end
 		local Point = AimPointFor(self, C)
 		local Vis = self:CanSee(Point, IsTarget, C)
-		local Dist = math_sqrt(C.D)
-		local Score = (0.5 + C.Power) / (1 + Dist / 2500) * (Vis and 3 or 0.25)
-		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
-		if Same then Score = Score * 1.4 end
-		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Score = Score * 2 end
-		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Score = Score * 2 end -- it is fighting our infantry
-		if self.Order and self.Order.Zone and IsValid(self.Order.Zone) then
-			local ZR = self.Order.Zone:GetRadius() * 1.5
-			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
-			if TP:DistToSqr(self.Order.Zone:GetPos()) < ZR * ZR then Score = Score * 1.5 end
-		end
+		Traced = Traced + 1
+		local Score = C.Pre * (Vis and 3 or 0.25)
 		if Score > BestScore then
 			Best, BestScore = C, Score
 			Best.Visible, Best.Point = Vis, Point
 		end
 	end
+	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + Traced, (Units.SenseCands or 0) + NC
 
 	if Best then
 		local Same = Cur and ((Best.Unit and Cur.Unit == Best.Unit) or (Best.Ply and Cur.Ply == Best.Ply) or (Best.Npc and Cur.Npc == Best.Npc))

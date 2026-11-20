@@ -80,5 +80,20 @@ rows were casemates). An idle hold (braked and lined up within 12 degrees, or no
 noisy to compare on this machine that day (two identical baseline runs: Fast 1250 vs 2251 B/call), so only the counted
 columns are claimed.
 
+**CORRECTION (2026-11-20) to the Phase 7 budget paragraph above:** its fight figure (56 us) was measured on the casemate
+world. With guns on turrets and this machine busy (CPU 53% loaded by other programs; Core Ultra 9 275HX, 24 cores of two
+kinds), the same counted fight work (N=24) timed 116-670 us per tick across runs and cores (pinned to one core per run:
+220-542 us depending on the core). A time profile (`--allocprof` now also prints us/tick per method, plus scheduler
+tasks, the unit pump and Grid.Build) puts nearly all of it in the unit pump, with Fast about half; LuaJIT's sampler
+(`luajit -jp=Fi1`) shows the mock engine's own Lua (AIO stand-ins, entity method dispatch) inside that window, which the
+Lua column only subtracts as a flat per-call estimate. So the absolute fight cost in the game is not known from the
+bench: the in-game probe (`pb_live_report calib` / `pb_status`) is what settles it. `--repeat N` reports the fastest of
+N runs per size (the least interference).
+
+**Bounded target choice (Unit:Sense):** candidates are checked in descending pre-visibility score and the search stops
+once no later one could win; the zone radius and position are read once per Sense instead of per candidate. Same target
+as scoring all of them (tests/sense_test.lua, 300 randomized trials). Fight at N=24: calls 56.5 -> 49.2, userdata
+108.4 -> 82.9, traces 7.79 -> 4.16 per tick.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

@@ -15,7 +15,20 @@ for I = 1, #Args do
 	elseif A == "--seconds" then Opt.seconds = tonumber(B)
 	elseif A == "--allocprof" then Opt.allocprof = true
 	elseif A == "--calib" then Opt.calib = B
-	elseif A == "--soldiers" then Opt.soldiers = {} for X in B:gmatch("%d+") do Opt.soldiers[#Opt.soldiers + 1] = tonumber(X) end end
+	elseif A == "--soldiers" then Opt.soldiers = {} for X in B:gmatch("%d+") do Opt.soldiers[#Opt.soldiers + 1] = tonumber(X) end
+	elseif A == "--repeat" then Opt.rep = math.max(1, tonumber(B) or 1) end
+end
+-- --repeat R: each size runs R times and the run with the least Lua time is reported. On a busy machine (other programs,
+-- a hybrid CPU's slow cores) the same counted work timed 116-670 us; the fastest run carries the least interference.
+-- The counted columns (calls, userdata, traces) are the same in every run.
+local function Best(Fn, ...)
+	local Best
+	for _ = 1, Opt.rep or 1 do
+		local Ok, R = pcall(Fn, ...)
+		if not Ok then return false, R end
+		if not Best or R.LuaUsPerTick < Best.LuaUsPerTick then Best = R end
+	end
+	return true, Best
 end
 local Here = (arg and arg[0] or "tools/bench/pb_bench.lua"):gsub("pb_bench%.lua$", "")
 local Root = Opt.root or (Here .. "../../")
@@ -161,19 +174,35 @@ local function Run(Name, Sc, N)
 	-- --allocprof: KB allocated per call of each unit method (inclusive of what it calls; GC is stopped in the window).
 	local Prof = {}
 	if Opt.allocprof then
-		for _, Name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact", "CanSleep", "CanGhost" }) do
+		for _, Name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact",
+			"CanSleep", "CanGhost", "CanSee", "Muzzle", "AIO", "WatchPoint", "Overwatching", "HullDown", "TurnToFight", "ReadPose" }) do
 			local Orig = PB.Units.Meta[Name]
 			if Orig then
-				local P = { Name = Name, N = 0, KB = 0 }
+				local P = { Name = Name, N = 0, KB = 0, S = 0 } -- S: inclusive seconds (QPC), mock engine calls included
 				Prof[#Prof + 1] = P
 				PB.Units.Meta[Name] = function(...)
-					local K0 = collectgarbage("count")
+					local K0, T0 = collectgarbage("count"), Clock()
 					local A, B2 = Orig(...)
-					P.N, P.KB = P.N + 1, P.KB + (collectgarbage("count") - K0)
+					P.N, P.KB, P.S = P.N + 1, P.KB + (collectgarbage("count") - K0), P.S + (Clock() - T0)
 					return A, B2
 				end
 			end
 		end
+		-- Scheduler tasks and the unit pump itself (everything else PB runs in a tick).
+		local function Wrap(Label, Get, Set)
+			local Orig = Get()
+			if not Orig then return end
+			local P = { Name = Label, N = 0, KB = 0, S = 0 }
+			Prof[#Prof + 1] = P
+			Set(function(...)
+				local K0, T0 = collectgarbage("count"), Clock()
+				Orig(...)
+				P.N, P.KB, P.S = P.N + 1, P.KB + (collectgarbage("count") - K0), P.S + (Clock() - T0)
+			end)
+		end
+		for TName, Task in pairs(PB.Sched.Tasks) do Wrap("task:" .. TName, function() return Task.Fn end, function(F) Task.Fn = F end) end
+		Wrap("UnitPump", function() return PB.Sched.UnitPump end, function(F) PB.Sched.UnitPump = F end)
+		if PB.Grid and PB.Grid.Build then Wrap("Grid.Build", function() return PB.Grid.Build end, function(F) PB.Grid.Build = F end) end
 	end
 	-- Measured window.
 	M.Reset()
@@ -232,6 +261,12 @@ local function Run(Name, Sc, N)
 		R.Alloc = {}
 		for _, P in ipairs(Prof) do
 			if P.N > 0 then R.Alloc[#R.Alloc + 1] = string.format("%s %.1f KB/s (%.0f B/call)", P.Name, P.KB / Opt.seconds, P.KB * 1024 / P.N) end
+		end
+		-- Time per method (inclusive, mock engine calls included; the wrappers add a little): where the tick goes.
+		table.sort(Prof, function(X, Y) return X.S > Y.S end)
+		R.Time = {}
+		for _, P in ipairs(Prof) do
+			if P.N > 0 then R.Time[#R.Time + 1] = string.format("%s %.1f us/tick (%.1f us/call, %.2f calls/tick)", P.Name, P.S / Ticks * 1e6, P.S / P.N * 1e6, P.N / Ticks) end
 		end
 	end
 	return R
@@ -336,7 +371,7 @@ for _, Name in ipairs(ORDER) do
 			"tblKB/s", "ACFcall", "ACFud", "heldKB/u", "sleep"))
 		local Rows = {}
 		for _, N in ipairs(Opt.sizes) do
-			local Ok, R = pcall(Run, Name, Sc, N)
+			local Ok, R = Best(Run, Name, Sc, N)
 			if not Ok then io.write(string.format("%5d  ERROR %s\n", N, tostring(R))) else
 				Rows[#Rows + 1] = R
 				Results[#Results + 1] = R
@@ -353,6 +388,7 @@ for _, Name in ipairs(ORDER) do
 		end
 		local Last = Rows[#Rows]
 		if Last and Last.Alloc then io.write("  allocation (inclusive) at N=" .. Last.N .. ": " .. table.concat(Last.Alloc, ", ") .. "\n") end
+		if Last and Last.Time then io.write("  time (inclusive) at N=" .. Last.N .. ":\n    " .. table.concat(Last.Time, "\n    ") .. "\n") end
 	end
 end
 for _, Name in ipairs(SOLDIER_ORDER) do
@@ -362,7 +398,7 @@ for _, Name in ipairs(SOLDIER_ORDER) do
 		io.write(string.format("%5s %9s %8s %8s %7s %8s %10s %7s\n", "S", "Lua us", "calls", "userdata", "traces", "tblKB/s", "thinks/s/bot", "shots"))
 		local Rows = {}
 		for _, S in ipairs(Opt.soldiers) do
-			local Ok, R = pcall(RunSoldiers, Name, Sc, S)
+			local Ok, R = Best(RunSoldiers, Name, Sc, S)
 			if not Ok then io.write(string.format("%5d  ERROR %s\n", S, tostring(R))) else
 				Rows[#Rows + 1] = R
 				Results[#Results + 1] = R
