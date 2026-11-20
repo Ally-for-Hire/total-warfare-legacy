@@ -273,15 +273,23 @@ local function Open()
 					surface.SetDrawColor(Col.r, Col.g, Col.b, 255)
 					surface.DrawRect(0, 0, 6, H)
 				end
+				-- Server-built text is translated by the row's id ("pb.problem.<id>", "pb.fix.<fix>", "pb.link.<id>"), else
+				-- shown as the server sent it (rows with live numbers in their id keep the English).
+				local Text = tostring(P.Text or "")
+				if P.Id and PB.L then
+					local Base = P.AskAdmin and Text:gsub(" Ask an admin to fix it%.$", "") or Text
+					local Tr = PB.L("problem." .. tostring(P.Id), Base)
+					if Tr ~= Base then Text = Tr .. (P.AskAdmin and (" " .. LT("Ask an admin to fix it.")) or "") end
+				end
 				-- A fix button, or a link to copy when the fix is installing something. Informational rows have neither.
 				local Act
 				if P.Fix and P.Id then
 					Act = Row:Add("DButton")
-					Act:SetText(P.FixLabel or "Fix it")
+					Act:SetText(PB.L and PB.L("fix." .. tostring(P.Fix), P.FixLabel or "Fix it") or (P.FixLabel or "Fix it"))
 					Act.DoClick = function() PB.Cmd("fix", { id = P.Id }) end
 				elseif isstring(P.Link) then
 					Act = Row:Add("DButton")
-					Act:SetText(P.LinkLabel or "Copy link")
+					Act:SetText(PB.L and PB.L("link." .. tostring(P.Id), P.LinkLabel or LT("Copy link")) or (P.LinkLabel or "Copy link"))
 					Act.DoClick = function() SetClipboardText(P.Link) Say("Link copied. Paste it into your web browser.") end
 				end
 				if Act then
@@ -290,12 +298,12 @@ local function Open()
 					Act:DockMargin(4, 6, 6, 6)
 				end
 				local T = Row:Add("DLabel")
-				T:SetText(tostring(P.Text or ""))
+				T:SetText(Text)
 				T:SetDark(true)
 				T:SetWrap(true)
 				T:Dock(FILL)
 				T:DockMargin(14, 2, 4, 2)
-				T:SetTooltip(tostring(P.Text or ""))
+				T:SetTooltip(Text)
 			end
 			ProbBox:SetTall(Shown * (ROW + 4))
 		end

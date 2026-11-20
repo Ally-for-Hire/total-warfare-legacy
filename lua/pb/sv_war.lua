@@ -58,7 +58,7 @@ function War.Problems(CanEdit)
 	local Out = {}
 	for _, P in ipairs(List) do
 		if P.Admin then
-			Out[#Out + 1] = { Id = P.Id, Sev = P.Sev, Text = P.Text .. " Ask an admin to fix it." }
+			Out[#Out + 1] = { Id = P.Id, Sev = P.Sev, Text = P.Text .. " Ask an admin to fix it.", AskAdmin = true } -- the client may translate both parts
 		else
 			Out[#Out + 1] = P
 		end

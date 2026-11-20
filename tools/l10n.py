@@ -56,12 +56,35 @@ def build():
             text = unescape(m.group(1))
             if text.strip():
                 menu.setdefault(slug(text), text)
+    # Problem list rows (sv_netcheck.lua NC.Diagnose): text is translated by the row's id on the client; rows whose text
+    # splices in live values (not one literal) stay in the server's English.
+    problems, fixes, links = {}, {}, {}
+    nc = read("lua/pb/sv_netcheck.lua")
+    for block in re.finditer(r'Add\(\{(.*?)\}\)', nc, re.S):  # a row may span lines; rows hold no nested braces
+        line = block.group(1)
+        m = re.search(r'^\s*Id\s*=\s*' + STR, line)
+        if not m:
+            continue
+        pid = m.group(1)
+        t = re.search(r'\bText\s*=\s*' + STR + r'\s*(?:[,}]|$)', line)  # one literal only: the next field or the row's end
+        if t:
+            problems[pid] = unescape(t.group(1))
+        f, fl = re.search(r'\bFix\s*=\s*' + STR, line), re.search(r'\bFixLabel\s*=\s*' + STR, line)
+        if f and fl:
+            fixes[f.group(1)] = unescape(fl.group(1))
+        ll = re.search(r'\bLinkLabel\s*=\s*' + STR, line)
+        if ll:
+            links[pid] = unescape(ll.group(1))
     out = list(HEAD) + ["", "# HUD"]
     out += [f"pb.{k}={hud[k]}" for k in sorted(hud)]
     out += ["", "# Tactic labels (pb_hud_tactics)"]
     out += [f"pb.tactic.{t.replace(' ', '_')}={t}" for t in tactics]
     out += ["", "# PB Menu"]
     out += [f"pb.menu.{k}={menu[k]}" for k in sorted(menu)]
+    out += ["", "# Problem list (by problem id), its fix buttons (by fix) and link buttons (by problem id)"]
+    out += [f"pb.problem.{k}={problems[k]}" for k in sorted(problems)]
+    out += [f"pb.fix.{k}={fixes[k]}" for k in sorted(fixes)]
+    out += [f"pb.link.{k}={links[k]}" for k in sorted(links)]
     return "\n".join(out) + "\n"
 
 
