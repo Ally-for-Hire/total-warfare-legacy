@@ -63,6 +63,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Parked vehicles (holding, hull-down, overwatching) were treated as stuck while they turned to face a threat: the
+  watchdog reversed them, dropped their route and sometimes rebuilt them.
 - PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
 - War bases were placed under the map on some maps, and not where the player aimed.
 - Vehicles drove into water, spawned into it, and rebought types that never moved.

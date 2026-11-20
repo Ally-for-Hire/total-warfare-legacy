@@ -1058,6 +1058,10 @@ function Unit:Drive(Now)
 			self.DriveErr = 0
 		end
 		self.DriveIdle = Brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
+		-- Holding is stopped on purpose: turning to face a threat is not travel, so it is never a stall. Before this the
+		-- wish to move left over from the drive stayed set, and the watchdog ran the unstick ladder on parked vehicles
+		-- (live stall log: why=hold / hulldown / overwatch / arrived) and recycled some.
+		self.WantsMove = false
 	else
 		local WP = self:Waypoint()
 		if not WP then
