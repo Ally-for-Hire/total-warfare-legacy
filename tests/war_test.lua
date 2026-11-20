@@ -1,5 +1,5 @@
 -- War placement (sv_war.lua): only real open sky counts as outdoors. A trace that hits nothing has left the world (the
--- void under the map), which put every base under gm_desertdriving_2017 (owner, 2026-11-19).
+-- void under the map), which must never count as open sky.
 return function(Check, Root)
 	local Saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = PB.Sched.Every }
 	CONTENTS_SOLID, CONTENTS_WATER = 1, 32

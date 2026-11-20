@@ -504,6 +504,52 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		end)
 		return
 	end
+	if Args[1] == "war" then
+		-- War placement diagnosis: bases and each human's aim point with their sky trace, contents, outdoors verdict and
+		-- nearest nav node / piece; per nav piece: nodes, nodes under real sky, height range. -> data/pb_live/war.json
+		local Nav = PB.Nav
+		local function SkyAt(P)
+			local T = util.TraceLine({ start = P + Vector(0, 0, 40), endpos = P + Vector(0, 0, 32768), mask = MASK_SOLID_BRUSHONLY })
+			return { Hit = T.Hit, HitSky = T.HitSky, StartSolid = T.StartSolid, HitZ = math.floor(T.HitPos.z), Tex = T.HitTexture,
+				Contents = util.PointContents(P + Vector(0, 0, 24)), Outdoors = PB.WarOutdoors and PB.WarOutdoors(P) or "n/a" }
+		end
+		local function NavAt(P)
+			local N = Nav and Nav.Ready and Nav.Nearest(P)
+			if not N then return nil end
+			return { Comp = Nav.Comp[N], Dry = Nav.DryComp and Nav.DryComp[N], NodeZ = math.floor(Nav.Pos[N].z), Dist = math.floor(Nav.Pos[N]:Distance(P)) }
+		end
+		local function Where(P) return { X = math.floor(P.x), Y = math.floor(P.y), Z = math.floor(P.z), Sky = SkyAt(P), Nav = NavAt(P) } end
+		local Out = { Map = game.GetMap(), NavSource = Nav and Nav.Source, NavCount = Nav and Nav.Count, Bases = {}, Humans = {}, Comps = {} }
+		for _, B in ipairs(PB.ActiveBases()) do
+			local W = Where(B:GetPos())
+			W.Name = B:GetFactionName()
+			Out.Bases[#Out.Bases + 1] = W
+		end
+		for _, Ply in ipairs(player.GetHumans()) do
+			local Tr = Ply:GetEyeTrace()
+			Out.Humans[#Out.Humans + 1] = { Feet = Where(Ply:GetPos()), Aim = Tr and Tr.Hit and Where(Tr.HitPos) or nil, AimSky = Tr and Tr.HitSky }
+		end
+		if Nav and Nav.Ready then
+			local Comps, Stride = {}, math.max(1, math.floor(Nav.Count / 3000))
+			for N = 1, Nav.Count, Stride do
+				local C = Nav.Comp[N]
+				if C then
+					local E = Comps[C]
+					if not E then E = { Comp = C, N = 0, Sky = 0, MinZ = math.huge, MaxZ = -math.huge } Comps[C] = E end
+					local P = Nav.Pos[N]
+					E.N, E.MinZ, E.MaxZ = E.N + 1, math.min(E.MinZ, math.floor(P.z)), math.max(E.MaxZ, math.floor(P.z))
+					if PB.WarOutdoors and PB.WarOutdoors(P) then E.Sky = E.Sky + 1 end
+				end
+			end
+			for _, E in pairs(Comps) do Out.Comps[#Out.Comps + 1] = E end
+			table.sort(Out.Comps, function(A, B) return A.N > B.N end)
+			while #Out.Comps > 12 do table.remove(Out.Comps) end
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/war.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] war diagnosis written")
+		return
+	end
 	if Args[1] == "hitches" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))

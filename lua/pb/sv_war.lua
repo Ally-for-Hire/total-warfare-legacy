@@ -92,8 +92,8 @@ local function Outdoors(P)
 	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
 	util.TraceLine(SkyTr)
 	local O = SkyTr.output
-	-- Only a real skybox hit counts. A trace that hits nothing has left the world: under the map (owner, 2026-11-19,
-	-- gm_desertdriving_2017: every base under the map) the void above a point "hits nothing" too.
+	-- Only a real skybox hit counts. A trace that hits nothing has left the world: from under the map the void above a
+	-- point "hits nothing" too.
 	return O.HitSky == true and not O.StartSolid
 end
 PB.WarOutdoors = Outdoors
