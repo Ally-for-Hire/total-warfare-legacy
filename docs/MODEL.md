@@ -94,3 +94,18 @@ So the order of work is G1, G2, G4, then G3.
   once per tick and share (2 userdata less per Fast).
 
 Each is checked by the bench (before/after columns in docs/BENCH.md) and by unit tests for unchanged behaviour.
+
+## 5. Status (2026-11-19)
+
+Done and tested (tests 507, bench docs/BENCH.md): G1 turret rest, G2 health by events, G3 grid (unit sensing,
+friendly-fire veto, soldier scans), G4 pose once per tick, plus G5 ghost parts as offsets (no reads per step) and G6
+muzzle once per tick. Measured at N = 16: travelling userdata (PB + ACF) 129 -> 37 a tick, engine calls 41.5 -> 25.6;
+every term linear in N up to 32.
+
+Open:
+- **Calibration**: the bench counts engine calls; turning counts into milliseconds needs each call's real cost in
+  the owner's game (an in-game probe, one live session).
+- **Soldiers and infantry brains** are not in the bench yet (only their code paths were reworked).
+- **Zone capture** (F9) still scans all units per zone (O(Z·N): tens of operations a second at current sizes).
+- **Fight table garbage** grows faster than linear at N = 32 (ACF's own tables per gun call dominate in the model).
+- **Live check**: none of this has run in the real game yet.

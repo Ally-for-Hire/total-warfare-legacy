@@ -1,0 +1,33 @@
+# Cost bench
+
+`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--seconds 20] [--only park,fight] [--root <other checkout>] [--json out.json]`
+
+Runs PB's real server code (sh_config, scheduler, adapt, brains, grid, sv_unit, ambience) on a counting mock engine
+(`tools/bench/mock.lua`) in a world of two armies (`tools/bench/world.lua`: contraptions of 9 free and 100 parented
+parts, an AIO stand-in, kinematic plates instead of VPhysics). No game, no server: safe while the owner plays.
+`--root` runs another checkout (e.g. a `git worktree` of an older commit) for A/B.
+
+Columns (per tick at 66 Hz): **Lua us** PB's own Lua time with mock overhead removed (os.clock is coarse on Windows:
+read trends, not single digits); **calls** engine calls PB makes; **userdata** Vectors/Angles/trace results PB causes
+(what LuaJIT's atomic GC phase walks: docs/PERF.md); **traces**; **AIO** controller calls; **tblKB/s** Lua table garbage;
+**ACFcall / ACFud** modelled ACF per-tick work PB's state controls (turret slew 5 Angles per active turret, engine
+think per active engine); **heldKB/u** PB memory per unit (noisy); **sleep** dormant of alive. The growth exponent
+between the smallest and largest size is the empirical complexity (1 linear, 2 quadratic).
+
+Scenarios: `park` (hold, far apart), `park_awake` (dormancy off), `travel` (20000 u drive, nobody near), `travel_ghost`
+(ghost travel on), `fight` (3000 u apart, firing).
+
+## Results (N = 16, per tick)
+
+| Scenario | Calls before → after | Userdata (PB + ACF) before → after | Changes (docs/MODEL.md) |
+|---|---|---|---|
+| park_awake | 41.1 → 26.4 | 37 + 80 → 26 + 0 | G1 turret rest, G2 health by events, G4 pose |
+| travel | 41.5 → 25.6 | 49 + 80 → 37 + 0 | G1, G2, G4 |
+| travel_ghost | 31.6 → 15.4 | 22 → 8 | G5 ghost offsets |
+| fight | 69.4 → 49.2 | 134 + 80 → 121 + 80 | G6 muzzle once per tick, G3 grid |
+| park (dormant) | 1.2 → 0.5 | 0.2 → 0.3 | dormancy (earlier) |
+
+All terms grow linearly in N up to 32; fight traces grow with the number of engaged pairs (exponent 1.2).
+
+Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
+here; their real cost per call needs an in-game calibration (planned `pb_live_report calib`, docs/MODEL.md status).
