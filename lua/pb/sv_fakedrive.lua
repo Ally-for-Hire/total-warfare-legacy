@@ -175,6 +175,9 @@ end
 --- One faked drive step from the drive brain's commands (CmdThr, CmdTurn): the model moves the state, a wall or unit
 --- the probe saw ahead or water stops it, and every free part is placed with the hull's pitch and roll.
 function Unit:FakeStep(now)
+	if now >= (self.FakeModelAt or 0) then -- mass settles after the paste and parts get shot off: refresh the limits
+		self.FakeModelData, self.FakeModelAt = self:FakeModel(), now + 5
+	end
 	local state, model = self.FakeState, self.FakeModelData
 	local dt = math.min(0.3, now - (self.FakeT or now))
 	self.FakeT = now

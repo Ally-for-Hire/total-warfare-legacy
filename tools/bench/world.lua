@@ -71,7 +71,7 @@ function W.Vehicle(x, y, yaw, opt)
 		entList[#entList + 1] = e
 		return e
 	end
-	local eng, gb, tu = Child("acf_engine", { Active = false }), Child("acf_gearbox"), Child("acf_turret", { Active = false })
+	local eng, gb, tu = Child("acf_engine", { Active = false, PeakPower = 450 }), Child("acf_gearbox"), Child("acf_turret", { Active = false })
 	local crate = Child("acf_ammo", { Amount = 40 })
 	local gun = Child("acf_gun", { oz = 60, State = "Loaded", Caliber = 105, BulletData = { MuzzleVel = 800 }, Crates = { [crate] = true } })
 	gun.Parent = tu -- the main gun rides the turret, as on a tank (PB treats a gun parented to the hull as a casemate)

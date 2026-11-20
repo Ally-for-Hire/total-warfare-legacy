@@ -87,6 +87,7 @@ local function LoadPB(cfg)
 		Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 	pcall(dofile, Root .. "lua/pb/sv_grid.lua") -- absent in older checkouts (A/B runs)
 	dofile(Root .. "lua/pb/sv_unit.lua")
+	pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua") -- absent in older checkouts (A/B runs)
 	local ambOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 	return m, w, ambOk
 end
@@ -120,9 +121,11 @@ local SCEN = {
 	travel = { Doc = "both armies drive 20000 u to goals, never meeting, human far away", Gap = 30000, Order = "travel", HumanAt = { 0, 60000 }, Settle = 8 },
 	travel_ghost = { Doc = "as travel, ghost travel on (pb_ghost_travel 1)", Gap = 30000, Order = "travel", HumanAt = { 0, 60000 },
 		CV = { pb_ghost_travel = 1 }, Settle = 8 },
+	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive 1): PB moves the vehicles, no physics", Gap = 30000, Order = "travel",
+		HumanAt = { 0, 60000 }, CV = { pb_fake_drive = 1 }, Settle = 8 },
 	fight = { Doc = "armies 3000 u apart hold and fire at each other", Gap = 3000, Order = "hold", HumanAt = { 0, 60000 } },
 }
-local ORDER = { "park", "park_awake", "travel", "travel_ghost", "fight" }
+local ORDER = { "park", "park_awake", "travel", "travel_ghost", "travel_fake", "fight" }
 
 local function Run(name, sc, n)
 	local m, w, ambOk = LoadPB(sc)
@@ -237,14 +240,15 @@ local function Run(name, sc, n)
 	local mock = calls * cost.Call + pBud * cost.UD
 	local lua = math.max(pbTime - mock, 0)
 	local tableKB = math.max(kb - uDs * cost.VecKB, 0)
-	local dormant, ghost, alive = 0, 0, 0
+	local dormant, ghost, alive, moved = 0, 0, 0, 0
 	for _, u in ipairs(units.List) do
+		if u.Pos and u.SpawnPos then moved = moved + math.sqrt((u.Pos.x - u.SpawnPos.x) ^ 2 + (u.Pos.y - u.SpawnPos.y) ^ 2) end
 		if u.Alive then alive = alive + 1 end
 		if u.Dormant then dormant = dormant + 1 end
 		if u.Ghost then ghost = ghost + 1 end
 	end
 	local r = {
-		Scenario = name, N = n, Ticks = ticks, Alive = alive, Dormant = dormant, Ghost = ghost,
+		Scenario = name, N = n, Ticks = ticks, Alive = alive, Dormant = dormant, Ghost = ghost, MovedU = moved / math.max(1, #units.List),
 		LuaUsPerTick = lua / ticks * 1e6, RawUsPerTick = pbTime / ticks * 1e6,
 		CallsPerTick = calls / ticks, UDPerTick = pBud / ticks, TableKBps = tableKB / Opt.seconds,
 		ACFCallsPerTick = ACF / ticks, ACFUDPerTick = slewAngles / ticks, HeldKBPerUnit = heldKB,
@@ -378,6 +382,7 @@ for _, Name in ipairs(ORDER) do
 				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %7.2f %8.1f %8.2f %9.1f %8.1f %3d/%-3d%s\n", N, R.LuaUsPerTick, R.CallsPerTick,
 					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant, R.Alive,
 					R.PredUsPerTick and string.format("  real~%.0fus", R.PredUsPerTick) or ""))
+				io.write(string.format("      moved %.0f u per vehicle on average\n", R.MovedU or 0))
 			end
 		end
 		if #Rows >= 2 then

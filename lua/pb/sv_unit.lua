@@ -312,7 +312,7 @@ function Unit:ReadPose(bp, now)
 	if self.PoseAt == now then return end
 	self.PoseAt = now
 	self.Pos = bp:GetPos()
-	self.Vel = bp:GetVelocity()
+	self.Vel = self.Fake and self.FakeVel or bp:GetVelocity() -- a faked drive's parts are frozen: its speed is PB's
 end
 
 --- Turrets on or off (an off turret is not slewed by ACF).
@@ -1209,7 +1209,16 @@ function Unit:DriveStep(now)
 		end
 	end
 	self:Drive(now)
-	self:AIO("ProcessDrivetrain", now, self.T)
+	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
+	-- AIO drives it on physics. Taken over once its drive kind is known, handed back when the setting is turned off.
+	local fd = PB.FakeDrive
+	if self.Fake then
+		if fd.Enabled() then self:FakeStep(now) else self:FakeEnd() end
+	elseif fd and fd.Enabled and fd.Enabled() and self.Wheeled ~= nil and self:FakeBegin(now) then
+		self:FakeStep(now)
+	else
+		self:AIO("ProcessDrivetrain", now, self.T)
+	end
 	local ms = (SysTime() - t0) * 1000
 	local w = Units.Worst
 	if ms > w.Drive then w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?" end
@@ -1916,6 +1925,7 @@ end)
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
+	if self.Fake then self:FakeEnd() end -- a faked drive's wreck falls on physics too
 	if self.Dormant then self:Unfreeze() self.Dormant = false end -- a wreck falls and burns like any other
 	self.Alive = false
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
@@ -2114,7 +2124,7 @@ end
 Units.GroundAt = GroundAt
 
 function Unit:CanGhost(now)
-	if not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
+	if self.Fake or not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
 	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
 	local p = self.Path
 	if not p or self.PathFallback or self.PathWhy == "direct" or not p[self.PathIdx] then return false end

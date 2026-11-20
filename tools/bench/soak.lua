@@ -30,6 +30,7 @@ PB.VNav = { Ready = true, Request = Route, NeedClass = function() return 1 end, 
 PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
 	Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 dofile(Root .. "lua/pb/sv_unit.lua")
+pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua")
 pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 M.SetCV("pb_budget_ms", 50)
 M.Human(0, 60000)

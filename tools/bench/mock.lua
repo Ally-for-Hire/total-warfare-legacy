@@ -207,6 +207,18 @@ Def("GetVelocity", function(e) local r = Root(e) local x, y = Fwd(0, r.yaw) retu
 Def("LocalToWorld", function(e, l) local r = Root(e) return V(r.px + (e.ox or 0) + l.x, r.py + (e.oy or 0) + l.y, r.pz + (e.oz or 0) + l.z) end) -- from the entity's own origin, like GetPos
 Def("WorldToLocal", function(e, w) local r = Root(e) return V(w.x - r.px, w.y - r.py, w.z - r.pz) end)
 Def("SetPos", function(e, p) e.px, e.py, e.pz = p.x, p.y, p.z end)
+-- Global frame transforms (yaw only: the bench world is flat), as the faked drive uses them.
+function LocalToWorld(lp, la, pos, ang)
+	local r = math.rad(ang.y)
+	local c, s = math.cos(r), math.sin(r)
+	return V(pos.x + lp.x * c - lp.y * s, pos.y + lp.x * s + lp.y * c, pos.z + lp.z), A(la.p + ang.p, la.y + ang.y, la.r + ang.r)
+end
+function WorldToLocal(wp, wa, pos, ang)
+	local r = math.rad(-ang.y)
+	local c, s = math.cos(r), math.sin(r)
+	local dx, dy = wp.x - pos.x, wp.y - pos.y
+	return V(dx * c - dy * s, dx * s + dy * c, wp.z - pos.z), A(wa.p - ang.p, wa.y - ang.y, wa.r - ang.r)
+end
 Def("SetAngles", function(e, an) e.yaw = an.y end)
 Def("GetParent", function(e) return e.Parent or NULL end)
 Def("GetPhysicsObject", function(e) Alloc("PhysObj") return e.Phys or NULL end)
