@@ -50,7 +50,8 @@ after a hit, while settling or every 4 s instead of every 0.5 s; target sensing 
 closures per call); chip bindings skip dormant vehicles.
 
 **Soldiers** (`pb_soldier`). Think at the next scan or shot instead of 20 Hz (idle: about 2 Hz); `SetEnemy` reacts at
-once; `BodyUpdate` uses the behaviour's moving flag instead of a velocity Vector per bot per tick; `Scan` has no
+once; `BodyUpdate` uses the behaviour's moving flag instead of a velocity Vector per bot per tick and is skipped beyond
+4500 u from every human; `Scan` has no
 per-call closure.
 
 **Instrumentation costs nothing when off.** With `pb_live 0` the live hooks cost one convar read a tick.

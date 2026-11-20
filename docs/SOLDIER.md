@@ -31,4 +31,5 @@ better. The vehicle obstacle probe treated soldiers as walls (fixed: the probe i
 
 **Cost (2026-11-19).** A soldier thinks at its next scan (0.4-0.6 s) or its next shot, not every 0.05 s, so an idle
 one costs about 2 thinks a second; `SetEnemy` pulls the next think to now. `BodyUpdate` plays movement from the
-behaviour's own moving flag (no velocity Vector per bot per tick). Bursts feed the distant war (docs/AMBIENCE.md).
+behaviour's own moving flag (no velocity Vector per bot per tick), and not at all beyond 4500 u from every human
+(nobody sees the feet; hit boxes keep the last pose). Bursts feed the distant war (docs/AMBIENCE.md).

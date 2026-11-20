@@ -16,6 +16,7 @@ if CLIENT then return end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, VIEW_RANGE2, LOS_CHECKS = 0.5, 3200 * 3200, 3
+local ANIM_FAR2 = 4500 * 4500 -- past this from every human the server stops animating the soldier
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread.
@@ -199,6 +200,9 @@ function ENT:Think()
 	if Now >= self.NextScan then
 		self.NextScan = Now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
+		-- Nobody within ANIM_FAR: no server animation (nobody sees the feet; hit boxes keep the last pose).
+		local U = PB.Units
+		self.PB_Far = U and U.NearestHuman2 and U.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
 	end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times).
@@ -230,6 +234,7 @@ end
 -- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
 -- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
 function ENT:BodyUpdate()
+	if self.PB_Far then return end
 	if self.PB_Moving then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
