@@ -27,18 +27,18 @@ Gov.Log = Gov.Log or {}
 local CV = CreateConVar("pb_governor", "1", FCVAR_ARCHIVE, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1)
 
 --- One window's verdict and the new scale. W = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
-function Gov.Decide(Scale, W)
-	if not W or W.Ticks < 10 then return Scale, "hold" end
-	local Share = W.Slow / W.Ticks
-	local Mean = W.SumMs / W.Ticks
-	if (not W.Unfocused and Share > Gov.LAG_SHARE) or Mean > W.Interval * Gov.LAG_MEAN then
-		return math.max(Gov.FLOOR, Scale * Gov.DECREASE), "overloaded"
+function Gov.Decide(scale, w)
+	if not w or w.Ticks < 10 then return scale, "hold" end
+	local share = w.Slow / w.Ticks
+	local mean = w.SumMs / w.Ticks
+	if (not w.Unfocused and share > Gov.LAG_SHARE) or mean > w.Interval * Gov.LAG_MEAN then
+		return math.max(Gov.FLOOR, scale * Gov.DECREASE), "overloaded"
 	end
-	return math.min(1, Scale + Gov.INCREASE), "healthy"
+	return math.min(1, scale + Gov.INCREASE), "healthy"
 end
 
 --- The slow-tick threshold for this server: dedicated servers tick evenly, listen servers in the host's frames.
-function Gov.LagMs(Dedicated) return Dedicated and Gov.LAG_MS or Gov.LAG_MS_LISTEN end
+function Gov.LagMs(dedicated) return dedicated and Gov.LAG_MS or Gov.LAG_MS_LISTEN end
 local function Dedicated() return game ~= nil and game.IsDedicated ~= nil and game.IsDedicated() or false end
 
 --- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers).
@@ -49,36 +49,36 @@ function Gov.SpawnInterval() return PB.CV.SpawnInterval:GetFloat() / Gov.Scale e
 local Win = { Ticks = 0, Slow = 0, SumMs = 0, Interval = 15, Unfocused = false }
 local Last, WinStart
 
-local function Close(Now)
-	local Old = Gov.Scale
-	local New, Why = Gov.Decide(Old, Win)
-	if not CV:GetBool() then New, Why = 1, "off" end
-	Gov.Scale, Gov.LastWhy = New, Why
-	if New ~= Old then
-		table.insert(Gov.Log, 1, { At = math.floor(Now), From = Old, To = New, Why = Why, Slow = Win.Slow, Ticks = Win.Ticks,
+local function Close(now)
+	local old = Gov.Scale
+	local new, why = Gov.Decide(old, Win)
+	if not CV:GetBool() then new, why = 1, "off" end
+	Gov.Scale, Gov.LastWhy = new, why
+	if new ~= old then
+		table.insert(Gov.Log, 1, { At = math.floor(now), From = old, To = new, Why = why, Slow = Win.Slow, Ticks = Win.Ticks,
 			MeanMs = Win.Ticks > 0 and math.floor(Win.SumMs / Win.Ticks * 10) / 10 or 0 })
 		Gov.Log[11] = nil
-		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", Why, Old, New, Win.Slow, Win.Ticks, Gov.LagMs(Dedicated())))
+		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", why, old, new, Win.Slow, Win.Ticks, Gov.LagMs(Dedicated())))
 	end
 	Win.Ticks, Win.Slow, Win.SumMs, Win.Unfocused = 0, 0, 0, false
 end
 
 if hook and SysTime then
 	hook.Add("Tick", "PB_Governor", function()
-		local T = SysTime()
+		local t = SysTime()
 		if Last then
-			local Ms = (T - Last) * 1000
-			if Ms < 5000 then -- a map load or a paused game is not a measurement
-				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + Ms
-				if Ms > Gov.LagMs(Dedicated()) then Win.Slow = Win.Slow + 1 end
+			local ms = (t - Last) * 1000
+			if ms < 5000 then -- a map load or a paused game is not a measurement
+				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + ms
+				if ms > Gov.LagMs(Dedicated()) then Win.Slow = Win.Slow + 1 end
 			end
 		end
-		Last = T
-		WinStart = WinStart or T
-		if T - WinStart >= Gov.WINDOW then
-			WinStart = T
+		Last = t
+		WinStart = WinStart or t
+		if t - WinStart >= Gov.WINDOW then
+			WinStart = t
 			Win.Interval = (engine and engine.TickInterval and engine.TickInterval() or 1 / 66) * 1000
-			for _, P in ipairs(player.GetHumans()) do if P:GetInfoNum("pb_live_focus", 1) == 0 then Win.Unfocused = true end end
+			for _, p in ipairs(player.GetHumans()) do if p:GetInfoNum("pb_live_focus", 1) == 0 then Win.Unfocused = true end end
 			Close(CurTime())
 		end
 	end)

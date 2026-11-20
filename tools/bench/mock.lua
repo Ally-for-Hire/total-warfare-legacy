@@ -3,77 +3,77 @@
 -- number drives LuaJIT's atomic GC pause) counted where it would be created.
 local M = { Calls = {}, UD = {}, Now = 0, Timers = {}, Hooks = {} }
 local Calls, UD = M.Calls, M.UD
-local function Call(N) Calls[N] = (Calls[N] or 0) + 1 end
-local function Alloc(K, N) UD[K] = (UD[K] or 0) + (N or 1) end
+local function Call(n) Calls[n] = (Calls[n] or 0) + 1 end
+local function Alloc(k, n) UD[k] = (UD[k] or 0) + (n or 1) end
 M.Call, M.Alloc = Call, Alloc
-function M.Reset() for K in pairs(Calls) do Calls[K] = nil end for K in pairs(UD) do UD[K] = nil end end
+function M.Reset() for k in pairs(Calls) do Calls[k] = nil end for k in pairs(UD) do UD[k] = nil end end
 
 -- Vector / Angle -------------------------------------------------------------------------------------------------------
 local VM, AM = {}, {}
 VM.__index, AM.__index = VM, AM
 local setmetatable, sqrt, sin, cos, rad, deg, atan2, type = setmetatable, math.sqrt, math.sin, math.cos, math.rad, math.deg, math.atan2, type
-local function V(X, Y, Z) UD.Vector = (UD.Vector or 0) + 1 return setmetatable({ x = X or 0, y = Y or 0, z = Z or 0 }, VM) end
-local function A(P, Y, R) UD.Angle = (UD.Angle or 0) + 1 return setmetatable({ p = P or 0, y = Y or 0, r = R or 0 }, AM) end
+local function V(x, y, z) UD.Vector = (UD.Vector or 0) + 1 return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VM) end
+local function A(p, y, r) UD.Angle = (UD.Angle or 0) + 1 return setmetatable({ p = p or 0, y = y or 0, r = r or 0 }, AM) end
 M.V, M.A = V, A
-function Vector(X, Y, Z) if type(X) == "table" then return V(X.x, X.y, X.z) end return V(X, Y, Z) end
-function Angle(P, Y, R) if type(P) == "table" then return A(P.p, P.y, P.r) end return A(P, Y, R) end
-VM.__add = function(X, Y) return V(X.x + Y.x, X.y + Y.y, X.z + Y.z) end
-VM.__sub = function(X, Y) return V(X.x - Y.x, X.y - Y.y, X.z - Y.z) end
-VM.__unm = function(X) return V(-X.x, -X.y, -X.z) end
-VM.__mul = function(X, Y)
-	if type(X) == "number" then X, Y = Y, X end
-	if type(Y) == "number" then return V(X.x * Y, X.y * Y, X.z * Y) end
-	return V(X.x * Y.x, X.y * Y.y, X.z * Y.z)
+function Vector(x, y, z) if type(x) == "table" then return V(x.x, x.y, x.z) end return V(x, y, z) end
+function Angle(p, y, r) if type(p) == "table" then return A(p.p, p.y, p.r) end return A(p, y, r) end
+VM.__add = function(x, y) return V(x.x + y.x, x.y + y.y, x.z + y.z) end
+VM.__sub = function(x, y) return V(x.x - y.x, x.y - y.y, x.z - y.z) end
+VM.__unm = function(x) return V(-x.x, -x.y, -x.z) end
+VM.__mul = function(x, y)
+	if type(x) == "number" then x, y = y, x end
+	if type(y) == "number" then return V(x.x * y, x.y * y, x.z * y) end
+	return V(x.x * y.x, x.y * y.y, x.z * y.z)
 end
-VM.__div = function(X, N) return V(X.x / N, X.y / N, X.z / N) end
-VM.__eq = function(X, Y) return X.x == Y.x and X.y == Y.y and X.z == Y.z end
+VM.__div = function(x, n) return V(x.x / n, x.y / n, x.z / n) end
+VM.__eq = function(x, y) return x.x == y.x and x.y == y.y and x.z == y.z end
 function VM:Length() return sqrt(self.x * self.x + self.y * self.y + self.z * self.z) end
 function VM:LengthSqr() return self.x * self.x + self.y * self.y + self.z * self.z end
 function VM:Length2D() return sqrt(self.x * self.x + self.y * self.y) end
 function VM:Length2DSqr() return self.x * self.x + self.y * self.y end
-function VM:DistToSqr(O) local X, Y, Z = self.x - O.x, self.y - O.y, self.z - O.z return X * X + Y * Y + Z * Z end
-function VM:Distance(O) return sqrt(self:DistToSqr(O)) end
-function VM:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
-function VM:Cross(O) return V(self.y * O.z - self.z * O.y, self.z * O.x - self.x * O.z, self.x * O.y - self.y * O.x) end
-function VM:GetNormalized() local L = self:Length() if L == 0 then return V() end return V(self.x / L, self.y / L, self.z / L) end
-function VM:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
+function VM:DistToSqr(o) local x, y, z = self.x - o.x, self.y - o.y, self.z - o.z return x * x + y * y + z * z end
+function VM:Distance(o) return sqrt(self:DistToSqr(o)) end
+function VM:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
+function VM:Cross(o) return V(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x) end
+function VM:GetNormalized() local l = self:Length() if l == 0 then return V() end return V(self.x / l, self.y / l, self.z / l) end
+function VM:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
 function VM:Angle()
-	local P = deg(atan2(-self.z, sqrt(self.x * self.x + self.y * self.y)))
-	return A(P, deg(atan2(self.y, self.x)), 0)
+	local p = deg(atan2(-self.z, sqrt(self.x * self.x + self.y * self.y)))
+	return A(p, deg(atan2(self.y, self.x)), 0)
 end
-function VM:Set(O) self.x, self.y, self.z = O.x, O.y, O.z end
-function VM:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
+function VM:Set(o) self.x, self.y, self.z = o.x, o.y, o.z end
+function VM:SetUnpacked(x, y, z) self.x, self.y, self.z = x, y, z end
 function VM:Unpack() return self.x, self.y, self.z end
-function VM:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
-function VM:Sub(O) self.x, self.y, self.z = self.x - O.x, self.y - O.y, self.z - O.z end
-function VM:Mul(N) self.x, self.y, self.z = self.x * N, self.y * N, self.z * N end
-function VM:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
+function VM:Add(o) self.x, self.y, self.z = self.x + o.x, self.y + o.y, self.z + o.z end
+function VM:Sub(o) self.x, self.y, self.z = self.x - o.x, self.y - o.y, self.z - o.z end
+function VM:Mul(n) self.x, self.y, self.z = self.x * n, self.y * n, self.z * n end
+function VM:Div(n) self.x, self.y, self.z = self.x / n, self.y / n, self.z / n end
 function VM:Zero() self.x, self.y, self.z = 0, 0, 0 end
 function VM:IsZero() return self.x == 0 and self.y == 0 and self.z == 0 end
-function VM:Rotate(An)
-	local Y = rad(An.y)
-	local C, S = cos(Y), sin(Y)
-	self.x, self.y = self.x * C - self.y * S, self.x * S + self.y * C
+function VM:Rotate(an)
+	local y = rad(an.y)
+	local c, s = cos(y), sin(y)
+	self.x, self.y = self.x * c - self.y * s, self.x * s + self.y * c
 end
-local function Fwd(P, Y) local Pr, Yr = rad(P), rad(Y) return cos(Pr) * cos(Yr), cos(Pr) * sin(Yr), -sin(Pr) end
+local function Fwd(p, y) local pr, yr = rad(p), rad(y) return cos(pr) * cos(yr), cos(pr) * sin(yr), -sin(pr) end
 function AM:Forward() return V(Fwd(self.p, self.y)) end
-function AM:Right() local Y = rad(self.y) return V(sin(Y), -cos(Y), 0) end
+function AM:Right() local y = rad(self.y) return V(sin(y), -cos(y), 0) end
 function AM:Up() return V(0, 0, 1) end
-function AM:Set(O) self.p, self.y, self.r = O.p, O.y, O.r end
-function AM:SetUnpacked(P, Y, R) self.p, self.y, self.r = P, Y, R end
+function AM:Set(o) self.p, self.y, self.r = o.p, o.y, o.r end
+function AM:SetUnpacked(p, y, r) self.p, self.y, self.r = p, y, r end
 function AM:Unpack() return self.p, self.y, self.r end
-AM.__add = function(X, Y) return A(X.p + Y.p, X.y + Y.y, X.r + Y.r) end
-AM.__sub = function(X, Y) return A(X.p - Y.p, X.y - Y.y, X.r - Y.r) end
+AM.__add = function(x, y) return A(x.p + y.p, x.y + y.y, x.r + y.r) end
+AM.__sub = function(x, y) return A(x.p - y.p, x.y - y.y, x.r - y.r) end
 vector_origin = setmetatable({ x = 0, y = 0, z = 0 }, VM)
 vector_up = setmetatable({ x = 0, y = 0, z = 1 }, VM)
 angle_zero = setmetatable({ p = 0, y = 0, r = 0 }, AM)
-function LerpVector(T, X, Y) return V(X.x + (Y.x - X.x) * T, X.y + (Y.y - X.y) * T, X.z + (Y.z - X.z) * T) end
+function LerpVector(t, x, y) return V(x.x + (y.x - x.x) * t, x.y + (y.y - x.y) * t, x.z + (y.z - x.z) * t) end
 function VectorRand() return V(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1) end
-function Color(R, G, B, Al) return { r = R, g = G, b = B, a = Al or 255 } end
+function Color(r, g, b, al) return { r = r, g = g, b = b, a = al or 255 } end
 
 -- Globals ----------------------------------------------------------------------------------------------------------------
 NULL = setmetatable({ Valid = false }, { __index = function() return function() end end })
-function IsValid(E) return E ~= nil and E ~= NULL and (type(E) ~= "table" or E.Valid ~= false) end
+function IsValid(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) end
 function CurTime() return M.Now end
 SysTime = os.clock
 function RealTime() return M.Now end
@@ -86,20 +86,20 @@ function Msg() end
 function print() end
 function ErrorNoHalt(...) io.stderr:write(table.concat({ ... }, " "), "\n") end
 function ErrorNoHaltWithStack(...) io.stderr:write(table.concat({ ... }, " "), "\n") end
-function isfunction(F) return type(F) == "function" end
+function isfunction(f) return type(f) == "function" end
 function isstring(V2) return type(V2) == "string" end
 function isnumber(V2) return type(V2) == "number" end
 function istable(V2) return type(V2) == "table" end
 function tobool(V2) return V2 ~= nil and V2 ~= false and V2 ~= 0 and V2 ~= "0" end
-function Lerp(T, X, Y) return X + (Y - X) * T end
-math.NormalizeAngle = function(An) return (An + 180) % 360 - 180 end
-math.Clamp = function(V2, Lo, Hi) return V2 < Lo and Lo or (V2 > Hi and Hi or V2) end
-math.Rand = function(Lo, Hi) return Lo + (Hi - Lo) * math.random() end
-math.Round = function(X, D) local F = 10 ^ (D or 0) return math.floor(X * F + 0.5) / F end
+function Lerp(t, x, y) return x + (y - x) * t end
+math.NormalizeAngle = function(an) return (an + 180) % 360 - 180 end
+math.Clamp = function(V2, lo, hi) return V2 < lo and lo or (V2 > hi and hi or V2) end
+math.Rand = function(lo, hi) return lo + (hi - lo) * math.random() end
+math.Round = function(x, d) local f = 10 ^ (d or 0) return math.floor(x * f + 0.5) / f end
 math.Remap = function(V2, A1, B1, A2, B2) return A2 + (V2 - A1) / (B1 - A1) * (B2 - A2) end
-table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
-table.Count = function(T) local N = 0 for _ in pairs(T) do N = N + 1 end return N end
-table.Copy = function(T) local O = {} for K, X in pairs(T) do O[K] = X end return O end
+table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
+table.Count = function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+table.Copy = function(t) local o = {} for k, x in pairs(t) do o[k] = x end return o end
 string.format = string.format
 FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, FCVAR_NONE = 1, 2, 4, 0
 SERVER, CLIENT = true, false
@@ -117,29 +117,29 @@ function CVM:GetFloat() return tonumber(self.V) or 0 end
 function CVM:GetInt() return math.floor(tonumber(self.V) or 0) end
 function CVM:GetBool() return (tonumber(self.V) or 0) ~= 0 end
 function CVM:GetString() return tostring(self.V) end
-function CVM:SetFloat(X) self.V = X end
-function CreateConVar(Name, Default) local C = M.CVars[Name] or setmetatable({ V = Default }, CVM) M.CVars[Name] = C return C end
-function GetConVar(Name) return M.CVars[Name] end
-function M.SetCV(Name, Value) CreateConVar(Name, Value).V = Value end
+function CVM:SetFloat(x) self.V = x end
+function CreateConVar(name, default) local c = M.CVars[name] or setmetatable({ V = default }, CVM) M.CVars[name] = c return c end
+function GetConVar(name) return M.CVars[name] end
+function M.SetCV(name, value) CreateConVar(name, value).V = value end
 cvars = { AddChangeCallback = function() end }
 
 -- Hooks, timers, concommands -------------------------------------------------------------------------------------------
 hook = {
-	Add = function(Ev, Id, Fn) M.Hooks[Ev] = M.Hooks[Ev] or {} M.Hooks[Ev][Id] = Fn end,
-	Remove = function(Ev, Id) if M.Hooks[Ev] then M.Hooks[Ev][Id] = nil end end,
-	Run = function(Ev, ...) for _, Fn in pairs(M.Hooks[Ev] or {}) do local R = Fn(...) if R ~= nil then return R end end end,
+	Add = function(ev, id, fn) M.Hooks[ev] = M.Hooks[ev] or {} M.Hooks[ev][id] = fn end,
+	Remove = function(ev, id) if M.Hooks[ev] then M.Hooks[ev][id] = nil end end,
+	Run = function(ev, ...) for _, fn in pairs(M.Hooks[ev] or {}) do local r = fn(...) if r ~= nil then return r end end end,
 	GetTable = function() return M.Hooks end,
 }
-hook.Call = function(Ev, _, ...) return hook.Run(Ev, ...) end
+hook.Call = function(ev, _, ...) return hook.Run(ev, ...) end
 timer = {
-	Simple = function(D, Fn) M.Timers[#M.Timers + 1] = { At = M.Now + D, Fn = Fn } end,
+	Simple = function(d, fn) M.Timers[#M.Timers + 1] = { At = M.Now + d, Fn = fn } end,
 	Create = function() end, Remove = function() end, Exists = function() return false end,
 }
 function M.RunTimers()
-	local T = M.Timers
-	for I = #T, 1, -1 do
-		local E = T[I]
-		if M.Now >= E.At then table.remove(T, I) pcall(E.Fn) end
+	local t = M.Timers
+	for i = #t, 1, -1 do
+		local e = t[i]
+		if M.Now >= e.At then table.remove(t, i) pcall(e.Fn) end
 	end
 end
 concommand = { Add = function() end }
@@ -154,22 +154,22 @@ navmesh = { IsLoaded = function() return false end }
 
 -- Traces: flat ground at z = 0, nothing else in the world. A GMod trace result carries HitPos, HitNormal, StartPos and
 -- Normal (four Vector userdata) plus the hit entity.
-local function Trace(Name, T)
-	Call(Name)
+local function Trace(name, t)
+	Call(name)
 	Alloc("Vector", 4)
-	local O = T.output or {}
-	local S, E = T.start, T.endpos
-	if S.z >= 0 and E.z < 0 then
-		local F = S.z / (S.z - E.z)
-		O.Hit, O.HitWorld, O.Fraction, O.HitPos = true, true, F, setmetatable({ x = S.x + (E.x - S.x) * F, y = S.y + (E.y - S.y) * F, z = 0 }, VM)
+	local o = t.output or {}
+	local s, e = t.start, t.endpos
+	if s.z >= 0 and e.z < 0 then
+		local f = s.z / (s.z - e.z)
+		o.Hit, o.HitWorld, o.Fraction, o.HitPos = true, true, f, setmetatable({ x = s.x + (e.x - s.x) * f, y = s.y + (e.y - s.y) * f, z = 0 }, VM)
 	else
-		O.Hit, O.HitWorld, O.Fraction, O.HitPos = false, false, 1, setmetatable({ x = E.x, y = E.y, z = E.z }, VM)
+		o.Hit, o.HitWorld, o.Fraction, o.HitPos = false, false, 1, setmetatable({ x = e.x, y = e.y, z = e.z }, VM)
 	end
-	O.HitNormal, O.Entity, O.StartSolid = vector_up, NULL, false
-	return O
+	o.HitNormal, o.Entity, o.StartSolid = vector_up, NULL, false
+	return o
 end
-util.TraceLine = function(T) return Trace("util.TraceLine", T) end
-util.TraceHull = function(T) return Trace("util.TraceHull", T) end
+util.TraceLine = function(t) return Trace("util.TraceLine", t) end
+util.TraceHull = function(t) return Trace("util.TraceHull", t) end
 util.PointContents = function() Call("util.PointContents") return 0 end
 util.PrecacheModel = function() end
 util.IsValidModel = function() return true end
@@ -177,54 +177,54 @@ util.IsValidModel = function() return true end
 -- Entities: every method call is counted by name; position, angles and velocity return new userdata as in GMod --------
 local EM = {}
 M.EntMethods = EM
-local EntMeta = { __index = function(T, K)
-	local F = EM[K]
-	if F then return F end
+local EntMeta = { __index = function(t, k)
+	local f = EM[k]
+	if f then return f end
 	return nil
 end }
 M.EntMeta = EntMeta
-local function Ent(Class, Fields)
-	local E = Fields or {}
-	E.Class, E.Valid = Class, true
-	E.px, E.py, E.pz, E.yaw = E.px or 0, E.py or 0, E.pz or 0, E.yaw or 0
-	return setmetatable(E, EntMeta)
+local function Ent(class, fields)
+	local e = fields or {}
+	e.Class, e.Valid = class, true
+	e.px, e.py, e.pz, e.yaw = e.px or 0, e.py or 0, e.pz or 0, e.yaw or 0
+	return setmetatable(e, EntMeta)
 end
 M.Ent = Ent
-local function Def(Name, Fn) EM[Name] = function(...) Call(Name) return Fn(...) end end
+local function Def(name, fn) EM[name] = function(...) Call(name) return fn(...) end end
 M.Def = Def
-local function Root(E) local P = E.Parent while P and P.Parent do P = P.Parent end return P or E end
-Def("GetClass", function(E) return E.Class end)
-Def("GetTable", function(E) return E end)
-Def("EntIndex", function(E) return E.Index or 0 end)
-Def("GetPos", function(E) local R = Root(E) return V(R.px + (E.ox or 0), R.py + (E.oy or 0), R.pz + (E.oz or 0)) end)
-Def("WorldSpaceCenter", function(E) local R = Root(E) return V(R.px, R.py, R.pz + 40) end)
-Def("EyePos", function(E) return V(E.px, E.py, E.pz + 64) end)
-Def("GetAngles", function(E) return A(0, Root(E).yaw, 0) end)
-Def("GetForward", function(E) return V(Fwd(0, Root(E).yaw)) end)
-Def("GetRight", function(E) local Y = rad(Root(E).yaw) return V(sin(Y), -cos(Y), 0) end)
+local function Root(e) local p = e.Parent while p and p.Parent do p = p.Parent end return p or e end
+Def("GetClass", function(e) return e.Class end)
+Def("GetTable", function(e) return e end)
+Def("EntIndex", function(e) return e.Index or 0 end)
+Def("GetPos", function(e) local r = Root(e) return V(r.px + (e.ox or 0), r.py + (e.oy or 0), r.pz + (e.oz or 0)) end)
+Def("WorldSpaceCenter", function(e) local r = Root(e) return V(r.px, r.py, r.pz + 40) end)
+Def("EyePos", function(e) return V(e.px, e.py, e.pz + 64) end)
+Def("GetAngles", function(e) return A(0, Root(e).yaw, 0) end)
+Def("GetForward", function(e) return V(Fwd(0, Root(e).yaw)) end)
+Def("GetRight", function(e) local y = rad(Root(e).yaw) return V(sin(y), -cos(y), 0) end)
 Def("GetUp", function() return V(0, 0, 1) end)
-Def("GetVelocity", function(E) local R = Root(E) local X, Y = Fwd(0, R.yaw) return V(X * (R.speed or 0), Y * (R.speed or 0), 0) end)
-Def("LocalToWorld", function(E, L) local R = Root(E) return V(R.px + (E.ox or 0) + L.x, R.py + (E.oy or 0) + L.y, R.pz + (E.oz or 0) + L.z) end) -- from the entity's own origin, like GetPos
-Def("WorldToLocal", function(E, W) local R = Root(E) return V(W.x - R.px, W.y - R.py, W.z - R.pz) end)
-Def("SetPos", function(E, P) E.px, E.py, E.pz = P.x, P.y, P.z end)
-Def("SetAngles", function(E, An) E.yaw = An.y end)
-Def("GetParent", function(E) return E.Parent or NULL end)
-Def("GetPhysicsObject", function(E) Alloc("PhysObj") return E.Phys or NULL end)
+Def("GetVelocity", function(e) local r = Root(e) local x, y = Fwd(0, r.yaw) return V(x * (r.speed or 0), y * (r.speed or 0), 0) end)
+Def("LocalToWorld", function(e, l) local r = Root(e) return V(r.px + (e.ox or 0) + l.x, r.py + (e.oy or 0) + l.y, r.pz + (e.oz or 0) + l.z) end) -- from the entity's own origin, like GetPos
+Def("WorldToLocal", function(e, w) local r = Root(e) return V(w.x - r.px, w.y - r.py, w.z - r.pz) end)
+Def("SetPos", function(e, p) e.px, e.py, e.pz = p.x, p.y, p.z end)
+Def("SetAngles", function(e, an) e.yaw = an.y end)
+Def("GetParent", function(e) return e.Parent or NULL end)
+Def("GetPhysicsObject", function(e) Alloc("PhysObj") return e.Phys or NULL end)
 Def("WaterLevel", function() return 0 end)
-Def("BoundingRadius", function(E) return E.Radius or 30 end)
-Def("GetNoDraw", function(E) return E.NoDraw or false end)
-Def("SetNoDraw", function(E, B) E.NoDraw = B end)
+Def("BoundingRadius", function(e) return e.Radius or 30 end)
+Def("GetNoDraw", function(e) return e.NoDraw or false end)
+Def("SetNoDraw", function(e, b) e.NoDraw = b end)
 Def("DrawShadow", function() end)
 Def("CallOnRemove", function() end)
-Def("TriggerInput", function(E, K, X) E.Inputs = E.Inputs or {} E.Inputs[K] = X if K == "Active" then E.Active = tobool(X) end end)
-Def("Health", function(E) return E.HP or 100 end)
-Def("IsPlayer", function(E) return E.Player == true end)
+Def("TriggerInput", function(e, k, x) e.Inputs = e.Inputs or {} e.Inputs[k] = x if k == "Active" then e.Active = tobool(x) end end)
+Def("Health", function(e) return e.HP or 100 end)
+Def("IsPlayer", function(e) return e.Player == true end)
 Def("IsNPC", function() return false end)
-Def("GetModel", function(E) return E.Model or "models/bench.mdl" end)
-Def("CFW_GetContraption", function(E) return E.Con end)
-Def("WorldSpaceAABB", function(E) local R = Root(E) return V(R.px - 100, R.py - 100, R.pz), V(R.px + 100, R.py + 100, R.pz + 100) end)
+Def("GetModel", function(e) return e.Model or "models/bench.mdl" end)
+Def("CFW_GetContraption", function(e) return e.Con end)
+Def("WorldSpaceAABB", function(e) local r = Root(e) return V(r.px - 100, r.py - 100, r.pz), V(r.px + 100, r.py + 100, r.pz + 100) end)
 Def("GetColorObj", function() return Color(255, 255, 255) end)
-Def("NextThink", function(E, T) E.NextThinkAt = T end)
+Def("NextThink", function(e, t) e.NextThinkAt = t end)
 Def("EmitSound", function() end)
 Def("FireBullets", function() end)
 Def("RestartGesture", function() end)
@@ -234,17 +234,17 @@ Def("FrameAdvance", function() end)
 Def("SelectWeightedSequence", function() return 1 end)
 Def("LookupSequence", function() return 1 end)
 Def("SetModel", function() end)
-Def("SetHealth", function(E, H) E.HP = H end)
+Def("SetHealth", function(e, h) e.HP = h end)
 Def("SetCollisionBounds", function() end)
 Def("DeleteOnRemove", function() end)
 
 -- Physics objects (one per physical part): motion flag, mass, angular velocity (a userdata).
 local PM = {}
 PM.__index = PM
-function M.Phys(Owner, Mass) return setmetatable({ Owner = Owner, Mass = Mass or 500, Motion = true, Valid = true }, PM) end
+function M.Phys(owner, mass) return setmetatable({ Owner = owner, Mass = mass or 500, Motion = true, Valid = true }, PM) end
 function PM:GetMass() Call("Phys.GetMass") return self.Mass end
 function PM:IsMotionEnabled() Call("Phys.IsMotionEnabled") return self.Motion end
-function PM:EnableMotion(B) Call("Phys.EnableMotion") self.Motion = B if self.Owner.IsPlate then self.Owner.Frozen = not B end end
+function PM:EnableMotion(b) Call("Phys.EnableMotion") self.Motion = b if self.Owner.IsPlate then self.Owner.Frozen = not b end end
 function PM:Wake() Call("Phys.Wake") end
 function PM:GetAngleVelocity() Call("Phys.GetAngleVelocity") return V(0, 0, self.Owner.yawrate or 0) end
 function PM:SetVelocityInstantaneous() Call("Phys.SetVelocity") end
@@ -261,11 +261,11 @@ player = {
 Def("Alive", function() return true end)
 Def("GetMoveType", function() return 2 end)
 Def("GetVehicle", function() return NULL end)
-Def("GetInfoNum", function(_, _, D) return D or 1 end)
+Def("GetInfoNum", function(_, _, d) return d or 1 end)
 Def("Nick", function() return "bench" end)
-function M.Human(X, Y) local P = Ent("player", { px = X, py = Y, pz = 0, Player = true }) M.Humans[#M.Humans + 1] = P return P end
+function M.Human(x, y) local p = Ent("player", { px = x, py = y, pz = 0, Player = true }) M.Humans[#M.Humans + 1] = p return p end
 
 ents = { GetAll = function() return {} end, FindInBox = function() Call("ents.FindInBox") return {} end, FindByClass = function() return {} end,
-	Create = function(C) return Ent(C) end }
+	Create = function(c) return Ent(c) end }
 
 return M

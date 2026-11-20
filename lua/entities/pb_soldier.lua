@@ -47,109 +47,109 @@ end
 
 -- NPC compatibility ---------------------------------------------------------------------------------------------------
 
-function ENT:SetLastPosition(Pos) self.PBGoalPos = Pos end
-function ENT:SetSchedule(S)
+function ENT:SetLastPosition(pos) self.PBGoalPos = pos end
+function ENT:SetSchedule(s)
 	if not self.PBGoalPos then return end
-	self.Goal, self.GoalRun, self.GoalChanged, self.PBSched = self.PBGoalPos, S == SCHED_FORCED_GO_RUN, true, S
+	self.Goal, self.GoalRun, self.GoalChanged, self.PBSched = self.PBGoalPos, s == SCHED_FORCED_GO_RUN, true, s
 end
-function ENT:IsCurrentSchedule(S) return self.Goal ~= nil and self.PBSched == S end
+function ENT:IsCurrentSchedule(s) return self.Goal ~= nil and self.PBSched == s end
 function ENT:GetEnemy() return self.Enemy end
-function ENT:SetEnemy(E) self.Enemy = E if E then self:NextThink(CurTime()) end end -- react now, not at the next scan
-function ENT:AddEntityRelationship(E, Disp) self.Rel[E] = Disp end
-function ENT:Disposition(E) return self.Rel[E] or D_NU end
-function ENT:SetCurrentWeaponProficiency(P) self.SpreadMul = PROF_SPREAD[P] or 1 end
+function ENT:SetEnemy(e) self.Enemy = e if e then self:NextThink(CurTime()) end end -- react now, not at the next scan
+function ENT:AddEntityRelationship(e, disp) self.Rel[e] = disp end
+function ENT:Disposition(e) return self.Rel[e] or D_NU end
+function ENT:SetCurrentWeaponProficiency(p) self.SpreadMul = PROF_SPREAD[p] or 1 end
 function ENT:GetActiveWeapon() return self.WeaponEnt or NULL end
-function ENT:Give(Class) self.Weapons = self.Weapons or {} self.Weapons[Class] = true return NULL end
-function ENT:SelectWeapon(Class)
-	local W = WEAPONS[Class] or WEAPONS[DEFAULT_WEAPON]
-	self.WeaponClass, self.Wep = WEAPONS[Class] and Class or DEFAULT_WEAPON, W
+function ENT:Give(class) self.Weapons = self.Weapons or {} self.Weapons[class] = true return NULL end
+function ENT:SelectWeapon(class)
+	local w = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
+	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, w
 	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
 	if IsValid(self.WeaponEnt) then
-		self.WeaponEnt:SetModel(W.Model)
+		self.WeaponEnt:SetModel(w.Model)
 		self.WeaponEnt.PB_WeaponClass = self.WeaponClass
 		return
 	end
 	-- The visual weapon is attached one tick after spawn: during Initialize the body is not set up yet and a bonemerge
 	-- onto it does not show.
-	local Self = self
+	local me = self
 	timer.Simple(0, function()
-		if not IsValid(Self) or IsValid(Self.WeaponEnt) then return end
-		local P = ents.Create("prop_dynamic")
-		if not IsValid(P) then return end
-		P:SetModel((WEAPONS[Self.WeaponClass] or W).Model)
-		P:SetPos(Self:GetPos())
-		P:SetAngles(Self:GetAngles())
-		P:SetParent(Self)
-		P:SetMoveType(MOVETYPE_NONE)
-		P:SetSolid(SOLID_NONE)
-		P:Spawn()
-		P:AddEffects(bit.bor(EF_BONEMERGE, EF_BONEMERGE_FASTCULL))
-		P:SetColor(Color(255, 255, 255, 255))
+		if not IsValid(me) or IsValid(me.WeaponEnt) then return end
+		local p = ents.Create("prop_dynamic")
+		if not IsValid(p) then return end
+		p:SetModel((WEAPONS[me.WeaponClass] or w).Model)
+		p:SetPos(me:GetPos())
+		p:SetAngles(me:GetAngles())
+		p:SetParent(me)
+		p:SetMoveType(MOVETYPE_NONE)
+		p:SetSolid(SOLID_NONE)
+		p:Spawn()
+		p:AddEffects(bit.bor(EF_BONEMERGE, EF_BONEMERGE_FASTCULL))
+		p:SetColor(Color(255, 255, 255, 255))
 		-- GetClass on the visual returns prop_dynamic; PB's AT code reads the launcher through this field instead.
-		P.PB_WeaponClass = Self.WeaponClass
-		Self.WeaponEnt = P
-		Self:DeleteOnRemove(P)
+		p.PB_WeaponClass = me.WeaponClass
+		me.WeaponEnt = p
+		me:DeleteOnRemove(p)
 	end)
 end
 
 -- Targets -------------------------------------------------------------------------------------------------------------
 
 local LosTr = { mask = MASK_SHOT, output = {} }
-local function Visible(Self, Pos, Ent)
-	LosTr.start, LosTr.endpos, LosTr.filter = Self:GetPos() + EYE, Pos, Self
+local function Visible(me, pos, ent)
+	LosTr.start, LosTr.endpos, LosTr.filter = me:GetPos() + EYE, pos, me
 	util.TraceLine(LosTr)
-	local O = LosTr.output
-	return O.Fraction > 0.97 or O.Entity == Ent or (IsValid(O.Entity) and O.Entity.PB_Unit and O.Entity.PB_Unit == Ent.PB_Unit and Ent.PB_Unit ~= nil)
+	local o = LosTr.output
+	return o.Fraction > 0.97 or o.Entity == ent or (IsValid(o.Entity) and o.Entity.PB_Unit and o.Entity.PB_Unit == ent.PB_Unit and ent.PB_Unit ~= nil)
 end
 
 --- Candidates: hostile PB soldiers and vehicles, and hostile players, nearest first; only the nearest LOS_CHECKS get a trace.
 local Cands, CandD = {}, {}
-local function ByDist(A, B) return CandD[A] < CandD[B] end
+local function ByDist(a, b) return CandD[a] < CandD[b] end
 local Here, N -- Scan's state for Add (no closure per scan: steady garbage)
-local function Add(E, Pos)
-	local D = Here:DistToSqr(Pos)
-	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+local function Add(e, pos)
+	local d = Here:DistToSqr(pos)
+	if d < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 --- Add from coordinates (the grid's stored position of a soldier: no engine call per candidate).
-local function AddXYZ(E, X, Y, Z)
-	local Dx, Dy, Dz = X - Here.x, Y - Here.y, Z - Here.z
-	local D = Dx * Dx + Dy * Dy + Dz * Dz
-	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+local function AddXYZ(e, x, y, z)
+	local dx, dy, dz = x - Here.x, y - Here.y, z - Here.z
+	local d = dx * dx + dy * dy + dz * dz
+	if d < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 
 local ScanNear = {}
 function ENT:Scan()
-	local Base = self.PB_Base
+	local base = self.PB_Base
 	Here, N = self:GetPos(), 0
 	-- CandD is keyed by entity: clear last scan's keys, or it keeps every entity this soldier ever saw alive.
-	for I = #Cands, 1, -1 do CandD[Cands[I]] = nil Cands[I] = nil end
+	for i = #Cands, 1, -1 do CandD[Cands[i]] = nil Cands[i] = nil end
 	-- Only what the shared grid finds near us (docs/MODEL.md G3; exact range test in Add, as before).
 	if not PB.Grid then include("pb/sv_grid.lua") end -- a Lua refresh can load this before the grid
-	local Grid = PB.Grid
-	Grid.Build(CurTime())
-	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
-	for I = 1, Grid.Near(Here.x, Here.y, 3200, ScanNear) do -- 3200 = VIEW_RANGE
-		local Slot = ScanNear[I]
-		local K, R = Kind[Slot], Ref[Slot]
-		if K == 2 then
+	local grid = PB.Grid
+	grid.Build(CurTime())
+	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
+	for i = 1, grid.Near(Here.x, Here.y, 3200, ScanNear) do -- 3200 = VIEW_RANGE
+		local slot = ScanNear[i]
+		local k, r = kind[slot], ref[slot]
+		if k == 2 then
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
-			if PB.BasesHostile(Aux[Slot].Base, Base) then AddXYZ(R, Grid.X[Slot], Grid.Y[Slot], Grid.Z[Slot]) end
-		elseif K == 1 then
-			local U = R
-			if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
-		elseif IsValid(R) and R:Alive() and (self.Rel[R] == D_HT or PB.PlayerHostileTo(R, Base)) then
-			Add(R, R:GetPos())
+			if PB.BasesHostile(aux[slot].Base, base) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+		elseif k == 1 then
+			local u = r
+			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) then Add(u.Baseplate, u.Pos) end
+		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT or PB.PlayerHostileTo(r, base)) then
+			Add(r, r:GetPos())
 		end
 	end
 	table.sort(Cands, ByDist)
-	local Checked = 0
-	for I = 1, N do
-		local E = Cands[I]
-		if IsValid(E) and (not E.PB_Squad or E:Health() > 0) then -- a soldier that died since the grid was built is skipped
-			Checked = Checked + 1
-			local Aim = E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()
-			if Visible(self, Aim, E) then self.Enemy = E return end
-			if Checked >= LOS_CHECKS then break end
+	local checked = 0
+	for i = 1, N do
+		local e = Cands[i]
+		if IsValid(e) and (not e.PB_Squad or e:Health() > 0) then -- a soldier that died since the grid was built is skipped
+			checked = checked + 1
+			local aim = e:IsPlayer() and e:EyePos() or e:WorldSpaceCenter()
+			if Visible(self, aim, e) then self.Enemy = e return end
+			if checked >= LOS_CHECKS then break end
 		end
 	end
 	self.Enemy = nil
@@ -165,89 +165,89 @@ local ANIMS = {
 	rpg    = { run = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walk = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_RPG, ACT_IDLE_SMG1, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_RPG, ACT_IDLE_ANGRY, ACT_IDLE }, fire = {} },
 }
-local function Pick(Self, List)
-	for _, A in ipairs(List or {}) do if A and Self:SelectWeightedSequence(A) >= 0 then return A end end
-	return List and List[#List] or ACT_IDLE
+local function Pick(me, items)
+	for _, a in ipairs(items or {}) do if a and me:SelectWeightedSequence(a) >= 0 then return a end end
+	return items and items[#items] or ACT_IDLE
 end
-local function AnimSet(Self)
-	if Self.AnimSet then return Self.AnimSet end
-	local Kind = Self.Wep and Self.Wep.Act
-	local T = ANIMS[(Kind == "pistol" and "pistol") or (Kind == "rpg" and "rpg") or "rifle"]
-	Self.AnimSet = { run = Pick(Self, T.run), walk = Pick(Self, T.walk), idle = Pick(Self, T.idle), angry = Pick(Self, T.angry), fire = T.fire[1] and Pick(Self, T.fire) or nil }
-	return Self.AnimSet
+local function AnimSet(me)
+	if me.AnimSet then return me.AnimSet end
+	local kind = me.Wep and me.Wep.Act
+	local t = ANIMS[(kind == "pistol" and "pistol") or (kind == "rpg" and "rpg") or "rifle"]
+	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
+	return me.AnimSet
 end
 
 -- Fire ----------------------------------------------------------------------------------------------------------------
 
 local Bullet = { Num = 1, Tracer = 2, TracerName = "Tracer", Force = 2, Spread = Vector() }
 local FFTr = { mask = MASK_SHOT, output = {} }
-function ENT:Shoot(Now)
-	local E, W = self.Enemy, self.Wep
-	if not (IsValid(E) and W and W.Num > 0) then return end
-	if Now < self.NextShot then return end
-	local Src = self:GetPos() + EYE
-	local Aim = (E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()) - Src
+function ENT:Shoot(now)
+	local e, w = self.Enemy, self.Wep
+	if not (IsValid(e) and w and w.Num > 0) then return end
+	if now < self.NextShot then return end
+	local src = self:GetPos() + EYE
+	local aim = (e:IsPlayer() and e:EyePos() or e:WorldSpaceCenter()) - src
 	-- Never fire through an ally (soldier, PB vehicle) or a friendly player standing in the line.
-	FFTr.start, FFTr.endpos, FFTr.filter = Src, Src + Aim, self
+	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
 	util.TraceLine(FFTr)
-	local H = FFTr.output.Entity
-	if IsValid(H) and H ~= E then
-		local HB = H.PB_Squad and H.PB_Squad.Base or (H.PB_Unit and H.PB_Unit.Base)
-		if HB and not PB.BasesHostile(HB, self.PB_Base) then self.NextShot = Now + 0.4 return end
-		if H:IsPlayer() and not PB.PlayerHostileTo(H, self.PB_Base) then self.NextShot = Now + 0.4 return end
+	local h = FFTr.output.Entity
+	if IsValid(h) and h ~= e then
+		local HB = h.PB_Squad and h.PB_Squad.Base or (h.PB_Unit and h.PB_Unit.Base)
+		if HB and not PB.BasesHostile(HB, self.PB_Base) then self.NextShot = now + 0.4 return end
+		if h:IsPlayer() and not PB.PlayerHostileTo(h, self.PB_Base) then self.NextShot = now + 0.4 return end
 	end
-	self.loco:FaceTowards(E:GetPos())
-	local S = W.Spread * self.SpreadMul
-	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = Src, Aim:GetNormalized(), W.Dmg, W.Num, self
-	Bullet.Spread:SetUnpacked(S, S, 0)
+	self.loco:FaceTowards(e:GetPos())
+	local s = w.Spread * self.SpreadMul
+	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), w.Dmg, w.Num, self
+	Bullet.Spread:SetUnpacked(s, s, 0)
 	self:FireBullets(Bullet)
-	if Now >= (self.PB_AmbAt or 0) and PB.Amb then self.PB_AmbAt = Now + 4 PB.Amb.Event(Src, 2, 0) end -- distant firefight
-	local Fire = AnimSet(self).fire
-	if Fire then self:RestartGesture(Fire) end
-	self:EmitSound(W.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (W.Act == "ar2" and "Weapon_AR2.NPC_Single" or (W.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
+	if now >= (self.PB_AmbAt or 0) and PB.Amb then self.PB_AmbAt = now + 4 PB.Amb.Event(src, 2, 0) end -- distant firefight
+	local fire = AnimSet(self).fire
+	if fire then self:RestartGesture(fire) end
+	self:EmitSound(w.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (w.Act == "ar2" and "Weapon_AR2.NPC_Single" or (w.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
 	self.BurstLeft = self.BurstLeft - 1
 	if self.BurstLeft <= 0 then
-		self.BurstLeft = W.Burst
-		self.NextShot = Now + W.Gap * W.Burst * (1.5 + math_random())
+		self.BurstLeft = w.Burst
+		self.NextShot = now + w.Gap * w.Burst * (1.5 + math_random())
 	else
-		self.NextShot = Now + W.Gap
+		self.NextShot = now + w.Gap
 	end
 end
 
 function ENT:Think()
-	local Now = CurTime()
-	if Now >= self.NextScan then
-		self.NextScan = Now + SCAN_EVERY * (0.8 + math_random() * 0.4)
+	local now = CurTime()
+	if now >= self.NextScan then
+		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
 		-- Nobody within ANIM_FAR: no server animation (nobody sees the feet; hit boxes keep the last pose).
-		local U = PB.Units
-		self.PB_Far = U and U.NearestHuman2 and U.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
+		local u = PB.Units
+		self.PB_Far = u and u.NearestHuman2 and u.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
 	end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times).
-	local Next = self.NextScan
+	local nextOne = self.NextScan
 	if self.Enemy then
-		self:Shoot(Now)
-		local S = self.NextShot
-		if S > Now then
-			if S < Next then Next = S end
-		elseif Now + 0.1 < Next then
-			Next = Now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
+		self:Shoot(now)
+		local s = self.NextShot
+		if s > now then
+			if s < nextOne then nextOne = s end
+		elseif now + 0.1 < nextOne then
+			nextOne = now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
 		end
 	end
-	self:NextThink(Next)
+	self:NextThink(nextOne)
 	return true
 end
 
 -- Movement ------------------------------------------------------------------------------------------------------------
 
-local function Act(Self, Moving)
-	local S = AnimSet(Self)
-	local Want = Moving and (Self.GoalRun and S.run or S.walk) or (Self.Enemy and S.angry or S.idle)
-	Self.PB_Moving = Moving
-	if Self.CurAct == Want then return end
-	Self.CurAct = Want
-	Self:StartActivity(Want)
+local function Act(me, moving)
+	local s = AnimSet(me)
+	local want = moving and (me.GoalRun and s.run or s.walk) or (me.Enemy and s.angry or s.idle)
+	me.PB_Moving = moving
+	if me.CurAct == want then return end
+	me.CurAct = want
+	me:StartActivity(want)
 end
 
 -- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
@@ -263,9 +263,9 @@ function ENT:RunBehaviour()
 			-- No navmesh on this map: steer straight at the goal (PB never asks anyone to generate one).
 			self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
 			Act(self, true)
-			local Started = CurTime()
-			while self.Goal and self:GetPos():DistToSqr(self.Goal) > 90 * 90 and CurTime() - Started < 40 do
-				if self.GoalChanged then self.GoalChanged = false Started = CurTime() end
+			local started = CurTime()
+			while self.Goal and self:GetPos():DistToSqr(self.Goal) > 90 * 90 and CurTime() - started < 40 do
+				if self.GoalChanged then self.GoalChanged = false started = CurTime() end
 				self.loco:Approach(self.Goal, 1)
 				self.loco:FaceTowards(self.Goal)
 				if self.loco:IsStuck() then self:HandleStuck() break end
@@ -274,26 +274,26 @@ function ENT:RunBehaviour()
 			self.Goal = nil
 			Act(self, false)
 		elseif self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
-			local Path = Path("Follow")
-			Path:SetMinLookAheadDistance(120)
-			Path:SetGoalTolerance(70)
-			Path:Compute(self, self.Goal)
+			local path = Path("Follow")
+			path:SetMinLookAheadDistance(120)
+			path:SetGoalTolerance(70)
+			path:Compute(self, self.Goal)
 			self.GoalChanged = false
 			self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
 			Act(self, true)
-			local Started = CurTime()
-			while Path:IsValid() and self.Goal do
+			local started = CurTime()
+			while path:IsValid() and self.Goal do
 				if self.GoalChanged then
 					self.GoalChanged = false
-					Path:Compute(self, self.Goal)
+					path:Compute(self, self.Goal)
 					self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
 				end
-				Path:Update(self)
+				path:Update(self)
 				if self.loco:IsStuck() then self:HandleStuck() break end
-				if CurTime() - Started > 60 then break end
+				if CurTime() - started > 60 then break end
 				coroutine.yield()
 			end
-			if not Path:IsValid() or self.Goal and self:GetPos():DistToSqr(self.Goal) < 100 * 100 then self.Goal = nil end
+			if not path:IsValid() or self.Goal and self:GetPos():DistToSqr(self.Goal) < 100 * 100 then self.Goal = nil end
 			Act(self, false)
 		else
 			Act(self, false)
@@ -308,14 +308,14 @@ function ENT:HandleStuck()
 end
 
 -- Death: no server ragdoll (the client builds its own, which cl_hud caps), and the NPC hooks PB listens to still run.
-function ENT:OnKilled(Dmg)
-	hook.Run("OnNPCKilled", self, Dmg:GetAttacker(), Dmg:GetInflictor())
+function ENT:OnKilled(dmg)
+	hook.Run("OnNPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
 	if isfunction(self.BecomeRagdollOnClient) then
 		self:BecomeRagdollOnClient()
 		SafeRemoveEntityDelayed(self, 0.2)
 	else
 		-- Not available on NextBots in every build: a server ragdoll, which PB's corpse rule (sv_infantry.lua) turns to
 		-- debris, removes after 8 s and caps at 6. BecomeRagdoll removes the bot itself.
-		self:BecomeRagdoll(Dmg)
+		self:BecomeRagdoll(dmg)
 	end
 end

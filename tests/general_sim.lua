@@ -12,183 +12,183 @@ Sim.Range, Sim.Speed, Sim.Dps, Sim.CapTime, Sim.MaxUnits = 2000, 450, 0.02, 10, 
 Sim.RangeOf = { SPG = 3000 } -- artillery outranges direct fire (in the game SPGs stop at their 2500 u standoff, sh_config)
 
 -- True effectiveness of a class against a threat class: the seed (designer prior) unless a test overrides entries.
-function Sim.True(W, Class, Cls)
-	local O = W.TrueOverride and W.TrueOverride[Cls]
-	if O and O[Class] then return O[Class] end
-	if Class == "AIR" then return Cls == "light" and 0.8 or 0.6 end -- a player aircraft hits everything on the ground
-	local S = Gen.Seed[Cls]
-	return S and S[Class] or 0.3
+function Sim.True(w, class, cls)
+	local o = w.TrueOverride and w.TrueOverride[cls]
+	if o and o[class] then return o[class] end
+	if class == "AIR" then return cls == "light" and 0.8 or 0.6 end -- a player aircraft hits everything on the ground
+	local s = Gen.Seed[cls]
+	return s and s[class] or 0.3
 end
 
 -- Seven zones: a centre line and two flanks between homes at x = 0 and x = 24000.
-function Sim.New(Opts)
-	Opts = Opts or {}
-	local W = { T = 0, Units = {}, NextId = 0, Zones = {}, TrueOverride = Opts.True, Sides = {}, Deaths = 0 }
-	local L = { { 4000, 0, 1 }, { 12000, 0, 0 }, { 20000, 0, 2 }, { 8000, 7000, 0 }, { 16000, 7000, 0 }, { 8000, -7000, 0 }, { 16000, -7000, 0 } }
-	for I, Z in ipairs(L) do W.Zones[I] = { Id = I, Pos = { x = Z[1], y = Z[2], z = 0 }, Radius = 700, Owner = Z[3], Prog = 0, Name = "z" .. I } end
-	for S = 1, 2 do
-		local Home = { x = S == 1 and 0 or 24000, y = 0, z = 0 }
-		W.Sides[S] = { Home = Home, Points = Opts.Points or 600, Intel = Intel.New(), Killed = 0, Lost = 0, Buys = {}, LostBy = {},
-			Naive = Opts.Naive == S, Gen = Gen.New({ Name = "side" .. S }), Think = 0 }
+function Sim.New(opts)
+	opts = opts or {}
+	local w = { T = 0, Units = {}, NextId = 0, Zones = {}, TrueOverride = opts.True, Sides = {}, Deaths = 0 }
+	local l = { { 4000, 0, 1 }, { 12000, 0, 0 }, { 20000, 0, 2 }, { 8000, 7000, 0 }, { 16000, 7000, 0 }, { 8000, -7000, 0 }, { 16000, -7000, 0 } }
+	for i, z in ipairs(l) do w.Zones[i] = { Id = i, Pos = { x = z[1], y = z[2], z = 0 }, Radius = 700, Owner = z[3], Prog = 0, Name = "z" .. i } end
+	for s = 1, 2 do
+		local home = { x = s == 1 and 0 or 24000, y = 0, z = 0 }
+		w.Sides[s] = { Home = home, Points = opts.Points or 600, Intel = Intel.New(), Killed = 0, Lost = 0, Buys = {}, LostBy = {},
+			Naive = opts.Naive == s, Gen = Gen.New({ Name = "side" .. s }), Think = 0 }
 	end
-	return W
+	return w
 end
 
-function Sim.Spawn(W, Side, Class, Cost, Pos, Player)
-	W.NextId = W.NextId + 1
-	local U = { Id = W.NextId, Side = Side, Class = Class, Cost = Cost, HP = Cost, Player = Player,
-		Pos = { x = Pos.x + (W.NextId % 5) * 60, y = Pos.y + (W.NextId % 3) * 60, z = 0 }, TX = Pos.x, TY = Pos.y }
-	U.Cls = Player and Player or Gen.ThreatClass(Class, Cost)
-	W.Units[#W.Units + 1] = U
-	return U
+function Sim.Spawn(w, side, class, cost, pos, ply)
+	w.NextId = w.NextId + 1
+	local u = { Id = w.NextId, Side = side, Class = class, Cost = cost, HP = cost, Player = ply,
+		Pos = { x = pos.x + (w.NextId % 5) * 60, y = pos.y + (w.NextId % 3) * 60, z = 0 }, TX = pos.x, TY = pos.y }
+	u.Cls = ply and ply or Gen.ThreatClass(class, cost)
+	w.Units[#w.Units + 1] = u
+	return u
 end
 
-local function D2(A, B) local X, Y = A.x - B.x, A.y - B.y return X * X + Y * Y end
-local function Hostile(A, B) return A ~= B end
+local function D2(a, b) local x, y = a.x - b.x, a.y - b.y return x * x + y * y end
+local function Hostile(a, b) return a ~= b end
 
 -- The world picture side S's general gets: own units exact, enemy units through its intel memory, players exact.
-function Sim.View(W, S)
-	local Me, Obs, Units, Zones = W.Sides[S], { W.Sides[S].Home }, {}, {}
-	for _, U in ipairs(W.Units) do
-		if U.Side == S then Obs[#Obs + 1] = U.Pos Units[#Units + 1] = { Id = U.Id, Cost = U.Cost, Class = U.Class, Pos = U.Pos, Ref = U } end
+function Sim.View(w, s)
+	local me, obs, units, zones = w.Sides[s], { w.Sides[s].Home }, {}, {}
+	for _, u in ipairs(w.Units) do
+		if u.Side == s then obs[#obs + 1] = u.Pos units[#units + 1] = { Id = u.Id, Cost = u.Cost, Class = u.Class, Pos = u.Pos, Ref = u } end
 	end
-	for _, Z in ipairs(W.Zones) do
-		local Side = Z.Owner == 0 and 0 or Z.Owner == S and 1 or -1
-		if Side == 1 then Obs[#Obs + 1] = Z.Pos end
-		Zones[#Zones + 1] = { Id = Z.Id, Name = Z.Name, Pos = Z.Pos, Radius = Z.Radius, Owner = Side, Value = 1 }
+	for _, z in ipairs(w.Zones) do
+		local side = z.Owner == 0 and 0 or z.Owner == s and 1 or -1
+		if side == 1 then obs[#obs + 1] = z.Pos end
+		zones[#zones + 1] = { Id = z.Id, Name = z.Name, Pos = z.Pos, Radius = z.Radius, Owner = side, Value = 1 }
 	end
-	for _, U in ipairs(W.Units) do
-		if Hostile(U.Side, S) and (U.Player or Intel.Visible(U.Pos, Obs)) then Me.Intel:See(U.Id, U.Cls, U.Cost, U.Pos, W.T, U.Player and true or nil) end
+	for _, u in ipairs(w.Units) do
+		if Hostile(u.Side, s) and (u.Player or Intel.Visible(u.Pos, obs)) then me.Intel:See(u.Id, u.Cls, u.Cost, u.Pos, w.T, u.Player and true or nil) end
 	end
-	Me.Intel:Sweep(W.T, Obs)
-	local Threats = Me.Intel:Threats(W.T)
-	Intel.ZoneEstimates(Zones, Threats)
-	local Held = 0
-	for _, Z in ipairs(W.Zones) do if Z.Owner == S then Held = Held + 1 end end
-	return { Now = W.T, Home = Me.Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Sim.Roles, Income = 5 + 2.5 * Held, AtCap = #Units >= Sim.MaxUnits,
-		Foes = { W.Sides[3 - S].Home } }
+	me.Intel:Sweep(w.T, obs)
+	local threats = me.Intel:Threats(w.T)
+	Intel.ZoneEstimates(zones, threats)
+	local held = 0
+	for _, z in ipairs(w.Zones) do if z.Owner == s then held = held + 1 end end
+	return { Now = w.T, Home = me.Home, Zones = zones, Units = units, Threats = threats, Roles = Sim.Roles, Income = 5 + 2.5 * held, AtCap = #units >= Sim.MaxUnits,
+		Foes = { w.Sides[3 - s].Home } }
 end
 
 -- The old commander's habit: every unit goes straight for the nearest zone it does not hold, alone if need be.
-local function NaiveOrders(W, S)
-	for _, U in ipairs(W.Units) do
-		if U.Side == S then
-			local Best, BD = nil, math.huge
-			for _, Z in ipairs(W.Zones) do
-				if Z.Owner ~= S then local D = D2(U.Pos, Z.Pos) if D < BD then Best, BD = Z, D end end
+local function NaiveOrders(w, s)
+	for _, u in ipairs(w.Units) do
+		if u.Side == s then
+			local best, BD = nil, math.huge
+			for _, z in ipairs(w.Zones) do
+				if z.Owner ~= s then local d = D2(u.Pos, z.Pos) if d < BD then best, BD = z, d end end
 			end
-			if Best then U.TX, U.TY = Best.Pos.x, Best.Pos.y end
+			if best then u.TX, u.TY = best.Pos.x, best.Pos.y end
 		end
 	end
 end
 
-local function Think(W, S)
-	local Me = W.Sides[S]
-	if Me.Naive then
-		NaiveOrders(W, S)
-		local Role = Sim.Roles[math.random(#Sim.Roles)]
-		Me.Want = Role
+local function Think(w, s)
+	local me = w.Sides[s]
+	if me.Naive then
+		NaiveOrders(w, s)
+		local role = Sim.Roles[math.random(#Sim.Roles)]
+		me.Want = role
 		return
 	end
-	local R = Me.Gen:Think(Sim.View(W, S))
-	Me.Want, Me.Plan = R.Want, R.Plan
-	for _, O in ipairs(R.Orders) do
-		local U = O.Unit.Ref
-		U.TX, U.TY, U.Order, U.Task = O.X, O.Y, O.Type, O.Task
+	local r = me.Gen:Think(Sim.View(w, s))
+	me.Want, me.Plan = r.Want, r.Plan
+	for _, o in ipairs(r.Orders) do
+		local u = o.Unit.Ref
+		u.TX, u.TY, u.Order, u.Task = o.X, o.Y, o.Type, o.Task
 	end
-	Me.Orders = (Me.Orders or 0) + #R.Orders
+	me.Orders = (me.Orders or 0) + #r.Orders
 end
 
-local function Buy(W, S)
-	local Me, N = W.Sides[S], 0
-	for _, U in ipairs(W.Units) do if U.Side == S then N = N + 1 end end
-	local Role = Me.Want
-	if not Role or N >= Sim.MaxUnits or Me.Points < Sim.Price[Role] then return end
-	Me.Points = Me.Points - Sim.Price[Role]
-	Me.Buys[Role] = (Me.Buys[Role] or 0) + 1
-	Sim.Spawn(W, S, Role, Sim.Price[Role], Me.Home)
-	Me.Want = nil -- one purchase per think, like the commander's one-in-the-pipe rule
+local function Buy(w, s)
+	local me, n = w.Sides[s], 0
+	for _, u in ipairs(w.Units) do if u.Side == s then n = n + 1 end end
+	local role = me.Want
+	if not role or n >= Sim.MaxUnits or me.Points < Sim.Price[role] then return end
+	me.Points = me.Points - Sim.Price[role]
+	me.Buys[role] = (me.Buys[role] or 0) + 1
+	Sim.Spawn(w, s, role, Sim.Price[role], me.Home)
+	me.Want = nil -- one purchase per think, like the commander's one-in-the-pipe rule
 end
 
 --- One second of war.
-function Sim.Step(W)
-	W.T = W.T + 1
-	local Units = W.Units
+function Sim.Step(w)
+	w.T = w.T + 1
+	local units = w.Units
 	-- Fire: each unit hits its nearest enemy in range.
-	for _, U in ipairs(Units) do
-		local R = Sim.RangeOf[U.Class] or Sim.Range
-		local Best, BD = nil, R * R
-		for _, O in ipairs(Units) do
-			if Hostile(U.Side, O.Side) and O.HP > 0 then local D = D2(U.Pos, O.Pos) if D < BD then Best, BD = O, D end end
+	for _, u in ipairs(units) do
+		local r = Sim.RangeOf[u.Class] or Sim.Range
+		local best, BD = nil, r * r
+		for _, o in ipairs(units) do
+			if Hostile(u.Side, o.Side) and o.HP > 0 then local d = D2(u.Pos, o.Pos) if d < BD then best, BD = o, d end end
 		end
-		U.Target = Best
+		u.Target = best
 	end
-	for _, U in ipairs(Units) do
-		local T = U.Target
-		if T then
-			T.HP = T.HP - U.Cost * Sim.True(W, U.Class, T.Cls) * Sim.Dps
-			if T.HP <= 0 and not T.Dead then T.Dead, T.Killer = true, U end
+	for _, u in ipairs(units) do
+		local t = u.Target
+		if t then
+			t.HP = t.HP - u.Cost * Sim.True(w, u.Class, t.Cls) * Sim.Dps
+			if t.HP <= 0 and not t.Dead then t.Dead, t.Killer = true, u end
 		end
 	end
-	for I = #Units, 1, -1 do
-		local U = Units[I]
-		if U.Dead then
-			table.remove(Units, I)
-			W.Deaths = W.Deaths + 1
-			local K = U.Killer
-			local Me = W.Sides[U.Side]
-			if Me then Me.Lost, Me.LostBy[U.Task or "none"] = Me.Lost + U.Cost, (Me.LostBy[U.Task or "none"] or 0) + U.Cost end
-			if W.Sides[K.Side] then W.Sides[K.Side].Killed = W.Sides[K.Side].Killed + U.Cost end
+	for i = #units, 1, -1 do
+		local u = units[i]
+		if u.Dead then
+			table.remove(units, i)
+			w.Deaths = w.Deaths + 1
+			local k = u.Killer
+			local me = w.Sides[u.Side]
+			if me then me.Lost, me.LostBy[u.Task or "none"] = me.Lost + u.Cost, (me.LostBy[u.Task or "none"] or 0) + u.Cost end
+			if w.Sides[k.Side] then w.Sides[k.Side].Killed = w.Sides[k.Side].Killed + u.Cost end
 			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
-			if Me then Me.Gen.Stats.LostCost = Me.Gen.Stats.LostCost + U.Cost end
-			if W.Sides[K.Side] then W.Sides[K.Side].Gen.Stats.KilledCost = W.Sides[K.Side].Gen.Stats.KilledCost + U.Cost end
-			Gen.Learn(not K.Player and K.Class or nil, K.Cost, K.Cls, not U.Player and U.Class or nil, U.Cost, U.Cls, "u" .. K.Id)
-			for _, S in ipairs(W.Sides) do S.Intel:Forget(U.Id) end
+			if me then me.Gen.Stats.LostCost = me.Gen.Stats.LostCost + u.Cost end
+			if w.Sides[k.Side] then w.Sides[k.Side].Gen.Stats.KilledCost = w.Sides[k.Side].Gen.Stats.KilledCost + u.Cost end
+			Gen.Learn(not k.Player and k.Class or nil, k.Cost, k.Cls, not u.Player and u.Class or nil, u.Cost, u.Cls, "u" .. k.Id)
+			for _, s in ipairs(w.Sides) do s.Intel:Forget(u.Id) end
 		end
 	end
 	-- Move: toward the order point; slowed while shooting.
-	for _, U in ipairs(Units) do
-		local X, Y = U.TX - U.Pos.x, U.TY - U.Pos.y
-		local L = sqrt(X * X + Y * Y)
-		local Step = min(L, Sim.Speed * (U.Target and 0.4 or 1) * (U.Player and 1.5 or 1))
-		if L > 1 then U.Pos.x, U.Pos.y = U.Pos.x + X / L * Step, U.Pos.y + Y / L * Step end
+	for _, u in ipairs(units) do
+		local x, y = u.TX - u.Pos.x, u.TY - u.Pos.y
+		local l = sqrt(x * x + y * y)
+		local step = min(l, Sim.Speed * (u.Target and 0.4 or 1) * (u.Player and 1.5 or 1))
+		if l > 1 then u.Pos.x, u.Pos.y = u.Pos.x + x / l * step, u.Pos.y + y / l * step end
 	end
 	-- Capture: one side alone on a zone takes it after CapTime.
-	for _, Z in ipairs(W.Zones) do
-		local Who, R2 = nil, Z.Radius * Z.Radius
-		for _, U in ipairs(Units) do
-			if not U.Player and D2(U.Pos, Z.Pos) < R2 then
-				if Who and Who ~= U.Side then Who = false break end
-				Who = Who == nil and U.Side or Who
+	for _, z in ipairs(w.Zones) do
+		local who, R2 = nil, z.Radius * z.Radius
+		for _, u in ipairs(units) do
+			if not u.Player and D2(u.Pos, z.Pos) < R2 then
+				if who and who ~= u.Side then who = false break end
+				who = who == nil and u.Side or who
 			end
 		end
-		if Who and Who ~= Z.Owner then
-			Z.Prog = Z.Prog + 1
-			if Z.Prog >= Sim.CapTime then Z.Owner, Z.Prog = Who, 0 end
-		elseif Who ~= false then Z.Prog = 0 end
+		if who and who ~= z.Owner then
+			z.Prog = z.Prog + 1
+			if z.Prog >= Sim.CapTime then z.Owner, z.Prog = who, 0 end
+		elseif who ~= false then z.Prog = 0 end
 	end
 	-- Economy and decisions.
-	for S, Me in ipairs(W.Sides) do
-		local Held = 0
-		for _, Z in ipairs(W.Zones) do if Z.Owner == S then Held = Held + 1 end end
-		Me.Points = min(2500, Me.Points + 5 + 2.5 * Held)
-		if W.T >= Me.Think then
-			Me.Think = W.T + 4
-			Think(W, S)
-			Buy(W, S)
+	for s, me in ipairs(w.Sides) do
+		local held = 0
+		for _, z in ipairs(w.Zones) do if z.Owner == s then held = held + 1 end end
+		me.Points = min(2500, me.Points + 5 + 2.5 * held)
+		if w.T >= me.Think then
+			me.Think = w.T + 4
+			Think(w, s)
+			Buy(w, s)
 		end
 	end
-	if W.Player then W.Player(W) end
+	if w.Player then w.Player(w) end
 end
 
-function Sim.Run(W, Seconds) for _ = 1, Seconds do Sim.Step(W) end end
+function Sim.Run(w, seconds) for _ = 1, seconds do Sim.Step(w) end end
 
-function Sim.Held(W, S)
-	local N = 0
-	for _, Z in ipairs(W.Zones) do if Z.Owner == S then N = N + 1 end end
-	return N
+function Sim.Held(w, s)
+	local n = 0
+	for _, z in ipairs(w.Zones) do if z.Owner == s then n = n + 1 end end
+	return n
 end
 
-function Sim.Ratio(W, S) local M = W.Sides[S] return M.Killed / max(M.Lost, 1) end
+function Sim.Ratio(w, s) local m = w.Sides[s] return m.Killed / max(m.Lost, 1) end
 
 return Sim

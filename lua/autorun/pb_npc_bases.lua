@@ -5,17 +5,17 @@
 PB = PB or {}
 PB.Version = "0.1.0"
 
-local function Shared(Name)
-	if SERVER then AddCSLuaFile("pb/" .. Name) end
-	include("pb/" .. Name)
+local function Shared(name)
+	if SERVER then AddCSLuaFile("pb/" .. name) end
+	include("pb/" .. name)
 end
 
-local function Server(Name)
-	if SERVER then include("pb/" .. Name) end
+local function Server(name)
+	if SERVER then include("pb/" .. name) end
 end
 
-local function Client(Name)
-	if SERVER then AddCSLuaFile("pb/" .. Name) else include("pb/" .. Name) end
+local function Client(name)
+	if SERVER then AddCSLuaFile("pb/" .. name) else include("pb/" .. name) end
 end
 
 Shared("sh_config.lua")

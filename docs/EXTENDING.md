@@ -88,6 +88,19 @@ English language file (check.py fails until you do). Translations go in
 soldiers (`pb_infantry_engine 1`) also a model in `BOT_MODELS`; the base menu's kind list is in `cl_menu.lua`
 (`InfBox:AddChoice`). The warm-up builds every kind and weapon at map start by itself.
 
+## Naming
+
+- `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`; all-caps locals inside functions count as constants).
+- `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
+  shared state), module tables and their fields (`PB.FakeDrive`, `FD.Model`, `self.FakeSet`), globals, and functions
+  that change things beyond what is passed in (methods, local functions).
+- `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
+
+`check.py` enforces the camelCase part. `python tools/rename_locals.py lua tests tools/bench` fixes it: scope-aware, it
+renames only in-function locals and parameters (never fields, keys, globals, strings or comments), picks a readable name
+when the plain one would hide a global (`List` -> `items`, `Ents` -> `entList`), and writes a file only when LuaJIT's
+instruction listing of the new file is identical to the old one (names are debug information only).
+
 ## Check your work
 
 `python tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, regression guard, generated docs and

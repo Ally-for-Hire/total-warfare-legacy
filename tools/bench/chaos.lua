@@ -22,17 +22,17 @@ ErrorNoHalt = ErrorNoHaltWithStack
 PB = {}
 dofile(Root .. "lua/pb/sh_config.lua")
 for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_grid.lua" }) do dofile(Root .. "lua/pb/" .. F) end
-PB.BasesHostile = function(A, B) return A ~= B end
+PB.BasesHostile = function(a, b) return a ~= b end
 PB.PlayerHostileTo = function() return false end
 PB.InSafeZone = function() return false end
 PB.InAnySafeZone = function() return false end
 PB.ActiveBases = function() return {} end
 PB.CanEdit = function() return true end
-local Route = function(_, From, To, _, Cb) local Out, D = {}, To - From for I = 1, 4 do Out[I] = From + D * (I / 4) end Cb(Out, "lane") end
+local Route = function(_, from, to, _, cb) local out, d = {}, to - from for i = 1, 4 do out[i] = from + d * (i / 4) end cb(out, "lane") end
 PB.Nav = { Modes = { "std", "wide", "alt" }, Request = Route, MarkBad = function() end, InWorld = function() return true end }
 PB.VNav = { Ready = true, Request = Route, NeedClass = function() return 1 end, Drove = function() end, Wedged = function() end, Step = 160 }
 PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
-	Profile = function() end, DriveReport = function() end, RemoveEnts = function(L) for _, E in ipairs(L) do E.Valid = false end end }
+	Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 dofile(Root .. "lua/pb/sv_unit.lua")
 pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 M.SetCV("pb_budget_ms", 50)
@@ -49,9 +49,9 @@ for _, Name in ipairs({ "ProcessTurrets", "ProcessGuns", "ProcessDrivetrain" }) 
 	end
 end
 local GetPos = M.EntMethods.GetPos
-M.EntMethods.GetPos = function(E, ...)
+M.EntMethods.GetPos = function(e, ...)
 	if math.random() < P_NAN then Faults.NaN = Faults.NaN + 1 return M.V(0 / 0, 0 / 0, 0 / 0) end
-	return GetPos(E, ...)
+	return GetPos(e, ...)
 end
 
 local Bases = { A = M.Ent("pb_base", { Faction = "A", PBState = { Stats = { Lost = 0, Kills = 0 } } }), B = M.Ent("pb_base", { px = 0, py = 3000, Faction = "B", PBState = { Stats = { Lost = 0, Kills = 0 } } }) }

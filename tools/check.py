@@ -87,6 +87,11 @@ def main():
     # 3c. The English localization file generated from the source must be current.
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "l10n.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
     results.append(step("localization file", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
+    # 3d. Naming scheme (docs/EXTENDING.md "Naming"): no local or parameter inside a function left in PascalCase.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rename_locals.py"), "--check", "--gate", "lua", "tests",
+                        os.path.join("tools", "bench")], cwd=ROOT, capture_output=True, text=True)
+    results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
+                        + ("" if r.returncode == 0 else " (fix: python tools/rename_locals.py lua tests tools/bench)")))
 
     # 4. addon.json.
     try:

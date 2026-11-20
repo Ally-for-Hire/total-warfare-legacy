@@ -4,59 +4,59 @@
 PB.Bases = PB.Bases or {}   -- [base entity] = true
 local Bases = PB.Bases
 
-function PB.RegisterBase(Base) Bases[Base] = true end
-function PB.UnregisterBase(Base) Bases[Base] = nil end
+function PB.RegisterBase(base) Bases[base] = true end
+function PB.UnregisterBase(base) Bases[base] = nil end
 
 function PB.ActiveBases()
-	local Out = {}
-	for Base in pairs(Bases) do
-		if IsValid(Base) then Out[#Out + 1] = Base else Bases[Base] = nil end
+	local out = {}
+	for base in pairs(Bases) do
+		if IsValid(base) then out[#out + 1] = base else Bases[base] = nil end
 	end
-	return Out
+	return out
 end
 
 function PB.FindBaseByID(ID)
-	for Base in pairs(Bases) do
-		if IsValid(Base) and Base:GetPersistID() == ID then return Base end
+	for base in pairs(Bases) do
+		if IsValid(base) and base:GetPersistID() == ID then return base end
 	end
 end
 
 --- Two bases are hostile unless they are the same base or share a nonzero alliance number.
-function PB.BasesHostile(A, B)
-	if A == B then return false end
-	if not (IsValid(A) and IsValid(B)) then return false end
-	local AA, BA = A:GetAlliance(), B:GetAlliance()
+function PB.BasesHostile(a, b)
+	if a == b then return false end
+	if not (IsValid(a) and IsValid(b)) then return false end
+	local AA, BA = a:GetAlliance(), b:GetAlliance()
 	return AA == 0 or AA ~= BA
 end
 
 --- The base a player fights for, if any (joined via the PB Menu).
-function PB.PlayerBase(Ply)
-	local ID = Ply.PB_FactionID
+function PB.PlayerBase(ply)
+	local ID = ply.PB_FactionID
 	if not ID or ID == "" then return end
 	return PB.FindBaseByID(ID)
 end
 
 -- Allied bases share one "side": provoking one provokes its allies.
-function PB.SideKey(Base)
-	local A = Base:GetAlliance()
-	return A ~= 0 and ("a" .. A) or Base:GetPersistID()
+function PB.SideKey(base)
+	local a = base:GetAlliance()
+	return a ~= 0 and ("a" .. a) or base:GetPersistID()
 end
 
-function PB.PlayerHostileTo(Ply, Base)
-	if not IsValid(Ply) or not Ply:Alive() then return false end
-	local Mine = PB.PlayerBase(Ply)
-	if Mine and PB.BasesHostile(Mine, Base) then return true end
-	if not Mine and PB.CV.PlayersHostile:GetBool() then return true end
+function PB.PlayerHostileTo(ply, base)
+	if not IsValid(ply) or not ply:Alive() then return false end
+	local mine = PB.PlayerBase(ply)
+	if mine and PB.BasesHostile(mine, base) then return true end
+	if not mine and PB.CV.PlayersHostile:GetBool() then return true end
 	-- Otherwise friendly, unless this player provoked Base's side recently (even its own members).
-	local Aggro = Ply.PB_Aggro
-	local A = Aggro and Aggro[PB.SideKey(Base)]
-	return A ~= nil and CurTime() < A.Until
+	local aggro = ply.PB_Aggro
+	local a = aggro and aggro[PB.SideKey(base)]
+	return a ~= nil and CurTime() < a.Until
 end
 
 --- Seconds left on a player's hostility toward Base's side (0 = friendly).
-function PB.AggroLeft(Ply, Base)
-	local A = Ply.PB_Aggro and Ply.PB_Aggro[PB.SideKey(Base)]
-	return A and math.max(0, A.Until - CurTime()) or 0
+function PB.AggroLeft(ply, base)
+	local a = ply.PB_Aggro and ply.PB_Aggro[PB.SideKey(base)]
+	return a and math.max(0, a.Until - CurTime()) or 0
 end
 
 --- A player attacked (Killed = false) or killed (true) something belonging to Base.
@@ -64,111 +64,111 @@ end
 --- provocation within REPEAT_S of the last hostility ending starts one step higher than that one did (Repeat), so
 --- waiting out the timer and attacking again escalates instead of resetting; REPEAT_S friendly forgets it.
 local REPEAT_S = 600
-function PB.Provoke(Ply, Base, Killed)
-	if not (IsValid(Ply) and Ply:IsPlayer() and IsValid(Base)) then return end
-	Ply.PB_Aggro = Ply.PB_Aggro or {}
-	local Key, Now = PB.SideKey(Base), CurTime()
-	local A = Ply.PB_Aggro[Key]
-	if not A or Now >= A.Until then
-		local Repeat = (A and Now - A.Until < REPEAT_S) and (A.Repeat or 0) + 1 or 0
-		A = { Kills = 0, Until = Now, Repeat = Repeat }
-		Ply.PB_Aggro[Key] = A
+function PB.Provoke(ply, base, killed)
+	if not (IsValid(ply) and ply:IsPlayer() and IsValid(base)) then return end
+	ply.PB_Aggro = ply.PB_Aggro or {}
+	local key, now = PB.SideKey(base), CurTime()
+	local a = ply.PB_Aggro[key]
+	if not a or now >= a.Until then
+		local repeats = (a and now - a.Until < REPEAT_S) and (a.Repeat or 0) + 1 or 0
+		a = { Kills = 0, Until = now, Repeat = repeats }
+		ply.PB_Aggro[key] = a
 	end
-	local Was = A.Until > Now
-	if Killed then A.Kills = A.Kills + 1 end
-	local Steps = math.max(A.Kills, 1) + A.Repeat
-	local Len = math.min(Steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
-	A.Until = math.max(A.Until, Now + Len)
-	A.Base = Base
-	PB.SendAggro(Ply)
-	if PB.NotifyPlayer and (not Was or Killed) then
-		PB.NotifyPlayer(Ply, string.format("%s now treats you as an enemy for %d:%02d", Base:GetFactionName(),
-			math.floor((A.Until - Now) / 60), math.floor((A.Until - Now) % 60)), Color(255, 90, 70))
+	local was = a.Until > now
+	if killed then a.Kills = a.Kills + 1 end
+	local steps = math.max(a.Kills, 1) + a.Repeat
+	local len = math.min(steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
+	a.Until = math.max(a.Until, now + len)
+	a.Base = base
+	PB.SendAggro(ply)
+	if PB.NotifyPlayer and (not was or killed) then
+		PB.NotifyPlayer(ply, string.format("%s now treats you as an enemy for %d:%02d", base:GetFactionName(),
+			math.floor((a.Until - now) / 60), math.floor((a.Until - now) % 60)), Color(255, 90, 70))
 	end
 end
 
 --- Tells a player which factions are hostile to them and until when (HUD countdown, cl_hud.lua). Sent on change only.
-function PB.SendAggro(Ply)
-	if not (net and PB.Net and PB.Net.Aggro and IsValid(Ply)) then return end
-	local Now, List = CurTime(), {}
-	for _, A in pairs(Ply.PB_Aggro or {}) do
-		if A.Until > Now and IsValid(A.Base) and #List < 7 then List[#List + 1] = A end
+function PB.SendAggro(ply)
+	if not (net and PB.Net and PB.Net.Aggro and IsValid(ply)) then return end
+	local now, items = CurTime(), {}
+	for _, a in pairs(ply.PB_Aggro or {}) do
+		if a.Until > now and IsValid(a.Base) and #items < 7 then items[#items + 1] = a end
 	end
 	net.Start(PB.Net.Aggro)
-	net.WriteUInt(#List, 3)
-	for _, A in ipairs(List) do
-		net.WriteUInt(A.Base:EntIndex(), MAX_EDICT_BITS)
-		net.WriteFloat(A.Until)
+	net.WriteUInt(#items, 3)
+	for _, a in ipairs(items) do
+		net.WriteUInt(a.Base:EntIndex(), MAX_EDICT_BITS)
+		net.WriteFloat(a.Until)
 	end
-	net.Send(Ply)
+	net.Send(ply)
 end
 
 -- Who owns a PB thing (vehicle part or soldier)?
-local function PBOwner(Ent)
-	if not IsValid(Ent) then return end
-	if Ent.PB_Unit then return Ent.PB_Unit.Base end
-	if Ent.PB_Squad then return Ent.PB_Squad.Base end
-	if Ent.PB_IsBase then return Ent end
+local function PBOwner(ent)
+	if not IsValid(ent) then return end
+	if ent.PB_Unit then return ent.PB_Unit.Base end
+	if ent.PB_Squad then return ent.PB_Squad.Base end
+	if ent.PB_IsBase then return ent end
 end
 PB.PBOwner = PBOwner
 
-local function PlayerFrom(Attacker)
-	if not IsValid(Attacker) then return end
-	if Attacker:IsPlayer() then return Attacker end
-	if Attacker:IsVehicle() and IsValid(Attacker:GetDriver()) then return Attacker:GetDriver() end
+local function PlayerFrom(attacker)
+	if not IsValid(attacker) then return end
+	if attacker:IsPlayer() then return attacker end
+	if attacker:IsVehicle() and IsValid(attacker:GetDriver()) then return attacker:GetDriver() end
 	-- Player-owned guns/props (ACF shells report the gun or its owner).
-	local Owner = Attacker.CPPIGetOwner and Attacker:CPPIGetOwner() or (Attacker.GetOwner and Attacker:GetOwner())
-	if IsValid(Owner) and Owner:IsPlayer() and not Attacker.PB_Unit then return Owner end
+	local owner = attacker.CPPIGetOwner and attacker:CPPIGetOwner() or (attacker.GetOwner and attacker:GetOwner())
+	if IsValid(owner) and owner:IsPlayer() and not attacker.PB_Unit then return owner end
 end
 
-hook.Add("EntityTakeDamage", "PB_Aggro", function(Target, Dmg)
-	local Base = PBOwner(Target)
-	if not Base then return end
+hook.Add("EntityTakeDamage", "PB_Aggro", function(target, dmg)
+	local base = PBOwner(target)
+	if not base then return end
 	-- PB vehicles are owner-less (world-owned); fire from PB vehicles or soldiers never provokes a faction against a player.
-	local Inflictor = Dmg:GetInflictor()
-	if IsValid(Inflictor) and (Inflictor.PB_Unit or Inflictor.PB_Squad) then return end
-	local Ply = PlayerFrom(Dmg:GetAttacker()) or PlayerFrom(Dmg:GetInflictor())
-	if Ply and not (Target.PB_Unit and Target.PB_Unit.InSafe) then
-		PB.Provoke(Ply, Base, false)
-		if Target.PB_Unit then Target.PB_Unit.LastPlayerHit, Target.PB_Unit.LastPlayerHitT = Ply, CurTime() end
+	local inflictor = dmg:GetInflictor()
+	if IsValid(inflictor) and (inflictor.PB_Unit or inflictor.PB_Squad) then return end
+	local ply = PlayerFrom(dmg:GetAttacker()) or PlayerFrom(dmg:GetInflictor())
+	if ply and not (target.PB_Unit and target.PB_Unit.InSafe) then
+		PB.Provoke(ply, base, false)
+		if target.PB_Unit then target.PB_Unit.LastPlayerHit, target.PB_Unit.LastPlayerHitT = ply, CurTime() end
 	end
 end)
 
-hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(Ent, _, DmgInfo)
-	local Unit = Ent.PB_Unit
-	if not Unit or not DmgInfo or not DmgInfo.GetAttacker then return end
-	local Inf = DmgInfo.GetInflictor and DmgInfo:GetInflictor()
-	if IsValid(Inf) and Inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
-	local Ply = PlayerFrom(DmgInfo:GetAttacker()) or PlayerFrom(Inf)
-	if Ply then
-		PB.Provoke(Ply, Unit.Base, false)
-		Unit.LastPlayerHit, Unit.LastPlayerHitT = Ply, CurTime()
+hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
+	local unit = ent.PB_Unit
+	if not unit or not dmgInfo or not dmgInfo.GetAttacker then return end
+	local inf = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+	if IsValid(inf) and inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
+	local ply = PlayerFrom(dmgInfo:GetAttacker()) or PlayerFrom(inf)
+	if ply then
+		PB.Provoke(ply, unit.Base, false)
+		unit.LastPlayerHit, unit.LastPlayerHitT = ply, CurTime()
 	end
 end)
 
-hook.Add("OnNPCKilled", "PB_Aggro", function(NPC, Attacker, Inflictor)
-	local Base = PBOwner(NPC)
-	local Ply = Base and (PlayerFrom(Attacker) or PlayerFrom(Inflictor))
-	if Ply then PB.Provoke(Ply, Base, true) end
+hook.Add("OnNPCKilled", "PB_Aggro", function(NPC, attacker, inflictor)
+	local base = PBOwner(NPC)
+	local ply = base and (PlayerFrom(attacker) or PlayerFrom(inflictor))
+	if ply then PB.Provoke(ply, base, true) end
 end)
 
-hook.Add("PB_UnitDied", "PB_Aggro", function(U)
-	if IsValid(U.LastPlayerHit) and CurTime() - (U.LastPlayerHitT or 0) < 15 and IsValid(U.Base) then
-		PB.Provoke(U.LastPlayerHit, U.Base, true)
+hook.Add("PB_UnitDied", "PB_Aggro", function(u)
+	if IsValid(u.LastPlayerHit) and CurTime() - (u.LastPlayerHitT or 0) < 15 and IsValid(u.Base) then
+		PB.Provoke(u.LastPlayerHit, u.Base, true)
 	end
 end)
 -- Aggro deliberately persists through the player's death.
 
 --- True when a position is inside a base's safe radius.
-function PB.InSafeZone(Base, Pos)
-	if not IsValid(Base) then return false end
-	local R = Base:GetExclusion()
-	return Base:GetPos():DistToSqr(Pos) < R * R
+function PB.InSafeZone(base, pos)
+	if not IsValid(base) then return false end
+	local r = base:GetExclusion()
+	return base:GetPos():DistToSqr(pos) < r * r
 end
 
-function PB.InAnySafeZone(Pos)
-	for Base in pairs(Bases) do
-		if IsValid(Base) and PB.InSafeZone(Base, Pos) then return Base end
+function PB.InAnySafeZone(pos)
+	for base in pairs(Bases) do
+		if IsValid(base) and PB.InSafeZone(base, pos) then return base end
 	end
 end
 
@@ -180,19 +180,19 @@ end
 local LETHAL_HOOK = "ACF_CheckPlayerContraptionLethals"
 
 local function WrapLethalCheck()
-	local Tbl = hook.GetTable().ACF_PreFireWeapon
-	local Orig = Tbl and Tbl[LETHAL_HOOK]
-	if not Orig or Orig == PB.LethalWrapper then return end
+	local tbl = hook.GetTable().ACF_PreFireWeapon
+	local orig = tbl and tbl[LETHAL_HOOK]
+	if not orig or orig == PB.LethalWrapper then return end
 
-	PB.LethalOriginal = Orig
-	PB.LethalWrapper = function(Ent, ...)
-		if Ent.PB_Unit and PB.CV.BypassPlayer:GetBool() then
-			local Con = Ent.CFW_GetContraption and Ent:CFW_GetContraption()
-			if not Con then return false end
-			if Con.ACF_AllCrewKilled then return false end
+	PB.LethalOriginal = orig
+	PB.LethalWrapper = function(ent, ...)
+		if ent.PB_Unit and PB.CV.BypassPlayer:GetBool() then
+			local con = ent.CFW_GetContraption and ent:CFW_GetContraption()
+			if not con then return false end
+			if con.ACF_AllCrewKilled then return false end
 			return -- fall through to the remaining ACF hooks / gamemode default
 		end
-		return PB.LethalOriginal(Ent, ...)
+		return PB.LethalOriginal(ent, ...)
 	end
 
 	hook.Add("ACF_PreFireWeapon", LETHAL_HOOK, PB.LethalWrapper)
@@ -204,45 +204,45 @@ WrapLethalCheck()
 
 -- Safe zones: PB vehicles inside their own base radius take no ACF damage. Bases themselves are
 -- always immune.
-hook.Add("ACF_PreDamageEntity", "PB_SafeZones", function(Ent)
-	if Ent.PB_Indestructible then return false end
+hook.Add("ACF_PreDamageEntity", "PB_SafeZones", function(ent)
+	if ent.PB_Indestructible then return false end
 
-	local Unit = Ent.PB_Unit
-	if Unit and PB.CV.SafeZone:GetBool() and Unit.InSafe then return false end
-	local Sq = Ent.PB_Squad
-	if Sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(Sq.Base, Ent:GetPos()) then return false end
+	local unit = ent.PB_Unit
+	if unit and PB.CV.SafeZone:GetBool() and unit.InSafe then return false end
+	local sq = ent.PB_Squad
+	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return false end
 end)
 
 -- Soldiers are as safe in their own base as its vehicles are (engine damage too: bullets, blasts).
-hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(Ent)
-	local Sq = Ent.PB_Squad
-	if Sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(Sq.Base, Ent:GetPos()) then return true end
+hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(ent)
+	local sq = ent.PB_Squad
+	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return true end
 end)
 
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
-hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(Ply, Veh)
-	local U = Veh.PB_Unit
-	if not U then return end
+hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(ply, veh)
+	local u = veh.PB_Unit
+	if not u then return end
 	-- The owner of a vehicle given to the AI (sv_insert.lua) takes the wheel: the AI lets go at once.
-	if U.Inserted and U.Owner == Ply and PB.Insert then PB.Insert.Release(U, "you took the wheel") return end
+	if u.Inserted and u.Owner == ply and PB.Insert then PB.Insert.Release(u, "you took the wheel") return end
 	return false
 end)
 
 -- Hammer/physgun protection for live NPC vehicles (admins can still remove via the menu).
-hook.Add("PhysgunPickup", "PB_NoPickup", function(Ply, Ent)
-	if Ent.PB_Unit and not Ply:IsAdmin() then return false end
+hook.Add("PhysgunPickup", "PB_NoPickup", function(ply, ent)
+	if ent.PB_Unit and not ply:IsAdmin() then return false end
 end)
 
 -- The rest of the sandbox's hands stay off PB's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
 -- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (a dormant vehicle is frozen on purpose).
 -- Covers vehicle parts (PB_Unit), soldiers (PB_Squad), bases and zones.
 local PB_CLASSES = { pb_base = true, pb_zone = true, pb_soldier = true, pb_missile = true }
-function PB.IsWarEntity(Ent)
-	return IsValid(Ent) and (Ent.PB_Unit ~= nil or Ent.PB_Squad ~= nil or PB_CLASSES[Ent:GetClass()] == true) or false
+function PB.IsWarEntity(ent)
+	return IsValid(ent) and (ent.PB_Unit ~= nil or ent.PB_Squad ~= nil or PB_CLASSES[ent:GetClass()] == true) or false
 end
-local function Hands(Ply, Ent) if PB.IsWarEntity(Ent) and not (IsValid(Ply) and Ply:IsAdmin()) then return false end end
-hook.Add("CanTool", "PB_NoTool", function(Ply, Tr) return Hands(Ply, Tr and Tr.Entity) end)
-hook.Add("CanProperty", "PB_NoProperty", function(Ply, _, Ent) return Hands(Ply, Ent) end)
+local function Hands(ply, ent) if PB.IsWarEntity(ent) and not (IsValid(ply) and ply:IsAdmin()) then return false end end
+hook.Add("CanTool", "PB_NoTool", function(ply, tr) return Hands(ply, tr and tr.Entity) end)
+hook.Add("CanProperty", "PB_NoProperty", function(ply, _, ent) return Hands(ply, ent) end)
 hook.Add("GravGunPickupAllowed", "PB_NoGravGun", Hands)
 hook.Add("GravGunPunt", "PB_NoGravPunt", Hands)
 hook.Add("CanPlayerUnfreeze", "PB_NoUnfreeze", Hands)

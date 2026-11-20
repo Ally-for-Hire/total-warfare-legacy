@@ -1,57 +1,57 @@
 -- Distant war (sv_ambience.lua): a fixed event queue, only events beyond earshot and inside range go to a listener,
 -- at most six (deaths first, then the biggest), coordinates packed to 16 bits.
-return function(Check, Root)
+return function(check, root)
 	player.GetHumans = player.GetHumans or function() return {} end
-	dofile(Root .. "lua/pb/sv_ambience.lua")
-	local A = PB.Amb
-	Check(A.SizeOf(30) == 0 and A.SizeOf(75) == 1 and A.SizeOf(105) == 2 and A.SizeOf(152) == 3, "ambience: calibre classes")
-	Check(A.Q16(1000) == 500 and A.Q16(-70000) == -32768 and A.Q16(70000) == 32767, "ambience: coordinates pack at 2 u, clamped")
-	A.Flush()
-	for I = 1, 30 do A.Event(Vector(I * 1000, 0, 0), 0, 1) end
-	Check(A.Pending() == 24, "ambience: the queue holds at most 24 events per send")
-	local Out = {}
-	local N = A.Pick(Vector(0, 0, 0), Out)
-	Check(N == 6, "ambience: at most six events per listener per send")
-	A.Flush() -- no players: just empties
-	Check(A.Pending() == 0, "ambience: a send empties the queue")
-	A.Event(Vector(2000, 0, 0), 0, 3)      -- inside earshot: the game's own sound covers it
-	A.Event(Vector(90000, 0, 0), 0, 3)     -- beyond range
-	A.Event(Vector(10000, 0, 0), 0, 1)
-	A.Event(Vector(12000, 0, 0), 1, 3)
-	N = A.Pick(Vector(0, 0, 0), Out)
-	Check(N == 2 and Out[1].X == 10000 and Out[2].K == 1, "ambience: only events between earshot and range are sent")
-	A.Flush()
-	for I = 1, 8 do A.Event(Vector(10000 + I, 0, 0), 2, 0) end
-	A.Event(Vector(20000, 0, 0), 0, 3)
-	A.Event(Vector(30000, 0, 0), 1, 3)
-	N = A.Pick(Vector(0, 0, 0), Out)
-	Check(N == 6 and Out[1].K == 1 and Out[2].S == 3, "ambience: over six, deaths and the biggest guns go first")
-	A.Flush()
+	dofile(root .. "lua/pb/sv_ambience.lua")
+	local a = PB.Amb
+	check(a.SizeOf(30) == 0 and a.SizeOf(75) == 1 and a.SizeOf(105) == 2 and a.SizeOf(152) == 3, "ambience: calibre classes")
+	check(a.Q16(1000) == 500 and a.Q16(-70000) == -32768 and a.Q16(70000) == 32767, "ambience: coordinates pack at 2 u, clamped")
+	a.Flush()
+	for i = 1, 30 do a.Event(Vector(i * 1000, 0, 0), 0, 1) end
+	check(a.Pending() == 24, "ambience: the queue holds at most 24 events per send")
+	local out = {}
+	local n = a.Pick(Vector(0, 0, 0), out)
+	check(n == 6, "ambience: at most six events per listener per send")
+	a.Flush() -- no players: just empties
+	check(a.Pending() == 0, "ambience: a send empties the queue")
+	a.Event(Vector(2000, 0, 0), 0, 3)      -- inside earshot: the game's own sound covers it
+	a.Event(Vector(90000, 0, 0), 0, 3)     -- beyond range
+	a.Event(Vector(10000, 0, 0), 0, 1)
+	a.Event(Vector(12000, 0, 0), 1, 3)
+	n = a.Pick(Vector(0, 0, 0), out)
+	check(n == 2 and out[1].X == 10000 and out[2].K == 1, "ambience: only events between earshot and range are sent")
+	a.Flush()
+	for i = 1, 8 do a.Event(Vector(10000 + i, 0, 0), 2, 0) end
+	a.Event(Vector(20000, 0, 0), 0, 3)
+	a.Event(Vector(30000, 0, 0), 1, 3)
+	n = a.Pick(Vector(0, 0, 0), out)
+	check(n == 6 and out[1].K == 1 and out[2].S == 3, "ambience: over six, deaths and the biggest guns go first")
+	a.Flush()
 	-- Capture stingers: what a zone changing hands means to each player.
-	local Sent = {}
-	local SavedNet, SavedHumans, SavedPB, SavedHostile, SavedNames = net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net
+	local sent = {}
+	local savedNet, savedHumans, savedPB, savedHostile, savedNames = net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net
 	PB.Net = PB.Net or { Zone = "pb_zone" }
-	local Cur
-	net = { Start = function() Cur = {} end, WriteUInt = function(V) Cur.K = V end, Send = function(P) Sent[P] = Cur.K end }
-	local function Ply(Base, X) return { Base = Base, GetInfoNum = function(_, _, D) return D end, GetPos = function() return Vector(X, 0, 0) end } end
+	local cur
+	net = { Start = function() cur = {} end, WriteUInt = function(v) cur.K = v end, Send = function(p) sent[p] = cur.K end }
+	local function Ply(base, x) return { Base = base, GetInfoNum = function(_, _, d) return d end, GetPos = function() return Vector(x, 0, 0) end } end
 	local BA, BB = { Valid = true }, { Valid = true }
-	local Mine, Theirs, NearN, FarN = Ply(BA, 0), Ply(BB, 0), Ply(nil, 1000), Ply(nil, 20000)
-	player.GetHumans = function() return { Mine, Theirs, NearN, FarN } end
-	PB.PlayerBase = function(P) return P.Base end
-	PB.BasesHostile = function(X, Y) return X ~= Y end
-	local Zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
-	A.Sting(Zn, BA, false)
-	Check(Sent[Mine] == 1 and Sent[Theirs] == nil and Sent[NearN] == 3 and Sent[FarN] == nil,
+	local mine, theirs, nearN, farN = Ply(BA, 0), Ply(BB, 0), Ply(nil, 1000), Ply(nil, 20000)
+	player.GetHumans = function() return { mine, theirs, nearN, farN } end
+	PB.PlayerBase = function(p) return p.Base end
+	PB.BasesHostile = function(x, y) return x ~= y end
+	local zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
+	a.Sting(zn, BA, false)
+	check(sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == 3 and sent[farN] == nil,
 		"stinger: own side's capture is a gain, the other side hears nothing, a nearby neutral a soft blip, a far one nothing")
-	Sent = {}
-	A.Sting(Zn, BA, true)
-	Check(Sent[Mine] == 2 and Sent[Theirs] == nil and Sent[NearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
+	sent = {}
+	a.Sting(zn, BA, true)
+	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
 	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
 	PB.Net.Bark = PB.Net.Bark or "pb_bark"
-	Sent = {}
-	Check(A.Bark(BA, 1) == true and Sent[Mine] == 1 and Sent[Theirs] == nil and Sent[NearN] == nil, "radio: a contact bark reaches only that side's players")
-	Sent = {}
-	Check(A.Bark(BA, 1) == false and Sent[Mine] == nil, "radio: the same bark is not repeated within 20 s")
-	Check(A.Bark(BA, 2) == true and Sent[Mine] == 2, "radio: a different kind still goes out")
-	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = SavedNet, SavedHumans, SavedPB, SavedHostile, SavedNames
+	sent = {}
+	check(a.Bark(BA, 1) == true and sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == nil, "radio: a contact bark reaches only that side's players")
+	sent = {}
+	check(a.Bark(BA, 1) == false and sent[mine] == nil, "radio: the same bark is not repeated within 20 s")
+	check(a.Bark(BA, 2) == true and sent[mine] == 2, "radio: a different kind still goes out")
+	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
 end

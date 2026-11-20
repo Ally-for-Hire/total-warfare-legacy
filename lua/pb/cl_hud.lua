@@ -19,8 +19,8 @@ local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capt
 -- singleplayer client throttles its frames and the server ticks inside them).
 local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
 timer.Create("PB_LiveFocus", 1, 0, function()
-	local F = system.HasFocus() and "1" or "0"
-	if FocusVar:GetString() ~= F then RunConsoleCommand("pb_live_focus", F) end
+	local f = system.HasFocus() and "1" or "0"
+	if FocusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
 end)
 
 PB.ClientZones = PB.ClientZones or {}
@@ -40,29 +40,29 @@ local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
 local HudScale = CreateClientConVar("pb_hud_scale", "1", true, false, "Size of the PB HUD text and markers (0.75 - 2).", 0.75, 2)
 local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
 local function MakeFonts()
-	local H, K = ScrH(), Scale()
-	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(H / 80)) * K), weight = 600, extended = true })
-	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(H / 62)) * K), weight = 800, extended = true })
-	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(H / 36)) * K), weight = 900, extended = true })
+	local h, k = ScrH(), Scale()
+	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(h / 80)) * k), weight = 600, extended = true })
+	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(h / 62)) * k), weight = 800, extended = true })
+	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(h / 36)) * k), weight = 900, extended = true })
 end
 MakeFonts()
 hook.Add("OnScreenSizeChanged", "PB_HudFonts", function() MakeFonts() end)
 if cvars and cvars.AddChangeCallback then cvars.AddChangeCallback("pb_hud_scale", function() MakeFonts() end, "PB_HudFonts") end
 
 --- Text with a 1 px shadow, colour as numbers (no Color object per call).
-local function Text(Str, X, Y, R, G, B, A)
-	surface.SetTextColor(0, 0, 0, A * 0.8)
-	surface.SetTextPos(X + 1, Y + 1)
-	surface.DrawText(Str)
-	surface.SetTextColor(R, G, B, A)
-	surface.SetTextPos(X, Y)
-	surface.DrawText(Str)
+local function Text(str, x, y, r, g, b, a)
+	surface.SetTextColor(0, 0, 0, a * 0.8)
+	surface.SetTextPos(x + 1, y + 1)
+	surface.DrawText(str)
+	surface.SetTextColor(r, g, b, a)
+	surface.SetTextPos(x, y)
+	surface.DrawText(str)
 end
 local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
 
-local function Measure(Font, Str)
-	surface.SetFont(Font)
-	return (surface.GetTextSize(Str))
+local function Measure(font, str)
+	surface.SetFont(font)
+	return (surface.GetTextSize(str))
 end
 
 -- Received data (arrays reused between messages) ---------------------------------------------------------------
@@ -78,8 +78,8 @@ local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
 local NameByEnt = {}
 
-local function BaseName(EntIdx)
-	return NameByEnt[EntIdx] or "?"
+local function BaseName(entIdx)
+	return NameByEnt[entIdx] or "?"
 end
 
 -- Colour-blind palette (pb_hud_colorblind 1): faction colours on the HUD come from the Okabe-Ito set, which stays apart
@@ -89,202 +89,202 @@ local ColorBlind = CreateClientConVar("pb_hud_colorblind", "0", true, false, "Co
 local CB_PALETTE = { Color(230, 159, 0), Color(86, 180, 233), Color(0, 158, 115), Color(240, 228, 66), Color(0, 114, 178),
 	Color(213, 94, 0), Color(204, 121, 167), Color(200, 200, 200) }
 local CbRank, CbAt = {}, -1
-local function FactionColor(E)
-	if not (IsValid(E) and E.GetColorObj) then return NEUTRAL end
-	if not ColorBlind:GetBool() then return E:GetColorObj() end
-	local Now = CurTime()
-	if Now - CbAt > 1 or Now < CbAt then
-		CbAt = Now
+local function FactionColor(e)
+	if not (IsValid(e) and e.GetColorObj) then return NEUTRAL end
+	if not ColorBlind:GetBool() then return e:GetColorObj() end
+	local now = CurTime()
+	if now - CbAt > 1 or now < CbAt then
+		CbAt = now
 		table.Empty(CbRank)
-		local L = ents and ents.FindByClass and ents.FindByClass("pb_base") or {}
-		table.sort(L, function(A, B) return A:EntIndex() < B:EntIndex() end)
-		for I, B in ipairs(L) do CbRank[B] = I end
+		local l = ents and ents.FindByClass and ents.FindByClass("pb_base") or {}
+		table.sort(l, function(a, b) return a:EntIndex() < b:EntIndex() end)
+		for i, b in ipairs(l) do CbRank[b] = i end
 	end
-	local R = CbRank[E] or 1
-	return CB_PALETTE[(R - 1) % #CB_PALETTE + 1]
+	local r = CbRank[e] or 1
+	return CB_PALETTE[(r - 1) % #CB_PALETTE + 1]
 end
 PB.HudFactionColor = FactionColor
 
-local function BaseColorByEnt(EntIdx)
-	return FactionColor(Entity(EntIdx))
+local function BaseColorByEnt(entIdx)
+	return FactionColor(Entity(entIdx))
 end
 
 -- Units message -------------------------------------------------------------------------------------------------------
 
 local Words, Order, D2 = {}, {}, {}
-local function ByDist(A, B) return D2[A] < D2[B] end
+local function ByDist(a, b) return D2[a] < D2[b] end
 
 net.Receive(PB.Net.Units, function()
 	local NB = net.ReadUInt(4)
 	Bs.N = NB
 	table.Empty(NameByEnt)
-	for I = 1, NB do
-		local Idx = net.ReadUInt(MAX_EDICT_BITS)
-		Bs.Ent[I], Bs.Kills[I], Bs.Lost[I], Bs.Inc[I] = Idx, net.ReadUInt(12), net.ReadUInt(12), net.ReadUInt(12)
-		Bs.Plan[I] = net.ReadString()
-		local E = Entity(Idx)
-		Bs.Name[I] = IsValid(E) and E.GetFactionName and E:GetFactionName() or "?"
-		NameByEnt[Idx] = Bs.Name[I]
+	for i = 1, NB do
+		local idx = net.ReadUInt(MAX_EDICT_BITS)
+		Bs.Ent[i], Bs.Kills[i], Bs.Lost[i], Bs.Inc[i] = idx, net.ReadUInt(12), net.ReadUInt(12), net.ReadUInt(12)
+		Bs.Plan[i] = net.ReadString()
+		local e = Entity(idx)
+		Bs.Name[i] = IsValid(e) and e.GetFactionName and e:GetFactionName() or "?"
+		NameByEnt[idx] = Bs.Name[i]
 	end
 
-	for I = 1, net.ReadUInt(4) do Words[I] = net.ReadString() end
+	for i = 1, net.ReadUInt(4) do Words[i] = net.ReadString() end
 
-	local N = net.ReadUInt(7)
-	local Tac = net.ReadBool()
-	local Eye = EyePos()
-	for I = 1, N do
-		Us.B[I] = net.ReadUInt(3) + 1
-		Us.X[I], Us.Y[I], Us.Z[I] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
-		Us.HP[I] = net.ReadUInt(4) / 15
-		local Role = net.ReadUInt(3)
-		Us.Eng[I] = net.ReadBool()
-		local W = Words[net.ReadUInt(4)] or ""
-		local Count = net.ReadUInt(4)
-		local T = Tac and PB.Tactics[net.ReadUInt(5)]
-		if T then T = PB.L("tactic." .. T:gsub(" ", "_"), T) end
-		local Name = Role == 0 and PB.L("hud.infantry", "Infantry x%d", Count) or (RoleName[Role] or "?")
-		if T then Name = Name .. " [" .. T .. "]" end
-		local Label = W ~= "" and (Name .. " - " .. W) or Name
-		Us.Label[I] = Label
-		Us.LabelW[I] = Measure("PB_Small", Label)
-		D2[I] = (Us.X[I] - Eye.x) ^ 2 + (Us.Y[I] - Eye.y) ^ 2 + (Us.Z[I] - Eye.z) ^ 2
-		Order[I] = I
+	local n = net.ReadUInt(7)
+	local tac = net.ReadBool()
+	local eye = EyePos()
+	for i = 1, n do
+		Us.B[i] = net.ReadUInt(3) + 1
+		Us.X[i], Us.Y[i], Us.Z[i] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		Us.HP[i] = net.ReadUInt(4) / 15
+		local role = net.ReadUInt(3)
+		Us.Eng[i] = net.ReadBool()
+		local w = Words[net.ReadUInt(4)] or ""
+		local count = net.ReadUInt(4)
+		local t = tac and PB.Tactics[net.ReadUInt(5)]
+		if t then t = PB.L("tactic." .. t:gsub(" ", "_"), t) end
+		local name = role == 0 and PB.L("hud.infantry", "Infantry x%d", count) or (RoleName[role] or "?")
+		if t then name = name .. " [" .. t .. "]" end
+		local label = w ~= "" and (name .. " - " .. w) or name
+		Us.Label[i] = label
+		Us.LabelW[i] = Measure("PB_Small", label)
+		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
+		Order[i] = i
 	end
-	for I = N + 1, #Order do Order[I] = nil end
-	Us.N = N
+	for i = n + 1, #Order do Order[i] = nil end
+	Us.N = n
 
 	-- The nearest MAX_DRAWN units are the only ones ever drawn (nearest first, so the first MAX_LABELS get text).
 	table.sort(Order, ByDist)
-	local ND = min(N, MAX_DRAWN)
-	for I = 1, ND do Us.Draw[I] = Order[I] end
+	local ND = min(n, MAX_DRAWN)
+	for i = 1, ND do Us.Draw[i] = Order[i] end
 	Us.NDraw = ND
 
 	-- Hunt list
-	local K = net.ReadUInt(4)
+	local k = net.ReadUInt(4)
 	Hunt.N = 0
-	local Names, Total, Nearest = {}, 0, math.huge
-	for _ = 1, K do
+	local names, total, nearest = {}, 0, math.huge
+	for _ = 1, k do
 		local BI = net.ReadUInt(3) + 1
-		local Count = net.ReadUInt(6)
-		local Dist = net.ReadUInt(14) * 2
-		local X, Y, Z = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
-		Names[#Names + 1] = string.upper(Bs.Name[BI] or "an army")
-		Total = Total + Count
-		if Dist < Nearest then Nearest, Hunt.X, Hunt.Y, Hunt.Z = Dist, X, Y, Z end
+		local count = net.ReadUInt(6)
+		local dist = net.ReadUInt(14) * 2
+		local x, y, z = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		names[#names + 1] = string.upper(Bs.Name[BI] or "an army")
+		total = total + count
+		if dist < nearest then nearest, Hunt.X, Hunt.Y, Hunt.Z = dist, x, y, z end
 	end
-	if K > 0 then
-		Hunt.N, Hunt.At, Hunt.Dist = K, CurTime(), Nearest
-		Hunt.Text = PB.L("hud.hunted", "YOU ARE BEING HUNTED BY %s", table.concat(Names, " + "))
+	if k > 0 then
+		Hunt.N, Hunt.At, Hunt.Dist = k, CurTime(), nearest
+		Hunt.Text = PB.L("hud.hunted", "YOU ARE BEING HUNTED BY %s", table.concat(names, " + "))
 		Hunt.TextW = Measure("PB_Big", Hunt.Text)
-		Hunt.Detail = Total == 1 and PB.L("hud.hunted_one", "1 unit after you, nearest %d m", floor(Nearest * 0.0254))
-			or PB.L("hud.hunted_many", "%d units after you, nearest %d m", Total, floor(Nearest * 0.0254))
+		Hunt.Detail = total == 1 and PB.L("hud.hunted_one", "1 unit after you, nearest %d m", floor(nearest * 0.0254))
+			or PB.L("hud.hunted_many", "%d units after you, nearest %d m", total, floor(nearest * 0.0254))
 		Hunt.DetailW = Measure("PB_Score", Hunt.Detail)
 	end
 end)
 
 -- Kill feed -------------------------------------------------------------------------------------------------------------
 
-local function Side(Kind, BaseIdx, Role, Name, Soldier, Vehicle)
+local function Side(kind, baseIdx, role, name, soldier, vehicle)
 	-- Kind: 0 none/soldier(victim) etc., resolved by the caller's tables.
-	local Col = BaseIdx ~= 0 and BaseColorByEnt(BaseIdx) or WHITE
-	if Name ~= "" then return Name, WHITE end
-	if Kind == Soldier then return BaseName(BaseIdx) .. " soldier", Col end
-	if Kind == Vehicle then return BaseName(BaseIdx) .. " " .. (RoleName[Role] or "vehicle"), Col end
+	local col = baseIdx ~= 0 and BaseColorByEnt(baseIdx) or WHITE
+	if name ~= "" then return name, WHITE end
+	if kind == soldier then return BaseName(baseIdx) .. " soldier", col end
+	if kind == vehicle then return BaseName(baseIdx) .. " " .. (RoleName[role] or "vehicle"), col end
 	return "something", WHITE
 end
 
 net.Receive(PB.Net.Feed, function()
-	local N = net.ReadUInt(5)
-	local Now = CurTime()
-	for _ = 1, N do
+	local n = net.ReadUInt(5)
+	local now = CurTime()
+	for _ = 1, n do
 		local VK, VB, VR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
 		local KK, KB, KR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
-		local Count, VN, KN = net.ReadUInt(5), net.ReadString(), net.ReadString()
-		local VText, VCol, KText, KCol
+		local count, VN, KN = net.ReadUInt(5), net.ReadString(), net.ReadString()
+		local vText, vCol, kText, kCol
 		-- victim kinds: 0 soldier, 1 vehicle, 2 player. killer kinds: 1 soldier, 2 vehicle, 3 player.
-		if VK == 2 then VText, VCol = VN, WHITE else VText, VCol = Side(VK == 0 and 1 or 2, VB, VR, "", 1, 2) end
-		if KK == 3 then KText, KCol = KN, WHITE elseif KK == 0 then KText, KCol = "", WHITE else KText, KCol = Side(KK, KB, KR, "", 1, 2) end
-		local E = { Exp = Now + 8, KText = KText, KCol = KCol, VText = VText, VCol = VCol, Mid = KText ~= "" and "  >  " or "" }
-		E.VText = Count > 1 and (VText .. " x" .. Count) or VText
-		E.KW, E.MW, E.VW = Measure("PB_Small", E.KText), Measure("PB_Small", E.Mid), Measure("PB_Small", E.VText)
-		table.insert(Feed, 1, E)
-		for I = #Feed, MAX_FEED + 1, -1 do Feed[I] = nil end
+		if VK == 2 then vText, vCol = VN, WHITE else vText, vCol = Side(VK == 0 and 1 or 2, VB, VR, "", 1, 2) end
+		if KK == 3 then kText, kCol = KN, WHITE elseif KK == 0 then kText, kCol = "", WHITE else kText, kCol = Side(KK, KB, KR, "", 1, 2) end
+		local e = { Exp = now + 8, KText = kText, KCol = kCol, VText = vText, VCol = vCol, Mid = kText ~= "" and "  >  " or "" }
+		e.VText = count > 1 and (vText .. " x" .. count) or vText
+		e.KW, e.MW, e.VW = Measure("PB_Small", e.KText), Measure("PB_Small", e.Mid), Measure("PB_Small", e.VText)
+		table.insert(Feed, 1, e)
+		for i = #Feed, MAX_FEED + 1, -1 do Feed[i] = nil end
 	end
 end)
 
 net.Receive(PB.Net.Note, function()
-	local Str, Col = net.ReadString(), net.ReadColor(false)
-	chat.AddText(Col, "[PB] ", WHITE, Str)
+	local str, col = net.ReadString(), net.ReadColor(false)
+	chat.AddText(col, "[PB] ", WHITE, str)
 end)
 
 -- Refresh (0.5 s): everything that reads entities or builds strings -------------------------------------------------
 
 local NextRefresh = 0
 
-local function ByName(A, B) return A:GetZoneName() < B:GetZoneName() end
+local function ByName(a, b) return a:GetZoneName() < b:GetZoneName() end
 
-local function Refresh(Now)
-	NextRefresh = Now + 0.5
+local function Refresh(now)
+	NextRefresh = now + 0.5
 
 	-- Bases: name, colour and a pre-built stats line.
 	local PW = 0
-	for I = 1, Bs.N do
-		local E = Entity(Bs.Ent[I])
-		if IsValid(E) and E.GetFactionName then
-			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), FactionColor(E)
-			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
-			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
-			Bs.Row[I] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
-				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E.GetCapNow and E:GetCapNow() or E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
+	for i = 1, Bs.N do
+		local e = Entity(Bs.Ent[i])
+		if IsValid(e) and e.GetFactionName then
+			Bs.Name[i], Bs.Col[i] = e:GetFactionName(), FactionColor(e)
+			NameByEnt[Bs.Ent[i]] = Bs.Name[i]
+			local plan = Bs.Plan[i] ~= "" and ("   " .. Bs.Plan[i]) or ""
+			Bs.Row[i] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
+				e:GetPoints(), Bs.Inc[i], e:GetUnitCount(), e.GetCapNow and e:GetCapNow() or e:GetMaxUnits(), e:GetZonesHeld(), Bs.Kills[i], Bs.Lost[i], plan)
 		else
-			Bs.Col[I], Bs.Row[I] = NEUTRAL, ""
+			Bs.Col[i], Bs.Row[i] = NEUTRAL, ""
 		end
-		Bs.NameW[I] = Measure("PB_Score", Bs.Name[I])
-		PW = max(PW, Bs.NameW[I] + 18 + Measure("PB_Small", Bs.Row[I]) + 12)
+		Bs.NameW[i] = Measure("PB_Score", Bs.Name[i])
+		PW = max(PW, Bs.NameW[i] + 18 + Measure("PB_Small", Bs.Row[i]) + 12)
 	end
 	Bs.PanelW = PW
 
 	-- Zones: sorted, with owner colour and a pre-built label.
-	local List = ZoneList
-	for I = #List, 1, -1 do List[I] = nil end
-	for Z in pairs(PB.ClientZones) do if IsValid(Z) then List[#List + 1] = Z end end
-	table.sort(List, ByName)
-	local Eye = EyePos()
-	for I, Z in ipairs(List) do
-		local P = Z:GetPos()
-		local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
-		Zs.X[I], Zs.Y[I], Zs.Z[I] = P.x, P.y, P.z
-		Zs.Name[I], Zs.Rad[I], Zs.Prog[I], Zs.Cont[I] = Z:GetZoneName(), Z:GetRadius(), Z:GetProgress(), Z:GetContested()
-		Zs.Col[I] = FactionColor(Owner)
-		Zs.CapCol[I] = FactionColor(Cap)
-		Zs.Init[I] = string.sub(Zs.Name[I], 1, 1)
-		local Label = string.format("%s  %dm", Zs.Name[I], floor(Eye:Distance(P) * 0.0254))
-		Zs.Label[I], Zs.LabelW[I] = Label, Measure("PB_Small", Label)
+	local items = ZoneList
+	for i = #items, 1, -1 do items[i] = nil end
+	for z in pairs(PB.ClientZones) do if IsValid(z) then items[#items + 1] = z end end
+	table.sort(items, ByName)
+	local eye = EyePos()
+	for i, z in ipairs(items) do
+		local p = z:GetPos()
+		local owner, cap = z:GetOwnerBase(), z:GetCapBase()
+		Zs.X[i], Zs.Y[i], Zs.Z[i] = p.x, p.y, p.z
+		Zs.Name[i], Zs.Rad[i], Zs.Prog[i], Zs.Cont[i] = z:GetZoneName(), z:GetRadius(), z:GetProgress(), z:GetContested()
+		Zs.Col[i] = FactionColor(owner)
+		Zs.CapCol[i] = FactionColor(cap)
+		Zs.Init[i] = string.sub(Zs.Name[i], 1, 1)
+		local label = string.format("%s  %dm", Zs.Name[i], floor(eye:Distance(p) * 0.0254))
+		Zs.Label[i], Zs.LabelW[i] = label, Measure("PB_Small", label)
 	end
-	Zs.N = #List
+	Zs.N = #items
 end
 
 -- World rings -----------------------------------------------------------------------------------------------------------
 
 local RingPos, RingAng = Vector(), Angle()
 
-hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, Skybox, Skybox3D)
-	if Skybox or Skybox3D or Zs.N == 0 or not HudVar:GetBool() or not HudRings:GetBool() then return end
-	local Eye = EyePos()
-	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
-	for I = 1, Zs.N do
-		local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] - Ez
-		local D2 = Dx * Dx + Dy * Dy + Dz * Dz
+hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, skybox, skybox3D)
+	if skybox or skybox3D or Zs.N == 0 or not HudVar:GetBool() or not HudRings:GetBool() then return end
+	local eye = EyePos()
+	local ex, ey, ez = eye.x, eye.y, eye.z
+	for i = 1, Zs.N do
+		local dx, dy, dz = Zs.X[i] - ex, Zs.Y[i] - ey, Zs.Z[i] - ez
+		local D2 = dx * dx + dy * dy + dz * dz
 		if D2 < 9000 * 9000 then
-			local R, C = Zs.Rad[I], Zs.Col[I]
-			RingPos:SetUnpacked(Zs.X[I], Zs.Y[I], Zs.Z[I] + 6)
+			local r, c = Zs.Rad[i], Zs.Col[i]
+			RingPos:SetUnpacked(Zs.X[i], Zs.Y[i], Zs.Z[i] + 6)
 			cam.Start3D2D(RingPos, RingAng, 1)
-				surface.DrawCircle(0, 0, R, C.r, C.g, C.b, 200)
-				if D2 < 2500 * 2500 then surface.DrawCircle(0, 0, R - 4, C.r, C.g, C.b, 120) end
-				local P = Zs.Prog[I]
-				if P > 0 and P < 1 then
-					local K = Zs.CapCol[I]
-					surface.DrawCircle(0, 0, R * P, K.r, K.g, K.b, 180)
+				surface.DrawCircle(0, 0, r, c.r, c.g, c.b, 200)
+				if D2 < 2500 * 2500 then surface.DrawCircle(0, 0, r - 4, c.r, c.g, c.b, 120) end
+				local p = Zs.Prog[i]
+				if p > 0 and p < 1 then
+					local k = Zs.CapCol[i]
+					surface.DrawCircle(0, 0, r * p, k.r, k.g, k.b, 180)
 				end
 			cam.End3D2D()
 		end
@@ -296,129 +296,129 @@ end)
 local ScreenPos = Vector()
 
 local function DrawScores()
-	local X, Y = 16, 16
-	local Rows = Bs.N + 1
+	local x, y = 16, 16
+	local rows = Bs.N + 1
 	surface.SetDrawColor(0, 0, 0, 120)
-	surface.DrawRect(X - 6, Y - 6, max(Bs.PanelW, 200) + 12, Rows * 24 + 8)
-	for I = 1, Bs.N do
-		local C = Bs.Col[I] or NEUTRAL
-		local RowY = Y + (I - 1) * 24
-		surface.SetDrawColor(C.r, C.g, C.b, 255)
-		surface.DrawRect(X, RowY + 2, 8, 18)
+	surface.DrawRect(x - 6, y - 6, max(Bs.PanelW, 200) + 12, rows * 24 + 8)
+	for i = 1, Bs.N do
+		local c = Bs.Col[i] or NEUTRAL
+		local rowY = y + (i - 1) * 24
+		surface.SetDrawColor(c.r, c.g, c.b, 255)
+		surface.DrawRect(x, rowY + 2, 8, 18)
 		surface.SetFont("PB_Score")
-		Text(Bs.Name[I] or "?", X + 14, RowY + 1, C.r, C.g, C.b, 255)
+		Text(Bs.Name[i] or "?", x + 14, rowY + 1, c.r, c.g, c.b, 255)
 		surface.SetFont("PB_Small")
-		Text(Bs.Row[I] or "", X + 14 + (Bs.NameW[I] or 0) + 12, RowY + 4, 235, 235, 235, 255)
+		Text(Bs.Row[i] or "", x + 14 + (Bs.NameW[i] or 0) + 12, rowY + 4, 235, 235, 235, 255)
 	end
 	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
-	local RowY = Y + Bs.N * 24
+	local rowY = y + Bs.N * 24
 	surface.SetFont("PB_Small")
-	Text(ZonesWord, X, RowY + 4, 200, 200, 200, 255)
-	local SX = X + 52
-	local Blink = floor(CurTime() * 3) % 2 == 0
-	for I = 1, Zs.N do
-		local C = Zs.Col[I]
-		local BX = SX + (I - 1) * 20
-		if Zs.Cont[I] and Blink then surface.SetDrawColor(255, 220, 60, 255) else surface.SetDrawColor(0, 0, 0, 200) end
-		surface.DrawRect(BX - 1, RowY + 3, 18, 18)
-		surface.SetDrawColor(C.r, C.g, C.b, 255)
-		surface.DrawRect(BX, RowY + 4, 16, 16)
-		local P = Zs.Prog[I]
-		if P > 0 and P < 1 then
-			local K = Zs.CapCol[I]
-			surface.SetDrawColor(K.r, K.g, K.b, 255)
-			surface.DrawRect(BX, RowY + 18, 16 * P, 2)
+	Text(ZonesWord, x, rowY + 4, 200, 200, 200, 255)
+	local SX = x + 52
+	local blink = floor(CurTime() * 3) % 2 == 0
+	for i = 1, Zs.N do
+		local c = Zs.Col[i]
+		local BX = SX + (i - 1) * 20
+		if Zs.Cont[i] and blink then surface.SetDrawColor(255, 220, 60, 255) else surface.SetDrawColor(0, 0, 0, 200) end
+		surface.DrawRect(BX - 1, rowY + 3, 18, 18)
+		surface.SetDrawColor(c.r, c.g, c.b, 255)
+		surface.DrawRect(BX, rowY + 4, 16, 16)
+		local p = Zs.Prog[i]
+		if p > 0 and p < 1 then
+			local k = Zs.CapCol[i]
+			surface.SetDrawColor(k.r, k.g, k.b, 255)
+			surface.DrawRect(BX, rowY + 18, 16 * p, 2)
 		end
 	end
 end
 
 local function DrawZones()
-	local Eye = EyePos()
-	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
-	local Blink = floor(CurTime() * 3) % 2 == 0
+	local eye = EyePos()
+	local ex, ey, ez = eye.x, eye.y, eye.z
+	local blink = floor(CurTime() * 3) % 2 == 0
 	surface.SetFont("PB_Small")
-	for I = 1, Zs.N do
-		ScreenPos:SetUnpacked(Zs.X[I], Zs.Y[I], Zs.Z[I] + 140)
-		local S = ScreenPos:ToScreen()
-		if S.visible then
-			local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] + 140 - Ez
-			local Dist = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
-			local C = (Zs.Cont[I] and Blink) and nil or Zs.Col[I]
-			local Size = max(18, min(34, 34 - Dist / 600)) * Scale()
+	for i = 1, Zs.N do
+		ScreenPos:SetUnpacked(Zs.X[i], Zs.Y[i], Zs.Z[i] + 140)
+		local s = ScreenPos:ToScreen()
+		if s.visible then
+			local dx, dy, dz = Zs.X[i] - ex, Zs.Y[i] - ey, Zs.Z[i] + 140 - ez
+			local dist = sqrt(dx * dx + dy * dy + dz * dz)
+			local c = (Zs.Cont[i] and blink) and nil or Zs.Col[i]
+			local size = max(18, min(34, 34 - dist / 600)) * Scale()
 			surface.SetDrawColor(0, 0, 0, 200)
-			surface.DrawRect(S.x - Size / 2, S.y - Size / 2, Size, Size)
-			if C then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
-			surface.DrawRect(S.x - Size / 2 + 2, S.y - Size / 2 + 2, Size - 4, Size - 4)
-			local IW, IH = Measure("PB_Score", Zs.Init[I]), draw.GetFontHeight("PB_Score")
-			Text(Zs.Init[I], S.x - IW / 2, S.y - IH / 2, 0, 0, 0, 255)
-			local P = Zs.Prog[I]
-			if P > 0 and P < 1 then
-				local K = Zs.CapCol[I]
+			surface.DrawRect(s.x - size / 2, s.y - size / 2, size, size)
+			if c then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
+			surface.DrawRect(s.x - size / 2 + 2, s.y - size / 2 + 2, size - 4, size - 4)
+			local IW, IH = Measure("PB_Score", Zs.Init[i]), draw.GetFontHeight("PB_Score")
+			Text(Zs.Init[i], s.x - IW / 2, s.y - IH / 2, 0, 0, 0, 255)
+			local p = Zs.Prog[i]
+			if p > 0 and p < 1 then
+				local k = Zs.CapCol[i]
 				surface.SetDrawColor(0, 0, 0, 160)
-				surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40, 4)
-				surface.SetDrawColor(K.r, K.g, K.b, 255)
-				surface.DrawRect(S.x - 20, S.y + Size / 2 + 3, 40 * P, 4)
+				surface.DrawRect(s.x - 20, s.y + size / 2 + 3, 40, 4)
+				surface.SetDrawColor(k.r, k.g, k.b, 255)
+				surface.DrawRect(s.x - 20, s.y + size / 2 + 3, 40 * p, 4)
 			end
-			if Dist < 6000 then
+			if dist < 6000 then
 				surface.SetFont("PB_Small")
-				Text(Zs.Label[I], S.x - Zs.LabelW[I] / 2, S.y + Size / 2 + 9, 255, 255, 255, 255)
+				Text(Zs.Label[i], s.x - Zs.LabelW[i] / 2, s.y + size / 2 + 9, 255, 255, 255, 255)
 			end
 		end
 	end
 end
 
 local function DrawUnits()
-	local Eye = EyePos()
-	local Ex, Ey, Ez = Eye.x, Eye.y, Eye.z
-	for K = 1, Us.NDraw do
-		local I = Us.Draw[K]
-		local Dx, Dy, Dz = Us.X[I] - Ex, Us.Y[I] - Ey, Us.Z[I] - Ez
-		local D2 = Dx * Dx + Dy * Dy + Dz * Dz
+	local eye = EyePos()
+	local ex, ey, ez = eye.x, eye.y, eye.z
+	for k = 1, Us.NDraw do
+		local i = Us.Draw[k]
+		local dx, dy, dz = Us.X[i] - ex, Us.Y[i] - ey, Us.Z[i] - ez
+		local D2 = dx * dx + dy * dy + dz * dz
 		if D2 < UNIT_RANGE_SQR then
-			ScreenPos:SetUnpacked(Us.X[I], Us.Y[I], Us.Z[I] + 150)
-			local S = ScreenPos:ToScreen()
-			if S.visible then
-				local C = Bs.Col[Us.B[I]] or NEUTRAL
-				local X, Y = S.x, S.y
+			ScreenPos:SetUnpacked(Us.X[i], Us.Y[i], Us.Z[i] + 150)
+			local s = ScreenPos:ToScreen()
+			if s.visible then
+				local c = Bs.Col[Us.B[i]] or NEUTRAL
+				local x, y = s.x, s.y
 				surface.SetDrawColor(0, 0, 0, 220)
-				surface.DrawRect(X - 8, Y - 8, 16, 16)
-				surface.SetDrawColor(C.r, C.g, C.b, 255)
-				surface.DrawRect(X - 6, Y - 6, 12, 12)
+				surface.DrawRect(x - 8, y - 8, 16, 16)
+				surface.SetDrawColor(c.r, c.g, c.b, 255)
+				surface.DrawRect(x - 6, y - 6, 12, 12)
 				surface.SetDrawColor(0, 0, 0, 160)
-				surface.DrawRect(X - 10, Y + 10, 20, 3)
-				local HP = Us.HP[I]
-				if HP > 0.5 then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
-				surface.DrawRect(X - 10, Y + 10, 20 * HP, 3)
-				if K <= MAX_LABELS and D2 < LABEL_RANGE_SQR then
+				surface.DrawRect(x - 10, y + 10, 20, 3)
+				local HP = Us.HP[i]
+				if HP > 0.5 then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
+				surface.DrawRect(x - 10, y + 10, 20 * HP, 3)
+				if k <= MAX_LABELS and D2 < LABEL_RANGE_SQR then
 					surface.SetFont("PB_Small")
-					Text(Us.Label[I], X - Us.LabelW[I] / 2, Y - 26, 255, 255, 255, 255)
+					Text(Us.Label[i], x - Us.LabelW[i] / 2, y - 26, 255, 255, 255, 255)
 				end
-				if Us.Eng[I] then
+				if Us.Eng[i] then
 					surface.SetFont("PB_Score")
-					Text("!", X + 11, Y - 10, 255, 220, 60, 255)
+					Text("!", x + 11, y - 10, 255, 220, 60, 255)
 				end
 			end
 		end
 	end
 end
 
-local function DrawFeed(Now)
-	local W = ScrW()
+local function DrawFeed(now)
+	local w = ScrW()
 	surface.SetFont("PB_Small")
-	local Y = 16
-	for I = #Feed, 1, -1 do if Now > Feed[I].Exp then table.remove(Feed, I) end end
-	for I = 1, #Feed do
-		local E = Feed[I]
-		local A = min(255, (E.Exp - Now) * 255)
-		local Total = E.KW + E.MW + E.VW
-		local X = W - 16 - Total
-		surface.SetDrawColor(0, 0, 0, A * 0.45)
-		surface.DrawRect(X - 6, Y - 2, Total + 12, 20)
+	local y = 16
+	for i = #Feed, 1, -1 do if now > Feed[i].Exp then table.remove(Feed, i) end end
+	for i = 1, #Feed do
+		local e = Feed[i]
+		local a = min(255, (e.Exp - now) * 255)
+		local total = e.KW + e.MW + e.VW
+		local x = w - 16 - total
+		surface.SetDrawColor(0, 0, 0, a * 0.45)
+		surface.DrawRect(x - 6, y - 2, total + 12, 20)
 		surface.SetFont("PB_Small")
-		Text(E.KText, X, Y, E.KCol.r, E.KCol.g, E.KCol.b, A)
-		Text(E.Mid, X + E.KW, Y, 220, 220, 220, A)
-		Text(E.VText, X + E.KW + E.MW, Y, E.VCol.r, E.VCol.g, E.VCol.b, A)
-		Y = Y + 22
+		Text(e.KText, x, y, e.KCol.r, e.KCol.g, e.KCol.b, a)
+		Text(e.Mid, x + e.KW, y, 220, 220, 220, a)
+		Text(e.VText, x + e.KW + e.MW, y, e.VCol.r, e.VCol.g, e.VCol.b, a)
+		y = y + 22
 	end
 end
 
@@ -426,89 +426,89 @@ end
 -- PB.SendAggro, sent on change). Top right, in the faction's colour; labels rebuilt twice a second, not per frame.
 local Aggro, AggroLabelAt = {}, 0
 net.Receive(PB.Net.Aggro, function()
-	for I = #Aggro, 1, -1 do Aggro[I] = nil end
-	for I = 1, net.ReadUInt(3) do Aggro[I] = { Base = net.ReadUInt(MAX_EDICT_BITS), Until = net.ReadFloat(), Label = "", Col = NEUTRAL } end
+	for i = #Aggro, 1, -1 do Aggro[i] = nil end
+	for i = 1, net.ReadUInt(3) do Aggro[i] = { Base = net.ReadUInt(MAX_EDICT_BITS), Until = net.ReadFloat(), Label = "", Col = NEUTRAL } end
 	AggroLabelAt = 0
 end)
 
-local function DrawAggro(Now)
+local function DrawAggro(now)
 	if #Aggro == 0 then return end
-	if Now >= AggroLabelAt then
-		AggroLabelAt = Now + 0.5
-		for I = #Aggro, 1, -1 do
-			local A = Aggro[I]
-			local Left = A.Until - Now
-			if Left <= 0 then table.remove(Aggro, I) else
-				local B = Entity(A.Base)
-				local Name = IsValid(B) and B.GetFactionName and B:GetFactionName() or "A faction"
-				A.Col = FactionColor(B)
-				A.Label = PB.L("hud.hostile", "%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
+	if now >= AggroLabelAt then
+		AggroLabelAt = now + 0.5
+		for i = #Aggro, 1, -1 do
+			local a = Aggro[i]
+			local left = a.Until - now
+			if left <= 0 then table.remove(Aggro, i) else
+				local b = Entity(a.Base)
+				local name = IsValid(b) and b.GetFactionName and b:GetFactionName() or "A faction"
+				a.Col = FactionColor(b)
+				a.Label = PB.L("hud.hostile", "%s hostile  %d:%02d", name, floor(left / 60), floor(left % 60))
 			end
 		end
 	end
-	local W = ScrW()
-	for I, A in ipairs(Aggro) do
-		local TW = Measure("PB_Score", A.Label)
-		Text(A.Label, W - TW - 24, 24 + (I - 1) * 24, A.Col.r, A.Col.g, A.Col.b, 255)
+	local w = ScrW()
+	for i, a in ipairs(Aggro) do
+		local TW = Measure("PB_Score", a.Label)
+		Text(a.Label, w - TW - 24, 24 + (i - 1) * 24, a.Col.r, a.Col.g, a.Col.b, 255)
 	end
 end
 
-local function DrawHunt(Now)
-	if Hunt.N == 0 or Now - Hunt.At > 2.5 then return end
-	local W, H = ScrW(), ScrH()
-	local Pulse = 0.55 + 0.45 * sin(Now * 7)
-	local A = floor(255 * Pulse)
+local function DrawHunt(now)
+	if Hunt.N == 0 or now - Hunt.At > 2.5 then return end
+	local w, h = ScrW(), ScrH()
+	local pulse = 0.55 + 0.45 * sin(now * 7)
+	local a = floor(255 * pulse)
 	-- red frame around the screen
-	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], A * 0.5)
-	surface.DrawRect(0, 0, W, 6) surface.DrawRect(0, H - 6, W, 6) surface.DrawRect(0, 0, 6, H) surface.DrawRect(W - 6, 0, 6, H)
+	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], a * 0.5)
+	surface.DrawRect(0, 0, w, 6) surface.DrawRect(0, h - 6, w, 6) surface.DrawRect(0, 0, 6, h) surface.DrawRect(w - 6, 0, 6, h)
 	-- measured at draw time: widths taken when the message arrived go stale when fonts are rebuilt for a new resolution
 	local TW, TH = Measure("PB_Big", Hunt.Text), draw.GetFontHeight("PB_Big")
-	Text(Hunt.Text, (W - TW) / 2, H * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
+	Text(Hunt.Text, (w - TW) / 2, h * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
 	local DW = Measure("PB_Score", Hunt.Detail)
-	Text(Hunt.Detail, (W - DW) / 2, H * 0.12 + TH + 4, 255, 255, 255, 255)
+	Text(Hunt.Detail, (w - DW) / 2, h * 0.12 + TH + 4, 255, 255, 255, 255)
 
 	-- Where from: compare the bearing to the nearest hunter with where we are looking.
-	local Eye = EyePos()
-	local Bearing = math.deg(math.atan2(Hunt.Y - Eye.y, Hunt.X - Eye.x))
-	local Rel = (Bearing - EyeAngles().y + 180) % 360 - 180   -- -180..180, positive = to the left
-	local Arrow
-	if Rel > 150 or Rel < -150 then Arrow = "BEHIND YOU"
-	elseif Rel > 30 then Arrow = "<<< LEFT"
-	elseif Rel < -30 then Arrow = "RIGHT >>>"
-	else Arrow = "AHEAD" end
+	local eye = EyePos()
+	local bearing = math.deg(math.atan2(Hunt.Y - eye.y, Hunt.X - eye.x))
+	local rel = (bearing - EyeAngles().y + 180) % 360 - 180   -- -180..180, positive = to the left
+	local arrow
+	if rel > 150 or rel < -150 then arrow = "BEHIND YOU"
+	elseif rel > 30 then arrow = "<<< LEFT"
+	elseif rel < -30 then arrow = "RIGHT >>>"
+	else arrow = "AHEAD" end
 	surface.SetFont("PB_Score")
-	local AW = Measure("PB_Score", Arrow)
-	local AX = Rel > 30 and Rel <= 150 and 24 or (Rel < -30 and Rel >= -150 and W - AW - 24 or (W - AW) / 2)
-	local AY = (Rel > 150 or Rel < -150) and H - 80 or ((Rel > 30 or Rel < -30) and H / 2 or H * 0.12 + 66)
-	Text(Arrow, AX, AY, 255, 220, 60, 255)
+	local AW = Measure("PB_Score", arrow)
+	local AX = rel > 30 and rel <= 150 and 24 or (rel < -30 and rel >= -150 and w - AW - 24 or (w - AW) / 2)
+	local AY = (rel > 150 or rel < -150) and h - 80 or ((rel > 30 or rel < -30) and h / 2 or h * 0.12 + 66)
+	Text(arrow, AX, AY, 255, 220, 60, 255)
 end
 
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
-	local Now = CurTime()
-	if Now >= NextRefresh then Refresh(Now) end
+	local now = CurTime()
+	if now >= NextRefresh then Refresh(now) end
 
 	if HudScores:GetBool() and Bs.N > 0 then DrawScores() end
 	DrawZones()
 	if HudUnits:GetBool() then DrawUnits() end
-	if HudFeed:GetBool() then DrawFeed(Now) end
-	DrawHunt(Now)
-	DrawAggro(Now)
+	if HudFeed:GetBool() then DrawFeed(now) end
+	DrawHunt(now)
+	DrawAggro(now)
 end)
 
 
 -- Client-side corpses of PB soldiers (servers without server ragdolls): same rule as the server's, 8 s and at most 6,
 -- so a long war does not pile up ragdolls that cost every client frames.
 local Corpses = {}
-hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(Owner, Rag)
-	if not (IsValid(Owner) and IsValid(Rag) and Owner:GetNWBool("PB_Inf", false)) then return end
-	for I = #Corpses, 1, -1 do if not IsValid(Corpses[I]) then table.remove(Corpses, I) end end
-	Corpses[#Corpses + 1] = Rag
+hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
+	if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("PB_Inf", false)) then return end
+	for i = #Corpses, 1, -1 do if not IsValid(Corpses[i]) then table.remove(Corpses, i) end end
+	Corpses[#Corpses + 1] = rag
 	while #Corpses > 6 do
-		local Old = table.remove(Corpses, 1)
-		if IsValid(Old) then Old:Remove() end
+		local old = table.remove(Corpses, 1)
+		if IsValid(old) then old:Remove() end
 	end
-	timer.Simple(8, function() if IsValid(Rag) then Rag:Remove() end end)
+	timer.Simple(8, function() if IsValid(rag) then rag:Remove() end end)
 end)
 
 -- Client lag profile (tools/live.py, docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
@@ -518,90 +518,90 @@ local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDraw
 	"RenderScene", "RenderScreenspaceEffects", "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
 	"PostDrawTranslucentRenderables", "CalcView", "CreateMove", "PreDrawHalos", "PostDrawEffects", "NeedsDepthPass", "PreDrawViewModel" }
 concommand.Add("pb_live_cl_prof", function()
-	local Saved, Cost, Seen = {}, {}, {}
-	for _, Ev in ipairs(CL_EVENTS) do
-		if not Seen[Ev] then
-			Seen[Ev] = true
-			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-				if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (sv_live.lua prof probe)
-					local Key = Ev .. " / " .. tostring(Name)
-					Saved[#Saved + 1] = { Ev, Name, Fn }
-					hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
-						local T = SysTime()
-						local A, B, C, D, E, F = Fn(...)
-						Cost[Key] = (Cost[Key] or 0) + (SysTime() - T)
-						return A, B, C, D, E, F
+	local saved, cost, seen = {}, {}, {}
+	for _, ev in ipairs(CL_EVENTS) do
+		if not seen[ev] then
+			seen[ev] = true
+			for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
+				if isfunction(fn) and isstring(name) then -- object-keyed hooks are left alone (sv_live.lua prof probe)
+					local key = ev .. " / " .. tostring(name)
+					saved[#saved + 1] = { ev, name, fn }
+					hook.Add(ev, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
+						local t = SysTime()
+						local a, b, c, d, e, f = fn(...)
+						cost[key] = (cost[key] or 0) + (SysTime() - t)
+						return a, b, c, d, e, f
 					end)
 				end
 			end
 		end
 	end
-	local Frames, Worst, Last, T0 = 0, 0, SysTime(), SysTime()
+	local frames, worst, last, T0 = 0, 0, SysTime(), SysTime()
 	hook.Add("Think", "PB_LiveClFrames", function()
-		local Now = SysTime()
-		Frames, Worst, Last = Frames + 1, math.max(Worst, Now - Last), Now
+		local now = SysTime()
+		frames, worst, last = frames + 1, math.max(worst, now - last), now
 	end)
 	timer.Simple(5, function() xpcall(function()
 		hook.Remove("Think", "PB_LiveClFrames")
-		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
-		local Wall = SysTime() - T0
-		local Hooks = {}
-		for K, V in pairs(Cost) do Hooks[#Hooks + 1] = { Hook = K, MsPerSec = V * 1000 / Wall } end
-		table.sort(Hooks, function(A, B) return A.MsPerSec > B.MsPerSec end)
-		while #Hooks > 25 do table.remove(Hooks) end
-		local Sum = 0
-		for _, H in ipairs(Hooks) do Sum = Sum + H.MsPerSec end
-		local Classes = {}
-		for _, E in ipairs(ents.GetAll()) do local C = E:GetClass() Classes[C] = (Classes[C] or 0) + 1 end
-		local Top = {}
-		for K, V in pairs(Classes) do Top[#Top + 1] = { K, V } end
-		table.sort(Top, function(A, B) return A[2] > B[2] end)
-		while #Top > 15 do table.remove(Top) end
-		local Models = {}
-		for _, E in ipairs(ents.GetAll()) do
-			local C = E:GetClass()
-			if C == "class C_BaseFlex" or C == "prop_physics" or C:find("prop2mesh", 1, true) or C == "base_anim" then
-				local K = C .. " " .. (E:GetModel() or "?") .. (E:GetNoDraw() and " (nodraw)" or "")
-				Models[K] = (Models[K] or 0) + 1
+		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
+		local wall = SysTime() - T0
+		local hooks = {}
+		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / wall } end
+		table.sort(hooks, function(a, b) return a.MsPerSec > b.MsPerSec end)
+		while #hooks > 25 do table.remove(hooks) end
+		local sum = 0
+		for _, h in ipairs(hooks) do sum = sum + h.MsPerSec end
+		local classes = {}
+		for _, e in ipairs(ents.GetAll()) do local c = e:GetClass() classes[c] = (classes[c] or 0) + 1 end
+		local top = {}
+		for k, v in pairs(classes) do top[#top + 1] = { k, v } end
+		table.sort(top, function(a, b) return a[2] > b[2] end)
+		while #top > 15 do table.remove(top) end
+		local models = {}
+		for _, e in ipairs(ents.GetAll()) do
+			local c = e:GetClass()
+			if c == "class C_BaseFlex" or c == "prop_physics" or c:find("prop2mesh", 1, true) or c == "base_anim" then
+				local k = c .. " " .. (e:GetModel() or "?") .. (e:GetNoDraw() and " (nodraw)" or "")
+				models[k] = (models[k] or 0) + 1
 			end
 		end
-		local TopM = {}
-		for K, V in pairs(Models) do TopM[#TopM + 1] = { K, V } end
-		table.sort(TopM, function(A, B) return A[2] > B[2] end)
-		while #TopM > 15 do table.remove(TopM) end
+		local topM = {}
+		for k, v in pairs(models) do topM[#topM + 1] = { k, v } end
+		table.sort(topM, function(a, b) return a[2] > b[2] end)
+		while #topM > 15 do table.remove(topM) end
 		file.CreateDir("pb_live")
-		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Models = TopM, FPS = Frames / Wall, WorstFrameMs = Worst * 1000, HooksMsPerSec = Sum,
-			Hooks = Hooks, Entities = #ents.GetAll(), Classes = Top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
+		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Models = topM, FPS = frames / wall, WorstFrameMs = worst * 1000, HooksMsPerSec = sum,
+			Hooks = hooks, Entities = #ents.GetAll(), Classes = top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
 		MsgN("[PB-live] client profile written: data/pb_live/cl_prof.json")
-	end, function(Err)
-		for _, S in ipairs(Saved) do hook.Add(S[1], S[2], S[3]) end
+	end, function(err)
+		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
 		file.CreateDir("pb_live")
-		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
+		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(err) .. " | " .. debug.traceback() }))
 	end) end)
 end, nil, "Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json).")
 
 -- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
-concommand.Add("pb_live_cl_fps", function(_, _, Args)
-	local Tag = tostring(Args[1] or "x")
-	local Times, Last, T0, Unfocused = {}, SysTime(), SysTime(), 0
+concommand.Add("pb_live_cl_fps", function(_, _, args)
+	local tag = tostring(args[1] or "x")
+	local times, last, T0, unfocused = {}, SysTime(), SysTime(), 0
 	hook.Add("Think", "PB_LiveFps", function()
-		local Now = SysTime()
-		if not system.HasFocus() then Unfocused = Unfocused + 1 end
-		Times[#Times + 1] = Now - Last
-		Last = Now
+		local now = SysTime()
+		if not system.HasFocus() then unfocused = unfocused + 1 end
+		times[#times + 1] = now - last
+		last = now
 	end)
 	timer.Simple(5, function()
 		hook.Remove("Think", "PB_LiveFps")
-		table.sort(Times)
-		local N, Sum = #Times, 0
-		for _, T in ipairs(Times) do Sum = Sum + T end
-		local Low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
-		local K = math.max(1, math.floor(N * 0.01))
-		for I = N - K + 1, N do Low = Low + (Times[I] or 0) end
+		table.sort(times)
+		local n, sum = #times, 0
+		for _, t in ipairs(times) do sum = sum + t end
+		local low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
+		local k = math.max(1, math.floor(n * 0.01))
+		for i = n - k + 1, n do low = low + (times[i] or 0) end
 		file.CreateDir("pb_live")
-		file.Write("pb_live/fps_" .. Tag .. ".json", util.TableToJSON({ Tag = Tag, Frames = N, FPS = N / (SysTime() - T0),
-			AvgMs = N > 0 and Sum / N * 1000 or 0, WorstMs = (Times[N] or 0) * 1000, Low1FPS = Low > 0 and K / Low or 0,
-			Focused = Unfocused == 0, UnfocusedFrames = Unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
+		file.Write("pb_live/fps_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Frames = n, FPS = n / (SysTime() - T0),
+			AvgMs = n > 0 and sum / n * 1000 or 0, WorstMs = (times[n] or 0) * 1000, Low1FPS = low > 0 and k / low or 0,
+			Focused = unfocused == 0, UnfocusedFrames = unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
 	end)
 end, nil, "Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json).")
 
@@ -612,72 +612,72 @@ local RENDER_EVENTS = { "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables",
 	"PostDrawTranslucentRenderables", "RenderScreenspaceEffects", "PostDrawEffects", "PreDrawHalos", "PreRender", "PostRender",
 	"RenderScene", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreDrawSkyBox", "PostDrawSkyBox" }
 concommand.Add("pb_live_cl_classab", function()
-	local Counts = {}
-	for _, E in ipairs(ents.GetAll()) do
-		if not E:IsPlayer() and not E:IsWeapon() and E ~= LocalPlayer():GetViewModel() then
-			local C = E:GetClass()
-			Counts[C] = (Counts[C] or 0) + 1
+	local counts = {}
+	for _, e in ipairs(ents.GetAll()) do
+		if not e:IsPlayer() and not e:IsWeapon() and e ~= LocalPlayer():GetViewModel() then
+			local c = e:GetClass()
+			counts[c] = (counts[c] or 0) + 1
 		end
 	end
-	local Classes = {}
-	for C, N in pairs(Counts) do if N >= 3 then Classes[#Classes + 1] = { C, N } end end
-	table.sort(Classes, function(A, B) return A[2] > B[2] end)
-	while #Classes > 14 do table.remove(Classes) end
+	local classes = {}
+	for c, n in pairs(counts) do if n >= 3 then classes[#classes + 1] = { c, n } end end
+	table.sort(classes, function(a, b) return a[2] > b[2] end)
+	while #classes > 14 do table.remove(classes) end
 	-- A baseline window before every test: the scene changes during the run (fights start and end), so each test is
 	-- compared with the frames just before it, not with one baseline at the start.
-	local Tests = {}
-	for _, C in ipairs(Classes) do
-		Tests[#Tests + 1] = { Name = "baseline" }
-		Tests[#Tests + 1] = { Name = "hide " .. C[1], Class = C[1], Count = C[2] }
+	local tests = {}
+	for _, c in ipairs(classes) do
+		tests[#tests + 1] = { Name = "baseline" }
+		tests[#tests + 1] = { Name = "hide " .. c[1], Class = c[1], Count = c[2] }
 	end
-	Tests[#Tests + 1] = { Name = "baseline" }
-	Tests[#Tests + 1] = { Name = "render hooks off", Hooks = true }
-	local Results, Hidden, SavedHooks = {}, {}, {}
-	local function Apply(T, On)
-		if T.Class then
-			if On then
-				for _, E in ipairs(ents.FindByClass(T.Class)) do if not E:GetNoDraw() then E:SetNoDraw(true) Hidden[#Hidden + 1] = E end end
+	tests[#tests + 1] = { Name = "baseline" }
+	tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
+	local results, hidden, savedHooks = {}, {}, {}
+	local function Apply(t, on)
+		if t.Class then
+			if on then
+				for _, e in ipairs(ents.FindByClass(t.Class)) do if not e:GetNoDraw() then e:SetNoDraw(true) hidden[#hidden + 1] = e end end
 			else
-				for _, E in ipairs(Hidden) do if IsValid(E) then E:SetNoDraw(false) end end
-				Hidden = {}
+				for _, e in ipairs(hidden) do if IsValid(e) then e:SetNoDraw(false) end end
+				hidden = {}
 			end
-		elseif T.Hooks then
-			if On then
-				for _, Ev in ipairs(RENDER_EVENTS) do
-					for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-						SavedHooks[#SavedHooks + 1] = { Ev, Name, Fn }
-						hook.Remove(Ev, Name)
+		elseif t.Hooks then
+			if on then
+				for _, ev in ipairs(RENDER_EVENTS) do
+					for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
+						savedHooks[#savedHooks + 1] = { ev, name, fn }
+						hook.Remove(ev, name)
 					end
 				end
 			else
-				for _, S in ipairs(SavedHooks) do hook.Add(S[1], S[2], S[3]) end
-				SavedHooks = {}
+				for _, s in ipairs(savedHooks) do hook.Add(s[1], s[2], s[3]) end
+				savedHooks = {}
 			end
 		end
 	end
-	local I = 0
+	local i = 0
 	local function Next()
-		I = I + 1
-		local T = Tests[I]
-		if not T then
+		i = i + 1
+		local t = tests[i]
+		if not t then
 			file.CreateDir("pb_live")
-			file.Write("pb_live/cl_classab.json", util.TableToJSON(Results, true))
+			file.Write("pb_live/cl_classab.json", util.TableToJSON(results, true))
 			MsgN("[PB-live] class A/B written")
 			return
 		end
-		Apply(T, true)
-		local Frames, Unfocused, T0 = 0, 0, nil
+		Apply(t, true)
+		local frames, unfocused, T0 = 0, 0, nil
 		timer.Simple(0.5, function() -- let the change settle for half a second before measuring
 			T0 = SysTime()
 			hook.Add("Think", "PB_LiveClassAB", function()
-				Frames = Frames + 1
-				if not system.HasFocus() then Unfocused = Unfocused + 1 end
+				frames = frames + 1
+				if not system.HasFocus() then unfocused = unfocused + 1 end
 			end)
 			timer.Simple(2, function()
 				hook.Remove("Think", "PB_LiveClassAB")
-				local Wall = SysTime() - T0
-				Apply(T, false)
-				Results[#Results + 1] = { Test = T.Name, Count = T.Count, FPS = Frames / Wall, AvgMs = Frames > 0 and Wall / Frames * 1000 or 0, Focused = Unfocused == 0 }
+				local wall = SysTime() - T0
+				Apply(t, false)
+				results[#results + 1] = { Test = t.Name, Count = t.Count, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, Focused = unfocused == 0 }
 				Next()
 			end)
 		end)

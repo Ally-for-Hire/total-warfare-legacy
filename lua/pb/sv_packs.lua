@@ -10,132 +10,132 @@ local Packs = PB.Packs
 
 Packs.Root = "data_static/acf_public_dupes"
 
-local function SkipSpace(S, I)
+local function SkipSpace(s, i)
 	while true do
-		local C = S:sub(I, I)
-		if C == "" then return I end
-		if C:match("%s") then
-			I = I + 1
-		elseif S:sub(I, I + 1) == "--" then
-			local NL = S:find("\n", I, true)
-			if not NL then return #S + 1 end
-			I = NL + 1
+		local c = s:sub(i, i)
+		if c == "" then return i end
+		if c:match("%s") then
+			i = i + 1
+		elseif s:sub(i, i + 1) == "--" then
+			local NL = s:find("\n", i, true)
+			if not NL then return #s + 1 end
+			i = NL + 1
 		else
-			return I
+			return i
 		end
 	end
 end
 
 -- Reads one SQL value starting at I: 'string' (with '' escapes), number, or NULL.
-local function ReadValue(S, I)
-	I = SkipSpace(S, I)
-	local C = S:sub(I, I)
-	if C == "'" then
-		local Parts, J = {}, I + 1
+local function ReadValue(s, i)
+	i = SkipSpace(s, i)
+	local c = s:sub(i, i)
+	if c == "'" then
+		local parts, j = {}, i + 1
 		while true do
-			local Q = S:find("'", J, true)
-			if not Q then return nil, #S + 1 end
-			Parts[#Parts + 1] = S:sub(J, Q - 1)
-			if S:sub(Q + 1, Q + 1) == "'" then
-				Parts[#Parts + 1] = "'"
-				J = Q + 2
+			local q = s:find("'", j, true)
+			if not q then return nil, #s + 1 end
+			parts[#parts + 1] = s:sub(j, q - 1)
+			if s:sub(q + 1, q + 1) == "'" then
+				parts[#parts + 1] = "'"
+				j = q + 2
 			else
-				return table.concat(Parts), Q + 1
+				return table.concat(parts), q + 1
 			end
 		end
 	end
-	local Tok, J = S:match("^([^,%)%s]+)()", I)
-	if not Tok then return nil, I end
-	if Tok:upper() == "NULL" then return nil, J end
-	return tonumber(Tok) or Tok, J
+	local tok, j = s:match("^([^,%)%s]+)()", i)
+	if not tok then return nil, i end
+	if tok:upper() == "NULL" then return nil, j end
+	return tonumber(tok) or tok, j
 end
 
 --- Parses every INSERT in a pack.txt. Returns { [table] = { rowTable, ... } }.
-function Packs.ParseSQL(S)
-	local Out = {}
-	local Pos = 1
+function Packs.ParseSQL(s)
+	local out = {}
+	local pos = 1
 	while true do
-		local A, B, Tbl, Cols = S:find("[Ii][Nn][Ss][Ee][Rr][Tt]%s+[Ii][Nn][Tt][Oo]%s+([%w_]+)%s*(%b())", Pos)
-		if not A then break end
-		local Names = {}
-		for Col in Cols:sub(2, -2):gmatch("[%w_]+") do Names[#Names + 1] = Col:lower() end
+		local a, b, tbl, cols = s:find("[Ii][Nn][Ss][Ee][Rr][Tt]%s+[Ii][Nn][Tt][Oo]%s+([%w_]+)%s*(%b())", pos)
+		if not a then break end
+		local names = {}
+		for col in cols:sub(2, -2):gmatch("[%w_]+") do names[#names + 1] = col:lower() end
 
-		local I = SkipSpace(S, B + 1)
-		local V = S:match("^[Vv][Aa][Ll][Uu][Ee][Ss]", I)
-		if not V then Pos = B + 1 else
-			I = I + 6
-			local Rows = Out[Tbl] or {}
-			Out[Tbl] = Rows
+		local i = SkipSpace(s, b + 1)
+		local v = s:match("^[Vv][Aa][Ll][Uu][Ee][Ss]", i)
+		if not v then pos = b + 1 else
+			i = i + 6
+			local rows = out[tbl] or {}
+			out[tbl] = rows
 			while true do
-				I = SkipSpace(S, I)
-				if S:sub(I, I) ~= "(" then break end
-				I = I + 1
-				local Row, Col = {}, 1
+				i = SkipSpace(s, i)
+				if s:sub(i, i) ~= "(" then break end
+				i = i + 1
+				local row, col = {}, 1
 				while true do
-					local Val
-					Val, I = ReadValue(S, I)
-					if Names[Col] then Row[Names[Col]] = Val end
-					Col = Col + 1
-					I = SkipSpace(S, I)
-					local C = S:sub(I, I)
-					I = I + 1
-					if C ~= "," then break end -- ")" or malformed
+					local val
+					val, i = ReadValue(s, i)
+					if names[col] then row[names[col]] = val end
+					col = col + 1
+					i = SkipSpace(s, i)
+					local c = s:sub(i, i)
+					i = i + 1
+					if c ~= "," then break end -- ")" or malformed
 				end
-				Rows[#Rows + 1] = Row
-				I = SkipSpace(S, I)
-				local C = S:sub(I, I)
-				if C == "," then I = I + 1 else break end
+				rows[#rows + 1] = row
+				i = SkipSpace(s, i)
+				local c = s:sub(i, i)
+				if c == "," then i = i + 1 else break end
 			end
-			Pos = I
+			pos = i
 		end
 	end
-	return Out
+	return out
 end
 
 --- Lists bundled vehicles: { {ID, File, Pack, PackName, Author, Name, Type, RawType, Mobility, Cost, WeightT, Description}, ... }
-function Packs.Scan(ReadFile, FindDirs)
-	local List = {}
-	for _, Dir in ipairs(FindDirs(Packs.Root)) do
-		local Text = ReadFile(Packs.Root .. "/" .. Dir .. "/pack.txt")
-		if Text then
-			local Parsed = Packs.ParseSQL(Text)
-			local PackRow = (Parsed.PackData or {})[1] or {}
-			for _, R in ipairs(Parsed.DupeData or {}) do
-				if isstring(R.path) and not R.path:find("..", 1, true) then
-					local Weight = tonumber(R.weight) or 0
+function Packs.Scan(readFile, findDirs)
+	local items = {}
+	for _, dir in ipairs(findDirs(Packs.Root)) do
+		local text = readFile(Packs.Root .. "/" .. dir .. "/pack.txt")
+		if text then
+			local parsed = Packs.ParseSQL(text)
+			local packRow = (parsed.PackData or {})[1] or {}
+			for _, r in ipairs(parsed.DupeData or {}) do
+				if isstring(r.path) and not r.path:find("..", 1, true) then
+					local weight = tonumber(r.weight) or 0
 					-- Packs disagree on units: some list tonnes, others kilograms.
-					if Weight > 500 then Weight = Weight / 1000 end
-					List[#List + 1] = {
-						ID = "acf:" .. Dir .. "/" .. R.path,
-						File = Packs.Root .. "/" .. Dir .. "/" .. R.path .. ".txt",
-						Pack = Dir, PackName = PackRow.packname or Dir, Author = PackRow.author,
-						Name = R.name or R.path, RawType = R.type, Type = PB.NormalizeType(R.type),
-						Mobility = R.mobility, Cost = tonumber(R.cost), WeightT = Weight,
-						Description = R.description,
+					if weight > 500 then weight = weight / 1000 end
+					items[#items + 1] = {
+						ID = "acf:" .. dir .. "/" .. r.path,
+						File = Packs.Root .. "/" .. dir .. "/" .. r.path .. ".txt",
+						Pack = dir, PackName = packRow.packname or dir, Author = packRow.author,
+						Name = r.name or r.path, RawType = r.type, Type = PB.NormalizeType(r.type),
+						Mobility = r.mobility, Cost = tonumber(r.cost), WeightT = weight,
+						Description = r.description,
 					}
 				end
 			end
 		end
 	end
-	return List
+	return items
 end
 
 --- Mobility read from the dupe's own parts, because pack metadata can be wrong (the Bandidi helicopter is listed as a
 --- Tracked MBT): "Air" when it carries rotor/wing airfoils and no tracks or wheels, "Tracked" with track entities,
 --- "Wheeled" with wheel models, nil when the parts do not say. Pure: only reads the decoded entity table.
-function Packs.PartsMobility(Entities)
-	local Air, Tracks, Wheels = 0, 0, 0
-	for _, Ent in pairs(Entities or {}) do
-		local C, M = Ent.Class, Ent.Model
-		if C == "primitive_airfoil" then Air = Air + 1
-		elseif isstring(C) and C:find("^sent_tanktracks") then Tracks = Tracks + 1
-		elseif isstring(M) then
-			M = M:lower()
-			if M:find("wheel", 1, true) and not M:find("flywheel", 1, true) then Wheels = Wheels + 1 end -- not gearbox flywheels
+function Packs.PartsMobility(entities)
+	local air, tracks, wheels = 0, 0, 0
+	for _, ent in pairs(entities or {}) do
+		local c, m = ent.Class, ent.Model
+		if c == "primitive_airfoil" then air = air + 1
+		elseif isstring(c) and c:find("^sent_tanktracks") then tracks = tracks + 1
+		elseif isstring(m) then
+			m = m:lower()
+			if m:find("wheel", 1, true) and not m:find("flywheel", 1, true) then wheels = wheels + 1 end -- not gearbox flywheels
 		end
 	end
-	if Tracks > 0 then return "Tracked" end
-	if Air > 0 and Wheels < 2 then return "Air" end
-	if Wheels >= 2 then return "Wheeled" end
+	if tracks > 0 then return "Tracked" end
+	if air > 0 and wheels < 2 then return "Air" end
+	if wheels >= 2 then return "Wheeled" end
 	return nil
 end

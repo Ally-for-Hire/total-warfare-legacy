@@ -10,8 +10,8 @@ function ENT:OnRemove()
 end
 
 function ENT:Draw()
-	local C = self:OwnerColor()
-	render.SetColorModulation(C.r / 255, C.g / 255, C.b / 255)
+	local c = self:OwnerColor()
+	render.SetColorModulation(c.r / 255, c.g / 255, c.b / 255)
 	self:DrawModel()
 	render.SetColorModulation(1, 1, 1)
 end

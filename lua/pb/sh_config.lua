@@ -3,9 +3,9 @@
 local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
 
 PB.Convars = PB.Convars or {}
-local function Var(Name, Default, Help, Min, Max)
-	local CV = CreateConVar("pb_" .. Name, tostring(Default), SHARED_FLAGS, Help, Min, Max)
-	PB.Convars[Name] = CV
+local function Var(name, default, help, min, max)
+	local CV = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
+	PB.Convars[name] = CV
 	return CV
 end
 
@@ -63,14 +63,14 @@ PB.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", s
 
 local Types, Aliases = PB.Types, PB.TypeAliases
 
-function PB.NormalizeType(T)
-	if not isstring(T) then return end
-	if Types[T] then return T end
-	return Aliases[string.lower(T)]
+function PB.NormalizeType(t)
+	if not isstring(t) then return end
+	if Types[t] then return t end
+	return Aliases[string.lower(t)]
 end
 
-function PB.TypeTraits(T)
-	return Types[T] or Types.MBT
+function PB.TypeTraits(t)
+	return Types[t] or Types.MBT
 end
 
 -- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
@@ -96,29 +96,29 @@ PB.Net = {
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties
 --- on the client, else Default (English); extra arguments are formatted into it. Text is built when HUD data arrives,
 --- not per frame, so the lookup costs nothing that matters.
-function PB.L(Key, Default, ...)
-	local S = Default
+function PB.L(key, default, ...)
+	local s = default
 	if CLIENT and language and language.GetPhrase then
-		local Name = "pb." .. Key
-		local P = language.GetPhrase(Name)
-		if P and P ~= Name and P ~= "" then S = P end
+		local name = "pb." .. key
+		local p = language.GetPhrase(name)
+		if p and p ~= name and p ~= "" then s = p end
 	end
 	if select("#", ...) > 0 then
-		local Ok, Out = pcall(string.format, S, ...)
-		if Ok then return Out end
-		return string.format(Default, ...) -- a translation with the wrong placeholders falls back to English
+		local ok, out = pcall(string.format, s, ...)
+		if ok then return out end
+		return string.format(default, ...) -- a translation with the wrong placeholders falls back to English
 	end
-	return S
+	return s
 end
 
 --- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (tools/l10n.py writes the English
 --- file from the literal strings in cl_menu.lua, with the same slug rule: lower case, runs of other characters to "_",
 --- at most 60 characters).
-function PB.LSlug(Text)
-	return (Text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
+function PB.LSlug(text)
+	return (text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
 end
-function PB.LT(Text, ...)
-	return PB.L("menu." .. PB.LSlug(Text), Text, ...)
+function PB.LT(text, ...)
+	return PB.L("menu." .. PB.LSlug(text), text, ...)
 end
 
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
@@ -132,15 +132,15 @@ PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf"
 	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",
 	"Victor", "Whiskey", "X-ray", "Yankee", "Zulu" }
 
-function PB.CanEdit(Ply)
+function PB.CanEdit(ply)
 	if game.SinglePlayer() then return true end
-	if not IsValid(Ply) then return true end -- server console
+	if not IsValid(ply) then return true end -- server console
 	if not PB.CV.AdminOnly:GetBool() then return true end
 	if CAMI and CAMI.PlayerHasAccess then
-		local Has = CAMI.PlayerHasAccess(Ply, "PB Menu Edit", nil)
-		if Has ~= nil then return Has end
+		local has = CAMI.PlayerHasAccess(ply, "PB Menu Edit", nil)
+		if has ~= nil then return has end
 	end
-	return Ply:IsAdmin()
+	return ply:IsAdmin()
 end
 
 if CAMI and CAMI.RegisterPrivilege then

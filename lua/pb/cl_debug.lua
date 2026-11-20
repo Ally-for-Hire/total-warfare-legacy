@@ -10,68 +10,68 @@ local WHITE, RED, GREEN, ORANGE, CYAN = Color(255, 255, 255), Color(255, 60, 60)
 local NAV_OK, NAV_BAD = Color(90, 160, 255, 120), Color(255, 40, 200)
 local ColCache = {}
 
-local function Col(C)
-	local K = C[1] * 65536 + C[2] * 256 + C[3]
-	local Out = ColCache[K]
-	if not Out then Out = Color(C[1], C[2], C[3]) ColCache[K] = Out end
-	return Out
+local function Col(c)
+	local k = c[1] * 65536 + c[2] * 256 + c[3]
+	local out = ColCache[k]
+	if not out then out = Color(c[1], c[2], c[3]) ColCache[k] = out end
+	return out
 end
 
 local function Draw3D()
-	local F = Frame
-	if not F then return end
+	local f = Frame
+	if not f then return end
 	render.SetColorMaterial()
-	for _, P in ipairs(F.paths or {}) do
-		local Pts = P.Pts
-		for I = 2, #Pts do render.DrawLine(Pts[I - 1], Pts[I], CYAN, true) end
+	for _, p in ipairs(f.paths or {}) do
+		local pts = p.Pts
+		for i = 2, #pts do render.DrawLine(pts[i - 1], pts[i], CYAN, true) end
 	end
-	for _, U in ipairs(F.units or {}) do
-		if U.Tgt then render.DrawLine(U.Pos, U.Tgt, RED, true) end
+	for _, u in ipairs(f.units or {}) do
+		if u.Tgt then render.DrawLine(u.Pos, u.Tgt, RED, true) end
 	end
-	local Nav = F.nav
-	if Nav then
-		for _, E in ipairs(Nav.Edges) do
-			local A, B = Nav.Nodes[E[1]], Nav.Nodes[E[2]]
-			if A and B then render.DrawLine(A, B, E[3] and NAV_BAD or NAV_OK, true) end
+	local nav = f.nav
+	if nav then
+		for _, e in ipairs(nav.Edges) do
+			local a, b = nav.Nodes[e[1]], nav.Nodes[e[2]]
+			if a and b then render.DrawLine(a, b, e[3] and NAV_BAD or NAV_OK, true) end
 		end
 	end
-	for _, Z in ipairs(F.zones or {}) do render.DrawWireframeSphere(Z.Pos, Z.Radius, 16, 4, Col(Z.Col), true) end
-	for _, S in ipairs(F.spawn or {}) do render.DrawWireframeSphere(S.Pos, 24, 6, 4, S.Ok and GREEN or RED, true) end
-	for _, M in ipairs(F.missiles or {}) do
-		render.DrawWireframeSphere(M.Pos, 16, 6, 4, ORANGE, true)
-		if M.Tgt then render.DrawLine(M.Pos, M.Tgt, ORANGE, true) end
+	for _, z in ipairs(f.zones or {}) do render.DrawWireframeSphere(z.Pos, z.Radius, 16, 4, Col(z.Col), true) end
+	for _, s in ipairs(f.spawn or {}) do render.DrawWireframeSphere(s.Pos, 24, 6, 4, s.Ok and GREEN or RED, true) end
+	for _, m in ipairs(f.missiles or {}) do
+		render.DrawWireframeSphere(m.Pos, 16, 6, 4, ORANGE, true)
+		if m.Tgt then render.DrawLine(m.Pos, m.Tgt, ORANGE, true) end
 	end
 end
 
-local function Label(Pos, Text, C, Y)
-	local S = Pos:ToScreen()
-	if S.visible then draw.SimpleTextOutlined(Text, "DermaDefault", S.x, S.y + (Y or 0), C, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 1, color_black) end
+local function Label(pos, text, c, y)
+	local s = pos:ToScreen()
+	if s.visible then draw.SimpleTextOutlined(text, "DermaDefault", s.x, s.y + (y or 0), c, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 1, color_black) end
 end
 
 local function Draw2D()
-	local F = Frame
-	if not F then return end
-	for _, U in ipairs(F.units or {}) do Label(U.Pos, U.Label, Col(U.Col)) end
-	for _, Z in ipairs(F.zones or {}) do Label(Z.Pos, Z.Label, Col(Z.Col)) end
-	for _, P in ipairs(F.plan or {}) do Label(P.Pos, P.Label, Col(P.Col)) end
-	local Me = LocalPlayer():GetPos()
-	for _, S in ipairs(F.spawn or {}) do
-		if not S.Ok and S.Pos:DistToSqr(Me) < 2500 * 2500 then Label(S.Pos, S.Label, RED, -10) end
+	local f = Frame
+	if not f then return end
+	for _, u in ipairs(f.units or {}) do Label(u.Pos, u.Label, Col(u.Col)) end
+	for _, z in ipairs(f.zones or {}) do Label(z.Pos, z.Label, Col(z.Col)) end
+	for _, p in ipairs(f.plan or {}) do Label(p.Pos, p.Label, Col(p.Col)) end
+	local me = LocalPlayer():GetPos()
+	for _, s in ipairs(f.spawn or {}) do
+		if not s.Ok and s.Pos:DistToSqr(me) < 2500 * 2500 then Label(s.Pos, s.Label, RED, -10) end
 	end
 	draw.SimpleTextOutlined("PB debug overlay (pb_debug_overlay off)", "DermaDefault", 10, ScrH() * 0.3, WHITE, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP, 1, color_black)
 end
 
 net.Receive(NET, function()
-	local Ok, F = pcall(D.UnpackOverlay, R, Vector)
-	if not Ok or F.Mask == 0 then
+	local ok, f = pcall(D.UnpackOverlay, R, Vector)
+	if not ok or f.Mask == 0 then
 		Frame = nil
 		hook.Remove("PostDrawTranslucentRenderables", "PB_DebugOverlay")
 		hook.Remove("HUDPaint", "PB_DebugOverlay")
 		return
 	end
 	if not Frame then
-		hook.Add("PostDrawTranslucentRenderables", "PB_DebugOverlay", function(Depth, Sky) if not Depth and not Sky then Draw3D() end end)
+		hook.Add("PostDrawTranslucentRenderables", "PB_DebugOverlay", function(depth, sky) if not depth and not sky then Draw3D() end end)
 		hook.Add("HUDPaint", "PB_DebugOverlay", Draw2D)
 	end
-	Frame = F
+	Frame = f
 end)

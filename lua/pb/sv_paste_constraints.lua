@@ -7,110 +7,110 @@ local pairs, ipairs, pcall, IsValid = pairs, ipairs, pcall, IsValid
 
 -- Constraints (AD2 CreateConstraintFromTable, Player == nil, DontEnable == nil) --------------------------------------
 
-local function Reset(Ent, V, Bone, BoneIndex)
-	Ent:SetPos(V.BuildDupeInfo.PosReset)
-	Ent:SetAngles(V.BuildDupeInfo.AngleReset)
-	if IsValid(Bone) and BoneIndex ~= 0 then
-		Bone:SetPos(V.BuildDupeInfo.PosReset + V.BuildDupeInfo.PhysicsObjects[BoneIndex].Pos)
-		Bone:SetAngles(V.PhysicsObjects[BoneIndex].Angle)
+local function Reset(ent, v, bone, boneIndex)
+	ent:SetPos(v.BuildDupeInfo.PosReset)
+	ent:SetAngles(v.BuildDupeInfo.AngleReset)
+	if IsValid(bone) and boneIndex ~= 0 then
+		bone:SetPos(v.BuildDupeInfo.PosReset + v.BuildDupeInfo.PhysicsObjects[boneIndex].Pos)
+		bone:SetAngles(v.PhysicsObjects[boneIndex].Angle)
 	end
 end
 
-local function Constrain(Job, C)
-	local Factory = duplicator.ConstraintType[C.Type]
-	if not Factory then return end
-	local Created, Ents = Job.Created, C.Entity
-	local First, FirstK, Second, SecondK
-	local Args = {}
-	for N, Key in ipairs(Factory.Args) do
-		local Val = C[Key]
-		if Key == "pl" or Key == "ply" then Val = nil end
-		for I = 1, 4 do
-			local CE = Ents and Ents[I]
+local function Constrain(job, c)
+	local factory = duplicator.ConstraintType[c.Type]
+	if not factory then return end
+	local created, entList = job.Created, c.Entity
+	local first, firstK, second, secondK
+	local args = {}
+	for n, key in ipairs(factory.Args) do
+		local val = c[key]
+		if key == "pl" or key == "ply" then val = nil end
+		for i = 1, 4 do
+			local CE = entList and entList[i]
 			if CE then
-				if Key == "Ent" .. I or Key == "Ent" then
+				if key == "Ent" .. i or key == "Ent" then
 					if CE.World then
-						Val = game.GetWorld()
+						val = game.GetWorld()
 					else
-						Val = Created[CE.Index]
-						if not IsValid(Val) then return end -- a part that was not created: AD2 drops the constraint too
-						local Phys = Val:GetPhysicsObject()
-						if IsValid(Phys) then Phys:EnableMotion(false) end
-						if Key == "Ent" or Key == "Ent1" then First, FirstK = Val, CE.Index else Second, SecondK = Val, CE.Index end
+						val = created[CE.Index]
+						if not IsValid(val) then return end -- a part that was not created: AD2 drops the constraint too
+						local phys = val:GetPhysicsObject()
+						if IsValid(phys) then phys:EnableMotion(false) end
+						if key == "Ent" or key == "Ent1" then first, firstK = val, CE.Index else second, secondK = val, CE.Index end
 					end
 				end
-				if Key == "Bone" .. I or Key == "Bone" then Val = CE.Bone or 0 end
-				if Key == "LPos" .. I then
+				if key == "Bone" .. i or key == "Bone" then val = CE.Bone or 0 end
+				if key == "LPos" .. i then
 					if CE.World and CE.LPos then
-						local Other = (I == 2 or I == 4) and Ents[1] or (I == 1 and (Ents[2] or Ents[4]))
-						if Other then Val = CE.LPos + Created[Other.Index]:GetPos() end
+						local other = (i == 2 or i == 4) and entList[1] or (i == 1 and (entList[2] or entList[4]))
+						if other then val = CE.LPos + created[other.Index]:GetPos() end
 					elseif CE.LPos then
-						Val = CE.LPos
+						val = CE.LPos
 					end
 				end
-				if Key == "Length" .. I then Val = CE.Length end
+				if key == "Length" .. i then val = CE.Length end
 			end
-			if Key == "WPos" .. I then
-				Val = C[Key] + Created[(not Ents[1].World) and Ents[1].Index or Ents[4].Index]:GetPos()
+			if key == "WPos" .. i then
+				val = c[key] + created[(not entList[1].World) and entList[1].Index or entList[4].Index]:GetPos()
 			end
 		end
-		Args[N] = Val
+		args[n] = val
 	end
 
-	local Info, Bone1, Bone1K, Bone2, Bone2K, ReFirst, ReSecond = C.BuildDupeInfo
-	if type(Info) == "table" then
-		if First and Second and not Second:IsWorld() and Info.EntityPos then
-			local Phys = Second:GetPhysicsObject()
-			if IsValid(Phys) then
-				ReSecond = Phys:IsMoveable()
-				Phys:EnableMotion(false)
-				Second:SetPos(First:GetPos() - Info.EntityPos)
-				if Info.Bone2 then
-					Bone2K = Info.Bone2
-					Bone2 = Second:GetPhysicsObjectNum(Bone2K)
-					if IsValid(Bone2) then Bone2:EnableMotion(false) Bone2:SetPos(Second:GetPos() + Info.Bone2Pos) Bone2:SetAngles(Info.Bone2Angle) end
+	local info, bone1, bone1K, bone2, bone2K, reFirst, reSecond = c.BuildDupeInfo
+	if type(info) == "table" then
+		if first and second and not second:IsWorld() and info.EntityPos then
+			local phys = second:GetPhysicsObject()
+			if IsValid(phys) then
+				reSecond = phys:IsMoveable()
+				phys:EnableMotion(false)
+				second:SetPos(first:GetPos() - info.EntityPos)
+				if info.Bone2 then
+					bone2K = info.Bone2
+					bone2 = second:GetPhysicsObjectNum(bone2K)
+					if IsValid(bone2) then bone2:EnableMotion(false) bone2:SetPos(second:GetPos() + info.Bone2Pos) bone2:SetAngles(info.Bone2Angle) end
 				end
 			end
 		end
-		if First and not First:IsWorld() and Info.Ent1Ang then
-			local Phys = First:GetPhysicsObject()
-			if IsValid(Phys) then
-				ReFirst = Phys:IsMoveable()
-				Phys:EnableMotion(false)
-				First:SetAngles(Info.Ent1Ang)
-				if Info.Bone1 then
-					Bone1K = Info.Bone1
-					Bone1 = First:GetPhysicsObjectNum(Bone1K)
-					if IsValid(Bone1) then Bone1:EnableMotion(false) Bone1:SetPos(First:GetPos() + Info.Bone1Pos) Bone1:SetAngles(Info.Bone1Angle) end
+		if first and not first:IsWorld() and info.Ent1Ang then
+			local phys = first:GetPhysicsObject()
+			if IsValid(phys) then
+				reFirst = phys:IsMoveable()
+				phys:EnableMotion(false)
+				first:SetAngles(info.Ent1Ang)
+				if info.Bone1 then
+					bone1K = info.Bone1
+					bone1 = first:GetPhysicsObjectNum(bone1K)
+					if IsValid(bone1) then bone1:EnableMotion(false) bone1:SetPos(first:GetPos() + info.Bone1Pos) bone1:SetAngles(info.Bone1Angle) end
 				end
 			end
 		end
-		if Second and not Second:IsWorld() then
-			if Info.Ent2Ang then Second:SetAngles(Info.Ent2Ang) elseif Info.Ent4Ang then Second:SetAngles(Info.Ent4Ang) end
+		if second and not second:IsWorld() then
+			if info.Ent2Ang then second:SetAngles(info.Ent2Ang) elseif info.Ent4Ang then second:SetAngles(info.Ent4Ang) end
 		end
 	end
 
-	local Ok, Ent = pcall(Factory.Func, unpack(Args, 1, #Factory.Args))
-	if not Ok or not Ent then P.Report(Job, "constraint " .. tostring(C.Type) .. ": " .. tostring(Ent)) return end
-	Ent.BuildDupeInfo = table.Copy(Info)
-	if First and not First:IsWorld() then
-		Reset(First, Job.EntityList[FirstK], Bone1, Bone1K)
-		local Phys = First:GetPhysicsObject()
-		if IsValid(Phys) and ReFirst then Phys:EnableMotion(true) end
+	local ok, ent = pcall(factory.Func, unpack(args, 1, #factory.Args))
+	if not ok or not ent then P.Report(job, "constraint " .. tostring(c.Type) .. ": " .. tostring(ent)) return end
+	ent.BuildDupeInfo = table.Copy(info)
+	if first and not first:IsWorld() then
+		Reset(first, job.EntityList[firstK], bone1, bone1K)
+		local phys = first:GetPhysicsObject()
+		if IsValid(phys) and reFirst then phys:EnableMotion(true) end
 	end
-	if Second and not Second:IsWorld() then
-		Reset(Second, Job.EntityList[SecondK], Bone2, Bone2K)
-		local Phys = Second:GetPhysicsObject()
-		if IsValid(Phys) and ReSecond then Phys:EnableMotion(true) end
+	if second and not second:IsWorld() then
+		Reset(second, job.EntityList[secondK], bone2, bone2K)
+		local phys = second:GetPhysicsObject()
+		if IsValid(phys) and reSecond then phys:EnableMotion(true) end
 	end
-	if Ent.length then Ent.length = C.length end -- AD2: "fix for weird bug with ropes"
-	Job.Constraints[#Job.Constraints + 1] = Ent
+	if ent.length then ent.length = c.length end -- AD2: "fix for weird bug with ropes"
+	job.Constraints[#job.Constraints + 1] = ent
 end
 
-function P.MakeConstraint(Job, Src)
-	if type(Src) ~= "table" or type(Src.Entity) ~= "table" then return end
-	local C = table.Copy(Src)
-	Job.ConstraintList[#Job.ConstraintList + 1] = C
-	local Ok, Err = pcall(Constrain, Job, C)
-	if not Ok then P.Report(Job, "constraint " .. tostring(C.Type) .. ": " .. tostring(Err)) end
+function P.MakeConstraint(job, src)
+	if type(src) ~= "table" or type(src.Entity) ~= "table" then return end
+	local c = table.Copy(src)
+	job.ConstraintList[#job.ConstraintList + 1] = c
+	local ok, err = pcall(Constrain, job, c)
+	if not ok then P.Report(job, "constraint " .. tostring(c.Type) .. ": " .. tostring(err)) end
 end

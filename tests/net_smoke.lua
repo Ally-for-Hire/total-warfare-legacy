@@ -7,51 +7,51 @@
 --     not layout or drawing. Nothing here proves how the menu looks.
 
 local Failures, Passed = 0, 0
-local function Check(Cond, Msg)
-	if Cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. Msg) end
+local function Check(cond, message)
+	if cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. message) end
 end
 
 local Root = (arg and arg[0] or "tests/net_smoke.lua"):gsub("tests[/\\]net_smoke%.lua$", "")
 local Now = 100
-local function Rel(Path) return Root .. Path end
+local function Rel(path) return Root .. path end
 
 -- Engine mocks -------------------------------------------------------------------------------------------------
 local VM = {}
 VM.__index = VM
-function Vector(X, Y, Z) return setmetatable({ x = X or 0, y = Y or 0, z = Z or 0 }, VM) end
-VM.__sub = function(A, B) return Vector(A.x - B.x, A.y - B.y, A.z - B.z) end
-VM.__add = function(A, B) return Vector(A.x + B.x, A.y + B.y, A.z + B.z) end
-function VM:DistToSqr(O) return (self.x - O.x) ^ 2 + (self.y - O.y) ^ 2 + (self.z - O.z) ^ 2 end
-function VM:Distance(O) return math.sqrt(self:DistToSqr(O)) end
-function VM:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
+function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VM) end
+VM.__sub = function(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
+VM.__add = function(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+function VM:DistToSqr(o) return (self.x - o.x) ^ 2 + (self.y - o.y) ^ 2 + (self.z - o.z) ^ 2 end
+function VM:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+function VM:SetUnpacked(x, y, z) self.x, self.y, self.z = x, y, z end
 function VM:ToScreen() return { x = 100, y = 100, visible = true } end
-function Angle(P, Y, R) return { p = P, y = Y, r = R, SetUnpacked = function(S, A, B, C) S.p, S.y, S.r = A, B, C end } end
+function Angle(p, y, r) return { p = p, y = y, r = r, SetUnpacked = function(s, a, b, c) s.p, s.y, s.r = a, b, c end } end
 vector_origin = Vector()
-function Color(R, G, B, A) return { r = R, g = G, b = B, a = A or 255 } end
+function Color(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 color_white = Color(255, 255, 255)
 
 bit = require("bit")
-IsValid = function(E) return E ~= nil and type(E) == "table" and E.Valid ~= false end
-isstring = function(V) return type(V) == "string" end
-isnumber = function(V) return type(V) == "number" end
-istable = function(V) return type(V) == "table" end
-isvector = function(V) return getmetatable(V) == VM end
-isbool = function(V) return type(V) == "boolean" end
+IsValid = function(e) return e ~= nil and type(e) == "table" and e.Valid ~= false end
+isstring = function(v) return type(v) == "string" end
+isnumber = function(v) return type(v) == "number" end
+istable = function(v) return type(v) == "table" end
+isvector = function(v) return getmetatable(v) == VM end
+isbool = function(v) return type(v) == "boolean" end
 CurTime = function() return Now end
-ErrorNoHalt = function(S) print("  (ErrorNoHalt) " .. tostring(S)) end
+ErrorNoHalt = function(s) print("  (ErrorNoHalt) " .. tostring(s)) end
 ErrorNoHaltWithStack = ErrorNoHalt
 MAX_EDICT_BITS = 13
 MASK_SOLID_BRUSHONLY = 0
-table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
-math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
-math.Round = function(V, D) local M = 10 ^ (D or 0) return math.floor(V * M + 0.5) / M end
+table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
+math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
+math.Round = function(v, d) local m = 10 ^ (d or 0) return math.floor(v * m + 0.5) / m end
 table.SortByMember = function() end
 game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 Hooks = {}
-hook = { Add = function(N, Id, Fn) Hooks[N] = Hooks[N] or {} Hooks[N][Id] = Fn end, Run = function() end }
+hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end }
 Concmds, ConVars = {}, {}
-concommand = { Add = function(N, Fn) Concmds[N] = Fn end }
+concommand = { Add = function(n, fn) Concmds[n] = fn end }
 list = { Set = function() end }
 spawnmenu = { AddToolMenuOption = function() end }
 local Chat = {}
@@ -64,21 +64,21 @@ Derma_Query = function() end
 Derma_StringRequest = function() end
 FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER, CLIENT = 1, 2, 4, false, true
 LocalPlayer = function() return { Valid = true } end
-function unpack_safe(T) return unpack(T) end
+function unpack_safe(t) return unpack(t) end
 
 -- Catch-all Derma/surface proxy: any method call returns another proxy; any field read returns a proxy function.
 local Proxy
 local PM = {}
-PM.__index = function(T, K)
-	if K == "PB_Key" or K == "PB_Row" then return nil end
-	if K == "VBar" then return Proxy() end
-	return function(Self, ...) return Proxy() end
+PM.__index = function(t, k)
+	if k == "PB_Key" or k == "PB_Row" then return nil end
+	if k == "VBar" then return Proxy() end
+	return function(me, ...) return Proxy() end
 end
 PM.__call = function() return Proxy() end
 Proxy = function() return setmetatable({}, PM) end
 vgui = { Create = function() return Proxy() end }
 local NumProxy = Proxy
-surface = setmetatable({}, { __index = function(_, K) if K == "GetTextSize" then return function() return 40, 12 end end return function() end end })
+surface = setmetatable({}, { __index = function(_, k) if k == "GetTextSize" then return function() return 40, 12 end end return function() end end })
 cam = setmetatable({}, { __index = function() return function() end end })
 draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = function() return function() end end })
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
@@ -87,36 +87,36 @@ function GetConVar() return { GetFloat = function() return 1 end, GetBool = func
 function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end, GetFloat = function() return 1 end } end
 function EyePos() return Vector(0, 0, 0) end
 function EyeAngles() return Angle(0, 0, 0) end
-function Entity(I) return Ents[I] end
+function Entity(i) return Ents[i] end
 
 -- Strict net -----------------------------------------------------------------------------------------------------
 local Cur, Queue, Recv, Pending = nil, {}, {}, nil
-local function Op(Kind, V, Bits) Cur.ops[#Cur.ops + 1] = { Kind, V, Bits } end
+local function Op(kind, v, bits) Cur.ops[#Cur.ops + 1] = { kind, v, bits } end
 net = {
-	Start = function(Name) Cur = { name = Name, ops = {} } end,
-	WriteUInt = function(V, Bits)
-		assert(type(V) == "number" and V == math.floor(V) and V >= 0 and V < 2 ^ Bits, string.format("WriteUInt(%s, %d) does not fit in %s", tostring(V), Bits, Cur.name))
-		Op("u", V, Bits)
+	Start = function(name) Cur = { name = name, ops = {} } end,
+	WriteUInt = function(v, bits)
+		assert(type(v) == "number" and v == math.floor(v) and v >= 0 and v < 2 ^ bits, string.format("WriteUInt(%s, %d) does not fit in %s", tostring(v), bits, Cur.name))
+		Op("u", v, bits)
 	end,
-	WriteInt = function(V, Bits)
-		assert(type(V) == "number" and V == math.floor(V) and V >= -2 ^ (Bits - 1) and V < 2 ^ (Bits - 1), string.format("WriteInt(%s, %d) does not fit in %s", tostring(V), Bits, Cur.name))
-		Op("i", V, Bits)
+	WriteInt = function(v, bits)
+		assert(type(v) == "number" and v == math.floor(v) and v >= -2 ^ (bits - 1) and v < 2 ^ (bits - 1), string.format("WriteInt(%s, %d) does not fit in %s", tostring(v), bits, Cur.name))
+		Op("i", v, bits)
 	end,
-	WriteString = function(V) assert(type(V) == "string", "WriteString needs a string") Op("s", V) end,
-	WriteBool = function(V) assert(type(V) == "boolean", "WriteBool needs a boolean") Op("b", V) end,
-	WriteColor = function(V) Op("c", V) end,
-	WriteData = function(V) Op("d", V) end,
+	WriteString = function(v) assert(type(v) == "string", "WriteString needs a string") Op("s", v) end,
+	WriteBool = function(v) assert(type(v) == "boolean", "WriteBool needs a boolean") Op("b", v) end,
+	WriteColor = function(v) Op("c", v) end,
+	WriteData = function(v) Op("d", v) end,
 	Send = function() Queue[#Queue + 1] = Cur Cur = nil end,
 	Broadcast = function() Queue[#Queue + 1] = Cur Cur = nil end,
-	Receive = function(Name, Fn) Recv[Name] = Fn end,
+	Receive = function(name, fn) Recv[name] = fn end,
 	SendToServer = function() end,
 }
-local function Reader(Kind)
-	return function(Bits)
-		local O = table.remove(Pending.ops, 1)
-		assert(O, "client reads more than the server wrote (" .. Pending.name .. ")")
-		assert(O[1] == Kind and (Bits == nil or O[3] == nil or O[3] == Bits), string.format("%s: server wrote %s/%s, client reads %s/%s", Pending.name, O[1], tostring(O[3]), Kind, tostring(Bits)))
-		return O[2]
+local function Reader(kind)
+	return function(bits)
+		local o = table.remove(Pending.ops, 1)
+		assert(o, "client reads more than the server wrote (" .. Pending.name .. ")")
+		assert(o[1] == kind and (bits == nil or o[3] == nil or o[3] == bits), string.format("%s: server wrote %s/%s, client reads %s/%s", Pending.name, o[1], tostring(o[3]), kind, tostring(bits)))
+		return o[2]
 	end
 end
 local ClientNet = { ReadUInt = Reader("u"), ReadInt = Reader("i"), ReadString = Reader("s"), ReadBool = Reader("b"), ReadColor = Reader("c") }
@@ -131,41 +131,41 @@ do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_conf
 	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
 	-- PB.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
 	assert(loadstring(Src:match("(function PB%.L%(.-\nend)\n")))()
-	language = language or { GetPhrase = function(Name) return Name end } -- no translations loaded: every phrase falls back
+	language = language or { GetPhrase = function(name) return name end } -- no translations loaded: every phrase falls back
 end
 
 -- Server side ------------------------------------------------------------------------------------------------------
 local Ents = {}
 _G.Ents = Ents
-local function MakeBase(Idx, Name, Col)
-	local B = { Valid = true, Idx = Idx, Name = Name, Col = Col, PBState = { Stats = { Kills = 9000, Lost = 3 }, Plan = "assault Bravo" } }
-	function B:EntIndex() return Idx end
-	function B:GetFactionName() return Name end
-	function B:GetColorObj() return Col end
-	function B:GetPoints() return 120 end
-	function B:GetUnitCount() return 3 end
-	function B:GetMaxUnits() return 6 end
-	function B:GetZonesHeld() return 2 end
-	function B:GetDifficulty() return 3 end
-	function B:GetIncomeMult() return 1 end
-	function B:GetPersistID() return "id" .. Idx end
-	function B:ApplyConfig(C) B.Applied = C end
-	function B:GetConfig() return { ID = "id" .. Idx, Name = Name, Color = Vector(0.5, 0.5, 0.5), Difficulty = 3, MaxUnits = 6 } end
-	function B:GetPos() return Vector(Idx * 1000, 0, 0) end
-	Ents[Idx] = B
-	return B
+local function MakeBase(idx, name, col)
+	local b = { Valid = true, Idx = idx, Name = name, Col = col, PBState = { Stats = { Kills = 9000, Lost = 3 }, Plan = "assault Bravo" } }
+	function b:EntIndex() return idx end
+	function b:GetFactionName() return name end
+	function b:GetColorObj() return col end
+	function b:GetPoints() return 120 end
+	function b:GetUnitCount() return 3 end
+	function b:GetMaxUnits() return 6 end
+	function b:GetZonesHeld() return 2 end
+	function b:GetDifficulty() return 3 end
+	function b:GetIncomeMult() return 1 end
+	function b:GetPersistID() return "id" .. idx end
+	function b:ApplyConfig(c) b.Applied = c end
+	function b:GetConfig() return { ID = "id" .. idx, Name = name, Color = Vector(0.5, 0.5, 0.5), Difficulty = 3, MaxUnits = 6 } end
+	function b:GetPos() return Vector(idx * 1000, 0, 0) end
+	Ents[idx] = b
+	return b
 end
 local Bases = {}
 for I = 1, 8 do Bases[I] = MakeBase(I + 10, "Army" .. I, Color(30 * I, 20, 10)) end
 local Used = {}
 for I = 1, 3 do Used[I] = Bases[I] end
 PB.ActiveBases = function() return Used end
-PB.CanEdit = function(P) return P.Admin == true end
-PB.FindBaseByID = function(Id) for _, B in ipairs(Bases) do if B:GetPersistID() == Id then return B end end end
+PB.CanEdit = function(p) return p.Admin == true end
+PB.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() == id then return b end end end
 PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }
 PB.Nav = { Source = "grid", Count = 10, Ready = true }
-PB.Sched = { Stats = { AvgMs = 0.1, PeakMs = 0.5 }, Tasks = {}, Every = function(Name, Interval, Fn) PB.Sched.Tasks[Name] = Fn end }
+PB.Sched = { Stats = { AvgMs = 0.1, PeakMs = 0.5 }, Tasks = {}, Every = function(name, interval, fn) PB.Sched.Tasks[name] = fn end }
 PB.Vehicles = { Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
 	Decode = function() return {} end, Save = function() end, ListFiles = function() return {} end }
 PB.AddCalls = {}
@@ -175,15 +175,15 @@ PB.Infantry = nil
 PB.Commander = { Replan = function() end }
 PB.Convars = { max_units = { GetMin = function() return 0 end, GetMax = function() return 64 end } }
 PB.War = { Calls = {}, Problems = function() return {} end, WeakestBase = function() return Bases[1] end }
-function PB.War.Start(Ply, A) PB.War.Calls[#PB.War.Calls + 1] = { "start", A } if PB.War.Boom then error("boom") end end
+function PB.War.Start(ply, a) PB.War.Calls[#PB.War.Calls + 1] = { "start", a } if PB.War.Boom then error("boom") end end
 function PB.War.End() PB.War.Calls[#PB.War.Calls + 1] = { "end" } end
-function PB.War.RunFix(Ply, Id) PB.War.Calls[#PB.War.Calls + 1] = { "fix", Id } end
+function PB.War.RunFix(ply, id) PB.War.Calls[#PB.War.Calls + 1] = { "fix", id } end
 local JsonBack, JsonN = {}, 0
 util = {
-	AddNetworkString = function() end, CRC = function(S) return S end,
-	TableToJSON = function(T) JsonN = JsonN + 1 local K = "{\"t\":" .. JsonN .. "}" JsonBack[K] = T return K end,
-	JSONToTable = function(J) if type(J) == "table" then return J end return JsonBack[J] end,
-	Compress = function(S) return S end, Decompress = function(S) return S end,
+	AddNetworkString = function() end, CRC = function(s) return s end,
+	TableToJSON = function(t) JsonN = JsonN + 1 local k = "{\"t\":" .. JsonN .. "}" JsonBack[k] = t return k end,
+	JSONToTable = function(j) if type(j) == "table" then return j end return JsonBack[j] end,
+	Compress = function(s) return s end, Decompress = function(s) return s end,
 }
 player = { GetHumans = function() return PB.Humans end }
 PB.Humans = {}
@@ -196,17 +196,17 @@ dofile(Rel("lua/pb/sv_net.lua"))
 
 -- Hostile packets through the real receiver ----------------------------------------------------------------------------
 local Receive = Recv.pb_cmd
-local function Packet(Ply, Cmd, Args, Opts)
-	Opts = Opts or {}
-	local Read = { Cmd, Opts.Size or 100 }
-	local I = 0
-	net.ReadString = function() return Cmd end
-	net.ReadUInt = function() return Opts.Size or 100 end
-	net.ReadData = function() return Args end
-	Receive(Opts.Len or 2000, Ply)
+local function Packet(ply, cmd, args, opts)
+	opts = opts or {}
+	local read = { cmd, opts.Size or 100 }
+	local i = 0
+	net.ReadString = function() return cmd end
+	net.ReadUInt = function() return opts.Size or 100 end
+	net.ReadData = function() return args end
+	Receive(opts.Len or 2000, ply)
 end
-local function Count(Name) local N = 0 for _, M in ipairs(Queue) do if M.name == Name then N = N + 1 end end return N end
-local function Calls(Kind) local N = 0 for _, C in ipairs(PB.War.Calls) do if C[1] == Kind then N = N + 1 end end return N end
+local function Count(name) local n = 0 for _, m in ipairs(Queue) do if m.name == name then n = n + 1 end end return n end
+local function Calls(kind) local n = 0 for _, c in ipairs(PB.War.Calls) do if c[1] == kind then n = n + 1 end end return n end
 
 Now = 1000
 Packet(Admin, "war_start", { sides = 999 })
@@ -256,11 +256,11 @@ do
 	local Atoms = { function() return math.random() * 1e12 - 5e11 end, function() return 0 / 0 end, function() return math.huge end,
 		function() return -math.huge end, function() return "" end, function() return string.rep("A", 300) end, function() return "../../x" end,
 		function() return true end, function() return false end, function() return math.random(-5, 5) end }
-	local function Junk(D)
-		if D > 2 or math.random() < 0.5 then return Atoms[math.random(#Atoms)]() end
-		local T = {}
-		for _ = 1, math.random(0, 4) do T[math.random() < 0.6 and Keys[math.random(#Keys)] or math.random(1, 3)] = Junk(D + 1) end
-		return T
+	local function Junk(d)
+		if d > 2 or math.random() < 0.5 then return Atoms[math.random(#Atoms)]() end
+		local t = {}
+		for _ = 1, math.random(0, 4) do t[math.random() < 0.6 and Keys[math.random(#Keys)] or math.random(1, 3)] = Junk(d + 1) end
+		return t
 	end
 	-- Engine-side helpers the handlers call (vehicle library, zones, nav, persistence) are not what is under test: any
 	-- missing one answers as a no-op, so only errors in the handlers' own argument handling remain.
@@ -274,7 +274,7 @@ do
 	local SavedActive = PB.ActiveBases
 	PB.ActiveBases = function() return {} end -- base geometry is not under test here
 	local Errs, SavedErr = {}, ErrorNoHaltWithStack
-	ErrorNoHaltWithStack = function(M) Errs[#Errs + 1] = tostring(M) end
+	ErrorNoHaltWithStack = function(m) Errs[#Errs + 1] = tostring(m) end
 	math.randomseed(1234)
 	local Calls0 = #PB.War.Calls
 	for _, Name in ipairs(Names) do
@@ -297,7 +297,7 @@ local Before = #Queue
 Now = 2000
 local Ran = 0
 local OrigJoin = PB.FindBaseByID
-PB.FindBaseByID = function(Id) Ran = Ran + 1 return OrigJoin(Id) end
+PB.FindBaseByID = function(id) Ran = Ran + 1 return OrigJoin(id) end
 for I = 1, 500 do Now = 2000 + I * 0.001 Packet(Pleb, "base_join", { id = "id11" }) end
 PB.FindBaseByID = OrigJoin
 Check(Ran <= 3, "receiver: 500 base_join packets in half a second run at most " .. Ran .. " times")
@@ -327,7 +327,7 @@ Check(#RunConsoleCommand_Log == 1 and RunConsoleCommand_Log[1][1] == "pb_max_uni
 local Zones = {}
 PB.ClientZones = Zones
 net.ReadUInt, net.ReadInt, net.ReadString, net.ReadBool, net.ReadColor = ClientNet.ReadUInt, ClientNet.ReadInt, ClientNet.ReadString, ClientNet.ReadBool, ClientNet.ReadColor
-net.Receive = function(Name, Fn) Recv[Name] = Fn end
+net.Receive = function(name, fn) Recv[name] = fn end
 dofile(Rel("lua/pb/cl_hud.lua"))
 
 -- fake zone entity
@@ -341,20 +341,20 @@ function Z:GetProgress() return 0.4 end
 function Z:GetContested() return true end
 Zones[Z] = true
 
-local function Deliver(Name)
-	local N = 0
-	for I = #Queue, 1, -1 do
-		local M = Queue[I]
-		if M.name == Name then
-			table.remove(Queue, I)
-			Pending = M
-			local Ok, Err = pcall(Recv[Name])
-			Check(Ok, "client: " .. Name .. " handler ran (" .. tostring(Err) .. ")")
-			Check(#M.ops == 0, "client: " .. Name .. " handler read the whole message (" .. #M.ops .. " values left)")
-			N = N + 1
+local function Deliver(name)
+	local n = 0
+	for i = #Queue, 1, -1 do
+		local m = Queue[i]
+		if m.name == name then
+			table.remove(Queue, i)
+			Pending = m
+			local okValue, errValue = pcall(Recv[name])
+			Check(okValue, "client: " .. name .. " handler ran (" .. tostring(errValue) .. ")")
+			Check(#m.ops == 0, "client: " .. name .. " handler read the whole message (" .. #m.ops .. " values left)")
+			n = n + 1
 		end
 	end
-	return N
+	return n
 end
 
 for I = 1, 120 do
@@ -404,11 +404,11 @@ Check(ok, "client: opening the menu does not throw before any state arrived (" .
 Check(#Queue >= 1 and Queue[1].name == nil or true, "client: opening the menu sends commands")
 
 -- Deliver two partial snapshots (Bases then Mine), as the server sends changed sections only.
-local function State(Tbl)
-	Pending = { name = "pb_state", ops = { { "s", "state" }, { "u", 1, 32 }, { "d", Tbl } } }
-	net.ReadData = function() return Tbl end
-	local Okr, Er = pcall(Recv.pb_state)
-	Check(Okr, "client: pb_state handler ran (" .. tostring(Er) .. ")")
+local function State(tbl)
+	Pending = { name = "pb_state", ops = { { "s", "state" }, { "u", 1, 32 }, { "d", tbl } } }
+	net.ReadData = function() return tbl end
+	local okr, er = pcall(Recv.pb_state)
+	Check(okr, "client: pb_state handler ran (" .. tostring(er) .. ")")
 end
 -- net.ReadData is only used with Size from ReadUInt(32); our strict reader returns 1, so feed Size > 0 and the table
 net.ReadUInt = function() return 100 end

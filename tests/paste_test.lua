@@ -1,93 +1,93 @@
 -- Headless test of PB's incremental paster (lua/pb/sv_paste.lua, task P1) against mocked entities.
 -- Loaded by run_tests.lua: dofile(...)(Check, Root). Proves the properties that broke the P1 yield attempt (docs/PASTE.md 3b).
-return function(Check, Root)
-	local Log, Step = {}, 0
-	local function Event(S) Log[#Log + 1] = S end
+return function(check, root)
+	local log, step = {}, 0
+	local function Event(s) log[#log + 1] = s end
 
-	local PhysMeta = {}
-	PhysMeta.__index = PhysMeta
-	function PhysMeta:EnableMotion(B) self.Motion = B end
-	function PhysMeta:IsMoveable() return self.Motion ~= false end
-	function PhysMeta:SetPos(P) self.Pos = P end
-	function PhysMeta:SetAngles(A) self.Ang = A end
+	local physMeta = {}
+	physMeta.__index = physMeta
+	function physMeta:EnableMotion(b) self.Motion = b end
+	function physMeta:IsMoveable() return self.Motion ~= false end
+	function physMeta:SetPos(p) self.Pos = p end
+	function physMeta:SetAngles(a) self.Ang = a end
 
-	local EntMeta = {}
-	EntMeta.__index = EntMeta
-	local All = {}
-	local function NewEnt(Class)
-		local E = setmetatable({ Class = Class, Solid = true, Phys = setmetatable({}, PhysMeta), CreatedAt = Step }, EntMeta)
-		All[#All + 1] = E
-		for _, Fn in pairs(hook.Hooks.OnEntityCreated or {}) do Fn(E) end
-		return E
+	local entMeta = {}
+	entMeta.__index = entMeta
+	local all = {}
+	local function NewEnt(class)
+		local e = setmetatable({ Class = class, Solid = true, Phys = setmetatable({}, physMeta), CreatedAt = step }, entMeta)
+		all[#all + 1] = e
+		for _, fn in pairs(hook.Hooks.OnEntityCreated or {}) do fn(e) end
+		return e
 	end
-	function EntMeta:GetClass() return self.Class end
-	function EntMeta:GetPhysicsObjectCount() return 1 end
-	function EntMeta:GetPhysicsObjectNum() return self.Phys end
-	function EntMeta:GetPhysicsObject() return self.Phys end
-	function EntMeta:IsSolid() return self.Solid end
-	function EntMeta:SetNotSolid(B) self.Solid = not B if B then Event("notsolid " .. self.Class) end end
-	function EntMeta:SetParent(P) self.Parent = P end
-	function EntMeta:GetPos() return self.Pos or Vector() end
-	function EntMeta:SetPos(P) self.Pos = P end
-	function EntMeta:SetAngles() end
-	function EntMeta:IsWorld() return false end
-	function EntMeta:SetSkin() end
-	function EntMeta:SetCollisionGroup() end
-	function EntMeta:Spawn() end
-	function EntMeta:Activate() end
-	function EntMeta:Remove() self.Valid = false end
+	function entMeta:GetClass() return self.Class end
+	function entMeta:GetPhysicsObjectCount() return 1 end
+	function entMeta:GetPhysicsObjectNum() return self.Phys end
+	function entMeta:GetPhysicsObject() return self.Phys end
+	function entMeta:IsSolid() return self.Solid end
+	function entMeta:SetNotSolid(b) self.Solid = not b if b then Event("notsolid " .. self.Class) end end
+	function entMeta:SetParent(p) self.Parent = p end
+	function entMeta:GetPos() return self.Pos or Vector() end
+	function entMeta:SetPos(p) self.Pos = p end
+	function entMeta:SetAngles() end
+	function entMeta:IsWorld() return false end
+	function entMeta:SetSkin() end
+	function entMeta:SetCollisionGroup() end
+	function entMeta:Spawn() end
+	function entMeta:Activate() end
+	function entMeta:Remove() self.Valid = false end
 
-	local function Factory(Class)
-		return { Args = { "Pos", "Angle", "Data" }, Func = function(_, Pos, _, Data)
-			if Data.Explode then local Leak = NewEnt("leftover") error("factory blew up") end
-			local E = NewEnt(Class)
-			E.Pos = Pos
-			if Class == "acf_controller" then
-				E.PostEntityPaste = function() Event("postpaste " .. Class) end -- ACF's loop dropped the baseplate link (relink test)
-				E.Link = function(Self, T) if T.Class == "acf_baseplate" then Self.Baseplate = T Event("relink") return true end return false, "no" end
+	local function Factory(class)
+		return { Args = { "Pos", "Angle", "Data" }, Func = function(_, pos, _, data)
+			if data.Explode then local leak = NewEnt("leftover") error("factory blew up") end
+			local e = NewEnt(class)
+			e.Pos = pos
+			if class == "acf_controller" then
+				e.PostEntityPaste = function() Event("postpaste " .. class) end -- ACF's loop dropped the baseplate link (relink test)
+				e.Link = function(me, t) if t.Class == "acf_baseplate" then me.Baseplate = t Event("relink") return true end return false, "no" end
 			end
-			Event("create " .. Class)
-			return E
+			Event("create " .. class)
+			return e
 		end }
 	end
-	local Classes = { acf_baseplate = Factory("acf_baseplate"), acf_gun = Factory("acf_gun"), acf_controller = Factory("acf_controller"),
+	local classes = { acf_baseplate = Factory("acf_baseplate"), acf_gun = Factory("acf_gun"), acf_controller = Factory("acf_controller"),
 		gmod_wire_expression2 = Factory("gmod_wire_expression2"), bad_class = Factory("bad_class") }
 	duplicator = {
-		FindEntityClass = function(C) return Classes[C] end, EntityModifiers = {}, BoneModifiers = {},
-		ConstraintType = { Weld = { Args = { "Ent1", "Ent2", "Bone1", "Bone2" }, Func = function(A, B)
-			Event("weld " .. A.Class .. "-" .. B.Class)
+		FindEntityClass = function(c) return classes[c] end, EntityModifiers = {}, BoneModifiers = {},
+		ConstraintType = { Weld = { Args = { "Ent1", "Ent2", "Bone1", "Bone2" }, Func = function(a, b)
+			Event("weld " .. a.Class .. "-" .. b.Class)
 			return { }
 		end } },
 		DoGeneric = function() end,
 	}
 	hook.Hooks = hook.Hooks or {}
-	local OldAdd = hook.Add
-	hook.Add = function(Name, Id, Fn) hook.Hooks[Name] = hook.Hooks[Name] or {} hook.Hooks[Name][Id] = Fn if OldAdd then OldAdd(Name, Id, Fn) end end
-	hook.Remove = function(Name, Id) if hook.Hooks[Name] then hook.Hooks[Name][Id] = nil end end
-	hook.Call = function(Name, _, ...) if Name == "AdvDupe_FinishPasting" then Event("finish") hook.LastFinish = ... end end
-	isvector = function(V) return type(V) == "table" and V.x ~= nil end
-	isangle = function(A) return type(A) == "table" and A.p ~= nil end
-	LocalToWorld = function(P, A, O) return P + O, A end
+	local oldAdd = hook.Add
+	hook.Add = function(name, id, fn) hook.Hooks[name] = hook.Hooks[name] or {} hook.Hooks[name][id] = fn if oldAdd then oldAdd(name, id, fn) end end
+	hook.Remove = function(name, id) if hook.Hooks[name] then hook.Hooks[name][id] = nil end end
+	hook.Call = function(name, _, ...) if name == "AdvDupe_FinishPasting" then Event("finish") hook.LastFinish = ... end end
+	isvector = function(v) return type(v) == "table" and v.x ~= nil end
+	isangle = function(a) return type(a) == "table" and a.p ~= nil end
+	LocalToWorld = function(p, a, o) return p + o, a end
 	SortedPairs = pairs
 	scripted_ents = { GetMember = function() return nil end }
-	SafeRemoveEntity = function(E) if E then E.Valid = false end end
+	SafeRemoveEntity = function(e) if e then e.Valid = false end end
 	util.IsValidModel = function() return true end
 	ents = { Create = NewEnt }
 	game.GetWorld = function() return nil end
-	local function Copy(T)
-		if type(T) ~= "table" then return T end
-		local O = {}
-		for K, V in pairs(T) do O[K] = Copy(V) end
-		return setmetatable(O, getmetatable(T))
+	local function Copy(t)
+		if type(t) ~= "table" then return t end
+		local o = {}
+		for k, v in pairs(t) do o[k] = Copy(v) end
+		return setmetatable(o, getmetatable(t))
 	end
-	table.Copy = function(T) if T == nil then return nil end return Copy(T) end
-	math.Clamp = math.Clamp or function(V, A, B) return math.max(A, math.min(B, V)) end
+	table.Copy = function(t) if t == nil then return nil end return Copy(t) end
+	math.Clamp = math.Clamp or function(v, a, b) return math.max(a, math.min(b, v)) end
 
-	dofile(Root .. "lua/pb/sv_paste.lua")
-	dofile(Root .. "lua/pb/sv_paste_constraints.lua")
-	local P = PB.Paste
+	dofile(root .. "lua/pb/sv_paste.lua")
+	dofile(root .. "lua/pb/sv_paste_constraints.lua")
+	local p = PB.Paste
 
-	local function Bone(X) return { [0] = { Pos = Vector(X, 0, 0), Angle = Angle(0, 0, 0) } } end
+	local function Bone(x) return { [0] = { Pos = Vector(x, 0, 0), Angle = Angle(0, 0, 0) } } end
 	local function Dupe()
 		return {
 			Entities = {
@@ -108,102 +108,102 @@ return function(Check, Root)
 	end
 
 	-- Incremental build: every part and constraint gets its own tick.
-	local Src = Dupe()
-	local Result, Err
-	P.SliceMs = -1 -- deadline already passed: every part and constraint yields
-	Check(P.Start(Src, Vector(100, 0, 0), Angle(0, 0, 0), { Alive = function() return true end, Done = function(L, E) Result, Err = L, E end }), "paste: starts")
-	Check(P.Start(Src, Vector(), Angle(0, 0, 0), {}) == false, "paste: one paste at a time")
-	local FinalStep
-	for I = 1, 50 do
-		Step = I
-		P.Step()
-		if Result or Err then FinalStep = I break end
+	local src = Dupe()
+	local result, err
+	p.SliceMs = -1 -- deadline already passed: every part and constraint yields
+	check(p.Start(src, Vector(100, 0, 0), Angle(0, 0, 0), { Alive = function() return true end, Done = function(l, e) result, err = l, e end }), "paste: starts")
+	check(p.Start(src, Vector(), Angle(0, 0, 0), {}) == false, "paste: one paste at a time")
+	local finalStep
+	for i = 1, 50 do
+		step = i
+		p.Step()
+		if result or err then finalStep = i break end
 	end
-	Check(Result ~= nil and Err == nil, "paste: incremental build finishes (" .. tostring(Err) .. ")")
-	Check(Result and #Result == 4, "paste: baseplate, gun, controller, chip created; hostile entries skipped (" .. (Result and #Result or 0) .. ")")
-	Check((FinalStep or 0) >= 4, "paste: spread over several ticks (" .. tostring(FinalStep) .. ")")
-	local Joined = table.concat(Log, ",")
-	Check(not Joined:find("notsolid", 1, true), "paste: no part is ever made non-solid (ACF disables those for 30 s)")
-	local Chip, Ctrl, Gun
-	for _, E in ipairs(Result or {}) do
-		if E.Class == "gmod_wire_expression2" then Chip = E elseif E.Class == "acf_controller" then Ctrl = E elseif E.Class == "acf_gun" then Gun = E end
+	check(result ~= nil and err == nil, "paste: incremental build finishes (" .. tostring(err) .. ")")
+	check(result and #result == 4, "paste: baseplate, gun, controller, chip created; hostile entries skipped (" .. (result and #result or 0) .. ")")
+	check((finalStep or 0) >= 4, "paste: spread over several ticks (" .. tostring(finalStep) .. ")")
+	local joined = table.concat(log, ",")
+	check(not joined:find("notsolid", 1, true), "paste: no part is ever made non-solid (ACF disables those for 30 s)")
+	local chip, ctrl, gun
+	for _, e in ipairs(result or {}) do
+		if e.Class == "gmod_wire_expression2" then chip = e elseif e.Class == "acf_controller" then ctrl = e elseif e.Class == "acf_gun" then gun = e end
 	end
-	Check(Chip and Chip.CreatedAt == FinalStep, "paste: the code chip is created in the final tick")
-	local function At(S) for I, L in ipairs(Log) do if L == S then return I end end return math.huge end
-	Check(At("weld acf_controller-gmod_wire_expression2") > At("create gmod_wire_expression2"), "paste: chip constraint after the chip")
-	Check(At("postpaste acf_controller") > At("weld acf_controller-gmod_wire_expression2") and At("finish") > At("postpaste acf_controller"),
+	check(chip and chip.CreatedAt == finalStep, "paste: the code chip is created in the final tick")
+	local function At(s) for i, l in ipairs(log) do if l == s then return i end end return math.huge end
+	check(At("weld acf_controller-gmod_wire_expression2") > At("create gmod_wire_expression2"), "paste: chip constraint after the chip")
+	check(At("postpaste acf_controller") > At("weld acf_controller-gmod_wire_expression2") and At("finish") > At("postpaste acf_controller"),
 		"paste: PostEntityPaste after every constraint, FinishPasting last")
-	local Finishes = 0
-	for _, L in ipairs(Log) do if L == "finish" then Finishes = Finishes + 1 end end
-	Check(Finishes == 1 and hook.LastFinish and hook.LastFinish[1].CreatedEntities[3] == Ctrl, "paste: FinishPasting fires once with AD2's data shape")
-	Check(Ctrl and Ctrl.Baseplate and Ctrl.Baseplate.Class == "acf_baseplate" and At("relink") > At("postpaste acf_controller"),
+	local finishes = 0
+	for _, l in ipairs(log) do if l == "finish" then finishes = finishes + 1 end end
+	check(finishes == 1 and hook.LastFinish and hook.LastFinish[1].CreatedEntities[3] == ctrl, "paste: FinishPasting fires once with AD2's data shape")
+	check(ctrl and ctrl.Baseplate and ctrl.Baseplate.Class == "acf_baseplate" and At("relink") > At("postpaste acf_controller"),
 		"paste: a controller left without its baseplate by PostEntityPaste is relinked from the dupe's Baseplate mod")
-	Check(Gun and Gun.Parent ~= nil and Gun.Parent.Class == "acf_baseplate", "paste: parenting restored")
-	Check(Ctrl and Ctrl.Phys.Motion == false and Ctrl.Solid, "paste: parts end frozen and solid")
-	Check(Src.Entities[1].Pos == nil and Src.Entities[1].PhysicsObjects[0].Pos.x == 0, "paste: the cached dupe is not modified")
-	local Leftover = 0
-	for _, E in ipairs(All) do if E.Class == "leftover" and E.Valid ~= false then Leftover = Leftover + 1 end end
-	Check(Leftover == 0, "paste: a throwing factory's entities are removed")
+	check(gun and gun.Parent ~= nil and gun.Parent.Class == "acf_baseplate", "paste: parenting restored")
+	check(ctrl and ctrl.Phys.Motion == false and ctrl.Solid, "paste: parts end frozen and solid")
+	check(src.Entities[1].Pos == nil and src.Entities[1].PhysicsObjects[0].Pos.x == 0, "paste: the cached dupe is not modified")
+	local leftover = 0
+	for _, e in ipairs(all) do if e.Class == "leftover" and e.Valid ~= false then leftover = leftover + 1 end end
+	check(leftover == 0, "paste: a throwing factory's entities are removed")
 
 	-- Abort: the owner dies mid-paste; every part goes.
-	All, Log, Result, Err = {}, {}, nil, nil
-	local Alive = true
-	P.Start(Dupe(), Vector(), Angle(0, 0, 0), { Alive = function() return Alive end, Done = function(L, E) Result, Err = L, E end })
-	P.Step() P.Step()
-	Alive = false
-	P.Step()
-	local Live = 0
-	for _, E in ipairs(All) do if E.Valid ~= false then Live = Live + 1 end end
-	Check(Err ~= nil and Result == nil and Live == 0 and P.Active == nil, "paste: abort removes every part (" .. Live .. " left)")
+	all, log, result, err = {}, {}, nil, nil
+	local alive = true
+	p.Start(Dupe(), Vector(), Angle(0, 0, 0), { Alive = function() return alive end, Done = function(l, e) result, err = l, e end })
+	p.Step() p.Step()
+	alive = false
+	p.Step()
+	local live = 0
+	for _, e in ipairs(all) do if e.Valid ~= false then live = live + 1 end end
+	check(err ~= nil and result == nil and live == 0 and p.Active == nil, "paste: abort removes every part (" .. live .. " left)")
 
 	-- Synchronous run: the same build in one call.
-	All, Log = {}, {}
-	local List = P.Run(Dupe(), Vector(), Angle(0, 0, 0))
-	Check(List and #List == 4 and table.concat(Log, ","):find("finish", 1, true), "paste: synchronous run builds the same vehicle")
+	all, log = {}, {}
+	local items = p.Run(Dupe(), Vector(), Angle(0, 0, 0))
+	check(items and #items == 4 and table.concat(log, ","):find("finish", 1, true), "paste: synchronous run builds the same vehicle")
 
 	-- Per-listener FinishPasting (hook.GetTable available): whole-vehicle listeners once in the final tick with every part;
 	-- per-part listeners (proper_clipping) one part per call in later slices, all before Done; a throwing one stops nothing.
-	All, Log, Result, Err = {}, {}, nil, nil
+	all, log, result, err = {}, {}, nil, nil
 	hook.GetTable = function() return hook.Hooks end
-	local Whole, Per, DoneAt = {}, {}, nil
-	hook.Add("AdvDupe_FinishPasting", "E2_dupefinished", function(D, N)
-		local C = 0
-		for _ in pairs(D[1].CreatedEntities) do C = C + 1 end
-		Whole[#Whole + 1] = { Step = Step, Count = C, N = N }
+	local whole, per, doneAt = {}, {}, nil
+	hook.Add("AdvDupe_FinishPasting", "E2_dupefinished", function(d, n)
+		local c = 0
+		for _ in pairs(d[1].CreatedEntities) do c = c + 1 end
+		whole[#whole + 1] = { Step = step, Count = c, N = n }
 	end)
 	hook.Add("AdvDupe_FinishPasting", "A_thrower", function() error("listener blew up") end)
-	hook.Add("AdvDupe_FinishPasting", "proper_clipping", function(D)
-		local C = 0
-		for _ in pairs(D[1].CreatedEntities) do C = C + 1 end
-		Per[#Per + 1] = { Step = Step, Count = C }
+	hook.Add("AdvDupe_FinishPasting", "proper_clipping", function(d)
+		local c = 0
+		for _ in pairs(d[1].CreatedEntities) do c = c + 1 end
+		per[#per + 1] = { Step = step, Count = c }
 	end)
-	P.SliceMs = -1
-	P.Start(Dupe(), Vector(), Angle(0, 0, 0), { Done = function(L, E) Result, Err, DoneAt = L, E, Step end })
-	for I = 1, 60 do
-		Step = I
-		P.Step()
-		if DoneAt then break end
+	p.SliceMs = -1
+	p.Start(Dupe(), Vector(), Angle(0, 0, 0), { Done = function(l, e) result, err, doneAt = l, e, step end })
+	for i = 1, 60 do
+		step = i
+		p.Step()
+		if doneAt then break end
 	end
-	local PerOk = #Per == 4
-	for _, R in ipairs(Per) do PerOk = PerOk and R.Count == 1 and Whole[1] and R.Step > Whole[1].Step and R.Step <= DoneAt end
-	Check(Result and #Whole == 1 and Whole[1].Count == 4 and Whole[1].N == 1, "paste: whole-vehicle FinishPasting listener runs once with every part")
-	Check(PerOk, "paste: per-part FinishPasting listener runs once per part after the final tick, before Done (" .. #Per .. ")")
-	Check(not table.concat(Log, ","):find("finish", 1, true), "paste: listeners are called one by one, not through hook.Call")
+	local perOk = #per == 4
+	for _, r in ipairs(per) do perOk = perOk and r.Count == 1 and whole[1] and r.Step > whole[1].Step and r.Step <= doneAt end
+	check(result and #whole == 1 and whole[1].Count == 4 and whole[1].N == 1, "paste: whole-vehicle FinishPasting listener runs once with every part")
+	check(perOk, "paste: per-part FinishPasting listener runs once per part after the final tick, before Done (" .. #per .. ")")
+	check(not table.concat(log, ","):find("finish", 1, true), "paste: listeners are called one by one, not through hook.Call")
 	hook.GetTable = nil
 	hook.Hooks.AdvDupe_FinishPasting = nil
-	P.SliceMs = 5
+	p.SliceMs = 5
 
 	-- WarmPart: one part built through the paste path and removed in the same call; the cached table is not modified.
-	local Src, N0 = Dupe().Entities[2], #All
-	local WOk = P.WarmPart(Src, Vector(5, 0, 0), Angle(0, 0, 0))
-	local Built = All[N0 + 1]
-	Check(WOk and #All == N0 + 1 and Built.Class == "acf_gun" and Built.Valid == false and Src.Pos == nil,
+	local src, N0 = Dupe().Entities[2], #all
+	local wOk = p.WarmPart(src, Vector(5, 0, 0), Angle(0, 0, 0))
+	local built = all[N0 + 1]
+	check(wOk and #all == N0 + 1 and built.Class == "acf_gun" and built.Valid == false and src.Pos == nil,
 		"paste: WarmPart builds one part and removes it, source untouched")
-	N0 = #All
-	Check(P.WarmPart(Dupe().Entities[4], Vector(), Angle(0, 0, 0)) == false and #All == N0, "paste: WarmPart skips chips")
-	local Bad = P.WarmPart(Dupe().Entities[7], Vector(), Angle(0, 0, 0))
-	local Left = 0
-	for I = N0 + 1, #All do if All[I].Valid ~= false then Left = Left + 1 end end
-	Check(Bad == false and Left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
-	Check(P.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
+	N0 = #all
+	check(p.WarmPart(Dupe().Entities[4], Vector(), Angle(0, 0, 0)) == false and #all == N0, "paste: WarmPart skips chips")
+	local bad = p.WarmPart(Dupe().Entities[7], Vector(), Angle(0, 0, 0))
+	local left = 0
+	for i = N0 + 1, #all do if all[i].Valid ~= false then left = left + 1 end end
+	check(bad == false and left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
+	check(p.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
 end

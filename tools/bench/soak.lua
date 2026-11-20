@@ -18,28 +18,28 @@ ErrorNoHaltWithStack, ErrorNoHalt = function() end, function() end
 PB = {}
 dofile(Root .. "lua/pb/sh_config.lua")
 for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_grid.lua" }) do dofile(Root .. "lua/pb/" .. F) end
-PB.BasesHostile = function(A, B) return A ~= B end
+PB.BasesHostile = function(a, b) return a ~= b end
 PB.PlayerHostileTo = function() return false end
 PB.InSafeZone = function() return false end
 PB.InAnySafeZone = function() return false end
 PB.ActiveBases = function() return {} end
 PB.CanEdit = function() return true end
-local Route = function(_, From, To, _, Cb) local Out, D = {}, To - From for I = 1, 4 do Out[I] = From + D * (I / 4) end Cb(Out, "lane") end
+local Route = function(_, from, to, _, cb) local out, d = {}, to - from for i = 1, 4 do out[i] = from + d * (i / 4) end cb(out, "lane") end
 PB.Nav = { Modes = { "std", "wide", "alt" }, Request = Route, MarkBad = function() end, InWorld = function() return true end }
 PB.VNav = { Ready = true, Request = Route, NeedClass = function() return 1 end, Drove = function() end, Wedged = function() end, Step = 160 }
 PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
-	Profile = function() end, DriveReport = function() end, RemoveEnts = function(L) for _, E in ipairs(L) do E.Valid = false end end }
+	Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 dofile(Root .. "lua/pb/sv_unit.lua")
 pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 M.SetCV("pb_budget_ms", 50)
 M.Human(0, 60000)
 local Bases = { A = M.Ent("pb_base", { Faction = "A", PBState = { Stats = { Lost = 0, Kills = 0 } } }), B = M.Ent("pb_base", { px = 0, py = 3000, Faction = "B", PBState = { Stats = { Lost = 0, Kills = 0 } } }) }
 local Made = 0
-local function Spawn(Side)
+local function Spawn(side)
 	Made = Made + 1
-	local Ents, Ctrl = W.Vehicle(math.random(-2000, 2000), Side == "A" and 0 or 3000, Side == "A" and 90 or -90, { Free = 9, Parts = 40 })
-	local Entry = { ID = "soak" .. (Made % 6), Name = "Soak", Profile = { When = os.time() } }
-	PB.Units.Create(Bases[Side], Entry, Ents, { Ctrl })
+	local entList, ctrl = W.Vehicle(math.random(-2000, 2000), side == "A" and 0 or 3000, side == "A" and 90 or -90, { Free = 9, Parts = 40 })
+	local entry = { ID = "soak" .. (Made % 6), Name = "Soak", Profile = { When = os.time() } }
+	PB.Units.Create(Bases[side], entry, entList, { ctrl })
 end
 for I = 1, Opt.n do Spawn(I % 2 == 1 and "A" or "B") end
 
@@ -77,8 +77,8 @@ while M.Now < Opt.minutes * 60 do
 	end
 end
 -- Sizes of PB's long-lived tables (a leak names itself here).
-local function Count(T) local N = 0 for _ in pairs(T or {}) do N = N + 1 end return N end
-local function Deep(T, Seen) Seen = Seen or {} if type(T) ~= "table" or Seen[T] then return 0 end Seen[T] = true local N = 0 for K, V in pairs(T) do N = N + 1 + Deep(V, Seen) end return N end
+local function Count(t) local n = 0 for _ in pairs(t or {}) do n = n + 1 end return n end
+local function Deep(t, seen) seen = seen or {} if type(t) ~= "table" or seen[t] then return 0 end seen[t] = true local n = 0 for k, v in pairs(t) do n = n + 1 + Deep(v, seen) end return n end
 local Sizes = {
 	{ "Units.List", #PB.Units.List }, { "Brain.Store (deep)", Deep(PB.Brain.Store) }, { "Brain.Log", #PB.Brain.Log },
 	{ "Units.Route (deep)", Deep(PB.Units.Route) }, { "Units.Choke (deep)", Deep(PB.Units.Choke) }, { "Intel.ByBase (deep)", Deep(PB.Intel and PB.Intel.ByBase) },

@@ -3,46 +3,46 @@
 -- GMod APIs are mocked just far enough to load sv_scheduler.lua, sv_nav.lua and sv_zones.lua.
 
 local Failures, Passed = 0, 0
-local function Check(Cond, Msg)
-	if Cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. Msg) end
+local function Check(cond, message)
+	if cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. message) end
 end
 
 -- Minimal Vector / Angle ------------------------------------------------------------------------
 local VMeta = {}
 VMeta.__index = VMeta
-function Vector(X, Y, Z) return setmetatable({ x = X or 0, y = Y or 0, z = Z or 0 }, VMeta) end
-VMeta.__add = function(A, B) return Vector(A.x + B.x, A.y + B.y, A.z + B.z) end
-VMeta.__sub = function(A, B) return Vector(A.x - B.x, A.y - B.y, A.z - B.z) end
-VMeta.__mul = function(A, B)
-	if type(A) == "number" then A, B = B, A end
-	if type(B) == "number" then return Vector(A.x * B, A.y * B, A.z * B) end
-	return Vector(A.x * B.x, A.y * B.y, A.z * B.z)
+function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VMeta) end
+VMeta.__add = function(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+VMeta.__sub = function(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
+VMeta.__mul = function(a, b)
+	if type(a) == "number" then a, b = b, a end
+	if type(b) == "number" then return Vector(a.x * b, a.y * b, a.z * b) end
+	return Vector(a.x * b.x, a.y * b.y, a.z * b.z)
 end
-VMeta.__div = function(A, B) return Vector(A.x / B, A.y / B, A.z / B) end
-VMeta.__eq = function(A, B) return A.x == B.x and A.y == B.y and A.z == B.z end
+VMeta.__div = function(a, b) return Vector(a.x / b, a.y / b, a.z / b) end
+VMeta.__eq = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
 function VMeta:Length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
-function VMeta:DistToSqr(O) return (self.x - O.x) ^ 2 + (self.y - O.y) ^ 2 + (self.z - O.z) ^ 2 end
-function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
-function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
-function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
-function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
-VMeta.Cross = VMeta.Cross or function(A, B) return Vector(A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x) end
-VMeta.__unm = VMeta.__unm or function(A) return Vector(-A.x, -A.y, -A.z) end
-function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
-function VMeta:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
+function VMeta:DistToSqr(o) return (self.x - o.x) ^ 2 + (self.y - o.y) ^ 2 + (self.z - o.z) ^ 2 end
+function VMeta:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+function VMeta:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
+function VMeta:Add(o) self.x, self.y, self.z = self.x + o.x, self.y + o.y, self.z + o.z end
+function VMeta:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
+VMeta.Cross = VMeta.Cross or function(a, b) return Vector(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) end
+VMeta.__unm = VMeta.__unm or function(a) return Vector(-a.x, -a.y, -a.z) end
+function VMeta:Div(n) self.x, self.y, self.z = self.x / n, self.y / n, self.z / n end
+function VMeta:SetUnpacked(x, y, z) self.x, self.y, self.z = x, y, z end
 vector_origin = Vector()
 
 -- Mocked GMod environment -----------------------------------------------------------------------
 local Hooks, Now = {}, 0
 hook = {
-	Add = function(Name, Id, Fn) Hooks[Name] = Hooks[Name] or {} Hooks[Name][Id] = Fn end,
-	Run = function(Name, ...) for _, Fn in pairs(Hooks[Name] or {}) do local R = Fn(...) if R ~= nil then return R end end end,
+	Add = function(name, id, fn) Hooks[name] = Hooks[name] or {} Hooks[name][id] = fn end,
+	Run = function(name, ...) for _, fn in pairs(Hooks[name] or {}) do local r = fn(...) if r ~= nil then return r end end end,
 }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 concommand = { Add = function() end }
 CurTime = function() return Now end
 SysTime = os.clock
-IsValid = function(E) return E ~= nil and E ~= NULL and (type(E) ~= "table" or E.Valid ~= false) end
+IsValid = function(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) end
 NULL = setmetatable({ Valid = false }, {})
 ErrorNoHalt = print
 ErrorNoHaltWithStack = print
@@ -50,23 +50,23 @@ navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
-local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
-	if TestTrace then return TestTrace(T, T.output or {}) end
-	local O, F = T.output or {}, TestWall and TestWall(T) or 1
-	O.Hit, O.Fraction, O.HitPos = F < 1, F, T.endpos
-	return O
+local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
+	if TestTrace then return TestTrace(t, t.output or {}) end
+	local o, f = t.output or {}, TestWall and TestWall(t) or 1
+	o.Hit, o.Fraction, o.HitPos = f < 1, f, t.endpos
+	return o
 end
 util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
 bit = require("bit")
-math.NormalizeAngle = math.NormalizeAngle or function(A) return (A + 180) % 360 - 180 end
+math.NormalizeAngle = math.NormalizeAngle or function(a) return (a + 180) % 360 - 180 end
 player = { GetAll = function() return {} end }
-math.Rand = function(A, B) return A + (B - A) * math.random() end
-math.Clamp = function(V, A, B) return math.max(A, math.min(B, V)) end
-table.Empty = function(T) for K in pairs(T) do T[K] = nil end end
+math.Rand = function(a, b) return a + (b - a) * math.random() end
+math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
+table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
-local function CV(V) return { GetFloat = function() return V end, GetInt = function() return V end, GetBool = function() return V ~= 0 end } end
+local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end
 PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
 PB.ActiveBases = function() return {} end
 
@@ -78,9 +78,9 @@ dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
-isstring = function(V) return type(V) == "string" end
-isnumber = function(V) return type(V) == "number" end
-istable = function(V) return type(V) == "table" end
+isstring = function(v) return type(v) == "string" end
+isnumber = function(v) return type(v) == "number" end
+istable = function(v) return type(v) == "table" end
 do -- load the real type table from sh_config.lua with just enough mocks
 	local SavedPB = PB
 	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
@@ -108,7 +108,7 @@ Check(PB.NormalizeType("Light Tank") == "LT" and PB.NormalizeType("LT") == "LT" 
 
 -- Against the real ACF-3 checkout when present (path override: PB_ACF_ROOT env var).
 local AcfRoot = os.getenv("PB_ACF_ROOT") or "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/addons/ACF-3/"
-local function ReadReal(Path) local F = io.open(AcfRoot .. Path, "rb") if not F then return end local T = F:read("*a") F:close() return T end
+local function ReadReal(path) local f = io.open(AcfRoot .. path, "rb") if not f then return end local t = f:read("*a") f:close() return t end
 if ReadReal("data_static/acf_public_dupes/schema.txt") then
 	local Dirs = {}
 	local P = io.popen('dir /b /ad "' .. (AcfRoot .. "data_static/acf_public_dupes"):gsub("/", "\\") .. '" 2>nul')
@@ -134,13 +134,13 @@ local function Tick() Now = Now + 0.015 Hooks.Tick.PB_Scheduler() end
 -- Build a 20x20 grid graph with a wall at x = 10 except a gap at y = 18 ---------------------------
 local Nav = PB.Nav
 local Pos, Adj, Comp, Hash = {}, {}, {}, {}
-local function Id(X, Y) return X * 20 + Y + 1 end
+local function Id(x, y) return x * 20 + y + 1 end
 for X = 0, 19 do
 	for Y = 0, 19 do
 		Pos[Id(X, Y)], Adj[Id(X, Y)], Comp[Id(X, Y)] = Vector(X * 400, Y * 400, 0), {}, 1
 	end
 end
-local function Blocked(X) return X == 10 end
+local function Blocked(x) return x == 10 end
 for X = 0, 19 do
 	for Y = 0, 19 do
 		if not (Blocked(X) and Y ~= 18) then
@@ -168,10 +168,10 @@ Check(Nav.Nearest(Vector(-5000, -5000, 0)) == Id(0, 0), "Nearest falls back to b
 for _, Bad in ipairs({ math.huge, -math.huge, 1e30, 0 / 0 }) do
 	local Ok, Err = pcall(function()
 		debug.sethook(function() error("endless loop") end, "", 5e6)
-		local N = Nav.Nearest(Vector(Bad, 0, 0))
+		local n = Nav.Nearest(Vector(Bad, 0, 0))
 		Nav.MarkBad(Vector(0, Bad, 0), 5)
 		debug.sethook()
-		return N
+		return n
 	end)
 	debug.sethook()
 	Check(Ok and Err == nil, "Nearest / MarkBad return at once for a non-finite position " .. tostring(Bad) .. " (" .. tostring(Err) .. ")")
@@ -179,7 +179,7 @@ end
 
 -- Path around the wall
 local Result
-Nav.Request({}, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(P) Result = P end)
+Nav.Request({}, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(p) Result = p end)
 for _ = 1, 5 do Tick() end
 Check(Result ~= nil, "A* returns a path")
 if Result then
@@ -199,13 +199,13 @@ if Result then
 end
 
 -- Hull-aware smoothing (task mobility-2): a wide hull's waypoints move off a wall beside the corridor; the graph is untouched.
-TestWall = function(T) -- a wall along x = 3500, 100 u west of the route's long northward leg at x = 3600
-	local A, B = T.start.x, T.endpos.x
-	if (A - 3500) * (B - 3500) < 0 then return (3500 - A) / (B - A) end
+TestWall = function(t) -- a wall along x = 3500, 100 u west of the route's long northward leg at x = 3600
+	local a, b = t.start.x, t.endpos.x
+	if (a - 3500) * (b - 3500) < 0 then return (3500 - a) / (b - a) end
 	return 1
 end
 local Wide
-Nav.Request({ 3 }, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(P) Wide = P end, { Width = 200 })
+Nav.Request({ 3 }, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(p) Wide = p end, { Width = 200 })
 for _ = 1, 5 do Tick() end
 TestWall = nil
 local Off, Near = true, 0
@@ -228,19 +228,19 @@ for X = 0, 19 do -- remove the wall for this test
 		Adj[Id(X, Y)] = L
 	end
 end
-Nav.Request({}, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Straight = P end)
-Nav.Request({ 2 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), { { Vector(3800, 4000, 0), 1500 * 1500, 10 } }, function(P) Avoided = P end)
+Nav.Request({}, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Straight = p end)
+Nav.Request({ 2 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), { { Vector(3800, 4000, 0), 1500 * 1500, 10 } }, function(p) Avoided = p end)
 for _ = 1, 5 do Tick() end
-local function SegDist(A, B, C)
-	local AB, AC = B - A, C - A
-	local L = AB:Dot(AB)
-	local T = L > 0 and math.Clamp(AC:Dot(AB) / L, 0, 1) or 0
-	return (A + AB * T):Distance(C)
+local function SegDist(a, b, c)
+	local AB, AC = b - a, c - a
+	local l = AB:Dot(AB)
+	local t = l > 0 and math.Clamp(AC:Dot(AB) / l, 0, 1) or 0
+	return (a + AB * t):Distance(c)
 end
-local function MinDistTo(Path, C)
-	local M, Prev = math.huge, Vector(0, 4000, 0)
-	for _, P in ipairs(Path or {}) do M = math.min(M, SegDist(Prev, P, C)) Prev = P end
-	return M
+local function MinDistTo(path, c)
+	local m, prev = math.huge, Vector(0, 4000, 0)
+	for _, p in ipairs(path or {}) do m = math.min(m, SegDist(prev, p, c)) prev = p end
+	return m
 end
 Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalized path goes straight through")
 -- Steep links (task mobility-2: vehicles stalled climbing at bigcity's yard exit): a vehicle-width search goes around a
@@ -248,39 +248,39 @@ Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalize
 for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
 local Walk, Drive
 Nav.PathCache = {}
-Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Walk = P end)
-Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(P) Drive = P end, { Width = 100 })
+Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Walk = p end)
+Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Drive = p end, { Width = 100 })
 for _ = 1, 5 do Tick() end
-local function TopZ(P) local M = 0 for _, Q in ipairs(P or {}) do M = math.max(M, Q.z) end return M end
+local function TopZ(p) local m = 0 for _, q in ipairs(p or {}) do m = math.max(m, q.z) end return m end
 Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
 for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
 Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
 -- Capture simulation ----------------------------------------------------------------------------
-local function MockBase(Alliance)
-	return { Alliance = Alliance, Held = 0, GetAlliance = function(S) return S.Alliance end, SetZonesHeld = function(S, N) S.Held = N end,
+local function MockBase(alliance)
+	return { Alliance = alliance, Held = 0, GetAlliance = function(s) return s.Alliance end, SetZonesHeld = function(s, n) s.Held = n end,
 		GetFactionName = function() return "B" end }
 end
 local BaseA, BaseB, BaseC = MockBase(0), MockBase(0), MockBase(0)
 PB.ActiveBases = function() return { BaseA, BaseB, BaseC } end
-PB.BasesHostile = function(A, B) if A == B then return false end return A.Alliance == 0 or A.Alliance ~= B.Alliance end
+PB.BasesHostile = function(a, b) if a == b then return false end return a.Alliance == 0 or a.Alliance ~= b.Alliance end
 PB.PlayerBase = function() end
 
-local function MockZone(P)
-	local Z = { P = P, R = 500, Prog = 0, Owner = NULL, Cap = NULL, Cont = false, Manual = true }
-	function Z:GetPos() return self.P end
-	function Z:GetRadius() return self.R end
-	function Z:GetProgress() return self.Prog end
-	function Z:SetProgress(V) self.Prog = V end
-	function Z:GetOwnerBase() return self.Owner end
-	function Z:SetOwnerBase(B) self.Owner = B end
-	function Z:GetCapBase() return self.Cap end
-	function Z:SetCapBase(B) self.Cap = B end
-	function Z:SetContested(V) self.Cont = V end
-	function Z:GetManual() return true end
-	function Z:GetZoneName() return "Z" end
-	return Z
+local function MockZone(p)
+	local z = { P = p, R = 500, Prog = 0, Owner = NULL, Cap = NULL, Cont = false, Manual = true }
+	function z:GetPos() return self.P end
+	function z:GetRadius() return self.R end
+	function z:GetProgress() return self.Prog end
+	function z:SetProgress(v) self.Prog = v end
+	function z:GetOwnerBase() return self.Owner end
+	function z:SetOwnerBase(b) self.Owner = b end
+	function z:GetCapBase() return self.Cap end
+	function z:SetCapBase(b) self.Cap = b end
+	function z:SetContested(v) self.Cont = v end
+	function z:GetManual() return true end
+	function z:GetZoneName() return "Z" end
+	return z
 end
 local Zone = MockZone(Vector(0, 0, 0))
 PB.Zones.Set[Zone] = true
@@ -288,10 +288,10 @@ PB.Zones.Set[Zone] = true
 local UnitsList = {}
 PB.Units = { All = function() return UnitsList end }
 local Captured
-hook.Add("PB_ZoneCaptured", "test", function(Z, B) Captured = B end)
+hook.Add("PB_ZoneCaptured", "test", function(z, b) Captured = b end)
 
-local function Run(Seconds)
-	for _ = 1, Seconds do
+local function Run(seconds)
+	for _ = 1, seconds do
 		Now = Now + 1
 		PB.Sched.Tasks.zones_capture.Next = 0
 		PB.Sched.Tasks.zones_capture.Fn(Now)
@@ -338,9 +338,9 @@ Check(not Zone.Cont and Zone.Owner == BaseB, "allied bases share a zone without 
 -- Exclusion radius: auto generation never places zones inside a base's safe radius.
 PB.Zones.Set = {}
 local Placed = {}
-PB.Zones.Create = function(P) Placed[#Placed + 1] = P end
+PB.Zones.Create = function(p) Placed[#Placed + 1] = p end
 PB.CV.ZoneCount = CV(5)
-local function PosBase(P) local B = MockBase(0) B.GetPos = function() return P end B.GetExclusion = function() return 2500 end return B end
+local function PosBase(p) local b = MockBase(0) b.GetPos = function() return p end b.GetExclusion = function() return 2500 end return b end
 local B1, B2 = PosBase(Vector(0, 0, 0)), PosBase(Vector(7600, 7600, 0))
 PB.ActiveBases = function() return { B1, B2 } end
 PB.Zones.AutoGenerate()
@@ -377,10 +377,10 @@ end
 
 -- A new vehicle must never be unfrozen inside another unit: that stalled VPhysics for good (docs/HANG.md) ------
 do
-	local function Part(Lo, Hi, Owner) return { PB_Unit = Owner, WorldSpaceAABB = function() return Lo, Hi end } end
+	local function Part(lo, hi, owner) return { PB_Unit = owner, WorldSpaceAABB = function() return lo, hi end } end
 	local Other = { Id = 7 }
 	local Points, Removed, Activated = 100, 0, false
-	local Base = { GetPoints = function() return Points end, SetPoints = function(_, P) Points = P end }
+	local Base = { GetPoints = function() return Points end, SetPoints = function(_, p) Points = p end }
 	local Mine = Part(Vector(0, 0, 0), Vector(400, 300, 150))
 	local U = setmetatable({ Id = 9, Ents = { Mine }, Base = Base, Price = 40, Entry = { Name = "T" }, Controllers = {}, Spawned = 0 }, PB.Units.Meta)
 	local InBox = {}
@@ -425,11 +425,11 @@ Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
 -- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 PB.Sched.Every("span_test_task", 1, function()
-	local Done = PB.Sched.Span("phase_a")
+	local done = PB.Sched.Span("phase_a")
 	local T0 = os.clock() while os.clock() - T0 < 0.04 do end
-	Done()
-	Done = PB.Sched.Span("phase_b")
-	Done()
+	done()
+	done = PB.Sched.Span("phase_b")
+	done()
 end)
 PB.Sched.Tasks.span_test_task.Next = 0
 Tick()
@@ -440,13 +440,13 @@ PB.Sched.Tasks.span_test_task = nil
 PB.Sched.Stats.Slow = nil
 
 -- Pure-Lua AdvDupe2 v5 decoder against the Python oracle (task P4) -----------------------------------------
-Angle = Angle or function(P, Y, R) return { p = P, y = Y, r = R } end
-local function ReadFile(Path)
-	local F = io.open(Path, "rb")
-	if not F then return nil end
-	local S = F:read("*a")
-	F:close()
-	return S
+Angle = Angle or function(p, y, r) return { p = p, y = y, r = r } end
+local function ReadFile(path)
+	local f = io.open(path, "rb")
+	if not f then return nil end
+	local s = f:read("*a")
+	f:close()
+	return s
 end
 
 local IndexText = ReadFile(Root .. "tests/fixtures/index.txt")
@@ -456,21 +456,21 @@ else
 	dofile(Root .. "lua/pb/sv_dupecodec.lua")
 	local Codec = PB.Codec
 	local JUNK = { OnDieFunctions = true, ImprovedWeight = true, SolidMod = true, ClassData = true }
-	local function Skip(K) return type(K) == "table" or (type(K) == "string" and (K:sub(1, 1) == "_" or JUNK[K] or false)) end
-	local function Same(A, B, Path)
-		if type(A) ~= type(B) then return false, Path .. ": " .. type(A) .. " vs " .. type(B) end
-		if type(A) ~= "table" then
-			if A ~= B then return false, Path .. ": " .. tostring(A) .. " vs " .. tostring(B) end
+	local function Skip(k) return type(k) == "table" or (type(k) == "string" and (k:sub(1, 1) == "_" or JUNK[k] or false)) end
+	local function Same(a, b, path)
+		if type(a) ~= type(b) then return false, path .. ": " .. type(a) .. " vs " .. type(b) end
+		if type(a) ~= "table" then
+			if a ~= b then return false, path .. ": " .. tostring(a) .. " vs " .. tostring(b) end
 			return true
 		end
-		for K, V in pairs(B) do
-			if not Skip(K) then
-				local Ok, Why = Same(A[K], V, Path .. "/" .. tostring(K))
-				if not Ok then return false, Why end
+		for k, v in pairs(b) do
+			if not Skip(k) then
+				local ok, why = Same(a[k], v, path .. "/" .. tostring(k))
+				if not ok then return false, why end
 			end
 		end
-		for K in pairs(A) do
-			if not Skip(K) and B[K] == nil then return false, Path .. "/" .. tostring(K) .. ": extra key" end
+		for k in pairs(a) do
+			if not Skip(k) and b[k] == nil then return false, path .. "/" .. tostring(k) .. ": extra key" end
 		end
 		return true
 	end
@@ -503,7 +503,7 @@ else
 	-- Container: magic, revision, info block, payload handed to util.Decompress with a size cap.
 	local Raw = ReadFile(Root .. "tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".raw.bin")
 	local Asked
-	util.Decompress = function(Payload, Max) Asked = Max return Body end
+	util.Decompress = function(payload, max) Asked = max return Body end
 	local Info, Got = Codec.Parse(Raw)
 	Check(Info ~= nil and Got == Body and Asked == Codec.MaxSize and Info.check == "\r\n\t\n", "container parses and requests a capped decompress")
 	local NoMagic = Codec.Parse("XXXX" .. Raw:sub(5))
@@ -522,7 +522,7 @@ do
 	Nav.Count = 401
 	Nav.PathCache = {}
 	local Got
-	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(P) Got = P end)
+	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(p) Got = p end)
 	for _ = 1, 5 do Tick() end
 	Check(Got ~= nil and #Got >= 2, "path from a one-node island routes through the goal's component (" .. tostring(Got and #Got) .. " waypoints)")
 	table.remove(Hash[K])
@@ -532,16 +532,16 @@ end
 
 -- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
 do
-	local function Route(Opts, From, To)
-		local Got
-		Nav.Request({}, From, To, nil, function(P) Got = P end, Opts)
+	local function Route(opts, from, to)
+		local got
+		Nav.Request({}, from, to, nil, function(p) got = p end, opts)
 		for _ = 1, 8 do Tick() end
-		return Got
+		return got
 	end
-	local function MinMid(Path, Pred)
-		local M = math.huge
-		for I = 1, #Path - 1 do M = math.min(M, Pred(Path[I])) end
-		return M
+	local function MinMid(path, pred)
+		local m = math.huge
+		for i = 1, #path - 1 do m = math.min(m, pred(path[i])) end
+		return m
 	end
 	-- the straight row y = 4000 (Y = 10) is a narrow lane (100 u), everything else is a 600 u road
 	Nav.Wid = {}
@@ -550,8 +550,8 @@ do
 	local From, To = Vector(0, 4000, 0), Vector(7600, 4000, 0)
 	local Narrow = Route({ Width = 80, Mode = 1 }, From, To)
 	local Wide = Route({ Width = 300, Mode = 2 }, From, To)
-	Check(Narrow and MinMid(Narrow, function(P) return math.abs(P.y - 4000) end) < 1, "a narrow vehicle takes the short lane")
-	Check(Wide and MinMid(Wide, function(P) return math.abs(P.y - 4000) end) > 300, "a wide vehicle leaves the narrow lane for the road")
+	Check(Narrow and MinMid(Narrow, function(p) return math.abs(p.y - 4000) end) < 1, "a narrow vehicle takes the short lane")
+	Check(Wide and MinMid(Wide, function(p) return math.abs(p.y - 4000) end) > 300, "a wide vehicle leaves the narrow lane for the road")
 	Nav.Wid = nil
 
 	-- a spot marked bad is steered around, and forgotten once the memory has faded
@@ -585,14 +585,14 @@ do
 	local Opts = { { Key = "good", Prior = 0.5 }, { Key = "mid", Prior = 0.5 }, { Key = "bad", Prior = 0.5 } }
 
 	local S = PB.Adapt.New({ Rand = Rand })
-	local function Run(Sel, N, Src)
-		local Picks = {}
-		for I = 1, N do
-			local K = Sel:Choose("c", Opts)
-			Picks[K] = (Picks[K] or 0) + 1
-			Sel:Report("c", K, Rand() < Chance[K] and 1 or 0, Src and (Src .. (I % 20)) or "u" .. (I % 20))
+	local function Run(sel, n, src)
+		local picks = {}
+		for i = 1, n do
+			local k = sel:Choose("c", Opts)
+			picks[k] = (picks[k] or 0) + 1
+			sel:Report("c", k, Rand() < Chance[k] and 1 or 0, src and (src .. (i % 20)) or "u" .. (i % 20))
 		end
-		return Picks
+		return picks
 	end
 	Run(S, 200)
 	local P = Run(S, 300)
@@ -633,28 +633,28 @@ do
 	local Seed = 777
 	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
 	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
-	local function Pt(X, Y) return { x = X, y = Y, z = 0 } end
-	local function Zn(Id, X, Y, Owner, Enemy, Cls)
-		Enemy = Enemy or 0
-		return { Id = Id, Name = "z" .. Id, Pos = Pt(X, Y), Radius = 600, Owner = Owner, Value = 1, Contact = Enemy, Enemy = Enemy, EnemyCls = Enemy > 0 and { [Cls or "armor"] = Enemy } or {} }
+	local function Pt(x, y) return { x = x, y = y, z = 0 } end
+	local function Zn(id, x, y, owner, enemy, cls)
+		enemy = enemy or 0
+		return { Id = id, Name = "z" .. id, Pos = Pt(x, y), Radius = 600, Owner = owner, Value = 1, Contact = enemy, Enemy = enemy, EnemyCls = enemy > 0 and { [cls or "armor"] = enemy } or {} }
 	end
-	local function Army(N, Cost, Class, X, Y)
-		local Out = {}
-		for I = 1, N do Out[I] = { Id = I, Cost = Cost, Class = Class, Pos = Pt(X + (I % 4) * 40, Y + (I % 3) * 40) } end
-		return Out
+	local function Army(n, cost, class, x, y)
+		local out = {}
+		for i = 1, n do out[i] = { Id = i, Cost = cost, Class = class, Pos = Pt(x + (i % 4) * 40, y + (i % 3) * 40) } end
+		return out
 	end
-	local function World(Now, Zones, Units, Threats, Roles)
-		return { Now = Now, Home = Pt(0, 0), Zones = Zones, Units = Units, Threats = Threats or {}, Roles = Roles or { "LT", "IFV", "MBT", "AA", "SPG" }, Income = 15 }
+	local function World(now, zones, units, threats, roles)
+		return { Now = now, Home = Pt(0, 0), Zones = zones, Units = units, Threats = threats or {}, Roles = roles or { "LT", "IFV", "MBT", "AA", "SPG" }, Income = 15 }
 	end
-	local function Tasks(R)
-		local T = {}
-		for _, O in ipairs(R.Orders) do T[O.Task] = (T[O.Task] or 0) + 1 end
-		return T
+	local function Tasks(r)
+		local t = {}
+		for _, o in ipairs(r.Orders) do t[o.Task] = (t[o.Task] or 0) + 1 end
+		return t
 	end
 
 	-- Masses before assaulting: two tanks do not attack a zone held by 400; six do, together, keeping a reserve.
 	local G = Gen.New()
-	local function Z1(E) return { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, E or 400) } end
+	local function Z1(e) return { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, e or 400) } end
 	local Few = Army(2, 150, "MBT", 3100, 0)
 	local R
 	for K = 1, 5 do R = G:Think(World(K * 4, Z1(), Few)) end
@@ -694,14 +694,14 @@ do
 	G = Gen.New()
 	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true }
 	local Roles = { "AA", "IFV", "MBT" }
-	local function Wants(N)
-		local C = {}
-		for K = 1, N do
-			local Q = G:Think(World(K * 4, { Zn(1, 4000, 0, 1) }, Army(2, 100, "LT", 3100, 0), { Air }, Roles))
-			C[Q.Want] = (C[Q.Want] or 0) + 1
-			R = Q
+	local function Wants(n)
+		local c = {}
+		for k = 1, n do
+			local q = G:Think(World(k * 4, { Zn(1, 4000, 0, 1) }, Army(2, 100, "LT", 3100, 0), { Air }, Roles))
+			c[q.Want] = (c[q.Want] or 0) + 1
+			R = q
 		end
-		return C
+		return c
 	end
 	local Before = Wants(60)
 	Check((Before.AA or 0) > 30 and R.WantCls == "air" and R.Plan == "counter", "general: answers a player aircraft with AA (AA " .. (Before.AA or 0) .. "/60, plan " .. tostring(R.Plan) .. ")")
@@ -753,7 +753,7 @@ do
 		local SE, SEW, SN, SPump = ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify, PB.Sched.UnitPump
 		ErrorNoHalt, ErrorNoHaltWithStack = function() end, function() end
 		local Said = {}
-		PB.Notify = function(M) Said[#Said + 1] = M end
+		PB.Notify = function(m) Said[#Said + 1] = m end
 		local Calls = 0
 		PB.Sched.UnitPump = function() Calls = Calls + 1 error("pump broke") end
 		local E0 = PB.Sched.TickEscapes
@@ -775,10 +775,10 @@ do
 	-- Drivability from driving (sv_unit.lua reports 1 for a vehicle that reached its goal with at most one stall, 0.3 for
 	-- one that needed the unstick hop (0.1); the roster drops a dupe whose estimate falls under 0.35 from a 0.6 prior).
 	do
-		local function Estimate(Reports)
-			local D = PB.Adapt.New({ Name = "drive test" })
-			for I, O in ipairs(Reports) do D:Report("drive", "dupe", O, "unit:" .. I) end
-			return D:Estimate("drive", "dupe", 0.6)
+		local function Estimate(reports)
+			local d = PB.Adapt.New({ Name = "drive test" })
+			for i, o in ipairs(reports) do d:Report("drive", "dupe", o, "unit:" .. i) end
+			return d:Estimate("drive", "dupe", 0.6)
 		end
 		local Poor = Estimate({ 1, 0.1, 0.1, 0.1, 0.1, 0.1 }) -- passed its spawn test, then stalled on five vehicles
 		local Mostly = Estimate({ 1, 1, 1, 0.1, 1, 1 })       -- one vehicle in six stalled
@@ -802,9 +802,9 @@ do
 	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
-		local function P(F) return setmetatable({ Valid = true }, { __index = {
-			Alive = function() return F.Alive ~= false end, GetMoveType = function() return F.Noclip and MOVETYPE_NOCLIP or 2 end,
-			GetObserverMode = function() return F.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return F.God == true end } }) end
+		local function P(f) return setmetatable({ Valid = true }, { __index = {
+			Alive = function() return f.Alive ~= false end, GetMoveType = function() return f.Noclip and MOVETYPE_NOCLIP or 2 end,
+			GetObserverMode = function() return f.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return f.God == true end } }) end
 		Check(PB.Zones.Fightable(P({})), "zone presence: a normal player counts")
 		Check(not PB.Zones.Fightable(P({ Noclip = true })) and not PB.Zones.Fightable(P({ Spec = true })) and not PB.Zones.Fightable(P({ God = true }))
 			and not PB.Zones.Fightable(P({ Alive = false })), "zone presence: noclip, spectator, god mode and dead players do not")
@@ -816,7 +816,7 @@ do
 		local SavedLang, SavedClient = language, CLIENT
 		CLIENT = true
 		local Phrases = { ["pb.hud.zones"] = "Zonen", ["pb.hud.infantry"] = "Infanterie x%d", ["pb.hud.hostile"] = "%d feindlich" }
-		language = { GetPhrase = function(N) return Phrases[N] or N end }
+		language = { GetPhrase = function(n) return Phrases[n] or n end }
 		Check(PB.L("hud.zones", "Zones") == "Zonen" and PB.L("hud.infantry", "Infantry x%d", 4) == "Infanterie x4", "text: a translated phrase is used and filled in")
 		Check(PB.L("hud.missing", "Hello %s", "you") == "Hello you", "text: no phrase, the English default")
 		Check(PB.L("hud.hostile", "%s hostile", "Red") == "Red hostile", "text: a translation with the wrong placeholders falls back to English")
@@ -854,7 +854,7 @@ do
 	local Ok, Err = pcall(function()
 		for _ = 1, 1200 do
 			Sim.Step(W)
-			for _, U in ipairs(W.Units) do UnitMin[U.Side] = UnitMin[U.Side] + 1 / 60 end
+			for _, u in ipairs(W.Units) do UnitMin[u.Side] = UnitMin[u.Side] + 1 / 60 end
 		end
 	end)
 	Check(Ok, "general sim: 20 minutes without an error " .. tostring(Err))
@@ -991,14 +991,14 @@ do
 	-- config sanitising
 	Check(NC.CleanConfig("x") == nil and NC.CleanConfig(nil) == nil, "net: CleanConfig needs a table")
 	local Cfg = NC.CleanConfig({ Name = "  Foo\0  ", Color = { x = 5, y = -1, z = nan }, Difficulty = 99, MaxUnits = -4, Exclusion = 1, Income = inf,
-		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(K) return K == "combine" end)
+		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(k) return k == "combine" end)
 	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
 	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 300 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
 	Check(Cfg.Active == nil and Cfg.AutoDiff == false and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
 	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
 	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
 	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
-	Check(NC.CleanConfig({ Infantry = "combine" }, function(K) return K == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
 
 	-- convars
 	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }
@@ -1042,7 +1042,7 @@ do
 	local P2 = NC.PickSpots(Cands, { { x = 0, y = 0 }, { x = 9000, y = 9000 } }, { MinSep = 1000 })
 	Check(#P2 == 2 and Cands[P2[2]].x == 9000 and Cands[P2[2]].y == 9000, "war: two armies get the two wanted corners")
 	local Valids = 0
-	local P3 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Valid = function(I) Valids = Valids + 1 return Cands[I].x >= 3000 end, MaxChecks = 5 })
+	local P3 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Valid = function(i) Valids = Valids + 1 return Cands[i].x >= 3000 end, MaxChecks = 5 })
 	Check(#P3 == 0 and Valids <= 10, "war: ground checks are bounded (" .. Valids .. " calls)")
 	local P4 = NC.PickSpots(Cands, { { x = 0, y = 0 } }, { Existing = { { x = 0, y = 0 } }, MinSep = 1500 })
 	Check(#P4 == 1 and (Cands[P4[1]].x ^ 2 + Cands[P4[1]].y ^ 2) >= 1500 ^ 2, "war: a new army keeps its distance from an existing one")
@@ -1074,10 +1074,10 @@ do
 	local Healthy = { Enabled = true, HasACF = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
 		Bases = 2, Zones = 5, ZoneCount = 5, LibraryEnabled = 9, Errors = {} }
 	Check(#NC.Diagnose(Healthy) == 0, "problems: a healthy war lists nothing")
-	local function Find(Facts, Id)
-		for _, P in ipairs(NC.Diagnose(Facts)) do if P.Id == Id then return P end end
+	local function Find(facts, id)
+		for _, p in ipairs(NC.Diagnose(facts)) do if p.Id == id then return p end end
 	end
-	local function With(Key, Val) local T = {} for K, V in pairs(Healthy) do T[K] = V end T[Key] = Val return T end
+	local function With(key, val) local t = {} for k, v in pairs(Healthy) do t[k] = v end t[key] = val return t end
 	local P = Find(With("HasSweps", false), "no_sweps")
 	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
 	P = Find(With("HasPaste", false), "no_paste")
@@ -1117,52 +1117,52 @@ dofile(Root .. "lua/pb/sh_debuglog.lua")
 do
 	local D = PB.DebugLog
 	local JNULL = {}
-	local function ParseJSON(S) -- strict enough to prove the encoder emits valid JSON
-		local I = 1
-		local function WS() I = S:find("[^ \t\r\n]", I) or #S + 1 end
-		local Val
+	local function ParseJSON(s) -- strict enough to prove the encoder emits valid JSON
+		local i = 1
+		local function WS() i = s:find("[^ \t\r\n]", i) or #s + 1 end
+		local val
 		local function Str()
-			local Out = {}
-			I = I + 1
+			local out = {}
+			i = i + 1
 			while true do
-				local C = S:sub(I, I)
-				if C == '"' then I = I + 1 return table.concat(Out) end
-				if C == "" then error("eof in string") end
-				if C:byte() < 32 then error("raw control char in string") end
-				if C == "\\" then
-					local E = S:sub(I + 1, I + 1)
-					if E == "u" then Out[#Out + 1] = string.char(tonumber(S:sub(I + 2, I + 5), 16)) I = I + 6
-					else Out[#Out + 1] = ({ n = "\n", r = "\r", t = "\t" })[E] or E I = I + 2 end
-				else Out[#Out + 1] = C I = I + 1 end
+				local c = s:sub(i, i)
+				if c == '"' then i = i + 1 return table.concat(out) end
+				if c == "" then error("eof in string") end
+				if c:byte() < 32 then error("raw control char in string") end
+				if c == "\\" then
+					local e = s:sub(i + 1, i + 1)
+					if e == "u" then out[#out + 1] = string.char(tonumber(s:sub(i + 2, i + 5), 16)) i = i + 6
+					else out[#out + 1] = ({ n = "\n", r = "\r", t = "\t" })[e] or e i = i + 2 end
+				else out[#out + 1] = c i = i + 1 end
 			end
 		end
-		local function Seq(Close, Item)
-			I = I + 1 WS()
-			if S:sub(I, I) == Close then I = I + 1 return end
+		local function Seq(close, item)
+			i = i + 1 WS()
+			if s:sub(i, i) == close then i = i + 1 return end
 			while true do
-				Item() WS()
-				local N = S:sub(I, I)
-				I = I + 1
-				if N == Close then return end
-				if N ~= "," then error("expected , at " .. I) end
+				item() WS()
+				local n = s:sub(i, i)
+				i = i + 1
+				if n == close then return end
+				if n ~= "," then error("expected , at " .. i) end
 			end
 		end
-		function Val()
+		function val()
 			WS()
-			local C = S:sub(I, I)
-			if C == "{" then local T = {} Seq("}", function() WS() local K = Str() WS() assert(S:sub(I, I) == ":", "colon") I = I + 1 T[K] = Val() end) return T end
-			if C == "[" then local T = {} Seq("]", function() T[#T + 1] = Val() end) return T end
-			if C == '"' then return Str() end
-			for W, V in pairs({ null = JNULL, ["true"] = true, ["false"] = false }) do if S:sub(I, I + #W - 1) == W then I = I + #W return V end end
-			local N = S:match("^-?%d+%.?%d*[eE]?[-+]?%d*", I)
-			if not N then error("bad value at " .. I) end
-			I = I + #N
-			return tonumber(N)
+			local c = s:sub(i, i)
+			if c == "{" then local t = {} Seq("}", function() WS() local k = Str() WS() assert(s:sub(i, i) == ":", "colon") i = i + 1 t[k] = val() end) return t end
+			if c == "[" then local t = {} Seq("]", function() t[#t + 1] = val() end) return t end
+			if c == '"' then return Str() end
+			for w, v in pairs({ null = JNULL, ["true"] = true, ["false"] = false }) do if s:sub(i, i + #w - 1) == w then i = i + #w return v end end
+			local n = s:match("^-?%d+%.?%d*[eE]?[-+]?%d*", i)
+			if not n then error("bad value at " .. i) end
+			i = i + #n
+			return tonumber(n)
 		end
-		local V = Val()
+		local v = val()
 		WS()
-		assert(I > #S, "trailing data")
-		return V
+		assert(i > #s, "trailing data")
+		return v
 	end
 
 	-- Ring: fixed slots, oldest dropped, order kept
@@ -1170,10 +1170,10 @@ do
 	local First = R.Slots[1]
 	for I = 1, 40 do R:Push(I, I % 2 == 0 and "death" or "order", I % 5, I % 3 == 0 and "Red" or "Blue", "msg " .. I) end
 	local Ts = {}
-	R:Each(function(S) Ts[#Ts + 1] = S.T end)
+	R:Each(function(s) Ts[#Ts + 1] = s.T end)
 	Check(R.Count == 16 and #R.Slots == 16 and R.Slots[1] == First and Ts[1] == 25 and Ts[16] == 40, "debug ring: bounded, reuses its slots, keeps the newest in order")
 	Check(D.NewRing(1e9).Size == 16384 and D.NewRing(0 / 0).Size == 1024, "debug ring: size is clamped and NaN-safe")
-	local function Q(Str) local F = assert(D.ParseFilter(Str)) return R:Query(F, 40) end
+	local function Q(str) local f = assert(D.ParseFilter(str)) return R:Query(f, 40) end
 	local Deaths = Q("kind=death last=3")
 	Check(#Deaths == 3 and Deaths[1].T == 36 and Deaths[3].T == 40, "debug filter: kind + last keeps the newest, oldest first")
 	Check(#Q("base=red") == 5 and #Q("since=5") == 6 and #Q("msg 3") == 10 and #Q("unit=2 kind=death") == 1, "debug filter: base, since, words and unit")
@@ -1205,8 +1205,8 @@ do
 	-- Overlay codec: round trip, caps, every UInt fits its bit width
 	local Q2, BitsOk = {}, true
 	local W = {
-		UInt = function(V, Bits) if V ~= math.floor(V) or V < 0 or V >= 2 ^ Bits then BitsOk = false end Q2[#Q2 + 1] = V end,
-		Float = function(V) Q2[#Q2 + 1] = V end, String = function(V) Q2[#Q2 + 1] = V end, Bool = function(V) Q2[#Q2 + 1] = V end }
+		UInt = function(v, bits) if v ~= math.floor(v) or v < 0 or v >= 2 ^ bits then BitsOk = false end Q2[#Q2 + 1] = v end,
+		Float = function(v) Q2[#Q2 + 1] = v end, String = function(v) Q2[#Q2 + 1] = v end, Bool = function(v) Q2[#Q2 + 1] = v end }
 	local Pos = 0
 	local Rd = {}
 	local function Pop() Pos = Pos + 1 return Q2[Pos] end
@@ -1231,7 +1231,7 @@ do
 	local St = {}
 	local Ctx = { Now = 0, Units = { { Id = 1, Alive = true, Ents = 5, ValidEnts = 0 }, { Id = 2, Alive = true, ValidEnts = 3, Order = "capture", HasPath = false, PathPending = true } },
 		Bases = { { Name = "Red", Points = -5 }, { Name = "Blue", Points = 10 } }, Orphans = 2, SlowTasks = { ["task x"] = 3, ["task y"] = 1 }, Sizes = {} }
-	local function Keys(List) local K = {} for _, F in ipairs(List) do K[F.Key] = F end return K end
+	local function Keys(items) local k = {} for _, f in ipairs(items) do k[f.Key] = f end return k end
 	local K1 = Keys(D.CheckInvariants(Ctx, St))
 	Check(K1["noents:1"] and K1["money:Red"] and not K1["money:Blue"] and K1.orphans and K1["slow:task x"] and not K1["slow:task y"] and not K1["nopath:2"],
 		"debug invariants: no entities, negative money, orphans, repeated slow task (and no false no-path at t=0)")
@@ -1251,7 +1251,7 @@ do
 
 	-- Plain-sentence diagnostics
 	local Base = { Id = 1, Alive = true, Activated = true, Order = { Type = "capture" }, Path = { Vector(), Vector(1, 0, 0) }, PathIdx = 1, WantsMove = true }
-	local function With(Fields) local U = {} for K, V in pairs(Base) do U[K] = V end for K, V in pairs(Fields) do U[K] = V end return U end
+	local function With(fields) local u = {} for k, v in pairs(Base) do u[k] = v end for k, v in pairs(fields) do u[k] = v end return u end
 	local M = D.WhyNotMoving
 	Check(M(With({ Order = false }), 0):find("no order") and M(With({ PathPending = true }), 0, { NavQueue = 4 }):find("4 requests")
 		and M(With({ RecoverUntil = 5, StuckCount = 2 }), 0):find("unstuck") and M(With({}), 0, { Speed = 0 }):find("not moving")
@@ -1266,14 +1266,14 @@ do
 	-- sv_debug.lua under mocks: off costs nothing, hooks record, death/error dumps are valid JSON with the right shape
 	local CVs, Written, Prints = {}, {}, {}
 	local SavedCreate, SavedPrint = CreateConVar, print
-	CreateConVar = function(Name, Def)
-		local V = tonumber(Def) or 0
-		local C = { GetBool = function() return V ~= 0 end, GetFloat = function() return V end, GetInt = function() return V end, Set = function(_, X) V = X end }
-		CVs[Name] = C
-		return C
+	CreateConVar = function(name, def)
+		local v = tonumber(def) or 0
+		local c = { GetBool = function() return v ~= 0 end, GetFloat = function() return v end, GetInt = function() return v end, Set = function(_, x) v = x end }
+		CVs[name] = c
+		return c
 	end
 	cvars = { AddChangeCallback = function() end }
-	file.Write = function(N, Str) Written[N] = Str end
+	file.Write = function(n, str) Written[n] = str end
 	file.CreateDir, file.Find, file.Delete = function() end, function() return {} end, function() end
 	MsgN = function() end
 	ents = { FindByClass = function() return {} end }
@@ -1309,7 +1309,7 @@ do
 		"debug dump: death dump is valid JSON with meta/events/tracks/perf/zones/bases for that unit only (" .. tostring(DOk or Dump) .. ")")
 	Check(Kinds.spawn and Kinds.order and Kinds.path and Kinds.stall and Kinds.death, "debug recorder: spawn, order, path, stall and death events recorded")
 	local Death
-	Dbg.Ring:Each(function(E) if E.K == "death" then Death = E end end)
+	Dbg.Ring:Each(function(e) if e.K == "death" then Death = e end end)
 	Check(Death and Death.M:find("acf_gun") and Death.M:find("killer unit 3"), "debug recorder: death names its cause and killer (" .. tostring(Death and Death.M) .. ")")
 	hook.Run("OnLuaError", "lua/pb/sv_unit.lua:10: boom", "server", {}, "pb_npc_bases")
 	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
@@ -1317,22 +1317,22 @@ do
 	for _ = 1, 20 do Tick() end
 	local ErrFile, Faults = false, 0
 	for N in pairs(Written) do if N:find("_error_", 1, true) then ErrFile = true end end
-	Dbg.Ring:Each(function(E) if E.K == "fault" then Faults = Faults + 1 end end)
+	Dbg.Ring:Each(function(e) if e.K == "fault" then Faults = Faults + 1 end end)
 	Check(ErrFile and Faults == 1, "debug recorder: PB error -> black-box dump; outside fault recorded once (" .. Faults .. ")")
 
 	-- Commands: validation messages from the console, superadmin gate, rate limit
 	local Cmds = {}
-	concommand.Add = function(Name, Fn) Cmds[Name] = Fn end
-	print = function(Line) Prints[#Prints + 1] = tostring(Line) end
+	concommand.Add = function(name, fn) Cmds[name] = fn end
+	print = function(line) Prints[#Prints + 1] = tostring(line) end
 	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
-	local function Run(Name, ArgStr, Ply)
-		local Args = {}
-		for W2 in ArgStr:gmatch("%S+") do Args[#Args + 1] = W2 end
+	local function Run(name, argStr, ply)
+		local args = {}
+		for W2 in argStr:gmatch("%S+") do args[#args + 1] = W2 end
 		Prints = {}
-		Cmds[Name](Ply, Name, Args, ArgStr)
+		Cmds[name](ply, name, args, argStr)
 		return table.concat(Prints, "\n")
 	end
-	local function CountActions() local N = 0 Dbg.Ring:Each(function(E) if E.K == "action" then N = N + 1 end end) return N end
+	local function CountActions() local n = 0 Dbg.Ring:Each(function(e) if e.K == "action" then n = n + 1 end end) return n end
 	PB.Units.List = { U }
 	local Out = { Run("pb_debug_events", "bogus=1"), Run("pb_debug_timescale", "9"), Run("pb_debug_unit", "look"), Run("pb_debug_kill", "abc"), Run("pb_debug_why", "7"),
 		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
@@ -1497,7 +1497,7 @@ do
 	PB.Infantry = PB.Infantry or {}
 	dofile(Root .. "lua/pb/sv_infantry_targets.lua")
 	local Inf = PB.Infantry
-	local function Ent(Con, Owner, Parent) local E = { Con = Con } function E:GetParent() return Parent end function E:CFW_GetContraption() return self.Con end function E:CPPIGetOwner() return Owner end return E end
+	local function Ent(con, owner, parent) local e = { Con = con } function e:GetParent() return parent end function e:CFW_GetContraption() return self.Con end function e:CPPIGetOwner() return owner end return e end
 	local Ply = { Valid = true } function Ply:Alive() return true end function Ply:IsPlayer() return true end
 	local Heli = { totalMass = 6000, ents = {}, entsbyclass = { acf_engine = {} } }
 	local Root = Ent(Heli, Ply)
@@ -1536,9 +1536,9 @@ do
 	local Own = { Key = 3, P = Vector(800, 0, 0), Escorts = 0, Value = 500, Side = Friend }
 	local Far = { Key = 4, P = Vector(9000, 0, 0), Escorts = 0, Value = 900, Side = Foe }
 	Inf.ATTargets = function() return { Escorted, Own, Far, Lone } end
-	Inf.ATHostile = function(_, T) return T.Side == Foe end
+	Inf.ATHostile = function(_, t) return t.Side == Foe end
 	local Orders = 0
-	Inf.SetOrder = function(S, O) S.Order = O Orders = Orders + 1 end
+	Inf.SetOrder = function(s, o) s.Order = o Orders = Orders + 1 end
 	local Sq = { Pos = Vector(0, 0, 0) }
 	Check(Inf.Hunt(Sq, 0, 3000) and Sq.Order.Target == Lone, "hunt: picks the lone hostile vehicle over an escorted one, a friendly or one out of reach")
 	Check(Sq.Order and math.abs(Sq.Order.Pos:Distance(Lone.P) - 1600) < 1, "hunt: stands off at half the launch range (" .. (Sq.Order and math.floor(Sq.Order.Pos:Distance(Lone.P)) or -1) .. " u)")
@@ -1556,12 +1556,12 @@ do
 	local AMeta = {}
 	AMeta.__index = AMeta
 	local OldAngle, OldGCV, OldMask = Angle, GetConVar, MASK_SOLID_BRUSHONLY
-	Angle = function(P, Y, R) return setmetatable({ p = P or 0, y = Y or 0, r = R or 0 }, AMeta) end
-	function AMeta:Forward() local P, Y = Rad(self.p), Rad(self.y) return Vector(math.cos(P) * math.cos(Y), math.cos(P) * math.sin(Y), -math.sin(P)) end
-	function VMeta:Angle() local H = math.sqrt(self.x ^ 2 + self.y ^ 2) return Angle(-Deg(math.atan2(self.z, H)), Deg(math.atan2(self.y, self.x)), 0) end
-	function VMeta:Cross(O) return Vector(self.y * O.z - self.z * O.y, self.z * O.x - self.x * O.z, self.x * O.y - self.y * O.x) end
-	function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
-	VMeta.__unm = function(A) return Vector(-A.x, -A.y, -A.z) end
+	Angle = function(p, y, r) return setmetatable({ p = p or 0, y = y or 0, r = r or 0 }, AMeta) end
+	function AMeta:Forward() local p, y = Rad(self.p), Rad(self.y) return Vector(math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), -math.sin(p)) end
+	function VMeta:Angle() local h = math.sqrt(self.x ^ 2 + self.y ^ 2) return Angle(-Deg(math.atan2(self.z, h)), Deg(math.atan2(self.y, self.x)), 0) end
+	function VMeta:Cross(o) return Vector(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x) end
+	function VMeta:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
+	VMeta.__unm = function(a) return Vector(-a.x, -a.y, -a.z) end
 	GetConVar = function() return nil end
 	dofile(Root .. "lua/pb/sv_infantry_swep.lua")
 	dofile(Root .. "lua/pb/sv_infantry_cover.lua")
@@ -1589,7 +1589,7 @@ do
 	local Mover = { Key = 9, P = Vector(2000, 0, 0), V = Vector(0, 400, 0), Escorts = 0, Value = 300 }
 	Inf.ATTargets = function() return { Mover } end
 	Inf.ATHostile = function() return true end
-	Inf.SetOrder = function(S, O) S.Order = O end
+	Inf.SetOrder = function(s, o) s.Order = o end
 	local Sq = { Pos = Vector(0, 0, 0) }
 	Inf.Hunt(Sq, 0, 4000)
 	local Gp = Sq.Order and Sq.Order.Pos
@@ -1598,14 +1598,14 @@ do
 	-- Cover: 15 candidates, wall 50 u high at x = -250 between squad and threat; hidden spots first, peek flagged, cached.
 	local Traces = 0
 	MASK_SOLID_BRUSHONLY = 0
-	util.TraceLine = function(T)
+	util.TraceLine = function(t)
 		Traces = Traces + 1
-		local O, A, B = T.output, T.start, T.endpos
-		O.StartSolid, O.HitNormal = false, Vector(0, 0, 1)
-		if A.x == B.x and A.y == B.y then O.Hit, O.HitPos = true, Vector(A.x, A.y, 0) return O end
-		local F = (A.x - B.x) ~= 0 and (-250 - A.x) / (B.x - A.x)
-		O.Hit = F and F > 0 and F < 1 and (A.z + (B.z - A.z) * F) <= 50 or false
-		return O
+		local o, a, b = t.output, t.start, t.endpos
+		o.StartSolid, o.HitNormal = false, Vector(0, 0, 1)
+		if a.x == b.x and a.y == b.y then o.Hit, o.HitPos = true, Vector(a.x, a.y, 0) return o end
+		local f = (a.x - b.x) ~= 0 and (-250 - a.x) / (b.x - a.x)
+		o.Hit = f and f > 0 and f < 1 and (a.z + (b.z - a.z) * f) <= 50 or false
+		return o
 	end
 	local Sq2 = {}
 	local Threat = Vector(2000, 0, 60)
@@ -1620,7 +1620,7 @@ do
 	Check(Traces == 68, "cover: refreshed after 15 s")
 	-- Posture: riflemen go to hidden spots, the AT soldier is left to the AT job.
 	local Moves = {}
-	local function NPC(AT) local N = { PB_AT = AT, P = Vector(0, 0, 0) } function N:GetPos() return self.P end function N:SetLastPosition(P) Moves[self] = P end function N:SetSchedule() end return N end
+	local function NPC(AT) local n = { PB_AT = AT, P = Vector(0, 0, 0) } function n:GetPos() return self.P end function n:SetLastPosition(p) Moves[self] = p end function n:SetSchedule() end return n end
 	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
 	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
 	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")
@@ -1644,7 +1644,7 @@ do
 	local IFV = { Key = 7, P = Vector(5000, 0, 0), Escorts = 0, Value = 300, Role = "IFV" }
 	Inf.ATTargets = function() return { IFV } end
 	Inf.ATHostile = function() return true end
-	Inf.SetOrder = function(S, O) S.Order = O end
+	Inf.SetOrder = function(s, o) s.Order = o end
 	local Sq = { Pos = Vector(0, 0, 0) }
 	Inf.Hunt(Sq, 0, 8000)
 	local D = Sq.Order and Sq.Order.Pos:Distance(IFV.P) or -1

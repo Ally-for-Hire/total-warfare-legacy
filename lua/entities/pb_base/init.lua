@@ -14,42 +14,42 @@ local PALETTE = {
 local COLOR_WORDS = { "Crimson", "Azure", "Verdant", "Amber", "Violet", "Teal", "Ember", "Slate" }
 local NOUNS = { "Guard", "Legion", "Vanguard", "Wolves", "Corps", "Talons", "Hawks", "Armor" }
 
-local function AutoName(Index)
-	local Word = COLOR_WORDS[(Index - 1) % #COLOR_WORDS + 1]
-	local Round = math.floor((Index - 1) / #COLOR_WORDS)
-	return Word .. " " .. NOUNS[(Index - 1 + Round) % #NOUNS + 1] .. (Round > 0 and " " .. (Round + 1) or "")
+local function AutoName(index)
+	local word = COLOR_WORDS[(index - 1) % #COLOR_WORDS + 1]
+	local round = math.floor((index - 1) / #COLOR_WORDS)
+	return word .. " " .. NOUNS[(index - 1 + round) % #NOUNS + 1] .. (round > 0 and " " .. (round + 1) or "")
 end
 
 -- First palette slot no other base uses (by colour or by auto name), so a removed base's look is reused and two bases
 -- never look alike. All slots taken: continue the sequence (names get a numeral).
 local function FreeIndex()
-	local Bases = PB.ActiveBases()
-	for I = 1, #PALETTE do
-		local Used = false
-		for _, B in ipairs(Bases) do
-			local C = B:GetFactionColor()
-			if B:GetFactionName() == AutoName(I) or (math.abs(C.x - PALETTE[I].x) < 0.02 and math.abs(C.y - PALETTE[I].y) < 0.02 and math.abs(C.z - PALETTE[I].z) < 0.02) then
-				Used = true
+	local bases = PB.ActiveBases()
+	for i = 1, #PALETTE do
+		local used = false
+		for _, b in ipairs(bases) do
+			local c = b:GetFactionColor()
+			if b:GetFactionName() == AutoName(i) or (math.abs(c.x - PALETTE[i].x) < 0.02 and math.abs(c.y - PALETTE[i].y) < 0.02 and math.abs(c.z - PALETTE[i].z) < 0.02) then
+				used = true
 				break
 			end
 		end
-		if not Used then return I end
+		if not used then return i end
 	end
-	return #Bases + 1
+	return #bases + 1
 end
 
 local function NewID()
 	return string.format("%08x%06x", os.time(), math.random(0, 0xFFFFFF))
 end
 
-function ENT:SpawnFunction(Ply, Tr, ClassName)
-	if not Tr.Hit then return end
-	local Ent = ents.Create(ClassName)
-	Ent:SetPos(Tr.HitPos + Tr.HitNormal * 2)
-	Ent:SetAngles(Angle(0, Ply:EyeAngles().y + 180, 0))
-	Ent:Spawn()
-	Ent:Activate()
-	return Ent
+function ENT:SpawnFunction(ply, tr, className)
+	if not tr.Hit then return end
+	local ent = ents.Create(className)
+	ent:SetPos(tr.HitPos + tr.HitNormal * 2)
+	ent:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
+	ent:Spawn()
+	ent:Activate()
+	return ent
 end
 
 function ENT:Initialize()
@@ -58,26 +58,26 @@ function ENT:Initialize()
 	self:SetMoveType(MOVETYPE_NONE)
 	self:SetSolid(SOLID_VPHYSICS)
 	self:SetUseType(SIMPLE_USE)
-	local Phys = self:GetPhysicsObject()
-	if IsValid(Phys) then Phys:EnableMotion(false) end
+	local phys = self:GetPhysicsObject()
+	if IsValid(phys) then phys:EnableMotion(false) end
 
 	self.PB_Indestructible = true
 	self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 }, Saving = 0 }
 
 	-- Defaults only for fields nothing (dupe / persistence) has filled yet.
-	local Fresh = self:GetPersistID() == ""
-	local Slot = FreeIndex()
-	if Fresh then
+	local fresh = self:GetPersistID() == ""
+	local slot = FreeIndex()
+	if fresh then
 		self:SetPersistID(NewID())
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
-	if self:GetFactionName() == "" then self:SetFactionName(AutoName(Slot)) end
-	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(Slot - 1) % #PALETTE + 1]) end
+	if self:GetFactionName() == "" then self:SetFactionName(AutoName(slot)) end
+	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(slot - 1) % #PALETTE + 1]) end
 	if self:GetDifficulty() == 0 then self:SetDifficulty(3) end
-	if self:GetMaxUnits() == 0 and Fresh then self:SetMaxUnits(6) end
+	if self:GetMaxUnits() == 0 and fresh then self:SetMaxUnits(6) end
 	if self:GetExclusion() <= 0 then self:SetExclusion(PB.CV.Exclusion:GetFloat()) end
-	if self:GetIncomeMult() <= 0 and Fresh then self:SetIncomeMult(1) end
+	if self:GetIncomeMult() <= 0 and fresh then self:SetIncomeMult(1) end
 	if self:GetPoints() <= 0 then self:SetPoints(300) end
 
 	PB.RegisterBase(self)
@@ -90,8 +90,8 @@ end
 
 --- Pasting a copy of a base must not create two bases with one identity.
 function ENT:ResolveIDConflict()
-	for _, Other in ipairs(ents.FindByClass("pb_base")) do
-		if Other ~= self and Other:GetPersistID() == self:GetPersistID() then
+	for _, other in ipairs(ents.FindByClass("pb_base")) do
+		if other ~= self and other:GetPersistID() == self:GetPersistID() then
 			self:SetPersistID(NewID())
 			return
 		end
@@ -99,37 +99,37 @@ function ENT:ResolveIDConflict()
 end
 
 function ENT:GetConfig()
-	local Roster = {}
-	for ID in pairs(self.PBState.Roster) do Roster[#Roster + 1] = ID end
+	local roster = {}
+	for ID in pairs(self.PBState.Roster) do roster[#roster + 1] = ID end
 	return {
 		ID = self:GetPersistID(), Name = self:GetFactionName(), Color = self:GetFactionColor(),
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
 		Exclusion = self:GetExclusion(), Income = self:GetIncomeMult(), Active = self:GetBaseActive(),
-		Persistent = self:GetPersistent(), Roster = Roster, Infantry = self:GetInfantryKind(),
+		Persistent = self:GetPersistent(), Roster = roster, Infantry = self:GetInfantryKind(),
 		AutoDiff = self.PBState.AutoDiff ~= false,
 	}
 end
 
-function ENT:ApplyConfig(Cfg)
-	if not istable(Cfg) then return end
-	if isstring(Cfg.ID) and Cfg.ID ~= "" then self:SetPersistID(Cfg.ID) end
-	if isstring(Cfg.Name) then self:SetFactionName(string.sub(Cfg.Name, 1, 32)) end
-	if isvector(Cfg.Color) then self:SetFactionColor(Cfg.Color)
-	elseif istable(Cfg.Color) then self:SetFactionColor(Vector(Cfg.Color.x or Cfg.Color[1] or 1, Cfg.Color.y or Cfg.Color[2] or 1, Cfg.Color.z or Cfg.Color[3] or 1)) end
-	if isnumber(Cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(Cfg.Alliance), 0, 99)) end
-	if isnumber(Cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(Cfg.Difficulty), 1, 4)) end
-	if isnumber(Cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(Cfg.MaxUnits), 0, 32)) end
-	if isnumber(Cfg.Exclusion) then self:SetExclusion(math.Clamp(Cfg.Exclusion, 300, 20000)) end
-	if isnumber(Cfg.Income) then self:SetIncomeMult(math.Clamp(Cfg.Income, 0, 10)) end
-	if isbool(Cfg.Active) then self:SetBaseActive(Cfg.Active) end
-	if isbool(Cfg.Persistent) then self:SetPersistent(Cfg.Persistent) end
-	if isbool(Cfg.AutoDiff) then self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } } self.PBState.AutoDiff = Cfg.AutoDiff end
-	if isstring(Cfg.Infantry) and (Cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[Cfg.Infantry])) then self:SetInfantryKind(Cfg.Infantry) end
-	if istable(Cfg.Roster) then
-		local Roster = {}
-		for _, ID in ipairs(Cfg.Roster) do if isstring(ID) then Roster[ID] = true end end
+function ENT:ApplyConfig(cfg)
+	if not istable(cfg) then return end
+	if isstring(cfg.ID) and cfg.ID ~= "" then self:SetPersistID(cfg.ID) end
+	if isstring(cfg.Name) then self:SetFactionName(string.sub(cfg.Name, 1, 32)) end
+	if isvector(cfg.Color) then self:SetFactionColor(cfg.Color)
+	elseif istable(cfg.Color) then self:SetFactionColor(Vector(cfg.Color.x or cfg.Color[1] or 1, cfg.Color.y or cfg.Color[2] or 1, cfg.Color.z or cfg.Color[3] or 1)) end
+	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
+	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
+	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end
+	if isnumber(cfg.Exclusion) then self:SetExclusion(math.Clamp(cfg.Exclusion, 300, 20000)) end
+	if isnumber(cfg.Income) then self:SetIncomeMult(math.Clamp(cfg.Income, 0, 10)) end
+	if isbool(cfg.Active) then self:SetBaseActive(cfg.Active) end
+	if isbool(cfg.Persistent) then self:SetPersistent(cfg.Persistent) end
+	if isbool(cfg.AutoDiff) then self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } } self.PBState.AutoDiff = cfg.AutoDiff end
+	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
+	if istable(cfg.Roster) then
+		local roster = {}
+		for _, ID in ipairs(cfg.Roster) do if isstring(ID) then roster[ID] = true end end
 		self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } }
-		self.PBState.Roster = Roster
+		self.PBState.Roster = roster
 	end
 	hook.Run("PB_BaseChanged", self)
 end
@@ -138,15 +138,15 @@ function ENT:PreEntityCopy()
 	duplicator.StoreEntityModifier(self, "PB_BaseConfig", self:GetConfig())
 end
 
-duplicator.RegisterEntityModifier("PB_BaseConfig", function(_, Ent, Data)
-	if IsValid(Ent) and Ent.ApplyConfig then
-		Ent:ApplyConfig(Data)
-		timer.Simple(0, function() if IsValid(Ent) then Ent:ResolveIDConflict() end end)
+duplicator.RegisterEntityModifier("PB_BaseConfig", function(_, ent, data)
+	if IsValid(ent) and ent.ApplyConfig then
+		ent:ApplyConfig(data)
+		timer.Simple(0, function() if IsValid(ent) then ent:ResolveIDConflict() end end)
 	end
 end)
 
-function ENT:Use(Activator)
-	if IsValid(Activator) and Activator:IsPlayer() then Activator:ConCommand("pb_menu") end
+function ENT:Use(activator)
+	if IsValid(activator) and activator:IsPlayer() then activator:ConCommand("pb_menu") end
 end
 
 function ENT:OnTakeDamage() end

@@ -27,157 +27,157 @@ local TryMeta = {}
 TryMeta.__index = TryMeta
 
 --- Tools: { [key] = { Prior = 0..1, Guess = seconds, Min = s, Max = s } }. Name labels log entries.
-function Brain.New(Name, Tools)
-	local Rec = Brain.Store[Name]
-	if not Rec then Rec = {} Brain.Store[Name] = Rec end
-	return setmetatable({ Name = Name, Tools = Tools, Rec = Rec }, Meta)
+function Brain.New(name, tools)
+	local rec = Brain.Store[name]
+	if not rec then rec = {} Brain.Store[name] = rec end
+	return setmetatable({ Name = name, Tools = tools, Rec = rec }, Meta)
 end
 
-local function Kind(Outcome) return (tostring(Outcome):match("^([^:]+)")) end
-local function Lookup(B, Outcome, Key)
-	local R = B.Rec[Outcome] and B.Rec[Outcome][Key]
-	if R and R.Tries > 0 then return R end
-	local K = Kind(Outcome)
-	return K ~= Outcome and B.Rec[K] and B.Rec[K][Key] or nil
+local function Kind(outcome) return (tostring(outcome):match("^([^:]+)")) end
+local function Lookup(b, outcome, key)
+	local r = b.Rec[outcome] and b.Rec[outcome][key]
+	if r and r.Tries > 0 then return r end
+	local k = Kind(outcome)
+	return k ~= outcome and b.Rec[k] and b.Rec[k][key] or nil
 end
 
-local function Record(B, Outcome, Key)
-	local OR = B.Rec[Outcome]
-	if not OR then OR = {} B.Rec[Outcome] = OR end
-	local R = OR[Key]
-	if not R then R = { Tries = 0, Wins = 0, Secs = 0 } OR[Key] = R end
-	return R
+local function Record(b, outcome, key)
+	local OR = b.Rec[outcome]
+	if not OR then OR = {} b.Rec[outcome] = OR end
+	local r = OR[key]
+	if not r then r = { Tries = 0, Wins = 0, Secs = 0 } OR[key] = r end
+	return r
 end
 
 --- This owner's chance that Key achieves Outcome.
-function Meta:Chance(Outcome, Key)
-	local T = self.Tools[Key]
-	local Prior = T and T.Prior or 0.5
-	local R = Lookup(self, Outcome, Key)
-	if not R then return Prior end
-	return (R.Wins + Prior * 2) / (R.Tries + 2)
+function Meta:Chance(outcome, key)
+	local t = self.Tools[key]
+	local prior = t and t.Prior or 0.5
+	local r = Lookup(self, outcome, key)
+	if not r then return prior end
+	return (r.Wins + prior * 2) / (r.Tries + 2)
 end
 
 --- Expected seconds for Key to achieve Outcome (own successes, else the tool's guess, else Fallback).
-function Meta:Expected(Outcome, Key, Fallback)
-	local R = Lookup(self, Outcome, Key)
-	if R and R.Wins > 0 then return R.Secs / R.Wins end
-	local T = self.Tools[Key]
-	return T and T.Guess or Fallback or 30
+function Meta:Expected(outcome, key, fallback)
+	local r = Lookup(self, outcome, key)
+	if r and r.Wins > 0 then return r.Secs / r.Wins end
+	local t = self.Tools[key]
+	return t and t.Guess or fallback or 30
 end
 
 --- Picks a tool: weighted by chance^3 among tools not in Exclude; uniformly at random once every tool is excluded.
-function Meta:Pick(Outcome, Exclude)
-	local Keys, W, Sum = {}, {}, 0
-	for K in pairs(self.Tools) do Keys[#Keys + 1] = K end
-	table.sort(Keys, function(A, B) return tostring(A) < tostring(B) end) -- stable order, so draws are reproducible
-	for _, K in ipairs(Keys) do
-		if not (Exclude and Exclude[K]) then
-			local V = max(self:Chance(Outcome, K), 0.02) ^ 3
-			W[#W + 1], Sum = { K, V }, Sum + V
+function Meta:Pick(outcome, exclude)
+	local keys, w, sum = {}, {}, 0
+	for k in pairs(self.Tools) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end) -- stable order, so draws are reproducible
+	for _, k in ipairs(keys) do
+		if not (exclude and exclude[k]) then
+			local v = max(self:Chance(outcome, k), 0.02) ^ 3
+			w[#w + 1], sum = { k, v }, sum + v
 		end
 	end
-	if #W == 0 then
+	if #w == 0 then
 		Brain.Stats.Random = Brain.Stats.Random + 1
-		return Keys[random(#Keys)], true
+		return keys[random(#keys)], true
 	end
-	local R = random() * Sum
-	for _, E in ipairs(W) do
-		R = R - E[2]
-		if R <= 0 then return E[1], false end
+	local r = random() * sum
+	for _, e in ipairs(w) do
+		r = r - e[2]
+		if r <= 0 then return e[1], false end
 	end
-	return W[#W][1], false
+	return w[#w][1], false
 end
 
 --- Starts an attempt. Probe: { Progress = fn() -> number (lower = closer), Done = fn() -> bool, Gain = number, Stall = s,
 --- Expected = s (overrides the prediction, e.g. distance / speed) }.
-function Meta:Begin(Outcome, Probe, Now, Exclude)
-	local Key, Random = self:Pick(Outcome, Exclude)
-	local T = self.Tools[Key] or {}
-	local Exp = Probe.Expected or self:Expected(Outcome, Key)
-	local Try = setmetatable({ Brain = self, Outcome = Outcome, Key = Key, Random = Random, Probe = Probe, Started = Now,
-		Deadline = Now + min(max(Exp * 2.5, T.Min or 10), T.Max or 180), Best = Probe.Progress(), BestT = Now, Chance = self:Chance(Outcome, Key) }, TryMeta)
+function Meta:Begin(outcome, probe, now, exclude)
+	local key, rnd = self:Pick(outcome, exclude)
+	local t = self.Tools[key] or {}
+	local exp = probe.Expected or self:Expected(outcome, key)
+	local try = setmetatable({ Brain = self, Outcome = outcome, Key = key, Random = rnd, Probe = probe, Started = now,
+		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = self:Chance(outcome, key) }, TryMeta)
 	Brain.Stats.Begun = Brain.Stats.Begun + 1
-	return Try
+	return try
 end
 
 --- Advances an attempt: "running", or its result "done" / "stalled" / "expired" (recorded once).
-function TryMeta:Step(Now)
+function TryMeta:Step(now)
 	if self.Result then return self.Result end
-	local P = self.Probe
-	if P.Done() then return self:Finish("done", Now) end
-	local V = P.Progress()
-	if V < self.Best - (P.Gain or 0) then self.Best, self.BestT = V, Now end
-	if Now - self.BestT > (P.Stall or 15) then return self:Finish("stalled", Now) end
-	if Now > self.Deadline then return self:Finish("expired", Now) end
+	local p = self.Probe
+	if p.Done() then return self:Finish("done", now) end
+	local v = p.Progress()
+	if v < self.Best - (p.Gain or 0) then self.Best, self.BestT = v, now end
+	if now - self.BestT > (p.Stall or 15) then return self:Finish("stalled", now) end
+	if now > self.Deadline then return self:Finish("expired", now) end
 	return "running"
 end
 
 --- Pauses the clocks for Dt seconds (the owner was busy with something else, e.g. a fight, not failing this).
-function TryMeta:Hold(Dt)
-	self.Deadline, self.BestT = self.Deadline + Dt, self.BestT + Dt
+function TryMeta:Hold(dt)
+	self.Deadline, self.BestT = self.Deadline + dt, self.BestT + dt
 end
 
 --- Ends the attempt without a lesson (the goal was replaced: says nothing about the tool).
 function TryMeta:Abort() self.Result = self.Result or "aborted" end
 
-function TryMeta:Finish(Result, Now)
-	self.Result = Result
+function TryMeta:Finish(result, now)
+	self.Result = result
 	-- Into the specific outcome and the kind's overall record (the fallback for places this type has not seen).
-	local K = Kind(self.Outcome)
-	for _, O in ipairs(K ~= self.Outcome and { self.Outcome, K } or { self.Outcome }) do
-		local R = Record(self.Brain, O, self.Key)
-		R.Tries = R.Tries + 1
-		if Result == "done" then R.Wins, R.Secs = R.Wins + 1, R.Secs + (Now - self.Started) end
+	local k = Kind(self.Outcome)
+	for _, o in ipairs(k ~= self.Outcome and { self.Outcome, k } or { self.Outcome }) do
+		local r = Record(self.Brain, o, self.Key)
+		r.Tries = r.Tries + 1
+		if result == "done" then r.Wins, r.Secs = r.Wins + 1, r.Secs + (now - self.Started) end
 	end
 	Brain.Dirty = true
-	local S = Brain.Stats
-	if Result == "done" then S.Done = S.Done + 1 elseif Result == "stalled" then S.Stalled = S.Stalled + 1 else S.Expired = S.Expired + 1 end
-	table.insert(Brain.Log, 1, { Brain = self.Brain.Name, Outcome = self.Outcome, Tool = self.Key, Result = Result, Random = self.Random,
-		Secs = math.floor(Now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100 })
+	local s = Brain.Stats
+	if result == "done" then s.Done = s.Done + 1 elseif result == "stalled" then s.Stalled = s.Stalled + 1 else s.Expired = s.Expired + 1 end
+	table.insert(Brain.Log, 1, { Brain = self.Brain.Name, Outcome = self.Outcome, Tool = self.Key, Result = result, Random = self.Random,
+		Secs = math.floor(now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100 })
 	Brain.Log[LOG_MAX + 1] = nil
-	return Result
+	return result
 end
 
 -- Persistence (per map) ---------------------------------------------------------------------------------------------
 
 local MAX_OUTCOMES = 400 -- per name; the oldest-tried are dropped first when a type has seen too many places
 
-function Brain.Save(Path)
+function Brain.Save(path)
 	if not Brain.Dirty or not file then return end
 	Brain.Dirty = false
-	for _, Rec in pairs(Brain.Store) do
-		local N = 0
-		for _ in pairs(Rec) do N = N + 1 end
-		if N > MAX_OUTCOMES then
-			for O, Tools in pairs(Rec) do
-				local T = 0
-				for _, R in pairs(Tools) do T = T + R.Tries end
-				if T <= 1 and O:find(":", 1, true) then Rec[O] = nil N = N - 1 end
-				if N <= MAX_OUTCOMES then break end
+	for _, rec in pairs(Brain.Store) do
+		local n = 0
+		for _ in pairs(rec) do n = n + 1 end
+		if n > MAX_OUTCOMES then
+			for o, tools in pairs(rec) do
+				local t = 0
+				for _, r in pairs(tools) do t = t + r.Tries end
+				if t <= 1 and o:find(":", 1, true) then rec[o] = nil n = n - 1 end
+				if n <= MAX_OUTCOMES then break end
 			end
 		end
 	end
 	file.CreateDir("pb/brains")
-	file.Write(Path, util.TableToJSON(Brain.Store))
+	file.Write(path, util.TableToJSON(Brain.Store))
 end
 
-function Brain.Load(Path)
-	local T = file and util.JSONToTable(file.Read(Path, "DATA") or "") or nil
-	if type(T) ~= "table" then return false end
+function Brain.Load(path)
+	local t = file and util.JSONToTable(file.Read(path, "DATA") or "") or nil
+	if type(t) ~= "table" then return false end
 	-- Untrusted file: only string names and outcomes of bounded length, record tables, finite non-negative counts.
-	local function N(X) X = tonumber(X) return X and X == X and X >= 0 and X < 1e9 and X or nil end
-	for Name, Rec in pairs(T) do
-		if type(Name) == "string" and #Name <= 128 and type(Rec) == "table" then
-			local Live = Brain.Store[Name] or {}
-			Brain.Store[Name] = Live
-			for O, Tools in pairs(Rec) do
-				if type(O) == "string" and #O <= 128 and type(Tools) == "table" then
-					Live[O] = Live[O] or {}
-					for K, R in pairs(Tools) do
-						if type(K) == "string" and #K <= 64 and type(R) == "table" and N(R.Tries) then
-							local Tries = N(R.Tries)
-							Live[O][K] = { Tries = Tries, Wins = math.min(N(R.Wins) or 0, Tries), Secs = N(R.Secs) or 0 }
+	local function N(x) x = tonumber(x) return x and x == x and x >= 0 and x < 1e9 and x or nil end
+	for name, rec in pairs(t) do
+		if type(name) == "string" and #name <= 128 and type(rec) == "table" then
+			local live = Brain.Store[name] or {}
+			Brain.Store[name] = live
+			for o, tools in pairs(rec) do
+				if type(o) == "string" and #o <= 128 and type(tools) == "table" then
+					live[o] = live[o] or {}
+					for k, r in pairs(tools) do
+						if type(k) == "string" and #k <= 64 and type(r) == "table" and N(r.Tries) then
+							local tries = N(r.Tries)
+							live[o][k] = { Tries = tries, Wins = math.min(N(r.Wins) or 0, tries), Secs = N(r.Secs) or 0 }
 						end
 					end
 				end

@@ -25,16 +25,16 @@ G.BuiltAt, G.Size, G.Builds = -math.huge, MIN_R + MARGIN, 0
 
 local function Key(CX, CY) return (CX + 32768) * 65536 + (CY + 32768) end
 
-local function Put(K, R, A, Px, Py, Pz)
+local function Put(k, r, a, px, py, pz)
 	N = N + 1
-	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = K, R, A, Px, Py, Pz
-	local S = G.Size
-	local Ck = Key(floor(Px / S), floor(Py / S))
-	local B = Cells[Ck]
-	if not B then B = { n = 0 } Cells[Ck] = B end
-	if B.n == 0 then UsedN = UsedN + 1 Used[UsedN] = B end
-	B.n = B.n + 1
-	B[B.n] = N
+	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = k, r, a, px, py, pz
+	local s = G.Size
+	local ck = Key(floor(px / s), floor(py / s))
+	local b = Cells[ck]
+	if not b then b = { n = 0 } Cells[ck] = b end
+	if b.n == 0 then UsedN = UsedN + 1 Used[UsedN] = b end
+	b.n = b.n + 1
+	b[b.n] = N
 end
 
 --- Largest query radius the grid answers (the engage range, at least MIN_R).
@@ -45,35 +45,35 @@ end
 
 --- Rebuilds when the last build is PERIOD old (or Force). Entries: PB vehicles (Ref = unit), soldiers (Ref = NPC,
 --- Aux = squad), living humans (Ref = player).
-function G.Build(Now, Force)
-	if not Force and Now - G.BuiltAt < PERIOD and Now >= G.BuiltAt then return end
-	G.BuiltAt, G.Builds = Now, G.Builds + 1
-	for I = 1, UsedN do Used[I].n = 0 end
+function G.Build(now, force)
+	if not force and now - G.BuiltAt < PERIOD and now >= G.BuiltAt then return end
+	G.BuiltAt, G.Builds = now, G.Builds + 1
+	for i = 1, UsedN do Used[i].n = 0 end
 	UsedN, N = 0, 0
-	for I = #Ref, 1, -1 do Ref[I], Aux[I] = nil, nil end -- no stale references keep dead entities alive
+	for i = #Ref, 1, -1 do Ref[i], Aux[i] = nil, nil end -- no stale references keep dead entities alive
 	G.Size = G.MaxRange() + MARGIN
-	local Units = PB.Units and PB.Units.List
-	if Units then
-		for _, U in ipairs(Units) do
-			local P = U.Alive and U.Pos -- callers apply their own conditions (Activated, side, safe zone)
-			if P then Put(1, U, nil, P.x, P.y, P.z) end
+	local units = PB.Units and PB.Units.List
+	if units then
+		for _, u in ipairs(units) do
+			local p = u.Alive and u.Pos -- callers apply their own conditions (Activated, side, safe zone)
+			if p then Put(1, u, nil, p.x, p.y, p.z) end
 		end
 	end
-	local Inf = PB.Infantry
-	if Inf and Inf.Squads then
-		for _, Sq in ipairs(Inf.Squads) do
-			for _, M in ipairs(Sq.Members) do
-				if IsValid(M) then
-					local P = M:GetPos()
-					Put(2, M, Sq, P.x, P.y, P.z)
+	local inf = PB.Infantry
+	if inf and inf.Squads then
+		for _, sq in ipairs(inf.Squads) do
+			for _, m in ipairs(sq.Members) do
+				if IsValid(m) then
+					local p = m:GetPos()
+					Put(2, m, sq, p.x, p.y, p.z)
 				end
 			end
 		end
 	end
-	for _, Ply in ipairs(player.GetAll()) do
-		if Ply:Alive() then
-			local P = Ply:GetPos()
-			Put(3, Ply, nil, P.x, P.y, P.z)
+	for _, ply in ipairs(player.GetAll()) do
+		if ply:Alive() then
+			local p = ply:GetPos()
+			Put(3, ply, nil, p.x, p.y, p.z)
 		end
 	end
 	G.Count = N
@@ -81,25 +81,25 @@ end
 
 --- Fills Out with the slots of every entry that can be within R of (Px, Py) (a superset; see the header) and returns
 --- their number. R must not exceed G.MaxRange().
-function G.Near(Px, Py, R, Out)
-	local S = G.Size
-	local CX, CY = floor(Px / S), floor(Py / S)
-	local Lim = (R + MARGIN) * (R + MARGIN)
-	local K = 0
-	for Dx = -1, 1 do
-		for Dy = -1, 1 do
-			local B = Cells[Key(CX + Dx, CY + Dy)]
-			if B then
-				for I = 1, B.n do
-					local Slot = B[I]
-					local Ex, Ey = X[Slot] - Px, Y[Slot] - Py
-					if Ex * Ex + Ey * Ey <= Lim then K = K + 1 Out[K] = Slot end
+function G.Near(px, py, r, out)
+	local s = G.Size
+	local CX, CY = floor(px / s), floor(py / s)
+	local lim = (r + MARGIN) * (r + MARGIN)
+	local k = 0
+	for dx = -1, 1 do
+		for dy = -1, 1 do
+			local b = Cells[Key(CX + dx, CY + dy)]
+			if b then
+				for i = 1, b.n do
+					local slot = b[i]
+					local ex, ey = X[slot] - px, Y[slot] - py
+					if ex * ex + ey * ey <= lim then k = k + 1 out[k] = slot end
 				end
 			end
 		end
 	end
-	for I = K + 1, #Out do Out[I] = nil end
-	return K
+	for i = k + 1, #out do out[i] = nil end
+	return k
 end
 
 --- Forgets the last build (tests, or after teleporting many entities).

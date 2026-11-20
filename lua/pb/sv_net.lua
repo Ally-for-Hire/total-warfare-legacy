@@ -6,33 +6,33 @@
 local V, Units = PB.Vehicles, PB.Units
 local NC = PB.NetCheck
 
-function PB.Notify(Text, Col, AdminOnly)
+function PB.Notify(text, col, adminOnly)
 	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(Text, 1, 400))
-	net.WriteColor(Col or color_white, false)
-	if AdminOnly then
-		local To = {}
-		for _, P in ipairs(player.GetHumans()) do if PB.CanEdit(P) then To[#To + 1] = P end end
-		net.Send(To)
+	net.WriteString(string.sub(text, 1, 400))
+	net.WriteColor(col or color_white, false)
+	if adminOnly then
+		local to = {}
+		for _, p in ipairs(player.GetHumans()) do if PB.CanEdit(p) then to[#to + 1] = p end end
+		net.Send(to)
 	else
 		net.Broadcast()
 	end
 end
 
-function PB.NotifyPlayer(Ply, Text, Col)
-	if not IsValid(Ply) then return end
+function PB.NotifyPlayer(ply, text, col)
+	if not IsValid(ply) then return end
 	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(Text, 1, 400))
-	net.WriteColor(Col or color_white, false)
-	net.Send(Ply)
+	net.WriteString(string.sub(text, 1, 400))
+	net.WriteColor(col or color_white, false)
+	net.Send(ply)
 end
 
-local function Reply(Ply, Text, Bad)
-	if not IsValid(Ply) then return end
+local function Reply(ply, text, bad)
+	if not IsValid(ply) then return end
 	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(Text, 1, 400))
-	net.WriteColor(Bad and Color(255, 110, 90) or Color(130, 230, 140), false)
-	net.Send(Ply)
+	net.WriteString(string.sub(text, 1, 400))
+	net.WriteColor(bad and Color(255, 110, 90) or Color(130, 230, 140), false)
+	net.Send(ply)
 end
 PB.Reply = Reply
 
@@ -40,37 +40,37 @@ PB.Reply = Reply
 -- a few metres in front of them. The player never has to aim precisely (sky, walls, steep slopes, far away all work).
 local DownData = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 
-local function GroundAt(Pos)
-	DownData.start, DownData.endpos = Pos + Vector(0, 0, 300), Pos - Vector(0, 0, 1500)
-	local R = util.TraceLine(DownData)
-	if R.Hit and not R.HitSky and not R.StartSolid and R.HitNormal.z >= 0.7 then return R end
+local function GroundAt(pos)
+	DownData.start, DownData.endpos = pos + Vector(0, 0, 300), pos - Vector(0, 0, 1500)
+	local r = util.TraceLine(DownData)
+	if r.Hit and not r.HitSky and not r.StartSolid and r.HitNormal.z >= 0.7 then return r end
 end
 
-local function AimPos(Ply)
-	local Tr = Ply:GetEyeTrace()
-	if Tr.Hit and not Tr.HitSky and Tr.HitNormal.z >= 0.7 and Tr.StartPos:DistToSqr(Tr.HitPos) < 6000 * 6000 then return Tr.HitPos, Tr end
-	local Fwd = Ply:EyeAngles():Forward()
-	Fwd.z = 0
-	Fwd:Normalize()
-	for _, Dist in ipairs({ 500, 250, 0 }) do
-		local R = GroundAt(Ply:GetPos() + Fwd * Dist)
-		if R then return R.HitPos, R end
+local function AimPos(ply)
+	local tr = ply:GetEyeTrace()
+	if tr.Hit and not tr.HitSky and tr.HitNormal.z >= 0.7 and tr.StartPos:DistToSqr(tr.HitPos) < 6000 * 6000 then return tr.HitPos, tr end
+	local fwd = ply:EyeAngles():Forward()
+	fwd.z = 0
+	fwd:Normalize()
+	for _, dist in ipairs({ 500, 250, 0 }) do
+		local r = GroundAt(ply:GetPos() + fwd * dist)
+		if r then return r.HitPos, r end
 	end
-	return Tr.HitPos, Tr
+	return tr.HitPos, tr
 end
 
 
 --- A spot for a base near Pos that is outside every other base's safe radius, or nil. Returns the ground trace result.
-local function FreeSpot(Pos)
-	for _, B in ipairs(PB.ActiveBases()) do
-		local R = B:GetExclusion()
-		local Off = Pos - B:GetPos()
-		Off.z = 0
-		if Off:LengthSqr() < R * R then
-			local Dir = Off:LengthSqr() > 1 and Off:GetNormalized() or Vector(1, 0, 0)
-			local G = GroundAt(B:GetPos() + Dir * (R * 1.05))
-			if not G then return nil, B end
-			return G, B
+local function FreeSpot(pos)
+	for _, b in ipairs(PB.ActiveBases()) do
+		local r = b:GetExclusion()
+		local off = pos - b:GetPos()
+		off.z = 0
+		if off:LengthSqr() < r * r then
+			local dir = off:LengthSqr() > 1 and off:GetNormalized() or Vector(1, 0, 0)
+			local g = GroundAt(b:GetPos() + dir * (r * 1.05))
+			if not g then return nil, b end
+			return g, b
 		end
 	end
 end
@@ -79,310 +79,310 @@ end
 
 local Shared = { At = -10, Vehicles = -10, Sec = {} }   -- Sec[name] = { Json, Crc }
 
-local function Section(Name, Tbl)
-	local Json = util.TableToJSON(Tbl)
-	Shared.Sec[Name] = { Json = Json, Crc = util.CRC(Json) }
+local function Section(name, tbl)
+	local json = util.TableToJSON(tbl)
+	Shared.Sec[name] = { Json = json, Crc = util.CRC(json) }
 end
 
-local function BuildShared(Now)
-	if Now - Shared.At < 0.5 then return end
-	Shared.At = Now
-	local Nav, Stats = PB.Nav, PB.Sched.Stats
-	local Inf = PB.Infantry
+local function BuildShared(now)
+	if now - Shared.At < 0.5 then return end
+	Shared.At = now
+	local nav, stats = PB.Nav, PB.Sched.Stats
+	local inf = PB.Infantry
 	Section("Live", {
-		Nav = { Source = Nav.Source, Count = Nav.Count, Ready = Nav.Ready },
-		Perf = { Avg = Stats.AvgMs, Peak = Stats.PeakMs, Queue = #V.Queue },
+		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
+		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil, HasACF = ACF ~= nil,
-		HasSweps = Inf and Inf.HasSweps() or false, NPCs = Inf and Inf.NPCCount() or 0, Squads = Inf and #Inf.All() or 0,
+		HasSweps = inf and inf.HasSweps() or false, NPCs = inf and inf.NPCCount() or 0, Squads = inf and #inf.All() or 0,
 	})
 
-	local Bases = {}
-	for _, B in ipairs(PB.ActiveBases()) do
-		local Cfg = B:GetConfig()
-		local C = Cfg.Color
-		Cfg.Color = { x = C.x, y = C.y, z = C.z }
-		Cfg.Ent = B:EntIndex()
-		Cfg.Points = math.floor(B:GetPoints())
-		Cfg.Units = B:GetUnitCount()
-		Cfg.CapNow = B.GetCapNow and B:GetCapNow() or B:GetMaxUnits()
-		Cfg.ZonesHeld = B:GetZonesHeld()
-		Cfg.Stats = B.PBState.Stats
-		Cfg.LastError = B.PBState.LastError and NC.Humanize(B.PBState.LastError) or nil
-		Cfg.AutoDiff = B.PBState.AutoDiff ~= false
-		Cfg.DiffNote = B.PBState.DiffNote
-		Bases[#Bases + 1] = Cfg
+	local bases = {}
+	for _, b in ipairs(PB.ActiveBases()) do
+		local cfg = b:GetConfig()
+		local c = cfg.Color
+		cfg.Color = { x = c.x, y = c.y, z = c.z }
+		cfg.Ent = b:EntIndex()
+		cfg.Points = math.floor(b:GetPoints())
+		cfg.Units = b:GetUnitCount()
+		cfg.CapNow = b.GetCapNow and b:GetCapNow() or b:GetMaxUnits()
+		cfg.ZonesHeld = b:GetZonesHeld()
+		cfg.Stats = b.PBState.Stats
+		cfg.LastError = b.PBState.LastError and NC.Humanize(b.PBState.LastError) or nil
+		cfg.AutoDiff = b.PBState.AutoDiff ~= false
+		cfg.DiffNote = b.PBState.DiffNote
+		bases[#bases + 1] = cfg
 	end
-	Section("Bases", Bases)
+	Section("Bases", bases)
 
-	local Zs = {}
-	for _, Z in ipairs(PB.Zones.All()) do
-		local O = Z:GetOwnerBase()
-		Zs[#Zs + 1] = { Ent = Z:EntIndex(), Name = Z:GetZoneName(), Radius = Z:GetRadius(), Manual = Z:GetManual(),
-			Owner = IsValid(O) and O:GetFactionName() or "Neutral", Progress = Z:GetProgress() }
+	local zs = {}
+	for _, z in ipairs(PB.Zones.All()) do
+		local o = z:GetOwnerBase()
+		zs[#zs + 1] = { Ent = z:EntIndex(), Name = z:GetZoneName(), Radius = z:GetRadius(), Manual = z:GetManual(),
+			Owner = IsValid(o) and o:GetFactionName() or "Neutral", Progress = z:GetProgress() }
 	end
-	table.SortByMember(Zs, "Name", true)
-	Section("Zones", Zs)
+	table.SortByMember(zs, "Name", true)
+	Section("Zones", zs)
 
-	if Now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
-		Shared.Vehicles = Now
-		local Vs = {}
-		for ID, E in pairs(V.Library) do
-			local P = E.Profile or {}
-			Vs[#Vs + 1] = {
-				ID = ID, Name = E.Name, Role = E.Role, Type = V.Role(E), AcfType = E.RawType, Mobility = E.Mobility,
-				Pack = E.PackName, Author = E.Author, Bundled = E.Bundled, Description = E.Description,
-				Enabled = E.Enabled, Price = V.Price(E), Cost = P.Cost or E.MetaCost, Profiled = P.Cost ~= nil,
-				Mass = P.Mass or (E.WeightT and E.WeightT * 1000), Caliber = P.Caliber, PW = P.PW, Crew = P.Crew,
-				CostOverride = E.CostOverride, Error = (E.Error or E.Unsupported) and NC.Humanize(E.Error or E.Unsupported) or nil,
+	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
+		Shared.Vehicles = now
+		local vs = {}
+		for ID, e in pairs(V.Library) do
+			local p = e.Profile or {}
+			vs[#vs + 1] = {
+				ID = ID, Name = e.Name, Role = e.Role, Type = V.Role(e), AcfType = e.RawType, Mobility = e.Mobility,
+				Pack = e.PackName, Author = e.Author, Bundled = e.Bundled, Description = e.Description,
+				Enabled = e.Enabled, Price = V.Price(e), Cost = p.Cost or e.MetaCost, Profiled = p.Cost ~= nil,
+				Mass = p.Mass or (e.WeightT and e.WeightT * 1000), Caliber = p.Caliber, PW = p.PW, Crew = p.Crew,
+				CostOverride = e.CostOverride, Error = (e.Error or e.Unsupported) and NC.Humanize(e.Error or e.Unsupported) or nil,
 			}
 		end
-		table.SortByMember(Vs, "Name", true)
-		Section("Vehicles", Vs)
+		table.SortByMember(vs, "Name", true)
+		Section("Vehicles", vs)
 	end
 end
 
 local Subs = {}   -- [player] = { Until, Sent = { section = crc } }
 
-local function SendRaw(Ply, Json)
-	local Data = util.Compress(Json)
-	if not Data or #Data > 60000 then return end
+local function SendRaw(ply, json)
+	local data = util.Compress(json)
+	if not data or #data > 60000 then return end
 	net.Start(PB.Net.State)
 	net.WriteString("state")
-	net.WriteUInt(#Data, 32)
-	net.WriteData(Data, #Data)
-	net.Send(Ply)
+	net.WriteUInt(#data, 32)
+	net.WriteData(data, #data)
+	net.Send(ply)
 end
 
-local function SendTable(Ply, Kind, Tbl)
-	local Data = util.Compress(util.TableToJSON(Tbl))
-	if not Data or #Data > 60000 then return end
+local function SendTable(ply, kind, tbl)
+	local data = util.Compress(util.TableToJSON(tbl))
+	if not data or #data > 60000 then return end
 	net.Start(PB.Net.State)
-	net.WriteString(Kind)
-	net.WriteUInt(#Data, 32)
-	net.WriteData(Data, #Data)
-	net.Send(Ply)
+	net.WriteString(kind)
+	net.WriteUInt(#data, 32)
+	net.WriteData(data, #data)
+	net.Send(ply)
 end
 
 --- Sends the sections that changed since this player's last update (everything the first time).
-local function SendState(Ply)
-	local Sub = Subs[Ply]
-	if not Sub then Sub = { Sent = {}, Until = CurTime() + 5 } Subs[Ply] = Sub end
+local function SendState(ply)
+	local sub = Subs[ply]
+	if not sub then sub = { Sent = {}, Until = CurTime() + 5 } Subs[ply] = sub end
 	BuildShared(CurTime())
 
-	local Edit = PB.CanEdit(Ply)
-	local Aggro = {}
-	for _, B in ipairs(PB.ActiveBases()) do
-		local Left = PB.AggroLeft(Ply, B)
-		if Left > 0 then Aggro[#Aggro + 1] = { Name = B:GetFactionName(), Left = math.ceil(Left) } end
+	local edit = PB.CanEdit(ply)
+	local aggro = {}
+	for _, b in ipairs(PB.ActiveBases()) do
+		local left = PB.AggroLeft(ply, b)
+		if left > 0 then aggro[#aggro + 1] = { Name = b:GetFactionName(), Left = math.ceil(left) } end
 	end
-	local MineJson = util.TableToJSON({ CanEdit = Edit, MyFaction = Ply.PB_FactionID or "", MyAggro = Aggro, Problems = PB.War.Problems(Edit) })
-	local MineCrc = util.CRC(MineJson)
+	local mineJson = util.TableToJSON({ CanEdit = edit, MyFaction = ply.PB_FactionID or "", MyAggro = aggro, Problems = PB.War.Problems(edit) })
+	local mineCrc = util.CRC(mineJson)
 
-	local Parts = {}
-	for Name, S in pairs(Shared.Sec) do
-		if Sub.Sent[Name] ~= S.Crc then
-			Sub.Sent[Name] = S.Crc
-			Parts[#Parts + 1] = '"' .. Name .. '":' .. S.Json
+	local parts = {}
+	for name, s in pairs(Shared.Sec) do
+		if sub.Sent[name] ~= s.Crc then
+			sub.Sent[name] = s.Crc
+			parts[#parts + 1] = '"' .. name .. '":' .. s.Json
 		end
 	end
-	if Sub.Sent.Mine ~= MineCrc then
-		Sub.Sent.Mine = MineCrc
-		Parts[#Parts + 1] = '"Mine":' .. MineJson
+	if sub.Sent.Mine ~= mineCrc then
+		sub.Sent.Mine = mineCrc
+		parts[#parts + 1] = '"Mine":' .. mineJson
 	end
-	if #Parts > 0 then SendRaw(Ply, "{" .. table.concat(Parts, ",") .. "}") end
+	if #parts > 0 then SendRaw(ply, "{" .. table.concat(parts, ",") .. "}") end
 end
 
-PB.Sched.Every("menu_snapshots", 1, function(Now)
-	for Ply, Sub in pairs(Subs) do
-		if not IsValid(Ply) or Now > Sub.Until then Subs[Ply] = nil
-		else SendState(Ply) end
+PB.Sched.Every("menu_snapshots", 1, function(now)
+	for ply, sub in pairs(Subs) do
+		if not IsValid(ply) or now > sub.Until then Subs[ply] = nil
+		else SendState(ply) end
 	end
 end)
 
 -- Commands ---------------------------------------------------------------------------------------
 
-local function FindBase(Args) return NC.Str(Args.id, 40) and PB.FindBaseByID(Args.id) or nil end
-local function LibEntry(Args)
-	local ID = NC.Str(Args.id, 200)
+local function FindBase(args) return NC.Str(args.id, 40) and PB.FindBaseByID(args.id) or nil end
+local function LibEntry(args)
+	local ID = NC.Str(args.id, 200)
 	return ID and V.Library[ID] or nil
 end
 
-local function InfantryKind(K) return PB.Infantry and PB.Infantry.Kinds[K] ~= nil end
+local function InfantryKind(k) return PB.Infantry and PB.Infantry.Kinds[k] ~= nil end
 
 local Commands = {}
 
-Commands.sub = function(Ply, Args)
-	if Args.on == true then
-		local S = Subs[Ply]
-		if S then S.Until = CurTime() + 5 else SendState(Ply) end
+Commands.sub = function(ply, args)
+	if args.on == true then
+		local s = Subs[ply]
+		if s then s.Until = CurTime() + 5 else SendState(ply) end
 	else
-		Subs[Ply] = nil
+		Subs[ply] = nil
 	end
 end
 
-Commands.base_spawn = function(Ply, Args)
-	if #PB.ActiveBases() >= NC.MaxBases then return Reply(Ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
-	local Pos, Tr = AimPos(Ply)
-	if not Tr.Hit then return Reply(Ply, "There is no ground in front of you. Face open ground and try again.", true) end
-	local Note
-	local Moved, Near = FreeSpot(Pos)
-	if Moved then Pos, Tr, Note = Moved.HitPos, Moved, "The spot was inside " .. Near:GetFactionName() .. "'s safe zone, so the base went just outside it. " end
-	if not Moved and Near then return Reply(Ply, "That is inside " .. Near:GetFactionName() .. "'s safe zone and there is no flat ground just outside it. Try another spot.", true) end
-	local Base = ents.Create("pb_base")
-	if not IsValid(Base) then return Reply(Ply, "The server could not create a base (entity limit?).", true) end
-	Base:SetPos(Pos + Tr.HitNormal * 2)
-	Base:SetAngles(Angle(0, Ply:EyeAngles().y + 180, 0))
-	Base:Spawn()
-	Base:Activate()
-	Base.PBState.OwnerSID = Ply:SteamID64()
-	local Cfg = NC.CleanConfig(Args.cfg, InfantryKind)
-	if Cfg then
-		if Cfg.Color then Cfg.Color = Vector(Cfg.Color.x, Cfg.Color.y, Cfg.Color.z) end
-		Base:ApplyConfig(Cfg)
+Commands.base_spawn = function(ply, args)
+	if #PB.ActiveBases() >= NC.MaxBases then return Reply(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
+	local pos, tr = AimPos(ply)
+	if not tr.Hit then return Reply(ply, "There is no ground in front of you. Face open ground and try again.", true) end
+	local note
+	local moved, near = FreeSpot(pos)
+	if moved then pos, tr, note = moved.HitPos, moved, "The spot was inside " .. near:GetFactionName() .. "'s safe zone, so the base went just outside it. " end
+	if not moved and near then return Reply(ply, "That is inside " .. near:GetFactionName() .. "'s safe zone and there is no flat ground just outside it. Try another spot.", true) end
+	local base = ents.Create("pb_base")
+	if not IsValid(base) then return Reply(ply, "The server could not create a base (entity limit?).", true) end
+	base:SetPos(pos + tr.HitNormal * 2)
+	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
+	base:Spawn()
+	base:Activate()
+	base.PBState.OwnerSID = ply:SteamID64()
+	local cfg = NC.CleanConfig(args.cfg, InfantryKind)
+	if cfg then
+		if cfg.Color then cfg.Color = Vector(cfg.Color.x, cfg.Color.y, cfg.Color.z) end
+		base:ApplyConfig(cfg)
 	end
-	Reply(Ply, (Note or "") .. "Placed " .. Base:GetFactionName() .. ".")
+	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
 end
 
-Commands.base_update = function(_, Args)
-	local Base = FindBase(Args)
-	local Cfg = Base and NC.CleanConfig(Args.cfg, InfantryKind)
-	if not Cfg then return end
-	if Cfg.Color then Cfg.Color = Vector(Cfg.Color.x, Cfg.Color.y, Cfg.Color.z) end
-	Base:ApplyConfig(Cfg)
-	PB.Commander.Replan(Base)
+Commands.base_update = function(_, args)
+	local base = FindBase(args)
+	local cfg = base and NC.CleanConfig(args.cfg, InfantryKind)
+	if not cfg then return end
+	if cfg.Color then cfg.Color = Vector(cfg.Color.x, cfg.Color.y, cfg.Color.z) end
+	base:ApplyConfig(cfg)
+	PB.Commander.Replan(base)
 end
 
-Commands.base_remove = function(_, Args)
-	local Base = FindBase(Args)
-	if Base then Base:Remove() end
+Commands.base_remove = function(_, args)
+	local base = FindBase(args)
+	if base then base:Remove() end
 end
 
-Commands.base_clear_units = function(_, Args)
-	local Base = FindBase(Args)
-	if Base then for _, U in ipairs(Units.ForBase(Base)) do U:Despawn(0) end end
+Commands.base_clear_units = function(_, args)
+	local base = FindBase(args)
+	if base then for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end end
 end
 
-Commands.base_goto = function(Ply, Args)
-	local Base = FindBase(Args)
-	if Base and Ply:Alive() then Ply:SetPos(Base:GetPos() + Base:GetForward() * 160 + Vector(0, 0, 16)) end
+Commands.base_goto = function(ply, args)
+	local base = FindBase(args)
+	if base and ply:Alive() then ply:SetPos(base:GetPos() + base:GetForward() * 160 + Vector(0, 0, 16)) end
 end
 
-Commands.base_join = function(Ply, Args)
-	local Base
-	if Args.id == "auto" then Base = PB.War.WeakestBase() else Base = FindBase(Args) end
-	if Args.id ~= "" and not Base then return Reply(Ply, "That side no longer exists.", true) end
-	Ply.PB_FactionID = Base and Base:GetPersistID() or nil
-	Reply(Ply, Base and ("You now fight for " .. Base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side. Nobody shoots you unless you attack them.")
+Commands.base_join = function(ply, args)
+	local base
+	if args.id == "auto" then base = PB.War.WeakestBase() else base = FindBase(args) end
+	if args.id ~= "" and not base then return Reply(ply, "That side no longer exists.", true) end
+	ply.PB_FactionID = base and base:GetPersistID() or nil
+	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side. Nobody shoots you unless you attack them.")
 end
 
-Commands.war_start = function(Ply, Args)
-	PB.War.Start(Ply, { sides = NC.Int(Args.sides, 2, 4, 2), add = Args.add == true })
+Commands.war_start = function(ply, args)
+	PB.War.Start(ply, { sides = NC.Int(args.sides, 2, 4, 2), add = args.add == true })
 end
 
-Commands.war_end = function(Ply) PB.War.End(Ply) end
+Commands.war_end = function(ply) PB.War.End(ply) end
 
-Commands.fix = function(Ply, Args) PB.War.RunFix(Ply, NC.Str(Args.id, 32)) end
+Commands.fix = function(ply, args) PB.War.RunFix(ply, NC.Str(args.id, 32)) end
 
-Commands.veh_reseed = function(Ply)
+Commands.veh_reseed = function(ply)
 	V.SeedBundled()
-	Reply(Ply, "Reloaded ACF's bundled public vehicles.")
+	Reply(ply, "Reloaded ACF's bundled public vehicles.")
 end
 
-Commands.veh_files = function(Ply)
-	SendTable(Ply, "files", V.ListFiles())
+Commands.veh_files = function(ply)
+	SendTable(ply, "files", V.ListFiles())
 end
 
-Commands.veh_add = function(Ply, Args)
-	local Path = NC.Str(Args.path, 200)
-	if not Path or string.find(Path, "..", 1, true) or string.find(Path, "[:\\]") or string.sub(Path, 1, 1) == "/"
-		or string.lower(string.sub(Path, -4)) ~= ".txt" then
-		return Reply(Ply, "That is not a dupe file PB can use. Pick one from the list.", true)
+Commands.veh_add = function(ply, args)
+	local path = NC.Str(args.path, 200)
+	if not path or string.find(path, "..", 1, true) or string.find(path, "[:\\]") or string.sub(path, 1, 1) == "/"
+		or string.lower(string.sub(path, -4)) ~= ".txt" then
+		return Reply(ply, "That is not a dupe file PB can use. Pick one from the list.", true)
 	end
-	local Role = NC.Str(Args.role, 12)
-	if Role and Role ~= "auto" and not PB.Types[Role] then Role = nil end
-	local Ok, Err = V.Add(Path, NC.Str(Args.name, 48), Role)
-	if not Ok then return Reply(Ply, "Could not add it. " .. NC.Humanize(Err), true) end
-	local C, DErr = V.Decode(Path)
-	if not C then V.Library[Path].Error = DErr Reply(Ply, "Added, but " .. NC.Humanize(DErr), true)
-	else Reply(Ply, "Added " .. V.Library[Path].Name .. ". Use Test Spawn to profile it.") end
+	local role = NC.Str(args.role, 12)
+	if role and role ~= "auto" and not PB.Types[role] then role = nil end
+	local ok, err = V.Add(path, NC.Str(args.name, 48), role)
+	if not ok then return Reply(ply, "Could not add it. " .. NC.Humanize(err), true) end
+	local c, dErr = V.Decode(path)
+	if not c then V.Library[path].Error = dErr Reply(ply, "Added, but " .. NC.Humanize(dErr), true)
+	else Reply(ply, "Added " .. V.Library[path].Name .. ". Use Test Spawn to profile it.") end
 end
 
-Commands.veh_update = function(_, Args)
-	local E = LibEntry(Args)
-	if not E then return end
-	local Name = NC.Str(Args.name, 48)
-	if Name and Name ~= "" then E.Name = Name E.CustomName = Name end
-	if type(Args.role) == "string" and (Args.role == "auto" or PB.Types[Args.role]) then E.Role = Args.role end
-	if type(Args.enabled) == "boolean" then E.Enabled = Args.enabled end
-	local Cost = NC.Int(Args.cost, 0, 5000)
-	if Cost then E.CostOverride = Cost end
-	if Args.clearError == true then E.Error = nil V.Cache[E.ID] = nil end
+Commands.veh_update = function(_, args)
+	local e = LibEntry(args)
+	if not e then return end
+	local name = NC.Str(args.name, 48)
+	if name and name ~= "" then e.Name = name e.CustomName = name end
+	if type(args.role) == "string" and (args.role == "auto" or PB.Types[args.role]) then e.Role = args.role end
+	if type(args.enabled) == "boolean" then e.Enabled = args.enabled end
+	local cost = NC.Int(args.cost, 0, 5000)
+	if cost then e.CostOverride = cost end
+	if args.clearError == true then e.Error = nil V.Cache[e.ID] = nil end
 	V.Save()
 end
 
-Commands.veh_remove = function(_, Args)
-	local ID = NC.Str(Args.id, 200)
+Commands.veh_remove = function(_, args)
+	local ID = NC.Str(args.id, 200)
 	if ID and V.Library[ID] then V.Remove(ID) end
 end
 
 -- Test spawn: paste in front of the admin, profile it after it settles, then remove it.
-Commands.veh_test = function(Ply, Args)
-	local E = LibEntry(Args)
-	if not E then return end
-	local Pos, Tr = AimPos(Ply)
-	if not Tr.Hit then return Reply(Ply, "Face open ground for the test spawn.", true) end
-	local List, Controllers, Err = V.Spawn(E, Pos, Ply:EyeAngles().y)
-	if not List then return Reply(Ply, "The test vehicle could not be built. " .. NC.Humanize(Err), true) end
-	Reply(Ply, "Test spawned " .. E.Name .. "; measuring in 3 s, removing in 20 s.")
+Commands.veh_test = function(ply, args)
+	local e = LibEntry(args)
+	if not e then return end
+	local pos, tr = AimPos(ply)
+	if not tr.Hit then return Reply(ply, "Face open ground for the test spawn.", true) end
+	local items, controllers, err = V.Spawn(e, pos, ply:EyeAngles().y)
+	if not items then return Reply(ply, "The test vehicle could not be built. " .. NC.Humanize(err), true) end
+	Reply(ply, "Test spawned " .. e.Name .. "; measuring in 3 s, removing in 20 s.")
 	timer.Simple(3, function()
-		local Ctrl
-		for _, C in ipairs(Controllers) do if IsValid(C) and IsValid(PB.ACFLink(C, "Baseplate")) then Ctrl = C break end end
-		if not Ctrl then
-			E.Error = "AIO controller has no baseplate linked"
-			if IsValid(Ply) then Reply(Ply, E.Name .. ": " .. NC.Humanize(E.Error), true) end
+		local ctrl
+		for _, c in ipairs(controllers) do if IsValid(c) and IsValid(PB.ACFLink(c, "Baseplate")) then ctrl = c break end end
+		if not ctrl then
+			e.Error = "AIO controller has no baseplate linked"
+			if IsValid(ply) then Reply(ply, e.Name .. ": " .. NC.Humanize(e.Error), true) end
 			return
 		end
-		local P = V.Profile(E, Ctrl)
-		if IsValid(Ply) and P then
-			Reply(Ply, string.format("%s: cost %.0f, %.1f t, %dmm, %.1f kW/t, %d crew -> %s (price %d)",
-				E.Name, P.Cost, P.Mass / 1000, P.Caliber, P.PW, P.Crew, V.Role(E), V.Price(E)))
+		local p = V.Profile(e, ctrl)
+		if IsValid(ply) and p then
+			Reply(ply, string.format("%s: cost %.0f, %.1f t, %dmm, %.1f kW/t, %d crew -> %s (price %d)",
+				e.Name, p.Cost, p.Mass / 1000, p.Caliber, p.PW, p.Crew, V.Role(e), V.Price(e)))
 		end
 	end)
-	timer.Simple(20, function() V.RemoveEnts(List) end)
+	timer.Simple(20, function() V.RemoveEnts(items) end)
 end
 
-Commands.zone_add = function(Ply, Args)
-	if #PB.Zones.All() >= 40 then return Reply(Ply, "There are already 40 zones, which is plenty. Remove one first.", true) end
-	local Pos, Tr = AimPos(Ply)
-	if not Tr.Hit then return Reply(Ply, "Face open ground to place a zone.", true) end
-	local Name = NC.Str(Args.name, 24)
-	PB.Zones.Create(Pos, Name ~= "" and Name or nil, NC.Num(Args.radius, 150, 4000), true)
+Commands.zone_add = function(ply, args)
+	if #PB.Zones.All() >= 40 then return Reply(ply, "There are already 40 zones, which is plenty. Remove one first.", true) end
+	local pos, tr = AimPos(ply)
+	if not tr.Hit then return Reply(ply, "Face open ground to place a zone.", true) end
+	local name = NC.Str(args.name, 24)
+	PB.Zones.Create(pos, name ~= "" and name or nil, NC.Num(args.radius, 150, 4000), true)
 	hook.Run("PB_ZonesChanged")
 end
 
-local function FindZone(Args)
-	local Idx = NC.EntIndex(Args.ent)
-	local Z = Idx and Entity(Idx)
-	if IsValid(Z) and Z.PB_IsZone then return Z end
+local function FindZone(args)
+	local idx = NC.EntIndex(args.ent)
+	local z = idx and Entity(idx)
+	if IsValid(z) and z.PB_IsZone then return z end
 end
 
-Commands.zone_remove = function(_, Args)
-	local Z = FindZone(Args)
-	if Z then Z:Remove() hook.Run("PB_ZonesChanged") end
+Commands.zone_remove = function(_, args)
+	local z = FindZone(args)
+	if z then z:Remove() hook.Run("PB_ZonesChanged") end
 end
 
-Commands.zone_update = function(_, Args)
-	local Z = FindZone(Args)
-	if not Z then return end
-	local R = NC.Num(Args.radius, 150, 4000)
-	if R then Z:SetRadius(R) end
-	if type(Args.manual) == "boolean" then Z:SetManual(Args.manual) end
+Commands.zone_update = function(_, args)
+	local z = FindZone(args)
+	if not z then return end
+	local r = NC.Num(args.radius, 150, 4000)
+	if r then z:SetRadius(r) end
+	if type(args.manual) == "boolean" then z:SetManual(args.manual) end
 	hook.Run("PB_ZonesChanged")
 end
 
-Commands.zone_regen = function(Ply)
-	local Ok, Err = PB.Zones.AutoGenerate()
-	Reply(Ply, Ok and "Creating capture zones..." or ("Zones cannot be made yet. " .. NC.Humanize(Err)), not Ok)
+Commands.zone_regen = function(ply)
+	local ok, err = PB.Zones.AutoGenerate()
+	Reply(ply, ok and "Creating capture zones..." or ("Zones cannot be made yet. " .. NC.Humanize(err)), not ok)
 end
 
 Commands.zone_clear_auto = function()
@@ -390,61 +390,61 @@ Commands.zone_clear_auto = function()
 	hook.Run("PB_ZonesChanged")
 end
 
-Commands.nav_rebuild = function(Ply)
+Commands.nav_rebuild = function(ply)
 	PB.Nav.Build(true)
-	Reply(Ply, "Rebuilding the driving map...")
+	Reply(ply, "Rebuilding the driving map...")
 end
 
-Commands.cvar = function(Ply, Args)
-	local Name = NC.Str(Args.name, 40)
-	local Cv = Name and PB.Convars[Name]
-	if not Cv then return end
-	local Val = NC.CvarValue(Name, Cv, Args.value)
-	if Val == nil then return Reply(Ply, "That value is not allowed for this setting.", true) end
-	RunConsoleCommand("pb_" .. Name, Val)
+Commands.cvar = function(ply, args)
+	local name = NC.Str(args.name, 40)
+	local cv = name and PB.Convars[name]
+	if not cv then return end
+	local val = NC.CvarValue(name, cv, args.value)
+	if val == nil then return Reply(ply, "That value is not allowed for this setting.", true) end
+	RunConsoleCommand("pb_" .. name, val)
 end
 
-Commands.save = function(Ply)
+Commands.save = function(ply)
 	PB.Persist.Save()
-	Reply(Ply, "Saved PB layout for " .. game.GetMap())
+	Reply(ply, "Saved PB layout for " .. game.GetMap())
 end
 
 local CmdGate = NC.NewGate(12, 30)
 local Warned = {}
 
-net.Receive(PB.Net.Cmd, function(Len, Ply)
-	if not IsValid(Ply) or Len > NC.MaxCmdBits or Len < 32 then return end
-	local Cmd = net.ReadString()
-	local Spec = #Cmd <= 24 and NC.CmdSpec[Cmd]
-	local Fn = Spec and Commands[Cmd]
-	if not Fn then return end
+net.Receive(PB.Net.Cmd, function(len, ply)
+	if not IsValid(ply) or len > NC.MaxCmdBits or len < 32 then return end
+	local cmd = net.ReadString()
+	local spec = #cmd <= 24 and NC.CmdSpec[cmd]
+	local fn = spec and Commands[cmd]
+	if not fn then return end
 
-	local Ok, Why = CmdGate:Allow(Ply, Cmd, Spec.Cost, Spec.Cool, CurTime())
-	if not Ok then
-		if Why == "rate" and CurTime() - (Warned[Ply] or 0) > 5 then
-			Warned[Ply] = CurTime()
-			Reply(Ply, "Slow down: too many clicks at once.", true)
+	local ok, why = CmdGate:Allow(ply, cmd, spec.Cost, spec.Cool, CurTime())
+	if not ok then
+		if why == "rate" and CurTime() - (Warned[ply] or 0) > 5 then
+			Warned[ply] = CurTime()
+			Reply(ply, "Slow down: too many clicks at once.", true)
 		end
 		return
 	end
-	if not Spec.Public and not PB.CanEdit(Ply) then return Reply(Ply, "Only admins can change that. You can still join a side from the menu.", true) end
+	if not spec.Public and not PB.CanEdit(ply) then return Reply(ply, "Only admins can change that. You can still join a side from the menu.", true) end
 
-	local Size = net.ReadUInt(16)
-	if Size == 0 or Size > NC.MaxCmdBytes or Size * 8 > Len then return end
-	local Json = util.Decompress(net.ReadData(Size), NC.MaxJsonBytes)
-	if not Json or #Json > NC.MaxJsonBytes then return end
-	local Args = util.JSONToTable(Json)
-	if type(Args) ~= "table" or not NC.Bounded(Args, 4, 400, 512) then return end
+	local size = net.ReadUInt(16)
+	if size == 0 or size > NC.MaxCmdBytes or size * 8 > len then return end
+	local json = util.Decompress(net.ReadData(size), NC.MaxJsonBytes)
+	if not json or #json > NC.MaxJsonBytes then return end
+	local args = util.JSONToTable(json)
+	if type(args) ~= "table" or not NC.Bounded(args, 4, 400, 512) then return end
 
-	local Done, Err = pcall(Fn, Ply, Args)
-	if not Done then
-		ErrorNoHaltWithStack("[PB] command " .. Cmd .. ": " .. tostring(Err) .. "\n")
-		Reply(Ply, "That did not work. The server console has the details.", true)
+	local done, err = pcall(fn, ply, args)
+	if not done then
+		ErrorNoHaltWithStack("[PB] command " .. cmd .. ": " .. tostring(err) .. "\n")
+		Reply(ply, "That did not work. The server console has the details.", true)
 	end
-	if not Spec.Public and IsValid(Ply) then SendState(Ply) end
+	if not spec.Public and IsValid(ply) then SendState(ply) end
 end)
 
-hook.Add("PlayerDisconnected", "PB_Net", function(Ply) Subs[Ply] = nil CmdGate:Forget(Ply) Warned[Ply] = nil end)
+hook.Add("PlayerDisconnected", "PB_Net", function(ply) Subs[ply] = nil CmdGate:Forget(ply) Warned[ply] = nil end)
 
 -- HUD markers ------------------------------------------------------------------------------------
 
@@ -456,82 +456,82 @@ local Mk = { N = 0, X = {}, Y = {}, Z = {}, Base = {}, Role = {}, Health = {}, E
 local Words, WordIdx = {}, {}
 local BaseIdx = {}
 
-local function Word(Text)
-	local I = WordIdx[Text]
-	if I then return I end
+local function Word(text)
+	local i = WordIdx[text]
+	if i then return i end
 	if #Words >= MAX_WORDS then return 0 end
-	Words[#Words + 1] = Text
-	WordIdx[Text] = #Words
+	Words[#Words + 1] = text
+	WordIdx[text] = #Words
 	return #Words
 end
 
-local function Q(N) return math.Clamp(math.floor(N + 0.5), -32768, 32767) end
+local function Q(n) return math.Clamp(math.floor(n + 0.5), -32768, 32767) end
 
 --- Per-second income of a base (the same formula the commander uses to pay it; see sv_commander.lua).
-local function Income(B)
-	local D = PB.Difficulty[math.Clamp(B:GetDifficulty(), 1, 4)]
-	return (5 + 2.5 * B:GetZonesHeld()) * D.Income * B:GetIncomeMult()
+local function Income(b)
+	local d = PB.Difficulty[math.Clamp(b:GetDifficulty(), 1, 4)]
+	return (5 + 2.5 * b:GetZonesHeld()) * d.Income * b:GetIncomeMult()
 end
 
 local function Collect()
 	table.Empty(Words) table.Empty(WordIdx)
-	local Now = CurTime()
-	local N = 0
-	for _, U in ipairs(Units.All()) do
-		if N >= MAX_VEH then break end
-		local BI = U.Alive and U.Activated and U.Pos and IsValid(U.Base) and BaseIdx[U.Base]
+	local now = CurTime()
+	local n = 0
+	for _, u in ipairs(Units.All()) do
+		if n >= MAX_VEH then break end
+		local BI = u.Alive and u.Activated and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
 		if BI then
-			N = N + 1
-			Mk.X[N], Mk.Y[N], Mk.Z[N], Mk.Base[N] = Q(U.Pos.x), Q(U.Pos.y), Q(U.Pos.z), BI
-			Mk.Role[N] = PB.TypeIndex[U.Role] or 0
-			Mk.Health[N] = math.Clamp(math.floor(U.Health * 15), 0, 15)
-			Mk.Eng[N] = U.Target ~= nil and U.Target.Visible == true
-			local O = U.Order
-			Mk.Word[N] = Word(NC.OrderText(O and O.Type, O and IsValid(O.Zone) and O.Zone:GetZoneName() or nil))
-			Mk.Count[N] = 0
-			Mk.Tac[N] = U.Tactic and U:Tactic(Now) or 0
+			n = n + 1
+			Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(u.Pos.x), Q(u.Pos.y), Q(u.Pos.z), BI
+			Mk.Role[n] = PB.TypeIndex[u.Role] or 0
+			Mk.Health[n] = math.Clamp(math.floor(u.Health * 15), 0, 15)
+			Mk.Eng[n] = u.Target ~= nil and u.Target.Visible == true
+			local o = u.Order
+			Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
+			Mk.Count[n] = 0
+			Mk.Tac[n] = u.Tactic and u:Tactic(now) or 0
 		end
 	end
 	if PB.Infantry then
-		local S = 0
-		for _, Sq in ipairs(PB.Infantry.All()) do
-			if S >= MAX_SQUAD then break end
-			local BI = Sq.Pos and IsValid(Sq.Base) and BaseIdx[Sq.Base]
+		local s = 0
+		for _, sq in ipairs(PB.Infantry.All()) do
+			if s >= MAX_SQUAD then break end
+			local BI = sq.Pos and IsValid(sq.Base) and BaseIdx[sq.Base]
 			if BI then
-				S = S + 1
-				N = N + 1
-				Mk.X[N], Mk.Y[N], Mk.Z[N], Mk.Base[N] = Q(Sq.Pos.x), Q(Sq.Pos.y), Q(Sq.Pos.z), BI
-				Mk.Role[N], Mk.Health[N], Mk.Eng[N] = 0, 15, false
-				local O = Sq.Order
-				Mk.Word[N] = Word(NC.OrderText(O and O.Type, O and IsValid(O.Zone) and O.Zone:GetZoneName() or nil))
-				Mk.Count[N] = math.Clamp(#Sq.Members, 0, 15)
-				Mk.Tac[N] = 0
+				s = s + 1
+				n = n + 1
+				Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(sq.Pos.x), Q(sq.Pos.y), Q(sq.Pos.z), BI
+				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
+				local o = sq.Order
+				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
+				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
+				Mk.Tac[n] = 0
 			end
 		end
 	end
-	Mk.N = N
+	Mk.N = n
 end
 
-local function HuntFor(Ply, Out)
+local function HuntFor(ply, out)
 	-- Which armies are hunting this player right now: units whose current target is them (the general may also flag it).
-	table.Empty(Out)
-	local Here = Ply:GetPos()
-	for _, U in ipairs(Units.All()) do
-		local T = U.Alive and U.Target
-		local BI = T and T.Ply == Ply and U.Pos and IsValid(U.Base) and BaseIdx[U.Base]
+	table.Empty(out)
+	local here = ply:GetPos()
+	for _, u in ipairs(Units.All()) do
+		local t = u.Alive and u.Target
+		local BI = t and t.Ply == ply and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
 		if BI then
-			local H = Out[BI]
-			if not H then H = { N = 0, D = math.huge } Out[BI] = H end
-			H.N = H.N + 1
-			local D = U.Pos:DistToSqr(Here)
-			if D < H.D then H.D, H.X, H.Y, H.Z = D, U.Pos.x, U.Pos.y, U.Pos.z end
+			local h = out[BI]
+			if not h then h = { N = 0, D = math.huge } out[BI] = h end
+			h.N = h.N + 1
+			local d = u.Pos:DistToSqr(here)
+			if d < h.D then h.D, h.X, h.Y, h.Z = d, u.Pos.x, u.Pos.y, u.Pos.z end
 		end
 	end
-	for B, I in pairs(BaseIdx) do
-		local S = IsValid(B) and B.PBState
-		if S and S.HuntTarget == Ply and not Out[I] then
-			local P = B:GetPos()
-			Out[I] = { N = 1, D = P:DistToSqr(Here), X = P.x, Y = P.y, Z = P.z }
+	for b, i in pairs(BaseIdx) do
+		local s = IsValid(b) and b.PBState
+		if s and s.HuntTarget == ply and not out[i] then
+			local p = b:GetPos()
+			out[i] = { N = 1, D = p:DistToSqr(here), X = p.x, Y = p.y, Z = p.z }
 		end
 	end
 end
@@ -539,56 +539,56 @@ end
 local Hunt = {}
 
 PB.Sched.Every("hud_units", 1, function()
-	local To = {}
-	for _, P in ipairs(player.GetHumans()) do
-		if P:GetInfoNum("pb_hud", 1) ~= 0 then To[#To + 1] = P end
+	local to = {}
+	for _, p in ipairs(player.GetHumans()) do
+		if p:GetInfoNum("pb_hud", 1) ~= 0 then to[#to + 1] = p end
 	end
-	if #To == 0 then return end
+	if #to == 0 then return end
 
-	local Bases = PB.ActiveBases()
+	local bases = PB.ActiveBases()
 	table.Empty(BaseIdx)
 	local HB = {}
-	for I = 1, math.min(#Bases, NC.MaxBases) do BaseIdx[Bases[I]] = I - 1 HB[I] = Bases[I] end
+	for i = 1, math.min(#bases, NC.MaxBases) do BaseIdx[bases[i]] = i - 1 HB[i] = bases[i] end
 	Collect()
 
-	for _, P in ipairs(To) do
+	for _, p in ipairs(to) do
 		net.Start(PB.Net.Units)
 		net.WriteUInt(#HB, 4)
-		for _, B in ipairs(HB) do
-			local St = B.PBState.Stats
-			net.WriteUInt(B:EntIndex(), MAX_EDICT_BITS)
-			net.WriteUInt(math.Clamp(St.Kills or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(St.Lost or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(math.floor(Income(B) * 60), 0, 4095), 12)
-			net.WriteString(type(B.PBState.Plan) == "string" and string.sub(B.PBState.Plan, 1, 16) or "")
+		for _, b in ipairs(HB) do
+			local st = b.PBState.Stats
+			net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
+			net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
+			net.WriteUInt(math.Clamp(st.Lost or 0, 0, 4095), 12)
+			net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
+			net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
 		end
 		net.WriteUInt(#Words, 4)
-		for _, W in ipairs(Words) do net.WriteString(string.sub(W, 1, 40)) end
-		local NMk = P:GetInfoNum("pb_hud_units", 0) ~= 0 and Mk.N or 0 -- markers only for players who show them
-		net.WriteUInt(NMk, 7)
-		local Tac = NMk > 0 and P:GetInfoNum("pb_hud_tactics", 0) ~= 0 -- tactic words only for players who asked for them
-		net.WriteBool(Tac)
-		for I = 1, NMk do
-			net.WriteUInt(Mk.Base[I], 3)
-			net.WriteInt(Mk.X[I], 16) net.WriteInt(Mk.Y[I], 16) net.WriteInt(Mk.Z[I], 16)
-			net.WriteUInt(Mk.Health[I], 4)
-			net.WriteUInt(Mk.Role[I], 3)
-			net.WriteBool(Mk.Eng[I])
-			net.WriteUInt(Mk.Word[I], 4)
-			net.WriteUInt(Mk.Count[I], 4)
-			if Tac then net.WriteUInt(Mk.Tac[I], 5) end
+		for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
+		local nMk = p:GetInfoNum("pb_hud_units", 0) ~= 0 and Mk.N or 0 -- markers only for players who show them
+		net.WriteUInt(nMk, 7)
+		local tac = nMk > 0 and p:GetInfoNum("pb_hud_tactics", 0) ~= 0 -- tactic words only for players who asked for them
+		net.WriteBool(tac)
+		for i = 1, nMk do
+			net.WriteUInt(Mk.Base[i], 3)
+			net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
+			net.WriteUInt(Mk.Health[i], 4)
+			net.WriteUInt(Mk.Role[i], 3)
+			net.WriteBool(Mk.Eng[i])
+			net.WriteUInt(Mk.Word[i], 4)
+			net.WriteUInt(Mk.Count[i], 4)
+			if tac then net.WriteUInt(Mk.Tac[i], 5) end
 		end
-		HuntFor(P, Hunt)
-		local K = 0
-		for _ in pairs(Hunt) do K = K + 1 end
-		net.WriteUInt(K, 4)
-		for I, H in pairs(Hunt) do
-			net.WriteUInt(I, 3)
-			net.WriteUInt(math.min(H.N, 63), 6)
-			net.WriteUInt(math.min(math.floor(math.sqrt(H.D) / 2), 16383), 14)
-			net.WriteInt(Q(H.X or 0), 16) net.WriteInt(Q(H.Y or 0), 16) net.WriteInt(Q(H.Z or 0), 16)
+		HuntFor(p, Hunt)
+		local k = 0
+		for _ in pairs(Hunt) do k = k + 1 end
+		net.WriteUInt(k, 4)
+		for i, h in pairs(Hunt) do
+			net.WriteUInt(i, 3)
+			net.WriteUInt(math.min(h.N, 63), 6)
+			net.WriteUInt(math.min(math.floor(math.sqrt(h.D) / 2), 16383), 14)
+			net.WriteInt(Q(h.X or 0), 16) net.WriteInt(Q(h.Y or 0), 16) net.WriteInt(Q(h.Z or 0), 16)
 		end
-		net.Send(P)
+		net.Send(p)
 	end
 end)
 
@@ -597,17 +597,17 @@ end)
 local Feed = {}
 -- kinds: victim 0 soldier / 1 vehicle / 2 player; killer 0 unknown / 1 soldier / 2 vehicle / 3 player
 
-local function Actor(Ent)
-	if not IsValid(Ent) then return 0, 0, 0 end
-	if Ent.PB_Unit then
-		local B = Ent.PB_Unit.Base
-		return 2, IsValid(B) and B:EntIndex() or 0, PB.TypeIndex[Ent.PB_Unit.Role] or 0
+local function Actor(ent)
+	if not IsValid(ent) then return 0, 0, 0 end
+	if ent.PB_Unit then
+		local b = ent.PB_Unit.Base
+		return 2, IsValid(b) and b:EntIndex() or 0, PB.TypeIndex[ent.PB_Unit.Role] or 0
 	end
-	if Ent.PB_Squad then
-		local B = Ent.PB_Squad.Base
-		return 1, IsValid(B) and B:EntIndex() or 0, 0
+	if ent.PB_Squad then
+		local b = ent.PB_Squad.Base
+		return 1, IsValid(b) and b:EntIndex() or 0, 0
 	end
-	if Ent:IsPlayer() then return 3, 0, 0, Ent:Nick() end
+	if ent:IsPlayer() then return 3, 0, 0, ent:Nick() end
 	return 0, 0, 0
 end
 
@@ -615,44 +615,44 @@ local function Record(VK, VB, VR, VN, KK, KB, KR, KN)
 	NC.FeedAdd(Feed, { VK = VK, VB = VB, VR = VR, VN = VN, KK = KK, KB = KB, KR = KR, KN = KN, N = 1 }, 16)
 end
 
-hook.Add("PB_UnitDied", "PB_Feed", function(U, Killer)
-	if not IsValid(U.Base) then return end
+hook.Add("PB_UnitDied", "PB_Feed", function(u, killer)
+	if not IsValid(u.Base) then return end
 	local KK, KB, KR = 0, 0, 0
-	if Killer and IsValid(Killer.Base) then KK, KB, KR = 2, Killer.Base:EntIndex(), PB.TypeIndex[Killer.Role] or 0 end
-	Record(1, U.Base:EntIndex(), PB.TypeIndex[U.Role] or 0, "", KK, KB, KR, "")
+	if killer and IsValid(killer.Base) then KK, KB, KR = 2, killer.Base:EntIndex(), PB.TypeIndex[killer.Role] or 0 end
+	Record(1, u.Base:EntIndex(), PB.TypeIndex[u.Role] or 0, "", KK, KB, KR, "")
 end)
 
-hook.Add("OnNPCKilled", "PB_Feed", function(NPC, Attacker, Inflictor)
-	local Sq = NPC.PB_Squad
-	if not (Sq and IsValid(Sq.Base)) then return end
-	local KK, KB, KR, KN = Actor(Attacker)
-	if KK == 0 then KK, KB, KR, KN = Actor(Inflictor) end
-	Record(0, Sq.Base:EntIndex(), 0, "", KK, KB, KR, KN or "")
+hook.Add("OnNPCKilled", "PB_Feed", function(NPC, attacker, inflictor)
+	local sq = NPC.PB_Squad
+	if not (sq and IsValid(sq.Base)) then return end
+	local KK, KB, KR, KN = Actor(attacker)
+	if KK == 0 then KK, KB, KR, KN = Actor(inflictor) end
+	Record(0, sq.Base:EntIndex(), 0, "", KK, KB, KR, KN or "")
 end)
 
-hook.Add("PlayerDeath", "PB_Feed", function(Victim, Inflictor, Attacker)
-	local KK, KB, KR = Actor(Attacker)
-	if KK == 0 then KK, KB, KR = Actor(Inflictor) end
-	if KK == 1 or KK == 2 then Record(2, 0, 0, Victim:Nick(), KK, KB, KR, "") end
+hook.Add("PlayerDeath", "PB_Feed", function(victim, inflictor, attacker)
+	local KK, KB, KR = Actor(attacker)
+	if KK == 0 then KK, KB, KR = Actor(inflictor) end
+	if KK == 1 or KK == 2 then Record(2, 0, 0, victim:Nick(), KK, KB, KR, "") end
 end)
 
 PB.Sched.Every("hud_feed", 0.5, function()
 	if #Feed == 0 then return end
-	local To = {}
-	for _, P in ipairs(player.GetHumans()) do
-		if P:GetInfoNum("pb_hud", 1) ~= 0 and P:GetInfoNum("pb_hud_feed", 0) ~= 0 then To[#To + 1] = P end
+	local to = {}
+	for _, p in ipairs(player.GetHumans()) do
+		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_feed", 0) ~= 0 then to[#to + 1] = p end
 	end
-	if #To > 0 then
+	if #to > 0 then
 		net.Start(PB.Net.Feed)
 		net.WriteUInt(#Feed, 5)
-		for _, E in ipairs(Feed) do
-			net.WriteUInt(E.VK, 2) net.WriteUInt(E.VB, MAX_EDICT_BITS) net.WriteUInt(E.VR, 3)
-			net.WriteUInt(E.KK, 2) net.WriteUInt(E.KB, MAX_EDICT_BITS) net.WriteUInt(E.KR, 3)
-			net.WriteUInt(E.N, 5)
-			net.WriteString(string.sub(E.VN or "", 1, 24))
-			net.WriteString(string.sub(E.KN or "", 1, 24))
+		for _, e in ipairs(Feed) do
+			net.WriteUInt(e.VK, 2) net.WriteUInt(e.VB, MAX_EDICT_BITS) net.WriteUInt(e.VR, 3)
+			net.WriteUInt(e.KK, 2) net.WriteUInt(e.KB, MAX_EDICT_BITS) net.WriteUInt(e.KR, 3)
+			net.WriteUInt(e.N, 5)
+			net.WriteString(string.sub(e.VN or "", 1, 24))
+			net.WriteString(string.sub(e.KN or "", 1, 24))
 		end
-		net.Send(To)
+		net.Send(to)
 	end
 	table.Empty(Feed)
 end)
