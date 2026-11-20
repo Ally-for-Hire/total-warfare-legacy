@@ -64,5 +64,11 @@ only `--calib` with the owner's calibration file can add. Travel's table garbage
 660 B at 165 B per mock Vector; Drive's remaining ~440 B/call has no table or Vector constructor on PB's travel path
 and is most likely the mock's own methods (not proven).
 
+**Drive level of detail** (sv_unit.lua Units.DriveDt): far from every player (8000 u), out of contact and on course
+(heading error under 12 degrees), the drive lane steps at 5 Hz instead of 15. travel at N=24: PB Lua 126-206 -> 91-101
+us, calls 33.3 -> 24.5, userdata 34.8 -> 24.6, AIO 4.80 -> 1.72 per tick; distance covered in 40 s unchanged (7569 vs
+7545 u with the far rate forced to 15 Hz). First try keyed it on "no turn command" and never engaged: steering makes
+small corrections every step even on a straight route.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

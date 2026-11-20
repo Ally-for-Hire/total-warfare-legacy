@@ -97,6 +97,11 @@ local GHOST_FAR2, GHOST_NEAR2, GHOST_DT, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
+-- Drive level of detail (PLAN Phase 7): a vehicle far from every player (LOD_FAR), out of contact and not recovering
+-- steps its drive lane at DRIVE_DT_FAR while it is on course (heading error under LOD_ON_COURSE degrees: only small
+-- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
+-- hulls overshoot at 10 Hz). Far/near is decided at the slow rate.
+local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
@@ -1045,6 +1050,7 @@ function Unit:Drive(Now)
 			local NoseYaw = Rev and Yaw + 180 or Yaw
 			local Err = math_NormalizeAngle(NoseYaw - MyYaw)
 			local AbsErr = math_abs(Err)
+			self.DriveErr = AbsErr -- read by the pump's drive level of detail
 
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
@@ -1508,6 +1514,8 @@ function Unit:Slow(Now)
 	self:HullDown(Now)
 
 	self:BreakContact(Now)
+	self.DriveFar = not self.Target and Now - (self.ThreatTime or -99) > 5 and Now >= self.RecoverUntil
+		and Now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(Now) then
@@ -1902,6 +1910,11 @@ local GOut = GTr.output
 local GPos, GFrom, GTo = Vector(), Vector(), Vector()
 
 --- Squared distance to the nearest living human (math.huge with none).
+--- Drive lane interval for this vehicle now (the drive level of detail above).
+function Units.DriveDt(U)
+	return (U.DriveFar and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+end
+
 function Units.NearestHuman2(Pos)
 	local Best = math.huge
 	for _, P in ipairs(player.GetHumans()) do
@@ -2193,7 +2206,7 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if not U.Alive then return end
 	end
 	if Now >= (U.NextDrive or 0) then
-		U.NextDrive = Now + DRIVE_DT
+		U.NextDrive = Now + Units.DriveDt(U)
 		U:DriveStep(Now)
 	end
 end

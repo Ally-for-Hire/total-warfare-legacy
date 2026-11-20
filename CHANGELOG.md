@@ -13,6 +13,8 @@
 - Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
   (`pb_governor`).
 - Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
+- Vehicles far from every player steer less often while they are on course (5 instead of 15 times a second); any
+  real turn, contact or obstacle brings back the fine steering at once.
 - Ghost travel (off by default, `pb_ghost_travel 1`): unseen vehicles ride their route frozen.
 - Measured, not guessed: `docs/MODEL.md` (the problem written down, lower bounds per feature), `docs/BENCH.md`,
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).

@@ -95,6 +95,12 @@ return function(Check, Root)
 	Check(Tac({ Order = { Task = "support" } }) == "fire support", "tactics: artillery held back is fire support")
 	util.TraceLine, util.TraceHull, util.PointContents, CurTime = SavedTL, SavedTH, SavedPC, SavedCT
 
+	-- Drive level of detail: far from every player and on course, the drive lane steps at 5 Hz; a real turn or being near
+	-- brings it back to 15 Hz.
+	Check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 3 }) - 1 / 5) < 1e-9, "drive LOD: far and on course, 5 Hz")
+	Check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 40 }) - 1 / 15) < 1e-9 and math.abs(PB.Units.DriveDt({ DriveFar = false, DriveErr = 3 }) - 1 / 15) < 1e-9
+		and math.abs(PB.Units.DriveDt({ DriveFar = true }) - 1 / 15) < 1e-9, "drive LOD: turning, near a player, or no heading yet: 15 Hz")
+
 	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
 	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.
 	do
