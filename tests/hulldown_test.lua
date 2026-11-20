@@ -80,7 +80,7 @@ return function(Check, Root)
 	Check(U.HdI == nil and U.HdYaw == nil and U.HullDownSpot == nil, "hull-down: a new order clears the search")
 
 	-- Tactic labels (pb_hud_tactics): the most specific state wins; the vocabulary fits its 4-bit wire field.
-	Check(#PB.Tactics <= 15, "tactics: the vocabulary fits 4 bits")
+	Check(#PB.Tactics <= 31, "tactics: the vocabulary fits its 5-bit field")
 	local function Tac(F) return PB.Tactics[setmetatable(F, PB.Units.Meta):Tactic(100)] end
 	Check(Tac({ Target = { Visible = true }, Overwatch = true }) == "engaging", "tactics: a visible target beats everything")
 	Check(Tac({ Order = { Relocated = true } }) == "breaking contact", "tactics: a relocation under way is breaking contact")
@@ -90,7 +90,8 @@ return function(Check, Root)
 	Check(Tac({ PathWhy = "hulldown" }) == "to hull-down" and Tac({ InHold = true, HullDownSpot = true }) == "hull-down", "tactics: hull-down move and spot")
 	Check(Tac({ Why = "blocked_world", Order = { Task = "stage" } }) == "stuck", "tactics: a stall shows as stuck")
 	Check(Tac({ Order = { Task = "stage" }, InHold = true }) == "staging" and Tac({ Order = { Task = "evade" } }) == "evading", "tactics: the general's task names the rest")
-	Check(Tac({ InHold = true }) == "holding" and Tac({ Moving = true }) == nil and Tac({}) == nil, "tactics: plain hold; moving or idle has no tactic word")
+	Check(Tac({ InHold = true }) == "holding" and Tac({ Moving = true }) == "moving" and Tac({}) == nil, "tactics: plain hold, move, nothing")
+	Check(Tac({ Order = { Task = "scout" }, InHold = true }) == "scouting", "tactics: the light tank watching the objective is scouting")
 	Check(Tac({ Order = { Task = "support" } }) == "fire support", "tactics: artillery held back is fire support")
 	util.TraceLine, util.TraceHull, util.PointContents, CurTime = SavedTL, SavedTH, SavedPC, SavedCT
 end

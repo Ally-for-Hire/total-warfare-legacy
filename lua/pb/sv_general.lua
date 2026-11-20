@@ -24,6 +24,7 @@ Gen.Cfg = {
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
 	EvadeFightD = 2000,               -- ...unless an enemy is already this close: running under fire costs more than fighting
+	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
 	SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
@@ -84,7 +85,7 @@ function Gen.New(Opts)
 	local S = setmetatable({ Groups = {}, Of = {}, Last = {}, NextGroup = 0, Name = "?", Log = function() end, Abandoned = {},
 		Owned = {}, LostAt = {}, Slot = {}, NextSlot = 0,
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
-			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0 } }, G)
+			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for K, V in pairs(Opts or {}) do S[K] = V end
 	S.Cfg = setmetatable(Opts and Opts.Cfg or {}, { __index = Gen.Cfg })
 	return S
@@ -451,16 +452,25 @@ function G:Think(W)
 		end
 		local Rally = Main.Rally
 		if Main.State == "stage" then
+			-- Scouting: the main body's light tank (lowest id: stable across thinks) watches the objective while the rest
+			-- gather; what it sees feeds the side's contact memory and so the estimate the assault decision uses. It
+			-- counts as gathered and goes with the wave.
+			local Scout
+			if Cfg.Scout and not Cur.Hunt then
+				for UId, U in pairs(Main.Members) do if U.Class == "LT" and (not Scout or UId < Scout) then Scout = UId end end
+			end
+			Main.Scout = Scout
 			local Got, GotN = 0, 0
-			for _, U in pairs(Main.Members) do
-				if D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Got, GotN = Got + U.Cost, GotN + 1 end
+			for UId, U in pairs(Main.Members) do
+				if UId == Scout or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Got, GotN = Got + U.Cost, GotN + 1 end
 			end
 			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
 			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
 				Main.State, Main.LaunchCost, Main.Wave, Main.GoSince = "go", Got, {}, Now
 				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
-				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
+				for UId, U in pairs(Main.Members) do if Open or UId == Scout or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
+				Main.Scout = nil
 				Stats.Assaults = Stats.Assaults + 1
 				Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
 				Stats.MinLaunchMargin = min(Stats.MinLaunchMargin or huge, Got / max(E, 1) / self.Ratio) -- >= 1: never under the threshold
@@ -525,7 +535,15 @@ function G:Think(W)
 					self:Order(Out, U, "hold", Z, { x = Z.Pos.x + DX * K, y = Z.Pos.y + DY * K, z = Z.Pos.z }, 300, "support")
 					if #Out > N then Stats.Supports = Stats.Supports + 1 end
 				elseif Z and Main.State == "go" and Main.Wave[UId] then self:Order(Out, U, Z.Owner == 1 and "defend" or Z.Contact > 0 and "attack" or "capture", Z, Z.Pos, Z.Radius * 0.35, "assault", Z.Hunt and Cfg.HuntTol or nil)
-				elseif not Evade(U) then self:Order(Out, U, "hold", Main.RallyZone, Main.Rally or ResPos, 400, "stage") end
+				elseif Evade(U) then -- a stronger enemy within reach: Evade ordered it home
+				elseif Z and Main.State == "stage" and UId == Main.Scout and Main.Rally then
+					local DX, DY = Main.Rally.x - Z.Pos.x, Main.Rally.y - Z.Pos.y
+					local L = max(sqrt(DX * DX + DY * DY), 1)
+					local K = min(Cfg.ScoutD, L * 0.6) / L
+					local N = #Out
+					self:Order(Out, U, "hold", Z, { x = Z.Pos.x + DX * K, y = Z.Pos.y + DY * K, z = Z.Pos.z }, 300, "scout")
+					if #Out > N then Stats.Scouts = Stats.Scouts + 1 end
+				else self:Order(Out, U, "hold", Main.RallyZone, Main.Rally or ResPos, 400, "stage") end
 			end
 		end
 	end

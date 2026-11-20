@@ -786,7 +786,7 @@ end
 
 -- Tactic label (the HUD's pb_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is
 -- doing right now, most specific first. An index into PB.Tactics; reads state only, no traces.
-local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support" }
+local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support", scout = "scouting" }
 local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }
 function Unit:Tactic(Now)
 	local T = PB.TacticIdx
@@ -801,7 +801,8 @@ function Unit:Tactic(Now)
 	local Task = O and TASK_TACTIC[O.Task]
 	if Task then return T[Task] end
 	if self.InHold or self.Arrived then return T["holding"] end
-	return 0 -- moving under an order: the order word says where
+	if self.Moving then return T["moving"] end
+	return 0
 end
 
 local function Aligned(G, MinDeg, Aim, Dist)

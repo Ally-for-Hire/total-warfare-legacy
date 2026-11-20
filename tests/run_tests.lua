@@ -744,6 +744,7 @@ do
 		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
 	end
 	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
+	Check(W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts > 0, "general sim: a light tank scouts the objective while the main body stages (" .. (W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts) .. " scout orders)")
 	Check(W.Sides[1].Gen.Stats.Supports + W.Sides[2].Gen.Stats.Supports > 0, "general sim: assault waves hold their artillery back in fire support (" .. (W.Sides[1].Gen.Stats.Supports + W.Sides[2].Gen.Stats.Supports) .. " support orders)")
 	print(string.format("  general sim (20 min): exchange ratio side1 %.2f side2 %.2f, zones %d/%d", Sim.Ratio(W, 1), Sim.Ratio(W, 2), Sim.Held(W, 1), Sim.Held(W, 2)))
 	math.randomseed(3)

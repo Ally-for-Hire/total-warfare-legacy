@@ -114,7 +114,7 @@ net.Receive(PB.Net.Units, function()
 		Us.Eng[I] = net.ReadBool()
 		local W = Words[net.ReadUInt(4)] or ""
 		local Count = net.ReadUInt(4)
-		local T = Tac and PB.Tactics[net.ReadUInt(4)]
+		local T = Tac and PB.Tactics[net.ReadUInt(5)]
 		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
 		if T then Name = Name .. " [" .. T .. "]" end
 		local Label = W ~= "" and (Name .. " - " .. W) or Name

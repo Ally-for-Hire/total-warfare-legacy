@@ -575,7 +575,7 @@ PB.Sched.Every("hud_units", 1, function()
 			net.WriteBool(Mk.Eng[I])
 			net.WriteUInt(Mk.Word[I], 4)
 			net.WriteUInt(Mk.Count[I], 4)
-			if Tac then net.WriteUInt(Mk.Tac[I], 4) end
+			if Tac then net.WriteUInt(Mk.Tac[I], 5) end
 		end
 		HuntFor(P, Hunt)
 		local K = 0

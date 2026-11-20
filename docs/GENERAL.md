@@ -146,6 +146,7 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
 | 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |
 | 2026-11-19 | Fire support: in a wave with direct-fire vehicles, SPGs hold SupportD = 2200 back on the rally side of the objective (Task "support") | The sim gave every role a 2000 u range, so SPGs held back never fired; it now gives SPGs 3000 (`Sim.RangeOf`; in the game they engage to 9000 and already stop at a 2500 standoff). Same sim, vs naive rusher: old general exchange 0.20, zones 4-3; with fire support 0.50, zones 6-1. War-start runs: not yet (no game while the owner plays) |
+| 2026-11-19 | Scouting: while the main body stages, its lowest-id LT holds ScoutD = 2500 in front of the objective (Task "scout"; counts as gathered, goes with the wave; Cfg.Scout) | Sim vs naive rusher over 8 seeds (1-8): off killed 4000 / lost 8650 (0.46), zone margin +16; on 4100 / 9250 (0.44), margin +22. Kept for the zones; the scout is sometimes lost. War-start runs: not yet |
 
 The sim is sensitive (single-parameter changes swing the exchange ratio from 1.00 to 0.00), so every change here is
 checked in real war-start runs, not only in tests/general_sim.lua.
