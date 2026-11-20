@@ -466,6 +466,9 @@ function VN.Drain()
 		else
 			-- Off the lattice or no lane for this hull: the general graph still gives a route rather than none.
 			St.Fails, St.Fallbacks = St.Fails + 1, St.Fallbacks + 1
+			local Why = not S and "NoStart" or (not G and "NoGoal" or "NoRoute")
+			St[Why] = (St[Why] or 0) + 1
+			St["Need" .. tostring(Need)] = (St["Need" .. tostring(Need)] or 0) + 1
 			PB.Nav.Request(Req.Requester, Req.From, Req.To, Req.Avoid, Req.Callback, Req.Opts)
 		end
 		Yield()
