@@ -118,6 +118,7 @@ function ENT:Scan()
 	-- CandD is keyed by entity: clear last scan's keys, or it keeps every entity this soldier ever saw alive.
 	for I = #Cands, 1, -1 do CandD[Cands[I]] = nil Cands[I] = nil end
 	-- Only what the shared grid finds near us (docs/MODEL.md G3; exact range test in Add, as before).
+	if not PB.Grid then include("pb/sv_grid.lua") end -- a Lua refresh can load this before the grid
 	local Grid = PB.Grid
 	Grid.Build(CurTime())
 	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux

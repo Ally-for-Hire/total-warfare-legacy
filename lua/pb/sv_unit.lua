@@ -15,6 +15,10 @@ local math_abs, math_min, math_max, math_Clamp, math_rad, math_deg, math_cos, ma
 local math_NormalizeAngle, math_random, math_Rand = math.NormalizeAngle, math.random, math.Rand
 local util_TraceLine, util_TraceHull = util.TraceLine, util.TraceHull
 
+-- The shared spatial grid (sv_grid.lua) is loaded by the autorun first; a Lua refresh mid-game can reload this file
+-- without it (seen live: "field 'Grid' (a nil value)"), so load it here when missing.
+if not PB.Grid and include and file and file.Exists and file.Exists("pb/sv_grid.lua", "LUA") then include("pb/sv_grid.lua") end
+
 PB.Units = PB.Units or {}
 local Units = PB.Units
 Units.List = Units.List or {}
