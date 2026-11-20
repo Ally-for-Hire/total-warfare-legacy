@@ -111,6 +111,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 98 | Faction colours rely on red vs green for a third army (PLAN Phase 8 accessibility) | default palette red, blue, green... | client option pb_hud_colorblind: HUD faction colours from Okabe-Ito, one stable slot per base (entity index order, ranked once a second); menu checkbox; smoke passes with it on. Not looked at in game | F T (look: O) |
 | 99 | HUD text size fixed to the resolution (PLAN Phase 8 accessibility: scale) | | pb_hud_scale (0.75 - 2) scales every PB HUD font and the zone markers, fonts rebuilt on change; menu slider; smoke passes. Not looked at in game | F T (look: O) |
 | 100 | No localization (PLAN Phase 8) | | PB.L(Key, Default, ...) in sh_config (client phrase "pb.<Key>", English fallback, broken placeholders fall back); HUD strings and tactic words through it; resource/localization/en/pb_npc_bases.properties (26 lines); in the gma (checked). Menu text not yet | F T |
+| 101 | PB Menu text not translatable | | menu helpers and 46 literal calls route through PB.LT (key = slug of the English text, same rule in Lua and tools/l10n.py, tested); the two name joins became %s phrases; tools/l10n.py generates the English file (152 lines: HUD, tactics, 119 menu phrases), freshness checked in check.py | F T |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

@@ -111,6 +111,16 @@ function PB.L(Key, Default, ...)
 	return S
 end
 
+--- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (tools/l10n.py writes the English
+--- file from the literal strings in cl_menu.lua, with the same slug rule: lower case, runs of other characters to "_",
+--- at most 60 characters).
+function PB.LSlug(Text)
+	return (Text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
+end
+function PB.LT(Text, ...)
+	return PB.L("menu." .. PB.LSlug(Text), Text, ...)
+end
+
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
 -- order of entries is the wire format; at most 31.
 PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
