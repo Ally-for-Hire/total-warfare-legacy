@@ -77,10 +77,31 @@ local function BaseName(EntIdx)
 	return NameByEnt[EntIdx] or "?"
 end
 
+-- Colour-blind palette (pb_hud_colorblind 1): faction colours on the HUD come from the Okabe-Ito set, which stays apart
+-- under red-green and blue-yellow colour blindness (the default palette puts red next to green). Each base keeps one
+-- slot, by entity index among the PB bases (ranked once a second), so a side keeps its colour all game.
+local ColorBlind = CreateClientConVar("pb_hud_colorblind", "0", true, false, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).")
+local CB_PALETTE = { Color(230, 159, 0), Color(86, 180, 233), Color(0, 158, 115), Color(240, 228, 66), Color(0, 114, 178),
+	Color(213, 94, 0), Color(204, 121, 167), Color(200, 200, 200) }
+local CbRank, CbAt = {}, -1
+local function FactionColor(E)
+	if not (IsValid(E) and E.GetColorObj) then return NEUTRAL end
+	if not ColorBlind:GetBool() then return E:GetColorObj() end
+	local Now = CurTime()
+	if Now - CbAt > 1 or Now < CbAt then
+		CbAt = Now
+		table.Empty(CbRank)
+		local L = ents and ents.FindByClass and ents.FindByClass("pb_base") or {}
+		table.sort(L, function(A, B) return A:EntIndex() < B:EntIndex() end)
+		for I, B in ipairs(L) do CbRank[B] = I end
+	end
+	local R = CbRank[E] or 1
+	return CB_PALETTE[(R - 1) % #CB_PALETTE + 1]
+end
+PB.HudFactionColor = FactionColor
+
 local function BaseColorByEnt(EntIdx)
-	local E = Entity(EntIdx)
-	if IsValid(E) and E.GetColorObj then return E:GetColorObj() end
-	return NEUTRAL
+	return FactionColor(Entity(EntIdx))
 end
 
 -- Units message -------------------------------------------------------------------------------------------------------
@@ -203,7 +224,7 @@ local function Refresh(Now)
 	for I = 1, Bs.N do
 		local E = Entity(Bs.Ent[I])
 		if IsValid(E) and E.GetFactionName then
-			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), E:GetColorObj()
+			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), FactionColor(E)
 			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
 			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
 			Bs.Row[I] = string.format("Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
@@ -227,8 +248,8 @@ local function Refresh(Now)
 		local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
 		Zs.X[I], Zs.Y[I], Zs.Z[I] = P.x, P.y, P.z
 		Zs.Name[I], Zs.Rad[I], Zs.Prog[I], Zs.Cont[I] = Z:GetZoneName(), Z:GetRadius(), Z:GetProgress(), Z:GetContested()
-		Zs.Col[I] = IsValid(Owner) and Owner:GetColorObj() or NEUTRAL
-		Zs.CapCol[I] = IsValid(Cap) and Cap:GetColorObj() or NEUTRAL
+		Zs.Col[I] = FactionColor(Owner)
+		Zs.CapCol[I] = FactionColor(Cap)
 		Zs.Init[I] = string.sub(Zs.Name[I], 1, 1)
 		local Label = string.format("%s  %dm", Zs.Name[I], floor(Eye:Distance(P) * 0.0254))
 		Zs.Label[I], Zs.LabelW[I] = Label, Measure("PB_Small", Label)
@@ -413,7 +434,7 @@ local function DrawAggro(Now)
 			if Left <= 0 then table.remove(Aggro, I) else
 				local B = Entity(A.Base)
 				local Name = IsValid(B) and B.GetFactionName and B:GetFactionName() or "A faction"
-				A.Col = IsValid(B) and B.GetColorObj and B:GetColorObj() or NEUTRAL
+				A.Col = FactionColor(B)
 				A.Label = string.format("%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
 			end
 		end

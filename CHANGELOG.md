@@ -47,6 +47,8 @@
   it to find the rocket team first, and drops back behind the hull once shooting starts.
 - Fire support: artillery (SPGs) in an attack wave stays back on the friendly side of the objective and shells it
   while the tanks go in, instead of driving into the zone with them.
+- Colour-blind safe HUD colours (menu: "Colour-blind safe faction colours", `pb_hud_colorblind 1`): factions are drawn
+  from the Okabe-Ito palette, which stays apart under red-green and blue-yellow colour blindness.
 - Tactics labels (menu: "Label each vehicle's tactic", `pb_hud_tactics 1`): every vehicle marker says what it is
   doing: engaging, overwatch, bounding, hull-down, breaking contact, staging, assault, evading, stuck...
 - Hull-down: a vehicle holding ground with a known threat moves to a nearby spot where its gun clears a crest and its

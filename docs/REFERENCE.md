@@ -48,6 +48,7 @@ when it is out of date).
 |---|---|---|---|
 | `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/cl_ambience.lua |
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers and hunted warning). | lua/pb/cl_hud.lua |
+| `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/cl_hud.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed (GMod's own kill feed already lists NPC deaths). | lua/pb/cl_hud.lua |
 | `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/cl_hud.lua |
 | `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/cl_hud.lua |
