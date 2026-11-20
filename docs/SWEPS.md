@@ -51,14 +51,15 @@ pack's own launcher is fired by PB too, see the last section):
 
 - Body: an `rpg_missile` made non-solid. PB's 10 Hz sweep is the contact fuse, plus a 260 u proximity fuse. (In run f1
   the engine's own touch explosion and lost targets left 4 of 7 missiles undetonated. Runs combat-mbt: 13/13 detonated.)
-- Two kinds (`KINDS` in `sv_infantry_at.lua`). **Guided SMAW** against ground targets: an 83 mm-class HEAT warhead
-  built from ACF's RS82 (else 80 mm FFAR) rocket spec, 1900 u/s, command to line of sight: it rides the gunner's sight
+- Two kinds (`KINDS` in `sv_infantry_at.lua`). **Guided anti-tank rocket** against ground targets: the HEAT round,
+  among ACF's rocket and missile specs (and HEAT StandoffRatio 0-0.45), whose ACF penetration is nearest 400 mm (live:
+  the SPG-9's 73 mm HEAT, 382 mm; the RS82 gave 38 mm, the next step up is the AT-3 at 536 mm), 1900 u/s, command to line of sight: it rides the gunner's sight
   line from his eyes to the target, can loft for a top attack, turns at most 35 deg/s, contact fuse only, and flies
   straight on when the gunner dies or loses sight. **Stinger** against aircraft: ACF's FIM-92 warhead (HE), 4500 u/s,
   infrared homing by proportional navigation (N = 3.5, 35 deg seeker cone, lock lost behind terrain), 90 deg/s, 220 u
   proximity fuse. Both fly 32 s, so their reach is about 57,000 u: AT/AA soldiers launch at anything they can see,
   and past the adaptive launch range (near/mid/far x `pb_at_range`) only the guided missile is used. Warheads are fired
-  with `ACF.Ballistics.CreateBullet` and `DetonatorAngle = 91`; console: `[PB] infantry SMAW warhead: ACF HEAT 82 mm`.
+  with `ACF.Ballistics.CreateBullet` and `DetonatorAngle = 91`; console: `[PB] infantry anti-tank warhead: ACF HEAT 73 mm from ACF.Missiles.UnguidedRocket.SPG-9, 382 mm penetration`.
   Fallback: `ACF.Damage.createExplosion` (`pb_at_filler` kg). (Before: a 152 mm 9M133 HEAT warhead steered 40% onto a
   perfect lead point every 0.1 s with a 260 u proximity fuse, which never missed.)
 - Profiles: top attack (lofted line, dives inside 700 u) or direct. Profile per context (armour/light/air) and launch range (near/mid/far x `pb_at_range`) are `PB.Adapt` choices,

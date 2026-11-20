@@ -95,6 +95,7 @@ when it is out of date).
 | `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |
+| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/cl_hud.lua |
 | `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (docs/LIVE.md). | lua/pb/sv_live.lua |
 | `pb_menu` | Open the PB menu. | lua/pb/cl_menu.lua |

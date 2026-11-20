@@ -611,7 +611,7 @@ end, nil, "Live testing: record client frame times for a few seconds under a tag
 local RENDER_EVENTS = { "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
 	"PostDrawTranslucentRenderables", "RenderScreenspaceEffects", "PostDrawEffects", "PreDrawHalos", "PreRender", "PostRender",
 	"RenderScene", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreDrawSkyBox", "PostDrawSkyBox" }
-concommand.Add("pb_live_cl_classab", function()
+concommand.Add("pb_live_cl_classab", function(_, _, args)
 	local counts = {}
 	for _, e in ipairs(ents.GetAll()) do
 		if not e:IsPlayer() and not e:IsWeapon() and e ~= LocalPlayer():GetViewModel() then
@@ -623,12 +623,21 @@ concommand.Add("pb_live_cl_classab", function()
 	for c, n in pairs(counts) do if n >= 3 then classes[#classes + 1] = { c, n } end end
 	table.sort(classes, function(a, b) return a[2] > b[2] end)
 	while #classes > 14 do table.remove(classes) end
+	-- Arguments pick the classes and how often each is tested: `pb_live_cl_classab 3 acf_crew beam` (repeats first).
+	local reps = 1
+	if args and #args > 0 then
+		reps = math.Clamp(tonumber(args[1]) or 1, 1, 10)
+		classes = {}
+		for k = tonumber(args[1]) and 2 or 1, #args do classes[#classes + 1] = { args[k], counts[args[k]] or 0 } end
+	end
 	-- A baseline window before every test: the scene changes during the run (fights start and end), so each test is
 	-- compared with the frames just before it, not with one baseline at the start.
 	local tests = {}
-	for _, c in ipairs(classes) do
-		tests[#tests + 1] = { Name = "baseline" }
-		tests[#tests + 1] = { Name = "hide " .. c[1], Class = c[1], Count = c[2] }
+	for _ = 1, reps do
+		for _, c in ipairs(classes) do
+			tests[#tests + 1] = { Name = "baseline" }
+			tests[#tests + 1] = { Name = "hide " .. c[1], Class = c[1], Count = c[2] }
+		end
 	end
 	tests[#tests + 1] = { Name = "baseline" }
 	tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
@@ -684,3 +693,86 @@ concommand.Add("pb_live_cl_classab", function()
 	end
 	Next()
 end, nil, "Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json).")
+
+-- Frame phases (docs/LIVE.md): where the client's frame time goes, measured on the same frames, so a moving camera does
+-- not skew it. SysTime marks at the render hook boundaries split each frame into logic (frame start to RenderScene),
+-- sky (3D skybox), world (sky end, or RenderScene, to the opaque pass), opaque entities, the gap before the translucent
+-- pass, translucent entities (beams, sprites, glass), and after (effects, HUD, present, GPU wait). The engine runs the
+-- opaque pass once per scene view (main view, water reflection, RT cameras): Views counts them. Read-only: every hook
+-- returns nothing, and the client settings that change render cost are only reported. 6 s ->
+-- data/pb_live/cl_phases.json.
+local PHASE_CVARS = { "gmod_mcore_test", "mat_queue_mode", "cl_threaded_bone_setup", "r_threaded_renderables",
+	"r_threaded_particles", "fps_max", "r_shadows", "mat_specular", "r_waterforceexpensive", "r_3dsky", "mat_antialias",
+	"prop2mesh_render_disable", "r_lod", "cl_ragdoll_physics_enable", "g_ragdoll_maxcount", "mat_picmip" }
+concommand.Add("pb_live_cl_phases", function()
+	local acc = { Logic = 0, Sky = 0, World = 0, Opaque = 0, Gap = 0, Translucent = 0, After = 0 }
+	local frames, views, unfocused, worst = 0, 0, 0, 0
+	local frameStart, mark, sky0, op0, tr0
+	local t0 = SysTime()
+	local function Phase(k, from, now) if from then acc[k] = acc[k] + (now - from) end end
+	hook.Add("Think", "PB_LivePhases", function()
+		local now = SysTime()
+		if frameStart then
+			local ft = now - frameStart
+			if ft > worst then worst = ft end
+			Phase("After", mark, now)
+			frames = frames + 1
+		end
+		if not system.HasFocus() then unfocused = unfocused + 1 end
+		frameStart, mark = now, nil
+	end)
+	hook.Add("RenderScene", "PB_LivePhases", function()
+		local now = SysTime()
+		Phase("Logic", frameStart, now)
+		mark = now
+	end)
+	hook.Add("PreDrawSkyBox", "PB_LivePhases", function() sky0 = SysTime() end)
+	hook.Add("PostDrawSkyBox", "PB_LivePhases", function()
+		local now = SysTime()
+		Phase("Sky", sky0, now)
+		mark = now
+	end)
+	hook.Add("PreDrawOpaqueRenderables", "PB_LivePhases", function(depth, skybox)
+		if depth or skybox then return end
+		local now = SysTime()
+		Phase("World", mark, now)
+		op0 = now
+		views = views + 1
+	end)
+	hook.Add("PostDrawOpaqueRenderables", "PB_LivePhases", function(depth, skybox)
+		if depth or skybox then return end
+		local now = SysTime()
+		Phase("Opaque", op0, now)
+		mark = now
+	end)
+	hook.Add("PreDrawTranslucentRenderables", "PB_LivePhases", function(depth, skybox)
+		if depth or skybox then return end
+		local now = SysTime()
+		Phase("Gap", mark, now)
+		tr0 = now
+	end)
+	hook.Add("PostDrawTranslucentRenderables", "PB_LivePhases", function(depth, skybox)
+		if depth or skybox then return end
+		local now = SysTime()
+		Phase("Translucent", tr0, now)
+		mark = now
+	end)
+	timer.Simple(6, function()
+		for _, ev in ipairs({ "Think", "RenderScene", "PreDrawSkyBox", "PostDrawSkyBox", "PreDrawOpaqueRenderables",
+			"PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables", "PostDrawTranslucentRenderables" }) do
+			hook.Remove(ev, "PB_LivePhases")
+		end
+		local wall = SysTime() - t0
+		local out = { Frames = frames, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, WorstMs = worst * 1000,
+			ViewsPerFrame = frames > 0 and views / frames or 0, Focused = unfocused == 0, PhaseMs = {}, Cvars = {},
+			FOV = LocalPlayer():GetFOV(), Ents = #ents.GetAll() }
+		for k, v in pairs(acc) do out.PhaseMs[k] = frames > 0 and v / frames * 1000 or 0 end
+		for _, n in ipairs(PHASE_CVARS) do
+			local cv = GetConVar(n)
+			out.Cvars[n] = cv and cv:GetString() or "n/a"
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/cl_phases.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] frame phases written")
+	end)
+end, nil, "Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json).")

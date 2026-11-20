@@ -114,30 +114,50 @@ function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.A
 Inf.ATHostile = Hostile
 
 -- Warhead ------------------------------------------------------------------------------------------------------
--- Missile kinds: a guided SMAW against ground targets (83 mm-class HEAT, built from ACF's 82 mm RS82 or 80 mm FFAR
--- rocket) and a Stinger against aircraft (ACF's FIM-92 warhead, HE, faster). Each warhead is ACF's own round, cached
--- on first use; without one the missile ends in a plain blast (pb_at_filler).
+-- Missile kinds: a guided anti-tank rocket against ground targets and a Stinger against aircraft (ACF's FIM-92
+-- warhead, HE, faster). The anti-tank warhead is the HEAT round, among ACF's rocket and missile specs, whose ACF
+-- penetration (its ammo class' GetPenetration at its standoff) is nearest TargetPen mm. Each warhead is ACF's own round,
+-- cached on first use; without one the missile ends in a plain blast (pb_at_filler).
 local KINDS = {
 	-- Law: "clos" (command to line of sight) or "pn" (proportional navigation, Nav = gain, Cone = seeker half-angle in
 	-- degrees). Turn: degrees per second the airframe can turn. Proximity: fuse on proximity (else contact only).
-	at = { Speed = SPEED, Law = "clos", Turn = 35, Model = "models/missiles/rs82.mdl",
-		Warheads = { { "ACF.Missiles.UnguidedRocket.RS82", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.FoldingFinRocket.80mm", "ACF.Ammunition.HEAT" } } },
+	at = { Speed = SPEED, Law = "clos", Turn = 35, Model = "models/missiles/rs82.mdl", TargetPen = 400,
+		Warheads = { { "ACF.Missiles.UnguidedRocket.RS82", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.FoldingFinRocket.80mm", "ACF.Ammunition.HEAT" },
+			{ "ACF.Missiles.UnguidedRocket.SPG-9", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.Artillery.Type63", "ACF.Ammunition.HEAT" },
+			{ "ACF.Missiles.AntiTankGuided.AT-3", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.AntiTankGuided.Ataka", "ACF.Ammunition.HEAT" },
+			{ "ACF.Missiles.AntiTankGuided.AT-2", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.AntiTankGuided.BGM-71E", "ACF.Ammunition.HEAT" } } },
 	aa = { Speed = 4500, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
 		Warheads = { { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HE" }, { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HEAT" } } },
 }
 Inf.ATKinds = KINDS
 local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
+local STANDOFFS, NO_TUNING = { 0, 0.1, 0.2, 0.3, 0.45 }, { false } -- HEAT StandoffRatio values tried for TargetPen
 local function WarheadOf(kind)
 	if kind.Data ~= nil then return kind.Data end
 	kind.Data = false
 	local m = ACF and ACF.Missiles
 	if not (m and m.CreateSpec and ACF.Ballistics and ACF.Ballistics.CreateBullet) then return false end
+	local bestErr
 	for _, w in ipairs(kind.Warheads) do
-		local ok, spec = pcall(m.CreateSpec, { Missile = w[1], AmmoType = w[2] })
-		if ok and istable(spec) and istable(spec.BulletData) and spec.BulletData.AmmoType then kind.Data = spec.BulletData break end
+		for _, so in ipairs(kind.TargetPen and STANDOFFS or NO_TUNING) do
+			local ok, spec = pcall(m.CreateSpec, { Missile = w[1], AmmoType = w[2], Ammo = so and { StandoffRatio = so } or nil })
+			if ok and istable(spec) and istable(spec.BulletData) and spec.BulletData.AmmoType then
+				if not kind.TargetPen then kind.Data, kind.From = spec.BulletData, w[1] break end
+				local a = spec.Ammo
+				local okP, pen = pcall(a.GetPenetration, a, spec.BulletData, spec.BulletData.Standoff)
+				pen = okP and tonumber(pen)
+				kind.Tried = kind.Tried or {}
+				kind.Tried[w[1] .. " standoff " .. tostring(so)] = pen or false
+				if pen and (not bestErr or math.abs(pen - kind.TargetPen) < bestErr) then
+					bestErr, kind.Data, kind.Pen, kind.From = math.abs(pen - kind.TargetPen), spec.BulletData, pen, w[1]
+				end
+			end
+		end
+		if kind.Data and not kind.TargetPen then break end
 	end
-	MsgN(string.format("[PB] infantry %s warhead: %s", kind == KINDS.aa and "Stinger" or "SMAW",
-		kind.Data and string.format("ACF %s %.0f mm", tostring(kind.Data.Type or kind.Data.AmmoType), kind.Data.Caliber * 10) or "plain blast"))
+	MsgN(string.format("[PB] infantry %s warhead: %s", kind == KINDS.aa and "Stinger" or "anti-tank",
+		kind.Data and string.format("ACF %s %.0f mm from %s%s", tostring(kind.Data.Type or kind.Data.AmmoType), kind.Data.Caliber * 10,
+			tostring(kind.From), kind.Pen and string.format(", %.0f mm penetration", kind.Pen) or "") or "plain blast"))
 	return kind.Data
 end
 Inf.ATWarheadOf = WarheadOf

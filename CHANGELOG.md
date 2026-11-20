@@ -34,6 +34,7 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
 - Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
 - Player contraptions with loaded ACF ammo are targets (`pb_armed_hostile`); one that runs dry is dropped.
 - Guns above 30 mm save their rounds for vehicles and anti-armour soldiers.

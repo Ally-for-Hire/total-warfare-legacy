@@ -687,6 +687,53 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] soldierdmg written")
 		return
 	end
+	-- entthink: what scripted entities cost per second in their own per-tick methods (entity Think, NextBot behaviour and
+	-- body update), which hook profiles cannot see. Each live scripted class's methods are wrapped with a timer for 5 s
+	-- and then restored to exactly what the class table held (nil where the method was inherited).
+	if args[1] == "entthink" then
+		local methods = { "Think", "BehaveUpdate", "BodyUpdate", "PhysicsSimulate", "PhysicsUpdate" }
+		local live, stats, saved = {}, {}, {}
+		for _, e in ipairs(ents.GetAll()) do live[e:GetClass()] = (live[e:GetClass()] or 0) + 1 end
+		local wall0 = SysTime()
+		for class, n in pairs(live) do
+			local stored = scripted_ents.GetStored(class)
+			local t = stored and stored.t
+			local probe = t and ents.FindByClass(class)[1]
+			if probe then
+				for _, m in ipairs(methods) do
+					local fn = probe[m]
+					if isfunction(fn) then
+						local key = class .. ":" .. m
+						local st = { Class = class, Method = m, N = n, Calls = 0, Sec = 0 }
+						stats[key] = st
+						saved[#saved + 1] = { t, m, rawget(t, m) }
+						t[m] = function(...)
+							local s = SysTime()
+							local a, b, c = fn(...)
+							st.Sec, st.Calls = st.Sec + SysTime() - s, st.Calls + 1
+							return a, b, c
+						end
+					end
+				end
+			end
+		end
+		timer.Simple(5, function()
+			for _, s in ipairs(saved) do s[1][s[2]] = s[3] end
+			local wall, rows, total = SysTime() - wall0, {}, 0
+			for _, st in pairs(stats) do
+				if st.Calls > 0 then
+					local ms = st.Sec / wall * 1000
+					total = total + ms
+					rows[#rows + 1] = { Class = st.Class, Method = st.Method, Ents = st.N, MsPerSec = ms, CallsPerSec = st.Calls / wall }
+				end
+			end
+			table.sort(rows, function(a, b) return a.MsPerSec > b.MsPerSec end)
+			file.CreateDir("pb_live")
+			file.Write("pb_live/entthink.json", util.TableToJSON({ Seconds = wall, TotalMsPerSec = total, Rows = rows }, true))
+			MsgN("[PB-live] entthink written")
+		end)
+		return
+	end
 	-- acfdmg: one ACF hit (ACF.Damage.dealDamage, a 20 mm-ish round at the chest) on a soldier outside its own safe
 	-- zone, twice: as PB infantry (scaled by pb_soldier_acf_damage) and with its squad hidden (ACF's own damage). Its
 	-- health is raised for the test and restored.
@@ -718,8 +765,10 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			-- The infantry missile warheads (sv_infantry_at.lua) as ACF built them.
 			out.Warheads = {}
 			for name, k in pairs(PB.Infantry.ATKinds or {}) do
+				if k.Tried then out.Tried = k.Tried end
 				local w = PB.Infantry.ATWarheadOf(k)
-				out.Warheads[name] = w and string.format("%s %.0f mm", tostring(w.Type or w.AmmoType), w.Caliber * 10) or "plain blast"
+				out.Warheads[name] = w and string.format("%s %.0f mm from %s%s", tostring(w.Type or w.AmmoType), w.Caliber * 10, tostring(k.From),
+					k.Pen and string.format(", pen %.0f mm", k.Pen) or "") or "plain blast"
 			end
 			-- A non-lethal blast with a huge push: the soldier's speed 0.3 s later (was launched before).
 			best:SetHealth(10000)

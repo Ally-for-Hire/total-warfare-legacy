@@ -34,6 +34,7 @@ kills, lag windows).
 | `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
 | `soldierdmg [shadow]` | nearest soldier: hooks blocking damage, real damage and bullet health change, physics object and ACF.Check; `shadow` gives soldiers without one a physics shadow |
 | `acfdmg` | one ACF hit on a soldier outside its safe zone, scaled and unscaled (the ratio is `pb_soldier_acf_damage`), the infantry missile warheads, and its speed 0.3 s after a non-lethal blast with a huge push |
+| `entthink` | 5 s: ms per second each live scripted entity class spends in its own Think, BehaveUpdate, BodyUpdate and physics methods (what hook profiles cannot see); class tables are restored exactly |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
 | `prof` | server hook/timer cost by name |
 | `alloc` | garbage per hook (KB/s) and total heap growth, ACF_OnTick listeners included |
@@ -58,3 +59,13 @@ at the end whatever happens; read the current values first. Do not edit PB's Lua
 
 Rules: launching or sending commands brings the game window forward, so only when the owner asked for live testing.
 Never change the owner's settings or addons from here; read, report, fix PB.
+
+### Client frame tools (`cl` prefix in cmd.txt)
+
+- `cl pb_live_cl_phases`: 6 s split of each frame into Logic (frame start to RenderScene: on a listen server this holds
+  the server ticks run in the same process, plus client Think), Sky, World, Opaque, Gap, Translucent and After (effects,
+  HUD, present, GPU wait), with scene views per frame and the client render settings, read only ->
+  `cl_phases.json`. Use it first: it is measured on the same frames, so a moving camera does not skew it.
+- `cl pb_live_cl_classab [repeats] [class ...]`: hides entity classes in turn (client-side) against a fresh baseline.
+  Noise is about +-8 ms per window while the owner plays (no-op classes "saved" 5-9 ms); repeat 3+ times, keep the window
+  focused (an unfocused GMod window caps near 20 fps).
