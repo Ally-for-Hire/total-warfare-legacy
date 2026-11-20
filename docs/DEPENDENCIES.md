@@ -40,13 +40,20 @@ Guard legend: **exists** = checks the function/table exists first; **pcall** = w
 
 ## Contraption Framework (CFW)
 
-| Where | What | Guard | If missing |
+CFW is its own Workshop addon (3154971187, source github.com/ACF-Team/CFW; Steam updates it). ACF-3 only ships an ACF
+extension for it (`lua/cfw/extensions/acf_extensions_sv.lua`) and registers its proxies (`acf_turret` -> rotator).
+PB reads three contraption fields: `ents`, `entsbyclass` (acf_ammo, acf_crew, acf_engine, acf_fueltank,
+acf_controller) and ACF's `ACF_AllCrewKilled`. Checked against CFW main 93f524d (2026-11-19: transform proxies,
+parenting tracking, families): a transform proxy (a turret's rotator) is no longer in any contraption and GetParent
+resolves through it, which PB does not depend on (it never reads rotators; ghost travel moves only parentless parts).
+
+| Where (function) | What | Guard | If missing |
 | --- | --- | --- | --- |
-| `sv_factions.lua:165` | `Ent:CFW_GetContraption()` | exists | returns false: fire blocked |
-| `sv_unit.lua:148` | `self.Ctrl:CFW_GetContraption()` | pump | errors, unit dies |
-| `sv_unit.lua:311` | `Hit:CFW_GetContraption()` (line-of-sight filter) | exists | filter skipped |
-| `sv_unit.lua:592-593` | `Ctrl:CFW_GetContraption()`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
-| `sv_vehicles.lua:294` | `Ctrl:CFW_GetContraption()` | exists | profile without contraption data |
+| `sv_factions.lua` fire check | `Ent:CFW_GetContraption()`, `Con.ACF_AllCrewKilled` | exists | returns false: fire blocked |
+| `sv_unit.lua` `Unit:RefreshParts`, `Unit:Slow` | `self.Ctrl:CFW_GetContraption()`, `Con.entsbyclass`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
+| `sv_unit.lua` line-of-sight filter | `Hit:CFW_GetContraption()` | exists | filter skipped |
+| `sv_vehicles.lua` vehicle profile | `Ctrl:CFW_GetContraption()`, `Con.ents` | exists | profile without contraption data |
+| `sv_intel.lua`, `sv_infantry_targets.lua`, `sv_insert.lua`, `sv_live.lua` | `CFW_GetContraption()`, `CFW.Contraptions`, `Con.ents` | exists / pcall | target or seat skipped |
 
 ## Advanced Duplicator 2 (fallback paste only)
 
