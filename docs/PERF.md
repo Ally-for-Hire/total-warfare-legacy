@@ -54,7 +54,7 @@ closures per call); chip bindings skip dormant vehicles.
 
 **Load governor** (`pb_governor 1`, `lua/pb/sv_governor.lua`). Every 20 s the server's own tick intervals are judged:
 overloaded when over 10 % of ticks ran over 20 ms (50 ms on a listen server, whose ticks run batched in the host's frames) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
-scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); holds while a player's window is unfocused. The scale multiplies
+scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); while a player's window is unfocused it is judged by the mean tick alone (keeps up = healthy). The scale multiplies
 the vehicle and infantry caps, divides the purchase rate and scales PB's own per-tick budget (`pb_budget_ms`, never
 below 0.25 ms: PB spreads its work over more ticks while the server lags); nothing on the field is removed. Live
 report: `Gov`.

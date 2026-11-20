@@ -14,8 +14,10 @@ return function(Check, Root)
 	Check(S == G.FLOOR, "governor: never below the floor")
 	for _ = 1, 3 do S = G.Decide(S, W(1300, 2, 15.1)) end
 	Check(math.abs(S - 0.625) < 1e-9, "governor: recovers additively (+0.125 a healthy window)")
+	S, Why = G.Decide(0.5, W(1300, 1300, 15.1, true))
+	Check(S == 0.625 and Why == "healthy", "governor: an unfocused window's long gaps are not overload while the server keeps up (it recovers)")
 	S, Why = G.Decide(0.5, W(1000, 500, 30, true))
-	Check(S == 0.5 and Why == "hold", "governor: holds while a player's window is unfocused (throttled, not overloaded)")
+	Check(S == 0.375 and Why == "overloaded", "governor: an unfocused server that falls behind real time still shrinks the war")
 	Check(G.LagMs(true) == 20 and G.LagMs(false) == 50,
 		"governor: a listen server's frame-batched tick gaps (0 / 30 ms) are not slow; only a felt hitch (50 ms) is")
 	local SavedCV = PB.CV

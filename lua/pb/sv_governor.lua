@@ -4,7 +4,10 @@
 -- interval. Control is AIMD (additive increase, multiplicative decrease, the stable rule for sharing a capacity one cannot
 -- see): overloaded -> Scale x DECREASE (not below FLOOR); healthy -> Scale + INCREASE (not above 1). One long tick (a GC
 -- pause, a paste) does not count as overload; sustained slowness does. While a human's game window is unfocused (a
--- singleplayer client throttles its frames and the server with them) the scale holds.
+-- singleplayer client sleeps about 50 ms a frame and the server ticks inside those frames) the gaps say nothing, so the
+-- window is judged by the mean alone: a server that keeps up with real time is healthy, one that falls behind is
+-- overloaded. It used to hold the scale instead, which left a war cut to one vehicle a side for as long as the owner
+-- was away from the PC.
 -- A listen server ticks inside the host's frames: below 66 fps one frame runs two ticks back to back, so gaps of 0 and
 -- about 30 ms alternate while the mean stays on target. There a tick counts as slow only past LAG_MS_LISTEN (a hitch a
 -- player feels); 20 ms throttled a healthy listen server to a quarter of its war (live: mean 15.0 ms, 34% of gaps
@@ -25,10 +28,10 @@ local CV = CreateConVar("pb_governor", "1", FCVAR_ARCHIVE, "1 = PB fields fewer 
 
 --- One window's verdict and the new scale. W = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
 function Gov.Decide(Scale, W)
-	if not W or W.Ticks < 10 or W.Unfocused then return Scale, "hold" end
+	if not W or W.Ticks < 10 then return Scale, "hold" end
 	local Share = W.Slow / W.Ticks
 	local Mean = W.SumMs / W.Ticks
-	if Share > Gov.LAG_SHARE or Mean > W.Interval * Gov.LAG_MEAN then
+	if (not W.Unfocused and Share > Gov.LAG_SHARE) or Mean > W.Interval * Gov.LAG_MEAN then
 		return math.max(Gov.FLOOR, Scale * Gov.DECREASE), "overloaded"
 	end
 	return math.min(1, Scale + Gov.INCREASE), "healthy"
