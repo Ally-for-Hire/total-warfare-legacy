@@ -1594,11 +1594,7 @@ function Unit:Slow(Now)
 
 	self:Classify(Now)
 
-	-- A held position is re-evaluated when the commander changes orders; leave hold if pushed off.
-	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
-		self.InHold = false
-		self:Repath()
-	end
+	self:LeaveHoldIfPushed()
 	self:HullDown(Now)
 
 	self:BreakContact(Now)
@@ -1801,6 +1797,18 @@ function Unit:Unstick(Now, Why)
 	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
 	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = Now + Back + 0.1
+end
+
+--- A held position is re-evaluated when the commander changes orders; pushed over 900 u off it, the vehicle drives back.
+--- It is no longer arrived either: a stale Arrived labelled every stall on the way back "arrived" (live, 12-vehicle run:
+--- 16 of 53 stalls), hiding the real cause.
+function Unit:LeaveHoldIfPushed()
+	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
+		self.InHold, self.Arrived = false, false
+		self:Repath()
+		return true
+	end
+	return false
 end
 
 --- The nearest nav node to P with no water, lifted 8 u, or nil.
