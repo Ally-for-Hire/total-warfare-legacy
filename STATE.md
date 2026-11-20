@@ -74,6 +74,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 61 | A token presence (one soldier, a vehicle still pasting) froze any zone (PLAN Phase 6 zone games) | any second side contested | contest only when the second side has 25 % of the strongest side's power; else the strongest captures with its surplus; unactivated vehicles do not count | F T |
 | 62 | Vehicles ignore what their side knows (PLAN Phase 4 shared knowledge) | contact memory used only by the general | watching: no target -> turret on the nearest fresh (30 s) AI contact in engage range from the side's intel (players excluded) | F T (look: O) |
 | 63 | No faction radio (PLAN Phase 8 "faction radio barks") | | side-only radio: contact / unit down / displacing, HL2 combine radio lines with squelch, 20 s per side and kind (pb_radio) | F T (listen: O) |
+| 64 | Players cannot give their own vehicle to the AI (PLAN Phase 5 Insert AI) | | pb_ai_insert / pb_ai_recall + menu buttons: own empty vehicle with linked AIO, joined side, cap pb_ai_insert_max; never removed by PB (despawn/recycle/death release it); getting in takes it back | F T (live: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

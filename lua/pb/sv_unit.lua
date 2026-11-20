@@ -1624,18 +1624,21 @@ function Unit:Die(Why)
 	if Killer then Killer.Kills = (Killer.Kills or 0) + 1 end
 	hook.Run("PB_UnitDied", self, Killer)
 
+	if self.Inserted then return PB.Insert.Release(self, "destroyed") end -- a player's own vehicle: never removed by PB
 	local Ents = self.Ents
 	local Wreck = PB.CV.WreckTime:GetFloat()
 	timer.Simple(Wreck, function() PB.Vehicles.RemoveEnts(Ents) end)
 end
 
 function Unit:Despawn(Delay)
+	if self.Inserted then return PB.Insert.Release(self, "the AI let it go") end -- a player's own vehicle: never removed by PB
 	if self.Alive then self:Shutdown() end
 	local Ents = self.Ents
 	if (Delay or 0) <= 0 then PB.Vehicles.RemoveEnts(Ents) else timer.Simple(Delay, function() PB.Vehicles.RemoveEnts(Ents) end) end
 end
 
 function Unit:Recycle()
+	if self.Inserted then return PB.Insert.Release(self, "it got stuck") end -- no refund, nothing removed
 	if IsValid(self.Base) then
 		self.Base:SetPoints(self.Base:GetPoints() + self.Price * 0.6 * math_Clamp(self.Health, 0, 1))
 	end

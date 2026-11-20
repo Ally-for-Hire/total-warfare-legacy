@@ -789,6 +789,10 @@ local function Open()
 		Check(P, "Radio stinger when your side takes or loses a zone"):SetConVar("pb_stingers")
 		Check(P, "Hear your side's radio (contact, unit down, displacing)"):SetConVar("pb_radio")
 
+		Label(P, "Your vehicle")
+		Btn(P, "Give the vehicle I'm aiming at to my side's AI", function() RunConsoleCommand("pb_ai_insert") end)
+		Btn(P, "Take back my vehicles from the AI", function() RunConsoleCommand("pb_ai_recall") end)
+
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)
 		local M2 = Btn(P, "Rebuild navigation graph", function() PB.Cmd("nav_rebuild", {}) end)

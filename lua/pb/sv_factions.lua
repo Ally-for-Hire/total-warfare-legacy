@@ -213,8 +213,12 @@ hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(Ent)
 end)
 
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
-hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(_, Veh)
-	if Veh.PB_Unit then return false end
+hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(Ply, Veh)
+	local U = Veh.PB_Unit
+	if not U then return end
+	-- The owner of a vehicle given to the AI (sv_insert.lua) takes the wheel: the AI lets go at once.
+	if U.Inserted and U.Owner == Ply and PB.Insert then PB.Insert.Release(U, "you took the wheel") return end
+	return false
 end)
 
 -- Hammer/physgun protection for live NPC vehicles (admins can still remove via the menu).
