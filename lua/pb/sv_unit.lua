@@ -663,32 +663,45 @@ function Unit:ComputeAim(Now)
 	local MV = self.MuzzleVel
 	local Lead = self.Diff.Lead
 
-	local T = Muzzle:Distance(Point) / MV
-	local Pred = Point
+	-- Lead, own-motion and drop in plain numbers (this ran ~15 Vector temporaries a call at 10 Hz per engaged vehicle).
+	local Mx, My, Mz = Muzzle.x, Muzzle.y, Muzzle.z
+	local Px, Py, Pz = Point.x, Point.y, Point.z
+	local Tx, Ty, Tz = TVel.x, TVel.y, TVel.z
+	local Vx, Vy, Vz = MyVel.x, MyVel.y, MyVel.z
+	local Own = not self.UsesFCS
+	local Dx, Dy, Dz = Px - Mx, Py - My, Pz - Mz
+	local T = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / MV
+	local Qx, Qy, Qz = Px, Py, Pz
 	for _ = 1, 2 do
-		Pred = Point + TVel * (T * Lead)
-		if not self.UsesFCS then Pred = Pred - MyVel * T end
-		T = Muzzle:Distance(Pred) / MV
+		local K = T * Lead
+		Qx, Qy, Qz = Px + Tx * K, Py + Ty * K, Pz + Tz * K
+		if Own then Qx, Qy, Qz = Qx - Vx * T, Qy - Vy * T, Qz - Vz * T end
+		Dx, Dy, Dz = Qx - Mx, Qy - My, Qz - Mz
+		T = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz) / MV
 	end
-	if not self.UsesFCS then
+	if Own then
 		local G = ACF and ACF.Gravity and -ACF.Gravity.z or 600
-		Pred = Pred + UP * (0.5 * G * T * T * (1 + T * 0.12)) -- small drag allowance
+		Qz = Qz + 0.5 * G * T * T * (1 + T * 0.12) -- small drag allowance
 	end
 
-	-- Human-like dispersion that shrinks as the crew settles on the target.
+	-- Human-like dispersion that shrinks as the crew settles on the target (a uniform draw in the unit cube, as VectorRand).
+	local O, OT = self.AimOffset, self.AimOffsetTarget
 	if Now >= self.NextAimRoll then
 		self.NextAimRoll = Now + 1.2
 		local Settle = Now - (Tgt.Acquired or Now)
 		local ErrDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-Settle / self.Diff.Settle))
-		local Dist = Muzzle:Distance(Pred)
-		local R = math.tan(math_rad(ErrDeg)) * Dist
-		self.AimOffsetTarget = VectorRand() * R
+		local Ex, Ey, Ez = Qx - Mx, Qy - My, Qz - Mz
+		local R = math.tan(math_rad(ErrDeg)) * math_sqrt(Ex * Ex + Ey * Ey + Ez * Ez)
+		OT:SetUnpacked((math_random() * 2 - 1) * R, (math_random() * 2 - 1) * R, (math_random() * 2 - 1) * R)
 	end
-	self.AimOffset = LerpVector(0.25, self.AimOffset, self.AimOffsetTarget)
+	O:SetUnpacked(O.x + (OT.x - O.x) * 0.25, O.y + (OT.y - O.y) * 0.25, O.z + (OT.z - O.z) * 0.25)
 
 	self.AimValid = Tgt.Visible
-	self.AimPoint = Pred + self.AimOffset
-	return self.AimPoint
+	local AP = self.AimPointV
+	if not AP then AP = Vector() self.AimPointV = AP end -- one Vector per unit, rewritten each call
+	AP:SetUnpacked(Qx + O.x, Qy + O.y, Qz + O.z)
+	self.AimPoint = AP
+	return AP
 end
 
 local function Aligned(G, MinDeg, Aim, Dist)
@@ -841,7 +854,7 @@ function Unit:Drive(Now)
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
 	local Fwd = BP:GetForward()
-	local MyYaw = Fwd:Angle().y
+	local MyYaw = math_deg(math.atan2(Fwd.y, Fwd.x)) -- the yaw Fwd:Angle() would give, without an Angle per step
 
 	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
 		self.WantsMove = false
@@ -860,7 +873,7 @@ function Unit:Drive(Now)
 		-- A fixed gun only bears where the hull points: stop and turn onto the target (fine deadband), fire when aligned.
 		local Tgt = self.Target
 		local TP = Tgt.Point or self.AimPoint or self.Pos
-		local Err = math_NormalizeAngle((TP - self.Pos):Angle().y - MyYaw)
+		local Err = math_NormalizeAngle(math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x)) - MyYaw)
 		A, D = Steer(self, Err, self:IsCasemate() and 2 or 10)
 		if not self.CanNeutral then W = A or D end
 		Brake = not (A or D)
@@ -873,7 +886,7 @@ function Unit:Drive(Now)
 		if Threat and Now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
 			local TP = Threat
-			local ToYaw = (TP - self.Pos):Angle().y
+			local ToYaw = math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x))
 			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
@@ -889,17 +902,16 @@ function Unit:Drive(Now)
 		if not WP then
 			Brake = true
 		else
-			local To = WP - self.Pos
-			To.z = 0
-			local Dist = To:Length()
+			local Tx, Ty = WP.x - self.Pos.x, WP.y - self.Pos.y -- flat offset to the waypoint, in numbers
+			local Dist = math_sqrt(Tx * Tx + Ty * Ty)
 			local Last = self.PathIdx >= #self.Path
 
 			local Reach = math_max(220, self.Footprint * 0.8)
 			local Nx = not Last and self.Path[self.PathIdx + 1]
 			if Nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
 				local Bx, By = Nx.x - WP.x, Nx.y - WP.y
-				local L = math_sqrt((To.x * To.x + To.y * To.y) * (Bx * Bx + By * By))
-				if L > 0 and To.x * Bx + To.y * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
+				local L = math_sqrt((Tx * Tx + Ty * Ty) * (Bx * Bx + By * By))
+				if L > 0 and Tx * Bx + Ty * By < 0.5 * L then Reach = math_max(120, self.Footprint * 0.45) end
 			end
 			if Dist < Reach then
 				if Last then
@@ -911,7 +923,7 @@ function Unit:Drive(Now)
 				end
 			end
 
-			local Yaw = To:Angle().y
+			local Yaw = math_deg(math.atan2(Ty, Tx))
 			if Now < self.AvoidUntil then Yaw = Yaw + self.AvoidBias end
 			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
 			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
@@ -1254,7 +1266,8 @@ function Unit:Slow(Now)
 		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below.
 		ProbeData.start = self.Pos + UP * 16
 		ProbeData.endpos = ProbeData.start + Fwd * Len
-		ProbeData.mins, ProbeData.maxs = Vector(-8, -Half, 0), Vector(8, Half, 60)
+		if not self.ProbeMins then self.ProbeMins, self.ProbeMaxs = Vector(-8, -Half, 0), Vector(8, Half, 60) end -- per unit, once
+		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		if ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then

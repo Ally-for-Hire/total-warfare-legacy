@@ -266,6 +266,25 @@ return function(Check, Root)
 	Check(PB.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == Imp, "impact guard: installing twice does not wrap twice")
 	ACF = SavedACF
 
+	-- ComputeAim in numbers gives the old vector formula's point (lead x2, own motion, drop; dispersion off).
+	do
+		local SavedACF = ACF
+		ACF = { Gravity = Vector(0, 0, -600) }
+		local A = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(100, 0, 0), MuzzleVel = 30000, UsesFCS = false, NextAimRoll = math.huge,
+			AimOffset = Vector(), AimOffsetTarget = Vector(), Diff = { Lead = 0.8, AimError = 0, Settle = 1 },
+			Target = { Point = Vector(9000, 3000, 100), Visible = true, Unit = { Activated = false, Vel = Vector(-200, 300, 0) } } }, PB.Units.Meta)
+		local Got = A:ComputeAim(5)
+		local M, P, TV, MV = Vector(0, 0, 70), Vector(9000, 3000, 100), Vector(-200, 300, 0), Vector(100, 0, 0)
+		local T = M:Distance(P) / 30000
+		local Pred = P
+		for _ = 1, 2 do Pred = P + TV * (T * 0.8) Pred = Pred - MV * T T = M:Distance(Pred) / 30000 end
+		Pred = Pred + Vector(0, 0, 1) * (0.5 * 600 * T * T * (1 + T * 0.12))
+		Check(math.abs(Got.x - Pred.x) < 1e-6 and math.abs(Got.y - Pred.y) < 1e-6 and math.abs(Got.z - Pred.z) < 1e-6,
+			"aim: the allocation-free ComputeAim gives the vector formula's point")
+		Check(A:ComputeAim(6) == Got, "aim: the aim point is one Vector per unit, rewritten each call")
+		ACF = SavedACF
+	end
+
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
 	local MP = { PB_Unit = MU, PB_Mass = 200 }
