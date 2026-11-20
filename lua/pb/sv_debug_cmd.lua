@@ -148,6 +148,8 @@ Command("pb_debug_base", "[name|index]", function(Ply, Args)
 				I, tostring(Dbg.BaseName(B)), Safe(B.GetBaseActive, B) and "ACTIVE" or "PAUSED", Safe(B.GetPoints, B) or 0, tostring(Safe(B.GetDifficulty, B)),
 				#Mine, S.Pending or 0, tostring(Safe(B.GetMaxUnits, B)), tostring(Safe(B.GetZonesHeld, B)), tostring(St.Spawned), tostring(St.Lost), tostring(St.Kills)))
 			local Squads = PB.Infantry and PB.Infantry.ForBase and Safe(PB.Infantry.ForBase, B) or {}
+			local P = Safe(B.GetPos, B)
+			Reply(Ply, fmt("  at %s", P and fmt("%d,%d,%d", P.x, P.y, P.z) or "?"))
 			Reply(Ply, fmt("  squads %d | queued pastes %d | last spawn error: %s%s", #Squads, PB.Vehicles and Safe(PB.Vehicles.QueuedFor, B) or 0,
 				tostring(S.LastError or "none"), (S.BackoffUntil or 0) > CurTime() and fmt(" (backing off %.0f s)", S.BackoffUntil - CurTime()) or ""))
 			PrintEvents(Ply, { Kinds = { plan = true, purchase = true, capture = true, lost = true, spawn = true }, Base = tostring(Dbg.BaseName(B)):lower(), Last = 6 }, "  recent plan/purchase/zone events")

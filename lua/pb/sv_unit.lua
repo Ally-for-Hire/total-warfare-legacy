@@ -425,6 +425,11 @@ local function Avoidances(U)
 		if PB.BasesHostile(Base, U.Base) then
 			local R = Base:GetExclusion() * 1.1
 			Avoid[#Avoid + 1] = { Base:GetPos(), R * R, 25 }
+		else
+			-- A friendly base's console is solid and the nav graph does not know it: routes past it wedged hulls side-on
+			-- against it (live, gm_construct: first stalls of 9 vehicles 104-135 u from their own base). Steer wide.
+			local R = 160 + (U.Footprint or 150) * 0.6
+			Avoid[#Avoid + 1] = { Base:GetPos(), R * R, 6, true }
 		end
 	end
 	if U.Diff.Flank and U.Order and U.Order.Type ~= "retreat" then
@@ -439,6 +444,8 @@ local function Avoidances(U)
 	Units.ChokeAvoid(U.Footprint, Avoid)
 	return Avoid
 end
+
+Units.Avoidances = Avoidances
 
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.

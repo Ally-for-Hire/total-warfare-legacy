@@ -63,6 +63,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Vehicles no longer wedge against their own base's console right after spawning: routes steer around it.
 - The vehicle cap is shared fairly between the bases: one side could fill it and leave the other with nothing for good;
   a side over its share now hands back a parked vehicle no player is near.
 - Vehicles that cannot swim no longer drive into water: the look-ahead probe and the waypoint shortcut check for it
