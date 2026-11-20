@@ -70,6 +70,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 57 | Corrupt or hostile save files could throw, hang or place bases at inf (PLAN Phase 6) | bases/zones trusted as read; brain records unchecked; lane cache dimensions unchecked | P.Clean (finite in-world positions, bounded counts/strings), unreadable file -> .bad, protected creates; brain and lane-cache loads validated | F T (fuzz 3000) |
 | 58 | No one-command release check, no changelog (PLAN Phase 9) | | tools/check.py (compile, tests, guard, addon.json, gmad package build: 668 KB, all pass); CHANGELOG.md; license is the owner's choice (open) | F |
 | 59 | A holding vehicle shot by a hidden gun stands and dies (PLAN Phase 6 peek-and-hide, Phase 4 smoke to break contact) | smoke only on heavy damage; hold never moves | 3 unseen hits in 20 s: smoke + 700 u sideways (a little back) onto clear dry ground, 30 s cooldown (Unit:BreakContact) | F T (live: O) |
+| 60 | A vehicle backing away could drag a hunting squad across the map (PLAN Phase 6 kiting) | hunt radius re-centred on the squad each think | hunt anchored where it began; let go beyond radius + 1500 u of it (Inf.Hunt) | F T |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

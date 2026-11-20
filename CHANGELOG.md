@@ -26,6 +26,7 @@
 
 ### Fights smarter
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
+- Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
 - PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
