@@ -185,7 +185,7 @@ function L.Profile(Seconds, Done)
 				if isfunction(Fn) and isstring(Name) and Name ~= "PB_LiveTick" then
 					local Key = Ev .. " / " .. tostring(Name)
 					Saved[#Saved + 1] = { Ev, Name, Fn }
-					hook.Add(Ev, Name, function(...)
+					hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 						local T = SysTime()
 						local A, B, C, D, E, F = Fn(...)
 						Cost[Key], Calls[Key] = (Cost[Key] or 0) + (SysTime() - T), (Calls[Key] or 0) + 1
@@ -394,7 +394,7 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 					if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (see the prof probe)
 						local Key = Ev .. " / " .. tostring(Name)
 						Saved[#Saved + 1] = { Ev, Name, Fn }
-						hook.Add(Ev, Name, function(...)
+						hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 							local M = collectgarbage("count")
 							local A, B, C, D, E, F = Fn(...)
 							local G = collectgarbage("count") - M

@@ -495,10 +495,10 @@ concommand.Add("pb_live_cl_prof", function()
 		if not Seen[Ev] then
 			Seen[Ev] = true
 			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-				if isfunction(Fn) then
+				if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (sv_live.lua prof probe)
 					local Key = Ev .. " / " .. tostring(Name)
 					Saved[#Saved + 1] = { Ev, Name, Fn }
-					hook.Add(Ev, Name, function(...)
+					hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 						local T = SysTime()
 						local A, B, C, D, E, F = Fn(...)
 						Cost[Key] = (Cost[Key] or 0) + (SysTime() - T)
