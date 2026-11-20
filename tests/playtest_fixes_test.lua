@@ -350,6 +350,27 @@ return function(Check, Root)
 	GClock = GClock + 1
 	G:GhostStep(GClock)
 	Check(G.Arrived == true and G.InHold == true and G.Dormant == false, "ghost: arriving holds the goal and turns real")
+	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
+	Humans[1] = nil
+	GP.P, GP.A, GW.P, GW.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }
+	G.Pos, G.Path, G.PathIdx, G.EverMoved, G.FlipTime, G.Rescues, G.Dormant, G.Ghost = Vector(0, 0, 50), { Vector(100, 0, 8), Vector(0, 2000, 8), Vector(0, 4000, 8) }, 1, true, 0, 0, false, false
+	G.HalfW = 80
+	GP.Ph.Motion, GW.Ph.Motion = true, true
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 0, 0) end }
+	Check(G:Rescue(GClock) == false, "rescue: never with a player in sight")
+	Humans[1] = nil
+	G.EverMoved = false
+	Check(G:Rescue(GClock) == false, "rescue: a vehicle that never moved is recycled (a broken dupe), not carried")
+	G.EverMoved, G.FlipTime = true, 2
+	Check(G:Rescue(GClock) == false, "rescue: not a flipped vehicle")
+	G.FlipTime = 0
+	Check(G:Rescue(GClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
+	Check(math.abs(GP.P.y - 2000) < 1e-6 and math.abs(GP.P.z - 56) < 1e-6 and G.PathIdx == 2 and G.Dormant == false and GP.Ph.Motion == true,
+		"rescue: set down at the next clear waypoint 300+ u ahead, on the ground, unfrozen, route index moved on")
+	Check(math.abs(GP.A.y - 90) < 1e-6 and math.abs(GW.P.x - (-60)) < 1e-6 and math.abs(GW.P.y - 2000) < 1e-6,
+		"rescue: faces along the route, parts keep their layout")
+	G.Rescues = 2
+	Check(G:Rescue(GClock) == false, "rescue: at most twice per vehicle, then the normal recycle")
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.

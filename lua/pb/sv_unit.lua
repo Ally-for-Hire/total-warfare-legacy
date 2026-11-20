@@ -1224,6 +1224,7 @@ function Unit:Slow(Now)
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
+		if self:Rescue(Now) then return end -- unseen: carried past the obstacle instead of recycled and re-pasted
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		Units.Recycles = Units.Recycles or {}
 		table.insert(Units.Recycles, 1, { Name = self.Entry.Name, Why = self.Why, MovedEver = self.EverMoved or false, Stuck = self.StuckTotal,
@@ -1717,8 +1718,15 @@ function Unit:StartGhost(Now)
 	if not Ground then self.CalmSince = nil return end
 	self.RideH = math_Clamp(self.Pos.z - Ground, 0, 300)
 	self:Sleep(Now)
-	-- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
-	-- offset in the plate's yaw frame (read once here), so a step writes positions without reading any (docs/MODEL.md G5).
+	self:CaptureOffsets()
+	self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = true, false, Now, Now
+	self.WantsMove, self.Why = true, "ghost"
+	Units.Ghosts = (Units.Ghosts or 0) + 1
+end
+
+--- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
+--- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (docs/MODEL.md G5).
+function Unit:CaptureOffsets()
 	local BP = self.Baseplate
 	local Pv, PYaw = BP:GetPos(), BP:GetAngles().y
 	local R = math_rad(-PYaw)
@@ -1732,9 +1740,6 @@ function Unit:StartGhost(Now)
 		end
 	end
 	self.GhostSet, self.GhostYaw = Set, PYaw
-	self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = true, false, Now, Now
-	self.WantsMove, self.Why = true, "ghost"
-	Units.Ghosts = (Units.Ghosts or 0) + 1
 end
 
 local GAng -- one Angle reused for every ghost write (created on first use)
@@ -1842,6 +1847,47 @@ function Unit:Settle()
 	end
 	self:GhostMove(X, Y, G + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
 	self.GhostPlaced, self.GhostSet = false, nil
+end
+
+-- Rescue -------------------------------------------------------------------------------------------
+-- A vehicle the watchdog gives up on used to be recycled: despawned and a new one pasted (up to ~100 ms of paste,
+-- hundreds of entities created and removed). Where no human can see it, one that has driven before is instead carried
+-- (the ghost machinery: frozen, moved as one, set down) to the nearest clear, dry waypoint ahead on its route (else just
+-- behind), facing along the route, and driven on. At most RESCUE_MAX times per vehicle; then it is recycled as before.
+local RESCUE_MAX, RESCUE_MIN2 = 2, 300 * 300
+Units.Rescued = Units.Rescued or 0
+
+function Unit:Rescue(Now)
+	if (self.Rescues or 0) >= RESCUE_MAX or not self.EverMoved or self.FlipTime > 0 then return false end
+	if not (PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
+	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end -- never in sight
+	local P = self.Path
+	if not P then return false end
+	local Spot, Ground, Idx
+	for _, I in ipairs({ self.PathIdx + 1, self.PathIdx + 2, self.PathIdx, self.PathIdx - 1 }) do
+		local W = P[I]
+		if W and W:DistToSqr(self.Pos) > RESCUE_MIN2 then
+			local G = self:ClearAt(W.x, W.y, W.z)
+			if G then Spot, Ground, Idx = W, G, I break end
+		end
+	end
+	if not Spot then return false end
+	local Here = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
+	self.RideH = Here and math_Clamp(self.Pos.z - Here, 0, 300) or self.RideH or 30
+	self:Sleep(Now)
+	self:CaptureOffsets()
+	local Next = P[Idx + 1] or self.Order and self.Order.Pos
+	local DYaw = 0
+	if Next then DYaw = math_NormalizeAngle(math.deg(math.atan2(Next.y - Spot.y, Next.x - Spot.x)) - (self.GhostYaw or 0)) end
+	self:GhostMove(Spot.x, Spot.y, Ground + self.RideH + 6, DYaw)
+	self.GhostPlaced, self.GhostSet = false, nil -- placed on clear ground already: no settle needed
+	self.PathIdx = Idx
+	self:WakeUp("rescue")
+	self.Rescues = (self.Rescues or 0) + 1
+	self.StuckTime, self.StuckCount, self.StuckAnchor = 0, 0, nil
+	self.GoalBest = nil
+	Units.Rescued = Units.Rescued + 1
+	return true
 end
 
 -- Round-robin pump --------------------------------------------------------------------------------

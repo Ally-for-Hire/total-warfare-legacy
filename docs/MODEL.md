@@ -107,5 +107,7 @@ Open:
 - **Squad brains** (sv_infantry_*) are not in the bench; soldiers are (F10 now linear: scans range-test by grid
   positions, engine calls only for line-of-sight candidates).
 - Zone capture (F9) now gathers from the grid.
+- F12 recycles: a stuck vehicle nobody can see is rescued (carried to the next clear route waypoint, at most twice)
+  instead of recycled and re-pasted.
 - **Fight table garbage** grows faster than linear at N = 32 (ACF's own tables per gun call dominate in the model).
 - **Live check**: none of this has run in the real game yet.

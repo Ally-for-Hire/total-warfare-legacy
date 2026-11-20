@@ -52,6 +52,10 @@ handler runs only while a trigger is held and once after release; health (part m
 after a hit, while settling or every 4 s instead of every 0.5 s; target sensing uses pooled candidates (no tables or
 closures per call); chip bindings skip dormant vehicles.
 
+**Rescue instead of recycle.** When the watchdog gives up on a vehicle that has driven before and no human is within
+6000 u, it is carried (frozen, moved as one) to the next clear, dry waypoint on its route, facing along it, and driven
+on; at most twice, then the normal recycle. Each rescue saves a full paste. Live report: `Sleep.Rescued`.
+
 **Soldiers** (`pb_soldier`). Think at the next scan or shot instead of 20 Hz (idle: about 2 Hz); `SetEnemy` reacts at
 once; `BodyUpdate` uses the behaviour's moving flag instead of a velocity Vector per bot per tick and is skipped beyond
 4500 u from every human; `Scan` has no
