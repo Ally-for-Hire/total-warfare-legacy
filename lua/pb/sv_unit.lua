@@ -84,6 +84,7 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+local IDLE_AIM_DT, MASS_EVERY = 0.5, 4 -- calm turret rest rate; health (part masses) is re-read after a hit or this often
 local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
@@ -960,14 +961,25 @@ function Unit:Fast(Now)
 
 	local T = self.T
 	local W, T0 = Units.Worst, SysTime()
-	local Aim = self:ComputeAim(Now)
-	T.HitPos = Aim
-	C:ProcessTurrets(T, Aim)
+	-- Calm (no target, no threat for a few seconds): the turrets only rest forward, at IDLE_AIM_DT instead of every Fast.
+	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3
+	if not Calm or Now >= (self.NextIdleAim or 0) then
+		self.NextIdleAim = Now + IDLE_AIM_DT
+		local Aim = self:ComputeAim(Now)
+		T.HitPos = Aim
+		C:ProcessTurrets(T, Aim)
+	end
 	local T1 = SysTime()
 	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(Now)
-	if Now >= (self.GunsOffUntil or 0) then
+	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
+	-- stops its fire timers); otherwise it is two tables a call for nothing.
+	local A = self.Actions
+	local Firing = A.Fire1 or A.Fire2 or A.Fire3 or A.FireSmoke
+	local GunsDue = Firing or self.WasFiring
+	self.WasFiring = Firing
+	if GunsDue and Now >= (self.GunsOffUntil or 0) then
 		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
 		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.
 		local Ok, Err = pcall(C.ProcessGuns, C, T)
@@ -1007,12 +1019,18 @@ function Unit:Slow(Now)
 	local Con = self.Ctrl:CFW_GetContraption()
 	if Con and Con.ACF_AllCrewKilled then return self:Die("crew") end
 
-	local Mass = 0
-	for _, Ent in ipairs(self.Ents) do
-		if IsValid(Ent) then
-			local Phys = Ent:GetPhysicsObject()
-			if IsValid(Phys) then Mass = Mass + Phys:GetMass() end
+	-- Health is the surviving part mass. Summing it touches every part (hundreds of C calls), so it is read only after a
+	-- hit (ACF damage sets LastHit), while masses are still settling, or every MASS_EVERY s (engine damage, removals).
+	local Mass = self.MassNow
+	if not Mass or not self.MassSettled or self.LastHit >= self.MassAt or Now - self.MassAt >= MASS_EVERY then
+		Mass = 0
+		for _, Ent in ipairs(self.Ents) do
+			if IsValid(Ent) then
+				local Phys = Ent:GetPhysicsObject()
+				if IsValid(Phys) then Mass = Mass + Phys:GetMass() end
+			end
 		end
+		self.MassNow, self.MassAt = Mass, Now
 	end
 	-- Part masses are still being applied for a few seconds after a paste (deferred mass modifiers: a vehicle read 90 t at
 	-- spawn and 12.7 t once settled), so the baseline is measured after they settle; until then the unit counts as whole.

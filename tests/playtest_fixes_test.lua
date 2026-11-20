@@ -221,4 +221,27 @@ return function(Check, Root)
 	Check(S.Dormant == false, "wake: a dormant vehicle that sees a target wakes")
 	PB.CV.UnitSleep, CurTime = SavedSleepCV, SavedCurTime
 	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+
+	-- Fast lane gating: calm turrets rest at 2 Hz, guns are processed only while a trigger is held (and once after).
+	local Aims, Guns = 0, 0
+	local FC = { Valid = true, ProcessTurrets = function() Aims = Aims + 1 end, ProcessGuns = function() Guns = Guns + 1 end,
+		GetShiftTime = function() return 500 end, ProcessDrivetrainLowFreq = function() end }
+	local FP = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
+	local F = setmetatable({ Baseplate = FP, Ctrl = FC, T = {}, Actions = {}, NextShift = math.huge }, PB.Units.Meta)
+	F.ComputeAim = function() return Vector(1, 0, 0) end
+	F.UpdateFire = function(U) U.Actions.Fire1 = U.Shooting or false end
+	local SavedDebug = PB.CV.Debug
+	PB.CV.Debug = { GetBool = function() return false end }
+	for I = 0, 9 do F:Fast(200 + I * 0.1) end
+	Check(Aims == 2 and Guns == 0, "fast: a calm vehicle rests its turrets at 2 Hz and never runs the gun handler")
+	Aims = 0
+	F.Target = {}
+	for I = 0, 9 do F:Fast(201 + I * 0.1) end
+	Check(Aims == 10, "fast: with a target the turrets aim every Fast")
+	F.Shooting = true
+	F:Fast(202) F:Fast(202.1)
+	F.Shooting = false
+	F:Fast(202.2) F:Fast(202.3)
+	Check(Guns == 3, "fast: guns are processed while firing and once after the release")
+	PB.CV.Debug = SavedDebug
 end
