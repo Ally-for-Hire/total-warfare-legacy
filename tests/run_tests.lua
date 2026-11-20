@@ -747,6 +747,31 @@ do
 		ErrorNoHalt, ErrorNoHaltWithStack = SE, SEW
 	end
 
+	-- System pause (sv_scheduler.lua GuardedTick): an error escaping the tick is caught; five in a minute pause all of
+	-- PB for 60 s with a broadcast; it resumes by itself.
+	do
+		local SE, SEW, SN, SPump = ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify, PB.Sched.UnitPump
+		ErrorNoHalt, ErrorNoHaltWithStack = function() end, function() end
+		local Said = {}
+		PB.Notify = function(M) Said[#Said + 1] = M end
+		local Calls = 0
+		PB.Sched.UnitPump = function() Calls = Calls + 1 error("pump broke") end
+		local E0 = PB.Sched.TickEscapes
+		local Ok = true
+		for _ = 1, 5 do Ok = pcall(Tick) and Ok end
+		Check(Ok and PB.Sched.TickEscapes - E0 == 5 and PB.Sched.Paused(CurTime()) and Said[1] and Said[1]:find("paused itself", 1, true),
+			"system pause: escaping errors are caught; the fifth in a minute pauses PB and says why")
+		local C = Calls
+		for _ = 1, 10 do Tick() end
+		Check(Calls == C, "system pause: nothing runs while paused")
+		PB.Sched.UnitPump = SPump
+		PB.Sched.PausedUntil = CurTime() - 0.001
+		Tick()
+		Check(not PB.Sched.Paused(CurTime()) and Said[#Said] == "PB resumed.", "system pause: it resumes by itself and says so")
+		PB.Sched.PauseLen, PB.Sched.EscN, PB.Sched.EscSince = nil, 0, nil
+		ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify = SE, SEW, SN
+	end
+
 	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
 	do
 		local SG = Gen.New()

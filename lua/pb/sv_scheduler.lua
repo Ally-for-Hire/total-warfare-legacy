@@ -197,7 +197,47 @@ local function RunTick()
 	Ring[Slot] = Ms
 end
 
-hook.Add("Tick", "PB_Scheduler", RunTick)
+-- System pause (failure ladder, top rung). Tasks, jobs and units each have their own guard; an error that still escapes
+-- the tick is counted (Sched.TickEscapes). PAUSE_ERRS of them within PAUSE_WINDOW s pause the whole of PB for a backoff
+-- (PAUSE_FIRST s, doubling to PAUSE_MAX), with the reason broadcast; it resumes by itself. Nothing is removed: vehicles
+-- and soldiers stand where they are until the tick runs again. Never a permanent shutdown.
+local PAUSE_ERRS, PAUSE_WINDOW, PAUSE_FIRST, PAUSE_MAX = 5, 60, 60, 600
+Sched.TickEscapes = Sched.TickEscapes or 0
+function Sched.TickFailed(Err, Now)
+	Sched.TickEscapes = Sched.TickEscapes + 1
+	Sched.LastTickErr = tostring(Err)
+	if Now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.EscSince, Sched.EscN = Now, 0 end
+	Sched.EscN = (Sched.EscN or 0) + 1
+	if Sched.EscN < PAUSE_ERRS then
+		ErrorNoHaltWithStack("[PB] tick: " .. Sched.LastTickErr .. "\n")
+		return
+	end
+	Sched.PauseLen = math.min((Sched.PauseLen or PAUSE_FIRST / 2) * 2, PAUSE_MAX)
+	Sched.PausedUntil, Sched.EscN, Sched.EscSince = Now + Sched.PauseLen, 0, nil
+	local Msg = string.format("PB paused itself for %d s after repeated errors; it resumes by itself. (%s)", Sched.PauseLen, Sched.LastTickErr)
+	ErrorNoHalt("[PB] " .. Msg .. "\n")
+	if PB.Notify then pcall(PB.Notify, Msg, Color and Color(255, 120, 80) or nil, true) end
+end
+
+function Sched.Paused(Now) return Now < (Sched.PausedUntil or 0) end
+
+local function GuardedTick()
+	local Now = CurTime()
+	if Sched.PausedUntil then
+		if Now < Sched.PausedUntil then return end
+		Sched.PausedUntil = nil
+		if PB.Notify then pcall(PB.Notify, "PB resumed.", Color and Color(120, 220, 120) or nil, true) end
+	end
+	local Ok, Err = pcall(RunTick)
+	if Ok then
+		if Sched.PauseLen and Now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.PauseLen = nil end -- a calm minute: backoff resets
+	else
+		Sched.TickFailed(Err, Now)
+	end
+end
+Sched.GuardedTick = GuardedTick
+
+hook.Add("Tick", "PB_Scheduler", GuardedTick)
 
 --- Percentile (0-1) of the last 512 tick costs in ms.
 function Sched.Percentile(Q)

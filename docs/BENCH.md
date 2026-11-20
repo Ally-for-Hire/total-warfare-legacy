@@ -26,7 +26,8 @@ temporaries a call (2331 -> 241 B/call once done in numbers; fight at N=16: user
 
 **Chaos gate** (`luajit tools/bench/chaos.lua [--seconds 60] [--n 8] [--seed 7]`, in `tools/check.py`): the same world
 while AIO calls throw at random, vehicle parts vanish mid-fight and positions come back NaN. Gate: no error escapes
-PB's tick, the scheduler keeps ticking, no half-dead units. It found every vehicle dying after 5 outside errors in its
+PB's tick (counted by the tick's own guard, `Sched.TickEscapes`), PB never pauses itself, the scheduler keeps ticking,
+no half-dead units. It found every vehicle dying after 5 outside errors in its
 life; AIO calls now sit behind a per-call breaker (Unit:AIO backs off 2-30 s) and the kill rule counts errors per
 30 s window (90 s, 116 faults: 6 of 8 vehicles fight on; before: 0).
 

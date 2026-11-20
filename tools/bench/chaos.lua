@@ -80,10 +80,14 @@ while M.Now < Opt.seconds do
 		local E = AllParts[math.random(#AllParts)]
 		if E.Valid then E.Valid = false Faults.Removed = Faults.Removed + 1 hook.Run("EntityRemoved", E) end
 	end
-	local Ok, Err = pcall(Tick)
+	local Ok, Err = pcall(Tick) -- the tick hook guards itself (Sched.GuardedTick): escapes are counted in Sched.TickEscapes
 	if not Ok then Escaped = Escaped + 1 LastErr = Err end
 	Ticks = Ticks + 1
 end
+
+Escaped = Escaped + (PB.Sched.TickEscapes or 0)
+LastErr = LastErr or PB.Sched.LastTickErr
+local Paused = PB.Sched.PausedUntil ~= nil
 
 -- Half-dead: a unit still listed but without a valid plate or controller (it should have died/despawned cleanly).
 local HalfDead, Alive = 0, 0
@@ -96,6 +100,6 @@ end
 io.write(string.format("chaos: %d ticks, faults: %d throws, %d parts removed, %d NaN positions; PB logged %d contained errors",
 	Ticks, Faults.Throws, Faults.Removed, Faults.NaN, Logged) .. "\n")
 io.write(string.format("chaos: escaped errors %d%s; units alive %d/%d, half-dead %d", Escaped, LastErr and (" (last: " .. tostring(LastErr) .. ")") or "", Alive, Opt.n, HalfDead) .. "\n")
-local Pass = Escaped == 0 and HalfDead == 0 and Ticks > 0
+local Pass = Escaped == 0 and HalfDead == 0 and Ticks > 0 and not Paused
 io.write(Pass and "CHAOS PASS\n" or "CHAOS FAIL\n")
 os.exit(Pass and 0 or 1)
