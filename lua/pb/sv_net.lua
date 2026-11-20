@@ -451,7 +451,7 @@ PB.TypeIndex = {}
 for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end
 
 local MAX_VEH, MAX_SQUAD, MAX_WORDS = 96, 24, 15
-local Mk = { N = 0, X = {}, Y = {}, Z = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {} }
+local Mk = { N = 0, X = {}, Y = {}, Z = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {} }
 local Words, WordIdx = {}, {}
 local BaseIdx = {}
 
@@ -474,6 +474,7 @@ end
 
 local function Collect()
 	table.Empty(Words) table.Empty(WordIdx)
+	local Now = CurTime()
 	local N = 0
 	for _, U in ipairs(Units.All()) do
 		if N >= MAX_VEH then break end
@@ -487,6 +488,7 @@ local function Collect()
 			local O = U.Order
 			Mk.Word[N] = Word(NC.OrderText(O and O.Type, O and IsValid(O.Zone) and O.Zone:GetZoneName() or nil))
 			Mk.Count[N] = 0
+			Mk.Tac[N] = U.Tactic and U:Tactic(Now) or 0
 		end
 	end
 	if PB.Infantry then
@@ -502,6 +504,7 @@ local function Collect()
 				local O = Sq.Order
 				Mk.Word[N] = Word(NC.OrderText(O and O.Type, O and IsValid(O.Zone) and O.Zone:GetZoneName() or nil))
 				Mk.Count[N] = math.Clamp(#Sq.Members, 0, 15)
+				Mk.Tac[N] = 0
 			end
 		end
 	end
@@ -562,6 +565,8 @@ PB.Sched.Every("hud_units", 1, function()
 		for _, W in ipairs(Words) do net.WriteString(string.sub(W, 1, 40)) end
 		local NMk = P:GetInfoNum("pb_hud_units", 0) ~= 0 and Mk.N or 0 -- markers only for players who show them
 		net.WriteUInt(NMk, 7)
+		local Tac = NMk > 0 and P:GetInfoNum("pb_hud_tactics", 0) ~= 0 -- tactic words only for players who asked for them
+		net.WriteBool(Tac)
 		for I = 1, NMk do
 			net.WriteUInt(Mk.Base[I], 3)
 			net.WriteInt(Mk.X[I], 16) net.WriteInt(Mk.Y[I], 16) net.WriteInt(Mk.Z[I], 16)
@@ -570,6 +575,7 @@ PB.Sched.Every("hud_units", 1, function()
 			net.WriteBool(Mk.Eng[I])
 			net.WriteUInt(Mk.Word[I], 4)
 			net.WriteUInt(Mk.Count[I], 4)
+			if Tac then net.WriteUInt(Mk.Tac[I], 4) end
 		end
 		HuntFor(P, Hunt)
 		local K = 0

@@ -11,6 +11,7 @@ PB = PB or {}
 -- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB menu > Settings).
 local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
+CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
@@ -103,6 +104,7 @@ net.Receive(PB.Net.Units, function()
 	for I = 1, net.ReadUInt(4) do Words[I] = net.ReadString() end
 
 	local N = net.ReadUInt(7)
+	local Tac = net.ReadBool()
 	local Eye = EyePos()
 	for I = 1, N do
 		Us.B[I] = net.ReadUInt(3) + 1
@@ -112,7 +114,9 @@ net.Receive(PB.Net.Units, function()
 		Us.Eng[I] = net.ReadBool()
 		local W = Words[net.ReadUInt(4)] or ""
 		local Count = net.ReadUInt(4)
+		local T = Tac and PB.Tactics[net.ReadUInt(4)]
 		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
+		if T then Name = Name .. " [" .. T .. "]" end
 		local Label = W ~= "" and (Name .. " - " .. W) or Name
 		Us.Label[I] = Label
 		Us.LabelW[I] = Measure("PB_Small", Label)

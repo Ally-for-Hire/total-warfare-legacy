@@ -126,6 +126,10 @@ PB = { Version = "test", Net = { Cmd = "pb_cmd", State = "pb_state", Units = "pb
 	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark" },
 	TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }, Types = {}, Difficulty = { { Name = "Recruit", Income = 1 }, { Name = "Regular", Income = 1 }, { Name = "Veteran", Income = 1 }, { Name = "Ace", Income = 1 } } }
 for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
+do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
+	local F = assert(io.open("lua/pb/sh_config.lua")) local Src = F:read("*a") F:close()
+	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
+end
 
 -- Server side ------------------------------------------------------------------------------------------------------
 local Ents = {}

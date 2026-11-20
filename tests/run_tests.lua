@@ -84,6 +84,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
+	SavedPB.Tactics, SavedPB.TacticIdx = PB.Tactics, PB.TacticIdx
 	PB = SavedPB
 end
 dofile(Root .. "lua/pb/sv_packs.lua")

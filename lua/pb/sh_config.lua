@@ -93,6 +93,13 @@ PB.Net = {
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 }
 
+-- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 4-bit index into this list (0 = none), so the
+-- order of entries is the wire format; at most 15.
+PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
+	"pressure", "defending", "reserve", "evading", "holding", "moving", "stuck" }
+PB.TacticIdx = {}
+for I, W in ipairs(PB.Tactics) do PB.TacticIdx[W] = I end
+
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",
 	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",
 	"Victor", "Whiskey", "X-ray", "Yankee", "Zulu" }

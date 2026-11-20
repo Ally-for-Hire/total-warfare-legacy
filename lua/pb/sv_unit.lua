@@ -782,6 +782,27 @@ function Unit:Overwatching(Now)
 	return Halt
 end
 
+-- Tactic label (the HUD's pb_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is
+-- doing right now, most specific first. An index into PB.Tactics; reads state only, no traces.
+local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading" }
+local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }
+function Unit:Tactic(Now)
+	local T = PB.TacticIdx
+	local O = self.Order
+	if self.Target and self.Target.Visible then return T["engaging"] end
+	if O and O.Relocated and not self.Arrived then return T["breaking contact"] end
+	if self.Overwatch then return T["overwatch"] end
+	if (self.BoundFriends or 0) > 0 and Now - (self.BoundAt or -99) < 2 then return T["bounding"] end
+	if self.PathWhy == "hulldown" and not self.Arrived then return T["to hull-down"] end
+	if self.InHold and self.HullDownSpot then return T["hull-down"] end
+	if STUCK_WHY[self.Why] then return T["stuck"] end
+	local Task = O and TASK_TACTIC[O.Task]
+	if Task then return T[Task] end
+	if self.InHold or self.Arrived then return T["holding"] end
+	if self.Moving then return T["moving"] end
+	return 0
+end
+
 local function Aligned(G, MinDeg, Aim, Dist)
 	if not IsValid(G) then return false end
 	local Dir = (Aim - G:GetPos()):GetNormalized()
