@@ -63,6 +63,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- ACF guns and explosions now hurt PB infantry (they had no physics object, which ACF needs to deal damage).
 - Map-wide wars on big open maps: when the map's own nodes or navmesh do not reach every base, PB uses its own driving
   grid (built in seconds, sized to cover every base) instead, and vehicles spawn on any clear ground near a base.
   PB no longer suggests generating a navmesh, which froze the server for minutes.

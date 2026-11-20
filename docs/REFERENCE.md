@@ -196,4 +196,5 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/tests/pb/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
 | `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
 | `lua/tests/pb/scheduler.lua` | PB's scheduler on real server ticks: a periodic task runs on its interval; a task that keeps failing is switched off by the breaker (5 errors in... |
+| `lua/tests/pb/soldier.lua` | PB soldiers against the engine and ACF: a pb_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |
 | `lua/tests/pb/water.lua` | PB's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |

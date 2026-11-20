@@ -32,6 +32,7 @@ kills, lag windows).
 | Sub | What it measures |
 |---|---|
 | `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
+| `soldierdmg [shadow]` | nearest soldier: hooks blocking damage, real damage and bullet health change, physics object and ACF.Check; `shadow` gives soldiers without one a physics shadow |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
 | `prof` | server hook/timer cost by name |
 | `alloc` | garbage per hook (KB/s) and total heap growth, ACF_OnTick listeners included |

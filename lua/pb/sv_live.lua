@@ -619,6 +619,74 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] calib written (" .. out.On .. ")")
 		return
 	end
+	-- soldierdmg: on the soldier nearest a human, which EntityTakeDamage hooks block 1 point of world damage (asked by
+	-- name), whether a real 1-point hit lowers its health, and what a shot from the human's eyes at its chest hits.
+	if args[1] == "soldierdmg" then
+		local ply = player.GetHumans()[1]
+		local best, bestD
+		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+			local d = IsValid(ply) and e:GetPos():DistToSqr(ply:GetPos()) or 0
+			if not bestD or d < bestD then best, bestD = e, d end
+		end
+		local out = { Soldier = IsValid(best) and tostring(best) or nil, Dist = bestD and math.floor(math.sqrt(bestD)) or nil, Blocks = {} }
+		if IsValid(best) then
+			local function Dmg()
+				local d = DamageInfo()
+				d:SetDamage(1) d:SetDamageType(DMG_BULLET) d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
+				d:SetDamagePosition(best:WorldSpaceCenter())
+				return d
+			end
+			for name, fn in pairs(hook.GetTable().EntityTakeDamage or {}) do
+				local ok, r = pcall(fn, best, Dmg())
+				if not ok or r ~= nil then out.Blocks[#out.Blocks + 1] = tostring(name) .. " -> " .. tostring(ok and r or "error") end
+			end
+			out.HealthBefore = best:Health()
+			best:TakeDamageInfo(Dmg())
+			out.HealthAfter = IsValid(best) and best:Health() or "removed"
+			out.Squad = best.PB_Squad ~= nil
+			out.InOwnSafe = best.PB_Squad and PB.InSafeZone(best.PB_Squad.Base, best:GetPos()) or false
+			out.Solid, out.Group, out.Far = best:GetSolid(), best:GetCollisionGroup(), best.PB_Far
+			if IsValid(ply) then
+				local tr = util.TraceLine({ start = ply:EyePos(), endpos = best:WorldSpaceCenter(), filter = ply, mask = MASK_SHOT })
+				out.Shot = { Hit = tostring(tr.Entity), HitGroup = tr.HitGroup, Fraction = tr.Fraction }
+				local trh = util.TraceHull({ start = ply:EyePos(), endpos = best:WorldSpaceCenter(), filter = ply, mask = MASK_SHOT_HULL,
+					mins = Vector(-2, -2, -2), maxs = Vector(2, 2, 2) })
+				out.HullShot = tostring(trh.Entity)
+			end
+			-- A shot from 150 u beside it at chest height: what a trace hits, and whether a real engine bullet lowers health.
+			local chest = best:GetPos() + Vector(0, 0, 45)
+			local from = chest + best:GetRight() * 150
+			local tr2 = util.TraceLine({ start = from, endpos = chest, mask = MASK_SHOT })
+			out.NearShot = { Hit = tostring(tr2.Entity), HitGroup = tr2.HitGroup, Fraction = tr2.Fraction }
+			local gun = ents.Create("prop_physics")
+			gun:SetModel("models/hunter/blocks/cube025x025x025.mdl")
+			gun:SetPos(from) gun:Spawn() gun:SetNoDraw(true) gun:SetNotSolid(true)
+			local h0 = best:Health()
+			gun:FireBullets({ Src = from, Dir = (chest - from):GetNormalized(), Num = 1, Damage = 5, Spread = Vector(0, 0, 0),
+				Attacker = game.GetWorld(), IgnoreEntity = gun, Tracer = 0 })
+			gun:Remove()
+			out.BulletHealth = { Before = h0, After = IsValid(best) and best:Health() or "removed" }
+			-- ACF damages only entities with a physics object (ACF.Check): report it, and ACF's own answer.
+			out.Phys = IsValid(best:GetPhysicsObject())
+			out.ACFCheck = ACF and ACF.Check and tostring(ACF.Check(best)) or "no ACF"
+			if args[2] == "shadow" and not out.Phys then
+				best:PhysicsInitShadow(false, false)
+				out.ShadowPhys = IsValid(best:GetPhysicsObject())
+				out.ShadowACFCheck = ACF and ACF.Check and tostring(ACF.Check(best, true)) or "no ACF"
+				out.ShadowSoldier = tostring(best)
+			end
+			if args[2] == "shadow" then -- soldiers spawned before pb_soldier gave itself a shadow
+				out.Shadowed = 0
+				for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+					if not IsValid(e:GetPhysicsObject()) then e:PhysicsInitShadow(false, false) out.Shadowed = out.Shadowed + 1 end
+				end
+			end
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/soldierdmg.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] soldierdmg written")
+		return
+	end
 	-- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
 	if args[1] == "squads" then
 		local out = {}
@@ -629,7 +697,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			for _, n in ipairs(s.Members or {}) do
 				if IsValid(n) then
 					local p = n:GetPos()
-					q.Members[#q.Members + 1] = { X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
+					q.Members[#q.Members + 1] = { Id = n:EntIndex(), Phys = IsValid(n:GetPhysicsObject()), X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
 						Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
 						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil }
 				end

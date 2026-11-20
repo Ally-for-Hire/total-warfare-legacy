@@ -35,6 +35,9 @@ function ENT:Initialize()
 	self:SetModel(self.PBModel or "models/combine_soldier.mdl")
 	self:SetHealth(self.PBHealth or 50)
 	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72))
+	-- A physics shadow that follows the bot: ACF deals damage only to entities with a physics object (ACF.Check), so
+	-- without it every ACF round and blast hit a soldier and did nothing. Locomotion is unchanged (the shadow follows).
+	self:PhysicsInitShadow(false, false)
 	self.loco:SetStepHeight(20)
 	self.loco:SetJumpHeight(40)
 	self.loco:SetDeathDropHeight(400)
