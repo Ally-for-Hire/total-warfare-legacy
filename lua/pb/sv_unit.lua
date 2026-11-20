@@ -624,6 +624,7 @@ function Unit:Sense(Now)
 			if Best.Visible then Cur.LastSeen = Now end
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
+			if not Cur and Best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
 			self.Target = { Unit = Best.Unit, Npc = Best.Npc, Ply = Best.Ply, D = Best.D, Power = Best.Power, Visible = Best.Visible,
 				Point = Best.Point, Acquired = Now, LastSeen = Best.Visible and Now or 0 }
 		end
@@ -1931,6 +1932,7 @@ function Unit:BreakContact(Now)
 			local O = self.Order or {}
 			self:SetOrder({ Type = O.Type or "defend", Zone = O.Zone, Pos = Vector(X, Y, G), Task = O.Task, Relocated = true })
 			Units.Relocations = Units.Relocations + 1
+			if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
 			return true
 		end
 	end

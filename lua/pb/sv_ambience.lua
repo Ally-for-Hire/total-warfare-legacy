@@ -108,10 +108,35 @@ local function Sting(Z, Base, Lost)
 end
 A.Sting = Sting
 
+-- Radio barks: a side's players hear its radio when one of its vehicles spots an enemy (1), when it loses one (2) and
+-- when one breaks contact and relocates (3). At most one per side and kind every BARK_GAP s, so the radio stays rare.
+local BARK_GAP = 20
+local BarkAt = setmetatable({}, { __mode = "k" })
+function A.Bark(Base, Kind)
+	if not IsValid(Base) or not (PB.Net and PB.Net.Bark) then return false end
+	local Now = CurTime()
+	local T = BarkAt[Base]
+	if not T then T = {} BarkAt[Base] = T end
+	if Now < (T[Kind] or 0) then return false end
+	T[Kind] = Now + BARK_GAP
+	local Sent = false
+	for _, P in ipairs(player.GetHumans()) do
+		local Mine = PB.PlayerBase and PB.PlayerBase(P)
+		if IsValid(Mine) and not PB.BasesHostile(Mine, Base) and P:GetInfoNum("pb_radio", 1) ~= 0 then
+			net.Start(PB.Net.Bark)
+			net.WriteUInt(Kind, 2)
+			net.Send(P)
+			Sent = true
+		end
+	end
+	return Sent
+end
+
 if hook then
 	hook.Add("PB_ZoneCaptured", "PB_Stinger", function(Z, Base) Sting(Z, Base, false) end)
 	hook.Add("PB_ZoneLost", "PB_Stinger", function(Z, Owner) Sting(Z, Owner, true) end)
 	hook.Add("PB_UnitDied", "PB_Ambience", function(U)
 		if U and U.Pos then A.Event(U.Pos, A.KIND.Death, 3) end
+		if U and IsValid(U.Base) then A.Bark(U.Base, 2) end
 	end)
 end

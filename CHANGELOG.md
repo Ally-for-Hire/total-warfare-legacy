@@ -21,6 +21,7 @@
 - The distant war: far gunfire, vehicle deaths and firefights flash on the horizon and are heard after the real sound
   delay, from the right direction (`pb_ambience`).
 - Capture stingers: your side taking or losing a zone plays a short radio cue (`pb_stingers`).
+- Your side's radio: contact, unit down and displacing calls, only to your side's players (`pb_radio`).
 - Aggro countdown: factions hostile to you, and for how long, on the HUD.
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 

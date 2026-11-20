@@ -787,6 +787,7 @@ local function Open()
 		Check(P, "Show zone rings on the ground"):SetConVar("pb_hud_rings")
 		Check(P, "Hear and see distant battles"):SetConVar("pb_ambience")
 		Check(P, "Radio stinger when your side takes or loses a zone"):SetConVar("pb_stingers")
+		Check(P, "Hear your side's radio (contact, unit down, displacing)"):SetConVar("pb_radio")
 
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)

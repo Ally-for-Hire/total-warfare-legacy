@@ -89,6 +89,7 @@ PB.Net = {
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 }
 
