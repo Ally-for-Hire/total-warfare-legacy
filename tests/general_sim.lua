@@ -9,6 +9,7 @@ local Sim = {}
 Sim.Price = { LT = 100, IFV = 150, MBT = 300, AA = 150, SPG = 200 }
 Sim.Roles = { "LT", "IFV", "MBT", "AA", "SPG" }
 Sim.Range, Sim.Speed, Sim.Dps, Sim.CapTime, Sim.MaxUnits = 2000, 450, 0.02, 10, 14
+Sim.RangeOf = { SPG = 3000 } -- artillery outranges direct fire (in the game SPGs stop at their 2500 u standoff, sh_config)
 
 -- True effectiveness of a class against a threat class: the seed (designer prior) unless a test overrides entries.
 function Sim.True(W, Class, Cls)
@@ -115,7 +116,8 @@ function Sim.Step(W)
 	local Units = W.Units
 	-- Fire: each unit hits its nearest enemy in range.
 	for _, U in ipairs(Units) do
-		local Best, BD = nil, Sim.Range * Sim.Range
+		local R = Sim.RangeOf[U.Class] or Sim.Range
+		local Best, BD = nil, R * R
 		for _, O in ipairs(Units) do
 			if Hostile(U.Side, O.Side) and O.HP > 0 then local D = D2(U.Pos, O.Pos) if D < BD then Best, BD = O, D end end
 		end

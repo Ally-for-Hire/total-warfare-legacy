@@ -31,6 +31,8 @@
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
 - Bounding overwatch: near the enemy, vehicles advancing on one objective take turns, half moving while half covers.
+- Fire support: artillery (SPGs) in an attack wave stays back on the friendly side of the objective and shells it
+  while the tanks go in, instead of driving into the zone with them.
 - Tactics labels (menu: "Label each vehicle's tactic", `pb_hud_tactics 1`): every vehicle marker says what it is
   doing: engaging, overwatch, bounding, hull-down, breaking contact, staging, assault, evading, stuck...
 - Hull-down: a vehicle holding ground with a known threat moves to a nearby spot where its gun clears a crest and its

@@ -24,6 +24,7 @@ Gen.Cfg = {
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
 	EvadeFightD = 2000,               -- ...unless an enemy is already this close: running under fire costs more than fighting
+	SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
 
@@ -83,7 +84,7 @@ function Gen.New(Opts)
 	local S = setmetatable({ Groups = {}, Of = {}, Last = {}, NextGroup = 0, Name = "?", Log = function() end, Abandoned = {},
 		Owned = {}, LostAt = {}, Slot = {}, NextSlot = 0,
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
-			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0 } }, G)
+			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0 } }, G)
 	for K, V in pairs(Opts or {}) do S[K] = V end
 	S.Cfg = setmetatable(Opts and Opts.Cfg or {}, { __index = Gen.Cfg })
 	return S
@@ -497,6 +498,12 @@ function G:Think(W)
 	end
 	for _, Gr in pairs(self.Groups) do
 		local Z = Gr.Target and ZById[Gr.Target]
+		-- Combined arms: a wave that has direct-fire vehicles keeps its artillery back on the rally side of the objective
+		-- (SupportD away), firing onto it, instead of driving the SPGs into the zone with the rest.
+		local Line = false
+		if Gr == Main and Z and Main.State == "go" then
+			for UId, U in pairs(Gr.Members) do if Main.Wave[UId] and U.Class ~= "SPG" and U.Class ~= "INF" then Line = true break end end
+		end
 		for UId, U in pairs(Gr.Members) do
 			if Gr == Res then if not Evade(U) then self:Order(Out, U, "hold", nil, ResPos, 350, "reserve") end
 			elseif Gr.Task == "defend" then
@@ -509,7 +516,15 @@ function G:Think(W)
 				self:Order(Out, U, "defend", Z, P, Z.Radius * 0.3, "defend")
 			elseif Gr.Task == "pressure" then self:Order(Out, U, "capture", Z, Z.Pos, Z.Radius * 0.3, "pressure")
 			elseif Gr == Main then
-				if Z and Main.State == "go" and Main.Wave[UId] then self:Order(Out, U, Z.Owner == 1 and "defend" or Z.Contact > 0 and "attack" or "capture", Z, Z.Pos, Z.Radius * 0.35, "assault", Z.Hunt and Cfg.HuntTol or nil)
+				if Line and U.Class == "SPG" and Main.Wave[UId] and not Z.Hunt then
+					local From = Main.Rally or U.Pos
+					local DX, DY = From.x - Z.Pos.x, From.y - Z.Pos.y
+					local L = max(sqrt(DX * DX + DY * DY), 1)
+					local K = min(Cfg.SupportD, L) / L
+					local N = #Out
+					self:Order(Out, U, "hold", Z, { x = Z.Pos.x + DX * K, y = Z.Pos.y + DY * K, z = Z.Pos.z }, 300, "support")
+					if #Out > N then Stats.Supports = Stats.Supports + 1 end
+				elseif Z and Main.State == "go" and Main.Wave[UId] then self:Order(Out, U, Z.Owner == 1 and "defend" or Z.Contact > 0 and "attack" or "capture", Z, Z.Pos, Z.Radius * 0.35, "assault", Z.Hunt and Cfg.HuntTol or nil)
 				elseif not Evade(U) then self:Order(Out, U, "hold", Main.RallyZone, Main.Rally or ResPos, 400, "stage") end
 			end
 		end
