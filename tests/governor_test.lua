@@ -24,4 +24,15 @@ return function(Check, Root)
 	G.Scale = 1
 	Check(G.MaxUnits() == 4 and G.MaxNPCs() == 12 and G.SpawnInterval() == 20, "governor: healthy, the configured caps")
 	PB.CV = SavedCV
+	-- The scheduler's per-tick budget follows the scale (sv_scheduler.lua RunTick computes it before anything runs).
+	local SavedBudget, SavedEnabled = PB.CV.BudgetMs, PB.CV.Enabled
+	PB.CV.BudgetMs, PB.CV.Enabled = { GetFloat = function() return 2 end }, { GetBool = function() return false end }
+	G.Scale = 0.5
+	hook.Run("Tick")
+	Check(math.abs(PB.Sched.Budget() - 0.001) < 1e-9, "governor: half scale halves PB's per-tick budget (2 -> 1 ms)")
+	G.Scale = 0.01
+	hook.Run("Tick")
+	Check(math.abs(PB.Sched.Budget() - 0.00025) < 1e-9, "governor: PB's budget never drops below 0.25 ms")
+	G.Scale = 1
+	PB.CV.BudgetMs, PB.CV.Enabled = SavedBudget, SavedEnabled
 end

@@ -21,6 +21,9 @@ function Sched.HasBudget()
 	return SysTime() - TickStart < TickBudget
 end
 
+--- This tick's budget in seconds (pb_budget_ms, scaled by the load governor).
+function Sched.Budget() return TickBudget end
+
 function Sched.Elapsed()
 	return SysTime() - TickStart
 end
@@ -105,7 +108,10 @@ local function RunTick()
 	TickStart  = SysTime()
 	local Gc0 = collectgarbage("count") -- a slow tick whose heap dropped ran a GC step (not PB work)
 	if next(Spans) ~= nil then Spans = {} end -- a new table only after a span ran: slow-tick records keep the old one
-	TickBudget = PB.CV.BudgetMs:GetFloat() / 1000
+	-- The load governor (sv_governor.lua) shrinks PB's own share of a tick while the server lags: work is spread over
+	-- more ticks instead of competing for a tick the server does not have. Never below 0.25 ms.
+	local Gov = PB.Gov
+	TickBudget = math.max(PB.CV.BudgetMs:GetFloat() * (Gov and Gov.Scale or 1), math.min(PB.CV.BudgetMs:GetFloat(), 0.25)) / 1000
 
 	if not PB.CV.Enabled:GetBool() then return end
 
