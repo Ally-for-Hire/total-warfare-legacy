@@ -648,6 +648,8 @@ function Unit:ComputeAim(Now)
 		self.AimValid = false
 		local Dir = self.ThreatDir
 		if Dir and Now - (self.ThreatTime or 0) < 15 then return Muzzle + Dir * 3000 end
+		local W = self:WatchPoint(Now)
+		if W then return W end
 		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60
 	end
 
@@ -702,6 +704,35 @@ function Unit:ComputeAim(Now)
 	AP:SetUnpacked(Qx + O.x, Qy + O.y, Qz + O.z)
 	self.AimPoint = AP
 	return AP
+end
+
+-- Watching: with no target of its own, a vehicle lays its turret on the nearest enemy vehicle or squad its side saw in
+-- the last WATCH_FRESH s within engage range (the general's contact memory, sv_intel.lua), so it faces where the enemy is
+-- known to be before it appears. AI contacts only: players are known to generals exactly, and a turret tracking a player
+-- through a wall would be a cheat. Refreshed every WATCH_DT s; nil when there is nothing to watch.
+local WATCH_FRESH, WATCH_DT = 30, 2
+function Unit:WatchPoint(Now)
+	if Now < (self.WatchAt or 0) then return self.Watch end
+	self.WatchAt = Now + WATCH_DT
+	self.Watch = nil
+	local Intel = PB.Intel and PB.Intel.For and IsValid(self.Base) and PB.Intel.For(self.Base)
+	if not (Intel and Intel.Mem and self.Pos) then return nil end
+	local R = PB.CV.EngageRange:GetFloat()
+	local Best, BestD = nil, R * R
+	local Px, Py = self.Pos.x, self.Pos.y
+	for _, E in pairs(Intel.Mem) do
+		if not E.Player and Now - (E.Seen or -99) < WATCH_FRESH then
+			local Dx, Dy = E.x - Px, E.y - Py
+			local D = Dx * Dx + Dy * Dy
+			if D < BestD then Best, BestD = E, D end
+		end
+	end
+	if not Best then return nil end
+	local W = self.WatchV
+	if not W then W = Vector() self.WatchV = W end
+	W:SetUnpacked(Best.x, Best.y, (Best.z or self.Pos.z) + 60)
+	self.Watch = W
+	return W
 end
 
 local function Aligned(G, MinDeg, Aim, Dist)
@@ -1036,7 +1067,7 @@ function Unit:Fast(Now)
 	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (docs/MODEL.md G1). A target or a threat switches them on at once.
-	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3
+	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3 and not self:WatchPoint(Now)
 	if Calm then
 		self.RestAt = self.RestAt or Now + TURRET_REST
 		if self.TurretsOn and Now >= self.RestAt then self:SetTurrets(false) end

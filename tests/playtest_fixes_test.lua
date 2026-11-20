@@ -285,6 +285,25 @@ return function(Check, Root)
 		ACF = SavedACF
 	end
 
+	-- Watching: the turret faces the nearest fresh AI contact its side knows of; never a player, never a stale contact.
+	do
+		local SavedIntel, SavedER = PB.Intel, PB.CV.EngageRange
+		local Mem = {
+			a = { x = 3000, y = 0, z = 0, Seen = 95 },             -- AI contact, fresh
+			p = { x = 500, y = 0, z = 0, Seen = 100, Player = true }, -- a player: nearer, but never watched
+			o = { x = 1000, y = 0, z = 0, Seen = 10 },             -- stale
+		}
+		PB.Intel = { For = function() return { Mem = Mem } end }
+		PB.CV.EngageRange = { GetFloat = function() return 9000 end }
+		local Wu = setmetatable({ Base = { Valid = true }, Pos = Vector(0, 0, 0) }, PB.Units.Meta)
+		local W = Wu:WatchPoint(100)
+		Check(W and W.x == 3000 and W.z == 60, "watch: the nearest fresh AI contact, not a nearer player or a stale one")
+		Mem.a = nil
+		Wu.WatchAt = 0
+		Check(Wu:WatchPoint(101) == nil, "watch: nothing fresh in range, nothing to watch (turrets rest and switch off)")
+		PB.Intel, PB.CV.EngageRange = SavedIntel, SavedER
+	end
+
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
 	local MP = { PB_Unit = MU, PB_Mass = 200 }

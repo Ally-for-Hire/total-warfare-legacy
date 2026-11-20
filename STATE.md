@@ -72,6 +72,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 59 | A holding vehicle shot by a hidden gun stands and dies (PLAN Phase 6 peek-and-hide, Phase 4 smoke to break contact) | smoke only on heavy damage; hold never moves | 3 unseen hits in 20 s: smoke + 700 u sideways (a little back) onto clear dry ground, 30 s cooldown (Unit:BreakContact) | F T (live: O) |
 | 60 | A vehicle backing away could drag a hunting squad across the map (PLAN Phase 6 kiting) | hunt radius re-centred on the squad each think | hunt anchored where it began; let go beyond radius + 1500 u of it (Inf.Hunt) | F T |
 | 61 | A token presence (one soldier, a vehicle still pasting) froze any zone (PLAN Phase 6 zone games) | any second side contested | contest only when the second side has 25 % of the strongest side's power; else the strongest captures with its surplus; unactivated vehicles do not count | F T |
+| 62 | Vehicles ignore what their side knows (PLAN Phase 4 shared knowledge) | contact memory used only by the general | watching: no target -> turret on the nearest fresh (30 s) AI contact in engage range from the side's intel (players excluded) | F T (look: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
