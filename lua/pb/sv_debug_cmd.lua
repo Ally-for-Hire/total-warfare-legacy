@@ -202,8 +202,11 @@ Command("pb_debug_perf", "", function(Ply)
 	Reply(Ply, "  tasks: " .. table.concat(P.tasks, " ") .. " | jobs: " .. (#P.jobs > 0 and table.concat(P.jobs, " ") or "none"))
 	if P.paste then Reply(Ply, fmt("  pastes %d, last %.0f ms, max %.0f ms", P.paste.Count or 0, P.paste.LastMs or 0, P.paste.MaxMs or 0)) end
 	for _, S in ipairs(P.slow or {}) do
-		Reply(Ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f", (S.At or 0) - (Dbg.T0 or 0), S.Ms or 0, tostring(S.Task), S.TaskMs or 0,
-			S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0))
+		local Sp = {}
+		for K, V in pairs(S.Spans or {}) do if V >= 1 then Sp[#Sp + 1] = fmt("%s %.0f", K, V) end end
+		table.sort(Sp)
+		Reply(Ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f%s", (S.At or 0) - (Dbg.T0 or 0), S.Ms or 0, tostring(S.Task), S.TaskMs or 0,
+			S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0, #Sp > 0 and (" [" .. table.concat(Sp, ", ") .. "]") or ""))
 	end
 end)
 

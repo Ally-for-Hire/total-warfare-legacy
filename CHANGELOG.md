@@ -13,6 +13,8 @@
 - Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
   (`pb_governor`).
 - Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
+- The first infantry squad of a war no longer freezes the server for over a second: PB soldiers are warmed up at map
+  start too (live: the first squad's spawn tick went from 1229 ms to under 30 ms).
 - Target choice traces only the candidates that could still win (about half the line-of-sight traces in a firefight).
 - Vehicles parked in a hold and already facing the enemy steer 5 instead of 15 times a second until they need to turn.
 - Vehicles far from every player, with nothing to fight, also run their turret and gun bookkeeping 2.5 instead of 10

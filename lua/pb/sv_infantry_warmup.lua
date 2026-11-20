@@ -1,6 +1,8 @@
 -- Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua).
--- Each warm-up NPC is built the way SpawnSoldier builds a real one (squad, spawn flags, Activate, every weapon a kind
--- can carry including the anti-armour one), so nothing is first-used by the first real squad.
+-- Each warm-up soldier is built the way SpawnSoldier builds a real one (the same class: a PB soldier when
+-- pb_infantry_engine is 1, else the engine NPC; squad, spawn flags, Activate, every weapon a kind can carry including the
+-- anti-armour one), so nothing is first-used by the first real squad. PB soldiers have a first-use cost too: live on
+-- gm_construct the first real PB squad cost 1229 ms in one tick before they were warmed.
 
 local IsValid, Vector, SysTime = IsValid, Vector, SysTime
 local Inf = PB.Infantry
@@ -46,7 +48,9 @@ PB.Sched.Warmup = function()
 		local Kind, Def, W = Pair[1], Pair[2], Pair[3]
 		Done = PB.Sched.Span("inf.warmup")
 		local T0 = SysTime()
-		local NPC = ents.Create(Def.Class)
+		local Bot = Inf.UseBots and Inf.UseBots()
+		local NPC = ents.Create(Bot and "pb_soldier" or Def.Class)
+		if IsValid(NPC) and Bot then NPC.PBModel, NPC.PBHealth, NPC.PBWeapon = ((Inf.BotModels or {})[Kind] or function() return "models/combine_soldier.mdl" end)(), Def.Health, W end
 		if IsValid(NPC) then
 			NPC:SetPos(Pos + Vector(0, 0, 8))
 			NPC:SetKeyValue("squadname", "pb_warmup")
@@ -65,6 +69,5 @@ PB.Sched.Warmup = function()
 end
 
 hook.Add("InitPostEntity", "PB_InfantryWarmup", function()
-	if PB.Infantry.UseBots and PB.Infantry.UseBots() then return end -- PB soldiers have no engine first-use cost to pay
 	PB.Sched.Job("inf_warmup", PB.Sched.Warmup)
 end)

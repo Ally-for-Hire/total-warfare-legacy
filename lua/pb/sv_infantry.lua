@@ -121,6 +121,7 @@ local BOT_MODELS = {
 	rebels = function() return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9)) end,
 	police = function() return "models/police.mdl" end,
 }
+Inf.BotModels = BOT_MODELS -- the warm-up builds PB soldiers the same way (sv_infantry_warmup.lua)
 
 local AT_SLOT, AT_SLOT2 = 2, 4 -- one anti-armour soldier in every four; a second one when the squad composes "2at"
 --- Every launcher an AT soldier carries: the pack's installed launchers (fastest first), else the HL2 RPG prop (PB fires
