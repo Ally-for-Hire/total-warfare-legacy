@@ -30,6 +30,11 @@ PB's tick, the scheduler keeps ticking, no half-dead units. It found every vehic
 life; AIO calls now sit behind a per-call breaker (Unit:AIO backs off 2-30 s) and the kill rule counts errors per
 30 s window (90 s, 116 faults: 6 of 8 vehicles fight on; before: 0).
 
+**Heap soak** (`luajit tools/bench/soak.lua [--minutes 30] [--n 8]`, STATE P5): PB fights for simulated minutes while
+vehicles die and are replaced every 20 s and orders change; the heap is sampled after a full collect every minute and
+PB's long-lived tables are listed. 30 minutes, 97 vehicles: 8 KB/min retained growth (gate 50), every PB table small
+and bounded (the scheduler's 512-slot timing ring is the largest). Not in check.py (it takes about a minute).
+
 **Calibration.** `pb_live_report calib` in the owner's game writes `data/pb_live/calib.txt` (µs and KB per call for the
 engine calls PB makes, and the repeatable AIO calls, measured on a live PB vehicle). `--calib <that file>` adds a
 `real~us` column: PB's Lua plus every counted call times its measured cost.
