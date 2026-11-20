@@ -772,6 +772,20 @@ do
 		ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify = SE, SEW, SN
 	end
 
+	-- Drivability from driving (sv_unit.lua reports 1 for a vehicle that reached its goal with at most one stall, 0.3 for
+	-- one that needed the unstick hop (0.1); the roster drops a dupe whose estimate falls under 0.35 from a 0.6 prior).
+	do
+		local function Estimate(Reports)
+			local D = PB.Adapt.New({ Name = "drive test" })
+			for I, O in ipairs(Reports) do D:Report("drive", "dupe", O, "unit:" .. I) end
+			return D:Estimate("drive", "dupe", 0.6)
+		end
+		local Poor = Estimate({ 1, 0.1, 0.1, 0.1, 0.1, 0.1 }) -- passed its spawn test, then stalled on five vehicles
+		local Mostly = Estimate({ 1, 1, 1, 0.1, 1, 1 })       -- one vehicle in six stalled
+		Check(Poor < 0.35, string.format("drivability: a dupe that keeps stalling leaves the roster (estimate %.2f)", Poor))
+		Check(Mostly > 0.35, string.format("drivability: one stalled vehicle among good drives keeps the dupe (estimate %.2f)", Mostly))
+	end
+
 	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
 	do
 		local SG = Gen.New()

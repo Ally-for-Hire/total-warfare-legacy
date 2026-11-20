@@ -1081,7 +1081,15 @@ function Unit:Drive(Now)
 			end
 			if Dist < Reach then
 				if Last then
-					if not self.Arrived then self:ReportRoute(self.RouteStuck and 0.5 or 1) end
+					if not self.Arrived then
+						self:ReportRoute(self.RouteStuck and 0.5 or 1)
+						-- How this dupe drives on this map (V.Drive, the roster's drivability): reached a goal with at most
+						-- one stall on the way: a good mover. Once per vehicle life (Unit:Unstick reports the poor ones).
+						if (self.StuckTotal or 0) <= 1 and not self.DriveNoted and PB.Vehicles.DriveReport then
+							self.DriveNoted = true
+							PB.Vehicles.DriveReport(self.Entry, 1, "arrived:" .. tostring(self.Id))
+						end
+					end
 					self.Arrived = true
 					self.InHold = (self.Order and self.Order.Type ~= "retreat")
 				else
@@ -1715,6 +1723,14 @@ function Unit:Unstick(Now)
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
+	-- Third rung (the hop) with no progress since the first stall: a poor mover here. Once per vehicle life, a low mark
+	-- (0.1): with the 0.6 prior and a passed spawn test, five stalled vehicles bring the dupe under the roster's 0.35
+	-- (0.33) while one stall among good drives does not (0.78) (live: AA15 made 35% of all throttle-without-motion
+	-- stalls, passed its spawn drive test and kept being bought).
+	if N == 3 and not self.DriveNoted and PB.Vehicles and PB.Vehicles.DriveReport then
+		self.DriveNoted = true
+		PB.Vehicles.DriveReport(self.Entry, 0.1, "stalls:" .. tostring(self.Id))
+	end
 	self:Classify(Now)
 	StallLog(self, N)
 

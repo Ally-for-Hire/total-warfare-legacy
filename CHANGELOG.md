@@ -63,6 +63,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Vehicles that keep getting stuck on a map are bought less: each vehicle that needs the unstick hop counts against its
+  type, each that reaches its goal cleanly counts for it, and a type that keeps stalling leaves the roster for that map.
 - Parked vehicles (holding, hull-down, overwatching) were treated as stuck while they turned to face a threat: the
   watchdog reversed them, dropped their route and sometimes rebuilt them.
 - PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
