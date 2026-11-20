@@ -1142,7 +1142,10 @@ function Unit:Slow(Now)
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
-		if not self.EverMoved then PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id) end
+		if not self.EverMoved then
+			PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id)
+			self.Entry.NeverMoved = (self.Entry.NeverMoved or 0) + 1 -- this map: two of these and the type is not bought again
+		end
 		return self:Recycle()
 	end
 
