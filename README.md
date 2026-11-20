@@ -70,7 +70,7 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | Tier | Aim | Reaction | Extras |
 | --- | --- | --- | --- |
 | 1 Recruit | wide, slow settle | 1.6 s | no retreat |
-| 2 Regular | medium | 1.0 s | flanking paths |
+| 2 Regular | medium | 1.0 s | flanking paths, hull-down holds |
 | 3 Veteran | tight | 0.6 s | + hull angling, stop-to-shoot, weak-spot aim |
 | 4 Ace | very tight, fast settle | 0.3 s | + income bonus |
 

@@ -31,6 +31,8 @@
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
 - Bounding overwatch: near the enemy, vehicles advancing on one objective take turns, half moving while half covers.
+- Hull-down: a vehicle holding ground with a known threat moves to a nearby spot where its gun clears a crest and its
+  hull does not (Regular and up; a few traces a half-second while it searches, none once found).
 - Vehicles watch where their side last saw the enemy: turrets face known contacts before they appear.
 - Zones are contested only by comparable power: one soldier no longer freezes a zone four tanks hold.
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.

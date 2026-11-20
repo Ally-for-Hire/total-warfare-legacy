@@ -384,6 +384,7 @@ function Unit:SetOrder(Order)
 	self.Order = Order
 	self.Arrived = false
 	self.InHold = false
+	self.HdI, self.HdYaw, self.HdNext, self.HullDownSpot = nil, nil, 0, nil
 	self.StuckCount = 0
 	self.LadderLoops = 0
 	self.GoalBest, self.GoalBestT = nil, CurTime()
@@ -983,7 +984,7 @@ function Unit:Drive(Now)
 			local Dist = math_sqrt(Tx * Tx + Ty * Ty)
 			local Last = self.PathIdx >= #self.Path
 
-			local Reach = math_max(220, self.Footprint * 0.8)
+			local Reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local Nx = not Last and self.Path[self.PathIdx + 1]
 			if Nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
 				local Bx, By = Nx.x - WP.x, Nx.y - WP.y
@@ -1177,6 +1178,80 @@ end
 local ProbeOut = {}
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
+
+-- Hull-down: holding with a known threat, a vehicle looks for a spot near its hold point where the gun sees the threat
+-- over a crest while the hull is hidden (world line from gun height clear, from mid-hull height blocked), and moves
+-- there. HD_PER candidates are scored per slow tick (one ground and two line traces each), so a search of HD_N spots
+-- costs 3 * HD_N traces spread over HD_N / HD_PER half-seconds, never a burst. A finished search is kept until the threat
+-- bearing turns more than HD_TURN degrees or the order changes; with no threat nothing runs.
+local HD_N, HD_PER, HD_RETRY, HD_TURN, HD_LEASH2 = 13, 2, 15, 30, 600 * 600
+local HD_RING = { { 0, 0 }, { 220, 0 }, { 220, 45 }, { 220, -45 }, { 220, 90 }, { 220, -90 }, { 440, 0 }, { 440, 30 },
+	{ 440, -30 }, { 440, 60 }, { 440, -60 }, { 220, 135 }, { 220, -135 } } -- { radius, degrees off the threat bearing }
+local HdTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local HdFrom, HdTo = Vector(), Vector()
+local function HdClear(X, Y, Z, Tx, Ty, Tz)
+	HdFrom:SetUnpacked(X, Y, Z)
+	HdTo:SetUnpacked(Tx, Ty, Tz)
+	HdTr.start, HdTr.endpos = HdFrom, HdTo
+	util.TraceLine(HdTr)
+	return not HdTr.output.Hit
+end
+
+--- The point a holding vehicle should face: a visible target, a recent hit's direction, or a watched contact. Numbers.
+function Unit:ThreatPoint(Now)
+	local Tgt = self.Target
+	local P = Tgt and Tgt.Visible and Tgt.Point
+	if P then return P.x, P.y, P.z end
+	if self.ThreatDir and Now - (self.ThreatTime or -99) < 8 then
+		local D = self.ThreatDir
+		return self.Pos.x + D.x * 1500, self.Pos.y + D.y * 1500, self.Pos.z + 60
+	end
+	local W = self.Watch
+	if W then return W.x, W.y, W.z end
+end
+
+function Unit:HullDown(Now)
+	if not (self.InHold and self.Arrived and self.Diff.HullDown and self.Order and self.Order.Pos) then self.HdI = nil return end
+	if not self.HdI and Now < (self.HdNext or 0) then return end
+	local Tx, Ty, Tz = self:ThreatPoint(Now)
+	if not Tx then self.HdI = nil return end
+	local Px, Py = self.Pos.x, self.Pos.y
+	local Yaw = math_deg(math.atan2(Ty - Py, Tx - Px))
+	if not self.HdI then
+		-- Start a search only when the threat bearing moved since the last one.
+		if self.HdYaw and math_abs(math_NormalizeAngle(Yaw - self.HdYaw)) < HD_TURN then self.HdNext = Now + HD_RETRY return end
+		local G = Units.GroundAt(Px, Py, self.Pos.z)
+		local GunH = G and self:Muzzle().z - G
+		if not GunH or GunH < 50 then self.HdYaw, self.HdNext = Yaw, Now + HD_RETRY return end -- no hull to hide below the gun
+		self.HdI, self.HdYaw, self.HdGunH, self.HdG0, self.HdBestS, self.HdBestX, self.HdBestY = 1, Yaw, GunH, G, -1, Px, Py
+	end
+	local H = self.Order.Pos
+	local GunH, HullH = self.HdGunH, self.HdGunH * 0.45
+	for _ = 1, HD_PER do
+		local I = self.HdI
+		local C = HD_RING[I]
+		local A = math_rad(self.HdYaw + C[2])
+		local X, Y = Px + C[1] * math_cos(A), Py + C[1] * math.sin(A)
+		local Dx, Dy = X - H.x, Y - H.y
+		local G = I == 1 and self.HdG0 or Dx * Dx + Dy * Dy <= HD_LEASH2 and Units.GroundAt(X, Y, self.Pos.z) -- spot 1 is where it stands
+		if G and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then
+			local S = HdClear(X, Y, G + HullH, Tx, Ty, Tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
+			if S > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = S, X, Y end
+			if S == 2 and I == 1 then self.HdI = HD_N end -- already hull-down where it stands
+		end
+		self.HdI = self.HdI + 1
+		if self.HdI > HD_N then break end
+	end
+	if self.HdI <= HD_N then return end
+	self.HdI, self.HdNext = nil, Now + HD_RETRY
+	local Bx, By = self.HdBestX, self.HdBestY
+	self.HullDownSpot = self.HdBestS == 2
+	if self.HdBestS < 2 or (Bx - Px) ^ 2 + (By - Py) ^ 2 < 80 * 80 then return end
+	local G = self:ClearAt(Bx, By, self.Pos.z)
+	if not G then return end
+	self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "hulldown", { Vector(Bx, By, G) }, false, 1
+	self.Arrived, self.InHold = false, false
+end
 
 function Unit:Slow(Now)
 	-- Death / disable checks.
@@ -1394,6 +1469,7 @@ function Unit:Slow(Now)
 		self.InHold = false
 		self:Repath()
 	end
+	self:HullDown(Now)
 
 	self:BreakContact(Now)
 
@@ -1410,13 +1486,13 @@ function Unit:Slow(Now)
 end
 
 --- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
---- causes: hold, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
+--- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
 function Unit:Classify(Now)
 	local W
 	if self.Baseplate:GetUp().z < 0.25 then W = "flipped"
 	elseif self.TestUntil then W = "selftest"
 	elseif not self.Order then W = "noorder"
-	elseif self.InHold then W = "hold"
+	elseif self.InHold then W = self.HullDownSpot and "hulldown" or "hold"
 	elseif self.Arrived then W = "arrived"
 	elseif Now < self.HaltUntil then W = "halt"
 	elseif self.Overwatch then W = "overwatch"

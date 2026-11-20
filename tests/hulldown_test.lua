@@ -1,0 +1,83 @@
+-- Hull-down (sv_unit.lua Unit:HullDown): a holding vehicle with a known threat finds a spot near its hold point where the
+-- gun clears a crest and the hull does not, spread over slow ticks, and drives there; never searches without a threat,
+-- below the difficulty that allows it, or again for the same threat bearing.
+-- World: flat ground at z = 0 and a berm at x = 500, 45 u high, across every y. Threat at (3000, 0, 100).
+return function(Check, Root)
+	local SavedTL, SavedTH, SavedPC, SavedCT = util.TraceLine, util.TraceHull, util.PointContents, CurTime
+	local Berm = 45
+	local Traces = 0
+	util.TraceLine = function(T)
+		Traces = Traces + 1
+		local O = T.output or {}
+		local S, E = T.start, T.endpos
+		O.Hit, O.Fraction, O.StartSolid = false, 1, false
+		if S.x == E.x and S.y == E.y then -- straight down: the ground
+			O.Hit, O.HitPos, O.Fraction = true, Vector(S.x, S.y, 0), 0.5
+		elseif Berm and (S.x - 500) * (E.x - 500) < 0 then -- the line crosses the berm: blocked when it passes below its top
+			local F = (500 - S.x) / (E.x - S.x)
+			if S.z + (E.z - S.z) * F < Berm then O.Hit, O.Fraction = true, F end
+		end
+		return O
+	end
+	util.TraceHull = function(T) local O = T.output or {} O.Hit, O.StartSolid, O.Fraction = false, false, 1 return O end
+	util.PointContents = function() return 0 end
+	local Now = 100
+	CurTime = function() return Now end
+
+	local function Make(Diff)
+		return setmetatable({ Alive = true, Pos = Vector(0, 0, 20), InHold = true, Arrived = true, Diff = Diff or { HullDown = true },
+			Order = { Type = "defend", Pos = Vector(0, 0, 0) }, Target = { Visible = true, Point = Vector(3000, 0, 100) }, Ents = {} }, PB.Units.Meta)
+	end
+
+	local U = Make()
+	local Calls, MaxPer = 0, 0
+	repeat
+		Traces = 0
+		U:HullDown(Now)
+		Calls, MaxPer = Calls + 1, math.max(MaxPer, Traces)
+		Now = Now + 0.5
+	until not U.HdI or Calls > 20
+	Check(Calls == 7, "hull-down: a 13-spot search is spread over 7 slow ticks (got " .. Calls .. ")")
+	Check(MaxPer <= 6, "hull-down: at most 6 traces in one tick (got " .. MaxPer .. ")")
+	local P = U.Path and U.Path[1]
+	Check(U.PathWhy == "hulldown" and P and math.abs(P.x - 440) < 1 and math.abs(P.y) < 1,
+		"hull-down: picks the spot just behind the berm toward the threat (gun clears it, hull does not)")
+	Check(U.InHold == false and U.Arrived == false and U.HullDownSpot == true, "hull-down: leaves hold to drive the short move there")
+
+	-- Arrived there and holding again: the same threat bearing starts no new search.
+	U.Pos, U.InHold, U.Arrived, U.Path = Vector(440, 0, 20), true, true, nil
+	Now = Now + 20
+	Traces = 0
+	U:HullDown(Now)
+	Check(Traces == 0 and not U.HdI and U.Path == nil, "hull-down: same threat bearing, no new search")
+
+	-- The threat moves far round: a fresh search.
+	U.Target.Point = Vector(0, 3000, 100)
+	Now = Now + 20
+	U:HullDown(Now)
+	Check(U.HdI ~= nil, "hull-down: the threat bearing turned, a new search starts")
+
+	-- No berm: every spot is exposed; nothing to move to.
+	Berm = nil
+	local E = Make()
+	for _ = 1, 8 do E:HullDown(Now) Now = Now + 0.5 end
+	Check(E.Path == nil and E.HullDownSpot == false and E.InHold == true, "hull-down: no crest anywhere, it stays where it is")
+	Berm = 45
+
+	-- Recruits never do it; nothing runs without a threat.
+	local R = Make({ HullDown = false })
+	Traces = 0
+	R:HullDown(Now)
+	Check(Traces == 0 and R.Path == nil, "hull-down: below Regular difficulty it never searches")
+	local N = Make()
+	N.Target = nil
+	Traces = 0
+	N:HullDown(Now)
+	Check(Traces == 0 and N.Path == nil, "hull-down: no threat, no traces")
+
+	-- A new order forgets the search.
+	U:SetOrder(nil)
+	Check(U.HdI == nil and U.HdYaw == nil and U.HullDownSpot == nil, "hull-down: a new order clears the search")
+
+	util.TraceLine, util.TraceHull, util.PointContents, CurTime = SavedTL, SavedTH, SavedPC, SavedCT
+end
