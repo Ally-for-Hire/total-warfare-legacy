@@ -55,5 +55,14 @@ All terms grow linearly in N up to 32; fight traces grow with the number of enga
 Soldiers (S = 48, per tick): idle 2.2 µs, 2 thinks a second per bot, no animation when nobody is near; firefight calls
 112.6 -> 44.1 and userdata 83.4 -> 48.2 after scans range-test by grid positions (growth exponent 1.38 -> 0.99).
 
+**PLAN Phase 7 budget** (PB <= 0.5 ms average per tick at 24 vehicles + 40 infantry), measured 2026-11-19 with
+`--sizes 24 --soldiers 48 --only fight,travel,soldiers_fight --seconds 15`: PB's own Lua per tick is travel 126-206 us
+(two runs; the drive lane runs every vehicle's steering), fight 56 us, soldiers_fight (48) 15 us, so PB's Lua is inside
+the budget. Not proven yet: the engine calls it makes (travel 33, fight 68, soldiers 44 per tick) cost real time that
+only `--calib` with the owner's calibration file can add. Travel's table garbage (612-875 KB/s) is the mock engine:
+`--allocprof` gives DriveStep 1104 B/call, of which 4 engine Vectors (pose, velocity, forward, the drivetrain's) are
+660 B at 165 B per mock Vector; Drive's remaining ~440 B/call has no table or Vector constructor on PB's travel path
+and is most likely the mock's own methods (not proven).
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
