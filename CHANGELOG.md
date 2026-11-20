@@ -63,6 +63,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- The vehicle cap is shared fairly between the bases: one side could fill it and leave the other with nothing for good;
+  a side over its share now hands back a parked vehicle no player is near.
 - Vehicles that cannot swim no longer drive into water: the look-ahead probe and the waypoint shortcut check for it
   (free on maps without water).
 - Vehicles that keep getting stuck on a map are bought less: each vehicle that needs the unstick hop counts against its
