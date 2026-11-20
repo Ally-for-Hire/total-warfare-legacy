@@ -86,6 +86,8 @@ Units.Meta = Unit
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local IDLE_AIM_DT, MASS_EVERY = 0.5, 4 -- calm turret rest rate; health (part masses) is re-read after a hit or this often
 local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
+-- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; step rate, speed, turn
+local GHOST_FAR2, GHOST_NEAR2, GHOST_DT, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 0.2, 250, 45
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
@@ -1225,10 +1227,13 @@ function Unit:Slow(Now)
 		self:Repath()
 	end
 
-	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep).
+	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(Now) then
 		self.CalmSince = self.CalmSince or Now
 		if Now - self.CalmSince >= SLEEP_AFTER then self:Sleep(Now) end
+	elseif self:CanGhost(Now) then
+		self.CalmSince = self.CalmSince or Now
+		if Now - self.CalmSince >= SLEEP_AFTER then self:StartGhost(Now) end
 	else
 		self.CalmSince = nil
 	end
@@ -1550,6 +1555,7 @@ end
 function Unit:WakeUp(Why)
 	if not self.Dormant then return end
 	self.Dormant = false
+	if self.Ghost then self.Ghost = false self:Settle() end
 	self:Unfreeze()
 	local Now = CurTime()
 	local T = self.T
@@ -1573,9 +1579,174 @@ function Unit:DormantSlow(Now)
 	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
 	self.Pos = BP:GetPos()
 	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
+	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
 	self:Sense(Now)
 	if self.Target then return self:WakeUp("target") end
 	if Now - (self.ThreatTime or -99) < SLEEP_CALM then return self:WakeUp("threat") end
+end
+
+-- Ghost travel -------------------------------------------------------------------------------------
+-- Most of a war's driving happens where nobody is. A vehicle on a real route (lanes or the nav graph, not a straight
+-- guess) with no target, no threat for SLEEP_CALM s and no human within GHOST_FAR goes dormant (frozen, engines and
+-- turrets off) and is carried along its route at GHOST_SPEED, GHOST_DT at a time: its free parts are moved and turned
+-- together (parented parts follow), held at its own ride height over the ground below. It turns real (Unit:Settle, then
+-- Unit:WakeUp) the moment a human comes within GHOST_NEAR, it sees a target, it is hit, it is given a new order or it
+-- arrives. Settle puts it on clear, dry ground first: where it is, else the nearest route waypoint that is clear.
+-- pb_ghost_travel 1 turns it on.
+
+local GTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local GOut = GTr.output
+local GPos, GFrom, GTo = Vector(), Vector(), Vector()
+
+--- Squared distance to the nearest living human (math.huge with none).
+function Units.NearestHuman2(Pos)
+	local Best = math.huge
+	for _, P in ipairs(player.GetHumans()) do
+		if P:Alive() then
+			local D = P:GetPos():DistToSqr(Pos)
+			if D < Best then Best = D end
+		end
+	end
+	return Best
+end
+
+--- World ground height under (X, Y) near Z, or nil.
+local function GroundAt(X, Y, Z)
+	GFrom:SetUnpacked(X, Y, Z + 300)
+	GTo:SetUnpacked(X, Y, Z - 900)
+	GTr.start, GTr.endpos = GFrom, GTo
+	util.TraceLine(GTr)
+	return GOut.Hit and GOut.HitPos.z or nil
+end
+Units.GroundAt = GroundAt
+
+function Unit:CanGhost(Now)
+	if not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
+	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
+	local P = self.Path
+	if not P or self.PathFallback or self.PathWhy == "direct" or not P[self.PathIdx] then return false end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM or Now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Now < self.RecoverUntil or self.FlipTime > 0 or self.Baseplate:WaterLevel() > 0 then return false end
+	return Units.NearestHuman2(self.Pos) > GHOST_FAR2
+end
+
+function Unit:StartGhost(Now)
+	local Ground = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
+	if not Ground then self.CalmSince = nil return end
+	self.RideH = math_Clamp(self.Pos.z - Ground, 0, 300)
+	self:Sleep(Now)
+	-- Every part not riding on a parent moves (physical or not); parented parts follow their parents.
+	local Set = {}
+	for _, E in ipairs(self.Ents) do if IsValid(E) and not IsValid(E:GetParent()) then Set[#Set + 1] = E end end
+	self.GhostSet, self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = Set, true, false, Now, Now
+	self.WantsMove, self.Why = true, "ghost"
+	Units.Ghosts = (Units.Ghosts or 0) + 1
+end
+
+--- Moves the whole vehicle: plate to (X, Y, Z), turned DYaw degrees about the world vertical through the plate.
+function Unit:GhostMove(X, Y, Z, DYaw)
+	local BP = self.Baseplate
+	local Pv = BP:GetPos()
+	local R = math_rad(DYaw)
+	local C, S = math.cos(R), math.sin(R)
+	for _, E in ipairs(self.GhostSet or {}) do
+		if IsValid(E) then
+			local EP = E:GetPos()
+			local Rx, Ry = EP.x - Pv.x, EP.y - Pv.y
+			GPos:SetUnpacked(X + Rx * C - Ry * S, Y + Rx * S + Ry * C, Z + (EP.z - Pv.z))
+			E:SetPos(GPos)
+			if DYaw ~= 0 then
+				local A = E:GetAngles()
+				A.y = A.y + DYaw
+				E:SetAngles(A)
+			end
+		end
+	end
+	self.Pos = BP:GetPos()
+	self.SleepPos = self.Pos
+	self.GhostPlaced = true
+end
+
+function Unit:GhostStep(Now)
+	if not IsValid(self.Baseplate) then return end
+	local Dt = math_min(Now - (self.GhostT or Now), 1)
+	self.GhostT = Now
+	local P = self.Path
+	local WP = P and P[self.PathIdx]
+	if not WP then return self:GhostArrive() end
+	local Pos, Step = self.Pos, GHOST_SPEED * Dt
+	local Dx, Dy = WP.x - Pos.x, WP.y - Pos.y
+	local Dist = math_sqrt(Dx * Dx + Dy * Dy)
+	local NX, NY
+	if Dist <= Step then
+		NX, NY = WP.x, WP.y
+		self.PathIdx = self.PathIdx + 1
+	else
+		NX, NY = Pos.x + Dx / Dist * Step, Pos.y + Dy / Dist * Step
+	end
+	-- Turn toward the travel direction at a tank's pace (heading = the plate's forward, as Unit:Drive steers it).
+	local Heading = self.Baseplate:GetForward():Angle().y
+	local Turn = GHOST_TURN * Dt
+	local DYaw = Dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(Dy, Dx)) - Heading), -Turn, Turn) or 0
+	local Ground = GroundAt(NX, NY, Pos.z)
+	self:GhostMove(NX, NY, Ground and Ground + self.RideH or Pos.z, DYaw)
+	self.GhostDist = (self.GhostDist or 0) + math_min(Dist, Step)
+	if not P[self.PathIdx] then return self:GhostArrive() end
+end
+
+--- End of the route as a ghost: arrive as Unit:Drive would, and turn real (it sleeps again if there is nothing to do).
+function Unit:GhostArrive()
+	if not self.Arrived then self:ReportRoute(1) end
+	self.Arrived = true
+	self.InHold = (self.Order and self.Order.Type ~= "retreat") or false
+	self.WantsMove = false
+	self:WakeUp("arrived")
+end
+
+local SettleTr = { mask = MASK_SOLID, output = {} }
+local SFrom, STo, SMins, SMaxs, SWet = Vector(), Vector(), Vector(), Vector(), Vector()
+--- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is.
+function Unit:ClearAt(X, Y, Z)
+	local G = GroundAt(X, Y, Z)
+	if not G then return nil end
+	SWet:SetUnpacked(X, Y, G + 24)
+	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
+	local Half = math_min(self.HalfW or 80, 200)
+	SFrom:SetUnpacked(X, Y, G + 24)
+	STo:SetUnpacked(X, Y, G + 30)
+	SMins:SetUnpacked(-Half, -Half, 0)
+	SMaxs:SetUnpacked(Half, Half, 60)
+	SettleTr.start, SettleTr.endpos, SettleTr.mins, SettleTr.maxs = SFrom, STo, SMins, SMaxs
+	SettleTr.filter = self.T and self.T.Filter or self.Ents
+	util.TraceHull(SettleTr)
+	local O = SettleTr.output
+	if O.Hit or O.StartSolid then return nil end
+	return G
+end
+
+--- Puts a ghost back on real ground before it is unfrozen: here, else the last or next route waypoint that is clear.
+function Unit:Settle()
+	if not self.GhostPlaced or not IsValid(self.Baseplate) then self.GhostSet = nil return end
+	self.GhostPlaced = false
+	local Pos = self.Pos
+	local X, Y = Pos.x, Pos.y
+	local G = self:ClearAt(X, Y, Pos.z)
+	if not G then
+		local P = self.Path or {}
+		for _, I in ipairs({ self.PathIdx - 1, self.PathIdx, self.PathIdx - 2, self.PathIdx + 1 }) do
+			local W = P[I]
+			if W then
+				G = self:ClearAt(W.x, W.y, W.z)
+				if G then X, Y = W.x, W.y break end
+			end
+		end
+	end
+	if not G then
+		G = GroundAt(X, Y, Pos.z) or Pos.z - (self.RideH or 0)
+		Units.SettleBlind = (Units.SettleBlind or 0) + 1
+	end
+	self:GhostMove(X, Y, G + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
+	self.GhostPlaced, self.GhostSet = false, nil
 end
 
 -- Round-robin pump --------------------------------------------------------------------------------
@@ -1587,8 +1758,12 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
 		return
 	end
-	if U.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow)
-		if Now >= U.NextSlow then
+	if U.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow); a ghost also travels
+		if U.Ghost and Now >= (U.NextGhost or 0) then
+			U.NextGhost = Now + GHOST_DT
+			U:GhostStep(Now)
+		end
+		if U.Dormant and Now >= U.NextSlow then
 			U.NextSlow = Now + SLEEP_SENSE
 			U:DormantSlow(Now)
 		end

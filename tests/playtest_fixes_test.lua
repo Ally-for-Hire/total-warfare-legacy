@@ -244,4 +244,83 @@ return function(Check, Root)
 	F:Fast(202.2) F:Fast(202.3)
 	Check(Guns == 3, "fast: guns are processed while firing and once after the release")
 	PB.CV.Debug = SavedDebug
+
+	-- Ghost travel (pb_ghost_travel): unseen and calm, a vehicle on a real route is carried along it frozen at its ride
+	-- height; a human coming near settles it on clear ground and makes it real again.
+	local SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans = PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans
+	local GhostOn = true
+	PB.CV.GhostTravel = { GetBool = function() return GhostOn end }
+	PB.CV.UnitSleep = { GetBool = function() return true end }
+	local GClock = 500
+	CurTime = function() return GClock end
+	util.TraceLine = function(T) -- flat ground at z = 0 everywhere
+		local O = T.output or {}
+		O.Hit, O.HitPos = true, Vector(T.start.x, T.start.y, 0)
+		return O
+	end
+	local Humans = {}
+	player.GetHumans = function() return Humans end
+	local function GPart(X, Y, Z, Yaw, Parent)
+		local E = { Valid = true, P = Vector(X, Y, Z), A = { p = 0, y = Yaw or 0, r = 0 } }
+		local Ph = { Motion = true, Valid = true }
+		function Ph:IsMotionEnabled() return self.Motion end
+		function Ph:EnableMotion(B) self.Motion = B end
+		function Ph:Wake() end
+		E.Ph = Ph
+		function E:GetPhysicsObject() return self.Ph end
+		function E:GetParent() return Parent end
+		function E:GetPos() return Vector(self.P.x, self.P.y, self.P.z) end
+		function E:SetPos(V) self.P = Vector(V.x, V.y, V.z) end
+		function E:GetAngles() return { p = self.A.p, y = self.A.y, r = self.A.r } end
+		function E:SetAngles(A) self.A = { p = A.p, y = A.y, r = A.r } end
+		function E:GetForward() local Y = self.A.y return { Angle = function() return { y = Y } end } end
+		function E:WaterLevel() return 0 end
+		return E
+	end
+	local GP = GPart(0, 0, 50, 0)
+	local GW = GPart(0, 60, 20, 0)
+	local GT = GPart(0, 0, 90, 0, GP) -- turret, parented: follows the plate by itself
+	local GCtl = { Valid = true, ProcessDrivetrain = function() end, ProcessGuns = function() end, CFW_GetContraption = function() return nil end }
+	local G = setmetatable({ Id = 11, Entry = { Name = "G" }, Activated = true, Alive = true, Baseplate = GP, Ctrl = GCtl,
+		T = { Engines = {}, ACF_LiveData = { Turrets = {} } }, Ents = { GP, GW, GT }, Actions = {}, HalfW = 80,
+		Pos = Vector(0, 0, 50), WantsMove = true, Order = { Type = "capture", Pos = Vector(1000, 1000, 0) }, PathWhy = "lane",
+		Path = { Vector(1000, 0, 8), Vector(1000, 1000, 8) }, PathIdx = 1, RecoverUntil = 0, HaltUntil = 0, YieldUntil = 0,
+		FlipTime = 0, LastHit = 0, NextSlow = 0 }, PB.Units.Meta)
+	G.Sense = function() end
+	GhostOn = false
+	Check(G:CanGhost(GClock) == false, "ghost: off by default (pb_ghost_travel 0)")
+	GhostOn = true
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(3000, 0, 0) end }
+	Check(G:CanGhost(GClock) == false, "ghost: never with a player within 7000 u")
+	Humans[1] = nil
+	Check(G:CanGhost(GClock) == true, "ghost: calm, on a lane route, nobody near")
+	G.PathFallback = true
+	Check(G:CanGhost(GClock) == false, "ghost: never on a straight-line guess (no route)")
+	G.PathFallback = false
+	G:StartGhost(GClock)
+	Check(G.Ghost and G.Dormant and GP.Ph.Motion == false and G.RideH == 50 and #G.GhostSet == 2, "ghost: frozen, ride height measured, free parts carried")
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(math.abs(GP.P.x - 250) < 1e-6 and GP.P.z == 50 and math.abs(GW.P.x - 250) < 1e-6 and GW.P.y == 60 and GW.P.z == 20,
+		"ghost: one second carries the whole vehicle 250 u along the route, layout kept, at ride height")
+	Check(GT.P.x == 0, "ghost: parented parts are left to follow their parent")
+	for _ = 1, 3 do GClock = GClock + 1 G:GhostStep(GClock) end
+	Check(G.PathIdx == 2 and math.abs(GP.P.x - 1000) < 1e-6, "ghost: reaches a waypoint and moves on to the next")
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(math.abs(GP.A.y - 45) < 1e-6 and math.abs(GW.A.y - 45) < 1e-6, "ghost: turns toward the next leg at a tank's turn rate, every part with it")
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 2000, 0) end }
+	G:DormantSlow(GClock + 1)
+	Check(G.Dormant == false and G.Ghost == false and GP.Ph.Motion == true and GW.Ph.Motion == true and math.abs(GP.P.z - 56) < 1e-6,
+		"ghost: a player coming near settles it on the ground (ride height + 6) and makes it real")
+	Check(PB.Units.Wakes.near >= 1, "ghost: the wake is counted as near")
+	-- Arrival as a ghost: arrives, holds, real again.
+	Humans[1] = nil
+	G.WantsMove, G.Path, G.PathIdx, G.Arrived, G.InHold = true, { Vector(GP.P.x, GP.P.y + 100, 8) }, 1, false, false
+	G.Pos = GP:GetPos()
+	G:StartGhost(GClock)
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(G.Arrived == true and G.InHold == true and G.Dormant == false, "ghost: arriving holds the goal and turns real")
+	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
 end

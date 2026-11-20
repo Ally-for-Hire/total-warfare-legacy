@@ -26,6 +26,7 @@ function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
 function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
 function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
 function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
+function VMeta:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
 vector_origin = Vector()
 
 -- Mocked GMod environment -----------------------------------------------------------------------

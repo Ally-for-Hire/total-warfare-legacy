@@ -112,7 +112,7 @@ function L.Build(WithHooks)
 	}
 	R.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	R.Recycles = PB.Units and PB.Units.Recycles or {}
-	R.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {} } or nil
+	R.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0 } or nil
 	R.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	R.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
 	for _, E in pairs(L.Errors) do R.Errors[#R.Errors + 1] = E end
@@ -120,7 +120,7 @@ function L.Build(WithHooks)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
 		if U.Alive then
 			R.Units[#R.Units + 1] = { Name = U.Entry and U.Entry.Name, Base = IsValid(U.Base) and U.Base:GetFactionName() or "?", Why = U.Why,
-				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate, Dormant = U.Dormant or false,
+				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate, Dormant = U.Dormant or false, Ghost = U.Ghost or false, GhostDist = math.floor(U.GhostDist or 0),
 				SleptS = math.floor((U.SleptTotal or 0) + (U.Dormant and CurTime() - (U.SleptAt or CurTime()) or 0)) }
 		end
 	end
