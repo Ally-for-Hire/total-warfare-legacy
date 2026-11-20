@@ -368,8 +368,9 @@ function NC.Diagnose(f)
 	if f.NavBuilding then
 		Add({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })
 	elseif f.NavReady and f.NavSource == "grid" then
-		Add({ Id = "nav_grid", Sev = 1, Text = "This map has no navigation mesh, so PB built its own driving grid. That works; a real navmesh is a little smarter around buildings.",
-			Fix = "nav_generate", FixLabel = "Generate a navmesh (takes minutes)", Admin = true })
+		-- No navmesh button: the engine's nav_generate freezes the server for minutes on a large map, and the grid already
+		-- covers every base.
+		Add({ Id = "nav_grid", Sev = 1, Text = "PB built its own driving grid over the area around every base. Nothing to do." })
 	elseif not f.NavReady and not f.NavBuilding then
 		Add({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
 	end

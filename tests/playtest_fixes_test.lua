@@ -496,4 +496,32 @@ return function(check, root)
 	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
 	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
+
+	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck.
+	local savedIV = IsValid
+	IsValid = function(x) return type(x) == "table" and x.Valid == true end
+	local function Part(t) t.Valid = true return t end
+	local function Fighter(over)
+		local p = { Crates = { Part({ Amount = 30 }) }, Engines = { Part({}) }, Weapons = { Part({}) },
+			Crews = { Part({ CrewTypeID = "Driver", IsAlive = true }), Part({ CrewTypeID = "Gunner", IsAlive = true }),
+				Part({ CrewTypeID = "Commander", IsAlive = true }), Part({ CrewTypeID = "Loader", IsAlive = true }) } }
+		for k, v in pairs(over or {}) do p[k] = v end
+		return setmetatable({ Health = 1, CombatParts = p }, PB.Units.Meta)
+	end
+	check(Fighter():OutOfFight() == nil, "combat death: a whole vehicle fights on")
+	local why, atOnce = Fighter({ Crates = { Part({ Amount = 0 }), Part({ Amount = 0 }) } }):OutOfFight()
+	check(why == "no_ammo" and atOnce == true, "combat death: every crate empty is death at once")
+	check(Fighter({ Crates = { Part({}) } }):OutOfFight() == nil, "combat death: a crate reporting no count is never read as empty")
+	local f = Fighter()
+	f.Health = 0.45
+	check(select(1, f:OutOfFight()) == "heavy_damage", "combat death: half the mass gone is death")
+	local lone = Fighter()
+	for i = 1, 4 do if lone.CombatParts.Crews[i].CrewTypeID ~= "Commander" then lone.CombatParts.Crews[i].IsAlive = false end end
+	check(lone:OutOfFight() == "crew", "combat death: a lone commander left is crew loss")
+	local noDriver = Fighter()
+	noDriver.CombatParts.Crews[1].IsAlive = false
+	check(noDriver:OutOfFight() == "crew", "combat death: no living driver is crew loss")
+	check(Fighter({ Engines = { Part({ Disabled = true }) } }):OutOfFight() == "immobile", "combat death: a disabled engine is immobile")
+	check(Fighter({ Engines = { { Valid = false } }, Weapons = { { Valid = false } } }):OutOfFight() == "knocked_out", "combat death: no engine and no gun is knocked out")
+	IsValid = savedIV
 end

@@ -15,7 +15,10 @@
 PB.Paste = PB.Paste or {}
 local P = PB.Paste
 
-P.SliceMs = 5 -- entity and constraint work per tick; one part can overshoot it, the probe reports the worst tick
+-- Entity and constraint work per paste step (one part can overshoot it; the probe reports the worst tick), and a step
+-- every P.StepEvery ticks: a vehicle builds over several seconds at a small share of each tick instead of in a burst.
+P.SliceMs = 2.5
+P.StepEvery = 2
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
@@ -487,4 +490,8 @@ function P.Step()
 	if coroutine.status(job.Co) == "dead" then Close(job) end
 end
 
-PB.Sched.Every("paste_step", 0, P.Step)
+local StepTick = 0
+PB.Sched.Every("paste_step", 0, function()
+	StepTick = StepTick + 1
+	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end
+end)

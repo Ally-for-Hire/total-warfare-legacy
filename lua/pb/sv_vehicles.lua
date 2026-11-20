@@ -318,21 +318,14 @@ end
 
 local SPOT_LEVEL_DZ = 120 -- a spawn spot this far above or below the base is on another level
 local EXIT_OFFSETS = { 0, 45, -45 }
---- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
---- with (the clearest exit near Facing; nil from the navmesh fallback, meaning keep Facing).
---- Ladder: rays around the preferred facing first (several clear candidates, then the learned choice among them); then
---- known-drivable navmesh nodes nearest the base (city streets, tight yards); the caller reports failure only when both find nothing.
-function V.FindSpawnSpot(center, footprint, facing, filter)
-	-- A spot must lie on the base's own navmesh component, within 250 u (3D) of a node: that rules out rooftops,
-	-- overhangs and fenced-off islands that a straight-down trace happily accepts on a city map.
-	local nav = PB.Nav
-	local root = nav and nav.Ready and nav.Nearest(center)
-	local comp = root and nav.Comp[root]
-	local function OnNav(p)
-		if not comp then return true, nil end
-		local n, d2 = nav.Nearest(p, comp)
-		return n ~= nil and d2 < 250 * 250, n
-	end
+-- The on-nav rule applies only where the graph reaches the base: a base with no node within NAV_REACH (sparse map
+-- nodes, a partial navmesh) has nothing to check spots against, and plain clear ground counts.
+local NAV_REACH = 1500
+local DownTr = {}
+local DownData = { output = DownTr, mask = MASK_SOLID_BRUSHONLY }
+
+--- Clear spots on rings around Center (up to 5, best first by the ray order); onNav(p) -> ok, node filters them.
+local function RaySpots(center, footprint, facing, filter, onNav, nav)
 	local step = 360 / 12
 	local cands, seen = {}, {}
 	for ring = 1, 4 do
@@ -340,56 +333,87 @@ function V.FindSpawnSpot(center, footprint, facing, filter)
 		for i = 0, 11 do
 			-- 0, +30, -30, +60, -60 ... degrees around the preferred facing
 			local yaw = facing + math.ceil(i / 2) * step * (i % 2 == 0 and 1 or -1)
-			local dir = Angle(0, yaw, 0):Forward()
-			local p = center + dir * dist
-			local down = util.TraceLine({ start = p + Vector(0, 0, 300), endpos = p - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
+			local p = center + Angle(0, yaw, 0):Forward() * dist
+			DownData.start = p + Vector(0, 0, 300)
+			DownData.endpos = p - Vector(0, 0, 800)
+			util.TraceLine(DownData)
+			local down = DownTr
 			if down.Hit and down.HitNormal.z > 0.8 and not down.StartSolid then
-				local ok, node = OnNav(down.HitPos)
-				local key = V.SpotKey(down.HitPos)
-				if ok and not seen[key] and HullClear(down.HitPos, footprint, filter) then
+				local hit = down.HitPos
+				local ok, node = onNav(hit)
+				local key = V.SpotKey(hit)
+				if ok and not seen[key] and HullClear(hit, footprint, filter) then
 					seen[key] = true
 					local prior = 0.9 - 0.1 * #cands
 					local wid = node and nav.Wid and nav.Wid[node]
 					if wid then prior = prior + (wid >= footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
 					-- Another level than the base (a pit, a lower road, a roof): graph links down are one way, so a vehicle spawned
 					-- there has no route back (bigcity mob3d: AA15 / WCV units at z -11290, 111 noroute searches). Last choice only.
-					local dz = math.abs(down.HitPos.z - center.z)
-					if dz > SPOT_LEVEL_DZ then prior = prior - 0.5 end
+					if math.abs(hit.z - center.z) > SPOT_LEVEL_DZ then prior = prior - 0.5 end
 					-- A clear drivable exit toward the front (or 45 degrees off it): spawned facing it. Walled-in spots lose.
 					local exitYaw, exit = facing, -1
 					for _, off in ipairs(EXIT_OFFSETS) do
-						local f = ExitFrac(down.HitPos, footprint, facing + off, 700, filter)
+						local f = ExitFrac(hit, footprint, facing + off, 700, filter)
 						if f > exit + 0.05 then exitYaw, exit = facing + off, f end
 					end
 					prior = prior + (exit - 0.6) * 0.5 - (exit < 0.35 and 0.3 or 0)
 					-- A way out through cells where this width wedged before (learned, Units.Choke) is a worse spot.
-					if PB.Units and PB.Units.ChokePenalty then prior = prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(footprint, down.HitPos, exitYaw)) end
-					cands[#cands + 1] = { P = down.HitPos, Key = key, Prior = math.Clamp(prior, 0.1, 0.95), Yaw = exitYaw }
-					if #cands >= 5 then break end
+					if PB.Units and PB.Units.ChokePenalty then prior = prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(footprint, hit, exitYaw)) end
+					cands[#cands + 1] = { P = hit, Key = key, Prior = math.Clamp(prior, 0.1, 0.95), Yaw = exitYaw }
+					if #cands >= 5 then return cands end
 				end
 			end
 		end
-		if #cands >= 5 then break end
 	end
-	if #cands > 0 then
-		local opts = {}
-		for i, c in ipairs(cands) do opts[i] = { Key = c.Key, Prior = c.Prior } end
-		local pick = V.Spot:Choose(V.SpotCtx(center), opts)
-		for _, c in ipairs(cands) do if c.Key == pick then return c.P, c.Yaw end end
-		return cands[1].P, cands[1].Yaw
-	end
+	return cands
+end
 
-	if not (nav and nav.Ready) then return end
+local function Pick(center, cands)
+	local opts = {}
+	for i, c in ipairs(cands) do opts[i] = { Key = c.Key, Prior = c.Prior } end
+	local pick = V.Spot:Choose(V.SpotCtx(center), opts)
+	for _, c in ipairs(cands) do if c.Key == pick then return c.P, c.Yaw end end
+	return cands[1].P, cands[1].Yaw
+end
+
+local function AnyGround() return true, nil end
+
+--- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
+--- with (the clearest exit near Facing; nil from the node fallback, meaning keep Facing).
+--- Ladder: rays around the preferred facing on the base's own nav component (several clear candidates, then the
+--- learned choice among them); then known-drivable nodes nearest the base (city streets, tight yards); then the rays
+--- again on any clear ground, since open ground beats no vehicle. The caller reports failure only when all find nothing.
+function V.FindSpawnSpot(center, footprint, facing, filter)
+	-- On the base's component a spot must lie within 250 u (3D) of a node: that rules out rooftops, overhangs and
+	-- fenced-off islands that a straight-down trace happily accepts on a city map.
+	local nav = PB.Nav
+	local root, rootD2
+	if nav and nav.Ready then root, rootD2 = nav.Nearest(center) end
+	local comp = root and rootD2 < NAV_REACH * NAV_REACH and nav.Comp[root]
+	local onNav = AnyGround
+	if comp then
+		onNav = function(p)
+			local n, d2 = nav.Nearest(p, comp)
+			return n ~= nil and d2 < 250 * 250, n
+		end
+	end
+	local cands = RaySpots(center, footprint, facing, filter, onNav, nav)
+	if #cands > 0 then return Pick(center, cands) end
+	if not comp then return end -- the rays above already took any clear ground
+
 	local near, maxD2 = {}, 3500 * 3500
 	for n = 1, nav.Count do
 		local d2 = nav.Pos[n]:DistToSqr(center)
-		if d2 < maxD2 and d2 > 200 * 200 and (not comp or nav.Comp[n] == comp) then near[#near + 1] = { N = n, D2 = d2 } end
+		if d2 < maxD2 and d2 > 200 * 200 and nav.Comp[n] == comp then near[#near + 1] = { N = n, D2 = d2 } end
 	end
 	table.sort(near, function(a, b) return a.D2 < b.D2 end)
 	for i = 1, math.min(#near, 40) do
 		local p = nav.Pos[near[i].N]
 		if HullClear(p, footprint, filter) then return p end
 	end
+
+	cands = RaySpots(center, footprint, facing, filter, AnyGround, nav)
+	if #cands > 0 then return Pick(center, cands) end
 end
 
 local function PasteAt(c, pos, yaw)
@@ -667,8 +691,27 @@ PB.Sched.Every("vehicle_paste", 0.25, function(now)
 	end
 end)
 
-function V.RemoveEnts(items)
-	for _, ent in ipairs(items or {}) do
+-- A vehicle is 100-200 parts with their constraints: removed REMOVE_PER_TICK per tick, so a wreck's cleanup is no
+-- spike. Removals keep the list's order; a part already gone is skipped.
+local REMOVE_PER_TICK = 24
+local RemoveQueue, RemoveHead, RemoveTail = {}, 1, 0 -- queued parts are RemoveQueue[RemoveHead .. RemoveTail]
+local function RemoveStep()
+	local stop = math.min(RemoveTail, RemoveHead + REMOVE_PER_TICK - 1)
+	for i = RemoveHead, stop do
+		local ent = RemoveQueue[i]
+		RemoveQueue[i] = nil
 		if IsValid(ent) then ent:Remove() end
 	end
+	RemoveHead = stop + 1
+	if RemoveHead > RemoveTail then
+		RemoveHead, RemoveTail = 1, 0
+		timer.Remove("PB_RemoveEnts")
+	end
+end
+function V.RemoveEnts(items)
+	for _, ent in ipairs(items or {}) do
+		RemoveTail = RemoveTail + 1
+		RemoveQueue[RemoveTail] = ent
+	end
+	if RemoveTail >= RemoveHead and not timer.Exists("PB_RemoveEnts") then timer.Create("PB_RemoveEnts", 0, 0, RemoveStep) end
 end

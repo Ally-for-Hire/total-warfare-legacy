@@ -224,8 +224,9 @@ function ENT:Think()
 		self.PB_Far = u and u.NearestHuman2 and u.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
 	end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
-	-- about twice a second instead of twenty times).
-	local nextOne = self.NextScan
+	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
+	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
+	local nextOne = self.Goal and now or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
 		local s = self.NextShot

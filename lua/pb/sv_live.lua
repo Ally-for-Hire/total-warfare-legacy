@@ -103,7 +103,7 @@ function L.Build(withHooks)
 		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
-			Stalls = PB.Units and PB.Units.StallWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
+			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
@@ -617,6 +617,29 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		file.Write("pb_live/calib.txt", table.concat(lines, "\n"))
 		file.Write("pb_live/calib.json", util.TableToJSON(out, true))
 		MsgN("[PB-live] calib written (" .. out.On .. ")")
+		return
+	end
+	-- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
+	if args[1] == "squads" then
+		local out = {}
+		for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+			local q = { Kind = tostring(s.Kind), Base = IsValid(s.Base) and s.Base:GetFactionName() or "?", Escort = s.Escort and s.Escort.Id or nil,
+				OrderDist = s.Order and s.Pos and math.floor(s.Pos:Distance(s.Order.Pos)) or nil, Reach = s.Reach and s.Reach.Key or nil,
+				Path = s.Path and #s.Path or nil, Members = {} }
+			for _, n in ipairs(s.Members or {}) do
+				if IsValid(n) then
+					local p = n:GetPos()
+					q.Members[#q.Members + 1] = { X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
+						Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
+						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil }
+				end
+			end
+			out[#out + 1] = q
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/squads.json", util.TableToJSON({ Legged = PB.Infantry and PB.Infantry.Legged and PB.Infantry.Legged() or false,
+			NavmeshLoaded = navmesh.IsLoaded(), NavAreas = navmesh.GetNavAreaCount(), Squads = out }, true))
+		MsgN("[PB-live] squads written")
 		return
 	end
 	if args[1] == "hitches" then

@@ -1086,7 +1086,7 @@ do
 	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
 	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")
 	P = Find(With("NavSource", "grid"), "nav_grid")
-	Check(P and P.Fix == "nav_generate" and P.Sev == 1, "problems: grid navigation is information with a navmesh button")
+	Check(P and P.Fix == nil and P.Sev == 1, "problems: grid navigation is information only (no minutes-long navmesh generation offered)")
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")

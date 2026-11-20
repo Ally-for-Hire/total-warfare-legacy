@@ -63,6 +63,15 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Map-wide wars on big open maps: when the map's own nodes or navmesh do not reach every base, PB uses its own driving
+  grid (built in seconds, sized to cover every base) instead, and vehicles spawn on any clear ground near a base.
+  PB no longer suggests generating a navmesh, which froze the server for minutes.
+- Infantry stood still with an order (since the idle-soldier optimisation); they move again, in short legs along PB's
+  own path where the map has no usable nodes.
+- Destroyed vehicles no longer keep driving: a vehicle out of ammo dies at once; one with half its mass or half its
+  crew gone, no driver or gunner left, or no working engine or gun dies after a short grace. Wrecks are cleaned up a
+  few parts per tick instead of all at once.
+- Vehicles build in over a few seconds at a small share of each tick instead of in one burst.
 - `pb_max_units 0` now means no vehicles (it still allowed one; with two bases the fair share also handed one out).
 - Saved bases could be lost: a base spawned or changed in the first seconds after a map load (a perma-prop addon
   restoring its copy, a fast admin) saved over the previous session's file before PB had read it.

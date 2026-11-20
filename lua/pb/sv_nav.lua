@@ -238,7 +238,9 @@ end
 
 -- Source 3: procedural grid ----------------------------------------------------------------------
 
-local GRID_SPACING, GRID_HALF = 420, 30 -- 61x61 samples ~ 25k units square
+-- The grid covers the box around every base plus GRID_MARGIN (at least GRID_MIN_REACH from its middle, ~25k u square
+-- for one base); past GRID_HALF_MAX samples per side the spacing grows instead, so a map-wide war stays one budgeted job.
+local GRID_SPACING, GRID_MIN_REACH, GRID_MARGIN, GRID_HALF_MAX = 420, 12600, 6000, 75
 local HULL_MINS, HULL_MAXS = Vector(-44, -44, 0), Vector(44, 44, 48)
 
 local function GridCenters()
@@ -260,21 +262,24 @@ end
 
 local function BuildFromGrid()
 	local centers = GridCenters()
-	local mid, minZ, maxZ = Vector(0, 0, 0), math.huge, -math.huge
+	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
 	for _, c in ipairs(centers) do
-		mid:Add(c)
+		minX, maxX, minY, maxY = math.min(minX, c.x), math.max(maxX, c.x), math.min(minY, c.y), math.max(maxY, c.y)
 		minZ, maxZ = math.min(minZ, c.z), math.max(maxZ, c.z)
 	end
-	mid:Div(#centers)
+	local mid = Vector((minX + maxX) / 2, (minY + maxY) / 2, 0)
+	local reach = math.max(GRID_MIN_REACH, math.max(maxX - minX, maxY - minY) / 2 + GRID_MARGIN)
+	local spacing = math.max(GRID_SPACING, math.ceil(reach / GRID_HALF_MAX))
+	local half = math.ceil(reach / spacing)
 
 	local g, index = NewGraph(), {}
 	local tr = {}
 	local traceData = { mask = MASK_SOLID_BRUSHONLY, output = tr }
 	local top, bottom = maxZ + 2500, minZ - 4000
 
-	for gx = -GRID_HALF, GRID_HALF do
-		for gy = -GRID_HALF, GRID_HALF do
-			local x, y = mid.x + gx * GRID_SPACING, mid.y + gy * GRID_SPACING
+	for gx = -half, half do
+		for gy = -half, half do
+			local x, y = mid.x + gx * spacing, mid.y + gy * spacing
 			traceData.start = Vector(x, y, top)
 			traceData.endpos = Vector(x, y, bottom)
 			util_TraceLine(traceData)
@@ -289,15 +294,15 @@ local function BuildFromGrid()
 	local hullTr = {}
 	local hullData = { mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
 	local up = Vector(0, 0, 40)
-	for gx = -GRID_HALF, GRID_HALF do
-		for gy = -GRID_HALF, GRID_HALF do
+	for gx = -half, half do
+		for gy = -half, half do
 			local a = index[gx * 1024 + gy]
 			if a then
 				for dxValue = 0, 1 do
 					for dyValue = -1, 1 do
 						if dxValue == 1 or dyValue == 1 then
 							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
-							if b and math.abs(g.Pos[a].z - g.Pos[b].z) < GRID_SPACING * 0.55 then
+							if b and math.abs(g.Pos[a].z - g.Pos[b].z) < spacing * 0.55 then
 								hullData.start = g.Pos[a] + up
 								hullData.endpos = g.Pos[b] + up
 								util_TraceHull(hullData)
@@ -319,30 +324,108 @@ end
 
 -- Build orchestration ----------------------------------------------------------------------------
 
+-- Coverage (auto source only): a navmesh or node graph with no node within COVER_DIST of some base leaves that base
+-- without spawn spots or routes, and node graphs that are mostly islands (largest connected piece under MIN_MAIN_SHARE
+-- of the nodes; gm_freespace_09_extended: 909 nodes in ~470 pieces, a base 14.8k u from any node) give no routes
+-- across the map. Either way the grid, which is sized to cover every base, is used instead.
+local COVER_DIST, MIN_MAIN_SHARE = 1500, 0.4
+
+local function LargestShare(g)
+	local seen, best = {}, 0
+	for start = 1, g.Count do
+		if not seen[start] then
+			local size, stack, top = 0, { start }, 1
+			seen[start] = true
+			while top > 0 do
+				local n = stack[top]
+				stack[top] = nil
+				top, size = top - 1, size + 1
+				local l = g.Adj[n]
+				for i = 1, #l do
+					local m = l[i]
+					if not seen[m] then seen[m] = true top = top + 1 stack[top] = m end
+				end
+			end
+			if size > best then best = size end
+			Yield()
+		end
+	end
+	return g.Count > 0 and best / g.Count or 0
+end
+
+--- Distance from the first base with no graph node within COVER_DIST to its nearest node; nil when every base is covered.
+local function UncoveredDist(g, bases)
+	local lim = COVER_DIST * COVER_DIST
+	for _, p in ipairs(bases) do
+		local best = math.huge
+		for n = 1, g.Count do
+			local d = g.Pos[n]:DistToSqr(p)
+			if d < best then best = d if d < lim then break end end
+			if n % 2048 == 0 then Yield() end
+		end
+		if best >= lim then return math.sqrt(best) end
+	end
+end
+
+local function Skip(source, why) print(string.format("[PB] Nav: %s not used (%s); PB's own grid covers the bases instead", source, why)) end
+
 function Nav.Build(force)
 	if PB.Sched.JobRunning("nav_build") then return end
 	if Nav.Ready and not force then return end
 
 	local forced = PB.CV.NavSource:GetString()
+	local bases, builtFor = {}, {}
+	for _, b in ipairs(PB.ActiveBases()) do bases[#bases + 1] = b:GetPos() builtFor[b] = true end
+	Nav.BuiltFor = builtFor
 	PB.Sched.Job("nav_build", function()
 		local g
 		if forced == "auto" or forced == "navmesh" then
 			g = BuildFromNavmesh()
+			local far = g and forced == "auto" and UncoveredDist(g, bases)
+			if far then Skip("navmesh", string.format("a base is %d u from it", far)) g = nil end
 			if g then return Finalize(g, "navmesh") end
 		end
 		if forced == "auto" or forced == "ain" then
 			g = BuildFromAIN()
+			if g and forced == "auto" then
+				local share, far = LargestShare(g), UncoveredDist(g, bases)
+				if share < MIN_MAIN_SHARE then
+					Skip("ai nodes", string.format("largest connected piece is %d%% of %d nodes", math.floor(share * 100), g.Count))
+					g = nil
+				elseif far then
+					Skip("ai nodes", string.format("a base is %d u from any node", far))
+					g = nil
+				end
+			end
 			if g then return Finalize(g, "ai nodes") end
 		end
 		Finalize(BuildFromGrid(), "grid")
 	end)
 end
 
+--- True when a base the current graph was not built for has no node within COVER_DIST (placed after the build, outside
+--- the grid or beyond a partial navmesh). Each base triggers at most one rebuild: the rebuild records it in BuiltFor.
+local function NeedsCover()
+	if not Nav.Ready or PB.CV.NavSource:GetString() ~= "auto" then return false end
+	local builtFor = Nav.BuiltFor or {}
+	for _, b in ipairs(PB.ActiveBases()) do
+		if not builtFor[b] then
+			local n, d2 = Nav.Nearest(b:GetPos())
+			if not n or d2 >= COVER_DIST * COVER_DIST then return true end
+		end
+	end
+	return false
+end
+
 hook.Add("InitPostEntity", "PB_NavBuild", function() timer.Simple(4, function() Nav.Build() end) end)
 -- No usable graph yet (a map with neither navmesh nor nodes whose first grid found no ground): build again around the
 -- players and bases once there are some.
 timer.Create("PB_NavRetry", 10, 0, function()
-	if Nav.Ready or PB.Sched.JobRunning("nav_build") then return end
+	if PB.Sched.JobRunning("nav_build") then return end
+	if Nav.Ready then
+		if NeedsCover() then Nav.Build(true) end
+		return
+	end
 	if #player.GetAll() > 0 or #PB.ActiveBases() > 0 then Nav.Build(true) end
 end)
 concommand.Add("pb_nav_rebuild", function(ply)

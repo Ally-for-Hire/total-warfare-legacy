@@ -1373,6 +1373,79 @@ function Unit:HullDown(now)
 	self.Arrived, self.InHold = false, false
 end
 
+-- Combat death: a vehicle that can no longer fight is a wreck, not a unit that keeps driving, aiming and holding its
+-- base's cap. Out of ammo (every crate empty or gone) is death at once. Heavily damaged (HEAVY_DAMAGE of the settled
+-- mass left), crewed by fewer than CREW_LEFT of its crew or by no living driver or no living gunner, without a working
+-- engine, or without a working gun is death after its grace (ACF's legality checks disable parts for a few seconds).
+-- Parts are listed once after the paste settles, so a check walks only those few parts.
+local HEAVY_DAMAGE, CREW_LEFT = 0.5, 0.5
+local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 }
+local function Working(list)
+	local n = 0
+	for i = 1, #list do
+		local e = list[i]
+		if IsValid(e) and not e.Disabled then n = n + 1 end
+	end
+	return n
+end
+local function Listed(t, name, out)
+	local v = PB.ACFLink(t, name)
+	if type(v) ~= "table" then return out end
+	for k, x in pairs(v) do
+		local e = (type(k) ~= "number" and IsValid(k)) and k or (IsValid(x) and x) or nil
+		if e then out[#out + 1] = e end
+	end
+	return out
+end
+
+function Unit:ListCombatParts()
+	local crews, crates = {}, {}
+	for _, ent in ipairs(self.Ents) do
+		if IsValid(ent) then
+			local c = ent:GetClass()
+			if c == "acf_crew" then crews[#crews + 1] = ent elseif c == "acf_ammo" then crates[#crates + 1] = ent end
+		end
+	end
+	local t = IsValid(self.Ctrl) and self.Ctrl:GetTable() or {}
+	self.CombatParts = { Crews = crews, Crates = crates, Engines = Listed(t, "Engines", {}), Weapons = Listed(t, "Weapons", {}) }
+end
+
+--- The reason this vehicle can no longer fight, or nil. Returns the reason and whether it counts at once.
+function Unit:OutOfFight()
+	local p = self.CombatParts
+	if not p then return end
+	if #p.Crates > 0 then
+		local rounds = 0
+		for i = 1, #p.Crates do
+			local c = p.Crates[i]
+			if IsValid(c) then
+				-- A crate that reports no count (another ACF version) is never read as empty.
+				rounds = rounds + (tonumber(c.Amount) or math.huge)
+			end
+		end
+		if rounds <= 0 then return "no_ammo", true end
+	end
+	if self.Health < HEAVY_DAMAGE then return "heavy_damage", true end
+	if #p.Crews > 0 then
+		local alive, driver, gunner, hasDriver, hasGunner = 0, false, false, false, false
+		for i = 1, #p.Crews do
+			local c = p.Crews[i]
+			local role = c.PB_Role
+			if role == nil and IsValid(c) then role = tostring(c.CrewTypeID or "") c.PB_Role = role end
+			if role == "Driver" then hasDriver = true elseif role == "Gunner" then hasGunner = true end
+			if IsValid(c) and c.IsAlive ~= false then
+				alive = alive + 1
+				if role == "Driver" then driver = true elseif role == "Gunner" then gunner = true end
+			end
+		end
+		if alive < #p.Crews * CREW_LEFT or (hasDriver and not driver) or (hasGunner and not gunner) then return "crew" end
+	end
+	local engines, weapons = #p.Engines > 0 and Working(p.Engines), #p.Weapons > 0 and Working(p.Weapons)
+	if engines == 0 and weapons == 0 then return "knocked_out" end
+	if engines == 0 then return "immobile" end
+	if weapons == 0 then return "disarmed" end
+end
+
 function Unit:Slow(now)
 	-- Death / disable checks.
 	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then return self:Die("removed") end
@@ -1406,6 +1479,16 @@ function Unit:Slow(now)
 	end
 	self.Health = mass / self.InitialMass
 	if self.Health < 0.2 then return self:Die("health") end
+	if self.MassSettled and not self.Inserted then
+		if not self.CombatParts then self:ListCombatParts() end
+		local why, atOnce = self:OutOfFight()
+		if why then
+			if self.OutWhy ~= why then self.OutWhy, self.OutSince = why, now end
+			if atOnce or now - self.OutSince >= GRACE[why] then return self:Die(why) end
+		else
+			self.OutWhy, self.OutSince = nil, nil
+		end
+	end
 
 	if self.Baseplate:GetUp().z < 0.25 then
 		self.FlipTime = self.FlipTime + SLOW_DT
@@ -1949,6 +2032,8 @@ function Unit:Die(why)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 	end
 	self.DeathWhy = why or "?"
+	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
+	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()
 	local killer = self.LastAttacker
 	if IsValid(self.Base) and self.Base.PBState then self.Base.PBState.Stats.Lost = self.Base.PBState.Stats.Lost + 1 end

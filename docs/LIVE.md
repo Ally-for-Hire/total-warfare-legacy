@@ -16,7 +16,8 @@ units and their trouble, team kills, paste and prop-protection counters, and eac
 ACF state that decides entry (unlinked crew, all crew killed, seat legality). `report --seats` additionally asks every
 `CanPlayerEnterVehicle` hook by name which one refuses (explicit only: ACF's hooks show the player a warning when asked).
 
-Stalls: `Counters.Stalls` counts every vehicle stall by cause and `Counters.WaterEscapes` every water escape, uncapped.
+Deaths: `Counters.Deaths` counts every vehicle death by cause (crew, no_ammo, heavy_damage, knocked_out, immobile,
+disarmed, health, flipped, removed). Stalls: `Counters.Stalls` counts every vehicle stall by cause and `Counters.WaterEscapes` every water escape, uncapped.
 Use them, not the console: `[PB-stall]` lines stop after 300 per rolling hour (a flood guard), so counting console
 lines in a long session undercounts (it once read "no stalls" while vehicles were still stalling).
 
@@ -31,6 +32,7 @@ kills, lag windows).
 | Sub | What it measures |
 |---|---|
 | `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
+| `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
 | `prof` | server hook/timer cost by name |
 | `alloc` | garbage per hook (KB/s) and total heap growth, ACF_OnTick listeners included |
 | `hitches` | the last 40 ticks over 100 ms with entity churn, ACF damage, paste, PB ms and heap drop |

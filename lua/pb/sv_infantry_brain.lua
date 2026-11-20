@@ -10,12 +10,61 @@ local function Engaged(npc)
 	return IsValid(e) and e:GetPos():DistToSqr(npc:GetPos()) < 3500 * 3500
 end
 
+-- HL2 soldiers plan routes on the map's AI node graph only. When PB's nav is not that graph (a navmesh, or PB's grid
+-- because the nodes are missing or islands) the engine still walks straight local routes of up to ~600 u, so a goal
+-- farther than LEG is given as a leg of LEG u toward it, renewed as the soldier arrives (squad think, 1 Hz).
+local LEG = 450
+local function Legged()
+	local nav = PB.Nav
+	return nav ~= nil and nav.Ready == true and nav.Source ~= "ai nodes"
+end
+Inf.Legged = Legged
+
+local LegTr = {}
+local LegData = { output = LegTr, mask = MASK_SOLID_BRUSHONLY }
+local function LegPoint(from, to)
+	local dir = to - from
+	dir.z = 0
+	dir:Normalize()
+	local p = from + dir * LEG
+	LegData.start = Vector(p.x, p.y, from.z + 200)
+	LegData.endpos = Vector(p.x, p.y, from.z - 400)
+	util.TraceLine(LegData)
+	if LegTr.Hit and not LegTr.StartSolid then return LegTr.HitPos end
+	return p
+end
+
 local function MoveTo(npc, pos, run)
-	if npc:GetPos():DistToSqr(pos) < 200 * 200 then return end
-	if npc:IsCurrentSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO) and npc.PB_Goal and npc.PB_Goal:DistToSqr(pos) < 150 * 150 then return end
+	local from = npc:GetPos()
+	if from:DistToSqr(pos) < 200 * 200 then return end
+	local sched = run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
+	local leg = npc.PB_Leg
+	if npc:IsCurrentSchedule(sched) and npc.PB_Goal and npc.PB_Goal:DistToSqr(pos) < 150 * 150
+		and not (leg and from:DistToSqr(leg) < 200 * 200) then return end
 	npc.PB_Goal = pos
-	npc:SetLastPosition(pos)
-	npc:SetSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
+	local to = pos
+	if Legged() and from:DistToSqr(pos) > LEG * LEG then to = LegPoint(from, pos) npc.PB_Leg = to else npc.PB_Leg = nil end
+	npc:SetLastPosition(to)
+	npc:SetSchedule(sched)
+end
+
+-- Legged squads with an order follow PB's own path to its target (hull-checked grid or navmesh links, so walls and
+-- cliffs between legs are routed around), one waypoint at a time; a path is asked again for a new target or after
+-- PATH_AGE s, at most every PATH_ASK s per squad.
+local PATH_AGE, PATH_ASK, WAYPOINT_DONE = 20, 3, 350
+local function Waypoint(squad, target, now)
+	if not Legged() or squad.Pos:DistToSqr(target) < 4 * LEG * LEG then return target end
+	local fresh = squad.Path and squad.PathTo:DistToSqr(target) < 300 * 300
+	if (not fresh or now > squad.PathAt + PATH_AGE) and now > (squad.PathAsk or 0) then
+		squad.PathAsk = now + PATH_ASK
+		PB.Nav.Request(squad, squad.Pos, target, nil, function(path)
+			if path and #path > 0 then squad.Path, squad.PathTo, squad.PathAt, squad.PathI = path, target, CurTime(), 1 end
+		end)
+	end
+	if not fresh then return target end
+	local path = squad.Path
+	while squad.PathI < #path and squad.Pos:DistToSqr(path[squad.PathI]) < WAYPOINT_DONE * WAYPOINT_DONE do squad.PathI = squad.PathI + 1 end
+	return path[squad.PathI]
 end
 
 -- Pinners: what our infantry is fighting right now, per base (a vehicle's unit, else the NPC or player). Friendly
@@ -211,6 +260,7 @@ local function ThinkSquad(squad, now)
 		squad.CoverSince = nil
 	end
 	local target, run = SquadReach(squad, goal, now, false)
+	target = Waypoint(squad, target, now)
 	local dir = target - squad.Pos
 	dir.z = 0
 	dir:Normalize()
