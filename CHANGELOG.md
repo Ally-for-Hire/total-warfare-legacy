@@ -31,6 +31,7 @@
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
 - Bounding overwatch: near the enemy, vehicles advancing on one objective take turns, half moving while half covers.
+- Formations: an attack goes in as a wedge with its heaviest vehicle at the point.
 - Scouting: while an attack gathers, a light tank watches the objective from 2500 u out, so the general knows what is
   there before it commits.
 - Armour backs up its infantry: vehicles prefer whatever their own soldiers are fighting right now.

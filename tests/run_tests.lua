@@ -723,6 +723,21 @@ do
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
 
+	-- Formation slots (Gen.Slot): the wedge's point leads, pairs fall back symmetrically; the line is centred and even.
+	do
+		local X1, Y1 = Gen.Slot("wedge", 0, 0, 1, 0, 1, 5, 300)
+		local X2, Y2 = Gen.Slot("wedge", 0, 0, 1, 0, 2, 5, 300)
+		local X3, Y3 = Gen.Slot("wedge", 0, 0, 1, 0, 3, 5, 300)
+		local X4 = Gen.Slot("wedge", 0, 0, 1, 0, 4, 5, 300)
+		Check(X1 == 0 and Y1 == 0 and X2 == -300 and X3 == -300 and Y2 == -Y3 and math.abs(Y2) == 300 and X4 == -600,
+			"formation: wedge point at the front, pairs behind it on both sides, rows widening")
+		local LA, LB = Gen.Slot("line", 100, 0, 1, 0, 1, 3, 250), Gen.Slot("line", 100, 0, 1, 0, 3, 3, 250)
+		local _, YA = Gen.Slot("line", 100, 0, 1, 0, 1, 3, 250)
+		local _, YM = Gen.Slot("line", 100, 0, 1, 0, 2, 3, 250)
+		local _, YC = Gen.Slot("line", 100, 0, 1, 0, 3, 3, 250)
+		Check(LA == 100 and LB == 100 and YM == 0 and YA == -YC and math.abs(YA) == 250, "formation: line abreast across the direction, centred")
+	end
+
 	-- Two generals in a toy war (tests/general_sim.lua): they mass, keep reserves, do not thrash.
 	local Sim = dofile(Root .. "tests/general_sim.lua")
 	math.randomseed(3)
@@ -751,6 +766,39 @@ do
 	local N = Sim.New({ Naive = 2 })
 	Sim.Run(N, 1200)
 	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+	-- A/B of general features (docs/GENERAL.md): PB_GEN_AB=Formations,Scout [PB_GEN_OFF=...] runs each named Cfg flag off and on over
+	-- seeds 1-8 (PB_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
+	-- otherwise carry one game's lessons into the next and confound the comparison).
+	local AB = os.getenv("PB_GEN_AB")
+	if AB then
+		local SavedC, SavedA = Gen.Counter, Gen.Assault
+		local Off = {} -- PB_GEN_OFF=Scout holds those flags off for the whole A/B (to measure combinations)
+		for F in (os.getenv("PB_GEN_OFF") or ""):gmatch("[%w_]+") do Off[F] = Gen.Cfg[F] Gen.Cfg[F] = false end
+		local function Fresh()
+			Gen.Counter = PB.Adapt.New({ Name = "counter", Decay = 0.97 })
+			Gen.Assault = PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
+		end
+		for Flag in AB:gmatch("[%w_]+") do
+			local Saved = Gen.Cfg[Flag]
+			for _, On in ipairs({ false, true }) do
+				Gen.Cfg[Flag] = On
+				local K, L, Zn, D = 0, 0, 0, 0
+				for Seed = 1, tonumber(os.getenv("PB_GEN_AB_SEEDS") or 8) do
+					Fresh() math.randomseed(Seed)
+					local X = Sim.New({ Naive = 2 }) Sim.Run(X, 1200)
+					K, L, Zn = K + X.Sides[1].Killed, L + X.Sides[1].Lost, Zn + Sim.Held(X, 1) - Sim.Held(X, 2)
+					Fresh() math.randomseed(Seed)
+					local Y = Sim.New() Sim.Run(Y, 1200)
+					D = D + Y.Deaths
+				end
+				print(string.format("  A/B %s=%s: vs rusher killed %.0f lost %.0f (exchange %.2f), zone margin %+d; general vs general deaths %d",
+					Flag, tostring(On), K, L, K / math.max(L, 1), Zn, D))
+			end
+			Gen.Cfg[Flag] = Saved
+		end
+		Gen.Counter, Gen.Assault = SavedC, SavedA
+		for F, V in pairs(Off) do Gen.Cfg[F] = V end
+	end
 
 	-- Cost: one think over 20 zones, 60 units, 40 threats.
 	G = Gen.New()
