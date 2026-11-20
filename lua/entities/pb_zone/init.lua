@@ -1,3 +1,4 @@
+-- PB capture zone: a point the armies fight over (sv_zones.lua runs capture; auto zones are placed from the nav graph).
 AddCSLuaFile("shared.lua")
 AddCSLuaFile("cl_init.lua")
 include("shared.lua")

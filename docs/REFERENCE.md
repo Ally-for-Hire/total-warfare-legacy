@@ -102,3 +102,62 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ZoneCaptured` | lua/pb/sv_zones.lua |
 | `PB_ZoneLost` | lua/pb/sv_zones.lua |
 | `PB_ZonesChanged` | lua/pb/sv_net.lua, lua/pb/sv_war.lua, lua/pb/sv_zones.lua |
+
+## Modules
+
+Each file's own first comment line (docs/ARCHITECTURE.md has how they fit together).
+
+| File | What it is |
+|---|---|
+| `lua/autorun/pb_npc_bases.lua` | PB NPC Bases - loader. |
+| `lua/entities/pb_base/` | PB base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander (sv_commander.lua) runs its army. |
+| `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_at.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
+| `lua/entities/pb_soldier.lua` | PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, docs/SOLDIER.md). |
+| `lua/entities/pb_zone/` | PB capture zone: a point the armies fight over (sv_zones.lua runs capture; auto zones are placed from the nav graph). |
+| `lua/pb/cl_ambience.lua` | Distant war, client side (docs/AMBIENCE.md; events from sv_ambience.lua). |
+| `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
+| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
+| `lua/pb/cl_menu.lua` | PB Menu. |
+| `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
+| `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
+| `lua/pb/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
+| `lua/pb/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
+| `lua/pb/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
+| `lua/pb/sv_ambience.lua` | Distant war (docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
+| `lua/pb/sv_brain.lua` | PB brains (docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
+| `lua/pb/sv_chips.lua` | Chip stripping. |
+| `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
+| `lua/pb/sv_debug.lua` | PB flight recorder (server). |
+| `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
+| `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
+| `lua/pb/sv_dupecodec.lua` | Pure-Lua reader for AdvDupe2 revision-5 dupe files. |
+| `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
+| `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
+| `lua/pb/sv_general.lua` | The general: one faction's strategy layer (docs/GENERAL.md). |
+| `lua/pb/sv_governor.lua` | Load governor (docs/PERF.md, PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices"). |
+| `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square cells,... |
+| `lua/pb/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
+| `lua/pb/sv_infantry.lua` | Infantry squads: HL2 engine NPCs (pb_infantry_engine 0) or PB soldiers (1, entities/pb_soldier.lua), grouped into squads that fight alongside the... |
+| `lua/pb/sv_infantry_aim.lua` | Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice. |
+| `lua/pb/sv_infantry_at.lua` | Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the best hostile contraption in range:... |
+| `lua/pb/sv_infantry_brain.lua` | Squad brains: escort slots, movement and the 4 Hz think task (split from sv_infantry.lua). |
+| `lua/pb/sv_infantry_cover.lua` | Infantry cover against vehicles (docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots. |
+| `lua/pb/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by PB. |
+| `lua/pb/sv_infantry_targets.lua` | Infantry anti-armour targets beyond PB's own vehicles, and damage attribution for infantry weapons. |
+| `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
+| `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
+| `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (docs/GENERAL.md). |
+| `lua/pb/sv_live.lua` | Live play reports for the owner's own game (tools/live.py, docs/LIVE.md). |
+| `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
+| `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
+| `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring, plain-language error text,... |
+| `lua/pb/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
+| `lua/pb/sv_paste.lua` | PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so spawning a vehicle never... |
+| `lua/pb/sv_paste_constraints.lua` | Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526) with Player == nil and... |
+| `lua/pb/sv_persist.lua` | Per-map persistence. |
+| `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
+| `lua/pb/sv_unit.lua` | NPC vehicle brain. |
+| `lua/pb/sv_vehicles.lua` | Vehicle library. |
+| `lua/pb/sv_vnav.lua` | PB vehicle lanes (docs/VNAV.md): a vehicle-only navigation lattice. |
+| `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |
+| `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |

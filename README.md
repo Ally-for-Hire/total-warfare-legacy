@@ -133,6 +133,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 - **ACF-3:** use the `dev` branch (or newer). Dupes saved on `dev` keep their links in `ACF_UserData`; `master` drops
   them on paste. PB reads controller links in both formats (`lua/pb/sv_acf_compat.lua`).
+- **For developers:** `docs/ARCHITECTURE.md` (how the parts fit together) and `docs/REFERENCE.md` (every convar,
+  command, hook and file, generated from the source).
 - **Live testing in your own game:** `tools/live.py` and `pb_live_report` (docs/LIVE.md): reports, lag and render
   profiles, paste watch with ACF autotest, ownership dumps.
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and

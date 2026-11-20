@@ -82,4 +82,5 @@
   whose they are, with an admin button that removes exactly those props. PB never shoots or deletes them on its own.
 - Renamed: the debug overlay convar is now `pb_debug_draw` (`pb_debug` is the debug status command; the two names
   clashed). Every convar, command and hook is listed in `docs/REFERENCE.md`, generated from the source.
+- `docs/ARCHITECTURE.md` for developers; `docs/REFERENCE.md` also lists every file with its purpose.
 - `python tools/check.py --gma`: compile, tests, regression guard, addon.json and a Workshop package build in one go.

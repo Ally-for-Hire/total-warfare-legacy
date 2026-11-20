@@ -1,4 +1,5 @@
--- Infantry squads: real HL2 NPCs grouped into engine squads that fight alongside the armor.
+-- Infantry squads: HL2 engine NPCs (pb_infantry_engine 0) or PB soldiers (1, entities/pb_soldier.lua), grouped into
+-- squads that fight alongside the armor.
 --
 -- Tactics: a squad escorting a vehicle keeps to slots on the vehicle's far side from the
 -- threat (using the hull as cover) and moves when it moves; once engaged, the engine's own squad

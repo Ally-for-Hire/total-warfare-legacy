@@ -29,6 +29,45 @@ def sources():
                     yield os.path.relpath(p, ROOT).replace("\\", "/"), open(p, encoding="utf-8").read()
 
 
+def describe(text):
+    """The file's opening comment, joined across lines up to its first sentence end (cut at ~150 characters)."""
+    lines, started = [], False
+    for line in text.splitlines()[:12]:
+        t = line.strip()
+        if t.startswith("--"):
+            t = t.lstrip("-").strip()
+            if t:
+                lines.append(t)
+                started = True
+                if t.endswith(".") or ". " in t:
+                    break
+        elif started:
+            break
+    if not lines:
+        return "(no description)"
+    s = " ".join(lines)
+    cut = s.find(". ")
+    if 0 < cut < 150:
+        s = s[:cut + 1]
+    elif len(s) > 150:
+        s = s[:147].rsplit(" ", 1)[0] + "..."
+    return s
+
+
+def modules():
+    rows = []
+    for rel, text in sources():
+        parts = rel.split("/")
+        if parts[1] == "entities" and len(parts) == 4:  # a folder entity: describe it once, by init.lua or shared.lua
+            if parts[3] not in ("init.lua", "shared.lua"):
+                continue
+            if parts[3] == "shared.lua" and os.path.exists(os.path.join(ROOT, *parts[:3], "init.lua")):
+                continue
+            rel = "/".join(parts[:3]) + "/"
+        rows.append((rel, describe(text)))
+    return sorted(rows)
+
+
 def build():
     server, client, cmds, hooks = {}, {}, {}, {}
     for rel, text in sources():
@@ -73,6 +112,10 @@ def build():
     out += ["", "## Hooks PB fires", "", "Other addons can listen with `hook.Add(\"<name>\", ...)`.", "", "| Hook | Fired in |", "|---|---|"]
     for k in sorted(hooks):
         out.append(f"| `{k}` | {', '.join(sorted(hooks[k]))} |")
+    out += ["", "## Modules", "", "Each file's own first comment line (docs/ARCHITECTURE.md has how they fit together).", "",
+            "| File | What it is |", "|---|---|"]
+    for rel, d in modules():
+        out.append(f"| `{rel}` | {esc(d)} |")
     return "\n".join(out) + "\n"
 
 
