@@ -72,10 +72,28 @@ function PB.Provoke(Ply, Base, Killed)
 	local Steps = math.max(A.Kills, 1)
 	local Len = math.min(Steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
 	A.Until = math.max(A.Until, Now + Len)
+	A.Base = Base
+	PB.SendAggro(Ply)
 	if PB.NotifyPlayer and (not Was or Killed) then
 		PB.NotifyPlayer(Ply, string.format("%s now treats you as an enemy for %d:%02d", Base:GetFactionName(),
 			math.floor((A.Until - Now) / 60), math.floor((A.Until - Now) % 60)), Color(255, 90, 70))
 	end
+end
+
+--- Tells a player which factions are hostile to them and until when (HUD countdown, cl_hud.lua). Sent on change only.
+function PB.SendAggro(Ply)
+	if not (net and PB.Net and PB.Net.Aggro and IsValid(Ply)) then return end
+	local Now, List = CurTime(), {}
+	for _, A in pairs(Ply.PB_Aggro or {}) do
+		if A.Until > Now and IsValid(A.Base) and #List < 7 then List[#List + 1] = A end
+	end
+	net.Start(PB.Net.Aggro)
+	net.WriteUInt(#List, 3)
+	for _, A in ipairs(List) do
+		net.WriteUInt(A.Base:EntIndex(), MAX_EDICT_BITS)
+		net.WriteFloat(A.Until)
+	end
+	net.Send(Ply)
 end
 
 -- Who owns a PB thing (vehicle part or soldier)?

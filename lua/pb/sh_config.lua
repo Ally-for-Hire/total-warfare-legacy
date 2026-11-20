@@ -89,6 +89,7 @@ PB.Net = {
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 }
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",

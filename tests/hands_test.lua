@@ -21,4 +21,19 @@ return function(Check, Root)
 	Check(Tool(Admin, { Entity = Part }) == nil and Tool(Player, { Entity = Prop }) == nil, "hands: admins may; other props are not PB's business")
 	Check(Prop2(Player, "remover", Part) == false and Grav(Player, Part) == false and Unf(Player, Part) == false,
 		"hands: no properties, gravity gun or unfreeze on PB parts for players")
+
+	-- Aggro countdown: provoking a faction sends the player their hostile factions and until when.
+	local SavedNet, SavedNames, SavedCV, SavedNotify, SavedMEB = net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS
+	local Msg
+	net = { Start = function() Msg = {} end, WriteUInt = function(V) Msg[#Msg + 1] = V end, WriteFloat = function(V) Msg[#Msg + 1] = V end, Send = function() end }
+	PB.Net, MAX_EDICT_BITS = { Aggro = "pb_aggro" }, 13
+	PB.CV = setmetatable({ AggroMinutes = { GetFloat = function() return 1 end }, AggroMax = { GetFloat = function() return 5 end } }, { __index = SavedCV })
+	PB.NotifyPlayer = function() end
+	local SavedColor = Color
+	Color = Color or function(R, G, B) return { r = R, g = G, b = B } end
+	local Ply = { Valid = true, IsPlayer = function() return true end }
+	local Fac = { Valid = true, EntIndex = function() return 42 end, GetFactionName = function() return "F" end, GetAlliance = function() return 0 end, GetPersistID = function() return "f1" end }
+	PB.Provoke(Ply, Fac, true)
+	Check(Msg and Msg[1] == 1 and Msg[2] == 42 and Msg[3] and Msg[3] > CurTime(), "aggro: a provoked player is told the hostile faction and until when")
+	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = SavedNet, SavedNames, SavedCV, SavedNotify, SavedMEB, SavedColor
 end

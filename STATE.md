@@ -66,6 +66,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 53 | No load feedback: a weak server keeps the full war (PLAN Phase 7 auto-governor) | | sv_governor.lua: AIMD on tick health scales vehicle/infantry caps and purchase rate (pb_governor) | F T (live: O) |
 | 54 | Non-admins could toolgun (weld, no-collide, remove), use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases, zones (PLAN Phase 6) | only physgun pickup was blocked | CanTool / CanProperty / GravGun / CanPlayerUnfreeze denied for non-admins (PB.IsWarEntity) | F T |
 | 55 | Captures are silent (PLAN Phase 8 "capture stingers") | | per-player radio stinger: gained / lost / nearby (pb_stingers) | F T (listen: O) |
+| 56 | No way to see how long a faction stays hostile after you attack it (PLAN Phase 5 "countdown on the HUD") | only a chat line at the start | HUD countdown per hostile faction, top right, in its colour; sent on change (pb_aggro) | F T (look: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
