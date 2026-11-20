@@ -91,6 +91,10 @@ def build():
             cmds.setdefault(name, (helptext, rel))
         for m in HOOK.finditer(text):
             hooks.setdefault(m.group(1), set()).add(rel)
+        # sv_debug_cmd.lua registers its commands through Command("name", "usage", fn): superadmin debug commands.
+        for m in re.finditer(r'^Command\(\s*' + STR + r'\s*,\s*' + STR, text, re.M):
+            usage = m.group(2).strip()
+            cmds.setdefault(m.group(1), ("Debug (superadmins): " + m.group(1) + (" " + usage if usage else ""), rel))
 
     def esc(s):
         return s.replace("|", "\\|").replace('\\"', '"')

@@ -67,6 +67,24 @@ when it is out of date).
 | `pb_ai_recall` | Take back every vehicle you gave to the PB AI. | lua/pb/sv_insert.lua |
 | `pb_clear_units` | Remove every live PB vehicle (admins). | lua/pb/sv_unit.lua |
 | `pb_debug` | PB debug status (same as pb_debug_status) | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_perf` | Debug (superadmins): pb_debug_perf | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_recycle` | Debug (superadmins): pb_debug_recycle <id\|look> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_spawn` | Debug (superadmins): pb_debug_spawn <base> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_status` | Debug (superadmins): pb_debug_status | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_teleport` | Debug (superadmins): pb_debug_teleport <id\|look> [x y z] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_unit` | Debug (superadmins): pb_debug_unit <id\|look> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/cl_hud.lua |
