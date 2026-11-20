@@ -28,7 +28,7 @@ Gen.Cfg = {
 	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (docs/GENERAL.md).
 	FormLine = false, FormWedge = true, FormSpacing = 300,
 	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
-	SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
+	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
 
@@ -541,7 +541,7 @@ function G:Think(W)
 		-- Combined arms: a wave that has direct-fire vehicles keeps its artillery back on the rally side of the objective
 		-- (SupportD away), firing onto it, instead of driving the SPGs into the zone with the rest.
 		local Line = false
-		if Gr == Main and Z and Main.State == "go" then
+		if Gr == Main and Z and Main.State == "go" and Cfg.Support then
 			for UId, U in pairs(Gr.Members) do if Main.Wave[UId] and U.Class ~= "SPG" and U.Class ~= "INF" then Line = true break end end
 		end
 		-- Formations: the staging body forms a line abreast at the rally facing the objective; the assault wave a wedge on
