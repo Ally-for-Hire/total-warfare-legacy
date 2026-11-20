@@ -4,6 +4,16 @@
 
 PB.Zones = PB.Zones or {}
 local Zones = PB.Zones
+
+--- A player counts toward holding or contesting a zone only while they can be fought there: alive, not noclipping,
+--- not spectating, not in god mode (one could otherwise freeze a zone from where nothing can touch them).
+function Zones.Fightable(P)
+	if not (IsValid(P) and P:Alive()) then return false end
+	if P.GetMoveType and P:GetMoveType() == MOVETYPE_NOCLIP then return false end
+	if P.GetObserverMode and P:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
+	if P.HasGodMode and P:HasGodMode() then return false end
+	return true
+end
 Zones.Set = Zones.Set or {}
 
 function Zones.Register(Z) Zones.Set[Z] = true end
@@ -255,7 +265,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		end
 		for I = 1, NPn do
 			local P = NP[I]
-			local Base = IsValid(P) and P:Alive() and PB.PlayerBase(P)
+			local Base = Zones.Fightable(P) and PB.PlayerBase(P)
 			if Base and P:GetPos():DistToSqr(ZPos) < R2 then
 				local Key = SideKey(Base)
 				local S = Present[Key]

@@ -724,6 +724,17 @@ do
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
 
+	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
+	do
+		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
+		local function P(F) return setmetatable({ Valid = true }, { __index = {
+			Alive = function() return F.Alive ~= false end, GetMoveType = function() return F.Noclip and MOVETYPE_NOCLIP or 2 end,
+			GetObserverMode = function() return F.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return F.God == true end } }) end
+		Check(PB.Zones.Fightable(P({})), "zone presence: a normal player counts")
+		Check(not PB.Zones.Fightable(P({ Noclip = true })) and not PB.Zones.Fightable(P({ Spec = true })) and not PB.Zones.Fightable(P({ God = true }))
+			and not PB.Zones.Fightable(P({ Alive = false })), "zone presence: noclip, spectator, god mode and dead players do not")
+	end
+
 	-- Formation slots (Gen.Slot): the wedge's point leads, pairs fall back symmetrically; the line is centred and even.
 	do
 		local X1, Y1 = Gen.Slot("wedge", 0, 0, 1, 0, 1, 5, 300)
