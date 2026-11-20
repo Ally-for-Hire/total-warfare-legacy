@@ -375,6 +375,12 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		MsgN("[PB-live] armour audit written: data/pb_live/armor.json")
 		return
 	end
+	if Args[1] == "hitches" then
+		file.CreateDir("pb_live")
+		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
+		MsgN("[PB-live] hitches written")
+		return
+	end
 	if Args[1] == "trim" then -- render trim for every live PB vehicle now (new ones get it when ready)
 		local N = 0
 		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do N = N + (PB.Units.Trim and PB.Units.Trim(U) or 0) end
@@ -626,3 +632,27 @@ do
 		return Orig(Self, ...)
 	end
 end
+
+-- Hitch catcher: in singleplayer a slow server tick freezes the client frame. Every tick counts what happened in it
+-- (entities created and removed, ACF damage events, PB paste active, PB scheduler ms); a tick over HITCH_MS is kept
+-- (last 40) with those counts and its gap from the previous tick. `pb_live_report hitches` writes them.
+local HITCH_MS = 100
+L.Hitches = L.Hitches or {}
+local TC, TR, TD = 0, 0, 0
+hook.Add("OnEntityCreated", "PB_LiveHitchC", function() TC = TC + 1 end)
+hook.Add("EntityRemoved", "PB_LiveHitchR", function() TR = TR + 1 end)
+hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() TD = TD + 1 end)
+local HLast = SysTime()
+hook.Add("Tick", "PB_LiveHitch", function()
+	local Now = SysTime()
+	local Ms = (Now - HLast) * 1000
+	HLast = Now
+	if Ms > HITCH_MS and Ms < 20000 and CV:GetBool() then
+		local S = PB.Sched and PB.Sched.Stats or {}
+		table.insert(L.Hitches, 1, { Ms = math.floor(Ms), At = math.floor(CurTime()), Created = TC, Removed = TR, AcfDamage = TD,
+			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = S.LastMs and math.floor(S.LastMs * 10) / 10 or nil,
+			Units = PB.Units and #PB.Units.List or 0, Ents = #ents.GetAll() })
+		L.Hitches[41] = nil
+	end
+	TC, TR, TD = 0, 0, 0
+end)
