@@ -52,5 +52,19 @@ return function(Check, Root)
 	end
 	Check(AllAhead and AllBehind, "screen: screening slots lead the vehicle; otherwise they trail it")
 
+	-- Pinners: what our infantry fights is a priority for our vehicles, for 5 s; a vehicle part maps to its unit.
+	local Base, Other = {}, {}
+	local Unit = { Alive = true }
+	local Part = { Valid = true, PB_Unit = Unit }
+	local Npc = { Valid = true }
+	Inf.MarkPinner(Base, Part, 200)
+	Check(Inf.Pinning(Base, Unit, 202) and not Inf.Pinning(Base, Part, 202), "pin: a vehicle part our soldiers fight marks its unit")
+	Check(not Inf.Pinning(Other, Unit, 202), "pin: only our own side's infantry counts")
+	Check(not Inf.Pinning(Base, Unit, 206), "pin: stale after 5 s")
+	Inf.MarkPinner(Base, Npc, 210)
+	local N = 0 for _ in pairs(Inf.Pinners[Base]) do N = N + 1 end
+	Check(N == 1 and Inf.Pinning(Base, Npc, 211), "pin: marking again drops stale entries (bounded table)")
+	Inf.MarkPinner(Base, nil, 212)
+	Check(not Inf.Pinning(Base, nil, 212), "pin: nothing engaged, nothing marked")
 	util.TraceLine, Inf.SlotSpacing = SavedTL, SavedSpacing
 end

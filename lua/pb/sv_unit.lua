@@ -618,6 +618,7 @@ function Unit:Sense(Now)
 
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
+	local Pinning = PB.Infantry and PB.Infantry.Pinning
 	for I = 1, math_min(#Cands, 6) do
 		local C = Cands[I]
 		local Point = AimPointFor(self, C)
@@ -627,6 +628,7 @@ function Unit:Sense(Now)
 		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
 		if Same then Score = Score * 1.4 end
 		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Score = Score * 2 end
+		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Score = Score * 2 end -- it is fighting our infantry
 		if self.Order and self.Order.Zone and IsValid(self.Order.Zone) then
 			local ZR = self.Order.Zone:GetRadius() * 1.5
 			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()

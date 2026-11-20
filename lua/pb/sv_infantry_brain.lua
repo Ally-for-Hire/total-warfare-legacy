@@ -18,6 +18,25 @@ local function MoveTo(NPC, Pos, Run)
 	NPC:SetSchedule(Run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
 end
 
+-- Pinners: what our infantry is fighting right now, per base (a vehicle's unit, else the NPC or player). Friendly
+-- vehicles weigh these up as targets (Unit:Sense): armour suppresses what pins the infantry. Marked by the 1 Hz squad
+-- think, fresh for PIN_FRESH s; entries older than that are dropped whenever the base marks again, so each table holds
+-- only the last few seconds' enemies.
+local PIN_FRESH = 5
+Inf.Pinners = Inf.Pinners or setmetatable({}, { __mode = "k" })
+function Inf.MarkPinner(Base, E, Now)
+	if not (Base and IsValid(E)) then return end
+	local P = Inf.Pinners[Base]
+	if not P then P = {} Inf.Pinners[Base] = P end
+	for K, T in pairs(P) do if Now - T >= PIN_FRESH then P[K] = nil end end
+	P[E.PB_Unit or E] = Now
+end
+function Inf.Pinning(Base, Key, Now)
+	local P = Key and Inf.Pinners[Base]
+	local T = P and P[Key]
+	return T ~= nil and Now - T < PIN_FRESH
+end
+
 -- Close terrain around a vehicle (streets, woods): 3 or more of 4 world lines CLOSE_LEN long at hull height, diagonal
 -- to its heading, hit brushes. Cached CLOSE_DT s per vehicle: at most 4 traces per escorted vehicle per 2 s.
 local CLOSE_LEN, CLOSE_DT, SCREEN_LEAD = 900, 2, 300
@@ -138,7 +157,7 @@ local function ThinkSquad(Squad, Now)
 	end
 
 	local Fighting = false
-	for _, N in ipairs(Members) do if IsValid(N) and Engaged(N) then Fighting = true break end end
+	for _, N in ipairs(Members) do if IsValid(N) and Engaged(N) then Fighting = true Inf.MarkPinner(Squad.Base, N:GetEnemy(), Now) break end end
 
 	if U and U.Activated and U.Pos and IsValid(U.Baseplate) then -- baseplate can be gone before the unit notices it died
 		local Moving = U.Vel and U.Vel:Length() > 60
