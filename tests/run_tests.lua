@@ -309,6 +309,21 @@ Check(Zone.Owner == NULL or Zone.Owner == BaseB, "enemy neutralizes the hold fir
 Run(11)
 Check(Zone.Owner == BaseB, "then captures it")
 
+-- A token presence does not freeze a zone: four against one fifth of a vehicle is no contest.
+do
+	local Saved = { UnitsList[1], UnitsList[2], UnitsList[3], UnitsList[4], UnitsList[5] }
+	for I = 1, 4 do UnitsList[I] = { Alive = true, Pos = Vector(10 * I, 0, 0), Base = BaseA } end
+	UnitsList[5] = { Alive = true, Pos = Vector(-50, 0, 0), Base = BaseB, Activated = false } -- still being pasted: not present
+	local P0 = Zone.Prog
+	Run(1)
+	Check(not Zone.Cont, "zones: a vehicle still being pasted does not contest")
+	PB.Infantry = { EachMember = function() end, Squads = { { Base = BaseB, Members = { { Valid = true, GetPos = function() return Vector(0, 0, 0) end } } } } }
+	Run(1)
+	Check(not Zone.Cont, "zones: one soldier (a quarter vehicle) does not freeze a zone four vehicles hold")
+	PB.Infantry = nil
+	for I = 1, 5 do UnitsList[I] = Saved[I] end
+end
+
 -- Allies do not contest each other.
 BaseA.Alliance, BaseB.Alliance = 3, 3
 UnitsList[1].Alive = true

@@ -26,6 +26,7 @@
 
 ### Fights smarter
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
+- Zones are contested only by comparable power: one soldier no longer freezes a zone four tanks hold.
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
