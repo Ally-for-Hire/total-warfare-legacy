@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- Soldiers on maps without a navmesh steer without a behaviour coroutine, which was most of their per-tick cost.
 - Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
   hits or being moved (`pb_unit_sleep`).
 - Calm turrets are switched off after resting (ACF slewed every active turret every tick); turrets aim at 2 Hz when
@@ -34,6 +35,7 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Infantry close to about half their weapon's range and kill each other faster (`pb_infantry_damage`, default 2).
 - Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
 - Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
 - Player contraptions with loaded ACF ammo are targets (`pb_armed_hostile`); one that runs dry is dropped.

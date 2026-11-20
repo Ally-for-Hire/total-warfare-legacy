@@ -9,6 +9,10 @@ leaves a server-side physics ragdoll. A PB soldier runs a small PB brain:
 - **Targets:** a 2 Hz scan of hostile PB soldiers, hostile PB vehicles and hostile players within its weapon's range (shotgun 900, pistol 1600, SMG 2600, AR2 4500, launcher 8000 u), nearest first;
   only the nearest 3 get a line-of-sight trace.
 - **Movement:** the engine navmesh path follower (`Path("Follow")`), recomputed only when the squad brain changes the goal.
+  Without a navmesh the soldier steers straight at its goal inside `BehaveUpdate` itself, with no behaviour coroutine (a
+  resume per soldier per tick cost about ten times the steering).
+- **Closing in:** an engaged rifleman fighting infantry moves to 55% of its weapon's sight range before it settles;
+  bullets between PB soldiers are scaled by `pb_infantry_damage` (default 2).
 - **Fire:** hitscan bursts (`FireBullets`) per weapon table (SMG, AR2, shotgun, pistol), spread scaled by difficulty;
   a line trace before every burst refuses to fire through an ally or a friendly player.
 - **Anti-armour:** always PB's guided missile (a NextBot cannot hold a SWEP); the AT system only needs `PB_AT`.

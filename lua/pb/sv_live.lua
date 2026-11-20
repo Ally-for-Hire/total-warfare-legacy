@@ -687,30 +687,30 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] soldierdmg written")
 		return
 	end
-	-- entthink: what scripted entities cost per second in their own per-tick methods (entity Think, NextBot behaviour and
-	-- body update), which hook profiles cannot see. Each live scripted class's methods are wrapped with a timer for 5 s
-	-- and then restored to exactly what the class table held (nil where the method was inherited).
+	-- entthink: what scripted entities cost per game second in their own per-tick methods (entity Think, NextBot
+	-- behaviour and body update), which hook profiles cannot see. Each live entity's methods are wrapped with a timer for
+	-- 5 s and then restored to exactly what its table held (nil where the method was inherited).
 	if args[1] == "entthink" then
+		-- GMod copies a class's methods into each entity's own table at spawn, so each live entity is wrapped.
 		local methods = { "Think", "BehaveUpdate", "BodyUpdate", "PhysicsSimulate", "PhysicsUpdate" }
-		local live, stats, saved = {}, {}, {}
-		for _, e in ipairs(ents.GetAll()) do live[e:GetClass()] = (live[e:GetClass()] or 0) + 1 end
-		local wall0 = SysTime()
-		for class, n in pairs(live) do
-			local stored = scripted_ents.GetStored(class)
-			local t = stored and stored.t
-			local probe = t and ents.FindByClass(class)[1]
-			if probe then
+		local stats, saved = {}, {}
+		local wall0, tick0 = SysTime(), engine.TickCount()
+		for _, e in ipairs(ents.GetAll()) do
+			local et = e:GetTable()
+			if et then
+				local class = e:GetClass()
 				for _, m in ipairs(methods) do
-					local fn = probe[m]
+					local fn = et[m]
 					if isfunction(fn) then
 						local key = class .. ":" .. m
-						local st = { Class = class, Method = m, N = n, Calls = 0, Sec = 0 }
-						stats[key] = st
-						saved[#saved + 1] = { t, m, rawget(t, m) }
-						t[m] = function(...)
-							local s = SysTime()
+						local st = stats[key]
+						if not st then st = { Class = class, Method = m, N = 0, Calls = 0, Sec = 0 } stats[key] = st end
+						st.N = st.N + 1
+						saved[#saved + 1] = { et, m, rawget(et, m) }
+						et[m] = function(...)
+							local s0 = SysTime()
 							local a, b, c = fn(...)
-							st.Sec, st.Calls = st.Sec + SysTime() - s, st.Calls + 1
+							st.Sec, st.Calls = st.Sec + SysTime() - s0, st.Calls + 1
 							return a, b, c
 						end
 					end
@@ -718,20 +718,63 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			end
 		end
 		timer.Simple(5, function()
-			for _, s in ipairs(saved) do s[1][s[2]] = s[3] end
+			for _, sv in ipairs(saved) do sv[1][sv[2]] = sv[3] end
 			local wall, rows, total = SysTime() - wall0, {}, 0
+			local ticks = engine.TickCount() - tick0
+			local simSec = ticks * engine.TickInterval() -- game seconds: a paused game runs no ticks
 			for _, st in pairs(stats) do
 				if st.Calls > 0 then
-					local ms = st.Sec / wall * 1000
+					local ms = st.Sec / simSec * 1000
 					total = total + ms
-					rows[#rows + 1] = { Class = st.Class, Method = st.Method, Ents = st.N, MsPerSec = ms, CallsPerSec = st.Calls / wall }
+					rows[#rows + 1] = { Class = st.Class, Method = st.Method, Ents = st.N, MsPerSimSec = ms, CallsPerSimSec = st.Calls / simSec }
 				end
 			end
-			table.sort(rows, function(a, b) return a.MsPerSec > b.MsPerSec end)
+			table.sort(rows, function(a, b) return a.MsPerSimSec > b.MsPerSimSec end)
 			file.CreateDir("pb_live")
-			file.Write("pb_live/entthink.json", util.TableToJSON({ Seconds = wall, TotalMsPerSec = total, Rows = rows }, true))
+			file.Write("pb_live/entthink.json", util.TableToJSON({ WallSeconds = wall, Ticks = ticks, TotalMsPerSimSec = total, Rows = rows }, true))
 			MsgN("[PB-live] entthink written")
 		end)
+		return
+	end
+	-- botcost: microseconds per call of each step of a soldier's movement tick, on one live soldier with a goal
+	-- (200 calls each, in one tick; its goal and speed are left as they were).
+	if args[1] == "botcost" then
+		local bot
+		for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.Goal then bot = e break end end
+		bot = bot or ents.FindByClass("pb_soldier")[1]
+		local out = {}
+		if IsValid(bot) then
+			local goal, loco, nValue = bot.Goal or bot:GetPos() + bot:GetForward() * 500, bot.loco, 200
+			local function T(name, fn)
+				local s0 = SysTime()
+				for _ = 1, nValue do fn() end
+				out[name] = (SysTime() - s0) / nValue * 1e6
+			end
+			T("GetPos+DistToSqr", function() return bot:GetPos():DistToSqr(goal) end)
+			T("CurTime", function() return CurTime() end)
+			T("loco:Approach", function() loco:Approach(goal, 1) end)
+			T("loco:FaceTowards", function() loco:FaceTowards(goal) end)
+			T("loco:IsStuck", function() return loco:IsStuck() end)
+			T("coroutine.resume(empty)", function() local co = coroutine.create(function() coroutine.yield() end) coroutine.resume(co) end)
+			nValue = 50
+			T("BehaveUpdate (one resume)", function() bot:BehaveUpdate(engine.TickInterval()) end)
+			local hs = bot.HandleStuck
+			local stuckCalls = 0
+			bot.HandleStuck = function(me) stuckCalls = stuckCalls + 1 return hs(me) end
+			T("BehaveUpdate, stuck counted", function() bot:BehaveUpdate(engine.TickInterval()) end)
+			bot.HandleStuck = hs
+			out.HandleStuckPer50 = stuckCalls
+			local stuck, moving = 0, 0
+			for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+				if e.loco:IsStuck() then stuck = stuck + 1 end
+				if e.Goal then moving = moving + 1 end
+			end
+			out.StuckNow, out.WithGoal = stuck, moving
+			out.HasGoal, out.Bots = bot.Goal ~= nil, #ents.FindByClass("pb_soldier")
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/botcost.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] botcost written")
 		return
 	end
 	-- acfdmg: one ACF hit (ACF.Damage.dealDamage, a 20 mm-ish round at the chest) on a soldier outside its own safe

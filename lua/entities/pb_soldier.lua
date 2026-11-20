@@ -265,23 +265,47 @@ function ENT:BodyUpdate()
 	if self.PB_Moving then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
+-- No navmesh on this map (PB never asks anyone to generate one): the soldier steers straight at its goal in this
+-- per-tick update itself. A coroutine resume per soldier per tick cost about ten times the steering it ran. With a
+-- navmesh the base resumes RunBehaviour (path following). NavLoaded is read at most every NAV_EVERY seconds.
+local BaseNextbot = baseclass.Get("base_nextbot")
+local NAV_EVERY, REACH2, STEER_LIFE, IDLE_EVERY = 2, 90 * 90, 40, 0.3
+local NavLoaded, NavAt = false, -1
+
+local function StopSteer(me)
+	me.Goal, me.SteerAt = nil, nil
+	Act(me, false)
+end
+
+function ENT:BehaveUpdate(interval)
+	local now = CurTime()
+	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
+	if NavLoaded then return BaseNextbot.BehaveUpdate(self, interval) end
+	local goal = self.Goal
+	if not goal then
+		-- Idle or angry stance follows the enemy state at the old behaviour's pace.
+		if self.PB_Moving or now >= (self.IdleAt or 0) then self.IdleAt = now + IDLE_EVERY Act(self, false) end
+		self.SteerAt = nil
+		return
+	end
+	local loco = self.loco
+	if self.GoalChanged or not self.SteerAt then
+		self.GoalChanged, self.SteerAt = false, now
+		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
+		Act(self, true)
+	end
+	if self:GetPos():DistToSqr(goal) <= REACH2 or now - self.SteerAt >= STEER_LIFE then return StopSteer(self) end
+	loco:Approach(goal, 1)
+	loco:FaceTowards(goal)
+	if loco:IsStuck() then
+		self:HandleStuck()
+		StopSteer(self)
+	end
+end
+
 function ENT:RunBehaviour()
 	while true do
-		if self.Goal and not navmesh.IsLoaded() then
-			-- No navmesh on this map: steer straight at the goal (PB never asks anyone to generate one).
-			self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
-			Act(self, true)
-			local started = CurTime()
-			while self.Goal and self:GetPos():DistToSqr(self.Goal) > 90 * 90 and CurTime() - started < 40 do
-				if self.GoalChanged then self.GoalChanged = false started = CurTime() end
-				self.loco:Approach(self.Goal, 1)
-				self.loco:FaceTowards(self.Goal)
-				if self.loco:IsStuck() then self:HandleStuck() break end
-				coroutine.yield()
-			end
-			self.Goal = nil
-			Act(self, false)
-		elseif self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
+		if self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
 			local path = Path("Follow")
 			path:SetMinLookAheadDistance(120)
 			path:SetGoalTolerance(70)

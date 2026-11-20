@@ -193,6 +193,31 @@ local function SquadReach(squad, goal, now, busy)
 	return goal, k ~= "walk"
 end
 
+-- Engaged riflemen fighting infantry close to CLOSE_FRAC of their weapon's sight range (PB_Range) before they settle:
+-- spread at full range wasted most rounds. Anti-armour soldiers and fights against vehicles keep their distance.
+local CLOSE_FRAC = 0.55
+local function OnFoot(e)
+	if e:IsPlayer() then return not e:InVehicle() end
+	return e:IsNPC() or e:IsNextBot()
+end
+local function CloseIn(members, now)
+	for _, n in ipairs(members) do
+		local e = IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) and n:GetEnemy()
+		if IsValid(e) and OnFoot(e) then
+			local keep, p, ep = (n.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, n:GetPos(), e:GetPos()
+			if p:DistToSqr(ep) > keep * keep then
+				local away = p - ep
+				away.z = 0
+				away:Normalize()
+				away:Mul(keep)
+				away:Add(ep)
+				MoveTo(n, away, true)
+			end
+		end
+	end
+end
+Inf.CloseIn = CloseIn
+
 local function ATIndex(members)
 	for i, n in ipairs(members) do if IsValid(n) and n.PB_AT then return i end end
 end
@@ -241,7 +266,11 @@ local function ThinkSquad(squad, now)
 	if count == 0 then return end
 	squad.Pos = sumPos / count
 
-	if fighting then SquadReach(squad, goal, now, true) return end -- let the engine squad AI handle the contact
+	if fighting then
+		CloseIn(members, now)
+		SquadReach(squad, goal, now, true)
+		return
+	end -- riflemen close in; the engine squad AI handles the contact
 	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
 	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
 	-- because its autocannon out-ranges the squad (scatter on contact).

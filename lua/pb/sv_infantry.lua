@@ -148,7 +148,8 @@ function Inf.ArmAT(npc, from)
 	local l = Inf.ATWeapons()
 	for i = from or 1, #l do pcall(npc.Give, npc, l[i]) end
 	pcall(npc.SelectWeapon, npc, l[1])
-	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(Inf.WeaponRange("at")) end
+	npc.PB_Range = Inf.WeaponRange("at")
+	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 end
 
 -- Squad composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
@@ -203,7 +204,8 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
 	npc.PB_Base = squad.Base
-	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(Inf.WeaponRange(npc.PB_AT and "at" or weapon)) end
+	npc.PB_Range = Inf.WeaponRange(npc.PB_AT and "at" or weapon)
+	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
 	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
 	return npc

@@ -220,19 +220,22 @@ hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(ent)
 end)
 
 -- ACF hits on PB infantry are scaled by pb_soldier_acf_damage. ACF's squishy damage applies them through TakeDamage in
--- the same tick as ACF_OnDamageEntity, so a tick mark set there picks out exactly ACF's damage, and engine bullets
--- and other damage are left alone.
+-- the same tick as ACF_OnDamageEntity, so a tick mark set there picks out exactly ACF's damage. Bullets one PB soldier
+-- puts into another are scaled by pb_infantry_damage; other damage is left alone.
 hook.Add("ACF_OnDamageEntity", "PB_SoldierACFMark", function(ent)
 	if ent.PB_Squad then ent.PB_ACFTick = engine.TickCount() end
 end)
 -- Hits push a living soldier nowhere (ACF blasts and fragments threw NextBots across the map); a killing blow keeps a
 -- push of at most FLING_MAX for the corpse.
 local FLING_MAX = 3000
-hook.Add("EntityTakeDamage", "PB_SoldierACFScale", function(ent, dmg)
+hook.Add("EntityTakeDamage", "PB_SoldierDamage", function(ent, dmg)
 	if not ent.PB_Squad then return end
 	if ent.PB_ACFTick and ent.PB_ACFTick == engine.TickCount() then
 		ent.PB_ACFTick = nil
 		dmg:ScaleDamage(PB.CV.SoldierACFDamage:GetFloat())
+	elseif dmg:IsBulletDamage() then
+		local a = dmg:GetAttacker()
+		if IsValid(a) and a.PB_Squad then dmg:ScaleDamage(PB.CV.InfantryDamage:GetFloat()) end
 	end
 	if dmg:GetDamage() < ent:Health() then
 		dmg:SetDamageForce(vector_origin)

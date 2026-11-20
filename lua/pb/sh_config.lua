@@ -38,6 +38,7 @@ PB.CV = {
 	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
 	ATRange        = Var("at_range", 6500, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 10000),
 	SoldierACFDamage = Var("soldier_acf_damage", 4, "Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry.", 0, 20),
+	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage PB infantry deal to each other.", 0, 10),
 	ArmedHostile   = Var("armed_hostile", 1, "1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined.", 0, 1),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
