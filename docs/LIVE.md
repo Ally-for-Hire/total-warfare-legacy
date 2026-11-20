@@ -10,7 +10,7 @@ Live testing runs PB in the owner's real game and reads what happens.
 | `python tools/live.py report [--seats]` | `pb_live_report`: writes and prints `data/pb_live/report.json` |
 | `python tools/live.py watch` | follows `garrysmod/console.log` and prints PB problem lines only (errors, recycles, give-ups, paste failures, team kills) |
 
-With `pb_live 1` the server also writes the report every 60 s (`lua/pb/sv_live.lua`): server tick health (average,
+With `pb_live 1` the server also writes the report every 10 s (short windows, so bursts a player feels are not averaged away) (`lua/pb/sv_live.lua`): server tick health (average,
 worst, frames over 50/100 ms), PB's own ms per tick and heap, Lua errors from every addon (deduplicated, PB's flagged),
 units and their trouble, team kills, paste and prop-protection counters, and each human player's own seats with the
 ACF state that decides entry (unlinked crew, all crew killed, seat legality). `report --seats` additionally asks every
@@ -48,7 +48,7 @@ profiled. `pb_debug_alloc [s]` counts PB's own garbage per scheduler task and th
 slow ticks with their spans and the incremental paste's worst ticks and slow parts.
 
 `python tools/soak_live.py --minutes 120 --units 24 --restore "pb_max_units 4" "pb_governor 1"` is the PLAN Phase 7
-soak: it sets a test population (governor off), records the live report every 60 s to `data/pb_live/soak.csv` (units,
+soak: it sets a test population (governor off), records the live report every 10 s to `data/pb_live/soak.csv` (units,
 soldiers, entities, hooks, PB tasks, heap, PB ms, tick health, recycles, pastes, errors) and restores the given settings
 at the end whatever happens; read the current values first. Do not edit PB's Lua during a soak (the game reloads it).
 

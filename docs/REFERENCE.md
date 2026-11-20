@@ -24,7 +24,7 @@ when it is out of date).
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
-| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 60 s for tools/live.py. | lua/pb/sv_live.lua |
+| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for tools/live.py. | lua/pb/sv_live.lua |
 | `pb_max_npcs` | 12 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
 | `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |

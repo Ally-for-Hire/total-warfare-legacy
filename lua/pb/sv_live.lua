@@ -8,8 +8,8 @@ PB = PB or {}
 PB.Live = PB.Live or {}
 local L = PB.Live
 L.Errors = L.Errors or {}
-local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 60 s for tools/live.py.", 0, 1)
-local REPORT_EVERY, MAX_ERRORS, MAX_SEATS = 60, 40, 8
+local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 10 s for tools/live.py.", 0, 1)
+local REPORT_EVERY, MAX_ERRORS, MAX_SEATS = 10, 40, 8 -- 10 s windows: a 60 s mean hid the bursts a player feels
 local SysTime, max, floor = SysTime, math.max, math.floor
 
 local function Reset() L.Ticks, L.TickSum, L.TickMax, L.Over50, L.Over100, L.TeamKills, L.Since = 0, 0, 0, 0, 0, 0, CurTime() end

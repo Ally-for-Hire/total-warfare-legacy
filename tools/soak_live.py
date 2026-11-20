@@ -1,8 +1,8 @@
 """Live soak (PLAN Phase 7 gate) in the owner's running client: sets a test population, records PB's live report every
-60 s for the given time, then restores the settings it changed, whatever happens. Read-only otherwise.
+10 s for the given time, then restores the settings it changed, whatever happens. Read-only otherwise.
 
 Usage: python tools/soak_live.py [--minutes 120] [--units 24] [--out data/pb_live/soak.csv]
-Needs a client started by tools/live.py with a war running (pb_live 1 writes data/pb_live/report.json every 60 s).
+Needs a client started by tools/live.py with a war running (pb_live 1 writes data/pb_live/report.json every 10 s; one CSV row per report).
 The settings to restore are given with --restore "pb_max_units 4" "pb_governor 1" (read them first: never assume).
 """
 import argparse
@@ -39,7 +39,7 @@ def main():
             w = csv.writer(f)
             w.writerow(cols)
             while time.time() < end:
-                time.sleep(15)
+                time.sleep(2)
                 try:
                     st = os.stat(REPORT).st_mtime
                     if st <= seen:
