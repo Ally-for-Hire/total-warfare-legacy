@@ -121,5 +121,11 @@ are single ACF parts, which cannot be split across ticks: acf_turret 62 ms (ACF'
 warmed at map start), acf_ammo 31 ms, and acf_crew 32 ms and 24 ms during which 76 MB and 20 MB of garbage were freed:
 a garbage-collector step for the whole server Lua heap (358 MB) paid by whoever allocated at that moment.
 
+Who makes the garbage (live): PB's scheduler was the largest hook producer while pasting (1586 of 3121 KB/s);
+pb_debug_alloc puts 92% of it in paste_step, and the per-stage count (271 parts) splits a part's garbage into ACF's
+factory 152 KB, entity modifiers 17, PB's copy of the dupe data 14 (kept: factories and ACF's compat hook mutate it),
+the capture hook 2.2 and placement 0.9. The capture hook is now installed once instead of added and removed around
+every part: 2.2 -> 0.0 KB per part live. Steady play (2 vehicles): PB 72 KB/s, the unit pump 50 of it.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

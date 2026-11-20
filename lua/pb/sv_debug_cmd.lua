@@ -251,6 +251,11 @@ Command("pb_debug_perf", "", function(Ply)
 			Reply(Ply, fmt("  last final tick: chips %.0f, post %.0f, finish %.0f ms%s", S.Chips or 0, S.Post or 0, S.Finish or 0,
 				#By > 0 and (" [" .. table.concat(By, ", ") .. "]") or ""))
 		end
+		local G = Pa.Gc
+		if G and G.Parts > 0 then
+			Reply(Ply, fmt("  paste garbage over %d parts (KB per part): copy %.1f, place %.1f, capture hook %.1f, factory %.1f, modifiers %.1f",
+				G.Parts, G.Copy / G.Parts, G.Place / G.Parts, G.Hook / G.Parts, G.Create / G.Parts, G.Finish / G.Parts))
+		end
 		for _, Sp in ipairs(Pa.Spikes or {}) do
 			Reply(Ply, fmt("  slow part: %s %.0f ms (create %.0f, gc %d KB) %s", Sp.Class, Sp.Ms, Sp.CreateMs or 0, Sp.GcKb or 0, Sp.Model or ""))
 		end
