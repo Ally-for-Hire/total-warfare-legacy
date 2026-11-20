@@ -350,8 +350,9 @@ for _, Name in ipairs(ORDER) do
 			io.write(string.format("  growth exponent N=%d..%d (1 = linear, 2 = quadratic): Lua %s, calls %s, userdata %s, traces %s\n",
 				A.N, B.N, Exp(A, B, "LuaUsPerTick"), Exp(A, B, "CallsPerTick"), Exp(A, B, "UDPerTick"), Exp(A, B, "Traces")))
 			io.write("  top calls/tick at N=" .. B.N .. ": " .. table.concat(B.Top, " ") .. "\n")
-			if B.Alloc then io.write("  allocation (inclusive) at N=" .. B.N .. ": " .. table.concat(B.Alloc, ", ") .. "\n") end
 		end
+		local Last = Rows[#Rows]
+		if Last and Last.Alloc then io.write("  allocation (inclusive) at N=" .. Last.N .. ": " .. table.concat(Last.Alloc, ", ") .. "\n") end
 	end
 end
 for _, Name in ipairs(SOLDIER_ORDER) do

@@ -1,6 +1,6 @@
 # Cost bench
 
-`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--soldiers 6,12,24,48] [--seconds 20] [--only park,fight] [--root <other checkout>] [--calib calib.txt] [--json out.json]`
+`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--soldiers 6,12,24,48] [--seconds 20] [--only park,fight] [--root <other checkout>] [--calib calib.txt] [--allocprof] [--json out.json]`
 
 Runs PB's real server code (sh_config, scheduler, adapt, brains, grid, sv_unit, ambience) on a counting mock engine
 (`tools/bench/mock.lua`) in a world of two armies (`tools/bench/world.lua`: contraptions of 9 free and 100 parented
@@ -18,6 +18,11 @@ Scenarios: `park` (hold, far apart), `park_awake` (dormancy off), `travel` (2000
 (ghost travel on), `fight` (3000 u apart, firing); soldiers (real `pb_soldier.lua`, Think when due and BodyUpdate every
 tick; locomotion is engine work and not run): `soldiers_idle`, `soldiers_near` (a player among them: animation runs),
 `soldiers_fight`. Timing uses QueryPerformanceCounter (os.clock ticks once a millisecond on Windows).
+
+**`--allocprof`** wraps each unit method (Fast, Slow, DriveStep, Drive, Sense, ComputeAim, UpdateFire, ...) and prints
+the KB/s and bytes per call each allocates, inclusive of what it calls. It found ComputeAim building ~15 Vector
+temporaries a call (2331 -> 241 B/call once done in numbers; fight at N=16: userdata 121 -> 84 a tick, table garbage
+594 -> 271 KB/s). The largest left is Sense: line-of-sight traces and aim points for candidates.
 
 **Calibration.** `pb_live_report calib` in the owner's game writes `data/pb_live/calib.txt` (µs and KB per call for the
 engine calls PB makes, and the repeatable AIO calls, measured on a live PB vehicle). `--calib <that file>` adds a
