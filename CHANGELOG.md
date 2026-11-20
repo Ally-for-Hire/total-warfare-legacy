@@ -13,6 +13,7 @@
 - Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
   (`pb_governor`).
 - Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
+- Vehicles parked in a hold and already facing the enemy steer 5 instead of 15 times a second until they need to turn.
 - Vehicles far from every player, with nothing to fight, also run their turret and gun bookkeeping 2.5 instead of 10
   times a second (a new target switches them back at once).
 - Vehicles far from every player steer less often while they are on course (5 instead of 15 times a second); any

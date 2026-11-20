@@ -74,6 +74,7 @@ function W.Vehicle(X, Y, Yaw, Opt)
 	local Eng, Gb, Tu = Child("acf_engine", { Active = false }), Child("acf_gearbox"), Child("acf_turret", { Active = false })
 	local Crate = Child("acf_ammo", { Amount = 40 })
 	local Gun = Child("acf_gun", { oz = 60, State = "Loaded", Caliber = 105, BulletData = { MuzzleVel = 800 }, Crates = { [Crate] = true } })
+	Gun.Parent = Tu -- the main gun rides the turret, as on a tank (PB treats a gun parented to the hull as a casemate)
 	Child("sent_prop2mesh")
 	for _ = 1, (Opt.Parts or 100) - 6 do Child("prop_physics", { Radius = 20 }) end
 	local Con = { entsbyclass = { acf_engine = { [Eng] = true }, acf_ammo = { [Crate] = true } }, ACF_AllCrewKilled = false }

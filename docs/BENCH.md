@@ -72,5 +72,13 @@ small corrections every step even on a straight route. The fast lane of the same
 2.5 Hz (Units.FastDt; Sense runs in the slow step and clears DriveFar when a target appears): travel calls 24.5 ->
 18.9, userdata 24.6 -> 19.4 per tick; fight unchanged (67.4 calls).
 
+**Bench world fix (2026-11-20): guns ride turrets.** world.lua parented every gun to the baseplate, so PB treated every
+bench vehicle as a casemate (fixed gun) and turned the whole hull onto its target every drive step; real MBTs aim the
+turret. With the gun on the turret, fight at N=24 is 67.4 calls / 119.3 userdata per tick (the new baseline; older fight
+rows were casemates). An idle hold (braked and lined up within 12 degrees, or no waypoint) then steps the drive lane at
+5 Hz too: 67.4 -> 56.5 calls, 119.3 -> 108.4 userdata, AIO 11.66 -> 8.57 per tick. Lua time and --allocprof were too
+noisy to compare on this machine that day (two identical baseline runs: Fast 1250 vs 2251 B/call), so only the counted
+columns are claimed.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

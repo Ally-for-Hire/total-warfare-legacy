@@ -100,7 +100,8 @@ local DRIVE_DT = 1 / 15
 -- Drive level of detail (PLAN Phase 7): a vehicle far from every player (LOD_FAR), out of contact and not recovering
 -- steps its drive lane at DRIVE_DT_FAR while it is on course (heading error under LOD_ON_COURSE degrees: only small
 -- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
--- hulls overshoot at 10 Hz). Far/near is decided at the slow rate.
+-- hulls overshoot at 10 Hz). Far/near is decided at the slow rate. A vehicle parked in a hold and lined up on its threat
+-- (Unit:Drive's hold branch braking) has nothing to steer either and also steps at DRIVE_DT_FAR, near players or not.
 local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
@@ -973,6 +974,7 @@ end
 
 function Unit:Drive(Now)
 	local W, A, S, D, Brake = false, false, false, false, false
+	self.DriveIdle = false
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
 	local Fwd = self.Fwd or BP:GetForward() -- read once per step by Unit:DriveStep
@@ -1002,13 +1004,18 @@ function Unit:Drive(Now)
 		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil or self:Overwatching(Now) then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
+		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
 		local Tgt = self.Target
-		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
-			or (self.ThreatDir and Now - (self.ThreatTime or -99) < 8 and self.Pos + self.ThreatDir * 1000)
-		if Threat and Now >= self.HaltUntil then
+		local Dx, Dy
+		if Tgt and Tgt.Visible then
+			local TP = Tgt.Point or self.Pos
+			Dx, Dy = TP.x - self.Pos.x, TP.y - self.Pos.y
+		elseif self.ThreatDir and Now - (self.ThreatTime or -99) < 8 then
+			Dx, Dy = self.ThreatDir.x, self.ThreatDir.y
+		end
+		if Dx and Now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
-			local TP = Threat
-			local ToYaw = math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x))
+			local ToYaw = math_deg(math.atan2(Dy, Dx))
 			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
@@ -1016,13 +1023,17 @@ function Unit:Drive(Now)
 			A, D = Steer(self, Err, 12)
 			if self.CanNeutral then W = false else W = A or D end
 			Brake = not (A or D)
+			self.DriveErr = math_abs(Err)
 		else
 			Brake = true
+			self.DriveErr = 0
 		end
+		self.DriveIdle = Brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
 	else
 		local WP = self:Waypoint()
 		if not WP then
 			Brake = true
+			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
 		else
 			local Tx, Ty = WP.x - self.Pos.x, WP.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local Dist = math_sqrt(Tx * Tx + Ty * Ty)
@@ -1915,7 +1926,7 @@ local GPos, GFrom, GTo = Vector(), Vector(), Vector()
 --- Squared distance to the nearest living human (math.huge with none).
 --- Drive lane interval for this vehicle now (the drive level of detail above).
 function Units.DriveDt(U)
-	return (U.DriveFar and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+	return ((U.DriveFar or U.DriveIdle) and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
 end
 
 --- Fast lane interval for this vehicle now.
