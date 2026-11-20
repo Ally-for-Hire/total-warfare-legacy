@@ -813,6 +813,7 @@ local function Aligned(G, MinDeg, Aim, Dist)
 end
 
 local FF_SPLASH_SQR = 350 * 350
+local SHIELD_MAX = 4
 --- True when a non-hostile vehicle or soldier (not the target) is within splash range of Point.
 local FNear = {}
 function Unit:FriendNear(Point, Tgt)
@@ -839,7 +840,8 @@ function Unit:UpdateFire(Now)
 	local Can = Tgt and Tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
 		and Now - (Tgt.Acquired or Now) >= self.Diff.Reaction
 
-	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle.
+	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle, soldier or player.
+	local Shield = false
 	if Can then
 		TrData.start = self:Muzzle()
 		TrData.endpos = self.AimPoint
@@ -855,7 +857,7 @@ function Unit:UpdateFire(Now)
 		if IsValid(Hit) then
 			if Hit.PB_Unit and Hit.PB_Unit ~= Tgt.Unit and not PB.BasesHostile(Hit.PB_Unit.Base, self.Base) then Can = false end
 			if Hit.PB_Squad and Hit ~= Tgt.Npc and not PB.BasesHostile(Hit.PB_Squad.Base, self.Base) then Can = false end
-			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false end
+			if Hit:IsPlayer() and Hit ~= Tgt.Ply and not PB.PlayerHostileTo(Hit, self.Base) then Can = false Shield = true end
 		end
 		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
 		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
@@ -863,6 +865,17 @@ function Unit:UpdateFire(Now)
 			Can = false
 			self.FFHeld = (self.FFHeld or 0) + 1
 		end
+	end
+
+	-- Body-shielding: a friendly player in the line of fire delays the shot, never forever. After SHIELD_MAX s of
+	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).
+	if Shield then
+		self.ShieldSince = self.ShieldSince or Now
+		if Now - self.ShieldSince >= SHIELD_MAX and self.AimPoint and self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, Now) then
+			self.ShieldSince, Units.Shielded = nil, (Units.Shielded or 0) + 1
+		end
+	else
+		self.ShieldSince = nil
 	end
 
 	local Fire1, Fire2, Fire3 = false, false, false
@@ -2066,21 +2079,35 @@ function Unit:BreakContact(Now)
 	if (self.UnseenHits or 0) < UNSEEN_HITS or Now - (self.UnseenLast or -99) > UNSEEN_WINDOW then return false end
 	if Now < (self.NextRelocate or 0) or (self.Order and self.Order.Type == "retreat") then return false end
 	if self.Target and self.Target.Visible then return false end
-	self.UnseenHits, self.NextRelocate = 0, Now + RELOCATE_COOLDOWN
+	self.UnseenHits = 0
 	if Now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = Now + 0.4, Now + 30 end
 	local Dir = self.ThreatDir
 	if not Dir then local A = math_random() * 6.2832 Dir = Vector(math.cos(A), math.sin(A), 0) end
-	local Px, Py = -Dir.y, Dir.x
+	if self:Sidestep(Dir.x, Dir.y, Now) then
+		if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
+		return true
+	end
+	return false
+end
+
+--- Moves RELOCATE_DIST sideways to the flat direction (Dx, Dy) (a little back from it) onto clear dry ground, either
+--- side, as a "relocated" order the commander's next order replaces. At most once per RELOCATE_COOLDOWN s.
+function Unit:Sidestep(Dx, Dy, Now)
+	if Now < (self.NextRelocate or 0) then return false end
+	self.NextRelocate = Now + RELOCATE_COOLDOWN
+	local L = math_sqrt(Dx * Dx + Dy * Dy)
+	if L < 1e-6 then return false end
+	Dx, Dy = Dx / L, Dy / L
+	local Px, Py = -Dy, Dx
 	local First = math_random() < 0.5 and 1 or -1
 	for _, Side in ipairs({ First, -First }) do
-		local X = self.Pos.x + Px * Side * RELOCATE_DIST - Dir.x * 200
-		local Y = self.Pos.y + Py * Side * RELOCATE_DIST - Dir.y * 200
+		local X = self.Pos.x + Px * Side * RELOCATE_DIST - Dx * 200
+		local Y = self.Pos.y + Py * Side * RELOCATE_DIST - Dy * 200
 		local G = self:ClearAt(X, Y, self.Pos.z)
 		if G then
 			local O = self.Order or {}
 			self:SetOrder({ Type = O.Type or "defend", Zone = O.Zone, Pos = Vector(X, Y, G), Task = O.Task, Relocated = true })
 			Units.Relocations = Units.Relocations + 1
-			if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
 			return true
 		end
 	end

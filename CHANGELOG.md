@@ -60,6 +60,8 @@
 
 ### Server owners
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
+- Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
+  sideways for a new angle (it never shoots through you, and it no longer waits forever).
 - Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
   adds a minute (still capped by `pb_aggro_max`); 10 friendly minutes clear the record.
 - Props boxing a base in: the PB Menu's problem list names the base, how many player props sit in its spawn area and

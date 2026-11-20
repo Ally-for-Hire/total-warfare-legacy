@@ -94,4 +94,29 @@ return function(Check, Root)
 	Check(Tac({ Order = { Task = "scout" }, InHold = true }) == "scouting", "tactics: the light tank watching the objective is scouting")
 	Check(Tac({ Order = { Task = "support" } }) == "fire support", "tactics: artillery held back is fire support")
 	util.TraceLine, util.TraceHull, util.PointContents, CurTime = SavedTL, SavedTH, SavedPC, SavedCT
+
+	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
+	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.
+	do
+		local SavedPHT, SavedSZ, SavedCT2 = PB.PlayerHostileTo, PB.CV.SafeZone, CurTime
+		local Friend = { Valid = true, IsPlayer = function() return true end }
+		PB.PlayerHostileTo = function() return false end
+		PB.CV.SafeZone = PB.CV.SafeZone or { GetBool = function() return true end }
+		TestTrace = function(T, O) O.Hit, O.HitWorld, O.Fraction, O.Entity, O.HitPos, O.StartSolid = true, false, 0.5, Friend, T.endpos, false return O end
+		local T0 = 300
+		CurTime = function() return T0 end
+		local S = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), AimValid = true, AimPoint = Vector(3000, 0, 0), Diff = { Reaction = 0 },
+			Traits = {}, T = { Filter = {} }, Actions = {}, NextMissile = 0, HaltUntil = 0, SmokeUntil = 0, Order = { Type = "defend", Pos = Vector(0, 0, 0) },
+			Target = { Visible = true, Acquired = 0, Unit = { Alive = true } }, Ents = {} }, PB.Units.Meta)
+		local Moved = false
+		S.Sidestep = function(U, Dx, Dy, Now) Moved = Dx > 0 and math.abs(Dy) < 1e-6 return true end
+		local Ok, Err = pcall(S.UpdateFire, S, T0)
+		Check(Ok and not Moved and S.ShieldSince == T0, "shield: a friendly player in the line of fire stops the shot (" .. tostring(Err) .. ")")
+		T0 = 303.9 pcall(S.UpdateFire, S, T0)
+		Check(not Moved, "shield: under 4 s it waits")
+		T0 = 304.1 pcall(S.UpdateFire, S, T0)
+		Check(Moved and S.ShieldSince == nil, "shield: after 4 s of being body-blocked it sidesteps across its line of fire")
+		TestTrace = nil
+		PB.PlayerHostileTo, PB.CV.SafeZone, CurTime = SavedPHT, SavedSZ, SavedCT2
+	end
 end

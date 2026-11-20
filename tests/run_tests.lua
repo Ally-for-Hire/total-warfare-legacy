@@ -50,7 +50,8 @@ navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
-local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall
+local function OpenTrace(T) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
+	if TestTrace then return TestTrace(T, T.output or {}) end
 	local O, F = T.output or {}, TestWall and TestWall(T) or 1
 	O.Hit, O.Fraction, O.HitPos = F < 1, F, T.endpos
 	return O
