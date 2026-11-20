@@ -88,6 +88,7 @@ PB.Net = {
 	Note  = "pb_note",   -- server -> client notifications
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
+	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
 }
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",

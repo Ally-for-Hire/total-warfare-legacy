@@ -82,7 +82,35 @@ function A.Pending() return QN end
 
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("ambience", SEND_DT, A.Flush) end
 
+-- Capture stingers: each player hears what a zone changing hands means to them. Their side took it (1), their side lost
+-- it (2), or, without a side, a zone changed hands within STING_NEAR of them (3). pb_stingers 0 on the client: none.
+local STING_NEAR2 = 8000 * 8000
+local function Sting(Z, Base, Lost)
+	if not (IsValid(Z) and IsValid(Base)) then return end
+	local ZPos = Z:GetPos()
+	for _, P in ipairs(player.GetHumans()) do
+		if P:GetInfoNum("pb_stingers", 1) ~= 0 then
+			local Mine = PB.PlayerBase and PB.PlayerBase(P)
+			local Kind
+			if IsValid(Mine) then
+				local Friendly = not PB.BasesHostile(Mine, Base)
+				if Lost and Friendly then Kind = 2 elseif not Lost and Friendly then Kind = 1 end
+			elseif not Lost and P:GetPos():DistToSqr(ZPos) < STING_NEAR2 then
+				Kind = 3
+			end
+			if Kind then
+				net.Start(PB.Net.Zone)
+				net.WriteUInt(Kind, 2)
+				net.Send(P)
+			end
+		end
+	end
+end
+A.Sting = Sting
+
 if hook then
+	hook.Add("PB_ZoneCaptured", "PB_Stinger", function(Z, Base) Sting(Z, Base, false) end)
+	hook.Add("PB_ZoneLost", "PB_Stinger", function(Z, Owner) Sting(Z, Owner, true) end)
 	hook.Add("PB_UnitDied", "PB_Ambience", function(U)
 		if U and U.Pos then A.Event(U.Pos, A.KIND.Death, 3) end
 	end)

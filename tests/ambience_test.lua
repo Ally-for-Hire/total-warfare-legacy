@@ -27,4 +27,24 @@ return function(Check, Root)
 	N = A.Pick(Vector(0, 0, 0), Out)
 	Check(N == 6 and Out[1].K == 1 and Out[2].S == 3, "ambience: over six, deaths and the biggest guns go first")
 	A.Flush()
+	-- Capture stingers: what a zone changing hands means to each player.
+	local Sent = {}
+	local SavedNet, SavedHumans, SavedPB, SavedHostile, SavedNames = net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net
+	PB.Net = PB.Net or { Zone = "pb_zone" }
+	local Cur
+	net = { Start = function() Cur = {} end, WriteUInt = function(V) Cur.K = V end, Send = function(P) Sent[P] = Cur.K end }
+	local function Ply(Base, X) return { Base = Base, GetInfoNum = function(_, _, D) return D end, GetPos = function() return Vector(X, 0, 0) end } end
+	local BA, BB = { Valid = true }, { Valid = true }
+	local Mine, Theirs, NearN, FarN = Ply(BA, 0), Ply(BB, 0), Ply(nil, 1000), Ply(nil, 20000)
+	player.GetHumans = function() return { Mine, Theirs, NearN, FarN } end
+	PB.PlayerBase = function(P) return P.Base end
+	PB.BasesHostile = function(X, Y) return X ~= Y end
+	local Zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
+	A.Sting(Zn, BA, false)
+	Check(Sent[Mine] == 1 and Sent[Theirs] == nil and Sent[NearN] == 3 and Sent[FarN] == nil,
+		"stinger: own side's capture is a gain, the other side hears nothing, a nearby neutral a soft blip, a far one nothing")
+	Sent = {}
+	A.Sting(Zn, BA, true)
+	Check(Sent[Mine] == 2 and Sent[Theirs] == nil and Sent[NearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
+	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = SavedNet, SavedHumans, SavedPB, SavedHostile, SavedNames
 end

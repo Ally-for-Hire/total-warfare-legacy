@@ -21,3 +21,10 @@ Assets are HL2 content every client has (paths checked in `sourceengine/hl2_soun
 `sprites/light_glow02_add`.
 
 Toggle: PB menu > Settings > "Hear and see distant battles", or `pb_ambience 0`. Tests: `tests/ambience_test.lua`.
+
+## Capture stingers
+
+When a zone changes hands each player hears what it means to them (sv_ambience.lua `Sting`, cl_ambience.lua): their side
+took it (radio click, blip, click), their side lost it (radio click, warning bell, click), or, with no side, a soft blip
+when it happened within 8000 u. Two bits per player per capture (`pb_zone`). `pb_stingers 0` or the menu turns it off.
+Sounds: `npc/combine_soldier/vo/on1-2`, `off1-2`, `buttons/blip1`, `ambient/alarms/warningbell1` (HL2, checked).
