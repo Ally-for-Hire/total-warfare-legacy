@@ -371,6 +371,18 @@ return function(Check, Root)
 		"rescue: faces along the route, parts keep their layout")
 	G.Rescues = 2
 	Check(G:Rescue(GClock) == false, "rescue: at most twice per vehicle, then the normal recycle")
+	-- Break contact: three unseen hits -> smoke and a sideways move out of the hidden gun's lane.
+	G.Pos, G.Target, G.ThreatDir, G.NextRelocate, G.NextSmoke, G.SmokeUntil = Vector(0, 0, 50), nil, Vector(1, 0, 0), 0, 0, 0
+	G.Order, G.UnseenHits, G.UnseenLast = { Type = "defend", Pos = Vector(0, 0, 0) }, 3, GClock
+	G.Diff, G.Traits, G.RouteTried, G.Footprint, G.StuckTotal, G.StuckCount = { Flank = false }, { Flank = 1 }, {}, 150, 0, 0
+	Check(G:BreakContact(GClock) == true and G.SmokeUntil > GClock, "break contact: three unseen hits pop smoke and relocate")
+	local NP = G.Order.Pos
+	Check(math.abs(math.abs(NP.y) - 700) < 1e-6 and math.abs(NP.x + 200) < 1e-6 and G.Order.Relocated, "break contact: sideways to the threat, a little back, as the new hold point")
+	G.UnseenHits, G.UnseenLast = 3, GClock + 1
+	Check(G:BreakContact(GClock + 1) == false, "break contact: not again inside the cooldown")
+	G.NextRelocate, G.Target = 0, { Visible = true }
+	Check(G:BreakContact(GClock + 2) == false, "break contact: never while it can see the target")
+	G.Target = nil
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.

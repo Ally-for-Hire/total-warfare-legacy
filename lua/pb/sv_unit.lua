@@ -89,6 +89,8 @@ Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
+-- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
+local UNSEEN_HITS, UNSEEN_WINDOW, RELOCATE_DIST, RELOCATE_COOLDOWN = 3, 20, 700, 30
 local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
 -- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; step rate, speed, turn
 local GHOST_FAR2, GHOST_NEAR2, GHOST_DT, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 0.2, 250, 45
@@ -1299,6 +1301,8 @@ function Unit:Slow(Now)
 		self:Repath()
 	end
 
+	self:BreakContact(Now)
+
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(Now) then
 		self.CalmSince = self.CalmSince or Now
@@ -1499,6 +1503,12 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
 	if Victim.Dormant then Victim:WakeUp("hit") end
+	-- Hits from something it cannot see (one shell damages many parts: hits closer than 0.5 s are one) feed BreakContact.
+	local HitNow = CurTime()
+	if not (Victim.Target and Victim.Target.Visible) and HitNow - (Victim.UnseenLast or -99) > 0.5 then
+		if HitNow - (Victim.UnseenLast or -99) > UNSEEN_WINDOW then Victim.UnseenHits = 0 end
+		Victim.UnseenHits, Victim.UnseenLast = (Victim.UnseenHits or 0) + 1, HitNow
+	end
 	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
@@ -1847,6 +1857,36 @@ function Unit:Settle()
 	end
 	self:GhostMove(X, Y, G + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
 	self.GhostPlaced, self.GhostSet = false, nil
+end
+
+-- Break contact ------------------------------------------------------------------------------------
+-- Never stand and die: hit UNSEEN_HITS times within UNSEEN_WINDOW s by something it cannot see (a hidden gun, a peeker
+-- behind cover), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane, a little
+-- back) onto clear dry ground, and holds there; the commander's next order replaces it. Not while retreating; at most
+-- once per RELOCATE_COOLDOWN s.
+Units.Relocations = Units.Relocations or 0
+function Unit:BreakContact(Now)
+	if (self.UnseenHits or 0) < UNSEEN_HITS or Now - (self.UnseenLast or -99) > UNSEEN_WINDOW then return false end
+	if Now < (self.NextRelocate or 0) or (self.Order and self.Order.Type == "retreat") then return false end
+	if self.Target and self.Target.Visible then return false end
+	self.UnseenHits, self.NextRelocate = 0, Now + RELOCATE_COOLDOWN
+	if Now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = Now + 0.4, Now + 30 end
+	local Dir = self.ThreatDir
+	if not Dir then local A = math_random() * 6.2832 Dir = Vector(math.cos(A), math.sin(A), 0) end
+	local Px, Py = -Dir.y, Dir.x
+	local First = math_random() < 0.5 and 1 or -1
+	for _, Side in ipairs({ First, -First }) do
+		local X = self.Pos.x + Px * Side * RELOCATE_DIST - Dir.x * 200
+		local Y = self.Pos.y + Py * Side * RELOCATE_DIST - Dir.y * 200
+		local G = self:ClearAt(X, Y, self.Pos.z)
+		if G then
+			local O = self.Order or {}
+			self:SetOrder({ Type = O.Type or "defend", Zone = O.Zone, Pos = Vector(X, Y, G), Task = O.Task, Relocated = true })
+			Units.Relocations = Units.Relocations + 1
+			return true
+		end
+	end
+	return false
 end
 
 -- Rescue -------------------------------------------------------------------------------------------

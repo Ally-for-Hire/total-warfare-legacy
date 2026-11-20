@@ -24,6 +24,9 @@
 - Aggro countdown: factions hostile to you, and for how long, on the HUD.
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
+### Fights smarter
+- A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
+
 ### Fixed
 - PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
 - War bases were placed under the map on some maps, and not where the player aimed.
