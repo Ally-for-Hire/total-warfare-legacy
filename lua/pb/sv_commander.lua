@@ -158,7 +158,7 @@ local function Produce(Base, S, Infos, Live, Now, R)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
 	if Live + S.Pending >= Base:GetMaxUnits() then return end
-	if #Units.All() + #V.Queue >= PB.CV.MaxUnits:GetInt() then return end
+	if #Units.All() + #V.Queue >= (PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt()) then return end -- governor-scaled cap
 	if S.Pending > 0 then return end -- one in the pipe at a time per base
 
 	local Options = Roster(Base)

@@ -612,7 +612,7 @@ end
 PB.Sched.Every("vehicle_paste", 0.25, function(Now)
 	if #V.Queue == 0 or PB.Paste.Active or Now < V.PasterPausedUntil then return end
 	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
-	if Now - V.LastPaste < PB.CV.SpawnInterval:GetFloat() then return end
+	if Now - V.LastPaste < (PB.Gov and PB.Gov.SpawnInterval() or PB.CV.SpawnInterval:GetFloat()) then return end -- slower while the server lags
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
 
 	-- Fairness: the base that pasted least recently goes first.

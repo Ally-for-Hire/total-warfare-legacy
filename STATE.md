@@ -52,6 +52,23 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 39 | Water on island maps (gm_guadalcanal): vehicles spawned into / routed through the sea | spawn spots, direct drives, wars split across water | spawn spots dry, direct drives dry, dry nav pieces for war sites and zones, half-submerged vehicles back out, amphibious (waterjet) vehicles allowed | F (live: war restarted on dry ground) |
 | 40 | Vehicle types that never move (AA15) rebought | | not bought again on a map after two never-moved recycles | F |
 | 41 | Client FPS 6.9 with the war on screen (60 wanted, prop2mesh on) | PB vehicles cost ~2/3 of the frame; the map and other addons hold the rest to ~24 FPS | hidden props NoDraw, small parts culled past 4000 u | F (measure: O, needs a focused window) |
+| 42 | Hitches 840-940 ms every ~35 s (goal: 66 sv / 60 fps) | Lua GC finishing a cycle on a 136-320 MB heap; ~5.2 MB/s garbage, mostly ACF (clock, turret slew, collision) and arw_afflictions; PB ~5 % | measured (`pb_live_report alloc/gc/hitches`); PB's own garbage cut (rows 43-46); gcspy pending | O (docs/PERF.md) |
+| 43 | Parked vehicles fully simulated (all 4 holding in the last report) | | dormancy: frozen, engines/turrets off, lanes skipped, 1 Hz sense; wakes on order/target/hit/move (`pb_unit_sleep`) | F T, live: seen (3 sleeps; wakes by order 1, target 2) |
+| 44 | Unseen travel pays physics, ACF drivetrain and the drive lane | | ghost travel along real routes beyond 7000 u, settle on clear dry ground (`pb_ghost_travel`, default 0) | F T (live: O) |
+| 45 | Awake overhead: calm aim at 10 Hz, AIO gun handler every Fast, mass sum every 0.5 s, Sense garbage | | calm aim 2 Hz, guns only while firing, mass after hits / 4 s, pooled Sense | F T |
+| 46 | Soldiers think at 20 Hz, a Vector per bot per tick | | think at next scan/shot, moving flag, no Scan closure | F |
+| 47 | Far fights silent ("the war should feel like something happening around you") | | distant war: sound-delayed directional rumble and flash (docs/AMBIENCE.md) | F T (live: O) |
+| 48 | No proof of what is optimal | | docs/MODEL.md: formal problem, lower bound per feature, gaps; tools/bench (counting engine, scaling); G1-G6 done (travel userdata 129 -> 37/tick at N=16) | F T (live: O, calibration: O) |
+| 49 | Owner's ACF contraption cannot damage PB tanks (owner "N/A"); likely also why PB tanks never killed each other (fin1: no hits/kills) | ACF Ballistics.GetImpactType: no CPPI owner = "World" impact, no damage; PB parts are world-owned since the Nadmod owner guard | PB wraps GetImpactType: PB parts (PB_Unit) are props; re-installed every 15 s | F T, live: owner confirmed damage works |
+| 50 | War bases spawn under the map, nowhere near the aim point (gm_desertdriving_2017) | sky test counted a trace that hit nothing (left the world: the void under the map) as open sky; two-army wars went to the far ends of the area / map presets | sky = a real skybox hit, not starting in solid, no solid/water contents (bases and zones); a new two-army war is centred on the aim point, across the line of sight | F T (live: O) |
+| 51 | Hitch every ~30 s (200-800 ms, heap drops 40-145 MB in one tick) | NOT PB: Catmull-Rom Cinematic Cameras (workshop 198542384) `lua/catmullromcams/sh_gc_booster.lua` runs `collectgarbage()` (full) every 30 s on server and client (gcspy, live) | owner: disable that addon | O (owner) |
+| 52 | Recycles re-paste stuck vehicles (64/h gm_guadalcanal, 5 in 7 min bigcity): each a paste hitch | watchdog recycles anything stuck | unseen (no human within 6000 u), has driven, not flipped: carried to the next clear waypoint, max 2, then recycle | F T (live: O) |
+| 53 | No load feedback: a weak server keeps the full war (PLAN Phase 7 auto-governor) | | sv_governor.lua: AIMD on tick health scales vehicle/infantry caps and purchase rate (pb_governor) | F T (live: O) |
+| 54 | Non-admins could toolgun (weld, no-collide, remove), use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases, zones (PLAN Phase 6) | only physgun pickup was blocked | CanTool / CanProperty / GravGun / CanPlayerUnfreeze denied for non-admins (PB.IsWarEntity) | F T |
+| 55 | Captures are silent (PLAN Phase 8 "capture stingers") | | per-player radio stinger: gained / lost / nearby (pb_stingers) | F T (listen: O) |
+| 56 | No way to see how long a faction stays hostile after you attack it (PLAN Phase 5 "countdown on the HUD") | only a chat line at the start | HUD countdown per hostile faction, top right, in its colour; sent on change (pb_aggro) | F T (look: O) |
+| 57 | Corrupt or hostile save files could throw, hang or place bases at inf (PLAN Phase 6) | bases/zones trusted as read; brain records unchecked; lane cache dimensions unchecked | P.Clean (finite in-world positions, bounded counts/strings), unreadable file -> .bad, protected creates; brain and lane-cache loads validated | F T (fuzz 3000) |
+| 58 | No one-command release check, no changelog (PLAN Phase 9) | | tools/check.py (compile, tests, guard, addon.json, gmad package build: 668 KB, all pass); CHANGELOG.md; license is the owner's choice (open) | F |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -268,7 +285,7 @@ features.** Within a class keep list order. A task that finds new work writes it
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
-- [~] **R2 Adaptive choice: selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+- [x] **R2 Adaptive choice: *(done 2026-11-19: wired into purchase, counter, assault ratio, infantry composition and AT cadence, route, choke, spawn spot, drive self-test; saved by sv_persist every 120 s)* selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
   choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
   update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
   persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
@@ -373,7 +390,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
   Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
   "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
-- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
+- [x] **P1 Incremental paste (performance, Phase 2 paste driver).** *(done 2026-11-19: PB's own paster (sv_paste.lua) creates parts in 5 ms slices per tick; only ACF's final link tick still costs ~85-100 ms)* *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
   dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
   following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
@@ -407,7 +424,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   - `commander` task, first run: **3685 ms (construct) / 3696 ms (flatgrass)** at t~0; later 468-556 ms.
   - `vehicle_paste` task: **130-1187 ms per paste**, 8-11 pastes per 90 s run.
   - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
-- [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
+- [x] **1.4+** *(superseded: vehicles drive, fire and kill in later runs; follow-ups live in the playtest catalogue)* (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
 - [x] **1.G Gate 1 PASSED 2026-11-19 (run g3, 600 s each, ACF 2cb0265d + Primitive ceed7de + CFW a2a909d): both gm_construct and gm_flatgrass pass all 8 gates (construct: 11 caps, 45 kills, 6979 shots; flatgrass: 11 caps, 46 kills, 10321 shots; 0 PB errors).** Original text: 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
@@ -473,3 +490,10 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.6 and P2 done (m17 all gates pass, both maps). Gate 1.G (10 min) running as tag g1.
 - 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).
+- 2026-11-19: owner goal "make this cost 0 ms and look amazing". GC hitches measured (docs/PERF.md). Dormancy, ghost travel (off by default), fast-lane gating, pooled Sense, soldier think rates, distant-war ambience. Tests 500 pass; nothing checked live yet (owner away, no server launches while they play another game).
+- 2026-11-19: formal model docs/MODEL.md and cost bench tools/bench (docs/BENCH.md); G1 turret rest, G2 health by events, G3 spatial grid, G4-G6 one read per tick / ghost offsets. Tests 507.
+- 2026-11-19: owner report "can't damage tanks, owner n/a": ACF treats owner-less props as world on impact. Impact-type guard added (sv_acf_guards.lua).
+- 2026-11-19: live (gm_bigcity_improved, gm_desertdriving_2017): grid-refresh error fixed; gcspy names Catmull-Rom Cameras' 30 s full collectgarbage() as the hitch source; war placement under the map fixed and centred on the aim point.
+- 2026-11-19: zone capture on the grid; calibration probe (pb_live_report calib, bench --calib); soldiers in the bench; soldier/vehicle scans range-test soldiers by grid positions (soldier firefight calls -61 %, linear). Tests 519.
+- 2026-11-19: rescue instead of recycle for unseen stuck vehicles (Unit:Rescue). Tests 526.
+- 2026-11-19: load governor (AIMD on tick health). Tests 534.

@@ -390,6 +390,37 @@ local function DrawFeed(Now)
 	end
 end
 
+-- Aggro countdown: the factions hostile to this player because they attacked them, and for how long (sv_factions.lua
+-- PB.SendAggro, sent on change). Top right, in the faction's colour; labels rebuilt twice a second, not per frame.
+local Aggro, AggroLabelAt = {}, 0
+net.Receive(PB.Net.Aggro, function()
+	for I = #Aggro, 1, -1 do Aggro[I] = nil end
+	for I = 1, net.ReadUInt(3) do Aggro[I] = { Base = net.ReadUInt(MAX_EDICT_BITS), Until = net.ReadFloat(), Label = "", Col = NEUTRAL } end
+	AggroLabelAt = 0
+end)
+
+local function DrawAggro(Now)
+	if #Aggro == 0 then return end
+	if Now >= AggroLabelAt then
+		AggroLabelAt = Now + 0.5
+		for I = #Aggro, 1, -1 do
+			local A = Aggro[I]
+			local Left = A.Until - Now
+			if Left <= 0 then table.remove(Aggro, I) else
+				local B = Entity(A.Base)
+				local Name = IsValid(B) and B.GetFactionName and B:GetFactionName() or "A faction"
+				A.Col = IsValid(B) and B.GetColorObj and B:GetColorObj() or NEUTRAL
+				A.Label = string.format("%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
+			end
+		end
+	end
+	local W = ScrW()
+	for I, A in ipairs(Aggro) do
+		local TW = Measure("PB_Score", A.Label)
+		Text(A.Label, W - TW - 24, 24 + (I - 1) * 24, A.Col.r, A.Col.g, A.Col.b, 255)
+	end
+end
+
 local function DrawHunt(Now)
 	if Hunt.N == 0 or Now - Hunt.At > 2.5 then return end
 	local W, H = ScrW(), ScrH()
@@ -430,6 +461,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(Now) end
 	DrawHunt(Now)
+	DrawAggro(Now)
 end)
 
 

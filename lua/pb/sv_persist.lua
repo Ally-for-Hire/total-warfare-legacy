@@ -12,6 +12,40 @@ local function MapFile() return "pb_bases/maps/" .. game.GetMap() .. ".json" end
 local function VecT(V) return { x = V.x, y = V.y, z = V.z } end
 local function TVec(T) return Vector(T.x or 0, T.y or 0, T.z or 0) end
 
+-- Save files are untrusted input (hand edits, other tools, a crash mid-write). P.Clean keeps only well-formed records:
+-- finite positions inside the largest Source world, finite yaw, a config table (ApplyConfig clamps its fields), string
+-- ids and names of bounded length, bounded counts. Anything else is dropped, never passed to the engine. Pure (tested).
+local WORLD, MAX_BASES, MAX_ZONES = 65536, 32, 64
+local function Num(X) return type(X) == "number" and X == X and X > -math.huge and X < math.huge end
+local function Pos(T) return type(T) == "table" and Num(T.x) and Num(T.y) and Num(T.z) and math.abs(T.x) < WORLD and math.abs(T.y) < WORLD and math.abs(T.z) < WORLD end
+function P.Clean(Data)
+	if type(Data) ~= "table" then return nil end
+	local Out = { Bases = {}, Zones = {} }
+	for _, Rec in ipairs(type(Data.Bases) == "table" and Data.Bases or {}) do
+		if #Out.Bases >= MAX_BASES then break end
+		if type(Rec) == "table" and Pos(Rec.Pos) and (Rec.Yaw == nil or Num(Rec.Yaw)) and (Rec.Cfg == nil or type(Rec.Cfg) == "table") then
+			local Cfg = Rec.Cfg or {}
+			if Cfg.ID ~= nil and not (type(Cfg.ID) == "string" and #Cfg.ID <= 40) then Cfg.ID = nil end
+			if Cfg.Color ~= nil and type(Cfg.Color) ~= "table" then Cfg.Color = nil end
+			Out.Bases[#Out.Bases + 1] = { Pos = Rec.Pos, Yaw = Rec.Yaw or 0, Cfg = Cfg }
+		end
+	end
+	for _, Rec in ipairs(type(Data.Zones) == "table" and Data.Zones or {}) do
+		if #Out.Zones >= MAX_ZONES then break end
+		if type(Rec) == "table" and Pos(Rec.Pos) and type(Rec.Name) == "string" and #Rec.Name <= 32 and (Rec.Radius == nil or Num(Rec.Radius)) then
+			Out.Zones[#Out.Zones + 1] = { Pos = Rec.Pos, Name = Rec.Name, Radius = Rec.Radius and math.Clamp(Rec.Radius, 150, 4000) or nil }
+		end
+	end
+	return Out
+end
+
+--- An unreadable save is moved aside (<file>.bad) so it is reported once and never retried at every map load.
+local function Quarantine(Path, Why)
+	if file.Rename then file.Rename(Path, Path .. ".bad") end
+	print("[PB] save file " .. Path .. " is unreadable (" .. Why .. "): moved to " .. Path .. ".bad, starting without it")
+end
+P.Quarantine = Quarantine
+
 function P.Save()
 	if P.Loading then return end
 	local Data = { Version = 1, Bases = {}, Zones = {} }
@@ -41,31 +75,35 @@ hook.Add("ShutDown", "PB_Persist", function() timer.Remove("PB_PersistSave") P.S
 
 function P.Load()
 	local Raw = file.Read(MapFile(), "DATA")
-	local Data = Raw and util.JSONToTable(Raw)
-	if not istable(Data) then return end
+	if not Raw or Raw == "" then return end
+	local Data = #Raw < 4e6 and P.Clean(util.JSONToTable(Raw)) or nil
+	if not Data then return Quarantine(MapFile(), #Raw >= 4e6 and "too large" or "not a PB save") end
 
 	P.Loading = true
-	for _, Rec in ipairs(Data.Bases or {}) do
-		local Cfg = Rec.Cfg or {}
+	for _, Rec in ipairs(Data.Bases) do
+		local Cfg = Rec.Cfg
 		if not (Cfg.ID and PB.FindBaseByID(Cfg.ID)) then
-			local Base = ents.Create("pb_base")
-			if IsValid(Base) then
-				Base:SetPos(TVec(Rec.Pos or {}))
-				Base:SetAngles(Angle(0, Rec.Yaw or 0, 0))
+			local Ok, Err = pcall(function()
+				local Base = ents.Create("pb_base")
+				if not IsValid(Base) then return end
+				Base:SetPos(TVec(Rec.Pos))
+				Base:SetAngles(Angle(0, Rec.Yaw, 0))
 				if Cfg.ID then Base:SetPersistID(Cfg.ID) end -- before Spawn so defaults are skipped
 				Base:Spawn()
 				Base:Activate()
 				Cfg.Color = TVec(Cfg.Color or {})
 				Base:ApplyConfig(Cfg)
-			end
+			end)
+			if not Ok then print("[PB] a saved base could not be restored: " .. tostring(Err)) end
 		end
 	end
 
 	local Existing = {}
 	for _, Z in ipairs(PB.Zones.All()) do Existing[Z:GetZoneName()] = Z end
-	for _, Rec in ipairs(Data.Zones or {}) do
+	for _, Rec in ipairs(Data.Zones) do
 		if not (Existing[Rec.Name] and Existing[Rec.Name]:GetManual()) then
-			PB.Zones.Create(TVec(Rec.Pos or {}), Rec.Name, Rec.Radius, true)
+			local Ok, Err = pcall(PB.Zones.Create, TVec(Rec.Pos), Rec.Name, Rec.Radius, true)
+			if not Ok then print("[PB] a saved zone could not be restored: " .. tostring(Err)) end
 		end
 	end
 	P.Loading = false

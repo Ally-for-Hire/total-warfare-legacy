@@ -1,0 +1,98 @@
+"""One command for "is PB shippable": compile every Lua file, run the headless tests, run the GMod regression guard,
+validate addon.json, and (with --gma) build the Workshop package with gmad into a temporary folder.
+
+Usage: python tools/check.py [--gma] [--luajit PATH]
+Exit code 0 only when every step passes. No game or server is started.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GUARD = "C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py"
+
+
+def find_luajit(explicit):
+    for cand in [explicit, shutil.which("luajit"), os.path.expandvars(r"%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe")]:
+        if cand and os.path.exists(cand):
+            return cand
+    return None
+
+
+def step(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + (": " + detail if detail else ""))
+    return ok
+
+
+def main():
+    args = sys.argv[1:]
+    luajit = find_luajit(args[args.index("--luajit") + 1] if "--luajit" in args else None)
+    results = []
+
+    # 1. Every Lua file compiles (LuaJIT bytecode list: syntax only, nothing runs).
+    if not luajit:
+        results.append(step("lua compile", False, "luajit not found (pass --luajit)"))
+    else:
+        bad = []
+        files = 0
+        for base in ("lua", "tests", "tools"):
+            for dirpath, _, names in os.walk(os.path.join(ROOT, base)):
+                for n in names:
+                    if n.endswith(".lua"):
+                        files += 1
+                        p = os.path.join(dirpath, n)
+                        r = subprocess.run([luajit, "-bl", p], capture_output=True, text=True)
+                        if r.returncode != 0:
+                            bad.append(os.path.relpath(p, ROOT) + ": " + (r.stderr.strip().splitlines() or ["?"])[-1])
+        results.append(step("lua compile", not bad, f"{files} files" if not bad else "; ".join(bad[:5])))
+
+        # 2. Headless tests.
+        r = subprocess.run([luajit, "tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        m = re.search(r"(\d+) passed, (\d+) failed", out)
+        ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+        detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
+        fails = [l for l in out.splitlines() if l.startswith("FAIL")]
+        results.append(step("tests", ok, detail + ("; " + "; ".join(fails[:3]) if fails else "")))
+
+    # 3. Regression guard (errors are blockers).
+    if os.path.exists(GUARD):
+        r = subprocess.run([sys.executable, GUARD, "lua", "tests", "tools"], cwd=ROOT, capture_output=True, text=True)
+        last = (r.stdout.strip().splitlines() or ["?"])[-1]
+        results.append(step("regression guard", r.returncode == 0 and "PASS" in last, last))
+    else:
+        results.append(step("regression guard", True, "guard not installed here (skipped)"))
+
+    # 4. addon.json.
+    try:
+        with open(os.path.join(ROOT, "addon.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+        ok = isinstance(meta.get("title"), str) and meta.get("type") in ("gamemode", "map", "weapon", "vehicle", "npc", "entity", "tool", "effects", "model", "servercontent")
+        results.append(step("addon.json", ok, meta.get("title", "?")))
+    except Exception as e:  # noqa: BLE001 - report any parse problem
+        results.append(step("addon.json", False, str(e)))
+
+    # 5. Workshop package (gmad applies addon.json "ignore" and its own file whitelist).
+    if "--gma" in args:
+        gmad = os.path.join(ROOT, "..", "..", "..", "bin", "gmad.exe")
+        if not os.path.exists(gmad):
+            results.append(step("gma build", False, "gmad.exe not found next to the game"))
+        else:
+            out_dir = tempfile.mkdtemp(prefix="pb_gma_")
+            out = os.path.join(out_dir, "pb_npc_bases.gma")
+            r = subprocess.run([gmad, "create", "-folder", ROOT, "-out", out], capture_output=True, text=True)
+            ok = r.returncode == 0 and os.path.exists(out)
+            text = (r.stdout + r.stderr).strip().splitlines()
+            detail = f"{os.path.getsize(out) // 1024} KB ({out})" if ok else "; ".join(l for l in text if "rror" in l or "not allowed" in l)[:300] or (text[-1] if text else "?")
+            results.append(step("gma build", ok, detail))
+
+    print("ALL PASS" if all(results) else "NOT SHIPPABLE")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

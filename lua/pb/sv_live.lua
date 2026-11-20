@@ -112,6 +112,8 @@ function L.Build(WithHooks)
 	}
 	R.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	R.Recycles = PB.Units and PB.Units.Recycles or {}
+	R.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
+	R.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0 } or nil
 	R.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	R.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
 	for _, E in pairs(L.Errors) do R.Errors[#R.Errors + 1] = E end
@@ -119,7 +121,8 @@ function L.Build(WithHooks)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
 		if U.Alive then
 			R.Units[#R.Units + 1] = { Name = U.Entry and U.Entry.Name, Base = IsValid(U.Base) and U.Base:GetFactionName() or "?", Why = U.Why,
-				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate }
+				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate, Dormant = U.Dormant or false, Ghost = U.Ghost or false, GhostDist = math.floor(U.GhostDist or 0),
+				SleptS = math.floor((U.SleptTotal or 0) + (U.Dormant and CurTime() - (U.SleptAt or CurTime()) or 0)) }
 		end
 	end
 	R.Focused = true
@@ -502,6 +505,113 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		end)
 		return
 	end
+	if Args[1] == "war" then
+		-- War placement diagnosis: bases and each human's aim point with their sky trace, contents, outdoors verdict and
+		-- nearest nav node / piece; per nav piece: nodes, nodes under real sky, height range. -> data/pb_live/war.json
+		local Nav = PB.Nav
+		local function SkyAt(P)
+			local T = util.TraceLine({ start = P + Vector(0, 0, 40), endpos = P + Vector(0, 0, 32768), mask = MASK_SOLID_BRUSHONLY })
+			return { Hit = T.Hit, HitSky = T.HitSky, StartSolid = T.StartSolid, HitZ = math.floor(T.HitPos.z), Tex = T.HitTexture,
+				Contents = util.PointContents(P + Vector(0, 0, 24)), Outdoors = PB.WarOutdoors and PB.WarOutdoors(P) or "n/a" }
+		end
+		local function NavAt(P)
+			local N = Nav and Nav.Ready and Nav.Nearest(P)
+			if not N then return nil end
+			return { Comp = Nav.Comp[N], Dry = Nav.DryComp and Nav.DryComp[N], NodeZ = math.floor(Nav.Pos[N].z), Dist = math.floor(Nav.Pos[N]:Distance(P)) }
+		end
+		local function Where(P) return { X = math.floor(P.x), Y = math.floor(P.y), Z = math.floor(P.z), Sky = SkyAt(P), Nav = NavAt(P) } end
+		local Out = { Map = game.GetMap(), NavSource = Nav and Nav.Source, NavCount = Nav and Nav.Count, Bases = {}, Humans = {}, Comps = {} }
+		for _, B in ipairs(PB.ActiveBases()) do
+			local W = Where(B:GetPos())
+			W.Name = B:GetFactionName()
+			Out.Bases[#Out.Bases + 1] = W
+		end
+		for _, Ply in ipairs(player.GetHumans()) do
+			local Tr = Ply:GetEyeTrace()
+			Out.Humans[#Out.Humans + 1] = { Feet = Where(Ply:GetPos()), Aim = Tr and Tr.Hit and Where(Tr.HitPos) or nil, AimSky = Tr and Tr.HitSky }
+		end
+		if Nav and Nav.Ready then
+			local Comps, Stride = {}, math.max(1, math.floor(Nav.Count / 3000))
+			for N = 1, Nav.Count, Stride do
+				local C = Nav.Comp[N]
+				if C then
+					local E = Comps[C]
+					if not E then E = { Comp = C, N = 0, Sky = 0, MinZ = math.huge, MaxZ = -math.huge } Comps[C] = E end
+					local P = Nav.Pos[N]
+					E.N, E.MinZ, E.MaxZ = E.N + 1, math.min(E.MinZ, math.floor(P.z)), math.max(E.MaxZ, math.floor(P.z))
+					if PB.WarOutdoors and PB.WarOutdoors(P) then E.Sky = E.Sky + 1 end
+				end
+			end
+			for _, E in pairs(Comps) do Out.Comps[#Out.Comps + 1] = E end
+			table.sort(Out.Comps, function(A, B) return A.N > B.N end)
+			while #Out.Comps > 12 do table.remove(Out.Comps) end
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/war.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] war diagnosis written")
+		return
+	end
+	if Args[1] == "calib" then
+		-- Engine call costs in this game (docs/BENCH.md): microseconds and KB of garbage per call for the calls PB makes,
+		-- on a live PB vehicle when there is one (else any prop), plus the repeatable AIO controller calls. The bench
+		-- (tools/bench/pb_bench.lua --calib) turns its call counts into milliseconds with these. One burst of ~30-80 ms.
+		local N = tonumber(Args[2]) or 2000
+		local U
+		for _, X in ipairs(PB.Units and PB.Units.All() or {}) do if X.Alive and X.Activated and IsValid(X.Baseplate) then U = X break end end
+		local E = U and U.Baseplate
+		if not IsValid(E) then for _, X in ipairs(ents.FindByClass("prop_physics")) do E = X break end end
+		if not IsValid(E) then MsgN("[PB-live] calib: no PB vehicle or prop to measure on") return end
+		local Phys = E:GetPhysicsObject()
+		local P0 = E:GetPos()
+		local LTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
+		local HTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
+		local Off = Vector(10, 0, 0)
+		local Cases = {
+			{ "GetPos", function() return E:GetPos() end },
+			{ "GetVelocity", function() return E:GetVelocity() end },
+			{ "GetAngles", function() return E:GetAngles() end },
+			{ "GetForward", function() return E:GetForward() end },
+			{ "LocalToWorld", function() return E:LocalToWorld(Off) end },
+			{ "GetClass", function() return E:GetClass() end },
+			{ "GetPhysicsObject", function() return E:GetPhysicsObject() end },
+			{ "Phys.GetMass", function() return Phys:GetMass() end },
+			{ "Phys.IsMotionEnabled", function() return Phys:IsMotionEnabled() end },
+			{ "util.TraceLine", function() return util.TraceLine(LTr) end },
+			{ "util.TraceHull", function() return util.TraceHull(HTr) end },
+			{ "util.PointContents", function() return util.PointContents(P0) end },
+			{ "Vector", function() return Vector(1, 2, 3) end },
+			{ "Angle", function() return Angle(1, 2, 3) end },
+			{ "player.GetAll", function() return player.GetAll() end },
+		}
+		if U and IsValid(U.Ctrl) and U.T then
+			local C, T = U.Ctrl, U.T
+			Cases[#Cases + 1] = { "ProcessTurrets", function() return C:ProcessTurrets(T, T.HitPos or P0) end, 40 }
+			Cases[#Cases + 1] = { "ProcessDrivetrain", function() return C:ProcessDrivetrain(T) end, 40 }
+		end
+		local Out = { On = U and "PB vehicle" or "prop", N = N, Costs = {} }
+		local Empty = function() end
+		local T0 = SysTime()
+		for _ = 1, N do Empty() end
+		local Base = (SysTime() - T0) / N
+		for _, Cs in ipairs(Cases) do
+			local Name, Fn, Reps = Cs[1], Cs[2], Cs[3] or N
+			collectgarbage("stop")
+			local K0, S0 = collectgarbage("count"), SysTime()
+			for _ = 1, Reps do Fn() end
+			local Dt, DK = SysTime() - S0, collectgarbage("count") - K0
+			collectgarbage("restart")
+			Out.Costs[Name] = { Us = math.max(Dt / Reps - Base, 0) * 1e6, KB = DK / Reps }
+		end
+		-- The bench reads this as a Lua table (no JSON parser there).
+		local Lines = { "return {" }
+		for Name, C in pairs(Out.Costs) do Lines[#Lines + 1] = string.format("[%q] = { Us = %.4f, KB = %.5f },", Name, C.Us, C.KB) end
+		Lines[#Lines + 1] = "}"
+		file.CreateDir("pb_live")
+		file.Write("pb_live/calib.txt", table.concat(Lines, "\n"))
+		file.Write("pb_live/calib.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] calib written (" .. Out.On .. ")")
+		return
+	end
 	if Args[1] == "hitches" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
@@ -769,13 +879,14 @@ local TC, TR, TD = 0, 0, 0
 hook.Add("OnEntityCreated", "PB_LiveHitchC", function() TC = TC + 1 end)
 hook.Add("EntityRemoved", "PB_LiveHitchR", function() TR = TR + 1 end)
 hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() TD = TD + 1 end)
-local HLast, HHeap = SysTime(), collectgarbage("count")
+local HLast, HHeap
 hook.Add("Tick", "PB_LiveHitch", function()
+	if not CV:GetBool() then HLast = nil return end -- off: one convar read a tick, nothing else
 	local Now, Heap = SysTime(), collectgarbage("count")
-	local Ms = (Now - HLast) * 1000
-	local HeapDrop = HHeap - Heap -- a big drop inside one slow tick is the garbage collector's pause
+	local Ms = HLast and (Now - HLast) * 1000 or 0
+	local HeapDrop = HHeap and HHeap - Heap or 0 -- a big drop inside one slow tick is the garbage collector's pause
 	HLast, HHeap = Now, Heap
-	if Ms > HITCH_MS and Ms < 20000 and CV:GetBool() then
+	if Ms > HITCH_MS and Ms < 20000 then
 		local S = PB.Sched and PB.Sched.Stats or {}
 		table.insert(L.Hitches, 1, { Ms = math.floor(Ms), At = math.floor(CurTime()), Created = TC, Removed = TR, AcfDamage = TD,
 			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = S.LastMs and math.floor(S.LastMs * 10) / 10 or nil,

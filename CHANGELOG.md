@@ -1,0 +1,40 @@
+# Changelog
+
+## Unreleased (after 0.1.0)
+
+### Weighs less
+- Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
+  hits or being moved (`pb_unit_sleep`).
+- Calm turrets are switched off after resting (ACF slewed every active turret every tick); turrets aim at 2 Hz when
+  there is nothing to fight; the gun handler only runs while firing; health is kept by events.
+- One spatial grid for every "who is near" question (vehicle and soldier sensing, the friendly-fire check, zone
+  capture): linear in army size, measured by `tools/bench`.
+- Soldiers think only when they have something to do, and are not animated when no player is near.
+- Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
+  (`pb_governor`).
+- Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
+- Ghost travel (off by default, `pb_ghost_travel 1`): unseen vehicles ride their route frozen.
+- Measured, not guessed: `docs/MODEL.md` (the problem written down, lower bounds per feature), `docs/BENCH.md`,
+  `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
+
+### Looks and sounds better
+- The distant war: far gunfire, vehicle deaths and firefights flash on the horizon and are heard after the real sound
+  delay, from the right direction (`pb_ambience`).
+- Capture stingers: your side taking or losing a zone plays a short radio cue (`pb_stingers`).
+- Aggro countdown: factions hostile to you, and for how long, on the HUD.
+- PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
+
+### Fixed
+- PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
+- War bases were placed under the map on some maps, and not where the player aimed.
+- Vehicles drove into water, spawned into it, and rebought types that never moved.
+- Tanks pasted on ACF dev lost their links; PB reads both ACF link formats.
+- Prop protection (Nadmod) deleting owner-less parts; the paste fallback freezing the server.
+- Steering oversteer and input spam; vehicles that cannot reverse; endless retry loops (bounded attempts with learned
+  tools per vehicle type, saved per map).
+- Corpses piling up; soldiers' weapons and animations.
+- Save files are validated on load: a damaged file is set aside, never crashes or hangs the server.
+
+### Server owners
+- Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
+- `python tools/check.py --gma`: compile, tests, regression guard, addon.json and a Workshop package build in one go.

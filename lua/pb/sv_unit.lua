@@ -15,6 +15,10 @@ local math_abs, math_min, math_max, math_Clamp, math_rad, math_deg, math_cos, ma
 local math_NormalizeAngle, math_random, math_Rand = math.NormalizeAngle, math.random, math.Rand
 local util_TraceLine, util_TraceHull = util.TraceLine, util.TraceHull
 
+-- The shared spatial grid (sv_grid.lua) is loaded by the autorun first; a Lua refresh mid-game can reload this file
+-- without it (seen live: "field 'Grid' (a nil value)"), so load it here when missing.
+if not PB.Grid and include and file and file.Exists and file.Exists("pb/sv_grid.lua", "LUA") then include("pb/sv_grid.lua") end
+
 PB.Units = PB.Units or {}
 local Units = PB.Units
 Units.List = Units.List or {}
@@ -84,6 +88,10 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
+local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
+-- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; step rate, speed, turn
+local GHOST_FAR2, GHOST_NEAR2, GHOST_DT, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 0.2, 250, 45
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
@@ -242,6 +250,7 @@ function Unit:Activate(Now)
 	Ctrl:AnalyzeCams()
 
 	PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", true) end)
+	self.TurretsOn = true
 	for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
 	local GB = PB.ACFLink(T, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
 	for Gb in pairs(T.GearboxEnds or {}) do if IsValid(Gb) then Gb:TriggerInput("Gear", 1) end end
@@ -281,6 +290,20 @@ function Unit:Activate(Now)
 	self.TestUntil, self.TestStage, self.TestPos, self.TestYaw = Now + DRIVE_TEST, 0, self.Pos, self.Baseplate:GetAngles().y
 	self.Vel = self.Baseplate:GetVelocity()
 	hook.Run("PB_UnitReady", self)
+end
+
+--- Position and velocity of the plate, read once per tick however many lanes run on it (docs/MODEL.md G4).
+function Unit:ReadPose(BP, Now)
+	if self.PoseAt == Now then return end
+	self.PoseAt = Now
+	self.Pos = BP:GetPos()
+	self.Vel = BP:GetVelocity()
+end
+
+--- Turrets on or off (an off turret is not slewed by ACF).
+function Unit:SetTurrets(On)
+	self.TurretsOn = On
+	if self.T then PB.ACFEach(self.T, "Turrets", function(Turret) Turret:TriggerInput("Active", On) end) end
 end
 
 function Unit:RefreshWeapons()
@@ -335,6 +358,7 @@ function Unit:GoalBad(Pos, Now)
 end
 
 function Unit:SetOrder(Order)
+	if self.Dormant then self:WakeUp("order") end
 	self.Order = Order
 	self.Arrived = false
 	self.InHold = false
@@ -456,21 +480,27 @@ local function TargetHostile(U, Ply)
 	return PB.PlayerHostileTo(Ply, U.Base)
 end
 
+--- Muzzle position, computed once per tick (aim, line of sight and fire checks all ask; docs/MODEL.md G6). Callers
+--- must not modify the returned Vector.
 function Unit:Muzzle()
+	local Now = CurTime()
+	if self.MuzzleAt == Now and self.MuzzlePos then return self.MuzzlePos end
 	local G = self.Gun1
-	if IsValid(G) then return G:LocalToWorld(G.Muzzle or vector_origin) end
-	return self.Pos + UP * 70
+	local P = IsValid(G) and G:LocalToWorld(G.Muzzle or vector_origin) or self.Pos + UP * 70
+	self.MuzzleAt, self.MuzzlePos = Now, P
+	return P
 end
 
 --- Line of sight from our muzzle to Point; returns visible, hitEntity.
-function Unit:CanSee(Point, TargetCheck)
+--- Line of sight from the muzzle to Point; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
+function Unit:CanSee(Point, TargetCheck, Arg)
 	TrData.start = self:Muzzle()
 	TrData.endpos = Point
 	TrData.filter = self.T.Filter
 	util_TraceLine(TrData)
 	if TrOut.Fraction > 0.97 then return true, nil end
 	local Hit = TrOut.Entity
-	if IsValid(Hit) and TargetCheck(Hit) then return true, Hit end
+	if IsValid(Hit) and TargetCheck(Hit, Arg) then return true, Hit end
 	return false, Hit
 end
 
@@ -495,52 +525,80 @@ local function AimPointFor(U, Tgt)
 	return P:WorldSpaceCenter()
 end
 
+-- Sense works on pooled candidate records (no tables or closures per call); a new target gets its own copy.
+local SPool, SCands, SN = {}, {}, 0
+local function AddCand(Unit, Npc, Ply, D, Power)
+	SN = SN + 1
+	local C = SPool[SN]
+	if not C then C = {} SPool[SN] = C end
+	C.Unit, C.Npc, C.Ply, C.D, C.Power, C.Part, C.Visible, C.Point = Unit, Npc, Ply, D, Power, nil, nil, nil
+	SCands[SN] = C
+end
+local function ByD(A, B) return A.D < B.D end
+local function IsTarget(Hit, C)
+	if C.Unit then return Hit.PB_Unit == C.Unit end
+	if C.Npc then return Hit == C.Npc end
+	local Veh = C.Ply:GetVehicle()
+	return Hit == C.Ply or Hit == Veh
+		or (Hit.CFW_GetContraption and IsValid(Veh) and Hit:CFW_GetContraption() == Veh:CFW_GetContraption())
+end
+
+local SNear, SPos = {}, Vector()
 function Unit:Sense(Now)
-	local Range = PB.CV.EngageRange:GetFloat()
+	local Range = math_min(PB.CV.EngageRange:GetFloat(), PB.Grid.MaxRange())
 	local Range2 = Range * Range
 	local MyPos = self.Pos
-	local Cands = {}
+	for I = SN, 1, -1 do SCands[I] = nil end
+	SN = 0
 
-	for _, O in ipairs(Units.List) do
-		if O ~= self and O.Alive and O.Activated and O.Pos and PB.BasesHostile(O.Base, self.Base) and not O.InSafe then
-			local D = O.Pos:DistToSqr(MyPos)
-			if D < Range2 then Cands[#Cands + 1] = { Unit = O, D = D, Power = O.Power } end
+	-- Only what the grid finds near us is examined (docs/MODEL.md G3: a superset of everything in range; the exact
+	-- tests below are the same as scanning every vehicle, soldier and player).
+	local Grid = PB.Grid
+	Grid.Build(Now)
+	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
+	local MyBase = self.Base
+	local Safe = PB.CV.SafeZone:GetBool()
+	for I = 1, Grid.Near(MyPos.x, MyPos.y, Range, SNear) do
+		local Slot = SNear[I]
+		local K, R = Kind[Slot], Ref[Slot]
+		if K == 1 then
+			local O = R
+			if O ~= self and O.Alive and O.Activated and O.Pos and PB.BasesHostile(O.Base, MyBase) and not O.InSafe then
+				local D = O.Pos:DistToSqr(MyPos)
+				if D < Range2 then AddCand(O, nil, nil, D, O.Power) end
+			end
+		elseif K == 2 then
+			local N, Sq = R, Aux[Slot]
+			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
+			-- their own safe zone are immune: shooting them only wastes ammo.
+			if PB.BasesHostile(Sq.Base, MyBase) then
+				local Dx, Dy, Dz = Grid.X[Slot] - MyPos.x, Grid.Y[Slot] - MyPos.y, Grid.Z[Slot] - MyPos.z
+				local D = Dx * Dx + Dy * Dy + Dz * Dz
+				if D < Range2 then
+					SPos:SetUnpacked(Grid.X[Slot], Grid.Y[Slot], Grid.Z[Slot])
+					if not (Safe and PB.InSafeZone(Sq.Base, SPos)) and IsValid(N) then AddCand(nil, N, nil, D, 0.2) end
+				end
+			end
+		else
+			local P = R
+			if IsValid(P) and P:Alive() and P:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, P) and not PB.InAnySafeZone(P:GetPos()) then
+				local D = P:GetPos():DistToSqr(MyPos)
+				if D < Range2 then
+					local Veh = P:GetVehicle()
+					AddCand(nil, nil, P, D, IsValid(Veh) and 1.2 or 0.4)
+				end
+			end
 		end
 	end
-	if PB.Infantry then
-		local MyBase = self.Base
-		local Safe = PB.CV.SafeZone:GetBool()
-		PB.Infantry.EachMember(function(N, Sq)
-			-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
-			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) and not (Safe and PB.InSafeZone(Sq.Base, N:GetPos())) then
-				local D = N:GetPos():DistToSqr(MyPos)
-				if D < Range2 then Cands[#Cands + 1] = { Npc = N, D = D, Power = 0.2 } end
-			end
-		end)
-	end
-	for _, P in ipairs(player.GetAll()) do
-		if P:Alive() and P:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, P) and not PB.InAnySafeZone(P:GetPos()) then
-			local D = P:GetPos():DistToSqr(MyPos)
-			if D < Range2 then
-				local Veh = P:GetVehicle()
-				Cands[#Cands + 1] = { Ply = P, D = D, Power = IsValid(Veh) and 1.2 or 0.4 }
-			end
-		end
-	end
-
-	table.sort(Cands, function(A, B) return A.D < B.D end)
+	local Cands = SCands
+	table.sort(Cands, ByD)
 
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
 	for I = 1, math_min(#Cands, 6) do
 		local C = Cands[I]
 		local Point = AimPointFor(self, C)
-		local Vis = self:CanSee(Point, function(Hit)
-			if C.Unit then return Hit.PB_Unit == C.Unit end
-			if C.Npc then return Hit == C.Npc end
-			return Hit == C.Ply or Hit == C.Ply:GetVehicle()
-				or (Hit.CFW_GetContraption and IsValid(C.Ply:GetVehicle()) and Hit:CFW_GetContraption() == C.Ply:GetVehicle():CFW_GetContraption())
-		end)
+		local Vis = self:CanSee(Point, IsTarget, C)
 		local Dist = math_sqrt(C.D)
 		local Score = (0.5 + C.Power) / (1 + Dist / 2500) * (Vis and 3 or 0.25)
 		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
@@ -563,10 +621,9 @@ function Unit:Sense(Now)
 			Cur.Visible, Cur.Point, Cur.D = Best.Visible, Best.Point, Best.D
 			if Best.Visible then Cur.LastSeen = Now end
 		else
-			Best.Acquired = Now
-			Best.LastSeen = Best.Visible and Now or 0
-			Best.Part = nil
-			self.Target = Best
+			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
+			self.Target = { Unit = Best.Unit, Npc = Best.Npc, Ply = Best.Ply, D = Best.D, Power = Best.Power, Visible = Best.Visible,
+				Point = Best.Point, Acquired = Now, LastSeen = Best.Visible and Now or 0 }
 		end
 	elseif Cur and Now - (Cur.LastSeen or 0) > 5 then
 		self.Target = nil
@@ -641,19 +698,21 @@ end
 
 local FF_SPLASH_SQR = 350 * 350
 --- True when a non-hostile vehicle or soldier (not the target) is within splash range of Point.
+local FNear = {}
 function Unit:FriendNear(Point, Tgt)
-	for _, O in ipairs(Units.List) do
-		if O ~= self and O.Alive and O ~= Tgt.Unit and O.Pos and not PB.BasesHostile(O.Base, self.Base)
-			and O.Pos:DistToSqr(Point) < FF_SPLASH_SQR then return true end
-	end
-	local Inf = PB.Infantry
-	if Inf and Inf.Squads then
-		for _, S in ipairs(Inf.Squads) do
-			if not PB.BasesHostile(S.Base, self.Base) then
-				for _, N in ipairs(S.Members) do
-					if N ~= Tgt.Npc and IsValid(N) and N:GetPos():DistToSqr(Point) < FF_SPLASH_SQR then return true end
-				end
-			end
+	local Grid = PB.Grid
+	Grid.Build(CurTime())
+	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
+	for I = 1, Grid.Near(Point.x, Point.y, 350, FNear) do -- 350 = FF_SPLASH: only entries that can be that close
+		local Slot = FNear[I]
+		local K, R = Kind[Slot], Ref[Slot]
+		if K == 1 then
+			local O = R
+			if O ~= self and O.Alive and O ~= Tgt.Unit and O.Pos and not PB.BasesHostile(O.Base, self.Base)
+				and O.Pos:DistToSqr(Point) < FF_SPLASH_SQR then return true end
+		elseif K == 2 then
+			local N = R
+			if N ~= Tgt.Npc and IsValid(N) and not PB.BasesHostile(Aux[Slot].Base, self.Base) and N:GetPos():DistToSqr(Point) < FF_SPLASH_SQR then return true end
 		end
 	end
 	return false
@@ -910,8 +969,7 @@ function Unit:DriveStep(Now)
 	local BP, C = self.Baseplate, self.Ctrl
 	if not IsValid(BP) or not IsValid(C) then return end -- Fast/Slow handle a removed vehicle
 	local T0 = SysTime()
-	self.Pos = BP:GetPos()
-	self.Vel = BP:GetVelocity()
+	self:ReadPose(BP, Now)
 	local Yaw = BP:GetAngles().y
 	if self.LastYaw and self.LastYawT and Now > self.LastYawT then
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
@@ -953,19 +1011,45 @@ end
 function Unit:Fast(Now)
 	local BP, C = self.Baseplate, self.Ctrl
 	if not IsValid(BP) or not IsValid(C) then return self:Die("removed") end -- removed mid-run; Slow checks the same
-	self.Pos = BP:GetPos()
-	self.Vel = BP:GetVelocity()
+	self:ReadPose(BP, Now)
 
 	local T = self.T
 	local W, T0 = Units.Worst, SysTime()
-	local Aim = self:ComputeAim(Now)
-	T.HitPos = Aim
-	C:ProcessTurrets(T, Aim)
+	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
+	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
+	-- (docs/MODEL.md G1). A target or a threat switches them on at once.
+	local Calm = not self.Target and Now - (self.ThreatTime or -99) > 3
+	if Calm then
+		self.RestAt = self.RestAt or Now + TURRET_REST
+		if self.TurretsOn and Now >= self.RestAt then self:SetTurrets(false) end
+	else
+		self.RestAt = nil
+		if not self.TurretsOn then self:SetTurrets(true) end
+	end
+	if self.TurretsOn and (not Calm or Now >= (self.NextIdleAim or 0)) then
+		self.NextIdleAim = Now + IDLE_AIM_DT
+		local Aim = self:ComputeAim(Now)
+		T.HitPos = Aim
+		C:ProcessTurrets(T, Aim)
+	end
 	local T1 = SysTime()
 	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(Now)
-	if Now >= (self.GunsOffUntil or 0) then
+	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
+	-- stops its fire timers); otherwise it is two tables a call for nothing.
+	local A = self.Actions
+	local Firing = A.Fire1 or A.Fire2 or A.Fire3 or A.FireSmoke
+	local GunsDue = Firing or self.WasFiring
+	self.WasFiring = Firing
+	-- The main gun went off (Loaded -> anything else while the trigger was held): the distant war hears it (sv_ambience).
+	local G1 = self.Gun1
+	if GunsDue and IsValid(G1) then
+		local St = G1.State
+		if self.Gun1State == "Loaded" and St ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(G1.Caliber)) end
+		self.Gun1State = St
+	end
+	if GunsDue and Now >= (self.GunsOffUntil or 0) then
 		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
 		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.
 		local Ok, Err = pcall(C.ProcessGuns, C, T)
@@ -1005,12 +1089,21 @@ function Unit:Slow(Now)
 	local Con = self.Ctrl:CFW_GetContraption()
 	if Con and Con.ACF_AllCrewKilled then return self:Die("crew") end
 
-	local Mass = 0
-	for _, Ent in ipairs(self.Ents) do
-		if IsValid(Ent) then
-			local Phys = Ent:GetPhysicsObject()
-			if IsValid(Phys) then Mass = Mass + Phys:GetMass() end
+	-- Health is the surviving part mass. It only changes when a part is removed, so it is kept by events: every re-sum
+	-- records each part's mass and the EntityRemoved hook below subtracts a removed part's (docs/MODEL.md G2). Re-summed
+	-- (hundreds of C calls) only while masses are still settling after the paste and as a slow fallback.
+	local Mass = self.MassNow
+	if not Mass or not self.MassSettled or Now - self.MassAt >= MASS_EVERY then
+		Mass = 0
+		for _, Ent in ipairs(self.Ents) do
+			if IsValid(Ent) then
+				local Phys = Ent:GetPhysicsObject()
+				local M = IsValid(Phys) and Phys:GetMass() or 0
+				Ent.PB_Mass = M
+				Mass = Mass + M
+			end
 		end
+		self.MassNow, self.MassAt = Mass, Now
 	end
 	-- Part masses are still being applied for a few seconds after a paste (deferred mass modifiers: a vehicle read 90 t at
 	-- spawn and 12.7 t once settled), so the baseline is measured after they settle; until then the unit counts as whole.
@@ -1131,6 +1224,7 @@ function Unit:Slow(Now)
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT = self.Pos, Now
 	elseif Now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
+		if self:Rescue(Now) then return end -- unseen: carried past the obstacle instead of recycled and re-pasted
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		Units.Recycles = Units.Recycles or {}
 		table.insert(Units.Recycles, 1, { Name = self.Entry.Name, Why = self.Why, MovedEver = self.EverMoved or false, Stuck = self.StuckTotal,
@@ -1203,6 +1297,17 @@ function Unit:Slow(Now)
 	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
 		self.InHold = false
 		self:Repath()
+	end
+
+	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
+	if self:CanSleep(Now) then
+		self.CalmSince = self.CalmSince or Now
+		if Now - self.CalmSince >= SLEEP_AFTER then self:Sleep(Now) end
+	elseif self:CanGhost(Now) then
+		self.CalmSince = self.CalmSince or Now
+		if Now - self.CalmSince >= SLEEP_AFTER then self:StartGhost(Now) end
+	else
+		self.CalmSince = nil
 	end
 end
 
@@ -1393,6 +1498,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Inf = DmgInfo:GetInflictor()
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
+	if Victim.Dormant then Victim:WakeUp("hit") end
 	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
@@ -1403,6 +1509,16 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	elseif DmgInfo.Origin and Victim.Pos then
 		Victim.ThreatDir = (DmgInfo.Origin - Victim.Pos):GetNormalized()
 		Victim.ThreatTime = CurTime()
+	end
+end)
+
+-- A destroyed or removed part takes its mass off its unit's health at once (docs/MODEL.md G2).
+hook.Add("EntityRemoved", "PB_UnitMass", function(Ent)
+	local U = Ent.PB_Unit
+	local M = U and Ent.PB_Mass
+	if M and U.Alive and U.MassNow then
+		U.MassNow = U.MassNow - M
+		Ent.PB_Mass = nil
 	end
 end)
 
@@ -1419,6 +1535,7 @@ end)
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
+	if self.Dormant then self:Unfreeze() self.Dormant = false end -- a wreck falls and burns like any other
 	self.Alive = false
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
@@ -1467,6 +1584,312 @@ function Unit:Recycle()
 	self:Despawn(0)
 end
 
+-- Dormancy ---------------------------------------------------------------------------------------
+-- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
+-- order, no target, no threat or hit for SLEEP_CALM s, not moving, upright, dry) it goes dormant: its physical parts are
+-- frozen (VPhysics stops simulating them), its engines and turrets are switched off (no ACF engine think, idle sound or
+-- turret slew), and PB skips its aim, fire and drive lanes (no AIO controller calls). It only looks around once every
+-- SLEEP_SENSE s (Unit:Sense: the same targets it would engage awake). Anything that needs it wakes it at once: a new
+-- order, a target, damage to any part, a threat, being moved. pb_unit_sleep 0 keeps every vehicle awake.
+Units.Sleeps, Units.Wakes = Units.Sleeps or 0, Units.Wakes or {}
+
+function Unit:CanSleep(Now)
+	if not PB.CV.UnitSleep:GetBool() or self.TestUntil or self.Target or self.WantsMove or self.Moving then return false end
+	local O = self.Order
+	if O and (O.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM or Now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Now < self.RecoverUntil or Now < self.HaltUntil or Now < self.YieldUntil or Now < (self.PeekUntil or 0) then return false end
+	if self.FlipTime > 0 then return false end
+	return self.Baseplate:WaterLevel() == 0
+end
+
+function Unit:Unfreeze()
+	for _, E in ipairs(self.Frozen or {}) do
+		local Phys = IsValid(E) and E:GetPhysicsObject()
+		if Phys and IsValid(Phys) then Phys:EnableMotion(true) Phys:Wake() end
+	end
+	self.Frozen = nil
+end
+
+function Unit:Sleep(Now)
+	-- Brakes on and every input released before the controller stops being driven.
+	self:ReleaseAll()
+	self:Act("Brake", true)
+	self.CmdThr, self.CmdTurn = 0, 0
+	pcall(self.Ctrl.ProcessDrivetrain, self.Ctrl, self.T)
+	local Frozen = {}
+	for _, E in ipairs(self.Ents) do
+		if IsValid(E) and not IsValid(E:GetParent()) then
+			local Phys = E:GetPhysicsObject()
+			if IsValid(Phys) and Phys:IsMotionEnabled() then Phys:EnableMotion(false) Frozen[#Frozen + 1] = E end
+		end
+	end
+	self.Frozen = Frozen
+	local T = self.T
+	for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", false) end end
+	self:SetTurrets(false)
+	pcall(self.Ctrl.ProcessGuns, self.Ctrl, T) -- releases fire timers
+	self.Dormant, self.SleptAt, self.SleepPos, self.CalmSince = true, Now, self.Pos, nil
+	self.Moving, self.WantsMove = false, false
+	Units.Sleeps = Units.Sleeps + 1
+end
+
+function Unit:WakeUp(Why)
+	if not self.Dormant then return end
+	self.Dormant = false
+	if self.Ghost then self.Ghost = false self:Settle() end
+	self:Unfreeze()
+	local Now = CurTime()
+	local T = self.T
+	if IsValid(self.Ctrl) and T then
+		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
+		self:SetTurrets(true)
+	end
+	self.RestAt = nil
+	if self.Reach then self.Reach:Hold(Now - (self.SleptAt or Now)) end -- asleep is not failing to get somewhere
+	self.ProgPos, self.ProgT = self.Pos, Now -- nor a stall
+	self.NextSlow, self.NextFast, self.NextDrive = Now, Now, Now
+	self.SleptTotal = (self.SleptTotal or 0) + (Now - (self.SleptAt or Now))
+	Units.Wakes[Why] = (Units.Wakes[Why] or 0) + 1
+end
+
+--- The dormant unit's whole think (every SLEEP_SENSE s): still alive, still where it was parked, anything to fight.
+function Unit:DormantSlow(Now)
+	local BP, C = self.Baseplate, self.Ctrl
+	if not IsValid(C) or not IsValid(BP) then return self:Die("removed") end
+	local Con = C:CFW_GetContraption()
+	if Con and Con.ACF_AllCrewKilled then return self:Die("crew") end
+	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
+	self.Pos = BP:GetPos()
+	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
+	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
+	self:Sense(Now)
+	if self.Target then return self:WakeUp("target") end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM then return self:WakeUp("threat") end
+end
+
+-- Ghost travel -------------------------------------------------------------------------------------
+-- Most of a war's driving happens where nobody is. A vehicle on a real route (lanes or the nav graph, not a straight
+-- guess) with no target, no threat for SLEEP_CALM s and no human within GHOST_FAR goes dormant (frozen, engines and
+-- turrets off) and is carried along its route at GHOST_SPEED, GHOST_DT at a time: its free parts are moved and turned
+-- together (parented parts follow), held at its own ride height over the ground below. It turns real (Unit:Settle, then
+-- Unit:WakeUp) the moment a human comes within GHOST_NEAR, it sees a target, it is hit, it is given a new order or it
+-- arrives. Settle puts it on clear, dry ground first: where it is, else the nearest route waypoint that is clear.
+-- pb_ghost_travel 1 turns it on.
+
+local GTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local GOut = GTr.output
+local GPos, GFrom, GTo = Vector(), Vector(), Vector()
+
+--- Squared distance to the nearest living human (math.huge with none).
+function Units.NearestHuman2(Pos)
+	local Best = math.huge
+	for _, P in ipairs(player.GetHumans()) do
+		if P:Alive() then
+			local D = P:GetPos():DistToSqr(Pos)
+			if D < Best then Best = D end
+		end
+	end
+	return Best
+end
+
+--- World ground height under (X, Y) near Z, or nil.
+local function GroundAt(X, Y, Z)
+	GFrom:SetUnpacked(X, Y, Z + 300)
+	GTo:SetUnpacked(X, Y, Z - 900)
+	GTr.start, GTr.endpos = GFrom, GTo
+	util.TraceLine(GTr)
+	return GOut.Hit and GOut.HitPos.z or nil
+end
+Units.GroundAt = GroundAt
+
+function Unit:CanGhost(Now)
+	if not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
+	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
+	local P = self.Path
+	if not P or self.PathFallback or self.PathWhy == "direct" or not P[self.PathIdx] then return false end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM or Now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Now < self.RecoverUntil or self.FlipTime > 0 or self.Baseplate:WaterLevel() > 0 then return false end
+	return Units.NearestHuman2(self.Pos) > GHOST_FAR2
+end
+
+function Unit:StartGhost(Now)
+	local Ground = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
+	if not Ground then self.CalmSince = nil return end
+	self.RideH = math_Clamp(self.Pos.z - Ground, 0, 300)
+	self:Sleep(Now)
+	self:CaptureOffsets()
+	self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = true, false, Now, Now
+	self.WantsMove, self.Why = true, "ghost"
+	Units.Ghosts = (Units.Ghosts or 0) + 1
+end
+
+--- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
+--- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (docs/MODEL.md G5).
+function Unit:CaptureOffsets()
+	local BP = self.Baseplate
+	local Pv, PYaw = BP:GetPos(), BP:GetAngles().y
+	local R = math_rad(-PYaw)
+	local C, S = math.cos(R), math.sin(R)
+	local Set = {}
+	for _, E in ipairs(self.Ents) do
+		if IsValid(E) and not IsValid(E:GetParent()) then
+			local EP, EA = E:GetPos(), E:GetAngles()
+			local Dx, Dy = EP.x - Pv.x, EP.y - Pv.y
+			Set[#Set + 1] = { E = E, X = Dx * C - Dy * S, Y = Dx * S + Dy * C, Z = EP.z - Pv.z, P = EA.p, Yaw = EA.y - PYaw, R = EA.r }
+		end
+	end
+	self.GhostSet, self.GhostYaw = Set, PYaw
+end
+
+local GAng -- one Angle reused for every ghost write (created on first use)
+--- Moves the whole vehicle: plate to (X, Y, Z), turned DYaw degrees about the world vertical through the plate. Parts
+--- are placed from their stored offsets (no reads); angles are only written when the heading changed.
+function Unit:GhostMove(X, Y, Z, DYaw)
+	local Yaw = (self.GhostYaw or 0) + DYaw
+	self.GhostYaw = Yaw
+	local R = math_rad(Yaw)
+	local C, S = math.cos(R), math.sin(R)
+	for _, P in ipairs(self.GhostSet or {}) do
+		local E = P.E
+		if IsValid(E) then
+			GPos:SetUnpacked(X + P.X * C - P.Y * S, Y + P.X * S + P.Y * C, Z + P.Z)
+			E:SetPos(GPos)
+			if DYaw ~= 0 then
+				GAng = GAng or _G.Angle()
+				GAng.p, GAng.y, GAng.r = P.P, P.Yaw + Yaw, P.R
+				E:SetAngles(GAng)
+			end
+		end
+	end
+	self.Pos = Vector(X, Y, Z) -- a new Vector: other fields (SpawnPos, ProgPos) may hold the old one
+	self.SleepPos = self.Pos
+	self.GhostPlaced = true
+end
+
+function Unit:GhostStep(Now)
+	if not IsValid(self.Baseplate) then return end
+	local Dt = math_min(Now - (self.GhostT or Now), 1)
+	self.GhostT = Now
+	local P = self.Path
+	local WP = P and P[self.PathIdx]
+	if not WP then return self:GhostArrive() end
+	local Pos, Step = self.Pos, GHOST_SPEED * Dt
+	local Dx, Dy = WP.x - Pos.x, WP.y - Pos.y
+	local Dist = math_sqrt(Dx * Dx + Dy * Dy)
+	local NX, NY
+	if Dist <= Step then
+		NX, NY = WP.x, WP.y
+		self.PathIdx = self.PathIdx + 1
+	else
+		NX, NY = Pos.x + Dx / Dist * Step, Pos.y + Dy / Dist * Step
+	end
+	-- Turn toward the travel direction at a tank's pace (heading = the plate's yaw, as Unit:Drive steers it).
+	local Heading = self.GhostYaw or self.Baseplate:GetForward():Angle().y
+	local Turn = GHOST_TURN * Dt
+	local DYaw = Dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(Dy, Dx)) - Heading), -Turn, Turn) or 0
+	local Ground = GroundAt(NX, NY, Pos.z)
+	self:GhostMove(NX, NY, Ground and Ground + self.RideH or Pos.z, DYaw)
+	self.GhostDist = (self.GhostDist or 0) + math_min(Dist, Step)
+	if not P[self.PathIdx] then return self:GhostArrive() end
+end
+
+--- End of the route as a ghost: arrive as Unit:Drive would, and turn real (it sleeps again if there is nothing to do).
+function Unit:GhostArrive()
+	if not self.Arrived then self:ReportRoute(1) end
+	self.Arrived = true
+	self.InHold = (self.Order and self.Order.Type ~= "retreat") or false
+	self.WantsMove = false
+	self:WakeUp("arrived")
+end
+
+local SettleTr = { mask = MASK_SOLID, output = {} }
+local SFrom, STo, SMins, SMaxs, SWet = Vector(), Vector(), Vector(), Vector(), Vector()
+--- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is.
+function Unit:ClearAt(X, Y, Z)
+	local G = GroundAt(X, Y, Z)
+	if not G then return nil end
+	SWet:SetUnpacked(X, Y, G + 24)
+	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
+	local Half = math_min(self.HalfW or 80, 200)
+	SFrom:SetUnpacked(X, Y, G + 24)
+	STo:SetUnpacked(X, Y, G + 30)
+	SMins:SetUnpacked(-Half, -Half, 0)
+	SMaxs:SetUnpacked(Half, Half, 60)
+	SettleTr.start, SettleTr.endpos, SettleTr.mins, SettleTr.maxs = SFrom, STo, SMins, SMaxs
+	SettleTr.filter = self.T and self.T.Filter or self.Ents
+	util.TraceHull(SettleTr)
+	local O = SettleTr.output
+	if O.Hit or O.StartSolid then return nil end
+	return G
+end
+
+--- Puts a ghost back on real ground before it is unfrozen: here, else the last or next route waypoint that is clear.
+function Unit:Settle()
+	if not self.GhostPlaced or not IsValid(self.Baseplate) then self.GhostSet = nil return end
+	self.GhostPlaced = false
+	local Pos = self.Pos
+	local X, Y = Pos.x, Pos.y
+	local G = self:ClearAt(X, Y, Pos.z)
+	if not G then
+		local P = self.Path or {}
+		for _, I in ipairs({ self.PathIdx - 1, self.PathIdx, self.PathIdx - 2, self.PathIdx + 1 }) do
+			local W = P[I]
+			if W then
+				G = self:ClearAt(W.x, W.y, W.z)
+				if G then X, Y = W.x, W.y break end
+			end
+		end
+	end
+	if not G then
+		G = GroundAt(X, Y, Pos.z) or Pos.z - (self.RideH or 0)
+		Units.SettleBlind = (Units.SettleBlind or 0) + 1
+	end
+	self:GhostMove(X, Y, G + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
+	self.GhostPlaced, self.GhostSet = false, nil
+end
+
+-- Rescue -------------------------------------------------------------------------------------------
+-- A vehicle the watchdog gives up on used to be recycled: despawned and a new one pasted (up to ~100 ms of paste,
+-- hundreds of entities created and removed). Where no human can see it, one that has driven before is instead carried
+-- (the ghost machinery: frozen, moved as one, set down) to the nearest clear, dry waypoint ahead on its route (else just
+-- behind), facing along the route, and driven on. At most RESCUE_MAX times per vehicle; then it is recycled as before.
+local RESCUE_MAX, RESCUE_MIN2 = 2, 300 * 300
+Units.Rescued = Units.Rescued or 0
+
+function Unit:Rescue(Now)
+	if (self.Rescues or 0) >= RESCUE_MAX or not self.EverMoved or self.FlipTime > 0 then return false end
+	if not (PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
+	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end -- never in sight
+	local P = self.Path
+	if not P then return false end
+	local Spot, Ground, Idx
+	for _, I in ipairs({ self.PathIdx + 1, self.PathIdx + 2, self.PathIdx, self.PathIdx - 1 }) do
+		local W = P[I]
+		if W and W:DistToSqr(self.Pos) > RESCUE_MIN2 then
+			local G = self:ClearAt(W.x, W.y, W.z)
+			if G then Spot, Ground, Idx = W, G, I break end
+		end
+	end
+	if not Spot then return false end
+	local Here = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
+	self.RideH = Here and math_Clamp(self.Pos.z - Here, 0, 300) or self.RideH or 30
+	self:Sleep(Now)
+	self:CaptureOffsets()
+	local Next = P[Idx + 1] or self.Order and self.Order.Pos
+	local DYaw = 0
+	if Next then DYaw = math_NormalizeAngle(math.deg(math.atan2(Next.y - Spot.y, Next.x - Spot.x)) - (self.GhostYaw or 0)) end
+	self:GhostMove(Spot.x, Spot.y, Ground + self.RideH + 6, DYaw)
+	self.GhostPlaced, self.GhostSet = false, nil -- placed on clear ground already: no settle needed
+	self.PathIdx = Idx
+	self:WakeUp("rescue")
+	self.Rescues = (self.Rescues or 0) + 1
+	self.StuckTime, self.StuckCount, self.StuckAnchor = 0, 0, nil
+	self.GoalBest = nil
+	Units.Rescued = Units.Rescued + 1
+	return true
+end
+
 -- Round-robin pump --------------------------------------------------------------------------------
 
 local Cursor = 1
@@ -1474,6 +1897,17 @@ local Cursor = 1
 local function Pump(U, Now) -- a named function: a closure per unit per tick was steady garbage (task perf)
 	if not U.Activated then
 		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
+		return
+	end
+	if U.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow); a ghost also travels
+		if U.Ghost and Now >= (U.NextGhost or 0) then
+			U.NextGhost = Now + GHOST_DT
+			U:GhostStep(Now)
+		end
+		if U.Dormant and Now >= U.NextSlow then
+			U.NextSlow = Now + SLEEP_SENSE
+			U:DormantSlow(Now)
+		end
 		return
 	end
 	local W = Units.Worst

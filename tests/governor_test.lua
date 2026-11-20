@@ -1,0 +1,27 @@
+-- Load governor (sv_governor.lua): AIMD on the server's tick health; caps scale, nothing on the field is removed.
+return function(Check, Root)
+	dofile(Root .. "lua/pb/sv_governor.lua")
+	local G = PB.Gov
+	local function W(Ticks, Slow, Mean, Unf) return { Ticks = Ticks, Slow = Slow, SumMs = Ticks * Mean, Interval = 15.15, Unfocused = Unf } end
+	local S, Why = G.Decide(1, W(1300, 4, 15.2))
+	Check(S == 1 and Why == "healthy", "governor: a few long ticks (GC, a paste) are not overload")
+	S, Why = G.Decide(1, W(1000, 200, 19))
+	Check(S == 0.75 and Why == "overloaded", "governor: sustained slow ticks shrink the war (x0.75)")
+	S = G.Decide(1, W(1300, 20, 17.5))
+	Check(S == 0.75, "governor: a mean tick 10 % over the interval is overload too")
+	S = 1
+	for _ = 1, 20 do S = G.Decide(S, W(1000, 300, 22)) end
+	Check(S == G.FLOOR, "governor: never below the floor")
+	for _ = 1, 3 do S = G.Decide(S, W(1300, 2, 15.1)) end
+	Check(math.abs(S - 0.625) < 1e-9, "governor: recovers additively (+0.125 a healthy window)")
+	S, Why = G.Decide(0.5, W(1000, 500, 30, true))
+	Check(S == 0.5 and Why == "hold", "governor: holds while a player's window is unfocused (throttled, not overloaded)")
+	local SavedCV = PB.CV
+	PB.CV = { MaxUnits = { GetInt = function() return 4 end }, MaxNPCs = { GetInt = function() return 12 end },
+		SquadSize = { GetInt = function() return 3 end }, SpawnInterval = { GetFloat = function() return 20 end } }
+	G.Scale = 0.25
+	Check(G.MaxUnits() == 1 and G.MaxNPCs() == 3 and G.SpawnInterval() == 80, "governor: caps at the floor keep one vehicle and one squad, buy 4x slower")
+	G.Scale = 1
+	Check(G.MaxUnits() == 4 and G.MaxNPCs() == 12 and G.SpawnInterval() == 20, "governor: healthy, the configured caps")
+	PB.CV = SavedCV
+end

@@ -72,10 +72,28 @@ function PB.Provoke(Ply, Base, Killed)
 	local Steps = math.max(A.Kills, 1)
 	local Len = math.min(Steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
 	A.Until = math.max(A.Until, Now + Len)
+	A.Base = Base
+	PB.SendAggro(Ply)
 	if PB.NotifyPlayer and (not Was or Killed) then
 		PB.NotifyPlayer(Ply, string.format("%s now treats you as an enemy for %d:%02d", Base:GetFactionName(),
 			math.floor((A.Until - Now) / 60), math.floor((A.Until - Now) % 60)), Color(255, 90, 70))
 	end
+end
+
+--- Tells a player which factions are hostile to them and until when (HUD countdown, cl_hud.lua). Sent on change only.
+function PB.SendAggro(Ply)
+	if not (net and PB.Net and PB.Net.Aggro and IsValid(Ply)) then return end
+	local Now, List = CurTime(), {}
+	for _, A in pairs(Ply.PB_Aggro or {}) do
+		if A.Until > Now and IsValid(A.Base) and #List < 7 then List[#List + 1] = A end
+	end
+	net.Start(PB.Net.Aggro)
+	net.WriteUInt(#List, 3)
+	for _, A in ipairs(List) do
+		net.WriteUInt(A.Base:EntIndex(), MAX_EDICT_BITS)
+		net.WriteFloat(A.Until)
+	end
+	net.Send(Ply)
 end
 
 -- Who owns a PB thing (vehicle part or soldier)?
@@ -99,7 +117,7 @@ end
 hook.Add("EntityTakeDamage", "PB_Aggro", function(Target, Dmg)
 	local Base = PBOwner(Target)
 	if not Base then return end
-	-- PB pastes are attributed to a real player for ACF permissions; never blame them for NPC fire.
+	-- PB vehicles are owner-less (world-owned); fire from PB vehicles or soldiers never provokes a faction against a player.
 	local Inflictor = Dmg:GetInflictor()
 	if IsValid(Inflictor) and (Inflictor.PB_Unit or Inflictor.PB_Squad) then return end
 	local Ply = PlayerFrom(Dmg:GetAttacker()) or PlayerFrom(Dmg:GetInflictor())
@@ -203,3 +221,17 @@ end)
 hook.Add("PhysgunPickup", "PB_NoPickup", function(Ply, Ent)
 	if Ent.PB_Unit and not Ply:IsAdmin() then return false end
 end)
+
+-- The rest of the sandbox's hands stay off PB's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
+-- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (a dormant vehicle is frozen on purpose).
+-- Covers vehicle parts (PB_Unit), soldiers (PB_Squad), bases and zones.
+local PB_CLASSES = { pb_base = true, pb_zone = true, pb_soldier = true, pb_missile = true }
+function PB.IsWarEntity(Ent)
+	return IsValid(Ent) and (Ent.PB_Unit ~= nil or Ent.PB_Squad ~= nil or PB_CLASSES[Ent:GetClass()] == true) or false
+end
+local function Hands(Ply, Ent) if PB.IsWarEntity(Ent) and not (IsValid(Ply) and Ply:IsAdmin()) then return false end end
+hook.Add("CanTool", "PB_NoTool", function(Ply, Tr) return Hands(Ply, Tr and Tr.Entity) end)
+hook.Add("CanProperty", "PB_NoProperty", function(Ply, _, Ent) return Hands(Ply, Ent) end)
+hook.Add("GravGunPickupAllowed", "PB_NoGravGun", Hands)
+hook.Add("GravGunPunt", "PB_NoGravPunt", Hands)
+hook.Add("CanPlayerUnfreeze", "PB_NoUnfreeze", Hands)

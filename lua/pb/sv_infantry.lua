@@ -207,7 +207,7 @@ end
 function Inf.SpawnSquad(Base, At)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	local Size = PB.CV.SquadSize:GetInt()
-	if Inf.NPCCount() + Size > PB.CV.MaxNPCs:GetInt() then return end
+	if Inf.NPCCount() + Size > (PB.Gov and PB.Gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()) then return end -- governor-scaled cap
 
 	Inf.NextId = Inf.NextId + 1
 	local Squad = { Id = Inf.NextId, Base = Base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(Base),

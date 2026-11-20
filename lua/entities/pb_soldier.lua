@@ -16,6 +16,7 @@ if CLIENT then return end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, VIEW_RANGE2, LOS_CHECKS = 0.5, 3200 * 3200, 3
+local ANIM_FAR2 = 4500 * 4500 -- past this from every human the server stops animating the soldier
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread.
@@ -53,7 +54,7 @@ function ENT:SetSchedule(S)
 end
 function ENT:IsCurrentSchedule(S) return self.Goal ~= nil and self.PBSched == S end
 function ENT:GetEnemy() return self.Enemy end
-function ENT:SetEnemy(E) self.Enemy = E end
+function ENT:SetEnemy(E) self.Enemy = E if E then self:NextThink(CurTime()) end end -- react now, not at the next scan
 function ENT:AddEntityRelationship(E, Disp) self.Rel[E] = Disp end
 function ENT:Disposition(E) return self.Rel[E] or D_NU end
 function ENT:SetCurrentWeaponProficiency(P) self.SpreadMul = PROF_SPREAD[P] or 1 end
@@ -104,31 +105,52 @@ end
 --- Candidates: hostile PB soldiers and vehicles, and hostile players, nearest first; only the nearest LOS_CHECKS get a trace.
 local Cands, CandD = {}, {}
 local function ByDist(A, B) return CandD[A] < CandD[B] end
+local Here, N -- Scan's state for Add (no closure per scan: steady garbage)
+local function Add(E, Pos)
+	local D = Here:DistToSqr(Pos)
+	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+end
+--- Add from coordinates (the grid's stored position of a soldier: no engine call per candidate).
+local function AddXYZ(E, X, Y, Z)
+	local Dx, Dy, Dz = X - Here.x, Y - Here.y, Z - Here.z
+	local D = Dx * Dx + Dy * Dy + Dz * Dz
+	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+end
+
+local ScanNear = {}
 function ENT:Scan()
-	local Base, Here = self.PB_Base, self:GetPos()
-	local N = 0
-	for I = #Cands, 1, -1 do Cands[I] = nil end
-	local function Add(E, Pos)
-		local D = Here:DistToSqr(Pos)
-		if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
-	end
-	local Inf = PB.Infantry
-	for _, S in ipairs(Inf and Inf.Squads or {}) do
-		if PB.BasesHostile(S.Base, Base) then
-			for _, M in ipairs(S.Members) do if IsValid(M) and M:Health() > 0 then Add(M, M:GetPos()) end end
+	local Base = self.PB_Base
+	Here, N = self:GetPos(), 0
+	-- CandD is keyed by entity: clear last scan's keys, or it keeps every entity this soldier ever saw alive.
+	for I = #Cands, 1, -1 do CandD[Cands[I]] = nil Cands[I] = nil end
+	-- Only what the shared grid finds near us (docs/MODEL.md G3; exact range test in Add, as before).
+	if not PB.Grid then include("pb/sv_grid.lua") end -- a Lua refresh can load this before the grid
+	local Grid = PB.Grid
+	Grid.Build(CurTime())
+	local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
+	for I = 1, Grid.Near(Here.x, Here.y, 3200, ScanNear) do -- 3200 = VIEW_RANGE
+		local Slot = ScanNear[I]
+		local K, R = Kind[Slot], Ref[Slot]
+		if K == 2 then
+			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
+			if PB.BasesHostile(Aux[Slot].Base, Base) then AddXYZ(R, Grid.X[Slot], Grid.Y[Slot], Grid.Z[Slot]) end
+		elseif K == 1 then
+			local U = R
+			if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
+		elseif IsValid(R) and R:Alive() and (self.Rel[R] == D_HT or PB.PlayerHostileTo(R, Base)) then
+			Add(R, R:GetPos())
 		end
 	end
-	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
-		if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
-	end
-	for _, P in ipairs(player.GetAll()) do
-		if P:Alive() and (self.Rel[P] == D_HT or PB.PlayerHostileTo(P, Base)) then Add(P, P:GetPos()) end
-	end
 	table.sort(Cands, ByDist)
-	for I = 1, math.min(N, LOS_CHECKS) do
+	local Checked = 0
+	for I = 1, N do
 		local E = Cands[I]
-		local Aim = E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()
-		if Visible(self, Aim, E) then self.Enemy = E return end
+		if IsValid(E) and (not E.PB_Squad or E:Health() > 0) then -- a soldier that died since the grid was built is skipped
+			Checked = Checked + 1
+			local Aim = E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()
+			if Visible(self, Aim, E) then self.Enemy = E return end
+			if Checked >= LOS_CHECKS then break end
+		end
 	end
 	self.Enemy = nil
 end
@@ -179,6 +201,7 @@ function ENT:Shoot(Now)
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = Src, Aim:GetNormalized(), W.Dmg, W.Num, self
 	Bullet.Spread:SetUnpacked(S, S, 0)
 	self:FireBullets(Bullet)
+	if Now >= (self.PB_AmbAt or 0) and PB.Amb then self.PB_AmbAt = Now + 4 PB.Amb.Event(Src, 2, 0) end -- distant firefight
 	local Fire = AnimSet(self).fire
 	if Fire then self:RestartGesture(Fire) end
 	self:EmitSound(W.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (W.Act == "ar2" and "Weapon_AR2.NPC_Single" or (W.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
@@ -196,9 +219,23 @@ function ENT:Think()
 	if Now >= self.NextScan then
 		self.NextScan = Now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
+		-- Nobody within ANIM_FAR: no server animation (nobody sees the feet; hit boxes keep the last pose).
+		local U = PB.Units
+		self.PB_Far = U and U.NearestHuman2 and U.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
 	end
-	if self.Enemy then self:Shoot(Now) end
-	self:NextThink(Now + 0.05)
+	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
+	-- about twice a second instead of twenty times).
+	local Next = self.NextScan
+	if self.Enemy then
+		self:Shoot(Now)
+		local S = self.NextShot
+		if S > Now then
+			if S < Next then Next = S end
+		elseif Now + 0.1 < Next then
+			Next = Now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
+		end
+	end
+	self:NextThink(Next)
 	return true
 end
 
@@ -207,14 +244,17 @@ end
 local function Act(Self, Moving)
 	local S = AnimSet(Self)
 	local Want = Moving and (Self.GoalRun and S.run or S.walk) or (Self.Enemy and S.angry or S.idle)
+	Self.PB_Moving = Moving
 	if Self.CurAct == Want then return end
 	Self.CurAct = Want
 	Self:StartActivity(Want)
 end
 
 -- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
+-- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
 function ENT:BodyUpdate()
-	if self:GetVelocity():Length2DSqr() > 25 then self:BodyMoveXY() else self:FrameAdvance() end
+	if self.PB_Far then return end
+	if self.PB_Moving then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
 function ENT:RunBehaviour()

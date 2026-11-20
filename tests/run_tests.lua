@@ -26,6 +26,7 @@ function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
 function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
 function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
 function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
+function VMeta:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
 vector_origin = Vector()
 
 -- Mocked GMod environment -----------------------------------------------------------------------
@@ -344,6 +345,7 @@ end
 
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
+dofile(Root .. "lua/pb/sv_grid.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
@@ -1194,6 +1196,12 @@ dofile(Root .. "tests/playtest_fixes_test.lua")(Check, Root)
 dofile(Root .. "tests/vnav_test.lua")(Check, Root)
 -- Brains: predict -> attempt -> record (docs/BRAIN.md)
 dofile(Root .. "tests/brain_test.lua")(Check, Root)
+dofile(Root .. "tests/ambience_test.lua")(Check, Root)
+dofile(Root .. "tests/grid_test.lua")(Check, Root)
+dofile(Root .. "tests/war_test.lua")(Check, Root)
+dofile(Root .. "tests/governor_test.lua")(Check, Root)
+dofile(Root .. "tests/hands_test.lua")(Check, Root)
+dofile(Root .. "tests/save_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

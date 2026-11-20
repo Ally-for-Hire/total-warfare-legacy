@@ -153,4 +153,264 @@ return function(Check, Root)
 	PB.BasesHostile, PB.Infantry, IsValid = SavedHostile, SavedInf, SavedValid2
 	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 	for I, X in ipairs(SavedList and {} or {}) do PB.Units.List[I] = X end
+
+	-- Dormancy (Unit:Sleep): a calm parked vehicle freezes its free parts, stops engines and turrets, skips its lanes;
+	-- an order, a hit or being moved wakes it and restores exactly what sleeping changed.
+	local SavedSleepCV, SavedCurTime = PB.CV.UnitSleep, CurTime
+	local On = true
+	PB.CV.UnitSleep = { GetBool = function() return On end }
+	local Clock = 100
+	CurTime = function() return Clock end
+	local function Part(Motion, Parent)
+		local Ph = { Motion = Motion, Valid = true }
+		function Ph:IsMotionEnabled() return self.Motion end
+		function Ph:EnableMotion(B) self.Motion = B end
+		function Ph:Wake() self.Woke = true end
+		return { Valid = true, Ph = Ph, GetPhysicsObject = function(E) return E.Ph end, GetParent = function() return Parent end }
+	end
+	local Plate = Part(true)
+	Plate.GetPos = function() return Plate.At end
+	Plate.At = Vector(0, 0, 0)
+	Plate.WaterLevel = function() return 0 end
+	local Wheel, Welded, Child = Part(true), Part(false), Part(true, Plate)
+	local Inputs = {}
+	local function Dev(Name) return { Valid = true, TriggerInput = function(_, K, V) Inputs[Name .. K] = V end } end
+	local Eng, Tur = Dev("eng"), Dev("tur")
+	local Ctl = { Valid = true, ProcessDrivetrain = function() Inputs.drive = (Inputs.drive or 0) + 1 end, ProcessGuns = function() end,
+		CFW_GetContraption = function() return nil end }
+	local S = setmetatable({ Id = 9, Entry = { Name = "S" }, Activated = true, Alive = true, Baseplate = Plate, Ctrl = Ctl,
+		T = { Engines = { [Eng] = true }, ACF_LiveData = { Turrets = { Tur } } }, Ents = { Plate, Wheel, Welded, Child }, Actions = {},
+		Pos = Vector(0, 0, 0), InHold = true, Order = { Type = "defend", Pos = Vector(0, 0, 0) }, RecoverUntil = 0, HaltUntil = 0,
+		YieldUntil = 0, FlipTime = 0, LastHit = 0, ThreatTime = nil, NextSlow = 0, NextFast = 0, NextDrive = 0 }, PB.Units.Meta)
+	Check(S:CanSleep(Clock) == true, "sleep: a calm holding vehicle may go dormant")
+	S.Target = {}
+	Check(S:CanSleep(Clock) == false, "sleep: never with a target")
+	S.Target, S.LastHit = nil, Clock - 5
+	Check(S:CanSleep(Clock) == false, "sleep: never right after being hit")
+	S.LastHit = 0
+	On = false
+	Check(S:CanSleep(Clock) == false, "sleep: pb_unit_sleep 0 keeps it awake")
+	On = true
+	S:Sleep(Clock)
+	Check(S.Dormant == true and Plate.Ph.Motion == false and Wheel.Ph.Motion == false, "sleep: free moving parts are frozen")
+	Check(Welded.Ph.Motion == false and #S.Frozen == 2 and Child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
+	Check(Inputs.engActive == false and Inputs.turActive == false and S.Actions.Brake == true, "sleep: engines and turrets off, brakes on")
+	-- Asleep, the pump runs no lanes: only DormantSlow once a second.
+	local Lanes = 0
+	S.Fast, S.DriveStep = function() Lanes = Lanes + 1 end, function() Lanes = Lanes + 1 end
+	S.Sense = function() end
+	S.NextSlow = Clock
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+	PB.Units.List[1] = S
+	PB.Sched.UnitPump(Clock)
+	Check(Lanes == 0 and S.NextSlow == Clock + 1 and S.Dormant, "sleep: the pump skips aim and drive while dormant")
+	S:SetOrder(nil)
+	Check(S.Dormant == false and Plate.Ph.Motion == true and Wheel.Ph.Motion == true and Welded.Ph.Motion == false,
+		"wake: a new order unfreezes exactly the parts sleep froze")
+	Check(Inputs.engActive == true and Inputs.turActive == true and PB.Units.Wakes.order >= 1, "wake: engines and turrets back on, counted by reason")
+	S.Order, S.InHold = { Type = "defend", Pos = Vector(0, 0, 0) }, true
+	S:Sleep(Clock)
+	Plate.At = Vector(200, 0, 0)
+	S:DormantSlow(Clock + 1)
+	Check(S.Dormant == false, "wake: a dormant vehicle that was moved (pushed, physgunned) wakes")
+	S.Sense = function(U) U.Target = {} end
+	S.Pos, Plate.At = Vector(0, 0, 0), Vector(0, 0, 0)
+	S.Target = nil
+	S:Sleep(Clock)
+	S:DormantSlow(Clock + 1)
+	Check(S.Dormant == false, "wake: a dormant vehicle that sees a target wakes")
+	PB.CV.UnitSleep, CurTime = SavedSleepCV, SavedCurTime
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+
+	-- Fast lane gating: calm turrets rest at 2 Hz, guns are processed only while a trigger is held (and once after).
+	local Aims, Guns = 0, 0
+	local FC = { Valid = true, ProcessTurrets = function() Aims = Aims + 1 end, ProcessGuns = function() Guns = Guns + 1 end,
+		GetShiftTime = function() return 500 end, ProcessDrivetrainLowFreq = function() end }
+	local FP = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
+	local FTur = { Valid = true, TriggerInput = function(T, K, V) if K == "Active" then T.On = V end end }
+	local F = setmetatable({ Baseplate = FP, Ctrl = FC, T = { ACF_LiveData = { Turrets = { FTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, PB.Units.Meta)
+	F.ComputeAim = function() return Vector(1, 0, 0) end
+	F.UpdateFire = function(U) U.Actions.Fire1 = U.Shooting or false end
+	local SavedDebug = PB.CV.Debug
+	PB.CV.Debug = { GetBool = function() return false end }
+	for I = 0, 9 do F:Fast(200 + I * 0.1) end
+	Check(Aims == 2 and Guns == 0, "fast: a calm vehicle rests its turrets at 2 Hz and never runs the gun handler")
+	Aims = 0
+	F.RestAt = nil
+	for I = 0, 24 do F:Fast(210 + I * 0.1) end -- a fresh calm spell: 2 s of rest aiming, then the turrets go off
+	Check(F.TurretsOn == false and FTur.On == false and Aims <= 5, "fast: calm for 2 s, the turrets are switched off (no ACF slew)")
+	Aims = 0
+	for I = 0, 9 do F:Fast(213 + I * 0.1) end
+	Check(Aims == 0, "fast: switched-off turrets are not aimed")
+	F.Target = {}
+	F:Fast(215)
+	Check(F.TurretsOn == true and FTur.On == true, "fast: a target switches the turrets on at once")
+	Aims = 0
+	for I = 0, 9 do F:Fast(201 + I * 0.1) end
+	Check(Aims == 10, "fast: with a target the turrets aim every Fast")
+	F.Shooting = true
+	F:Fast(202) F:Fast(202.1)
+	F.Shooting = false
+	F:Fast(202.2) F:Fast(202.3)
+	Check(Guns == 3, "fast: guns are processed while firing and once after the release")
+	PB.CV.Debug = SavedDebug
+
+	-- Impact type guard: owner-less PB parts are props to ACF ballistics (they were "World": no damage at all).
+	local SavedACF = ACF
+	ACF = { Ballistics = { GetImpactType = function(Tr, E) return Tr.HitWorld and "World" or (E.Owner and "Prop" or "World") end } }
+	Check(PB.ACFGuards.InstallImpact() == true, "impact guard: installs over ACF's GetImpactType")
+	local Imp = ACF.Ballistics.GetImpactType
+	Check(Imp({}, { PB_Unit = {}, Valid = true }) == "Prop", "impact guard: a hit on an owner-less PB vehicle part is a prop impact")
+	Check(Imp({}, { Valid = true }) == "World" and Imp({}, { Owner = 1, Valid = true }) == "Prop", "impact guard: other entities keep ACF's answer")
+	Check(Imp({ HitWorld = true }, { PB_Unit = {}, Valid = true }) == "World", "impact guard: a world hit stays a world hit")
+	Check(PB.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == Imp, "impact guard: installing twice does not wrap twice")
+	ACF = SavedACF
+
+	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
+	local MU = { Alive = true, MassNow = 1000 }
+	local MP = { PB_Unit = MU, PB_Mass = 200 }
+	hook.Run("EntityRemoved", MP)
+	hook.Run("EntityRemoved", MP)
+	Check(MU.MassNow == 800 and MP.PB_Mass == nil, "health: a removed part subtracts its mass exactly once")
+
+	-- Ghost travel (pb_ghost_travel): unseen and calm, a vehicle on a real route is carried along it frozen at its ride
+	-- height; a human coming near settles it on clear ground and makes it real again.
+	local SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans = PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans
+	local GhostOn = true
+	PB.CV.GhostTravel = { GetBool = function() return GhostOn end }
+	PB.CV.UnitSleep = { GetBool = function() return true end }
+	local GClock = 500
+	CurTime = function() return GClock end
+	util.TraceLine = function(T) -- flat ground at z = 0 everywhere
+		local O = T.output or {}
+		O.Hit, O.HitPos = true, Vector(T.start.x, T.start.y, 0)
+		return O
+	end
+	local Humans = {}
+	player.GetHumans = function() return Humans end
+	local function GPart(X, Y, Z, Yaw, Parent)
+		local E = { Valid = true, P = Vector(X, Y, Z), A = { p = 0, y = Yaw or 0, r = 0 } }
+		local Ph = { Motion = true, Valid = true }
+		function Ph:IsMotionEnabled() return self.Motion end
+		function Ph:EnableMotion(B) self.Motion = B end
+		function Ph:Wake() end
+		E.Ph = Ph
+		function E:GetPhysicsObject() return self.Ph end
+		function E:GetParent() return Parent end
+		function E:GetPos() return Vector(self.P.x, self.P.y, self.P.z) end
+		function E:SetPos(V) self.P = Vector(V.x, V.y, V.z) end
+		function E:GetAngles() return { p = self.A.p, y = self.A.y, r = self.A.r } end
+		function E:SetAngles(A) self.A = { p = A.p, y = A.y, r = A.r } end
+		function E:GetForward() local Y = self.A.y return { Angle = function() return { y = Y } end } end
+		function E:WaterLevel() return 0 end
+		return E
+	end
+	local GP = GPart(0, 0, 50, 0)
+	local GW = GPart(0, 60, 20, 0)
+	local GT = GPart(0, 0, 90, 0, GP) -- turret, parented: follows the plate by itself
+	local GCtl = { Valid = true, ProcessDrivetrain = function() end, ProcessGuns = function() end, CFW_GetContraption = function() return nil end }
+	local G = setmetatable({ Id = 11, Entry = { Name = "G" }, Activated = true, Alive = true, Baseplate = GP, Ctrl = GCtl,
+		T = { Engines = {}, ACF_LiveData = { Turrets = {} } }, Ents = { GP, GW, GT }, Actions = {}, HalfW = 80,
+		Pos = Vector(0, 0, 50), WantsMove = true, Order = { Type = "capture", Pos = Vector(1000, 1000, 0) }, PathWhy = "lane",
+		Path = { Vector(1000, 0, 8), Vector(1000, 1000, 8) }, PathIdx = 1, RecoverUntil = 0, HaltUntil = 0, YieldUntil = 0,
+		FlipTime = 0, LastHit = 0, NextSlow = 0 }, PB.Units.Meta)
+	G.Sense = function() end
+	GhostOn = false
+	Check(G:CanGhost(GClock) == false, "ghost: off by default (pb_ghost_travel 0)")
+	GhostOn = true
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(3000, 0, 0) end }
+	Check(G:CanGhost(GClock) == false, "ghost: never with a player within 7000 u")
+	Humans[1] = nil
+	Check(G:CanGhost(GClock) == true, "ghost: calm, on a lane route, nobody near")
+	G.PathFallback = true
+	Check(G:CanGhost(GClock) == false, "ghost: never on a straight-line guess (no route)")
+	G.PathFallback = false
+	G:StartGhost(GClock)
+	Check(G.Ghost and G.Dormant and GP.Ph.Motion == false and G.RideH == 50 and #G.GhostSet == 2, "ghost: frozen, ride height measured, free parts carried")
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(math.abs(GP.P.x - 250) < 1e-6 and GP.P.z == 50 and math.abs(GW.P.x - 250) < 1e-6 and GW.P.y == 60 and GW.P.z == 20,
+		"ghost: one second carries the whole vehicle 250 u along the route, layout kept, at ride height")
+	Check(GT.P.x == 0, "ghost: parented parts are left to follow their parent")
+	for _ = 1, 3 do GClock = GClock + 1 G:GhostStep(GClock) end
+	Check(G.PathIdx == 2 and math.abs(GP.P.x - 1000) < 1e-6, "ghost: reaches a waypoint and moves on to the next")
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(math.abs(GP.A.y - 45) < 1e-6 and math.abs(GW.A.y - 45) < 1e-6, "ghost: turns toward the next leg at a tank's turn rate, every part with it")
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 2000, 0) end }
+	G:DormantSlow(GClock + 1)
+	Check(G.Dormant == false and G.Ghost == false and GP.Ph.Motion == true and GW.Ph.Motion == true and math.abs(GP.P.z - 56) < 1e-6,
+		"ghost: a player coming near settles it on the ground (ride height + 6) and makes it real")
+	Check(PB.Units.Wakes.near >= 1, "ghost: the wake is counted as near")
+	-- Arrival as a ghost: arrives, holds, real again.
+	Humans[1] = nil
+	G.WantsMove, G.Path, G.PathIdx, G.Arrived, G.InHold = true, { Vector(GP.P.x, GP.P.y + 100, 8) }, 1, false, false
+	G.Pos = GP:GetPos()
+	G:StartGhost(GClock)
+	GClock = GClock + 1
+	G:GhostStep(GClock)
+	Check(G.Arrived == true and G.InHold == true and G.Dormant == false, "ghost: arriving holds the goal and turns real")
+	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
+	Humans[1] = nil
+	GP.P, GP.A, GW.P, GW.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }
+	G.Pos, G.Path, G.PathIdx, G.EverMoved, G.FlipTime, G.Rescues, G.Dormant, G.Ghost = Vector(0, 0, 50), { Vector(100, 0, 8), Vector(0, 2000, 8), Vector(0, 4000, 8) }, 1, true, 0, 0, false, false
+	G.HalfW = 80
+	GP.Ph.Motion, GW.Ph.Motion = true, true
+	Humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 0, 0) end }
+	Check(G:Rescue(GClock) == false, "rescue: never with a player in sight")
+	Humans[1] = nil
+	G.EverMoved = false
+	Check(G:Rescue(GClock) == false, "rescue: a vehicle that never moved is recycled (a broken dupe), not carried")
+	G.EverMoved, G.FlipTime = true, 2
+	Check(G:Rescue(GClock) == false, "rescue: not a flipped vehicle")
+	G.FlipTime = 0
+	Check(G:Rescue(GClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
+	Check(math.abs(GP.P.y - 2000) < 1e-6 and math.abs(GP.P.z - 56) < 1e-6 and G.PathIdx == 2 and G.Dormant == false and GP.Ph.Motion == true,
+		"rescue: set down at the next clear waypoint 300+ u ahead, on the ground, unfrozen, route index moved on")
+	Check(math.abs(GP.A.y - 90) < 1e-6 and math.abs(GW.P.x - (-60)) < 1e-6 and math.abs(GW.P.y - 2000) < 1e-6,
+		"rescue: faces along the route, parts keep their layout")
+	G.Rescues = 2
+	Check(G:Rescue(GClock) == false, "rescue: at most twice per vehicle, then the normal recycle")
+	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
+
+	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
+	local SV = {
+		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
+		InAny = PB.InAnySafeZone, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
+	}
+	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
+	PB.CV.SafeZone = { GetBool = function() return true end }
+	PB.BasesHostile = function(A, B) return A ~= B end
+	local SafeAt = nil
+	PB.InSafeZone = function(_, P) return SafeAt ~= nil and P.x == SafeAt end
+	PB.InAnySafeZone = function() return false end
+	player.GetAll = function() return {} end
+	util.TraceLine = function(T) local O = T.output or {} O.Fraction, O.Hit, O.Entity = 1, false, nil return O end
+	local function Plate(X) return { Valid = true, WorldSpaceCenter = function() return Vector(X, 0, 0) end } end
+	local Near = { Base = "b", Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Power = 1, Baseplate = Plate(2000), KeyParts = {} }
+	local Far = { Base = "b", Alive = true, Activated = true, Pos = Vector(8000, 0, 0), Power = 1, Baseplate = Plate(8000), KeyParts = {} }
+	local Soldier = { Valid = true, GetPos = function() return Vector(1500, 0, 0) end, WorldSpaceCenter = function() return Vector(1500, 0, 40) end, Health = function() return 50 end }
+	PB.Infantry = { Squads = { { Base = "b", Members = { Soldier } } } }
+	local Me = setmetatable({ Id = 20, Base = "a", Alive = true, Pos = Vector(0, 0, 0), Diff = { Weakspot = false }, T = { Filter = {} } }, PB.Units.Meta)
+	Me.Muzzle = function() return Vector(0, 0, 60) end
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = Me, Near, Far
+	SafeAt = 1500 -- the soldier is in its own safe zone: never a candidate
+	Me:Sense(10)
+	local T1 = Me.Target
+	Check(T1 ~= nil and T1.Unit == Near and T1.Acquired == 10 and T1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
+	Me:Sense(11)
+	Check(Me.Target == T1 and T1.Acquired == 10 and T1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
+	SafeAt = nil
+	Near.Pos, Near.Baseplate = Vector(9500, 0, 0), Plate(9500)
+	Me:Sense(12)
+	Check(Me.Target ~= T1 and Me.Target.Npc == Soldier, "sense: out of range, the next best enemy (a soldier outside its safe zone) is taken")
+	Check(Me.Target.Part == nil and Me.Target ~= T1, "sense: a new target is a fresh record, not a pooled candidate")
+	Soldier.Valid, Far.Alive = false, false
+	PB.Infantry = { Squads = {} }
+	Me:Sense(20)
+	Check(Me.Target == nil, "sense: nothing left in range for over 5 s: no target")
+	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = SV.Range, SV.Safe, SV.Hostile, SV.InSafe
+	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = SV.InAny, SV.Inf, SV.TL, SV.GetAll
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 end

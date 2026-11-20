@@ -165,13 +165,22 @@ end
 function Brain.Load(Path)
 	local T = file and util.JSONToTable(file.Read(Path, "DATA") or "") or nil
 	if type(T) ~= "table" then return false end
+	-- Untrusted file: only string names and outcomes of bounded length, record tables, finite non-negative counts.
+	local function N(X) X = tonumber(X) return X and X == X and X >= 0 and X < 1e9 and X or nil end
 	for Name, Rec in pairs(T) do
-		local Live = Brain.Store[Name] or {}
-		Brain.Store[Name] = Live
-		for O, Tools in pairs(Rec) do
-			Live[O] = Live[O] or {}
-			for K, R in pairs(Tools) do
-				if type(R) == "table" and tonumber(R.Tries) then Live[O][K] = { Tries = tonumber(R.Tries), Wins = tonumber(R.Wins) or 0, Secs = tonumber(R.Secs) or 0 } end
+		if type(Name) == "string" and #Name <= 128 and type(Rec) == "table" then
+			local Live = Brain.Store[Name] or {}
+			Brain.Store[Name] = Live
+			for O, Tools in pairs(Rec) do
+				if type(O) == "string" and #O <= 128 and type(Tools) == "table" then
+					Live[O] = Live[O] or {}
+					for K, R in pairs(Tools) do
+						if type(K) == "string" and #K <= 64 and type(R) == "table" and N(R.Tries) then
+							local Tries = N(R.Tries)
+							Live[O][K] = { Tries = Tries, Wins = math.min(N(R.Wins) or 0, Tries), Secs = N(R.Secs) or 0 }
+						end
+					end
+				end
 			end
 		end
 	end

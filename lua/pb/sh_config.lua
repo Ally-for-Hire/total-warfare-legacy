@@ -27,6 +27,8 @@ PB.CV = {
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
 	MaxNPCs        = Var("max_npcs", 12, "Global cap on live PB infantry NPCs.", 0, 200),
 	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
+	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
+	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
 	WreckTime      = Var("wreck_time", 25, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
@@ -85,6 +87,9 @@ PB.Net = {
 	Units = "pb_units",  -- server -> client compact unit markers for the HUD
 	Note  = "pb_note",   -- server -> client notifications
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
+	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
+	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 }
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",

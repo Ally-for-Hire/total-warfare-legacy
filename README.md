@@ -109,6 +109,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 ## Development
 
+- `python tools/check.py [--gma]` - everything before a release: Lua compile, headless tests, regression guard,
+  addon.json, and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
 - `luajit tests/run_tests.lua` - headless tests for pathfinding (wall gap, shortest path, flank
   penalties), zone capture/contest/neutralize/ally rules, exclusion-respecting zone generation, and
   the ACF pack parser (synthetic SQL plus every real `pack.txt` in your ACF-3 checkout; set
@@ -135,3 +137,7 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (docs/SOLDIER.md).
+- **Weighing nothing (docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
+  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, off until checked live), calm
+  turrets and idle soldiers think rarely. **Distant war (docs/AMBIENCE.md):** far battles are heard (sound-delayed,
+  directional) and glimpsed; `pb_ambience 0` turns it off.
