@@ -31,6 +31,8 @@
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
 - Bounding overwatch: near the enemy, vehicles advancing on one objective take turns, half moving while half covers.
+- Infantry screen armour in close terrain: in streets and woods, a squad escorting an advancing tank walks ahead of
+  it to find the rocket team first, and drops back behind the hull once shooting starts.
 - Fire support: artillery (SPGs) in an attack wave stays back on the friendly side of the objective and shells it
   while the tanks go in, instead of driving into the zone with them.
 - Tactics labels (menu: "Label each vehicle's tactic", `pb_hud_tactics 1`): every vehicle marker says what it is

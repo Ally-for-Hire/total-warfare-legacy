@@ -25,6 +25,9 @@ function VMeta:DistToSqr(O) return (self.x - O.x) ^ 2 + (self.y - O.y) ^ 2 + (se
 function VMeta:Distance(O) return math.sqrt(self:DistToSqr(O)) end
 function VMeta:Dot(O) return self.x * O.x + self.y * O.y + self.z * O.z end
 function VMeta:Add(O) self.x, self.y, self.z = self.x + O.x, self.y + O.y, self.z + O.z end
+function VMeta:Normalize() local L = self:Length() if L > 0 then self.x, self.y, self.z = self.x / L, self.y / L, self.z / L end end
+VMeta.Cross = VMeta.Cross or function(A, B) return Vector(A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x) end
+VMeta.__unm = VMeta.__unm or function(A) return Vector(-A.x, -A.y, -A.z) end
 function VMeta:Div(N) self.x, self.y, self.z = self.x / N, self.y / N, self.z / N end
 function VMeta:SetUnpacked(X, Y, Z) self.x, self.y, self.z = X, Y, Z end
 vector_origin = Vector()
@@ -1217,6 +1220,7 @@ dofile(Root .. "tests/ambience_test.lua")(Check, Root)
 dofile(Root .. "tests/grid_test.lua")(Check, Root)
 dofile(Root .. "tests/war_test.lua")(Check, Root)
 dofile(Root .. "tests/hulldown_test.lua")(Check, Root)
+dofile(Root .. "tests/screen_test.lua")(Check, Root)
 dofile(Root .. "tests/governor_test.lua")(Check, Root)
 dofile(Root .. "tests/hands_test.lua")(Check, Root)
 dofile(Root .. "tests/save_test.lua")(Check, Root)

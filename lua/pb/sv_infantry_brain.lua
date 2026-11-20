@@ -18,11 +18,43 @@ local function MoveTo(NPC, Pos, Run)
 	NPC:SetSchedule(Run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
 end
 
--- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat.
-local function EscortSlots(Unit, Count, Squad)
+-- Close terrain around a vehicle (streets, woods): 3 or more of 4 world lines CLOSE_LEN long at hull height, diagonal
+-- to its heading, hit brushes. Cached CLOSE_DT s per vehicle: at most 4 traces per escorted vehicle per 2 s.
+local CLOSE_LEN, CLOSE_DT, SCREEN_LEAD = 900, 2, 300
+local CloseTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local CFrom, CTo = Vector(), Vector()
+local CLOSE_DIRS = { { 0.7071, 0.7071 }, { 0.7071, -0.7071 }, { -0.7071, 0.7071 }, { -0.7071, -0.7071 } }
+function Inf.CloseTerrain(U, Now)
+	if Now < (U.CloseAt or 0) then return U.Close end
+	U.CloseAt = Now + CLOSE_DT
+	local P = U.Pos
+	local Hits = 0
+	for I = 1, 4 do
+		local D = CLOSE_DIRS[I]
+		CFrom:SetUnpacked(P.x, P.y, P.z + 60)
+		CTo:SetUnpacked(P.x + D[1] * CLOSE_LEN, P.y + D[2] * CLOSE_LEN, P.z + 60)
+		CloseTr.start, CloseTr.endpos = CFrom, CTo
+		util.TraceLine(CloseTr)
+		if CloseTr.output.Hit then Hits = Hits + 1 end
+		if Hits >= 3 or Hits + (4 - I) < 3 then break end -- decided
+	end
+	U.Close = Hits >= 3
+	return U.Close
+end
+
+--- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
+--- ambush before the tank drives into it); in contact, they drop back behind the hull.
+function Inf.Screening(U, Now, Moving)
+	return Moving and not U.Target and Now - (U.ThreatTime or -99) > 10 and Inf.CloseTerrain(U, Now)
+end
+
+-- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.
+local function EscortSlots(Unit, Count, Squad, Screen)
 	local Pos = Unit.Pos
 	local Away
-	if Unit.Target and Unit.Target.Point then
+	if Screen then
+		Away = Unit.Baseplate:GetForward()
+	elseif Unit.Target and Unit.Target.Point then
 		Away = (Pos - Unit.Target.Point)
 	elseif Unit.ThreatDir and CurTime() - (Unit.ThreatTime or 0) < 20 then
 		Away = -Unit.ThreatDir
@@ -32,7 +64,7 @@ local function EscortSlots(Unit, Count, Squad)
 	Away.z = 0
 	Away:Normalize()
 	local Right = Away:Cross(Vector(0, 0, 1))
-	local Back = (Unit.Footprint or 150) + 120
+	local Back = (Unit.Footprint or 150) + 120 + (Screen and SCREEN_LEAD or 0)
 	local Out = {}
 	for I = 1, Count do
 		local Side = (I % 2 == 0 and 1 or -1) * math.ceil(I / 2) * SLOT_SPACING * 0.8
@@ -41,6 +73,8 @@ local function EscortSlots(Unit, Count, Squad)
 	end
 	return Out
 end
+
+Inf.EscortSlots = EscortSlots
 
 -- The squad "reach" outcome (sv_brain.lua, docs/BRAIN.md): one record per squad kind, shared and saved per map.
 Inf.SQUAD_TOOLS = {
@@ -107,8 +141,10 @@ local function ThinkSquad(Squad, Now)
 	for _, N in ipairs(Members) do if IsValid(N) and Engaged(N) then Fighting = true break end end
 
 	if U and U.Activated and U.Pos and IsValid(U.Baseplate) then -- baseplate can be gone before the unit notices it died
-		local Slots = EscortSlots(U, #Members, Squad)
 		local Moving = U.Vel and U.Vel:Length() > 60
+		local Screen = Inf.Screening(U, Now, Moving)
+		Squad.Screening = Screen or nil
+		local Slots = EscortSlots(U, #Members, Squad, Screen)
 		local Deep = #Members -- the AT soldier takes the deepest slot, the riflemen screen him
 		for I, N in ipairs(Members) do
 			if IsValid(N) and Now >= (N.PB_ScootUntil or 0) then
