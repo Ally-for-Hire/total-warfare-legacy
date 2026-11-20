@@ -7,6 +7,8 @@ Goal (owner, 2026-11-19): PB should cost the server and the client as close to 0
 ticks and 60 FPS with `prop2mesh_render_disable 0`, on an average (weak) server. This page is the cost map: what PB
 does so that idle and unseen parts of the war cost nothing, what was measured, and what is outside PB.
 
+See docs/EXTERNAL_COSTS.md for every slowdown measured outside PB (ACF-3, its AIO controller, CFW, AdvDupe2), consolidated.
+
 ## Where the time goes (owner's game, gm_guadalcanal, 2026-11-19)
 
 | Measure | Value | Source |
