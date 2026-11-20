@@ -72,6 +72,7 @@ when it is out of date).
 | `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |

@@ -238,6 +238,36 @@ Command("pb_debug_alloc", "[seconds]", function(Ply, Args)
 	end)
 end)
 
+-- Each general's main effort and its picture of the enemy: why an army attacks or waits (the live soak's stalemate).
+Command("pb_debug_general", "", function(Ply)
+	local Now = CurTime()
+	for _, B in ipairs(PB.ActiveBases()) do
+		local S = B.PBState
+		local G = S and S.General
+		if G then
+			local M = G.Main or {}
+			local N = 0
+			for _ in pairs(M.Members or {}) do N = N + 1 end
+			local St = G.Stats or {}
+			Reply(Ply, fmt("[PB-debug] general %s: main %s on %s for %.0f s, %d members (cost %.0f); assaults %d (forced %d), fallbacks %d, evades %d",
+				B:GetFactionName(), tostring(M.State), tostring(M.Target), Now - (M.Since or Now), N, M.Cost or 0, St.Assaults or 0,
+				St.Forced or 0, St.Fallbacks or 0, St.Evades or 0))
+			local I = PB.Intel and PB.Intel.For and PB.Intel.For(B)
+			if I then
+				local T = I:Threats(Now)
+				table.sort(T, function(A, Z) return A.Cost > Z.Cost end)
+				local Sum = 0
+				for _, X in ipairs(T) do Sum = Sum + X.Cost end
+				Reply(Ply, fmt("  remembered enemy: %d contacts, %.0f cost in all", #T, Sum))
+				for J = 1, math.min(8, #T) do
+					local X = T[J]
+					Reply(Ply, fmt("    %s %s cost %.0f, seen %.0f s ago%s", tostring(X.Key), tostring(X.Cls), X.Cost, X.Age, X.Player and " (player)" or ""))
+				end
+			end
+		end
+	end
+end)
+
 Command("pb_debug_perf", "", function(Ply)
 	local P = Dbg.Perf()
 	Reply(Ply, fmt("[PB-debug] PB avg %.3f ms, p50 %.3f, p99 %.3f, peak %.2f, budget %.2f, %d ticks, Lua %d KB, recorder %.3f ms/poll, invariants %.2f ms/check",

@@ -860,6 +860,30 @@ do
 	local N = Sim.New({ Naive = 2 })
 	Sim.Run(N, 1200)
 	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+	-- No progress (the live soak's stalemate): both sides capped at 4 units for 20 minutes, where staging can stall for
+	-- good. With ForceProgress a side that cannot grow and has not launched for NoProgress s attacks anyway.
+	do
+		local SavedMax, SavedFP = Sim.MaxUnits, Gen.Cfg.ForceProgress
+		local Result = {}
+		for _, On in ipairs({ false, true }) do
+			Gen.Cfg.ForceProgress = On
+			local Forced, Deaths, Assaults = 0, 0, 0
+			for Seed = 1, 6 do
+				Sim.MaxUnits = 4
+				math.randomseed(Seed)
+				local X = Sim.New()
+				Sim.Run(X, 1200)
+				for S = 1, 2 do Forced = Forced + (X.Sides[S].Gen.Stats.Forced or 0) Assaults = Assaults + X.Sides[S].Gen.Stats.Assaults end
+				Deaths = Deaths + X.Deaths
+			end
+			Result[On] = { Forced = Forced, Deaths = Deaths, Assaults = Assaults }
+		end
+		Sim.MaxUnits, Gen.Cfg.ForceProgress = SavedMax, SavedFP
+		print(string.format("  capped war (4 units, 6 seeds): no-progress off: %d assaults, %d deaths; on: %d assaults (%d forced), %d deaths",
+			Result[false].Assaults, Result[false].Deaths, Result[true].Assaults, Result[true].Forced, Result[true].Deaths))
+		Check(Result[false].Forced == 0 and Result[true].Assaults >= Result[false].Assaults, "no progress: forced launches only with the rule on, and never fewer assaults")
+	end
+
 	-- A/B of general features (docs/GENERAL.md): PB_GEN_AB=Formations,Scout [PB_GEN_OFF=...] runs each named Cfg flag off and on over
 	-- seeds 1-8 (PB_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
 	-- otherwise carry one game's lessons into the next and confound the comparison).
