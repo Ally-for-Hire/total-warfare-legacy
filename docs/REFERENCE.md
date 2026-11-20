@@ -158,6 +158,7 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/pb/sv_dupecodec.lua` | Pure-Lua reader for AdvDupe2 revision-5 dupe files. |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
+| `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge, flip, sink or high-centre, and... |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (docs/GENERAL.md). |
 | `lua/pb/sv_governor.lua` | Load governor (docs/PERF.md, PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices"). |
 | `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square cells,... |
