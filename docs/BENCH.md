@@ -7,8 +7,8 @@ Runs PB's real server code (sh_config, scheduler, adapt, brains, grid, sv_unit, 
 parts, an AIO stand-in, kinematic plates instead of VPhysics). No game, no server: safe while the owner plays.
 `--root` runs another checkout (e.g. a `git worktree` of an older commit) for A/B.
 
-Columns (per tick at 66 Hz): **Lua us** PB's own Lua time with mock overhead removed (os.clock is coarse on Windows:
-read trends, not single digits); **calls** engine calls PB makes; **userdata** Vectors/Angles/trace results PB causes
+Columns (per tick at 66 Hz): **Lua us** PB's own Lua time with mock overhead removed (the mock overhead estimate is
+approximate: read trends); **calls** engine calls PB makes; **userdata** Vectors/Angles/trace results PB causes
 (what LuaJIT's atomic GC phase walks: docs/PERF.md); **traces**; **AIO** controller calls; **tblKB/s** Lua table garbage;
 **ACFcall / ACFud** modelled ACF per-tick work PB's state controls (turret slew 5 Angles per active turret, engine
 think per active engine); **heldKB/u** PB memory per unit (noisy); **sleep** dormant of alive. The growth exponent
@@ -39,4 +39,4 @@ Soldiers (S = 48, per tick): idle 2.2 µs, 2 thinks a second per bot, no animati
 112.6 -> 44.1 and userdata 83.4 -> 48.2 after scans range-test by grid positions (growth exponent 1.38 -> 0.99).
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
-here; their real cost per call needs an in-game calibration (planned `pb_live_report calib`, docs/MODEL.md status).
+here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
