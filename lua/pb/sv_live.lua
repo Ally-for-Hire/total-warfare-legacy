@@ -783,7 +783,7 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 	end
 	L.Write(Args[1] == "seats")
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (Args[1] == "seats" and " (with seat hooks)" or ""))
-end)
+end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (docs/LIVE.md).")
 
 -- File command channel (tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
 -- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.

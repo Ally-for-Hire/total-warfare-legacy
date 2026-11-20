@@ -80,6 +80,10 @@ def main():
     else:
         results.append(step("regression guard", True, "guard not installed here (skipped)"))
 
+    # 3b. docs/REFERENCE.md generated from the source must be current.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "docs_ref.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
+    results.append(step("docs/REFERENCE.md", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
+
     # 4. addon.json.
     try:
         with open(os.path.join(ROOT, "addon.json"), encoding="utf-8") as f:

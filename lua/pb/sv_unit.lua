@@ -2107,7 +2107,7 @@ end
 concommand.Add("pb_clear_units", function(Ply)
 	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
 	for I = #Units.List, 1, -1 do Units.List[I]:Despawn(0) end
-end)
+end, nil, "Remove every live PB vehicle (admins).")
 
 -- Render trim: many dupes draw both their physical props and a visual mesh (prop2mesh) over them, so each vehicle is
 -- drawn twice. On a vehicle that has a visual mesh, PB stops drawing the parts ACF's autotester says should be invisible

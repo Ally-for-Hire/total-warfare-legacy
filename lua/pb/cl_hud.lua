@@ -546,7 +546,7 @@ concommand.Add("pb_live_cl_prof", function()
 		file.CreateDir("pb_live")
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
 	end) end)
-end)
+end, nil, "Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json).")
 
 -- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
 concommand.Add("pb_live_cl_fps", function(_, _, Args)
@@ -571,7 +571,7 @@ concommand.Add("pb_live_cl_fps", function(_, _, Args)
 			AvgMs = N > 0 and Sum / N * 1000 or 0, WorstMs = (Times[N] or 0) * 1000, Low1FPS = Low > 0 and K / Low or 0,
 			Focused = Unfocused == 0, UnfocusedFrames = Unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
 	end)
-end)
+end, nil, "Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json).")
 
 -- Class A/B (tools/live.py, docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
 -- most common entity classes hidden in turn (client-side, restored after), then every addon's render hooks off.
@@ -651,4 +651,4 @@ concommand.Add("pb_live_cl_classab", function()
 		end)
 	end
 	Next()
-end)
+end, nil, "Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json).")

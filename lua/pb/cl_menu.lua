@@ -775,7 +775,7 @@ local function Open()
 		CV("max_npcs", "Global infantry cap", 0, 120)
 		CB("safe_zone", "Base safe zones (no damage, no firing inside own base)")
 		CB("bypass_player_check", "Let NPC vehicles fire without a seated player (crew rules still apply)")
-		CB("debug", "Debug overlay (paths, aim lines)")
+		CB("debug_draw", "Debug overlay (paths, aim lines)")
 
 		Label(P, "Client")
 		local Hud = Check(P, "Show zone & vehicle HUD markers")
@@ -861,7 +861,7 @@ hook.Add("OnPlayerChat", "PB_MenuChat", function(Ply, Text)
 		Open()
 		return true
 	end
-end)
+end, nil, "Open the PB menu.")
 
 list.Set("DesktopWindows", "PBMenu", {
 	title = "PB Menu",

@@ -521,10 +521,10 @@ concommand.Add("pb_vnav_draw", function(Ply)
 		end
 	end
 	MsgN(string.format("[PB] vehicle lanes drawn around you (step %d u, %d searches, %d fallbacks)", VN.Step, VN.Stats.Searches, VN.Stats.Fallbacks))
-end)
+end, nil, "Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer).")
 
 concommand.Add("pb_vnav_rebuild", function(Ply)
 	if IsValid(Ply) and not (Ply:IsListenServerHost() or Ply:IsAdmin()) then return end
 	VN.Ready = false
 	PB.Sched.Job("vnav_build", VN.Build)
-end)
+end, nil, "Rebuild the vehicle lanes for this map (cached afterwards).")

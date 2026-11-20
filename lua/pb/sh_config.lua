@@ -36,7 +36,7 @@ PB.CV = {
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
 	ATRange        = Var("at_range", 3200, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 8000),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
-	Debug          = Var("debug", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer).", 0, 1),
+	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
 }

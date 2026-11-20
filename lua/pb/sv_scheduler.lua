@@ -184,4 +184,4 @@ concommand.Add("pb_status", function(Ply)
 		S.AvgMs, Sched.Percentile(0.99), S.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
 		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
 	if IsValid(Ply) then Ply:PrintMessage(HUD_PRINTCONSOLE, Msg) else print(Msg) end
-end)
+end, nil, "Print PB's tick cost, jobs, units and navigation state.")
