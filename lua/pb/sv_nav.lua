@@ -86,7 +86,7 @@ local function Finalize(G, Source)
 		if bit.band(util.PointContents(WP), CONTENTS_WATER) ~= 0 then Water[N] = true end
 		if N % 256 == 0 then Yield() end
 	end
-	Nav.Water = Water
+	Nav.Water, Nav.HasWater = Water, next(Water) ~= nil
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
 	local Dry, NextDry = {}, 0

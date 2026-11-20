@@ -1509,6 +1509,8 @@ function Unit:Slow(Now)
 		return self:Recycle()
 	end
 
+	-- Water is not solid, so no hull trace sees it: a non-amphibious vehicle checks for it separately (Units.Wet) before
+	-- a shortcut and at its probe's reach ahead (live: tracked vehicles drove into gm_construct's water, 54 escapes).
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
 	if self.WantsMove and Now >= self.AvoidUntil then
 		local Fwd = self.Baseplate:GetForward()
@@ -1522,7 +1524,17 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
+		if not ProbeOut.Hit and not self.Amphibious and Units.Wet(ProbeData.endpos.x, ProbeData.endpos.y, self.Pos.z) then
+			-- water ahead: steer off it like a wall (the side with more dry reach), before getting wet
+			self.BlockT, self.BlockKind, self.Blocker = Now, "world", nil
+			local Best, BestS = 40, -1
+			for _, Side in ipairs({ 40, -40 }) do
+				local D = Angle(0, Fwd:Angle().y + Side, 0):Forward() * Len
+				local S = Units.Wet(self.Pos.x + D.x, self.Pos.y + D.y, self.Pos.z) and 0 or 1
+				if S > BestS then Best, BestS = Side, S end
+			end
+			self.AvoidBias, self.AvoidUntil = Best, Now + 1.2
+		elseif ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
 			local Ent = ProbeOut.Entity
 			local O = IsValid(Ent) and Ent.PB_Unit
 			if O == self then O = nil end
@@ -1555,7 +1567,11 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ShortMins, self.ShortMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if not ProbeOut.Hit then self.PathIdx = self.PathIdx + 1 end
+		local Nx = P[self.PathIdx + 1]
+		if not ProbeOut.Hit and (self.Amphibious or not (Units.Wet((self.Pos.x + Nx.x) * 0.5, (self.Pos.y + Nx.y) * 0.5, (self.Pos.z + Nx.z) * 0.5)
+			or Units.Wet(self.Pos.x * 0.25 + Nx.x * 0.75, self.Pos.y * 0.25 + Nx.y * 0.75, self.Pos.z * 0.25 + Nx.z * 0.75))) then
+			self.PathIdx = self.PathIdx + 1
+		end
 	end
 
 	self:Classify(Now)
@@ -1981,6 +1997,23 @@ end
 
 --- Fast lane interval for this vehicle now.
 function Units.FastDt(U) return U.DriveFar and FAST_DT_FAR or FAST_DT end
+
+--- Is there water at (X, Y) near height Z (the ground there, or Z when the ground is not found)? Point contents 24 u up.
+-- Map water never moves, so answers are kept per 128 u cell and 256 u layer (bounded: the table is dropped at 4096).
+local WetP, WetCache, WetN = Vector(), {}, 0
+function Units.Wet(X, Y, Z)
+	if PB.Nav and PB.Nav.HasWater == false or not (util.PointContents and CONTENTS_WATER) then return false end -- dry map: free
+	local K = (math.floor(X / 128) * 1024 + math.floor(Y / 128)) * 64 + math.floor(Z / 256)
+	local C = WetCache[K]
+	if C ~= nil then return C end
+	local G = Units.GroundAt and Units.GroundAt(X, Y, Z) or Z
+	WetP:SetUnpacked(X, Y, (G or Z) + 24)
+	C = bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0
+	if WetN >= 4096 then WetCache, WetN = {}, 0 end
+	WetCache[K], WetN = C, WetN + 1
+	return C
+end
+function Units.WetReset() WetCache, WetN = {}, 0 end
 
 function Units.NearestHuman2(Pos)
 	local Best = math.huge

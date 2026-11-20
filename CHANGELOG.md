@@ -63,6 +63,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Vehicles that cannot swim no longer drive into water: the look-ahead probe and the waypoint shortcut check for it
+  (free on maps without water).
 - Vehicles that keep getting stuck on a map are bought less: each vehicle that needs the unstick hop counts against its
   type, each that reaches its goal cleanly counts for it, and a type that keeps stalling leaves the roster for that map.
 - Parked vehicles (holding, hull-down, overwatching) were treated as stuck while they turned to face a threat: the
