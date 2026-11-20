@@ -59,6 +59,14 @@ def main():
         fails = [l for l in out.splitlines() if l.startswith("FAIL")]
         results.append(step("tests", ok, detail + ("; " + "; ".join(fails[:3]) if fails else "")))
 
+        # 2b. Menu protocol smoke + fuzz (real sv_net/cl_hud/cl_menu against a strict mock net; hostile payloads).
+        r = subprocess.run([luajit, "tests/net_smoke.lua"], cwd=ROOT, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        m = re.search(r"net smoke: (\d+) passed, (\d+) failed", out)
+        ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+        fails = [l for l in out.splitlines() if l.startswith("FAIL")]
+        results.append(step("net smoke + fuzz", ok, (m.group(0) if m else "no summary") + ("; " + "; ".join(fails[:3]) if fails else "")))
+
     # 3. Regression guard (errors are blockers).
     if os.path.exists(GUARD):
         r = subprocess.run([sys.executable, GUARD, "lua", "tests", "tools"], cwd=ROOT, capture_output=True, text=True)
