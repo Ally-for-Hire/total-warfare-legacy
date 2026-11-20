@@ -241,13 +241,20 @@ function VN.Load()
 	-- Lanes are seeded from the general graph: a new navmesh (or other source) on this map means a better seed, so build
 	-- once more (a few seconds, sliced) and cache that.
 	if T.NavSource and (T.NavSource ~= PB.Nav.Source or math.abs((T.NavCount or 0) - PB.Nav.Count) > PB.Nav.Count * 0.2) then return false end
+	-- An untrusted cache must not drive a huge loop: sane dimensions, numbers and arrays, else rebuild.
+	local function N(X) return type(X) == "number" and X == X and X > -1e7 and X < 1e7 end
+	if not (N(T.W) and N(T.H) and N(T.Step) and N(T.X0) and N(T.Y0) and T.W >= 1 and T.H >= 1 and T.Step > 0
+		and T.W * T.H <= MAX_CELLS * 4 and type(T.Z) == "table" and type(T.Cl) == "string" and type(T.E) == "string") then return false end
 	T.Cl, T.E = util.Base64Decode(T.Cl), util.Base64Decode(T.E)
 	if not (T.Cl and T.E and #T.E == T.W * T.H * 8) then return false end
 	for I = 1, T.W * T.H do if T.Z[I] == nil then T.Z[I] = false end end
 	VN.FromArrays(T)
 	local TR = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
 	VN.Trust = {}
-	for K, V in pairs(TR) do VN.Trust[tonumber(K)] = V end
+	for K, V in pairs(type(TR) == "table" and TR or {}) do
+		local Key, Val = tonumber(K), tonumber(V)
+		if Key and Val then VN.Trust[Key] = math.Clamp(Val, TRUST_MIN, TRUST_MAX) end
+	end
 	print(string.format("[PB] vehicle lanes: loaded %dx%d cells of %d u from cache", T.W, T.H, T.Step))
 	return true
 end
