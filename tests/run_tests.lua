@@ -1195,6 +1195,7 @@ dofile(Root .. "tests/playtest_fixes_test.lua")(Check, Root)
 dofile(Root .. "tests/vnav_test.lua")(Check, Root)
 -- Brains: predict -> attempt -> record (docs/BRAIN.md)
 dofile(Root .. "tests/brain_test.lua")(Check, Root)
+dofile(Root .. "tests/ambience_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

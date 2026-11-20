@@ -181,6 +181,7 @@ function ENT:Shoot(Now)
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = Src, Aim:GetNormalized(), W.Dmg, W.Num, self
 	Bullet.Spread:SetUnpacked(S, S, 0)
 	self:FireBullets(Bullet)
+	if Now >= (self.PB_AmbAt or 0) and PB.Amb then self.PB_AmbAt = Now + 4 PB.Amb.Event(Src, 2, 0) end -- distant firefight
 	local Fire = AnimSet(self).fire
 	if Fire then self:RestartGesture(Fire) end
 	self:EmitSound(W.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (W.Act == "ar2" and "Weapon_AR2.NPC_Single" or (W.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)

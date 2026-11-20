@@ -981,6 +981,13 @@ function Unit:Fast(Now)
 	local Firing = A.Fire1 or A.Fire2 or A.Fire3 or A.FireSmoke
 	local GunsDue = Firing or self.WasFiring
 	self.WasFiring = Firing
+	-- The main gun went off (Loaded -> anything else while the trigger was held): the distant war hears it (sv_ambience).
+	local G1 = self.Gun1
+	if GunsDue and IsValid(G1) then
+		local St = G1.State
+		if self.Gun1State == "Loaded" and St ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(G1.Caliber)) end
+		self.Gun1State = St
+	end
 	if GunsDue and Now >= (self.GunsOffUntil or 0) then
 		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
 		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.

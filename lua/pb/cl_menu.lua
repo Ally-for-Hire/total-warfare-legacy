@@ -785,6 +785,7 @@ local function Open()
 		Check(P, "Show the scoreboard"):SetConVar("pb_hud_scores")
 		Check(P, "Show the kill feed"):SetConVar("pb_hud_feed")
 		Check(P, "Show zone rings on the ground"):SetConVar("pb_hud_rings")
+		Check(P, "Hear and see distant battles"):SetConVar("pb_ambience")
 
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)

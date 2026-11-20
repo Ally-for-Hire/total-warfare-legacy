@@ -87,6 +87,7 @@ PB.Net = {
 	Units = "pb_units",  -- server -> client compact unit markers for the HUD
 	Note  = "pb_note",   -- server -> client notifications
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
+	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 }
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",
