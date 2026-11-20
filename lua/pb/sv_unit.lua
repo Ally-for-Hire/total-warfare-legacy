@@ -1542,8 +1542,12 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if not ProbeOut.Hit and not self.Amphibious and not self.InWater and Units.Wet(ProbeData.endpos.x, ProbeData.endpos.y, self.Pos.z) then
-			-- water ahead: steer off it like a wall (the side with more dry reach), before getting wet
+		local Wall = ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7
+		local Ex, Ey = ProbeData.endpos.x, ProbeData.endpos.y
+		if not Wall and not self.Amphibious and not self.InWater and (Units.Wet(Ex, Ey, self.Pos.z)
+			or Units.Wet((self.Pos.x + Ex) * 0.5, (self.Pos.y + Ey) * 0.5, self.Pos.z)) then
+			-- water ahead (at the probe's reach or halfway): steer off it like a wall, the side with more dry reach. Checked
+			-- also when the probe touched a ramp: a shore slopes into the lake (live: 16 more escapes while ramps skipped it).
 			self.BlockT, self.BlockKind, self.Blocker = Now, "world", nil
 			local Best, BestS = 40, -1
 			for _, Side in ipairs({ 40, -40 }) do
@@ -1552,7 +1556,7 @@ function Unit:Slow(Now)
 				if S > BestS then Best, BestS = Side, S end
 			end
 			self.AvoidBias, self.AvoidUntil = Best, Now + 1.2
-		elseif ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
+		elseif Wall then
 			local Ent = ProbeOut.Entity
 			local O = IsValid(Ent) and Ent.PB_Unit
 			if O == self then O = nil end
