@@ -104,6 +104,28 @@ local function NavCandidates(Anchor)
 	local Root = Nav.Nearest(Anchor)
 	local CompOf = Nav.DryComp or Nav.Comp -- dry pieces: no war split across water
 	local Comp = Root and CompOf[Root]
+	-- The piece under the crosshair is the war's piece: the player aimed at it, so it is on the surface they can see.
+	-- Its open-sky nodes when it has enough of them, else all of its nodes (some maps report no sky to traces). Other
+	-- pieces (a generated navmesh can have large ones under or inside the map) are never used for an aimed start.
+	if Comp and Nav.Pos[Root]:DistToSqr(Anchor) < 1500 * 1500 then
+		local All, Sky = {}, {}
+		local Stride = math.max(1, math.floor(Nav.Count / 3000))
+		for N = 1, Nav.Count, Stride do
+			if CompOf[N] == Comp then
+				All[#All + 1] = N
+				if Outdoors(Nav.Pos[N]) then Sky[#Sky + 1] = N end
+			end
+		end
+		local Use = #Sky >= math.max(20, #All * 0.2) and Sky or All
+		local Cands, Comps = {}, {}
+		local Keep = math.max(1, math.floor(#Use / 700))
+		for I = 1, #Use, Keep do
+			local N = Use[I]
+			Cands[#Cands + 1] = Nav.Pos[N]
+			Comps[#Cands] = Nav.Comp[N]
+		end
+		if #Cands > 0 then return Cands, Comps end
+	end
 	local Stride = math.max(1, math.floor(Nav.Count / 1500))
 	-- Sample the graph, counting nodes under open sky per connected piece.
 	local Sky, SkyBest, SkyBestN, Outdoor = {}, nil, 0, {}
@@ -144,6 +166,8 @@ local function NavCandidates(Anchor)
 	end
 	return Cands, Comps
 end
+
+PB.WarNavCandidates = NavCandidates
 
 -- Without navigation yet: rings of ground points around the anchor.
 local function RingCandidates(Anchor, Radius)
