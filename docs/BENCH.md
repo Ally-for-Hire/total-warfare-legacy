@@ -95,5 +95,9 @@ once no later one could win; the zone radius and position are read once per Sens
 as scoring all of them (tests/sense_test.lua, 300 randomized trials). Fight at N=24: calls 56.5 -> 49.2, userdata
 108.4 -> 82.9, traces 7.79 -> 4.16 per tick.
 
+**Fire alignment in numbers (Aligned):** the main gun's line starts at the muzzle already cached this tick, and the dot
+product is done in numbers: fight N=24 calls 49.2 -> 45.8, userdata 82.9 -> 72.6 per tick, shots unchanged (90 in 15 s).
+The mock's LocalToWorld ignored an entity's own offset (a muzzle 60 u under its gun); fixed, so shots match.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

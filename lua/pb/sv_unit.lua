@@ -836,11 +836,18 @@ function Unit:Tactic(Now)
 	return 0
 end
 
-local function Aligned(G, MinDeg, Aim, Dist)
+--- Is gun G pointing at Aim within its tolerance? From is where the line to Aim starts (the cached muzzle for the main
+--- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only
+--- engine objects are the gun's forward (and position when no From is given).
+local function Aligned(G, MinDeg, Aim, Dist, From)
 	if not IsValid(G) then return false end
-	local Dir = (Aim - G:GetPos()):GetNormalized()
+	local P = From or G:GetPos()
+	local Dx, Dy, Dz = Aim.x - P.x, Aim.y - P.y, Aim.z - P.z
+	local L = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
+	if L < 1e-6 then return true end
+	local F = G:GetForward()
 	local Tol = math_max(MinDeg, math_deg(math.atan(70 / math_max(Dist, 1))))
-	return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
+	return (F.x * Dx + F.y * Dy + F.z * Dz) / L > math_cos(math_rad(Tol))
 end
 
 local FF_SPLASH_SQR = 350 * 350
@@ -913,7 +920,7 @@ function Unit:UpdateFire(Now)
 	if Can then
 		local Aim = self.AimPoint
 		local Dist = self:Muzzle():Distance(Aim)
-		Fire1 = Aligned(self.Gun1, 0.6, Aim, Dist)
+		Fire1 = Aligned(self.Gun1, 0.6, Aim, Dist, self:Muzzle())
 		Fire2 = Aligned(self.Gun2, 3, Aim, Dist) and (Dist < 4500 or Tgt.Ply ~= nil or Tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5, Aim, Dist) and Now >= self.NextMissile and (Tgt.Power or 0) >= 1 then
 			Fire3 = true
