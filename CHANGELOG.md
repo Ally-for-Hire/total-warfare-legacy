@@ -30,6 +30,7 @@
 - Request an escort: the nearest friendly infantry squad comes and follows you (PB menu, `pb_request_escort`; again to dismiss).
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
 - A vehicle hit three times by something it cannot see pops smoke and relocates sideways out of that gun's lane.
+- Bounding overwatch: near the enemy, vehicles advancing on one objective take turns, half moving while half covers.
 - Vehicles watch where their side last saw the enemy: turrets face known contacts before they appear.
 - Zones are contested only by comparable power: one soldier no longer freezes a zone four tanks hold.
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.

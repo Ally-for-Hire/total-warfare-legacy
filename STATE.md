@@ -78,6 +78,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 65 | Players cannot ask for infantry (PLAN Phase 5 "request escort") | | pb_request_escort + menu button: nearest free friendly squad within 8000 u follows the player; toggle, death, leaving the side or disconnect end it | F T (live: O) |
 | 66 | Players cannot point their side at an objective (PLAN Phase 5 "ping an objective") | | pb_ping + menu button: the zone nearest the crosshair (3000 u) is worth 2.5x to that side's general for 120 s (Intel.Ping; Gain scales with Value) | F T (live: O) |
 | 67 | An addon erroring now and then inside ACF's AIO calls killed every PB vehicle (5 lifetime errors) (PLAN Phase 6 chaos gate) | per-unit lifetime error count; AIO calls unguarded | Unit:AIO breaker per call (back off 2-30 s), errors counted per 30 s window; tools/bench/chaos.lua gate in check.py | F T |
+| 68 | Groups advance as a blob (PLAN Phase 4 "bounding overwatch") | | near contact, vehicles on one capture objective alternate 9 s moving / 9 s halted hull-to-threat, halves out of step by id (Unit:Overwatching) | F T (look: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

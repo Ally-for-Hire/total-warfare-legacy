@@ -756,6 +756,31 @@ function Unit:WatchPoint(Now)
 	return W
 end
 
+-- Bounding overwatch: advancing on an objective near the enemy with at least one friend on the same objective, a vehicle
+-- alternates BOUND_DT s of driving with BOUND_DT s halted, hull to the threat (Unit:Drive's hold branch), and the two
+-- halves of a group are out of step (by unit id), so one half covers while the other moves. Near contact only (a
+-- target, a threat in the last 10 s, or a watched contact); plain travel is never slowed. Friends counted once a second.
+local BOUND_DT, BOUND_NEAR2 = 9, 2500 * 2500
+function Unit:Overwatching(Now)
+	local O = self.Order
+	if not O or O.Type ~= "capture" or self.Arrived or self.InHold or not self.Pos then self.Overwatch = false return false end
+	local Contact = (self.Target and self.Target.Visible) or Now - (self.ThreatTime or -99) < 10 or self.Watch ~= nil
+	if not Contact then self.Overwatch = false return false end
+	if Now >= (self.BoundAt or 0) then
+		self.BoundAt = Now + 1
+		local Friends = 0
+		for _, F in ipairs(Units.List) do
+			if F ~= self and F.Alive and F.Pos and F.Base == self.Base and F.Order and F.Order.Zone == O.Zone and F.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
+				Friends = Friends + 1
+			end
+		end
+		self.BoundFriends = Friends
+	end
+	local Halt = (self.BoundFriends or 0) > 0 and (math.floor(Now / BOUND_DT) + (self.Id or 0)) % 2 == 1
+	self.Overwatch = Halt
+	return Halt
+end
+
 local function Aligned(G, MinDeg, Aim, Dist)
 	if not IsValid(G) then return false end
 	local Dir = (Aim - G:GetPos()):GetNormalized()
@@ -930,7 +955,7 @@ function Unit:Drive(Now)
 		if not self.CanNeutral then W = A or D end
 		Brake = not (A or D)
 		self.WantsMove = false -- stopped on purpose: not a stall
-	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil then
+	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil or self:Overwatching(Now) then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		local Tgt = self.Target
 		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
@@ -1262,7 +1287,7 @@ function Unit:Slow(Now)
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
 	local Try = self.Reach
 	if Try then
-		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil then Try:Hold(SLOW_DT) end
+		if self.InHold or self:TurnToFight(Now) or Now < self.HaltUntil or Now < self.YieldUntil or Now < self.RecoverUntil or self.Overwatch then Try:Hold(SLOW_DT) end
 		local St = Try:Step(Now)
 		if St == "done" then
 			self.Reach = nil
@@ -1394,6 +1419,7 @@ function Unit:Classify(Now)
 	elseif self.InHold then W = "hold"
 	elseif self.Arrived then W = "arrived"
 	elseif Now < self.HaltUntil then W = "halt"
+	elseif self.Overwatch then W = "overwatch"
 	elseif Now < self.YieldUntil then W = "yield"
 	elseif Now < self.RecoverUntil then W = "recover"
 	elseif self.Moving then W = "moving"

@@ -304,6 +304,28 @@ return function(Check, Root)
 		PB.Intel, PB.CV.EngageRange = SavedIntel, SavedER
 	end
 
+	-- Bounding overwatch: two vehicles on one objective near contact take turns halting; alone or far from contact, never.
+	do
+		local Zn = {}
+		local function V(Id) return setmetatable({ Id = Id, Alive = true, Base = "a", Pos = Vector(Id * 100, 0, 0), ThreatTime = 95,
+			Order = { Type = "capture", Zone = Zn } }, PB.Units.Meta) end
+		local A, B = V(1), V(2)
+		for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+		PB.Units.List[1], PB.Units.List[2] = A, B
+		local H1, H2 = A:Overwatching(100), B:Overwatching(100)
+		Check(H1 ~= H2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
+		A.ThreatTime, B.ThreatTime = 105, 105 -- still in contact
+		Check(A:Overwatching(109) == H2 and B:Overwatching(109) == H1, "overwatch: they swap every 9 s")
+		A.ThreatTime, A.Watch, A.Target = -99, nil, nil
+		Check(A:Overwatching(120) == false and A:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
+		PB.Units.List[2] = nil
+		B.BoundAt = 0
+		Check(B:Overwatching(130) == false and B:Overwatching(139) == false, "overwatch: a vehicle alone never halts")
+		B.Order.Type = "defend"
+		Check(B:Overwatching(140) == false, "overwatch: only while advancing on a capture")
+		PB.Units.List[1] = nil
+	end
+
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
 	local MP = { PB_Unit = MU, PB_Mass = 200 }
