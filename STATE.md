@@ -64,6 +64,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 51 | Hitch every ~30 s (200-800 ms, heap drops 40-145 MB in one tick) | NOT PB: Catmull-Rom Cinematic Cameras (workshop 198542384) `lua/catmullromcams/sh_gc_booster.lua` runs `collectgarbage()` (full) every 30 s on server and client (gcspy, live) | owner: disable that addon | O (owner) |
 | 52 | Recycles re-paste stuck vehicles (64/h gm_guadalcanal, 5 in 7 min bigcity): each a paste hitch | watchdog recycles anything stuck | unseen (no human within 6000 u), has driven, not flipped: carried to the next clear waypoint, max 2, then recycle | F T (live: O) |
 | 53 | No load feedback: a weak server keeps the full war (PLAN Phase 7 auto-governor) | | sv_governor.lua: AIMD on tick health scales vehicle/infantry caps and purchase rate (pb_governor) | F T (live: O) |
+| 54 | Non-admins could toolgun (weld, no-collide, remove), use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases, zones (PLAN Phase 6) | only physgun pickup was blocked | CanTool / CanProperty / GravGun / CanPlayerUnfreeze denied for non-admins (PB.IsWarEntity) | F T |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

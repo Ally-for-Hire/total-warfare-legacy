@@ -203,3 +203,17 @@ end)
 hook.Add("PhysgunPickup", "PB_NoPickup", function(Ply, Ent)
 	if Ent.PB_Unit and not Ply:IsAdmin() then return false end
 end)
+
+-- The rest of the sandbox's hands stay off PB's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
+-- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (a dormant vehicle is frozen on purpose).
+-- Covers vehicle parts (PB_Unit), soldiers (PB_Squad), bases and zones.
+local PB_CLASSES = { pb_base = true, pb_zone = true, pb_soldier = true, pb_missile = true }
+function PB.IsWarEntity(Ent)
+	return IsValid(Ent) and (Ent.PB_Unit ~= nil or Ent.PB_Squad ~= nil or PB_CLASSES[Ent:GetClass()] == true) or false
+end
+local function Hands(Ply, Ent) if PB.IsWarEntity(Ent) and not (IsValid(Ply) and Ply:IsAdmin()) then return false end end
+hook.Add("CanTool", "PB_NoTool", function(Ply, Tr) return Hands(Ply, Tr and Tr.Entity) end)
+hook.Add("CanProperty", "PB_NoProperty", function(Ply, _, Ent) return Hands(Ply, Ent) end)
+hook.Add("GravGunPickupAllowed", "PB_NoGravGun", Hands)
+hook.Add("GravGunPunt", "PB_NoGravPunt", Hands)
+hook.Add("CanPlayerUnfreeze", "PB_NoUnfreeze", Hands)
