@@ -37,17 +37,21 @@ CMDFILE = GM / "garrysmod" / "data" / "pb_live" / "cmd.txt"
 
 
 def send(*commands):
-    """Each command is 'name arg arg'. Written to PB's file channel (pb_* and con_logfile only, read every 2 s) and also
-    handed to the client with -hijack (which does not reach every client)."""
+    """Each command is 'name arg arg'. pb_* and con_logfile go through PB's file channel only (read every 2 s); anything
+    else is handed to the client with -hijack (which does not reach every client). Sending a command both ways ran it
+    twice, and every -hijack launch also started a second gmod.exe ("Only one instance" dialog)."""
     CMDFILE.parent.mkdir(parents=True, exist_ok=True)
+    filed = [c for c in commands if c.split()[0].startswith("pb_") or c.split()[0] == "con_logfile"]
+    other = [c for c in commands if c not in filed]
     with open(CMDFILE, "a", encoding="utf-8") as f:
-        for c in commands:
+        for c in filed:
             f.write(c + chr(10))
-    argv = [str(EXE), "-hijack"]
-    for c in commands:
-        parts = c.split()
-        argv += ["+" + parts[0]] + parts[1:]
-    subprocess.Popen(argv)
+    if other:
+        argv = [str(EXE), "-hijack"]
+        for c in other:
+            parts = c.split()
+            argv += ["+" + parts[0]] + parts[1:]
+        subprocess.Popen(argv)
 
 
 def start(map_name):

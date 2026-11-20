@@ -523,6 +523,18 @@ end, true)
 -- mix a war buys. The base is paused for the run (no purchases or reassignments) and restored after.
 local COURSE_TIMEOUT = 600
 hook.Add("PB_UnitRecycled", "PB_DebugCourse", function(U) U.CourseRecycled = true end)
+-- The course order is given when the vehicle is ready (activated, drive self-test started), as the commander does: an
+-- order set at creation was lost, and a paused base never re-orders (live: test tanks waited for a route forever).
+hook.Add("PB_UnitReady", "PB_DebugCourse", function(U)
+	local C = Dbg.Course
+	if not C then return end
+	for _, R in ipairs(C.Runs) do
+		if R.U == U and not R.Ordered then
+			R.Ordered, R.T0 = true, CurTime()
+			U:SetOrder({ Type = "capture", Zone = C.Zone, Pos = C.Zone:GetPos() })
+		end
+	end
+end)
 
 --- One scoring pass over a course (also the test seam): marks each entry arrived, recycled, killed or timed out; true
 --- once every queued vehicle is accounted for.
@@ -532,7 +544,7 @@ function Dbg.CourseStep(C, Now)
 		local U = R.U
 		if not R.Result then
 			R.Stalls, R.Water = U.StuckTotal or 0, U.WaterEsc or 0
-			if U.Alive and U.Arrived then R.Result, R.T = "arrived", Now - R.T0
+			if U.Alive and U.Arrived and R.Ordered then R.Result, R.T = "arrived", Now - R.T0
 			elseif not U.Alive then R.Result, R.T = U.CourseRecycled and "recycled" or "killed", Now - R.T0
 			elseif Now - R.T0 > COURSE_TIMEOUT then R.Result, R.T = "timeout", Now - R.T0 end
 		end
@@ -594,7 +606,7 @@ Command("pb_debug_course", "<base> <zone> <count 1-8> <library id|name words>", 
 	if #PB.Vehicles.Queue + N > 8 then Reply(Ply, "[PB-debug] paste queue too full for " .. N .. "; wait") return end
 	local Learned = 0
 	for _ in pairs(PB.Units.Route and PB.Units.Route.Stats or {}) do Learned = Learned + 1 end
-	local C = { Base = B, BaseName = tostring(Dbg.BaseName(B)), WasActive = Safe(B.GetBaseActive, B), ZoneName = tostring(Args[2]), Name = tostring(Pick.Name),
+	local C = { Base = B, BaseName = tostring(Dbg.BaseName(B)), WasActive = Safe(B.GetBaseActive, B), ZoneName = tostring(Args[2]), Name = tostring(Pick.Name), Zone = Zone,
 		N = N, Failed = 0, Runs = {}, Start = CurTime(), Learned = { RouteContexts = Learned } }
 	Dbg.Course = C
 	B:SetBaseActive(false)
@@ -602,10 +614,7 @@ Command("pb_debug_course", "<base> <zone> <count 1-8> <library id|name words>", 
 		PB.Vehicles.Enqueue({ Base = B, Entry = Pick, Yaw = B:GetAngles().y,
 			OnSpawned = function(List, Controllers)
 				local U = PB.Units.Create(B, Pick, List, Controllers)
-				if U and Dbg.Course == C then
-					U:SetOrder({ Type = "capture", Zone = Zone, Pos = Zone:GetPos() })
-					C.Runs[#C.Runs + 1] = { U = U, T0 = CurTime() }
-				end
+				if U and Dbg.Course == C then C.Runs[#C.Runs + 1] = { U = U, T0 = CurTime() } end -- ordered when ready
 			end,
 			OnFail = function() if Dbg.Course == C then C.Failed = C.Failed + 1 end end })
 	end

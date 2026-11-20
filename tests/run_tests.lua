@@ -1340,7 +1340,7 @@ do
 	print = SavedPrint
 	do -- pb_debug_course scoring: arrived, recycled, killed and timed-out runs; done once every queued vehicle is accounted for
 		local C = { N = 4, Failed = 1, Start = 0, Runs = {
-			{ T0 = 0, U = { Alive = true, Arrived = true, StuckTotal = 2 } },
+			{ T0 = 0, Ordered = true, U = { Alive = true, Arrived = true, StuckTotal = 2 } },
 			{ T0 = 0, U = { Alive = false, CourseRecycled = true, WaterEsc = 3 } },
 			{ T0 = 0, U = { Alive = true, Arrived = false } } } }
 		Check(Dbg.CourseStep(C, 50) == false, "pb_debug_course: a vehicle still driving keeps the course open")
@@ -1352,6 +1352,8 @@ do
 		local K = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = false } } } }
 		Dbg.CourseStep(K, 10)
 		Check(K.Runs[1].Result == "killed", "pb_debug_course: a vehicle that died without a recycle was killed")
+		local O = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = true, Arrived = true } } } }
+		Check(Dbg.CourseStep(O, 30) == false and O.Runs[1].Result == nil, "pb_debug_course: arrival before the course order (not ready yet) does not count")
 	end
 	do -- pb_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
 		local Big, Shared = {}, { 1, 2, 3 }
