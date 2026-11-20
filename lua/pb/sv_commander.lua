@@ -193,6 +193,20 @@ local function Yield(Base, S, Mine, Now)
 end
 Cmd.Yield = Yield
 
+--- How many vehicles Base may field now (what the HUD shows, not the base's paper cap): its own cap, what the global
+--- governor-scaled cap leaves after the other bases' vehicles, held to its fair share while a rival is short of its own.
+function Cmd.CapNow(Base, Own)
+	local Global = GlobalCap()
+	local Eff = math.min(Base:GetMaxUnits(), math.max(Own, Global - (#Units.All() + #V.Queue - Own)))
+	local NB = #PB.ActiveBases()
+	if NB > 1 then
+		local Share = Cmd.Share(Global, NB)
+		if Own < Share then Eff = math.max(Eff, math.min(Base:GetMaxUnits(), Share)) -- owed its share: rivals hand slots back
+		elseif Cmd.Starved(Base, Share) then Eff = math.min(Eff, math.max(Own, Share)) end
+	end
+	return math.max(0, Eff)
+end
+
 local function Produce(Base, S, Infos, Live, Now, R)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
@@ -330,6 +344,7 @@ PB.Sched.Every("commander", 1, function(Now)
 
 		local Mine = Units.ForBase(Base)
 		Base:SetUnitCount(#Mine + S.Pending)
+		if Base.SetCapNow then Base:SetCapNow(Cmd.CapNow(Base, #Mine + S.Pending)) end
 
 		if Base:GetBaseActive() then
 			local Diff = PB.Difficulty[math.Clamp(Base:GetDifficulty(), 1, 4)]

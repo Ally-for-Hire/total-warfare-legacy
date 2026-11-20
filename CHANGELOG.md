@@ -63,6 +63,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- The war HUD and menu show how many vehicles a side can field now (server cap, lag governor and fair share), not its paper cap; Escape closes the PB menu.
 - A finished war no longer leaves its bases' infantry and planning memory (and the dead vehicles it named) in memory.
 - Vehicles no longer wedge against their own base's console right after spawning: routes steer around it.
 - The vehicle cap is shared fairly between the bases: one side could fill it and leave the other with nothing for good;

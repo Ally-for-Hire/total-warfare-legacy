@@ -235,7 +235,7 @@ local function Refresh(Now)
 			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
 			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
 			Bs.Row[I] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
-				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
+				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E.GetCapNow and E:GetCapNow() or E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
 		else
 			Bs.Col[I], Bs.Row[I] = NEUTRAL, ""
 		end

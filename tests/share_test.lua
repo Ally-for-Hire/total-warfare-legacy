@@ -53,6 +53,21 @@ return function(Check, Root)
 	Cap = 8
 	Cmd.Yield(A, S, Mine, 400)
 	Check("yield: none while the cap has room", Recycled == 1)
+	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.
+	Cap, Bases = 4, { A, B }
+	A.GetMaxUnits, B.GetMaxUnits = function() return 8 end, function() return 8 end
+	A.N, B.N = 4, 0
+	PB.Units.All = function() return { 1, 2, 3, 4 } end
+	Check("cap now: a starved base shows its share, though the cap is full", Cmd.CapNow(B, 0) == 2)
+	Check("cap now: a base over its share shows what it holds (it hands slots back)", Cmd.CapNow(A, 4) == 4)
+	A.N, B.N = 2, 2
+	Check("cap now: both at their share show it", Cmd.CapNow(A, 2) == 2 and Cmd.CapNow(B, 2) == 2)
+	Bases = { A }
+	PB.Units.All = function() return { 1 } end
+	Check("cap now: one base may use the whole cap", Cmd.CapNow(A, 1) == 4)
+	A.GetMaxUnits = function() return 3 end
+	Check("cap now: never above the base's own cap", Cmd.CapNow(A, 1) == 3)
+
 	-- A removed base takes its base-keyed state with it (weak keys alone kept dead bases' tables alive).
 	local SZ, SForBase, SInf, SIntel = PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel
 	PB.Zones = { All = function() return {} end }

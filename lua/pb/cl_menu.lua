@@ -355,7 +355,8 @@ local function Open()
 				if R then
 					R.Col = ColorFromVec(B.Color)
 					R.Name:SetText((B.Name or "?") .. ((Mine == B.ID) and "   (your side)" or ""))
-					R.Stats:SetText(string.format("%d vehicles   supply %d   %d zones   %d kills, %d lost%s", B.Units or 0, B.Points or 0, B.ZonesHeld or 0,
+					local NU, Cap = B.Units or 0, B.CapNow or B.Units or 0
+					R.Stats:SetText(string.format("%d of %d %s   supply %d   %d zones   %d kills, %d lost%s", NU, Cap, Cap == 1 and "vehicle" or "vehicles", B.Points or 0, B.ZonesHeld or 0,
 						B.Stats and B.Stats.Kills or 0, B.Stats and B.Stats.Lost or 0, B.DiffNote and ("   (" .. B.DiffNote .. ")") or ""))
 				end
 			end
@@ -868,6 +869,12 @@ local function Open()
 end
 
 concommand.Add("pb_menu", Open)
+
+-- Escape closes the PB menu (players expect it) instead of opening the game's pause menu under it, where the frame lost
+-- its mouse focus and stayed on screen (live playtest).
+hook.Add("OnPauseMenuShow", "PB_MenuEscape", function()
+	if IsValid(Menu) and Menu:IsVisible() then Menu:Close() return false end
+end)
 
 hook.Add("OnPlayerChat", "PB_MenuChat", function(Ply, Text)
 	if Ply == LocalPlayer() and (Text == "!pb" or Text == "/pb") then

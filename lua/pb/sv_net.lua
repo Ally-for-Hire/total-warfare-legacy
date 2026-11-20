@@ -104,6 +104,7 @@ local function BuildShared(Now)
 		Cfg.Ent = B:EntIndex()
 		Cfg.Points = math.floor(B:GetPoints())
 		Cfg.Units = B:GetUnitCount()
+		Cfg.CapNow = B.GetCapNow and B:GetCapNow() or B:GetMaxUnits()
 		Cfg.ZonesHeld = B:GetZonesHeld()
 		Cfg.Stats = B.PBState.Stats
 		Cfg.LastError = B.PBState.LastError and NC.Humanize(B.PBState.LastError) or nil
