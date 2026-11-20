@@ -15,17 +15,19 @@ ENT.AutomaticFrameAdvance = true
 if CLIENT then return end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
-local SCAN_EVERY, VIEW_RANGE2, LOS_CHECKS = 0.5, 3200 * 3200, 3
+local SCAN_EVERY, LOS_CHECKS = 0.5, 3
 local ANIM_FAR2 = 4500 * 4500 -- past this from every human the server stops animating the soldier
 local EYE = Vector(0, 0, 60)
 
--- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread.
+-- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread, and
+-- Range: how far the soldier looks for enemies (shotguns close, rifles far; the launcher carrier sees far for its
+-- missiles).
 local WEAPONS = {
-	weapon_smg1    = { Model = "models/weapons/w_smg1.mdl",    Dmg = 5,  Num = 1, Gap = 0.09, Burst = 5, Spread = 0.05, Act = "smg" },
-	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2" },
-	weapon_shotgun = { Model = "models/weapons/w_shotgun.mdl", Dmg = 6,  Num = 7, Gap = 0.9,  Burst = 1, Spread = 0.09, Act = "shotgun" },
-	weapon_pistol  = { Model = "models/weapons/w_pistol.mdl",  Dmg = 6,  Num = 1, Gap = 0.35, Burst = 3, Spread = 0.04, Act = "pistol" },
-	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg" },
+	weapon_smg1    = { Model = "models/weapons/w_smg1.mdl",    Dmg = 5,  Num = 1, Gap = 0.09, Burst = 5, Spread = 0.05, Act = "smg", Range = 2600 },
+	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2", Range = 4500 },
+	weapon_shotgun = { Model = "models/weapons/w_shotgun.mdl", Dmg = 6,  Num = 7, Gap = 0.9,  Burst = 1, Spread = 0.09, Act = "shotgun", Range = 900 },
+	weapon_pistol  = { Model = "models/weapons/w_pistol.mdl",  Dmg = 6,  Num = 1, Gap = 0.35, Burst = 3, Spread = 0.04, Act = "pistol", Range = 1600 },
+	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg", Range = 8000 },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
 for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
@@ -108,16 +110,16 @@ end
 --- Candidates: hostile PB soldiers and vehicles, and hostile players, nearest first; only the nearest LOS_CHECKS get a trace.
 local Cands, CandD = {}, {}
 local function ByDist(a, b) return CandD[a] < CandD[b] end
-local Here, N -- Scan's state for Add (no closure per scan: steady garbage)
+local Here, N, ViewR2 -- Scan's state for Add (no closure per scan: steady garbage)
 local function Add(e, pos)
 	local d = Here:DistToSqr(pos)
-	if d < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[e] = e, d end
+	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 --- Add from coordinates (the grid's stored position of a soldier: no engine call per candidate).
 local function AddXYZ(e, x, y, z)
 	local dx, dy, dz = x - Here.x, y - Here.y, z - Here.z
 	local d = dx * dx + dy * dy + dz * dz
-	if d < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[e] = e, d end
+	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 
 local ScanNear = {}
@@ -131,7 +133,9 @@ function ENT:Scan()
 	local grid = PB.Grid
 	grid.Build(CurTime())
 	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
-	for i = 1, grid.Near(Here.x, Here.y, 3200, ScanNear) do -- 3200 = VIEW_RANGE
+	local view = self.Wep and self.Wep.Range or 3200
+	ViewR2 = view * view
+	for i = 1, grid.Near(Here.x, Here.y, view, ScanNear) do
 		local slot = ScanNear[i]
 		local k, r = kind[slot], ref[slot]
 		if k == 2 then

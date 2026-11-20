@@ -476,6 +476,7 @@ return function(check, root)
 	PB.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
 	local me = setmetatable({ Id = 20, Base = "a", Alive = true, Pos = Vector(0, 0, 0), Diff = { Weakspot = false }, T = { Filter = {} } }, PB.Units.Meta)
 	me.Muzzle = function() return Vector(0, 0, 60) end
+	me.Gun2 = { Valid = true, Caliber = 7.62, Class = "MG" } -- a coax machine gun: riflemen are worth its fire
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = me, near, far
 	safeAt = 1500 -- the soldier is in its own safe zone: never a candidate
@@ -493,6 +494,37 @@ return function(check, root)
 	PB.Infantry = { Squads = {} }
 	me:Sense(20)
 	check(me.Target == nil, "sense: nothing left in range for over 5 s: no target")
+
+	-- Guns above 30 mm are kept for anti-armour soldiers: a vehicle with only a 120 mm gun leaves riflemen alone.
+	-- A 120 mm gun also means unlimited range: the far vehicle is a target again, so it is taken out of the picture.
+	near.Alive = false
+	check(me:EngageRange() == 9000, "range: a machine gun alone keeps pb_engage_range")
+	soldier.Valid, me.Gun1, me.Gun2 = true, { Valid = true, Caliber = 120 }, nil
+	check(me:EngageRange() > 9000, "range: any gun but a machine gun reaches across the map")
+	PB.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
+	me:Sense(30)
+	check(me.Target == nil, "sense: a 120 mm gun only: a rifleman is no target")
+	soldier.PB_AT = true
+	me:Sense(31)
+	check(me.Target ~= nil and me.Target.Npc == soldier, "sense: a 120 mm gun only: an anti-armour soldier is a target")
+	local gunCan = PB.Units.TestGunMayHit
+	check(gunCan(me.Gun1, me.Target) == true and gunCan(me.Gun1, { Npc = { PB_AT = false } }) == false
+		and gunCan({ Valid = true, Caliber = 12.7 }, { Npc = {} }) == true and gunCan(me.Gun1, { Unit = near }) == true,
+		"fire: a gun above 30 mm fires on anti-armour soldiers and vehicles, not on riflemen; a 12.7 mm gun fires on anyone")
+	soldier.PB_AT, soldier.Valid, me.Target = nil, false, nil
+
+	-- Armed player contraptions are targets; one whose ammo runs out is dropped.
+	local con = { Ammo = 40 }
+	local hull = { Valid = true, Con = con, GetPos = function() return Vector(3000, 0, 0) end,
+		WorldSpaceCenter = function() return Vector(3000, 0, 40) end, GetVelocity = function() return Vector(0, 0, 0) end }
+	local entry = { Ent = hull, Con = con, Armed = true, Role = "LT" }
+	PB.Infantry = { Squads = {}, PlayerTargets = function() return { entry } end, ConHostileTo = function(t) return t.Armed end,
+		ConArmed = function(c) return c.Ammo > 0 end, ConOf = function(e) return e.Con end }
+	me:Sense(40)
+	check(me.Target ~= nil and me.Target.Con == con and me.Target.Ent == hull and me.Target.Visible == true, "sense: an armed player contraption is a target")
+	con.Ammo, entry.Armed = 0, false
+	me:Sense(43)
+	check(me.Target == nil, "sense: a contraption out of ammo is dropped")
 	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
 	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end

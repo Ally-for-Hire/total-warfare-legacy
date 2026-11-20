@@ -219,6 +219,35 @@ hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(ent)
 	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return true end
 end)
 
+-- ACF hits on PB infantry are scaled by pb_soldier_acf_damage. ACF's squishy damage applies them through TakeDamage in
+-- the same tick as ACF_OnDamageEntity, so a tick mark set there picks out exactly ACF's damage, and engine bullets
+-- and other damage are left alone.
+hook.Add("ACF_OnDamageEntity", "PB_SoldierACFMark", function(ent)
+	if ent.PB_Squad then ent.PB_ACFTick = engine.TickCount() end
+end)
+-- Hits push a living soldier nowhere (ACF blasts and fragments threw NextBots across the map); a killing blow keeps a
+-- push of at most FLING_MAX for the corpse.
+local FLING_MAX = 3000
+hook.Add("EntityTakeDamage", "PB_SoldierACFScale", function(ent, dmg)
+	if not ent.PB_Squad then return end
+	if ent.PB_ACFTick and ent.PB_ACFTick == engine.TickCount() then
+		ent.PB_ACFTick = nil
+		dmg:ScaleDamage(PB.CV.SoldierACFDamage:GetFloat())
+	end
+	if dmg:GetDamage() < ent:Health() then
+		dmg:SetDamageForce(vector_origin)
+	else
+		local f = dmg:GetDamageForce()
+		if f:LengthSqr() > FLING_MAX * FLING_MAX then
+			f:Normalize() f:Mul(FLING_MAX) dmg:SetDamageForce(f)
+		end
+	end
+end)
+-- ACF's kinetic shove (fragments, rounds) moves nothing on a soldier.
+hook.Add("ACF_OnPushEntity", "PB_SoldierNoShove", function(ent)
+	if ent.PB_Squad then return false end
+end)
+
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
 hook.Add("CanPlayerEnterVehicle", "PB_LockSeats", function(ply, veh)
 	local u = veh.PB_Unit

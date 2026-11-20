@@ -80,14 +80,16 @@ function G.Build(now, force)
 end
 
 --- Fills Out with the slots of every entry that can be within R of (Px, Py) (a superset; see the header) and returns
---- their number. R must not exceed G.MaxRange().
+--- their number. R up to G.MaxRange() visits the 3x3 cells; a larger R visits ceil((R + MARGIN) / Size) rings (the
+--- header's argument with that many cells per axis), so the result is still a superset.
 function G.Near(px, py, r, out)
 	local s = G.Size
 	local cx, cy = floor(px / s), floor(py / s)
 	local lim = (r + MARGIN) * (r + MARGIN)
+	local span = r + MARGIN > s and math.ceil((r + MARGIN) / s) or 1
 	local k = 0
-	for dx = -1, 1 do
-		for dy = -1, 1 do
+	for dx = -span, span do
+		for dy = -span, span do
 			local b = Cells[Key(cx + dx, cy + dy)]
 			if b then
 				for i = 1, b.n do

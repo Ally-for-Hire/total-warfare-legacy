@@ -10,9 +10,10 @@ when it is out of date).
 | `pb_aggro_max_minutes` | 5 | 0 - 120 | Cap on how long a provoked faction stays hostile to a player. | lua/pb/sh_config.lua |
 | `pb_aggro_minutes_per_kill` | 1 | 0 - 60 | Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step). | lua/pb/sh_config.lua |
 | `pb_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the PB AI at once. | lua/pb/sv_insert.lua |
+| `pb_armed_hostile` | 1 | 0 - 1 | 1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined. | lua/pb/sh_config.lua |
 | `pb_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value. | lua/pb/sh_config.lua |
 | `pb_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only). | lua/pb/sh_config.lua |
-| `pb_at_range` | 3200 | 500 - 8000 | Range (units) at which anti-armour infantry launch guided missiles. | lua/pb/sh_config.lua |
+| `pb_at_range` | 6500 | 500 - 10000 | Range (units) at which anti-armour infantry launch guided missiles. | lua/pb/sh_config.lua |
 | `pb_budget_ms` | 2.0 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend (excluding pastes). | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
@@ -33,6 +34,7 @@ when it is out of date).
 | `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |
 | `pb_players_hostile` | 0 | 0 - 1 | 1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*). | lua/pb/sh_config.lua |
 | `pb_safe_zone` | 1 | 0 - 1 | 1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire. | lua/pb/sh_config.lua |
+| `pb_soldier_acf_damage` | 4 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
 | `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is never a capture zone and is a safe zone. | lua/pb/sh_config.lua |
 | `pb_spawn_interval` | 20 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_size` | 3 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |

@@ -6,7 +6,7 @@ NextBot soldier. Default stays 0 until the A/B below shows it is cheaper and fig
 Why: an HL2 NPC pays for engine schedules, sensing, squad slots and a relationship entry towards every other NPC, and
 leaves a server-side physics ragdoll. A PB soldier runs a small PB brain:
 
-- **Targets:** a 2 Hz scan of hostile PB soldiers, hostile PB vehicles and hostile players within 3200 u, nearest first;
+- **Targets:** a 2 Hz scan of hostile PB soldiers, hostile PB vehicles and hostile players within its weapon's range (shotgun 900, pistol 1600, SMG 2600, AR2 4500, launcher 8000 u), nearest first;
   only the nearest 3 get a line-of-sight trace.
 - **Movement:** the engine navmesh path follower (`Path("Follow")`), recomputed only when the squad brain changes the goal.
 - **Fire:** hitscan bursts (`FireBullets`) per weapon table (SMG, AR2, shotgun, pistol), spread scaled by difficulty;

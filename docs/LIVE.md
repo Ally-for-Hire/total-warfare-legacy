@@ -33,6 +33,7 @@ kills, lag windows).
 |---|---|
 | `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
 | `soldierdmg [shadow]` | nearest soldier: hooks blocking damage, real damage and bullet health change, physics object and ACF.Check; `shadow` gives soldiers without one a physics shadow |
+| `acfdmg` | one ACF hit on a soldier outside its safe zone, scaled and unscaled (the ratio is `pb_soldier_acf_damage`), the infantry missile warheads, and its speed 0.3 s after a non-lethal blast with a huge push |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
 | `prof` | server hook/timer cost by name |
 | `alloc` | garbage per hook (KB/s) and total heap growth, ACF_OnTick listeners included |

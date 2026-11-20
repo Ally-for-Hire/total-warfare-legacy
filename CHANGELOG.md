@@ -34,6 +34,10 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
+- Player contraptions with loaded ACF ammo are targets (`pb_armed_hostile`); one that runs dry is dropped.
+- Guns above 30 mm save their rounds for vehicles and anti-armour soldiers.
+- Infantry missiles are a guided SMAW (82 mm HEAT, command to line of sight) against ground targets and a Stinger (FIM-92, infrared proportional navigation) against aircraft, with limited turn rates: they can miss.
 - Ping an objective: the zone you aim at is worth 2.5x to your side's general for 2 minutes (`pb_ping`, PB menu).
 - Request an escort: the nearest friendly infantry squad comes and follows you (PB menu, `pb_request_escort`; again to dismiss).
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
@@ -63,6 +67,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- PB infantry take real ACF damage (`pb_soldier_acf_damage`, default 4x) and are no longer launched by blasts and fragments.
+- Soldiers run at full speed until they are close to their goal.
 - ACF guns and explosions now hurt PB infantry (they had no physics object, which ACF needs to deal damage).
 - Map-wide wars on big open maps: when the map's own nodes or navmesh do not reach every base, PB uses its own driving
   grid (built in seconds, sized to cover every base) instead, and vehicles spawn on any clear ground near a base.

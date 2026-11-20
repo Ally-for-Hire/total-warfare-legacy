@@ -34,6 +34,19 @@ return function(check, root)
 	end
 	check(missed == 0, "grid: every entity within range is returned, even after moving up to the margin (missed " .. missed .. ")")
 	check(touched / queries < 0.25 * #items, "grid: a query returns a small part of the map (" .. math.floor(touched / queries) .. " of " .. #items .. ")")
+	-- Radii beyond the engage range (unlimited-range vehicles) visit more rings of cells: still a superset.
+	local farMissed = 0
+	for _ = 1, 50 do
+		local px, py, r = math.random(-60000, 60000), math.random(-60000, 60000), math.random(9000, 90000)
+		local n = g.Near(px, py, r, out)
+		local got = {}
+		for i = 1, n do got[g.Ref[out[i]]] = true end
+		for _, u in ipairs(items) do
+			local dx, dy = u.Pos.x - px, u.Pos.y - py
+			if dx * dx + dy * dy <= r * r and not got[u] then farMissed = farMissed + 1 end
+		end
+	end
+	check(farMissed == 0, "grid: a radius beyond the engage range still returns every entity within it (missed " .. farMissed .. ")")
 	g.Build(1000.1)
 	check(g.BuiltAt == 1000, "grid: no rebuild inside its period")
 	-- Zone capture through the grid: a vehicle in the zone captures it, one outside does not count.

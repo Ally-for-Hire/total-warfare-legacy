@@ -34,16 +34,20 @@ local function LegPoint(from, to)
 	return p
 end
 
+-- Soldiers run at full speed to anything farther than WALK_WITHIN; walking is only the last stretch of an arrival.
+local WALK_WITHIN = 400
 local function MoveTo(npc, pos, run)
 	local from = npc:GetPos()
-	if from:DistToSqr(pos) < 200 * 200 then return end
-	local sched = run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
+	local d2 = from:DistToSqr(pos)
+	if d2 < 200 * 200 then return end
+	local sched = (run or d2 > WALK_WITHIN * WALK_WITHIN) and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
 	local leg = npc.PB_Leg
 	if npc:IsCurrentSchedule(sched) and npc.PB_Goal and npc.PB_Goal:DistToSqr(pos) < 150 * 150
 		and not (leg and from:DistToSqr(leg) < 200 * 200) then return end
 	npc.PB_Goal = pos
 	local to = pos
-	if Legged() and from:DistToSqr(pos) > LEG * LEG then to = LegPoint(from, pos) npc.PB_Leg = to else npc.PB_Leg = nil end
+	-- Legs only for engine NPCs: PB's NextBot soldiers steer straight at any distance (a leg made them stop every LEG u).
+	if Legged() and npc:IsNPC() and d2 > LEG * LEG then to = LegPoint(from, pos) npc.PB_Leg = to else npc.PB_Leg = nil end
 	npc:SetLastPosition(to)
 	npc:SetSchedule(sched)
 end

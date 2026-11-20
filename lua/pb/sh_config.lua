@@ -35,7 +35,10 @@ PB.CV = {
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
-	ATRange        = Var("at_range", 3200, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 8000),
+	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
+	ATRange        = Var("at_range", 6500, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 10000),
+	SoldierACFDamage = Var("soldier_acf_damage", 4, "Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry.", 0, 20),
+	ArmedHostile   = Var("armed_hostile", 1, "1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined.", 0, 1),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),

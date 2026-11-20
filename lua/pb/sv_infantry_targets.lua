@@ -14,21 +14,33 @@ local function Root(e)
 	return e
 end
 
--- Players' contraptions: the one a player sits in, plus big ACF contraptions they own (CFW data; optional, pcall).
+-- Players' contraptions: the one a player sits in, plus big or armed ACF contraptions they own (CFW data; optional,
+-- pcall).
 local PlayerTargets, NextPlayerScan = {}, 0
 function Inf.ConOf(e) local ok, con = pcall(e.CFW_GetContraption, e) return ok and con or nil end
---- Hostile-able player contraptions, rescanned every 2 s: { Key = contraption, Ent, Ply, Con, Role, Value, Escorts }.
+--- Armed: an ACF ammo crate with rounds left, on a contraption that has a gun or a rack to fire them.
+function Inf.ConArmed(con)
+	local by = istable(con.entsbyclass) and con.entsbyclass
+	if not (by and (by.acf_gun or by.acf_rack) and by.acf_ammo) then return false end
+	for crate in pairs(by.acf_ammo) do
+		if IsValid(crate) and (tonumber(crate.Amount) or 0) > 0 then return true end
+	end
+	return false
+end
+--- Hostile-able player contraptions, rescanned every 2 s: { Key = contraption, Ent, Ply, Con, Role, Value, Escorts,
+--- Manned, Armed }.
 function Inf.PlayerTargets(now)
 	if now < NextPlayerScan then return PlayerTargets end
 	NextPlayerScan = now + 2
 	PlayerTargets = {}
 	local seen = {}
-	local function Add(con, ent, ply, manned)
+	local function Add(con, ent, ply, manned, armed)
 		if seen[con] or ent.PB_Unit then return end
 		seen[con] = true
 		local mass = tonumber(con.totalMass) or 0
+		if armed == nil then armed = Inf.ConArmed(con) end
 		PlayerTargets[#PlayerTargets + 1] = { Key = con, Ent = Root(ent), Ply = ply, Con = con, Role = mass >= 20000 and "MBT" or "LT",
-			Value = math.Clamp(mass / 100, 40, 500) * (manned and 1.5 or 1), Escorts = 0 }
+			Value = math.Clamp(mass / 100, 40, 500) * (manned and 1.5 or 1), Escorts = 0, Manned = manned, Armed = armed }
 	end
 	for _, p in ipairs(player.GetAll()) do
 		local veh = p:Alive() and p:InVehicle() and p:GetVehicle()
@@ -42,13 +54,25 @@ function Inf.PlayerTargets(now)
 			if n > 256 then break end
 			local e = istable(con.ents) and next(con.ents)
 			local owner = IsValid(e) and e.CPPIGetOwner and e:CPPIGetOwner()
-			if IsValid(owner) and owner:IsPlayer() and (tonumber(con.totalMass) or 0) >= 3000 and istable(con.entsbyclass)
-				and (con.entsbyclass.acf_engine or con.entsbyclass.acf_gun or con.entsbyclass.acf_turret) then
-				Add(con, e, owner, false)
+			if IsValid(owner) and owner:IsPlayer() and not seen[con] and istable(con.entsbyclass) then
+				local armed = Inf.ConArmed(con)
+				if armed or (tonumber(con.totalMass) or 0) >= 3000
+					and (con.entsbyclass.acf_engine or con.entsbyclass.acf_gun or con.entsbyclass.acf_turret) then
+					Add(con, e, owner, false, armed)
+				end
 			end
 		end
 	end
 	return PlayerTargets
+end
+
+--- Whether Base's side fights player contraption T: its owner is hostile to Base, or (pb_armed_hostile) it is armed
+--- and its owner has joined no side. Owners in a side are fought by the sides hostile to theirs, as players are.
+function Inf.ConHostileTo(t, base)
+	local ply = t.Ply
+	if not IsValid(ply) then return false end
+	if PB.PlayerHostileTo(ply, base) then return true end
+	return t.Armed and PB.CV.ArmedHostile:GetBool() and not PB.PlayerBase(ply) or false
 end
 
 -- Attribution: which infantry weapon hurt a PB unit (guided missile or ACF SWEP), so kills can be credited ------------

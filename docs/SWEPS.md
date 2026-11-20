@@ -51,11 +51,17 @@ pack's own launcher is fired by PB too, see the last section):
 
 - Body: an `rpg_missile` made non-solid. PB's 10 Hz sweep is the contact fuse, plus a 260 u proximity fuse. (In run f1
   the engine's own touch explosion and lost targets left 4 of 7 missiles undetonated. Runs combat-mbt: 13/13 detonated.)
-- Warhead: the HEAT round of a real ACF ATGM, from `ACF.Missiles.CreateSpec` (9M133, else AGM-114, else BGM-71E),
-  fired with `ACF.Ballistics.CreateBullet` and `DetonatorAngle = 91`, like `entities/acf_missile/init.lua`. Console:
-  `[PB] infantry missile warhead: ACF HEAT 152 mm`. Fallback: `ACF.Damage.createExplosion` (`pb_at_filler` kg).
-- Guidance: constant-velocity intercept lead (`sv_infantry_aim.lua`), top attack (climbs, then dives inside 700 u) or
-  direct. Profile per context (armour/light/air) and launch range (near/mid/far x `pb_at_range`) are `PB.Adapt` choices,
+- Two kinds (`KINDS` in `sv_infantry_at.lua`). **Guided SMAW** against ground targets: an 83 mm-class HEAT warhead
+  built from ACF's RS82 (else 80 mm FFAR) rocket spec, 1900 u/s, command to line of sight: it rides the gunner's sight
+  line from his eyes to the target, can loft for a top attack, turns at most 35 deg/s, contact fuse only, and flies
+  straight on when the gunner dies or loses sight. **Stinger** against aircraft: ACF's FIM-92 warhead (HE), 4500 u/s,
+  infrared homing by proportional navigation (N = 3.5, 35 deg seeker cone, lock lost behind terrain), 90 deg/s, 220 u
+  proximity fuse. Both fly 32 s, so their reach is about 57,000 u: AT/AA soldiers launch at anything they can see,
+  and past the adaptive launch range (near/mid/far x `pb_at_range`) only the guided missile is used. Warheads are fired
+  with `ACF.Ballistics.CreateBullet` and `DetonatorAngle = 91`; console: `[PB] infantry SMAW warhead: ACF HEAT 82 mm`.
+  Fallback: `ACF.Damage.createExplosion` (`pb_at_filler` kg). (Before: a 152 mm 9M133 HEAT warhead steered 40% onto a
+  perfect lead point every 0.1 s with a 260 u proximity fuse, which never missed.)
+- Profiles: top attack (lofted line, dives inside 700 u) or direct. Profile per context (armour/light/air) and launch range (near/mid/far x `pb_at_range`) are `PB.Adapt` choices,
   reported as kill = 1, damage = 0.15-0.6 (scaled by damage), miss = 0, with kills of expensive units weighted up.
 - Targets: PB vehicles and players' contraptions (a seated vehicle or aircraft, or an owned ACF build of 3 t or more,
   from CFW, rescanned every 2 s). Hostility comes from `PB.BasesHostile` / `PB.PlayerHostileTo`. Score = value x
@@ -86,7 +92,7 @@ Read from the staged pack (`addons_stage/acf3_sweps`, `weapon_acf_bazooka.lua`, 
   `acf/missiles/flight_sv.lua:91`); headless test: miss < 40 u against still and crossing targets. The launched
   `acf_missile` is tagged (sphere query at the muzzle) so its damage and kill reach the adaptive report.
 - **Weapon choice is adaptive** (`PB.Adapt` context `w:<armor|light|air>`): `swep` (the pack's rocket) or `guided`
-  (PB's ATGM-warhead missile). Priors favour the pack's rocket against light vehicles and the guided missile against
+  (PB's guided SMAW or Stinger). Priors favour the pack's rocket against light vehicles and the guided missile against
   MBT/SPG; air is guided only (a dumb 82 m/s rocket cannot catch aircraft). Without the pack every launch is guided.
 
 ## Three launchers per AT soldier (combat-3, 2026-11-19)

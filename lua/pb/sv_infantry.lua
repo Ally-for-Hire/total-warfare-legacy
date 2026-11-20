@@ -124,6 +124,13 @@ local BOT_MODELS = {
 }
 Inf.BotModels = BOT_MODELS -- the warm-up builds PB soldiers the same way (sv_infantry_warmup.lua)
 
+-- Sight range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour soldiers ("at") see far;
+-- their missiles have no range limit but sight (sv_infantry_at.lua).
+Inf.WEAPON_RANGE = { weapon_shotgun = 900, weapon_pistol = 1600, weapon_357 = 2200, weapon_smg1 = 2600, weapon_ar2 = 4500,
+	weapon_crossbow = 6000, at = 8000 }
+local DEFAULT_RANGE = 3000
+function Inf.WeaponRange(class) return Inf.WEAPON_RANGE[class] or DEFAULT_RANGE end
+
 local AT_SLOT, AT_SLOT2 = 2, 4 -- one anti-armour soldier in every four; a second one when the squad composes "2at"
 --- Every launcher an AT soldier carries: the pack's installed launchers (fastest first), else the HL2 RPG prop (PB fires
 --- the guided missile). Warm-up spawns each once.
@@ -141,6 +148,7 @@ function Inf.ArmAT(npc, from)
 	local l = Inf.ATWeapons()
 	for i = from or 1, #l do pcall(npc.Give, npc, l[i]) end
 	pcall(npc.SelectWeapon, npc, l[1])
+	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(Inf.WeaponRange("at")) end
 end
 
 -- Squad composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
@@ -195,6 +203,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
 	npc.PB_Base = squad.Base
+	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(Inf.WeaponRange(npc.PB_AT and "at" or weapon)) end
 	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
 	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
 	return npc

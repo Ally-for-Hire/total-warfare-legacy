@@ -260,6 +260,7 @@ local function TargetText(t)
 	if t.Unit then return "unit " .. tostring(t.Unit.Id) end
 	if IsValid(t.Ply) then return "player " .. t.Ply:Nick() end
 	if IsValid(t.Npc) then return "npc " .. t.Npc:GetClass() end
+	if t.Con then return "contraption" end
 	return "?"
 end
 

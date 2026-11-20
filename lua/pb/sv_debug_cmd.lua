@@ -118,7 +118,7 @@ Command("pb_debug_unit", "<id|look>", function(ply, args)
 		o and tostring(o.Type) or "none", o and o.Pos and u.Pos and fmt(" (%.0f u)", o.Pos:Distance(u.Pos)) or "",
 		tostring(u.PathIdx), u.Path and #u.Path or "-", u.PathPending and " (pending)" or ""))
 	Reply(ply, fmt("  target %s visible %s aim %s | stuck %d (%.1f s) | gun faults %d | in safe zone %s | last hit %s",
-		t and (t.Unit and ("unit " .. t.Unit.Id) or IsValid(t.Ply) and t.Ply:Nick() or IsValid(t.Npc) and t.Npc:GetClass() or "?") or "none",
+		t and (t.Unit and ("unit " .. t.Unit.Id) or IsValid(t.Ply) and t.Ply:Nick() or IsValid(t.Npc) and t.Npc:GetClass() or t.Con and "contraption" or "?") or "none",
 		tostring(t and t.Visible), tostring(u.AimValid), u.StuckCount or 0, u.StuckTime or 0, u.GunFaults or 0, tostring(u.InSafe),
 		u.LastDmg and fmt("%s %.0f s ago", tostring(u.LastDmg.Class), now - (u.LastDmg.At or now)) or "never"))
 	local a, b = Why(u)

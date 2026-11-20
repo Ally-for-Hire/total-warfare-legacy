@@ -1,8 +1,11 @@
 -- Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the
 -- best hostile contraption in range: PB vehicles and players' vehicles or aircraft. Lone valuable targets come first and
--- squads focus fire until a target has the missiles it needs (sv_infantry_aim.lua). Guidance leads the target and can
--- dive onto the roof; the warhead is ACF's own HEAT round of a real ATGM (ACF.Missiles spec, shaped-charge jet), with a
--- plain ACF explosion as fallback. With the ACF SWEP pack a soldier may fire the pack's own launcher instead
+-- squads focus fire until a target has the missiles it needs (sv_infantry_aim.lua). Two kinds (KINDS): a guided SMAW
+-- against ground targets, command-to-line-of-sight (it rides the gunner's sight line, can loft for a top attack, flies
+-- straight on when the gunner dies or loses sight, contact fuse), and a Stinger against aircraft, infrared homing by
+-- proportional navigation (seeker cone, lock lost behind terrain, proximity fuse). Both turn at a limited rate, so a
+-- crossing or dodging target can be missed. Warheads are ACF's own rounds (ACF.Missiles specs), with a plain ACF
+-- explosion as fallback. With the ACF SWEP pack a soldier may fire the pack's own launcher instead
 -- (sv_infantry_swep.lua). Weapon, launch range, attack profile and cadence are adaptive (PB.Adapt), scored by hit/kill;
 -- after each launch the soldier scoots to cover (sv_infantry_cover.lua).
 --
@@ -16,7 +19,10 @@ Inf.ATPending = Inf.ATPending or {}   -- ended missiles waiting for their damage
 Inf.ATIncoming = Inf.ATIncoming or {} -- [target key] = missiles in flight
 Inf.ATCands = Inf.ATCands or {}
 
-local SPEED, TURN, FUSE, LIFE, MAX_LIVE, STEP = 1900, 0.4, 260, 9, 16, 0.1
+local SPEED, FUSE, LIFE, MAX_LIVE, STEP = 1900, 220, 32, 16, 0.1
+-- Anti-armour and anti-air soldiers launch at anything they can see: the guided missile reaches REACH. Past the
+-- adaptive launch range (pb_at_range x near/mid/far) only the guided missile flies far enough, so it is used there.
+local REACH = SPEED * (LIFE - 2)
 local UP = Vector(0, 0, 1)
 local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local TraceOut = Trace.output
@@ -69,7 +75,7 @@ local function Hostile(squad, t)
 	local base = squad.Base
 	if not IsValid(base) then return false end
 	if t.Unit then return PB.BasesHostile(base, t.Unit.Base) end
-	return PB.PlayerHostileTo(t.Ply, base)
+	return Inf.ConHostileTo(t, base)
 end
 local function Visible(from, to)
 	Trace.start, Trace.endpos = from, to
@@ -108,20 +114,33 @@ function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.A
 Inf.ATHostile = Hostile
 
 -- Warhead ------------------------------------------------------------------------------------------------------
-local WARHEADS = { "ACF.Missiles.AntiTankGuided.9M133", "ACF.Missiles.AntiTankGuided.AGM-114", "ACF.Missiles.AntiTankGuided.BGM-71E" }
-local HEAT -- cached BulletData of a real ATGM's HEAT round, false when ACF cannot build one
-local function HeatData()
-	if HEAT ~= nil then return HEAT end
-	HEAT = false
+-- Missile kinds: a guided SMAW against ground targets (83 mm-class HEAT, built from ACF's 82 mm RS82 or 80 mm FFAR
+-- rocket) and a Stinger against aircraft (ACF's FIM-92 warhead, HE, faster). Each warhead is ACF's own round, cached
+-- on first use; without one the missile ends in a plain blast (pb_at_filler).
+local KINDS = {
+	-- Law: "clos" (command to line of sight) or "pn" (proportional navigation, Nav = gain, Cone = seeker half-angle in
+	-- degrees). Turn: degrees per second the airframe can turn. Proximity: fuse on proximity (else contact only).
+	at = { Speed = SPEED, Law = "clos", Turn = 35, Model = "models/missiles/rs82.mdl",
+		Warheads = { { "ACF.Missiles.UnguidedRocket.RS82", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.FoldingFinRocket.80mm", "ACF.Ammunition.HEAT" } } },
+	aa = { Speed = 4500, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
+		Warheads = { { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HE" }, { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HEAT" } } },
+}
+Inf.ATKinds = KINDS
+local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
+local function WarheadOf(kind)
+	if kind.Data ~= nil then return kind.Data end
+	kind.Data = false
 	local m = ACF and ACF.Missiles
-	if not (m and m.CreateSpec and ACF.Ballistics and ACF.Ballistics.CreateBullet) then return HEAT end
-	for _, id in ipairs(WARHEADS) do
-		local ok, spec = pcall(m.CreateSpec, { Missile = id, AmmoType = "ACF.Ammunition.HEAT" })
-		if ok and istable(spec) and istable(spec.BulletData) and spec.BulletData.AmmoType then HEAT = spec.BulletData break end
+	if not (m and m.CreateSpec and ACF.Ballistics and ACF.Ballistics.CreateBullet) then return false end
+	for _, w in ipairs(kind.Warheads) do
+		local ok, spec = pcall(m.CreateSpec, { Missile = w[1], AmmoType = w[2] })
+		if ok and istable(spec) and istable(spec.BulletData) and spec.BulletData.AmmoType then kind.Data = spec.BulletData break end
 	end
-	MsgN("[PB] infantry missile warhead: " .. (HEAT and string.format("ACF HEAT %.0f mm", HEAT.Caliber * 10) or "plain ACF explosion (no ACF missile spec)"))
-	return HEAT
+	MsgN(string.format("[PB] infantry %s warhead: %s", kind == KINDS.aa and "Stinger" or "SMAW",
+		kind.Data and string.format("ACF %s %.0f mm", tostring(kind.Data.Type or kind.Data.AmmoType), kind.Data.Caliber * 10) or "plain blast"))
+	return kind.Data
 end
+Inf.ATWarheadOf = WarheadOf
 
 local function Blast(m, pos)
 	local filler = PB.CV.ATFiller:GetFloat()
@@ -135,7 +154,7 @@ end
 -- Ends a missile. Dir = jet direction for a HEAT shot (nil = no shot, just a blast where it is).
 local function Finish(m, pos, dir, why)
 	local ent = m.Ent
-	local data = dir and HeatData()
+	local data = dir and WarheadOf(KINDS[m.KindKey] or KINDS.at)
 	local shot = false
 	if data then
 		shot = pcall(function()
@@ -179,19 +198,23 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	-- PB's own body (lua/entities/pb_missile.lua): a Lua-created rpg_missile showed the ERROR model in singleplayer.
 	local ent = ents.Create(scripted_ents.Get("pb_missile") and "pb_missile" or "rpg_missile")
 	if not IsValid(ent) then return false end
+	local kindKey = KindKey(ctx)
+	local kind = KINDS[kindKey]
+	local speed = kind.Speed
 	local tp, tv = TState(t)
-	local lead = Aim.LeadPoint(start, tp, tv, SPEED, 4)
+	local lead = kind.Law == "pn" and Aim.LeadPoint(start, tp, tv, speed, 4) or tp
 	local dir = (Aim.Waypoint(start, lead, profile) - start):GetNormalized()
 	if profile == "top" then dir = (dir + UP * 0.6):GetNormalized() end -- leave the tube climbing
 	ent:SetPos(start)
 	ent:SetAngles(dir:Angle())
 	ent:SetOwner(npc)
 	ent:Spawn()
+	if util.IsValidModel(kind.Model) then ent:SetModel(kind.Model) end
 	ent:SetSolid(SOLID_NONE) -- PB's own sweep is the contact fuse; the engine's touch explosion would waste the warhead
-	ent:SetLocalVelocity(dir * SPEED)
+	ent:SetLocalVelocity(dir * speed)
 	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
 	npc:EmitSound("Weapon_RPG.NPC_Single")
-	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx,
+	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100 }
 	ent.PB_ATM = m
 	Inf.Missiles[#Inf.Missiles + 1] = m
@@ -208,7 +231,8 @@ local function Fire(npc, squad, t, now, cool)
 	local hasSwep = Inf.SwepOf(npc) ~= nil
 	-- Learned per target speed too: an unguided rocket that kills a parked IFV misses one doing 60 km/h.
 	local fast = ctx ~= "air" and Aim.SpeedCtx(t.V) == "fast"
-	local weapon = hasSwep and Select:Choose("w:" .. ctx .. (fast and ":fast" or ""), fast and WEAPONS_FAST or WEAPONS[ctx]) or "guided"
+	local far = t.P:Distance(npc:GetPos()) > Aim.LaunchRange(PB.CV.ATRange:GetFloat(), t.Role, RangeF[squad.ATRangeKey] or 0.8)
+	local weapon = hasSwep and not far and Select:Choose("w:" .. ctx .. (fast and ":fast" or ""), fast and WEAPONS_FAST or WEAPONS[ctx]) or "guided"
 	local m
 	if weapon == "swep" then
 		local spd = Aim.SpeedCtx(t.V)
@@ -221,7 +245,7 @@ local function Fire(npc, squad, t, now, cool)
 		m.Done, m.ReportAt = true, now + 6
 		Inf.ATPending[#Inf.ATPending + 1] = m
 	end
-	if not hasSwep then m.Weapon = nil end -- no weapon choice was made: nothing to learn
+	if not hasSwep or far then m.Weapon = nil end -- no weapon choice was made: nothing to learn
 	m.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
 	npc.PB_NextMissile = now + Aim.Cooldown(cool, m.CadKey, t.Value) * math.Rand(0.85, 1.15)
 	Inf.Scoot(npc, squad, t.P, now)
@@ -230,7 +254,6 @@ end
 local Buf, Q = {}, {}
 PB.Sched.Every("infantry_at", 1, function(now)
 	local cands
-	local maxRange = PB.CV.ATRange:GetFloat()
 	local cool = PB.CV.ATCooldown:GetFloat()
 	Inf.EachMember(function(npc, squad)
 		if not (npc.PB_AT and IsValid(npc)) or now < (npc.PB_NextMissile or 0) or #Inf.Missiles >= MAX_LIVE then return end
@@ -238,12 +261,11 @@ PB.Sched.Every("infantry_at", 1, function(now)
 		if now >= (squad.ATRangeUntil or 0) then
 			squad.ATRangeKey, squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", now + 30
 		end
-		local rf = RangeF[squad.ATRangeKey] or 0.8
 		local eye = npc:GetPos() + Vector(0, 0, 60)
 		local n = 0
 		for _, t in ipairs(cands) do
 			if Hostile(squad, t) then
-				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), Aim.LaunchRange(maxRange, t.Role, rf), t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
+				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), REACH, t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
 				local s = Aim.Score(Q)
 				if s > 0 then
 					n = n + 1
@@ -298,6 +320,47 @@ local function Report(m)
 	hook.Run("PB_ATOutcome", m, outcome)
 end
 
+-- Guidance ----------------------------------------------------------------------------------------------------------
+local RAD = math.pi / 180
+--- F turned toward W (unit vectors) by at most MaxDeg degrees.
+local function TurnToward(f, w, maxDeg)
+	local a = math.acos(math.Clamp(f:Dot(w), -1, 1))
+	local lim = maxDeg * RAD
+	if a <= lim then return w end
+	local k = lim / a
+	return (f * (1 - k) + w * k):GetNormalized()
+end
+--- The heading a missile wants this step; F (its heading) when it has no guidance.
+local function Guide(m, kind, pos, f, t, speed)
+	if not t then return f end
+	local tp = TState(t)
+	if kind.Law == "pn" then
+		-- Infrared seeker: the target must be inside the cone and not behind terrain; heading change = Nav x LOS change.
+		local ld = (tp - pos):GetNormalized()
+		local prev = m.PrevLos or ld
+		m.PrevLos = ld
+		if f:Dot(ld) < math.cos(kind.Cone * RAD) or not Visible(pos, tp) then m.Locked = false return f end
+		m.Locked = true
+		return (f + (ld - prev) * kind.Nav):GetNormalized()
+	end
+	-- Command to line of sight: the gunner's sight line from his eyes to the target, a little ahead of the missile; no
+	-- living gunner with the target in sight, no command.
+	local g = m.Owner
+	if not (IsValid(g) and g:Health() > 0) then return f end
+	local eye = g:GetPos() + UP * 60
+	if not Visible(eye, tp) then return f end
+	local los = tp - eye
+	local len = los:Length()
+	if len < 1 then return f end
+	local along = math.min((pos - eye):Length() + speed * 0.6, len)
+	local cmd = eye + los * (along / len)
+	if m.Profile == "top" then
+		local left = len - along
+		if left > Aim.DIVE then cmd.z = cmd.z + math.min(800, left * 0.3) end -- lofted line, dives as it closes
+	end
+	return (cmd - pos):GetNormalized()
+end
+
 PB.Sched.Every("infantry_missiles", STEP, function(now)
 	local p = Inf.ATPending
 	for i = #p, 1, -1 do
@@ -320,35 +383,32 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 				t = Retarget(m, pos)
 			end
 			local why, dir
-			if not t then
-				why = "lost"
-			elseif now - m.Born > LIFE then
+			local kind = KINDS[m.KindKey] or KINDS.at -- by name: a Lua reload replaces KINDS
+			local speed = m.Speed or SPEED
+			if now - m.Born > LIFE then
 				why = "life"
+			elseif kind.Proximity and t and pos:DistToSqr((TState(t))) < FUSE * FUSE then
+				why, dir = "fuse", ((TState(t)) - pos):GetNormalized()
 			else
-				local tp, tv = TState(t)
-				local lead = Aim.LeadPoint(pos, tp, tv, SPEED, 4)
-				if pos:DistToSqr(tp) < FUSE * FUSE then
-					why, dir = "fuse", (tp - UP * 24 - pos):GetNormalized() -- the jet is near-instant: aim it at the hull centre, not the lead point
+				-- No target (lost, dead) or no guidance: the missile flies on as it points until it hits or burns out.
+				local f = ent:GetForward()
+				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), kind.Turn * STEP)
+				Sweep.start, Sweep.endpos = pos, pos + dir * (speed * STEP * 1.2)
+				Sweep.filter[1], Sweep.filter[2] = ent, m.Owner
+				util.TraceLine(Sweep)
+				if SweepOut.Hit then
+					local hitE = SweepOut.Entity
+					why = (t and IsValid(hitE) and (hitE.PB_Unit and hitE.PB_Unit == t.Unit or t.Con and Inf.ConOf(hitE) == t.Con)) and "impact_target"
+						or (SweepOut.HitWorld and "impact_world" or "impact_other")
+					pos = SweepOut.HitPos - dir * 20
 				else
-					local want = (Aim.Waypoint(pos, lead, m.Profile) - pos):GetNormalized()
-					dir = (ent:GetForward() * (1 - TURN) + want * TURN):GetNormalized()
-					Sweep.start, Sweep.endpos = pos, pos + dir * (SPEED * STEP * 1.2)
-					Sweep.filter[1], Sweep.filter[2] = ent, m.Owner
-					util.TraceLine(Sweep)
-					if SweepOut.Hit then
-						local hitE = SweepOut.Entity
-						why = (IsValid(hitE) and (hitE.PB_Unit and hitE.PB_Unit == t.Unit or t.Con and Inf.ConOf(hitE) == t.Con)) and "impact_target"
-							or (SweepOut.HitWorld and "impact_world" or "impact_other")
-						pos = SweepOut.HitPos - dir * 20
-					else
-						ent:SetAngles(dir:Angle())
-						ent:SetLocalVelocity(dir * SPEED)
-					end
+					ent:SetAngles(dir:Angle())
+					ent:SetLocalVelocity(dir * speed)
 				end
 			end
 			if why then
 				Release(m)
-				Finish(m, pos, (why ~= "lost" and why ~= "life") and dir or nil, why)
+				Finish(m, pos, why ~= "life" and dir or nil, why)
 				table.remove(items, i)
 			end
 		end

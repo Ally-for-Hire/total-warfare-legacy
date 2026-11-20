@@ -687,6 +687,58 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] soldierdmg written")
 		return
 	end
+	-- acfdmg: one ACF hit (ACF.Damage.dealDamage, a 20 mm-ish round at the chest) on a soldier outside its own safe
+	-- zone, twice: as PB infantry (scaled by pb_soldier_acf_damage) and with its squad hidden (ACF's own damage). Its
+	-- health is raised for the test and restored.
+	if args[1] == "acfdmg" then
+		local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat(), ArmedHostile = PB.CV.ArmedHostile:GetInt() }
+		local dValue = ACF and ACF.Damage
+		local best
+		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+			local sq = e.PB_Squad
+			if sq and not PB.InSafeZone(sq.Base, e:GetPos()) then best = e break end
+		end
+		if not (dValue and dValue.dealDamage and dValue.Objects) then out.Error = "no ACF damage API"
+		elseif not IsValid(best) then out.Error = "no soldier outside its safe zone"
+		else
+			local h0, sq = best:Health(), best.PB_Squad
+			local function Hit()
+				best:SetHealth(10000)
+				local hit = best:WorldSpaceCenter()
+				local info = dValue.Objects.DamageInfo(game.GetWorld(), game.GetWorld(), DMG_BULLET, hit + best:GetRight() * 200, hit, 0)
+				local res = dValue.Objects.DamageResult(math.pi, 40, 1, 0, 1, 1)
+				local ok, err = pcall(dValue.dealDamage, best, res, info)
+				return ok and 10000 - best:Health() or tostring(err)
+			end
+			out.Scaled = Hit()
+			best.PB_Squad = nil
+			out.Unscaled = Hit()
+			best.PB_Squad = sq
+			if isnumber(out.Scaled) and isnumber(out.Unscaled) and out.Unscaled > 0 then out.Ratio = out.Scaled / out.Unscaled end
+			-- The infantry missile warheads (sv_infantry_at.lua) as ACF built them.
+			out.Warheads = {}
+			for name, k in pairs(PB.Infantry.ATKinds or {}) do
+				local w = PB.Infantry.ATWarheadOf(k)
+				out.Warheads[name] = w and string.format("%s %.0f mm", tostring(w.Type or w.AmmoType), w.Caliber * 10) or "plain blast"
+			end
+			-- A non-lethal blast with a huge push: the soldier's speed 0.3 s later (was launched before).
+			best:SetHealth(10000)
+			local d = DamageInfo()
+			d:SetDamage(10) d:SetDamageType(DMG_BLAST) d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
+			d:SetDamageForce(Vector(0, 0, 1e6)) d:SetDamagePosition(best:GetPos())
+			best:TakeDamageInfo(d)
+			local who = best
+			timer.Simple(0.3, function()
+				out.SpeedAfterBlast = IsValid(who) and math.floor(who:GetVelocity():Length()) or "removed"
+				if IsValid(who) then who:SetHealth(h0) end
+				file.Write("pb_live/acfdmg.json", util.TableToJSON(out, true))
+			end)
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/acfdmg.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] acfdmg written")
+		return
+	end
 	-- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
 	if args[1] == "squads" then
 		local out = {}
