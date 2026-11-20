@@ -99,5 +99,16 @@ as scoring all of them (tests/sense_test.lua, 300 randomized trials). Fight at N
 product is done in numbers: fight N=24 calls 49.2 -> 45.8, userdata 82.9 -> 72.6 per tick, shots unchanged (90 in 15 s).
 The mock's LocalToWorld ignored an entity's own offset (a muzzle 60 u under its gun); fixed, so shots match.
 
+**Calibrated (2026-11-20, `--calib tools/bench/calib/owner_2026-11-20.txt`, measured in the owner's game):** a line
+trace costs 6.1 us, a hull trace 7.9, ProcessTurrets 8.7, ProcessDrivetrain 7.5, GetPos 0.09. Predicted real PB cost
+per tick: fight N=24 ~237 us, travel ~94 us, park_awake ~31 us, soldiers_fight S=48 ~40 us (the Lua part still carries
+some mock overhead, so these lean high). Inside the PLAN Phase 7 budget of 0.5 ms for 24 vehicles + 40 infantry.
+
+**Live (owner's client, gm_construct, 2026-11-20):** server hooks cost 136 ms per second over a 5 s probe; the largest
+were other addons (ACF Clock Update 32 ms/s, arw_afflictions + arw_afflictions2 34, LaserGun_DisableRadios 17,
+ACF_Baseplate_Collision_Simulation 12); PB_Scheduler 6.5 ms/s (0.1 ms per tick) with 5 vehicles. The server tick
+averaged 15.06 ms (the whole 66 Hz interval), with 83 ticks over 50 ms per minute, and the load governor held PB at 25%
+because of that load.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
