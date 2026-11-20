@@ -104,6 +104,17 @@ return function(Check, Root)
 		"drive LOD: parked in a hold and lined up, 5 Hz; turning to a new threat, 15 Hz")
 	Check(PB.Units.FastDt({ DriveFar = true }) == 0.4 and PB.Units.FastDt({}) == 0.1, "fast LOD: a far, calm vehicle runs the fast lane at 2.5 Hz, otherwise 10 Hz")
 
+	-- Holding is never a stall: a vehicle holding and turning to face its threat ends the drive step without the wish to
+	-- move (the live stall log had why=hold / hulldown / overwatch / arrived and recycled parked vehicles).
+	do
+		local H = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), Vel = Vector(0, 0, 0), Fwd = Vector(1, 0, 0), InHold = true,
+			WantsMove = true, Casemate = false, HaltUntil = 0, YieldUntil = 0, RecoverUntil = 0, AvoidUntil = 0, Actions = {}, Diff = { Angling = false },
+			Traits = { Angle = 0 }, Target = { Visible = true, Point = Vector(0, 3000, 0) }, Order = { Type = "defend", Pos = Vector(0, 0, 0) },
+			Baseplate = { GetForward = function() return Vector(1, 0, 0) end } }, PB.Units.Meta)
+		local Ok, Err = pcall(H.Drive, H, 50)
+		Check(Ok and H.WantsMove == false, "hold: turning to face a threat while holding is not a wish to move (" .. tostring(Err) .. ")")
+	end
+
 	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
 	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.
 	do

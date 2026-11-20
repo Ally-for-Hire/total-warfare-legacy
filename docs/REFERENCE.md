@@ -24,9 +24,9 @@ when it is out of date).
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
-| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 60 s for tools/live.py. | lua/pb/sv_live.lua |
+| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for tools/live.py. | lua/pb/sv_live.lua |
 | `pb_max_npcs` | 12 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
-| `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles across every base (low by default: average servers lag first). | lua/pb/sh_config.lua |
+| `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
 | `pb_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/pb/sh_config.lua |
 | `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |
@@ -70,9 +70,13 @@ when it is out of date).
 | `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
@@ -84,6 +88,7 @@ when it is out of date).
 | `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_unit` | Debug (superadmins): pb_debug_unit <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |

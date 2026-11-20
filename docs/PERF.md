@@ -7,6 +7,8 @@ Goal (owner, 2026-11-19): PB should cost the server and the client as close to 0
 ticks and 60 FPS with `prop2mesh_render_disable 0`, on an average (weak) server. This page is the cost map: what PB
 does so that idle and unseen parts of the war cost nothing, what was measured, and what is outside PB.
 
+See docs/EXTERNAL_COSTS.md for every slowdown measured outside PB (ACF-3, its AIO controller, CFW, AdvDupe2), consolidated.
+
 ## Where the time goes (owner's game, gm_guadalcanal, 2026-11-19)
 
 | Measure | Value | Source |
@@ -53,8 +55,8 @@ after a hit, while settling or every 4 s instead of every 0.5 s; target sensing 
 closures per call); chip bindings skip dormant vehicles.
 
 **Load governor** (`pb_governor 1`, `lua/pb/sv_governor.lua`). Every 20 s the server's own tick intervals are judged:
-overloaded when over 10 % of ticks ran over 20 ms or the mean is 10 % over the tick interval. AIMD: overloaded -> war
-scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); holds while a player's window is unfocused. The scale multiplies
+overloaded when over 10 % of ticks ran over 20 ms (50 ms on a listen server, whose ticks run batched in the host's frames) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
+scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); while a player's window is unfocused it is judged by the mean tick alone (keeps up = healthy). The scale multiplies
 the vehicle and infantry caps, divides the purchase rate and scales PB's own per-tick budget (`pb_budget_ms`, never
 below 0.25 ms: PB spreads its work over more ticks while the server lags); nothing on the field is removed. Live
 report: `Gov`.

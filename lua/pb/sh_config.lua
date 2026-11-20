@@ -11,7 +11,7 @@ end
 
 PB.CV = {
 	Enabled        = Var("enabled", 1, "Master switch for PB NPC bases (0 pauses all AI and production).", 0, 1),
-	MaxUnits       = Var("max_units", 4, "Global cap on live PB vehicles across every base (low by default: average servers lag first).", 0, 128),
+	MaxUnits       = Var("max_units", 4, "Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first).", 0, 128),
 	SpawnInterval  = Var("spawn_interval", 20, "Minimum seconds between any two vehicle pastes (spreads paste hitches).", 1, 120),
 	Exclusion      = Var("spawn_exclusion", 2500, "Default radius (units) around a base that is never a capture zone and is a safe zone.", 500, 20000),
 	ZoneCount      = Var("zone_count", 7, "Auto-generated capture zones per map.", 0, 26),

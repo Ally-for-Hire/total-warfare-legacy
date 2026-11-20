@@ -40,24 +40,32 @@ Guard legend: **exists** = checks the function/table exists first; **pcall** = w
 
 ## Contraption Framework (CFW)
 
+CFW is its own Workshop addon (3154971187, source github.com/ACF-Team/CFW; Steam updates it). ACF-3 only ships an ACF
+extension for it (`lua/cfw/extensions/acf_extensions_sv.lua`) and registers its proxies (`acf_turret` -> rotator).
+PB reads three contraption fields: `ents`, `entsbyclass` (acf_ammo, acf_crew, acf_engine, acf_fueltank,
+acf_controller) and ACF's `ACF_AllCrewKilled`. Checked against CFW main 93f524d (2026-11-19: transform proxies,
+parenting tracking, families): a transform proxy (a turret's rotator) is no longer in any contraption and GetParent
+resolves through it, which PB does not depend on (it never reads rotators; ghost travel moves only parentless parts).
+
+| Where (function) | What | Guard | If missing |
+| --- | --- | --- | --- |
+| `sv_factions.lua` fire check | `Ent:CFW_GetContraption()`, `Con.ACF_AllCrewKilled` | exists | returns false: fire blocked |
+| `sv_unit.lua` `Unit:RefreshParts`, `Unit:Slow` | `self.Ctrl:CFW_GetContraption()`, `Con.entsbyclass`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
+| `sv_unit.lua` line-of-sight filter | `Hit:CFW_GetContraption()` | exists | filter skipped |
+| `sv_vehicles.lua` vehicle profile | `Ctrl:CFW_GetContraption()`, `Con.ents` | exists | profile without contraption data |
+| `sv_intel.lua`, `sv_infantry_targets.lua`, `sv_insert.lua`, `sv_live.lua` | `CFW_GetContraption()`, `CFW.Contraptions`, `Con.ents` | exists / pcall | target or seat skipped |
+
+## Advanced Duplicator 2 (fallback paste only)
+
+PB reads dupe files with its own codec (`PB.Codec.Decode`, `sv_dupecodec.lua`) and pastes with its own incremental
+paster (`sv_paste.lua`); neither needs AdvDupe2 or a player. AdvDupe2's player-less paste is an opt-in fallback only
+(`V.AllowAD2Fallback`, off by default; tools and tests) and the forced `ad2` mode of admin test spawns.
+
 | Where | What | Guard | If missing |
 | --- | --- | --- | --- |
-| `sv_factions.lua:165` | `Ent:CFW_GetContraption()` | exists | returns false: fire blocked |
-| `sv_unit.lua:148` | `self.Ctrl:CFW_GetContraption()` | pump | errors, unit dies |
-| `sv_unit.lua:311` | `Hit:CFW_GetContraption()` (line-of-sight filter) | exists | filter skipped |
-| `sv_unit.lua:592-593` | `Ctrl:CFW_GetContraption()`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
-| `sv_vehicles.lua:294` | `Ctrl:CFW_GetContraption()` | exists | profile without contraption data |
-
-## Advanced Duplicator 2 (to be replaced by PB's own paste driver, task 0.8 then Phase 2)
-
-| Where | What | Guard | If missing |
-| --- | --- | --- | --- |
-| `sv_vehicles.lua:155` | `AdvDupe2.Decode`, `AdvDupe2.duplicator.Paste` presence | exists | "Advanced Duplicator 2 is not installed": vehicles cannot spawn |
-| `sv_vehicles.lua:162, 165` | `pcall(AdvDupe2.Decode, Raw)`, then shape check | pcall + checks | dupe rejected with a message |
-| `sv_vehicles.lua:181-219` | `PickOwner` needs a real player (bots count); `PlayerCheckLimit` hook; `Meta.AddCleanup/AddCount` swapped for no-ops and restored; `Ply.AdvDupe2` table created | pcall around Paste; restore runs after it | **no player online: nothing spawns (run t01/t05 defect)**; mutation of player metatable is a global side effect (rule: leave nothing changed) |
-| `sv_vehicles.lua:213, 215` | `Ply.AdvDupe2 = ...`; `pcall(AdvDupe2.duplicator.Paste, ...)` | pcall | paste fails, vehicle skipped |
-| `sv_net.lua:46` | `AdvDupe2 ~= nil` | exists | menu shows AD2 missing |
-| `sv_vehicles.lua:3`, `sv_persist.lua:4` | comments mentioning AD2 | n/a | n/a |
+| `sv_vehicles.lua` `V.Decode` | `PB.Codec.Decode(Raw)`, then shape check (an `acf_controller` must exist) | nil + message | dupe rejected with a message |
+| `sv_vehicles.lua` `V.Spawn` mode `ad2`, and the fallback when `V.AllowAD2Fallback` | `AdvDupe2.duplicator.Paste` presence, then `pcall(AdvDupe2.duplicator.Paste, nil, ...)` player-less | exists + pcall | "Advanced Duplicator 2 is not installed": only that path is lost; PB's own paste still spawns |
+| `sv_net.lua` (menu snapshot) | `HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil` | exists | menu shows the paster missing only if both are |
 
 ## GMod duplicator (engine library, always present)
 

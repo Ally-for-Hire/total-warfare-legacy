@@ -214,7 +214,15 @@ function Intel.World(Base, Mine, Roles)
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
 		if B ~= Base and PB.BasesHostile(B, Base) then Foes[#Foes + 1] = B:GetPos() end
 	end
-	return { Now = Now, Home = Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Roles, Income = Income(Base), Foes = Foes }
+	-- At the cap: the commander buys nothing more (this base's own cap, the global governor-scaled one, or its fair share of it), so waiting
+	-- will not strengthen the army (sv_commander.lua refuses a purchase on either).
+	local Own = 0
+	for _, U in ipairs(Units) do if U.Class ~= "INF" then Own = Own + 1 end end
+	local Global = PB.Gov and PB.Gov.MaxUnits and PB.Gov.MaxUnits() or (PB.CV.MaxUnits and PB.CV.MaxUnits:GetInt()) or math.huge
+	local AtCap = (Base.GetMaxUnits and Own >= Base:GetMaxUnits()) or (PB.Units and PB.Units.All and #PB.Units.All() >= Global)
+		or (PB.Commander and PB.Commander.OverShare and PB.Commander.OverShare(Base, Own)) or false
+	return { Now = Now, Home = Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Roles, Income = Income(Base), Foes = Foes,
+		AtCap = AtCap }
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

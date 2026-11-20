@@ -65,7 +65,7 @@ function Sim.View(W, S)
 	Intel.ZoneEstimates(Zones, Threats)
 	local Held = 0
 	for _, Z in ipairs(W.Zones) do if Z.Owner == S then Held = Held + 1 end end
-	return { Now = W.T, Home = Me.Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Sim.Roles, Income = 5 + 2.5 * Held,
+	return { Now = W.T, Home = Me.Home, Zones = Zones, Units = Units, Threats = Threats, Roles = Sim.Roles, Income = 5 + 2.5 * Held, AtCap = #Units >= Sim.MaxUnits,
 		Foes = { W.Sides[3 - S].Home } }
 end
 

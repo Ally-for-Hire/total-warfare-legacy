@@ -67,7 +67,7 @@ def start(map_name):
     if not wait_for(lambda line: line.startswith("[PB]"), pos, 300):
         sys.exit("PB did not report in 300 s (map missing or addon not loaded?)")
     send("pb_live 1")
-    print("PB loaded; live reports every 60 s")
+    print("PB loaded; live reports every 10 s")
 
 
 def wait_for(match, pos, timeout):

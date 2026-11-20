@@ -31,6 +31,10 @@ Gen.Cfg = {
 	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the
 	-- general stops feeding waves into the one objective it cannot take and tries another (it may come back later).
 	Stalemate = true, FailPenalty = 150, FailHalf = 180,
+	-- No progress: a side that has not launched for NoProgress s and cannot grow (at its unit cap: waiting will not raise
+	-- its strength) attacks with what it has gathered instead of staging forever (live soak: the losing side held 0 zones
+	-- for over an hour). Forced launches teach the assault threshold nothing (Stats.Forced).
+	ForceProgress = true, NoProgress = 300,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
@@ -515,15 +519,23 @@ function G:Think(W)
 			end
 			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
-			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
+			local Force = Cfg.ForceProgress and W.AtCap and not Open and Got > 0 and GotN >= min(2, Main.N) and Got < Need
+				and Now - (Main.LastGo or Main.Since) > Cfg.NoProgress
+			if Force or (Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax)) then
 				Main.State, Main.LaunchCost, Main.Wave, Main.GoSince = "go", Got, {}, Now
 				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
 				for UId, U in pairs(Main.Members) do if Open or UId == Scout or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
-				Main.Scout = nil
+				Main.Scout, Main.LastGo, Main.Forced = nil, Now, Force or nil
 				Stats.Assaults = Stats.Assaults + 1
-				Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
-				Stats.MinLaunchMargin = min(Stats.MinLaunchMargin or huge, Got / max(E, 1) / self.Ratio) -- >= 1: never under the threshold
-				self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(Cur.Name or Cur.Id), GotN, Got, E, Got / max(E, 1)))
+				if Force then
+					Stats.Forced = (Stats.Forced or 0) + 1
+					Main.Learn = false -- a launch under the threshold on purpose: it must not teach the threshold
+					self.Log(string.format("NO PROGRESS: assault %s with %d units anyway (%.0f vs est %.0f, at the unit cap)", tostring(Cur.Name or Cur.Id), GotN, Got, E))
+				else
+					Stats.MinLaunchRatio = min(Stats.MinLaunchRatio, Got / max(E, 1))
+					Stats.MinLaunchMargin = min(Stats.MinLaunchMargin or huge, Got / max(E, 1) / self.Ratio) -- >= 1: never under the threshold
+					self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(Cur.Name or Cur.Id), GotN, Got, E, Got / max(E, 1)))
+				end
 			end
 		else
 			local Wave = 0
@@ -534,7 +546,9 @@ function G:Think(W)
 				Stats.AssaultTimeouts = (Stats.AssaultTimeouts or 0) + 1
 				self:EndAssault(Main, false)
 				self.Log(string.format("assault on %s ran out of time; regrouping", tostring(Cur.Name or Cur.Id)))
-			elseif Wave < E * Cfg.FallbackRatio or not next(Main.Wave) then -- an emptied wave regroups even against nothing
+			-- A forced wave (no progress) went in under strength on purpose: it falls back only once it has lost half of
+			-- what it launched with, not at once (live: the first forced wave turned back on the next think).
+			elseif (Main.Forced and Wave < (Main.LaunchCost or 0) * 0.5) or (not Main.Forced and Wave < E * Cfg.FallbackRatio) or not next(Main.Wave) then -- an emptied wave regroups even against nothing
 				Main.State, Main.Since, Main.Wave = "stage", Now, nil
 				Stats.Fallbacks = Stats.Fallbacks + 1
 				self:EndAssault(Main, false)

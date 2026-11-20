@@ -37,6 +37,8 @@ Units.MOVE_TOOLS = {
 }
 local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 Units.StallLogs = Units.StallLogs or 0
+local WET_GIVEUP = 6 -- water escapes in a row (3 s apart) before a drowning vehicle is refunded
+Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -- every stall by cause (never capped; pb_live report)
 -- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
 -- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
 -- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
@@ -126,6 +128,8 @@ local function Remove(U)
 	for I = #Units.List, 1, -1 do
 		if Units.List[I] == U then table.remove(Units.List, I) end
 	end
+	-- Entity-keyed caches are weak, but a removed entity's Lua object outlives it while anything refers to it: clear them
+	if U.Ctrl and PB.Chips and PB.Chips.ByCtrl then PB.Chips.ByCtrl[U.Ctrl] = nil end
 end
 
 -- Creation & activation --------------------------------------------------------------------------
@@ -424,6 +428,11 @@ local function Avoidances(U)
 		if PB.BasesHostile(Base, U.Base) then
 			local R = Base:GetExclusion() * 1.1
 			Avoid[#Avoid + 1] = { Base:GetPos(), R * R, 25 }
+		else
+			-- A friendly base's console is solid and the nav graph does not know it: routes past it wedged hulls side-on
+			-- against it (live, gm_construct: first stalls of 9 vehicles 104-135 u from their own base). Steer wide.
+			local R = 160 + (U.Footprint or 150) * 0.6
+			Avoid[#Avoid + 1] = { Base:GetPos(), R * R, 6, true }
 		end
 	end
 	if U.Diff.Flank and U.Order and U.Order.Type ~= "retreat" then
@@ -439,11 +448,16 @@ local function Avoidances(U)
 	return Avoid
 end
 
+Units.Avoidances = Avoidances
+
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 function Unit:Repath()
 	if not self.Order or not self.Pos then return end
 	local Goal = self.Order.Pos
+	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
+	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
+	if not self.Amphibious and Units.Wet(Goal.x, Goal.y, Goal.z) then Goal = Units.DryNear(Goal) or Goal end
 	local FP = self.Footprint or 150
 	local Ctx = "r:" .. math.floor(FP / 60) .. ":" .. math.floor(Goal.x / 1024) .. ":" .. math.floor(Goal.y / 1024)
 	local Opts = {}
@@ -1058,6 +1072,10 @@ function Unit:Drive(Now)
 			self.DriveErr = 0
 		end
 		self.DriveIdle = Brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
+		-- Holding is stopped on purpose: turning to face a threat is not travel, so it is never a stall. Before this the
+		-- wish to move left over from the drive stayed set, and the watchdog ran the unstick ladder on parked vehicles
+		-- (live stall log: why=hold / hulldown / overwatch / arrived) and recycled some.
+		self.WantsMove = false
 	else
 		local WP = self:Waypoint()
 		if not WP then
@@ -1077,7 +1095,15 @@ function Unit:Drive(Now)
 			end
 			if Dist < Reach then
 				if Last then
-					if not self.Arrived then self:ReportRoute(self.RouteStuck and 0.5 or 1) end
+					if not self.Arrived then
+						self:ReportRoute(self.RouteStuck and 0.5 or 1)
+						-- How this dupe drives on this map (V.Drive, the roster's drivability): reached a goal with at most
+						-- one stall on the way: a good mover. Once per vehicle life (Unit:Unstick reports the poor ones).
+						if (self.StuckTotal or 0) <= 1 and not self.DriveNoted and PB.Vehicles.DriveReport then
+							self.DriveNoted = true
+							PB.Vehicles.DriveReport(self.Entry, 1, "arrived:" .. tostring(self.Id))
+						end
+					end
 					self.Arrived = true
 					self.InHold = (self.Order and self.Order.Type ~= "retreat")
 				else
@@ -1319,7 +1345,7 @@ function Unit:HullDown(Now)
 		local X, Y = Px + C[1] * math_cos(A), Py + C[1] * math.sin(A)
 		local Dx, Dy = X - H.x, Y - H.y
 		local G = I == 1 and self.HdG0 or Dx * Dx + Dy * Dy <= HD_LEASH2 and Units.GroundAt(X, Y, self.Pos.z) -- spot 1 is where it stands
-		if G and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then
+		if G and (self.Amphibious or not Units.Wet(X, Y, G, true)) and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then -- never a wet spot
 			local S = HdClear(X, Y, G + HullH, Tx, Ty, Tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
 			if S > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = S, X, Y end
 			if S == 2 and I == 1 then self.HdI = HD_N end -- already hull-down where it stands
@@ -1436,12 +1462,32 @@ function Unit:Slow(Now)
 	else
 		self.StuckTime = 0
 	end
-	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
-	if not self.Amphibious and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
-		self.WaterCheckAt = Now + 3
-		self.Why = "water"
-		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
-		self:Unstick(Now)
+	-- In water (at least half under): back out, then make for the nearest dry nav node before the rest of the route (a
+	-- repath from inside the water led deeper: live, one IFV logged 8 escapes in a row); the lane counts as failed.
+	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
+	if not self.Amphibious then
+		local WL = self.Baseplate:WaterLevel()
+		self.InWater = WL > 0
+		if WL == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
+			self.WetRun = 0
+			local D = self.LastDry
+			if D then D:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
+		end
+		if WL >= 2 and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil then
+			self.WaterCheckAt = Now + 3
+			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+			self.WaterEsc = (self.WaterEsc or 0) + 1
+			-- Drowning: six escapes in a row (18 s) without getting dry. It is no use and looks broken, so it is refunded
+			-- once no player sees it (live: one stayed in for 39 stuck events, most of a run's 186 escapes were a few such).
+			self.WetRun = (self.WetRun or 0) + 1
+			if self.WetRun >= WET_GIVEUP and self:Unobserved() then
+				Units.Drowned = (Units.Drowned or 0) + 1
+				self.Why = "water"
+				return self:Recycle()
+			end
+			self:Unstick(Now, "water")
+			self:DryFirst()
+		end
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
@@ -1498,6 +1544,8 @@ function Unit:Slow(Now)
 		return self:Recycle()
 	end
 
+	-- Water is not solid, so no hull trace sees it: a non-amphibious vehicle checks for it separately (Units.Wet) before
+	-- a shortcut and at its probe's reach ahead (live: tracked vehicles drove into gm_construct's water, 54 escapes).
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
 	if self.WantsMove and Now >= self.AvoidUntil then
 		local Fwd = self.Baseplate:GetForward()
@@ -1511,7 +1559,21 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7 then
+		local Wall = ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7
+		local Ex, Ey = ProbeData.endpos.x, ProbeData.endpos.y
+		if not Wall and not self.Amphibious and not self.InWater and Units.Wet(Ex, Ey, self.Pos.z) then
+			-- water at the probe's reach: steer off it like a wall, the side with more dry reach. Checked also when the probe
+			-- touched a ramp: a shore slopes into the lake. Not halfway too: that turned vehicles off routes along a shore
+			-- (live: stuck_driving rose to 329 in 30 min with it).
+			self.BlockT, self.BlockKind, self.Blocker = Now, "world", nil
+			local Best, BestS = 40, -1
+			for _, Side in ipairs({ 40, -40 }) do
+				local D = Angle(0, Fwd:Angle().y + Side, 0):Forward() * Len
+				local S = Units.Wet(self.Pos.x + D.x, self.Pos.y + D.y, self.Pos.z) and 0 or 1
+				if S > BestS then Best, BestS = Side, S end
+			end
+			self.AvoidBias, self.AvoidUntil = Best, Now + 1.2
+		elseif Wall then
 			local Ent = ProbeOut.Entity
 			local O = IsValid(Ent) and Ent.PB_Unit
 			if O == self then O = nil end
@@ -1544,16 +1606,16 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ShortMins, self.ShortMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if not ProbeOut.Hit then self.PathIdx = self.PathIdx + 1 end
+		local Nx = P[self.PathIdx + 1]
+		if not ProbeOut.Hit and (self.Amphibious or not (Units.Wet((self.Pos.x + Nx.x) * 0.5, (self.Pos.y + Nx.y) * 0.5, (self.Pos.z + Nx.z) * 0.5)
+			or Units.Wet(self.Pos.x * 0.25 + Nx.x * 0.75, self.Pos.y * 0.25 + Nx.y * 0.75, self.Pos.z * 0.25 + Nx.z * 0.75))) then
+			self.PathIdx = self.PathIdx + 1
+		end
 	end
 
 	self:Classify(Now)
 
-	-- A held position is re-evaluated when the commander changes orders; leave hold if pushed off.
-	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
-		self.InHold = false
-		self:Repath()
-	end
+	self:LeaveHoldIfPushed()
 	self:HullDown(Now)
 
 	self:BreakContact(Now)
@@ -1689,6 +1751,10 @@ function Unit:Nudge(Upright)
 end
 
 local function StallLog(U, Rung)
+	local W = tostring(U.Why)
+	Units.StallWhy[W] = (Units.StallWhy[W] or 0) + 1
+	local Now = CurTime()
+	if Now - Units.StallLogT0 > 3600 then Units.StallLogs, Units.StallLogT0 = 0, Now end -- 300 lines per rolling hour
 	Units.StallLogs = Units.StallLogs + 1
 	if Units.StallLogs > 300 or U.StuckTotal > 8 then return end -- bounded: a bad map must not flood the console
 	local P = U.Pos
@@ -1704,14 +1770,24 @@ end
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
 ---  1 reverse and turn away   2 remember the spot as bad, give this route up and try another mode   3 a hop if unobserved
 ---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
-function Unit:Unstick(Now)
+--- Why: the cause when the caller knows it ("water"); otherwise Classify names it. A water escape used to be relabelled
+--- by Classify as "moving" (the vehicle is still driving), which hid 54 water escapes in the live stall log.
+function Unit:Unstick(Now, Why)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
 	self.LastStuckT = Now
 	if PB.VNav and PB.VNav.Ready then PB.VNav.Wedged(self.Pos, self.Baseplate:GetForward()) end
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local N = self.StuckCount
-	self:Classify(Now)
+	if Why then self.Why = Why else self:Classify(Now) end
+	-- Third rung (the hop) with no progress since the first stall: a poor mover here. Once per vehicle life, a low mark
+	-- (0.1): with the 0.6 prior and a passed spawn test, five stalled vehicles bring the dupe under the roster's 0.35
+	-- (0.33) while one stall among good drives does not (0.78) (live: AA15 made 35% of all throttle-without-motion
+	-- stalls, passed its spawn drive test and kept being bought).
+	if N == 3 and self.Why ~= "water" and not self.DriveNoted and PB.Vehicles and PB.Vehicles.DriveReport then -- water is a routing fault, not the dupe's
+		self.DriveNoted = true
+		PB.Vehicles.DriveReport(self.Entry, 0.1, "stalls:" .. tostring(self.Id))
+	end
 	StallLog(self, N)
 
 	if self.Why == "blocked_world" then -- remember where this width wedged against the world (Units.Choke)
@@ -1742,6 +1818,43 @@ function Unit:Unstick(Now)
 	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
 	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = Now + Back + 0.1
+end
+
+--- A held position is re-evaluated when the commander changes orders; pushed over 900 u off it, the vehicle drives back.
+--- It is no longer arrived either: a stale Arrived labelled every stall on the way back "arrived" (live, 12-vehicle run:
+--- 16 of 53 stalls), hiding the real cause.
+function Unit:LeaveHoldIfPushed()
+	if self.InHold and self.Order and self.Order.Pos:DistToSqr(self.Pos) > 900 * 900 then
+		self.InHold, self.Arrived = false, false
+		self:Repath()
+		return true
+	end
+	return false
+end
+
+--- The nearest nav node to P with no water, lifted 8 u, or nil.
+function Units.DryNear(P)
+	local Nav = PB.Nav
+	if not (Nav and Nav.Ready) then return nil end
+	local N = Nav.Nearest(P)
+	if not N or (Nav.Water and Nav.Water[N]) then return nil end
+	local Q = Nav.Pos[N]
+	if Units.Wet(Q.x, Q.y, Q.z) then return nil end
+	return Q + UP * 8
+end
+
+--- Puts the last dry spot (else the nearest dry nav node) in front of the rest of the route and holds the repath (a copy: paths can be shared).
+function Unit:DryFirst()
+	local P = self.Path
+	if not (P and P[self.PathIdx or 1]) then return false end
+	-- Back to where it last stood dry (it drove in from there); the nearest dry nav node can lie across the water (live: an
+	-- SPG went deeper on each of 7 escapes heading for one).
+	local D = self.LastDry and (self.LastDry + UP * 8) or Units.DryNear(self.Pos)
+	if not D then return false end
+	local New = { D }
+	for K = self.PathIdx or 1, #P do New[#New + 1] = P[K] end
+	self.Path, self.PathIdx, self.RepathAt = New, 1, nil
+	return true
 end
 
 function Unit:OutOfAmmo()
@@ -1960,6 +2073,24 @@ end
 
 --- Fast lane interval for this vehicle now.
 function Units.FastDt(U) return U.DriveFar and FAST_DT_FAR or FAST_DT end
+
+--- Is there water at (X, Y) near height Z (the ground there, or Z when the ground is not found)? Point contents 24 u up.
+--- Ground: Z already is the ground height (no ground trace).
+-- Map water never moves, so answers are kept per 128 u cell and 256 u layer (bounded: the table is dropped at 4096).
+local WetP, WetCache, WetN = Vector(), {}, 0
+function Units.Wet(X, Y, Z, Ground)
+	if PB.Nav and PB.Nav.HasWater == false or not (util.PointContents and CONTENTS_WATER) then return false end -- dry map: free
+	local K = (math.floor(X / 128) * 1024 + math.floor(Y / 128)) * 64 + math.floor(Z / 256)
+	local C = WetCache[K]
+	if C ~= nil then return C end
+	local G = Ground and Z or Units.GroundAt and Units.GroundAt(X, Y, Z) or Z
+	WetP:SetUnpacked(X, Y, (G or Z) + 24)
+	C = bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0
+	if WetN >= 4096 then WetCache, WetN = {}, 0 end
+	WetCache[K], WetN = C, WetN + 1
+	return C
+end
+function Units.WetReset() WetCache, WetN = {}, 0 end
 
 function Units.NearestHuman2(Pos)
 	local Best = math.huge

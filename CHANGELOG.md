@@ -63,6 +63,17 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- The war HUD and menu show how many vehicles a side can field now (server cap, lag governor and fair share), not its paper cap; Escape closes the PB menu.
+- A finished war no longer leaves its bases' infantry and planning memory (and the dead vehicles it named) in memory.
+- Vehicles no longer wedge against their own base's console right after spawning: routes steer around it.
+- The vehicle cap is shared fairly between the bases: one side could fill it and leave the other with nothing for good;
+  a side over its share now hands back a parked vehicle no player is near.
+- Vehicles that cannot swim no longer drive into water: the look-ahead probe and the waypoint shortcut check for it
+  (free on maps without water).
+- Vehicles that keep getting stuck on a map are bought less: each vehicle that needs the unstick hop counts against its
+  type, each that reaches its goal cleanly counts for it, and a type that keeps stalling leaves the roster for that map.
+- Parked vehicles (holding, hull-down, overwatching) were treated as stuck while they turned to face a threat: the
+  watchdog reversed them, dropped their route and sometimes rebuilt them.
 - PB tanks took no damage from anyone (ACF treated their owner-less parts as world on impact).
 - War bases were placed under the map on some maps, and not where the player aimed.
 - Vehicles drove into water, spawned into it, and rebought types that never moved.
@@ -75,7 +86,8 @@
 
 ### Server owners
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
-- Stalemates: a general that fails to take an objective tries a different one instead of feeding waves into it.
+- Stalemates: a general that fails to take an objective tries a different one instead of feeding waves into it, and an
+  army that cannot grow any more attacks with what it has after 5 minutes without progress instead of waiting forever.
 - Players in noclip, spectating or in god mode no longer hold or contest capture zones.
 - Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
   sideways for a new angle (it never shoots through you, and it no longer waits forever).

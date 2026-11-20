@@ -772,6 +772,20 @@ do
 		ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify = SE, SEW, SN
 	end
 
+	-- Drivability from driving (sv_unit.lua reports 1 for a vehicle that reached its goal with at most one stall, 0.3 for
+	-- one that needed the unstick hop (0.1); the roster drops a dupe whose estimate falls under 0.35 from a 0.6 prior).
+	do
+		local function Estimate(Reports)
+			local D = PB.Adapt.New({ Name = "drive test" })
+			for I, O in ipairs(Reports) do D:Report("drive", "dupe", O, "unit:" .. I) end
+			return D:Estimate("drive", "dupe", 0.6)
+		end
+		local Poor = Estimate({ 1, 0.1, 0.1, 0.1, 0.1, 0.1 }) -- passed its spawn test, then stalled on five vehicles
+		local Mostly = Estimate({ 1, 1, 1, 0.1, 1, 1 })       -- one vehicle in six stalled
+		Check(Poor < 0.35, string.format("drivability: a dupe that keeps stalling leaves the roster (estimate %.2f)", Poor))
+		Check(Mostly > 0.35, string.format("drivability: one stalled vehicle among good drives keeps the dupe (estimate %.2f)", Mostly))
+	end
+
 	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
 	do
 		local SG = Gen.New()
@@ -860,6 +874,30 @@ do
 	local N = Sim.New({ Naive = 2 })
 	Sim.Run(N, 1200)
 	print(string.format("  general sim vs naive rusher: exchange ratio %.2f, zones %d vs %d (informational, see docs/GENERAL.md)", Sim.Ratio(N, 1), Sim.Held(N, 1), Sim.Held(N, 2)))
+	-- No progress (the live soak's stalemate): both sides capped at 4 units for 20 minutes, where staging can stall for
+	-- good. With ForceProgress a side that cannot grow and has not launched for NoProgress s attacks anyway.
+	do
+		local SavedMax, SavedFP = Sim.MaxUnits, Gen.Cfg.ForceProgress
+		local Result = {}
+		for _, On in ipairs({ false, true }) do
+			Gen.Cfg.ForceProgress = On
+			local Forced, Deaths, Assaults = 0, 0, 0
+			for Seed = 1, 6 do
+				Sim.MaxUnits = 4
+				math.randomseed(Seed)
+				local X = Sim.New()
+				Sim.Run(X, 1200)
+				for S = 1, 2 do Forced = Forced + (X.Sides[S].Gen.Stats.Forced or 0) Assaults = Assaults + X.Sides[S].Gen.Stats.Assaults end
+				Deaths = Deaths + X.Deaths
+			end
+			Result[On] = { Forced = Forced, Deaths = Deaths, Assaults = Assaults }
+		end
+		Sim.MaxUnits, Gen.Cfg.ForceProgress = SavedMax, SavedFP
+		print(string.format("  capped war (4 units, 6 seeds): no-progress off: %d assaults, %d deaths; on: %d assaults (%d forced), %d deaths",
+			Result[false].Assaults, Result[false].Deaths, Result[true].Assaults, Result[true].Forced, Result[true].Deaths))
+		Check(Result[false].Forced == 0 and Result[true].Assaults >= Result[false].Assaults, "no progress: forced launches only with the rule on, and never fewer assaults")
+	end
+
 	-- A/B of general features (docs/GENERAL.md): PB_GEN_AB=Formations,Scout [PB_GEN_OFF=...] runs each named Cfg flag off and on over
 	-- seeds 1-8 (PB_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
 	-- otherwise carry one game's lessons into the next and confound the comparison).
@@ -1300,6 +1338,33 @@ do
 		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
 	PB.Units.List = {}
 	print = SavedPrint
+	do -- pb_debug_course scoring: arrived, recycled, killed and timed-out runs; done once every queued vehicle is accounted for
+		local C = { N = 4, Failed = 1, Start = 0, Runs = {
+			{ T0 = 0, U = { Alive = true, Arrived = true, StuckTotal = 2 } },
+			{ T0 = 0, U = { Alive = false, CourseRecycled = true, WaterEsc = 3 } },
+			{ T0 = 0, U = { Alive = true, Arrived = false } } } }
+		Check(Dbg.CourseStep(C, 50) == false, "pb_debug_course: a vehicle still driving keeps the course open")
+		Check(C.Runs[1].Result == "arrived" and C.Runs[1].T == 50 and C.Runs[2].Result == "recycled", "pb_debug_course: arrival time and a recycle are scored")
+		Check(Dbg.CourseStep(C, 700) == true and C.Runs[3].Result == "timeout", "pb_debug_course: a vehicle past the timeout ends the course")
+		local S = Dbg.CourseSummary(C)
+		Check(S.Arrived == 1 and S.Recycled == 1 and S.Timeout == 1 and S.Failed == 1 and S.Stalls == 2 and S.Water == 3 and S.MedianS == 50,
+			"pb_debug_course: the summary counts every outcome")
+		local K = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = false } } } }
+		Dbg.CourseStep(K, 10)
+		Check(K.Runs[1].Result == "killed", "pb_debug_course: a vehicle that died without a recycle was killed")
+	end
+	do -- pb_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
+		local Big, Shared = {}, { 1, 2, 3 }
+		for I = 1, 200 do Big[I] = { I } end
+		local Root = { A = { Big = Big, Small = { 1 } }, B = { Again = Shared, Same = Shared } }
+		local Sizes, Total, _, Nodes = Dbg.MemWalk(Root, 1e6)
+		Check(Sizes[1][1] == "A.Big" and Total > 200 * 72 and Nodes > 400, "pb_debug_mem: the largest subtable ranks first, all reachable nodes counted")
+		local Once = 0
+		for _, S in ipairs(Sizes) do if S[1] == "B.Again" or S[1] == "B.Same" then Once = Once + 1 end end
+		Check(Once == 1, "pb_debug_mem: a table reachable twice is counted once")
+		local _, _, _, N2 = Dbg.MemWalk(Root, 50)
+		Check(N2 < 120, "pb_debug_mem: the walk stops near its node budget")
+	end
 	Check(Out[1]:find("unknown filter key") and Out[2]:find("between") and Out[3]:find("needs a player") and Out[4]:find("id number") and Out[6]:find("order type"),
 		"debug commands: bad arguments get one clear line")
 	Check(Out[5]:find("Not moving%?") and Out[5]:find("Not shooting%?") and Out[7]:find("death") and Out[8]:find("recorder ON"), "debug commands: why, events and status read in a console")
@@ -1366,6 +1431,9 @@ dofile(Root .. "tests/hulldown_test.lua")(Check, Root)
 dofile(Root .. "tests/screen_test.lua")(Check, Root)
 dofile(Root .. "tests/grief_test.lua")(Check, Root)
 dofile(Root .. "tests/sense_test.lua")(Check, Root)
+dofile(Root .. "tests/water_test.lua")(Check, Root)
+dofile(Root .. "tests/share_test.lua")(Check, Root)
+dofile(Root .. "tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "tests/governor_test.lua")(Check, Root)
 dofile(Root .. "tests/hands_test.lua")(Check, Root)
 dofile(Root .. "tests/save_test.lua")(Check, Root)
