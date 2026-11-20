@@ -36,6 +36,26 @@ return function(Check, Root)
 	Check(Touched / Queries < 0.25 * #List, "grid: a query returns a small part of the map (" .. math.floor(Touched / Queries) .. " of " .. #List .. ")")
 	G.Build(1000.1)
 	Check(G.BuiltAt == 1000, "grid: no rebuild inside its period")
+	-- Zone capture through the grid: a vehicle in the zone captures it, one outside does not count.
+	local Task = PB.Sched.Tasks.zones_capture
+	if Task and PB.Zones and PB.Zones.Set then
+		local SavedSet, SavedHostile, SavedPB = PB.Zones.Set, PB.BasesHostile, PB.PlayerBase
+		local Owner, Cap, Prog = NULL, NULL, 0
+		local Zn = { GetPos = function() return Vector(0, 0, 0) end, GetRadius = function() return 600 end, GetProgress = function() return Prog end,
+			SetProgress = function(_, V) Prog = V end, GetOwnerBase = function() return Owner end, SetOwnerBase = function(_, B) Owner = B end,
+			GetCapBase = function() return Cap end, SetCapBase = function(_, B) Cap = B end, SetContested = function() end, GetManual = function() return true end,
+			GetZoneName = function() return "G" end }
+		PB.Zones.Set = { [Zn] = true }
+		local BA = { GetAlliance = function() return 0 end, SetZonesHeld = function() end, GetFactionName = function() return "A" end }
+		PB.BasesHostile = function(A, B) return A ~= B end
+		PB.PlayerBase = function() end
+		for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+		PB.Units.List[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = BA }
+		PB.Units.List[2] = { Alive = true, Pos = Vector(5000, 0, 0), Base = { GetAlliance = function() return 0 end, SetZonesHeld = function() end } }
+		for T = 1, 12 do G.Invalidate() Task.Fn(2000 + T) end
+		Check(Owner == BA, "grid: zone capture finds the vehicle inside the zone and ignores the one outside")
+		PB.Zones.Set, PB.BasesHostile, PB.PlayerBase = SavedSet, SavedHostile, SavedPB
+	end
 	G.Invalidate()
 	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 	PB.Units.List, PB.Infantry, player.GetAll, PB.CV.EngageRange = SavedList, SavedInf, SavedAll, SavedCV

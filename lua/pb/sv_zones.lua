@@ -189,22 +189,50 @@ end
 
 local Present = {}
 
+-- Who can be inside a zone: from the shared spatial grid (docs/MODEL.md G3: a superset, the exact tests below decide),
+-- or every vehicle, soldier and player when the grid is absent or the zone is wider than the grid answers.
+local NU, NS, NSq, NP, ZNear = {}, {}, {}, {}, {}
+local function Gather(ZPos, R)
+	local U, S, P = 0, 0, 0
+	local Grid = PB.Grid
+	if Grid and R <= Grid.MaxRange() then
+		Grid.Build(CurTime())
+		local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
+		for I = 1, Grid.Near(ZPos.x, ZPos.y, R, ZNear) do
+			local Slot = ZNear[I]
+			local K = Kind[Slot]
+			if K == 1 then U = U + 1 NU[U] = Ref[Slot]
+			elseif K == 2 then S = S + 1 NS[S], NSq[S] = Ref[Slot], Aux[Slot]
+			else P = P + 1 NP[P] = Ref[Slot] end
+		end
+	else
+		for _, X in ipairs(PB.Units and PB.Units.All() or {}) do U = U + 1 NU[U] = X end
+		local Inf = PB.Infantry
+		for _, Sq in ipairs(Inf and Inf.Squads or {}) do
+			for _, N in ipairs(Sq.Members) do S = S + 1 NS[S], NSq[S] = N, Sq end
+		end
+		for _, X in ipairs(player.GetAll()) do P = P + 1 NP[P] = X end
+	end
+	for I = U + 1, #NU do NU[I] = nil end
+	for I = S + 1, #NS do NS[I], NSq[I] = nil, nil end
+	for I = P + 1, #NP do NP[I] = nil end
+	return U, S, P
+end
+
 PB.Sched.Every("zones_capture", 1, function()
 	local CapTime = PB.CV.CaptureTime:GetFloat()
 	local AllZones = Zones.All()
 	if #AllZones == 0 then return end
 
-	local Units = PB.Units and PB.Units.All() or {}
-	local Players = player.GetAll()
-
 	for _, Z in ipairs(AllZones) do
 		local ZPos, R = Z:GetPos(), Z:GetRadius()
 		local R2 = R * R
 		table.Empty(Present)
+		local NUn, NSn, NPn = Gather(ZPos, R)
 
 		-- Power per side (alliance), and the strongest base inside each side.
-		for I = 1, #Units do
-			local U = Units[I]
+		for I = 1, NUn do
+			local U = NU[I]
 			if U.Alive and U.Pos and U.Pos:DistToSqr(ZPos) < R2 and IsValid(U.Base) then
 				local Key = SideKey(U.Base)
 				local S = Present[Key]
@@ -215,19 +243,18 @@ PB.Sched.Every("zones_capture", 1, function()
 			end
 		end
 		-- Infantry count a quarter vehicle each toward capture.
-		if PB.Infantry then
-			PB.Infantry.EachMember(function(N, Sq)
-				if IsValid(N) and IsValid(Sq.Base) and N:GetPos():DistToSqr(ZPos) < R2 then
-					local Key = SideKey(Sq.Base)
-					local S = Present[Key]
-					if not S then S = { Power = 0, Best = Sq.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
-					S.Power = S.Power + 0.25
-				end
-			end)
+		for I = 1, NSn do
+			local N, Sq = NS[I], NSq[I]
+			if IsValid(N) and IsValid(Sq.Base) and N:GetPos():DistToSqr(ZPos) < R2 then
+				local Key = SideKey(Sq.Base)
+				local S = Present[Key]
+				if not S then S = { Power = 0, Best = Sq.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
+				S.Power = S.Power + 0.25
+			end
 		end
-		for I = 1, #Players do
-			local P = Players[I]
-			local Base = P:Alive() and PB.PlayerBase(P)
+		for I = 1, NPn do
+			local P = NP[I]
+			local Base = IsValid(P) and P:Alive() and PB.PlayerBase(P)
 			if Base and P:GetPos():DistToSqr(ZPos) < R2 then
 				local Key = SideKey(Base)
 				local S = Present[Key]
