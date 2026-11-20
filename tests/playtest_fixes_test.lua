@@ -323,4 +323,45 @@ return function(Check, Root)
 	G:GhostStep(GClock)
 	Check(G.Arrived == true and G.InHold == true and G.Dormant == false, "ghost: arriving holds the goal and turns real")
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = SavedGhostCV, SavedSleepCV2, SavedCT2, SavedTL, SavedHumans
+
+	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
+	local SV = {
+		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
+		InAny = PB.InAnySafeZone, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
+	}
+	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
+	PB.CV.SafeZone = { GetBool = function() return true end }
+	PB.BasesHostile = function(A, B) return A ~= B end
+	local SafeAt = nil
+	PB.InSafeZone = function(_, P) return SafeAt ~= nil and P.x == SafeAt end
+	PB.InAnySafeZone = function() return false end
+	player.GetAll = function() return {} end
+	util.TraceLine = function(T) local O = T.output or {} O.Fraction, O.Hit, O.Entity = 1, false, nil return O end
+	local function Plate(X) return { Valid = true, WorldSpaceCenter = function() return Vector(X, 0, 0) end } end
+	local Near = { Base = "b", Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Power = 1, Baseplate = Plate(2000), KeyParts = {} }
+	local Far = { Base = "b", Alive = true, Activated = true, Pos = Vector(8000, 0, 0), Power = 1, Baseplate = Plate(8000), KeyParts = {} }
+	local Soldier = { Valid = true, GetPos = function() return Vector(1500, 0, 0) end, WorldSpaceCenter = function() return Vector(1500, 0, 40) end, Health = function() return 50 end }
+	PB.Infantry = { Squads = { { Base = "b", Members = { Soldier } } } }
+	local Me = setmetatable({ Id = 20, Base = "a", Alive = true, Pos = Vector(0, 0, 0), Diff = { Weakspot = false }, T = { Filter = {} } }, PB.Units.Meta)
+	Me.Muzzle = function() return Vector(0, 0, 60) end
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = Me, Near, Far
+	SafeAt = 1500 -- the soldier is in its own safe zone: never a candidate
+	Me:Sense(10)
+	local T1 = Me.Target
+	Check(T1 ~= nil and T1.Unit == Near and T1.Acquired == 10 and T1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
+	Me:Sense(11)
+	Check(Me.Target == T1 and T1.Acquired == 10 and T1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
+	SafeAt = nil
+	Near.Pos, Near.Baseplate = Vector(9500, 0, 0), Plate(9500)
+	Me:Sense(12)
+	Check(Me.Target ~= T1 and Me.Target.Npc == Soldier, "sense: out of range, the next best enemy (a soldier outside its safe zone) is taken")
+	Check(Me.Target.Part == nil and Me.Target ~= T1, "sense: a new target is a fresh record, not a pooled candidate")
+	Soldier.Valid, Far.Alive = false, false
+	PB.Infantry = { Squads = {} }
+	Me:Sense(20)
+	Check(Me.Target == nil, "sense: nothing left in range for over 5 s: no target")
+	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = SV.Range, SV.Safe, SV.Hostile, SV.InSafe
+	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = SV.InAny, SV.Inf, SV.TL, SV.GetAll
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 end

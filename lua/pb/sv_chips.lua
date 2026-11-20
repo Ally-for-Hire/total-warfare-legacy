@@ -147,6 +147,8 @@ end
 if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("chip_bindings", 0.1, function()
 		if not next(Chips.ByCtrl) then return end
-		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do Chips.Drive(U) end
+		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
+			if not U.Dormant then Chips.Drive(U) end -- a dormant vehicle's inputs do not change
+		end
 	end)
 end

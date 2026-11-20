@@ -468,14 +468,15 @@ function Unit:Muzzle()
 end
 
 --- Line of sight from our muzzle to Point; returns visible, hitEntity.
-function Unit:CanSee(Point, TargetCheck)
+--- Line of sight from the muzzle to Point; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
+function Unit:CanSee(Point, TargetCheck, Arg)
 	TrData.start = self:Muzzle()
 	TrData.endpos = Point
 	TrData.filter = self.T.Filter
 	util_TraceLine(TrData)
 	if TrOut.Fraction > 0.97 then return true, nil end
 	local Hit = TrOut.Entity
-	if IsValid(Hit) and TargetCheck(Hit) then return true, Hit end
+	if IsValid(Hit) and TargetCheck(Hit, Arg) then return true, Hit end
 	return false, Hit
 end
 
@@ -500,52 +501,74 @@ local function AimPointFor(U, Tgt)
 	return P:WorldSpaceCenter()
 end
 
+-- Sense works on pooled candidate records (no tables or closures per call); a new target gets its own copy.
+local SPool, SCands, SN = {}, {}, 0
+local function AddCand(Unit, Npc, Ply, D, Power)
+	SN = SN + 1
+	local C = SPool[SN]
+	if not C then C = {} SPool[SN] = C end
+	C.Unit, C.Npc, C.Ply, C.D, C.Power, C.Part, C.Visible, C.Point = Unit, Npc, Ply, D, Power, nil, nil, nil
+	SCands[SN] = C
+end
+local function ByD(A, B) return A.D < B.D end
+local function IsTarget(Hit, C)
+	if C.Unit then return Hit.PB_Unit == C.Unit end
+	if C.Npc then return Hit == C.Npc end
+	local Veh = C.Ply:GetVehicle()
+	return Hit == C.Ply or Hit == Veh
+		or (Hit.CFW_GetContraption and IsValid(Veh) and Hit:CFW_GetContraption() == Veh:CFW_GetContraption())
+end
+
 function Unit:Sense(Now)
 	local Range = PB.CV.EngageRange:GetFloat()
 	local Range2 = Range * Range
 	local MyPos = self.Pos
-	local Cands = {}
+	for I = SN, 1, -1 do SCands[I] = nil end
+	SN = 0
 
 	for _, O in ipairs(Units.List) do
 		if O ~= self and O.Alive and O.Activated and O.Pos and PB.BasesHostile(O.Base, self.Base) and not O.InSafe then
 			local D = O.Pos:DistToSqr(MyPos)
-			if D < Range2 then Cands[#Cands + 1] = { Unit = O, D = D, Power = O.Power } end
+			if D < Range2 then AddCand(O, nil, nil, D, O.Power) end
 		end
 	end
-	if PB.Infantry then
+	local Inf = PB.Infantry
+	if Inf and Inf.Squads then
 		local MyBase = self.Base
 		local Safe = PB.CV.SafeZone:GetBool()
-		PB.Infantry.EachMember(function(N, Sq)
-			-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
-			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) and not (Safe and PB.InSafeZone(Sq.Base, N:GetPos())) then
-				local D = N:GetPos():DistToSqr(MyPos)
-				if D < Range2 then Cands[#Cands + 1] = { Npc = N, D = D, Power = 0.2 } end
+		for _, Sq in ipairs(Inf.Squads) do
+			if PB.BasesHostile(Sq.Base, MyBase) then
+				for _, N in ipairs(Sq.Members) do
+					-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
+					if IsValid(N) then
+						local NP = N:GetPos()
+						if not (Safe and PB.InSafeZone(Sq.Base, NP)) then
+							local D = NP:DistToSqr(MyPos)
+							if D < Range2 then AddCand(nil, N, nil, D, 0.2) end
+						end
+					end
+				end
 			end
-		end)
+		end
 	end
 	for _, P in ipairs(player.GetAll()) do
 		if P:Alive() and P:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, P) and not PB.InAnySafeZone(P:GetPos()) then
 			local D = P:GetPos():DistToSqr(MyPos)
 			if D < Range2 then
 				local Veh = P:GetVehicle()
-				Cands[#Cands + 1] = { Ply = P, D = D, Power = IsValid(Veh) and 1.2 or 0.4 }
+				AddCand(nil, nil, P, D, IsValid(Veh) and 1.2 or 0.4)
 			end
 		end
 	end
-
-	table.sort(Cands, function(A, B) return A.D < B.D end)
+	local Cands = SCands
+	table.sort(Cands, ByD)
 
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
 	for I = 1, math_min(#Cands, 6) do
 		local C = Cands[I]
 		local Point = AimPointFor(self, C)
-		local Vis = self:CanSee(Point, function(Hit)
-			if C.Unit then return Hit.PB_Unit == C.Unit end
-			if C.Npc then return Hit == C.Npc end
-			return Hit == C.Ply or Hit == C.Ply:GetVehicle()
-				or (Hit.CFW_GetContraption and IsValid(C.Ply:GetVehicle()) and Hit:CFW_GetContraption() == C.Ply:GetVehicle():CFW_GetContraption())
-		end)
+		local Vis = self:CanSee(Point, IsTarget, C)
 		local Dist = math_sqrt(C.D)
 		local Score = (0.5 + C.Power) / (1 + Dist / 2500) * (Vis and 3 or 0.25)
 		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
@@ -568,10 +591,9 @@ function Unit:Sense(Now)
 			Cur.Visible, Cur.Point, Cur.D = Best.Visible, Best.Point, Best.D
 			if Best.Visible then Cur.LastSeen = Now end
 		else
-			Best.Acquired = Now
-			Best.LastSeen = Best.Visible and Now or 0
-			Best.Part = nil
-			self.Target = Best
+			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
+			self.Target = { Unit = Best.Unit, Npc = Best.Npc, Ply = Best.Ply, D = Best.D, Power = Best.Power, Visible = Best.Visible,
+				Point = Best.Point, Acquired = Now, LastSeen = Best.Visible and Now or 0 }
 		end
 	elseif Cur and Now - (Cur.LastSeen or 0) > 5 then
 		self.Target = nil
