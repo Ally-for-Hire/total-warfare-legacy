@@ -16,6 +16,8 @@ return function(Check, Root)
 	Check(math.abs(S - 0.625) < 1e-9, "governor: recovers additively (+0.125 a healthy window)")
 	S, Why = G.Decide(0.5, W(1000, 500, 30, true))
 	Check(S == 0.5 and Why == "hold", "governor: holds while a player's window is unfocused (throttled, not overloaded)")
+	Check(G.LagMs(true) == 20 and G.LagMs(false) == 50,
+		"governor: a listen server's frame-batched tick gaps (0 / 30 ms) are not slow; only a felt hitch (50 ms) is")
 	local SavedCV = PB.CV
 	PB.CV = { MaxUnits = { GetInt = function() return 4 end }, MaxNPCs = { GetInt = function() return 12 end },
 		SquadSize = { GetInt = function() return 3 end }, SpawnInterval = { GetFloat = function() return 20 end } }

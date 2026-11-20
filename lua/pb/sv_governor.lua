@@ -5,6 +5,10 @@
 -- see): overloaded -> Scale x DECREASE (not below FLOOR); healthy -> Scale + INCREASE (not above 1). One long tick (a GC
 -- pause, a paste) does not count as overload; sustained slowness does. While a human's game window is unfocused (a
 -- singleplayer client throttles its frames and the server with them) the scale holds.
+-- A listen server ticks inside the host's frames: below 66 fps one frame runs two ticks back to back, so gaps of 0 and
+-- about 30 ms alternate while the mean stays on target. There a tick counts as slow only past LAG_MS_LISTEN (a hitch a
+-- player feels); 20 ms throttled a healthy listen server to a quarter of its war (live: mean 15.0 ms, 34% of gaps
+-- over 20 ms, the war cut to one vehicle a side).
 -- Scale multiplies the vehicle and infantry caps and divides the purchase rate. It only limits new purchases: nothing on
 -- the field is removed. pb_governor 0 turns it off (Scale 1).
 
@@ -12,7 +16,7 @@ PB = PB or {}
 PB.Gov = PB.Gov or {}
 local Gov = PB.Gov
 
-Gov.WINDOW, Gov.LAG_MS, Gov.LAG_SHARE, Gov.LAG_MEAN = 20, 20, 0.10, 1.10
+Gov.WINDOW, Gov.LAG_MS, Gov.LAG_SHARE, Gov.LAG_MEAN, Gov.LAG_MS_LISTEN = 20, 20, 0.10, 1.10, 50
 Gov.DECREASE, Gov.INCREASE, Gov.FLOOR = 0.75, 0.125, 0.25
 Gov.Scale = Gov.Scale or 1
 Gov.Log = Gov.Log or {}
@@ -29,6 +33,10 @@ function Gov.Decide(Scale, W)
 	end
 	return math.min(1, Scale + Gov.INCREASE), "healthy"
 end
+
+--- The slow-tick threshold for this server: dedicated servers tick evenly, listen servers in the host's frames.
+function Gov.LagMs(Dedicated) return Dedicated and Gov.LAG_MS or Gov.LAG_MS_LISTEN end
+local function Dedicated() return game ~= nil and game.IsDedicated ~= nil and game.IsDedicated() or false end
 
 --- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers).
 function Gov.MaxUnits() return math.max(1, math.floor(PB.CV.MaxUnits:GetInt() * Gov.Scale + 0.5)) end
@@ -47,7 +55,7 @@ local function Close(Now)
 		table.insert(Gov.Log, 1, { At = math.floor(Now), From = Old, To = New, Why = Why, Slow = Win.Slow, Ticks = Win.Ticks,
 			MeanMs = Win.Ticks > 0 and math.floor(Win.SumMs / Win.Ticks * 10) / 10 or 0 })
 		Gov.Log[11] = nil
-		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", Why, Old, New, Win.Slow, Win.Ticks, Gov.LAG_MS))
+		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", Why, Old, New, Win.Slow, Win.Ticks, Gov.LagMs(Dedicated())))
 	end
 	Win.Ticks, Win.Slow, Win.SumMs, Win.Unfocused = 0, 0, 0, false
 end
@@ -59,7 +67,7 @@ if hook and SysTime then
 			local Ms = (T - Last) * 1000
 			if Ms < 5000 then -- a map load or a paused game is not a measurement
 				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + Ms
-				if Ms > Gov.LAG_MS then Win.Slow = Win.Slow + 1 end
+				if Ms > Gov.LagMs(Dedicated()) then Win.Slow = Win.Slow + 1 end
 			end
 		end
 		Last = T
