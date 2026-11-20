@@ -115,5 +115,11 @@ tick (about 4 us per vehicle), worst tick 0.8-0.9 ms, and 29-46 server ticks ove
 steady cost is far below even the calibrated bench; PB's real lag is the paste (vehicle build) ticks. Settings restored
 afterwards (pb_governor 1, pb_max_units 4).
 
+Paste spikes, live after the soldier warm-up fix (pb_debug_perf now prints the incremental paste's worst ticks, the
+last final tick's split and every part over 20 ms): 6 pastes, worst tick 62 ms, worst final tick 13 ms. The slow parts
+are single ACF parts, which cannot be split across ticks: acf_turret 62 ms (ACF's own setup; the class and model were
+warmed at map start), acf_ammo 31 ms, and acf_crew 32 ms and 24 ms during which 76 MB and 20 MB of garbage were freed:
+a garbage-collector step for the whole server Lua heap (358 MB) paid by whoever allocated at that moment.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

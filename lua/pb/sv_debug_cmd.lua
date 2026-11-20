@@ -201,6 +201,25 @@ Command("pb_debug_perf", "", function(Ply)
 		P.avg_ms, P.p50, P.p99, P.peak_ms, P.budget_ms, P.ticks, P.lua_kb, P.recorder_ms or 0, P.invariant_ms or 0))
 	Reply(Ply, "  tasks: " .. table.concat(P.tasks, " ") .. " | jobs: " .. (#P.jobs > 0 and table.concat(P.jobs, " ") or "none"))
 	if P.paste then Reply(Ply, fmt("  pastes %d, last %.0f ms, max %.0f ms", P.paste.Count or 0, P.paste.LastMs or 0, P.paste.MaxMs or 0)) end
+	-- The incremental paste (sv_paste.lua): its worst sliced and final ticks, the last final tick's split, and the single
+	-- parts that took over 20 ms by themselves (a part cannot be split across ticks).
+	local Pa = PB.Paste
+	if Pa and Pa.Stats then
+		local St, L = Pa.Stats, Pa.Last or {}
+		Reply(Ply, fmt("  incremental paste: %d done, worst tick %.0f ms, worst final tick %.0f ms; last: worst part %s %.0f ms",
+			St.Count or 0, St.MaxMs or 0, St.FinalMaxMs or 0, tostring(L.WorstEntClass), L.WorstEntMs or 0))
+		local S = L.Split
+		if S then
+			local By = {}
+			for K, V in pairs(S.PostBy or {}) do if V >= 1 then By[#By + 1] = fmt("post %s %.0f", K, V) end end
+			for K, V in pairs(S.FinishBy or {}) do if V >= 1 then By[#By + 1] = fmt("finish %s %.0f", tostring(K), V) end end
+			Reply(Ply, fmt("  last final tick: chips %.0f, post %.0f, finish %.0f ms%s", S.Chips or 0, S.Post or 0, S.Finish or 0,
+				#By > 0 and (" [" .. table.concat(By, ", ") .. "]") or ""))
+		end
+		for _, Sp in ipairs(Pa.Spikes or {}) do
+			Reply(Ply, fmt("  slow part: %s %.0f ms (create %.0f, gc %d KB) %s", Sp.Class, Sp.Ms, Sp.CreateMs or 0, Sp.GcKb or 0, Sp.Model or ""))
+		end
+	end
 	for _, S in ipairs(P.slow or {}) do
 		local Sp = {}
 		for K, V in pairs(S.Spans or {}) do if V >= 1 then Sp[#Sp + 1] = fmt("%s %.0f", K, V) end end
