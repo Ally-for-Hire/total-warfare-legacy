@@ -268,12 +268,21 @@ Command("pb_debug_perf", "", function(Ply)
 			Reply(Ply, fmt("  slow part: %s %.0f ms (create %.0f, gc %d KB) %s", Sp.Class, Sp.Ms, Sp.CreateMs or 0, Sp.GcKb or 0, Sp.Model or ""))
 		end
 	end
+	local W = PB.Units and PB.Units.Worst
+	if W then
+		Reply(Ply, fmt("  worst single vehicle steps this map: slow %.1f ms (%s), fast %.1f (%s), aim %.1f (%s), fire %.1f (%s), drive %.1f (%s)",
+			W.Slow or 0, tostring(W.SlowWho), W.Fast or 0, tostring(W.FastWho), W.Aim or 0, tostring(W.AimWho), W.Fire or 0, tostring(W.FireWho),
+			W.Drive or 0, tostring(W.DriveWho)))
+	end
 	for _, S in ipairs(P.slow or {}) do
 		local Sp = {}
 		for K, V in pairs(S.Spans or {}) do if V >= 1 then Sp[#Sp + 1] = fmt("%s %.0f", K, V) end end
 		table.sort(Sp)
-		Reply(Ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f%s", (S.At or 0) - (Dbg.T0 or 0), S.Ms or 0, tostring(S.Task), S.TaskMs or 0,
-			S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0, #Sp > 0 and (" [" .. table.concat(Sp, ", ") .. "]") or ""))
+		-- (the worst single vehicle steps follow the list)
+		-- A tick whose heap dropped ran a garbage-collector step (the whole server's Lua, paid by whoever allocated).
+		local Gc = (S.GcFreedKb or 0) > 1024 and fmt(" (GC freed %.0f MB)", S.GcFreedKb / 1024) or ""
+		Reply(Ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f%s%s", (S.At or 0) - (Dbg.T0 or 0), S.Ms or 0, tostring(S.Task), S.TaskMs or 0,
+			S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0, #Sp > 0 and (" [" .. table.concat(Sp, ", ") .. "]") or "", Gc))
 	end
 end)
 

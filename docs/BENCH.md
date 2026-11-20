@@ -128,7 +128,17 @@ the capture hook 2.2 and placement 0.9. The capture hook is now installed once i
 every part: 2.2 -> 0.0 KB per part live. Steady play, no paste running (2 vehicles, 30 s, pb_debug_alloc with the
 vehicle methods wrapped): PB 26 KB/s in all (commander 8.3, infantry think 5.1, war problems 3.7, unit pump 2.1, Sense
 1.7); an earlier 72 KB/s window still had vehicles activating. For scale, ACF Clock Update alone made 312 KB/s and the
-two arw_afflictions hooks 524 KB/s. The remaining paste spikes are single ACF parts (gearbox 58 ms, a 48 u disc prop
+two arw_afflictions hooks 524 KB/s.
+
+**2-hour live soak (PLAN Phase 7 gate; tools/soak_live.py, gm_construct, pb_max_units 24 and governor off for the
+test, then restored; per-base caps held it at 12 vehicles + 12 soldiers; 119 one-minute samples):**
+PB average per tick mean 0.169 ms (worst minute 1.52, during the ramp); entities 1677, hooks 1224 and PB tasks 18 flat
+after the ramp; heap floor per quarter 219 -> 185 -> 181 -> 182 MB (no creep; peaks swing with GC timing); server tick
+15.07 ms average with 4.4 ticks a minute over 100 ms (other addons). PB's worst ticks, 112-125 ms (unit pump, hud_units),
+did no named work and had the same length in different steps and vehicles (slow, fast, aim and drive steps of LT-85 and
+WFV-25 all 116-125 ms): LuaJIT's unsplittable atomic GC phase for the ~280 MB server heap, landing in whatever
+allocated. Not met: the gate's "budgets met" for p99 under 2 ms (those GC ticks), and the war stalled: after about an
+hour every vehicle held (hold / hull-down, half dormant) and neither general attacked again. The remaining paste spikes are single ACF parts (gearbox 58 ms, a 48 u disc prop
 50 ms, crew parts carrying 9-44 MB GC steps); the last final tick was 10 ms.
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
