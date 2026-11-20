@@ -195,6 +195,41 @@ Command("pb_debug_nav", "", function(Ply)
 	PrintEvents(Ply, { Kinds = { path = true, stall = true }, Last = 8 }, "  recent path/stall events")
 end)
 
+-- Garbage per PB task (on demand): every scheduler task, the unit pump and the paste step are wrapped for N seconds
+-- with a heap count before and after each call, then restored. Bytes counted include what a call frees by GC steps it
+-- triggers only when the heap shrinks; those negative calls are left out, so the totals are what PB allocated.
+Command("pb_debug_alloc", "[seconds]", function(Ply, Args)
+	local Secs = math.Clamp(tonumber(Args[1]) or 20, 2, 120)
+	local Sched, Acc, Restore = PB.Sched, {}, {}
+	local function Wrap(Name, Get, Set)
+		local Orig = Get()
+		if type(Orig) ~= "function" then return end
+		local A = { N = 0, KB = 0 }
+		Acc[Name] = A
+		Set(function(...)
+			local K0 = collectgarbage("count")
+			Orig(...)
+			local D = collectgarbage("count") - K0
+			A.N = A.N + 1
+			if D > 0 then A.KB = A.KB + D end
+		end)
+		Restore[#Restore + 1] = function() Set(Orig) end
+	end
+	for Name, Task in pairs(Sched.Tasks) do Wrap("task " .. Name, function() return Task.Fn end, function(F) Task.Fn = F end) end
+	Wrap("unit pump", function() return Sched.UnitPump end, function(F) Sched.UnitPump = F end)
+	Reply(Ply, fmt("[PB-debug] counting PB garbage for %d s", Secs))
+	timer.Simple(Secs, function()
+		for _, R in ipairs(Restore) do R() end
+		local L = {}
+		for Name, A in pairs(Acc) do if A.KB > 0 then L[#L + 1] = { Name, A.KB / Secs, A.N } end end
+		table.sort(L, function(X, Y) return X[2] > Y[2] end)
+		local Total = 0
+		for _, X in ipairs(L) do Total = Total + X[2] end
+		Reply(Ply, fmt("[PB-debug] PB garbage %.0f KB/s over %d s:", Total, Secs))
+		for I = 1, math.min(12, #L) do Reply(Ply, fmt("  %-28s %8.1f KB/s  (%d calls, %.2f KB/call)", L[I][1], L[I][2], L[I][3], L[I][2] * Secs / math.max(L[I][3], 1))) end
+	end)
+end)
+
 Command("pb_debug_perf", "", function(Ply)
 	local P = Dbg.Perf()
 	Reply(Ply, fmt("[PB-debug] PB avg %.3f ms, p50 %.3f, p99 %.3f, peak %.2f, budget %.2f, %d ticks, Lua %d KB, recorder %.3f ms/poll, invariants %.2f ms/check",

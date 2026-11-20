@@ -179,7 +179,10 @@ function L.Profile(Seconds, Done)
 		if not Seen[Ev] then
 			Seen[Ev] = true
 			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-				if isfunction(Fn) and Name ~= "PB_LiveTick" then
+				-- Only hooks named by a string: a hook keyed by an object (an entity) is called with that object as self,
+				-- and re-adding a wrapper under such a key broke ACF crew live (every crew Think errored until a map
+				-- reload, with DLib's hook library). Object-keyed hooks are left alone and not profiled.
+				if isfunction(Fn) and isstring(Name) and Name ~= "PB_LiveTick" then
 					local Key = Ev .. " / " .. tostring(Name)
 					Saved[#Saved + 1] = { Ev, Name, Fn }
 					hook.Add(Ev, Name, function(...)
@@ -388,7 +391,7 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 			if not Seen[Ev] then
 				Seen[Ev] = true
 				for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-					if isfunction(Fn) then
+					if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (see the prof probe)
 						local Key = Ev .. " / " .. tostring(Name)
 						Saved[#Saved + 1] = { Ev, Name, Fn }
 						hook.Add(Ev, Name, function(...)
