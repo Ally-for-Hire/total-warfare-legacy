@@ -272,6 +272,64 @@ Command("pb_debug_water", "[x y z]", function(Ply, Args)
 	Reply(Ply, fmt("[PB-debug] %d non-amphibious vehicles in water (water escapes so far: %d)", N, Units.WaterEscapes or 0))
 end)
 
+--- PB's retained memory, estimated by one walk of everything reachable from the PB table (tables and strings; not
+--- functions, upvalues, userdata or metatables): the 15 largest second-level subtables, and keys that are dead entities
+--- (a table keyed by removed entities is the usual leak). Bounded at 3 million nodes; a debug command, not for per-tick use.
+function Dbg.MemWalk(Root, Limit)
+	local Seen, Sizes, Dead, Nodes, DeadBy = {}, {}, 0, 0, {}
+	local function Walk(T)
+		local Stack, Top, Bytes = { T }, 1, 0
+		while Top > 0 and Nodes < Limit do
+			local X = Stack[Top]
+			Stack[Top] = nil
+			Top = Top - 1
+			Bytes = Bytes + 40
+			for K, V in pairs(X) do
+				if Nodes >= Limit then break end
+				Nodes = Nodes + 1
+				Bytes = Bytes + 32
+				if type(K) == "string" and not Seen[K] then Seen[K] = true Bytes = Bytes + 24 + #K end
+				if type(V) == "string" and not Seen[V] then Seen[V] = true Bytes = Bytes + 24 + #V end
+				if type(K) == "Entity" and not IsValid(K) then Dead = Dead + 1 end
+				if type(K) == "table" and not Seen[K] then Seen[K] = true Top = Top + 1 Stack[Top] = K end
+				if type(V) == "table" and not Seen[V] then Seen[V] = true Top = Top + 1 Stack[Top] = V end
+			end
+		end
+		return Bytes
+	end
+	Seen[Root] = true
+	for K1, V1 in pairs(Root) do
+		local D0 = Dead
+		if type(V1) == "table" and not Seen[V1] then
+			Seen[V1] = true
+			for K2, V2 in pairs(V1) do
+				if type(V2) == "table" and not Seen[V2] then
+					Seen[V2] = true
+					local D2 = Dead
+					Sizes[#Sizes + 1] = { tostring(K1) .. "." .. tostring(K2), Walk(V2) }
+					if Dead > D2 then DeadBy[tostring(K1) .. "." .. tostring(K2)] = Dead - D2 end
+				end
+			end
+			Sizes[#Sizes + 1] = { tostring(K1), Walk(V1) }
+		end
+		if Dead > D0 then DeadBy[tostring(K1)] = Dead - D0 end
+	end
+	table.sort(Sizes, function(A, B) return A[2] > B[2] end)
+	local Total = 0
+	for _, S in ipairs(Sizes) do Total = Total + S[2] end
+	return Sizes, Total, Dead, Nodes, DeadBy
+end
+
+Command("pb_debug_mem", "", function(Ply)
+	local T0 = SysTime()
+	local Sizes, Total, Dead, Nodes, DeadBy = Dbg.MemWalk(PB, 3000000)
+	Reply(Ply, fmt("[PB-debug] PB holds about %.0f KB (%d nodes walked in %.0f ms, %d dead-entity keys); Lua heap %.0f KB",
+		Total / 1024, Nodes, (SysTime() - T0) * 1000, Dead, collectgarbage("count")))
+	for I = 1, math.min(15, #Sizes) do Reply(Ply, fmt("  %-40s %8.0f KB", Sizes[I][1], Sizes[I][2] / 1024)) end
+	for K, N in pairs(DeadBy) do Reply(Ply, fmt("  dead-entity keys under PB.%s: %d", K, N)) end
+	Reply(Ply, "  (a table reachable along several paths is counted once, under the first path walked)")
+end)
+
 Command("pb_debug_general", "", function(Ply)
 	local Now = CurTime()
 	for _, B in ipairs(PB.ActiveBases()) do

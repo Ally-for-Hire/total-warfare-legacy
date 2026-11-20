@@ -53,6 +53,18 @@ return function(Check, Root)
 	Cap = 8
 	Cmd.Yield(A, S, Mine, 400)
 	Check("yield: none while the cap has room", Recycled == 1)
+	-- A removed base takes its base-keyed state with it (weak keys alone kept dead bases' tables alive).
+	local SZ, SForBase, SInf, SIntel = PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel
+	PB.Zones = { All = function() return {} end }
+	PB.Units.ForBase = function() return {} end
+	PB.Infantry, PB.Intel = { Pinners = { [A] = { x = 1 }, [B] = { y = 1 } } }, { ByBase = { [A] = {}, [B] = {} } }
+	PB.Vehicles.LastByBase = { [A] = 1, [B] = 2 }
+	PB.Units.LastRelease[A] = 5
+	Cmd.OnBaseRemoved(A)
+	Check("base removed: its pinners, intel, spawn time and release time are dropped", PB.Infantry.Pinners[A] == nil
+		and PB.Intel.ByBase[A] == nil and PB.Vehicles.LastByBase[A] == nil and PB.Units.LastRelease[A] == nil)
+	Check("base removed: other bases keep theirs", PB.Infantry.Pinners[B] ~= nil and PB.Intel.ByBase[B] ~= nil and PB.Vehicles.LastByBase[B] == 2)
+	PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel = SZ, SForBase, SInf, SIntel
 	PB.ActiveBases, PB.Commander, PB.Vehicles, PB.Gov, PB.Sched.Every = Saved.AB, Saved.Cmd, Saved.V, Saved.Gov, Saved.Every
 	PB.Units.All, PB.Units.NearestHuman2 = Saved.All, Saved.NH
 end

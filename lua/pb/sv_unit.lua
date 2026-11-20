@@ -128,6 +128,8 @@ local function Remove(U)
 	for I = #Units.List, 1, -1 do
 		if Units.List[I] == U then table.remove(Units.List, I) end
 	end
+	-- Entity-keyed caches are weak, but a removed entity's Lua object outlives it while anything refers to it: clear them
+	if U.Ctrl and PB.Chips and PB.Chips.ByCtrl then PB.Chips.ByCtrl[U.Ctrl] = nil end
 end
 
 -- Creation & activation --------------------------------------------------------------------------

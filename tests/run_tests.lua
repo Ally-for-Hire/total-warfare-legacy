@@ -1338,6 +1338,18 @@ do
 		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
 	PB.Units.List = {}
 	print = SavedPrint
+	do -- pb_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
+		local Big, Shared = {}, { 1, 2, 3 }
+		for I = 1, 200 do Big[I] = { I } end
+		local Root = { A = { Big = Big, Small = { 1 } }, B = { Again = Shared, Same = Shared } }
+		local Sizes, Total, _, Nodes = Dbg.MemWalk(Root, 1e6)
+		Check(Sizes[1][1] == "A.Big" and Total > 200 * 72 and Nodes > 400, "pb_debug_mem: the largest subtable ranks first, all reachable nodes counted")
+		local Once = 0
+		for _, S in ipairs(Sizes) do if S[1] == "B.Again" or S[1] == "B.Same" then Once = Once + 1 end end
+		Check(Once == 1, "pb_debug_mem: a table reachable twice is counted once")
+		local _, _, _, N2 = Dbg.MemWalk(Root, 50)
+		Check(N2 < 120, "pb_debug_mem: the walk stops near its node budget")
+	end
 	Check(Out[1]:find("unknown filter key") and Out[2]:find("between") and Out[3]:find("needs a player") and Out[4]:find("id number") and Out[6]:find("order type"),
 		"debug commands: bad arguments get one clear line")
 	Check(Out[5]:find("Not moving%?") and Out[5]:find("Not shooting%?") and Out[7]:find("death") and Out[8]:find("recorder ON"), "debug commands: why, events and status read in a console")

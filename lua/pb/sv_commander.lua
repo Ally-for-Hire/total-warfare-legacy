@@ -354,6 +354,12 @@ PB.Sched.Every("commander", 1, function(Now)
 end)
 
 function Cmd.OnBaseRemoved(Base)
+	-- Base-keyed state goes with the base: weak keys do not free a removed entity that other tables still name, and a
+	-- dead base's infantry pinner table held whole dead vehicles (pb_debug_mem: 2 MB, 953 dead-entity keys after wars).
+	if PB.Infantry and PB.Infantry.Pinners then PB.Infantry.Pinners[Base] = nil end
+	if PB.Intel and PB.Intel.ByBase then PB.Intel.ByBase[Base] = nil end
+	if V.LastByBase then V.LastByBase[Base] = nil end
+	if Units.LastRelease then Units.LastRelease[Base] = nil end
 	for _, U in ipairs(Units.ForBase(Base)) do U:Despawn(0) end
 	for I = #V.Queue, 1, -1 do if V.Queue[I].Base == Base then table.remove(V.Queue, I) end end
 	for _, Z in ipairs(PB.Zones.All()) do
