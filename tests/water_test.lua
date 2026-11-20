@@ -42,6 +42,25 @@ return function(Check)
 	PB.Nav.Water[1] = true
 	local V = setmetatable({ Pos = Vector(0, 0, 0), Path = Route, PathIdx = 1 }, Units.Meta)
 	Check("escape: a wet nearest node is no way out", V:DryFirst() == false and V.Path == Route)
+	PB.Nav.Water[1] = nil
+	local Q = Units.DryNear(Vector(0, 0, 0))
+	Check("dry near: the nearest dry node, lifted 8 u", Q and Q.y == 500 and Q.z == 8)
+	PB.Nav.Water[1] = true
+	Check("dry near: none when that node is wet", Units.DryNear(Vector(0, 0, 0)) == nil)
+	PB.Nav.Water[1] = nil
+	local SPC, SCW, SGA = util.PointContents, CONTENTS_WATER, Units.GroundAt
+	CONTENTS_WATER = 32
+	util.PointContents = function(P) return P.y > 100 and 32 or 0 end -- the node itself is in water (a wet beach node)
+	Units.WetReset()
+	local Traced = 0
+	Units.GroundAt = function() Traced = Traced + 1 return 0 end
+	Check("dry near: none when the node point is wet", Units.DryNear(Vector(0, 0, 0)) == nil)
+	Traced = 0
+	Units.WetReset()
+	Units.Wet(0, 900, 0, true)
+	Check("wet: a known ground height costs no ground trace", Traced == 0)
+	util.PointContents, CONTENTS_WATER, Units.GroundAt = SPC, SCW, SGA
+	Units.WetReset()
 	PB.Nav = SavedNav
 	Units.WetReset()
 end

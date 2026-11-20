@@ -445,6 +445,9 @@ end
 function Unit:Repath()
 	if not self.Order or not self.Pos then return end
 	local Goal = self.Order.Pos
+	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
+	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
+	if not self.Amphibious and Units.Wet(Goal.x, Goal.y, Goal.z) then Goal = Units.DryNear(Goal) or Goal end
 	local FP = self.Footprint or 150
 	local Ctx = "r:" .. math.floor(FP / 60) .. ":" .. math.floor(Goal.x / 1024) .. ":" .. math.floor(Goal.y / 1024)
 	local Opts = {}
@@ -1332,7 +1335,7 @@ function Unit:HullDown(Now)
 		local X, Y = Px + C[1] * math_cos(A), Py + C[1] * math.sin(A)
 		local Dx, Dy = X - H.x, Y - H.y
 		local G = I == 1 and self.HdG0 or Dx * Dx + Dy * Dy <= HD_LEASH2 and Units.GroundAt(X, Y, self.Pos.z) -- spot 1 is where it stands
-		if G and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then
+		if G and (self.Amphibious or not Units.Wet(X, Y, G, true)) and HdClear(X, Y, G + GunH, Tx, Ty, Tz) then -- never a wet spot
 			local S = HdClear(X, Y, G + HullH, Tx, Ty, Tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
 			if S > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = S, X, Y end
 			if S == 2 and I == 1 then self.HdI = HD_N end -- already hull-down where it stands
@@ -1793,13 +1796,24 @@ function Unit:Unstick(Now, Why)
 	self.RepathAt = Now + Back + 0.1
 end
 
+--- The nearest nav node to P with no water, lifted 8 u, or nil.
+function Units.DryNear(P)
+	local Nav = PB.Nav
+	if not (Nav and Nav.Ready) then return nil end
+	local N = Nav.Nearest(P)
+	if not N or (Nav.Water and Nav.Water[N]) then return nil end
+	local Q = Nav.Pos[N]
+	if Units.Wet(Q.x, Q.y, Q.z) then return nil end
+	return Q + UP * 8
+end
+
 --- Puts the nearest dry nav node in front of the rest of the route and holds the repath (a copy: paths can be shared).
 function Unit:DryFirst()
-	local Nav, P = PB.Nav, self.Path
-	if not (Nav and Nav.Ready and P and P[self.PathIdx or 1]) then return false end
-	local N = Nav.Nearest(self.Pos)
-	if not N or (Nav.Water and Nav.Water[N]) then return false end
-	local New = { Nav.Pos[N] + UP * 8 }
+	local P = self.Path
+	if not (P and P[self.PathIdx or 1]) then return false end
+	local D = Units.DryNear(self.Pos)
+	if not D then return false end
+	local New = { D }
 	for K = self.PathIdx or 1, #P do New[#New + 1] = P[K] end
 	self.Path, self.PathIdx, self.RepathAt = New, 1, nil
 	return true
@@ -2023,14 +2037,15 @@ end
 function Units.FastDt(U) return U.DriveFar and FAST_DT_FAR or FAST_DT end
 
 --- Is there water at (X, Y) near height Z (the ground there, or Z when the ground is not found)? Point contents 24 u up.
+--- Ground: Z already is the ground height (no ground trace).
 -- Map water never moves, so answers are kept per 128 u cell and 256 u layer (bounded: the table is dropped at 4096).
 local WetP, WetCache, WetN = Vector(), {}, 0
-function Units.Wet(X, Y, Z)
+function Units.Wet(X, Y, Z, Ground)
 	if PB.Nav and PB.Nav.HasWater == false or not (util.PointContents and CONTENTS_WATER) then return false end -- dry map: free
 	local K = (math.floor(X / 128) * 1024 + math.floor(Y / 128)) * 64 + math.floor(Z / 256)
 	local C = WetCache[K]
 	if C ~= nil then return C end
-	local G = Units.GroundAt and Units.GroundAt(X, Y, Z) or Z
+	local G = Ground and Z or Units.GroundAt and Units.GroundAt(X, Y, Z) or Z
 	WetP:SetUnpacked(X, Y, (G or Z) + 24)
 	C = bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0
 	if WetN >= 4096 then WetCache, WetN = {}, 0 end
