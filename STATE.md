@@ -106,6 +106,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 93 | Paste spikes unexplained | | pb_debug_perf prints paste worst/final ticks, final split, slow parts; live: worst 62 ms (ACF turret setup), crew parts 24-32 ms carrying GC steps of 20-76 MB (whole-server heap 358 MB). Next: who makes the garbage (pb_live_report alloc) | L |
 | 94 | The live alloc probe broke ACF crew in the owner's game (6011 EnforceGForces errors until a map reload) | prof/alloc probes re-added wrappers under object-keyed hooks | probes wrap string-named hooks only; repaired live by map reload (0 errors after). Live alloc: PB_Scheduler 1586 KB/s of 3121 KB/s hook garbage, the largest producer; pb_debug_alloc added to break it down | F L |
 | 95 | PB fed the whole-heap GC steps with paste garbage | per-part hook.Add/Remove of the capture hook | live split per part: ACF factory 152 KB, modifiers 17, PB copy 14, capture hook 2.2, place 0.9; capture hook installed once (2.2 -> 0.0 KB per part live, pastes unchanged, no errors). ~81% of paste garbage is ACF part creation | F L |
+| 96 | Steady per-vehicle garbage unknown live | | pb_debug_alloc wraps vehicle methods too (and passes results on): steady PB garbage 26 KB/s in all, unit pump 2.1 KB/s with 2 vehicles; other addons dominate (ACF Clock 312, arw 524 KB/s) | L |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

@@ -208,15 +208,23 @@ Command("pb_debug_alloc", "[seconds]", function(Ply, Args)
 		Acc[Name] = A
 		Set(function(...)
 			local K0 = collectgarbage("count")
-			Orig(...)
+			local R1, R2, R3 = Orig(...) -- results passed on: wrapped methods (AIO, Slow) return values their callers use
 			local D = collectgarbage("count") - K0
 			A.N = A.N + 1
 			if D > 0 then A.KB = A.KB + D end
+			return R1, R2, R3
 		end)
 		Restore[#Restore + 1] = function() Set(Orig) end
 	end
 	for Name, Task in pairs(Sched.Tasks) do Wrap("task " .. Name, function() return Task.Fn end, function(F) Task.Fn = F end) end
 	Wrap("unit pump", function() return Sched.UnitPump end, function(F) Sched.UnitPump = F end)
+	-- Vehicle methods (inclusive; shown alongside the pump that calls them).
+	local Meta = PB.Units and PB.Units.Meta
+	if Meta then
+		for _, M in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "UpdateFire", "ComputeAim", "ReadPose", "Classify", "AIO" }) do
+			Wrap("unit:" .. M, function() return Meta[M] end, function(F) Meta[M] = F end)
+		end
+	end
 	Reply(Ply, fmt("[PB-debug] counting PB garbage for %d s", Secs))
 	timer.Simple(Secs, function()
 		for _, R in ipairs(Restore) do R() end

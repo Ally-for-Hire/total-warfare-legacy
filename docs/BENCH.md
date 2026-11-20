@@ -125,7 +125,11 @@ Who makes the garbage (live): PB's scheduler was the largest hook producer while
 pb_debug_alloc puts 92% of it in paste_step, and the per-stage count (271 parts) splits a part's garbage into ACF's
 factory 152 KB, entity modifiers 17, PB's copy of the dupe data 14 (kept: factories and ACF's compat hook mutate it),
 the capture hook 2.2 and placement 0.9. The capture hook is now installed once instead of added and removed around
-every part: 2.2 -> 0.0 KB per part live. Steady play (2 vehicles): PB 72 KB/s, the unit pump 50 of it.
+every part: 2.2 -> 0.0 KB per part live. Steady play, no paste running (2 vehicles, 30 s, pb_debug_alloc with the
+vehicle methods wrapped): PB 26 KB/s in all (commander 8.3, infantry think 5.1, war problems 3.7, unit pump 2.1, Sense
+1.7); an earlier 72 KB/s window still had vehicles activating. For scale, ACF Clock Update alone made 312 KB/s and the
+two arw_afflictions hooks 524 KB/s. The remaining paste spikes are single ACF parts (gearbox 58 ms, a 48 u disc prop
+50 ms, crew parts carrying 9-44 MB GC steps); the last final tick was 10 ms.
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
