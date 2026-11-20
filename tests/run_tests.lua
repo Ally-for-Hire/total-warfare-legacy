@@ -1338,6 +1338,21 @@ do
 		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
 	PB.Units.List = {}
 	print = SavedPrint
+	do -- pb_debug_course scoring: arrived, recycled, killed and timed-out runs; done once every queued vehicle is accounted for
+		local C = { N = 4, Failed = 1, Start = 0, Runs = {
+			{ T0 = 0, U = { Alive = true, Arrived = true, StuckTotal = 2 } },
+			{ T0 = 0, U = { Alive = false, CourseRecycled = true, WaterEsc = 3 } },
+			{ T0 = 0, U = { Alive = true, Arrived = false } } } }
+		Check(Dbg.CourseStep(C, 50) == false, "pb_debug_course: a vehicle still driving keeps the course open")
+		Check(C.Runs[1].Result == "arrived" and C.Runs[1].T == 50 and C.Runs[2].Result == "recycled", "pb_debug_course: arrival time and a recycle are scored")
+		Check(Dbg.CourseStep(C, 700) == true and C.Runs[3].Result == "timeout", "pb_debug_course: a vehicle past the timeout ends the course")
+		local S = Dbg.CourseSummary(C)
+		Check(S.Arrived == 1 and S.Recycled == 1 and S.Timeout == 1 and S.Failed == 1 and S.Stalls == 2 and S.Water == 3 and S.MedianS == 50,
+			"pb_debug_course: the summary counts every outcome")
+		local K = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = false } } } }
+		Dbg.CourseStep(K, 10)
+		Check(K.Runs[1].Result == "killed", "pb_debug_course: a vehicle that died without a recycle was killed")
+	end
 	do -- pb_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
 		local Big, Shared = {}, { 1, 2, 3 }
 		for I = 1, 200 do Big[I] = { I } end

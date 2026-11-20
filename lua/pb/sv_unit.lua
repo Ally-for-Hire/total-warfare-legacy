@@ -1476,6 +1476,7 @@ function Unit:Slow(Now)
 		if WL >= 2 and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil then
 			self.WaterCheckAt = Now + 3
 			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+			self.WaterEsc = (self.WaterEsc or 0) + 1
 			-- Drowning: six escapes in a row (18 s) without getting dry. It is no use and looks broken, so it is refunded
 			-- once no player sees it (live: one stayed in for 39 stuck events, most of a run's 186 escapes were a few such).
 			self.WetRun = (self.WetRun or 0) + 1

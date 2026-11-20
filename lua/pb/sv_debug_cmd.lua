@@ -516,6 +516,110 @@ Command("pb_debug_spawn", "<base> <library id|name words>", function(Ply, Args)
 	return true
 end, true)
 
+-- Mobility course ---------------------------------------------------------------------------------------------------
+-- A repeatable drive test: N copies of one dupe from a paused base to one zone, each scored (arrival time, stalls, water
+-- escapes, recycled or killed), summarised and written to data/pb_live/course.json. Same dupe, base and goal every run,
+-- so two runs differ by the code (and the learned route and choke memory, which the report lists), not by the vehicle
+-- mix a war buys. The base is paused for the run (no purchases or reassignments) and restored after.
+local COURSE_TIMEOUT = 600
+hook.Add("PB_UnitRecycled", "PB_DebugCourse", function(U) U.CourseRecycled = true end)
+
+--- One scoring pass over a course (also the test seam): marks each entry arrived, recycled, killed or timed out; true
+--- once every queued vehicle is accounted for.
+function Dbg.CourseStep(C, Now)
+	local Open = C.N - C.Failed - #C.Runs
+	for _, R in ipairs(C.Runs) do
+		local U = R.U
+		if not R.Result then
+			R.Stalls, R.Water = U.StuckTotal or 0, U.WaterEsc or 0
+			if U.Alive and U.Arrived then R.Result, R.T = "arrived", Now - R.T0
+			elseif not U.Alive then R.Result, R.T = U.CourseRecycled and "recycled" or "killed", Now - R.T0
+			elseif Now - R.T0 > COURSE_TIMEOUT then R.Result, R.T = "timeout", Now - R.T0 end
+		end
+		if not R.Result then Open = Open + 1 end
+	end
+	return Open <= 0 or Now - C.Start > COURSE_TIMEOUT + 300
+end
+
+--- The summary of a finished (or stopped) course, as one table.
+function Dbg.CourseSummary(C)
+	local Out = { Dupe = C.Name, Base = C.BaseName, Zone = C.ZoneName, N = C.N, Failed = C.Failed, Arrived = 0, Stalls = 0, Water = 0,
+		Recycled = 0, Killed = 0, Timeout = 0, Times = {}, Learned = C.Learned }
+	for _, R in ipairs(C.Runs) do
+		Out.Stalls, Out.Water = Out.Stalls + (R.Stalls or 0), Out.Water + (R.Water or 0)
+		if R.Result == "arrived" then Out.Arrived = Out.Arrived + 1 Out.Times[#Out.Times + 1] = math.floor(R.T)
+		elseif R.Result == "recycled" then Out.Recycled = Out.Recycled + 1
+		elseif R.Result == "killed" then Out.Killed = Out.Killed + 1
+		else Out.Timeout = Out.Timeout + 1 end
+	end
+	table.sort(Out.Times)
+	Out.MedianS = Out.Times[math.max(1, math.ceil(#Out.Times / 2))]
+	return Out
+end
+
+local function CourseEnd(C, Why)
+	local S = Dbg.CourseSummary(C)
+	S.Ended = Why
+	if IsValid(C.Base) then C.Base:SetBaseActive(C.WasActive) end
+	Dbg.Course = nil
+	file.CreateDir("pb_live")
+	file.Write("pb_live/course.json", util.TableToJSON(S, true))
+	MsgN(fmt("[PB-course] %s x%d to %s (%s): arrived %d (median %s s), stalls %d, water escapes %d, recycled %d, killed %d, timeout %d, spawn failed %d",
+		S.Dupe, S.N, S.Zone, Why, S.Arrived, tostring(S.MedianS or "-"), S.Stalls, S.Water, S.Recycled, S.Killed, S.Timeout, S.Failed))
+end
+
+PB.Sched.Every("debug_course", 1, function(Now)
+	local C = Dbg.Course
+	if C and Dbg.CourseStep(C, Now) then CourseEnd(C, "done") end
+end)
+
+Command("pb_debug_course", "<base> <zone> <count 1-8> <library id|name words>", function(Ply, Args)
+	if Dbg.Course then Reply(Ply, "[PB-debug] a course is running; pb_debug_course_stop ends it") return end
+	local B, Err = FindBase(Args[1])
+	if not B then Reply(Ply, "[PB-debug] " .. Err) return end
+	local Zone
+	for _, Z in ipairs(Safe(PB.Zones.All) or {}) do
+		if tostring(Safe(Z.GetZoneName, Z)):lower() == tostring(Args[2] or ""):lower() then Zone = Z end
+	end
+	if not Zone then Reply(Ply, "[PB-debug] no zone named '" .. tostring(Args[2]) .. "'") return end
+	local N = D.ParseNumber(Args[3], 1, 8)
+	if not N then Reply(Ply, "[PB-debug] count must be 1-8") return end
+	N = math.floor(N)
+	local Want = tostring(table.concat(Args, " ", 4)):lower()
+	local Pick
+	for Id, E in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
+		if Want ~= "" and (tostring(Id):lower() == Want or tostring(E.Name or ""):lower():find(Want, 1, true)) then Pick = E break end
+	end
+	if not Pick then Reply(Ply, "[PB-debug] no library entry matches '" .. Want .. "'") return end
+	if #PB.Vehicles.Queue + N > 8 then Reply(Ply, "[PB-debug] paste queue too full for " .. N .. "; wait") return end
+	local Learned = 0
+	for _ in pairs(PB.Units.Route and PB.Units.Route.Stats or {}) do Learned = Learned + 1 end
+	local C = { Base = B, BaseName = tostring(Dbg.BaseName(B)), WasActive = Safe(B.GetBaseActive, B), ZoneName = tostring(Args[2]), Name = tostring(Pick.Name),
+		N = N, Failed = 0, Runs = {}, Start = CurTime(), Learned = { RouteContexts = Learned } }
+	Dbg.Course = C
+	B:SetBaseActive(false)
+	for _ = 1, N do
+		PB.Vehicles.Enqueue({ Base = B, Entry = Pick, Yaw = B:GetAngles().y,
+			OnSpawned = function(List, Controllers)
+				local U = PB.Units.Create(B, Pick, List, Controllers)
+				if U and Dbg.Course == C then
+					U:SetOrder({ Type = "capture", Zone = Zone, Pos = Zone:GetPos() })
+					C.Runs[#C.Runs + 1] = { U = U, T0 = CurTime() }
+				end
+			end,
+			OnFail = function() if Dbg.Course == C then C.Failed = C.Failed + 1 end end })
+	end
+	Reply(Ply, fmt("[PB-debug] course: %d x '%s' from '%s' to '%s'; base paused until done (timeout %d s); result in data/pb_live/course.json",
+		N, C.Name, C.BaseName, C.ZoneName, COURSE_TIMEOUT))
+	return true
+end, true)
+
+Command("pb_debug_course_stop", "", function(Ply)
+	if not Dbg.Course then Reply(Ply, "[PB-debug] no course is running") return end
+	CourseEnd(Dbg.Course, "stopped")
+	return true
+end, true)
+
 Command("pb_debug_timescale", "<0.1-4>", function(Ply, Args)
 	local S, Err = D.ParseNumber(Args[1], 0.1, 4)
 	if not S then Reply(Ply, "[PB-debug] timescale " .. Err) return end

@@ -70,6 +70,8 @@ when it is out of date).
 | `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
