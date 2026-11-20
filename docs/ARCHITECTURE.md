@@ -82,4 +82,6 @@ governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server
 | `PB_GEN_AB=<flags> luajit tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |
 | `python tools/live.py` | the owner's own game: live reports, probes (`pb_live_report`, `pb_debug_perf`, `pb_debug_alloc`), docs/LIVE.md |
 
+Adding to PB (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
+
 Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task queue: `STATE.md`; the plan: `PLAN.md`.
