@@ -255,6 +255,17 @@ return function(Check, Root)
 	Check(Guns == 3, "fast: guns are processed while firing and once after the release")
 	PB.CV.Debug = SavedDebug
 
+	-- Impact type guard: owner-less PB parts are props to ACF ballistics (they were "World": no damage at all).
+	local SavedACF = ACF
+	ACF = { Ballistics = { GetImpactType = function(Tr, E) return Tr.HitWorld and "World" or (E.Owner and "Prop" or "World") end } }
+	Check(PB.ACFGuards.InstallImpact() == true, "impact guard: installs over ACF's GetImpactType")
+	local Imp = ACF.Ballistics.GetImpactType
+	Check(Imp({}, { PB_Unit = {}, Valid = true }) == "Prop", "impact guard: a hit on an owner-less PB vehicle part is a prop impact")
+	Check(Imp({}, { Valid = true }) == "World" and Imp({}, { Owner = 1, Valid = true }) == "Prop", "impact guard: other entities keep ACF's answer")
+	Check(Imp({ HitWorld = true }, { PB_Unit = {}, Valid = true }) == "World", "impact guard: a world hit stays a world hit")
+	Check(PB.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == Imp, "impact guard: installing twice does not wrap twice")
+	ACF = SavedACF
+
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
 	local MP = { PB_Unit = MU, PB_Mass = 200 }

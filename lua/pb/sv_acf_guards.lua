@@ -89,11 +89,38 @@ function G.InstallCPPI()
 	return true
 end
 
+-- Impact type guard. ACF decides what a shell hit from the target's prop-protection owner: no valid CPPI owner means
+-- "World" (ballistics_sv.lua Ballistics.GetImpactType), so the round takes the world-impact path and the part takes no
+-- damage. PB vehicles are owner-less (world-owned: no player is blamed or charged for them), so every shell, the
+-- player's and other PB vehicles', passed through them as map geometry. PB parts (Ent.PB_Unit, live or wreck) are
+-- props; every other entity gets ACF's own answer.
+G.ImpactFixed = 0
+function G.InstallImpact()
+	local B = ACF and ACF.Ballistics
+	local F = B and B.GetImpactType
+	if type(F) ~= "function" then return false, "ACF ballistics not loaded" end
+	if F == G.ImpactGuarded then return true end
+	G.ImpactOriginal = F
+	G.ImpactGuarded = function(Trace, Entity, ...)
+		if Trace and not Trace.HitWorld and Entity and Entity.PB_Unit and IsValid(Entity) then
+			G.ImpactFixed = G.ImpactFixed + 1
+			return "Prop"
+		end
+		return F(Trace, Entity, ...)
+	end
+	B.GetImpactType = G.ImpactGuarded
+	return true
+end
+
 hook.Add("InitPostEntity", "PB_ACFGuards", function()
 	local Ok, Why = G.Install()
 	MsgN("[PB] ACF map-penetration loop guard: " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
 	Ok, Why = G.InstallCPPI()
 	MsgN("[PB] prop-protection owner guard: " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
+	Ok, Why = G.InstallImpact()
+	MsgN("[PB] ACF impact-type guard (PB vehicles take damage): " .. (Ok and "installed" or ("skipped: " .. tostring(Why))))
 end)
+if timer and timer.Create then timer.Create("PB_ImpactGuardWatch", 15, 0, function() G.InstallImpact() end) end -- survives ACF Lua refreshes
+if ACF and ACF.Ballistics then G.InstallImpact() end
 if FindMetaTable and FindMetaTable("Entity") and GAMEMODE then G.InstallCPPI() end -- lua refresh mid-game
 

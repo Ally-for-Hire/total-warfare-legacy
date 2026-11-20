@@ -59,6 +59,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 46 | Soldiers think at 20 Hz, a Vector per bot per tick | | think at next scan/shot, moving flag, no Scan closure | F |
 | 47 | Far fights silent ("the war should feel like something happening around you") | | distant war: sound-delayed directional rumble and flash (docs/AMBIENCE.md) | F T (live: O) |
 | 48 | No proof of what is optimal | | docs/MODEL.md: formal problem, lower bound per feature, gaps; tools/bench (counting engine, scaling); G1-G6 done (travel userdata 129 -> 37/tick at N=16) | F T (live: O, calibration: O) |
+| 49 | Owner's ACF contraption cannot damage PB tanks (owner "N/A"); likely also why PB tanks never killed each other (fin1: no hits/kills) | ACF Ballistics.GetImpactType: no CPPI owner = "World" impact, no damage; PB parts are world-owned since the Nadmod owner guard | PB wraps GetImpactType: PB parts (PB_Unit) are props; re-installed every 15 s | F T (live: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -482,3 +483,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).
 - 2026-11-19: owner goal "make this cost 0 ms and look amazing". GC hitches measured (docs/PERF.md). Dormancy, ghost travel (off by default), fast-lane gating, pooled Sense, soldier think rates, distant-war ambience. Tests 500 pass; nothing checked live yet (owner away, no server launches while they play another game).
 - 2026-11-19: formal model docs/MODEL.md and cost bench tools/bench (docs/BENCH.md); G1 turret rest, G2 health by events, G3 spatial grid, G4-G6 one read per tick / ghost offsets. Tests 507.
+- 2026-11-19: owner report "can't damage tanks, owner n/a": ACF treats owner-less props as world on impact. Impact-type guard added (sv_acf_guards.lua).

@@ -99,7 +99,7 @@ end
 hook.Add("EntityTakeDamage", "PB_Aggro", function(Target, Dmg)
 	local Base = PBOwner(Target)
 	if not Base then return end
-	-- PB pastes are attributed to a real player for ACF permissions; never blame them for NPC fire.
+	-- PB vehicles are owner-less (world-owned); fire from PB vehicles or soldiers never provokes a faction against a player.
 	local Inflictor = Dmg:GetInflictor()
 	if IsValid(Inflictor) and (Inflictor.PB_Unit or Inflictor.PB_Squad) then return end
 	local Ply = PlayerFrom(Dmg:GetAttacker()) or PlayerFrom(Dmg:GetInflictor())
