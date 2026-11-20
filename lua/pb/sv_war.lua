@@ -98,12 +98,13 @@ local function NavCandidates(Anchor)
 	local Nav = PB.Nav
 	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
 	local Root = Nav.Nearest(Anchor)
-	local Comp = Root and Nav.Comp[Root]
+	local CompOf = Nav.DryComp or Nav.Comp -- dry pieces: no war split across water
+	local Comp = Root and CompOf[Root]
 	local Stride = math.max(1, math.floor(Nav.Count / 1500))
 	-- Sample the graph, counting nodes under open sky per connected piece.
 	local Sky, SkyBest, SkyBestN, Outdoor = {}, nil, 0, {}
 	for N = 1, Nav.Count, Stride do
-		local C = Nav.Comp[N]
+		local C = CompOf[N]
 		if C and Outdoors(Nav.Pos[N]) then
 			Outdoor[#Outdoor + 1] = N
 			Sky[C] = (Sky[C] or 0) + 1
@@ -117,7 +118,7 @@ local function NavCandidates(Anchor)
 		local Keep = math.max(1, math.floor(#Outdoor / 700))
 		for I = 1, #Outdoor, Keep do
 			local N = Outdoor[I]
-			if Nav.Comp[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Comp end
+			if CompOf[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Nav.Comp[N] end
 		end
 		return Cands, Comps
 	end
