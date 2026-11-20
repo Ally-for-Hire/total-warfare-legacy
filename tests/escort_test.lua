@@ -25,14 +25,14 @@ return function(check, root)
 	check(e.Think(near) == false and near.EscortPly == nil, "escort: ends when the player falls")
 	-- Ping: the zone nearest the crosshair becomes the side's objective for a while.
 	local savedZones, savedIntel = PB.Zones, PB.Intel
-	local ZA = { Valid = true, GetPos = function() return Vector(500, 0, 0) end, GetZoneName = function() return "A" end }
-	local ZB = { Valid = true, GetPos = function() return Vector(9000, 0, 0) end }
-	PB.Zones = { All = function() return { ZB, ZA } end }
+	local za = { Valid = true, GetPos = function() return Vector(500, 0, 0) end, GetZoneName = function() return "A" end }
+	local zb = { Valid = true, GetPos = function() return Vector(9000, 0, 0) end }
+	PB.Zones = { All = function() return { zb, za } end }
 	dofile(root .. "lua/pb/sv_intel.lua")
 	ply.GetEyeTrace = function() return { Hit = true, HitPos = Vector(400, 0, 0) } end
 	alive = true
 	local okp, z = e.Ping(ply)
-	check(okp and z == ZA and PB.Intel.PingedZone(mine, CurTime()) == ZA, "ping: the zone nearest the crosshair is the side's objective")
+	check(okp and z == za and PB.Intel.PingedZone(mine, CurTime()) == za, "ping: the zone nearest the crosshair is the side's objective")
 	check(PB.Intel.PingedZone(mine, CurTime() + 200) == nil and PB.Intel.PingedZone(theirs, CurTime()) == nil, "ping: it lapses after 2 minutes and only counts for that side")
 	ply.GetEyeTrace = function() return { Hit = true, HitPos = Vector(5000, 5000, 0) } end
 	check(e.Ping(ply) == false, "ping: nothing within 3000 u of the crosshair, nothing pinged")

@@ -60,8 +60,8 @@ function V.SeedBundled()
 		if e.Unsupported and e.Role == "auto" then e.Enabled = false end
 	end
 	-- Bundled dupes ACF no longer ships disappear from the library.
-	for ID, e in pairs(V.Library) do
-		if e.Bundled and not seen[ID] then V.Library[ID] = nil end
+	for id, e in pairs(V.Library) do
+		if e.Bundled and not seen[id] then V.Library[id] = nil end
 	end
 	V.Save()
 	print(string.format("[PB] Vehicle library: %d bundled ACF public dupes", #found))
@@ -100,11 +100,11 @@ function V.Add(path, name, role)
 	return true
 end
 
-function V.Remove(ID)
-	local e = V.Library[ID]
+function V.Remove(id)
+	local e = V.Library[id]
 	if e and e.Bundled then e.Enabled = false V.Save() return end -- bundled entries just disable
-	V.Library[ID] = nil
-	V.Cache[ID] = nil
+	V.Library[id] = nil
+	V.Cache[id] = nil
 	V.Save()
 end
 
@@ -330,8 +330,8 @@ function V.FindSpawnSpot(center, footprint, facing, filter)
 	local comp = root and nav.Comp[root]
 	local function OnNav(p)
 		if not comp then return true, nil end
-		local n, D2 = nav.Nearest(p, comp)
-		return n ~= nil and D2 < 250 * 250, n
+		local n, d2 = nav.Nearest(p, comp)
+		return n ~= nil and d2 < 250 * 250, n
 	end
 	local step = 360 / 12
 	local cands, seen = {}, {}
@@ -382,8 +382,8 @@ function V.FindSpawnSpot(center, footprint, facing, filter)
 	if not (nav and nav.Ready) then return end
 	local near, maxD2 = {}, 3500 * 3500
 	for n = 1, nav.Count do
-		local D2 = nav.Pos[n]:DistToSqr(center)
-		if D2 < maxD2 and D2 > 200 * 200 and (not comp or nav.Comp[n] == comp) then near[#near + 1] = { N = n, D2 = D2 } end
+		local d2 = nav.Pos[n]:DistToSqr(center)
+		if d2 < maxD2 and d2 > 200 * 200 and (not comp or nav.Comp[n] == comp) then near[#near + 1] = { N = n, D2 = d2 } end
 	end
 	table.sort(near, function(a, b) return a.D2 < b.D2 end)
 	for i = 1, math.min(#near, 40) do
@@ -521,9 +521,9 @@ local function WarmParts(caches)
 				local key = isstring(cl) and cl .. "|" .. tostring(ent.Model)
 				if key and not warmed[key] and (pass == 2 or not warmed[cl]) then
 					warmed[key], warmed[cl] = true, true
-					local done, T0 = PB.Sched.Span("veh.warmpart"), SysTime()
+					local done, t0 = PB.Sched.Span("veh.warmpart"), SysTime()
 					local ok, why = PB.Paste.WarmPart(ent, warmPos, Angle(0, 0, 0))
-					local ms, old = (SysTime() - T0) * 1000, V.WarmStats[cl] -- per class: the worst model, or a failure
+					local ms, old = (SysTime() - t0) * 1000, V.WarmStats[cl] -- per class: the worst model, or a failure
 					if not old or ms > old.Ms or not ok then
 						V.WarmStats[cl] = { Ms = ms, Ok = ok, Why = why, Model = tostring(ent.Model), N = (old and old.N or 0) + 1 }
 					else
@@ -541,14 +541,14 @@ end
 function V.Warmup()
 	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
 	local ids, caches = {}, {}
-	for ID, e in pairs(V.Library) do
-		if e.Enabled and not e.Unsupported then ids[#ids + 1] = ID end
+	for id, e in pairs(V.Library) do
+		if e.Enabled and not e.Unsupported then ids[#ids + 1] = id end
 	end
 	table.sort(ids)
 	V.WarmStats = {}
-	for _, ID in ipairs(ids) do
+	for _, id in ipairs(ids) do
 		local done = PB.Sched.Span("veh.decode")
-		local c = V.Decode(V.Library[ID])
+		local c = V.Decode(V.Library[id])
 		done()
 		if c then -- model precache loads from disk: yield between models once the tick budget is spent
 			caches[#caches + 1] = c
@@ -598,9 +598,9 @@ V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (tools/tests); never 
 
 local function Fallback(req, spot, yaw, why)
 	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(why) .. ")")
-	local T0 = SysTime()
+	local t0 = SysTime()
 	local items, controllers, err = V.Spawn(req.Entry, spot, yaw, "ad2")
-	Record((SysTime() - T0) * 1000, nil, "ad2")
+	Record((SysTime() - t0) * 1000, nil, "ad2")
 	V.PasteStats.Fallbacks = V.PasteStats.Fallbacks + 1
 	if not items then
 		if req.OnFail then req.OnFail(err) end

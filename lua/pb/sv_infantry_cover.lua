@@ -67,15 +67,15 @@ function Inf.CoverSpots(squad, from, threat, now)
 	return spots
 end
 
-local function Run(NPC, pos)
-	NPC.PB_Goal = pos
-	NPC:SetLastPosition(pos)
-	NPC:SetSchedule(SCHED_FORCED_GO_RUN)
+local function Run(npc, pos)
+	npc.PB_Goal = pos
+	npc:SetLastPosition(pos)
+	npc:SetSchedule(SCHED_FORCED_GO_RUN)
 end
 
 --- After a launch: run to a hidden spot (else sideways), and keep the squad brain off him for a few seconds.
-function Inf.Scoot(NPC, squad, threat, now)
-	local p = NPC:GetPos()
+function Inf.Scoot(npc, squad, threat, now)
+	local p = npc:GetPos()
 	local best
 	for _, s in ipairs(Inf.CoverSpots(squad, p, threat, now)) do
 		if s.Hidden and s.Pos:DistToSqr(p) > 90 * 90 then best = s.Pos break end
@@ -86,20 +86,20 @@ function Inf.Scoot(NPC, squad, threat, now)
 		side:Normalize()
 		best = p + side * (math.random() < 0.5 and -260 or 260)
 	end
-	NPC.PB_ScootUntil = now + 3.5
-	Run(NPC, best)
+	npc.PB_ScootUntil = now + 3.5
+	Run(npc, best)
 end
 
 --- The best target is hidden: go to a cached Peek spot, else one of six ring spots that can see it (TPG ring).
-function Inf.SeekShot(NPC, squad, TP, now)
-	if now < (NPC.PB_ATSeek or 0) then return end
-	NPC.PB_ATSeek = now + 5
+function Inf.SeekShot(npc, squad, tp, now)
+	if now < (npc.PB_ATSeek or 0) then return end
+	npc.PB_ATSeek = now + 5
 	local c = squad.Cover
-	if c and now < c.Until and c.Threat:DistToSqr(TP) < 600 * 600 then
-		for _, s in ipairs(c.Spots) do if s.Peek then Run(NPC, s.Pos) return end end
+	if c and now < c.Until and c.Threat:DistToSqr(tp) < 600 * 600 then
+		for _, s in ipairs(c.Spots) do if s.Peek then Run(npc, s.Pos) return end end
 	end
-	local base = NPC:GetPos()
-	local yaw = (TP - base):Angle().y
+	local base = npc:GetPos()
+	local yaw = (tp - base):Angle().y
 	for _, dist in ipairs({ 220, 420 }) do
 		for _, off in ipairs({ 0, -60, 60 }) do
 			local spot = base + Angle(0, yaw + off, 0):Forward() * dist
@@ -107,7 +107,7 @@ function Inf.SeekShot(NPC, squad, TP, now)
 			util.TraceLine(Tr)
 			if Out.Hit and not Out.StartSolid then
 				local ground = Out.HitPos
-				if not Blocked(ground + UP * 60, TP) then Run(NPC, ground) return end
+				if not Blocked(ground + UP * 60, tp) then Run(npc, ground) return end
 			end
 		end
 	end

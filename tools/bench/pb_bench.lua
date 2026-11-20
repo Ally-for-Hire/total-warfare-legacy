@@ -95,12 +95,12 @@ end
 local function Calibrate(m)
 	local e = m.Ent("prop_physics", { px = 1, py = 2, pz = 3 })
 	local n = 400000
-	local T0 = Clock()
+	local t0 = Clock()
 	for _ = 1, n do e:GetPos() end
-	local perGetPos = (Clock() - T0) / n
-	T0 = Clock()
+	local perGetPos = (Clock() - t0) / n
+	t0 = Clock()
 	for _ = 1, n do e:GetClass() end
-	local perCall = (Clock() - T0) / n
+	local perCall = (Clock() - t0) / n
 	local before = collectgarbage("count")
 	collectgarbage("stop")
 	for _ = 1, 20000 do local _ = m.V(1, 2, 3) end
@@ -181,10 +181,10 @@ local function Run(name, sc, n)
 				local p = { Name = name, N = 0, KB = 0, S = 0 } -- S: inclusive seconds (QPC), mock engine calls included
 				prof[#prof + 1] = p
 				PB.Units.Meta[name] = function(...)
-					local K0, T0 = collectgarbage("count"), Clock()
-					local a, B2 = orig(...)
-					p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - K0), p.S + (Clock() - T0)
-					return a, B2
+					local k0, t0 = collectgarbage("count"), Clock()
+					local a, b2 = orig(...)
+					p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - k0), p.S + (Clock() - t0)
+					return a, b2
 				end
 			end
 		end
@@ -195,9 +195,9 @@ local function Run(name, sc, n)
 			local p = { Name = label, N = 0, KB = 0, S = 0 }
 			prof[#prof + 1] = p
 			set(function(...)
-				local K0, T0 = collectgarbage("count"), Clock()
+				local k0, t0 = collectgarbage("count"), Clock()
 				orig(...)
-				p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - K0), p.S + (Clock() - T0)
+				p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - k0), p.S + (Clock() - t0)
 			end)
 		end
 		for tName, task in pairs(PB.Sched.Tasks) do Wrap("task:" .. tName, function() return task.Fn end, function(f) task.Fn = f end) end
@@ -209,18 +209,18 @@ local function Run(name, sc, n)
 	local ticks, pbTime = 0, 0
 	collectgarbage("collect")
 	collectgarbage("stop")
-	local KB0 = collectgarbage("count")
+	local kb0 = collectgarbage("count")
 	local stop = m.Now + Opt.seconds
 	while m.Now < stop do
 		m.Now = m.Now + dt
 		w.Step(dt)
 		m.RunTimers()
-		local T0 = Clock()
+		local t0 = Clock()
 		tick()
-		pbTime = pbTime + (Clock() - T0)
+		pbTime = pbTime + (Clock() - t0)
 		ticks = ticks + 1
 	end
-	local KB = collectgarbage("count") - KB0
+	local kb = collectgarbage("count") - kb0
 	collectgarbage("restart")
 	collectgarbage("collect")
 	-- Split counts: PB's own (inside the scheduler) vs modelled ACF per-tick work (outside it).
@@ -236,7 +236,7 @@ local function Run(name, sc, n)
 	local pBud = uDs - slewAngles
 	local mock = calls * cost.Call + pBud * cost.UD
 	local lua = math.max(pbTime - mock, 0)
-	local tableKB = math.max(KB - uDs * cost.VecKB, 0)
+	local tableKB = math.max(kb - uDs * cost.VecKB, 0)
 	local dormant, ghost, alive = 0, 0, 0
 	for _, u in ipairs(units.List) do
 		if u.Alive then alive = alive + 1 end
@@ -319,22 +319,22 @@ local function RunSoldiers(name, sc, s)
 	local function Tick(measure)
 		m.Now = m.Now + dt
 		m.RunTimers()
-		local T0 = Clock()
+		local t0 = Clock()
 		for _, bot in ipairs(all) do
 			if bot.Valid then
 				if m.Now >= (bot.NextThinkAt or 0) then bot.NextThinkAt = m.Now + 1 / 66 bot:Think() end
 				bot:BodyUpdate()
 			end
 		end
-		return Clock() - T0
+		return Clock() - t0
 	end
 	for _ = 1, 66 * 5 do Tick() end
 	m.Reset()
 	collectgarbage("collect")
 	collectgarbage("stop")
-	local KB0, time, ticks = collectgarbage("count"), 0, 0
+	local kb0, time, ticks = collectgarbage("count"), 0, 0
 	for _ = 1, 66 * Opt.seconds do time = time + Tick() ticks = ticks + 1 end
-	local KB = collectgarbage("count") - KB0
+	local kb = collectgarbage("count") - kb0
 	collectgarbage("restart")
 	local calls, uDs = 0, 0
 	local top = {}
@@ -344,7 +344,7 @@ local function RunSoldiers(name, sc, s)
 	local lua = math.max(time - calls * cost.Call - uDs * cost.UD, 0)
 	local thinks = m.Calls.NextThink or 0
 	local r = { Scenario = name, N = s, LuaUsPerTick = lua / ticks * 1e6, CallsPerTick = calls / ticks, UDPerTick = uDs / ticks,
-		Traces = ((m.Calls["util.TraceLine"] or 0) + (m.Calls["util.TraceHull"] or 0)) / ticks, AIO = 0, TableKBps = math.max(KB - uDs * cost.VecKB, 0) / Opt.seconds,
+		Traces = ((m.Calls["util.TraceLine"] or 0) + (m.Calls["util.TraceHull"] or 0)) / ticks, AIO = 0, TableKBps = math.max(kb - uDs * cost.VecKB, 0) / Opt.seconds,
 		ACFCallsPerTick = 0, ACFUDPerTick = 0, HeldKBPerUnit = 0, Dormant = 0, Alive = s, ThinksPerSec = thinks / Opt.seconds / s,
 		Shots = m.Calls.FireBullets or 0, Top = {} }
 	local perTick = {}
@@ -416,15 +416,15 @@ for _, Name in ipairs(SOLDIER_ORDER) do
 end
 if Opt.json then
 	local F = assert(io.open(Opt.json, "w"))
-	local function J(V2)
-		if type(V2) == "table" then
-			local parts, isArr = {}, #V2 > 0
-			if isArr then for _, x in ipairs(V2) do parts[#parts + 1] = J(x) end return "[" .. table.concat(parts, ",") .. "]" end
-			for k, x in pairs(V2) do parts[#parts + 1] = string.format("%q:%s", k, J(x)) end
+	local function J(v2)
+		if type(v2) == "table" then
+			local parts, isArr = {}, #v2 > 0
+			if isArr then for _, x in ipairs(v2) do parts[#parts + 1] = J(x) end return "[" .. table.concat(parts, ",") .. "]" end
+			for k, x in pairs(v2) do parts[#parts + 1] = string.format("%q:%s", k, J(x)) end
 			return "{" .. table.concat(parts, ",") .. "}"
-		elseif type(V2) == "string" then return string.format("%q", V2)
-		elseif type(V2) == "number" then return string.format("%.4f", V2) end
-		return tostring(V2)
+		elseif type(v2) == "string" then return string.format("%q", v2)
+		elseif type(v2) == "number" then return string.format("%.4f", v2) end
+		return tostring(v2)
 	end
 	F:write(J(Results))
 	F:close()

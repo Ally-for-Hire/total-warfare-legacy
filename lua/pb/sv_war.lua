@@ -202,15 +202,15 @@ local function PresetWants(cands, count)
 	local p = PB.MapPresets[game.GetMap()]
 	if not (p and count == 2 and cands and #cands > 0) then return end
 	local want = {}
-	local X1, Y1, X2, Y2 = p[1] and p[1][1], p[1] and p[1][2], p[2] and p[2][1], p[2] and p[2][2]
-	if not (NC.Finite(X1) and NC.Finite(Y1) and NC.Finite(X2) and NC.Finite(Y2)) then return end
+	local x1, y1, x2, y2 = p[1] and p[1][1], p[1] and p[1][2], p[2] and p[2][1], p[2] and p[2][2]
+	if not (NC.Finite(x1) and NC.Finite(y1) and NC.Finite(x2) and NC.Finite(y2)) then return end
 	-- Presets are whole-map team spawns; PB armies fight best ~9000 u apart. Keep the axis, pull both ends in.
-	local d = math.sqrt((X2 - X1) ^ 2 + (Y2 - Y1) ^ 2)
+	local d = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
 	if d > PRESET_MAX_SEP then
-		local mx, my, k = (X1 + X2) / 2, (Y1 + Y2) / 2, PRESET_SEP / d
-		X1, Y1, X2, Y2 = mx + (X1 - mx) * k, my + (Y1 - my) * k, mx + (X2 - mx) * k, my + (Y2 - my) * k
+		local mx, my, k = (x1 + x2) / 2, (y1 + y2) / 2, PRESET_SEP / d
+		x1, y1, x2, y2 = mx + (x1 - mx) * k, my + (y1 - my) * k, mx + (x2 - mx) * k, my + (y2 - my) * k
 	end
-	local pts = { { X1, Y1 }, { X2, Y2 } }
+	local pts = { { x1, y1 }, { x2, y2 } }
 	for i = 1, 2 do
 		local x, y = pts[i][1], pts[i][2]
 		local near = math.huge

@@ -17,9 +17,9 @@ local function SkipSpace(s, i)
 		if c:match("%s") then
 			i = i + 1
 		elseif s:sub(i, i + 1) == "--" then
-			local NL = s:find("\n", i, true)
-			if not NL then return #s + 1 end
-			i = NL + 1
+			local nl = s:find("\n", i, true)
+			if not nl then return #s + 1 end
+			i = nl + 1
 		else
 			return i
 		end

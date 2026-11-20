@@ -28,7 +28,7 @@ return function(check, root)
 	for i = 1, 100 do pos[i], comp[i] = Vector(i * 100, 0, 0), 1 end      -- surface piece around the aim point
 	for i = 101, 600 do pos[i], comp[i] = Vector(i * 100, 0, -5000), 2 end -- larger piece under the map
 	PB.Nav = { Ready = true, Count = 600, Pos = pos, Comp = comp, DryComp = comp,
-		Nearest = function(p) local b, BD for i = 1, 600 do local d = pos[i]:DistToSqr(p) if not BD or d < BD then b, BD = i, d end end return b end }
+		Nearest = function(p) local b, bd for i = 1, 600 do local d = pos[i]:DistToSqr(p) if not bd or d < bd then b, bd = i, d end end return b end }
 	local cands = PB.WarNavCandidates(Vector(500, 0, 0))
 	local under = 0
 	for _, c in ipairs(cands or {}) do if c.z < -1000 then under = under + 1 end end

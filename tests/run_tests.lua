@@ -232,10 +232,10 @@ Nav.Request({}, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Stra
 Nav.Request({ 2 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), { { Vector(3800, 4000, 0), 1500 * 1500, 10 } }, function(p) Avoided = p end)
 for _ = 1, 5 do Tick() end
 local function SegDist(a, b, c)
-	local AB, AC = b - a, c - a
-	local l = AB:Dot(AB)
-	local t = l > 0 and math.Clamp(AC:Dot(AB) / l, 0, 1) or 0
-	return (a + AB * t):Distance(c)
+	local ab, ac = b - a, c - a
+	local l = ab:Dot(ab)
+	local t = l > 0 and math.Clamp(ac:Dot(ab) / l, 0, 1) or 0
+	return (a + ab * t):Distance(c)
 end
 local function MinDistTo(path, c)
 	local m, prev = math.huge, Vector(0, 4000, 0)
@@ -410,7 +410,7 @@ end
 
 -- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
-PB.Sched.Every("slow_test_task", 1, function() local T0 = os.clock() while os.clock() - T0 < 0.06 do end end)
+PB.Sched.Every("slow_test_task", 1, function() local t0 = os.clock() while os.clock() - t0 < 0.06 do end end)
 PB.Sched.Tasks.slow_test_task.Next = 0
 Tick()
 local Slow = PB.Sched.Stats.Slow
@@ -426,7 +426,7 @@ Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 PB.Sched.Every("span_test_task", 1, function()
 	local done = PB.Sched.Span("phase_a")
-	local T0 = os.clock() while os.clock() - T0 < 0.04 do end
+	local t0 = os.clock() while os.clock() - t0 < 0.04 do end
 	done()
 	done = PB.Sched.Span("phase_b")
 	done()
@@ -1327,7 +1327,7 @@ do
 	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
 	local function Run(name, argStr, ply)
 		local args = {}
-		for W2 in argStr:gmatch("%S+") do args[#args + 1] = W2 end
+		for w2 in argStr:gmatch("%S+") do args[#args + 1] = w2 end
 		Prints = {}
 		Cmds[name](ply, name, args, argStr)
 		return table.concat(Prints, "\n")
@@ -1372,7 +1372,7 @@ do
 	Check(Out[5]:find("Not moving%?") and Out[5]:find("Not shooting%?") and Out[7]:find("death") and Out[8]:find("recorder ON"), "debug commands: why, events and status read in a console")
 	Check(CountActions() == 0, "debug commands: rejected actions are not logged as actions")
 	local Msgs = {}
-	local Ply = { IsSuperAdmin = function() return false end, SteamID = function() return "S1" end, Nick = function() return "p" end, PrintMessage = function(_, _, M2) Msgs[#Msgs + 1] = M2 end }
+	local Ply = { IsSuperAdmin = function() return false end, SteamID = function() return "S1" end, Nick = function() return "p" end, PrintMessage = function(_, _, m2) Msgs[#Msgs + 1] = m2 end }
 	Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "")
 	Check(Msgs[1] and Msgs[1]:find("superadmin only"), "debug commands: non-superadmins are refused")
 	Ply.IsSuperAdmin = function() return true end
@@ -1620,7 +1620,7 @@ do
 	Check(Traces == 68, "cover: refreshed after 15 s")
 	-- Posture: riflemen go to hidden spots, the AT soldier is left to the AT job.
 	local Moves = {}
-	local function NPC(AT) local n = { PB_AT = AT, P = Vector(0, 0, 0) } function n:GetPos() return self.P end function n:SetLastPosition(p) Moves[self] = p end function n:SetSchedule() end return n end
+	local function NPC(at) local n = { PB_AT = at, P = Vector(0, 0, 0) } function n:GetPos() return self.P end function n:SetLastPosition(p) Moves[self] = p end function n:SetSchedule() end return n end
 	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
 	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
 	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")

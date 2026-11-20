@@ -15,9 +15,9 @@ function PB.ActiveBases()
 	return out
 end
 
-function PB.FindBaseByID(ID)
+function PB.FindBaseByID(id)
 	for base in pairs(Bases) do
-		if IsValid(base) and base:GetPersistID() == ID then return base end
+		if IsValid(base) and base:GetPersistID() == id then return base end
 	end
 end
 
@@ -25,15 +25,15 @@ end
 function PB.BasesHostile(a, b)
 	if a == b then return false end
 	if not (IsValid(a) and IsValid(b)) then return false end
-	local AA, BA = a:GetAlliance(), b:GetAlliance()
-	return AA == 0 or AA ~= BA
+	local aa, ba = a:GetAlliance(), b:GetAlliance()
+	return aa == 0 or aa ~= ba
 end
 
 --- The base a player fights for, if any (joined via the PB Menu).
 function PB.PlayerBase(ply)
-	local ID = ply.PB_FactionID
-	if not ID or ID == "" then return end
-	return PB.FindBaseByID(ID)
+	local id = ply.PB_FactionID
+	if not id or id == "" then return end
+	return PB.FindBaseByID(id)
 end
 
 -- Allied bases share one "side": provoking one provokes its allies.
@@ -146,8 +146,8 @@ hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
 	end
 end)
 
-hook.Add("OnNPCKilled", "PB_Aggro", function(NPC, attacker, inflictor)
-	local base = PBOwner(NPC)
+hook.Add("OnNPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
+	local base = PBOwner(npc)
 	local ply = base and (PlayerFrom(attacker) or PlayerFrom(inflictor))
 	if ply then PB.Provoke(ply, base, true) end
 end)

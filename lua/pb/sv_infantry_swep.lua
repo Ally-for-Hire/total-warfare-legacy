@@ -45,11 +45,11 @@ end
 
 --- The soldier's pack launcher of Class (any held one when Class is nil, the active one first), or nil when he holds
 --- none PB can steer.
-function Inf.SwepOf(NPC, class)
-	if not IsValid(NPC) then return end
-	local a = NPC:GetActiveWeapon()
+function Inf.SwepOf(npc, class)
+	if not IsValid(npc) then return end
+	local a = npc:GetActiveWeapon()
 	if IsValid(a) and (not class or a:GetClass() == class) and Steerable(a) then return a end
-	local ok, items = pcall(NPC.GetWeapons, NPC)
+	local ok, items = pcall(npc.GetWeapons, npc)
 	if not (ok and istable(items)) then return end
 	for _, w in ipairs(items) do
 		if IsValid(w) and (not class or w:GetClass() == class) and Steerable(w) then return w end
@@ -57,9 +57,9 @@ function Inf.SwepOf(NPC, class)
 end
 
 --- Classes of the pack launchers the soldier holds (Out is reused).
-function Inf.HeldLaunchers(NPC, out)
+function Inf.HeldLaunchers(npc, out)
 	for i = #out, 1, -1 do out[i] = nil end
-	local ok, items = pcall(NPC.GetWeapons, NPC)
+	local ok, items = pcall(npc.GetWeapons, npc)
 	if ok and istable(items) then
 		for _, w in ipairs(items) do if IsValid(w) and IsLauncher[w:GetClass()] then out[#out + 1] = w:GetClass() end end
 	end
@@ -67,28 +67,28 @@ function Inf.HeldLaunchers(NPC, out)
 end
 
 --- Aim angle for a dumb rocket of Speed (u/s) from Start: intercept lead plus the drop over the flight time.
-function Inf.SwepAim(start, TP, TV, speed, g)
-	local lead, t = Aim.LeadPoint(start, TP, TV, speed, 3)
+function Inf.SwepAim(start, tp, tv, speed, g)
+	local lead, t = Aim.LeadPoint(start, tp, tv, speed, 3)
 	t = t or start:Distance(lead) / speed
 	return (lead + UP * (0.5 * g * t * t) - start):Angle()
 end
 
-local function TagMissile(pos, NPC, m)
+local function TagMissile(pos, npc, m)
 	for _, e in ipairs(ents.FindInSphere(pos, 160)) do
-		if e:GetClass() == "acf_missile" and e.Owner == NPC and not e.PB_ATM then e.PB_ATM = m return e end
+		if e:GetClass() == "acf_missile" and e.Owner == npc and not e.PB_ATM then e.PB_ATM = m return e end
 	end
 end
 
 --- Fires the soldier's ACF launcher at target T (sv_infantry_at.lua target record). Returns the outcome record or nil.
-function Inf.FireSwep(NPC, t, TP, TV, ctx, rangeKey, class)
-	local w = Inf.SwepOf(NPC, class)
+function Inf.FireSwep(npc, t, tp, tv, ctx, rangeKey, class)
+	local w = Inf.SwepOf(npc, class)
 	if not w then return end
-	if NPC:GetActiveWeapon() ~= w then pcall(NPC.SelectWeapon, NPC, w:GetClass()) end -- PB fires it either way; this is the look
-	local okPos, start = pcall(NPC.GetShootPos, NPC)
-	if not (okPos and isvector(start)) then start = NPC:GetPos() + UP * 60 end
+	if npc:GetActiveWeapon() ~= w then pcall(npc.SelectWeapon, npc, w:GetClass()) end -- PB fires it either way; this is the look
+	local okPos, start = pcall(npc.GetShootPos, npc)
+	if not (okPos and isvector(start)) then start = npc:GetPos() + UP * 60 end
 	local speed = (tonumber(w.ACFMuzzleVel) or 82) * 39.37
-	local ang = Inf.SwepAim(start, TP, TV, speed, Gravity and Gravity:GetFloat() or 600)
-	NPC:SetAngles(Angle(0, ang.y, 0)) -- face the shot so the launch reads right
+	local ang = Inf.SwepAim(start, tp, tv, speed, Gravity and Gravity:GetFloat() or 600)
+	npc:SetAngles(Angle(0, ang.y, 0)) -- face the shot so the launch reads right
 	local clip = w:Clip1()
 	if clip < 1 then w:SetClip1(1) clip = 1 end
 	if isfunction(w.CancelReload) then pcall(w.CancelReload, w) end
@@ -100,10 +100,10 @@ function Inf.FireSwep(NPC, t, TP, TV, ctx, rangeKey, class)
 		return
 	end
 	if w:Clip1() >= clip then return end -- the SWEP refused the shot (ACF_FireShell hook, reload, ...)
-	local m = { Owner = NPC, Squad = NPC.PB_Squad, Target = t, Born = CurTime(), Ctx = ctx, RangeKey = rangeKey,
+	local m = { Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Ctx = ctx, RangeKey = rangeKey,
 		Weapon = "swep", Launcher = w:GetClass(), Dmg = 0, Value = t.Value or 100 }
-	m.Ent = TagMissile(start, NPC, m)
-	NPC.PB_SwepM = m
-	hook.Run("PB_ATLaunched", NPC, t.Unit or t, "swep")
+	m.Ent = TagMissile(start, npc, m)
+	npc.PB_SwepM = m
+	hook.Run("PB_ATLaunched", npc, t.Unit or t, "swep")
 	return m
 end

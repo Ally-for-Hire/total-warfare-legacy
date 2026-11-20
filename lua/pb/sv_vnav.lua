@@ -36,18 +36,18 @@ end
 -- Cell helpers -------------------------------------------------------------------------------------------------------
 
 local function CellXY(x, y) return math_floor(x / VN.Step) - VN.X0, math_floor(y / VN.Step) - VN.Y0 end
-local function Index(CX, CY)
-	if CX < 0 or CY < 0 or CX >= VN.W or CY >= VN.H then return nil end
-	return CY * VN.W + CX + 1
+local function Index(cx, cy)
+	if cx < 0 or cy < 0 or cx >= VN.W or cy >= VN.H then return nil end
+	return cy * VN.W + cx + 1
 end
 local function Center(i)
-	local CX, CY = (i - 1) % VN.W, math_floor((i - 1) / VN.W)
-	return (CX + VN.X0 + 0.5) * VN.Step, (CY + VN.Y0 + 0.5) * VN.Step
+	local cx, cy = (i - 1) % VN.W, math_floor((i - 1) / VN.W)
+	return (cx + VN.X0 + 0.5) * VN.Step, (cy + VN.Y0 + 0.5) * VN.Step
 end
 local function EdgeClass(i, d) return string_byte(VN.E, (i - 1) * 8 + d) or 0 end
 local function Neighbor(i, d)
-	local CX, CY = (i - 1) % VN.W, math_floor((i - 1) / VN.W)
-	return Index(CX + DX[d], CY + DY[d])
+	local cx, cy = (i - 1) % VN.W, math_floor((i - 1) / VN.W)
+	return Index(cx + DX[d], cy + DY[d])
 end
 local function EdgeKey(i, d)
 	if d <= 4 then return i * 8 + d end
@@ -66,16 +66,16 @@ end
 --- Nearest drivable cell to Pos for class Need: the cell itself, else the closest within Rings, at a height near Pos.
 function VN.Nearest(pos, need, rings)
 	if not VN.Ready or not PB.Nav.InWorld(pos) then return nil end
-	local CX, CY = CellXY(pos.x, pos.y)
+	local cx, cy = CellXY(pos.x, pos.y)
 	local best, bestD
 	for r = 0, rings or 3 do
-		for OX = -r, r do
-			for OY = -r, r do
-				if math_max(math_abs(OX), math_abs(OY)) == r then
-					local i = Index(CX + OX, CY + OY)
+		for ox = -r, r do
+			for oy = -r, r do
+				if math_max(math_abs(ox), math_abs(oy)) == r then
+					local i = Index(cx + ox, cy + oy)
 					local z = i and VN.Z[i]
 					if z and math_abs(z - pos.z) < 220 and (string_byte(VN.Cl, i) or 0) >= need then
-						local d = OX * OX + OY * OY
+						local d = ox * ox + oy * oy
 						if not bestD or d < bestD then best, bestD = i, d end
 					end
 				end
@@ -113,8 +113,8 @@ local function Fits(x, y, z, k)
 	return not HTr.output.Hit
 end
 
-local function Sweeps(AX, AY, AZ, BX, BY, BZ, k)
-	TA:SetUnpacked(AX, AY, AZ + 28) TB:SetUnpacked(BX, BY, BZ + 28)
+local function Sweeps(ax, ay, az, bx, by, bz, k)
+	TA:SetUnpacked(ax, ay, az + 28) TB:SetUnpacked(bx, by, bz + 28)
 	HTr.start, HTr.endpos, HTr.mins, HTr.maxs = TA, TB, Mins[k], Maxs[k]
 	util.TraceHull(HTr)
 	Counted()
@@ -125,7 +125,7 @@ end
 function VN.Build()
 	local nav = PB.Nav
 	if not nav.Ready or nav.Count == 0 then return end
-	local T0 = SysTime()
+	local t0 = SysTime()
 	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
 	for n = 1, nav.Count do
 		local p = nav.Pos[n]
@@ -134,27 +134,27 @@ function VN.Build()
 		end
 	end
 	local step = math_max(BASE_STEP, math.ceil(math_sqrt((maxX - minX) * (maxY - minY) / MAX_CELLS)))
-	local X0, Y0 = math_floor(minX / step) - 2, math_floor(minY / step) - 2
-	local w, h = math_floor(maxX / step) + 3 - X0, math_floor(maxY / step) + 3 - Y0
+	local x0, y0 = math_floor(minX / step) - 2, math_floor(minY / step) - 2
+	local w, h = math_floor(maxX / step) + 3 - x0, math_floor(maxY / step) + 3 - y0
 	local n = w * h
 	-- Seed heights from the NPC graph (the node nearest each cell centre), then let neighbours of seeded cells try too.
 	local hint, hintD = {}, {}
 	for node = 1, nav.Count do
 		local p = nav.Pos[node]
 		if nav.InWorld(p) then
-			local CX, CY = math_floor(p.x / step) - X0, math_floor(p.y / step) - Y0
-			local i = CY * w + CX + 1
-			local mx, my = (CX + X0 + 0.5) * step, (CY + Y0 + 0.5) * step
+			local cx, cy = math_floor(p.x / step) - x0, math_floor(p.y / step) - y0
+			local i = cy * w + cx + 1
+			local mx, my = (cx + x0 + 0.5) * step, (cy + y0 + 0.5) * step
 			local d = (p.x - mx) ^ 2 + (p.y - my) ^ 2
 			if not hintD[i] or d < hintD[i] then hint[i], hintD[i] = p.z, d end
 		end
 	end
 	for i in pairs(hintD) do
-		local CX, CY = (i - 1) % w, math_floor((i - 1) / w)
+		local cx, cy = (i - 1) % w, math_floor((i - 1) / w)
 		for d = 1, 8 do
-			local NX, NY = CX + DX[d], CY + DY[d]
-			if NX >= 0 and NY >= 0 and NX < w and NY < h then
-				local j = NY * w + NX + 1
+			local nx, ny = cx + DX[d], cy + DY[d]
+			if nx >= 0 and ny >= 0 and nx < w and ny < h then
+				local j = ny * w + nx + 1
 				if not hint[j] then hint[j] = hint[i] end
 			end
 		end
@@ -163,10 +163,10 @@ function VN.Build()
 
 	local z, cl = {}, {}
 	for i = 1, n do z[i], cl[i] = false, 0 end
-	for i, ZH in pairs(hint) do
-		local CX, CY = (i - 1) % w, math_floor((i - 1) / w)
-		local x, y = (CX + X0 + 0.5) * step, (CY + Y0 + 0.5) * step
-		local g = Ground(x, y, ZH)
+	for i, zh in pairs(hint) do
+		local cx, cy = (i - 1) % w, math_floor((i - 1) / w)
+		local x, y = (cx + x0 + 0.5) * step, (cy + y0 + 0.5) * step
+		local g = Ground(x, y, zh)
 		-- Water deeper than a hull's belly drowns engines and floats tanks off their tracks: not a lane.
 		if g then TA:SetUnpacked(x, y, g + 24) if bit.band(util.PointContents(TA), CONTENTS_WATER) ~= 0 then g = nil end end
 		if g then
@@ -180,22 +180,22 @@ function VN.Build()
 	for i = 1, n * 8 do e[i] = 0 end
 	local edges = 0
 	for i = 1, n do
-		local ZA = z[i]
-		if ZA then
-			local CX, CY = (i - 1) % w, math_floor((i - 1) / w)
-			local AX, AY = (CX + X0 + 0.5) * step, (CY + Y0 + 0.5) * step
+		local za = z[i]
+		if za then
+			local cx, cy = (i - 1) % w, math_floor((i - 1) / w)
+			local ax, ay = (cx + x0 + 0.5) * step, (cy + y0 + 0.5) * step
 			for d = 1, 4 do
-				local NX, NY = CX + DX[d], CY + DY[d]
-				local j = (NX >= 0 and NY >= 0 and NX < w and NY < h) and NY * w + NX + 1 or nil
-				local ZB = j and z[j]
-				if ZB then
+				local nx, ny = cx + DX[d], cy + DY[d]
+				local j = (nx >= 0 and ny >= 0 and nx < w and ny < h) and ny * w + nx + 1 or nil
+				local zb = j and z[j]
+				if zb then
 					local len = step * DLEN[d]
-					local BX, BY = (NX + X0 + 0.5) * step, (NY + Y0 + 0.5) * step
-					if math_abs(ZB - ZA) <= len * 0.6 then
-						local g = Ground((AX + BX) * 0.5, (AY + BY) * 0.5, (ZA + ZB) * 0.5)
-						if g and math_abs(g - (ZA + ZB) * 0.5) < 48 then
+					local bx, by = (nx + x0 + 0.5) * step, (ny + y0 + 0.5) * step
+					if math_abs(zb - za) <= len * 0.6 then
+						local g = Ground((ax + bx) * 0.5, (ay + by) * 0.5, (za + zb) * 0.5)
+						if g and math_abs(g - (za + zb) * 0.5) < 48 then
 							for k = math_min(cl[i], cl[j]), 1, -1 do
-								if Sweeps(AX, AY, ZA, BX, BY, ZB, k) then
+								if Sweeps(ax, ay, za, bx, by, zb, k) then
 									e[(i - 1) * 8 + d], e[(j - 1) * 8 + Opp(d)] = k, k
 									edges = edges + 1
 									break
@@ -213,11 +213,11 @@ function VN.Build()
 	local clB = {}
 	for i = 1, n do clB[i] = string.char(cl[i]) end
 	local t = { V = VERSION, Map = game.GetMap(), MapSize = file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME"), Step = step,
-		X0 = X0, Y0 = Y0, W = w, H = h, Z = z, Cl = table.concat(clB), E = table.concat(bytes) }
+		X0 = x0, Y0 = y0, W = w, H = h, Z = z, Cl = table.concat(clB), E = table.concat(bytes) }
 	VN.FromArrays(t)
 	VN.Save(t)
-	VN.Stats.BuildS, VN.Stats.Cells, VN.Stats.Edges = SysTime() - T0, n, edges
-	print(string.format("[PB] vehicle lanes: %dx%d cells of %d u, %d edges, built in %.1f s (cached)", w, h, step, edges, SysTime() - T0))
+	VN.Stats.BuildS, VN.Stats.Cells, VN.Stats.Edges = SysTime() - t0, n, edges
+	print(string.format("[PB] vehicle lanes: %dx%d cells of %d u, %d edges, built in %.1f s (cached)", w, h, step, edges, SysTime() - t0))
 end
 
 -- Cache --------------------------------------------------------------------------------------------------------------
@@ -249,9 +249,9 @@ function VN.Load()
 	if not (t.Cl and t.E and #t.E == t.W * t.H * 8) then return false end
 	for i = 1, t.W * t.H do if t.Z[i] == nil then t.Z[i] = false end end
 	VN.FromArrays(t)
-	local TR = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
+	local tr = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
 	VN.Trust = {}
-	for k, v in pairs(type(TR) == "table" and TR or {}) do
+	for k, v in pairs(type(tr) == "table" and tr or {}) do
 		local key, val = tonumber(k), tonumber(v)
 		if key and val then VN.Trust[key] = math.Clamp(val, TRUST_MIN, TRUST_MAX) end
 	end
@@ -273,12 +273,12 @@ local function DirBetween(i, j)
 end
 
 --- A vehicle moved from cell A to the neighbouring cell B along an edge: one more proof that edge drives.
-function VN.Drove(PA, PB_)
+function VN.Drove(pa, pb_)
 	if not VN.Ready then return end
-	local CX, CY = CellXY(PA.x, PA.y)
-	local i = Index(CX, CY)
-	local BX, BY = CellXY(PB_.x, PB_.y)
-	local j = Index(BX, BY)
+	local cx, cy = CellXY(pa.x, pa.y)
+	local i = Index(cx, cy)
+	local bx, by = CellXY(pb_.x, pb_.y)
+	local j = Index(bx, by)
 	if not (i and j) or i == j then return end
 	local d = DirBetween(i, j)
 	if not d or EdgeClass(i, d) == 0 then return end
@@ -290,8 +290,8 @@ end
 --- A vehicle wedged at Pos facing Fwd: the edge it was trying counts against itself.
 function VN.Wedged(pos, fwd)
 	if not VN.Ready then return end
-	local CX, CY = CellXY(pos.x, pos.y)
-	local i = Index(CX, CY)
+	local cx, cy = CellXY(pos.x, pos.y)
+	local i = Index(cx, cy)
 	if not i then return end
 	local best, bestDot
 	for d = 1, 8 do
@@ -324,18 +324,18 @@ local function Push(size, n, f)
 end
 local function Pop(size)
 	local top = HeapN[1]
-	local LN, LF = HeapN[size], HeapF[size]
+	local ln, lf = HeapN[size], HeapF[size]
 	size = size - 1
 	local i = 1
 	while true do
 		local c = i * 2
 		if c > size then break end
 		if c < size and HeapF[c + 1] < HeapF[c] then c = c + 1 end
-		if HeapF[c] >= LF then break end
+		if HeapF[c] >= lf then break end
 		HeapN[i], HeapF[i] = HeapN[c], HeapF[c]
 		i = c
 	end
-	if size > 0 then HeapN[i], HeapF[i] = LN, LF end
+	if size > 0 then HeapN[i], HeapF[i] = ln, lf end
 	return top, size
 end
 
@@ -343,8 +343,8 @@ local function AvoidPenalty(x, y, avoid)
 	local p = 0
 	for i = 1, #avoid do
 		local a = avoid[i]
-		local D2 = (x - a[1].x) ^ 2 + (y - a[1].y) ^ 2
-		if D2 < a[2] then p = p + a[3] * (1 - D2 / a[2]) end
+		local d2 = (x - a[1].x) ^ 2 + (y - a[1].y) ^ 2
+		if d2 < a[2] then p = p + a[3] * (1 - d2 / a[2]) end
 	end
 	return p
 end
@@ -355,9 +355,9 @@ function VN.Search(s, g, need, avoid, maxIter)
 	local gen, gen0 = SGen, VN.Gen
 	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
 	local w, step, z, trust, e = VN.W, VN.Step, VN.Z, VN.Trust, VN.E
-	local GX, GY = (g - 1) % w, math_floor((g - 1) / w)
+	local gx, gy = (g - 1) % w, math_floor((g - 1) / w)
 	local function H(i)
-		local dXc, dYc = math_abs((i - 1) % w - GX), math_abs(math_floor((i - 1) / w) - GY)
+		local dXc, dYc = math_abs((i - 1) % w - gx), math_abs(math_floor((i - 1) / w) - gy)
 		return (math_max(dXc, dYc) + 0.4142 * math_min(dXc, dYc)) * step
 	end
 	Stamp[s], GS[s], Came[s] = gen, 0, nil
@@ -379,7 +379,7 @@ function VN.Search(s, g, need, avoid, maxIter)
 			Yield()
 			if VN.Gen ~= gen0 then return nil end
 		end
-		local CG, ZC = GS[cur], z[cur]
+		local cg, zc = GS[cur], z[cur]
 		local base = (cur - 1) * 8
 		for d = 1, 8 do
 			local k = string_byte(e, base + d) or 0
@@ -389,15 +389,15 @@ function VN.Search(s, g, need, avoid, maxIter)
 				if not (t and t <= DROP_AT) then
 					local len = step * DLEN[d]
 					local mul = 1 + (t == nil and UNKNOWN_K or (t < 0 and -t * FAIL_K or 0)) + (k == need and TIGHT_K or 0)
-					mul = mul + math_abs(z[nb] - ZC) / len * STEEP_K
+					mul = mul + math_abs(z[nb] - zc) / len * STEEP_K
 					if avoid and #avoid > 0 then
 						local x, y = Center(nb)
 						mul = mul + AvoidPenalty(x, y, avoid)
 					end
-					local TG = CG + len * mul
-					if Stamp[nb] ~= gen or TG < GS[nb] then
-						Stamp[nb], GS[nb], Came[nb] = gen, TG, cur
-						size = Push(size, nb, TG + H(nb))
+					local tg = cg + len * mul
+					if Stamp[nb] ~= gen or tg < GS[nb] then
+						Stamp[nb], GS[nb], Came[nb] = gen, tg, cur
+						size = Push(size, nb, tg + H(nb))
 					end
 				end
 			end
@@ -409,15 +409,15 @@ end
 
 --- True when a straight drive from cell A to cell B stays on edges of class Need (samples every half cell).
 function VN.Straight(a, b, need)
-	local AX, AY = Center(a)
-	local BX, BY = Center(b)
-	local l = math_sqrt((BX - AX) ^ 2 + (BY - AY) ^ 2)
+	local ax, ay = Center(a)
+	local bx, by = Center(b)
+	local l = math_sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
 	local steps = math.ceil(l / (VN.Step * 0.5))
 	local prev = a
 	for s = 1, steps do
 		local f = s / steps
-		local CX, CY = CellXY(AX + (BX - AX) * f, AY + (BY - AY) * f)
-		local i = Index(CX, CY)
+		local cx, cy = CellXY(ax + (bx - ax) * f, ay + (by - ay) * f)
+		local i = Index(cx, cy)
 		if not i then return false end
 		if i ~= prev then
 			local d = DirBetween(prev, i)
@@ -500,21 +500,21 @@ concommand.Add("pb_vnav_draw", function(ply)
 	if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
 	if not VN.Ready then MsgN("[PB] vehicle lanes not ready") return end
 	local p = IsValid(ply) and ply:GetPos() or Vector()
-	local CX, CY = CellXY(p.x, p.y)
+	local cx, cy = CellXY(p.x, p.y)
 	local cols = { Color(120, 120, 120), Color(80, 140, 255), Color(255, 220, 60), Color(255, 255, 255) }
-	for OX = -25, 25 do
-		for OY = -25, 25 do
-			local i = Index(CX + OX, CY + OY)
+	for ox = -25, 25 do
+		for oy = -25, 25 do
+			local i = Index(cx + ox, cy + oy)
 			if i and VN.Z[i] then
-				local AX, AY = Center(i)
+				local ax, ay = Center(i)
 				for d = 1, 4 do
 					local k = EdgeClass(i, d)
 					local j = k > 0 and Neighbor(i, d)
 					if j then
-						local BX, BY = Center(j)
+						local bx, by = Center(j)
 						local t = VN.Trust[EdgeKey(i, d)]
 						local c = t and (t < 0 and Color(255, 40, 40) or Color(40, 255, 80)) or cols[k]
-						debugoverlay.Line(Vector(AX, AY, VN.Z[i] + 12), Vector(BX, BY, VN.Z[j] + 12), 15, c, true)
+						debugoverlay.Line(Vector(ax, ay, VN.Z[i] + 12), Vector(bx, by, VN.Z[j] + 12), 15, c, true)
 					end
 				end
 			end

@@ -194,16 +194,16 @@ return function(check, root)
 	p.SliceMs = 5
 
 	-- WarmPart: one part built through the paste path and removed in the same call; the cached table is not modified.
-	local src, N0 = Dupe().Entities[2], #all
+	local src, n0 = Dupe().Entities[2], #all
 	local wOk = p.WarmPart(src, Vector(5, 0, 0), Angle(0, 0, 0))
-	local built = all[N0 + 1]
-	check(wOk and #all == N0 + 1 and built.Class == "acf_gun" and built.Valid == false and src.Pos == nil,
+	local built = all[n0 + 1]
+	check(wOk and #all == n0 + 1 and built.Class == "acf_gun" and built.Valid == false and src.Pos == nil,
 		"paste: WarmPart builds one part and removes it, source untouched")
-	N0 = #all
-	check(p.WarmPart(Dupe().Entities[4], Vector(), Angle(0, 0, 0)) == false and #all == N0, "paste: WarmPart skips chips")
+	n0 = #all
+	check(p.WarmPart(Dupe().Entities[4], Vector(), Angle(0, 0, 0)) == false and #all == n0, "paste: WarmPart skips chips")
 	local bad = p.WarmPart(Dupe().Entities[7], Vector(), Angle(0, 0, 0))
 	local left = 0
-	for i = N0 + 1, #all do if all[i].Valid ~= false then left = left + 1 end end
+	for i = n0 + 1, #all do if all[i].Valid ~= false then left = left + 1 end end
 	check(bad == false and left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
 	check(p.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
 end

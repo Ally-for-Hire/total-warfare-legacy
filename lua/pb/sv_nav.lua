@@ -13,7 +13,7 @@ PB.Nav = PB.Nav or { Source = "none", Count = 0, Ready = false, Pos = {}, Adj = 
 local Nav = PB.Nav
 
 local CELL = 512
-local function CellKey(CX, CY) return CX * 65536 + CY end
+local function CellKey(cx, cy) return cx * 65536 + cy end
 local function Cell(v) return math_floor(v.x / CELL), math_floor(v.y / CELL) end
 
 --- True for a usable map position. Hang fix (docs/HANG.md): an inf or huge coordinate (a flung or exploded entity, a
@@ -71,19 +71,19 @@ local function Finalize(g, source)
 	-- Spatial hash for Nearest() lookups.
 	local hash = {}
 	for n = 1, g.Count do
-		local CX, CY = Cell(g.Pos[n])
-		local k = CellKey(CX, CY)
+		local cx, cy = Cell(g.Pos[n])
+		local k = CellKey(cx, cy)
 		local bucket = hash[k]
 		if not bucket then bucket = {} hash[k] = bucket end
 		bucket[#bucket + 1] = n
 	end
 
 	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may.
-	local water, WP = {}, Vector()
+	local water, wp = {}, Vector()
 	for n = 1, g.Count do
 		local p = g.Pos[n]
-		WP:SetUnpacked(p.x, p.y, p.z + 24)
-		if bit.band(util.PointContents(WP), CONTENTS_WATER) ~= 0 then water[n] = true end
+		wp:SetUnpacked(p.x, p.y, p.z + 24)
+		if bit.band(util.PointContents(wp), CONTENTS_WATER) ~= 0 then water[n] = true end
 		if n % 256 == 0 then Yield() end
 	end
 	Nav.Water, Nav.HasWater = water, next(water) ~= nil
@@ -142,8 +142,8 @@ local function BuildFromNavmesh()
 			RoughTr.start = g.Pos[n] + Vector(0, 0, 24)
 			RoughTr.endpos = g.Pos[n] - Vector(0, 0, 24)
 			util_TraceLine(RoughTr)
-			local MT = RoughOut.MatType
-			if RoughOut.Hit and (MT == MAT_GRASS or MT == MAT_DIRT or MT == MAT_SAND or MT == MAT_SNOW or MT == MAT_FOLIAGE) then g.Rough[n] = true end
+			local mt = RoughOut.MatType
+			if RoughOut.Hit and (mt == MAT_GRASS or mt == MAT_DIRT or mt == MAT_SAND or mt == MAT_SNOW or mt == MAT_FOLIAGE) then g.Rough[n] = true end
 		end
 		Yield()
 	end
@@ -272,15 +272,15 @@ local function BuildFromGrid()
 	local traceData = { mask = MASK_SOLID_BRUSHONLY, output = tr }
 	local top, bottom = maxZ + 2500, minZ - 4000
 
-	for GX = -GRID_HALF, GRID_HALF do
-		for GY = -GRID_HALF, GRID_HALF do
-			local x, y = mid.x + GX * GRID_SPACING, mid.y + GY * GRID_SPACING
+	for gx = -GRID_HALF, GRID_HALF do
+		for gy = -GRID_HALF, GRID_HALF do
+			local x, y = mid.x + gx * GRID_SPACING, mid.y + gy * GRID_SPACING
 			traceData.start = Vector(x, y, top)
 			traceData.endpos = Vector(x, y, bottom)
 			util_TraceLine(traceData)
 			if tr.Hit and not tr.StartSolid and not tr.HitSky and tr.HitNormal.z > 0.75
 				and bit.band(util.PointContents(tr.HitPos + Vector(0, 0, 8)), CONTENTS_WATER) == 0 then
-				index[GX * 1024 + GY] = AddNode(g, tr.HitPos + Vector(0, 0, 4))
+				index[gx * 1024 + gy] = AddNode(g, tr.HitPos + Vector(0, 0, 4))
 			end
 			Yield()
 		end
@@ -289,14 +289,14 @@ local function BuildFromGrid()
 	local hullTr = {}
 	local hullData = { mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
 	local up = Vector(0, 0, 40)
-	for GX = -GRID_HALF, GRID_HALF do
-		for GY = -GRID_HALF, GRID_HALF do
-			local a = index[GX * 1024 + GY]
+	for gx = -GRID_HALF, GRID_HALF do
+		for gy = -GRID_HALF, GRID_HALF do
+			local a = index[gx * 1024 + gy]
 			if a then
-				for DX = 0, 1 do
-					for DY = -1, 1 do
-						if DX == 1 or DY == 1 then
-							local b = index[(GX + DX) * 1024 + GY + DY]
+				for dxValue = 0, 1 do
+					for dyValue = -1, 1 do
+						if dxValue == 1 or dyValue == 1 then
+							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
 							if b and math.abs(g.Pos[a].z - g.Pos[b].z) < GRID_SPACING * 0.55 then
 								hullData.start = g.Pos[a] + up
 								hullData.endpos = g.Pos[b] + up
@@ -355,14 +355,14 @@ end, nil, "Rebuild PB's navigation for this map (slow; the result is cached).")
 --- Nearest node to Pos (optionally restricted to a connected component). Returns id, distSqr.
 function Nav.Nearest(pos, comp)
 	if not Nav.Ready or not Nav.InWorld(pos) then return end
-	local CX, CY = Cell(pos)
+	local cx, cy = Cell(pos)
 	local best, bestD = nil, math.huge
 	local hash, nPos, nComp = Nav.Hash, Nav.Pos, Nav.Comp
 
 	for ring = 0, 4 do
-		for x = CX - ring, CX + ring do
-			for y = CY - ring, CY + ring do
-				if ring == 0 or x == CX - ring or x == CX + ring or y == CY - ring or y == CY + ring then
+		for x = cx - ring, cx + ring do
+			for y = cy - ring, cy + ring do
+				if ring == 0 or x == cx - ring or x == cx + ring or y == cy - ring or y == cy + ring then
 					local bucket = hash[CellKey(x, y)]
 					if bucket then
 						for i = 1, #bucket do
@@ -440,17 +440,17 @@ local NARROW_K, ROUGH_K = { 2, 5, 3 }, { 0.3, 1, 0.5 }
 local BAD_TTL, BAD_MAX = 150, 400
 function Nav.MarkBad(pos, weight, radius)
 	if not Nav.Ready or not Nav.InWorld(pos) then return end
-	local now, R2 = CurTime(), (radius or 350) ^ 2
-	local CX, CY = Cell(pos)
+	local now, r2 = CurTime(), (radius or 350) ^ 2
+	local cx, cy = Cell(pos)
 	local penW, penT, nPos = Nav.PenW, Nav.PenT, Nav.Pos
 	Nav.BadCount = Nav.BadCount or 0
-	for x = CX - 1, CX + 1 do
-		for y = CY - 1, CY + 1 do
+	for x = cx - 1, cx + 1 do
+		for y = cy - 1, cy + 1 do
 			local bucket = Nav.Hash[CellKey(x, y)]
 			if bucket then
 				for i = 1, #bucket do
 					local n = bucket[i]
-					if nPos[n]:DistToSqr(pos) < R2 then
+					if nPos[n]:DistToSqr(pos) < r2 then
 						local left = penT[n] and math.max(0, (penT[n] - now) / BAD_TTL) or 0
 						local w = math.min(20, (penW[n] or 0) * left + weight)
 						if not penW[n] then Nav.BadCount = Nav.BadCount + 1 end
@@ -494,7 +494,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 	local nWater = Nav.Water or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
-	local NK, RK = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
+	local nk, rk = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
 	width = width or 0
 	seed = seed or 0
 	local gen0 = Nav.Generation
@@ -525,8 +525,8 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 			iter = iter + 1
 			if iter > maxIter then Nav.LastIter = iter return end
 			if iter % 192 == 0 then
-				local st, T1 = Nav.Stats, SysTime()
-				if (T1 - SliceT) * 1000 > st.WorstSliceMs then st.WorstSliceMs = (T1 - SliceT) * 1000 end
+				local st, t1 = Nav.Stats, SysTime()
+				if (t1 - SliceT) * 1000 > st.WorstSliceMs then st.WorstSliceMs = (t1 - SliceT) * 1000 end
 				local ticks = PB.Sched.Stats.Ticks
 				Yield() -- the shared scratch arrays are only touched by this job, so waiting mid-search is safe
 				if PB.Sched.Stats.Ticks ~= ticks then SliceT = SysTime() end -- it really yielded: a new slice starts
@@ -545,22 +545,22 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					local nbPos = nPos[nb]
 					local mul = 1
 					if avoid then mul = mul + NodePenalty(nbPos, avoid) end
-					if wd and wd < width then mul = mul + (1 - wd / width) * NK end
-					if nRough[nb] then mul = mul + RK end
+					if wd and wd < width then mul = mul + (1 - wd / width) * nk end
+					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
-					local PT = penT[nb]
-					if PT and PT > now then mul = mul + penW[nb] * (PT - now) / BAD_TTL end
+					local pt = penT[nb]
+					if pt and pt > now then mul = mul + penW[nb] * (pt - now) / BAD_TTL end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
 						local dz = math.abs(nbPos.z - curPos.z)
-						local H2 = d * d - dz * dz
-						if dz > 0.25 * d then mul = mul + (H2 > 1 and dz / math_sqrt(H2) - 0.25 or 4) * STEEP_K end
+						local h2 = d * d - dz * dz
+						if dz > 0.25 * d then mul = mul + (h2 > 1 and dz / math_sqrt(h2) - 0.25 or 4) * STEEP_K end
 					end
-					local TG = curG + d * mul
-					if Stamp[nb] ~= Gen or TG < GScore[nb] then
-						Stamp[nb], GScore[nb], Came[nb], Closed[nb] = Gen, TG, cur, nil
-						size = HeapPush(size, nb, TG + nbPos:Distance(goalPos))
+					local tg = curG + d * mul
+					if Stamp[nb] ~= Gen or tg < GScore[nb] then
+						Stamp[nb], GScore[nb], Came[nb], Closed[nb] = Gen, tg, cur, nil
+						size = HeapPush(size, nb, tg + nbPos:Distance(goalPos))
 					end
 				end
 			end
@@ -602,10 +602,10 @@ local function Simplify(ids, from, to, width)
 	local out = { pts[1] }
 	for i = 2, #pts - 1 do
 		local a, b, c = out[#out], pts[i], pts[i + 1]
-		local D1, D2 = (b - a), (c - b)
-		D1.z, D2.z = 0, 0
-		local L1, L2 = D1:Length(), D2:Length()
-		local keep = L1 > 1 and L2 > 1 and D1:Dot(D2) / (L1 * L2) < 0.985 or math.abs(b.z - a.z) > 96
+		local d1, d2 = (b - a), (c - b)
+		d1.z, d2.z = 0, 0
+		local l1, l2 = d1:Length(), d2:Length()
+		local keep = l1 > 1 and l2 > 1 and d1:Dot(d2) / (l1 * l2) < 0.985 or math.abs(b.z - a.z) > 96
 		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) then out[#out + 1] = b end
 	end
 	out[#out + 1] = pts[#pts]
@@ -674,10 +674,10 @@ function Nav.Drain()
 	local st = Nav.Stats
 	while #Nav.Queue > 0 do
 		local req = table.remove(Nav.Queue, 1)
-		local T0 = SysTime()
+		local t0 = SysTime()
 		local ok, path, why = pcall(Solve, req)
 		if not ok then ErrorNoHalt("[PB] path: " .. tostring(path) .. "\n") path, why = nil, "error" end
-		local ms = (SysTime() - T0) * 1000 -- includes time spent yielded; the slice cost is bounded by the scheduler budget
+		local ms = (SysTime() - t0) * 1000 -- includes time spent yielded; the slice cost is bounded by the scheduler budget
 		st.Searches, st.Iter = st.Searches + 1, st.Iter + (Nav.LastIter or 0)
 		st.MaxIter = math.max(st.MaxIter, Nav.LastIter or 0)
 		st.TotalMs = st.TotalMs + ms
@@ -691,6 +691,6 @@ PB.Sched.Every("nav_cache_flush", 30, PruneBad)
 
 --- Synchronous helper for setup code (zone generation). Not for per-tick use.
 function Nav.Connected(a, b)
-	local NA, NB = Nav.Nearest(a), Nav.Nearest(b)
-	return NA and NB and Nav.Comp[NA] == Nav.Comp[NB]
+	local na, nbValue = Nav.Nearest(a), Nav.Nearest(b)
+	return na and nbValue and Nav.Comp[na] == Nav.Comp[nbValue]
 end

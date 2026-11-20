@@ -75,8 +75,8 @@ end
 --- Recalls every vehicle Ply gave to the AI. Returns how many.
 function I.Recall(ply)
 	local n = 0
-	for I2 = #PB.Units.List, 1, -1 do
-		local u = PB.Units.List[I2]
+	for i2 = #PB.Units.List, 1, -1 do
+		local u = PB.Units.List[i2]
 		if u and u.Inserted and u.Owner == ply then I.Release(u, "recalled") n = n + 1 end
 	end
 	return n

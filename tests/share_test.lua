@@ -69,7 +69,7 @@ return function(check, root)
 	check("cap now: never above the base's own cap", cmd.CapNow(a, 1) == 3)
 
 	-- A removed base takes its base-keyed state with it (weak keys alone kept dead bases' tables alive).
-	local SZ, sForBase, sInf, sIntel = PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel
+	local sz, sForBase, sInf, sIntel = PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel
 	PB.Zones = { All = function() return {} end }
 	PB.Units.ForBase = function() return {} end
 	PB.Infantry, PB.Intel = { Pinners = { [a] = { x = 1 }, [b] = { y = 1 } } }, { ByBase = { [a] = {}, [b] = {} } }
@@ -79,7 +79,7 @@ return function(check, root)
 	check("base removed: its pinners, intel, spawn time and release time are dropped", PB.Infantry.Pinners[a] == nil
 		and PB.Intel.ByBase[a] == nil and PB.Vehicles.LastByBase[a] == nil and PB.Units.LastRelease[a] == nil)
 	check("base removed: other bases keep theirs", PB.Infantry.Pinners[b] ~= nil and PB.Intel.ByBase[b] ~= nil and PB.Vehicles.LastByBase[b] == 2)
-	PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel = SZ, sForBase, sInf, sIntel
+	PB.Zones, PB.Units.ForBase, PB.Infantry, PB.Intel = sz, sForBase, sInf, sIntel
 	PB.ActiveBases, PB.Commander, PB.Vehicles, PB.Gov, PB.Sched.Every = saved.AB, saved.Cmd, saved.V, saved.Gov, saved.Every
 	PB.Units.All, PB.Units.NearestHuman2 = saved.All, saved.NH
 end

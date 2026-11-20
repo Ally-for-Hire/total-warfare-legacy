@@ -39,17 +39,17 @@ return function(check, root)
 	local savedCT = CurTime
 	local t = 1000
 	CurTime = function() return t end
-	local P2 = { Valid = true, IsPlayer = function() return true end }
-	local function Left() return P2.PB_Aggro[PB.SideKey(fac)].Until - t end
-	PB.Provoke(P2, fac, false)
+	local p2 = { Valid = true, IsPlayer = function() return true end }
+	local function Left() return p2.PB_Aggro[PB.SideKey(fac)].Until - t end
+	PB.Provoke(p2, fac, false)
 	check(Left() == 60, "aggro: a first attack is one step (1 min)")
-	t = 1100 PB.Provoke(P2, fac, false)
+	t = 1100 PB.Provoke(p2, fac, false)
 	check(Left() == 120, "aggro: attacking again 40 s after it ended starts one step higher (2 min)")
-	t = 1300 PB.Provoke(P2, fac, false)
+	t = 1300 PB.Provoke(p2, fac, false)
 	check(Left() == 180, "aggro: and higher again on the next repeat (3 min)")
-	t = 1300 + 180 + 601 PB.Provoke(P2, fac, false)
+	t = 1300 + 180 + 601 PB.Provoke(p2, fac, false)
 	check(Left() == 60, "aggro: ten friendly minutes and the record is clean again")
-	for i = 1, 8 do t = t + Left() + 1 PB.Provoke(P2, fac, false) end
+	for i = 1, 8 do t = t + Left() + 1 PB.Provoke(p2, fac, false) end
 	check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
 	CurTime = savedCT
 	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor

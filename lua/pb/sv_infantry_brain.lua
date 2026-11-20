@@ -5,17 +5,17 @@ local Inf = PB.Infantry
 
 local SLOT_SPACING = Inf.SlotSpacing
 
-local function Engaged(NPC)
-	local e = NPC:GetEnemy()
-	return IsValid(e) and e:GetPos():DistToSqr(NPC:GetPos()) < 3500 * 3500
+local function Engaged(npc)
+	local e = npc:GetEnemy()
+	return IsValid(e) and e:GetPos():DistToSqr(npc:GetPos()) < 3500 * 3500
 end
 
-local function MoveTo(NPC, pos, run)
-	if NPC:GetPos():DistToSqr(pos) < 200 * 200 then return end
-	if NPC:IsCurrentSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO) and NPC.PB_Goal and NPC.PB_Goal:DistToSqr(pos) < 150 * 150 then return end
-	NPC.PB_Goal = pos
-	NPC:SetLastPosition(pos)
-	NPC:SetSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
+local function MoveTo(npc, pos, run)
+	if npc:GetPos():DistToSqr(pos) < 200 * 200 then return end
+	if npc:IsCurrentSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO) and npc.PB_Goal and npc.PB_Goal:DistToSqr(pos) < 150 * 150 then return end
+	npc.PB_Goal = pos
+	npc:SetLastPosition(pos)
+	npc:SetSchedule(run and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO)
 end
 
 -- Pinners: what our infantry is fighting right now, per base (a vehicle's unit, else the NPC or player). Friendly

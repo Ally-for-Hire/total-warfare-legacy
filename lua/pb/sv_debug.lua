@@ -200,8 +200,8 @@ end)
 hook.Add("PB_SquadWiped", "PB_Debug", function(s)
 	if Dbg.On and s then Log("squad", nil, s.Base, "squad " .. tostring(s.Id) .. " wiped") end
 end)
-hook.Add("PB_ATLaunched", "PB_Debug", function(NPC, u)
-	if Dbg.On then Log("missile", u, IsValid(NPC) and NPC.PB_Base, "AT missile launched at unit " .. tostring(u and u.Id), { from = IsValid(NPC) and XY(NPC:GetPos()) }) end
+hook.Add("PB_ATLaunched", "PB_Debug", function(npc, u)
+	if Dbg.On then Log("missile", u, IsValid(npc) and npc.PB_Base, "AT missile launched at unit " .. tostring(u and u.Id), { from = IsValid(npc) and XY(npc:GetPos()) }) end
 end)
 hook.Add("PB_ATDetonated", "PB_Debug", function(m, pos)
 	if Dbg.On then Log("missile", m and m.Target, m and m.Squad and m.Squad.Base, "AT missile detonated", { pos = XY(pos) }) end
@@ -280,9 +280,9 @@ local function PollUnit(u, now, sample)
 		w.Target = u.Target
 		if u.Target then Log("target", u, nil, "target -> " .. TargetText(u.Target)) end
 	end
-	local SC = u.StuckCount or 0
-	if SC > (w.Stuck or 0) then Log("stall", u, nil, string.format("stuck (attempt %d), recovering", SC), { pos = XY(u.Pos) }) end
-	w.Stuck = SC
+	local sc = u.StuckCount or 0
+	if sc > (w.Stuck or 0) then Log("stall", u, nil, string.format("stuck (attempt %d), recovering", sc), { pos = XY(u.Pos) }) end
+	w.Stuck = sc
 	if sample then AddPoint(u, now) end
 end
 
@@ -301,7 +301,7 @@ local function PlanText(base, items)
 end
 
 local function Poll(now)
-	local T0 = SysTime()
+	local t0 = SysTime()
 	local items = PB.Units and PB.Units.List or {}
 	local sample = now >= NextTrack
 	if sample then NextTrack = now + 2 end
@@ -325,7 +325,7 @@ local function Poll(now)
 			Dbg.Watch[b] = { Err = s and s.LastError }
 		end
 	end
-	Dbg.Stats.CostMs = Dbg.Stats.CostMs + ((SysTime() - T0) * 1000 - Dbg.Stats.CostMs) * 0.05
+	Dbg.Stats.CostMs = Dbg.Stats.CostMs + ((SysTime() - t0) * 1000 - Dbg.Stats.CostMs) * 0.05
 end
 
 -- Invariants (every 5 s in debug mode): plain snapshot -> D.CheckInvariants -> event + one console line ----------------
@@ -371,7 +371,7 @@ function Dbg.BuildCtx(now)
 end
 
 local function CheckInvariants(now)
-	local T0 = SysTime()
+	local t0 = SysTime()
 	local ctx = Safe(Dbg.BuildCtx, now)
 	if not ctx then return end
 	for _, f in ipairs(D.CheckInvariants(ctx, Dbg.State)) do
@@ -382,7 +382,7 @@ local function CheckInvariants(now)
 			MsgN("[PB-debug] INVARIANT " .. f.Msg .. " -- suspected cause: " .. f.Cause)
 		end
 	end
-	Dbg.Stats.CheckMs = (SysTime() - T0) * 1000
+	Dbg.Stats.CheckMs = (SysTime() - t0) * 1000
 end
 
 -- Perf snapshot (also used by pb_debug_perf) ----------------------------------------------------------------------------

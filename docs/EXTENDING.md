@@ -90,7 +90,8 @@ soldiers (`pb_infantry_engine 1`) also a model in `BOT_MODELS`; the base menu's 
 
 ## Naming
 
-- `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`; all-caps locals inside functions count as constants).
+- `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`). Short all-caps names inside functions are variables and
+  camelCase too (`t0`, `npc`, `bp`); the few in-function constants are listed in `tools/rename_locals.py` KEEP_CAPS.
 - `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
   shared state), module tables and their fields (`PB.FakeDrive`, `FD.Model`, `self.FakeSet`), globals, and functions
   that change things beyond what is passed in (methods, local functions).

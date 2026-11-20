@@ -61,9 +61,9 @@ local function InfantryKind(infl, att)
 	-- ACF SWEP rounds name the weapon or the pack's acf_missile (gone already when its HEAT jet lands, so a launch in
 	-- the last 8 s counts too); anything else a soldier does is HL2 small arms.
 	local shooter = IsValid(own) and own or att
-	local SM = IsValid(infl) and infl.PB_ATM or IsValid(shooter) and shooter.PB_SwepM
-	if SM and CurTime() - SM.Born > 8 then SM = nil end
-	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and SM) then return "swep", SM end
+	local sm = IsValid(infl) and infl.PB_ATM or IsValid(shooter) and shooter.PB_SwepM
+	if sm and CurTime() - sm.Born > 8 then sm = nil end
+	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and sm) then return "swep", sm end
 	return "smallarms"
 end
 

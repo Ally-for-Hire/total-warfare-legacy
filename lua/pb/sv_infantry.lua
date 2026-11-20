@@ -74,15 +74,15 @@ local function Relate(a, b, hostile)
 end
 
 -- Sets one soldier's disposition toward every other PB soldier and every player.
-local function RelateAll(NPC, base)
-	Inf.EachMember(function(other, OS)
-		if other ~= NPC then
-			local h = PB.BasesHostile(base, OS.Base)
-			Relate(NPC, other, h)
-			Relate(other, NPC, h)
+local function RelateAll(npc, base)
+	Inf.EachMember(function(other, osName)
+		if other ~= npc then
+			local h = PB.BasesHostile(base, osName.Base)
+			Relate(npc, other, h)
+			Relate(other, npc, h)
 		end
 	end)
-	for _, p in ipairs(player.GetAll()) do Relate(NPC, p, PB.PlayerHostileTo(p, base)) end
+	for _, p in ipairs(player.GetAll()) do Relate(npc, p, PB.PlayerHostileTo(p, base)) end
 end
 
 -- Player dispositions change over time (aggro timers, faction joins): refresh cheaply.
@@ -108,11 +108,11 @@ function Inf.KindFor(base)
 end
 
 --- ACF projectiles and the pack's base entity read the owner's player identity; NPCs have none (docs/SWEPS.md).
-function Inf.ShimOwner(NPC)
-	NPC.Nick = function() return "PB Infantry" end
-	NPC.SteamID = function() return "NPC" end
-	NPC.SteamID64 = function() return "0" end
-	NPC.UniqueID = function() return "0" end
+function Inf.ShimOwner(npc)
+	npc.Nick = function() return "PB Infantry" end
+	npc.SteamID = function() return "NPC" end
+	npc.SteamID64 = function() return "0" end
+	npc.UniqueID = function() return "0" end
 end
 
 --- True when infantry use PB's NextBot soldiers (lua/entities/pb_soldier.lua) instead of HL2 engine NPCs.
@@ -136,11 +136,11 @@ function Inf.ATWeapon() return Inf.ATWeapons()[1] end
 
 --- Makes a soldier anti-armour: gives him the AT launchers from index From on (the first one may already be his spawn
 --- weapon) and holds the first.
-function Inf.ArmAT(NPC, from)
-	NPC.PB_AT = true
+function Inf.ArmAT(npc, from)
+	npc.PB_AT = true
 	local l = Inf.ATWeapons()
-	for i = from or 1, #l do pcall(NPC.Give, NPC, l[i]) end
-	pcall(NPC.SelectWeapon, NPC, l[1])
+	for i = from or 1, #l do pcall(npc.Give, npc, l[i]) end
+	pcall(npc.SelectWeapon, npc, l[1])
 end
 
 -- Squad composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
@@ -168,36 +168,36 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	local def = Inf.Kinds[kind]
 	local done = PB.Sched.Span("inf.create")
 	local bot = Inf.UseBots()
-	local NPC = ents.Create(bot and "pb_soldier" or def.Class)
+	local npc = ents.Create(bot and "pb_soldier" or def.Class)
 	done()
-	if not IsValid(NPC) then return end
-	NPC:SetPos(pos)
-	NPC:SetAngles(Angle(0, math.Rand(0, 360), 0))
-	NPC:SetKeyValue("squadname", squad.Name)
-	NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
-	for k, val in pairs(def.KeyValues or {}) do NPC:SetKeyValue(k, val) end
+	if not IsValid(npc) then return end
+	npc:SetPos(pos)
+	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
+	npc:SetKeyValue("squadname", squad.Name)
+	npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
+	for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
 	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
-	local AT = slot % 4 == AT_SLOT % 4 or squad.Comp == "2at" and slot % 4 == AT_SLOT2 % 4
+	local atValue = slot % 4 == AT_SLOT % 4 or squad.Comp == "2at" and slot % 4 == AT_SLOT2 % 4
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_at.lua).
-	if AT then weapon = Inf.ATWeapon() end
-	NPC:SetKeyValue("additionalequipment", weapon)
-	if bot then NPC.PBModel, NPC.PBHealth, NPC.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), def.Health, weapon end
-	Inf.ShimOwner(NPC)
+	if atValue then weapon = Inf.ATWeapon() end
+	npc:SetKeyValue("additionalequipment", weapon)
+	if bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), def.Health, weapon end
+	Inf.ShimOwner(npc)
 	done = PB.Sched.Span("inf.spawn")
-	NPC:Spawn()
-	NPC:Activate()
+	npc:Spawn()
+	npc:Activate()
 	done()
-	if AT then Inf.ArmAT(NPC, 2) end
-	NPC:SetHealth(def.Health)
-	NPC:SetMaxHealth(def.Health)
-	NPC:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
-	NPC:SetColor(squad.Base:GetColorObj())
-	NPC.PB_Squad = squad
-	NPC.PB_Base = squad.Base
-	NPC:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
-	NPC:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
-	return NPC
+	if atValue then Inf.ArmAT(npc, 2) end
+	npc:SetHealth(def.Health)
+	npc:SetMaxHealth(def.Health)
+	npc:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
+	npc:SetColor(squad.Base:GetColorObj())
+	npc.PB_Squad = squad
+	npc.PB_Base = squad.Base
+	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
+	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
+	return npc
 end
 
 -- Warm-up ---------------------------------------------------------------------------------------------
@@ -223,8 +223,8 @@ function Inf.SpawnSquad(base, at)
 		local tr = util.TraceHull({ start = center + off + Vector(0, 0, 40), endpos = center + off - Vector(0, 0, 200),
 			mins = Vector(-16, -16, 0), maxs = Vector(16, 16, 72), mask = MASK_NPCSOLID })
 		if tr.Hit and not tr.StartSolid then
-			local NPC = SpawnSoldier(squad, squad.Kind, tr.HitPos + Vector(0, 0, 2), i)
-			if NPC then squad.Members[#squad.Members + 1] = NPC end
+			local npc = SpawnSoldier(squad, squad.Kind, tr.HitPos + Vector(0, 0, 2), i)
+			if npc then squad.Members[#squad.Members + 1] = npc end
 		end
 	end
 	if #squad.Members == 0 then return end
@@ -237,11 +237,11 @@ function Inf.SpawnSquad(base, at)
 	return squad
 end
 
-function Inf.OnMemberGone(NPC)
-	local squad = NPC.PB_Squad
+function Inf.OnMemberGone(npc)
+	local squad = npc.PB_Squad
 	if not squad then return end
 	for i = #squad.Members, 1, -1 do
-		if squad.Members[i] == NPC or not IsValid(squad.Members[i]) then table.remove(squad.Members, i) end
+		if squad.Members[i] == npc or not IsValid(squad.Members[i]) then table.remove(squad.Members, i) end
 	end
 	if #squad.Members == 0 then
 		for i = #Inf.Squads, 1, -1 do if Inf.Squads[i] == squad then table.remove(Inf.Squads, i) end end
@@ -297,8 +297,8 @@ function Inf.Plan(base, units, infos)
 		if u.Activated and u.Alive and not u.Squad and not (u.Order and u.Order.Type == "retreat") then needy[#needy + 1] = u end
 	end
 	table.sort(needy, function(a, b)
-		local AM, BM = a.Role == "MBT" and 1 or 0, b.Role == "MBT" and 1 or 0
-		if AM ~= BM then return AM > BM end
+		local am, bm = a.Role == "MBT" and 1 or 0, b.Role == "MBT" and 1 or 0
+		if am ~= bm then return am > bm end
 		return (a.Power or 1) > (b.Power or 1)
 	end)
 

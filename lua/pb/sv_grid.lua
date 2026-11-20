@@ -23,7 +23,7 @@ local Cells, Used = {}, {}
 local N, UsedN = 0, 0
 G.BuiltAt, G.Size, G.Builds = -math.huge, MIN_R + MARGIN, 0
 
-local function Key(CX, CY) return (CX + 32768) * 65536 + (CY + 32768) end
+local function Key(cx, cy) return (cx + 32768) * 65536 + (cy + 32768) end
 
 local function Put(k, r, a, px, py, pz)
 	N = N + 1
@@ -39,8 +39,8 @@ end
 
 --- Largest query radius the grid answers (the engage range, at least MIN_R).
 function G.MaxRange()
-	local CV = PB.CV and PB.CV.EngageRange
-	return max(CV and CV:GetFloat() or MIN_R, MIN_R)
+	local cv = PB.CV and PB.CV.EngageRange
+	return max(cv and cv:GetFloat() or MIN_R, MIN_R)
 end
 
 --- Rebuilds when the last build is PERIOD old (or Force). Entries: PB vehicles (Ref = unit), soldiers (Ref = NPC,
@@ -83,12 +83,12 @@ end
 --- their number. R must not exceed G.MaxRange().
 function G.Near(px, py, r, out)
 	local s = G.Size
-	local CX, CY = floor(px / s), floor(py / s)
+	local cx, cy = floor(px / s), floor(py / s)
 	local lim = (r + MARGIN) * (r + MARGIN)
 	local k = 0
 	for dx = -1, 1 do
 		for dy = -1, 1 do
-			local b = Cells[Key(CX + dx, CY + dy)]
+			local b = Cells[Key(cx + dx, cy + dy)]
 			if b then
 				for i = 1, b.n do
 					local slot = b[i]

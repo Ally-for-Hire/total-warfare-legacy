@@ -112,9 +112,9 @@ function Meta:Report(ctx, key, outcome, source, weight)
 	e.Src[src] = used + weight
 	local d = self.Decay
 	e.Win, e.Lose = e.Win * d + outcome * weight, e.Lose * d + (1 - outcome) * weight
-	for S2, v in pairs(e.Src) do -- source allowances fade with the evidence, so a source can report again later
+	for s2, v in pairs(e.Src) do -- source allowances fade with the evidence, so a source can report again later
 		v = v * self.SourceDecay
-		e.Src[S2] = v > 0.01 and v or nil
+		e.Src[s2] = v > 0.01 and v or nil
 	end
 	return true
 end

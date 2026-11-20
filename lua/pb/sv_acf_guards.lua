@@ -78,8 +78,8 @@ function G.InstallCPPI()
 		if ok then return r end
 		local world = game and game.GetWorld and game.GetWorld()
 		if world and ply ~= world then
-			local ok2, R2 = pcall(f, ent, world, ...)
-			if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return R2 end
+			local ok2, r2 = pcall(f, ent, world, ...)
+			if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return r2 end
 		end
 		G.CPPISwallowed = G.CPPISwallowed + 1
 		if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(r)) end

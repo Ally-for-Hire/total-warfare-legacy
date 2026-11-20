@@ -86,17 +86,17 @@ return function(check, root)
 	PB.Nav, PB.VNav = savedNav2, savedVN
 
 	-- ACF link accessors: dev keeps links in ACF_LiveData (arrays), master on the entity (sets).
-	local SV = IsValid
+	local sv = IsValid
 	IsValid = function(x) return type(x) == "table" and x.Valid == true end
-	local gBx, T1, T2 = { Valid = true }, { Valid = true }, { Valid = true }
-	local dev = { ACF_LiveData = { Gearbox = gBx, Turrets = { T1, T2 } } }
-	local master = { Gearbox = gBx, Turrets = { [T1] = true, [T2] = true } }
+	local gBx, t1, t2 = { Valid = true }, { Valid = true }, { Valid = true }
+	local dev = { ACF_LiveData = { Gearbox = gBx, Turrets = { t1, t2 } } }
+	local master = { Gearbox = gBx, Turrets = { [t1] = true, [t2] = true } }
 	local nDev, nMaster = 0, 0
 	PB.ACFEach(dev, "Turrets", function() nDev = nDev + 1 end)
 	PB.ACFEach(master, "Turrets", function() nMaster = nMaster + 1 end)
 	check(PB.ACFLink(dev, "Gearbox") == gBx and PB.ACFLink(master, "Gearbox") == gBx and nDev == 2 and nMaster == 2,
 		"acf links: controller links read the same on ACF dev (ACF_LiveData arrays) and master (entity sets)")
-	IsValid = SV
+	IsValid = sv
 
 	-- Predictive steering: turning momentum is anticipated, so the nose does not overshoot the heading.
 	local st = PB.Units.Steer
@@ -112,33 +112,33 @@ return function(check, root)
 	local hull = { GetClass = function() return "acf_baseplate" end, GetParent = function() return nil end }
 	local savedValid2 = IsValid
 	IsValid = function(x) return x ~= nil and x ~= NULL end
-	local C1 = setmetatable({ Gun1 = { GetParent = function() return hull end } }, PB.Units.Meta)
-	local C2 = setmetatable({ Gun1 = { GetParent = function() return turret end } }, PB.Units.Meta)
-	check(C1:IsCasemate() == true and C2:IsCasemate() == false, "casemate: a gun parented to the hull is fixed, one on a turret is not")
+	local c1 = setmetatable({ Gun1 = { GetParent = function() return hull end } }, PB.Units.Meta)
+	local c2 = setmetatable({ Gun1 = { GetParent = function() return turret end } }, PB.Units.Meta)
+	check(c1:IsCasemate() == true and c2:IsCasemate() == false, "casemate: a gun parented to the hull is fixed, one on a turret is not")
 	-- Turn to fight: a casemate with a visible target in range stops its route; nobody does while retreating.
-	C1.Target, C1.Pos, C1.Order = { Visible = true, Point = Vector(3000, 0, 0) }, Vector(0, 0, 0), { Type = "attack" }
-	check(C1:TurnToFight(10) == true, "turn to fight: a casemate faces a visible target in range")
-	C1.Order.Type = "retreat"
-	check(C1:TurnToFight(10) == false, "turn to fight: never while retreating")
-	C2.Target, C2.Pos, C2.Order = { Visible = true, Point = Vector(3000, 0, 0), Unit = { Id = 1 } }, Vector(0, 0, 0), { Type = "attack" }
-	check(C2:TurnToFight(10) == false, "turn to fight: a turreted unit not under fire keeps driving")
-	C2.LastHit, C2.LastAttacker = 8, C2.Target.Unit
-	check(C2:TurnToFight(10) == true, "turn to fight: a turreted unit hit by the target it sees stops to fight")
+	c1.Target, c1.Pos, c1.Order = { Visible = true, Point = Vector(3000, 0, 0) }, Vector(0, 0, 0), { Type = "attack" }
+	check(c1:TurnToFight(10) == true, "turn to fight: a casemate faces a visible target in range")
+	c1.Order.Type = "retreat"
+	check(c1:TurnToFight(10) == false, "turn to fight: never while retreating")
+	c2.Target, c2.Pos, c2.Order = { Visible = true, Point = Vector(3000, 0, 0), Unit = { Id = 1 } }, Vector(0, 0, 0), { Type = "attack" }
+	check(c2:TurnToFight(10) == false, "turn to fight: a turreted unit not under fire keeps driving")
+	c2.LastHit, c2.LastAttacker = 8, c2.Target.Unit
+	check(c2:TurnToFight(10) == true, "turn to fight: a turreted unit hit by the target it sees stops to fight")
 
 	-- Face the enemy: back along a route that leads away from a close visible enemy; not when it cannot reverse.
 	local savedNA = math.NormalizeAngle
 	math.NormalizeAngle = math.NormalizeAngle or function(a) return (a + 180) % 360 - 180 end
-	local VM = getmetatable(Vector(0, 0, 0))
-	local savedAngle = VM.Angle
-	VM.Angle = VM.Angle or function(v) return { y = math.deg(math.atan2(v.y, v.x)), p = 0, r = 0 } end
-	local R1 = setmetatable({ Pos = Vector(0, 0, 0), Target = { Visible = true, Point = Vector(-2000, 0, 0) } }, PB.Units.Meta)
-	check(R1:ReverseFacing(0, 800) == true, "face enemy: route east, enemy west and close -> back along the route")
-	check(R1:ReverseFacing(180, 800) == false, "face enemy: route toward the enemy -> drive forward")
-	R1.NoReverse = true
-	check(R1:ReverseFacing(0, 800) == false, "face enemy: a vehicle that cannot reverse turns around instead")
-	R1.NoReverse, R1.Target.Point = nil, Vector(-9000, 0, 0)
-	check(R1:ReverseFacing(0, 800) == false, "face enemy: a far enemy does not make it reverse")
-	VM.Angle, math.NormalizeAngle = savedAngle, savedNA
+	local vm = getmetatable(Vector(0, 0, 0))
+	local savedAngle = vm.Angle
+	vm.Angle = vm.Angle or function(v) return { y = math.deg(math.atan2(v.y, v.x)), p = 0, r = 0 } end
+	local r1 = setmetatable({ Pos = Vector(0, 0, 0), Target = { Visible = true, Point = Vector(-2000, 0, 0) } }, PB.Units.Meta)
+	check(r1:ReverseFacing(0, 800) == true, "face enemy: route east, enemy west and close -> back along the route")
+	check(r1:ReverseFacing(180, 800) == false, "face enemy: route toward the enemy -> drive forward")
+	r1.NoReverse = true
+	check(r1:ReverseFacing(0, 800) == false, "face enemy: a vehicle that cannot reverse turns around instead")
+	r1.NoReverse, r1.Target.Point = nil, Vector(-9000, 0, 0)
+	check(r1:ReverseFacing(0, 800) == false, "face enemy: a far enemy does not make it reverse")
+	vm.Angle, math.NormalizeAngle = savedAngle, savedNA
 
 	-- Splash veto: an ally near the aim point holds fire; the target itself and enemies do not.
 	local savedHostile, savedList, savedInf = PB.BasesHostile, PB.Units.List, PB.Infantry
@@ -224,11 +224,11 @@ return function(check, root)
 
 	-- Fast lane gating: calm turrets rest at 2 Hz, guns are processed only while a trigger is held (and once after).
 	local aims, guns = 0, 0
-	local FC = { Valid = true, ProcessTurrets = function() aims = aims + 1 end, ProcessGuns = function() guns = guns + 1 end,
+	local fc = { Valid = true, ProcessTurrets = function() aims = aims + 1 end, ProcessGuns = function() guns = guns + 1 end,
 		GetShiftTime = function() return 500 end, ProcessDrivetrainLowFreq = function() end }
-	local FP = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
+	local fp = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
 	local fTur = { Valid = true, TriggerInput = function(t, k, v) if k == "Active" then t.On = v end end }
-	local f = setmetatable({ Baseplate = FP, Ctrl = FC, T = { ACF_LiveData = { Turrets = { fTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, PB.Units.Meta)
+	local f = setmetatable({ Baseplate = fp, Ctrl = fc, T = { ACF_LiveData = { Turrets = { fTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, PB.Units.Meta)
 	f.ComputeAim = function() return Vector(1, 0, 0) end
 	f.UpdateFire = function(u) u.Actions.Fire1 = u.Shooting or false end
 	local savedDebug = PB.CV.Debug
@@ -274,10 +274,10 @@ return function(check, root)
 			AimOffset = Vector(), AimOffsetTarget = Vector(), Diff = { Lead = 0.8, AimError = 0, Settle = 1 },
 			Target = { Point = Vector(9000, 3000, 100), Visible = true, Unit = { Activated = false, Vel = Vector(-200, 300, 0) } } }, PB.Units.Meta)
 		local got = a:ComputeAim(5)
-		local m, p, TV, MV = Vector(0, 0, 70), Vector(9000, 3000, 100), Vector(-200, 300, 0), Vector(100, 0, 0)
+		local m, p, tv, mv = Vector(0, 0, 70), Vector(9000, 3000, 100), Vector(-200, 300, 0), Vector(100, 0, 0)
 		local t = m:Distance(p) / 30000
 		local pred = p
-		for _ = 1, 2 do pred = p + TV * (t * 0.8) pred = pred - MV * t t = m:Distance(pred) / 30000 end
+		for _ = 1, 2 do pred = p + tv * (t * 0.8) pred = pred - mv * t t = m:Distance(pred) / 30000 end
 		pred = pred + Vector(0, 0, 1) * (0.5 * 600 * t * t * (1 + t * 0.12))
 		check(math.abs(got.x - pred.x) < 1e-6 and math.abs(got.y - pred.y) < 1e-6 and math.abs(got.z - pred.z) < 1e-6,
 			"aim: the allocation-free ComputeAim gives the vector formula's point")
@@ -312,10 +312,10 @@ return function(check, root)
 		local a, b = V(1), V(2)
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 		PB.Units.List[1], PB.Units.List[2] = a, b
-		local H1, H2 = a:Overwatching(100), b:Overwatching(100)
-		check(H1 ~= H2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
+		local h1, h2 = a:Overwatching(100), b:Overwatching(100)
+		check(h1 ~= h2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
 		a.ThreatTime, b.ThreatTime = 105, 105 -- still in contact
-		check(a:Overwatching(109) == H2 and b:Overwatching(109) == H1, "overwatch: they swap every 9 s")
+		check(a:Overwatching(109) == h2 and b:Overwatching(109) == h1, "overwatch: they swap every 9 s")
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
 		check(a:Overwatching(120) == false and a:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
 		PB.Units.List[2] = nil
@@ -328,10 +328,10 @@ return function(check, root)
 
 	-- Health by events (docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
-	local MP = { PB_Unit = MU, PB_Mass = 200 }
-	hook.Run("EntityRemoved", MP)
-	hook.Run("EntityRemoved", MP)
-	check(MU.MassNow == 800 and MP.PB_Mass == nil, "health: a removed part subtracts its mass exactly once")
+	local mp = { PB_Unit = MU, PB_Mass = 200 }
+	hook.Run("EntityRemoved", mp)
+	hook.Run("EntityRemoved", mp)
+	check(MU.MassNow == 800 and mp.PB_Mass == nil, "health: a removed part subtracts its mass exactly once")
 
 	-- Ghost travel (pb_ghost_travel): unseen and calm, a vehicle on a real route is carried along it frozen at its ride
 	-- height; a human coming near settles it on clear ground and makes it real again.
@@ -365,12 +365,12 @@ return function(check, root)
 		function e:WaterLevel() return 0 end
 		return e
 	end
-	local GP = GPart(0, 0, 50, 0)
-	local GW = GPart(0, 60, 20, 0)
-	local GT = GPart(0, 0, 90, 0, GP) -- turret, parented: follows the plate by itself
+	local gp = GPart(0, 0, 50, 0)
+	local gw = GPart(0, 60, 20, 0)
+	local gt = GPart(0, 0, 90, 0, gp) -- turret, parented: follows the plate by itself
 	local gCtl = { Valid = true, ProcessDrivetrain = function() end, ProcessGuns = function() end, CFW_GetContraption = function() return nil end }
-	local g = setmetatable({ Id = 11, Entry = { Name = "G" }, Activated = true, Alive = true, Baseplate = GP, Ctrl = gCtl,
-		T = { Engines = {}, ACF_LiveData = { Turrets = {} } }, Ents = { GP, GW, GT }, Actions = {}, HalfW = 80,
+	local g = setmetatable({ Id = 11, Entry = { Name = "G" }, Activated = true, Alive = true, Baseplate = gp, Ctrl = gCtl,
+		T = { Engines = {}, ACF_LiveData = { Turrets = {} } }, Ents = { gp, gw, gt }, Actions = {}, HalfW = 80,
 		Pos = Vector(0, 0, 50), WantsMove = true, Order = { Type = "capture", Pos = Vector(1000, 1000, 0) }, PathWhy = "lane",
 		Path = { Vector(1000, 0, 8), Vector(1000, 1000, 8) }, PathIdx = 1, RecoverUntil = 0, HaltUntil = 0, YieldUntil = 0,
 		FlipTime = 0, LastHit = 0, NextSlow = 0 }, PB.Units.Meta)
@@ -386,36 +386,36 @@ return function(check, root)
 	check(g:CanGhost(gClock) == false, "ghost: never on a straight-line guess (no route)")
 	g.PathFallback = false
 	g:StartGhost(gClock)
-	check(g.Ghost and g.Dormant and GP.Ph.Motion == false and g.RideH == 50 and #g.GhostSet == 2, "ghost: frozen, ride height measured, free parts carried")
+	check(g.Ghost and g.Dormant and gp.Ph.Motion == false and g.RideH == 50 and #g.GhostSet == 2, "ghost: frozen, ride height measured, free parts carried")
 	gClock = gClock + 1
 	g:GhostStep(gClock)
-	check(math.abs(GP.P.x - 250) < 1e-6 and GP.P.z == 50 and math.abs(GW.P.x - 250) < 1e-6 and GW.P.y == 60 and GW.P.z == 20,
+	check(math.abs(gp.P.x - 250) < 1e-6 and gp.P.z == 50 and math.abs(gw.P.x - 250) < 1e-6 and gw.P.y == 60 and gw.P.z == 20,
 		"ghost: one second carries the whole vehicle 250 u along the route, layout kept, at ride height")
-	check(GT.P.x == 0, "ghost: parented parts are left to follow their parent")
+	check(gt.P.x == 0, "ghost: parented parts are left to follow their parent")
 	for _ = 1, 3 do gClock = gClock + 1 g:GhostStep(gClock) end
-	check(g.PathIdx == 2 and math.abs(GP.P.x - 1000) < 1e-6, "ghost: reaches a waypoint and moves on to the next")
+	check(g.PathIdx == 2 and math.abs(gp.P.x - 1000) < 1e-6, "ghost: reaches a waypoint and moves on to the next")
 	gClock = gClock + 1
 	g:GhostStep(gClock)
-	check(math.abs(GP.A.y - 45) < 1e-6 and math.abs(GW.A.y - 45) < 1e-6, "ghost: turns toward the next leg at a tank's turn rate, every part with it")
+	check(math.abs(gp.A.y - 45) < 1e-6 and math.abs(gw.A.y - 45) < 1e-6, "ghost: turns toward the next leg at a tank's turn rate, every part with it")
 	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 2000, 0) end }
 	g:DormantSlow(gClock + 1)
-	check(g.Dormant == false and g.Ghost == false and GP.Ph.Motion == true and GW.Ph.Motion == true and math.abs(GP.P.z - 56) < 1e-6,
+	check(g.Dormant == false and g.Ghost == false and gp.Ph.Motion == true and gw.Ph.Motion == true and math.abs(gp.P.z - 56) < 1e-6,
 		"ghost: a player coming near settles it on the ground (ride height + 6) and makes it real")
 	check(PB.Units.Wakes.near >= 1, "ghost: the wake is counted as near")
 	-- Arrival as a ghost: arrives, holds, real again.
 	humans[1] = nil
-	g.WantsMove, g.Path, g.PathIdx, g.Arrived, g.InHold = true, { Vector(GP.P.x, GP.P.y + 100, 8) }, 1, false, false
-	g.Pos = GP:GetPos()
+	g.WantsMove, g.Path, g.PathIdx, g.Arrived, g.InHold = true, { Vector(gp.P.x, gp.P.y + 100, 8) }, 1, false, false
+	g.Pos = gp:GetPos()
 	g:StartGhost(gClock)
 	gClock = gClock + 1
 	g:GhostStep(gClock)
 	check(g.Arrived == true and g.InHold == true and g.Dormant == false, "ghost: arriving holds the goal and turns real")
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
-	GP.P, GP.A, GW.P, GW.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }
+	gp.P, gp.A, gw.P, gw.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }
 	g.Pos, g.Path, g.PathIdx, g.EverMoved, g.FlipTime, g.Rescues, g.Dormant, g.Ghost = Vector(0, 0, 50), { Vector(100, 0, 8), Vector(0, 2000, 8), Vector(0, 4000, 8) }, 1, true, 0, 0, false, false
 	g.HalfW = 80
-	GP.Ph.Motion, GW.Ph.Motion = true, true
+	gp.Ph.Motion, gw.Ph.Motion = true, true
 	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(1000, 0, 0) end }
 	check(g:Rescue(gClock) == false, "rescue: never with a player in sight")
 	humans[1] = nil
@@ -425,9 +425,9 @@ return function(check, root)
 	check(g:Rescue(gClock) == false, "rescue: not a flipped vehicle")
 	g.FlipTime = 0
 	check(g:Rescue(gClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
-	check(math.abs(GP.P.y - 2000) < 1e-6 and math.abs(GP.P.z - 56) < 1e-6 and g.PathIdx == 2 and g.Dormant == false and GP.Ph.Motion == true,
+	check(math.abs(gp.P.y - 2000) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6 and g.PathIdx == 2 and g.Dormant == false and gp.Ph.Motion == true,
 		"rescue: set down at the next clear waypoint 300+ u ahead, on the ground, unfrozen, route index moved on")
-	check(math.abs(GP.A.y - 90) < 1e-6 and math.abs(GW.P.x - (-60)) < 1e-6 and math.abs(GW.P.y - 2000) < 1e-6,
+	check(math.abs(gp.A.y - 90) < 1e-6 and math.abs(gw.P.x - (-60)) < 1e-6 and math.abs(gw.P.y - 2000) < 1e-6,
 		"rescue: faces along the route, parts keep their layout")
 	g.Rescues = 2
 	check(g:Rescue(gClock) == false, "rescue: at most twice per vehicle, then the normal recycle")
@@ -436,8 +436,8 @@ return function(check, root)
 	g.Order, g.UnseenHits, g.UnseenLast = { Type = "defend", Pos = Vector(0, 0, 0) }, 3, gClock
 	g.Diff, g.Traits, g.RouteTried, g.Footprint, g.StuckTotal, g.StuckCount = { Flank = false }, { Flank = 1 }, {}, 150, 0, 0
 	check(g:BreakContact(gClock) == true and g.SmokeUntil > gClock, "break contact: three unseen hits pop smoke and relocate")
-	local NP = g.Order.Pos
-	check(math.abs(math.abs(NP.y) - 700) < 1e-6 and math.abs(NP.x + 200) < 1e-6 and g.Order.Relocated, "break contact: sideways to the threat, a little back, as the new hold point")
+	local np = g.Order.Pos
+	check(math.abs(math.abs(np.y) - 700) < 1e-6 and math.abs(np.x + 200) < 1e-6 and g.Order.Relocated, "break contact: sideways to the threat, a little back, as the new hold point")
 	g.UnseenHits, g.UnseenLast = 3, gClock + 1
 	check(g:BreakContact(gClock + 1) == false, "break contact: not again inside the cooldown")
 	g.NextRelocate, g.Target = 0, { Visible = true }
@@ -446,7 +446,7 @@ return function(check, root)
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = savedGhostCV, savedSleepCV2, savedCT2, savedTL, savedHumans
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
-	local SV = {
+	local sv = {
 		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
 		InAny = PB.InAnySafeZone, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
 	}
@@ -469,20 +469,20 @@ return function(check, root)
 	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = me, near, far
 	safeAt = 1500 -- the soldier is in its own safe zone: never a candidate
 	me:Sense(10)
-	local T1 = me.Target
-	check(T1 ~= nil and T1.Unit == near and T1.Acquired == 10 and T1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
+	local t1 = me.Target
+	check(t1 ~= nil and t1.Unit == near and t1.Acquired == 10 and t1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
 	me:Sense(11)
-	check(me.Target == T1 and T1.Acquired == 10 and T1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
+	check(me.Target == t1 and t1.Acquired == 10 and t1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
 	safeAt = nil
 	near.Pos, near.Baseplate = Vector(9500, 0, 0), Plate(9500)
 	me:Sense(12)
-	check(me.Target ~= T1 and me.Target.Npc == soldier, "sense: out of range, the next best enemy (a soldier outside its safe zone) is taken")
-	check(me.Target.Part == nil and me.Target ~= T1, "sense: a new target is a fresh record, not a pooled candidate")
+	check(me.Target ~= t1 and me.Target.Npc == soldier, "sense: out of range, the next best enemy (a soldier outside its safe zone) is taken")
+	check(me.Target.Part == nil and me.Target ~= t1, "sense: a new target is a fresh record, not a pooled candidate")
 	soldier.Valid, far.Alive = false, false
 	PB.Infantry = { Squads = {} }
 	me:Sense(20)
 	check(me.Target == nil, "sense: nothing left in range for over 5 s: no target")
-	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = SV.Range, SV.Safe, SV.Hostile, SV.InSafe
-	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = SV.InAny, SV.Inf, SV.TL, SV.GetAll
+	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
+	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 end

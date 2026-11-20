@@ -333,10 +333,10 @@ local function Open()
 					r.Join:Dock(RIGHT)
 					r.Join:SetWide(190)
 					r.Join:DockMargin(4, 6, 6, 6)
-					local ID = b.ID
-					local isMine = (mine == ID)
+					local id = b.ID
+					local isMine = (mine == id)
 					r.Join:SetText(isMine and "Leave this side" or "Fight for this side")
-					r.Join.DoClick = function() PB.Cmd("base_join", { id = isMine and "" or ID }) end
+					r.Join.DoClick = function() PB.Cmd("base_join", { id = isMine and "" or id }) end
 					r.Name = row:Add("DLabel")
 					r.Name:SetFont("DermaDefaultBold")
 					r.Name:SetDark(true)
@@ -346,7 +346,7 @@ local function Open()
 					r.Stats:SetDark(true)
 					r.Stats:Dock(FILL)
 					r.Stats:DockMargin(18, 0, 4, 0)
-					sideRows[ID] = r
+					sideRows[id] = r
 				end
 				sideBox:SetTall(#bases * (ROW + 4))
 			end
@@ -355,8 +355,8 @@ local function Open()
 				if r then
 					r.Col = ColorFromVec(b.Color)
 					r.Name:SetText((b.Name or "?") .. ((mine == b.ID) and "   (your side)" or ""))
-					local NU, cap = b.Units or 0, b.CapNow or b.Units or 0
-					r.Stats:SetText(string.format("%d of %d %s   supply %d   %d zones   %d kills, %d lost%s", NU, cap, cap == 1 and "vehicle" or "vehicles", b.Points or 0, b.ZonesHeld or 0,
+					local nu, cap = b.Units or 0, b.CapNow or b.Units or 0
+					r.Stats:SetText(string.format("%d of %d %s   supply %d   %d zones   %d kills, %d lost%s", nu, cap, cap == 1 and "vehicle" or "vehicles", b.Points or 0, b.ZonesHeld or 0,
 						b.Stats and b.Stats.Kills or 0, b.Stats and b.Stats.Lost or 0, b.DiffNote and ("   (" .. b.DiffNote .. ")") or ""))
 				end
 			end
@@ -514,19 +514,19 @@ local function Open()
 		buttons:SetTall(118)
 		buttons:DockMargin(0, 8, 0, 0)
 		buttons:SetPaintBackground(false)
-		Btn(buttons, "Apply changes", function() local ID = Selected(items) if ID then PB.Cmd("base_update", { id = ID, cfg = Cfg() }) end end):SetIcon("icon16/accept.png")
-		Btn(buttons, "Join this faction (fight alongside it)", function() local ID = Selected(items) if ID then PB.Cmd("base_join", { id = ID }) end end):SetIcon("icon16/group_add.png")
+		Btn(buttons, "Apply changes", function() local id = Selected(items) if id then PB.Cmd("base_update", { id = id, cfg = Cfg() }) end end):SetIcon("icon16/accept.png")
+		Btn(buttons, "Join this faction (fight alongside it)", function() local id = Selected(items) if id then PB.Cmd("base_join", { id = id }) end end):SetIcon("icon16/group_add.png")
 		Btn(buttons, "Leave my faction", function() PB.Cmd("base_join", { id = "" }) end)
-		Btn(buttons, "Teleport to base", function() local ID = Selected(items) if ID then PB.Cmd("base_goto", { id = ID }) end end)
+		Btn(buttons, "Teleport to base", function() local id = Selected(items) if id then PB.Cmd("base_goto", { id = id }) end end)
 
 		local danger = right:Add("DPanel")
 		danger:Dock(TOP)
 		danger:SetTall(60)
 		danger:SetPaintBackground(false)
-		Btn(danger, "Despawn this base's vehicles", function() local ID = Selected(items) if ID then PB.Cmd("base_clear_units", { id = ID }) end end)
+		Btn(danger, "Despawn this base's vehicles", function() local id = Selected(items) if id then PB.Cmd("base_clear_units", { id = id }) end end)
 		Btn(danger, "Delete base", function()
-			local ID = Selected(items)
-			if ID then Derma_Query(LT("Delete this base and its vehicles?"), "PB", LT("Delete"), function() PB.Cmd("base_remove", { id = ID }) end, LT("Cancel")) end
+			local id = Selected(items)
+			if id then Derma_Query(LT("Delete this base and its vehicles?"), "PB", LT("Delete"), function() PB.Cmd("base_remove", { id = id }) end, LT("Cancel")) end
 		end):SetIcon("icon16/delete.png")
 
 		local shown
@@ -546,7 +546,7 @@ local function Open()
 			local kinds = { [""] = 1, combine = 2, rebels = 3, police = 4 }
 			infBox:ChooseOptionID(kinds[b.Infantry or ""] or 1)
 			local allowed = {}
-			for _, ID in ipairs(b.Roster or {}) do allowed[ID] = true end
+			for _, id in ipairs(b.Roster or {}) do allowed[id] = true end
 			roster:Clear()
 			for _, veh in ipairs(s.Vehicles or {}) do
 				local line = roster:AddLine(veh.Name, veh.Type or "?", veh.Price)
@@ -625,14 +625,14 @@ local function Open()
 
 		RowBtn(row1, "Reload ACF vehicles", function() PB.Cmd("veh_reseed", {}) end):SetIcon("icon16/arrow_refresh.png")
 		RowBtn(row1, "Add extra dupe file...", function() PB.Cmd("veh_files", {}) end):SetIcon("icon16/add.png")
-		RowBtn(row1, "Test spawn + profile", function() local ID = Selected(items) if ID then PB.Cmd("veh_test", { id = ID }) end end):SetIcon("icon16/wrench.png")
+		RowBtn(row1, "Test spawn + profile", function() local id = Selected(items) if id then PB.Cmd("veh_test", { id = id }) end end):SetIcon("icon16/wrench.png")
 		RowBtn(row1, "Enable / disable", function()
-			local ID = Selected(items)
-			local row = ID and FindRow(PB.MenuState.Vehicles, "ID", ID)
-			if row then PB.Cmd("veh_update", { id = ID, enabled = not row.Enabled }) end
+			local id = Selected(items)
+			local row = id and FindRow(PB.MenuState.Vehicles, "ID", id)
+			if row then PB.Cmd("veh_update", { id = id, enabled = not row.Enabled }) end
 		end)
-		RowBtn(row1, "Retry (clear error)", function() local ID = Selected(items) if ID then PB.Cmd("veh_update", { id = ID, clearError = true }) end end)
-		RowBtn(row1, "Remove / disable", function() local ID = Selected(items) if ID then PB.Cmd("veh_remove", { id = ID }) end end):SetIcon("icon16/delete.png")
+		RowBtn(row1, "Retry (clear error)", function() local id = Selected(items) if id then PB.Cmd("veh_update", { id = id, clearError = true }) end end)
+		RowBtn(row1, "Remove / disable", function() local id = Selected(items) if id then PB.Cmd("veh_remove", { id = id }) end end):SetIcon("icon16/delete.png")
 
 		local roleBox = row2:Add("DComboBox")
 		roleBox:Dock(LEFT)
@@ -642,8 +642,8 @@ local function Open()
 		roleBox:AddChoice(LT("ACF metadata type (default)"), "auto")
 		for _, t in ipairs(PB.TypeOrder) do roleBox:AddChoice(t .. " - " .. PB.Types[t].Label, t) end
 		roleBox.OnSelect = function(_, _, _, role)
-			local ID = Selected(items)
-			if ID then PB.Cmd("veh_update", { id = ID, role = role }) end
+			local id = Selected(items)
+			if id then PB.Cmd("veh_update", { id = id, role = role }) end
 		end
 
 		local cost = row2:Add("DNumberWang")
@@ -651,10 +651,10 @@ local function Open()
 		cost:SetWide(70)
 		cost:SetMinMax(0, 5000)
 		cost:DockMargin(0, 0, 4, 0)
-		RowBtn(row2, "Set price (0 = auto)", function() local ID = Selected(items) if ID then PB.Cmd("veh_update", { id = ID, cost = cost:GetValue() }) end end, 140)
+		RowBtn(row2, "Set price (0 = auto)", function() local id = Selected(items) if id then PB.Cmd("veh_update", { id = id, cost = cost:GetValue() }) end end, 140)
 		RowBtn(row2, "Rename...", function()
-			local ID = Selected(items)
-			if ID then Derma_StringRequest("PB", "New name", "", function(t) PB.Cmd("veh_update", { id = ID, name = t }) end) end
+			local id = Selected(items)
+			if id then Derma_StringRequest("PB", "New name", "", function(t) PB.Cmd("veh_update", { id = id, name = t }) end) end
 		end, 90)
 
 		panels.Vehicles = function(s)
@@ -677,14 +677,14 @@ local function Open()
 			local search = f:Add("DTextEntry")
 			search:Dock(TOP)
 			search:SetPlaceholderText("Filter...")
-			local FL = f:Add("DListView")
-			FL:Dock(FILL)
-			FL:AddColumn(LT("File"))
+			local fl = f:Add("DListView")
+			fl:Dock(FILL)
+			fl:AddColumn(LT("File"))
 			local function Fill()
-				FL:Clear()
+				fl:Clear()
 				local q = string.lower(search:GetValue())
 				for _, path in ipairs(files) do
-					if q == "" or string.find(string.lower(path), q, 1, true) then FL:AddLine(path) end
+					if q == "" or string.find(string.lower(path), q, 1, true) then fl:AddLine(path) end
 				end
 			end
 			search.OnChange = Fill
@@ -694,10 +694,10 @@ local function Open()
 			add:SetTall(28)
 			add:SetText(LT("Add selected to library"))
 			add.DoClick = function()
-				local _, line = FL:GetSelectedLine()
+				local _, line = fl:GetSelectedLine()
 				if line then PB.Cmd("veh_add", { path = line:GetColumnText(1) }) f:Close() end
 			end
-			FL.DoDoubleClick = function(_, _, line) PB.Cmd("veh_add", { path = line:GetColumnText(1) }) f:Close() end
+			fl.DoDoubleClick = function(_, _, line) PB.Cmd("veh_add", { path = line:GetColumnText(1) }) f:Close() end
 		end
 	end
 
@@ -810,12 +810,12 @@ local function Open()
 		Btn(p, "Ping the zone I'm aiming at as our objective", function() RunConsoleCommand("pb_ping") end)
 
 		Label(p, "Maintenance")
-		local M1 = Btn(p, "Save layout for this map now", function() PB.Cmd("save", {}) end)
-		local M2 = Btn(p, "Rebuild navigation graph", function() PB.Cmd("nav_rebuild", {}) end)
-		local M3 = Btn(p, "Despawn ALL PB vehicles", function() RunConsoleCommand("pb_clear_units") end)
-		controls[#controls + 1] = M1
-		controls[#controls + 1] = M2
-		controls[#controls + 1] = M3
+		local m1 = Btn(p, "Save layout for this map now", function() PB.Cmd("save", {}) end)
+		local m2 = Btn(p, "Rebuild navigation graph", function() PB.Cmd("nav_rebuild", {}) end)
+		local m3 = Btn(p, "Despawn ALL PB vehicles", function() RunConsoleCommand("pb_clear_units") end)
+		controls[#controls + 1] = m1
+		controls[#controls + 1] = m2
+		controls[#controls + 1] = m3
 
 		panels.Settings = function(s)
 			for _, c in ipairs(controls) do c:SetEnabled(s.CanEdit) end

@@ -11,8 +11,8 @@ return function(check)
 	check("wet: water past the shore is wet", units.Wet(150, 0, 0) == true)
 	check("wet: sampled 24 u above the ground", lastZ == 34)
 	local calls = 0
-	local PC = util.PointContents
-	util.PointContents = function(p) calls = calls + 1 return PC(p) end
+	local pc = util.PointContents
+	util.PointContents = function(p) calls = calls + 1 return pc(p) end
 	units.Wet(160, 10, 0)
 	check("wet: same cell answers from the cache", calls == 0)
 	units.WetReset()
@@ -42,15 +42,15 @@ return function(check)
 	PB.Nav.Water[1] = true
 	local v = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 1 }, units.Meta)
 	check("escape: a wet nearest node is no way out", v:DryFirst() == false and v.Path == route)
-	local W2 = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 1, LastDry = Vector(-300, 40, 5) }, units.Meta)
-	check("escape: back to where it last stood dry first", W2:DryFirst() == true and W2.Path[1].x == -300 and W2.Path[1].z == 13)
+	local w2 = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 1, LastDry = Vector(-300, 40, 5) }, units.Meta)
+	check("escape: back to where it last stood dry first", w2:DryFirst() == true and w2.Path[1].x == -300 and w2.Path[1].z == 13)
 	PB.Nav.Water[1] = nil
 	local q = units.DryNear(Vector(0, 0, 0))
 	check("dry near: the nearest dry node, lifted 8 u", q and q.y == 500 and q.z == 8)
 	PB.Nav.Water[1] = true
 	check("dry near: none when that node is wet", units.DryNear(Vector(0, 0, 0)) == nil)
 	PB.Nav.Water[1] = nil
-	local SPC, SCW, SGA = util.PointContents, CONTENTS_WATER, units.GroundAt
+	local spc, scw, sga = util.PointContents, CONTENTS_WATER, units.GroundAt
 	CONTENTS_WATER = 32
 	util.PointContents = function(p) return p.y > 100 and 32 or 0 end -- the node itself is in water (a wet beach node)
 	units.WetReset()
@@ -61,7 +61,7 @@ return function(check)
 	units.WetReset()
 	units.Wet(0, 900, 0, true)
 	check("wet: a known ground height costs no ground trace", traced == 0)
-	util.PointContents, CONTENTS_WATER, units.GroundAt = SPC, SCW, SGA
+	util.PointContents, CONTENTS_WATER, units.GroundAt = spc, scw, sga
 	units.WetReset()
 	PB.Nav = savedNav
 	units.WetReset()

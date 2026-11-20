@@ -126,10 +126,10 @@ local function BuildShared(now)
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
 		Shared.Vehicles = now
 		local vs = {}
-		for ID, e in pairs(V.Library) do
+		for id, e in pairs(V.Library) do
 			local p = e.Profile or {}
 			vs[#vs + 1] = {
-				ID = ID, Name = e.Name, Role = e.Role, Type = V.Role(e), AcfType = e.RawType, Mobility = e.Mobility,
+				ID = id, Name = e.Name, Role = e.Role, Type = V.Role(e), AcfType = e.RawType, Mobility = e.Mobility,
 				Pack = e.PackName, Author = e.Author, Bundled = e.Bundled, Description = e.Description,
 				Enabled = e.Enabled, Price = V.Price(e), Cost = p.Cost or e.MetaCost, Profiled = p.Cost ~= nil,
 				Mass = p.Mass or (e.WeightT and e.WeightT * 1000), Caliber = p.Caliber, PW = p.PW, Crew = p.Crew,
@@ -203,8 +203,8 @@ end)
 
 local function FindBase(args) return NC.Str(args.id, 40) and PB.FindBaseByID(args.id) or nil end
 local function LibEntry(args)
-	local ID = NC.Str(args.id, 200)
-	return ID and V.Library[ID] or nil
+	local id = NC.Str(args.id, 200)
+	return id and V.Library[id] or nil
 end
 
 local function InfantryKind(k) return PB.Infantry and PB.Infantry.Kinds[k] ~= nil end
@@ -321,8 +321,8 @@ Commands.veh_update = function(_, args)
 end
 
 Commands.veh_remove = function(_, args)
-	local ID = NC.Str(args.id, 200)
-	if ID and V.Library[ID] then V.Remove(ID) end
+	local id = NC.Str(args.id, 200)
+	if id and V.Library[id] then V.Remove(id) end
 end
 
 -- Test spawn: paste in front of the admin, profile it after it settles, then remove it.
@@ -479,10 +479,10 @@ local function Collect()
 	local n = 0
 	for _, u in ipairs(Units.All()) do
 		if n >= MAX_VEH then break end
-		local BI = u.Alive and u.Activated and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
-		if BI then
+		local bi = u.Alive and u.Activated and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
+		if bi then
 			n = n + 1
-			Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(u.Pos.x), Q(u.Pos.y), Q(u.Pos.z), BI
+			Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(u.Pos.x), Q(u.Pos.y), Q(u.Pos.z), bi
 			Mk.Role[n] = PB.TypeIndex[u.Role] or 0
 			Mk.Health[n] = math.Clamp(math.floor(u.Health * 15), 0, 15)
 			Mk.Eng[n] = u.Target ~= nil and u.Target.Visible == true
@@ -496,11 +496,11 @@ local function Collect()
 		local s = 0
 		for _, sq in ipairs(PB.Infantry.All()) do
 			if s >= MAX_SQUAD then break end
-			local BI = sq.Pos and IsValid(sq.Base) and BaseIdx[sq.Base]
-			if BI then
+			local bi = sq.Pos and IsValid(sq.Base) and BaseIdx[sq.Base]
+			if bi then
 				s = s + 1
 				n = n + 1
-				Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(sq.Pos.x), Q(sq.Pos.y), Q(sq.Pos.z), BI
+				Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(sq.Pos.x), Q(sq.Pos.y), Q(sq.Pos.z), bi
 				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
 				local o = sq.Order
 				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
@@ -518,10 +518,10 @@ local function HuntFor(ply, out)
 	local here = ply:GetPos()
 	for _, u in ipairs(Units.All()) do
 		local t = u.Alive and u.Target
-		local BI = t and t.Ply == ply and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
-		if BI then
-			local h = out[BI]
-			if not h then h = { N = 0, D = math.huge } out[BI] = h end
+		local bi = t and t.Ply == ply and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
+		if bi then
+			local h = out[bi]
+			if not h then h = { N = 0, D = math.huge } out[bi] = h end
 			h.N = h.N + 1
 			local d = u.Pos:DistToSqr(here)
 			if d < h.D then h.D, h.X, h.Y, h.Z = d, u.Pos.x, u.Pos.y, u.Pos.z end
@@ -547,14 +547,14 @@ PB.Sched.Every("hud_units", 1, function()
 
 	local bases = PB.ActiveBases()
 	table.Empty(BaseIdx)
-	local HB = {}
-	for i = 1, math.min(#bases, NC.MaxBases) do BaseIdx[bases[i]] = i - 1 HB[i] = bases[i] end
+	local hb = {}
+	for i = 1, math.min(#bases, NC.MaxBases) do BaseIdx[bases[i]] = i - 1 hb[i] = bases[i] end
 	Collect()
 
 	for _, p in ipairs(to) do
 		net.Start(PB.Net.Units)
-		net.WriteUInt(#HB, 4)
-		for _, b in ipairs(HB) do
+		net.WriteUInt(#hb, 4)
+		for _, b in ipairs(hb) do
 			local st = b.PBState.Stats
 			net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
 			net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
@@ -611,29 +611,29 @@ local function Actor(ent)
 	return 0, 0, 0
 end
 
-local function Record(VK, VB, VR, VN, KK, KB, KR, KN)
-	NC.FeedAdd(Feed, { VK = VK, VB = VB, VR = VR, VN = VN, KK = KK, KB = KB, KR = KR, KN = KN, N = 1 }, 16)
+local function Record(vk, vb, vr, vn, kk, kb, kr, kn)
+	NC.FeedAdd(Feed, { VK = vk, VB = vb, VR = vr, VN = vn, KK = kk, KB = kb, KR = kr, KN = kn, N = 1 }, 16)
 end
 
 hook.Add("PB_UnitDied", "PB_Feed", function(u, killer)
 	if not IsValid(u.Base) then return end
-	local KK, KB, KR = 0, 0, 0
-	if killer and IsValid(killer.Base) then KK, KB, KR = 2, killer.Base:EntIndex(), PB.TypeIndex[killer.Role] or 0 end
-	Record(1, u.Base:EntIndex(), PB.TypeIndex[u.Role] or 0, "", KK, KB, KR, "")
+	local kk, kb, kr = 0, 0, 0
+	if killer and IsValid(killer.Base) then kk, kb, kr = 2, killer.Base:EntIndex(), PB.TypeIndex[killer.Role] or 0 end
+	Record(1, u.Base:EntIndex(), PB.TypeIndex[u.Role] or 0, "", kk, kb, kr, "")
 end)
 
-hook.Add("OnNPCKilled", "PB_Feed", function(NPC, attacker, inflictor)
-	local sq = NPC.PB_Squad
+hook.Add("OnNPCKilled", "PB_Feed", function(npc, attacker, inflictor)
+	local sq = npc.PB_Squad
 	if not (sq and IsValid(sq.Base)) then return end
-	local KK, KB, KR, KN = Actor(attacker)
-	if KK == 0 then KK, KB, KR, KN = Actor(inflictor) end
-	Record(0, sq.Base:EntIndex(), 0, "", KK, KB, KR, KN or "")
+	local kk, kb, kr, kn = Actor(attacker)
+	if kk == 0 then kk, kb, kr, kn = Actor(inflictor) end
+	Record(0, sq.Base:EntIndex(), 0, "", kk, kb, kr, kn or "")
 end)
 
 hook.Add("PlayerDeath", "PB_Feed", function(victim, inflictor, attacker)
-	local KK, KB, KR = Actor(attacker)
-	if KK == 0 then KK, KB, KR = Actor(inflictor) end
-	if KK == 1 or KK == 2 then Record(2, 0, 0, victim:Nick(), KK, KB, KR, "") end
+	local kk, kb, kr = Actor(attacker)
+	if kk == 0 then kk, kb, kr = Actor(inflictor) end
+	if kk == 1 or kk == 2 then Record(2, 0, 0, victim:Nick(), kk, kb, kr, "") end
 end)
 
 PB.Sched.Every("hud_feed", 0.5, function()

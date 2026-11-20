@@ -34,24 +34,24 @@ return function(check, root)
 	local cur
 	net = { Start = function() cur = {} end, WriteUInt = function(v) cur.K = v end, Send = function(p) sent[p] = cur.K end }
 	local function Ply(base, x) return { Base = base, GetInfoNum = function(_, _, d) return d end, GetPos = function() return Vector(x, 0, 0) end } end
-	local BA, BB = { Valid = true }, { Valid = true }
-	local mine, theirs, nearN, farN = Ply(BA, 0), Ply(BB, 0), Ply(nil, 1000), Ply(nil, 20000)
+	local ba, bb = { Valid = true }, { Valid = true }
+	local mine, theirs, nearN, farN = Ply(ba, 0), Ply(bb, 0), Ply(nil, 1000), Ply(nil, 20000)
 	player.GetHumans = function() return { mine, theirs, nearN, farN } end
 	PB.PlayerBase = function(p) return p.Base end
 	PB.BasesHostile = function(x, y) return x ~= y end
 	local zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
-	a.Sting(zn, BA, false)
+	a.Sting(zn, ba, false)
 	check(sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == 3 and sent[farN] == nil,
 		"stinger: own side's capture is a gain, the other side hears nothing, a nearby neutral a soft blip, a far one nothing")
 	sent = {}
-	a.Sting(zn, BA, true)
+	a.Sting(zn, ba, true)
 	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
 	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
 	PB.Net.Bark = PB.Net.Bark or "pb_bark"
 	sent = {}
-	check(a.Bark(BA, 1) == true and sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == nil, "radio: a contact bark reaches only that side's players")
+	check(a.Bark(ba, 1) == true and sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == nil, "radio: a contact bark reaches only that side's players")
 	sent = {}
-	check(a.Bark(BA, 1) == false and sent[mine] == nil, "radio: the same bark is not repeated within 20 s")
-	check(a.Bark(BA, 2) == true and sent[mine] == 2, "radio: a different kind still goes out")
+	check(a.Bark(ba, 1) == false and sent[mine] == nil, "radio: the same bark is not repeated within 20 s")
+	check(a.Bark(ba, 2) == true and sent[mine] == 2, "radio: a different kind still goes out")
 	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
 end

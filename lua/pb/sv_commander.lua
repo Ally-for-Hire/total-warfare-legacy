@@ -47,11 +47,11 @@ local function Assess(base)
 
 	for _, z in ipairs(zones) do
 		local zPos, r = z:GetPos(), z:GetRadius() * 2.2
-		local R2 = r * r
+		local r2 = r * r
 		local threat, friendly = 0, 0
 		local threatPos = Vector()
 		for _, u in ipairs(all) do
-			if u.Alive and u.Pos and u.Pos:DistToSqr(zPos) < R2 then
+			if u.Alive and u.Pos and u.Pos:DistToSqr(zPos) < r2 then
 				if PB.BasesHostile(u.Base, base) then
 					threat = threat + u.Power
 					threatPos:Add(u.Pos * u.Power)
@@ -62,7 +62,7 @@ local function Assess(base)
 		end
 		if PB.Infantry then
 			PB.Infantry.EachMember(function(n, sq)
-				if IsValid(n) and n:GetPos():DistToSqr(zPos) < R2 then
+				if IsValid(n) and n:GetPos():DistToSqr(zPos) < r2 then
 					if PB.BasesHostile(sq.Base, base) then
 						threat = threat + 0.2
 						threatPos:Add(n:GetPos() * 0.2)
@@ -73,7 +73,7 @@ local function Assess(base)
 			end)
 		end
 		for _, p in ipairs(player.GetAll()) do
-			if PB.PlayerHostileTo(p, base) and p:GetPos():DistToSqr(zPos) < R2 then
+			if PB.PlayerHostileTo(p, base) and p:GetPos():DistToSqr(zPos) < r2 then
 				local w = IsValid(p:GetVehicle()) and 1.2 or 0.3
 				threat = threat + w
 				threatPos:Add(p:GetPos() * w)
@@ -120,13 +120,13 @@ local function Roster(base)
 	local out = {}
 	local allowed = base.PBState.Roster
 	local restricted = next(allowed) ~= nil
-	for ID, e in pairs(V.Library) do
-		if e.Enabled and not e.Error and not e.Paper and not V.Immobile(e) and not PoorMover(e) and (e.NeverMoved or 0) < 2 and e.Mobility ~= "Aircraft" and (not restricted or allowed[ID]) then out[#out + 1] = e end
+	for id, e in pairs(V.Library) do
+		if e.Enabled and not e.Error and not e.Paper and not V.Immobile(e) and not PoorMover(e) and (e.NeverMoved or 0) < 2 and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #out == 0 then
-		for ID, e in pairs(V.Library) do
-			if e.Enabled and not V.Immobile(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[ID]) then out[#out + 1] = e end
+		for id, e in pairs(V.Library) do
+			if e.Enabled and not V.Immobile(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 		end
 	end
 	return out
@@ -162,7 +162,7 @@ end
 -- other, for 27+ minutes).
 local YIELD_EVERY, YIELD_FAR2 = 30, 3000 * 3000
 local function GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt() end
-function Cmd.Share(global, NB) return math.max(1, math.ceil(global / math.max(NB or 1, 1))) end
+function Cmd.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
 --- Another active base below min(Share, its own cap), or nil.
 function Cmd.Starved(base, share)
 	for _, b in ipairs(PB.ActiveBases()) do
@@ -171,9 +171,9 @@ function Cmd.Starved(base, share)
 end
 --- Is Base held back by the fair share (at or over it while a rival is starved)?
 function Cmd.OverShare(base, own)
-	local NB = #PB.ActiveBases()
-	if NB < 2 then return false end
-	local share = Cmd.Share(GlobalCap(), NB)
+	local nb = #PB.ActiveBases()
+	if nb < 2 then return false end
+	local share = Cmd.Share(GlobalCap(), nb)
 	return own >= share and Cmd.Starved(base, share) ~= nil, share
 end
 
@@ -198,9 +198,9 @@ Cmd.Yield = Yield
 function Cmd.CapNow(base, own)
 	local global = GlobalCap()
 	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (#Units.All() + #V.Queue - own)))
-	local NB = #PB.ActiveBases()
-	if NB > 1 then
-		local share = Cmd.Share(global, NB)
+	local nb = #PB.ActiveBases()
+	if nb > 1 then
+		local share = Cmd.Share(global, nb)
 		if own < share then eff = math.max(eff, math.min(base:GetMaxUnits(), share)) -- owed its share: rivals hand slots back
 		elseif Cmd.Starved(base, share) then eff = math.min(eff, math.max(own, share)) end
 	end

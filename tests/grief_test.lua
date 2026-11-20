@@ -17,8 +17,8 @@ return function(check, root)
 		return e
 	end
 	local base = { Valid = true, GetFactionName = function() return "Red" end, EntIndex = function() return 7 end }
-	local A1, A2, B1, tank, loose = Prop(ann), Prop(ann), Prop(bob), Prop(ann, true), { Valid = true }
-	local r = g.Scan(base, { A1, A2, B1, tank, loose })
+	local a1, a2, b1, tank, loose = Prop(ann), Prop(ann), Prop(bob), Prop(ann, true), { Valid = true }
+	local r = g.Scan(base, { a1, a2, b1, tank, loose })
 	check(r and r.N == 3 and #r.Owners == 2 and r.Owners[1] == "Ann", "grief: three player props from two owners; PB's vehicle part and an ownerless prop not counted")
 	check(g.Scan(base, { tank, loose }) == nil, "grief: nothing of players' there, nothing reported")
 
@@ -27,7 +27,7 @@ return function(check, root)
 	check(#p == 1 and p[1].Fix == "grief_clear" and p[1].Admin and p[1].Text:find("3 player props inside Red", 1, true) and p[1].Text:find("Ann, Bob", 1, true),
 		"grief: one admin-fixable problem naming the base, the count and the owners")
 	local late = Prop(bob)
-	check(g.Clear() == 3 and not A1.Valid and not B1.Valid and tank.Valid and late.Valid and next(g.ByBase) == nil,
+	check(g.Clear() == 3 and not a1.Valid and not b1.Valid and tank.Valid and late.Valid and next(g.ByBase) == nil,
 		"grief: the fix removes exactly the reported props, never PB's own or anything placed since")
 	check(#g.Problems() == 0, "grief: once cleared, the problem is gone")
 

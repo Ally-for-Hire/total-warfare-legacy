@@ -42,10 +42,10 @@ local function Lookup(b, outcome, key)
 end
 
 local function Record(b, outcome, key)
-	local OR = b.Rec[outcome]
-	if not OR then OR = {} b.Rec[outcome] = OR end
-	local r = OR[key]
-	if not r then r = { Tries = 0, Wins = 0, Secs = 0 } OR[key] = r end
+	local orValue = b.Rec[outcome]
+	if not orValue then orValue = {} b.Rec[outcome] = orValue end
+	local r = orValue[key]
+	if not r then r = { Tries = 0, Wins = 0, Secs = 0 } orValue[key] = r end
 	return r
 end
 

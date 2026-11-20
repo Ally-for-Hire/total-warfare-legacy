@@ -163,18 +163,18 @@ local SPAWN_INTRUDE_PARTS, SPAWN_INSET, SPAWN_BLOCK_MAX = 3, 12, 20
 local DRIVE_TEST, RELEASE_GAP = 3, 3
 Units.LastRelease = Units.LastRelease or setmetatable({}, { __mode = "k" })
 function Unit:SpawnIntruder()
-	local own, X0, Y0, Z0, X1, Y1, Z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+	local own, x0, y0, z0, x1, y1, z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
 	for _, e in ipairs(self.Ents) do
 		if IsValid(e) then
 			own[e] = true
 			local a, b = e:WorldSpaceAABB()
-			X0, Y0, Z0 = math_min(X0, a.x), math_min(Y0, a.y), math_min(Z0, a.z)
-			X1, Y1, Z1 = math_max(X1, b.x), math_max(Y1, b.y), math_max(Z1, b.z)
+			x0, y0, z0 = math_min(x0, a.x), math_min(y0, a.y), math_min(z0, a.z)
+			x1, y1, z1 = math_max(x1, b.x), math_max(y1, b.y), math_max(z1, b.z)
 		end
 	end
-	if X1 - X0 <= SPAWN_INSET * 2 or Y1 - Y0 <= SPAWN_INSET * 2 or Z1 - Z0 <= SPAWN_INSET * 2 then return nil end
+	if x1 - x0 <= SPAWN_INSET * 2 or y1 - y0 <= SPAWN_INSET * 2 or z1 - z0 <= SPAWN_INSET * 2 then return nil end
 	local hits = {}
-	for _, e in ipairs(ents.FindInBox(Vector(X0 + SPAWN_INSET, Y0 + SPAWN_INSET, Z0 + SPAWN_INSET), Vector(X1 - SPAWN_INSET, Y1 - SPAWN_INSET, Z1 - SPAWN_INSET))) do
+	for _, e in ipairs(ents.FindInBox(Vector(x0 + SPAWN_INSET, y0 + SPAWN_INSET, z0 + SPAWN_INSET), Vector(x1 - SPAWN_INSET, y1 - SPAWN_INSET, z1 - SPAWN_INSET))) do
 		local o = not own[e] and e.PB_Unit
 		if o and o ~= self then
 			local n = (hits[o] or 0) + 1
@@ -267,7 +267,7 @@ function Unit:Activate(now)
 	PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", true) end)
 	self.TurretsOn = true
 	for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", true) end end
-	local GB = PB.ACFLink(t, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
+	local gbValue = PB.ACFLink(t, "Gearbox") if IsValid(gbValue) then gbValue:TriggerInput("Gear", 1) end
 	for gb in pairs(t.GearboxEnds or {}) do if IsValid(gb) then gb:TriggerInput("Gear", 1) end end
 	for gb in pairs(t.GearboxIntermediates or {}) do if IsValid(gb) then gb:TriggerInput("Gear", 1) end end
 
@@ -308,11 +308,11 @@ function Unit:Activate(now)
 end
 
 --- Position and velocity of the plate, read once per tick however many lanes run on it (docs/MODEL.md G4).
-function Unit:ReadPose(BP, now)
+function Unit:ReadPose(bp, now)
 	if self.PoseAt == now then return end
 	self.PoseAt = now
-	self.Pos = BP:GetPos()
-	self.Vel = BP:GetVelocity()
+	self.Pos = bp:GetPos()
+	self.Vel = bp:GetVelocity()
 end
 
 --- Turrets on or off (an off turret is not slewed by ACF).
@@ -345,8 +345,8 @@ function Unit:RefreshWeapons()
 	local c = self.Ctrl
 	self.Gun1, self.Gun2, self.Gun3 = c:GetGun1(), c:GetGun2(), c:GetGun3()
 	local g = self.Gun1
-	local MV = IsValid(g) and g.BulletData and g.BulletData.MuzzleVel or 0
-	self.MuzzleVel = (MV > 0 and MV or 800) * 39.3701
+	local mv = IsValid(g) and g.BulletData and g.BulletData.MuzzleVel or 0
+	self.MuzzleVel = (mv > 0 and mv or 800) * 39.3701
 end
 
 --- Weak-spot candidates on this vehicle, for enemies with the Weakspot skill.
@@ -458,8 +458,8 @@ function Unit:Repath()
 	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
 	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
 	if not self.Amphibious and Units.Wet(goal.x, goal.y, goal.z) then goal = Units.DryNear(goal) or goal end
-	local FP = self.Footprint or 150
-	local ctx = "r:" .. math.floor(FP / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
+	local fp = self.Footprint or 150
+	local ctx = "r:" .. math.floor(fp / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
 	local opts = {}
 	for _, k in ipairs(PB.Nav.Modes) do
 		if not self.RouteTried[k] then opts[#opts + 1] = { Key = k, Prior = ROUTE_PRIOR[k] or 0.4 } end
@@ -493,8 +493,8 @@ function Unit:Repath()
 		self.Path = path or { goal } -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = path == nil
 		self.PathIdx = 1
-	end, { Width = FP * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
-		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or FP * 0.55) })
+	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
+		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or fp * 0.55) })
 end
 
 --- Tells PB.Adapt how the current route did (0 = failed, 1 = arrived clean). Once per route.
@@ -647,31 +647,31 @@ function Unit:Sense(now)
 	-- the search stops once the best score so far reaches 3 * Pre of the next: no later candidate could win even if
 	-- visible. Same choice as scoring all of them (ties aside), with fewer traces and aim-point calls.
 	local zone = self.Order and self.Order.Zone
-	local zPos, ZR2
+	local zPos, zr2
 	if zone and IsValid(zone) then
-		local ZR = zone:GetRadius() * 1.5
-		zPos, ZR2 = zone:GetPos(), ZR * ZR
+		local zr = zone:GetRadius() * 1.5
+		zPos, zr2 = zone:GetPos(), zr * zr
 	end
-	local NC = math_min(#cands, 6)
-	for i = 1, NC do
+	local nc = math_min(#cands, 6)
+	for i = 1, nc do
 		local c = cands[i]
 		local pre = (0.5 + c.Power) / (1 + math_sqrt(c.D) / 2500)
 		if cur and ((c.Unit and cur.Unit == c.Unit) or (c.Ply and cur.Ply == c.Ply) or (c.Npc and cur.Npc == c.Npc)) then pre = pre * 1.4 end
 		if self.LastAttacker and (c.Unit == self.LastAttacker) and now - self.LastHit < 6 then pre = pre * 2 end
 		if pinning and pinning(myBase, c.Unit or c.Npc or c.Ply, now) then pre = pre * 2 end -- it is fighting our infantry
 		if zPos then
-			local TP = c.Unit and c.Unit.Pos or (c.Npc or c.Ply):GetPos()
-			if TP:DistToSqr(zPos) < ZR2 then pre = pre * 1.5 end
+			local tp = c.Unit and c.Unit.Pos or (c.Npc or c.Ply):GetPos()
+			if tp:DistToSqr(zPos) < zr2 then pre = pre * 1.5 end
 		end
 		c.Pre = pre
 	end
-	for i = 2, NC do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
+	for i = 2, nc do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
 		local c, j = cands[i], i - 1
 		while j >= 1 and cands[j].Pre < c.Pre do cands[j + 1] = cands[j] j = j - 1 end
 		cands[j + 1] = c
 	end
 	local traced = 0
-	for i = 1, NC do
+	for i = 1, nc do
 		local c = cands[i]
 		if bestScore >= c.Pre * 3 then break end
 		local point = AimPointFor(self, c)
@@ -683,7 +683,7 @@ function Unit:Sense(now)
 			best.Visible, best.Point = vis, point
 		end
 	end
-	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + traced, (Units.SenseCands or 0) + NC
+	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + traced, (Units.SenseCands or 0) + nc
 
 	if best then
 		local same = cur and ((best.Unit and cur.Unit == best.Unit) or (best.Ply and cur.Ply == best.Ply) or (best.Npc and cur.Npc == best.Npc))
@@ -731,7 +731,7 @@ function Unit:ComputeAim(now)
 
 	local tVel = tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
 	local myVel = self.Vel or vector_origin
-	local MV = self.MuzzleVel
+	local mv = self.MuzzleVel
 	local lead = self.Diff.Lead
 
 	-- Lead, own-motion and drop in plain numbers (this ran ~15 Vector temporaries a call at 10 Hz per engaged vehicle).
@@ -741,14 +741,14 @@ function Unit:ComputeAim(now)
 	local vx, vy, vz = myVel.x, myVel.y, myVel.z
 	local own = not self.UsesFCS
 	local dx, dy, dz = px - mx, py - my, pz - mz
-	local t = math_sqrt(dx * dx + dy * dy + dz * dz) / MV
+	local t = math_sqrt(dx * dx + dy * dy + dz * dz) / mv
 	local qx, qy, qz = px, py, pz
 	for _ = 1, 2 do
 		local k = t * lead
 		qx, qy, qz = px + tx * k, py + ty * k, pz + tz * k
 		if own then qx, qy, qz = qx - vx * t, qy - vy * t, qz - vz * t end
 		dx, dy, dz = qx - mx, qy - my, qz - mz
-		t = math_sqrt(dx * dx + dy * dy + dz * dz) / MV
+		t = math_sqrt(dx * dx + dy * dy + dz * dz) / mv
 	end
 	if own then
 		local g = ACF and ACF.Gravity and -ACF.Gravity.z or 600
@@ -756,23 +756,23 @@ function Unit:ComputeAim(now)
 	end
 
 	-- Human-like dispersion that shrinks as the crew settles on the target (a uniform draw in the unit cube, as VectorRand).
-	local o, OT = self.AimOffset, self.AimOffsetTarget
+	local o, ot = self.AimOffset, self.AimOffsetTarget
 	if now >= self.NextAimRoll then
 		self.NextAimRoll = now + 1.2
 		local settle = now - (tgt.Acquired or now)
 		local errDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-settle / self.Diff.Settle))
 		local ex, ey, ez = qx - mx, qy - my, qz - mz
 		local r = math.tan(math_rad(errDeg)) * math_sqrt(ex * ex + ey * ey + ez * ez)
-		OT:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r)
+		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r)
 	end
-	o:SetUnpacked(o.x + (OT.x - o.x) * 0.25, o.y + (OT.y - o.y) * 0.25, o.z + (OT.z - o.z) * 0.25)
+	o:SetUnpacked(o.x + (ot.x - o.x) * 0.25, o.y + (ot.y - o.y) * 0.25, o.z + (ot.z - o.z) * 0.25)
 
 	self.AimValid = tgt.Visible
-	local AP = self.AimPointV
-	if not AP then AP = Vector() self.AimPointV = AP end -- one Vector per unit, rewritten each call
-	AP:SetUnpacked(qx + o.x, qy + o.y, qz + o.z)
-	self.AimPoint = AP
-	return AP
+	local ap = self.AimPointV
+	if not ap then ap = Vector() self.AimPointV = ap end -- one Vector per unit, rewritten each call
+	ap:SetUnpacked(qx + o.x, qy + o.y, qz + o.z)
+	self.AimPoint = ap
+	return ap
 end
 
 -- Watching: with no target of its own, a vehicle lays its turret on the nearest enemy vehicle or squad its side saw in
@@ -982,9 +982,9 @@ local REVERSE_RANGE_SQR = 3500 * 3500
 function Unit:ReverseFacing(routeYaw, waypointDist)
 	if self.NoReverse or waypointDist > 2500 then return false end
 	local tgt = self.Target
-	local TP = tgt and tgt.Visible and (tgt.Point or self.AimPoint)
-	if not TP or self.Pos:DistToSqr(TP) > REVERSE_RANGE_SQR then return false end
-	local enemyYaw = (TP - self.Pos):Angle().y
+	local tp = tgt and tgt.Visible and (tgt.Point or self.AimPoint)
+	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end
+	local enemyYaw = (tp - self.Pos):Angle().y
 	return math_abs(math_NormalizeAngle(routeYaw - enemyYaw)) > 110
 end
 
@@ -1009,8 +1009,8 @@ function Unit:TurnToFight(now)
 	local tgt = self.Target
 	if not (tgt and tgt.Visible) or (self.Order and self.Order.Type == "retreat") then return false end
 	if self.InSafe and PB.CV.SafeZone:GetBool() then return false end
-	local TP = tgt.Point or self.AimPoint
-	if not TP or self.Pos:DistToSqr(TP) > FIGHT_RANGE_SQR then return false end
+	local tp = tgt.Point or self.AimPoint
+	if not tp or self.Pos:DistToSqr(tp) > FIGHT_RANGE_SQR then return false end
 	if self:IsCasemate() then return true end
 	return now - (self.LastHit or -99) < HIT_MEMORY and tgt.Unit ~= nil and tgt.Unit == self.LastAttacker
 end
@@ -1018,9 +1018,9 @@ end
 function Unit:Drive(now)
 	local w, a, s, d, brake = false, false, false, false, false
 	self.DriveIdle = false
-	local BP = self.Baseplate
+	local bp = self.Baseplate
 	local speed = self.Vel:Length() * KMH
-	local fwd = self.Fwd or BP:GetForward() -- read once per step by Unit:DriveStep
+	local fwd = self.Fwd or bp:GetForward() -- read once per step by Unit:DriveStep
 	local myYaw = math_deg(math.atan2(fwd.y, fwd.x)) -- the yaw Fwd:Angle() would give, without an Angle per step
 
 	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
@@ -1039,8 +1039,8 @@ function Unit:Drive(now)
 	elseif self:TurnToFight(now) then
 		-- A fixed gun only bears where the hull points: stop and turn onto the target (fine deadband), fire when aligned.
 		local tgt = self.Target
-		local TP = tgt.Point or self.AimPoint or self.Pos
-		local err = math_NormalizeAngle(math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x)) - myYaw)
+		local tp = tgt.Point or self.AimPoint or self.Pos
+		local err = math_NormalizeAngle(math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) - myYaw)
 		a, d = Steer(self, err, self:IsCasemate() and 2 or 10)
 		if not self.CanNeutral then w = a or d end
 		brake = not (a or d)
@@ -1051,8 +1051,8 @@ function Unit:Drive(now)
 		local tgt = self.Target
 		local dx, dy
 		if tgt and tgt.Visible then
-			local TP = tgt.Point or self.Pos
-			dx, dy = TP.x - self.Pos.x, TP.y - self.Pos.y
+			local tp = tgt.Point or self.Pos
+			dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y
 		elseif self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
 			dx, dy = self.ThreatDir.x, self.ThreatDir.y
 		end
@@ -1060,9 +1060,9 @@ function Unit:Drive(now)
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
 			local toYaw = math_deg(math.atan2(dy, dx))
 			local off = self.Diff.Angling and self.Traits.Angle or 0
-			local E1 = math_NormalizeAngle(toYaw + off - myYaw)
-			local E2 = math_NormalizeAngle(toYaw - off - myYaw)
-			local err = math_abs(E1) < math_abs(E2) and E1 or E2
+			local e1 = math_NormalizeAngle(toYaw + off - myYaw)
+			local e2 = math_NormalizeAngle(toYaw - off - myYaw)
+			local err = math_abs(e1) < math_abs(e2) and e1 or e2
 			a, d = Steer(self, err, 12)
 			if self.CanNeutral then w = false else w = a or d end
 			brake = not (a or d)
@@ -1077,19 +1077,19 @@ function Unit:Drive(now)
 		-- (live stall log: why=hold / hulldown / overwatch / arrived) and recycled some.
 		self.WantsMove = false
 	else
-		local WP = self:Waypoint()
-		if not WP then
+		local wp = self:Waypoint()
+		if not wp then
 			brake = true
 			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
 		else
-			local tx, ty = WP.x - self.Pos.x, WP.y - self.Pos.y -- flat offset to the waypoint, in numbers
+			local tx, ty = wp.x - self.Pos.x, wp.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local dist = math_sqrt(tx * tx + ty * ty)
 			local last = self.PathIdx >= #self.Path
 
 			local reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local nx = not last and self.Path[self.PathIdx + 1]
 			if nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
-				local bx, by = nx.x - WP.x, nx.y - WP.y
+				local bx, by = nx.x - wp.x, nx.y - wp.y
 				local l = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
 				if l > 0 and tx * bx + ty * by < 0.5 * l then reach = math_max(120, self.Footprint * 0.45) end
 			end
@@ -1157,11 +1157,11 @@ function Unit:Drive(now)
 	if thr ~= (self.CmdThr or 0) and (brake or now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
 		self.CmdThr, self.CmdThrT = thr, now
 	end
-	local CT, CW = self.CmdTurn or 0, self.CmdThr or 0
-	self:Act("MoveForward", CW == 1)
-	self:Act("MoveBack", CW == -1)
-	self:Act("TurnLeft", CT == 1)
-	self:Act("TurnRight", CT == -1)
+	local ct, cw = self.CmdTurn or 0, self.CmdThr or 0
+	self:Act("MoveForward", cw == 1)
+	self:Act("MoveBack", cw == -1)
+	self:Act("TurnLeft", ct == 1)
+	self:Act("TurnRight", ct == -1)
 	self:Act("Brake", brake)
 end
 
@@ -1169,13 +1169,13 @@ end
 
 --- The drive lane (DRIVE_DT): fresh pose, yaw rate, the drive decision and the AIO drivetrain inputs.
 function Unit:DriveStep(now)
-	local BP, c = self.Baseplate, self.Ctrl
-	if not IsValid(BP) or not IsValid(c) then return end -- Fast/Slow handle a removed vehicle
-	local T0 = SysTime()
-	self:ReadPose(BP, now)
+	local bp, c = self.Baseplate, self.Ctrl
+	if not IsValid(bp) or not IsValid(c) then return end -- Fast/Slow handle a removed vehicle
+	local t0 = SysTime()
+	self:ReadPose(bp, now)
 	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
 	-- forward vector's yaw gives the same rate as the plate's angles).
-	local fwd = BP:GetForward()
+	local fwd = bp:GetForward()
 	self.Fwd = fwd
 	local yaw = math_deg(math.atan2(fwd.y, fwd.x))
 	if self.LastYaw and self.LastYawT and now > self.LastYawT then
@@ -1183,8 +1183,8 @@ function Unit:DriveStep(now)
 	end
 	self.LastYaw, self.LastYawT = yaw, now
 	if self.Wheeled == nil then
-		local CT = c:GetTable()
-		self.Wheeled = (CT.CanSteer or (c.GetForceCarSteering and c:GetForceCarSteering())) and true or false
+		local ct = c:GetTable()
+		self.Wheeled = (ct.CanSteer or (c.GetForceCarSteering and c:GetForceCarSteering())) and true or false
 	end
 	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
 	if not self.NoReverse then
@@ -1200,28 +1200,28 @@ function Unit:DriveStep(now)
 		end
 	end
 	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
-	local VN = PB.VNav
-	if VN and VN.Ready then
-		local LP = self.LanePos
-		if not LP then self.LanePos = Vector(self.Pos) elseif LP:DistToSqr(self.Pos) > (VN.Step * 0.9) ^ 2 then
-			VN.Drove(LP, self.Pos)
-			LP:Set(self.Pos)
+	local vn = PB.VNav
+	if vn and vn.Ready then
+		local lp = self.LanePos
+		if not lp then self.LanePos = Vector(self.Pos) elseif lp:DistToSqr(self.Pos) > (vn.Step * 0.9) ^ 2 then
+			vn.Drove(lp, self.Pos)
+			lp:Set(self.Pos)
 		end
 	end
 	self:Drive(now)
 	self:AIO("ProcessDrivetrain", now, self.T)
-	local ms = (SysTime() - T0) * 1000
+	local ms = (SysTime() - t0) * 1000
 	local w = Units.Worst
 	if ms > w.Drive then w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?" end
 end
 
 function Unit:Fast(now)
-	local BP, c = self.Baseplate, self.Ctrl
-	if not IsValid(BP) or not IsValid(c) then return self:Die("removed") end -- removed mid-run; Slow checks the same
-	self:ReadPose(BP, now)
+	local bp, c = self.Baseplate, self.Ctrl
+	if not IsValid(bp) or not IsValid(c) then return self:Die("removed") end -- removed mid-run; Slow checks the same
+	self:ReadPose(bp, now)
 
 	local t = self.T
-	local w, T0 = Units.Worst, SysTime()
+	local w, t0 = Units.Worst, SysTime()
 	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (docs/MODEL.md G1). A target or a threat switches them on at once.
@@ -1239,8 +1239,8 @@ function Unit:Fast(now)
 		t.HitPos = aim
 		self:AIO("ProcessTurrets", now, t, aim)
 	end
-	local T1 = SysTime()
-	if (T1 - T0) * 1000 > w.Aim then w.Aim, w.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
+	local t1 = SysTime()
+	if (t1 - t0) * 1000 > w.Aim then w.Aim, w.AimWho = (t1 - t0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(now)
 	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
@@ -1250,10 +1250,10 @@ function Unit:Fast(now)
 	local gunsDue = firing or self.WasFiring
 	self.WasFiring = firing
 	-- The main gun went off (Loaded -> anything else while the trigger was held): the distant war hears it (sv_ambience).
-	local G1 = self.Gun1
-	if gunsDue and IsValid(G1) then
-		local st = G1.State
-		if self.Gun1State == "Loaded" and st ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(G1.Caliber)) end
+	local g1 = self.Gun1
+	if gunsDue and IsValid(g1) then
+		local st = g1.State
+		if self.Gun1State == "Loaded" and st ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(g1.Caliber)) end
 		self.Gun1State = st
 	end
 	if gunsDue and now >= (self.GunsOffUntil or 0) then
@@ -1268,8 +1268,8 @@ function Unit:Fast(now)
 		end
 	end
 	if IsValid(PB.ACFLink(t, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, t) end
-	local T2 = SysTime()
-	if (T2 - T1) * 1000 > w.Fire then w.Fire, w.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
+	local t2 = SysTime()
+	if (t2 - t1) * 1000 > w.Fire then w.Fire, w.FireWho = (t2 - t1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if now >= (self.NextShift or 0) then
 		self.NextShift = now + math_max(0.25, (c:GetShiftTime() or 500) / 1000)
@@ -1466,14 +1466,14 @@ function Unit:Slow(now)
 	-- repath from inside the water led deeper: live, one IFV logged 8 escapes in a row); the lane counts as failed.
 	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
 	if not self.Amphibious then
-		local WL = self.Baseplate:WaterLevel()
-		self.InWater = WL > 0
-		if WL == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
+		local wl = self.Baseplate:WaterLevel()
+		self.InWater = wl > 0
+		if wl == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
 			self.WetRun = 0
 			local d = self.LastDry
 			if d then d:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
 		end
-		if WL >= 2 and now >= (self.WaterCheckAt or 0) and now >= self.RecoverUntil then
+		if wl >= 2 and now >= (self.WaterCheckAt or 0) and now >= self.RecoverUntil then
 			self.WaterCheckAt = now + 3
 			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
 			self.WaterEsc = (self.WaterEsc or 0) + 1
@@ -1690,7 +1690,7 @@ function Unit:SelfTest(now)
 	if self.TestStage == 1 then
 		if c.SetWireParkingBrake then c:SetWireParkingBrake(t, false) end
 		for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", true) end end
-		local GB = PB.ACFLink(t, "Gearbox") if IsValid(GB) then GB:TriggerInput("Gear", 1) end
+		local gbValue = PB.ACFLink(t, "Gearbox") if IsValid(gbValue) then gbValue:TriggerInput("Gear", 1) end
 	elseif self.TestStage == 2 then
 		c:SetForceCarSteering(not c:GetForceCarSteering())
 		self.CanNeutral = t.CanNeutral and not (t.CanSteer or c:GetForceCarSteering())
@@ -1733,8 +1733,8 @@ end
 --- Small physical help for a wedged or upside-down vehicle (callers check Unobserved first): an upward impulse, or a lift of
 --- the lower flank to roll it back onto its tracks. Bounded: the ladder uses it a handful of times per unit.
 function Unit:Nudge(upright)
-	local BP = self.Baseplate
-	local phys = IsValid(BP) and BP:GetPhysicsObject()
+	local bp = self.Baseplate
+	local phys = IsValid(bp) and bp:GetPhysicsObject()
 	if not phys or not IsValid(phys) then return end
 	-- Only the baseplate simulates (parented parts add no physics mass), so an impulse sized by the whole contraption's
 	-- mass launched it at 160 x (total / baseplate mass) u/s: bigcity 300 s run m3 saw 4 units hurled 2300-2900 u up
@@ -1742,11 +1742,11 @@ function Unit:Nudge(upright)
 	local total = math.min(self.InitialMass or phys:GetMass(), phys:GetMass() * 1.6)
 	phys:Wake()
 	if upright then
-		local right = BP:GetRight()
+		local right = bp:GetRight()
 		local sign = right.z > 0.1 and -1 or (right.z < -0.1 and 1 or ((self.Nudges or 0) % 2 == 0 and 1 or -1))
-		phys:ApplyForceOffset(UP * total * 300, BP:GetPos() + right * sign * 120)
+		phys:ApplyForceOffset(UP * total * 300, bp:GetPos() + right * sign * 120)
 	else
-		phys:ApplyForceCenter(UP * total * 160 + BP:GetForward() * total * 60)
+		phys:ApplyForceCenter(UP * total * 160 + bp:GetForward() * total * 60)
 	end
 end
 
@@ -2039,12 +2039,12 @@ end
 
 --- The dormant unit's whole think (every SLEEP_SENSE s): still alive, still where it was parked, anything to fight.
 function Unit:DormantSlow(now)
-	local BP, c = self.Baseplate, self.Ctrl
-	if not IsValid(c) or not IsValid(BP) then return self:Die("removed") end
+	local bp, c = self.Baseplate, self.Ctrl
+	if not IsValid(c) or not IsValid(bp) then return self:Die("removed") end
 	local con = c:CFW_GetContraption()
 	if con and con.ACF_AllCrewKilled then return self:Die("crew") end
 	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
-	self.Pos = BP:GetPos()
+	self.Pos = bp:GetPos()
 	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
 	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
 	self:Sense(now)
@@ -2137,16 +2137,16 @@ end
 --- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
 --- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (docs/MODEL.md G5).
 function Unit:CaptureOffsets()
-	local BP = self.Baseplate
-	local pv, pYaw = BP:GetPos(), BP:GetAngles().y
+	local bp = self.Baseplate
+	local pv, pYaw = bp:GetPos(), bp:GetAngles().y
 	local r = math_rad(-pYaw)
 	local c, s = math.cos(r), math.sin(r)
 	local set = {}
 	for _, e in ipairs(self.Ents) do
 		if IsValid(e) and not IsValid(e:GetParent()) then
-			local EP, EA = e:GetPos(), e:GetAngles()
-			local dx, dy = EP.x - pv.x, EP.y - pv.y
-			set[#set + 1] = { E = e, X = dx * c - dy * s, Y = dx * s + dy * c, Z = EP.z - pv.z, P = EA.p, Yaw = EA.y - pYaw, R = EA.r }
+			local ep, ea = e:GetPos(), e:GetAngles()
+			local dx, dy = ep.x - pv.x, ep.y - pv.y
+			set[#set + 1] = { E = e, X = dx * c - dy * s, Y = dx * s + dy * c, Z = ep.z - pv.z, P = ea.p, Yaw = ea.y - pYaw, R = ea.r }
 		end
 	end
 	self.GhostSet, self.GhostYaw = set, pYaw
@@ -2182,24 +2182,24 @@ function Unit:GhostStep(now)
 	local dt = math_min(now - (self.GhostT or now), 1)
 	self.GhostT = now
 	local p = self.Path
-	local WP = p and p[self.PathIdx]
-	if not WP then return self:GhostArrive() end
+	local wp = p and p[self.PathIdx]
+	if not wp then return self:GhostArrive() end
 	local pos, step = self.Pos, GHOST_SPEED * dt
-	local dx, dy = WP.x - pos.x, WP.y - pos.y
+	local dx, dy = wp.x - pos.x, wp.y - pos.y
 	local dist = math_sqrt(dx * dx + dy * dy)
-	local NX, NY
+	local nxValue, ny
 	if dist <= step then
-		NX, NY = WP.x, WP.y
+		nxValue, ny = wp.x, wp.y
 		self.PathIdx = self.PathIdx + 1
 	else
-		NX, NY = pos.x + dx / dist * step, pos.y + dy / dist * step
+		nxValue, ny = pos.x + dx / dist * step, pos.y + dy / dist * step
 	end
 	-- Turn toward the travel direction at a tank's pace (heading = the plate's yaw, as Unit:Drive steers it).
 	local heading = self.GhostYaw or self.Baseplate:GetForward():Angle().y
 	local turn = GHOST_TURN * dt
 	local dYaw = dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(dy, dx)) - heading), -turn, turn) or 0
-	local ground = GroundAt(NX, NY, pos.z)
-	self:GhostMove(NX, NY, ground and ground + self.RideH or pos.z, dYaw)
+	local ground = GroundAt(nxValue, ny, pos.z)
+	self:GhostMove(nxValue, ny, ground and ground + self.RideH or pos.z, dYaw)
 	self.GhostDist = (self.GhostDist or 0) + math_min(dist, step)
 	if not p[self.PathIdx] then return self:GhostArrive() end
 end
@@ -2368,17 +2368,17 @@ local function Pump(u, now) -- a named function: a closure per unit per tick was
 	local w = Units.Worst
 	if now >= u.NextSlow then
 		u.NextSlow = now + SLOW_DT
-		local T0 = SysTime()
+		local t0 = SysTime()
 		u:Slow(now)
-		local ms = (SysTime() - T0) * 1000
+		local ms = (SysTime() - t0) * 1000
 		if ms > w.Slow then w.Slow, w.SlowWho = ms, u.Entry and u.Entry.Name or "?" end
 		if not u.Alive then return end
 	end
 	if now >= u.NextFast then
 		u.NextFast = now + Units.FastDt(u)
-		local T0 = SysTime()
+		local t0 = SysTime()
 		u:Fast(now)
-		local ms = (SysTime() - T0) * 1000
+		local ms = (SysTime() - t0) * 1000
 		if ms > w.Fast then w.Fast, w.FastWho = ms, u.Entry and u.Entry.Name or "?" end
 		if not u.Alive then return end
 	end

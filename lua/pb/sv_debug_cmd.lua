@@ -53,8 +53,8 @@ local function FindUnit(ply, arg)
 	local best, bestD = nil, 800 * 800
 	for _, u in ipairs(items) do
 		if u.Pos then
-			local D2 = u.Pos:DistToSqr(tr.HitPos)
-			if D2 < bestD then best, bestD = u, D2 end
+			local d2 = u.Pos:DistToSqr(tr.HitPos)
+			if d2 < bestD then best, bestD = u, d2 end
 		end
 	end
 	return best, best == nil and "no PB unit under or near your crosshair" or nil
@@ -188,10 +188,10 @@ Command("pb_debug_nav", "", function(ply)
 		nav.Ready and "ready" or "NOT ready", nav.Count or 0, nComp, nav.Queue and #nav.Queue or 0, cache, tostring(PB.Sched.JobRunning("nav_build"))))
 	local p = AimPos(ply)
 	if p and nav.Ready and nav.Nearest then
-		local n, D2 = nav.Nearest(p)
+		local n, d2 = nav.Nearest(p)
 		if n then
 			local adj = nav.Adj[n] or {}
-			Reply(ply, fmt("  nearest node to your aim: %d (%.0f u away), component %s, %d links", n, math.sqrt(D2 or 0), tostring(nav.Comp[n]), #adj))
+			Reply(ply, fmt("  nearest node to your aim: %d (%.0f u away), component %s, %d links", n, math.sqrt(d2 or 0), tostring(nav.Comp[n]), #adj))
 		end
 	end
 	PrintEvents(ply, { Kinds = { path = true, stall = true }, Last = 8 }, "  recent path/stall events")
@@ -209,12 +209,12 @@ Command("pb_debug_alloc", "[seconds]", function(ply, args)
 		local a = { N = 0, KB = 0 }
 		acc[name] = a
 		set(function(...)
-			local K0 = collectgarbage("count")
-			local R1, R2, R3 = orig(...) -- results passed on: wrapped methods (AIO, Slow) return values their callers use
-			local d = collectgarbage("count") - K0
+			local k0 = collectgarbage("count")
+			local r1, r2, r3 = orig(...) -- results passed on: wrapped methods (AIO, Slow) return values their callers use
+			local d = collectgarbage("count") - k0
 			a.N = a.N + 1
 			if d > 0 then a.KB = a.KB + d end
-			return R1, R2, R3
+			return r1, r2, r3
 		end)
 		restore[#restore + 1] = function() set(orig) end
 	end
@@ -246,8 +246,8 @@ end)
 Command("pb_debug_water", "[x y z]", function(ply, args)
 	local units, nav = PB.Units, PB.Nav
 	local function Node(p)
-		local n, D2 = nav.Nearest(p)
-		return n and fmt("node %d %s %.0f u away", n, nav.Water and nav.Water[n] and "WET" or "dry", math.sqrt(D2 or 0)) or "no node"
+		local n, d2 = nav.Nearest(p)
+		return n and fmt("node %d %s %.0f u away", n, nav.Water and nav.Water[n] and "WET" or "dry", math.sqrt(d2 or 0)) or "no node"
 	end
 	if args[3] then
 		local p = Vector(tonumber(args[1]) or 0, tonumber(args[2]) or 0, tonumber(args[3]) or 0)
@@ -298,21 +298,21 @@ function Dbg.MemWalk(root, limit)
 		return bytes
 	end
 	seen[root] = true
-	for K1, V1 in pairs(root) do
-		local D0 = dead
-		if type(V1) == "table" and not seen[V1] then
-			seen[V1] = true
-			for K2, V2 in pairs(V1) do
-				if type(V2) == "table" and not seen[V2] then
-					seen[V2] = true
-					local D2 = dead
-					sizes[#sizes + 1] = { tostring(K1) .. "." .. tostring(K2), Walk(V2) }
-					if dead > D2 then deadBy[tostring(K1) .. "." .. tostring(K2)] = dead - D2 end
+	for k1, v1 in pairs(root) do
+		local d0 = dead
+		if type(v1) == "table" and not seen[v1] then
+			seen[v1] = true
+			for k2, v2 in pairs(v1) do
+				if type(v2) == "table" and not seen[v2] then
+					seen[v2] = true
+					local d2 = dead
+					sizes[#sizes + 1] = { tostring(k1) .. "." .. tostring(k2), Walk(v2) }
+					if dead > d2 then deadBy[tostring(k1) .. "." .. tostring(k2)] = dead - d2 end
 				end
 			end
-			sizes[#sizes + 1] = { tostring(K1), Walk(V1) }
+			sizes[#sizes + 1] = { tostring(k1), Walk(v1) }
 		end
-		if dead > D0 then deadBy[tostring(K1)] = dead - D0 end
+		if dead > d0 then deadBy[tostring(k1)] = dead - d0 end
 	end
 	table.sort(sizes, function(a, b) return a[2] > b[2] end)
 	local total = 0
@@ -321,10 +321,10 @@ function Dbg.MemWalk(root, limit)
 end
 
 Command("pb_debug_mem", "", function(ply)
-	local T0 = SysTime()
+	local t0 = SysTime()
 	local sizes, total, dead, nodes, deadBy = Dbg.MemWalk(PB, 3000000)
 	Reply(ply, fmt("[PB-debug] PB holds about %.0f KB (%d nodes walked in %.0f ms, %d dead-entity keys); Lua heap %.0f KB",
-		total / 1024, nodes, (SysTime() - T0) * 1000, dead, collectgarbage("count")))
+		total / 1024, nodes, (SysTime() - t0) * 1000, dead, collectgarbage("count")))
 	for i = 1, math.min(15, #sizes) do Reply(ply, fmt("  %-40s %8.0f KB", sizes[i][1], sizes[i][2] / 1024)) end
 	for k, n in pairs(deadBy) do Reply(ply, fmt("  dead-entity keys under PB.%s: %d", k, n)) end
 	Reply(ply, "  (a table reachable along several paths is counted once, under the first path walked)")

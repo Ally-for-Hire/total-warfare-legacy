@@ -105,8 +105,8 @@ function Ring:Query(f, now)
 	return out
 end
 
-function D.FormatEvent(s, T0)
-	return fmt("[%8.1f] %-9s %-5s %-10s %s", (s.T or 0) - (T0 or 0), tostring(s.K), s.U and ("u" .. s.U) or "-",
+function D.FormatEvent(s, t0)
+	return fmt("[%8.1f] %-9s %-5s %-10s %s", (s.T or 0) - (t0 or 0), tostring(s.K), s.U and ("u" .. s.U) or "-",
 		tostring(s.B or "-"):sub(1, 10), tostring(s.M or ""))
 end
 
@@ -259,10 +259,10 @@ function D.PackOverlay(w, f)
 	end) end
 	if has("nav") then
 		local nav = f.nav or {}
-		local NN = min(#(nav.Nodes or {}), CAP.nav)
+		local nn = min(#(nav.Nodes or {}), CAP.nav)
 		WList(w, nav.Nodes or {}, CAP.nav, function(p) WPos(w, p) end)
 		local edges = {}
-		for _, e in ipairs(nav.Edges or {}) do if e[1] <= NN and e[2] <= NN then edges[#edges + 1] = e end end
+		for _, e in ipairs(nav.Edges or {}) do if e[1] <= nn and e[2] <= nn then edges[#edges + 1] = e end end
 		WList(w, edges, CAP.edges, function(e) w.UInt(e[1], 10) w.UInt(e[2], 10) w.Bool(e[3] and true or false) end)
 	end
 	if has("zones") then WList(w, f.zones or {}, CAP.zones, function(z) WPos(w, z.Pos) w.Float(z.Radius or 0) WCol(w, z.Col) w.String(Lbl(z.Label)) end) end

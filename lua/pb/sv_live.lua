@@ -52,10 +52,10 @@ local function SideOf(e)
 	if e.PB_Unit then return e.PB_Unit.Base end
 	if e.PB_ATM then return e.PB_ATM.Squad and e.PB_ATM.Squad.Base end
 end
-hook.Add("OnNPCKilled", "PB_LiveTK", function(NPC, att, inf)
-	if not (CV:GetBool() and NPC.PB_Squad) then return end
+hook.Add("OnNPCKilled", "PB_LiveTK", function(npc, att, inf)
+	if not (CV:GetBool() and npc.PB_Squad) then return end
 	local s = SideOf(att) or SideOf(inf)
-	if s and not PB.BasesHostile(s, NPC.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end
+	if s and not PB.BasesHostile(s, npc.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end
 end)
 hook.Add("PB_UnitDied", "PB_LiveTK", function(u, k)
 	if CV:GetBool() and k and k ~= u and not PB.BasesHostile(k.Base, u.Base) then L.TeamKills = L.TeamKills + 1 end
@@ -89,8 +89,8 @@ local function AskHooks(ply, seat)
 		if not ok then out[tostring(name)] = "error: " .. tostring(r):sub(1, 120)
 		elseif r == false then out[tostring(name)] = "REFUSES" end
 	end
-	local ok, GM = pcall(function() return GAMEMODE.CanPlayerEnterVehicle and GAMEMODE:CanPlayerEnterVehicle(ply, seat, 0) end)
-	out["(gamemode)"] = ok and tostring(GM) or "error"
+	local ok, gm = pcall(function() return GAMEMODE.CanPlayerEnterVehicle and GAMEMODE:CanPlayerEnterVehicle(ply, seat, 0) end)
+	out["(gamemode)"] = ok and tostring(gm) or "error"
 	return out
 end
 
@@ -160,8 +160,8 @@ local function Owners()
 	for _, e in ipairs(ents.GetAll()) do
 		if e:IsVehicle() or e:GetClass() == "acf_crew" then
 			local o = e.CPPIGetOwner and e:CPPIGetOwner()
-			local NP = NADMOD and NADMOD.Props and NADMOD.Props[e:EntIndex()]
-			out[#out + 1] = { Ent = tostring(e), Owner = tostring(o), Nadmod = NP and tostring(NP.Name) or "none", PB = e.PB_Unit ~= nil,
+			local np = NADMOD and NADMOD.Props and NADMOD.Props[e:EntIndex()]
+			out[#out + 1] = { Ent = tostring(e), Owner = tostring(o), Nadmod = np and tostring(np.Name) or "none", PB = e.PB_Unit ~= nil,
 				Links = e:GetClass() == "acf_crew" and table.Count(e.Targets or {}) or nil, Spawner = tostring(e.PB_LiveSpawner) }
 			if #out >= 60 then break end
 		end
@@ -199,14 +199,14 @@ function L.Profile(seconds, done)
 			end
 		end
 	end
-	local F0 = FrameMs()
-	local T0, ticks = SysTime(), 0
+	local f0 = FrameMs()
+	local t0, ticks = SysTime(), 0
 	hook.Add("Tick", "PB_LiveProfTicks", function() ticks = ticks + 1 end)
 	timer.Simple(seconds, function()
 		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
 		L.ProfSaved = nil
 		hook.Remove("Tick", "PB_LiveProfTicks")
-		local wall = SysTime() - T0
+		local wall = SysTime() - t0
 		local hooks = {}
 		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / seconds, Calls = calls[k] } end
 		table.sort(hooks, function(a, b) return a.MsPerSec > b.MsPerSec end)
@@ -225,15 +225,15 @@ function L.Profile(seconds, done)
 			end
 		end
 		local function Top(t, n)
-			local L2 = {}
-			for k, v in pairs(t) do L2[#L2 + 1] = { k, v } end
-			table.sort(L2, function(a, b) return a[2] > b[2] end)
-			while #L2 > n do table.remove(L2) end
-			return L2
+			local l2 = {}
+			for k, v in pairs(t) do l2[#l2 + 1] = { k, v } end
+			table.sort(l2, function(a, b) return a[2] > b[2] end)
+			while #l2 > n do table.remove(l2) end
+			return l2
 		end
-		local F1, F1S = FrameMs()
+		local f1, f1s = FrameMs()
 		done({ Seconds = seconds, Hooks = hooks, Entities = total, Classes = Top(classes, 20), Awake = awake, AwakeBy = Top(awakeBy, 15),
-			ServerFrameMs = F1, ServerFrameStdMs = F1S, ServerFrameMsBefore = F0, TicksPerSec = ticks / wall, TickRate = 1 / engine.TickInterval(),
+			ServerFrameMs = f1, ServerFrameStdMs = f1s, ServerFrameMsBefore = f0, TicksPerSec = ticks / wall, TickRate = 1 / engine.TickInterval(),
 			HooksMsPerSec = hookSum,
 			NPCs = #ents.FindByClass("npc_*"), Ragdolls = #ents.FindByClass("prop_ragdoll") })
 	end)
@@ -304,14 +304,14 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			for idx, v in pairs(dupe.Entities) do
 				if not IsValid(created and created[idx]) and #r.Missing < 15 then
 					local why = "?"
-					local EC = duplicator.FindEntityClass(v.Class)
-					if EC and EC.Func then
+					local ec = duplicator.FindEntityClass(v.Class)
+					if ec and ec.Func then
 						local args = {}
-						for i, key in ipairs(EC.Args or {}) do
+						for i, key in ipairs(ec.Args or {}) do
 							if key == "Pos" or key == "pos" then args[i] = where elseif key == "Angle" or key == "Ang" or key == "ang" then args[i] = Angle()
 							elseif key == "Data" then args[i] = v else args[i] = v[key] end
 						end
-						local ok3, ent3, why3 = pcall(EC.Func, host, unpack(args, 1, #(EC.Args or {})))
+						local ok3, ent3, why3 = pcall(ec.Func, host, unpack(args, 1, #(ec.Args or {})))
 						why = ok3 and (IsValid(ent3) and "spawns fine on its own" or tostring(why3)) or ("error: " .. tostring(ent3))
 						if ok3 and IsValid(ent3) then ent3:Remove() end
 					else why = "no duplicator class" end
@@ -388,7 +388,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	if args[1] == "alloc" then
 		-- Garbage per hook: every per-tick hook of every addon, KB allocated per second (a GC step inside a call can
 		-- make one call negative; only growth is summed). Plus the whole heap's growth rate over the window.
-		local saved, KB, calls, seen = {}, {}, {}, {}
+		local saved, kb, calls, seen = {}, {}, {}, {}
 		local events = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
 			"EntityTakeDamage", "OnEntityCreated", "PhysicsCollide", "PlayerThink", "ACF_OnDamageEntity", "EntityRemoved", "ACF_OnTick" }
 		for _, ev in ipairs(events) do
@@ -402,7 +402,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 							local m = collectgarbage("count")
 							local a, b, c, d, e, f = fn(...)
 							local g = collectgarbage("count") - m
-							if g > 0 then KB[key] = (KB[key] or 0) + g end
+							if g > 0 then kb[key] = (kb[key] or 0) + g end
 							calls[key] = (calls[key] or 0) + 1
 							return a, b, c, d, e, f
 						end)
@@ -410,18 +410,18 @@ concommand.Add("pb_live_report", function(ply, _, args)
 				end
 			end
 		end
-		local T0, H0, grown, hLastA = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
+		local t0, h0, grown, hLastA = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
 		hook.Add("Tick", "PB_LiveAllocHeap", function()
 			local h = collectgarbage("count")
 			if h > hLastA then grown = grown + (h - hLastA) end
 			hLastA = h
 		end)
 		timer.Simple(10, function()
-			for _, S2 in ipairs(saved) do hook.Add(S2[1], S2[2], S2[3]) end
+			for _, s2 in ipairs(saved) do hook.Add(s2[1], s2[2], s2[3]) end
 			hook.Remove("Tick", "PB_LiveAllocHeap")
-			local wall = SysTime() - T0
+			local wall = SysTime() - t0
 			local out = {}
-			for k, v in pairs(KB) do out[#out + 1] = { Hook = k, KBps = v / wall, Calls = calls[k] } end
+			for k, v in pairs(kb) do out[#out + 1] = { Hook = k, KBps = v / wall, Calls = calls[k] } end
 			table.sort(out, function(a, b) return a.KBps > b.KBps end)
 			while #out > 30 do table.remove(out) end
 			local sum = 0
@@ -438,9 +438,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		local w = tonumber(args[2]) or 90
 		local function HasGC(n) local m = FindMetaTable(n) return m and m.__gc ~= nil or false end
 		local out = { VectorGC = HasGC("Vector"), AngleGC = HasGC("Angle"), EntityGC = HasGC("Entity"), HeapBeforeMB = math.floor(collectgarbage("count") / 1024) }
-		local T0 = SysTime()
+		local t0 = SysTime()
 		collectgarbage("collect")
-		out.FullCollectMs = math.floor((SysTime() - T0) * 1000)
+		out.FullCollectMs = math.floor((SysTime() - t0) * 1000)
 		out.HeapAfterMB = math.floor(collectgarbage("count") / 1024)
 		local prev = collectgarbage("setstepmul", 200) collectgarbage("setstepmul", prev)
 		out.StepMulDefault = prev
@@ -479,9 +479,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		local calls, inTick, slow, last, lastHeap = {}, false, {}, nil, orig("count")
 		collectgarbage = function(opt, ...)
 			if opt == "count" then return orig(opt, ...) end
-			local T0 = SysTime()
+			local t0 = SysTime()
 			local a, b = orig(opt, ...)
-			local ms = (SysTime() - T0) * 1000
+			local ms = (SysTime() - t0) * 1000
 			local info = debug.getinfo(2, "Sl")
 			local k = tostring(opt) .. " @ " .. (info and (info.short_src .. ":" .. (info.currentline or 0)) or "?")
 			local c = calls[k] or { N = 0, Ms = 0, Worst = 0 }
@@ -569,9 +569,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		if not IsValid(e) then for _, x in ipairs(ents.FindByClass("prop_physics")) do e = x break end end
 		if not IsValid(e) then MsgN("[PB-live] calib: no PB vehicle or prop to measure on") return end
 		local phys = e:GetPhysicsObject()
-		local P0 = e:GetPos()
-		local lTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
-		local hTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
+		local p0 = e:GetPos()
+		local lTr = { start = p0 + Vector(0, 0, 60), endpos = p0 + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
+		local hTr = { start = p0 + Vector(0, 0, 60), endpos = p0 + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
 		local off = Vector(10, 0, 0)
 		local cases = {
 			{ "GetPos", function() return e:GetPos() end },
@@ -585,29 +585,29 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			{ "Phys.IsMotionEnabled", function() return phys:IsMotionEnabled() end },
 			{ "util.TraceLine", function() return util.TraceLine(lTr) end },
 			{ "util.TraceHull", function() return util.TraceHull(hTr) end },
-			{ "util.PointContents", function() return util.PointContents(P0) end },
+			{ "util.PointContents", function() return util.PointContents(p0) end },
 			{ "Vector", function() return Vector(1, 2, 3) end },
 			{ "Angle", function() return Angle(1, 2, 3) end },
 			{ "player.GetAll", function() return player.GetAll() end },
 		}
 		if u and IsValid(u.Ctrl) and u.T then
 			local c, t = u.Ctrl, u.T
-			cases[#cases + 1] = { "ProcessTurrets", function() return c:ProcessTurrets(t, t.HitPos or P0) end, 40 }
+			cases[#cases + 1] = { "ProcessTurrets", function() return c:ProcessTurrets(t, t.HitPos or p0) end, 40 }
 			cases[#cases + 1] = { "ProcessDrivetrain", function() return c:ProcessDrivetrain(t) end, 40 }
 		end
 		local out = { On = u and "PB vehicle" or "prop", N = n, Costs = {} }
 		local empty = function() end
-		local T0 = SysTime()
+		local t0 = SysTime()
 		for _ = 1, n do empty() end
-		local base = (SysTime() - T0) / n
+		local base = (SysTime() - t0) / n
 		for _, cs in ipairs(cases) do
 			local name, fn, reps = cs[1], cs[2], cs[3] or n
 			collectgarbage("stop")
-			local K0, S0 = collectgarbage("count"), SysTime()
+			local k0, s0 = collectgarbage("count"), SysTime()
 			for _ = 1, reps do fn() end
-			local dt, DK = SysTime() - S0, collectgarbage("count") - K0
+			local dt, dk = SysTime() - s0, collectgarbage("count") - k0
 			collectgarbage("restart")
-			out.Costs[name] = { Us = math.max(dt / reps - base, 0) * 1e6, KB = DK / reps }
+			out.Costs[name] = { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps }
 		end
 		-- The bench reads this as a Lua table (no JSON parser there).
 		local lines = { "return {" }
@@ -719,11 +719,11 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	if args[1] == "autotest" then
 		-- ACF's own autotester on every baseplate: which tests fail, with their first messages.
 		local out = {}
-		for _, BP in ipairs(ents.FindByClass("acf_baseplate")) do
+		for _, bp in ipairs(ents.FindByClass("acf_baseplate")) do
 			if ACF and ACF.RunAllBaseplateAutotests then
-				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, BP)
-				local o = BP.CPPIGetOwner and BP:CPPIGetOwner()
-				local r = { Index = BP:EntIndex(), Owner = IsValid(o) and o:IsPlayer() and o:Nick() or tostring(o), PB = BP.PB_Unit ~= nil,
+				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, bp)
+				local o = bp.CPPIGetOwner and bp:CPPIGetOwner()
+				local r = { Index = bp:EntIndex(), Owner = IsValid(o) and o:IsPlayer() and o:Nick() or tostring(o), PB = bp.PB_Unit ~= nil,
 					Faults = ok and faults or -1, Failed = {} }
 				if ok then
 					for _, t in ipairs(results) do
@@ -766,10 +766,10 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			end
 		end
 		for _, r in pairs(g) do
-			local L2 = {}
-			for c, n in pairs(r.Classes) do L2[#L2 + 1] = c .. "=" .. n end
-			table.sort(L2)
-			r.Classes = table.concat(L2, " ", 1, math.min(#L2, 12))
+			local l2 = {}
+			for c, n in pairs(r.Classes) do l2[#l2 + 1] = c .. "=" .. n end
+			table.sort(l2)
+			r.Classes = table.concat(l2, " ", 1, math.min(#l2, 12))
 		end
 		file.CreateDir("pb_live")
 		file.Write("pb_live/ents.json", util.TableToJSON(g, true))
@@ -844,9 +844,9 @@ hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
 	L.Pastes[6] = nil
 	timer.Simple(3, function()
 		rec.Autotest = {}
-		for _, BP in ipairs(rec.Baseplates) do
-			if IsValid(BP) and ACF and ACF.RunAllBaseplateAutotests then
-				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, BP)
+		for _, bp in ipairs(rec.Baseplates) do
+			if IsValid(bp) and ACF and ACF.RunAllBaseplateAutotests then
+				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, bp)
 				local sum = { Faults = ok and faults or -1, Failed = {} }
 				for _, t in ipairs(ok and results or {}) do
 					if not t.OK then
@@ -858,7 +858,7 @@ hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
 				rec.Autotest[#rec.Autotest + 1] = sum
 			end
 		end
-		for i, BP in ipairs(rec.Baseplates) do rec.Baseplates[i] = IsValid(BP) and BP:EntIndex() or -1 end
+		for i, bp in ipairs(rec.Baseplates) do rec.Baseplates[i] = IsValid(bp) and bp:EntIndex() or -1 end
 		SavePastes()
 	end)
 end)

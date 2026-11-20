@@ -19,10 +19,10 @@ local END = {} -- tag 246: nil, and the terminator of tables and arrays
 
 --- Little-endian IEEE double from 8 bytes at I.
 local function Double(s, i)
-	local B1, B2, B3, B4, B5, B6, B7, B8 = byte(s, i, i + 7)
-	local sign = B8 >= 128 and -1 or 1
-	local exp = (B8 % 128) * 16 + (B7 - B7 % 16) / 16
-	local mant = (B7 % 16) * 281474976710656 + B6 * 1099511627776 + B5 * 4294967296 + B4 * 16777216 + B3 * 65536 + B2 * 256 + B1
+	local b1, b2, b3, b4, b5, b6, b7, b8 = byte(s, i, i + 7)
+	local sign = b8 >= 128 and -1 or 1
+	local exp = (b8 % 128) * 16 + (b7 - b7 % 16) / 16
+	local mant = (b7 % 16) * 281474976710656 + b6 * 1099511627776 + b5 * 4294967296 + b4 * 16777216 + b3 * 65536 + b2 * 256 + b1
 	if exp == 0 then return sign * ldexp(mant, -1074) end
 	if exp == 2047 then return mant == 0 and sign * huge or 0 / 0 end
 	return sign * ldexp(mant + 4503599627370496, exp - 1075)
@@ -31,7 +31,7 @@ end
 --- Reads one value from the decompressed body. Returns value, or nil and a message.
 function Codec.Read(body)
 	if type(body) ~= "string" then return nil, "data is not a string" end
-	local len, pos, tables, NT, values = #body, 1, {}, 0, 0
+	local len, pos, tables, nt, values = #body, 1, {}, 0, 0
 	local maxDepth, maxValues = Codec.MaxDepth, Codec.MaxValues
 
 	local function Need(n)
@@ -65,8 +65,8 @@ function Codec.Read(body)
 		if tag == 255 or tag == 254 then
 			if depth >= maxDepth then error("nesting too deep", 0) end
 			local t = {}
-			NT = NT + 1
-			tables[NT] = t -- tables are numbered by the order they start; tag 247 refers back to them
+			nt = nt + 1
+			tables[nt] = t -- tables are numbered by the order they start; tag 247 refers back to them
 			if tag == 254 then
 				local n = 0
 				while true do
@@ -95,8 +95,8 @@ function Codec.Read(body)
 		end
 		if tag == 248 then
 			Need(4)
-			local B1, B2, B3, B4 = byte(body, pos, pos + 3)
-			local n = B1 + B2 * 256 + B3 * 65536 + B4 * 16777216
+			local b1, b2, b3, b4 = byte(body, pos, pos + 3)
+			local n = b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
 			pos = pos + 4
 			Need(n)
 			local s = sub(body, pos, pos + n - 1)
@@ -105,9 +105,9 @@ function Codec.Read(body)
 		end
 		if tag == 247 then
 			Need(2)
-			local B1, B2 = byte(body, pos, pos + 1)
+			local b1, b2 = byte(body, pos, pos + 1)
 			pos = pos + 2
-			local i = B1 + B2 * 256
+			local i = b1 + b2 * 256
 			if i >= 32768 then i = i - 65536 end
 			local t = tables[i]
 			if not t then error("bad table reference " .. i, 0) end

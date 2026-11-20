@@ -115,10 +115,10 @@ local Words, Order, D2 = {}, {}, {}
 local function ByDist(a, b) return D2[a] < D2[b] end
 
 net.Receive(PB.Net.Units, function()
-	local NB = net.ReadUInt(4)
-	Bs.N = NB
+	local nb = net.ReadUInt(4)
+	Bs.N = nb
 	table.Empty(NameByEnt)
-	for i = 1, NB do
+	for i = 1, nb do
 		local idx = net.ReadUInt(MAX_EDICT_BITS)
 		Bs.Ent[i], Bs.Kills[i], Bs.Lost[i], Bs.Inc[i] = idx, net.ReadUInt(12), net.ReadUInt(12), net.ReadUInt(12)
 		Bs.Plan[i] = net.ReadString()
@@ -155,20 +155,20 @@ net.Receive(PB.Net.Units, function()
 
 	-- The nearest MAX_DRAWN units are the only ones ever drawn (nearest first, so the first MAX_LABELS get text).
 	table.sort(Order, ByDist)
-	local ND = min(n, MAX_DRAWN)
-	for i = 1, ND do Us.Draw[i] = Order[i] end
-	Us.NDraw = ND
+	local nd = min(n, MAX_DRAWN)
+	for i = 1, nd do Us.Draw[i] = Order[i] end
+	Us.NDraw = nd
 
 	-- Hunt list
 	local k = net.ReadUInt(4)
 	Hunt.N = 0
 	local names, total, nearest = {}, 0, math.huge
 	for _ = 1, k do
-		local BI = net.ReadUInt(3) + 1
+		local bi = net.ReadUInt(3) + 1
 		local count = net.ReadUInt(6)
 		local dist = net.ReadUInt(14) * 2
 		local x, y, z = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
-		names[#names + 1] = string.upper(Bs.Name[BI] or "an army")
+		names[#names + 1] = string.upper(Bs.Name[bi] or "an army")
 		total = total + count
 		if dist < nearest then nearest, Hunt.X, Hunt.Y, Hunt.Z = dist, x, y, z end
 	end
@@ -197,13 +197,13 @@ net.Receive(PB.Net.Feed, function()
 	local n = net.ReadUInt(5)
 	local now = CurTime()
 	for _ = 1, n do
-		local VK, VB, VR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
-		local KK, KB, KR = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
-		local count, VN, KN = net.ReadUInt(5), net.ReadString(), net.ReadString()
+		local vk, vb, vr = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
+		local kk, kb, kr = net.ReadUInt(2), net.ReadUInt(MAX_EDICT_BITS), net.ReadUInt(3)
+		local count, vn, kn = net.ReadUInt(5), net.ReadString(), net.ReadString()
 		local vText, vCol, kText, kCol
 		-- victim kinds: 0 soldier, 1 vehicle, 2 player. killer kinds: 1 soldier, 2 vehicle, 3 player.
-		if VK == 2 then vText, vCol = VN, WHITE else vText, vCol = Side(VK == 0 and 1 or 2, VB, VR, "", 1, 2) end
-		if KK == 3 then kText, kCol = KN, WHITE elseif KK == 0 then kText, kCol = "", WHITE else kText, kCol = Side(KK, KB, KR, "", 1, 2) end
+		if vk == 2 then vText, vCol = vn, WHITE else vText, vCol = Side(vk == 0 and 1 or 2, vb, vr, "", 1, 2) end
+		if kk == 3 then kText, kCol = kn, WHITE elseif kk == 0 then kText, kCol = "", WHITE else kText, kCol = Side(kk, kb, kr, "", 1, 2) end
 		local e = { Exp = now + 8, KText = kText, KCol = kCol, VText = vText, VCol = vCol, Mid = kText ~= "" and "  >  " or "" }
 		e.VText = count > 1 and (vText .. " x" .. count) or vText
 		e.KW, e.MW, e.VW = Measure("PB_Small", e.KText), Measure("PB_Small", e.Mid), Measure("PB_Small", e.VText)
@@ -227,7 +227,7 @@ local function Refresh(now)
 	NextRefresh = now + 0.5
 
 	-- Bases: name, colour and a pre-built stats line.
-	local PW = 0
+	local pw = 0
 	for i = 1, Bs.N do
 		local e = Entity(Bs.Ent[i])
 		if IsValid(e) and e.GetFactionName then
@@ -240,9 +240,9 @@ local function Refresh(now)
 			Bs.Col[i], Bs.Row[i] = NEUTRAL, ""
 		end
 		Bs.NameW[i] = Measure("PB_Score", Bs.Name[i])
-		PW = max(PW, Bs.NameW[i] + 18 + Measure("PB_Small", Bs.Row[i]) + 12)
+		pw = max(pw, Bs.NameW[i] + 18 + Measure("PB_Small", Bs.Row[i]) + 12)
 	end
-	Bs.PanelW = PW
+	Bs.PanelW = pw
 
 	-- Zones: sorted, with owner colour and a pre-built label.
 	local items = ZoneList
@@ -274,13 +274,13 @@ hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, skybox, s
 	local ex, ey, ez = eye.x, eye.y, eye.z
 	for i = 1, Zs.N do
 		local dx, dy, dz = Zs.X[i] - ex, Zs.Y[i] - ey, Zs.Z[i] - ez
-		local D2 = dx * dx + dy * dy + dz * dz
-		if D2 < 9000 * 9000 then
+		local d2 = dx * dx + dy * dy + dz * dz
+		if d2 < 9000 * 9000 then
 			local r, c = Zs.Rad[i], Zs.Col[i]
 			RingPos:SetUnpacked(Zs.X[i], Zs.Y[i], Zs.Z[i] + 6)
 			cam.Start3D2D(RingPos, RingAng, 1)
 				surface.DrawCircle(0, 0, r, c.r, c.g, c.b, 200)
-				if D2 < 2500 * 2500 then surface.DrawCircle(0, 0, r - 4, c.r, c.g, c.b, 120) end
+				if d2 < 2500 * 2500 then surface.DrawCircle(0, 0, r - 4, c.r, c.g, c.b, 120) end
 				local p = Zs.Prog[i]
 				if p > 0 and p < 1 then
 					local k = Zs.CapCol[i]
@@ -314,20 +314,20 @@ local function DrawScores()
 	local rowY = y + Bs.N * 24
 	surface.SetFont("PB_Small")
 	Text(ZonesWord, x, rowY + 4, 200, 200, 200, 255)
-	local SX = x + 52
+	local sx = x + 52
 	local blink = floor(CurTime() * 3) % 2 == 0
 	for i = 1, Zs.N do
 		local c = Zs.Col[i]
-		local BX = SX + (i - 1) * 20
+		local bx = sx + (i - 1) * 20
 		if Zs.Cont[i] and blink then surface.SetDrawColor(255, 220, 60, 255) else surface.SetDrawColor(0, 0, 0, 200) end
-		surface.DrawRect(BX - 1, rowY + 3, 18, 18)
+		surface.DrawRect(bx - 1, rowY + 3, 18, 18)
 		surface.SetDrawColor(c.r, c.g, c.b, 255)
-		surface.DrawRect(BX, rowY + 4, 16, 16)
+		surface.DrawRect(bx, rowY + 4, 16, 16)
 		local p = Zs.Prog[i]
 		if p > 0 and p < 1 then
 			local k = Zs.CapCol[i]
 			surface.SetDrawColor(k.r, k.g, k.b, 255)
-			surface.DrawRect(BX, rowY + 18, 16 * p, 2)
+			surface.DrawRect(bx, rowY + 18, 16 * p, 2)
 		end
 	end
 end
@@ -349,8 +349,8 @@ local function DrawZones()
 			surface.DrawRect(s.x - size / 2, s.y - size / 2, size, size)
 			if c then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 			surface.DrawRect(s.x - size / 2 + 2, s.y - size / 2 + 2, size - 4, size - 4)
-			local IW, IH = Measure("PB_Score", Zs.Init[i]), draw.GetFontHeight("PB_Score")
-			Text(Zs.Init[i], s.x - IW / 2, s.y - IH / 2, 0, 0, 0, 255)
+			local iw, ih = Measure("PB_Score", Zs.Init[i]), draw.GetFontHeight("PB_Score")
+			Text(Zs.Init[i], s.x - iw / 2, s.y - ih / 2, 0, 0, 0, 255)
 			local p = Zs.Prog[i]
 			if p > 0 and p < 1 then
 				local k = Zs.CapCol[i]
@@ -373,8 +373,8 @@ local function DrawUnits()
 	for k = 1, Us.NDraw do
 		local i = Us.Draw[k]
 		local dx, dy, dz = Us.X[i] - ex, Us.Y[i] - ey, Us.Z[i] - ez
-		local D2 = dx * dx + dy * dy + dz * dz
-		if D2 < UNIT_RANGE_SQR then
+		local d2 = dx * dx + dy * dy + dz * dz
+		if d2 < UNIT_RANGE_SQR then
 			ScreenPos:SetUnpacked(Us.X[i], Us.Y[i], Us.Z[i] + 150)
 			local s = ScreenPos:ToScreen()
 			if s.visible then
@@ -386,10 +386,10 @@ local function DrawUnits()
 				surface.DrawRect(x - 6, y - 6, 12, 12)
 				surface.SetDrawColor(0, 0, 0, 160)
 				surface.DrawRect(x - 10, y + 10, 20, 3)
-				local HP = Us.HP[i]
-				if HP > 0.5 then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
-				surface.DrawRect(x - 10, y + 10, 20 * HP, 3)
-				if k <= MAX_LABELS and D2 < LABEL_RANGE_SQR then
+				local hp = Us.HP[i]
+				if hp > 0.5 then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
+				surface.DrawRect(x - 10, y + 10, 20 * hp, 3)
+				if k <= MAX_LABELS and d2 < LABEL_RANGE_SQR then
 					surface.SetFont("PB_Small")
 					Text(Us.Label[i], x - Us.LabelW[i] / 2, y - 26, 255, 255, 255, 255)
 				end
@@ -448,8 +448,8 @@ local function DrawAggro(now)
 	end
 	local w = ScrW()
 	for i, a in ipairs(Aggro) do
-		local TW = Measure("PB_Score", a.Label)
-		Text(a.Label, w - TW - 24, 24 + (i - 1) * 24, a.Col.r, a.Col.g, a.Col.b, 255)
+		local tw = Measure("PB_Score", a.Label)
+		Text(a.Label, w - tw - 24, 24 + (i - 1) * 24, a.Col.r, a.Col.g, a.Col.b, 255)
 	end
 end
 
@@ -462,10 +462,10 @@ local function DrawHunt(now)
 	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], a * 0.5)
 	surface.DrawRect(0, 0, w, 6) surface.DrawRect(0, h - 6, w, 6) surface.DrawRect(0, 0, 6, h) surface.DrawRect(w - 6, 0, 6, h)
 	-- measured at draw time: widths taken when the message arrived go stale when fonts are rebuilt for a new resolution
-	local TW, TH = Measure("PB_Big", Hunt.Text), draw.GetFontHeight("PB_Big")
-	Text(Hunt.Text, (w - TW) / 2, h * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
-	local DW = Measure("PB_Score", Hunt.Detail)
-	Text(Hunt.Detail, (w - DW) / 2, h * 0.12 + TH + 4, 255, 255, 255, 255)
+	local tw, th = Measure("PB_Big", Hunt.Text), draw.GetFontHeight("PB_Big")
+	Text(Hunt.Text, (w - tw) / 2, h * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
+	local dw = Measure("PB_Score", Hunt.Detail)
+	Text(Hunt.Detail, (w - dw) / 2, h * 0.12 + th + 4, 255, 255, 255, 255)
 
 	-- Where from: compare the bearing to the nearest hunter with where we are looking.
 	local eye = EyePos()
@@ -477,10 +477,10 @@ local function DrawHunt(now)
 	elseif rel < -30 then arrow = "RIGHT >>>"
 	else arrow = "AHEAD" end
 	surface.SetFont("PB_Score")
-	local AW = Measure("PB_Score", arrow)
-	local AX = rel > 30 and rel <= 150 and 24 or (rel < -30 and rel >= -150 and w - AW - 24 or (w - AW) / 2)
-	local AY = (rel > 150 or rel < -150) and h - 80 or ((rel > 30 or rel < -30) and h / 2 or h * 0.12 + 66)
-	Text(arrow, AX, AY, 255, 220, 60, 255)
+	local aw = Measure("PB_Score", arrow)
+	local ax = rel > 30 and rel <= 150 and 24 or (rel < -30 and rel >= -150 and w - aw - 24 or (w - aw) / 2)
+	local ay = (rel > 150 or rel < -150) and h - 80 or ((rel > 30 or rel < -30) and h / 2 or h * 0.12 + 66)
+	Text(arrow, ax, ay, 255, 220, 60, 255)
 end
 
 hook.Add("HUDPaint", "PB_Hud", function()
@@ -536,7 +536,7 @@ concommand.Add("pb_live_cl_prof", function()
 			end
 		end
 	end
-	local frames, worst, last, T0 = 0, 0, SysTime(), SysTime()
+	local frames, worst, last, t0 = 0, 0, SysTime(), SysTime()
 	hook.Add("Think", "PB_LiveClFrames", function()
 		local now = SysTime()
 		frames, worst, last = frames + 1, math.max(worst, now - last), now
@@ -544,7 +544,7 @@ concommand.Add("pb_live_cl_prof", function()
 	timer.Simple(5, function() xpcall(function()
 		hook.Remove("Think", "PB_LiveClFrames")
 		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
-		local wall = SysTime() - T0
+		local wall = SysTime() - t0
 		local hooks = {}
 		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / wall } end
 		table.sort(hooks, function(a, b) return a.MsPerSec > b.MsPerSec end)
@@ -583,7 +583,7 @@ end, nil, "Live testing: time every client render/think hook for 5 s (data/pb_li
 -- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
 concommand.Add("pb_live_cl_fps", function(_, _, args)
 	local tag = tostring(args[1] or "x")
-	local times, last, T0, unfocused = {}, SysTime(), SysTime(), 0
+	local times, last, t0, unfocused = {}, SysTime(), SysTime(), 0
 	hook.Add("Think", "PB_LiveFps", function()
 		local now = SysTime()
 		if not system.HasFocus() then unfocused = unfocused + 1 end
@@ -599,7 +599,7 @@ concommand.Add("pb_live_cl_fps", function(_, _, args)
 		local k = math.max(1, math.floor(n * 0.01))
 		for i = n - k + 1, n do low = low + (times[i] or 0) end
 		file.CreateDir("pb_live")
-		file.Write("pb_live/fps_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Frames = n, FPS = n / (SysTime() - T0),
+		file.Write("pb_live/fps_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Frames = n, FPS = n / (SysTime() - t0),
 			AvgMs = n > 0 and sum / n * 1000 or 0, WorstMs = (times[n] or 0) * 1000, Low1FPS = low > 0 and k / low or 0,
 			Focused = unfocused == 0, UnfocusedFrames = unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
 	end)
@@ -666,16 +666,16 @@ concommand.Add("pb_live_cl_classab", function()
 			return
 		end
 		Apply(t, true)
-		local frames, unfocused, T0 = 0, 0, nil
+		local frames, unfocused, t0 = 0, 0, nil
 		timer.Simple(0.5, function() -- let the change settle for half a second before measuring
-			T0 = SysTime()
+			t0 = SysTime()
 			hook.Add("Think", "PB_LiveClassAB", function()
 				frames = frames + 1
 				if not system.HasFocus() then unfocused = unfocused + 1 end
 			end)
 			timer.Simple(2, function()
 				hook.Remove("Think", "PB_LiveClassAB")
-				local wall = SysTime() - T0
+				local wall = SysTime() - t0
 				Apply(t, false)
 				results[#results + 1] = { Test = t.Name, Count = t.Count, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, Focused = unfocused == 0 }
 				Next()

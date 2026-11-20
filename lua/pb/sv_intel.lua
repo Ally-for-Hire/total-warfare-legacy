@@ -26,12 +26,12 @@ function M:Forget(key) self.Mem[key] = nil end
 
 --- Negative information: a remembered contact whose last position we can see now but that was not seen is gone from there.
 function M:Sweep(now, observers, sight)
-	local S2 = (sight or Intel.Cfg.Sight) ^ 2
+	local s2 = (sight or Intel.Cfg.Sight) ^ 2
 	for k, e in pairs(self.Mem) do
 		if e.Seen < now then
 			for _, o in ipairs(observers) do
 				local x, y = o.x - e.x, o.y - e.y
-				if x * x + y * y < S2 * 0.36 then self.Mem[k] = nil break end -- well inside sight: we would have seen it
+				if x * x + y * y < s2 * 0.36 then self.Mem[k] = nil break end -- well inside sight: we would have seen it
 			end
 		end
 	end
@@ -50,10 +50,10 @@ end
 
 --- True when any observer is within sight of the position.
 function Intel.Visible(pos, observers, sight)
-	local S2 = (sight or Intel.Cfg.Sight) ^ 2
+	local s2 = (sight or Intel.Cfg.Sight) ^ 2
 	for _, o in ipairs(observers) do
 		local x, y = o.x - pos.x, o.y - pos.y
-		if x * x + y * y < S2 then return true end
+		if x * x + y * y < s2 then return true end
 	end
 	return false
 end
@@ -66,13 +66,13 @@ function Intel.ZoneEstimates(zones, threats)
 	local far = cfg.Influence
 	for _, z in ipairs(zones) do
 		local r = z.Radius * (z.Owner == 1 and cfg.OwnReach or cfg.ZoneReach)
-		local R2, out2, c, e, mix, x, y = r * r, (r + far) ^ 2, 0, 0, {}, 0, 0
+		local r2, out2, c, e, mix, x, y = r * r, (r + far) ^ 2, 0, 0, {}, 0, 0
 		for _, t in ipairs(threats) do
-			local DX, DY = t.Pos.x - z.Pos.x, t.Pos.y - z.Pos.y
-			local D2 = DX * DX + DY * DY
-			if D2 < out2 then
+			local dx, dy = t.Pos.x - z.Pos.x, t.Pos.y - z.Pos.y
+			local d2 = dx * dx + dy * dy
+			if d2 < out2 then
 				local cost = t.Cost
-				if D2 < R2 then c = c + cost else cost = cost * (1 - (math.sqrt(D2) - r) / far) end
+				if d2 < r2 then c = c + cost else cost = cost * (1 - (math.sqrt(d2) - r) / far) end
 				e = e + cost
 				mix[t.Cls] = (mix[t.Cls] or 0) + cost
 				x, y = x + t.Pos.x * cost, y + t.Pos.y * cost
@@ -132,9 +132,9 @@ function Intel.PlayerThreat(p, now)
 			local byClass = con.entsbyclass or {}
 			for gun in pairs(byClass.acf_gun or {}) do if IsValid(gun) then guns, cal = guns + 1, max(cal, tonumber(gun.Caliber) or 0) end end
 			for _ in pairs(byClass.acf_rack or {}) do racks = racks + 1 end
-			local CS = ACF and ACF.Contraption and ACF.Contraption.CostSystem
-			if CS and CS.CalcCostsFromContraption then
-				local ok, v = pcall(CS.CalcCostsFromContraption, con)
+			local cs = ACF and ACF.Contraption and ACF.Contraption.CostSystem
+			if cs and cs.CalcCostsFromContraption then
+				local ok, v = pcall(cs.CalcCostsFromContraption, con)
 				if ok and isnumber(v) and v == v then raw = v end
 			end
 		end

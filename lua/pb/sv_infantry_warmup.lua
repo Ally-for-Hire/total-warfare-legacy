@@ -22,7 +22,7 @@ local function WarmPairs() -- every distinct (kind, weapon) a real squad can fie
 		for _, w in ipairs(def.Weapons) do
 			if not seen[w] then seen[w] = true out[#out + 1] = { kind, def, w } end
 		end
-		for _, AT in ipairs(aTs) do if not seen[AT] then seen[AT] = true out[#out + 1] = { kind, def, AT } end end
+		for _, at in ipairs(aTs) do if not seen[at] then seen[at] = true out[#out + 1] = { kind, def, at } end end
 	end
 	return out
 end
@@ -47,22 +47,22 @@ PB.Sched.Warmup = function()
 	for _, pair in ipairs(WarmPairs()) do
 		local kind, def, w = pair[1], pair[2], pair[3]
 		done = PB.Sched.Span("inf.warmup")
-		local T0 = SysTime()
+		local t0 = SysTime()
 		local bot = Inf.UseBots and Inf.UseBots()
-		local NPC = ents.Create(bot and "pb_soldier" or def.Class)
-		if IsValid(NPC) and bot then NPC.PBModel, NPC.PBHealth, NPC.PBWeapon = ((Inf.BotModels or {})[kind] or function() return "models/combine_soldier.mdl" end)(), def.Health, w end
-		if IsValid(NPC) then
-			NPC:SetPos(pos + Vector(0, 0, 8))
-			NPC:SetKeyValue("squadname", "pb_warmup")
-			NPC:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192)))
-			for k, val in pairs(def.KeyValues or {}) do NPC:SetKeyValue(k, val) end
-			NPC:SetKeyValue("additionalequipment", w)
-			Inf.ShimOwner(NPC)
-			NPC:Spawn()
-			NPC:Activate()
-			NPC:Remove() -- gone before its first AI think
+		local npc = ents.Create(bot and "pb_soldier" or def.Class)
+		if IsValid(npc) and bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = ((Inf.BotModels or {})[kind] or function() return "models/combine_soldier.mdl" end)(), def.Health, w end
+		if IsValid(npc) then
+			npc:SetPos(pos + Vector(0, 0, 8))
+			npc:SetKeyValue("squadname", "pb_warmup")
+			npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192)))
+			for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
+			npc:SetKeyValue("additionalequipment", w)
+			Inf.ShimOwner(npc)
+			npc:Spawn()
+			npc:Activate()
+			npc:Remove() -- gone before its first AI think
 		end
-		stats[#stats + 1] = { Kind = kind, Weapon = w, Ms = (SysTime() - T0) * 1000 }
+		stats[#stats + 1] = { Kind = kind, Weapon = w, Ms = (SysTime() - t0) * 1000 }
 		done()
 		coroutine.yield() -- one kind-weapon pair per tick
 	end

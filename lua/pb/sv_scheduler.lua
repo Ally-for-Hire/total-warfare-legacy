@@ -85,8 +85,8 @@ local Spans = {}
 
 --- Starts a span; call the returned function to end it. Use around coarse blocks (once per second or rarer).
 function Sched.Span(name)
-	local T0 = SysTime()
-	return function() Spans[name] = (Spans[name] or 0) + (SysTime() - T0) * 1000 end
+	local t0 = SysTime()
+	return function() Spans[name] = (Spans[name] or 0) + (SysTime() - t0) * 1000 end
 end
 
 -- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
@@ -108,17 +108,17 @@ local function GcIdle(stats)
 	local kb = collectgarbage("count")
 	if kb < GcLow then GcLow = kb end
 	if kb < GcLow * Sched.GcPause then return end
-	local G0 = SysTime()
-	local stop = G0 + left
+	local g0 = SysTime()
+	local stop = g0 + left
 	repeat
-		local S0, K0 = SysTime(), collectgarbage("count")
+		local s0, k0 = SysTime(), collectgarbage("count")
 		local finished = collectgarbage("step", 0) -- true: this step finished a cycle
-		local d = (SysTime() - S0) * 1000
+		local d = (SysTime() - s0) * 1000
 		if d > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
 			stats.GcLong, stats.GcLongMaxMs = (stats.GcLong or 0) + 1, math.max(stats.GcLongMaxMs or 0, d)
 			local l = stats.GcLongLast or {}
 			stats.GcLongLast = l
-			l[(stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(d), FreedKb = math.floor(K0 - collectgarbage("count")) }
+			l[(stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(d), FreedKb = math.floor(k0 - collectgarbage("count")) }
 		end
 		if finished then
 			GcLow = collectgarbage("count")
@@ -126,7 +126,7 @@ local function GcIdle(stats)
 			break
 		end
 	until SysTime() >= stop
-	stats.GcMs = (stats.GcMs or 0) + (SysTime() - G0) * 1000
+	stats.GcMs = (stats.GcMs or 0) + (SysTime() - g0) * 1000
 end
 
 -- Units hook in here (set by sv_unit.lua).
@@ -149,28 +149,28 @@ local function RunTick()
 	for name, task in pairs(Sched.Tasks) do
 		if now >= task.Next and now >= (task.OffUntil or 0) then
 			task.Next = now + task.Interval
-			local T0 = SysTime()
+			local t0 = SysTime()
 			local ok, err = pcall(task.Fn, now)
 			if ok then
 				if task.OffUntil then task.OffUntil, task.Backoff = nil, nil end -- retried and ran: the breaker resets
 			else
 				Sched.TaskFailed(name, task, err, now)
 			end
-			local d = (SysTime() - T0) * 1000
+			local d = (SysTime() - t0) * 1000
 			if d > heavyMs then heavyTask, heavyMs = name, d end
 		end
 	end
 
 	-- Units get the bulk of the budget; jobs use what is left (always at least one resume).
-	local U0 = SysTime()
+	local u0 = SysTime()
 	Sched.UnitPump(now)
-	local unitsMs = (SysTime() - U0) * 1000
+	local unitsMs = (SysTime() - u0) * 1000
 
 	local job, jobMs = Sched.Jobs[1], 0
 	if job then
-		local J0 = SysTime()
+		local j0 = SysTime()
 		local ok, err = coroutine.resume(job.Co)
-		jobMs = (SysTime() - J0) * 1000
+		jobMs = (SysTime() - j0) * 1000
 		if not ok then ErrorNoHaltWithStack("[PB] job " .. job.Name .. ": " .. tostring(err) .. "\n") end
 		if coroutine.status(job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end

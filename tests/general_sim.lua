@@ -73,9 +73,9 @@ end
 local function NaiveOrders(w, s)
 	for _, u in ipairs(w.Units) do
 		if u.Side == s then
-			local best, BD = nil, math.huge
+			local best, bd = nil, math.huge
 			for _, z in ipairs(w.Zones) do
-				if z.Owner ~= s then local d = D2(u.Pos, z.Pos) if d < BD then best, BD = z, d end end
+				if z.Owner ~= s then local d = D2(u.Pos, z.Pos) if d < bd then best, bd = z, d end end
 			end
 			if best then u.TX, u.TY = best.Pos.x, best.Pos.y end
 		end
@@ -117,9 +117,9 @@ function Sim.Step(w)
 	-- Fire: each unit hits its nearest enemy in range.
 	for _, u in ipairs(units) do
 		local r = Sim.RangeOf[u.Class] or Sim.Range
-		local best, BD = nil, r * r
+		local best, bd = nil, r * r
 		for _, o in ipairs(units) do
-			if Hostile(u.Side, o.Side) and o.HP > 0 then local d = D2(u.Pos, o.Pos) if d < BD then best, BD = o, d end end
+			if Hostile(u.Side, o.Side) and o.HP > 0 then local d = D2(u.Pos, o.Pos) if d < bd then best, bd = o, d end end
 		end
 		u.Target = best
 	end
@@ -155,9 +155,9 @@ function Sim.Step(w)
 	end
 	-- Capture: one side alone on a zone takes it after CapTime.
 	for _, z in ipairs(w.Zones) do
-		local who, R2 = nil, z.Radius * z.Radius
+		local who, r2 = nil, z.Radius * z.Radius
 		for _, u in ipairs(units) do
-			if not u.Player and D2(u.Pos, z.Pos) < R2 then
+			if not u.Player and D2(u.Pos, z.Pos) < r2 then
 				if who and who ~= u.Side then who = false break end
 				who = who == nil and u.Side or who
 			end

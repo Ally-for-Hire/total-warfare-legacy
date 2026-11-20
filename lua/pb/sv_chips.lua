@@ -72,8 +72,8 @@ function Chips.Strip(dupe)
 	local kept = {}
 	for _, c in pairs(dupe.Constraints or {}) do
 		local touches = false
-		for _, CE in pairs(type(c) == "table" and type(c.Entity) == "table" and c.Entity or {}) do
-			if type(CE) == "table" and gone[tonumber(CE.Index) or CE.Index] then touches = true end
+		for _, ce in pairs(type(c) == "table" and type(c.Entity) == "table" and c.Entity or {}) do
+			if type(ce) == "table" and gone[tonumber(ce.Index) or ce.Index] then touches = true end
 		end
 		if not touches then kept[#kept + 1] = c end
 	end

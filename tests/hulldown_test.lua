@@ -123,18 +123,18 @@ return function(check, root)
 		PB.PlayerHostileTo = function() return false end
 		PB.CV.SafeZone = PB.CV.SafeZone or { GetBool = function() return true end }
 		TestTrace = function(t, o) o.Hit, o.HitWorld, o.Fraction, o.Entity, o.HitPos, o.StartSolid = true, false, 0.5, friend, t.endpos, false return o end
-		local T0 = 300
-		CurTime = function() return T0 end
+		local t0 = 300
+		CurTime = function() return t0 end
 		local s = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), AimValid = true, AimPoint = Vector(3000, 0, 0), Diff = { Reaction = 0 },
 			Traits = {}, T = { Filter = {} }, Actions = {}, NextMissile = 0, HaltUntil = 0, SmokeUntil = 0, Order = { Type = "defend", Pos = Vector(0, 0, 0) },
 			Target = { Visible = true, Acquired = 0, Unit = { Alive = true } }, Ents = {} }, PB.Units.Meta)
 		local moved = false
 		s.Sidestep = function(u, dx, dy, now) moved = dx > 0 and math.abs(dy) < 1e-6 return true end
-		local ok, err = pcall(s.UpdateFire, s, T0)
-		check(ok and not moved and s.ShieldSince == T0, "shield: a friendly player in the line of fire stops the shot (" .. tostring(err) .. ")")
-		T0 = 303.9 pcall(s.UpdateFire, s, T0)
+		local ok, err = pcall(s.UpdateFire, s, t0)
+		check(ok and not moved and s.ShieldSince == t0, "shield: a friendly player in the line of fire stops the shot (" .. tostring(err) .. ")")
+		t0 = 303.9 pcall(s.UpdateFire, s, t0)
 		check(not moved, "shield: under 4 s it waits")
-		T0 = 304.1 pcall(s.UpdateFire, s, T0)
+		t0 = 304.1 pcall(s.UpdateFire, s, t0)
 		check(moved and s.ShieldSince == nil, "shield: after 4 s of being body-blocked it sidesteps across its line of fire")
 		TestTrace = nil
 		PB.PlayerHostileTo, PB.CV.SafeZone, CurTime = savedPHT, savedSZ, savedCT2

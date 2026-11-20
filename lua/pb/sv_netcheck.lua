@@ -71,9 +71,9 @@ function NC.Bounded(t, maxDepth, maxNodes, maxStr)
 		if ty == "boolean" then return true end
 		if ty ~= "table" or depth >= maxDepth then return false end
 		for k, x in pairs(v) do
-			local KT = type(k)
-			if KT ~= "string" and KT ~= "number" then return false end
-			if KT == "string" and #k > 64 then return false end
+			local kt = type(k)
+			if kt ~= "string" and kt ~= "number" then return false end
+			if kt == "string" and #k > 64 then return false end
 			if not Walk(x, depth + 1) then return false end
 		end
 		return true
@@ -152,8 +152,8 @@ function NC.CleanConfig(cfg, isInfantryKind)
 		local r = {}
 		for i = 1, min(#cfg.Roster, 64) do
 			local raw = cfg.Roster[i]
-			local ID = type(raw) == "string" and #raw <= 160 and NC.Str(raw, 160)
-			if ID and ID ~= "" then r[#r + 1] = ID end
+			local id = type(raw) == "string" and #raw <= 160 and NC.Str(raw, 160)
+			if id and id ~= "" then r[#r + 1] = id end
 		end
 		out.Roster = r
 	end
@@ -205,16 +205,16 @@ end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).
 function NC.Extent(cands)
-	local X0, X1, Y0, Y1 = huge, -huge, huge, -huge
+	local x0, x1, y0, y1 = huge, -huge, huge, -huge
 	for i = 1, #cands do
 		local c = cands[i]
-		if c.x < X0 then X0 = c.x end
-		if c.x > X1 then X1 = c.x end
-		if c.y < Y0 then Y0 = c.y end
-		if c.y > Y1 then Y1 = c.y end
+		if c.x < x0 then x0 = c.x end
+		if c.x > x1 then x1 = c.x end
+		if c.y < y0 then y0 = c.y end
+		if c.y > y1 then y1 = c.y end
 	end
-	if X1 < X0 then return 0 end
-	return max(X1 - X0, Y1 - Y0)
+	if x1 < x0 then return 0 end
+	return max(x1 - x0, y1 - y0)
 end
 
 --- Choose one candidate for each wanted point: the nearest one that keeps MinSep from everything already placed,
@@ -273,10 +273,10 @@ end
 --- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.
 function NC.Lead(kills, lost, held, totalZones, sides)
 	local fights = kills + lost
-	local KD = (kills - lost) / max(fights, 10)
-	local ZD = 0
-	if totalZones > 0 and sides > 0 then ZD = (held / totalZones - 1 / sides) * 2 end
-	return min(max(0.5 * KD + 0.5 * ZD, -1), 1)
+	local kd = (kills - lost) / max(fights, 10)
+	local zd = 0
+	if totalZones > 0 and sides > 0 then zd = (held / totalZones - 1 / sides) * 2 end
+	return min(max(0.5 * kd + 0.5 * zd, -1), 1)
 end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.

@@ -52,8 +52,8 @@ return function(check, root)
 	for _, e in ipairs(made.Ents) do e.PB_Unit = made end
 	made:Despawn(0)
 	check(removed == 0 and made.Alive == false and hull.PB_Unit == nil and ctrl.PB_Unit == nil, "insert: despawning an inserted vehicle removes nothing and hands it back")
-	local M2 = setmetatable({ Inserted = true, Owner = me, Alive = true, Ents = {}, Shutdown = function(u) u.Alive = false end }, PB.Units.Meta)
-	M2:Recycle()
-	check(removed == 0 and M2.Alive == false, "insert: a stuck inserted vehicle is released, not recycled")
+	local m2 = setmetatable({ Inserted = true, Owner = me, Alive = true, Ents = {}, Shutdown = function(u) u.Alive = false end }, PB.Units.Meta)
+	m2:Recycle()
+	check(removed == 0 and m2.Alive == false, "insert: a stuck inserted vehicle is released, not recycled")
 	PB.Units.Create, PB.PlayerBase, PB.NotifyPlayer, PB.Vehicles.RemoveEnts, Color = saved.Create, saved.PlayerBase, saved.Notify, saved.Remove, savedColor
 end

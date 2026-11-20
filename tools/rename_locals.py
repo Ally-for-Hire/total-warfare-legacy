@@ -30,6 +30,8 @@ RESERVED = {"self", "table", "string", "math", "ents", "player", "util", "hook",
             "baseclass", "include", "require", "assert", "pcall", "xpcall", "rawget", "rawset", "rawequal", "setmetatable",
             "getmetatable", "collectgarbage", "load", "loadstring", "dofile", "module", "package", "color", "vector",
             "angle", "entity", "matrix", "frame", "panel", "msg", "msgn", "isstring", "isnumber", "istable", "isvalid"}
+# In-function all-caps locals that really are constants (kept SCREAMING).
+KEEP_CAPS = {"KMH", "ROW", "MU", "ACF", "SENT", "DRAG", "ETA"}
 # Readable camelCase names for locals whose plain lowercase form would hide a global or keyword (list, type, ents...).
 ALT = {"List": "items", "Type": "kind", "Msg": "message", "Next": "nextOne", "Self": "me", "Panel": "pnl",
        "Row": "rowPanel", "Bit": "bits", "Entity": "ent", "Min": "minimum", "Max": "maximum", "Random": "rnd",
@@ -106,7 +108,8 @@ def camel(name):
     if "_" in name.strip("_") and name.upper() == name:
         return None  # SCREAMING_SNAKE constant
     if name.upper() == name:
-        return name.lower() if len(name) == 1 else None  # N -> n; DX, ROW: constants, kept
+        # In-function all-caps names are variables (T0, ID, NPC, BP, CX) unless listed as constants.
+        return None if name in KEEP_CAPS else name.lower()
     k = 0
     while k < len(name) and name[k].isupper():
         k += 1

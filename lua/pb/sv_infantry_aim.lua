@@ -17,10 +17,10 @@ function Aim.Intercept(rx, ry, rz, vx, vy, vz, s)
 	local disc = b * b - 4 * a * c
 	if disc < 0 then return nil end
 	local q = sqrt(disc)
-	local T1, T2 = (-b - q) / (2 * a), (-b + q) / (2 * a)
-	if T1 > T2 then T1, T2 = T2, T1 end
-	if T1 > 0 then return T1 end
-	if T2 > 0 then return T2 end
+	local t1, t2 = (-b - q) / (2 * a), (-b + q) / (2 * a)
+	if t1 > t2 then t1, t2 = t2, t1 end
+	if t1 > 0 then return t1 end
+	if t2 > 0 then return t2 end
 end
 
 --- Where to point now so a missile at Speed meets the target; falls back to the target itself when it cannot catch it.

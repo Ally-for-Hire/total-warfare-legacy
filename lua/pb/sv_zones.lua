@@ -237,14 +237,14 @@ PB.Sched.Every("zones_capture", 1, function()
 
 	for _, z in ipairs(allZones) do
 		local zPos, r = z:GetPos(), z:GetRadius()
-		local R2 = r * r
+		local r2 = r * r
 		table.Empty(Present)
 		local nUn, nSn, nPn = Gather(zPos, r)
 
 		-- Power per side (alliance), and the strongest base inside each side.
 		for i = 1, nUn do
 			local u = NU[i]
-			if u.Alive and u.Activated ~= false and u.Pos and u.Pos:DistToSqr(zPos) < R2 and IsValid(u.Base) then -- not while still being pasted
+			if u.Alive and u.Activated ~= false and u.Pos and u.Pos:DistToSqr(zPos) < r2 and IsValid(u.Base) then -- not while still being pasted
 				local key = SideKey(u.Base)
 				local s = Present[key]
 				if not s then s = { Power = 0, Best = u.Base, BestPower = 0, ByBase = {} } Present[key] = s end
@@ -256,7 +256,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		-- Infantry count a quarter vehicle each toward capture.
 		for i = 1, nSn do
 			local n, sq = NS[i], NSq[i]
-			if IsValid(n) and IsValid(sq.Base) and n:GetPos():DistToSqr(zPos) < R2 then
+			if IsValid(n) and IsValid(sq.Base) and n:GetPos():DistToSqr(zPos) < r2 then
 				local key = SideKey(sq.Base)
 				local s = Present[key]
 				if not s then s = { Power = 0, Best = sq.Base, BestPower = 0, ByBase = {} } Present[key] = s end
@@ -266,7 +266,7 @@ PB.Sched.Every("zones_capture", 1, function()
 		for i = 1, nPn do
 			local p = NP[i]
 			local base = Zones.Fightable(p) and PB.PlayerBase(p)
-			if base and p:GetPos():DistToSqr(zPos) < R2 then
+			if base and p:GetPos():DistToSqr(zPos) < r2 then
 				local key = SideKey(base)
 				local s = Present[key]
 				if not s then s = { Power = 0, Best = base, BestPower = 0, ByBase = {} } Present[key] = s end

@@ -46,14 +46,14 @@ return function(check, root)
 			GetCapBase = function() return cap end, SetCapBase = function(_, b) cap = b end, SetContested = function() end, GetManual = function() return true end,
 			GetZoneName = function() return "G" end }
 		PB.Zones.Set = { [zn] = true }
-		local BA = { GetAlliance = function() return 0 end, SetZonesHeld = function() end, GetFactionName = function() return "A" end }
+		local ba = { GetAlliance = function() return 0 end, SetZonesHeld = function() end, GetFactionName = function() return "A" end }
 		PB.BasesHostile = function(a, b) return a ~= b end
 		PB.PlayerBase = function() end
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-		PB.Units.List[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = BA }
+		PB.Units.List[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = ba }
 		PB.Units.List[2] = { Alive = true, Pos = Vector(5000, 0, 0), Base = { GetAlliance = function() return 0 end, SetZonesHeld = function() end } }
 		for t = 1, 12 do g.Invalidate() task.Fn(2000 + t) end
-		check(owner == BA, "grid: zone capture finds the vehicle inside the zone and ignores the one outside")
+		check(owner == ba, "grid: zone capture finds the vehicle inside the zone and ignores the one outside")
 		PB.Zones.Set, PB.BasesHostile, PB.PlayerBase = savedSet, savedHostile, savedPB
 	end
 	g.Invalidate()

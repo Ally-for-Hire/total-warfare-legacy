@@ -155,8 +155,8 @@ local function RankByCost(members, keep, rank)
 	for i = #RankIds, 1, -1 do RankIds[i] = nil end
 	for uId, u in pairs(members) do if keep(uId, u) then RankIds[#RankIds + 1] = uId end end
 	table.sort(RankIds, function(a, b)
-		local CA, CB = members[a].Cost, members[b].Cost
-		if CA ~= CB then return CA > CB end
+		local ca, cb = members[a].Cost, members[b].Cost
+		if ca ~= cb then return ca > cb end
 		return a < b
 	end)
 	for i, uId in ipairs(RankIds) do rank[uId] = i end
@@ -596,20 +596,20 @@ function G:Think(w)
 			elseif gr.Task == "defend" then
 				local p = z.Pos
 				if z.ThreatPos then
-					local DX, DY = z.ThreatPos.x - p.x, z.ThreatPos.y - p.y
-					local l = max(sqrt(DX * DX + DY * DY), 1)
-					p = { x = p.x + DX / l * z.Radius * 0.55, y = p.y + DY / l * z.Radius * 0.55, z = p.z }
+					local dxValue, dyValue = z.ThreatPos.x - p.x, z.ThreatPos.y - p.y
+					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
+					p = { x = p.x + dxValue / l * z.Radius * 0.55, y = p.y + dyValue / l * z.Radius * 0.55, z = p.z }
 				end
 				self:Order(out, u, "defend", z, p, z.Radius * 0.3, "defend")
 			elseif gr.Task == "pressure" then self:Order(out, u, "capture", z, z.Pos, z.Radius * 0.3, "pressure")
 			elseif gr == main then
 				if line and u.Class == "SPG" and main.Wave[uId] and not z.Hunt then
 					local from = main.Rally or u.Pos
-					local DX, DY = from.x - z.Pos.x, from.y - z.Pos.y
-					local l = max(sqrt(DX * DX + DY * DY), 1)
+					local dxValue, dyValue = from.x - z.Pos.x, from.y - z.Pos.y
+					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
 					local k = min(cfg.SupportD, l) / l
 					local n = #out
-					self:Order(out, u, "hold", z, { x = z.Pos.x + DX * k, y = z.Pos.y + DY * k, z = z.Pos.z }, 300, "support")
+					self:Order(out, u, "hold", z, { x = z.Pos.x + dxValue * k, y = z.Pos.y + dyValue * k, z = z.Pos.z }, 300, "support")
 					if #out > n then stats.Supports = stats.Supports + 1 end
 				elseif z and main.State == "go" and main.Wave[uId] then
 					local typeValue = z.Owner == 1 and "defend" or z.Contact > 0 and "attack" or "capture"
@@ -625,11 +625,11 @@ function G:Think(w)
 					end
 				elseif Evade(u) then -- a stronger enemy within reach: Evade ordered it home
 				elseif z and main.State == "stage" and uId == main.Scout and main.Rally then
-					local DX, DY = main.Rally.x - z.Pos.x, main.Rally.y - z.Pos.y
-					local l = max(sqrt(DX * DX + DY * DY), 1)
+					local dxValue, dyValue = main.Rally.x - z.Pos.x, main.Rally.y - z.Pos.y
+					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
 					local k = min(cfg.ScoutD, l * 0.6) / l
 					local n = #out
-					self:Order(out, u, "hold", z, { x = z.Pos.x + DX * k, y = z.Pos.y + DY * k, z = z.Pos.z }, 300, "scout")
+					self:Order(out, u, "hold", z, { x = z.Pos.x + dxValue * k, y = z.Pos.y + dyValue * k, z = z.Pos.z }, 300, "scout")
 					if #out > n then stats.Scouts = stats.Scouts + 1 end
 				elseif cfg.FormLine and rank and rank[uId] then
 					-- The line stays inside the gather radius (0.8 of it each side), or its flanks would never count as gathered.

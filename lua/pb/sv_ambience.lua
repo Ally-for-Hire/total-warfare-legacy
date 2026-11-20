@@ -45,8 +45,8 @@ function A.Pick(eye, out)
 	for i = 1, QN do
 		local e = Q[i]
 		local dx, dy, dz = e.X - eye.x, e.Y - eye.y, e.Z - eye.z
-		local D2 = dx * dx + dy * dy + dz * dz
-		if D2 > NEAR2 and D2 < FAR2 then n = n + 1 out[n] = e end
+		local d2 = dx * dx + dy * dy + dz * dz
+		if d2 > NEAR2 and d2 < FAR2 then n = n + 1 out[n] = e end
 	end
 	for i = n + 1, #out do out[i] = nil end
 	if n > MAX_SEND then

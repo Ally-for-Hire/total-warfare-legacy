@@ -37,8 +37,8 @@ local function SpawnSpots(b, now)
 			local why
 			if not tr.Hit then why = "no ground" elseif tr.StartSolid then why = "inside solid" elseif tr.HitNormal.z <= 0.8 then why = "too steep"
 			elseif comp then
-				local n, D2 = nav.Nearest(tr.HitPos, comp)
-				if not n or D2 >= 250 * 250 then why = "off the base's nav component" end
+				local n, d2 = nav.Nearest(tr.HitPos, comp)
+				if not n or d2 >= 250 * 250 then why = "off the base's nav component" end
 			end
 			items[#items + 1] = { Pos = tr.Hit and tr.HitPos or p, Ok = why == nil, Label = why or "ok (hull not checked)" }
 		end
@@ -51,10 +51,10 @@ local function NavFrame(center)
 	local nav = PB.Nav
 	if not (nav and nav.Ready and nav.Hash) or (nav.InWorld and not nav.InWorld(center)) then return { Nodes = {}, Edges = {} } end -- inf center: endless grid loop (docs/HANG.md)
 	local nodes, index, edges = {}, {}, {}
-	local CX, CY = math.floor(center.x / CELL), math.floor(center.y / CELL)
+	local cx, cy = math.floor(center.x / CELL), math.floor(center.y / CELL)
 	local span = math.ceil(NAV_RADIUS / CELL)
-	for x = CX - span, CX + span do
-		for y = CY - span, CY + span do
+	for x = cx - span, cx + span do
+		for y = cy - span, cy + span do
 			for _, n in ipairs(nav.Hash[x * 65536 + y] or {}) do
 				local p = nav.Pos[n]
 				if #nodes < D.OverlayCaps.nav and Near(p, center, NAV_RADIUS) then nodes[#nodes + 1] = p index[n] = #nodes end

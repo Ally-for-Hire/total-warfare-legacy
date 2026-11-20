@@ -42,8 +42,8 @@ local CADENCE = Aim.CADENCE
 local LAUNCHERS = { fast = { weapon_acf3r_smaw = 0.65, weapon_acf_panzerschreck = 0.45, weapon_acf_bazooka = 0.3 },
 	slow = { weapon_acf3r_smaw = 0.55, weapon_acf_panzerschreck = 0.55, weapon_acf_bazooka = 0.4 } }
 local Held, LPool, LOpts = {}, {}, {}
-local function ChooseLauncher(NPC, speedCtx)
-	Inf.HeldLaunchers(NPC, Held)
+local function ChooseLauncher(npc, speedCtx)
+	Inf.HeldLaunchers(npc, Held)
 	for i = #LOpts, 1, -1 do LOpts[i] = nil end
 	local pri = LAUNCHERS[speedCtx]
 	for i, c in ipairs(Held) do
@@ -173,49 +173,49 @@ util.PrecacheModel(MISSILE_MODEL)
 util.PrecacheModel("models/weapons/w_missile.mdl")
 
 --- Launches a guided missile from a soldier at a target (see BuildCands). Returns true when it left the tube.
-function Inf.LaunchMissile(NPC, t, profile, ctx, rangeKey)
-	if not (IsValid(NPC) and t and TAlive(t)) or #Inf.Missiles >= MAX_LIVE then return false end
-	local start = NPC:GetPos() + Vector(0, 0, 60) + NPC:GetForward() * 20
+function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
+	if not (IsValid(npc) and t and TAlive(t)) or #Inf.Missiles >= MAX_LIVE then return false end
+	local start = npc:GetPos() + Vector(0, 0, 60) + npc:GetForward() * 20
 	-- PB's own body (lua/entities/pb_missile.lua): a Lua-created rpg_missile showed the ERROR model in singleplayer.
 	local ent = ents.Create(scripted_ents.Get("pb_missile") and "pb_missile" or "rpg_missile")
 	if not IsValid(ent) then return false end
-	local TP, TV = TState(t)
-	local lead = Aim.LeadPoint(start, TP, TV, SPEED, 4)
+	local tp, tv = TState(t)
+	local lead = Aim.LeadPoint(start, tp, tv, SPEED, 4)
 	local dir = (Aim.Waypoint(start, lead, profile) - start):GetNormalized()
 	if profile == "top" then dir = (dir + UP * 0.6):GetNormalized() end -- leave the tube climbing
 	ent:SetPos(start)
 	ent:SetAngles(dir:Angle())
-	ent:SetOwner(NPC)
+	ent:SetOwner(npc)
 	ent:Spawn()
 	ent:SetSolid(SOLID_NONE) -- PB's own sweep is the contact fuse; the engine's touch explosion would waste the warhead
 	ent:SetLocalVelocity(dir * SPEED)
-	ent.PB_ATMissile, ent.PB_Squad = true, NPC.PB_Squad
-	NPC:EmitSound("Weapon_RPG.NPC_Single")
-	local m = { Ent = ent, Owner = NPC, Squad = NPC.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx,
+	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
+	npc:EmitSound("Weapon_RPG.NPC_Single")
+	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100 }
 	ent.PB_ATM = m
 	Inf.Missiles[#Inf.Missiles + 1] = m
 	Inf.ATIncoming[t.Key] = (Inf.ATIncoming[t.Key] or 0) + 1
-	hook.Run("PB_ATLaunched", NPC, t.Unit or t, profile)
+	hook.Run("PB_ATLaunched", npc, t.Unit or t, profile)
 	return m
 end
 
 -- Soldiers choose and fire ---------------------------------------------------------------------------------------
 -- Weapon (pack launcher or guided), profile and cadence are adaptive; after each launch the soldier scoots to cover
 -- and, when his next target is hidden, runs to a firing spot (sv_infantry_cover.lua).
-local function Fire(NPC, squad, t, now, cool)
+local function Fire(npc, squad, t, now, cool)
 	local ctx = Airborne(t.P) and "air" or ((t.Role == "MBT" or t.Role == "SPG") and "armor" or "light")
-	local hasSwep = Inf.SwepOf(NPC) ~= nil
+	local hasSwep = Inf.SwepOf(npc) ~= nil
 	-- Learned per target speed too: an unguided rocket that kills a parked IFV misses one doing 60 km/h.
 	local fast = ctx ~= "air" and Aim.SpeedCtx(t.V) == "fast"
 	local weapon = hasSwep and Select:Choose("w:" .. ctx .. (fast and ":fast" or ""), fast and WEAPONS_FAST or WEAPONS[ctx]) or "guided"
 	local m
 	if weapon == "swep" then
 		local spd = Aim.SpeedCtx(t.V)
-		m = Inf.FireSwep(NPC, t, t.P, t.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(NPC, spd))
+		m = Inf.FireSwep(npc, t, t.P, t.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
 		if m then m.SpeedCtx = spd end
 	end
-	if not m then m = Inf.LaunchMissile(NPC, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) end
+	if not m then m = Inf.LaunchMissile(npc, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) end
 	if not m then return end
 	if m.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
 		m.Done, m.ReportAt = true, now + 6
@@ -223,8 +223,8 @@ local function Fire(NPC, squad, t, now, cool)
 	end
 	if not hasSwep then m.Weapon = nil end -- no weapon choice was made: nothing to learn
 	m.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
-	NPC.PB_NextMissile = now + Aim.Cooldown(cool, m.CadKey, t.Value) * math.Rand(0.85, 1.15)
-	Inf.Scoot(NPC, squad, t.P, now)
+	npc.PB_NextMissile = now + Aim.Cooldown(cool, m.CadKey, t.Value) * math.Rand(0.85, 1.15)
+	Inf.Scoot(npc, squad, t.P, now)
 end
 
 local Buf, Q = {}, {}
@@ -232,18 +232,18 @@ PB.Sched.Every("infantry_at", 1, function(now)
 	local cands
 	local maxRange = PB.CV.ATRange:GetFloat()
 	local cool = PB.CV.ATCooldown:GetFloat()
-	Inf.EachMember(function(NPC, squad)
-		if not (NPC.PB_AT and IsValid(NPC)) or now < (NPC.PB_NextMissile or 0) or #Inf.Missiles >= MAX_LIVE then return end
+	Inf.EachMember(function(npc, squad)
+		if not (npc.PB_AT and IsValid(npc)) or now < (npc.PB_NextMissile or 0) or #Inf.Missiles >= MAX_LIVE then return end
 		cands = cands or Inf.ATTargets(now)
 		if now >= (squad.ATRangeUntil or 0) then
 			squad.ATRangeKey, squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", now + 30
 		end
-		local RF = RangeF[squad.ATRangeKey] or 0.8
-		local eye = NPC:GetPos() + Vector(0, 0, 60)
+		local rf = RangeF[squad.ATRangeKey] or 0.8
+		local eye = npc:GetPos() + Vector(0, 0, 60)
 		local n = 0
 		for _, t in ipairs(cands) do
 			if Hostile(squad, t) then
-				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), Aim.LaunchRange(maxRange, t.Role, RF), t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
+				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), Aim.LaunchRange(maxRange, t.Role, rf), t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
 				local s = Aim.Score(Q)
 				if s > 0 then
 					n = n + 1
@@ -261,12 +261,12 @@ PB.Sched.Every("infantry_at", 1, function(now)
 			local t = c.T
 			if Visible(eye, t.P) then
 				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(t.Role) and "light" or "armor") end -- no intel at spawn
-				Fire(NPC, squad, t, now, cool)
+				Fire(npc, squad, t, now, cool)
 				return
 			end
 			first = first or t.P
 		end
-		if first then Inf.SeekShot(NPC, squad, first, now) end
+		if first then Inf.SeekShot(npc, squad, first, now) end
 	end)
 end)
 
@@ -325,10 +325,10 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 			elseif now - m.Born > LIFE then
 				why = "life"
 			else
-				local TP, TV = TState(t)
-				local lead = Aim.LeadPoint(pos, TP, TV, SPEED, 4)
-				if pos:DistToSqr(TP) < FUSE * FUSE then
-					why, dir = "fuse", (TP - UP * 24 - pos):GetNormalized() -- the jet is near-instant: aim it at the hull centre, not the lead point
+				local tp, tv = TState(t)
+				local lead = Aim.LeadPoint(pos, tp, tv, SPEED, 4)
+				if pos:DistToSqr(tp) < FUSE * FUSE then
+					why, dir = "fuse", (tp - UP * 24 - pos):GetNormalized() -- the jet is near-instant: aim it at the hull centre, not the lead point
 				else
 					local want = (Aim.Waypoint(pos, lead, m.Profile) - pos):GetNormalized()
 					dir = (ent:GetForward() * (1 - TURN) + want * TURN):GetNormalized()

@@ -4,9 +4,9 @@ local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
 
 PB.Convars = PB.Convars or {}
 local function Var(name, default, help, min, max)
-	local CV = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
-	PB.Convars[name] = CV
-	return CV
+	local cv = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
+	PB.Convars[name] = cv
+	return cv
 end
 
 PB.CV = {

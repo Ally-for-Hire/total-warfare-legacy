@@ -87,16 +87,16 @@ function print() end
 function ErrorNoHalt(...) io.stderr:write(table.concat({ ... }, " "), "\n") end
 function ErrorNoHaltWithStack(...) io.stderr:write(table.concat({ ... }, " "), "\n") end
 function isfunction(f) return type(f) == "function" end
-function isstring(V2) return type(V2) == "string" end
-function isnumber(V2) return type(V2) == "number" end
-function istable(V2) return type(V2) == "table" end
-function tobool(V2) return V2 ~= nil and V2 ~= false and V2 ~= 0 and V2 ~= "0" end
+function isstring(v2) return type(v2) == "string" end
+function isnumber(v2) return type(v2) == "number" end
+function istable(v2) return type(v2) == "table" end
+function tobool(v2) return v2 ~= nil and v2 ~= false and v2 ~= 0 and v2 ~= "0" end
 function Lerp(t, x, y) return x + (y - x) * t end
 math.NormalizeAngle = function(an) return (an + 180) % 360 - 180 end
-math.Clamp = function(V2, lo, hi) return V2 < lo and lo or (V2 > hi and hi or V2) end
+math.Clamp = function(v2, lo, hi) return v2 < lo and lo or (v2 > hi and hi or v2) end
 math.Rand = function(lo, hi) return lo + (hi - lo) * math.random() end
 math.Round = function(x, d) local f = 10 ^ (d or 0) return math.floor(x * f + 0.5) / f end
-math.Remap = function(V2, A1, B1, A2, B2) return A2 + (V2 - A1) / (B1 - A1) * (B2 - A2) end
+math.Remap = function(v2, a1, b1, a2, b2) return a2 + (v2 - a1) / (b1 - a1) * (b2 - a2) end
 table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 table.Count = function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 table.Copy = function(t) local o = {} for k, x in pairs(t) do o[k] = x end return o end

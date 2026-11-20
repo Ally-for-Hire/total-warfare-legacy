@@ -100,7 +100,7 @@ end
 
 function ENT:GetConfig()
 	local roster = {}
-	for ID in pairs(self.PBState.Roster) do roster[#roster + 1] = ID end
+	for id in pairs(self.PBState.Roster) do roster[#roster + 1] = id end
 	return {
 		ID = self:GetPersistID(), Name = self:GetFactionName(), Color = self:GetFactionColor(),
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
@@ -127,7 +127,7 @@ function ENT:ApplyConfig(cfg)
 	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
 	if istable(cfg.Roster) then
 		local roster = {}
-		for _, ID in ipairs(cfg.Roster) do if isstring(ID) then roster[ID] = true end end
+		for _, id in ipairs(cfg.Roster) do if isstring(id) then roster[id] = true end end
 		self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } }
 		self.PBState.Roster = roster
 	end

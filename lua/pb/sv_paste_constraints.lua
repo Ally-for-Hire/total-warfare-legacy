@@ -26,29 +26,29 @@ local function Constrain(job, c)
 		local val = c[key]
 		if key == "pl" or key == "ply" then val = nil end
 		for i = 1, 4 do
-			local CE = entList and entList[i]
-			if CE then
+			local ce = entList and entList[i]
+			if ce then
 				if key == "Ent" .. i or key == "Ent" then
-					if CE.World then
+					if ce.World then
 						val = game.GetWorld()
 					else
-						val = created[CE.Index]
+						val = created[ce.Index]
 						if not IsValid(val) then return end -- a part that was not created: AD2 drops the constraint too
 						local phys = val:GetPhysicsObject()
 						if IsValid(phys) then phys:EnableMotion(false) end
-						if key == "Ent" or key == "Ent1" then first, firstK = val, CE.Index else second, secondK = val, CE.Index end
+						if key == "Ent" or key == "Ent1" then first, firstK = val, ce.Index else second, secondK = val, ce.Index end
 					end
 				end
-				if key == "Bone" .. i or key == "Bone" then val = CE.Bone or 0 end
+				if key == "Bone" .. i or key == "Bone" then val = ce.Bone or 0 end
 				if key == "LPos" .. i then
-					if CE.World and CE.LPos then
+					if ce.World and ce.LPos then
 						local other = (i == 2 or i == 4) and entList[1] or (i == 1 and (entList[2] or entList[4]))
-						if other then val = CE.LPos + created[other.Index]:GetPos() end
-					elseif CE.LPos then
-						val = CE.LPos
+						if other then val = ce.LPos + created[other.Index]:GetPos() end
+					elseif ce.LPos then
+						val = ce.LPos
 					end
 				end
-				if key == "Length" .. i then val = CE.Length end
+				if key == "Length" .. i then val = ce.Length end
 			end
 			if key == "WPos" .. i then
 				val = c[key] + created[(not entList[1].World) and entList[1].Index or entList[4].Index]:GetPos()
