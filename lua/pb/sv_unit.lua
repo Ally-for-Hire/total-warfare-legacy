@@ -37,6 +37,7 @@ Units.MOVE_TOOLS = {
 }
 local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 Units.StallLogs = Units.StallLogs or 0
+local WET_GIVEUP = 6 -- water escapes in a row (3 s apart) before a drowning vehicle is refunded
 Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -- every stall by cause (never capped; pb_live report)
 -- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
 -- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
@@ -1466,12 +1467,21 @@ function Unit:Slow(Now)
 		local WL = self.Baseplate:WaterLevel()
 		self.InWater = WL > 0
 		if WL == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
+			self.WetRun = 0
 			local D = self.LastDry
 			if D then D:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
 		end
 		if WL >= 2 and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil then
 			self.WaterCheckAt = Now + 3
 			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+			-- Drowning: six escapes in a row (18 s) without getting dry. It is no use and looks broken, so it is refunded
+			-- once no player sees it (live: one stayed in for 39 stuck events, most of a run's 186 escapes were a few such).
+			self.WetRun = (self.WetRun or 0) + 1
+			if self.WetRun >= WET_GIVEUP and self:Unobserved() then
+				Units.Drowned = (Units.Drowned or 0) + 1
+				self.Why = "water"
+				return self:Recycle()
+			end
 			self:Unstick(Now, "water")
 			self:DryFirst()
 		end
