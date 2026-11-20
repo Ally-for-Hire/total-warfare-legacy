@@ -63,6 +63,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 50 | War bases spawn under the map, nowhere near the aim point (gm_desertdriving_2017) | sky test counted a trace that hit nothing (left the world: the void under the map) as open sky; two-army wars went to the far ends of the area / map presets | sky = a real skybox hit, not starting in solid, no solid/water contents (bases and zones); a new two-army war is centred on the aim point, across the line of sight | F T (live: O) |
 | 51 | Hitch every ~30 s (200-800 ms, heap drops 40-145 MB in one tick) | NOT PB: Catmull-Rom Cinematic Cameras (workshop 198542384) `lua/catmullromcams/sh_gc_booster.lua` runs `collectgarbage()` (full) every 30 s on server and client (gcspy, live) | owner: disable that addon | O (owner) |
 | 52 | Recycles re-paste stuck vehicles (64/h gm_guadalcanal, 5 in 7 min bigcity): each a paste hitch | watchdog recycles anything stuck | unseen (no human within 6000 u), has driven, not flipped: carried to the next clear waypoint, max 2, then recycle | F T (live: O) |
+| 53 | No load feedback: a weak server keeps the full war (PLAN Phase 7 auto-governor) | | sv_governor.lua: AIMD on tick health scales vehicle/infantry caps and purchase rate (pb_governor) | F T (live: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -490,3 +491,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: live (gm_bigcity_improved, gm_desertdriving_2017): grid-refresh error fixed; gcspy names Catmull-Rom Cameras' 30 s full collectgarbage() as the hitch source; war placement under the map fixed and centred on the aim point.
 - 2026-11-19: zone capture on the grid; calibration probe (pb_live_report calib, bench --calib); soldiers in the bench; soldier/vehicle scans range-test soldiers by grid positions (soldier firefight calls -61 %, linear). Tests 519.
 - 2026-11-19: rescue instead of recycle for unseen stuck vehicles (Unit:Rescue). Tests 526.
+- 2026-11-19: load governor (AIMD on tick health). Tests 534.

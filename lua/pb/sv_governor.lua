@@ -1,0 +1,74 @@
+-- Load governor (docs/PERF.md, PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices").
+-- The server's own tick health decides how much war PB fields. Every WINDOW seconds the tick intervals of that window are
+-- judged: overloaded when more than LAG_SHARE of ticks ran over LAG_MS, or the mean interval is LAG_MEAN times the tick
+-- interval. Control is AIMD (additive increase, multiplicative decrease, the stable rule for sharing a capacity one cannot
+-- see): overloaded -> Scale x DECREASE (not below FLOOR); healthy -> Scale + INCREASE (not above 1). One long tick (a GC
+-- pause, a paste) does not count as overload; sustained slowness does. While a human's game window is unfocused (a
+-- singleplayer client throttles its frames and the server with them) the scale holds.
+-- Scale multiplies the vehicle and infantry caps and divides the purchase rate. It only limits new purchases: nothing on
+-- the field is removed. pb_governor 0 turns it off (Scale 1).
+
+PB = PB or {}
+PB.Gov = PB.Gov or {}
+local Gov = PB.Gov
+
+Gov.WINDOW, Gov.LAG_MS, Gov.LAG_SHARE, Gov.LAG_MEAN = 20, 20, 0.10, 1.10
+Gov.DECREASE, Gov.INCREASE, Gov.FLOOR = 0.75, 0.125, 0.25
+Gov.Scale = Gov.Scale or 1
+Gov.Log = Gov.Log or {}
+
+local CV = CreateConVar("pb_governor", "1", FCVAR_ARCHIVE, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1)
+
+--- One window's verdict and the new scale. W = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
+function Gov.Decide(Scale, W)
+	if not W or W.Ticks < 10 or W.Unfocused then return Scale, "hold" end
+	local Share = W.Slow / W.Ticks
+	local Mean = W.SumMs / W.Ticks
+	if Share > Gov.LAG_SHARE or Mean > W.Interval * Gov.LAG_MEAN then
+		return math.max(Gov.FLOOR, Scale * Gov.DECREASE), "overloaded"
+	end
+	return math.min(1, Scale + Gov.INCREASE), "healthy"
+end
+
+--- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers).
+function Gov.MaxUnits() return math.max(1, math.floor(PB.CV.MaxUnits:GetInt() * Gov.Scale + 0.5)) end
+function Gov.MaxNPCs() return math.max(math.min(PB.CV.MaxNPCs:GetInt(), PB.CV.SquadSize:GetInt()), math.floor(PB.CV.MaxNPCs:GetInt() * Gov.Scale + 0.5)) end
+function Gov.SpawnInterval() return PB.CV.SpawnInterval:GetFloat() / Gov.Scale end
+
+local Win = { Ticks = 0, Slow = 0, SumMs = 0, Interval = 15, Unfocused = false }
+local Last, WinStart
+
+local function Close(Now)
+	local Old = Gov.Scale
+	local New, Why = Gov.Decide(Old, Win)
+	if not CV:GetBool() then New, Why = 1, "off" end
+	Gov.Scale, Gov.LastWhy = New, Why
+	if New ~= Old then
+		table.insert(Gov.Log, 1, { At = math.floor(Now), From = Old, To = New, Why = Why, Slow = Win.Slow, Ticks = Win.Ticks,
+			MeanMs = Win.Ticks > 0 and math.floor(Win.SumMs / Win.Ticks * 10) / 10 or 0 })
+		Gov.Log[11] = nil
+		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", Why, Old, New, Win.Slow, Win.Ticks, Gov.LAG_MS))
+	end
+	Win.Ticks, Win.Slow, Win.SumMs, Win.Unfocused = 0, 0, 0, false
+end
+
+if hook and SysTime then
+	hook.Add("Tick", "PB_Governor", function()
+		local T = SysTime()
+		if Last then
+			local Ms = (T - Last) * 1000
+			if Ms < 5000 then -- a map load or a paused game is not a measurement
+				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + Ms
+				if Ms > Gov.LAG_MS then Win.Slow = Win.Slow + 1 end
+			end
+		end
+		Last = T
+		WinStart = WinStart or T
+		if T - WinStart >= Gov.WINDOW then
+			WinStart = T
+			Win.Interval = (engine and engine.TickInterval and engine.TickInterval() or 1 / 66) * 1000
+			for _, P in ipairs(player.GetHumans()) do if P:GetInfoNum("pb_live_focus", 1) == 0 then Win.Unfocused = true end end
+			Close(CurTime())
+		end
+	end)
+end

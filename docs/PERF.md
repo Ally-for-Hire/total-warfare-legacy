@@ -52,6 +52,11 @@ handler runs only while a trigger is held and once after release; health (part m
 after a hit, while settling or every 4 s instead of every 0.5 s; target sensing uses pooled candidates (no tables or
 closures per call); chip bindings skip dormant vehicles.
 
+**Load governor** (`pb_governor 1`, `lua/pb/sv_governor.lua`). Every 20 s the server's own tick intervals are judged:
+overloaded when over 10 % of ticks ran over 20 ms or the mean is 10 % over the tick interval. AIMD: overloaded -> war
+scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); holds while a player's window is unfocused. The scale multiplies
+the vehicle and infantry caps and divides the purchase rate; nothing on the field is removed. Live report: `Gov`.
+
 **Rescue instead of recycle.** When the watchdog gives up on a vehicle that has driven before and no human is within
 6000 u, it is carried (frozen, moved as one) to the next clear, dry waypoint on its route, facing along it, and driven
 on; at most twice, then the normal recycle. Each rescue saves a full paste. Live report: `Sleep.Rescued`.
