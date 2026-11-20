@@ -103,9 +103,9 @@ muzzle once per tick. Measured at N = 16: travelling userdata (PB + ACF) 129 -> 
 every term linear in N up to 32.
 
 Open:
-- **Calibration**: the bench counts engine calls; turning counts into milliseconds needs each call's real cost in
-  the owner's game (an in-game probe, one live session).
-- **Soldiers and infantry brains** are not in the bench yet (only their code paths were reworked).
-- **Zone capture** (F9) still scans all units per zone (O(Z·N): tens of operations a second at current sizes).
+- **Calibration**: probe built (`pb_live_report calib`, bench `--calib`); not yet run in the owner's game.
+- **Squad brains** (sv_infantry_*) are not in the bench; soldiers are (F10 now linear: scans range-test by grid
+  positions, engine calls only for line-of-sight candidates).
+- Zone capture (F9) now gathers from the grid.
 - **Fight table garbage** grows faster than linear at N = 32 (ACF's own tables per gun call dominate in the model).
 - **Live check**: none of this has run in the real game yet.

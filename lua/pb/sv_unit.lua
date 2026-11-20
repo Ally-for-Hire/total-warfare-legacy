@@ -543,7 +543,7 @@ local function IsTarget(Hit, C)
 		or (Hit.CFW_GetContraption and IsValid(Veh) and Hit:CFW_GetContraption() == Veh:CFW_GetContraption())
 end
 
-local SNear = {}
+local SNear, SPos = {}, Vector()
 function Unit:Sense(Now)
 	local Range = math_min(PB.CV.EngageRange:GetFloat(), PB.Grid.MaxRange())
 	local Range2 = Range * Range
@@ -569,12 +569,14 @@ function Unit:Sense(Now)
 			end
 		elseif K == 2 then
 			local N, Sq = R, Aux[Slot]
-			-- Soldiers inside their own safe zone are immune: shooting them only wastes ammo.
-			if IsValid(N) and PB.BasesHostile(Sq.Base, MyBase) then
-				local NP = N:GetPos()
-				if not (Safe and PB.InSafeZone(Sq.Base, NP)) then
-					local D = NP:DistToSqr(MyPos)
-					if D < Range2 then AddCand(nil, N, nil, D, 0.2) end
+			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
+			-- their own safe zone are immune: shooting them only wastes ammo.
+			if PB.BasesHostile(Sq.Base, MyBase) then
+				local Dx, Dy, Dz = Grid.X[Slot] - MyPos.x, Grid.Y[Slot] - MyPos.y, Grid.Z[Slot] - MyPos.z
+				local D = Dx * Dx + Dy * Dy + Dz * Dz
+				if D < Range2 then
+					SPos:SetUnpacked(Grid.X[Slot], Grid.Y[Slot], Grid.Z[Slot])
+					if not (Safe and PB.InSafeZone(Sq.Base, SPos)) and IsValid(N) then AddCand(nil, N, nil, D, 0.2) end
 				end
 			end
 		else

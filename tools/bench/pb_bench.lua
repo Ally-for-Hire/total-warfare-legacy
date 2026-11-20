@@ -5,19 +5,45 @@
 --
 --   luajit tools/bench/pb_bench.lua [--root <pb checkout>] [--sizes 2,4,8,16] [--only park,travel] [--json out.json]
 local Args = { ... }
-local Opt = { root = nil, sizes = { 2, 4, 8, 16 }, only = nil, json = nil, seconds = 30 }
+local Opt = { root = nil, sizes = { 2, 4, 8, 16 }, soldiers = { 6, 12, 24, 48 }, only = nil, json = nil, seconds = 30 }
 for I = 1, #Args do
 	local A, B = Args[I], Args[I + 1]
 	if A == "--root" then Opt.root = B
 	elseif A == "--sizes" then Opt.sizes = {} for X in B:gmatch("%d+") do Opt.sizes[#Opt.sizes + 1] = tonumber(X) end
 	elseif A == "--only" then Opt.only = {} for X in B:gmatch("[^,]+") do Opt.only[X] = true end
 	elseif A == "--json" then Opt.json = B
-	elseif A == "--seconds" then Opt.seconds = tonumber(B) end
+	elseif A == "--seconds" then Opt.seconds = tonumber(B)
+	elseif A == "--calib" then Opt.calib = B
+	elseif A == "--soldiers" then Opt.soldiers = {} for X in B:gmatch("%d+") do Opt.soldiers[#Opt.soldiers + 1] = tonumber(X) end end
 end
 local Here = (arg and arg[0] or "tools/bench/pb_bench.lua"):gsub("pb_bench%.lua$", "")
 local Root = Opt.root or (Here .. "../../")
 if Root:sub(-1) ~= "/" and Root:sub(-1) ~= "\\" then Root = Root .. "/" end
+-- High-resolution clock (os.clock ticks once a millisecond on Windows): QueryPerformanceCounter through the FFI.
 local Clock = os.clock
+do
+	local Ok, ffi = pcall(require, "ffi")
+	if Ok and ffi.os == "Windows" then
+		pcall(ffi.cdef, "int QueryPerformanceCounter(int64_t *c); int QueryPerformanceFrequency(int64_t *f);")
+		local C, F = ffi.new("int64_t[1]"), ffi.new("int64_t[1]")
+		if pcall(function() return ffi.C.QueryPerformanceFrequency(F) end) and tonumber(F[0]) > 0 then
+			local Freq = tonumber(F[0])
+			Clock = function() ffi.C.QueryPerformanceCounter(C) return tonumber(C[0]) / Freq end
+		end
+	end
+end
+-- Measured engine call costs from the owner's game (pb_live_report calib -> data/pb_live/calib.txt): { [call] = { Us, KB } }.
+local Calib = Opt.calib and assert(loadfile(Opt.calib))() or nil
+local CALIB_ALIAS = { ["Phys.GetMass"] = "Phys.GetMass", ["Phys.IsMotionEnabled"] = "Phys.IsMotionEnabled" }
+local function Predict(Calls, LuaUs)
+	if not Calib then return nil end
+	local Us = LuaUs
+	for K, X in pairs(Calls) do
+		local C = Calib[CALIB_ALIAS[K] or K]
+		if C then Us = Us + X * C.Us end
+	end
+	return Us
+end
 
 -- One fresh PB per run: every scenario and size starts from scratch -----------------------------------------------------
 local function LoadPB(Cfg)
@@ -179,6 +205,91 @@ local function Run(Name, Sc, N)
 		AIO = ((M.Calls.ProcessTurrets or 0) + (M.Calls.ProcessGuns or 0) + (M.Calls.ProcessDrivetrain or 0)) / Ticks,
 		Shots = (M.Calls["acf.Shoot"] or 0), Top = {},
 	}
+	local PerTick = {}
+	for K, X in pairs(M.Calls) do if K:sub(1, 4) ~= "acf." then PerTick[K] = X / Ticks end end
+	R.PredUsPerTick = Predict(PerTick, R.LuaUsPerTick)
+	for I = 1, math.min(8, #Top) do R.Top[I] = Top[I][1] .. "=" .. string.format("%.1f", Top[I][2] / Ticks) end
+	return R
+end
+
+-- Soldiers (pb_soldier.lua, PB's NextBot): Think when its NextThink is due and BodyUpdate every tick, as the engine runs
+-- them; movement (RunBehaviour / locomotion) is engine work and is not run. Squads of 6 per side.
+local SOLDIER_SCEN = {
+	soldiers_idle = { Doc = "squads out of sight of each other (4000 u apart), nobody near", Gap = 4000, HumanAt = { 0, 60000 } },
+	soldiers_fight = { Doc = "squads 1500 u apart in a firefight", Gap = 1500, HumanAt = { 0, 60000 } },
+	soldiers_near = { Doc = "idle squads with the player standing among them (animation runs)", Gap = 4000, HumanAt = { 0, 200 } },
+}
+local SOLDIER_ORDER = { "soldiers_idle", "soldiers_near", "soldiers_fight" }
+
+local function RunSoldiers(Name, Sc, S)
+	local M = LoadPB(Sc)
+	local Cost = Calibrate(M)
+	M.Human(Sc.HumanAt[1], Sc.HumanAt[2])
+	for _, N in ipairs({ "SetParent", "SetMoveType", "SetSolid", "Spawn", "AddEffects", "SetColor", "Remove" }) do M.Def(N, function() end) end
+	AddCSLuaFile = function() end
+	ENT = {}
+	dofile(Root .. "lua/entities/pb_soldier.lua")
+	local SENT = ENT
+	ENT = nil
+	local Loco = {}
+	for _, N in ipairs({ "SetStepHeight", "SetJumpHeight", "SetDeathDropHeight", "SetAcceleration", "SetDeceleration", "FaceTowards",
+		"Approach", "SetDesiredSpeed", "ClearStuck" }) do Loco[N] = function() M.Call("loco." .. N) end end
+	Loco.IsStuck = function() return false end
+	local Meta = { __index = function(T, K) local F = SENT[K] if F ~= nil then return F end return M.EntMethods[K] end }
+	local Squads, All = {}, {}
+	local Bases = { A = M.Ent("pb_base", { Faction = "A" }), B = M.Ent("pb_base", { Faction = "B" }) }
+	for I = 1, S do
+		local Side = I % 2 == 1 and "A" or "B"
+		local K = math.floor((I - 1) / 2)
+		local Bot = setmetatable({ Class = "pb_soldier", Valid = true, px = (K % 6) * 80, py = Side == "A" and 0 or Sc.Gap, pz = 0,
+			yaw = 0, HP = 50, loco = Loco, PB_Base = Bases[Side] }, Meta)
+		Bot:Initialize()
+		All[#All + 1] = Bot
+		local Sq = Squads[math.floor((I - 1) / 12) * 2 + (Side == "A" and 1 or 2)]
+		if not Sq then
+			Sq = { Base = Bases[Side], Members = {} }
+			Squads[math.floor((I - 1) / 12) * 2 + (Side == "A" and 1 or 2)] = Sq
+		end
+		Sq.Members[#Sq.Members + 1] = Bot
+		Bot.PB_Squad = Sq
+	end
+	PB.Infantry = { Squads = {} }
+	for _, Sq in pairs(Squads) do PB.Infantry.Squads[#PB.Infantry.Squads + 1] = Sq end
+	local Dt = 1 / 66
+	local function Tick(Measure)
+		M.Now = M.Now + Dt
+		M.RunTimers()
+		local T0 = Clock()
+		for _, Bot in ipairs(All) do
+			if Bot.Valid then
+				if M.Now >= (Bot.NextThinkAt or 0) then Bot.NextThinkAt = M.Now + 1 / 66 Bot:Think() end
+				Bot:BodyUpdate()
+			end
+		end
+		return Clock() - T0
+	end
+	for _ = 1, 66 * 5 do Tick() end
+	M.Reset()
+	collectgarbage("collect")
+	collectgarbage("stop")
+	local KB0, Time, Ticks = collectgarbage("count"), 0, 0
+	for _ = 1, 66 * Opt.seconds do Time = Time + Tick() Ticks = Ticks + 1 end
+	local KB = collectgarbage("count") - KB0
+	collectgarbage("restart")
+	local Calls, UDs = 0, 0
+	local Top = {}
+	for K, X in pairs(M.Calls) do Calls = Calls + X Top[#Top + 1] = { K, X } end
+	table.sort(Top, function(X, Y) return X[2] > Y[2] end)
+	for _, X in pairs(M.UD) do UDs = UDs + X end
+	local Lua = math.max(Time - Calls * Cost.Call - UDs * Cost.UD, 0)
+	local Thinks = M.Calls.NextThink or 0
+	local R = { Scenario = Name, N = S, LuaUsPerTick = Lua / Ticks * 1e6, CallsPerTick = Calls / Ticks, UDPerTick = UDs / Ticks,
+		Traces = ((M.Calls["util.TraceLine"] or 0) + (M.Calls["util.TraceHull"] or 0)) / Ticks, AIO = 0, TableKBps = math.max(KB - UDs * Cost.VecKB, 0) / Opt.seconds,
+		ACFCallsPerTick = 0, ACFUDPerTick = 0, HeldKBPerUnit = 0, Dormant = 0, Alive = S, ThinksPerSec = Thinks / Opt.seconds / S,
+		Shots = M.Calls.FireBullets or 0, Top = {} }
+	local PerTick = {}
+	for K, X in pairs(M.Calls) do PerTick[K] = X / Ticks end
+	R.PredUsPerTick = Predict(PerTick, R.LuaUsPerTick)
 	for I = 1, math.min(8, #Top) do R.Top[I] = Top[I][1] .. "=" .. string.format("%.1f", Top[I][2] / Ticks) end
 	return R
 end
@@ -191,6 +302,7 @@ local function Exp(A, B, F)
 	return string.format("%.2f", math.log(Y / X) / math.log(B.N / A.N))
 end
 io.write(string.format("PB bench  root=%s  window=%ds/size  (per tick at 66 Hz; Lua = PB's own, mock overhead removed)\n", Root, Opt.seconds))
+if Calib then io.write("calibrated: real us per tick = PB Lua + engine calls x costs measured in the owner's game (" .. Opt.calib .. ")\n") end
 for _, Name in ipairs(ORDER) do
 	if not Opt.only or Opt.only[Name] then
 		local Sc = SCEN[Name]
@@ -203,8 +315,9 @@ for _, Name in ipairs(ORDER) do
 			if not Ok then io.write(string.format("%5d  ERROR %s\n", N, tostring(R))) else
 				Rows[#Rows + 1] = R
 				Results[#Results + 1] = R
-				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %7.2f %8.1f %8.2f %9.1f %8.1f %3d/%-3d\n", N, R.LuaUsPerTick, R.CallsPerTick,
-					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant, R.Alive))
+				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %7.2f %8.1f %8.2f %9.1f %8.1f %3d/%-3d%s\n", N, R.LuaUsPerTick, R.CallsPerTick,
+					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant, R.Alive,
+					R.PredUsPerTick and string.format("  real~%.0fus", R.PredUsPerTick) or ""))
 			end
 		end
 		if #Rows >= 2 then
@@ -212,6 +325,29 @@ for _, Name in ipairs(ORDER) do
 			io.write(string.format("  growth exponent N=%d..%d (1 = linear, 2 = quadratic): Lua %s, calls %s, userdata %s, traces %s\n",
 				A.N, B.N, Exp(A, B, "LuaUsPerTick"), Exp(A, B, "CallsPerTick"), Exp(A, B, "UDPerTick"), Exp(A, B, "Traces")))
 			io.write("  top calls/tick at N=" .. B.N .. ": " .. table.concat(B.Top, " ") .. "\n")
+		end
+	end
+end
+for _, Name in ipairs(SOLDIER_ORDER) do
+	if not Opt.only or Opt.only[Name] then
+		local Sc = SOLDIER_SCEN[Name]
+		io.write(string.format("\n%s: %s\n", Name, Sc.Doc))
+		io.write(string.format("%5s %9s %8s %8s %7s %8s %10s %7s\n", "S", "Lua us", "calls", "userdata", "traces", "tblKB/s", "thinks/s/bot", "shots"))
+		local Rows = {}
+		for _, S in ipairs(Opt.soldiers) do
+			local Ok, R = pcall(RunSoldiers, Name, Sc, S)
+			if not Ok then io.write(string.format("%5d  ERROR %s\n", S, tostring(R))) else
+				Rows[#Rows + 1] = R
+				Results[#Results + 1] = R
+				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %8.1f %10.1f %7d%s\n", S, R.LuaUsPerTick, R.CallsPerTick, R.UDPerTick, R.Traces,
+					R.TableKBps, R.ThinksPerSec, R.Shots, R.PredUsPerTick and string.format("  real~%.0fus", R.PredUsPerTick) or ""))
+			end
+		end
+		if #Rows >= 2 then
+			local A, B = Rows[1], Rows[#Rows]
+			io.write(string.format("  growth exponent S=%d..%d: Lua %s, calls %s, userdata %s, traces %s\n", A.N, B.N, Exp(A, B, "LuaUsPerTick"),
+				Exp(A, B, "CallsPerTick"), Exp(A, B, "UDPerTick"), Exp(A, B, "Traces")))
+			io.write("  top calls/tick at S=" .. B.N .. ": " .. table.concat(B.Top, " ") .. "\n")
 		end
 	end
 end

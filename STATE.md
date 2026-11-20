@@ -487,3 +487,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: formal model docs/MODEL.md and cost bench tools/bench (docs/BENCH.md); G1 turret rest, G2 health by events, G3 spatial grid, G4-G6 one read per tick / ghost offsets. Tests 507.
 - 2026-11-19: owner report "can't damage tanks, owner n/a": ACF treats owner-less props as world on impact. Impact-type guard added (sv_acf_guards.lua).
 - 2026-11-19: live (gm_bigcity_improved, gm_desertdriving_2017): grid-refresh error fixed; gcspy names Catmull-Rom Cameras' 30 s full collectgarbage() as the hitch source; war placement under the map fixed and centred on the aim point.
+- 2026-11-19: zone capture on the grid; calibration probe (pb_live_report calib, bench --calib); soldiers in the bench; soldier/vehicle scans range-test soldiers by grid positions (soldier firefight calls -61 %, linear). Tests 519.

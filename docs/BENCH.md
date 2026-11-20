@@ -1,6 +1,6 @@
 # Cost bench
 
-`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--seconds 20] [--only park,fight] [--root <other checkout>] [--json out.json]`
+`luajit tools/bench/pb_bench.lua [--sizes 2,4,8,16,32] [--soldiers 6,12,24,48] [--seconds 20] [--only park,fight] [--root <other checkout>] [--calib calib.txt] [--json out.json]`
 
 Runs PB's real server code (sh_config, scheduler, adapt, brains, grid, sv_unit, ambience) on a counting mock engine
 (`tools/bench/mock.lua`) in a world of two armies (`tools/bench/world.lua`: contraptions of 9 free and 100 parented
@@ -15,7 +15,13 @@ think per active engine); **heldKB/u** PB memory per unit (noisy); **sleep** dor
 between the smallest and largest size is the empirical complexity (1 linear, 2 quadratic).
 
 Scenarios: `park` (hold, far apart), `park_awake` (dormancy off), `travel` (20000 u drive, nobody near), `travel_ghost`
-(ghost travel on), `fight` (3000 u apart, firing).
+(ghost travel on), `fight` (3000 u apart, firing); soldiers (real `pb_soldier.lua`, Think when due and BodyUpdate every
+tick; locomotion is engine work and not run): `soldiers_idle`, `soldiers_near` (a player among them: animation runs),
+`soldiers_fight`. Timing uses QueryPerformanceCounter (os.clock ticks once a millisecond on Windows).
+
+**Calibration.** `pb_live_report calib` in the owner's game writes `data/pb_live/calib.txt` (µs and KB per call for the
+engine calls PB makes, and the repeatable AIO calls, measured on a live PB vehicle). `--calib <that file>` adds a
+`real~us` column: PB's Lua plus every counted call times its measured cost.
 
 ## Results (N = 16, per tick)
 
@@ -28,6 +34,9 @@ Scenarios: `park` (hold, far apart), `park_awake` (dormancy off), `travel` (2000
 | park (dormant) | 1.2 → 0.5 | 0.2 → 0.3 | dormancy (earlier) |
 
 All terms grow linearly in N up to 32; fight traces grow with the number of engaged pairs (exponent 1.2).
+
+Soldiers (S = 48, per tick): idle 2.2 µs, 2 thinks a second per bot, no animation when nobody is near; firefight calls
+112.6 -> 44.1 and userdata 83.4 -> 48.2 after scans range-test by grid positions (growth exponent 1.38 -> 0.99).
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; their real cost per call needs an in-game calibration (planned `pb_live_report calib`, docs/MODEL.md status).

@@ -171,6 +171,8 @@ end
 util.TraceLine = function(T) return Trace("util.TraceLine", T) end
 util.TraceHull = function(T) return Trace("util.TraceHull", T) end
 util.PointContents = function() Call("util.PointContents") return 0 end
+util.PrecacheModel = function() end
+util.IsValidModel = function() return true end
 
 -- Entities: every method call is counted by name; position, angles and velocity return new userdata as in GMod --------
 local EM = {}

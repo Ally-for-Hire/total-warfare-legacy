@@ -110,6 +110,12 @@ local function Add(E, Pos)
 	local D = Here:DistToSqr(Pos)
 	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
 end
+--- Add from coordinates (the grid's stored position of a soldier: no engine call per candidate).
+local function AddXYZ(E, X, Y, Z)
+	local Dx, Dy, Dz = X - Here.x, Y - Here.y, Z - Here.z
+	local D = Dx * Dx + Dy * Dy + Dz * Dz
+	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+end
 
 local ScanNear = {}
 function ENT:Scan()
@@ -126,7 +132,8 @@ function ENT:Scan()
 		local Slot = ScanNear[I]
 		local K, R = Kind[Slot], Ref[Slot]
 		if K == 2 then
-			if PB.BasesHostile(Aux[Slot].Base, Base) and IsValid(R) and R:Health() > 0 then Add(R, R:GetPos()) end
+			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
+			if PB.BasesHostile(Aux[Slot].Base, Base) then AddXYZ(R, Grid.X[Slot], Grid.Y[Slot], Grid.Z[Slot]) end
 		elseif K == 1 then
 			local U = R
 			if U.Alive and U.Activated and U.Pos and PB.BasesHostile(U.Base, Base) and IsValid(U.Baseplate) then Add(U.Baseplate, U.Pos) end
@@ -135,10 +142,15 @@ function ENT:Scan()
 		end
 	end
 	table.sort(Cands, ByDist)
-	for I = 1, math.min(N, LOS_CHECKS) do
+	local Checked = 0
+	for I = 1, N do
 		local E = Cands[I]
-		local Aim = E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()
-		if Visible(self, Aim, E) then self.Enemy = E return end
+		if IsValid(E) and (not E.PB_Squad or E:Health() > 0) then -- a soldier that died since the grid was built is skipped
+			Checked = Checked + 1
+			local Aim = E:IsPlayer() and E:EyePos() or E:WorldSpaceCenter()
+			if Visible(self, Aim, E) then self.Enemy = E return end
+			if Checked >= LOS_CHECKS then break end
+		end
 	end
 	self.Enemy = nil
 end

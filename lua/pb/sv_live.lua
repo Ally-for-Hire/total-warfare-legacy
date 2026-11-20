@@ -550,6 +550,67 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		MsgN("[PB-live] war diagnosis written")
 		return
 	end
+	if Args[1] == "calib" then
+		-- Engine call costs in this game (docs/BENCH.md): microseconds and KB of garbage per call for the calls PB makes,
+		-- on a live PB vehicle when there is one (else any prop), plus the repeatable AIO controller calls. The bench
+		-- (tools/bench/pb_bench.lua --calib) turns its call counts into milliseconds with these. One burst of ~30-80 ms.
+		local N = tonumber(Args[2]) or 2000
+		local U
+		for _, X in ipairs(PB.Units and PB.Units.All() or {}) do if X.Alive and X.Activated and IsValid(X.Baseplate) then U = X break end end
+		local E = U and U.Baseplate
+		if not IsValid(E) then for _, X in ipairs(ents.FindByClass("prop_physics")) do E = X break end end
+		if not IsValid(E) then MsgN("[PB-live] calib: no PB vehicle or prop to measure on") return end
+		local Phys = E:GetPhysicsObject()
+		local P0 = E:GetPos()
+		local LTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
+		local HTr = { start = P0 + Vector(0, 0, 60), endpos = P0 + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
+		local Off = Vector(10, 0, 0)
+		local Cases = {
+			{ "GetPos", function() return E:GetPos() end },
+			{ "GetVelocity", function() return E:GetVelocity() end },
+			{ "GetAngles", function() return E:GetAngles() end },
+			{ "GetForward", function() return E:GetForward() end },
+			{ "LocalToWorld", function() return E:LocalToWorld(Off) end },
+			{ "GetClass", function() return E:GetClass() end },
+			{ "GetPhysicsObject", function() return E:GetPhysicsObject() end },
+			{ "Phys.GetMass", function() return Phys:GetMass() end },
+			{ "Phys.IsMotionEnabled", function() return Phys:IsMotionEnabled() end },
+			{ "util.TraceLine", function() return util.TraceLine(LTr) end },
+			{ "util.TraceHull", function() return util.TraceHull(HTr) end },
+			{ "util.PointContents", function() return util.PointContents(P0) end },
+			{ "Vector", function() return Vector(1, 2, 3) end },
+			{ "Angle", function() return Angle(1, 2, 3) end },
+			{ "player.GetAll", function() return player.GetAll() end },
+		}
+		if U and IsValid(U.Ctrl) and U.T then
+			local C, T = U.Ctrl, U.T
+			Cases[#Cases + 1] = { "ProcessTurrets", function() return C:ProcessTurrets(T, T.HitPos or P0) end, 40 }
+			Cases[#Cases + 1] = { "ProcessDrivetrain", function() return C:ProcessDrivetrain(T) end, 40 }
+		end
+		local Out = { On = U and "PB vehicle" or "prop", N = N, Costs = {} }
+		local Empty = function() end
+		local T0 = SysTime()
+		for _ = 1, N do Empty() end
+		local Base = (SysTime() - T0) / N
+		for _, Cs in ipairs(Cases) do
+			local Name, Fn, Reps = Cs[1], Cs[2], Cs[3] or N
+			collectgarbage("stop")
+			local K0, S0 = collectgarbage("count"), SysTime()
+			for _ = 1, Reps do Fn() end
+			local Dt, DK = SysTime() - S0, collectgarbage("count") - K0
+			collectgarbage("restart")
+			Out.Costs[Name] = { Us = math.max(Dt / Reps - Base, 0) * 1e6, KB = DK / Reps }
+		end
+		-- The bench reads this as a Lua table (no JSON parser there).
+		local Lines = { "return {" }
+		for Name, C in pairs(Out.Costs) do Lines[#Lines + 1] = string.format("[%q] = { Us = %.4f, KB = %.5f },", Name, C.Us, C.KB) end
+		Lines[#Lines + 1] = "}"
+		file.CreateDir("pb_live")
+		file.Write("pb_live/calib.txt", table.concat(Lines, "\n"))
+		file.Write("pb_live/calib.json", util.TableToJSON(Out, true))
+		MsgN("[PB-live] calib written (" .. Out.On .. ")")
+		return
+	end
 	if Args[1] == "hitches" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
