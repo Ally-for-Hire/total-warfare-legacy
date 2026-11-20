@@ -28,6 +28,9 @@ Gen.Cfg = {
 	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (docs/GENERAL.md).
 	FormLine = false, FormWedge = true, FormSpacing = 300,
 	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
+	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the
+	-- general stops feeding waves into the one objective it cannot take and tries another (it may come back later).
+	Stalemate = true, FailPenalty = 150, FailHalf = 180,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
 }
@@ -226,8 +229,23 @@ function G:PickRatio()
 	return tonumber(K) or self.Cfg.AssaultRatio
 end
 
+--- Failed assaults on objective Id still remembered now (each one's weight halves every FailHalf s).
+function G:FailWeight(Id)
+	local F = self.Failed and self.Failed[Id]
+	if not F then return 0 end
+	return F.N * 0.5 ^ ((self.Now - F.At) / self.Cfg.FailHalf)
+end
+
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
 function G:EndAssault(Main, Took)
+	if Main.Target ~= nil then
+		self.Failed = self.Failed or {}
+		if Took then self.Failed[Main.Target] = nil
+		else
+			self.Failed[Main.Target] = { N = self:FailWeight(Main.Target) + 1, At = self.Now }
+			self.Stats.Failures = (self.Stats.Failures or 0) + 1
+		end
+	end
 	if not Main.K0 then return end
 	if not Main.Learn then Main.K0, Main.L0 = nil, nil return end
 	local K, L = self.Stats.KilledCost - Main.K0, self.Stats.LostCost - Main.L0
@@ -392,6 +410,7 @@ function G:Think(W)
 		if Z.Owner == -1 then MaxE = max(MaxE, Z.Enemy) end
 		if Z.Owner ~= 1 or (Z.Contact > 0 and not Defending[Z.Id]) then
 			Z.U, Z.Need = self:Utility(Z, Off, W, Z.MArmy)
+			if Cfg.Stalemate and self.Failed then Z.U = Z.U - Cfg.FailPenalty * self:FailWeight(Z.Id) end
 			if Z.U ~= Z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
 				self.NaNSeen = true
 				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(Z.Name or Z.Id),

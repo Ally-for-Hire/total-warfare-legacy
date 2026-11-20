@@ -60,6 +60,7 @@
 
 ### Server owners
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
+- Stalemates: a general that fails to take an objective tries a different one instead of feeding waves into it.
 - Players in noclip, spectating or in god mode no longer hold or contest capture zones.
 - Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
   sideways for a new angle (it never shoots through you, and it no longer waits forever).

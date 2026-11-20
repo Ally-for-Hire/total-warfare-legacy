@@ -724,6 +724,19 @@ do
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
 
+	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
+	do
+		local SG = Gen.New()
+		SG.Now = 1000
+		SG:EndAssault({ Target = 7 }, false)
+		SG:EndAssault({ Target = 7 }, false)
+		Check(math.abs(SG:FailWeight(7) - 2) < 1e-9 and SG.Stats.Failures == 2, "stalemate: two failed assaults on one objective are remembered")
+		SG.Now = 1000 + Gen.Cfg.FailHalf
+		Check(math.abs(SG:FailWeight(7) - 1) < 1e-9 and SG:FailWeight(8) == 0, "stalemate: the memory halves every FailHalf s; other objectives are untouched")
+		SG:EndAssault({ Target = 7 }, true)
+		Check(SG:FailWeight(7) == 0, "stalemate: taking the objective clears its failures")
+	end
+
 	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
