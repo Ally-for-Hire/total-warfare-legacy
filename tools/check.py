@@ -67,6 +67,11 @@ def main():
         fails = [l for l in out.splitlines() if l.startswith("FAIL")]
         results.append(step("net smoke + fuzz", ok, (m.group(0) if m else "no summary") + ("; " + "; ".join(fails[:3]) if fails else "")))
 
+        # 2c. Chaos gate: PB's tick under throwing AIO calls, vanishing parts and NaN positions (tools/bench/chaos.lua).
+        r = subprocess.run([luajit, "tools/bench/chaos.lua", "--seconds", "60", "--n", "8"], cwd=ROOT, capture_output=True, text=True)
+        out = (r.stdout + r.stderr).strip().splitlines()
+        results.append(step("chaos gate", r.returncode == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
+
     # 3. Regression guard (errors are blockers).
     if os.path.exists(GUARD):
         r = subprocess.run([sys.executable, GUARD, "lua", "tests", "tools"], cwd=ROOT, capture_output=True, text=True)

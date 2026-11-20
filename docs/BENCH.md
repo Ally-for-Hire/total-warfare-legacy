@@ -24,6 +24,12 @@ the KB/s and bytes per call each allocates, inclusive of what it calls. It found
 temporaries a call (2331 -> 241 B/call once done in numbers; fight at N=16: userdata 121 -> 84 a tick, table garbage
 594 -> 271 KB/s). The largest left is Sense: line-of-sight traces and aim points for candidates.
 
+**Chaos gate** (`luajit tools/bench/chaos.lua [--seconds 60] [--n 8] [--seed 7]`, in `tools/check.py`): the same world
+while AIO calls throw at random, vehicle parts vanish mid-fight and positions come back NaN. Gate: no error escapes
+PB's tick, the scheduler keeps ticking, no half-dead units. It found every vehicle dying after 5 outside errors in its
+life; AIO calls now sit behind a per-call breaker (Unit:AIO backs off 2-30 s) and the kill rule counts errors per
+30 s window (90 s, 116 faults: 6 of 8 vehicles fight on; before: 0).
+
 **Calibration.** `pb_live_report calib` in the owner's game writes `data/pb_live/calib.txt` (µs and KB per call for the
 engine calls PB makes, and the repeatable AIO calls, measured on a live PB vehicle). `--calib <that file>` adds a
 `real~us` column: PB's Lua plus every counted call times its measured cost.

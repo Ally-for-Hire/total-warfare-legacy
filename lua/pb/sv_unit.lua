@@ -308,6 +308,26 @@ function Unit:SetTurrets(On)
 	if self.T then PB.ACFEach(self.T, "Turrets", function(Turret) Turret:TriggerInput("Active", On) end) end
 end
 
+--- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call
+--- (2, 4, 8 ... 30 s) and the vehicle carries on; the error is reported once per call name. Returns the call's success.
+Units.AIOFaults = Units.AIOFaults or 0
+function Unit:AIO(Name, Now, ...)
+	local Off = self.AIOOff
+	if Off and Now < (Off[Name] or 0) then return false end
+	local C = self.Ctrl
+	local Ok, Err = pcall(C[Name], C, ...)
+	if Ok then return true end
+	Off = Off or {}
+	self.AIOOff = Off
+	local N = (self.AIOFails or {})[Name] or 0
+	self.AIOFails = self.AIOFails or {}
+	self.AIOFails[Name] = N + 1
+	Off[Name] = Now + math_min(2 ^ (N + 1), 30)
+	Units.AIOFaults = Units.AIOFaults + 1
+	if N == 0 then MsgN("[PB-outside] unit " .. tostring(self.Id) .. " " .. Name .. " error, backing off: " .. tostring(Err)) end
+	return false
+end
+
 function Unit:RefreshWeapons()
 	local C = self.Ctrl
 	self.Gun1, self.Gun2, self.Gun3 = C:GetGun1(), C:GetGun2(), C:GetGun3()
@@ -1052,7 +1072,7 @@ function Unit:DriveStep(Now)
 		end
 	end
 	self:Drive(Now)
-	C:ProcessDrivetrain(self.T)
+	self:AIO("ProcessDrivetrain", Now, self.T)
 	local Ms = (SysTime() - T0) * 1000
 	local W = Units.Worst
 	if Ms > W.Drive then W.Drive, W.DriveWho = Ms, self.Entry and self.Entry.Name or "?" end
@@ -1080,7 +1100,7 @@ function Unit:Fast(Now)
 		self.NextIdleAim = Now + IDLE_AIM_DT
 		local Aim = self:ComputeAim(Now)
 		T.HitPos = Aim
-		C:ProcessTurrets(T, Aim)
+		self:AIO("ProcessTurrets", Now, T, Aim)
 	end
 	local T1 = SysTime()
 	if (T1 - T0) * 1000 > W.Aim then W.Aim, W.AimWho = (T1 - T0) * 1000, self.Entry and self.Entry.Name or "?" end
@@ -1110,13 +1130,13 @@ function Unit:Fast(Now)
 			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(Err)) end
 		end
 	end
-	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then C:ProcessGuidance(T) end
+	if IsValid(PB.ACFLink(T, "GuidanceComputer")) then self:AIO("ProcessGuidance", Now, T) end
 	local T2 = SysTime()
 	if (T2 - T1) * 1000 > W.Fire then W.Fire, W.FireWho = (T2 - T1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if Now >= (self.NextShift or 0) then
 		self.NextShift = Now + math_max(0.25, (C:GetShiftTime() or 500) / 1000)
-		C:ProcessDrivetrainLowFreq(T)
+		self:AIO("ProcessDrivetrainLowFreq", Now, T)
 	end
 
 	if PB.CV.Debug:GetBool() and self.Path then
@@ -2045,6 +2065,9 @@ PB.Sched.UnitPump = function(Now)
 		if U then
 			local Ok, Err = pcall(Pump, U, Now)
 			if not Ok then
+				-- Errors in a window, not a lifetime: one that keeps failing dies, one hit by a rare outside error lives on.
+				if Now - (U.ErrorsSince or Now) > 30 then U.Errors, U.ErrorsSince = 0, nil end
+				U.ErrorsSince = U.ErrorsSince or Now
 				U.Errors = U.Errors + 1
 				ErrorNoHaltWithStack("[PB] unit " .. U.Id .. ": " .. tostring(Err) .. "\n")
 				if U.Errors >= 5 then U:Die("errors") end
