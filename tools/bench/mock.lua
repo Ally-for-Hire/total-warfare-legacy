@@ -204,7 +204,7 @@ Def("GetForward", function(E) return V(Fwd(0, Root(E).yaw)) end)
 Def("GetRight", function(E) local Y = rad(Root(E).yaw) return V(sin(Y), -cos(Y), 0) end)
 Def("GetUp", function() return V(0, 0, 1) end)
 Def("GetVelocity", function(E) local R = Root(E) local X, Y = Fwd(0, R.yaw) return V(X * (R.speed or 0), Y * (R.speed or 0), 0) end)
-Def("LocalToWorld", function(E, L) local R = Root(E) return V(R.px + L.x, R.py + L.y, R.pz + L.z) end)
+Def("LocalToWorld", function(E, L) local R = Root(E) return V(R.px + (E.ox or 0) + L.x, R.py + (E.oy or 0) + L.y, R.pz + (E.oz or 0) + L.z) end) -- from the entity's own origin, like GetPos
 Def("WorldToLocal", function(E, W) local R = Root(E) return V(W.x - R.px, W.y - R.py, W.z - R.pz) end)
 Def("SetPos", function(E, P) E.px, E.py, E.pz = P.x, P.y, P.z end)
 Def("SetAngles", function(E, An) E.yaw = An.y end)

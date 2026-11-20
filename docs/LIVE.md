@@ -37,5 +37,16 @@ kills, lag windows).
 Client side: `pb_live_cl_prof`, `pb_live_cl_fps <tag>`, `pb_live_cl_classab`. The report also carries `Sleep` (sleeps,
 wakes by reason, ghosts, blind settles) and per unit `Dormant`, `SleptS`, `Ghost`, `GhostDist` (docs/PERF.md).
 
+`prof` and `alloc` wrap only hooks named by a string. A hook keyed by an object (an entity) is called with that
+object as self; re-adding a wrapper under such a key broke ACF crew in the owner's game (every crew Think errored with
+`EnforceGForces` nil, 6011 times, until a map reload; DLib's hook library was loaded). Object-keyed hooks are not
+profiled. `pb_debug_alloc [s]` counts PB's own garbage per scheduler task and the unit pump; `pb_debug_perf` prints PB's
+slow ticks with their spans and the incremental paste's worst ticks and slow parts.
+
+`python tools/soak_live.py --minutes 120 --units 24 --restore "pb_max_units 4" "pb_governor 1"` is the PLAN Phase 7
+soak: it sets a test population (governor off), records the live report every 60 s to `data/pb_live/soak.csv` (units,
+soldiers, entities, hooks, PB tasks, heap, PB ms, tick health, recycles, pastes, errors) and restores the given settings
+at the end whatever happens; read the current values first. Do not edit PB's Lua during a soak (the game reloads it).
+
 Rules: launching or sending commands brings the game window forward, so only when the owner asked for live testing.
 Never change the owner's settings or addons from here; read, report, fix PB.

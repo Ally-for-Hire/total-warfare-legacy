@@ -107,6 +107,9 @@ function L.Build(WithHooks)
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
 			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
+			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
+			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
+			Hooks = (function() local N = 0 for _, T in pairs(hook.GetTable()) do N = N + table.Count(T) end return N end)(),
 		},
 		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
 	}
@@ -179,10 +182,13 @@ function L.Profile(Seconds, Done)
 		if not Seen[Ev] then
 			Seen[Ev] = true
 			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-				if isfunction(Fn) and Name ~= "PB_LiveTick" then
+				-- Only hooks named by a string: a hook keyed by an object (an entity) is called with that object as self,
+				-- and re-adding a wrapper under such a key broke ACF crew live (every crew Think errored until a map
+				-- reload, with DLib's hook library). Object-keyed hooks are left alone and not profiled.
+				if isfunction(Fn) and isstring(Name) and Name ~= "PB_LiveTick" then
 					local Key = Ev .. " / " .. tostring(Name)
 					Saved[#Saved + 1] = { Ev, Name, Fn }
-					hook.Add(Ev, Name, function(...)
+					hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 						local T = SysTime()
 						local A, B, C, D, E, F = Fn(...)
 						Cost[Key], Calls[Key] = (Cost[Key] or 0) + (SysTime() - T), (Calls[Key] or 0) + 1
@@ -388,10 +394,10 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 			if not Seen[Ev] then
 				Seen[Ev] = true
 				for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-					if isfunction(Fn) then
+					if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (see the prof probe)
 						local Key = Ev .. " / " .. tostring(Name)
 						Saved[#Saved + 1] = { Ev, Name, Fn }
-						hook.Add(Ev, Name, function(...)
+						hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 							local M = collectgarbage("count")
 							local A, B, C, D, E, F = Fn(...)
 							local G = collectgarbage("count") - M

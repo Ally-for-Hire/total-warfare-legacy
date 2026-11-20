@@ -213,22 +213,35 @@ P.Spikes = P.Spikes or {}
 
 local CaptureJob -- the job whose factory is running: everything created meanwhile is its to remove on failure
 local function Capture(E) local Owned = CaptureJob and CaptureJob.Owned if Owned then Owned[#Owned + 1] = E end end
+-- Installed once: it records only while a factory runs (CaptureJob set). Adding and removing it around every part cost
+-- 2.2 KB of garbage per part live (hook libraries such as DLib rebuild their tables on each change).
+hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
 
+-- Garbage per paste stage, KB summed over every part (only growth; a GC step inside a stage reads as 0): which of the
+-- copy, placement, capture hook and the class factory makes a paste's garbage. Printed by pb_debug_perf.
+P.Gc = { Copy = 0, Place = 0, Hook = 0, Create = 0, Finish = 0, Parts = 0 }
+local function GcAdd(Key, K0)
+	local D = collectgarbage("count") - K0
+	if D > 0 then P.Gc[Key] = P.Gc[Key] + D end
+	return collectgarbage("count")
+end
 local function Spawn(Job, K, Src)
 	local S0, G0 = SysTime(), collectgarbage("count")
 	local V = table.Copy(Src) -- the cached dupe is never modified
+	local Gk = GcAdd("Copy", G0)
+	P.Gc.Parts = P.Gc.Parts + 1
 	Job.EntityList[K] = V
 	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then Job.Why = "no placement" return end
+	Gk = GcAdd("Place", Gk)
 	local Mark = #Job.Owned
 	CaptureJob = Job
-	hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
 	-- Restore whatever AdvDupe2 had: a player's queued AD2 paste spans many ticks with this flag held, and PB pasting a
 	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
 	local PrevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
 	local Ok, Ent = pcall(Create, V)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = PrevSpawning end
-	hook.Remove("OnEntityCreated", "PB_PasteCapture")
+	Gk = GcAdd("Create", Gk)
 	CaptureJob = nil
 	if not Ok then -- AD2 removes what a failed factory left behind
 		Report(Job, V.Class .. ": " .. tostring(Ent))
@@ -240,6 +253,7 @@ local function Spawn(Job, K, Src)
 	local S1 = SysTime()
 	local FOk, Err = pcall(Finish, Job, Ent, V)
 	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
+	GcAdd("Finish", Gk)
 	local Ms = (SysTime() - S0) * 1000 -- the slowest single part, to find what overshoots a slice
 	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
 	if Ms > SPIKE_MS and not Job.Warm then

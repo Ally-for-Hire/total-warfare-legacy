@@ -1,0 +1,87 @@
+# Architecture
+
+How PB's parts fit together. Every file is listed with its own one-line description in
+[REFERENCE.md](REFERENCE.md#modules) (generated; `tools/check.py` keeps it current). The problem written down as maths,
+with lower bounds per feature, is [MODEL.md](MODEL.md).
+
+## One tick
+
+Everything PB does on the server runs inside one `Tick` hook, `Sched.GuardedTick` (`sv_scheduler.lua`), within a
+per-tick budget (`pb_budget_ms`, scaled down by the load governor while the server lags):
+
+1. **Tasks**: fixed-interval bookkeeping (`PB.Sched.Every(name, seconds, fn)`): commander, zone capture, HUD
+   messages, infantry think, paste step, grief scan and others. A task that errors 5 times in a minute is switched
+   off and retried by itself (task breaker).
+2. **Unit pump**: round-robin over the live vehicles (`sv_unit.lua`), until the budget is spent.
+3. **Jobs**: long work as coroutines that yield when the budget runs out (navigation builds, warm-ups).
+
+An error that still escapes the tick is counted; five in a minute pause PB for a while with a broadcast reason, and
+it resumes by itself (`Sched.TickFailed`). Ticks over 30 ms are recorded with named spans (`Sched.Span`), printed
+by `pb_debug_perf`.
+
+## A vehicle (`sv_unit.lua`)
+
+One `Unit` drives one pasted ACF contraption through its All-In-One controller, in three lanes:
+
+| Lane | Rate | What it does |
+|---|---|---|
+| Slow | 2 Hz | death and health checks, Sense (target choice), orders, stall classification, hull-down search, dormancy, LOD decision |
+| Fast | 10 Hz (2.5 Hz far and calm) | turret aim (ComputeAim), fire checks (UpdateFire), guns, guidance, gear shifts |
+| Drive | 15 Hz (5 Hz far and on course, or parked and lined up) | pose, steering decision (Drive), AIO drivetrain |
+
+Calm vehicles go **dormant** (frozen, engines and turrets off); unseen travellers may **ghost** along their route
+(`pb_ghost_travel`). AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
+spatial grid (`sv_grid.lua`).
+
+## Strategy
+
+- **General** (`sv_general.lua`, docs/GENERAL.md): one faction's plan in pure Lua (no engine calls; the toy war in
+  `tests/general_sim.lua` runs it): main effort, reserve, local defence, pressure, hunts, staging and assault waves,
+  fallback, fire support, scouting, formations, stalemate memory.
+- **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
+- **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
+- **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,
+  counters), saved per map.
+
+## Infantry
+
+Squads (`sv_infantry*.lua`) of HL2 NPCs or PB's own NextBot soldiers (`entities/pb_soldier.lua`,
+`pb_infantry_engine 1`): escort wedges behind armour (screening ahead in close terrain), cover and shoot-and-scoot
+against vehicles, anti-armour missiles PB guides (`sv_infantry_at.lua`, `entities/pb_missile.lua`). Soldiers are warmed
+up at map start so the first squad of a war costs nothing.
+
+## Vehicles from dupe to battlefield
+
+`sv_vehicles.lua` keeps the library (ACF's bundled public dupes, `sv_packs.lua`), decodes dupes once
+(`sv_dupecodec.lua`) and warms their parts at map start. `sv_paste.lua` builds a vehicle over several ticks inside a
+per-tick slice (constraints in `sv_paste_constraints.lua`), with one final tick that links everything; chips are
+stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
+
+## The player side
+
+`sv_war.lua` (one-click war, the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
+menu protocol, rate-limited), `cl_menu.lua` (PB Menu), `cl_hud.lua` (markers, scoreboard, kill feed, aggro
+countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
+`sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off PB's entities), `sv_insert.lua` and
+`sv_escort.lua` (players' own vehicles under PB's AI; escorts), `sv_grief.lua` (props boxing a base in),
+`sv_persist.lua` (bases and zones saved per map), `sv_zones.lua` (capture).
+
+## Safety and limits
+
+Hostile input is assumed (PLAN Phase 6): net payloads validated, sandbox hands off PB entities, saves validated and
+quarantined, outside-addon errors contained per call, a failure ladder from one feature up to a timed pause. The load
+governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server lags.
+
+## Checking work
+
+| Tool | What it proves |
+|---|---|
+| `python tools/check.py` | every file compiles, headless tests, menu protocol smoke + fuzz, chaos gate, regression guard, reference current |
+| `luajit tools/bench/pb_bench.lua` | PB's real code on a counting mock engine: calls, userdata, traces, time (`--calib` for real costs, `--allocprof` for per-method time and garbage) |
+| `luajit tools/bench/soak.lua`, `chaos.lua` | heap creep over simulated minutes; behaviour under engine faults |
+| `PB_GEN_AB=<flags> luajit tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |
+| `python tools/live.py` | the owner's own game: live reports, probes (`pb_live_report`, `pb_debug_perf`, `pb_debug_alloc`), docs/LIVE.md |
+
+Adding to PB (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
+
+Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task queue: `STATE.md`; the plan: `PLAN.md`.

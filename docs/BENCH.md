@@ -72,5 +72,74 @@ small corrections every step even on a straight route. The fast lane of the same
 2.5 Hz (Units.FastDt; Sense runs in the slow step and clears DriveFar when a target appears): travel calls 24.5 ->
 18.9, userdata 24.6 -> 19.4 per tick; fight unchanged (67.4 calls).
 
+**Bench world fix (2026-11-20): guns ride turrets.** world.lua parented every gun to the baseplate, so PB treated every
+bench vehicle as a casemate (fixed gun) and turned the whole hull onto its target every drive step; real MBTs aim the
+turret. With the gun on the turret, fight at N=24 is 67.4 calls / 119.3 userdata per tick (the new baseline; older fight
+rows were casemates). An idle hold (braked and lined up within 12 degrees, or no waypoint) then steps the drive lane at
+5 Hz too: 67.4 -> 56.5 calls, 119.3 -> 108.4 userdata, AIO 11.66 -> 8.57 per tick. Lua time and --allocprof were too
+noisy to compare on this machine that day (two identical baseline runs: Fast 1250 vs 2251 B/call), so only the counted
+columns are claimed.
+
+**CORRECTION (2026-11-20) to the Phase 7 budget paragraph above:** its fight figure (56 us) was measured on the casemate
+world. With guns on turrets and this machine busy (CPU 53% loaded by other programs; Core Ultra 9 275HX, 24 cores of two
+kinds), the same counted fight work (N=24) timed 116-670 us per tick across runs and cores (pinned to one core per run:
+220-542 us depending on the core). A time profile (`--allocprof` now also prints us/tick per method, plus scheduler
+tasks, the unit pump and Grid.Build) puts nearly all of it in the unit pump, with Fast about half; LuaJIT's sampler
+(`luajit -jp=Fi1`) shows the mock engine's own Lua (AIO stand-ins, entity method dispatch) inside that window, which the
+Lua column only subtracts as a flat per-call estimate. So the absolute fight cost in the game is not known from the
+bench: the in-game probe (`pb_live_report calib` / `pb_status`) is what settles it. `--repeat N` reports the fastest of
+N runs per size (the least interference).
+
+**Bounded target choice (Unit:Sense):** candidates are checked in descending pre-visibility score and the search stops
+once no later one could win; the zone radius and position are read once per Sense instead of per candidate. Same target
+as scoring all of them (tests/sense_test.lua, 300 randomized trials). Fight at N=24: calls 56.5 -> 49.2, userdata
+108.4 -> 82.9, traces 7.79 -> 4.16 per tick.
+
+**Fire alignment in numbers (Aligned):** the main gun's line starts at the muzzle already cached this tick, and the dot
+product is done in numbers: fight N=24 calls 49.2 -> 45.8, userdata 82.9 -> 72.6 per tick, shots unchanged (90 in 15 s).
+The mock's LocalToWorld ignored an entity's own offset (a muzzle 60 u under its gun); fixed, so shots match.
+
+**Calibrated (2026-11-20, `--calib tools/bench/calib/owner_2026-11-20.txt`, measured in the owner's game):** a line
+trace costs 6.1 us, a hull trace 7.9, ProcessTurrets 8.7, ProcessDrivetrain 7.5, GetPos 0.09. Predicted real PB cost
+per tick: fight N=24 ~237 us, travel ~94 us, park_awake ~31 us, soldiers_fight S=48 ~40 us (the Lua part still carries
+some mock overhead, so these lean high). Inside the PLAN Phase 7 budget of 0.5 ms for 24 vehicles + 40 infantry.
+
+**Live (owner's client, gm_construct, 2026-11-20):** server hooks cost 136 ms per second over a 5 s probe; the largest
+were other addons (ACF Clock Update 32 ms/s, arw_afflictions + arw_afflictions2 34, LaserGun_DisableRadios 17,
+ACF_Baseplate_Collision_Simulation 12); PB_Scheduler 6.5 ms/s (0.1 ms per tick) with 5 vehicles. The server tick
+averaged 15.06 ms (the whole 66 Hz interval), with 83 ticks over 50 ms per minute, and the load governor held PB at 25%
+because of that load. With the governor off for the test (pb_max_units 24; per-base caps stopped it at 12 vehicles),
+minute reports: while vehicles were being pasted, PB averaged 0.23-0.98 ms per tick with single ticks of 33-80 ms and
+111-222 server ticks over 50 ms per minute; once all were up (fighting and holding), PB averaged 0.041-0.055 ms per
+tick (about 4 us per vehicle), worst tick 0.8-0.9 ms, and 29-46 server ticks over 50 ms per minute (other addons). The
+steady cost is far below even the calibrated bench; PB's real lag is the paste (vehicle build) ticks. Settings restored
+afterwards (pb_governor 1, pb_max_units 4).
+
+Paste spikes, live after the soldier warm-up fix (pb_debug_perf now prints the incremental paste's worst ticks, the
+last final tick's split and every part over 20 ms): 6 pastes, worst tick 62 ms, worst final tick 13 ms. The slow parts
+are single ACF parts, which cannot be split across ticks: acf_turret 62 ms (ACF's own setup; the class and model were
+warmed at map start), acf_ammo 31 ms, and acf_crew 32 ms and 24 ms during which 76 MB and 20 MB of garbage were freed:
+a garbage-collector step for the whole server Lua heap (358 MB) paid by whoever allocated at that moment.
+
+Who makes the garbage (live): PB's scheduler was the largest hook producer while pasting (1586 of 3121 KB/s);
+pb_debug_alloc puts 92% of it in paste_step, and the per-stage count (271 parts) splits a part's garbage into ACF's
+factory 152 KB, entity modifiers 17, PB's copy of the dupe data 14 (kept: factories and ACF's compat hook mutate it),
+the capture hook 2.2 and placement 0.9. The capture hook is now installed once instead of added and removed around
+every part: 2.2 -> 0.0 KB per part live. Steady play, no paste running (2 vehicles, 30 s, pb_debug_alloc with the
+vehicle methods wrapped): PB 26 KB/s in all (commander 8.3, infantry think 5.1, war problems 3.7, unit pump 2.1, Sense
+1.7); an earlier 72 KB/s window still had vehicles activating. For scale, ACF Clock Update alone made 312 KB/s and the
+two arw_afflictions hooks 524 KB/s.
+
+**2-hour live soak (PLAN Phase 7 gate; tools/soak_live.py, gm_construct, pb_max_units 24 and governor off for the
+test, then restored; per-base caps held it at 12 vehicles + 12 soldiers; 119 one-minute samples):**
+PB average per tick mean 0.169 ms (worst minute 1.52, during the ramp); entities 1677, hooks 1224 and PB tasks 18 flat
+after the ramp; heap floor per quarter 219 -> 185 -> 181 -> 182 MB (no creep; peaks swing with GC timing); server tick
+15.07 ms average with 4.4 ticks a minute over 100 ms (other addons). PB's worst ticks, 112-125 ms (unit pump, hud_units),
+did no named work and had the same length in different steps and vehicles (slow, fast, aim and drive steps of LT-85 and
+WFV-25 all 116-125 ms): LuaJIT's unsplittable atomic GC phase for the ~280 MB server heap, landing in whatever
+allocated. Not met: the gate's "budgets met" for p99 under 2 ms (those GC ticks), and the war stalled: after about an
+hour every vehicle held (hold / hull-down, half dormant) and neither general attacked again. The remaining paste spikes are single ACF parts (gearbox 58 ms, a 48 u disc prop
+50 ms, crew parts carrying 9-44 MB GC steps); the last final tick was 10 ms.
+
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).

@@ -1,3 +1,5 @@
+-- PB base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander
+-- (sv_commander.lua) runs its army.
 AddCSLuaFile("shared.lua")
 AddCSLuaFile("cl_init.lua")
 include("shared.lua")

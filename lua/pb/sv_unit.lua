@@ -100,7 +100,8 @@ local DRIVE_DT = 1 / 15
 -- Drive level of detail (PLAN Phase 7): a vehicle far from every player (LOD_FAR), out of contact and not recovering
 -- steps its drive lane at DRIVE_DT_FAR while it is on course (heading error under LOD_ON_COURSE degrees: only small
 -- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
--- hulls overshoot at 10 Hz). Far/near is decided at the slow rate.
+-- hulls overshoot at 10 Hz). Far/near is decided at the slow rate. A vehicle parked in a hold and lined up on its threat
+-- (Unit:Drive's hold branch braking) has nothing to steer either and also steps at DRIVE_DT_FAR, near players or not.
 local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
@@ -627,26 +628,48 @@ function Unit:Sense(Now)
 	local Cur = self.Target
 	local Best, BestScore = nil, 0
 	local Pinning = PB.Infantry and PB.Infantry.Pinning
-	for I = 1, math_min(#Cands, 6) do
+	-- Score = Pre * (visible and 3 or 0.25), where Pre (power over distance, current target, attacker, pinning our
+	-- infantry, on our objective) is known before the line-of-sight trace. Candidates are checked in descending Pre and
+	-- the search stops once the best score so far reaches 3 * Pre of the next: no later candidate could win even if
+	-- visible. Same choice as scoring all of them (ties aside), with fewer traces and aim-point calls.
+	local Zone = self.Order and self.Order.Zone
+	local ZPos, ZR2
+	if Zone and IsValid(Zone) then
+		local ZR = Zone:GetRadius() * 1.5
+		ZPos, ZR2 = Zone:GetPos(), ZR * ZR
+	end
+	local NC = math_min(#Cands, 6)
+	for I = 1, NC do
 		local C = Cands[I]
+		local Pre = (0.5 + C.Power) / (1 + math_sqrt(C.D) / 2500)
+		if Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc)) then Pre = Pre * 1.4 end
+		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Pre = Pre * 2 end
+		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Pre = Pre * 2 end -- it is fighting our infantry
+		if ZPos then
+			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
+			if TP:DistToSqr(ZPos) < ZR2 then Pre = Pre * 1.5 end
+		end
+		C.Pre = Pre
+	end
+	for I = 2, NC do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
+		local C, J = Cands[I], I - 1
+		while J >= 1 and Cands[J].Pre < C.Pre do Cands[J + 1] = Cands[J] J = J - 1 end
+		Cands[J + 1] = C
+	end
+	local Traced = 0
+	for I = 1, NC do
+		local C = Cands[I]
+		if BestScore >= C.Pre * 3 then break end
 		local Point = AimPointFor(self, C)
 		local Vis = self:CanSee(Point, IsTarget, C)
-		local Dist = math_sqrt(C.D)
-		local Score = (0.5 + C.Power) / (1 + Dist / 2500) * (Vis and 3 or 0.25)
-		local Same = Cur and ((C.Unit and Cur.Unit == C.Unit) or (C.Ply and Cur.Ply == C.Ply) or (C.Npc and Cur.Npc == C.Npc))
-		if Same then Score = Score * 1.4 end
-		if self.LastAttacker and (C.Unit == self.LastAttacker) and Now - self.LastHit < 6 then Score = Score * 2 end
-		if Pinning and Pinning(MyBase, C.Unit or C.Npc or C.Ply, Now) then Score = Score * 2 end -- it is fighting our infantry
-		if self.Order and self.Order.Zone and IsValid(self.Order.Zone) then
-			local ZR = self.Order.Zone:GetRadius() * 1.5
-			local TP = C.Unit and C.Unit.Pos or (C.Npc or C.Ply):GetPos()
-			if TP:DistToSqr(self.Order.Zone:GetPos()) < ZR * ZR then Score = Score * 1.5 end
-		end
+		Traced = Traced + 1
+		local Score = C.Pre * (Vis and 3 or 0.25)
 		if Score > BestScore then
 			Best, BestScore = C, Score
 			Best.Visible, Best.Point = Vis, Point
 		end
 	end
+	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + Traced, (Units.SenseCands or 0) + NC
 
 	if Best then
 		local Same = Cur and ((Best.Unit and Cur.Unit == Best.Unit) or (Best.Ply and Cur.Ply == Best.Ply) or (Best.Npc and Cur.Npc == Best.Npc))
@@ -813,11 +836,18 @@ function Unit:Tactic(Now)
 	return 0
 end
 
-local function Aligned(G, MinDeg, Aim, Dist)
+--- Is gun G pointing at Aim within its tolerance? From is where the line to Aim starts (the cached muzzle for the main
+--- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only
+--- engine objects are the gun's forward (and position when no From is given).
+local function Aligned(G, MinDeg, Aim, Dist, From)
 	if not IsValid(G) then return false end
-	local Dir = (Aim - G:GetPos()):GetNormalized()
+	local P = From or G:GetPos()
+	local Dx, Dy, Dz = Aim.x - P.x, Aim.y - P.y, Aim.z - P.z
+	local L = math_sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
+	if L < 1e-6 then return true end
+	local F = G:GetForward()
 	local Tol = math_max(MinDeg, math_deg(math.atan(70 / math_max(Dist, 1))))
-	return G:GetForward():Dot(Dir) > math_cos(math_rad(Tol))
+	return (F.x * Dx + F.y * Dy + F.z * Dz) / L > math_cos(math_rad(Tol))
 end
 
 local FF_SPLASH_SQR = 350 * 350
@@ -890,7 +920,7 @@ function Unit:UpdateFire(Now)
 	if Can then
 		local Aim = self.AimPoint
 		local Dist = self:Muzzle():Distance(Aim)
-		Fire1 = Aligned(self.Gun1, 0.6, Aim, Dist)
+		Fire1 = Aligned(self.Gun1, 0.6, Aim, Dist, self:Muzzle())
 		Fire2 = Aligned(self.Gun2, 3, Aim, Dist) and (Dist < 4500 or Tgt.Ply ~= nil or Tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5, Aim, Dist) and Now >= self.NextMissile and (Tgt.Power or 0) >= 1 then
 			Fire3 = true
@@ -973,6 +1003,7 @@ end
 
 function Unit:Drive(Now)
 	local W, A, S, D, Brake = false, false, false, false, false
+	self.DriveIdle = false
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
 	local Fwd = self.Fwd or BP:GetForward() -- read once per step by Unit:DriveStep
@@ -1002,13 +1033,18 @@ function Unit:Drive(Now)
 		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or Now < self.HaltUntil or Now < self.YieldUntil or self:Overwatching(Now) then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
+		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
 		local Tgt = self.Target
-		local Threat = (Tgt and Tgt.Visible) and (Tgt.Point or self.Pos)
-			or (self.ThreatDir and Now - (self.ThreatTime or -99) < 8 and self.Pos + self.ThreatDir * 1000)
-		if Threat and Now >= self.HaltUntil then
+		local Dx, Dy
+		if Tgt and Tgt.Visible then
+			local TP = Tgt.Point or self.Pos
+			Dx, Dy = TP.x - self.Pos.x, TP.y - self.Pos.y
+		elseif self.ThreatDir and Now - (self.ThreatTime or -99) < 8 then
+			Dx, Dy = self.ThreatDir.x, self.ThreatDir.y
+		end
+		if Dx and Now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
-			local TP = Threat
-			local ToYaw = math_deg(math.atan2(TP.y - self.Pos.y, TP.x - self.Pos.x))
+			local ToYaw = math_deg(math.atan2(Dy, Dx))
 			local Off = self.Diff.Angling and self.Traits.Angle or 0
 			local E1 = math_NormalizeAngle(ToYaw + Off - MyYaw)
 			local E2 = math_NormalizeAngle(ToYaw - Off - MyYaw)
@@ -1016,13 +1052,17 @@ function Unit:Drive(Now)
 			A, D = Steer(self, Err, 12)
 			if self.CanNeutral then W = false else W = A or D end
 			Brake = not (A or D)
+			self.DriveErr = math_abs(Err)
 		else
 			Brake = true
+			self.DriveErr = 0
 		end
+		self.DriveIdle = Brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
 	else
 		local WP = self:Waypoint()
 		if not WP then
 			Brake = true
+			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
 		else
 			local Tx, Ty = WP.x - self.Pos.x, WP.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local Dist = math_sqrt(Tx * Tx + Ty * Ty)
@@ -1915,7 +1955,7 @@ local GPos, GFrom, GTo = Vector(), Vector(), Vector()
 --- Squared distance to the nearest living human (math.huge with none).
 --- Drive lane interval for this vehicle now (the drive level of detail above).
 function Units.DriveDt(U)
-	return (U.DriveFar and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+	return ((U.DriveFar or U.DriveIdle) and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
 end
 
 --- Fast lane interval for this vehicle now.

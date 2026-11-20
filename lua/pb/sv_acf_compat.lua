@@ -1,3 +1,4 @@
+-- ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections.
 PB = PB or {}
 -- ACF link fields, both formats: ACF-3 dev keeps an entity's links in ACF_LiveData (LINKED_ENTITY_FIELD /
 -- LINKED_ENTITY_ARRAY_FIELD: a value, or an array of entities); master kept them on the entity table (a value, or a set

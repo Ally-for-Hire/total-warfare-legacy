@@ -36,14 +36,18 @@ local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
 
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
+-- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
+local HudScale = CreateClientConVar("pb_hud_scale", "1", true, false, "Size of the PB HUD text and markers (0.75 - 2).", 0.75, 2)
+local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
 local function MakeFonts()
-	local H = ScrH()
-	surface.CreateFont("PB_Small", { font = "Tahoma", size = max(12, floor(H / 80)), weight = 600, extended = true })
-	surface.CreateFont("PB_Score", { font = "Tahoma", size = max(14, floor(H / 62)), weight = 800, extended = true })
-	surface.CreateFont("PB_Big", { font = "Tahoma", size = max(22, floor(H / 36)), weight = 900, extended = true })
+	local H, K = ScrH(), Scale()
+	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(H / 80)) * K), weight = 600, extended = true })
+	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(H / 62)) * K), weight = 800, extended = true })
+	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(H / 36)) * K), weight = 900, extended = true })
 end
 MakeFonts()
 hook.Add("OnScreenSizeChanged", "PB_HudFonts", function() MakeFonts() end)
+if cvars and cvars.AddChangeCallback then cvars.AddChangeCallback("pb_hud_scale", function() MakeFonts() end, "PB_HudFonts") end
 
 --- Text with a 1 px shadow, colour as numbers (no Color object per call).
 local function Text(Str, X, Y, R, G, B, A)
@@ -54,6 +58,7 @@ local function Text(Str, X, Y, R, G, B, A)
 	surface.SetTextPos(X, Y)
 	surface.DrawText(Str)
 end
+local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
 
 local function Measure(Font, Str)
 	surface.SetFont(Font)
@@ -77,10 +82,31 @@ local function BaseName(EntIdx)
 	return NameByEnt[EntIdx] or "?"
 end
 
+-- Colour-blind palette (pb_hud_colorblind 1): faction colours on the HUD come from the Okabe-Ito set, which stays apart
+-- under red-green and blue-yellow colour blindness (the default palette puts red next to green). Each base keeps one
+-- slot, by entity index among the PB bases (ranked once a second), so a side keeps its colour all game.
+local ColorBlind = CreateClientConVar("pb_hud_colorblind", "0", true, false, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).")
+local CB_PALETTE = { Color(230, 159, 0), Color(86, 180, 233), Color(0, 158, 115), Color(240, 228, 66), Color(0, 114, 178),
+	Color(213, 94, 0), Color(204, 121, 167), Color(200, 200, 200) }
+local CbRank, CbAt = {}, -1
+local function FactionColor(E)
+	if not (IsValid(E) and E.GetColorObj) then return NEUTRAL end
+	if not ColorBlind:GetBool() then return E:GetColorObj() end
+	local Now = CurTime()
+	if Now - CbAt > 1 or Now < CbAt then
+		CbAt = Now
+		table.Empty(CbRank)
+		local L = ents and ents.FindByClass and ents.FindByClass("pb_base") or {}
+		table.sort(L, function(A, B) return A:EntIndex() < B:EntIndex() end)
+		for I, B in ipairs(L) do CbRank[B] = I end
+	end
+	local R = CbRank[E] or 1
+	return CB_PALETTE[(R - 1) % #CB_PALETTE + 1]
+end
+PB.HudFactionColor = FactionColor
+
 local function BaseColorByEnt(EntIdx)
-	local E = Entity(EntIdx)
-	if IsValid(E) and E.GetColorObj then return E:GetColorObj() end
-	return NEUTRAL
+	return FactionColor(Entity(EntIdx))
 end
 
 -- Units message -------------------------------------------------------------------------------------------------------
@@ -115,7 +141,8 @@ net.Receive(PB.Net.Units, function()
 		local W = Words[net.ReadUInt(4)] or ""
 		local Count = net.ReadUInt(4)
 		local T = Tac and PB.Tactics[net.ReadUInt(5)]
-		local Name = Role == 0 and ("Infantry x" .. Count) or (RoleName[Role] or "?")
+		if T then T = PB.L("tactic." .. T:gsub(" ", "_"), T) end
+		local Name = Role == 0 and PB.L("hud.infantry", "Infantry x%d", Count) or (RoleName[Role] or "?")
 		if T then Name = Name .. " [" .. T .. "]" end
 		local Label = W ~= "" and (Name .. " - " .. W) or Name
 		Us.Label[I] = Label
@@ -147,9 +174,10 @@ net.Receive(PB.Net.Units, function()
 	end
 	if K > 0 then
 		Hunt.N, Hunt.At, Hunt.Dist = K, CurTime(), Nearest
-		Hunt.Text = "YOU ARE BEING HUNTED BY " .. table.concat(Names, " + ")
+		Hunt.Text = PB.L("hud.hunted", "YOU ARE BEING HUNTED BY %s", table.concat(Names, " + "))
 		Hunt.TextW = Measure("PB_Big", Hunt.Text)
-		Hunt.Detail = string.format("%d unit%s after you, nearest %d m", Total, Total == 1 and "" or "s", floor(Nearest * 0.0254))
+		Hunt.Detail = Total == 1 and PB.L("hud.hunted_one", "1 unit after you, nearest %d m", floor(Nearest * 0.0254))
+			or PB.L("hud.hunted_many", "%d units after you, nearest %d m", Total, floor(Nearest * 0.0254))
 		Hunt.DetailW = Measure("PB_Score", Hunt.Detail)
 	end
 end)
@@ -203,10 +231,10 @@ local function Refresh(Now)
 	for I = 1, Bs.N do
 		local E = Entity(Bs.Ent[I])
 		if IsValid(E) and E.GetFactionName then
-			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), E:GetColorObj()
+			Bs.Name[I], Bs.Col[I] = E:GetFactionName(), FactionColor(E)
 			NameByEnt[Bs.Ent[I]] = Bs.Name[I]
 			local Plan = Bs.Plan[I] ~= "" and ("   " .. Bs.Plan[I]) or ""
-			Bs.Row[I] = string.format("Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
+			Bs.Row[I] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Zones %d   Kills %d  Lost %d%s",
 				E:GetPoints(), Bs.Inc[I], E:GetUnitCount(), E:GetMaxUnits(), E:GetZonesHeld(), Bs.Kills[I], Bs.Lost[I], Plan)
 		else
 			Bs.Col[I], Bs.Row[I] = NEUTRAL, ""
@@ -227,8 +255,8 @@ local function Refresh(Now)
 		local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
 		Zs.X[I], Zs.Y[I], Zs.Z[I] = P.x, P.y, P.z
 		Zs.Name[I], Zs.Rad[I], Zs.Prog[I], Zs.Cont[I] = Z:GetZoneName(), Z:GetRadius(), Z:GetProgress(), Z:GetContested()
-		Zs.Col[I] = IsValid(Owner) and Owner:GetColorObj() or NEUTRAL
-		Zs.CapCol[I] = IsValid(Cap) and Cap:GetColorObj() or NEUTRAL
+		Zs.Col[I] = FactionColor(Owner)
+		Zs.CapCol[I] = FactionColor(Cap)
 		Zs.Init[I] = string.sub(Zs.Name[I], 1, 1)
 		local Label = string.format("%s  %dm", Zs.Name[I], floor(Eye:Distance(P) * 0.0254))
 		Zs.Label[I], Zs.LabelW[I] = Label, Measure("PB_Small", Label)
@@ -285,7 +313,7 @@ local function DrawScores()
 	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
 	local RowY = Y + Bs.N * 24
 	surface.SetFont("PB_Small")
-	Text("Zones", X, RowY + 4, 200, 200, 200, 255)
+	Text(ZonesWord, X, RowY + 4, 200, 200, 200, 255)
 	local SX = X + 52
 	local Blink = floor(CurTime() * 3) % 2 == 0
 	for I = 1, Zs.N do
@@ -316,7 +344,7 @@ local function DrawZones()
 			local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] + 140 - Ez
 			local Dist = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
 			local C = (Zs.Cont[I] and Blink) and nil or Zs.Col[I]
-			local Size = max(18, min(34, 34 - Dist / 600))
+			local Size = max(18, min(34, 34 - Dist / 600)) * Scale()
 			surface.SetDrawColor(0, 0, 0, 200)
 			surface.DrawRect(S.x - Size / 2, S.y - Size / 2, Size, Size)
 			if C then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
@@ -413,8 +441,8 @@ local function DrawAggro(Now)
 			if Left <= 0 then table.remove(Aggro, I) else
 				local B = Entity(A.Base)
 				local Name = IsValid(B) and B.GetFactionName and B:GetFactionName() or "A faction"
-				A.Col = IsValid(B) and B.GetColorObj and B:GetColorObj() or NEUTRAL
-				A.Label = string.format("%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
+				A.Col = FactionColor(B)
+				A.Label = PB.L("hud.hostile", "%s hostile  %d:%02d", Name, floor(Left / 60), floor(Left % 60))
 			end
 		end
 	end
@@ -495,10 +523,10 @@ concommand.Add("pb_live_cl_prof", function()
 		if not Seen[Ev] then
 			Seen[Ev] = true
 			for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
-				if isfunction(Fn) then
+				if isfunction(Fn) and isstring(Name) then -- object-keyed hooks are left alone (sv_live.lua prof probe)
 					local Key = Ev .. " / " .. tostring(Name)
 					Saved[#Saved + 1] = { Ev, Name, Fn }
-					hook.Add(Ev, Name, function(...)
+					hook.Add(Ev, Name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
 						local T = SysTime()
 						local A, B, C, D, E, F = Fn(...)
 						Cost[Key] = (Cost[Key] or 0) + (SysTime() - T)

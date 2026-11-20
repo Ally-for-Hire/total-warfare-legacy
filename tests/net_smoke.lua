@@ -84,7 +84,7 @@ draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = fu
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
 TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, TEXT_ALIGN_TOP = 1, 4, 3
 function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end } end
-function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end } end
+function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end, GetFloat = function() return 1 end } end
 function EyePos() return Vector(0, 0, 0) end
 function EyeAngles() return Angle(0, 0, 0) end
 function Entity(I) return Ents[I] end
@@ -129,6 +129,9 @@ for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
 do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
 	local F = assert(io.open("lua/pb/sh_config.lua")) local Src = F:read("*a") F:close()
 	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
+	-- PB.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
+	assert(loadstring(Src:match("(function PB%.L%(.-\nend)\n")))()
+	language = language or { GetPhrase = function(Name) return Name end } -- no translations loaded: every phrase falls back
 end
 
 -- Server side ------------------------------------------------------------------------------------------------------

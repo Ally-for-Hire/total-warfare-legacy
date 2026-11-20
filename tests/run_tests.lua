@@ -88,7 +88,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
-	SavedPB.Tactics, SavedPB.TacticIdx = PB.Tactics, PB.TacticIdx
+	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
 	PB = SavedPB
 end
 dofile(Root .. "lua/pb/sv_packs.lua")
@@ -796,6 +796,27 @@ do
 			and not PB.Zones.Fightable(P({ Alive = false })), "zone presence: noclip, spectator, god mode and dead players do not")
 	end
 
+	-- Player-facing text (PB.L): a translation is used when the language file has the phrase, English otherwise, and a
+	-- translation whose placeholders do not fit falls back to English instead of erroring.
+	do
+		local SavedLang, SavedClient = language, CLIENT
+		CLIENT = true
+		local Phrases = { ["pb.hud.zones"] = "Zonen", ["pb.hud.infantry"] = "Infanterie x%d", ["pb.hud.hostile"] = "%d feindlich" }
+		language = { GetPhrase = function(N) return Phrases[N] or N end }
+		Check(PB.L("hud.zones", "Zones") == "Zonen" and PB.L("hud.infantry", "Infantry x%d", 4) == "Infanterie x4", "text: a translated phrase is used and filled in")
+		Check(PB.L("hud.missing", "Hello %s", "you") == "Hello you", "text: no phrase, the English default")
+		Check(PB.L("hud.hostile", "%s hostile", "Red") == "Red hostile", "text: a translation with the wrong placeholders falls back to English")
+		-- Menu keys come from the English text by the same rule tools/l10n.py uses (the generated file must match).
+		Check(PB.LSlug("Add zone where I'm aiming") == "add_zone_where_i_m_aiming" and PB.LSlug("  End the war?  ") == "end_the_war"
+			and PB.LSlug("Adjust difficulty by itself to keep the war close (recommended)") == "adjust_difficulty_by_itself_to_keep_the_war_close_recommende",
+			"text: menu keys are the English text's slug, the same rule as tools/l10n.py")
+		Phrases["pb.menu.leave_s"] = "Verlassen: %s"
+		Check(PB.LT("Leave %s", "Red") == "Verlassen: Red", "text: a menu phrase is found by its English wording")
+		CLIENT = false
+		Check(PB.L("hud.zones", "Zones") == "Zones", "text: the server always uses the English default")
+		language, CLIENT = SavedLang, SavedClient
+	end
+
 	-- Formation slots (Gen.Slot): the wedge's point leads, pairs fall back symmetrically; the line is centred and even.
 	do
 		local X1, Y1 = Gen.Slot("wedge", 0, 0, 1, 0, 1, 5, 300)
@@ -1344,6 +1365,7 @@ dofile(Root .. "tests/war_test.lua")(Check, Root)
 dofile(Root .. "tests/hulldown_test.lua")(Check, Root)
 dofile(Root .. "tests/screen_test.lua")(Check, Root)
 dofile(Root .. "tests/grief_test.lua")(Check, Root)
+dofile(Root .. "tests/sense_test.lua")(Check, Root)
 dofile(Root .. "tests/governor_test.lua")(Check, Root)
 dofile(Root .. "tests/hands_test.lua")(Check, Root)
 dofile(Root .. "tests/save_test.lua")(Check, Root)
