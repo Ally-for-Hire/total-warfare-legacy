@@ -56,7 +56,32 @@ function E.Think(S)
 	return true
 end
 
+--- Pings the zone nearest Ply's crosshair for Ply's side (Intel.Ping): its general values it more for a while.
+local PING_REACH2 = 3000 * 3000
+function E.Ping(Ply)
+	if not (IsValid(Ply) and Ply:IsPlayer()) then return false, "Players only." end
+	local Mine = PB.PlayerBase and PB.PlayerBase(Ply)
+	if not IsValid(Mine) then return false, "Join a side first (PB menu), then ping an objective." end
+	local Tr = Ply:GetEyeTrace()
+	local At = Tr and Tr.Hit and Tr.HitPos or Ply:GetPos()
+	local Best, BestD = nil, PING_REACH2
+	for _, Z in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		local D = Z:GetPos():DistToSqr(At)
+		if D < BestD then Best, BestD = Z, D end
+	end
+	if not Best then return false, "Aim at (or near) a capture zone to ping it." end
+	PB.Intel.Ping(Mine, Best, CurTime())
+	return true, Best
+end
+
 if concommand then
+	concommand.Add("pb_ping", function(Ply)
+		local Ok, R = E.Ping(Ply)
+		if PB.NotifyPlayer then
+			PB.NotifyPlayer(Ply, Ok and ("Your side will push for " .. (R.GetZoneName and R:GetZoneName() or "that zone") .. " for 2 minutes, when it can win it.") or R,
+				Ok and Color(130, 230, 140) or nil)
+		end
+	end, nil, "Mark the capture zone you are aiming at as your side's objective for 2 minutes.")
 	concommand.Add("pb_request_escort", function(Ply)
 		local Ok, R = E.Request(Ply)
 		if PB.NotifyPlayer then

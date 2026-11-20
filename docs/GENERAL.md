@@ -148,3 +148,9 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 
 The sim is sensitive (single-parameter changes swing the exchange ratio from 1.00 to 0.00), so every change here is
 checked in real war-start runs, not only in tests/general_sim.lua.
+
+## Player pings
+
+A player of a side runs `pb_ping` (or the menu button) aiming at or near a zone: for 120 s that side's world model gives
+the zone `Value = 2.5` (sv_intel.lua `Intel.Ping`). Gain in `G:Utility` scales with Value, so the general pushes for the
+pinged zone when the trade is worth it and still refuses a losing one.
