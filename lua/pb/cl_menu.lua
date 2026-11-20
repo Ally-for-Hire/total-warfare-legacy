@@ -792,6 +792,7 @@ local function Open()
 		Label(P, "Your vehicle")
 		Btn(P, "Give the vehicle I'm aiming at to my side's AI", function() RunConsoleCommand("pb_ai_insert") end)
 		Btn(P, "Take back my vehicles from the AI", function() RunConsoleCommand("pb_ai_recall") end)
+		Btn(P, "Call (or dismiss) an infantry escort", function() RunConsoleCommand("pb_request_escort") end)
 
 		Label(P, "Maintenance")
 		local M1 = Btn(P, "Save layout for this map now", function() PB.Cmd("save", {}) end)

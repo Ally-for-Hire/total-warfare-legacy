@@ -137,6 +137,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (docs/SOLDIER.md).
+- **Escort:** with a side joined, "Call (or dismiss) an infantry escort" in the PB menu (or `pb_request_escort`) brings
+  the nearest friendly squad to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in the PB menu (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Weighing nothing (docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;

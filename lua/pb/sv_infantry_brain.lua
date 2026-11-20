@@ -94,6 +94,7 @@ end
 local function ThinkSquad(Squad, Now)
 	local Members = Squad.Members
 	if #Members == 0 then return end
+	if PB.Escort and Squad.EscortPly then PB.Escort.Think(Squad) end -- a player's escort: the goal follows the player
 
 	-- Escort lost? Fall back to the escort's last order.
 	local U = Squad.Escort

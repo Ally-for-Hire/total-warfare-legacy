@@ -302,7 +302,8 @@ function Inf.Plan(Base, Units, Infos)
 
 	for _, S in ipairs(Squads) do
 		if S.Escort and (not S.Escort.Alive or (S.Escort.Order and S.Escort.Order.Type == "retreat")) then Inf.Attach(S, nil) end
-		if Inf.Hunt(S, CurTime(), 3000) then -- a lone hostile vehicle nearby beats escort duty: little units kill big ones
+		if S.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
+		elseif Inf.Hunt(S, CurTime(), 3000) then -- a lone hostile vehicle nearby beats escort duty: little units kill big ones
 			Inf.Attach(S, nil)
 		elseif not S.Escort then
 			local Pos = S.Pos or Base:GetPos()
