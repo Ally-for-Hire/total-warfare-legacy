@@ -108,7 +108,12 @@ some mock overhead, so these lean high). Inside the PLAN Phase 7 budget of 0.5 m
 were other addons (ACF Clock Update 32 ms/s, arw_afflictions + arw_afflictions2 34, LaserGun_DisableRadios 17,
 ACF_Baseplate_Collision_Simulation 12); PB_Scheduler 6.5 ms/s (0.1 ms per tick) with 5 vehicles. The server tick
 averaged 15.06 ms (the whole 66 Hz interval), with 83 ticks over 50 ms per minute, and the load governor held PB at 25%
-because of that load.
+because of that load. With the governor off for the test (pb_max_units 24; per-base caps stopped it at 12 vehicles),
+minute reports: while vehicles were being pasted, PB averaged 0.23-0.98 ms per tick with single ticks of 33-80 ms and
+111-222 server ticks over 50 ms per minute; once all were up (fighting and holding), PB averaged 0.041-0.055 ms per
+tick (about 4 us per vehicle), worst tick 0.8-0.9 ms, and 29-46 server ticks over 50 ms per minute (other addons). The
+steady cost is far below even the calibrated bench; PB's real lag is the paste (vehicle build) ticks. Settings restored
+afterwards (pb_governor 1, pb_max_units 4).
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
