@@ -153,4 +153,72 @@ return function(Check, Root)
 	PB.BasesHostile, PB.Infantry, IsValid = SavedHostile, SavedInf, SavedValid2
 	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 	for I, X in ipairs(SavedList and {} or {}) do PB.Units.List[I] = X end
+
+	-- Dormancy (Unit:Sleep): a calm parked vehicle freezes its free parts, stops engines and turrets, skips its lanes;
+	-- an order, a hit or being moved wakes it and restores exactly what sleeping changed.
+	local SavedSleepCV, SavedCurTime = PB.CV.UnitSleep, CurTime
+	local On = true
+	PB.CV.UnitSleep = { GetBool = function() return On end }
+	local Clock = 100
+	CurTime = function() return Clock end
+	local function Part(Motion, Parent)
+		local Ph = { Motion = Motion, Valid = true }
+		function Ph:IsMotionEnabled() return self.Motion end
+		function Ph:EnableMotion(B) self.Motion = B end
+		function Ph:Wake() self.Woke = true end
+		return { Valid = true, Ph = Ph, GetPhysicsObject = function(E) return E.Ph end, GetParent = function() return Parent end }
+	end
+	local Plate = Part(true)
+	Plate.GetPos = function() return Plate.At end
+	Plate.At = Vector(0, 0, 0)
+	Plate.WaterLevel = function() return 0 end
+	local Wheel, Welded, Child = Part(true), Part(false), Part(true, Plate)
+	local Inputs = {}
+	local function Dev(Name) return { Valid = true, TriggerInput = function(_, K, V) Inputs[Name .. K] = V end } end
+	local Eng, Tur = Dev("eng"), Dev("tur")
+	local Ctl = { Valid = true, ProcessDrivetrain = function() Inputs.drive = (Inputs.drive or 0) + 1 end, ProcessGuns = function() end,
+		CFW_GetContraption = function() return nil end }
+	local S = setmetatable({ Id = 9, Entry = { Name = "S" }, Activated = true, Alive = true, Baseplate = Plate, Ctrl = Ctl,
+		T = { Engines = { [Eng] = true }, ACF_LiveData = { Turrets = { Tur } } }, Ents = { Plate, Wheel, Welded, Child }, Actions = {},
+		Pos = Vector(0, 0, 0), InHold = true, Order = { Type = "defend", Pos = Vector(0, 0, 0) }, RecoverUntil = 0, HaltUntil = 0,
+		YieldUntil = 0, FlipTime = 0, LastHit = 0, ThreatTime = nil, NextSlow = 0, NextFast = 0, NextDrive = 0 }, PB.Units.Meta)
+	Check(S:CanSleep(Clock) == true, "sleep: a calm holding vehicle may go dormant")
+	S.Target = {}
+	Check(S:CanSleep(Clock) == false, "sleep: never with a target")
+	S.Target, S.LastHit = nil, Clock - 5
+	Check(S:CanSleep(Clock) == false, "sleep: never right after being hit")
+	S.LastHit = 0
+	On = false
+	Check(S:CanSleep(Clock) == false, "sleep: pb_unit_sleep 0 keeps it awake")
+	On = true
+	S:Sleep(Clock)
+	Check(S.Dormant == true and Plate.Ph.Motion == false and Wheel.Ph.Motion == false, "sleep: free moving parts are frozen")
+	Check(Welded.Ph.Motion == false and #S.Frozen == 2 and Child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
+	Check(Inputs.engActive == false and Inputs.turActive == false and S.Actions.Brake == true, "sleep: engines and turrets off, brakes on")
+	-- Asleep, the pump runs no lanes: only DormantSlow once a second.
+	local Lanes = 0
+	S.Fast, S.DriveStep = function() Lanes = Lanes + 1 end, function() Lanes = Lanes + 1 end
+	S.Sense = function() end
+	S.NextSlow = Clock
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
+	PB.Units.List[1] = S
+	PB.Sched.UnitPump(Clock)
+	Check(Lanes == 0 and S.NextSlow == Clock + 1 and S.Dormant, "sleep: the pump skips aim and drive while dormant")
+	S:SetOrder(nil)
+	Check(S.Dormant == false and Plate.Ph.Motion == true and Wheel.Ph.Motion == true and Welded.Ph.Motion == false,
+		"wake: a new order unfreezes exactly the parts sleep froze")
+	Check(Inputs.engActive == true and Inputs.turActive == true and PB.Units.Wakes.order >= 1, "wake: engines and turrets back on, counted by reason")
+	S.Order, S.InHold = { Type = "defend", Pos = Vector(0, 0, 0) }, true
+	S:Sleep(Clock)
+	Plate.At = Vector(200, 0, 0)
+	S:DormantSlow(Clock + 1)
+	Check(S.Dormant == false, "wake: a dormant vehicle that was moved (pushed, physgunned) wakes")
+	S.Sense = function(U) U.Target = {} end
+	S.Pos, Plate.At = Vector(0, 0, 0), Vector(0, 0, 0)
+	S.Target = nil
+	S:Sleep(Clock)
+	S:DormantSlow(Clock + 1)
+	Check(S.Dormant == false, "wake: a dormant vehicle that sees a target wakes")
+	PB.CV.UnitSleep, CurTime = SavedSleepCV, SavedCurTime
+	for I = #PB.Units.List, 1, -1 do PB.Units.List[I] = nil end
 end

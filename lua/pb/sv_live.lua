@@ -112,6 +112,7 @@ function L.Build(WithHooks)
 	}
 	R.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	R.Recycles = PB.Units and PB.Units.Recycles or {}
+	R.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {} } or nil
 	R.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	R.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
 	for _, E in pairs(L.Errors) do R.Errors[#R.Errors + 1] = E end
@@ -119,7 +120,8 @@ function L.Build(WithHooks)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do
 		if U.Alive then
 			R.Units[#R.Units + 1] = { Name = U.Entry and U.Entry.Name, Base = IsValid(U.Base) and U.Base:GetFactionName() or "?", Why = U.Why,
-				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate }
+				Stuck = U.StuckTotal, FF = U.FFHeld, Hold = U.InHold or false, Casemate = U.Casemate, Dormant = U.Dormant or false,
+				SleptS = math.floor((U.SleptTotal or 0) + (U.Dormant and CurTime() - (U.SleptAt or CurTime()) or 0)) }
 		end
 	end
 	R.Focused = true
@@ -769,13 +771,14 @@ local TC, TR, TD = 0, 0, 0
 hook.Add("OnEntityCreated", "PB_LiveHitchC", function() TC = TC + 1 end)
 hook.Add("EntityRemoved", "PB_LiveHitchR", function() TR = TR + 1 end)
 hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() TD = TD + 1 end)
-local HLast, HHeap = SysTime(), collectgarbage("count")
+local HLast, HHeap
 hook.Add("Tick", "PB_LiveHitch", function()
+	if not CV:GetBool() then HLast = nil return end -- off: one convar read a tick, nothing else
 	local Now, Heap = SysTime(), collectgarbage("count")
-	local Ms = (Now - HLast) * 1000
-	local HeapDrop = HHeap - Heap -- a big drop inside one slow tick is the garbage collector's pause
+	local Ms = HLast and (Now - HLast) * 1000 or 0
+	local HeapDrop = HHeap and HHeap - Heap or 0 -- a big drop inside one slow tick is the garbage collector's pause
 	HLast, HHeap = Now, Heap
-	if Ms > HITCH_MS and Ms < 20000 and CV:GetBool() then
+	if Ms > HITCH_MS and Ms < 20000 then
 		local S = PB.Sched and PB.Sched.Stats or {}
 		table.insert(L.Hitches, 1, { Ms = math.floor(Ms), At = math.floor(CurTime()), Created = TC, Removed = TR, AcfDamage = TD,
 			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = S.LastMs and math.floor(S.LastMs * 10) / 10 or nil,

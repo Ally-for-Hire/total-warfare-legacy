@@ -53,7 +53,7 @@ function ENT:SetSchedule(S)
 end
 function ENT:IsCurrentSchedule(S) return self.Goal ~= nil and self.PBSched == S end
 function ENT:GetEnemy() return self.Enemy end
-function ENT:SetEnemy(E) self.Enemy = E end
+function ENT:SetEnemy(E) self.Enemy = E if E then self:NextThink(CurTime()) end end -- react now, not at the next scan
 function ENT:AddEntityRelationship(E, Disp) self.Rel[E] = Disp end
 function ENT:Disposition(E) return self.Rel[E] or D_NU end
 function ENT:SetCurrentWeaponProficiency(P) self.SpreadMul = PROF_SPREAD[P] or 1 end
@@ -104,14 +104,16 @@ end
 --- Candidates: hostile PB soldiers and vehicles, and hostile players, nearest first; only the nearest LOS_CHECKS get a trace.
 local Cands, CandD = {}, {}
 local function ByDist(A, B) return CandD[A] < CandD[B] end
+local Here, N -- Scan's state for Add (no closure per scan: steady garbage)
+local function Add(E, Pos)
+	local D = Here:DistToSqr(Pos)
+	if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
+end
+
 function ENT:Scan()
-	local Base, Here = self.PB_Base, self:GetPos()
-	local N = 0
+	local Base = self.PB_Base
+	Here, N = self:GetPos(), 0
 	for I = #Cands, 1, -1 do Cands[I] = nil end
-	local function Add(E, Pos)
-		local D = Here:DistToSqr(Pos)
-		if D < VIEW_RANGE2 then N = N + 1 Cands[N], CandD[E] = E, D end
-	end
 	local Inf = PB.Infantry
 	for _, S in ipairs(Inf and Inf.Squads or {}) do
 		if PB.BasesHostile(S.Base, Base) then
@@ -197,8 +199,19 @@ function ENT:Think()
 		self.NextScan = Now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
 	end
-	if self.Enemy then self:Shoot(Now) end
-	self:NextThink(Now + 0.05)
+	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
+	-- about twice a second instead of twenty times).
+	local Next = self.NextScan
+	if self.Enemy then
+		self:Shoot(Now)
+		local S = self.NextShot
+		if S > Now then
+			if S < Next then Next = S end
+		elseif Now + 0.1 < Next then
+			Next = Now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
+		end
+	end
+	self:NextThink(Next)
 	return true
 end
 
@@ -207,14 +220,16 @@ end
 local function Act(Self, Moving)
 	local S = AnimSet(Self)
 	local Want = Moving and (Self.GoalRun and S.run or S.walk) or (Self.Enemy and S.angry or S.idle)
+	Self.PB_Moving = Moving
 	if Self.CurAct == Want then return end
 	Self.CurAct = Want
 	Self:StartActivity(Want)
 end
 
 -- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
+-- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
 function ENT:BodyUpdate()
-	if self:GetVelocity():Length2DSqr() > 25 then self:BodyMoveXY() else self:FrameAdvance() end
+	if self.PB_Moving then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
 function ENT:RunBehaviour()

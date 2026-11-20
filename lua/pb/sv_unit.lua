@@ -84,6 +84,7 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+local SLEEP_AFTER, SLEEP_CALM, SLEEP_SENSE = 3, 15, 1 -- dormancy (Unit:Sleep): calm seconds before, calm window, think interval asleep
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
@@ -335,6 +336,7 @@ function Unit:GoalBad(Pos, Now)
 end
 
 function Unit:SetOrder(Order)
+	if self.Dormant then self:WakeUp("order") end
 	self.Order = Order
 	self.Arrived = false
 	self.InHold = false
@@ -1204,6 +1206,14 @@ function Unit:Slow(Now)
 		self.InHold = false
 		self:Repath()
 	end
+
+	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep).
+	if self:CanSleep(Now) then
+		self.CalmSince = self.CalmSince or Now
+		if Now - self.CalmSince >= SLEEP_AFTER then self:Sleep(Now) end
+	else
+		self.CalmSince = nil
+	end
 end
 
 --- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
@@ -1393,6 +1403,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(Ent, _, DmgInfo)
 	local Inf = DmgInfo:GetInflictor()
 	local Attacker = IsValid(Inf) and Inf.PB_Unit
 	Victim.LastHit = CurTime()
+	if Victim.Dormant then Victim:WakeUp("hit") end
 	Victim.LastDmg = { Type = DmgInfo.GetDamageType and DmgInfo:GetDamageType() or 0, Class = IsValid(Inf) and Inf:GetClass() or "none", Amount = DmgInfo.GetDamage and DmgInfo:GetDamage() or 0, At = CurTime() }
 	if Attacker and Attacker ~= Victim then
 		Victim.LastAttacker = Attacker
@@ -1419,6 +1430,7 @@ end)
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
+	if self.Dormant then self:Unfreeze() self.Dormant = false end -- a wreck falls and burns like any other
 	self.Alive = false
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
@@ -1467,6 +1479,87 @@ function Unit:Recycle()
 	self:Despawn(0)
 end
 
+-- Dormancy ---------------------------------------------------------------------------------------
+-- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
+-- order, no target, no threat or hit for SLEEP_CALM s, not moving, upright, dry) it goes dormant: its physical parts are
+-- frozen (VPhysics stops simulating them), its engines and turrets are switched off (no ACF engine think, idle sound or
+-- turret slew), and PB skips its aim, fire and drive lanes (no AIO controller calls). It only looks around once every
+-- SLEEP_SENSE s (Unit:Sense: the same targets it would engage awake). Anything that needs it wakes it at once: a new
+-- order, a target, damage to any part, a threat, being moved. pb_unit_sleep 0 keeps every vehicle awake.
+Units.Sleeps, Units.Wakes = Units.Sleeps or 0, Units.Wakes or {}
+
+function Unit:CanSleep(Now)
+	if not PB.CV.UnitSleep:GetBool() or self.TestUntil or self.Target or self.WantsMove or self.Moving then return false end
+	local O = self.Order
+	if O and (O.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM or Now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Now < self.RecoverUntil or Now < self.HaltUntil or Now < self.YieldUntil or Now < (self.PeekUntil or 0) then return false end
+	if self.FlipTime > 0 then return false end
+	return self.Baseplate:WaterLevel() == 0
+end
+
+function Unit:Unfreeze()
+	for _, E in ipairs(self.Frozen or {}) do
+		local Phys = IsValid(E) and E:GetPhysicsObject()
+		if Phys and IsValid(Phys) then Phys:EnableMotion(true) Phys:Wake() end
+	end
+	self.Frozen = nil
+end
+
+function Unit:Sleep(Now)
+	-- Brakes on and every input released before the controller stops being driven.
+	self:ReleaseAll()
+	self:Act("Brake", true)
+	self.CmdThr, self.CmdTurn = 0, 0
+	pcall(self.Ctrl.ProcessDrivetrain, self.Ctrl, self.T)
+	local Frozen = {}
+	for _, E in ipairs(self.Ents) do
+		if IsValid(E) and not IsValid(E:GetParent()) then
+			local Phys = E:GetPhysicsObject()
+			if IsValid(Phys) and Phys:IsMotionEnabled() then Phys:EnableMotion(false) Frozen[#Frozen + 1] = E end
+		end
+	end
+	self.Frozen = Frozen
+	local T = self.T
+	for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", false) end end
+	PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", false) end)
+	pcall(self.Ctrl.ProcessGuns, self.Ctrl, T) -- releases fire timers
+	self.Dormant, self.SleptAt, self.SleepPos, self.CalmSince = true, Now, self.Pos, nil
+	self.Moving, self.WantsMove = false, false
+	Units.Sleeps = Units.Sleeps + 1
+end
+
+function Unit:WakeUp(Why)
+	if not self.Dormant then return end
+	self.Dormant = false
+	self:Unfreeze()
+	local Now = CurTime()
+	local T = self.T
+	if IsValid(self.Ctrl) and T then
+		for Engine in pairs(T.Engines or {}) do if IsValid(Engine) then Engine:TriggerInput("Active", true) end end
+		PB.ACFEach(T, "Turrets", function(Turret) Turret:TriggerInput("Active", true) end)
+	end
+	if self.Reach then self.Reach:Hold(Now - (self.SleptAt or Now)) end -- asleep is not failing to get somewhere
+	self.ProgPos, self.ProgT = self.Pos, Now -- nor a stall
+	self.NextSlow, self.NextFast, self.NextDrive = Now, Now, Now
+	self.SleptTotal = (self.SleptTotal or 0) + (Now - (self.SleptAt or Now))
+	Units.Wakes[Why] = (Units.Wakes[Why] or 0) + 1
+end
+
+--- The dormant unit's whole think (every SLEEP_SENSE s): still alive, still where it was parked, anything to fight.
+function Unit:DormantSlow(Now)
+	local BP, C = self.Baseplate, self.Ctrl
+	if not IsValid(C) or not IsValid(BP) then return self:Die("removed") end
+	local Con = C:CFW_GetContraption()
+	if Con and Con.ACF_AllCrewKilled then return self:Die("crew") end
+	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
+	self.Pos = BP:GetPos()
+	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
+	self:Sense(Now)
+	if self.Target then return self:WakeUp("target") end
+	if Now - (self.ThreatTime or -99) < SLEEP_CALM then return self:WakeUp("threat") end
+end
+
 -- Round-robin pump --------------------------------------------------------------------------------
 
 local Cursor = 1
@@ -1474,6 +1567,13 @@ local Cursor = 1
 local function Pump(U, Now) -- a named function: a closure per unit per tick was steady garbage (task perf)
 	if not U.Activated then
 		if Now >= U.ActivateAt then local Done = PB.Sched.Span("unit.activate") U:Activate(Now) Done() end -- rare: one span per unit life
+		return
+	end
+	if U.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow)
+		if Now >= U.NextSlow then
+			U.NextSlow = Now + SLEEP_SENSE
+			U:DormantSlow(Now)
+		end
 		return
 	end
 	local W = Units.Worst
