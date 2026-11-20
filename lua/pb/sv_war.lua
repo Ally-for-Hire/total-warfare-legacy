@@ -87,7 +87,7 @@ local WetP = Vector()
 local function Outdoors(P)
 	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
 	WetP:SetUnpacked(P.x, P.y, P.z + 24)
-	if bit.band(util.PointContents(WetP), CONTENTS_WATER) ~= 0 then return false end
+	if util.PointContents and bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0 then return false end
 	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
 	util.TraceLine(SkyTr)
 	local O = SkyTr.output
@@ -98,12 +98,13 @@ local function NavCandidates(Anchor)
 	local Nav = PB.Nav
 	if not (Nav and Nav.Ready and Nav.Count > 0) then return end
 	local Root = Nav.Nearest(Anchor)
-	local Comp = Root and Nav.Comp[Root]
+	local CompOf = Nav.DryComp or Nav.Comp -- dry pieces: no war split across water
+	local Comp = Root and CompOf[Root]
 	local Stride = math.max(1, math.floor(Nav.Count / 1500))
 	-- Sample the graph, counting nodes under open sky per connected piece.
 	local Sky, SkyBest, SkyBestN, Outdoor = {}, nil, 0, {}
 	for N = 1, Nav.Count, Stride do
-		local C = Nav.Comp[N]
+		local C = CompOf[N]
 		if C and Outdoors(Nav.Pos[N]) then
 			Outdoor[#Outdoor + 1] = N
 			Sky[C] = (Sky[C] or 0) + 1
@@ -117,7 +118,7 @@ local function NavCandidates(Anchor)
 		local Keep = math.max(1, math.floor(#Outdoor / 700))
 		for I = 1, #Outdoor, Keep do
 			local N = Outdoor[I]
-			if Nav.Comp[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Comp end
+			if CompOf[N] == Comp then Cands[#Cands + 1] = Nav.Pos[N] Comps[#Cands] = Nav.Comp[N] end
 		end
 		return Cands, Comps
 	end
@@ -369,6 +370,12 @@ function War.End(Ply)
 	hook.Run("PB_ZonesChanged")
 	Say(Ply, N > 0 and ("War ended: " .. N .. " bases and all their units were removed.") or "There was no war to end.", N == 0)
 end
+
+concommand.Add("pb_war_start", function(Ply)
+	local Host = IsValid(Ply) and Ply or player.GetHumans()[1]
+	if not IsValid(Host) or (IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply))) then return end
+	War.Start(Host, { sides = 2 })
+end, nil, "Start a war where the (host) player is aiming, same as the menu's Start a war here.")
 
 concommand.Add("pb_war_end", function(Ply)
 	if IsValid(Ply) and not (Ply:IsListenServerHost() or PB.CanEdit(Ply)) then return end

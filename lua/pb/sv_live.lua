@@ -375,6 +375,194 @@ concommand.Add("pb_live_report", function(Ply, _, Args)
 		MsgN("[PB-live] armour audit written: data/pb_live/armor.json")
 		return
 	end
+	if Args[1] == "alloc" then
+		-- Garbage per hook: every per-tick hook of every addon, KB allocated per second (a GC step inside a call can
+		-- make one call negative; only growth is summed). Plus the whole heap's growth rate over the window.
+		local Saved, KB, Calls, Seen = {}, {}, {}, {}
+		local Events = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
+			"EntityTakeDamage", "OnEntityCreated", "PhysicsCollide", "PlayerThink", "ACF_OnDamageEntity", "EntityRemoved", "ACF_OnTick" }
+		for _, Ev in ipairs(Events) do
+			if not Seen[Ev] then
+				Seen[Ev] = true
+				for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
+					if isfunction(Fn) then
+						local Key = Ev .. " / " .. tostring(Name)
+						Saved[#Saved + 1] = { Ev, Name, Fn }
+						hook.Add(Ev, Name, function(...)
+							local M = collectgarbage("count")
+							local A, B, C, D, E, F = Fn(...)
+							local G = collectgarbage("count") - M
+							if G > 0 then KB[Key] = (KB[Key] or 0) + G end
+							Calls[Key] = (Calls[Key] or 0) + 1
+							return A, B, C, D, E, F
+						end)
+					end
+				end
+			end
+		end
+		local T0, H0, Grown, HLastA = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
+		hook.Add("Tick", "PB_LiveAllocHeap", function()
+			local H = collectgarbage("count")
+			if H > HLastA then Grown = Grown + (H - HLastA) end
+			HLastA = H
+		end)
+		timer.Simple(10, function()
+			for _, S2 in ipairs(Saved) do hook.Add(S2[1], S2[2], S2[3]) end
+			hook.Remove("Tick", "PB_LiveAllocHeap")
+			local Wall = SysTime() - T0
+			local Out = {}
+			for K, V in pairs(KB) do Out[#Out + 1] = { Hook = K, KBps = V / Wall, Calls = Calls[K] } end
+			table.sort(Out, function(A, B) return A.KBps > B.KBps end)
+			while #Out > 30 do table.remove(Out) end
+			local Sum = 0
+			for _, O in ipairs(Out) do Sum = Sum + O.KBps end
+			file.CreateDir("pb_live")
+			file.Write("pb_live/alloc.json", util.TableToJSON({ HeapGrowthKBps = Grown / Wall, HooksKBps = Sum, Top = Out }, true))
+			MsgN("[PB-live] alloc profile written")
+		end)
+		return
+	end
+	if Args[1] == "gc" then
+		-- GC probe: do Vector/Angle userdata carry finalizers, what one full collect costs, and a hitch A/B of the
+		-- collector's step multiplier (default for W s, then 400 for W s; restored after). -> data/pb_live/gc.json
+		local W = tonumber(Args[2]) or 90
+		local function HasGC(N) local M = FindMetaTable(N) return M and M.__gc ~= nil or false end
+		local Out = { VectorGC = HasGC("Vector"), AngleGC = HasGC("Angle"), EntityGC = HasGC("Entity"), HeapBeforeMB = math.floor(collectgarbage("count") / 1024) }
+		local T0 = SysTime()
+		collectgarbage("collect")
+		Out.FullCollectMs = math.floor((SysTime() - T0) * 1000)
+		Out.HeapAfterMB = math.floor(collectgarbage("count") / 1024)
+		local Prev = collectgarbage("setstepmul", 200) collectgarbage("setstepmul", Prev)
+		Out.StepMulDefault = Prev
+		local Phase, Last, Res = 1, nil, { { Mul = Prev, Over = 0, Worst = 0, Ticks = 0 }, { Mul = 400, Over = 0, Worst = 0, Ticks = 0 } }
+		hook.Add("Tick", "PB_LiveGC", function()
+			local Now = SysTime()
+			if Last then
+				local R, D = Res[Phase], (Now - Last) * 1000
+				R.Ticks = R.Ticks + 1
+				if D > 100 then R.Over = R.Over + 1 end
+				if D > R.Worst then R.Worst = math.floor(D) end
+			end
+			Last = Now
+		end)
+		MsgN("[PB-live] gc probe: full collect " .. Out.FullCollectMs .. " ms; A/B running " .. (W * 2) .. " s")
+		timer.Simple(W, function()
+			Phase = 2
+			collectgarbage("setstepmul", 400)
+			timer.Simple(W, function()
+				hook.Remove("Tick", "PB_LiveGC")
+				collectgarbage("setstepmul", Prev)
+				Out.AB = Res
+				file.CreateDir("pb_live")
+				file.Write("pb_live/gc.json", util.TableToJSON(Out, true))
+				MsgN("[PB-live] gc probe written")
+			end)
+		end)
+		return
+	end
+	if Args[1] == "gcspy" then
+		-- Who calls collectgarbage (anything but "count"/no-op reads), how long it takes, and whether the slow ticks
+		-- contained such a call or a heap drop. Wraps the global for W s (default 120). -> data/pb_live/gcspy.json
+		local W = tonumber(Args[2]) or 120
+		local Orig = L.GCOrig or collectgarbage
+		L.GCOrig = Orig
+		local Calls, InTick, Slow, Last, LastHeap = {}, false, {}, nil, Orig("count")
+		collectgarbage = function(Opt, ...)
+			if Opt == "count" then return Orig(Opt, ...) end
+			local T0 = SysTime()
+			local A, B = Orig(Opt, ...)
+			local Ms = (SysTime() - T0) * 1000
+			local Info = debug.getinfo(2, "Sl")
+			local K = tostring(Opt) .. " @ " .. (Info and (Info.short_src .. ":" .. (Info.currentline or 0)) or "?")
+			local C = Calls[K] or { N = 0, Ms = 0, Worst = 0 }
+			Calls[K] = C
+			C.N, C.Ms = C.N + 1, C.Ms + Ms
+			if Ms > C.Worst then C.Worst = math.floor(Ms) end
+			InTick = InTick or Ms > 20 and K
+			return A, B
+		end
+		gcinfo = gcinfo -- unchanged; gcinfo() only reads
+		hook.Add("Tick", "PB_LiveGCSpy", function()
+			local Now, Heap = SysTime(), Orig("count")
+			if Last and (Now - Last) > 0.1 then
+				Slow[#Slow + 1] = { Ms = math.floor((Now - Last) * 1000), HeapMB = math.floor(Heap / 1024), DropMB = math.floor((LastHeap - Heap) / 1024), Call = InTick or nil }
+			end
+			Last, LastHeap, InTick = Now, Heap, false
+		end)
+		MsgN("[PB-live] gcspy running " .. W .. " s")
+		timer.Simple(W, function()
+			hook.Remove("Tick", "PB_LiveGCSpy")
+			collectgarbage = Orig
+			local Out = {}
+			for K, C in pairs(Calls) do Out[#Out + 1] = { Where = K, N = C.N, TotalMs = math.floor(C.Ms), Worst = C.Worst } end
+			table.sort(Out, function(A, B) return A.TotalMs > B.TotalMs end)
+			file.CreateDir("pb_live")
+			file.Write("pb_live/gcspy.json", util.TableToJSON({ Calls = Out, Slow = Slow }, true))
+			MsgN("[PB-live] gcspy written")
+		end)
+		return
+	end
+	if Args[1] == "hitches" then
+		file.CreateDir("pb_live")
+		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
+		MsgN("[PB-live] hitches written")
+		return
+	end
+	if Args[1] == "trim" then -- render trim for every live PB vehicle now (new ones get it when ready)
+		local N = 0
+		for _, U in ipairs(PB.Units and PB.Units.All() or {}) do N = N + (PB.Units.Trim and PB.Units.Trim(U) or 0) end
+		MsgN("[PB-live] trimmed " .. N .. " hidden parts")
+		return
+	end
+	if Args[1] == "renderab" then
+		-- Render A/B: 5 s windows of client frame times and server ticks with everything drawn, with PB vehicles hidden,
+		-- and with PB vehicles and soldiers hidden; then everything is drawn again. -> data/pb_live/renderab.json
+		local Humans = player.GetHumans()
+		local function Hide(Kind, On)
+			for _, E in ipairs(ents.GetAll()) do
+				if (Kind == "veh" and E.PB_Unit) or (Kind == "inf" and (E.PB_Squad or (IsValid(E:GetParent()) and E:GetParent().PB_Squad))) then
+					if On then if not E:GetNoDraw() then E.PB_LiveHidden = true E:SetNoDraw(true) end
+					elseif E.PB_LiveHidden then E.PB_LiveHidden = nil E:SetNoDraw(false) end
+				end
+			end
+		end
+		local Ticks, Last, Win = {}, SysTime(), nil
+		hook.Add("Tick", "PB_LiveRenderAB", function()
+			local Now = SysTime()
+			if Win then local W = Ticks[Win] or {} Ticks[Win] = W W[#W + 1] = Now - Last end
+			Last = Now
+		end)
+		local function Window(Tag, After)
+			Win = Tag
+			for _, P in ipairs(Humans) do P:ConCommand("pb_live_cl_fps " .. Tag) end
+			timer.Simple(5.5, After)
+		end
+		local function TickStats(Tag)
+			local W, Sum, Max = Ticks[Tag] or {}, 0, 0
+			for _, D in ipairs(W) do Sum, Max = Sum + D, math.max(Max, D) end
+			return { Ticks = #W, PerSec = Sum > 0 and #W / Sum or 0, WorstMs = Max * 1000 }
+		end
+		Window("all", function()
+			Hide("veh", true)
+			Window("noveh", function()
+				Hide("inf", true)
+				Window("nopb", function()
+					Win = nil
+					hook.Remove("Tick", "PB_LiveRenderAB")
+					Hide("veh", false) Hide("inf", false)
+					timer.Simple(1, function()
+						local Out = { Server = { all = TickStats("all"), noveh = TickStats("noveh"), nopb = TickStats("nopb") }, Client = {} }
+						for _, T in ipairs({ "all", "noveh", "nopb" }) do
+							Out.Client[T] = util.JSONToTable(file.Read("pb_live/fps_" .. T .. ".json", "DATA") or "") or {}
+						end
+						file.Write("pb_live/renderab.json", util.TableToJSON(Out, true))
+						MsgN("[PB-live] render A/B written")
+					end)
+				end)
+			end)
+		end)
+		return
+	end
 	if Args[1] == "physab" then
 		-- A/B of PB vehicles' physics cost: 3 s of tick times as they are, 3 s with every PB part frozen, then restored.
 		local Parts = {}
@@ -571,3 +759,28 @@ do
 		return Orig(Self, ...)
 	end
 end
+
+-- Hitch catcher: in singleplayer a slow server tick freezes the client frame. Every tick counts what happened in it
+-- (entities created and removed, ACF damage events, PB paste active, PB scheduler ms); a tick over HITCH_MS is kept
+-- (last 40) with those counts and its gap from the previous tick. `pb_live_report hitches` writes them.
+local HITCH_MS = 100
+L.Hitches = L.Hitches or {}
+local TC, TR, TD = 0, 0, 0
+hook.Add("OnEntityCreated", "PB_LiveHitchC", function() TC = TC + 1 end)
+hook.Add("EntityRemoved", "PB_LiveHitchR", function() TR = TR + 1 end)
+hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() TD = TD + 1 end)
+local HLast, HHeap = SysTime(), collectgarbage("count")
+hook.Add("Tick", "PB_LiveHitch", function()
+	local Now, Heap = SysTime(), collectgarbage("count")
+	local Ms = (Now - HLast) * 1000
+	local HeapDrop = HHeap - Heap -- a big drop inside one slow tick is the garbage collector's pause
+	HLast, HHeap = Now, Heap
+	if Ms > HITCH_MS and Ms < 20000 and CV:GetBool() then
+		local S = PB.Sched and PB.Sched.Stats or {}
+		table.insert(L.Hitches, 1, { Ms = math.floor(Ms), At = math.floor(CurTime()), Created = TC, Removed = TR, AcfDamage = TD,
+			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = S.LastMs and math.floor(S.LastMs * 10) / 10 or nil,
+			Units = PB.Units and #PB.Units.List or 0, Ents = #ents.GetAll(), HeapMB = math.floor(Heap / 1024), HeapDropMB = math.floor(HeapDrop / 1024) })
+		L.Hitches[41] = nil
+	end
+	TC, TR, TD = 0, 0, 0
+end)

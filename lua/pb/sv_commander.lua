@@ -121,7 +121,7 @@ local function Roster(Base)
 	local Allowed = Base.PBState.Roster
 	local Restricted = next(Allowed) ~= nil
 	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Error and not E.Paper and not V.Immobile(E) and not PoorMover(E) and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
+		if E.Enabled and not E.Error and not E.Paper and not V.Immobile(E) and not PoorMover(E) and (E.NeverMoved or 0) < 2 and E.Mobility ~= "Aircraft" and (not Restricted or Allowed[ID]) then Out[#Out + 1] = E end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
 	if #Out == 0 then

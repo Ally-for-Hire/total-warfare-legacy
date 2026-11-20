@@ -401,6 +401,16 @@ function Unit:Repath()
 	local Key = self.Reach and self.Reach.Key or Units.Route:Choose(Ctx, Opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = Key, Ctx, false, false
 	self.PathPending = true
+	-- A straight drive must stay dry (sampled every 200 u), unless the vehicle swims; otherwise it is a normal route.
+	if Key == "direct" and not self.Amphibious and util.PointContents then
+		local From, D = self.Pos, Goal - self.Pos
+		local Steps = math_max(1, math.floor(D:Length() / 200))
+		for I = 1, Steps do
+			local P = From + D * (I / Steps)
+			P.z = P.z + 24
+			if bit.band(util.PointContents(P) or 0, CONTENTS_WATER) ~= 0 then Key = "std" self.RouteKey = "std" break end
+		end
+	end
 	if Key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { Goal }, false, 1
 		return
@@ -1132,7 +1142,10 @@ function Unit:Slow(Now)
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
-		if not self.EverMoved then PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id) end
+		if not self.EverMoved then
+			PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id)
+			self.Entry.NeverMoved = (self.Entry.NeverMoved or 0) + 1 -- this map: two of these and the type is not bought again
+		end
 		return self:Recycle()
 	end
 
@@ -1521,16 +1534,55 @@ concommand.Add("pb_clear_units", function(Ply)
 end)
 
 -- Render trim: many dupes draw both their physical props and a visual mesh (prop2mesh) over them, so each vehicle is
--- drawn twice. ACF's autotester flags it and ships the fix (physical / parented armour props to alpha 0); PB applies
--- it to its own vehicles once they are ready, only when a visual mesh exists (otherwise the props are the body).
-local TRIM_TESTS = { "Optimization/PhysicalVisibility", "Optimization/ParentedVisibility" }
-hook.Add("PB_UnitReady", "PB_RenderTrim", function(U)
-	timer.Simple(1, function()
-		if not (U.Alive and IsValid(U.Baseplate) and ACF and ACF.RunBaseplateAutotest) then return end
-		local HasMesh = false
-		for _, E in ipairs(U.Ents or {}) do if IsValid(E) and E:GetClass() == "sent_prop2mesh" then HasMesh = true break end end
-		if not HasMesh then return end
-		for _, ID in ipairs(TRIM_TESTS) do pcall(ACF.RunBaseplateAutotest, U.Baseplate, ID, true) end
-		Units.Trimmed = (Units.Trimmed or 0) + 1
-	end)
+-- drawn twice. On a vehicle that has a visual mesh, PB stops drawing the parts ACF's autotester says should be invisible
+-- (physical props; parented armour props). NoDraw, not ACF's alpha 0: an alpha-0 prop still goes through the
+-- translucent pass. Owner render A/B (gm_guadalcanal): hiding PB vehicles took the client from 6.9 to 22.7 FPS.
+local TRIM_CLASSES = { prop_physics = true, primitive_shape = true, primitive_ladder = true, primitive_rail_slider = true, primitive_staircase = true }
+function Units.Trim(U)
+	if not (U.Alive and IsValid(U.Baseplate)) then return 0 end
+	local HasMesh = false
+	for _, E in ipairs(U.Ents or {}) do if IsValid(E) and E:GetClass() == "sent_prop2mesh" then HasMesh = true break end end
+	if not HasMesh then return 0 end
+	local N = 0
+	for _, E in ipairs(U.Ents or {}) do
+		if IsValid(E) and E ~= U.Baseplate and TRIM_CLASSES[E:GetClass()] and not E:GetNoDraw() then
+			E:SetNoDraw(true)
+			E:DrawShadow(false)
+			N = N + 1
+		end
+	end
+	U.Trimmed = N
+	Units.TrimmedParts = (Units.TrimmedParts or 0) + N
+	return N
+end
+hook.Add("PB_UnitReady", "PB_RenderTrim", function(U) timer.Simple(1, function() Units.Trim(U) end) end)
+
+-- Distance detail: past LOD_FAR from every human, a PB vehicle stops drawing its small detail parts (bounding radius
+-- under LOD_SMALL: bolts, hatches, track bits); its body and visual mesh stay, so it is still seen and fought at any
+-- range. Checked once a second per vehicle; parts come back when a player gets close.
+local LOD_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
+local function Detail(U, Show)
+	for _, E in ipairs(U.Ents or {}) do
+		if IsValid(E) and E ~= U.Baseplate and E:GetClass() ~= "sent_prop2mesh" then
+			if Show then
+				if E.PB_LodHidden then E.PB_LodHidden = nil E:SetNoDraw(false) end
+			elseif not E:GetNoDraw() and E:BoundingRadius() < LOD_SMALL then
+				E.PB_LodHidden = true
+				E:SetNoDraw(true)
+			end
+		end
+	end
+	U.LodFar = not Show
+end
+timer.Create("PB_UnitLod", 1, 0, function()
+	local Humans = player.GetHumans()
+	if #Humans == 0 then return end
+	for _, U in ipairs(Units.List) do
+		if U.Alive and U.Pos then
+			local Near = math.huge
+			for _, P in ipairs(Humans) do Near = math.min(Near, P:GetPos():DistToSqr(U.Pos)) end
+			if not U.LodFar and Near > LOD_FAR2 then Detail(U, false)
+			elseif U.LodFar and Near < LOD_NEAR2 then Detail(U, true) end
+		end
+	end
 end)

@@ -17,6 +17,7 @@ Gen.Cfg = {
 	LocalFrac = 0.3, LocalReach = 5000, -- local defence: threats up to 30 % of the army, from units within reach
 	FallbackRatio = 0.9,  -- an attacking wave under 0.9x of what it faces regroups at the rally point (sim: 0.7 traded 0.58, 0.9 traded 1.00)
 	PressureFrac = 0.2, ProbeCost = 60, -- cheap units take empty zones and probe faded enemy zones
+	AssaultMax = 300,     -- an assault that has not taken its objective by then ends as a failure and stages again
 	GatherR = 1000, RallyMin = 1800, StageMax = 240, MinCommit = 25, SwitchMargin = 1.35,
 	ZoneWorth = 400, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
 	DistScale = 9000, Patience = 90, MoveTol = 600,
@@ -456,7 +457,7 @@ function G:Think(W)
 			local Open = E <= 0 and Cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if Open and Main.N > 0 then Got, GotN = Main.Cost, Main.N end
 			if Got >= Need and GotN >= min(2, Main.N) and (Open or Got >= 0.75 * Main.Cost or Now - Main.Since > Cfg.StageMax) then
-				Main.State, Main.LaunchCost, Main.Wave = "go", Got, {}
+				Main.State, Main.LaunchCost, Main.Wave, Main.GoSince = "go", Got, {}, Now
 				Main.K0, Main.L0 = Stats.KilledCost, Stats.LostCost
 				for UId, U in pairs(Main.Members) do if Open or D2(U.Pos, Rally) < Cfg.GatherR ^ 2 then Main.Wave[UId] = true end end
 				Stats.Assaults = Stats.Assaults + 1
@@ -467,7 +468,13 @@ function G:Think(W)
 		else
 			local Wave = 0
 			for UId in pairs(Main.Wave) do Wave = Wave + ById[UId].Cost end
-			if Wave < E * Cfg.FallbackRatio or not next(Main.Wave) then -- an emptied wave regroups even against nothing
+			if Now - (Main.GoSince or Main.Since) > Cfg.AssaultMax and next(Main.Wave) then
+				-- A wave that lives but never gets there (blocked, lost, pinned): bounded, like every other attempt.
+				Main.State, Main.Since, Main.Wave = "stage", Now, nil
+				Stats.AssaultTimeouts = (Stats.AssaultTimeouts or 0) + 1
+				self:EndAssault(Main, false)
+				self.Log(string.format("assault on %s ran out of time; regrouping", tostring(Cur.Name or Cur.Id)))
+			elseif Wave < E * Cfg.FallbackRatio or not next(Main.Wave) then -- an emptied wave regroups even against nothing
 				Main.State, Main.Since, Main.Wave = "stage", Now, nil
 				Stats.Fallbacks = Stats.Fallbacks + 1
 				self:EndAssault(Main, false)

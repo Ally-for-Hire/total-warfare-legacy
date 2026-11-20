@@ -77,10 +77,12 @@ function Generate()
 
 	local Root = Nav.Nearest(Bases[1]:GetPos())
 	if not Root then return false, "no nav node near base" end
-	local Comp = Nav.Comp[Root]
+	-- The first base's dry piece (islands joined by water are separate), else the whole connected piece.
+	local CompOf = (Nav.DryComp and Nav.DryComp[Root]) and Nav.DryComp or Nav.Comp
+	local Comp = CompOf[Root]
 	for I = 2, #Bases do
 		local N = Nav.Nearest(Bases[I]:GetPos())
-		if not N or Nav.Comp[N] ~= Comp then print(string.format("[PB] zones: WARNING base %d is not in the first base's navmesh component: its vehicles cannot drive to any zone", I)) end
+		if not N or CompOf[N] ~= Comp then print(string.format("[PB] zones: WARNING base %d is not in the first base's navmesh component: its vehicles cannot drive to any zone", I)) end
 	end
 
 	local Centroid = Vector()
@@ -91,7 +93,7 @@ function Generate()
 	local Candidates = {}
 	local Stride = math.max(1, math.floor(Nav.Count / 4000))
 	for N = 1, Nav.Count, Stride do
-		if Nav.Comp[N] == Comp and OutsideExclusions(Nav.Pos[N], Radius) then
+		if CompOf[N] == Comp and OutsideExclusions(Nav.Pos[N], Radius) then
 			Candidates[#Candidates + 1] = Nav.Pos[N]
 		end
 	end
@@ -102,7 +104,7 @@ function Generate()
 	for I, P in ipairs(Candidates) do
 		SkyTr.start, SkyTr.endpos = P + Vector(0, 0, 40), P + Up
 		util.TraceLine(SkyTr)
-		local Dry = bit.band(util.PointContents(P + Vector(0, 0, 24)), CONTENTS_WATER) == 0
+		local Dry = not util.PointContents or bit.band(util.PointContents(P + Vector(0, 0, 24)) or 0, CONTENTS_WATER) == 0
 		if Dry and (SkyTr.output.HitSky or not SkyTr.output.Hit) then Sky[#Sky + 1] = P end
 		if I % 64 == 0 then PB.Sched.Yield() end
 	end

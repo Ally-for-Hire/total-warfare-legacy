@@ -87,6 +87,28 @@ local function Finalize(G, Source)
 		if N % 256 == 0 then Yield() end
 	end
 	Nav.Water = Water
+	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
+	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
+	local Dry, NextDry = {}, 0
+	for Start = 1, G.Count do
+		if not Dry[Start] and not Water[Start] then
+			NextDry = NextDry + 1
+			local Stack, Top = { Start }, 1
+			Dry[Start] = NextDry
+			while Top > 0 do
+				local N = Stack[Top]
+				Stack[Top] = nil
+				Top = Top - 1
+				local L = G.Adj[N]
+				for I = 1, #L do
+					local M = L[I]
+					if not Dry[M] and not Water[M] then Dry[M] = NextDry Top = Top + 1 Stack[Top] = M end
+				end
+			end
+			Yield()
+		end
+	end
+	Nav.DryComp = Dry
 
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = G.Pos, G.Adj, Comp, Hash, G.Count
 	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.

@@ -515,3 +515,108 @@ concommand.Add("pb_live_cl_prof", function()
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(Err) .. " | " .. debug.traceback() }))
 	end) end)
 end)
+
+-- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
+concommand.Add("pb_live_cl_fps", function(_, _, Args)
+	local Tag = tostring(Args[1] or "x")
+	local Times, Last, T0, Unfocused = {}, SysTime(), SysTime(), 0
+	hook.Add("Think", "PB_LiveFps", function()
+		local Now = SysTime()
+		if not system.HasFocus() then Unfocused = Unfocused + 1 end
+		Times[#Times + 1] = Now - Last
+		Last = Now
+	end)
+	timer.Simple(5, function()
+		hook.Remove("Think", "PB_LiveFps")
+		table.sort(Times)
+		local N, Sum = #Times, 0
+		for _, T in ipairs(Times) do Sum = Sum + T end
+		local Low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
+		local K = math.max(1, math.floor(N * 0.01))
+		for I = N - K + 1, N do Low = Low + (Times[I] or 0) end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/fps_" .. Tag .. ".json", util.TableToJSON({ Tag = Tag, Frames = N, FPS = N / (SysTime() - T0),
+			AvgMs = N > 0 and Sum / N * 1000 or 0, WorstMs = (Times[N] or 0) * 1000, Low1FPS = Low > 0 and K / Low or 0,
+			Focused = Unfocused == 0, UnfocusedFrames = Unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
+	end)
+end)
+
+-- Class A/B (tools/live.py, docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
+-- most common entity classes hidden in turn (client-side, restored after), then every addon's render hooks off.
+-- -> data/pb_live/cl_classab.json. Nothing is changed on the server.
+local RENDER_EVENTS = { "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
+	"PostDrawTranslucentRenderables", "RenderScreenspaceEffects", "PostDrawEffects", "PreDrawHalos", "PreRender", "PostRender",
+	"RenderScene", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreDrawSkyBox", "PostDrawSkyBox" }
+concommand.Add("pb_live_cl_classab", function()
+	local Counts = {}
+	for _, E in ipairs(ents.GetAll()) do
+		if not E:IsPlayer() and not E:IsWeapon() and E ~= LocalPlayer():GetViewModel() then
+			local C = E:GetClass()
+			Counts[C] = (Counts[C] or 0) + 1
+		end
+	end
+	local Classes = {}
+	for C, N in pairs(Counts) do if N >= 3 then Classes[#Classes + 1] = { C, N } end end
+	table.sort(Classes, function(A, B) return A[2] > B[2] end)
+	while #Classes > 14 do table.remove(Classes) end
+	-- A baseline window before every test: the scene changes during the run (fights start and end), so each test is
+	-- compared with the frames just before it, not with one baseline at the start.
+	local Tests = {}
+	for _, C in ipairs(Classes) do
+		Tests[#Tests + 1] = { Name = "baseline" }
+		Tests[#Tests + 1] = { Name = "hide " .. C[1], Class = C[1], Count = C[2] }
+	end
+	Tests[#Tests + 1] = { Name = "baseline" }
+	Tests[#Tests + 1] = { Name = "render hooks off", Hooks = true }
+	local Results, Hidden, SavedHooks = {}, {}, {}
+	local function Apply(T, On)
+		if T.Class then
+			if On then
+				for _, E in ipairs(ents.FindByClass(T.Class)) do if not E:GetNoDraw() then E:SetNoDraw(true) Hidden[#Hidden + 1] = E end end
+			else
+				for _, E in ipairs(Hidden) do if IsValid(E) then E:SetNoDraw(false) end end
+				Hidden = {}
+			end
+		elseif T.Hooks then
+			if On then
+				for _, Ev in ipairs(RENDER_EVENTS) do
+					for Name, Fn in pairs(table.Copy(hook.GetTable()[Ev] or {})) do
+						SavedHooks[#SavedHooks + 1] = { Ev, Name, Fn }
+						hook.Remove(Ev, Name)
+					end
+				end
+			else
+				for _, S in ipairs(SavedHooks) do hook.Add(S[1], S[2], S[3]) end
+				SavedHooks = {}
+			end
+		end
+	end
+	local I = 0
+	local function Next()
+		I = I + 1
+		local T = Tests[I]
+		if not T then
+			file.CreateDir("pb_live")
+			file.Write("pb_live/cl_classab.json", util.TableToJSON(Results, true))
+			MsgN("[PB-live] class A/B written")
+			return
+		end
+		Apply(T, true)
+		local Frames, Unfocused, T0 = 0, 0, nil
+		timer.Simple(0.5, function() -- let the change settle for half a second before measuring
+			T0 = SysTime()
+			hook.Add("Think", "PB_LiveClassAB", function()
+				Frames = Frames + 1
+				if not system.HasFocus() then Unfocused = Unfocused + 1 end
+			end)
+			timer.Simple(2, function()
+				hook.Remove("Think", "PB_LiveClassAB")
+				local Wall = SysTime() - T0
+				Apply(T, false)
+				Results[#Results + 1] = { Test = T.Name, Count = T.Count, FPS = Frames / Wall, AvgMs = Frames > 0 and Wall / Frames * 1000 or 0, Focused = Unfocused == 0 }
+				Next()
+			end)
+		end)
+	end
+	Next()
+end)
