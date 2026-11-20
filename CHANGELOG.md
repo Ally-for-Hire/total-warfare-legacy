@@ -66,6 +66,8 @@
   sideways for a new angle (it never shoots through you, and it no longer waits forever).
 - Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
   adds a minute (still capped by `pb_aggro_max`); 10 friendly minutes clear the record.
+- A PB background task that keeps erroring is switched off for 30 s (doubling up to 10 minutes) and retried by
+  itself, with one console line per trip instead of a stack every run, and a note in the PB Menu while it is off.
 - Props boxing a base in: the PB Menu's problem list names the base, how many player props sit in its spawn area and
   whose they are, with an admin button that removes exactly those props. PB never shoots or deletes them on its own.
 - Renamed: the debug overlay convar is now `pb_debug_draw` (`pb_debug` is the debug status command; the two names

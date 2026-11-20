@@ -49,6 +49,10 @@ end
 function War.Problems(CanEdit)
 	local List = NC.Diagnose(War.Facts())
 	if PB.Grief then for _, R in ipairs(PB.Grief.Problems()) do List[#List + 1] = R end end
+	for _, T in ipairs(PB.Sched.Tripped and PB.Sched.Tripped(CurTime()) or {}) do
+		List[#List + 1] = { Id = "tripped_" .. T.Name, Sev = 2, Text = string.format(
+			"PB's \"%s\" keeps failing, so it is switched off for %d s and then retried by itself. The server console has the error.", T.Name, math.ceil(T.Left)) }
+	end
 	if CanEdit then return List end
 	-- Players who cannot press the fixes still see what is wrong, with a pointer to an admin instead of a button.
 	local Out = {}

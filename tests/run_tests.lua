@@ -724,6 +724,29 @@ do
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
 
+	-- Task breaker (sv_scheduler.lua): five errors in a minute switch one task off for 30 s (doubling to 10 min), then
+	-- it is retried by itself; the menu lists it while it is off.
+	do
+		local SE, SEW = ErrorNoHalt, ErrorNoHaltWithStack
+		local Logged = 0
+		ErrorNoHalt, ErrorNoHaltWithStack = function() Logged = Logged + 1 end, function() Logged = Logged + 1 end
+		local T = { Interval = 1, Next = 0 }
+		PB.Sched.Tasks.breaker_probe = T
+		for I = 1, 4 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 100 + I) end
+		Check(T.OffUntil == nil and #PB.Sched.Tripped(105) == 0, "breaker: four errors leave the task on")
+		PB.Sched.TaskFailed("breaker_probe", T, "boom", 105)
+		local Tr = PB.Sched.Tripped(106)
+		Check(T.OffUntil == 135 and #Tr == 1 and Tr[1].Name == "breaker_probe" and Tr[1].Err == "boom", "breaker: the fifth error in a minute switches it off for 30 s")
+		Check(#PB.Sched.Tripped(136) == 0, "breaker: after the backoff it is on again (retried)")
+		for I = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 140 + I) end
+		Check(T.OffUntil == 145 + 60, "breaker: failing again doubles the backoff")
+		for I = 1, 40 do for J = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 1000 * I + J) end end
+		Check(T.Backoff == 600, "breaker: the backoff never passes 10 minutes")
+		Check(Logged <= 4 + 1 + 5 * 41, "breaker: at most one stack per error until it trips, one line per trip")
+		PB.Sched.Tasks.breaker_probe = nil
+		ErrorNoHalt, ErrorNoHaltWithStack = SE, SEW
+	end
+
 	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
 	do
 		local SG = Gen.New()

@@ -17,6 +17,34 @@ Sched.Stats = Sched.Stats or { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 local TickStart, TickBudget = 0, 0.002
 local SLOW_MS = 30 -- a tick over this is recorded with a breakdown of what ran (Stats.Slow, last 20)
 
+-- Task breaker (failure ladder, first rung: degrade one feature). A task that errors TRIP_ERRS times within TRIP_WINDOW
+-- s is switched off for a backoff (TRIP_FIRST s, doubling to TRIP_MAX) and retried by itself; one log line per trip,
+-- not a stack per run; the PB Menu problem list names it while it is off (Sched.Tripped).
+local TRIP_ERRS, TRIP_WINDOW, TRIP_FIRST, TRIP_MAX = 5, 60, 30, 600
+function Sched.TaskFailed(Name, Task, Err, Now)
+	if Now - (Task.ErrSince or -math.huge) > TRIP_WINDOW then Task.ErrSince, Task.Errs = Now, 0 end
+	Task.Errs = (Task.Errs or 0) + 1
+	Task.LastErr = tostring(Err)
+	if Task.Errs < TRIP_ERRS then
+		ErrorNoHaltWithStack("[PB] task " .. Name .. ": " .. Task.LastErr .. "\n")
+		return
+	end
+	Task.Backoff = math.min((Task.Backoff or TRIP_FIRST / 2) * 2, TRIP_MAX)
+	Task.OffUntil, Task.Errs, Task.ErrSince = Now + Task.Backoff, 0, nil
+	Sched.Trips = (Sched.Trips or 0) + 1
+	ErrorNoHalt(string.format("[PB] task %s failed %d times in %d s; off for %d s, then retried (last error: %s)\n",
+		Name, TRIP_ERRS, TRIP_WINDOW, Task.Backoff, Task.LastErr))
+end
+
+--- Tasks switched off by the breaker right now: { { Name, Left, Err } }.
+function Sched.Tripped(Now)
+	local Out = {}
+	for Name, Task in pairs(Sched.Tasks) do
+		if Task.OffUntil and Now < Task.OffUntil then Out[#Out + 1] = { Name = Name, Left = Task.OffUntil - Now, Err = Task.LastErr } end
+	end
+	return Out
+end
+
 function Sched.HasBudget()
 	return SysTime() - TickStart < TickBudget
 end
@@ -119,11 +147,15 @@ local function RunTick()
 
 	local HeavyTask, HeavyMs = nil, 0
 	for Name, Task in pairs(Sched.Tasks) do
-		if Now >= Task.Next then
+		if Now >= Task.Next and Now >= (Task.OffUntil or 0) then
 			Task.Next = Now + Task.Interval
 			local T0 = SysTime()
 			local Ok, Err = pcall(Task.Fn, Now)
-			if not Ok then ErrorNoHaltWithStack("[PB] task " .. Name .. ": " .. tostring(Err) .. "\n") end
+			if Ok then
+				if Task.OffUntil then Task.OffUntil, Task.Backoff = nil, nil end -- retried and ran: the breaker resets
+			else
+				Sched.TaskFailed(Name, Task, Err, Now)
+			end
 			local D = (SysTime() - T0) * 1000
 			if D > HeavyMs then HeavyTask, HeavyMs = Name, D end
 		end
