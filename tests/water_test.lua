@@ -29,5 +29,19 @@ return function(Check)
 	util.PointContents = nil
 	Check("wet: no point contents means dry", Units.Wet(150, 0, 0) == false)
 	util.PointContents, CONTENTS_WATER, Units.GroundAt = SavedPC, SavedCW, SavedGA
+
+	-- Water escape: the nearest dry nav node goes first, the rest of the route follows (on a copy), the repath is held.
+	local SavedNav = PB.Nav
+	local Wet = false
+	PB.Nav = { Ready = true, Pos = { Vector(0, 500, 0) }, Water = {}, Nearest = function() return 1, 250000 end }
+	local Route = { Vector(1, 0, 0), Vector(2, 0, 0), Vector(3, 0, 0) }
+	local U = setmetatable({ Pos = Vector(0, 0, 0), Path = Route, PathIdx = 2, RepathAt = 5 }, Units.Meta)
+	Check("escape: dry node first", U:DryFirst() == true and U.Path[1].y == 500 and U.Path[1].z == 8)
+	Check("escape: then the rest of the route", #U.Path == 3 and U.Path[2].x == 2 and U.Path[3].x == 3 and U.PathIdx == 1)
+	Check("escape: shared route untouched, repath held", #Route == 3 and Route[1].x == 1 and U.RepathAt == nil)
+	PB.Nav.Water[1] = true
+	local V = setmetatable({ Pos = Vector(0, 0, 0), Path = Route, PathIdx = 1 }, Units.Meta)
+	Check("escape: a wet nearest node is no way out", V:DryFirst() == false and V.Path == Route)
+	PB.Nav = SavedNav
 	Units.WetReset()
 end

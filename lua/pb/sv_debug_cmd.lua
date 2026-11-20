@@ -239,6 +239,37 @@ Command("pb_debug_alloc", "[seconds]", function(Ply, Args)
 end)
 
 -- Each general's main effort and its picture of the enemy: why an army attacks or waits (the live soak's stalemate).
+--- What PB knows about water: at a point (x y z), or for every non-amphibious vehicle that is wet now (its route and the
+--- next waypoints, each marked wet or dry by Units.Wet), to tell a wet route from a drift off a dry one.
+Command("pb_debug_water", "[x y z]", function(Ply, Args)
+	local Units, Nav = PB.Units, PB.Nav
+	local function Node(P)
+		local N, D2 = Nav.Nearest(P)
+		return N and fmt("node %d %s %.0f u away", N, Nav.Water and Nav.Water[N] and "WET" or "dry", math.sqrt(D2 or 0)) or "no node"
+	end
+	if Args[3] then
+		local P = Vector(tonumber(Args[1]) or 0, tonumber(Args[2]) or 0, tonumber(Args[3]) or 0)
+		Reply(Ply, fmt("[PB-debug] water at %d,%d,%d: wet %s, ground %s, %s, map has water nodes: %s", P.x, P.y, P.z,
+			tostring(Units.Wet(P.x, P.y, P.z)), tostring(Units.GroundAt(P.x, P.y, P.z)), Node(P), tostring(Nav.HasWater)))
+		return
+	end
+	local N = 0
+	for _, U in ipairs(Units.List or {}) do
+		local W = IsValid(U.Baseplate) and U.Baseplate:WaterLevel() or 0
+		if not U.Amphibious and W > 0 then
+			N = N + 1
+			local P, Ws = U.Path, {}
+			for I = U.PathIdx or 1, math.min(#(P or {}), (U.PathIdx or 1) + 3) do
+				Ws[#Ws + 1] = fmt("%d,%d,%d %s", P[I].x, P[I].y, P[I].z, Units.Wet(P[I].x, P[I].y, P[I].z) and "WET" or "dry")
+			end
+			Reply(Ply, fmt("  u%d %s water %d at %d,%d,%d order %s why %s route %s pathwhy %s fallback %s; %s; next: %s", U.Id, tostring(U.Entry.Name), W,
+				U.Pos.x, U.Pos.y, U.Pos.z, U.Order and tostring(U.Order.Type) or "none", tostring(U.Why), tostring(U.RouteKey), tostring(U.PathWhy),
+				tostring(U.PathFallback or false), Node(U.Pos), #Ws > 0 and table.concat(Ws, " | ") or "no path"))
+		end
+	end
+	Reply(Ply, fmt("[PB-debug] %d non-amphibious vehicles in water (water escapes so far: %d)", N, Units.WaterEscapes or 0))
+end)
+
 Command("pb_debug_general", "", function(Ply)
 	local Now = CurTime()
 	for _, B in ipairs(PB.ActiveBases()) do

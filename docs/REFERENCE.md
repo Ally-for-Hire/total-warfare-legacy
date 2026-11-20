@@ -85,6 +85,7 @@ when it is out of date).
 | `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_unit` | Debug (superadmins): pb_debug_unit <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
 | `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |

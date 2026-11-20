@@ -1448,11 +1448,18 @@ function Unit:Slow(Now)
 	else
 		self.StuckTime = 0
 	end
-	-- In water (at least half under): back out the way it came; the lane it entered by counts as failed.
-	if not self.Amphibious and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil and self.Baseplate:WaterLevel() >= 2 then
-		self.WaterCheckAt = Now + 3
-		Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
-		self:Unstick(Now, "water")
+	-- In water (at least half under): back out, then make for the nearest dry nav node before the rest of the route (a
+	-- repath from inside the water led deeper: live, one IFV logged 8 escapes in a row); the lane counts as failed.
+	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
+	if not self.Amphibious then
+		local WL = self.Baseplate:WaterLevel()
+		self.InWater = WL > 0
+		if WL >= 2 and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil then
+			self.WaterCheckAt = Now + 3
+			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
+			self:Unstick(Now, "water")
+			self:DryFirst()
+		end
 	end
 	if self.RepathAt and Now >= self.RepathAt then self.RepathAt = nil self:Repath() end
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
@@ -1524,7 +1531,7 @@ function Unit:Slow(Now)
 		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
-		if not ProbeOut.Hit and not self.Amphibious and Units.Wet(ProbeData.endpos.x, ProbeData.endpos.y, self.Pos.z) then
+		if not ProbeOut.Hit and not self.Amphibious and not self.InWater and Units.Wet(ProbeData.endpos.x, ProbeData.endpos.y, self.Pos.z) then
 			-- water ahead: steer off it like a wall (the side with more dry reach), before getting wet
 			self.BlockT, self.BlockKind, self.Blocker = Now, "world", nil
 			local Best, BestS = 40, -1
@@ -1779,6 +1786,18 @@ function Unit:Unstick(Now, Why)
 	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
 	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = Now + Back + 0.1
+end
+
+--- Puts the nearest dry nav node in front of the rest of the route and holds the repath (a copy: paths can be shared).
+function Unit:DryFirst()
+	local Nav, P = PB.Nav, self.Path
+	if not (Nav and Nav.Ready and P and P[self.PathIdx or 1]) then return false end
+	local N = Nav.Nearest(self.Pos)
+	if not N or (Nav.Water and Nav.Water[N]) then return false end
+	local New = { Nav.Pos[N] + UP * 8 }
+	for K = self.PathIdx or 1, #P do New[#New + 1] = P[K] end
+	self.Path, self.PathIdx, self.RepathAt = New, 1, nil
+	return true
 end
 
 function Unit:OutOfAmmo()

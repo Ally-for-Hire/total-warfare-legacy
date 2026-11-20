@@ -26,6 +26,7 @@ and `debug_autosave` (30 s, a yielding job). `pb_debug_perf` shows their cost.
 | A base does not build | `pb_debug_base [name]` | Active/paused, money, pending, max, last spawn error and backoff, recent purchases. |
 | It keeps buying the same thing | `pb_debug_adapt [role:MBT]` | Adaptive estimates per option (wins/losses), recent purchases. |
 | Routes are odd or units get stuck at one spot | `pb_debug_nav`, `pb_debug_overlay nav,paths` | Nav source, components, queue, the node under your crosshair; magenta overlay edges are bad (one-way, cross-component, very long or steep). |
+| Vehicles end up in water | `pb_debug_water [x y z]` | Every non-amphibious vehicle in water now: its order, route, nearest nav node and next waypoints marked wet or dry; with a point, whether PB sees water there. |
 | Spawns fail ("no clear spawn spot") | `pb_debug_overlay spawn` | Red spheres are ring candidates that fail the ground/nav check, labelled with the reason. |
 | Server hitches | `pb_debug_perf` | Scheduler avg/p50/p99/peak, task list, the last slow ticks split into task/units/job, paste times, recorder cost. |
 | "What happened?" | `pb_debug_events [filter]` | Last events. Filter: `kind=death,stall unit=7 base=red since=60 last=50 words`. |
