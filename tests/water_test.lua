@@ -42,6 +42,8 @@ return function(Check)
 	PB.Nav.Water[1] = true
 	local V = setmetatable({ Pos = Vector(0, 0, 0), Path = Route, PathIdx = 1 }, Units.Meta)
 	Check("escape: a wet nearest node is no way out", V:DryFirst() == false and V.Path == Route)
+	local W2 = setmetatable({ Pos = Vector(0, 0, 0), Path = Route, PathIdx = 1, LastDry = Vector(-300, 40, 5) }, Units.Meta)
+	Check("escape: back to where it last stood dry first", W2:DryFirst() == true and W2.Path[1].x == -300 and W2.Path[1].z == 13)
 	PB.Nav.Water[1] = nil
 	local Q = Units.DryNear(Vector(0, 0, 0))
 	Check("dry near: the nearest dry node, lifted 8 u", Q and Q.y == 500 and Q.z == 8)

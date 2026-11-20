@@ -1465,6 +1465,10 @@ function Unit:Slow(Now)
 	if not self.Amphibious then
 		local WL = self.Baseplate:WaterLevel()
 		self.InWater = WL > 0
+		if WL == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
+			local D = self.LastDry
+			if D then D:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
+		end
 		if WL >= 2 and Now >= (self.WaterCheckAt or 0) and Now >= self.RecoverUntil then
 			self.WaterCheckAt = Now + 3
 			Units.WaterEscapes = (Units.WaterEscapes or 0) + 1
@@ -1544,10 +1548,10 @@ function Unit:Slow(Now)
 		util_TraceHull(ProbeData)
 		local Wall = ProbeOut.Hit and ProbeOut.HitNormal.z < 0.7
 		local Ex, Ey = ProbeData.endpos.x, ProbeData.endpos.y
-		if not Wall and not self.Amphibious and not self.InWater and (Units.Wet(Ex, Ey, self.Pos.z)
-			or Units.Wet((self.Pos.x + Ex) * 0.5, (self.Pos.y + Ey) * 0.5, self.Pos.z)) then
-			-- water ahead (at the probe's reach or halfway): steer off it like a wall, the side with more dry reach. Checked
-			-- also when the probe touched a ramp: a shore slopes into the lake (live: 16 more escapes while ramps skipped it).
+		if not Wall and not self.Amphibious and not self.InWater and Units.Wet(Ex, Ey, self.Pos.z) then
+			-- water at the probe's reach: steer off it like a wall, the side with more dry reach. Checked also when the probe
+			-- touched a ramp: a shore slopes into the lake. Not halfway too: that turned vehicles off routes along a shore
+			-- (live: stuck_driving rose to 329 in 30 min with it).
 			self.BlockT, self.BlockKind, self.Blocker = Now, "world", nil
 			local Best, BestS = 40, -1
 			for _, Side in ipairs({ 40, -40 }) do
@@ -1826,11 +1830,13 @@ function Units.DryNear(P)
 	return Q + UP * 8
 end
 
---- Puts the nearest dry nav node in front of the rest of the route and holds the repath (a copy: paths can be shared).
+--- Puts the last dry spot (else the nearest dry nav node) in front of the rest of the route and holds the repath (a copy: paths can be shared).
 function Unit:DryFirst()
 	local P = self.Path
 	if not (P and P[self.PathIdx or 1]) then return false end
-	local D = Units.DryNear(self.Pos)
+	-- Back to where it last stood dry (it drove in from there); the nearest dry nav node can lie across the water (live: an
+	-- SPG went deeper on each of 7 escapes heading for one).
+	local D = self.LastDry and (self.LastDry + UP * 8) or Units.DryNear(self.Pos)
 	if not D then return false end
 	local New = { D }
 	for K = self.PathIdx or 1, #P do New[#New + 1] = P[K] end
