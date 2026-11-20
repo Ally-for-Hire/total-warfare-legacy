@@ -84,7 +84,7 @@ draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = fu
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
 TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, TEXT_ALIGN_TOP = 1, 4, 3
 function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end } end
-function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end } end
+function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end, GetFloat = function() return 1 end } end
 function EyePos() return Vector(0, 0, 0) end
 function EyeAngles() return Angle(0, 0, 0) end
 function Entity(I) return Ents[I] end

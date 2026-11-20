@@ -109,6 +109,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 96 | Steady per-vehicle garbage unknown live | | pb_debug_alloc wraps vehicle methods too (and passes results on): steady PB garbage 26 KB/s in all, unit pump 2.1 KB/s with 2 vehicles; other addons dominate (ACF Clock 312, arw 524 KB/s) | L |
 | 97 | No architecture page (PLAN Phase 9 developer docs) | | docs/ARCHITECTURE.md (tick, lanes, strategy, infantry, paste, player side, safety, tools); REFERENCE.md Modules section generated from each file's opening comment (headers added to sv_acf_compat, pb_base, pb_zone; sv_infantry header corrected for PB soldiers); linked from README and CLAUDE.md | D |
 | 98 | Faction colours rely on red vs green for a third army (PLAN Phase 8 accessibility) | default palette red, blue, green... | client option pb_hud_colorblind: HUD faction colours from Okabe-Ito, one stable slot per base (entity index order, ranked once a second); menu checkbox; smoke passes with it on. Not looked at in game | F T (look: O) |
+| 99 | HUD text size fixed to the resolution (PLAN Phase 8 accessibility: scale) | | pb_hud_scale (0.75 - 2) scales every PB HUD font and the zone markers, fonts rebuilt on change; menu slider; smoke passes. Not looked at in game | F T (look: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

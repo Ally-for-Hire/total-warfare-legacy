@@ -47,6 +47,7 @@
   it to find the rocket team first, and drops back behind the hull once shooting starts.
 - Fire support: artillery (SPGs) in an attack wave stays back on the friendly side of the objective and shells it
   while the tanks go in, instead of driving into the zone with them.
+- HUD size (menu slider, `pb_hud_scale` 0.75 - 2): PB's HUD text and zone markers scale together.
 - Colour-blind safe HUD colours (menu: "Colour-blind safe faction colours", `pb_hud_colorblind 1`): factions are drawn
   from the Okabe-Ito palette, which stays apart under red-green and blue-yellow colour blindness.
 - Tactics labels (menu: "Label each vehicle's tactic", `pb_hud_tactics 1`): every vehicle marker says what it is

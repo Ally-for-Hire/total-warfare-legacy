@@ -36,14 +36,18 @@ local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
 
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
+-- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
+local HudScale = CreateClientConVar("pb_hud_scale", "1", true, false, "Size of the PB HUD text and markers (0.75 - 2).", 0.75, 2)
+local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
 local function MakeFonts()
-	local H = ScrH()
-	surface.CreateFont("PB_Small", { font = "Tahoma", size = max(12, floor(H / 80)), weight = 600, extended = true })
-	surface.CreateFont("PB_Score", { font = "Tahoma", size = max(14, floor(H / 62)), weight = 800, extended = true })
-	surface.CreateFont("PB_Big", { font = "Tahoma", size = max(22, floor(H / 36)), weight = 900, extended = true })
+	local H, K = ScrH(), Scale()
+	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(H / 80)) * K), weight = 600, extended = true })
+	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(H / 62)) * K), weight = 800, extended = true })
+	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(H / 36)) * K), weight = 900, extended = true })
 end
 MakeFonts()
 hook.Add("OnScreenSizeChanged", "PB_HudFonts", function() MakeFonts() end)
+if cvars and cvars.AddChangeCallback then cvars.AddChangeCallback("pb_hud_scale", function() MakeFonts() end, "PB_HudFonts") end
 
 --- Text with a 1 px shadow, colour as numbers (no Color object per call).
 local function Text(Str, X, Y, R, G, B, A)
@@ -337,7 +341,7 @@ local function DrawZones()
 			local Dx, Dy, Dz = Zs.X[I] - Ex, Zs.Y[I] - Ey, Zs.Z[I] + 140 - Ez
 			local Dist = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
 			local C = (Zs.Cont[I] and Blink) and nil or Zs.Col[I]
-			local Size = max(18, min(34, 34 - Dist / 600))
+			local Size = max(18, min(34, 34 - Dist / 600)) * Scale()
 			surface.SetDrawColor(0, 0, 0, 200)
 			surface.DrawRect(S.x - Size / 2, S.y - Size / 2, Size, Size)
 			if C then surface.SetDrawColor(C.r, C.g, C.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
