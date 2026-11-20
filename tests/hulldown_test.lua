@@ -100,6 +100,7 @@ return function(Check, Root)
 	Check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 3 }) - 1 / 5) < 1e-9, "drive LOD: far and on course, 5 Hz")
 	Check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 40 }) - 1 / 15) < 1e-9 and math.abs(PB.Units.DriveDt({ DriveFar = false, DriveErr = 3 }) - 1 / 15) < 1e-9
 		and math.abs(PB.Units.DriveDt({ DriveFar = true }) - 1 / 15) < 1e-9, "drive LOD: turning, near a player, or no heading yet: 15 Hz")
+	Check(PB.Units.FastDt({ DriveFar = true }) == 0.4 and PB.Units.FastDt({}) == 0.1, "fast LOD: a far, calm vehicle runs the fast lane at 2.5 Hz, otherwise 10 Hz")
 
 	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
 	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.

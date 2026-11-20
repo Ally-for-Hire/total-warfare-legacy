@@ -102,6 +102,9 @@ local DRIVE_DT = 1 / 15
 -- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
 -- hulls overshoot at 10 Hz). Far/near is decided at the slow rate.
 local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
+-- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
+-- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
+local FAST_DT_FAR = 0.4
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
@@ -1915,6 +1918,9 @@ function Units.DriveDt(U)
 	return (U.DriveFar and (U.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
 end
 
+--- Fast lane interval for this vehicle now.
+function Units.FastDt(U) return U.DriveFar and FAST_DT_FAR or FAST_DT end
+
 function Units.NearestHuman2(Pos)
 	local Best = math.huge
 	for _, P in ipairs(player.GetHumans()) do
@@ -2198,7 +2204,7 @@ local function Pump(U, Now) -- a named function: a closure per unit per tick was
 		if not U.Alive then return end
 	end
 	if Now >= U.NextFast then
-		U.NextFast = Now + FAST_DT
+		U.NextFast = Now + Units.FastDt(U)
 		local T0 = SysTime()
 		U:Fast(Now)
 		local Ms = (SysTime() - T0) * 1000

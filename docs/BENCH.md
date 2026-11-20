@@ -68,7 +68,9 @@ and is most likely the mock's own methods (not proven).
 (heading error under 12 degrees), the drive lane steps at 5 Hz instead of 15. travel at N=24: PB Lua 126-206 -> 91-101
 us, calls 33.3 -> 24.5, userdata 34.8 -> 24.6, AIO 4.80 -> 1.72 per tick; distance covered in 40 s unchanged (7569 vs
 7545 u with the far rate forced to 15 Hz). First try keyed it on "no turn command" and never engaged: steering makes
-small corrections every step even on a straight route.
+small corrections every step even on a straight route. The fast lane of the same far, calm vehicles then steps at
+2.5 Hz (Units.FastDt; Sense runs in the slow step and clears DriveFar when a target appears): travel calls 24.5 ->
+18.9, userdata 24.6 -> 19.4 per tick; fight unchanged (67.4 calls).
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
