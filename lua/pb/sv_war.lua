@@ -87,12 +87,16 @@ local WetP = Vector()
 local function Outdoors(P)
 	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
 	WetP:SetUnpacked(P.x, P.y, P.z + 24)
-	if util.PointContents and bit.band(util.PointContents(WetP) or 0, CONTENTS_WATER) ~= 0 then return false end
+	local Cont = util.PointContents and util.PointContents(WetP) or 0
+	if bit.band(Cont, CONTENTS_WATER) ~= 0 or bit.band(Cont, CONTENTS_SOLID) ~= 0 then return false end
 	SkyTr.start, SkyTr.endpos = P + UpA, P + UpB
 	util.TraceLine(SkyTr)
 	local O = SkyTr.output
-	return O.HitSky or not O.Hit
+	-- Only a real skybox hit counts. A trace that hits nothing has left the world: under the map (owner, 2026-11-19,
+	-- gm_desertdriving_2017: every base under the map) the void above a point "hits nothing" too.
+	return O.HitSky == true and not O.StartSolid
 end
+PB.WarOutdoors = Outdoors
 
 local function NavCandidates(Anchor)
 	local Nav = PB.Nav
@@ -213,7 +217,8 @@ local function Place(Ply, Count, Add, UseNav)
 	local Existing = PB.ActiveBases()
 	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
 	local Tr = Ply:GetEyeTrace()
-	local Here = (Tr and Tr.Hit and not Tr.HitSky) and Tr.HitPos or Ply:GetPos()
+	local Aimed = Tr and Tr.Hit and not Tr.HitSky
+	local Here = Aimed and Tr.HitPos or Ply:GetPos()
 	local Yaw = Ply:EyeAngles().y
 	local Excl = PB.CV.Exclusion:GetFloat()
 
@@ -233,28 +238,16 @@ local function Place(Ply, Count, Add, UseNav)
 	local Anchors = {}
 	for _, B in ipairs(Existing) do Anchors[#Anchors + 1] = { x = B:GetPos().x, y = B:GetPos().y } end
 	if not Add then
-		Want = PresetWants(Cands, Count)
+		-- A map preset only when the player did not aim anywhere (looking at the sky): an aimed start goes where it points.
+		Want = not Aimed and PresetWants(Cands, Count) or nil
 		if Want then
 			Sep = math.sqrt((Want[1].x - Want[2].x) ^ 2 + (Want[1].y - Want[2].y) ^ 2)
 			Center = Vector((Want[1].x + Want[2].x) / 2, (Want[1].y + Want[2].y) / 2, Here.z)
-		elseif Count == 2 and Cands and #Cands > 1 then
-			-- Two armies: the longest drivable axis (the far ends of the player's connected area), pulled in to PRESET_SEP.
-			local function Far(P)
-				local B, BD = nil, -1
-				for _, C in ipairs(Cands) do
-					local D = (C.x - P.x) ^ 2 + (C.y - P.y) ^ 2
-					if D > BD then B, BD = C, D end
-				end
-				return B
-			end
-			local A = Far(Here)
-			local B = Far(A)
-			local D = math.sqrt((A.x - B.x) ^ 2 + (A.y - B.y) ^ 2)
-			local Mx, My = (A.x + B.x) / 2, (A.y + B.y) / 2
-			local K = D > PRESET_SEP and PRESET_SEP / D or 1
-			Want = { { x = Mx + (A.x - Mx) * K, y = My + (A.y - My) * K }, { x = Mx + (B.x - Mx) * K, y = My + (B.y - My) * K } }
-			Sep = D * K
-			Center = Vector(Mx, My, Here.z)
+		elseif Count == 2 then
+			-- Two armies, the war where the player is aiming: one base either side of the crosshair point, across the line
+			-- of sight (the front runs through the point the player picked), as far apart as the area allows.
+			Sep = math.min(Sep, PRESET_SEP)
+			Want = NC.WantPoints(Here.x, Here.y, Yaw + 90, 2, Sep / 2)
 		else
 			Want = NC.WantPoints(Here.x, Here.y, Yaw, Count, Sep / 2)
 		end

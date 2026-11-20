@@ -105,7 +105,8 @@ function Generate()
 		SkyTr.start, SkyTr.endpos = P + Vector(0, 0, 40), P + Up
 		util.TraceLine(SkyTr)
 		local Dry = not util.PointContents or bit.band(util.PointContents(P + Vector(0, 0, 24)) or 0, CONTENTS_WATER) == 0
-		if Dry and (SkyTr.output.HitSky or not SkyTr.output.Hit) then Sky[#Sky + 1] = P end
+		-- A real skybox hit only: a trace that hits nothing left the world (a point under the map).
+		if Dry and SkyTr.output.HitSky == true and not SkyTr.output.StartSolid then Sky[#Sky + 1] = P end
 		if I % 64 == 0 then PB.Sched.Yield() end
 	end
 	if #Sky > 0 then Candidates = Sky end
