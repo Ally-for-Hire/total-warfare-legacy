@@ -144,8 +144,9 @@ local function ApplyMod(job, ent, kind, data)
 	if kind == "mass" and not (type(data) == "table" and tonumber(data.Mass)) then return end
 	-- ACF-3 replaces the mass asked for on its own parts with ent.ACF.Mass (contraption_sv.lua PhysObj:SetMass) and
 	-- passes nil on while ACF has not worked that mass out yet; CFW's SetMass detour then throws. The throwing call
-	-- set no mass, so skipping it changes nothing but the error.
-	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and not (ent.ACF and ent.ACF.Mass) then return end
+	-- set no mass, so skipping it changes nothing but the error. Same condition as ACF's: without an ACF table the
+	-- normal SetMass runs and the modifier must too.
+	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
 	if CLIP_MODS[kind] then
 		P.HookRun = hook.Run

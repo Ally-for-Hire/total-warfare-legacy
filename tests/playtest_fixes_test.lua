@@ -67,7 +67,8 @@ return function(check, root)
 	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF = { Mass = 80 } }, "mass", { Mass = 50 })
 	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF_UserWeighable = true, ACF = {} }, "mass", { Mass = 50 })
 	PB.Paste.ApplyMod({}, {}, "mass", { Mass = 50 })
-	check(massCalls == 3, "paste: the mass modifier runs for ACF parts with a mass, user-weighable parts and props")
+	PB.Paste.ApplyMod({}, { IsACFEntity = true }, "mass", { Mass = 50 }) -- no ACF table: ACF does not replace the mass
+	check(massCalls == 4, "paste: the mass modifier runs for ACF parts with a mass or no ACF table, user-weighable parts and props")
 	duplicator.EntityModifiers, hook.Run = savedMods, savedRun
 
 	-- Reach attempts (sv_unit.lua + sv_brain.lua): a stalled attempt switches tool; a replaced order aborts without a lesson.

@@ -109,7 +109,10 @@ and timers) is tested with GLuaTest: one file per group in `lua/tests/pb/`, retu
 Helpers are in `lua/gluatest/extensions/pb.lua` (`PBTest`): a case with `async = true, coroutine = true` calls
 `PBTest.WaitForReady()` first and `PBTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
 spawn through `PBTest.SpawnProp` / `PBTest.SpawnBase` and set convars through `PBTest.SetConvar` with
-`afterEach = PBTest.Cleanup`, so the server is left as found. Only GLuaTest's own matchers exist (`equal`,
+`afterEach = PBTest.Cleanup`, so the server is left as found. `expect` exists only inside a case function (GLuaTest
+sets it in that function's environment): a file-level helper returns a value and the case asserts it. Addons that
+install detours late (ACF-3's PhysObj and Entity detours run 1 s after Initialize) may not be live yet when the
+suite starts: wait for them and check the live function before testing through them. Only GLuaTest's own matchers exist (`equal`,
 `beTrue`, `beLessThan`, ...; see its `skills/gluatest/LLM_GUIDE.md`). Run: `python tools/gluatest_ds.py` (a swarm clone
 with ACF-3 and CFW, about a minute; the main server is not touched).
 

@@ -193,6 +193,7 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
 | `lua/tests/pb/config.lua` | PB settings as the engine sees them: every Var in sh_config.lua is a registered pb_* convar whose default lies in its own bounds. |
 | `lua/tests/pb/fakedrive.lua` | Faked drive takeover with the engine's own LocalToWorld / WorldToLocal (the headless mock turns by yaw only): while PB moves a vehicle, every free... |
+| `lua/tests/pb/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
 | `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
 | `lua/tests/pb/scheduler.lua` | PB's scheduler on real server ticks: a periodic task runs on its interval; a task that keeps failing is switched off by the breaker (5 errors in... |
 | `lua/tests/pb/water.lua` | PB's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |
