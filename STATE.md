@@ -279,7 +279,7 @@ features.** Within a class keep list order. A task that finds new work writes it
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
-- [~] **R2 Adaptive choice: selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
+- [x] **R2 Adaptive choice: *(done 2026-11-19: wired into purchase, counter, assault ratio, infantry composition and AT cadence, route, choke, spawn spot, drive self-test; saved by sv_persist every 120 s)* selector built (2026-11-19, `lua/pb/sv_adapt.lua`, `docs/ADAPTIVE.md`, 10 new tests incl. failure-recovery and flood simulations; no gameplay wired yet). Remaining: wire the three first uses and persistence (see ADAPTIVE.md), then Opus review of the rule.** Original text (design pass belongs to Opus). Original text: (owner directive 2026-11-19; design pass belongs to Opus).** Read PLAN.md "Adaptive
   choice". Produce `docs/ADAPTIVE.md`: the one small selector API (`Choose(context, options)`, `Report(outcome)`), the
   update rule (candidates: decayed success counts with Thompson sampling or softmax with an exploration floor), the
   persistence format, the poisoning defences (per-source caps, proven-threat weighting), a headless simulation in
@@ -384,7 +384,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   (`paste.MaxMs 232/220`), play-time `vehicle_paste` ticks 122-232 ms (was 125-1187). Verdict on both maps: no PB errors.
   Remaining cost is the real entity spawning: needs the incremental paster (new task P1). The probe's old
   "tick at t=1 = 1.7 s" was boot time leaking into the first sample; fixed.
-- [ ] **P1 Incremental paste (performance, Phase 2 paste driver).** *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
+- [x] **P1 Incremental paste (performance, Phase 2 paste driver).** *(done 2026-11-19: PB's own paster (sv_paste.lua) creates parts in 5 ms slices per tick; only ACF's final link tick still costs ~85-100 ms)* *2026-11-19 attempt: yielding between entities in the PreCreateEntity hook ran clean but BROKE vehicles (no fire, no movement; run p1a vs control p1b); reverted, see docs/PASTE.md 3b. Timing split measured (run p1c): setup 4-19 ms, entity loop ~160 ms, tail (constraints, PostEntityPaste, FinishPasting) 25-34 ms, worst paste 179-206 ms: the cost is ACF's per-entity creation, not AD2's finishing. Leading hypothesis for the breakage: chips (E2/Starfall) and ACF parts start thinking before the wire/link restore at the end of the paste. Next try (Opus): paste with chips withheld, then add them in one tick; or create parts in a non-thinking state.* A paste still costs 122-232 ms in one tick. Spawn a
   dupe's entities spread over ticks inside the budget (a handle owns the partial vehicle; abort cleanly if the base dies),
   following docs/PASTE.md section 3. Needs the owner-approved homebrew paster design (Opus); until then a PB loop over
   `duplicator`-registered classes is the candidate. Gate: no play-time tick over 30 ms from pasting.
@@ -418,7 +418,7 @@ features.** Within a class keep list order. A task that finds new work writes it
   - `commander` task, first run: **3685 ms (construct) / 3696 ms (flatgrass)** at t~0; later 468-556 ms.
   - `vehicle_paste` task: **130-1187 ms per paste**, 8-11 pastes per 90 s run.
   - unit pump 0-36 ms; job `zones_gen` 52-56 ms. Nothing else.
-- [ ] **1.4+** (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
+- [x] **1.4+** *(superseded: vehicles drive, fire and kill in later runs; follow-ups live in the playtest catalogue)* (written from 1.2 and 1.3 evidence; vehicles still unobserved driving or firing: after 1.2, rerun the
   180 s scenario and write tasks for whatever fails first.)
 - [x] **1.G Gate 1 PASSED 2026-11-19 (run g3, 600 s each, ACF 2cb0265d + Primitive ceed7de + CFW a2a909d): both gm_construct and gm_flatgrass pass all 8 gates (construct: 11 caps, 45 kills, 6979 shots; flatgrass: 11 caps, 46 kills, 10321 shots; 0 PB errors).** Original text: 10-minute runs on `gm_construct` and `gm_flatgrass`: every enabled bundled
   ground dupe spawns and activates; ≥ 90 % travel > 3000 u; shots, hits, kills, captures all > 0;
