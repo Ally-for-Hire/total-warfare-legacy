@@ -109,6 +109,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 ## Development
 
+- `python tools/check.py [--gma]` - everything before a release: Lua compile, headless tests, regression guard,
+  addon.json, and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
 - `luajit tests/run_tests.lua` - headless tests for pathfinding (wall gap, shortest path, flank
   penalties), zone capture/contest/neutralize/ally rules, exclusion-respecting zone generation, and
   the ACF pack parser (synthetic SQL plus every real `pack.txt` in your ACF-3 checkout; set
