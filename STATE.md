@@ -52,6 +52,12 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 39 | Water on island maps (gm_guadalcanal): vehicles spawned into / routed through the sea | spawn spots, direct drives, wars split across water | spawn spots dry, direct drives dry, dry nav pieces for war sites and zones, half-submerged vehicles back out, amphibious (waterjet) vehicles allowed | F (live: war restarted on dry ground) |
 | 40 | Vehicle types that never move (AA15) rebought | | not bought again on a map after two never-moved recycles | F |
 | 41 | Client FPS 6.9 with the war on screen (60 wanted, prop2mesh on) | PB vehicles cost ~2/3 of the frame; the map and other addons hold the rest to ~24 FPS | hidden props NoDraw, small parts culled past 4000 u | F (measure: O, needs a focused window) |
+| 42 | Hitches 840-940 ms every ~35 s (goal: 66 sv / 60 fps) | Lua GC finishing a cycle on a 136-320 MB heap; ~5.2 MB/s garbage, mostly ACF (clock, turret slew, collision) and arw_afflictions; PB ~5 % | measured (`pb_live_report alloc/gc/hitches`); PB's own garbage cut (rows 43-46); gcspy pending | O (docs/PERF.md) |
+| 43 | Parked vehicles fully simulated (all 4 holding in the last report) | | dormancy: frozen, engines/turrets off, lanes skipped, 1 Hz sense; wakes on order/target/hit/move (`pb_unit_sleep`) | F T (live: O) |
+| 44 | Unseen travel pays physics, ACF drivetrain and the drive lane | | ghost travel along real routes beyond 7000 u, settle on clear dry ground (`pb_ghost_travel`, default 0) | F T (live: O) |
+| 45 | Awake overhead: calm aim at 10 Hz, AIO gun handler every Fast, mass sum every 0.5 s, Sense garbage | | calm aim 2 Hz, guns only while firing, mass after hits / 4 s, pooled Sense | F T |
+| 46 | Soldiers think at 20 Hz, a Vector per bot per tick | | think at next scan/shot, moving flag, no Scan closure | F |
+| 47 | Far fights silent ("the war should feel like something happening around you") | | distant war: sound-delayed directional rumble and flash (docs/AMBIENCE.md) | F T (live: O) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -473,3 +479,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-19: 1.6 and P2 done (m17 all gates pass, both maps). Gate 1.G (10 min) running as tag g1.
 - 2026-11-19: 1.4 done: Primitive/prop2mesh entities now spawn (owner stub, run m15). Next: 1.6 movement.
 - 2026-11-19: P4 done: PB's own dupe decoder, 25-40x faster than AD2 in game, exact against the oracle. Next: bugs (1.4 missing entities, 1.6 movement).
+- 2026-11-19: owner goal "make this cost 0 ms and look amazing". GC hitches measured (docs/PERF.md). Dormancy, ghost travel (off by default), fast-lane gating, pooled Sense, soldier think rates, distant-war ambience. Tests 500 pass; nothing checked live yet (owner away, no server launches while they play another game).

@@ -22,5 +22,20 @@ client ignored it) and PB's file channel `data/pb_live/cmd.txt`, read every 2 s,
 `-condebug` writes no console.log; `watch` then follows the live report instead (new errors, recycles, give-ups, team
 kills, lag windows).
 
+`pb_live_report <sub>` probes (write `data/pb_live/<sub>.json`; send through `cmd.txt`, e.g. `pb_live_report gc 90`):
+
+| Sub | What it measures |
+|---|---|
+| `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
+| `prof` | server hook/timer cost by name |
+| `alloc` | garbage per hook (KB/s) and total heap growth, ACF_OnTick listeners included |
+| `hitches` | the last 40 ticks over 100 ms with entity churn, ACF damage, paste, PB ms and heap drop |
+| `gc [W]` | Vector/Angle/Entity finalizers, one full collect timed, slow ticks with step multiplier default vs 400 (W s each) |
+| `gcspy [W]` | wraps `collectgarbage` for W s (default 120): every caller (except reads) with time, and whether slow ticks had one |
+| `physab`, `renderab` | A/B windows: physics frozen, PB vehicles/soldiers hidden |
+
+Client side: `pb_live_cl_prof`, `pb_live_cl_fps <tag>`, `pb_live_cl_classab`. The report also carries `Sleep` (sleeps,
+wakes by reason, ghosts, blind settles) and per unit `Dormant`, `SleptS`, `Ghost`, `GhostDist` (docs/PERF.md).
+
 Rules: launching or sending commands brings the game window forward, so only when the owner asked for live testing.
 Never change the owner's settings or addons from here; read, report, fix PB.
