@@ -853,7 +853,7 @@ function Unit:Drive(Now)
 	local W, A, S, D, Brake = false, false, false, false, false
 	local BP = self.Baseplate
 	local Speed = self.Vel:Length() * KMH
-	local Fwd = BP:GetForward()
+	local Fwd = self.Fwd or BP:GetForward() -- read once per step by Unit:DriveStep
 	local MyYaw = math_deg(math.atan2(Fwd.y, Fwd.x)) -- the yaw Fwd:Angle() would give, without an Angle per step
 
 	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
@@ -984,7 +984,11 @@ function Unit:DriveStep(Now)
 	if not IsValid(BP) or not IsValid(C) then return end -- Fast/Slow handle a removed vehicle
 	local T0 = SysTime()
 	self:ReadPose(BP, Now)
-	local Yaw = BP:GetAngles().y
+	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
+	-- forward vector's yaw gives the same rate as the plate's angles).
+	local Fwd = BP:GetForward()
+	self.Fwd = Fwd
+	local Yaw = math_deg(math.atan2(Fwd.y, Fwd.x))
 	if self.LastYaw and self.LastYawT and Now > self.LastYawT then
 		self.YawRate = math_NormalizeAngle(Yaw - self.LastYaw) / (Now - self.LastYawT)
 	end
@@ -998,7 +1002,7 @@ function Unit:DriveStep(Now)
 		if (self.CmdThr or 0) == -1 then
 			self.BackSince = self.BackSince or Now
 			if Now - self.BackSince > 1.2 then
-				if self.Vel:Dot(BP:GetForward()) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
+				if self.Vel:Dot(Fwd) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
 				self.BackSince = nil
 				if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
 			end
