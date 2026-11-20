@@ -46,6 +46,8 @@ PB reads three contraption fields: `ents`, `entsbyclass` (acf_ammo, acf_crew, ac
 acf_controller) and ACF's `ACF_AllCrewKilled`. Checked against CFW main 93f524d (2026-11-19: transform proxies,
 parenting tracking, families): a transform proxy (a turret's rotator) is no longer in any contraption and GetParent
 resolves through it, which PB does not depend on (it never reads rotators; ghost travel moves only parentless parts).
+The fields PB reads are pinned in the engine by `lua/tests/pb/cfw_contract.lua` (GLuaTest, `python tools/gluatest_ds.py`):
+a CFW update that changes them fails there instead of silently, since every PB read is guarded.
 
 | Where (function) | What | Guard | If missing |
 | --- | --- | --- | --- |
@@ -104,3 +106,10 @@ anti-armour weapons (`weapon_acf_bazooka`, `weapon_acf3r_smaw`, `weapon_acf_fim9
   from the unit brain). Feasibility is measured by the `--swep-bench` probe job; results in docs/SWEPS.md.
 - Custom NPC SWEPs with guided munitions (anti-armour, anti-air) are planned as a separate small addon, also required.
 - Test clones load it from `gmodds/addons_stage/acf3_sweps` (newest upstream, 3f90fc5 2026-10-25).
+
+## GLuaTest (development only, never required)
+
+`lua/tests/pb` and `lua/gluatest/extensions/pb.lua` are a GLuaTest suite (github.com/CFC-Servers/GLuaTest) for PB's
+engine-facing contracts; `python tools/gluatest_ds.py` runs it on a swarm clone. Both folders are excluded from the
+Workshop package: GLuaTest runs every suite it finds at map start (`gluatest_server_enable 1` by default), and PB's
+spawns bases and props. Newer GLuaTest versions send a usage ping unless `gluatest_http_hello 0`.

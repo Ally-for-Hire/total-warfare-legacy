@@ -29,6 +29,10 @@ return function(check, root)
 	check("share: a rival with no cap of its own is not starved", cmd.OverShare(a, 4) == false)
 	bases = { a }
 	check("share: one base keeps the whole cap", cmd.OverShare(a, 4) == false)
+	local savedCap, savedBases = cap, bases
+	cap, bases = 0, { a, b }
+	check("share: a global cap of 0 gives every base 0, not the share's floor of 1", cmd.CapNow(a, 0) == 0 and cmd.CapNow(b, 0) == 0)
+	cap, bases = savedCap, savedBases
 
 	-- Yield: Crimson holds the whole cap of 4, Azure is on 0.
 	b.GetMaxUnits, b.N, bases = function() return 8 end, 0, { a, b }

@@ -405,7 +405,7 @@ Commands.cvar = function(ply, args)
 end
 
 Commands.save = function(ply)
-	PB.Persist.Save()
+	if PB.Persist.Save() == false then return Reply(ply, "The saved PB layout is still loading; it is saved right after.") end
 	Reply(ply, "Saved PB layout for " .. game.GetMap())
 end
 

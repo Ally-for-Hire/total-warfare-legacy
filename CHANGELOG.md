@@ -63,6 +63,12 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- `pb_max_units 0` now means no vehicles (it still allowed one; with two bases the fair share also handed one out).
+- Saved bases could be lost: a base spawned or changed in the first seconds after a map load (a perma-prop addon
+  restoring its copy, a fast admin) saved over the previous session's file before PB had read it.
+- Pasting ACF parts no longer logs "entity modifier mass" errors (ACF-3 passed an unknown mass on; CFW threw).
+- In-engine test suite (GLuaTest, `tools/gluatest_ds.py`) for settings, CFW data, faked drive, scheduler, bases,
+  persistence and water; not shipped in the Workshop package.
 - The war HUD and menu show how many vehicles a side can field now (server cap, lag governor and fair share), not its paper cap; Escape closes the PB menu.
 - A finished war no longer leaves its bases' infantry and planning memory (and the dead vehicles it named) in memory.
 - Vehicles no longer wedge against their own base's console right after spawning: routes steer around it.

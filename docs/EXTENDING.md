@@ -102,9 +102,20 @@ renames only in-function locals and parameters (never fields, keys, globals, str
 when the plain one would hide a global (`List` -> `items`, `Ents` -> `entList`), and writes a file only when LuaJIT's
 instruction listing of the new file is identical to the old one (names are debug information only).
 
+## Test it in the engine (GLuaTest)
+
+What the headless tests can only mock (real convars, entities and NetworkVars, CFW, the engine's LocalToWorld, ticks
+and timers) is tested with GLuaTest: one file per group in `lua/tests/pb/`, returning `{ groupName, cases = {...} }`.
+Helpers are in `lua/gluatest/extensions/pb.lua` (`PBTest`): a case with `async = true, coroutine = true` calls
+`PBTest.WaitForReady()` first and `PBTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
+spawn through `PBTest.SpawnProp` / `PBTest.SpawnBase` and set convars through `PBTest.SetConvar` with
+`afterEach = PBTest.Cleanup`, so the server is left as found. Only GLuaTest's own matchers exist (`equal`,
+`beTrue`, `beLessThan`, ...; see its `skills/gluatest/LLM_GUIDE.md`). Run: `python tools/gluatest_ds.py` (a swarm clone
+with ACF-3 and CFW, about a minute; the main server is not touched).
+
 ## Check your work
 
 `python tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, regression guard, generated docs and
-language file current). For cost, the bench: `luajit tools/bench/pb_bench.lua --sizes 24 --only fight
+language file current); in the engine, `python tools/gluatest_ds.py`. For cost, the bench: `luajit tools/bench/pb_bench.lua --sizes 24 --only fight
 --calib tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).

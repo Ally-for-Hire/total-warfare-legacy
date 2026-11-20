@@ -30,6 +30,7 @@ of play (15 ms/s = 1 ms per tick at 66 tick).
 | 14 | Heap floor creeps outside PB | ACF-3 + others | long sessions | 49 -> 117-133 MB in 20 min | GC pauses grow over time | open, owner unnamed |
 | 15 | CFW replaces SetParent / GetParent / GetChildren / FollowBone for every entity | CFW | always (new 2026-11-19) | not measured | small per call, every addon | open |
 | 16 | A turret rotator sent positions of ~1e19 after a paste | CFW + ACF-3 | once | 44 DataTable warnings | console spam | unproven cause |
+| 17 | ACF-3 passes a nil mass on to `SetMass` for its own parts before it knows their mass; CFW's detour throws | ACF-3 (+ CFW) | pastes with a `mass` modifier | one Lua error per part | console errors; no mass set | PB skips that case |
 
 ## ACF-3
 
@@ -122,6 +123,11 @@ of play (15 ms/s = 1 ms per tick at 66 tick).
 - **Turret rotator glitch (cause unproven)**: one `acf_turret_rotator` sent `m_vStart` values up to ~1e19 (44 engine
   DataTable warnings) right after a paste, then stopped (2026-11-20). Rotators are what CFW's new transform proxies
   handle (`CFW.addTransformProxy("acf_turret", "Rotator", "acf_turret_rotator", "Turret")`).
+- **Nil mass from ACF (2026-11-20, GLuaTest run)**: ACF-3's `PhysObj:SetMass` detour (`contraption_sv.lua:399`, dev
+  539723b3) ignores the mass asked for on an ACF part (not user-weighable) and passes `ent.ACF.Mass` on, which is nil
+  until ACF has worked the mass out. CFW's own `SetMass` detour (`cfw/extensions/mass_sv.lua:9`) then fails on
+  `newMass - oldMass`. Any paste that applies a `mass` modifier early (AdvDupe2 applies it twice) hits it. Fix on the
+  ACF side: call `Contraption.SetMass` only when `Ent.ACF.Mass` is set; CFW could also ignore a nil mass.
 - Fixed upstream in that update: family counts going negative and family / mass hooks firing twice when a parented
   entity is removed; links leaking through `EntityRemoved`.
 
@@ -151,3 +157,4 @@ player-move hook 3 ms/s; LaserGun/momo/ToyBox ~410 KB/s garbage; proper_clipping
 4. Exit for the map-entity penetration loop (#3, filed as ACF-Team/ACF-3#738).
 5. A legality check that ignores parts still being pasted, so pastes can be spread over ticks by anyone (#12).
 6. CFW: measure the cost of the global `GetParent` / `SetParent` detours; check the rotator glitch (#15, #16).
+7. ACF-3 `PhysObj:SetMass`: do not pass a nil `ent.ACF.Mass` on (#17); CFW's mass detour could also skip a nil.

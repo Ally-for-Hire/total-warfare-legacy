@@ -46,8 +46,13 @@ local function Quarantine(path, why)
 end
 P.Quarantine = Quarantine
 
+-- Nothing is written before the map's save has been read once (P.Loaded, set by P.Load): a base spawned or changed in
+-- the first seconds (a perma-prop addon restoring its copy, an admin, a test) would otherwise save only the bases alive
+-- then, over the previous session's file, before P.Load reads it. A save asked for meanwhile is written right after.
+-- Returns false when the save was deferred.
 function P.Save()
-	if P.Loading then return end
+	if P.Loading then return false end
+	if not P.Loaded then P.SaveWanted = true return false end
 	local data = { Version = 1, Bases = {}, Zones = {} }
 	for _, base in ipairs(PB.ActiveBases()) do
 		if base:GetPersistent() then
@@ -63,6 +68,7 @@ function P.Save()
 	end
 	file.CreateDir("pb_bases/maps")
 	file.Write(MapFile(), util.TableToJSON(data, true))
+	return true
 end
 
 function P.SaveSoon()
@@ -73,11 +79,17 @@ hook.Add("PB_BaseChanged", "PB_Persist", function() P.SaveSoon() end)
 hook.Add("PB_ZonesChanged", "PB_Persist", function() P.SaveSoon() end)
 hook.Add("ShutDown", "PB_Persist", function() timer.Remove("PB_PersistSave") P.Save() end)
 
+-- After the first read (file or not) saving is allowed, and a save deferred until now is written.
+local function LoadDone()
+	P.Loaded = true
+	if P.SaveWanted then P.SaveWanted = nil P.SaveSoon() end
+end
+
 function P.Load()
 	local raw = file.Read(MapFile(), "DATA")
-	if not raw or raw == "" then return end
+	if not raw or raw == "" then return LoadDone() end
 	local data = #raw < 4e6 and P.Clean(util.JSONToTable(raw)) or nil
-	if not data then return Quarantine(MapFile(), #raw >= 4e6 and "too large" or "not a PB save") end
+	if not data then Quarantine(MapFile(), #raw >= 4e6 and "too large" or "not a PB save") return LoadDone() end
 
 	P.Loading = true
 	for _, rec in ipairs(data.Bases) do
@@ -108,10 +120,14 @@ function P.Load()
 	end
 	P.Loading = false
 	print(string.format("[PB] Restored %d bases and %d zones for %s", #(data.Bases or {}), #(data.Zones or {}), game.GetMap()))
+	LoadDone()
 end
 
 -- Delay so DT-restoring perma-prop addons and sandbox persistence spawn their copies first.
 hook.Add("InitPostEntity", "PB_PersistLoad", function() timer.Simple(3, P.Load) end)
+-- This file loaded after map start (not through autorun at boot): InitPostEntity has passed, so read the save now, or
+-- saving would stay deferred. A Lua reload keeps PB.Persist, so P.Loaded is already set and nothing is read twice.
+if P.Loaded == nil and CurTime() > 5 then timer.Simple(0, P.Load) end
 hook.Add("PostCleanupMap", "PB_PersistLoad", function()
 	-- Live units were wiped with the map; drop their brains and restore persistent bases/zones.
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i]:Shutdown() end

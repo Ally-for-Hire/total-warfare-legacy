@@ -64,9 +64,11 @@ should go through the adaptive selector once it exists (PLAN.md "Adaptive choice
 | 1 | Syntax, every file | `for f in $(find lua tools -name "*.lua"); do luajit -bl "$f" > /dev/null || echo "FAIL $f"; done` | instant |
 | 2 | Headless logic tests | `python tests/gen_fixtures.py` (once per clone) then `luajit tests/run_tests.lua`; `SKIPPED` means fixtures are missing | 1 s |
 | 3 | Regression guard | `python C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py lua tests tools` | 1 s |
-| 4 | Server scenarios, in parallel | `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag <name>` (prints verdicts; details: `python tools/analyze.py <name>-<map>`) | 2–4 min |
+| 4 | In-engine contracts (GLuaTest) | `python tools/gluatest_ds.py` (one swarm clone, ACF-3 + CFW; lua/tests/pb) | 1 min |
+| 5 | Server scenarios, in parallel | `python tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag <name>` (prints verdicts; details: `python tools/analyze.py <name>-<map>`) | 2–4 min |
 
-Run 1–3 after **every** edit. Run 4 only when the task says so. Runs end early on the first fatal PB error
+Run 1–3 after **every** edit. Run 4 after changing engine-facing code (entities, persistence, CFW reads, faked
+drive); run 5 only when the task says so. Runs end early on the first fatal PB error
 (fail-fast; a short grace window); use `--keep-going` only for discovery runs that should find more errors.
 Errors thrown inside other addons are listed as OUTSIDE and never end a run.
 

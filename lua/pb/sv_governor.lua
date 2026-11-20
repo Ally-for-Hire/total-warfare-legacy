@@ -41,8 +41,12 @@ end
 function Gov.LagMs(dedicated) return dedicated and Gov.LAG_MS or Gov.LAG_MS_LISTEN end
 local function Dedicated() return game ~= nil and game.IsDedicated ~= nil and game.IsDedicated() or false end
 
---- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers).
-function Gov.MaxUnits() return math.max(1, math.floor(PB.CV.MaxUnits:GetInt() * Gov.Scale + 0.5)) end
+--- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers). The floor keeps a small cap
+--- from scaling to nothing; an explicit pb_max_units 0 means no vehicles and stays 0.
+function Gov.MaxUnits()
+	local cap = PB.CV.MaxUnits:GetInt()
+	return cap <= 0 and 0 or math.max(1, math.floor(cap * Gov.Scale + 0.5))
+end
 function Gov.MaxNPCs() return math.max(math.min(PB.CV.MaxNPCs:GetInt(), PB.CV.SquadSize:GetInt()), math.floor(PB.CV.MaxNPCs:GetInt() * Gov.Scale + 0.5)) end
 function Gov.SpawnInterval() return PB.CV.SpawnInterval:GetFloat() / Gov.Scale end
 

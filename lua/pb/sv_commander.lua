@@ -197,6 +197,7 @@ Cmd.Yield = Yield
 --- governor-scaled cap leaves after the other bases' vehicles, held to its fair share while a rival is short of its own.
 function Cmd.CapNow(base, own)
 	local global = GlobalCap()
+	if global <= 0 then return 0 end -- no vehicles at all: the fair share's floor of 1 must not hand one out
 	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (#Units.All() + #V.Queue - own)))
 	local nb = #PB.ActiveBases()
 	if nb > 1 then

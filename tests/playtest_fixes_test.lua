@@ -58,6 +58,16 @@ return function(check, root)
 	PB.Paste.ApplyMod({}, {}, "proper_clipping", {})
 	local ok = pcall(function() return seen:IsValid(), seen:IsAdmin(), seen:SteamID(), seen:SomethingElse() end)
 	check(ok and seen:IsValid() == false and seen:IsPlayer() == false, "paste: the clip stand-in player answers player methods without erroring")
+	-- An ACF part whose ACF mass is not worked out yet: ACF would pass nil to SetMass, so the mass modifier is skipped;
+	-- once ACF knows the mass (or the part is user-weighable, or not ACF) the modifier runs as before.
+	local massCalls = 0
+	duplicator.EntityModifiers = { mass = function() massCalls = massCalls + 1 end }
+	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF = {} }, "mass", { Mass = 50 })
+	check(massCalls == 0, "paste: an ACF part without its ACF mass yet skips the mass modifier (ACF would pass nil on)")
+	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF = { Mass = 80 } }, "mass", { Mass = 50 })
+	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF_UserWeighable = true, ACF = {} }, "mass", { Mass = 50 })
+	PB.Paste.ApplyMod({}, {}, "mass", { Mass = 50 })
+	check(massCalls == 3, "paste: the mass modifier runs for ACF parts with a mass, user-weighable parts and props")
 	duplicator.EntityModifiers, hook.Run = savedMods, savedRun
 
 	-- Reach attempts (sv_unit.lua + sv_brain.lua): a stalled attempt switches tool; a replaced order aborts without a lesson.

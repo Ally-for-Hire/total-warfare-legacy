@@ -27,6 +27,8 @@ return function(check, root)
 	check(g.MaxUnits() == 1 and g.MaxNPCs() == 3 and g.SpawnInterval() == 80, "governor: caps at the floor keep one vehicle and one squad, buy 4x slower")
 	g.Scale = 1
 	check(g.MaxUnits() == 4 and g.MaxNPCs() == 12 and g.SpawnInterval() == 20, "governor: healthy, the configured caps")
+	PB.CV.MaxUnits = { GetInt = function() return 0 end }
+	check(g.MaxUnits() == 0, "governor: pb_max_units 0 means no vehicles (the floor of 1 is for scaled caps only)")
 	PB.CV = savedCV
 	-- The scheduler's per-tick budget follows the scale (sv_scheduler.lua RunTick computes it before anything runs).
 	local savedBudget, savedEnabled = PB.CV.BudgetMs, PB.CV.Enabled

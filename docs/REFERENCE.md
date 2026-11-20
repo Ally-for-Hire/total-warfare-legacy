@@ -140,6 +140,7 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_at.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
 | `lua/entities/pb_soldier.lua` | PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, docs/SOLDIER.md). |
 | `lua/entities/pb_zone/` | PB capture zone: a point the armies fight over (sv_zones.lua runs capture; auto zones are placed from the nav graph). |
+| `lua/gluatest/extensions/pb.lua` | Shared helpers for PB's GLuaTest suite (lua/tests/pb). |
 | `lua/pb/cl_ambience.lua` | Distant war, client side (docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
@@ -188,3 +189,10 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |
 | `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |
+| `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
+| `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
+| `lua/tests/pb/config.lua` | PB settings as the engine sees them: every Var in sh_config.lua is a registered pb_* convar whose default lies in its own bounds. |
+| `lua/tests/pb/fakedrive.lua` | Faked drive takeover with the engine's own LocalToWorld / WorldToLocal (the headless mock turns by yaw only): while PB moves a vehicle, every free... |
+| `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
+| `lua/tests/pb/scheduler.lua` | PB's scheduler on real server ticks: a periodic task runs on its interval; a task that keeps failing is switched off by the breaker (5 errors in... |
+| `lua/tests/pb/water.lua` | PB's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |
