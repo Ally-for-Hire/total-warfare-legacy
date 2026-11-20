@@ -48,6 +48,10 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 35 | Squads doing things forever | | squad movement on brains (direct / flank left / flank right / walk) | F |
 | 36 | Client FPS: vehicles drawn twice | dupes render physical props under a visual mesh | ACF's own visibility fix applied to PB vehicles that have a prop2mesh | F (FPS: O) |
 | 37 | War placed under the map (generated navmesh) | largest nav piece was underground | war sites and zones only under open sky | F |
+| 38 | Validation on the owner's ACF dev + Nadmod + PB soldiers (run fin1, 8 min) | | construct 7/8 gates (all_spawned fails), bigcity lite: all spawned, moved, fired, captured, no hits/kills; no PB errors; autotest on every PB vehicle: no ammo-link or AIO faults (dupe-native: unarmoured plates, WPV-12 drivetrain 2, AA-35 guidance 2) | R |
+| 39 | Water on island maps (gm_guadalcanal): vehicles spawned into / routed through the sea | spawn spots, direct drives, wars split across water | spawn spots dry, direct drives dry, dry nav pieces for war sites and zones, half-submerged vehicles back out, amphibious (waterjet) vehicles allowed | F (live: war restarted on dry ground) |
+| 40 | Vehicle types that never move (AA15) rebought | | not bought again on a map after two never-moved recycles | F |
+| 41 | Client FPS 6.9 with the war on screen (60 wanted, prop2mesh on) | PB vehicles cost ~2/3 of the frame; the map and other addons hold the rest to ~24 FPS | hidden props NoDraw, small parts culled past 4000 u | F (measure: O, needs a focused window) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
