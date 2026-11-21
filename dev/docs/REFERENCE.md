@@ -226,6 +226,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
 | `lua/pb/sv_unit_dormancy.lua` | Dormancy, ghost travel and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
+| `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props) and distance detail (small parts... |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |

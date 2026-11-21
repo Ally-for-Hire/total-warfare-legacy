@@ -97,6 +97,7 @@ local function LoadPB(cfg)
 	dofile(Root .. "lua/pb/sv_ground.lua")
 	dofile(Root .. "lua/pb/sv_unit.lua")
 	dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+	dofile(Root .. "lua/pb/sv_unit_render.lua")
 	pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua") -- absent in older checkouts (A/B runs)
 	local ambOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 	return m, w, ambOk
