@@ -32,8 +32,8 @@ local floor, min, max, sqrt, sin = math.floor, math.min, math.max, math.sqrt, ma
 
 local WHITE, NEUTRAL = Color(255, 255, 255), Color(170, 170, 170)
 local ALERT = { 255, 70, 50 }
-local MAX_DRAWN, MAX_LABELS, MAX_FEED = 48, 14, 6
-local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
+local MAX_DRAWN, MAX_FEED = 48, 6
+local UNIT_RANGE_SQR = 14000 * 14000
 
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
@@ -157,7 +157,7 @@ net.Receive(PB.Net.Units, function()
 	for i = n + 1, #Order do Order[i] = nil end
 	Us.N = n
 
-	-- The nearest MAX_DRAWN units are the only ones ever drawn (nearest first, so the first MAX_LABELS get text).
+	-- The nearest MAX_DRAWN units are the only ones ever drawn (text only on the one pointed at).
 	table.sort(Order, ByDist)
 	local nd = min(n, MAX_DRAWN)
 	for i = 1, nd do Us.Draw[i] = Order[i] end
@@ -446,10 +446,7 @@ local function DrawUnits()
 				local hp = Us.HP[i]
 				if hp > 0.5 then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 				surface.DrawRect(x - 10, y + 10, 20 * hp, 3)
-				if k <= MAX_LABELS and d2 < LABEL_RANGE_SQR then
-					surface.SetFont("PB_Small")
-					Text(Us.Label[i], x - Us.LabelW[i] / 2, y - 26, 255, 255, 255, 255)
-				end
+				-- No text near units on its own: pointing at a marker shows its card (DrawCard).
 				if Us.Eng[i] then
 					surface.SetFont("PB_Score")
 					Text("!", x + 11, y - 10, 255, 220, 60, 255)
