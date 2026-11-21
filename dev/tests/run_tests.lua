@@ -657,6 +657,8 @@ end
 dofile(Root .. "lua/pb/sv_quota.lua")
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
+dofile(Root .. "lua/pb/sv_general_think.lua")
+dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
 	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
 	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")

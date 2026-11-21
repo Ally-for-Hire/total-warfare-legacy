@@ -198,6 +198,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
 | `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge, flip, sink or high-centre, and... |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
+| `lua/pb/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
 | `lua/pb/sv_governor.lua` | Load governor (dev/docs/PERF.md, dev/PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices"). |
 | `lua/pb/sv_graph.lua` | Graph helpers shared by the nav graph (sv_nav.lua) and the vehicle lattice (sv_vnav.lua): a binary min-heap for A* and a connected-component... |
 | `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square... |
