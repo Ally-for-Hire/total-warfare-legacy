@@ -151,6 +151,7 @@ function Units.Create(base, entry, entList, controllers)
 	}, Unit)
 
 	for _, ent in ipairs(entList) do ent.PB_Unit = u end
+	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every PB move
 	Units.List[#Units.List + 1] = u
 	return u
 end
@@ -1478,6 +1479,7 @@ end
 -- engine, or without a working gun is death after its grace (ACF's legality checks disable parts for a few seconds).
 -- Parts are listed once after the paste settles, so a check walks only those few parts.
 local HEAVY_DAMAGE, CREW_LEFT = 0.5, 0.5
+local function Depots() local cv = PB.CV.Resupply return cv ~= nil and cv:GetBool() end -- sv_resupply.lua
 local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 }
 local function Working(list)
 	local n = 0
@@ -1495,6 +1497,30 @@ local function Listed(t, name, out)
 		if e then out[#out + 1] = e end
 	end
 	return out
+end
+
+-- ACF crew take G-force damage from frame-to-frame position (acf_crew EnforceGForces: 5 G hurts, 9 G kills) and ACF
+-- destroys the whole contraption at 4 dead crew. PB moves vehicles by position (fake drive, the unseen hand-off, unstick
+-- lifts), which reads as huge G: vehicles drove off fine and then blew up. A PB crew gets its own crew type without G
+-- damage (shells, fire and spall still kill it); the shared ACF crew type is never touched.
+local NO_G = { Damages = false }
+function Units.GuardCrew(crews)
+	for i = 1, #crews do
+		local c = crews[i]
+		local real = IsValid(c) and c.CrewType
+		if real and not real.PB_Guard then
+			local g = setmetatable({ Damages = false }, { __index = real.GForceInfo or NO_G })
+			c.PB_RealCrewType = real
+			c.CrewType = setmetatable({ PB_Guard = true, GForceInfo = g }, { __index = real })
+		end
+	end
+end
+
+function Units.UnguardCrew(crews)
+	for i = 1, #crews do
+		local c = crews[i]
+		if IsValid(c) and c.PB_RealCrewType then c.CrewType, c.PB_RealCrewType = c.PB_RealCrewType, nil end
+	end
 end
 
 function Unit:ListCombatParts()
@@ -1522,7 +1548,8 @@ function Unit:OutOfFight()
 				rounds = rounds + (tonumber(c.Amount) or math.huge)
 			end
 		end
-		if rounds <= 0 then return "no_ammo", true end
+		-- With supply depots an empty vehicle drives home and rearms (the retreat in Unit:Slow); without, it is done.
+		if rounds <= 0 and not Depots() then return "no_ammo", true end
 	end
 	if self.Health < HEAVY_DAMAGE then return "heavy_damage", true end
 	if #p.Crews > 0 then
@@ -1627,9 +1654,10 @@ function Unit:Slow(now)
 
 	-- Retreat: badly hurt or out of main-gun ammo -> go home and recycle for a partial refund.
 	local order = self.Order
-	if (not order or order.Type ~= "retreat") and self.Diff.Retreat > 0 then
+	local depots = Depots()
+	if (not order or order.Type ~= "retreat") and (self.Diff.Retreat > 0 or depots) then
 		local noAmmo = self:OutOfAmmo()
-		if self.Health < self.Diff.Retreat + 0.1 or noAmmo then
+		if self.Diff.Retreat > 0 and self.Health < self.Diff.Retreat + 0.1 or noAmmo then
 			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
 			order = self.Order
 		end
@@ -2153,6 +2181,10 @@ function Unit:Die(why)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 	end
 	self.DeathWhy = why or "?"
+	-- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
+	local now = CurTime()
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
 	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
 	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()

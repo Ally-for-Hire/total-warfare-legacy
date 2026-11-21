@@ -98,6 +98,13 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Vehicles that drove off fine and then blew up, or died "randomly":** ACF reads crew G-force from how far a crew
+  member moves each frame, and PB sometimes moves vehicles by position (fake driving, the hand-off for vehicles nobody
+  sees, unstick and flip lifts). That read as 9+ G, killed the crew, and ACF then destroys the whole vehicle. PB crews no
+  longer take G-force damage (shells, fire and spall still kill them); a vehicle you hand back to yourself feels G again.
+- A PB vehicle that ran out of ammo was written off on the spot; with supply depots on it now drives home and rearms.
+- Every PB vehicle death prints one `[PB-death]` console line (cause, age, time since last hit, fake drive), so any
+  death that is not combat stands out.
 - Your own AI- or chip-driven contraptions fight on their own account: their hits on PB no longer make a faction
   hostile to you. The tank you sit in, your hand weapons and props you throw still count.
 - GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
