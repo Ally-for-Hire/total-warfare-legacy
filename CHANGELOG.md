@@ -2,6 +2,10 @@
 
 ## Unreleased (after 0.1.0)
 
+### Plays better
+- Held zones are forward supply depots: a zone a side holds and nobody contests repairs, rearms and refuels that side's
+  vehicles, and players not at war with it, inside the zone's radius. Taking ground now keeps an army in the fight.
+
 ### Weighs less
 - How each vehicle drives (top speed, pivot rate, braking, turning circle) is remembered per map across sessions,
   so a new session's first vehicles already plan corners and fake-drive on measured numbers.

@@ -1,7 +1,8 @@
 -- Base supply crates: every PB base is a depot. A vehicle parked within resupply_radius of a base it is not at war with
 -- comes back to full health, ammo and fuel, free and without limit, through ACF's own repair path (the one
 -- weapons/acf_torch uses: direct heal, then ACF_OnRepaired and ACF.RefreshCondition, never fake negative damage).
--- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight.
+-- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight. A zone held
+-- uncontested is a forward depot of its owner inside the zone's radius, for its units and players not hostile to it.
 PB = PB or {}
 local R = PB.Resupply or {}
 PB.Resupply = R
@@ -74,11 +75,25 @@ local function Gather(set)
 	return Buf
 end
 
-local function DepotFor(pos, ply, r2)
+--- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a zone held uncontested by a base,
+--- within the zone's own radius (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, zone.
+function R.DepotFor(pos, hostile, r2)
 	for base in pairs(PB.Bases) do
-		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= r2 and not (ply and PB.PlayerHostileTo(ply, base)) then return base end
+		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= r2 and not hostile(base) then return base end
+	end
+	local zones = PB.Zones and PB.Zones.Set
+	if not zones then return end
+	for z in pairs(zones) do
+		if IsValid(z) and not z:GetContested() then
+			local owner, rad = z:GetOwnerBase(), z:GetRadius()
+			if IsValid(owner) and pos:DistToSqr(z:GetPos()) <= rad * rad and not hostile(owner) then return owner, z end
+		end
 	end
 end
+local Asker -- the player whose depot is being found (Hostile reads it: no closure per call)
+local function PlayerHostile(base) return PB.PlayerHostileTo(Asker, base) end
+local AskUnit
+local function UnitHostile(base) return base ~= AskUnit.Base and PB.BasesHostile(AskUnit.Base, base) end
 
 --- Players' vehicles and PB units parked at a depot, quiet for QUIET_S s, each at most once per EVERY_S s.
 function R.Step()
@@ -90,14 +105,17 @@ function R.Step()
 		local veh = ply:InVehicle() and ply:GetVehicle()
 		local con = IsValid(veh) and veh.CFW_GetContraption and veh:CFW_GetContraption()
 		if con and con.ents and now >= (con.PB_SupplyAt or 0) and now - (con.PB_HitAt or -99) >= QUIET_S then
-			local base = DepotFor(veh:GetPos(), ply, r2)
+			Asker = ply
+			local base, zone = R.DepotFor(veh:GetPos(), PlayerHostile, r2)
+			Asker = nil
 			if base then
 				con.PB_SupplyAt = now + EVERY_S
 				local n = R.Contraption(Gather(con.ents))
 				for i = #Buf, 1, -1 do Buf[i] = nil end -- drop the references until the next use
 				if n > 0 then
 					R.Served = (R.Served or 0) + 1
-					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", base:GetFactionName(), n), Color(0, 208, 255))
+					local where = zone and zone:GetZoneName() ~= "" and (base:GetFactionName() .. " " .. zone:GetZoneName()) or base:GetFactionName()
+					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
 				end
 			end
 		end
@@ -105,10 +123,12 @@ function R.Step()
 	local units = PB.Units and PB.Units.List
 	if not units then return end
 	for _, u in ipairs(units) do
-		if u.Alive and u.AtHome and IsValid(u.Base) and u.Pos and now >= (u.SupplyAt or 0) and now - (u.LastHit or -99) >= QUIET_S
-			and u.Pos:DistToSqr(u.Base:GetPos()) <= r2 then
-			u.SupplyAt = now + EVERY_S
-			R.Contraption(u.Ents)
+		if u.Alive and IsValid(u.Base) and u.Pos and now >= (u.SupplyAt or 0) and now - (u.LastHit or -99) >= QUIET_S then
+			AskUnit = u
+			local depot = R.DepotFor(u.Pos, UnitHostile, r2)
+			AskUnit = nil
+			u.SupplyAt = now + (depot and EVERY_S or TICK_S * 2)
+			if depot then R.Contraption(u.Ents) end
 		end
 	end
 end
