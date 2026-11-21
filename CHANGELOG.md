@@ -102,6 +102,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles remember how their type drives: top speed, pivot rate, braking and turning circle measured by one vehicle
+  are used by the next of the same type from its first corner, and by PB's background driving (which read these numbers
+  but nothing ever wrote them).
 - Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
   8000 u apart, around the crosshair), and the zones between them spread to match.
 - Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and

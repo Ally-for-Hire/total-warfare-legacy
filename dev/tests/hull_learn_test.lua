@@ -1,0 +1,32 @@
+-- One record of how each dupe drives (Units.Hull, owner STATE 194: features feed each other). What a vehicle measures on
+-- real physics (top speed, pivot rate, braking, turning circle; Unit:LearnDrive) is kept per dupe: the next vehicle of
+-- that dupe plans its corners with it from the first one, and fake drive (FD.Learned, the same table: it was read but
+-- never written) moves it like the real thing. Nothing is learned while faked: the model would teach itself.
+return function(check, root)
+	local units, meta = PB.Units, PB.Units.Meta
+	local entry = { ID = "hull-test" }
+	units.Hull[entry.ID] = nil
+	local u = setmetatable({ Entry = entry, Vel = Vector(400, 0, 0), Wheeled = true, CmdThr = 1, CmdTurn = 0 }, { __index = meta })
+	for t = 1, 20 do u:LearnDrive(t * 0.1) end -- cruising flat out
+	u.CmdTurn, u.CmdTurnT, u.YawRate = 1, 2, 30
+	for t = 21, 40 do u:LearnDrive(t * 0.1) end -- a long turn: radius = speed / yaw rate
+	local h = units.Hull[entry.ID]
+	check(h and h.Vmax and h.Vmax >= 390, "hull: a dupe's top speed is kept from real driving")
+	check(h and h.TurnRadius and math.abs(h.TurnRadius - 400 / math.rad(30)) < 120, "hull: and its turning circle")
+
+	local fresh = units.Create and units.SeedHull and setmetatable({ Entry = entry }, { __index = meta })
+	units.SeedHull(fresh)
+	check(fresh.TurnRadius == h.TurnRadius, "hull: the next vehicle of that dupe starts with it (corner planning from the first corner)")
+
+	local fake = setmetatable({ Entry = { ID = "hull-fake" }, Vel = Vector(900, 0, 0), Wheeled = true, CmdThr = 1, CmdTurn = 0, Fake = true }, { __index = meta })
+	units.Hull["hull-fake"] = nil
+	for t = 1, 20 do fake:LearnDrive(t * 0.1) end
+	check(units.Hull["hull-fake"] == nil or units.Hull["hull-fake"].Vmax == nil, "hull: nothing is learned while PB fakes the drive")
+
+	dofile(root .. "lua/pb/sv_fakedrive.lua")
+	local fd = PB.FakeDrive
+	check(fd.Learned == units.Hull, "hull: fake drive reads the same record")
+	local plain = fd.Model(400, 12000, false, 150, 80)
+	local learned = fd.Model(400, 12000, false, 150, 80, { TurnRadius = 1200 })
+	check(learned.TurnRadius > plain.TurnRadius + 300, "hull: a faked car turns on its measured circle")
+end

@@ -136,6 +136,22 @@ end
 
 -- Creation & activation --------------------------------------------------------------------------
 
+--- How each dupe drives, measured on real physics by its vehicles (Unit:LearnDrive): [dupe id] = { Vmax (u/s), Yaw
+--- (pivot deg/s, tracked), BrakeDecel (u/s2), TurnRadius (u) }. The corner planner of the next vehicle of that dupe
+--- starts from it (Units.SeedHull) and fake drive moves it by it (FD.Learned is this table).
+Units.Hull = Units.Hull or {}
+function Units.HullFor(entry)
+	local id = entry and entry.ID
+	if id == nil then return nil end
+	local h = Units.Hull[id]
+	if not h then h = {} Units.Hull[id] = h end
+	return h
+end
+function Units.SeedHull(u)
+	local h = u.Entry and u.Entry.ID ~= nil and Units.Hull[u.Entry.ID]
+	if h then u.BrakeDecel, u.TurnRadius = u.BrakeDecel or h.BrakeDecel, u.TurnRadius or h.TurnRadius end
+end
+
 function Units.Create(base, entry, entList, controllers)
 	Units.NextId = Units.NextId + 1
 	local diff = PB.Difficulty[math_Clamp(base:GetDifficulty(), 1, 4)]
@@ -149,6 +165,7 @@ function Units.Create(base, entry, entList, controllers)
 		AimOffset = Vector(), AimOffsetTarget = Vector(), NextAimRoll = 0, NextLase = 0, NextMissile = 0,
 		SmokeUntil = 0, NextSmoke = 0, HaltUntil = 0, FlipTime = 0, LastHit = 0, KeyParts = {},
 	}, Unit)
+	Units.SeedHull(u)
 
 	for _, ent in ipairs(entList) do ent.PB_Unit = u end
 	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every PB move
@@ -1393,6 +1410,7 @@ end
 --- 700 u radius for wheels, 300 u for tracks).
 local TURN_SETTLE = 0.6
 function Unit:LearnDrive(now)
+	if self.Fake then self.LearnV, self.LearnT = nil, nil return end -- PB's own model would only teach itself
 	local v, lastT = self.Vel:Length(), self.LearnT
 	if lastT and now > lastT then
 		local dt = now - lastT
@@ -1402,6 +1420,17 @@ function Unit:LearnDrive(now)
 		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and v > 40 and math_abs(self.YawRate or 0) > 3 then
 			local r = v / math.rad(math_abs(self.YawRate))
 			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or r) * 0.9 + r * 0.1))
+		end
+		local h = Units.HullFor(self.Entry)
+		if h then
+			h.BrakeDecel, h.TurnRadius = self.BrakeDecel or h.BrakeDecel, self.TurnRadius or h.TurnRadius
+			local turn = self.CmdTurn or 0
+			-- Top speed: the peak held under full throttle on the straight, slowly forgotten (a damaged engine, a new map).
+			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then h.Vmax = math_max((h.Vmax or 0) * (1 - 0.002 * dt * 15), v) end
+			-- Pivot rate (tracks): a held turn at walking pace, once the yaw rate has built up.
+			if not self.Wheeled and turn ~= 0 and v < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
+				h.Yaw = (h.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
+			end
 		end
 	end
 	self.LearnV, self.LearnT = v, now

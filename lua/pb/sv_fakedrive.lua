@@ -36,7 +36,8 @@ FD.TopSpeed = topSpeed
 
 --- A vehicle's limits from its parts. powerKw: summed engine peak power (ACF PeakPower), massKg: whole vehicle,
 --- tracked: drives on tracks (neutral steer), halfL / halfW: hull half length and width (u). learned (optional): the
---- dupe's measured top speed (u/s) and yaw rate (deg/s) from real driving, which pull the prior toward the truth.
+--- dupe's measured top speed (u/s), pivot rate (deg/s) and turning circle (u) from real driving (PB.Units.Hull), which
+--- pull the prior toward the truth.
 function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
 	local kind = tracked and "tracked" or "wheeled"
 	local power, mass = math.max(1, (powerKw or 0) * 1000), math.max(500, massKg or 0)
@@ -57,6 +58,7 @@ function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
 	if learned then
 		if learned.Vmax and learned.Vmax > 0 then model.Vmax = 0.3 * model.Vmax + 0.7 * learned.Vmax end
 		if learned.Yaw and learned.Yaw > 0 and tracked then model.PivotDps = 0.3 * model.PivotDps + 0.7 * learned.Yaw end
+		if learned.TurnRadius and learned.TurnRadius > 0 and not tracked then model.TurnRadius = 0.3 * model.TurnRadius + 0.7 * learned.TurnRadius end
 	end
 	return model
 end
@@ -113,7 +115,8 @@ end
 
 -- Taking a vehicle over (server, with the unit code loaded) ----------------------------------------------------------
 
-FD.Learned = FD.Learned or {} -- [dupe id] = { Vmax, Yaw } measured while it drove on real physics
+-- [dupe id] = { Vmax, Yaw, BrakeDecel, TurnRadius }: PB.Units.Hull, filled by Unit:LearnDrive while it drove on real physics.
+FD.Learned = PB.Units and PB.Units.Hull or FD.Learned or {}
 
 local Units = PB.Units
 local Unit = Units and Units.Meta
