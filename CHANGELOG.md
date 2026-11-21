@@ -102,6 +102,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Bases stop spawning vehicles where they cannot get out: a vehicle that has tried to leave its spawn for 45 s marks
+  that spot bad at once, and the spot search then looks further out instead of offering the same walled-in spots
+  (seen on bigcity: generation after generation stuck in one yard).
 - Vehicles drive with far fewer inputs and stay on the road: throttle is pressed once and held, speed is kept with the
   brake, steering only corrects when the vehicle would really miss, and corners are planned: brake on the straight
   before them and start the turn early, from each vehicle's own measured braking and turning circle. On a three-corner

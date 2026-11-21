@@ -252,7 +252,7 @@ end
 --- Spawn spots learn: every clear candidate is offered to PB.Adapt (context = the base's area, option = a 256 u cell of the
 --- map), prior = how good the ray order says it is. A spot whose vehicle stalled (Unit:ReportSpot 0) loses share; one whose
 --- vehicle got away keeps it. The map's own geometry decides which spots are bad, nothing is hand-listed.
-V.Spot = V.Spot or PB.Adapt.New({ Name = "spawn spot" })
+V.Spot = V.Spot and PB.Adapt.Adopt and PB.Adapt.Adopt(V.Spot) or V.Spot or PB.Adapt.New({ Name = "spawn spot" })
 function V.SpotCtx(basePos) return "s:" .. math.floor(basePos.x / 1024) .. ":" .. math.floor(basePos.y / 1024) end
 function V.SpotKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.y / 256) end
 
@@ -285,11 +285,16 @@ local NAV_REACH = 1500
 local DownTr = {}
 local DownData = { output = DownTr, mask = MASK_SOLID_BRUSHONLY }
 
---- Clear spots on rings around Center (up to 5, best first by the ray order); onNav(p) -> ok, node filters them.
+--- Clear spots on rings around Center (up to 5, best first by the ray order); onNav(p) -> ok, node filters them. A spot
+--- that has trapped vehicles (V.Spot shunned: estimate under SPOT_SHUN) does not count toward the five, so the search
+--- goes out to further rings for spots that work; shunned ones are kept only as a last resort when nothing else is clear.
+local SPOT_SHUN, RINGS = 0.5, 6
+V.SpotRings, V.SpotShun = RINGS, SPOT_SHUN -- the debug overlay draws the same rings
 local function RaySpots(center, footprint, facing, filter, onNav, nav)
 	local step = 360 / 12
-	local cands, seen = {}, {}
-	for ring = 1, 4 do
+	local cands, seen, shunned = {}, {}, {}
+	local ctx = V.SpotCtx(center)
+	for ring = 1, RINGS do
 		local dist = 250 + footprint * 1.4 * ring
 		for i = 0, 11 do
 			-- 0, +30, -30, +60, -60 ... degrees around the preferred facing
@@ -320,12 +325,18 @@ local function RaySpots(center, footprint, facing, filter, onNav, nav)
 					prior = prior + (exit - 0.6) * 0.5 - (exit < 0.35 and 0.3 or 0)
 					-- A way out through cells where this width wedged before (learned, Units.Choke) is a worse spot.
 					if PB.Units and PB.Units.ChokePenalty then prior = prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(footprint, hit, exitYaw)) end
-					cands[#cands + 1] = { P = hit, Key = key, Prior = math.Clamp(prior, 0.1, 0.95), Yaw = exitYaw }
-					if #cands >= 5 then return cands end
+					local c = { P = hit, Key = key, Prior = math.Clamp(prior, 0.1, 0.95), Yaw = exitYaw }
+					if V.Spot:Shunned(ctx, key, c.Prior, SPOT_SHUN) then
+						shunned[#shunned + 1] = c
+					else
+						cands[#cands + 1] = c
+						if #cands >= 5 then return cands end
+					end
 				end
 			end
 		end
 	end
+	if #cands == 0 then return shunned end
 	return cands
 end
 

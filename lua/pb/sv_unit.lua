@@ -515,6 +515,19 @@ function Unit:ReportSpot(outcome)
 	if v and v.SpotKey and IsValid(self.Base) then v.Spot:Report(v.SpotCtx(self.Base:GetPos()), v.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
 end
 
+local SPAWN_ESCAPE_S, SPAWN_ESCAPE_R2 = 45, 1500 * 1500
+--- Whether this vehicle got away from its spawn spot: 1500 u away is a good spot; SPAWN_ESCAPE_S s of wanting to move
+--- while still inside that radius is a bad one, reported then instead of only when the watchdog recycles it, so the
+--- next vehicle from this base is not sent to the same walled-in spot (bigcity: generations stuck in one yard).
+function Unit:SpawnEscape(now)
+	if self.SpotDone or not self.SpawnPos then return end
+	if self.Pos:DistToSqr(self.SpawnPos) > SPAWN_ESCAPE_R2 then self:ReportSpot(1) return end
+	local last = self.EscapeT or now
+	self.EscapeT = now
+	if self.WantsMove then self.EscapeS = (self.EscapeS or 0) + math_min(now - last, 2) end
+	if (self.EscapeS or 0) >= SPAWN_ESCAPE_S then self:ReportSpot(0) end
+end
+
 function Unit:Waypoint()
 	local p = self.Path
 	return p and p[self.PathIdx]
@@ -1846,7 +1859,7 @@ function Unit:Slow(now)
 		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
 		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
 	end
-	if not self.SpotDone and self.SpawnPos and self.Pos:DistToSqr(self.SpawnPos) > 1500 * 1500 then self:ReportSpot(1) end
+	self:SpawnEscape(now)
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
 	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
