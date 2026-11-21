@@ -335,50 +335,60 @@ function Inf.ArmorKnown(base, now)
 	return false
 end
 
---- Called by the commander each plan: keeps squads attached to vehicles that need escorts, and
---- sends spare squads to the zone orders the base's vehicles are working.
-function Inf.Plan(base, units, infos)
-	if not PB.CV.Infantry:GetBool() then return end
-	local squads = Inf.ForBase(base)
-
-	-- Production: one squad at a time. Anti-tank teams first, while the base knows of enemy vehicles and can pay
-	-- twice their price; then rifle squads, each up to its own cap.
-	local now = CurTime()
-	if now >= (base.PBState.NextSquad or 0) then
-		local rifles, teams = 0, 0
-		for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
-		local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
-		local role, price
-		if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
-			role, price = "at", atPrice
-		elseif rifles < PB.CV.SquadsPerBase:GetInt() and points >= SQUAD_PRICE * 2 then
-			role, price = "rifle", SQUAD_PRICE
-		end
-		if role then
-			local s = Inf.SpawnSquad(base, nil, role)
-			base.PBState.NextSquad = now + 8
-			if s then
-				base:SetPoints(base:GetPoints() - price)
-				squads[#squads + 1] = s
-			end
-		end
+--- Production: one squad at a time (8 s apart), appended to Squads. Anti-tank teams first, while the base knows of
+--- enemy vehicles and can pay twice their price; then rifle squads, each up to its own cap.
+function Inf.Produce(base, squads, now)
+	if now < (base.PBState.NextSquad or 0) then return end
+	local rifles, teams = 0, 0
+	for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
+	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
+	local role, price
+	if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+		role, price = "at", atPrice
+	elseif rifles < PB.CV.SquadsPerBase:GetInt() and points >= SQUAD_PRICE * 2 then
+		role, price = "rifle", SQUAD_PRICE
 	end
+	if not role then return end
+	local s = Inf.SpawnSquad(base, nil, role)
+	base.PBState.NextSquad = now + 8
+	if s then
+		base:SetPoints(base:GetPoints() - price)
+		squads[#squads + 1] = s
+	end
+end
 
-	-- Escort priority: MBTs first, then anything going toward contact.
-	local needy = {}
+-- Escort priority: MBTs first, then the most powerful. One reused list (the commander plans every few seconds).
+local Needy = {}
+local function EscortFirst(a, b)
+	local am, bm = a.Role == "MBT" and 1 or 0, b.Role == "MBT" and 1 or 0
+	if am ~= bm then return am > bm end
+	return (a.Power or 1) > (b.Power or 1)
+end
+--- The base's vehicles that want an escort and have none, best first. The list is reused: read it before the next call.
+function Inf.EscortNeeds(units)
+	for i = #Needy, 1, -1 do Needy[i] = nil end
 	for _, u in ipairs(units) do
-		if u.Activated and u.Alive and not u.Squad and not (u.Order and u.Order.Type == "retreat") then needy[#needy + 1] = u end
+		if u.Activated and u.Alive and not u.Squad and not (u.Order and u.Order.Type == "retreat") then Needy[#Needy + 1] = u end
 	end
-	table.sort(needy, function(a, b)
-		local am, bm = a.Role == "MBT" and 1 or 0, b.Role == "MBT" and 1 or 0
-		if am ~= bm then return am > bm end
-		return (a.Power or 1) > (b.Power or 1)
-	end)
+	table.sort(Needy, EscortFirst)
+	return Needy
+end
 
+--- A squad with no other job joins the first zone order the base's vehicles are working (Infos from the commander).
+function Inf.AssignSpare(s, infos)
+	local i = infos[1]
+	if not i then return end
+	local z = i.Zone
+	if not (s.Order and s.Order.Zone == z) then Inf.SetOrder(s, { Type = "capture", Zone = z, Pos = z:GetPos() }) end
+end
+
+--- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that
+--- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order.
+function Inf.AssignEscorts(base, squads, needy, infos, now)
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
-		elseif Inf.Hunt(s, CurTime(), s.Role == "at" and PB.CV.ATRange:GetFloat() or 3000) then -- a lone hostile vehicle nearby beats escort duty; anti-tank teams look as far as they launch
+		elseif Inf.Hunt(s, now, s.Role == "at" and PB.CV.ATRange:GetFloat() or 3000) then -- anti-tank teams look as far as they launch
 			Inf.Attach(s, nil)
 		elseif not s.Escort then
 			local pos = s.Pos or base:GetPos()
@@ -390,12 +400,19 @@ function Inf.Plan(base, units, infos)
 			if best and bestD < 6000 * 6000 then
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
-			elseif infos[1] then
-				local z = infos[1].Zone
-				if not (s.Order and s.Order.Zone == z) then Inf.SetOrder(s, { Type = "capture", Zone = z, Pos = z:GetPos() }) end
+			else
+				Inf.AssignSpare(s, infos)
 			end
 		end
 	end
+end
+
+--- Called by the commander each plan: buys squads, then gives every squad its job.
+function Inf.Plan(base, units, infos)
+	if not PB.CV.Infantry:GetBool() then return end
+	local squads, now = Inf.ForBase(base), CurTime()
+	Inf.Produce(base, squads, now)
+	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), infos, now)
 end
 
 function Inf.OnBaseRemoved(base)
