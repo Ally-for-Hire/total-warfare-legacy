@@ -275,6 +275,10 @@ function ENT:Shoot(now)
 	end
 end
 
+-- Faked walking for unseen soldiers is an opt-in shortcut (pb_soldier_fake_walk): placed along the nav path, a soldier
+-- took the nav mesh's height, which on some maps floats above or sinks below the ground.
+local function FakeWalkOn() local cv = PB.CV and PB.CV.SoldierFakeWalk return cv ~= nil and cv:GetBool() end
+
 function ENT:Think()
 	local now = CurTime()
 	if now >= self.NextScan then
@@ -287,7 +291,7 @@ function ENT:Think()
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
-	local nextOne = self.Goal and (self.PB_Far and now + FAKE_WALK_DT or now) or self.NextScan
+	local nextOne = self.Goal and (self.PB_Far and FakeWalkOn() and now + FAKE_WALK_DT or now) or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
 		local s = self.NextShot
@@ -399,7 +403,7 @@ function ENT:BehaveUpdate()
 	end
 	if fresh then path:Compute(self, goal) end
 	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
-	if self.PB_Far then return self:FakeWalk(now, path) end
+	if self.PB_Far and FakeWalkOn() then return self:FakeWalk(now, path) end
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
 		path:Update(self)
@@ -449,7 +453,11 @@ end
 
 function ENT:HandleStuck()
 	self.loco:ClearStuck()
-	self:SetPos(self:GetPos() + Vector(math_random(-40, 40), math_random(-40, 40), 16))
+	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
+	-- displacements, and they fought on under the map (sv_world.lua).
+	local nudge = PB.Infantry.SafeNudge
+	local to = nudge and nudge(self:GetPos(), math_random(-40, 40), math_random(-40, 40))
+	if to then self:SetPos(to) end
 end
 
 -- Death: no server ragdoll (the client builds its own, which cl_hud caps). PB's listeners hear PB_NPCKilled; the game's

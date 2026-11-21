@@ -199,7 +199,11 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 183 | Owner: vehicles see through walls | CanSee counted Fraction > 0.97 as clear (300 u at 10 000 u); Sense refreshed an unseen target's Point live each look (turrets tracked it behind cover, with lead) and could pick an unseen candidate as a new target | Units.Unblocked (40 u slack), Units.Refresh (unseen keeps last seen point; no lead), Units.MayAcquire (unseen only if it hit us within 6 s) | sight_test +7, sense_test reference updated | done offline; confirm live |
 | 184 | Owner: HUD unit markers are often in the wrong place; update a little faster; aiming at one shows its information, not just distance | markers drew the server's u.Pos (squads: their centre) sent once a second, so moving units ran ahead of them | marker carries its entity (baseplate / lead soldier); the client follows it live when not dormant, else the server position (baseplate / soldier pos, every 0.5 s); crosshair-nearest marker (40 px x scale) shows a card: side, type/tactic/orders, health, status, distance | net smoke round trip | done; not yet seen in game |
 | 185 | Owner: battles still need to start map-wide, not in a tiny radius (see 163) | queued | | O |
-| 186 | Owner: infantry and other units fighting under the map | queued | | O |
+| 186 | Owner: infantry and other units fighting under the map | pb_soldier HandleStuck nudged 40 u sideways blindly (through walls/displacements); nothing recovered a unit outside the world | sv_world.lua: Inf.SafeNudge (in world, clear line, ground within 80 u), Inf.WorldCheck every 2 s (last good spot / remove), vehicles out of world twice recycled | world_test +4 | done offline; confirm live |
+| 187 | Owner: replace the old indicators that pop up automatically near units with the new point-at cards | queued | | O |
+| 188 | Owner: units are drawn above or below where they should be at times ('interpolation') | 23:12 live report: 10 soldiers faked (slid along nav-mesh heights), 3 of 4 listed vehicles faked and stuck | background shortcuts opt-in (190) | | done; confirm live |
+| 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); measure again | | open |
+| 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0; live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -671,3 +675,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: STATE 180: stall watchdog counts route waypoints as progress.
 - 2026-11-20: STATE 183: no seeing through walls (sight slack, last-seen aim, no unseen acquisition).
 - 2026-11-20: STATE 184: unit markers follow their entity live, update twice a second, aim card. Owner item 186 queued.
+- 2026-11-20: STATE 186/188/190: world guard; background shortcuts (fake drive unseen, soldier fake walk) opt-in; live game switched off. 189 open.

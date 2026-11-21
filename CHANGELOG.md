@@ -101,6 +101,11 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Units clipping through the map, teleporting, fighting under it:** the background shortcuts for things nobody watches
+  (vehicles moved by PB instead of physics, soldiers slid along their path) are now opt-in (`pb_fake_drive_unseen`,
+  `pb_soldier_fake_walk`, both 0). A stuck soldier is only nudged to a checked spot (inside the world, in reach, ground
+  under it), a soldier found outside the world goes back to where it last stood inside it, and a vehicle outside the
+  world is recycled.
 - **Vehicles seeing through walls:** a line of sight blocked in the last 3 % of the distance counted as clear (300 u of
   building at 10 000 u), and a target out of sight was still tracked live, so turrets followed you behind cover. Sight
   is now blocked by anything more than 40 u short of the target, a hidden target is aimed at where it was last seen

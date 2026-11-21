@@ -35,7 +35,7 @@ when it is out of date).
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles engage targets. | lua/pb/sh_config.lua |
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
-| `pb_fake_drive_unseen` | 1 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (physics is most of a vehicle's cost); a vehicle anyone can see is always on physics. | lua/pb/sh_config.lua |
+| `pb_fake_drive_unseen` | 0 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
@@ -54,6 +54,7 @@ when it is out of date).
 | `pb_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/pb/sh_config.lua |
 | `pb_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/pb/sh_config.lua |
 | `pb_soldier_acf_damage` | 4 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
+| `pb_soldier_fake_walk` | 0 | 0 - 1 | 1 = soldiers no player can see are slid along their path instead of walking (faster). Opt-in: they can end up above or below the ground. | lua/pb/sh_config.lua |
 | `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is never a capture zone and is a safe zone. | lua/pb/sh_config.lua |
 | `pb_spawn_interval` | 20 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
@@ -221,6 +222,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |
+| `lua/pb/sv_world.lua` | Nobody fights under the map. |
 | `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |
 | `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
 | `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
