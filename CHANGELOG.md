@@ -102,6 +102,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
+  "treats you as an enemy" notices are opt-in (PB menu > Settings > Faction intel, `pb_hud_intel`). Players are hunted
+  harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.
 - Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
   try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
   into the same wall.

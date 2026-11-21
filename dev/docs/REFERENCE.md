@@ -72,10 +72,10 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/cl_ambience.lua |
-| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers and hunted warning). | lua/pb/cl_hud.lua |
-| `pb_hud_banter` | 1 | Show the generals' banter on the HUD radio feed (each line says what that general just decided). | lua/pb/cl_hud.lua |
+| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/cl_hud.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/cl_hud.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/cl_hud.lua |
+| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long. | lua/pb/cl_hud.lua |
 | `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/cl_hud.lua |
 | `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/cl_hud.lua |
 | `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/cl_hud.lua |
@@ -170,7 +170,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/gluatest/extensions/pb.lua` | Shared helpers for PB's GLuaTest suite (lua/tests/pb). |
 | `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
-| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
+| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit markers (pointed-at card),... |
 | `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
 | `lua/pb/cl_style.lua` | PB style kit (client). |
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |

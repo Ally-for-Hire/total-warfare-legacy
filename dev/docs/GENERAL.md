@@ -118,8 +118,8 @@ objective, assault, forced (attacking under strength), took, timeout (stalled, r
 threatened zone of its own go) and hunt (sent units after one raider; the line names its class, "your artillery").
 A hunt speaks once, when picked. The rival answers with chance 0.6 after 3-6 s. Lines are rate-limited per general
 (`pb_banter_gap`, default 20 s; took, assault, fallback and forced wait at most 8 s) and globally (6 s between any two
-lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; a player hides the feed
-with `pb_hud_banter 0` (PB menu > Settings), and the server then sends that player nothing. Probe: `pb_live_report banter`.
+lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; the feed is faction intel,
+opt-in per player with `pb_hud_intel 1` (PB menu > Settings > Faction intel); the server sends banter only to those players. Probe: `pb_live_report banter`.
 
 ## Evidence (server runs, 150 s, seed 11, slot 2)
 
@@ -154,6 +154,7 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 
 | Date | Change | Evidence |
 | --- | --- | --- |
+| 2026-11-21 | Player hunts harder (owner): any known player hunted for HuntPlayerAge 30 s after last seen whatever his cost, kill worth HuntPlayerWorth 2, re-ordered per HuntPlayerTol 1000 u, taken up at once (even mid-assault), and HuntPlayerFirst puts a winnable player hunt before every zone. Vehicle contacts unchanged | dev/tests/player_hunt_test.lua. Risk, known: the 2026-11-19 row below saw generals that over-valued hunts never take zones; this only applies while a side knows a hostile player, so AI-vs-AI wars are unaffected |
 | 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
 | 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |

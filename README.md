@@ -113,7 +113,7 @@ bundled entries refresh from ACF's packs on every map load.
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
 despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
 "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,

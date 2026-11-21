@@ -89,7 +89,8 @@ function PB.Provoke(ply, base, killed)
 	a.Until = math.max(a.Until, now + len)
 	a.Base = base
 	PB.SendAggro(ply)
-	if PB.NotifyPlayer and (not was or killed) then
+	-- Said only to a player who opted into faction intel (pb_hud_intel): how a faction treats you is its own business.
+	if PB.NotifyPlayer and (not was or killed) and ply.GetInfoNum and ply:GetInfoNum("pb_hud_intel", 0) ~= 0 then
 		PB.NotifyPlayer(ply, string.format("%s now treats you as an enemy for %d:%02d", base:GetFactionName(),
 			math.floor((a.Until - now) / 60), math.floor((a.Until - now) % 60)), Color(255, 90, 70))
 	end

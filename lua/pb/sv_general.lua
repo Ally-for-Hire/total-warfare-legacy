@@ -37,6 +37,11 @@ Gen.Cfg = {
 	ForceProgress = true, NoProgress = 300,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
+	-- Players are hunted harder (owner: make hunts more extreme; the player gets no warning): any player the side knows
+	-- about, however cheap, for HuntPlayerAge s after last seen (the chase goes on to where he was), worth HuntPlayerWorth
+	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
+	-- player hunt the main body can win (positive utility) comes before every zone.
+	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
 }
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).
@@ -303,10 +308,12 @@ function G:Think(w)
 	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
 	local hunts = {}
 	for _, t in ipairs(w.Threats or {}) do
-		if t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin and not Gen.InFoeBase(w, t.Pos) then
+		local fresh = t.Player and t.Age <= cfg.HuntPlayerAge or (t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin)
+		if fresh and not Gen.InFoeBase(w, t.Pos) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, KillWorth = t.Player and 1 or 0.75 } -- removes a raider, but is no substitute for holding ground
+				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player,
+				KillWorth = t.Player and cfg.HuntPlayerWorth or 0.75 } -- a raider removed, but no substitute for holding ground
 			hunts[#hunts + 1] = h
 			zById[h.Id] = h
 		end
@@ -450,10 +457,13 @@ function G:Think(w)
 			if z.U > bestU then best, bestU, bestNeed = z, z.U, z.Need end
 		end
 	end
+	local prey, preyU = nil, 0
 	for _, h in ipairs(hunts) do
 		h.U, h.Need = self:Utility(h, off, w, h.MArmy)
 		if h.U > bestU then best, bestU, bestNeed = h, h.U, h.Need end
+		if h.Player and h.U > preyU then prey, preyU = h, h.U end
 	end
+	if cfg.HuntPlayerFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
 	-- Threatened zones neither defended nor chosen are let go on purpose (units are worth more than a lost fight).
 	for _, z in ipairs(threatened) do
 		if defending[z.Id] or z == best or z.Id == main.Target then self.Abandoned[z.Id] = nil
@@ -472,7 +482,9 @@ function G:Think(w)
 		main.Target, main.State, main.Wave, cur = nil, "stage", nil, nil
 	end
 	if cur and not cur.U then cur = nil main.Target = nil self:EndAssault(main, false) end
-	if best and (not cur or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
+	local playerFirst = best and best.Player and best ~= cur and not (cur and cur.Player) -- a player hunt is taken up at once
+	if best and (not cur or playerFirst or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
+		if cur and main.State ~= "stage" then self:EndAssault(main, false) end
 		if cur then stats.Switches = stats.Switches + 1 end
 		main.Target, main.State, main.Since, main.Wave = best.Id, "stage", now, nil
 		main.Learn = not best.Hunt -- a fresh contact is hunted now or never: fixed margin, and it teaches nothing
@@ -655,7 +667,7 @@ function G:Think(w)
 						local x, y = Gen.Slot("wedge", cx, cy, fx, fy, k, nForm, sp)
 						self:Order(out, u, typeValue, z, { x = x, y = y, z = z.Pos.z }, 0, "assault")
 					else
-						self:Order(out, u, typeValue, z, z.Pos, z.Radius * 0.35, "assault", z.Hunt and cfg.HuntTol or nil)
+						self:Order(out, u, typeValue, z, z.Pos, z.Radius * 0.35, "assault", z.Hunt and (z.Player and cfg.HuntPlayerTol or cfg.HuntTol) or nil)
 					end
 				elseif Evade(u) then -- a stronger enemy within reach: Evade ordered it home
 				elseif z and main.State == "stage" and uId == main.Scout and main.Rally then

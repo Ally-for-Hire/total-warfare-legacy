@@ -390,8 +390,8 @@ local function BuildCommand(page, panels)
 			title = NameList(bases)
 			if myBase then
 				sub = LT("You are fighting for %s. Its units will not shoot you.", myBase.Name)
-			elseif #(s.MyAggro or {}) > 0 then
-				sub = LT("%s is hunting you for %d more seconds. Join a side and the hunt stops.", s.MyAggro[1].Name, s.MyAggro[1].Left)
+			elseif #(s.MyAggro or {}) > 0 and GetConVar("pb_hud_intel"):GetBool() then
+				sub = LT("%s treats you as an enemy for %d more seconds. Join a side and it stops.", s.MyAggro[1].Name, s.MyAggro[1].Left)
 			else
 				sub = LT("You are on nobody's side: nobody shoots you unless you attack them. Join a side to fight, or just watch.")
 			end
@@ -797,7 +797,7 @@ local function BuildTuning(page, panels)
 	UI.Row(hud, LT("HUD size"), nil, scale, Px(320))
 	Mine(hud, "pb_hud_scores", "Scoreboard")
 	Mine(hud, "pb_hud_feed", "Kill feed")
-	Mine(hud, "pb_hud_banter", "Generals' banter", "What each side is planning")
+	Mine(hud, "pb_hud_intel", "Faction intel", "Generals' banter and who treats you as an enemy")
 	Mine(hud, "pb_hud_rings", "Zone rings on the ground")
 	Mine(hud, "pb_ambience", "Distant battles", "Hear and see fighting far away")
 	Mine(hud, "pb_stingers", "Zone stingers", "A radio sting when your side takes or loses a zone")
@@ -913,7 +913,9 @@ local function BuildSystems(page, panels)
 		depRows[2].Ok, depRows[2].Text = s.HasAD2 == true, s.HasAD2 and LT("ready") or LT("missing")
 		depRows[3].Ok, depRows[3].Text = s.HasSweps == true, s.HasSweps and LT("ready") or LT("HL2 RPG fallback")
 		local lines = {}
-		for _, a in ipairs(s.MyAggro or {}) do lines[#lines + 1] = LT("%s treats you as an enemy for %ds more.", a.Name, a.Left) end
+		if GetConVar("pb_hud_intel"):GetBool() then
+			for _, a in ipairs(s.MyAggro or {}) do lines[#lines + 1] = LT("%s treats you as an enemy for %ds more.", a.Name, a.Left) end
+		end
 		if not s.CanEdit then lines[#lines + 1] = LT("You are viewing read-only: an admin can change settings.") end
 		noticeText:SetText(#lines > 0 and table.concat(lines, "\n") or LT("Nothing to report."))
 	end

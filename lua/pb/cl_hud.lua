@@ -1,20 +1,23 @@
 -- Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership,
--- unit labels (class and current order), kill feed, and a "you are being hunted" warning.
+-- unit markers (pointed-at card), kill feed. What the factions think (banter, who treats you as an enemy) is opt-in:
+-- pb_hud_intel. A faction hunting you gives no warning at all.
 --
 -- Cost rules: everything that is text or a colour is built at the rate the data arrives (1-2 Hz) or at a 0.5 s refresh,
 -- never per frame; per frame only numbers go to surface.* (no Color/Vector/string creation). The only per-frame
 -- allocations left are the engine's own return values: ToScreen() tables (capped at MAX_DRAWN markers + zones),
--- EyePos() and, while hunted, EyeAngles(). Everything is distance-culled and count-capped.
+-- EyePos(). Everything is distance-culled and count-capped.
 
 PB = PB or {}
 
--- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB Command > Tuning).
-local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
+-- Default is minimal: zone markers. Everything else is opt-in (PB Command > Tuning).
+local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers).")
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
 CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).")
-local HudBanter = CreateClientConVar("pb_hud_banter", "1", true, true, "Show the generals' banter on the HUD radio feed (each line says what that general just decided).")
+-- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
+-- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
+local HudIntel = CreateClientConVar("pb_hud_intel", "0", true, true, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
 -- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
 -- singleplayer client throttles its frames and the server ticks inside them).
@@ -75,7 +78,6 @@ for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
-local Hunt = { N = 0, At = -10, Text = "", TextW = 0, Detail = "", DetailW = 0, X = 0, Y = 0, Z = 0, Dist = 0, Sub = "" }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
 local NameByEnt = {}
@@ -163,26 +165,10 @@ net.Receive(PB.Net.Units, function()
 	for i = 1, nd do Us.Draw[i] = Order[i] end
 	Us.NDraw = nd
 
-	-- Hunt list
-	local k = net.ReadUInt(4)
-	Hunt.N = 0
-	local names, total, nearest = {}, 0, math.huge
-	for _ = 1, k do
-		local bi = net.ReadUInt(3) + 1
-		local count = net.ReadUInt(6)
-		local dist = net.ReadUInt(14) * 2
-		local x, y, z = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
-		names[#names + 1] = string.upper(Bs.Name[bi] or "an army")
-		total = total + count
-		if dist < nearest then nearest, Hunt.X, Hunt.Y, Hunt.Z = dist, x, y, z end
-	end
-	if k > 0 then
-		Hunt.N, Hunt.At, Hunt.Dist = k, CurTime(), nearest
-		Hunt.Text = PB.L("hud.hunted", "YOU ARE BEING HUNTED BY %s", table.concat(names, " + "))
-		Hunt.TextW = Measure("PB_Big", Hunt.Text)
-		Hunt.Detail = total == 1 and PB.L("hud.hunted_one", "1 unit after you, nearest %d m", floor(nearest * 0.0254))
-			or PB.L("hud.hunted_many", "%d units after you, nearest %d m", total, floor(nearest * 0.0254))
-		Hunt.DetailW = Measure("PB_Score", Hunt.Detail)
+	-- Hunt list: retired (owner: no warning when a faction hunts you). The server sends an empty list; it is still read
+	-- so a client and server from different builds parse the message the same way.
+	for _ = 1, net.ReadUInt(4) do
+		net.ReadUInt(3) net.ReadUInt(6) net.ReadUInt(14) net.ReadInt(16) net.ReadInt(16) net.ReadInt(16)
 	end
 end)
 
@@ -533,36 +519,6 @@ local function DrawRadio(now)
 	end
 end
 
-local function DrawHunt(now)
-	if Hunt.N == 0 or now - Hunt.At > 2.5 then return end
-	local w, h = ScrW(), ScrH()
-	local pulse = 0.55 + 0.45 * sin(now * 7)
-	local a = floor(255 * pulse)
-	-- red frame around the screen
-	surface.SetDrawColor(ALERT[1], ALERT[2], ALERT[3], a * 0.5)
-	surface.DrawRect(0, 0, w, 6) surface.DrawRect(0, h - 6, w, 6) surface.DrawRect(0, 0, 6, h) surface.DrawRect(w - 6, 0, 6, h)
-	-- measured at draw time: widths taken when the message arrived go stale when fonts are rebuilt for a new resolution
-	local tw, th = Measure("PB_Big", Hunt.Text), draw.GetFontHeight("PB_Big")
-	Text(Hunt.Text, (w - tw) / 2, h * 0.12, ALERT[1], ALERT[2], ALERT[3], 255)
-	local dw = Measure("PB_Score", Hunt.Detail)
-	Text(Hunt.Detail, (w - dw) / 2, h * 0.12 + th + 4, 255, 255, 255, 255)
-
-	-- Where from: compare the bearing to the nearest hunter with where we are looking.
-	local eye = EyePos()
-	local bearing = math.deg(math.atan2(Hunt.Y - eye.y, Hunt.X - eye.x))
-	local rel = (bearing - EyeAngles().y + 180) % 360 - 180   -- -180..180, positive = to the left
-	local arrow
-	if rel > 150 or rel < -150 then arrow = "BEHIND YOU"
-	elseif rel > 30 then arrow = "<<< LEFT"
-	elseif rel < -30 then arrow = "RIGHT >>>"
-	else arrow = "AHEAD" end
-	surface.SetFont("PB_Score")
-	local aw = Measure("PB_Score", arrow)
-	local ax = rel > 30 and rel <= 150 and 24 or (rel < -30 and rel >= -150 and w - aw - 24 or (w - aw) / 2)
-	local ay = (rel > 150 or rel < -150) and h - 80 or ((rel > 30 or rel < -30) and h / 2 or h * 0.12 + 66)
-	Text(arrow, ax, ay, 255, 220, 60, 255)
-end
-
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -573,9 +529,10 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	DrawZones()
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
-	if HudBanter:GetBool() then DrawRadio(now) end
-	DrawHunt(now)
-	DrawAggro(now)
+	if HudIntel:GetBool() then
+		DrawRadio(now)
+		DrawAggro(now)
+	end
 end)
 
 

@@ -136,13 +136,13 @@ local function Rival(base)
 	end
 end
 
--- Sent only to players whose PB HUD and banter feed are on (pb_hud, pb_hud_banter).
+-- Sent only to players whose PB HUD and faction intel are on (pb_hud, pb_hud_intel): banter is a faction's decisions.
 local function Say(base, text)
 	B.Said = (B.Said or 0) + 1
 	if not PB.Net.Say then return end
 	local to = {}
 	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_banter", 1) ~= 0 then to[#to + 1] = p end
+		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_intel", 0) ~= 0 then to[#to + 1] = p end
 	end
 	if #to == 0 then return end
 	net.Start(PB.Net.Say)
