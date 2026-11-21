@@ -73,6 +73,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- No more ACF `CheckLimit` errors when a PB vehicle's baseplate seat is regenerated.
 - Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
   pulsing the throttle at a speed cap.
 - Vehicles route on maps with height: bridges, underpasses, ramps and car parks are separate floors; a waypoint

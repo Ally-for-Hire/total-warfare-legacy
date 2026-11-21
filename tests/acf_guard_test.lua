@@ -33,4 +33,20 @@ return function(check, root)
 	ACF.Ballistics.PenetrateMapEntity = function() end
 	check(PB.ACFGuards.Install() == false, "acf guard: skips a changed ACF function")
 	ACF, util, hook, MASK_SOLID_BRUSHONLY, debug.getinfo = saved.ACF, saved.util, saved.hook, saved.MASK, saved.debug_getinfo
+
+	-- Seat guard: an owner that is not a player gets no seat (no CheckLimit call); a player's call is ACF's own.
+	local savedIV, savedACF, calls = IsValid, ACF, 0
+	ACF = ACF or {}
+	IsValid = function(x) return type(x) == "table" and x.Valid == true end
+	ACF.GenerateLuaSeat = function(_, p) calls = calls + 1 return p:CheckLimit("vehicles") and "pod" or nil end
+	PB.ACFGuards.SeatGuarded = nil
+	check(PB.ACFGuards.InstallSeat() == true, "seat guard: installs over ACF's seat generator")
+	local world = { Valid = true, IsPlayer = function() return false end }
+	check(ACF.GenerateLuaSeat({}, world) == nil and calls == 0 and PB.ACFGuards.SeatSkipped >= 1,
+		"seat guard: a world-owned baseplate gets no seat and no CheckLimit call")
+	check(ACF.GenerateLuaSeat({}, nil) == nil and calls == 0, "seat guard: no owner at all gets no seat")
+	local ply = { Valid = true, IsPlayer = function() return true end, CheckLimit = function() return true end }
+	check(ACF.GenerateLuaSeat({}, ply) == "pod" and calls == 1, "seat guard: a player's seat is ACF's own call")
+	check(PB.ACFGuards.InstallSeat() == true and calls == 1, "seat guard: installing twice does not wrap twice")
+	IsValid, ACF = savedIV, savedACF
 end

@@ -112,6 +112,28 @@ function G.InstallImpact()
 	return true
 end
 
+-- ACF-3 ACF.GenerateLuaSeat (acf/core/utilities/util_sh.lua) starts with Player:CheckLimit("vehicles"). A baseplate
+-- regenerates its seat with its CPPI owner when the seat is removed or did not copy in a paste; a PB vehicle's parts
+-- belong to the world entity (owner guard above), which has no CheckLimit, so every such regeneration threw (live:
+-- 19 errors in one war). For an owner that is not a player the guarded call returns no seat, which every ACF caller
+-- handles (no seat is configured); a real player's call is ACF's own.
+G.SeatSkipped = 0
+function G.InstallSeat()
+	local f = ACF and ACF.GenerateLuaSeat
+	if type(f) ~= "function" then return false, "ACF seat generator not loaded" end
+	if f == G.SeatGuarded then return true end
+	G.SeatOriginal = f
+	G.SeatGuarded = function(entityValue, ply, ...)
+		if not (IsValid(ply) and ply.IsPlayer and ply:IsPlayer()) then
+			G.SeatSkipped = G.SeatSkipped + 1
+			return nil
+		end
+		return f(entityValue, ply, ...)
+	end
+	ACF.GenerateLuaSeat = G.SeatGuarded
+	return true
+end
+
 hook.Add("InitPostEntity", "PB_ACFGuards", function()
 	local ok, why = G.Install()
 	MsgN("[PB] ACF map-penetration loop guard: " .. (ok and "installed" or ("skipped: " .. tostring(why))))
@@ -119,8 +141,13 @@ hook.Add("InitPostEntity", "PB_ACFGuards", function()
 	MsgN("[PB] prop-protection owner guard: " .. (ok and "installed" or ("skipped: " .. tostring(why))))
 	ok, why = G.InstallImpact()
 	MsgN("[PB] ACF impact-type guard (PB vehicles take damage): " .. (ok and "installed" or ("skipped: " .. tostring(why))))
+	ok, why = G.InstallSeat()
+	MsgN("[PB] ACF seat guard (no seat for an owner that is not a player): " .. (ok and "installed" or ("skipped: " .. tostring(why))))
 end)
-if timer and timer.Create then timer.Create("PB_ImpactGuardWatch", 15, 0, function() G.InstallImpact() end) end -- survives ACF Lua refreshes
+if timer and timer.Create then -- survives ACF Lua refreshes
+	timer.Create("PB_ImpactGuardWatch", 15, 0, function() G.InstallImpact() G.InstallSeat() end)
+end
 if ACF and ACF.Ballistics then G.InstallImpact() end
+if ACF and ACF.GenerateLuaSeat then G.InstallSeat() end
 if FindMetaTable and FindMetaTable("Entity") and GAMEMODE then G.InstallCPPI() end -- lua refresh mid-game
 

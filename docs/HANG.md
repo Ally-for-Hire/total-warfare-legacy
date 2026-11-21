@@ -84,3 +84,12 @@ PB guard: `lua/pb/sv_acf_guards.lua` replaces that one function with an identica
 32 traces (no penetration), installed only when ACF's function is the known one (`world_pen_sh.lua`, line 171);
 otherwise it logs "skipped". Test: `tests/acf_guard_test.lua`. **Upstream report for the owner to file** (ACF-Team/ACF-3,
 tested at commit 2cb0265d): the loop needs an exit when `Back.HitWorld` and `Back.Entity ~= Trace.Entity`.
+
+## ACF seat regeneration on PB vehicles (`G.InstallSeat`)
+
+ACF-3 `ACF.GenerateLuaSeat` begins with `Player:CheckLimit("vehicles")`. A baseplate regenerates its seat with its CPPI
+owner when the seat is removed or did not copy in a paste; PB's parts belong to the world entity, which has no
+`CheckLimit`, so each regeneration threw (`util_sh.lua:1292`, 19 times in one war on gm_goldencity_day). The guard
+returns no seat for an owner that is not a player (every ACF caller handles a nil seat; counted in
+`report.json` `Counters.SeatSkipped`); a player's call is ACF's own. Re-installed every 15 s with the impact guard.
+
