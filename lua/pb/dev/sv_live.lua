@@ -111,7 +111,7 @@ function L.Build(withHooks)
 		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
-			TurnChanges = PB.Units and PB.Units.TurnChanges or 0, ThrottleChanges = PB.Units and PB.Units.ThrottleChanges or 0,
+			TurnChanges = PB.Units and PB.Units.TurnChanges or 0, ThrottleChanges = PB.Units and PB.Units.ThrottleChanges or 0, WallReplans = PB.Units and PB.Units.WallReplans or 0,
 			BanterSaid = PB.Banter and PB.Banter.Said or 0, SeatSkipped = PB.ACFGuards and PB.ACFGuards.SeatSkipped or 0, SeatGuard = PB.ACFGuards and ACF and ACF.GenerateLuaSeat == PB.ACFGuards.SeatGuarded or false,
 			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,

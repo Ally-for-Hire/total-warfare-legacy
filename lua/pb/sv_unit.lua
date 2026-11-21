@@ -515,6 +515,49 @@ function Unit:ReportSpot(outcome)
 	if v and v.SpotKey and IsValid(self.Base) then v.Spot:Report(v.SpotCtx(self.Base:GetPos()), v.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
 end
 
+local LegOut = {}
+local LegData = { output = LegOut, mask = MASK_SOLID_BRUSHONLY }
+local LegFrom, LegTo = Vector(), Vector()
+local WALL_REPLAN_S, WALL_HOLD_S, LEG_SLACK = 3, 2, 200
+--- The obstacle probe hit the world: does the leg to the waypoint itself go through it? Then sidestepping only turns the
+--- vehicle back into the wall once the sidestep ends (owner: it rams the wall for a few seconds). A straight try, the
+--- stand-in path after a failed search or the old path while a new one is pending is dropped for a planned route at
+--- once (a straight reach attempt fails, so the brain learns it here); a planned leg through a wall is marked bad and
+--- planned again. The vehicle brakes for WALL_HOLD_S s or until the route arrives. At most once per WALL_REPLAN_S s.
+--- True when it re-planned (the caller skips the sidestep).
+function Unit:WallAhead(now)
+	local wp = self:Waypoint()
+	if not wp or now < (self.WallReplanT or -99) + WALL_REPLAN_S then return false end
+	local dx, dy = wp.x - self.Pos.x, wp.y - self.Pos.y
+	local len = math_sqrt(dx * dx + dy * dy)
+	if len < LEG_SLACK then return false end
+	if not self.LegMins then
+		local half = math_min((self.Footprint or 150) * 0.4, 100)
+		self.LegMins, self.LegMaxs = Vector(-8, -half, 0), Vector(8, half, 50)
+	end
+	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + 16)
+	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + 16)
+	LegData.start, LegData.endpos, LegData.filter, LegData.mins, LegData.maxs = LegFrom, LegTo, self.T.Filter, self.LegMins, self.LegMaxs
+	util_TraceHull(LegData)
+	if not LegOut.Hit or LegOut.Fraction * len > len - LEG_SLACK or (LegOut.HitNormal and LegOut.HitNormal.z >= 0.7) then return false end
+	self.WallReplanT, self.WallHoldUntil = now, now + WALL_HOLD_S
+	Units.WallReplans = (Units.WallReplans or 0) + 1
+	if self.PathWhy == "direct" or self.PathFallback or self.PathPending then
+		self.RouteTried.direct = true
+		if self.PathWhy == "direct" then self:ReportRoute(0) end
+		local try = self.Reach
+		if try and try.Key == "direct" and try.Finish then
+			try:Finish("stalled", now)
+			self.ReachExclude[try.Key] = true
+			self:BeginReach(now)
+		end
+	else
+		PB.Nav.MarkBad(LegOut.HitPos, 4)
+	end
+	self:Repath()
+	return true
+end
+
 local SPAWN_ESCAPE_S, SPAWN_ESCAPE_R2 = 45, 1500 * 1500
 --- Whether this vehicle got away from its spawn spot: 1500 u away is a good spot; SPAWN_ESCAPE_S s of wanting to move
 --- while still inside that radius is a bad one, reported then instead of only when the watchdog recycles it, so the
@@ -1224,7 +1267,10 @@ function Unit:Drive(now)
 		self.WantsMove = false
 	else
 		local wp = self:Waypoint()
-		if not wp then
+		if now < (self.WallHoldUntil or 0) and self.PathPending then
+			brake = true -- the leg ahead went through a wall (Unit:WallAhead): wait for the new route instead of ramming
+			self.DriveErr = 0
+		elseif not wp then
 			brake = true
 			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
 		else
@@ -1937,6 +1983,8 @@ function Unit:Slow(now)
 				if s > bestS then best, bestS = side, s end
 			end
 			self.AvoidBias, self.AvoidUntil = best, now + 1.2
+		elseif wall and not (IsValid(ProbeOut.Entity) and ProbeOut.Entity.PB_Unit) and ProbeOut.HitWorld and self:WallAhead(now) then
+			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
 		elseif wall then
 			local ent = ProbeOut.Entity
 			local o = IsValid(ent) and ent.PB_Unit

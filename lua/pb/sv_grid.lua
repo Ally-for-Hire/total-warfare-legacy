@@ -26,6 +26,8 @@ G.BuiltAt, G.Size, G.Builds = -math.huge, MIN_R + MARGIN, 0
 local function Key(cx, cy) return (cx + 32768) * 65536 + (cy + 32768) end
 
 local function Put(k, r, a, px, py, pz)
+	-- A NaN or infinite position (a part ACF broke) has no cell: left out of this build rather than throwing out of it.
+	if px - px ~= 0 or py - py ~= 0 then return end
 	N = N + 1
 	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = k, r, a, px, py, pz
 	local s = G.Size

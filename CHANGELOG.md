@@ -102,6 +102,10 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
+  try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
+  into the same wall.
+- A vehicle part with a broken (NaN) position no longer breaks the "who is near" grid for everyone.
 - Vehicles stop shooting over infantry: soldiers are aimed at low (a high shot still hits, a low one bursts at their
   feet) and the main gun waits until it is on a soldier, not on a vehicle-sized circle around him.
 - Bases stop spawning vehicles where they cannot get out: a vehicle that has tried to leave its spawn for 45 s marks
