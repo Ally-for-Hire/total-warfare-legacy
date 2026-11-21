@@ -594,4 +594,19 @@ return function(check, root)
 		last = c
 	end
 	check(presses == 0, "steer: heading noise within the tolerated miss presses nothing (" .. presses .. ")")
+
+	-- Classify only names the cause; the no-drive recycle is its own step and reports that the unit is gone.
+	do
+		local recycled = 0
+		local savedV = PB.Vehicles
+		PB.Vehicles = setmetatable({ DriveReport = function() end }, { __index = savedV })
+		local u = setmetatable({ Baseplate = { GetUp = function() return { z = 1 } end }, Order = {}, HaltUntil = 0, YieldUntil = 0,
+			RecoverUntil = 0, WantsMove = true, StuckTotal = 0, T = { Wheels = {} }, Id = 9, DriveOk = function() return false end,
+			Recycle = function() recycled = recycled + 1 end }, PB.Units.Meta)
+		u:Classify(100)
+		check(u.Why == "nodrive" and recycled == 0, "classify: names nodrive without recycling the unit")
+		check(u:RecycleIfNoDrive(100) == false and u:RecycleIfNoDrive(109) == true and recycled == 1,
+			"classify: a unit with no drive is recycled after 8 s, and the step says it is gone")
+		PB.Vehicles = savedV
+	end
 end

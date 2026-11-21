@@ -1804,6 +1804,7 @@ function Unit:Slow(now)
 	end
 
 	self:Classify(now)
+	if self:RecycleIfNoDrive(now) then return end
 
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
@@ -1824,7 +1825,8 @@ function Unit:Slow(now)
 	end
 end
 
---- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
+--- Why is this unit (not) moving? One word, cheap and pure (only sets self.Why), recorded in every probe sample and in
+--- the stall log. Deliberate
 --- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
 function Unit:Classify(now)
 	local w
@@ -1845,8 +1847,13 @@ function Unit:Classify(now)
 	elseif not self:DriveOk() then w = "nodrive"
 	else w = "stuck_driving" end -- drivetrain fine, nothing ahead, still not moving: wedged or high-centred
 	self.Why = w
-	-- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
-	-- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit.
+end
+
+--- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
+--- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit. Reads the
+--- cause Classify set. Returns true when the unit was recycled (the caller must stop working on it this tick).
+function Unit:RecycleIfNoDrive(now)
+	local w = self.Why
 	if w == "nodrive" and not self.EverMoved and not self.Stalled then
 		self.NoDriveT = self.NoDriveT or now
 		if now - self.NoDriveT > 8 and self.T and not next(self.T.Wheels or {}) then
@@ -1855,11 +1862,13 @@ function Unit:Classify(now)
 			local e = self.Entry
 			PB.Vehicles.DriveReport(e, 0, "nodrive:" .. self.Id)
 			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, e and e.Name or "?"))
-			return self:Recycle()
+			self:Recycle()
+			return true
 		end
 	elseif w ~= "nodrive" then
 		self.NoDriveT = nil
 	end
+	return false
 end
 
 --- Drive self-test right after activation (task mobility-2). Under throttle and a turn the vehicle must move 50 u or turn
