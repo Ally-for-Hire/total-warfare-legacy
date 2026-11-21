@@ -9,7 +9,8 @@
   first moment.
 - Vehicles climbing slowly toward their objective (hills, rough ground) are no longer taken off the field as "stuck"
   after 30-60 s: progress was measured against half a second earlier, so anything slower than ~55 km/h straight at
-  its goal counted as not getting closer.
+  its goal counted as not getting closer. Nor is one taking the long way round (out and back on a city block): any
+  vehicle still driving counts as alive; one that drives for 3 minutes without getting anywhere is swapped out.
 - A vehicle wedged in place (rocking a few metres back and forth) is now carried free or swapped for a working
   one after a minute, as intended: every new route it tried counted as progress, so one sat stuck for the whole war.
   A vehicle that is not getting anywhere also stops halting to cover its friends (bounding overwatch) and keeps

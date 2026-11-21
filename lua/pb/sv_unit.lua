@@ -310,12 +310,13 @@ local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONT
 
 local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s out of the fight before death (Unit:OutOfFight)
 
---- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
---- Progress: 300 u closer to its goal than at its last progress (GoalBest moves only then: measured against the last
---- slow step, a vehicle closing slower than 600 u/s never counted and was recycled while driving straight at its goal), reaching the next waypoint of the same route 300 u from where it last
---- progressed (a route that leads away from the goal first, out of a walled spawn or round a block, was recycled while
---- driving fine), or without a goal 300 u from where it last progressed. A new route from a repath is not progress, nor
---- is reaching its first waypoint at the unit's feet, so a wedged unit still times out.
+--- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved),
+--- or has kept driving for WANDER_S without getting anywhere.
+--- Progress: 300 u from where it last progressed (a wedged unit rocks in place; a detour out of a walled spawn, round a
+--- block or the long way round on a one-waypoint route drives on). Getting somewhere: 300 u closer to its goal than the
+--- last time it got somewhere (GoalBest moves only then: measured against the last slow step, a vehicle closing slower
+--- than 600 u/s never counted), or the next waypoint of the same route. A new route from a repath is neither.
+local WANDER_S = 180
 function Unit:NoProgress(now)
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
@@ -323,9 +324,14 @@ function Unit:NoProgress(now)
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
 	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and away) then
-		if self.ProgPos and self.WantsMove then self.EverMoved = true end
+	if not self.ProgPos or not self.WantsMove or closer or advanced or not goalD then
+		self.GoalT = now
 		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
+	elseif now - (self.GoalT or now) > WANDER_S then
+		return true -- driving, but round in circles
+	end
+	if self.GoalT == now or away then
+		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
 		return false
 	end

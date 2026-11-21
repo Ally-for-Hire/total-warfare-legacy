@@ -25,6 +25,27 @@ return function(check)
 	end
 	check(not slow and c.EverMoved, "stuck watchdog: a slow vehicle driving straight at its goal is not stuck")
 
+	-- A detour on a one-waypoint route: 3000 u away from the goal at 300 u/s, then back toward it at 70 u/s (crawling, 5 km/h).
+	-- Farther than its best for ~70 s but driving all the time: not stuck.
+	local d = setmetatable({ WantsMove = true, Order = { Pos = P(0, 2000) }, Pos = P(0, 0), Path = { P(0, 2000) }, PathIdx = 1 }, { __index = meta })
+	local det = false
+	for k = 1, 240 do
+		local t = k * 0.5
+		d.Pos = t <= 10 and P(0, -300 * t) or P(0, -3000 + 70 * (t - 10))
+		det = det or d:NoProgress(t)
+	end
+	check(not det, "stuck watchdog: a vehicle driving a detour and back toward its goal is not stuck")
+
+	-- Wandering: circling 1000 u wide, never closer to the goal, no waypoint reached. Moving, but going nowhere: times out.
+	local w2 = setmetatable({ WantsMove = true, Order = { Pos = P(0, 9000) }, Pos = P(0, 0), Path = { P(0, 9000) }, PathIdx = 1 }, { __index = meta })
+	at = nil
+	for k = 1, 600 do
+		local t = k * 0.5
+		w2.Pos = P(500 * math.sin(t * 0.2), -500 + 500 * math.cos(t * 0.2))
+		if not at and w2:NoProgress(t) then at = t end
+	end
+	check(at ~= nil and at <= 190, "stuck watchdog: a vehicle circling without getting closer still times out (at " .. tostring(at) .. " s)")
+
 	-- Wedged: same spot, same waypoint; the route is replaced every 10 s (repaths) and that is not progress.
 	local w = setmetatable({ WantsMove = true, Order = { Pos = P(0, 3000) }, Pos = P(0, 0), Path = path, PathIdx = 2 }, { __index = meta })
 	local at

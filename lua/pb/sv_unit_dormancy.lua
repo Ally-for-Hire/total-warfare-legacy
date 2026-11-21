@@ -64,7 +64,7 @@ function Unit:WakeUp(why)
 	end
 	self.RestAt = nil
 	if self.Reach then self.Reach:Hold(now - (self.SleptAt or now)) end -- asleep is not failing to get somewhere
-	self.ProgPos, self.ProgT = self.Pos, now -- nor a stall
+	self.ProgPos, self.ProgT, self.GoalT = self.Pos, now, now -- nor a stall, nor wandering
 	self.NextSlow, self.NextFast, self.NextDrive = now, now, now
 	self.SleptTotal = (self.SleptTotal or 0) + (now - (self.SleptAt or now))
 	Units.Wakes[why] = (Units.Wakes[why] or 0) + 1
