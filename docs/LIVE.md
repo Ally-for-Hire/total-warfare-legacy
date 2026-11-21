@@ -34,7 +34,7 @@ kills, lag windows).
 | `seats`, `owners`, `ents`, `armor`, `autotest`, `pastetest [file <path> / bare]`, `trim`, `clinfo` | entry, ownership, entity and paste checks |
 | `soldierdmg [shadow]` | nearest soldier: hooks blocking damage, real damage and bullet health change, physics object and ACF.Check; `shadow` gives soldiers without one a physics shadow |
 | `acfdmg` | one ACF hit on a soldier outside its safe zone, scaled and unscaled (the ratio is `pb_soldier_acf_damage`), the infantry missile warheads, and its speed 0.3 s after a non-lethal blast with a huge push |
-| `botcost` | microseconds per call of each step of a soldier's movement tick (Approach, FaceTowards, IsStuck, GetPos) and of a whole BehaveUpdate, on one live soldier; plus stuck and goal counts |
+| `botcost` | microseconds per call of each step of a soldier's movement tick (Approach, FaceTowards, IsStuck, GetPos, path:Update, path:GetCurrentGoal) and of a whole BehaveUpdate, on one live soldier; plus stuck and goal counts and the average / slowest speed of soldiers with a goal |
 | `entthink` | 5 s: ms per second each live scripted entity class spends in its own Think, BehaveUpdate, BodyUpdate and physics methods (what hook profiles cannot see); class tables are restored exactly |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
 | `prof` | server hook/timer cost by name |

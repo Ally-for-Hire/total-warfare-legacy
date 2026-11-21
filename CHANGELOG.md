@@ -3,7 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
-- Soldiers on maps without a navmesh steer without a behaviour coroutine, which was most of their per-tick cost.
+- Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
+  5 times a second instead of every tick.
 - Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
   hits or being moved (`pb_unit_sleep`).
 - Calm turrets are switched off after resting (ACF slewed every active turret every tick); turrets aim at 2 Hz when

@@ -265,72 +265,74 @@ function ENT:BodyUpdate()
 	if self.PB_Moving then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
--- No navmesh on this map (PB never asks anyone to generate one): the soldier steers straight at its goal in this
--- per-tick update itself. A coroutine resume per soldier per tick cost about ten times the steering it ran. With a
--- navmesh the base resumes RunBehaviour (path following). NavLoaded is read at most every NAV_EVERY seconds.
-local BaseNextbot = baseclass.Get("base_nextbot")
-local NAV_EVERY, REACH2, STEER_LIFE, IDLE_EVERY = 2, 90 * 90, 40, 0.3
+-- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
+-- path (one Path("Follow") per soldier, computed when the goal changes and again after a stuck or PATH_LIFE s). The
+-- engine's path:Update costs about 20 us, so it runs every PATH_EVERY s (staggered); between, the soldier steers at the
+-- point AIM_AHEAD u further along the path that the last update left (Approach + FaceTowards, under 1 us). Without a
+-- navmesh it steers straight at the goal (PB never asks anyone to generate one). NavLoaded is read every NAV_EVERY s.
+local NAV_EVERY, REACH2, STEER_LIFE, PATH_LIFE, IDLE_EVERY = 2, 90 * 90, 40, 60, 0.3
+local PATH_EVERY, AIM_AHEAD = 0.2, 150
 local NavLoaded, NavAt = false, -1
 
-local function StopSteer(me)
+function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
+
+local function Stop(me)
 	me.Goal, me.SteerAt = nil, nil
 	Act(me, false)
 end
 
-function ENT:BehaveUpdate(interval)
+function ENT:BehaveUpdate()
 	local now = CurTime()
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
-	if NavLoaded then return BaseNextbot.BehaveUpdate(self, interval) end
 	local goal = self.Goal
-	if not goal then
-		-- Idle or angry stance follows the enemy state at the old behaviour's pace.
+	if not goal or (NavLoaded and self.Enemy and self.HoldWhenEngaged) then
+		-- Idle or angry stance follows the enemy state every IDLE_EVERY s; a held goal is routed afresh when resumed.
 		if self.PB_Moving or now >= (self.IdleAt or 0) then self.IdleAt = now + IDLE_EVERY Act(self, false) end
 		self.SteerAt = nil
 		return
 	end
 	local loco = self.loco
-	if self.GoalChanged or not self.SteerAt then
+	local fresh = self.GoalChanged or not self.SteerAt
+	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
 		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
 		Act(self, true)
 	end
-	if self:GetPos():DistToSqr(goal) <= REACH2 or now - self.SteerAt >= STEER_LIFE then return StopSteer(self) end
-	loco:Approach(goal, 1)
-	loco:FaceTowards(goal)
+	if not NavLoaded then
+		if self:GetPos():DistToSqr(goal) <= REACH2 or now - self.SteerAt >= STEER_LIFE then return Stop(self) end
+		loco:Approach(goal, 1)
+		loco:FaceTowards(goal)
+		if loco:IsStuck() then
+			self:HandleStuck()
+			Stop(self)
+		end
+		return
+	end
+	local path = self.PBPath
+	if not path then
+		path = Path("Follow")
+		path:SetMinLookAheadDistance(120)
+		path:SetGoalTolerance(70)
+		self.PBPath, fresh = path, true
+	end
+	if fresh then path:Compute(self, goal) end
+	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
+	if fresh or now >= (self.PathAt or 0) then
+		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
+		path:Update(self)
+		self.PathAim = path:IsValid() and path:GetPositionOnPath(path:GetCursorPosition() + AIM_AHEAD) or nil
+	else
+		local aim = self.PathAim
+		if aim then
+			loco:Approach(aim, 1)
+			loco:FaceTowards(aim)
+		end
+	end
 	if loco:IsStuck() then
 		self:HandleStuck()
-		StopSteer(self)
-	end
-end
-
-function ENT:RunBehaviour()
-	while true do
-		if self.Goal and not (self.Enemy and self.HoldWhenEngaged) then
-			local path = Path("Follow")
-			path:SetMinLookAheadDistance(120)
-			path:SetGoalTolerance(70)
-			path:Compute(self, self.Goal)
-			self.GoalChanged = false
-			self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
-			Act(self, true)
-			local started = CurTime()
-			while path:IsValid() and self.Goal do
-				if self.GoalChanged then
-					self.GoalChanged = false
-					path:Compute(self, self.Goal)
-					self.loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
-				end
-				path:Update(self)
-				if self.loco:IsStuck() then self:HandleStuck() break end
-				if CurTime() - started > 60 then break end
-				coroutine.yield()
-			end
-			if not path:IsValid() or self.Goal and self:GetPos():DistToSqr(self.Goal) < 100 * 100 then self.Goal = nil end
-			Act(self, false)
-		else
-			Act(self, false)
-			coroutine.wait(0.3)
-		end
+		self.SteerAt = nil -- route again next tick
+	elseif now - self.SteerAt > PATH_LIFE then
+		self.SteerAt = nil
 	end
 end
 

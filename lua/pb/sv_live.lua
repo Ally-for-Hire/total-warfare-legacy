@@ -755,6 +755,12 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			T("loco:Approach", function() loco:Approach(goal, 1) end)
 			T("loco:FaceTowards", function() loco:FaceTowards(goal) end)
 			T("loco:IsStuck", function() return loco:IsStuck() end)
+			local path = bot.PBPath
+			if path and path:IsValid() then
+				T("path:Update", function() path:Update(bot) end)
+				T("path:GetCurrentGoal", function() return path:GetCurrentGoal() end)
+				T("path:GetCursorPosition", function() return path:GetCursorPosition() end)
+			end
 			T("coroutine.resume(empty)", function() local co = coroutine.create(function() coroutine.yield() end) coroutine.resume(co) end)
 			nValue = 50
 			T("BehaveUpdate (one resume)", function() bot:BehaveUpdate(engine.TickInterval()) end)
@@ -764,12 +770,17 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			T("BehaveUpdate, stuck counted", function() bot:BehaveUpdate(engine.TickInterval()) end)
 			bot.HandleStuck = hs
 			out.HandleStuckPer50 = stuckCalls
-			local stuck, moving = 0, 0
+			local stuck, moving, speedSum, speedMin = 0, 0, 0, math.huge
 			for _, e in ipairs(ents.FindByClass("pb_soldier")) do
 				if e.loco:IsStuck() then stuck = stuck + 1 end
-				if e.Goal then moving = moving + 1 end
+				if e.Goal then
+					moving = moving + 1
+					local v = e.loco:GetVelocity():Length2D()
+					speedSum, speedMin = speedSum + v, math.min(speedMin, v)
+				end
 			end
 			out.StuckNow, out.WithGoal = stuck, moving
+			if moving > 0 then out.GoalSpeedAvg, out.GoalSpeedMin = speedSum / moving, speedMin end
 			out.HasGoal, out.Bots = bot.Goal ~= nil, #ents.FindByClass("pb_soldier")
 		end
 		file.CreateDir("pb_live")
