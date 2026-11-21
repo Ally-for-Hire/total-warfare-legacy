@@ -16,7 +16,10 @@ if CLIENT then return end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
-local ANIM_FAR2 = 4500 * 4500 -- past this from every human the server stops animating the soldier
+-- Animation is server-side for a NextBot: a soldier nobody can see is not animated. Watched = within ANIM_NEAR of a
+-- human, or within ANIM_VIEW and inside a human's view cone (half-angle acos(ANIM_VIEW_COS), wider than any FOV so
+-- turning the head never shows a frozen pose for long). No trace: a wall in between costs little to animate behind.
+local ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 5000 * 5000, 25000 * 25000, 0.5
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread, and
@@ -33,10 +36,33 @@ local DEFAULT_WEAPON = "weapon_smg1"
 for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
+--- True when some living human could see Pos (near, or far but in front of them).
+local function Watched(pos)
+	local px, py, pz = pos.x, pos.y, pos.z
+	for _, p in ipairs(player.GetHumans()) do
+		if p:Alive() then
+			local eye = p:EyePos()
+			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+			local d2 = dx * dx + dy * dy + dz * dz
+			if d2 < ANIM_NEAR2 then return true end
+			if d2 < ANIM_VIEW2 then
+				local a = p:GetAimVector()
+				if (a.x * dx + a.y * dy + a.z * dz) > ANIM_VIEW_COS * math.sqrt(d2) then return true end
+			end
+		end
+	end
+	return false
+end
+PB.SoldierWatched = Watched
+
 function ENT:Initialize()
 	self:SetModel(self.PBModel or "models/combine_soldier.mdl")
 	self:SetHealth(self.PBHealth or 50)
 	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72))
+	-- Aim pose parameters of this model (HL2 humans: aim_yaw, aim_pitch), with their ranges; -1 when it has none.
+	self.AimYaw, self.AimPitch = self:LookupPoseParameter("aim_yaw"), self:LookupPoseParameter("aim_pitch")
+	if self.AimYaw >= 0 then self.AimYawMin, self.AimYawMax = self:GetPoseParameterRange(self.AimYaw) end
+	if self.AimPitch >= 0 then self.AimPitchMin, self.AimPitchMax = self:GetPoseParameterRange(self.AimPitch) end
 	-- A physics shadow that follows the bot: ACF deals damage only to entities with a physics object (ACF.Check), so
 	-- without it every ACF round and blast hit a soldier and did nothing. Locomotion is unchanged (the shadow follows).
 	self:PhysicsInitShadow(false, false)
@@ -165,11 +191,14 @@ end
 -- HL2 models name activities by weapon; the first one this model actually has is used.
 local ANIMS = {
 	rifle  = { run = { ACT_RUN_RIFLE, ACT_RUN_AIM_RIFLE, ACT_RUN }, walk = { ACT_WALK_RIFLE, ACT_WALK_AIM_RIFLE, ACT_WALK },
+		runAim = { ACT_RUN_AIM_RIFLE, ACT_RUN_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_AIM_RIFLE, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_SMG1, ACT_IDLE_RIFLE, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_SMG1, ACT_IDLE_ANGRY, ACT_IDLE_SMG1, ACT_IDLE },
 		fire = { ACT_GESTURE_RANGE_ATTACK_SMG1, ACT_GESTURE_RANGE_ATTACK_AR2 } },
 	pistol = { run = { ACT_RUN_PISTOL, ACT_RUN }, walk = { ACT_WALK_PISTOL, ACT_WALK }, idle = { ACT_IDLE_PISTOL, ACT_IDLE },
+		runAim = { ACT_RUN_AIM_PISTOL, ACT_RUN_PISTOL, ACT_RUN }, walkAim = { ACT_WALK_AIM_PISTOL, ACT_WALK_PISTOL, ACT_WALK },
 		angry = { ACT_IDLE_ANGRY_PISTOL, ACT_IDLE_ANGRY, ACT_IDLE }, fire = { ACT_GESTURE_RANGE_ATTACK_PISTOL } },
 	rpg    = { run = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walk = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
+		runAim = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_RPG, ACT_IDLE_SMG1, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_RPG, ACT_IDLE_ANGRY, ACT_IDLE }, fire = {} },
 }
 local function Pick(me, items)
@@ -180,7 +209,8 @@ local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
 	local kind = me.Wep and me.Wep.Act
 	local t = ANIMS[(kind == "pistol" and "pistol") or (kind == "rpg" and "rpg") or "rifle"]
-	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
+	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), runAim = Pick(me, t.runAim), walkAim = Pick(me, t.walkAim),
+		idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
 	return me.AnimSet
 end
 
@@ -226,10 +256,10 @@ function ENT:Think()
 	if now >= self.NextScan then
 		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
-		-- Nobody within ANIM_FAR: no server animation (nobody sees the feet; hit boxes keep the last pose).
-		local u = PB.Units
-		self.PB_Far = u and u.NearestHuman2 and u.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
+		-- Nobody can see it: no server animation (hit boxes keep the last pose).
+		self.PB_Far = not Watched(self:GetPos())
 	end
+	if not self.PB_Far then self:AimPose() end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
@@ -247,11 +277,38 @@ function ENT:Think()
 	return true
 end
 
+--- Points the weapon at the enemy through the model's aim pose parameters (the body faces where it walks; without these
+--- the gun pointed straight ahead while the bullets went to the target). Back to neutral once, when the enemy is gone.
+function ENT:AimPose()
+	local e, yawId, pitchId = self.Enemy, self.AimYaw or -1, self.AimPitch or -1
+	if yawId < 0 and pitchId < 0 then return end
+	if not IsValid(e) then
+		if self.Aiming then
+			self.Aiming = false
+			if yawId >= 0 then self:SetPoseParameter("aim_yaw", 0) end
+			if pitchId >= 0 then self:SetPoseParameter("aim_pitch", 0) end
+		end
+		return
+	end
+	self.Aiming = true
+	local me, tp = self:GetPos(), e:WorldSpaceCenter()
+	local dx, dy, dz = tp.x - me.x, tp.y - me.y, tp.z - me.z - EYE.z
+	if yawId >= 0 then
+		local yaw = math.NormalizeAngle(math.deg(math.atan2(dy, dx)) - self:GetAngles().y)
+		self:SetPoseParameter("aim_yaw", math.Clamp(yaw, self.AimYawMin or -60, self.AimYawMax or 60))
+	end
+	if pitchId >= 0 then
+		local pitch = -math.deg(math.atan2(dz, math.sqrt(dx * dx + dy * dy)))
+		self:SetPoseParameter("aim_pitch", math.Clamp(pitch, self.AimPitchMin or -45, self.AimPitchMax or 45))
+	end
+end
+
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(me, moving)
 	local s = AnimSet(me)
-	local want = moving and (me.GoalRun and s.run or s.walk) or (me.Enemy and s.angry or s.idle)
+	local e = me.Enemy
+	local want = moving and (e and (me.GoalRun and s.runAim or s.walkAim) or (me.GoalRun and s.run or s.walk)) or (e and s.angry or s.idle)
 	me.PB_Moving = moving
 	if me.CurAct == want then return end
 	me.CurAct = want

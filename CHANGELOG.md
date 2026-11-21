@@ -11,7 +11,7 @@
   there is nothing to fight; the gun handler only runs while firing; health is kept by events.
 - One spatial grid for every "who is near" question (vehicle and soldier sensing, the friendly-fire check, zone
   capture): linear in army size, measured by `tools/bench`.
-- Soldiers think only when they have something to do, and are not animated when no player is near.
+- Soldiers think only when they have something to do, and are not animated when no player could see them.
 - Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
   (`pb_governor`).
 - Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
@@ -78,6 +78,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Soldiers point their weapon at what they shoot, run with the gun up while fighting, and keep animating far
+  away while you can see them.
 - Opening the PB menu to every player (`pb_menu_admin_only 0`) no longer lets them despawn everything or end the war:
   those stay admin-only, and debug tools stay superadmin-only.
 - PB soldier deaths no longer fill GMod's kill feed; PB's own feed (optional) sits top left, under the scoreboard.

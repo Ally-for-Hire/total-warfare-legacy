@@ -66,8 +66,8 @@ report: `Gov`.
 on; at most twice, then the normal recycle. Each rescue saves a full paste. Live report: `Sleep.Rescued`.
 
 **Soldiers** (`pb_soldier`). Think at the next scan or shot instead of 20 Hz (idle: about 2 Hz); `SetEnemy` reacts at
-once; `BodyUpdate` uses the behaviour's moving flag instead of a velocity Vector per bot per tick and is skipped beyond
-4500 u from every human; `Scan` has no
+once; `BodyUpdate` uses the behaviour's moving flag instead of a velocity Vector per bot per tick and is skipped while no human could see
+the soldier (5000 u, or 25000 u inside their view cone); `Scan` has no
 per-call closure.
 
 **Instrumentation costs nothing when off.** With `pb_live 0` the live hooks cost one convar read a tick.
