@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Several setting descriptions said something the code does not do; they now match it (`pb_engage_range`,
+  `pb_budget_ms`, `pb_at_range`, `pb_at_cooldown`, `pb_governor`, `pb_stingers`). A saved base can no longer set a
+  spawn exclusion below 500, the setting's own minimum.
 - The Settings page keeps up while it is open: a setting changed by another admin or from the console shows its new
   value (not while you are dragging it). The Bases page's roster list is read-only for non-admins like the rest.
 - Every Settings slider now covers its setting's full range (several stopped short: 64 vehicles of 128, a 180 s capture

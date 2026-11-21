@@ -13,11 +13,11 @@ when it is out of date).
 | `pb_armed_hostile` | 1 | 0 - 1 | 1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined. | lua/pb/sh_config.lua |
 | `pb_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/pb/sh_config.lua |
 | `pb_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/pb/sh_config.lua |
-| `pb_at_cooldown` | 12 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value. | lua/pb/sh_config.lua |
+| `pb_at_cooldown` | 12 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/pb/sh_config.lua |
 | `pb_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only). | lua/pb/sh_config.lua |
 | `pb_at_launchers` | 1 | 1 - 6 | Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them. | lua/pb/sh_config.lua |
 | `pb_at_pen` | 400 | 50 - 1000 | Anti-tank warhead: the ACF HEAT round (among ACF's rocket and missile specs) whose penetration is nearest this many mm. | lua/pb/sh_config.lua |
-| `pb_at_range` | 6500 | 500 - 10000 | Range (units) at which anti-armour infantry launch guided missiles. | lua/pb/sh_config.lua |
+| `pb_at_range` | 6500 | 500 - 10000 | Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets. | lua/pb/sh_config.lua |
 | `pb_at_speed` | 1900 | 500 - 5000 | Anti-tank missile speed (u/s); its reach is this x 30 s. | lua/pb/sh_config.lua |
 | `pb_at_squad_price` | 90 | 0 - 1000 | Points an anti-tank team costs its base (a rifle squad costs 45). | lua/pb/sh_config.lua |
 | `pb_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/pb/sh_config.lua |
@@ -25,7 +25,7 @@ when it is out of date).
 | `pb_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/pb/sh_config.lua |
 | `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/pb/sh_config.lua |
 | `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sh_config.lua |
-| `pb_budget_ms` | 2.0 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend (excluding pastes). | lua/pb/sh_config.lua |
+| `pb_budget_ms` | 2.0 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend; pastes wait while it runs over 1.5x this. | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
@@ -33,11 +33,11 @@ when it is out of date).
 | `pb_detail_lod` | 0 | 0 - 1 | 1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range. | lua/pb/sh_config.lua |
 | `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
-| `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles engage targets. | lua/pb/sh_config.lua |
+| `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
 | `pb_fake_drive_unseen` | 0 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
-| `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sh_config.lua |
+| `pb_governor` | 1 | 0 - 1 | 1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
@@ -82,7 +82,7 @@ when it is out of date).
 | `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/sh_config.lua |
 | `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/sh_config.lua |
 | `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/sh_config.lua |
-| `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone. | lua/pb/sh_config.lua |
+| `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/pb/sh_config.lua |
 
 ## Console commands
 

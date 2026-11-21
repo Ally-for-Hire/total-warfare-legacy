@@ -126,7 +126,7 @@ function ENT:ApplyConfig(cfg)
 	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
 	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
 	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end
-	if isnumber(cfg.Exclusion) then self:SetExclusion(math.Clamp(cfg.Exclusion, 300, 20000)) end
+	if isnumber(cfg.Exclusion) then self:SetExclusion(math.Clamp(cfg.Exclusion, 500, 20000)) end
 	if isnumber(cfg.Income) then self:SetIncomeMult(math.Clamp(cfg.Income, 0, 10)) end
 	if isbool(cfg.Active) then self:SetBaseActive(cfg.Active) end
 	if isbool(cfg.Persistent) then self:SetPersistent(cfg.Persistent) end

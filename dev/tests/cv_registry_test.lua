@@ -58,6 +58,19 @@ return function(check, root)
 	local c = nav.SourceSetting and nav.SourceSetting()
 	print, PB.CV.NavSource = savedPrint, savedSrc
 	check(a == "auto" and b == "auto" and printed == 1 and c == "ain", "registry: an unknown pb_nav_source warns once and builds as auto; a known one is kept")
+	-- Help text tells the truth (review P2-4): the ranges it states are the code's own limits.
+	dofile(root .. "lua/pb/sv_infantry_aim.lua")
+	local aim, fmt = PB.ATAim, string.format
+	local lo, hi = aim.Cooldown(1, "quick", 1e9) * 0.85, aim.Cooldown(1, "patient", 1) * 1.15
+	local cdHelp = PB.CVInfo.at_cooldown.Help
+	check(cdHelp:find(fmt("%.1f-%.1fx", lo, hi), 1, true) ~= nil, fmt("registry: pb_at_cooldown help states the real cadence range %.1f-%.1fx", lo, hi))
+	local atSrc = io.open(root .. "lua/pb/sv_infantry_at.lua"):read("*a")
+	local nearF = tonumber(atSrc:match('Key = "near",[^}]-F = ([%d.]+)'))
+	local rHelp = PB.CVInfo.at_range.Help
+	check(nearF and rHelp:find(nearF .. "-1x", 1, true) and rHelp:find(aim.LIGHT_REACH .. "x", 1, true), "registry: pb_at_range help states the adaptive range and the light reach")
+	local ex, baseSrc = PB.CVInfo.spawn_exclusion, io.open(root .. "lua/entities/pb_base/init.lua"):read("*a")
+	local cMin, cMax = baseSrc:match("math%.Clamp%(cfg%.Exclusion, (%d+), (%d+)%)")
+	check(tonumber(cMin) == ex.Min and tonumber(cMax) == ex.Max, "registry: a base config's exclusion is clamped to pb_spawn_exclusion's own range")
 	for _, f in ipairs({ "sv_governor", "sv_vnav", "sv_banter", "sv_debug", "sv_insert" }) do
 		local src = io.open(root .. "lua/pb/" .. f .. ".lua"):read("*a")
 		check(not src:find("CreateConVar(", 1, true), "registry: " .. f .. ".lua creates no convar of its own")
