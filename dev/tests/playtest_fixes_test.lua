@@ -595,7 +595,7 @@ return function(check, root)
 	check(S(4, 0) == "L", "steer: the turn is held inside the deadband until the nose reaches the line (no early release)")
 	check(S(4, 20) == "L" and S(4, 30) == "-", "steer: released once the turning momentum will carry the nose half a deadband past the line")
 	check(S(-3, -5) == "-", "steer: a small overshoot is driven straight through, not counter-steered")
-	check(S(-9) == "R", "steer: a real error the other way presses that side only after a release")
+	check(S(-9) == "-" and S(-12) == "R", "steer: right after a release the other way needs twice the error (no left-right limit cycle); a real one presses")
 	u.SteerSide = 0
 	check(S(8, 0, 300) == "-" and S(8, 0, 3000) == "L", "steer: near the waypoint a small error misses by little and is tolerated; far off it is not")
 	local presses, last = 0, "-"

@@ -102,10 +102,11 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
-- Vehicles drive with far fewer inputs: steering only corrects when the vehicle would really miss its waypoint
-  (not every few seconds on a straight road), each correction lasts long enough to count, and the throttle stays held
-  through corners instead of pulsing on the turn-speed limit. On a three-corner test route: 3-5 turn presses instead
-  of 17-19, and wheeled vehicles arrive 8 s sooner.
+- Vehicles drive with far fewer inputs and stay on the road: throttle is pressed once and held, speed is kept with the
+  brake, steering only corrects when the vehicle would really miss, and corners are planned: brake on the straight
+  before them and start the turn early, from each vehicle's own measured braking and turning circle. On a three-corner
+  test route: one throttle press instead of up to 41, 2-4 turn presses, at most 92-221 u off the route instead of
+  330-1170 u (corners used to be overshot into the wall), and wheeled vehicles arrive in 27 s instead of 50.
 - Vehicle wiggle: a turn was held at least 0.3 s even when steering let go, so every small correction overshot and the
   hull swung left and right. Letting go is now immediate; only starting a turn or throttle waits.
 - **Soldiers running into corners:** between path updates a soldier steered at a point 150 u ahead on its path, a

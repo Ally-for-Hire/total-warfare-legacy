@@ -112,7 +112,7 @@ local FAST_DT_FAR = 0.4
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
-local CAP_RESUME = 0.5 -- throttle comes back on below this fraction of a speed cap: one press per slow-down, not a pulse
+local CAP_RESUME = 0.85 -- the brake lets go below this fraction of a speed cap
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -1045,9 +1045,11 @@ end
 --- Without Dist the engage error is the deadband. Dist u from the waypoint it is the heading error that passes it
 --- STRAIGHT_MISS u to the side (STRAIGHT_MIN_DEG..STRAIGHT_MAX_DEG): driving straight keeps that miss distance while the
 --- angle grows on approach, so an angle deadband re-pressed every few seconds of plain straight road. Releasing on the
---- line made each correction a one-tick tap the drift undid at once (dev/tests/presses_test.lua).
-local STRAIGHT_MISS, STRAIGHT_MIN_DEG, STRAIGHT_MAX_DEG = 120, 2, 15
-local function Steer(u, err, deadband, dist)
+--- line made each correction a one-tick tap the drift undid at once (dev/tests/presses_test.lua). For REVERSE_S s after a
+--- release the other direction needs twice the engage error: the shortest press turns a hull a few degrees, more than a
+--- small engage error, and answering that overshoot is a left-right limit cycle.
+local STRAIGHT_MISS, STRAIGHT_MIN_DEG, STRAIGHT_MAX_DEG, REVERSE_S = 120, 3, 15, 2
+local function Steer(u, err, deadband, dist, now)
 	local engage = deadband
 	if dist and dist > 1 then
 		engage = math_max(STRAIGHT_MIN_DEG, math_min(STRAIGHT_MAX_DEG, math_deg(math.atan(STRAIGHT_MISS / dist))))
@@ -1056,10 +1058,13 @@ local function Steer(u, err, deadband, dist)
 	if u.Wheeled then engage = engage + (dist and 2 or 5) end
 	local pred = err - (u.YawRate or 0) * (u.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
 	local side = u.SteerSide or 0
+	now = now or CurTime()
 	if side ~= 0 then
-		if pred * side <= -0.5 * engage then side = 0 end
-	elseif math_abs(pred) > engage then
-		side = pred > 0 and 1 or -1
+		if pred * side <= -0.5 * engage then side, u.SteerLast, u.SteerLastT = 0, side, now end
+	else
+		local want = pred > 0 and 1 or -1
+		if want == -(u.SteerLast or 0) and now - (u.SteerLastT or -99) < REVERSE_S then engage = engage * 2 end
+		if math_abs(pred) > engage then side = want end
 	end
 	u.SteerSide = side
 	u.Turning = side ~= 0
@@ -1118,6 +1123,7 @@ function Unit:TurnToFight(now)
 end
 
 function Unit:Drive(now)
+	self:LearnDrive(now)
 	local w, a, s, d, brake = false, false, false, false, false
 	self.DriveIdle = false
 	local bp = self.Baseplate
@@ -1143,7 +1149,7 @@ function Unit:Drive(now)
 		local tgt = self.Target
 		local tp = tgt.Point or self.AimPoint or self.Pos
 		local err = math_NormalizeAngle(math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) - myYaw)
-		a, d = Steer(self, err, self:IsCasemate() and 2 or 10)
+		a, d = Steer(self, err, self:IsCasemate() and 2 or 10, nil, now)
 		if not self.CanNeutral then w = a or d end
 		brake = not (a or d)
 		self.WantsMove = false -- stopped on purpose: not a stall
@@ -1165,7 +1171,7 @@ function Unit:Drive(now)
 			local e1 = math_NormalizeAngle(toYaw + off - myYaw)
 			local e2 = math_NormalizeAngle(toYaw - off - myYaw)
 			local err = math_abs(e1) < math_abs(e2) and e1 or e2
-			a, d = Steer(self, err, 12)
+			a, d = Steer(self, err, 12, nil, now)
 			if self.CanNeutral then w = false else w = a or d end
 			brake = not (a or d)
 			self.DriveErr = math_abs(err)
@@ -1188,12 +1194,29 @@ function Unit:Drive(now)
 			local dist = math_sqrt(tx * tx + ty * ty)
 			local last = self.PathIdx >= #self.Path
 
+			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
+			-- only with a straight approach).
+			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
+			local turnCap = tight and 6 or (self.Wheeled and 25 or 18) -- one turn speed; a car's turn radius is its lock, not its speed
 			local reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local nx = not last and self.Path[self.PathIdx + 1]
-			if nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
+			local cornerBrake = false
+			if nx then
+				-- A corner over 45 degrees: arrive at turn speed (brake on the straight before it: braking is free and nothing
+				-- turns while braking) and start turning a turn-in distance R*tan(angle/2) before it, R being this hull's own
+				-- measured turn radius (Unit:LearnDrive). Turning at the corner point overshot it by the whole radius,
+				-- into the wall beside the next leg (dev/tests/presses_test.lua). A turn over 60 degrees also never starts
+				-- before 120 u / half a hull out: a wide hull cuts the inside corner.
 				local bx, by = nx.x - wp.x, nx.y - wp.y
 				local l = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
-				if l > 0 and tx * bx + ty * by < 0.5 * l then reach = math_max(120, self.Footprint * 0.45) end
+				local c = l > 0 and (tx * bx + ty * by) / l or 1
+				if c < 0.7 then
+					local capU = turnCap / KMH
+					local turnIn = math_min(900, (self.TurnRadius or (self.Wheeled and 700 or 300)) * math_sqrt((1 - c) / (1 + math_max(c, -0.8))))
+					reach = math_max(c < 0.5 and math_max(120, self.Footprint * 0.45) or reach, turnIn)
+					local v = speed / KMH
+					if v > capU and dist - reach < (v * v - capU * capU) / (2 * (self.BrakeDecel or 300)) + v * 0.25 then cornerBrake = true end
+				end
 			end
 			-- Reached in height too: a waypoint on the road under a bridge, or on the next level of a ramp, is not reached
 			-- from the deck or level above it. The baseplate rides above the ground point a waypoint marks.
@@ -1226,34 +1249,25 @@ function Unit:Drive(now)
 			local absErr = math_abs(err)
 			self.DriveErr = absErr -- read by the pump's drive level of detail
 
-			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
-			-- only with a straight approach).
-			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
-			local turnCap = tight and 6 or (self.Wheeled and 25 or 18) -- one turn speed; a car's turn radius is its lock, not its speed
+			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake
+			-- overrides steering in ACF's controller but A/D stay held through it (no new press), so a tracked turn that
+			-- gathers speed is braked back to turn speed instead of widening into the wall. A car's radius is its steering
+			-- lock whatever the speed: braking it mid-turn only straightens it, so only far over the cap.
+			local cap
 			if absErr > pivotAt then
-				a, d = Steer(self, err, 3)
-				-- Neutral steer pivots in place; others turn on the move at a turn speed held by the same cap hysteresis as the
-				-- cruise below (one flag, so the hand-off between the two costs no press): off above it, on again only below
-				-- CAP_RESUME of it, braking only well over it.
-				if self.CanNeutral then
-					w = false
-					if speed > turnCap then brake = true end
-				else
-					if speed > turnCap then self.OverCap = true elseif speed < turnCap * CAP_RESUME then self.OverCap = false end
-					w = not self.OverCap
-					if speed > turnCap * 1.5 then brake = true end
-				end
+				a, d = Steer(self, err, 3, nil, now)
+				w = not self.CanNeutral -- neutral steer pivots in place only with W and S released
+				cap = turnCap
 			else
-				a, d = Steer(self, err, tight and 3 or 5, dist)
+				a, d = Steer(self, err, tight and 3 or 5, dist, now)
 				w = true
-				local cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
+				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
-				-- Throttle off above the cap and on again only below CAP_RESUME of it: no pulsing on the cap itself.
-				if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
-				if self.OverCap then w = false end
-				if speed > cap * 1.8 then brake = true end
 			end
+			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
+			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
+			if (self.OverCap or cornerBrake) and not (self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
 			if rev and w then
 				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
 				w, s = false, true
@@ -1272,7 +1286,8 @@ function Unit:Drive(now)
 		self.CmdTurn, self.CmdTurnT = nextTurn, now
 		Units.TurnChanges = (Units.TurnChanges or 0) + 1 -- input changes, for the live report (pb_live_report)
 	end
-	if brake then thr = 0 end
+	-- A brake does not release W: ACF's controller lets a held brake override the throttle, so speed control by brake
+	-- costs no W press (W stays down while it brakes and pulls away again).
 	local nextThr = Units.Dwell(self.CmdThr or 0, self.CmdThrT or -99, thr, now, THROTTLE_HOLD)
 	if nextThr ~= (self.CmdThr or 0) then
 		self.CmdThr, self.CmdThrT = nextThr, now
@@ -1284,6 +1299,28 @@ function Unit:Drive(now)
 	self:Act("TurnLeft", ct == 1)
 	self:Act("TurnRight", ct == -1)
 	self:Act("Brake", brake)
+	self.Braked = brake
+end
+
+--- This hull's own driving numbers, measured as it drives (the corner planner in Unit:Drive uses them): BrakeDecel, the
+--- u/s2 it slows by while braking, and TurnRadius, the u radius it turns on while a turn is held on the move without
+--- the brake (speed over yaw rate, once the turn has been held TURN_SETTLE s: the yaw rate is still building before
+--- that). Running averages, clamped to sane ranges; nil until first measured (the planner then assumes 300 u/s2 and a
+--- 700 u radius for wheels, 300 u for tracks).
+local TURN_SETTLE = 0.6
+function Unit:LearnDrive(now)
+	local v, lastT = self.Vel:Length(), self.LearnT
+	if lastT and now > lastT then
+		local dt = now - lastT
+		if self.Braked and self.LearnV and self.LearnV > 50 then
+			local decel = (self.LearnV - v) / dt
+			if decel > 0 then self.BrakeDecel = math_min(2000, math_max(50, (self.BrakeDecel or decel) * 0.8 + decel * 0.2)) end
+		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and v > 40 and math_abs(self.YawRate or 0) > 3 then
+			local r = v / math.rad(math_abs(self.YawRate))
+			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or r) * 0.9 + r * 0.1))
+		end
+	end
+	self.LearnV, self.LearnT = v, now
 end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
