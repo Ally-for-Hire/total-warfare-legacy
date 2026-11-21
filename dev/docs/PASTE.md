@@ -120,7 +120,7 @@ A player-less port of AD2's Paste (`CreateEntityFromTable`, `Paste`, `CreateCons
 3. One final tick: chips (`gmod_wire_expression2`, `starfall_processor`), their constraints, then for every part
    `PostEntityPaste`, `EnableMotion(false)`, parenting, `SetNotSolid(SolidMod)`, then `AdvDupe_FinishPasting` once with
    AD2's data shape (Wire, E2/Starfall `dupefinished`, Primitive, proper_clipping listen to it).
-4. Unfreezing stays with the unit (`sv_unit.lua` Activate), as before.
+4. Unfreezing stays with the unit (`sv_unit_spawn.lua` Activate), as before.
 
 Deliberate differences from AD2: parts are never made non-solid (the root cause above; frozen parts do not push each
 other); chips are made last; the generic path skips AD2's non-strict `table.Add(entity:GetTable(), data)` (see 4.2);

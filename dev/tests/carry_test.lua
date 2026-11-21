@@ -31,7 +31,7 @@ return function(check, root)
 	check(pinned.Phys.On and pinned.Phys.Woke, "carry: free wakes every free part (a pasted vehicle starts frozen)")
 	carry.End(nil) carry.Begin({})
 	check(true, "carry: an empty set is a no-op")
-	for _, f in ipairs({ "lua/pb/sv_unit.lua", "lua/pb/sv_unit_dormancy.lua", "lua/pb/sv_unit_stall.lua", "lua/pb/sv_fakedrive.lua" }) do
+	for _, f in ipairs({ "lua/pb/sv_unit.lua", "lua/pb/sv_unit_spawn.lua", "lua/pb/sv_unit_dormancy.lua", "lua/pb/sv_unit_stall.lua", "lua/pb/sv_fakedrive.lua" }) do
 		local src = io.open(root .. f):read("*a")
 		local _, n = src:gsub("EnableMotion%(", "")
 		check(n == 0, "carry: no hand-written freeze loops left in " .. f .. " (" .. n .. ")")

@@ -42,6 +42,7 @@ PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function
 dofile(Root .. "lua/pb/sv_carry.lua")
 dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
+dofile(Root .. "lua/pb/sv_unit_spawn.lua")
 dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
 dofile(Root .. "lua/pb/sv_unit_render.lua")
 dofile(Root .. "lua/pb/sv_unit_sense.lua")
