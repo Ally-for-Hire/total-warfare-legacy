@@ -70,6 +70,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Vehicles route on maps with height: bridges, underpasses, ramps and car parks are separate floors; a waypoint
+  under a bridge is not reached from the deck, and shortcuts never cross a canyon or leave a deck.
 - PB infantry take real ACF damage (`pb_soldier_acf_damage`, default 4x) and are no longer launched by blasts and fragments.
 - Soldiers run at full speed until they are close to their goal.
 - ACF guns and explosions now hurt PB infantry (they had no physics object, which ACF needs to deal damage).

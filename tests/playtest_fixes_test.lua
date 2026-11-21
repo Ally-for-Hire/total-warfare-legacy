@@ -556,4 +556,17 @@ return function(check, root)
 	check(Fighter({ Engines = { Part({ Disabled = true }) } }):OutOfFight() == "immobile", "combat death: a disabled engine is immobile")
 	check(Fighter({ Engines = { { Valid = false } }, Weapons = { { Valid = false } } }):OutOfFight() == "knocked_out", "combat death: no engine and no gun is knocked out")
 	IsValid = savedIV
+
+	-- Shortcut ground (Units.GroundAlong): ground at z 0 everywhere except a canyon between x 900 and 1300.
+	local ga = PB.Units.GroundAlong
+	TestTrace = function(t, o)
+		local x = t.start.x
+		o.StartSolid = false
+		o.Hit = not (x > 900 and x < 1300) and t.endpos.z <= 0 and t.start.z >= 0
+		return o
+	end
+	check(ga(Vector(0, 0, 60), Vector(800, 0, 8)) == true, "shortcut: flat ground all the way is a drive")
+	check(ga(Vector(0, 0, 60), Vector(2200, 0, 8)) == false, "shortcut: a clear line over a canyon is not a drive")
+	check(ga(Vector(0, 0, 400), Vector(400, 0, 8)) == false, "shortcut: a line steeper than a ramp (off a deck) is not a drive")
+	TestTrace = nil
 end

@@ -21,6 +21,7 @@ if not PB.Grid and include and file and file.Exists and file.Exists("pb/sv_grid.
 
 PB.Units = PB.Units or {}
 local Units = PB.Units
+local WP_BELOW, WP_ABOVE = 120, 240 -- a waypoint counts as reached with the baseplate this far under / over it
 Units.List = Units.List or {}
 Units.NextId = Units.NextId or 0
 -- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
@@ -1142,7 +1143,10 @@ function Unit:Drive(now)
 				local l = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
 				if l > 0 and tx * bx + ty * by < 0.5 * l then reach = math_max(120, self.Footprint * 0.45) end
 			end
-			if dist < reach then
+			-- Reached in height too: a waypoint on the road under a bridge, or on the next level of a ramp, is not reached
+			-- from the deck or level above it. The baseplate rides above the ground point a waypoint marks.
+			local dz = self.Pos.z - wp.z
+			if dist < reach and dz > -WP_BELOW and dz < WP_ABOVE then
 				if last then
 					if not self.Arrived then
 						self:ReportRoute(self.RouteStuck and 0.5 or 1)
@@ -1345,6 +1349,29 @@ function Unit:Fast(now)
 end
 
 local ProbeOut = {}
+
+-- Ground along a straight drive from A to B: a world trace down at every SHORT_GROUND_EVERY u of the way must find
+-- ground no more than SHORT_DROP under the line, and the line must be no steeper than SHORT_SLOPE.
+local SHORT_GROUND_EVERY, SHORT_DROP, SHORT_SLOPE = 400, 200, 0.7
+local GaOut = {}
+local GaData = { output = GaOut, mask = MASK_SOLID_BRUSHONLY }
+local GaFrom, GaTo = Vector(), Vector()
+function Units.GroundAlong(a, b)
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local flat = math.sqrt(dx * dx + dy * dy)
+	if math.abs(dz) > flat * SHORT_SLOPE + 60 then return false end
+	local n = math.max(1, math.min(8, math.ceil(flat / SHORT_GROUND_EVERY)))
+	GaData.start, GaData.endpos = GaFrom, GaTo
+	for s = 1, n do
+		local f = s / (n + 1)
+		local x, y, z = a.x + dx * f, a.y + dy * f, a.z + dz * f
+		GaFrom:SetUnpacked(x, y, z + 60)
+		GaTo:SetUnpacked(x, y, z - SHORT_DROP)
+		util.TraceLine(GaData)
+		if not GaOut.Hit or GaOut.StartSolid then return false end
+	end
+	return true
+end
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
@@ -1739,7 +1766,8 @@ function Unit:Slow(now)
 		end
 	end
 
-	-- Shortcut: skip a waypoint when the next-but-one is already in clear view.
+	-- Shortcut: skip a waypoint when the next-but-one is already in clear view and there is ground all the way to it
+	-- (a clear line across a canyon, off a bridge deck or over a ledge is no drive).
 	local p = self.Path
 	if p and self.PathIdx < #p then
 		ProbeData.start = self.Pos + UP * 60
@@ -1748,7 +1776,7 @@ function Unit:Slow(now)
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		local nx = p[self.PathIdx + 1]
-		if not ProbeOut.Hit and (self.Amphibious or not (Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
+		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not (Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
 			or Units.Wet(self.Pos.x * 0.25 + nx.x * 0.75, self.Pos.y * 0.25 + nx.y * 0.75, self.Pos.z * 0.25 + nx.z * 0.75))) then
 			self.PathIdx = self.PathIdx + 1
 		end
