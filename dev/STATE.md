@@ -164,6 +164,15 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 148 | Owner: make the generals' lines temporary and outside the chat box so they do not annoy players | banter used PB.Notify (chat.AddText) | pb_say net message to players with pb_hud and pb_hud_banter on; cl_hud radio feed bottom centre, 3 lines, 7 s with a 1 s fade, console copy; menu checkbox. Tests: net_smoke wire round-trip (real sv_banter writes, real cl_hud reads). Live: loaded, 29 lines in 451 s, no PB error; the feed was not seen on screen (owner's view had no HUD drawn at the screenshot) | F |
 | 149 | Owner: base objects should have no collisions | pb_base was a solid VPhysics prop that players, vehicles and soldiers bumped into | pb_base uses COLLISION_GROUP_WORLD (GMod's "Disable collisions" group): nothing collides with it, traces still hit it (use, physgun, toolgun); applied to existing bases on reload; zones were already non-solid. Live probe `bases`: both bases group 20 | F |
 | 150 | Owner: separate every non-essential file from the main mod, cordoned and easy to section off for sending or uploading | dev files (docs, tests, tools 198 MB with local runs, STATE, PLAN) sat beside the mod at the top level; a zip of the folder carried ~220 MB; tools/__pycache__ was tracked | everything dev-only moved under dev/ (paths rewritten in 101 files, markdown links re-resolved, root finders one level deeper); dev/tools/package.py builds dist/pb_npc_bases (62 files, 869 KB) and a zip; check.py "ship layout" gate keeps SHIP/DEV and addon.json ignore in step; __pycache__ untracked. check.py ALL PASS, --gma build 847 KB | F |
+| 151 | Review P0-1..P0-7 (dev/docs/REVIEW.md): war end keeps manual bases; gated/strict command poller; Entity:Remove patch only in dev; GC always restarted; pure Classify; PB.Allowed tiers; small fixes | queued | one commit each, failing test first | O |
+| 152 | Review P1-4 then P1-3: one patch registry; dev telemetry out of the shipped runtime (lua/pb/dev, pb_dev) | queued | mechanical moves first | O |
+| 153 | Review P1-1 + P1-2: split sv_unit.lua; one Carry mechanism, SetEngines, EngageGear1 | queued | see REVIEW.md | O |
+| 154 | Review P1-5 + P1-6: one strategy layer (general only), G:Think phases, sv_quota; base-owned Income and PB_BaseRemoved | queued | see REVIEW.md | O |
+| 155 | Review P1-7 + P1-8 + P1-9: infantry AT composition and targets; one learner; navigation front door | queued | see REVIEW.md | O |
+| 156 | Review P2-1..P2-5: settings registry, data-driven menu, menu tree, true help text, docs drift | queued | see REVIEW.md | O |
+| 157 | Review P1-10 + P3: remaining splits and cleanup | queued | see REVIEW.md | O |
+| 158 | Owner: generalized, intellectual, fully algorithmic AI (SAIN-like: per-bot knowledge, suppression, hearing, cover, squad coordination) so it feels like a real server with real fighting | queued | after 153-155 | O |
+| 159 | Owner: mobility from the vehicle itself (measure each contraption's real speed, accel, turn rate, climb), then drive it with simple math on that model; also navigation research for the best, cheapest solution | queued | after 153, with 155 nav | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -607,3 +616,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: general banter moved from chat to a fading HUD radio feed (STATE 148).
 - 2026-11-20: bases collide with nothing (STATE 149).
 - 2026-11-20: dev files moved under dev/; dev/tools/package.py builds the shippable mod (STATE 150).
+- 2026-11-20: owner review saved as dev/docs/REVIEW.md and queued (STATE 151-157); AI and mobility asks queued (158-159).
