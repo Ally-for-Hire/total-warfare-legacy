@@ -322,6 +322,16 @@ function NC.Lead(kills, lost, held, totalZones, sides)
 	return min(max(0.5 * kd + 0.5 * zd, -1), 1)
 end
 
+--- Income multiplier from a side's Lead (NC.Lead): well behind (under -0.2) it surges, up to x1.75 at -0.8; far ahead
+--- (over 0.4) it pays overextension upkeep, down to x0.85 at 1. Strength (pb_comeback, 0..1) scales both; 0 is off.
+function NC.Comeback(lead, strength)
+	strength = tonumber(strength) or 1
+	if type(lead) ~= "number" or lead ~= lead or strength <= 0 then return 1 end
+	if lead < -0.2 then return 1 + strength * 0.75 * min(1, (-lead - 0.2) / 0.6) end
+	if lead > 0.4 then return 1 - strength * 0.15 * min(1, (lead - 0.4) / 0.6) end
+	return 1
+end
+
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
 --- State is the per-base table the caller keeps (Up, Dn, Changed). Needs two readings in a row and a cooldown, so it
 --- cannot oscillate; difficulty stays within 2 (Regular) .. 4 (Ace).

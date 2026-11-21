@@ -106,16 +106,40 @@ function War.WeakestBase()
 	return best
 end
 
--- Auto difficulty --------------------------------------------------------------------------------------------------------
+-- Auto difficulty and the comeback --------------------------------------------------------------------------------------
+
+--- A side's comeback multiplier (NC.Comeback) from its lead over the director's window; announced when it starts or
+--- stops rallying (well behind) or overreaching (far ahead), so players see why it suddenly fields more.
+local function Comeback(b, s, lead)
+	local m = NC.Comeback(lead, PB.CV.Comeback and PB.CV.Comeback:GetFloat() or 1)
+	local state = m > 1.05 and "rally" or (m < 0.97 and "upkeep" or nil)
+	s.Comeback = m
+	if state ~= s.ComebackState then
+		s.ComebackState = state
+		if PB.Notify then
+			local name = b:GetFactionName()
+			if state == "rally" then PB.Notify(name .. " is rallying: reinforcements pour in (+" .. math.floor((m - 1) * 100 + 0.5) .. "% income).", Color(255, 200, 90))
+			elseif state == "upkeep" then PB.Notify(name .. " is stretched thin: holding so much costs it supplies.", Color(200, 200, 255)) end
+		end
+	end
+end
 
 PB.Sched.Every("war_director", 30, function(now)
 	local bases = PB.ActiveBases()
-	if #bases < 2 then return end
+	if #bases < 2 then
+		for _, b in ipairs(bases) do if b.PBState then b.PBState.Comeback, b.PBState.ComebackState = 1, nil end end
+		return
+	end
 	local total = #PB.Zones.All()
 	for _, b in ipairs(bases) do
 		local s = b.PBState
-		if s and s.AutoDiff ~= false and b:GetBaseActive() and s.Stats then
+		if s and b:GetBaseActive() and s.Stats then
 			s.Dir = s.Dir or { K0 = s.Stats.Kills, L0 = s.Stats.Lost }
+			local d = s.Dir
+			local lead = NC.Lead(s.Stats.Kills - d.K0, s.Stats.Lost - d.L0, b:GetZonesHeld(), total, #bases)
+			Comeback(b, s, lead)
+		end
+		if s and s.AutoDiff ~= false and b:GetBaseActive() and s.Stats then
 			local d = s.Dir
 			local lead = NC.Lead(s.Stats.Kills - d.K0, s.Stats.Lost - d.L0, b:GetZonesHeld(), total, #bases)
 			local cur = b:GetDifficulty()

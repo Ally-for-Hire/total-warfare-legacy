@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that
+  holds far more than its share pays upkeep for it (up to 15% less). Both are announced. `pb_comeback` sets how strong
+  it is (0 turns it off). Nothing about how well either side shoots or drives changes.
 - **Start war** replaces "Start a war here": the two armies stand equidistant from the centre of the map on an axis
   the war picks (different from war to war), at the height you are aiming at, so a map with separate areas at very
   different heights starts the war on the level you look at. The PB Command button and `pb_war_start` both do this.
