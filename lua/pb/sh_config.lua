@@ -98,6 +98,14 @@ PB.CV = {
 	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8),
 }
 
+-- Infantry kinds a base can field, in the order bases take them by default; the menu offers them by Label. The
+-- server's spawn data for each is sv_infantry.lua Inf.Kinds (infantry_kinds_test: every Id has one).
+PB.InfantryKinds = {
+	{ Id = "combine", Label = "Combine soldiers" },
+	{ Id = "rebels", Label = "Rebels" },
+	{ Id = "police", Label = "Metro police" },
+}
+
 -- Each player's own settings (HUD, sound): metadata in PB.ClientCVInfo on both realms, the convar only on the client
 -- (PB.ClientCV; nil on the server). UserInfo: the server may read it from the player.
 PB.ClientCVInfo = PB.ClientCVInfo or {}

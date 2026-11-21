@@ -91,9 +91,10 @@ English language file (check.py fails until you do). Translations go in
 
 ## Add an infantry kind
 
-`Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values, weapons, health) and `Inf.KindOrder`; for PB's own
-soldiers (`pb_infantry_engine 1`) also a model in `BOT_MODELS`; the base menu's kind list is in `cl_menu.lua`
-(`InfBox:AddChoice`). The warm-up builds every kind and weapon at map start by itself.
+A row `{ Id, Label }` in `PB.InfantryKinds` (`sh_config.lua`: the default order and the base menu's choices, label
+translated by `dev/tools/l10n.py`) and its spawn data in `Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values,
+weapons, health; infantry_kinds_test fails on a listed kind without it); for PB's own soldiers (`pb_infantry_engine 1`)
+also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
 
 ## Naming
 

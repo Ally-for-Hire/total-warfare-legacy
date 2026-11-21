@@ -475,9 +475,11 @@ local function BuildForces(page, panels)
 	autoDiff.OnChange = function(_, on) diff:SetEnabled(not on) end
 	local infBox = Combo()
 	infBox:AddChoice(LT("Automatic (by base order)"), "")
-	infBox:AddChoice(LT("Combine soldiers"), "combine")
-	infBox:AddChoice(LT("Rebels"), "rebels")
-	infBox:AddChoice(LT("Metro police"), "police")
+	local kindIndex = { [""] = 1 } -- option id of each kind (sh_config.lua PB.InfantryKinds)
+	for i, k in ipairs(PB.InfantryKinds or {}) do
+		infBox:AddChoice(LT(k.Label), k.Id)
+		kindIndex[k.Id] = i + 1
+	end
 	UI.Row(docCard, LT("Infantry"), LT("Who fights on foot for this base"), infBox, Px(300))
 
 	local prodCard = Card(right, "Production")
@@ -544,8 +546,7 @@ local function BuildForces(page, panels)
 		income:SetValue(b.Income or 1)
 		active:SetChecked(b.Active == true)
 		persist:SetChecked(b.Persistent == true)
-		local kinds = { [""] = 1, combine = 2, rebels = 3, police = 4 }
-		infBox:ChooseOptionID(kinds[b.Infantry or ""] or 1)
+		infBox:ChooseOptionID(kindIndex[b.Infantry or ""] or 1)
 		local allowed = {}
 		for _, id in ipairs(b.Roster or {}) do allowed[id] = true end
 		roster:Clear()

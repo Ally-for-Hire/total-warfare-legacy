@@ -94,7 +94,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
 	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
-	SavedPB.CVInfo = PB.CVInfo
+	SavedPB.CVInfo, SavedPB.InfantryKinds = PB.CVInfo, PB.InfantryKinds
 	setmetatable(SavedPB.CV, { __index = PB.CV })
 	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
 	local Allowed = PB.Allowed
@@ -1490,6 +1490,7 @@ dofile(Root .. "dev/tests/diff_follow_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/quota_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/cv_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)

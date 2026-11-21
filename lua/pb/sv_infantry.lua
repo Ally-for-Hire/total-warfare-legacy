@@ -23,7 +23,8 @@ Inf.Kinds = {
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
-Inf.KindOrder = { "combine", "rebels", "police" }
+Inf.KindOrder = {}
+for i, k in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = k.Id end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is a required component: infantry anti-armour weapons come from it.
 -- Without it PB still runs on plain HL2 weapons (a safe fallback), but infantry cannot hurt armour and PB says so.
