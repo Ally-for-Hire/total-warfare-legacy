@@ -107,8 +107,9 @@ chosen held launcher directly (`Inf.SwepOf(NPC, Class)`; `SelectWeapon` is only 
 ## Anti-tank teams and tuning
 
 Anti-tank soldiers are their own unit: **anti-tank teams** (`squad.Role = "at"`), bought separately from rifle squads.
-Rifle squads carry no launchers (`pb_squad_mixed_at 1` brings back the older mixed squads, one or two AT soldiers in
-four, as well as the teams).
+Rifle squads carry no launchers (`pb_squad_mixed_at 1` brings back the older mixed squads, as well as the teams: one AT
+soldier, then one or two once the enemy's vehicles are known). One number says how many soldiers carry launchers
+(`Inf.ATCount`): spawn arms the first that many, and a mixed squad's first vehicle contact composes it once.
 
 - **Buying** (`Inf.Plan`): a base buys an anti-tank team first, while it knows of enemy vehicles (its general's intel,
   else a hostile vehicle among the anti-armour targets) and has twice the price; otherwise a rifle squad. Each has its

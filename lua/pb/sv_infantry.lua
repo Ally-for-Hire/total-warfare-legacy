@@ -131,7 +131,6 @@ Inf.WEAPON_RANGE = { weapon_shotgun = 900, weapon_pistol = 1600, weapon_357 = 22
 local DEFAULT_RANGE = 3000
 function Inf.WeaponRange(class) return Inf.WEAPON_RANGE[class] or DEFAULT_RANGE end
 
-local AT_SLOT, AT_SLOT2 = 2, 4 -- one anti-armour soldier in every four; a second one when the squad composes "2at"
 --- Every launcher an AT soldier carries: the pack's installed launchers (fastest first), else the HL2 RPG prop (PB fires
 --- the guided missile). Warm-up spawns each once.
 function Inf.ATWeapons()
@@ -165,21 +164,32 @@ function Inf.DisarmAT(npc)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 end
 
--- Squad roles: rifle squads, and anti-tank teams (squad.Role "at": pb_at_squad_size soldiers, the first pb_at_launchers
--- of them with launchers), each bought and capped separately (Inf.Plan). With pb_squad_mixed_at 1 rifle squads also
--- mix in AT soldiers, composed as below.
--- Mixed composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
--- which vehicles the enemy fields; a squad spawned before anything is known composes on its first vehicle contact (a
--- rifleman takes the spare launchers). Scored when the squad is gone, by the vehicle damage and kills it made.
+-- Squad roles: rifle squads, and anti-tank teams (squad.Role "at": pb_at_squad_size soldiers), each bought and capped
+-- separately (Inf.Plan). How many carry launchers is Inf.ATCount; spawn arms the first that many.
+-- Mixed composition (pb_squad_mixed_at 1; PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in a rifle
+-- squad. The general's intel says which vehicles the enemy fields; a squad spawned before anything is known has one and
+-- composes once on its first vehicle contact (riflemen take the spare launchers). Scored when the squad is gone, by the
+-- vehicle damage and kills it made.
 Inf.CompSelect = Inf.CompSelect or PB.Adapt.New({ Decay = 0.95, Floor = 0.15 })
 local COMP = { light = { { Key = "2at", Prior = 0.6 }, { Key = "1at", Prior = 0.45 } },
 	armor = { { Key = "1at", Prior = 0.55 }, { Key = "2at", Prior = 0.45 } } }
+--- How many of Squad's soldiers carry launchers.
+function Inf.ATCount(squad)
+	if squad.Role == "at" then return PB.CV.ATLaunchers:GetInt() end
+	if not PB.CV.MixedAT:GetBool() then return 0 end
+	return squad.Comp == "2at" and 2 or 1
+end
 function Inf.ComposeAT(squad, mix)
 	if squad.Comp or not COMP[mix] or squad.Role == "at" or not PB.CV.MixedAT:GetBool() then return end
 	squad.Comp, squad.CompCtx, squad.ATDmg, squad.ATKills = Inf.CompSelect:Choose("comp:" .. mix, COMP[mix]) or "1at", mix, 0, 0
-	if squad.Comp ~= "2at" then return end
-	for i, n in ipairs(squad.Members) do
-		if IsValid(n) and not n.PB_AT and (i == AT_SLOT2 or i == #squad.Members) then Inf.ArmAT(n, 1) return end
+	local need = Inf.ATCount(squad)
+	for _, n in ipairs(squad.Members) do
+		if need <= 0 then break end
+		if IsValid(n) and n.PB_AT then need = need - 1 end
+	end
+	for _, n in ipairs(squad.Members) do
+		if need <= 0 then return end
+		if IsValid(n) and not n.PB_AT then Inf.ArmAT(n, 1) need = need - 1 end
 	end
 end
 hook.Add("PB_SquadWiped", "PB_InfantryComp", function(squad)
@@ -202,12 +212,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
 	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
-	local atValue
-	if squad.Role == "at" then
-		atValue = slot <= PB.CV.ATLaunchers:GetInt()
-	else
-		atValue = PB.CV.MixedAT:GetBool() and (slot % 4 == AT_SLOT % 4 or squad.Comp == "2at" and slot % 4 == AT_SLOT2 % 4)
-	end
+	local atValue = slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_at.lua).
 	if atValue then weapon = Inf.ATWeapon() end

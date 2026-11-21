@@ -71,6 +71,8 @@
 ### Fights smarter
 - Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
   missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
+  With `pb_squad_mixed_at 1`, a big rifle squad (6-8) carries the one or two launchers its composition chose, not an
+  extra one per four soldiers.
 - Infantry close to about half their weapon's range and kill each other faster (`pb_infantry_damage`, default 2).
 - Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
 - Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
