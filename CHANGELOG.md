@@ -105,7 +105,8 @@
   (vehicles moved by PB instead of physics, soldiers slid along their path) are now opt-in (`pb_fake_drive_unseen`,
   `pb_soldier_fake_walk`, both 0). A stuck soldier is only nudged to a checked spot (inside the world, in reach, ground
   under it), a soldier found outside the world goes back to where it last stood inside it, and a vehicle outside the
-  world is recycled.
+  world is recycled. Lifting a stuck vehicle along its route while nobody watches is opt-in too (`pb_unseen_rescue`) and
+  now also checks that nobody is looking that way.
 - **Vehicles seeing through walls:** a line of sight blocked in the last 3 % of the distance counted as clear (300 u of
   building at 10 000 u), and a target out of sight was still tracked live, so turrets followed you behind cover. Sight
   is now blocked by anything more than 40 u short of the target, a hidden target is aimed at where it was last seen

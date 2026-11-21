@@ -350,6 +350,8 @@ return function(check, root)
 	local ghostOn = true
 	PB.CV.GhostTravel = { GetBool = function() return ghostOn end }
 	PB.CV.UnitSleep = { GetBool = function() return true end }
+	local savedRescueCV, rescueOn = PB.CV.UnseenRescue, false
+	PB.CV.UnseenRescue = { GetBool = function() return rescueOn end }
 	local gClock = 500
 	CurTime = function() return gClock end
 	util.TraceLine = function(t) -- flat ground at z = 0 everywhere
@@ -435,6 +437,8 @@ return function(check, root)
 	g.EverMoved, g.FlipTime = true, 2
 	check(g:Rescue(gClock) == false, "rescue: not a flipped vehicle")
 	g.FlipTime = 0
+	check(g:Rescue(gClock) == false, "rescue: off by default (pb_unseen_rescue 0: a teleport is opt-in)")
+	rescueOn = true
 	check(g:Rescue(gClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
 	check(math.abs(gp.P.y - 2000) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6 and g.PathIdx == 2 and g.Dormant == false and gp.Ph.Motion == true,
 		"rescue: set down at the next clear waypoint 300+ u ahead, on the ground, unfrozen, route index moved on")
@@ -455,6 +459,7 @@ return function(check, root)
 	check(g:BreakContact(gClock + 2) == false, "break contact: never while it can see the target")
 	g.Target = nil
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = savedGhostCV, savedSleepCV2, savedCT2, savedTL, savedHumans
+	PB.CV.UnseenRescue = savedRescueCV
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
 	local sv = {

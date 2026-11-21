@@ -203,7 +203,8 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 187 | Owner: replace the old indicators that pop up automatically near units with the new point-at cards | queued | | O |
 | 188 | Owner: units are drawn above or below where they should be at times ('interpolation') | 23:12 live report: 10 soldiers faked (slid along nav-mesh heights), 3 of 4 listed vehicles faked and stuck | background shortcuts opt-in (190) | | done; confirm live |
 | 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); measure again | | open |
-| 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0; live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
+| 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0, new unseen_rescue default 0 (Rescue teleported by distance alone; now also FD.Seen); live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
+| 191 | Owner: NPC weapons are not at the hand, they float with zero angles | queued | | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors

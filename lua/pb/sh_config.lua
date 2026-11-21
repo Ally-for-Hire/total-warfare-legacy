@@ -35,6 +35,7 @@ PB.CV = {
 	DetailLod      = Var("detail_lod", 0, "1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range.", 0, 1),
 	FakeUnseen     = Var("fake_drive_unseen", 0, "1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view.", 0, 1),
 	SoldierFakeWalk = Var("soldier_fake_walk", 0, "1 = soldiers no player can see are slid along their path instead of walking (faster). Opt-in: they can end up above or below the ground.", 0, 1),
+	UnseenRescue   = Var("unseen_rescue", 0, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport.", 0, 1),
 	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),

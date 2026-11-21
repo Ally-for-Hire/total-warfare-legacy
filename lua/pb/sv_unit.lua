@@ -2592,8 +2592,11 @@ Units.Rescued = Units.Rescued or 0
 
 function Unit:Rescue(now)
 	if (self.Rescues or 0) >= RESCUE_MAX or not self.EverMoved or self.FlipTime > 0 then return false end
-	if not (PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
-	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end -- never in sight
+	local cv = PB.CV.UnseenRescue -- opt-in: a teleport, and distance alone let players watch it happen
+	if not (cv and cv:GetBool() and PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
+	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end
+	local fd = PB.FakeDrive
+	if fd and fd.Seen and fd.Seen(self.Pos) then return false end -- never in anyone's view either
 	local p = self.Path
 	if not p then return false end
 	local spot, ground, idx
