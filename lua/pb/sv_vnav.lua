@@ -16,6 +16,7 @@
 
 PB.VNav = PB.VNav or { Ready = false, Trust = {}, Stats = { Searches = 0, Fails = 0, Fallbacks = 0, Iter = 0 } }
 local VN = PB.VNav
+if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load this before the graph helpers
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
@@ -432,37 +433,10 @@ end
 
 -- Search -------------------------------------------------------------------------------------------------------------
 
-local Stamp, GS, Came, HeapN, HeapF = {}, {}, {}, {}, {}
+local Stamp, GS, Came = {}, {}, {}
 local SGen = 0
 
-local function Push(size, n, f)
-	size = size + 1
-	local i = size
-	while i > 1 do
-		local p = math_floor(i / 2)
-		if HeapF[p] <= f then break end
-		HeapN[i], HeapF[i] = HeapN[p], HeapF[p]
-		i = p
-	end
-	HeapN[i], HeapF[i] = n, f
-	return size
-end
-local function Pop(size)
-	local top = HeapN[1]
-	local ln, lf = HeapN[size], HeapF[size]
-	size = size - 1
-	local i = 1
-	while true do
-		local c = i * 2
-		if c > size then break end
-		if c < size and HeapF[c + 1] < HeapF[c] then c = c + 1 end
-		if HeapF[c] >= lf then break end
-		HeapN[i], HeapF[i] = HeapN[c], HeapF[c]
-		i = c
-	end
-	if size > 0 then HeapN[i], HeapF[i] = ln, lf end
-	return top, size
-end
+local Push, Pop = PB.Graph.Heap()
 
 local function AvoidPenalty(x, y, avoid)
 	local p = 0

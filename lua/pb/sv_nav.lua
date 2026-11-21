@@ -11,6 +11,8 @@ local util_TraceLine, util_TraceHull = util.TraceLine, util.TraceHull
 
 PB.Nav = PB.Nav or { Source = "none", Count = 0, Ready = false, Pos = {}, Adj = {}, Comp = {}, Hash = {} }
 local Nav = PB.Nav
+if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load this before the graph helpers
+local Graph = PB.Graph
 
 local CELL = 512
 local function CellKey(cx, cy) return cx * 65536 + cy end
@@ -44,29 +46,7 @@ local Yield = function() PB.Sched.Yield() end
 
 local function Finalize(g, source)
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
-	local comp, nextComp = {}, 0
-	for start = 1, g.Count do
-		if not comp[start] then
-			nextComp = nextComp + 1
-			local stack, top = { start }, 1
-			comp[start] = nextComp
-			while top > 0 do
-				local n = stack[top]
-				stack[top] = nil
-				top = top - 1
-				local l = g.Adj[n]
-				for i = 1, #l do
-					local m = l[i]
-					if not comp[m] then
-						comp[m] = nextComp
-						top = top + 1
-						stack[top] = m
-					end
-				end
-			end
-			Yield()
-		end
-	end
+	local comp, nextComp = Graph.Label(g.Adj, g.Count, nil, Yield)
 
 	-- Spatial hash for Nearest() lookups.
 	local hash = {}
@@ -89,25 +69,7 @@ local function Finalize(g, source)
 	Nav.Water, Nav.HasWater = water, next(water) ~= nil
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
-	local dry, nextDry = {}, 0
-	for start = 1, g.Count do
-		if not dry[start] and not water[start] then
-			nextDry = nextDry + 1
-			local stack, top = { start }, 1
-			dry[start] = nextDry
-			while top > 0 do
-				local n = stack[top]
-				stack[top] = nil
-				top = top - 1
-				local l = g.Adj[n]
-				for i = 1, #l do
-					local m = l[i]
-					if not dry[m] and not water[m] then dry[m] = nextDry top = top + 1 stack[top] = m end
-				end
-			end
-			Yield()
-		end
-	end
+	local dry = Graph.Label(g.Adj, g.Count, function(n) return not water[n] end, Yield)
 	Nav.DryComp = dry
 
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = g.Pos, g.Adj, comp, hash, g.Count
@@ -330,25 +292,9 @@ end
 local COVER_DIST, MIN_MAIN_SHARE = 1500, 0.4
 
 local function LargestShare(g)
-	local seen, best = {}, 0
-	for start = 1, g.Count do
-		if not seen[start] then
-			local size, stack, top = 0, { start }, 1
-			seen[start] = true
-			while top > 0 do
-				local n = stack[top]
-				stack[top] = nil
-				top, size = top - 1, size + 1
-				local l = g.Adj[n]
-				for i = 1, #l do
-					local m = l[i]
-					if not seen[m] then seen[m] = true top = top + 1 stack[top] = m end
-				end
-			end
-			if size > best then best = size end
-			Yield()
-		end
-	end
+	local _, n, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local best = 0
+	for i = 1, n do if sizes[i] > best then best = sizes[i] end end
 	return g.Count > 0 and best / g.Count or 0
 end
 
@@ -477,40 +423,11 @@ end
 -- A* (binary heap, generation-stamped scratch arrays) ---------------------------------------------
 
 local GScore, Came, Stamp, Closed = {}, {}, {}, {}
-local HeapId, HeapF = {}, {}
 local Gen = 0
 local SliceT = 0
 local Empty = {}
 
-local function HeapPush(size, id, f)
-	size = size + 1
-	local i = size
-	while i > 1 do
-		local p = math_floor(i / 2)
-		if HeapF[p] <= f then break end
-		HeapId[i], HeapF[i] = HeapId[p], HeapF[p]
-		i = p
-	end
-	HeapId[i], HeapF[i] = id, f
-	return size
-end
-
-local function HeapPop(size)
-	local topId = HeapId[1]
-	local lastId, lastF = HeapId[size], HeapF[size]
-	size = size - 1
-	local i = 1
-	while true do
-		local c = i * 2
-		if c > size then break end
-		if c < size and HeapF[c + 1] < HeapF[c] then c = c + 1 end
-		if HeapF[c] >= lastF then break end
-		HeapId[i], HeapF[i] = HeapId[c], HeapF[c]
-		i = c
-	end
-	if size > 0 then HeapId[i], HeapF[i] = lastId, lastF end
-	return topId, size
-end
+local HeapPush, HeapPop = Graph.Heap()
 
 -- Route modes (learned per goal area and vehicle size through PB.Adapt, see Unit:Repath): 1 = shortest, 2 = stay on wide
 -- roads and hard ground, 3 = a deliberately different route (per-node cost jitter) for when the others got stuck.

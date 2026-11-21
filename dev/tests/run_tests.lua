@@ -75,6 +75,7 @@ dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and sw
 dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
+dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
@@ -1482,6 +1483,7 @@ dofile(Root .. "dev/tests/at_comp_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/soldier_build_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/friendly_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/plan_split_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/graph_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/zone_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/adapt_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)
