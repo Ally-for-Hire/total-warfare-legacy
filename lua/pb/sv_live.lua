@@ -52,7 +52,8 @@ local function SideOf(e)
 	if e.PB_Unit then return e.PB_Unit.Base end
 	if e.PB_ATM then return e.PB_ATM.Squad and e.PB_ATM.Squad.Base end
 end
-hook.Add("OnNPCKilled", "PB_LiveTK", function(npc, att, inf)
+hook.Remove("OnNPCKilled", "PB_LiveTK")
+hook.Add("PB_NPCKilled", "PB_LiveTK", function(npc, att, inf)
 	if not (CV:GetBool() and npc.PB_Squad) then return end
 	local s = SideOf(att) or SideOf(inf)
 	if s and not PB.BasesHostile(s, npc.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end

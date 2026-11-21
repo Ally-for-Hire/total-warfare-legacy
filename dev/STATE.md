@@ -178,7 +178,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 162 | Owner: units must not spawn-camp | queued (spawn protection now ends after 20 s; still to do: attackers should not sit on an enemy spawn) | | O |
 | 163 | Owner: implement the map-wide war idea for larger, more engaging wars | queued | | O |
 | 164 | Owner: more unit types and intelligent strategy; player actions are accounted for and matter | queued | | O |
-| 165 | Owner: PB soldier deaths show in GMod's real kill feed; keep them out of it whatever the death, and move PB's own feed to the top left below the descriptions; the mod runs in the background and stays fully interactive | queued | | O |
+| 165 | Owner: PB soldier deaths show in GMod's real kill feed; keep them out of it whatever the death, and move PB's own feed to the top left below the descriptions; the mod runs in the background and stays fully interactive | the gamemode's OnNPCKilled sends every NPC death to the kill feed, and pb_soldier raised OnNPCKilled itself | OnNPCKilled hook PB_QuietDeath: a PB soldier's death goes to PB_NPCKilled (aggro, PB feed, team-kill stats moved there) and returns true so the gamemode's feed never runs; pb_soldier raises PB_NPCKilled; PB feed drawn top left below the scoreboard. Tests: hands_test (2), net_smoke feed. Live: reloaded, no PB error; the feed position not seen on screen | F |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -626,3 +626,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: review P0-1: ending a war keeps hand-placed bases (STATE 151).
 - 2026-11-20: safe zone is spawn protection only; players can hurt PB vehicles at home (STATE 160).
 - 2026-11-20: review P0-2..P0-4: strict gated command channel, dev-only Remove watch, GC restart (STATE 151); queued 162-165.
+- 2026-11-20: PB soldier deaths out of the game's kill feed; PB feed top left (STATE 165).

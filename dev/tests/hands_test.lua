@@ -54,6 +54,15 @@ return function(check, root)
 	CurTime = savedCT
 	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor
 
+	-- PB soldier deaths never reach the game's kill feed; other NPCs' deaths still do.
+	local quiet, heard = added["OnNPCKilled/PB_QuietDeath"], {}
+	local savedRun = hook.Run
+	hook.Run = function(ev, npc) if ev == "PB_NPCKilled" then heard[#heard + 1] = npc end end
+	local pbNpc = { PB_Squad = {} }
+	check(quiet and quiet(pbNpc) == true and heard[1] == pbNpc, "kill feed: a PB soldier death goes to PB_NPCKilled and stops the gamemode's feed")
+	check(quiet and quiet({}) == nil and #heard == 1, "kill feed: another NPC's death is left to the game")
+	hook.Run = savedRun
+
 	-- Spawn protection, not a home fortress: a soldier at home is shielded only within safe_zone_time of spawning.
 	local savedCV, savedCT = PB.CV, CurTime
 	PB.CV = setmetatable({ SafeZone = { GetBool = function() return true end }, SafeZoneTime = { GetFloat = function() return 20 end } }, { __index = savedCV })

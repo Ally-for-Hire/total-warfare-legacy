@@ -13,7 +13,7 @@ local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (m
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
 CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
-local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
+local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).")
 local HudBanter = CreateClientConVar("pb_hud_banter", "1", true, true, "Show the generals' banter on the HUD radio feed (each line says what that general just decided).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
 -- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
@@ -415,16 +415,15 @@ local function DrawUnits()
 	end
 end
 
-local function DrawFeed(now)
-	local w = ScrW()
+-- Top left, below the scoreboard when it is shown (the game's own kill feed, top right, never lists PB soldiers).
+local function DrawFeed(now, y)
 	surface.SetFont("PB_Small")
-	local y = 16
 	for i = #Feed, 1, -1 do if now > Feed[i].Exp then table.remove(Feed, i) end end
 	for i = 1, #Feed do
 		local e = Feed[i]
 		local a = min(255, (e.Exp - now) * 255)
 		local total = e.KW + e.MW + e.VW
-		local x = w - 16 - total
+		local x = 16
 		surface.SetDrawColor(0, 0, 0, a * 0.45)
 		surface.DrawRect(x - 6, y - 2, total + 12, 20)
 		surface.SetFont("PB_Small")
@@ -524,10 +523,11 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	local now = CurTime()
 	if now >= NextRefresh then Refresh(now) end
 
-	if HudScores:GetBool() and Bs.N > 0 then DrawScores() end
+	local scores = HudScores:GetBool() and Bs.N > 0
+	if scores then DrawScores() end
 	DrawZones()
 	if HudUnits:GetBool() then DrawUnits() end
-	if HudFeed:GetBool() then DrawFeed(now) end
+	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudBanter:GetBool() then DrawRadio(now) end
 	DrawHunt(now)
 	DrawAggro(now)

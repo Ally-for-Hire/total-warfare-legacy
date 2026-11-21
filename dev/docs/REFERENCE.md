@@ -67,7 +67,7 @@ when it is out of date).
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers and hunted warning). | lua/pb/cl_hud.lua |
 | `pb_hud_banter` | 1 | Show the generals' banter on the HUD radio feed (each line says what that general just decided). | lua/pb/cl_hud.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/cl_hud.lua |
-| `pb_hud_feed` | 0 | Show the PB kill feed (GMod's own kill feed already lists NPC deaths). | lua/pb/cl_hud.lua |
+| `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/cl_hud.lua |
 | `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/cl_hud.lua |
 | `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/cl_hud.lua |
 | `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/cl_hud.lua |
@@ -136,6 +136,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATLaunched` | lua/pb/sv_infantry_at.lua, lua/pb/sv_infantry_swep.lua |
 | `PB_ATOutcome` | lua/pb/sv_infantry_at.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
+| `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |
 | `PB_SquadSpawned` | lua/pb/sv_infantry.lua |

@@ -49,7 +49,8 @@ table.SortByMember = function() end
 game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 Hooks = {}
-hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end }
+hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end,
+	Remove = function(n, id) if Hooks[n] then Hooks[n][id] = nil end end }
 Concmds, ConVars = {}, {}
 concommand = { Add = function(n, fn) Concmds[n] = fn end }
 list = { Set = function() end }
@@ -383,7 +384,7 @@ Check(Deliver("pb_say") >= 1, "wire: a general's banter line is sent to HUD play
 PB.Sched.Tasks.hud_feed(Now)  -- nothing yet
 Check(Count("pb_feed") == 0, "wire: no kill-feed message when nothing happened")
 for I = 1, 40 do Hooks.PB_UnitDied.PB_Feed({ Base = Used[(I % 3) + 1], Role = "MBT" }, { Base = Used[1], Role = "LT" }) end
-Hooks.OnNPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
+Hooks.PB_NPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
 Hooks.PlayerDeath.PB_Feed(Pleb, nil, { PB_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
 PB.Sched.Tasks.hud_feed(Now + 1)
 Check(Deliver("pb_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")

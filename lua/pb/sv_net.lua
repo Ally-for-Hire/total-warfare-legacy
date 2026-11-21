@@ -622,7 +622,8 @@ hook.Add("PB_UnitDied", "PB_Feed", function(u, killer)
 	Record(1, u.Base:EntIndex(), PB.TypeIndex[u.Role] or 0, "", kk, kb, kr, "")
 end)
 
-hook.Add("OnNPCKilled", "PB_Feed", function(npc, attacker, inflictor)
+hook.Remove("OnNPCKilled", "PB_Feed")
+hook.Add("PB_NPCKilled", "PB_Feed", function(npc, attacker, inflictor)
 	local sq = npc.PB_Squad
 	if not (sq and IsValid(sq.Base)) then return end
 	local kk, kb, kr, kn = Actor(attacker)

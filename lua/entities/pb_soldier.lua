@@ -341,9 +341,10 @@ function ENT:HandleStuck()
 	self:SetPos(self:GetPos() + Vector(math_random(-40, 40), math_random(-40, 40), 16))
 end
 
--- Death: no server ragdoll (the client builds its own, which cl_hud caps), and the NPC hooks PB listens to still run.
+-- Death: no server ragdoll (the client builds its own, which cl_hud caps). PB's listeners hear PB_NPCKilled; the game's
+-- OnNPCKilled (and its kill feed) never sees a PB soldier.
 function ENT:OnKilled(dmg)
-	hook.Run("OnNPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+	hook.Run("PB_NPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
 	if isfunction(self.BecomeRagdollOnClient) then
 		self:BecomeRagdollOnClient()
 		SafeRemoveEntityDelayed(self, 0.2)

@@ -78,6 +78,7 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- PB soldier deaths no longer fill GMod's kill feed; PB's own feed (optional) sits top left, under the scoreboard.
 - You can hurt PB vehicles and soldiers near their base again: the base safe zone is now spawn protection
   (`pb_safe_zone_time`, 20 s) instead of permanent invulnerability while they stay home.
 - Ending a war no longer deletes bases you placed yourself (or their saved copy); `pb_war_end all` still removes

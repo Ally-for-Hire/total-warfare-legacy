@@ -146,7 +146,16 @@ hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
 	end
 end)
 
-hook.Add("OnNPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
+-- PB soldier deaths stay out of the game's kill feed (the gamemode's OnNPCKilled sends it): PB's listeners hear
+-- PB_NPCKilled instead, and returning a value here stops the gamemode's own handler. Other NPCs are untouched.
+hook.Add("OnNPCKilled", "PB_QuietDeath", function(npc, attacker, inflictor)
+	if not npc.PB_Squad then return end
+	hook.Run("PB_NPCKilled", npc, attacker, inflictor)
+	return true
+end)
+
+hook.Remove("OnNPCKilled", "PB_Aggro")
+hook.Add("PB_NPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
 	local base = PBOwner(npc)
 	local ply = base and (PlayerFrom(attacker) or PlayerFrom(inflictor))
 	if ply then PB.Provoke(ply, base, true) end
