@@ -88,15 +88,15 @@ when it is out of date).
 | `pb_clear_units` | Remove every live PB vehicle (admins). | lua/pb/sv_unit.lua |
 | `pb_debug` | PB debug status (same as pb_debug_status) | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/dev/sv_debug_dev.lua |
+| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
@@ -168,6 +168,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_menu.lua` | PB Menu. |
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
 | `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
+| `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |
 | `lua/pb/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
 | `lua/pb/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |

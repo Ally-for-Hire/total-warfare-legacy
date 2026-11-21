@@ -5,6 +5,8 @@ ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's C
 drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
 **capture zones**, and fights every other hostile base and unaligned players.
 
+Paths under `dev/` (docs, tests, tools) are in the source repository only; the packaged mod ships without them.
+
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).

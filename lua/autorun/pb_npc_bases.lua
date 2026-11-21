@@ -82,6 +82,7 @@ Server("sv_debug.lua")
 Server("sv_debug_cmd.lua")
 Server("sv_debug_overlay.lua")
 DevServer("sv_ad2.lua")
+DevServer("sv_debug_dev.lua")
 DevServer("sv_live.lua")
 DevServer("sv_live_cmd.lua")
 

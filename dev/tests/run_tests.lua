@@ -1355,6 +1355,7 @@ do
 	concommand.Add = function(name, fn) Cmds[name] = fn end
 	print = function(line) Prints[#Prints + 1] = tostring(line) end
 	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
+	dofile(Root .. "lua/pb/dev/sv_debug_dev.lua")
 	local function Run(name, argStr, ply)
 		local args = {}
 		for w2 in argStr:gmatch("%S+") do args[#args + 1] = w2 end
