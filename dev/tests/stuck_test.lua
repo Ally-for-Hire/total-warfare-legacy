@@ -88,7 +88,10 @@ return function(check)
 	local function DU(t) return setmetatable({ T = t }, { __index = meta }) end
 	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines disabled: Bad parent chain", "nodrive: a disabled engine and ACF's reason")
 	eng.Disabled = nil
-	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines off", "nodrive: an engine that is off")
+	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines off; fuel tanks 0, fuel 0, on 0", "nodrive: an engine that is off")
+	local tank = { GetClass = function() return "acf_fueltank" end, Amount = 0, Active = true }
+	local fu = DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }) fu.Ents = { tank }
+	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 0, on 1", "nodrive: an engine that is off reports its fuel (ACF stops an engine with no usable tank)")
 	check(DU({ Wheels = { 1 }, Engines = {} }):DriveWhy() == "no gearbox link", "nodrive: no gearbox link")
 	check(DU({ Gearbox = gb, Engines = {} }):DriveWhy() == "no wheels", "nodrive: no wheels")
 end

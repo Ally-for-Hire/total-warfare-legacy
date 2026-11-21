@@ -130,7 +130,19 @@ function Unit:DriveWhy()
 			states[#states + 1] = d and ("disabled: " .. tostring(d.Reason)) or (e.Active == false and "off" or "on")
 		end
 	end
-	return #states == 0 and "no engine" or "engines " .. table.concat(states, ", ")
+	if #states == 0 then return "no engine" end
+	local out = "engines " .. table.concat(states, ", ")
+	if not out:find("off", 1, true) then return out end
+	-- ACF stops an engine that finds no usable fuel tank (operational, switched on, not empty).
+	local n, fuel, on, why = 0, 0, 0, nil
+	for _, e in ipairs(self.Ents or {}) do
+		if IsValid(e) and e:GetClass() == "acf_fueltank" then
+			n, fuel = n + 1, fuel + (e.Amount or 0)
+			if e.Active then on = on + 1 end
+			why = why or e.Disabled and e.Disabled.Reason
+		end
+	end
+	return string.format("%s; fuel tanks %d, fuel %d, on %d%s", out, n, math.floor(fuel), on, why and (", disabled: " .. tostring(why)) or "")
 end
 
 local ObsData = { mask = MASK_SOLID_BRUSHONLY }

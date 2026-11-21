@@ -115,6 +115,7 @@ function Unit:StartGhost(now)
 	local ground = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
 	if not ground then self.CalmSince = nil return end
 	self.RideH = math_Clamp(self.Pos.z - ground, 0, 300)
+	self.GhostFrom, self.GhostFromG = Vector(self.Pos.x, self.Pos.y, self.Pos.z), ground -- a known-good real spot (Settle's last resort)
 	self:Sleep(now)
 	self:CaptureOffsets()
 	self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = true, false, now, now
@@ -218,6 +219,7 @@ function Unit:ClearAt(x, y, z, dz)
 	if not g or dz and math.abs(g - z) > dz then return nil end
 	SWet:SetUnpacked(x, y, g + 24)
 	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
+	if util.IsInWorld and not util.IsInWorld(SWet) then return nil end -- the world check would recycle it there
 	local half = math_min(self.HalfW or 80, 200)
 	SFrom:SetUnpacked(x, y, g + 24)
 	STo:SetUnpacked(x, y, g + 30)
@@ -249,9 +251,13 @@ function Unit:Settle()
 			end
 		end
 	end
-	if not g then
+	if not g then -- set down blind at the route's height (a prop road the ground trace misses) while that is in the world
 		g = GroundAt(x, y, floor)
 		if not g or math.abs(g - floor) > GHOST_DZ then g = floor end
+		SWet:SetUnpacked(x, y, g + 24)
+		if self.GhostFrom and util.IsInWorld and not util.IsInWorld(SWet) then -- inside a block: back where it started ghosting
+			x, y, g = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
+		end
 		Units.SettleBlind = (Units.SettleBlind or 0) + 1
 	end
 	self:GhostMove(x, y, g + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground

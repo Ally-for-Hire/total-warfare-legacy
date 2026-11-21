@@ -445,6 +445,17 @@ return function(check, root)
 	util.TraceLine = flat
 	humans[1] = nil
 	check(g.Ghost == false and math.abs(gp.P.z - 64) < 1e-6, "ghost: settling over a road the trace passes through stays at the route's height (+ 6)")
+	-- No clear spot in the world anywhere near (inside a building block): back where it started ghosting, not set down blind.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	for _ = 1, 2 do gClock = gClock + 1 g:GhostStep(gClock) end
+	local savedIW = util.IsInWorld
+	util.IsInWorld = function(p) return p.x < 100 end -- only the start is inside the world
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	g:DormantSlow(gClock + 1)
+	humans[1], util.IsInWorld = nil, savedIW
+	check(g.Ghost == false and math.abs(gp.P.x) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6, "ghost: with no clear spot in the world it settles back where it started ghosting")
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
 	gp.P, gp.A, gw.P, gw.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }
