@@ -197,6 +197,9 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 181 | Owner: navigation on bigcity: vehicles cannot escape their spawn from certain spots; bad spawn spots are kept over several generations before PB gives up | queued | | O |
 | 182 | Owner: vehicle wiggle still exists | queued | | O |
 | 183 | Owner: vehicles see through walls | CanSee counted Fraction > 0.97 as clear (300 u at 10 000 u); Sense refreshed an unseen target's Point live each look (turrets tracked it behind cover, with lead) and could pick an unseen candidate as a new target | Units.Unblocked (40 u slack), Units.Refresh (unseen keeps last seen point; no lead), Units.MayAcquire (unseen only if it hit us within 6 s) | sight_test +7, sense_test reference updated | done offline; confirm live |
+| 184 | Owner: HUD unit markers are often in the wrong place; update a little faster; aiming at one shows its information, not just distance | markers drew the server's u.Pos (squads: their centre) sent once a second, so moving units ran ahead of them | marker carries its entity (baseplate / lead soldier); the client follows it live when not dormant, else the server position (baseplate / soldier pos, every 0.5 s); crosshair-nearest marker (40 px x scale) shows a card: side, type/tactic/orders, health, status, distance | net smoke round trip | done; not yet seen in game |
+| 185 | Owner: battles still need to start map-wide, not in a tiny radius (see 163) | queued | | O |
+| 186 | Owner: infantry and other units fighting under the map | queued | | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -667,3 +670,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: STATE 176 slice 1: fake drive ground probe no longer reaches overhead decks; speed kept across hand-offs. Owner items 180-183 queued.
 - 2026-11-20: STATE 180: stall watchdog counts route waypoints as progress.
 - 2026-11-20: STATE 183: no seeing through walls (sight slack, last-seen aim, no unseen acquisition).
+- 2026-11-20: STATE 184: unit markers follow their entity live, update twice a second, aim card. Owner item 186 queued.

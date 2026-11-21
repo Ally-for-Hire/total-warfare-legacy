@@ -35,6 +35,9 @@
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
 
 ### Looks and sounds better
+- **Unit markers** (`pb_hud_units`) sit on the vehicle or soldier itself: each follows its entity live while your game
+  has it, and the server's position (now twice a second, from the hull or the squad's lead soldier, not the squad's
+  centre) otherwise. Point at a marker for a card with its side, type and tactic, orders, health and distance.
 - **PB Command**, the new menu: a dark instrument-panel window with six clearly labelled areas (Command, Forces, Garage,
   Battlefield, Tuning, Systems), live telemetry in the header, toggle switches and cards for every setting, and the
   performance shortcuts in their own card. Open it from the context menu: hold C and click **PB Command**, or right-click

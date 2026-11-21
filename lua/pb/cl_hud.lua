@@ -73,7 +73,8 @@ local RoleName = {}
 for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
-local Us = { N = 0, X = {}, Y = {}, Z = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
+-- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
+local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
 local Hunt = { N = 0, At = -10, Text = "", TextW = 0, Detail = "", DetailW = 0, X = 0, Y = 0, Z = 0, Dist = 0, Sub = "" }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
@@ -136,6 +137,8 @@ net.Receive(PB.Net.Units, function()
 	for i = 1, n do
 		Us.B[i] = net.ReadUInt(3) + 1
 		Us.X[i], Us.Y[i], Us.Z[i] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		local idx = net.ReadUInt(MAX_EDICT_BITS)
+		Us.E[i] = idx > 0 and Entity(idx) or nil
 		Us.HP[i] = net.ReadUInt(4) / 15
 		local role = net.ReadUInt(3)
 		Us.Eng[i] = net.ReadBool()
@@ -380,15 +383,56 @@ local function DrawZones()
 	end
 end
 
+-- Where a marker is now: its entity while the client has it (live), else the server's last position.
+local function MarkerAt(i)
+	local e = Us.E[i]
+	if e and IsValid(e) and not e:IsDormant() then
+		local p = e:GetPos()
+		return p.x, p.y, p.z
+	end
+	return Us.X[i], Us.Y[i], Us.Z[i]
+end
+
+-- The marker nearest the crosshair (within AIM_PX) gets an info card: side, type and tactic, orders, health, distance.
+local AIM_PX = 40
+local CARD_BG, CARD_LINE = Color(8, 12, 18, 225), Color(0, 208, 255)
+local function DrawCard(i, x, y, d2)
+	local c = Bs.Col[Us.B[i]] or NEUTRAL
+	local hp = floor(Us.HP[i] * 100 + 0.5)
+	local l1 = string.upper(Bs.Name[Us.B[i]] or "?")
+	local l2 = Us.Label[i]
+	local l3 = PB.L("hud.card_state", "Health %d%%  -  %s", hp, Us.Eng[i] and PB.L("hud.card_engaging", "engaging") or PB.L("hud.card_calm", "no contact"))
+	local l4 = PB.L("hud.card_dist", "%d m away", floor(math.sqrt(d2) * 0.0254))
+	surface.SetFont("PB_Small")
+	local w = max(Measure("PB_Small", l1), Us.LabelW[i], Measure("PB_Small", l3), Measure("PB_Small", l4)) + 20
+	local _, lh = surface.GetTextSize("M")
+	local h = lh * 4 + 18
+	local cx, cy = x + 18, y - h * 0.5
+	surface.SetDrawColor(CARD_BG.r, CARD_BG.g, CARD_BG.b, CARD_BG.a)
+	surface.DrawRect(cx, cy, w, h)
+	surface.SetDrawColor(c.r, c.g, c.b, 255)
+	surface.DrawRect(cx, cy, 3, h)
+	surface.SetDrawColor(CARD_LINE.r, CARD_LINE.g, CARD_LINE.b, 120)
+	surface.DrawOutlinedRect(cx, cy, w, h)
+	Text(l1, cx + 10, cy + 6, c.r, c.g, c.b, 255)
+	Text(l2, cx + 10, cy + 6 + lh, 235, 240, 245, 255)
+	Text(l3, cx + 10, cy + 8 + lh * 2, hp > 50 and 170 or 255, hp > 50 and 220 or 210, hp > 50 and 235 or 80, 255)
+	Text(l4, cx + 10, cy + 8 + lh * 3, 150, 165, 180, 255)
+end
+
 local function DrawUnits()
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
+	local mx, my = ScrW() * 0.5, ScrH() * 0.5
+	local aimR = AIM_PX * HudScale:GetFloat()
+	local pick, pickD, pickX, pickY, pickD2 = nil, aimR * aimR, 0, 0, 0
 	for k = 1, Us.NDraw do
 		local i = Us.Draw[k]
-		local dx, dy, dz = Us.X[i] - ex, Us.Y[i] - ey, Us.Z[i] - ez
+		local ux, uy, uz = MarkerAt(i)
+		local dx, dy, dz = ux - ex, uy - ey, uz - ez
 		local d2 = dx * dx + dy * dy + dz * dz
 		if d2 < UNIT_RANGE_SQR then
-			ScreenPos:SetUnpacked(Us.X[i], Us.Y[i], Us.Z[i] + 150)
+			ScreenPos:SetUnpacked(ux, uy, uz + 150)
 			local s = ScreenPos:ToScreen()
 			if s.visible then
 				local c = Bs.Col[Us.B[i]] or NEUTRAL
@@ -410,9 +454,13 @@ local function DrawUnits()
 					surface.SetFont("PB_Score")
 					Text("!", x + 11, y - 10, 255, 220, 60, 255)
 				end
+				local ax, ay = x - mx, y - my
+				local a2 = ax * ax + ay * ay
+				if a2 < pickD then pick, pickD, pickX, pickY, pickD2 = i, a2, x, y, d2 end
 			end
 		end
 	end
+	if pick then DrawCard(pick, pickX, pickY, pickD2) end
 end
 
 -- Top left, below the scoreboard when it is shown (the game's own kill feed, top right, never lists PB soldiers).
