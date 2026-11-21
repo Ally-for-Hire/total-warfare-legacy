@@ -1,0 +1,37 @@
+-- A removed base takes its state with it through one event (review P1-6, owner STATE 154): pb_base OnRemove fires
+-- PB_BaseRemoved and each module clears what it keys by base (weak keys alone kept dead bases' tables alive:
+-- pb_debug_mem 2 MB, 953 dead-entity keys after wars). The commander no longer reaches into everyone's tables.
+return function(check, root)
+	PB.Infantry = PB.Infantry or {}
+	dofile(root .. "lua/pb/sv_infantry.lua")
+	dofile(root .. "lua/pb/sv_infantry_brain.lua")
+	local savedRead = file.Read
+	file.Read = file.Read or function() return nil end -- no saved roster cache in the harness
+	local vok, verr = pcall(dofile, root .. "lua/pb/sv_vehicles.lua")
+	file.Read = savedRead
+	check(vok, "base removed: sv_vehicles loads in the harness (" .. tostring(verr) .. ")")
+	local src = io.open(root .. "lua/entities/pb_base/init.lua"):read("*a")
+	check(src:find('hook.Run("PB_BaseRemoved", self)', 1, true) ~= nil, "base removed: pb_base OnRemove fires PB_BaseRemoved")
+	check(not src:find("OnBaseRemoved", 1, true), "base removed: OnRemove no longer calls each module by hand")
+	local a, b = { Valid = true }, { Valid = true }
+	local inf, intel, units, v = PB.Infantry, PB.Intel, PB.Units, PB.Vehicles
+	inf.Pinners[a], inf.Pinners[b] = { x = 1 }, { y = 1 }
+	intel.ByBase[a], intel.ByBase[b] = {}, {}
+	units.LastRelease[a], units.LastRelease[b] = 5, 6
+	if vok then
+		v.LastByBase[a], v.LastByBase[b] = 1, 2
+		v.Queue[#v.Queue + 1] = { Base = a }
+		v.Queue[#v.Queue + 1] = { Base = b }
+	end
+	hook.Run("PB_BaseRemoved", a)
+	check(inf.Pinners[a] == nil and intel.ByBase[a] == nil and units.LastRelease[a] == nil, "base removed: its pinners, intel and release time are dropped")
+	check(inf.Pinners[b] ~= nil and intel.ByBase[b] ~= nil and units.LastRelease[b] == 6, "base removed: other bases keep theirs")
+	if vok then
+		local left = 0
+		for _, r in ipairs(v.Queue) do if r.Base == a then left = left + 1 end end
+		check(v.LastByBase[a] == nil and v.LastByBase[b] == 2 and left == 0 and #v.Queue >= 1, "base removed: its spawn time and queued pastes go too")
+		for i = #v.Queue, 1, -1 do if v.Queue[i].Base == b then table.remove(v.Queue, i) end end
+	end
+	inf.Pinners[b], intel.ByBase[b], units.LastRelease[b] = nil, nil, nil
+	if vok then v.LastByBase[b] = nil end
+end

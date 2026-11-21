@@ -18,6 +18,7 @@ PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values
 | `PB_ZoneCaptured` | zone, base | a side takes a zone |
 | `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
 | `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
+| `PB_BaseRemoved` | base | a base is being removed: drop anything you keyed by it (PB's own modules do the same) |
 | `PB_NavReady` | source, node count | PB's navigation for the map is ready |
 | `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
 

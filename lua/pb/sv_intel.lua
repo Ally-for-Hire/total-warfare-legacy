@@ -86,6 +86,7 @@ end
 -- Engine side ------------------------------------------------------------------------------------------------------
 
 Intel.ByBase = Intel.ByBase or setmetatable({}, { __mode = "k" })
+hook.Add("PB_BaseRemoved", "PB_Intel", function(base) Intel.ByBase[base] = nil end)
 
 function Intel.For(base)
 	local i = Intel.ByBase[base]

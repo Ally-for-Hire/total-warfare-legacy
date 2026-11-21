@@ -161,8 +161,7 @@ end
 
 function ENT:OnRemove()
 	PB.UnregisterBase(self)
-	if PB.Infantry then PB.Infantry.OnBaseRemoved(self) end
-	if PB.Commander then PB.Commander.OnBaseRemoved(self) end
+	hook.Run("PB_BaseRemoved", self) -- each module drops what it keys by this base
 	hook.Run("PB_BaseChanged", self)
 end
 

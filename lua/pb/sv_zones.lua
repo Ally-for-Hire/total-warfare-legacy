@@ -27,6 +27,14 @@ function Zones.All()
 	return out
 end
 
+-- A removed base owns and caps nothing (PB_BaseRemoved, fired by pb_base OnRemove).
+hook.Add("PB_BaseRemoved", "PB_Zones", function(base)
+	for _, z in ipairs(Zones.All()) do
+		if z:GetOwnerBase() == base then z:SetOwnerBase(NULL) z:SetProgress(0) end
+		if z:GetCapBase() == base then z:SetCapBase(NULL) end
+	end
+end)
+
 function Zones.NextName()
 	local used = {}
 	for _, z in ipairs(Zones.All()) do used[z:GetZoneName()] = true end

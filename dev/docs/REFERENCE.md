@@ -144,6 +144,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATLaunched` | lua/pb/sv_infantry_missile.lua, lua/pb/sv_infantry_swep.lua |
 | `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
+| `PB_BaseRemoved` | lua/entities/pb_base/init.lua |
 | `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |

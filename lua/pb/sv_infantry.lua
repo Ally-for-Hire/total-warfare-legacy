@@ -415,9 +415,13 @@ function Inf.Plan(base, units, infos)
 	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), infos, now)
 end
 
-function Inf.OnBaseRemoved(base)
+-- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed
+-- entity that other tables still name, and a dead base's pinner table held whole dead vehicles (pb_debug_mem: 2 MB,
+-- 953 dead-entity keys after wars).
+hook.Add("PB_BaseRemoved", "PB_Infantry", function(base)
 	for _, s in ipairs(Inf.ForBase(base)) do Inf.RemoveSquad(s) end
-end
+	if Inf.Pinners then Inf.Pinners[base] = nil end
+end)
 
 -- Corpses -------------------------------------------------------------------------------------
 -- A server-side ragdoll per dead soldier is a full multi-bone physics object that keeps colliding with everything until

@@ -80,6 +80,10 @@ local SPAWN_INTRUDE_PARTS, SPAWN_INSET, SPAWN_BLOCK_MAX = 3, 12, 20
 local DRIVE_TEST, RELEASE_GAP = 3, 3
 Units.K.DRIVE_TEST = DRIVE_TEST -- the drive self-test also runs in sv_unit_stall.lua
 Units.LastRelease = Units.LastRelease or setmetatable({}, { __mode = "k" })
+hook.Add("PB_BaseRemoved", "PB_Units", function(base)
+	Units.LastRelease[base] = nil
+	for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end
+end)
 function Unit:SpawnIntruder()
 	local own, x0, y0, z0, x1, y1, z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
 	for _, e in ipairs(self.Ents) do

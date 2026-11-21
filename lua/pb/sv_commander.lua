@@ -372,21 +372,6 @@ PB.Sched.Every("commander", 1, function(now)
 	end
 end)
 
-function Cmd.OnBaseRemoved(base)
-	-- Base-keyed state goes with the base: weak keys do not free a removed entity that other tables still name, and a
-	-- dead base's infantry pinner table held whole dead vehicles (pb_debug_mem: 2 MB, 953 dead-entity keys after wars).
-	if PB.Infantry and PB.Infantry.Pinners then PB.Infantry.Pinners[base] = nil end
-	if PB.Intel and PB.Intel.ByBase then PB.Intel.ByBase[base] = nil end
-	if V.LastByBase then V.LastByBase[base] = nil end
-	if Units.LastRelease then Units.LastRelease[base] = nil end
-	for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end
-	for i = #V.Queue, 1, -1 do if V.Queue[i].Base == base then table.remove(V.Queue, i) end end
-	for _, z in ipairs(PB.Zones.All()) do
-		if z:GetOwnerBase() == base then z:SetOwnerBase(NULL) z:SetProgress(0) end
-		if z:GetCapBase() == base then z:SetCapBase(NULL) end
-	end
-end
-
 -- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
 hook.Add("PB_UnitDied", "PB_CmdLearn", function(u, killer)
 	-- Dead within seconds of driving off with no enemy involved: the vehicle breaks itself on this map (a dupe whose
