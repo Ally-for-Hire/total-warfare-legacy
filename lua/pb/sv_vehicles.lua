@@ -221,47 +221,8 @@ hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(ply, ent)
 	if ent.PB_IsBase and ent.PBState then ent.PBState.OwnerSID = ply:SteamID64() end
 end)
 
--- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). AdvDupe2's player-less Paste stays as the
--- fallback (dev/docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
--- paster's stand-in owner for the duration of one paste; the registry is restored afterwards, even on error.
-local function WithOwnerStub(entList)
-	local reg, saved = duplicator.EntityClasses, {}
-	if type(reg) ~= "table" then return saved end
-	for _, data in pairs(entList) do
-		local class = type(data) == "table" and data.Class
-		if PB.Paste.IsStubClass(class) and not saved[class] then
-			local entry = reg[class]
-			local func = type(entry) == "table" and entry.Func
-			if isfunction(func) then
-				saved[class] = func
-				entry.Func = function(ply, ...)
-					if ply == nil then ply = PB.Paste.OwnerStub end
-					return func(ply, ...)
-				end
-			end
-		end
-	end
-	return saved
-end
-
-local function RestoreOwnerStub(saved)
-	for class, func in pairs(saved) do
-		local entry = duplicator.EntityClasses[class]
-		if type(entry) == "table" then entry.Func = func end
-	end
-end
-
-local function PasteAD2(c, pos, ang)
-	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then return nil, "Advanced Duplicator 2 is not installed" end
-	local entList, cons = table.Copy(c.Dupe.Entities), table.Copy(c.Dupe.Constraints or {})
-	local saved = WithOwnerStub(entList)
-	local ok, created = pcall(AdvDupe2.duplicator.Paste, nil, entList, cons, pos, ang, nil, true)
-	RestoreOwnerStub(saved)
-	if not ok then return nil, tostring(created) end
-	local items = {}
-	for _, ent in pairs(created) do if IsValid(ent) then items[#items + 1] = ent end end
-	return items
-end
+-- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). The AdvDupe2 path is a dev harness
+-- (lua/pb/dev/sv_ad2.lua: V.PasteAD2, V.AD2Fallback), absent from the shipped mod.
 
 local HullTr = {}
 local HullData = { output = HullTr, mask = MASK_SOLID }
@@ -436,15 +397,15 @@ local function Collect(e, items, err)
 	return items, controllers
 end
 
---- Pastes a library entry in this call (admin test spawns, the bench). Mode "ad2" forces the AdvDupe2 path; otherwise
---- PB's paster, falling back to AdvDupe2 when it fails. Returns entity list, controllers (or nil, nil, error).
+--- Pastes a library entry in this call (admin test spawns, the bench) with PB's paster. With the dev harness loaded,
+--- mode "ad2" forces the AdvDupe2 path and a failed PB paste falls back to it. Returns entity list, controllers (or nil, nil, error).
 function V.Spawn(e, pos, yaw, mode)
 	local c, err = V.Decode(e)
 	if not c then e.Error = err return nil, nil, err end
 	local p, a = PasteAt(c, pos, yaw)
 	local items, pErr
 	if mode ~= "ad2" then items, pErr = PB.Paste.Run(c.Dupe, p, a) end
-	if not items then items, pErr = PasteAD2(c, p, a) end
+	if not items and V.PasteAD2 then items, pErr = V.PasteAD2(c, p, a) end
 	return Collect(e, items, pErr)
 end
 
@@ -618,20 +579,7 @@ end
 local PASTER_FAILS, PASTER_PAUSE = 3, 30
 V.PasterFails = V.PasterFails or 0
 V.PasterPausedUntil = V.PasterPausedUntil or 0
-V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (dev/tools/tests); never on by default
-
-local function Fallback(req, spot, yaw, why)
-	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(why) .. ")")
-	local t0 = SysTime()
-	local items, controllers, err = V.Spawn(req.Entry, spot, yaw, "ad2")
-	Record((SysTime() - t0) * 1000, nil, "ad2")
-	V.PasteStats.Fallbacks = V.PasteStats.Fallbacks + 1
-	if not items then
-		if req.OnFail then req.OnFail(err) end
-		return
-	end
-	req.OnSpawned(items, controllers, spot)
-end
+V.RecordPaste = Record -- the AdvDupe2 dev harness records its pastes too
 
 PB.Sched.Every("vehicle_paste", 0.25, function(now)
 	if #V.Queue == 0 or PB.Paste.Active or now < V.PasterPausedUntil then return end
@@ -682,7 +630,7 @@ PB.Sched.Every("vehicle_paste", 0.25, function(now)
 			V.PasterFails, V.PasterPausedUntil = 0, CurTime() + PASTER_PAUSE
 			print("[PB] paste: " .. PASTER_FAILS .. " failures in a row; pausing vehicle spawns for " .. PASTER_PAUSE .. " s")
 		end
-		if V.AllowAD2Fallback then return Fallback(req, spot, yaw, pErr) end
+		if V.AllowAD2Fallback and V.AD2Fallback then return V.AD2Fallback(req, spot, yaw, pErr) end
 		print("[PB] paste failed: " .. tostring(pErr))
 		if req.OnFail then req.OnFail(pErr) end
 	end)
