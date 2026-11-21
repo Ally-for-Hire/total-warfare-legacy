@@ -324,11 +324,13 @@ function Unit:NoProgress(now)
 	return now - self.ProgT > (self.EverMoved and 60 or 30) -- a vehicle that never moved at all is judged sooner
 end
 
-function Unit:Slow(now)
+--- Death and disable checks, health from the surviving part mass, out of the fight, flipped, hit smoke.
+--- True when the turn ends here (the unit died, was recycled or carried).
+function Unit:SlowHealth(now)
 	-- Death / disable checks.
-	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then return self:Die("removed") end
+	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then self:Die("removed") return true end
 	local con = self.Ctrl:CFW_GetContraption()
-	if con and con.ACF_AllCrewKilled then return self:Die("crew") end
+	if con and con.ACF_AllCrewKilled then self:Die("crew") return true end
 
 	-- Health is the surviving part mass. It only changes when a part is removed, so it is kept by events: every re-sum
 	-- records each part's mass and the EntityRemoved hook below subtracts a removed part's (dev/docs/MODEL.md G2). Re-summed
@@ -356,13 +358,13 @@ function Unit:Slow(now)
 		end
 	end
 	self.Health = mass / self.InitialMass
-	if self.Health < 0.2 then return self:Die("health") end
+	if self.Health < 0.2 then self:Die("health") return true end
 	if self.MassSettled and not self.Inserted then
 		if not self.CombatParts then self:ListCombatParts() end
 		local why, atOnce = self:OutOfFight()
 		if why then
 			if self.OutWhy ~= why then self.OutWhy, self.OutSince = why, now end
-			if atOnce or now - self.OutSince >= GRACE[why] then return self:Die(why) end
+			if atOnce or now - self.OutSince >= GRACE[why] then self:Die(why) return true end
 		else
 			self.OutWhy, self.OutSince = nil, nil
 		end
@@ -375,7 +377,7 @@ function Unit:Slow(now)
 			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
 			if self:Unobserved() then self:Nudge(true) end
 		end
-		if self.FlipTime > 16 then return self:Die("flipped") end
+		if self.FlipTime > 16 then self:Die("flipped") return true end
 	else
 		self.FlipTime = 0
 	end
@@ -387,7 +389,10 @@ function Unit:Slow(now)
 		end
 	end
 	self.LastHealth = self.Health
+end
 
+--- Spawn protection and the 3 s weapon / part / camera refresh.
+function Unit:SlowRefresh(now)
 	-- Spawn protection only: at home, never left, and within safe_zone_time of activation. Staying home is no shield.
 	local home = PB.InSafeZone(self.Base, self.Pos)
 	if not home then self.LeftHome = true end
@@ -401,9 +406,11 @@ function Unit:Slow(now)
 		self:RefreshParts()
 		self.Ctrl:AnalyzeCams()
 	end
+end
 
-	self:Sense(now)
-
+--- Retreat when badly hurt or out of ammo: to a depot (rearmed and back) or home (rearmed or recycled).
+--- True when the turn ends here (the unit died, was recycled or carried).
+function Unit:SlowRetreat(now)
 	-- Retreat: badly hurt -> home, recycled for a partial refund; only out of main-gun ammo -> the side's nearest depot
 	-- (its HQ or a zone it holds uncontested, sv_resupply.lua), rearmed there and back in the fight.
 	local order = self.Order
@@ -442,12 +449,14 @@ function Unit:Slow(now)
 			self:SetOrder(nil)
 			order = nil
 		else
-			return self:Recycle()
+			self:Recycle() return true
 		end
 	end
+end
 
-	if self.TestUntil and self:SelfTest(now) then return end
-
+--- Stuck detection, the unstick ladder and the water escape (a drowning vehicle is refunded unseen).
+--- True when the turn ends here (the unit died, was recycled or carried).
+function Unit:SlowStuck(now)
 	-- Stuck detection & the unstick ladder (Unit:Unstick). Turning on the spot is progress, not a stall.
 	local speed = self.Vel:Length() * KMH
 	local phys = self.Baseplate:GetPhysicsObject()
@@ -484,12 +493,16 @@ function Unit:Slow(now)
 			if self.WetRun >= WET_GIVEUP and self:Unobserved() then
 				Units.Drowned = (Units.Drowned or 0) + 1
 				self.Why = "water"
-				return self:Recycle()
+				self:Recycle() return true
 			end
 			self:Unstick(now, "water")
 			self:DryFirst()
 		end
 	end
+end
+
+--- The reach attempt (paused while stopping on purpose), pending repaths, choke reports and the spawn escape.
+function Unit:SlowReach(now)
 	if self.RepathAt and now >= self.RepathAt then self.RepathAt = nil self:Repath() end
 	-- The reach attempt: paused while the unit stops on purpose (fighting, holding, yielding, recovering).
 	local try = self.Reach
@@ -516,11 +529,15 @@ function Unit:Slow(now)
 		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
 	end
 	self:SpawnEscape(now)
+end
 
+--- Liveness watchdog, the last rung of the ladder: rescued unseen, else recycled for a refund.
+--- True when the turn ends here (the unit died, was recycled or carried).
+function Unit:SlowWatchdog(now)
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
 	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
 	if self:NoProgress(now) then
-		if self:Rescue(now) then return end -- unseen: carried past the obstacle instead of recycled and re-pasted
+		if self:Rescue(now) then return true end -- unseen: carried past the obstacle instead of recycled and re-pasted
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		Units.Recycles = Units.Recycles or {}
 		table.insert(Units.Recycles, 1, { Name = self.Entry.Name, Why = self.Why, MovedEver = self.EverMoved or false, Stuck = self.StuckTotal,
@@ -536,9 +553,12 @@ function Unit:Slow(now)
 			PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id)
 			self.Entry.NeverMoved = (self.Entry.NeverMoved or 0) + 1 -- this map: two of these and the type is not bought again
 		end
-		return self:Recycle()
+		self:Recycle() return true
 	end
+end
 
+--- Obstacle and water probe ahead, and shortcuts past a waypoint already in clear view.
+function Unit:SlowProbe(now)
 	-- Water is not solid, so no hull trace sees it: a non-amphibious vehicle checks for it separately (Units.Wet) before
 	-- a shortcut and at its probe's reach ahead (live: tracked vehicles drove into gm_construct's water, 54 escapes).
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
@@ -610,11 +630,10 @@ function Unit:Slow(now)
 			self.PathIdx = self.PathIdx + 1
 		end
 	end
+end
 
-	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
-	self:Classify(now)
-	if self:RecycleIfNoDrive(now) then return end
-
+--- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.
+function Unit:SlowCalm(now)
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
 
@@ -632,6 +651,23 @@ function Unit:Slow(now)
 	else
 		self.CalmSince = nil
 	end
+end
+
+--- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
+function Unit:Slow(now)
+	if self:SlowHealth(now) then return end
+	self:SlowRefresh(now)
+	self:Sense(now)
+	if self:SlowRetreat(now) then return end
+	if self.TestUntil and self:SelfTest(now) then return end
+	if self:SlowStuck(now) then return end
+	self:SlowReach(now)
+	if self:SlowWatchdog(now) then return end
+	self:SlowProbe(now)
+	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
+	self:Classify(now)
+	if self:RecycleIfNoDrive(now) then return end
+	self:SlowCalm(now)
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------

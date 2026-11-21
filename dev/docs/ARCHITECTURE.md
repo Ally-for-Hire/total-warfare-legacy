@@ -38,7 +38,9 @@ holds) in `sv_unit_drive.lua`; orders, route choice and path requests (SetOrder,
 `sv_unit_route.lua`; hull-down and break contact in `sv_unit_tactics.lua`; out-of-the-fight checks, crew G-force
 guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the drive self-test and the unstick ladder in
 `sv_unit_stall.lua`; creation, activation and the per-dupe drive record (Units.Create, Unit:Activate, Units.Hull) in
-`sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the pump. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
+`sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the pump. `Unit:Slow` is a list of
+named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
+Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`).
 

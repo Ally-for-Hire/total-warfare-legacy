@@ -1514,6 +1514,7 @@ dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/carry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/slow_steps_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
