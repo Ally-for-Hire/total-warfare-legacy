@@ -16,14 +16,17 @@ function A.Speed(from, to, dt)
 	return math.sqrt(dx * dx + dy * dy) / dt
 end
 
---- Sample S = { Speed (nil: unknown), Ground (the sequence's ground speed), Seq (name), Cycle, Prev (cycle at the last
+--- Sample S = { Speed (nil: unknown), Speed2 (the position change since the last sample, nil: unknown), Ground (the sequence's ground speed), Seq (name), Cycle, Prev (cycle at the last
 --- sample), Rate, Seen }. Returns "ref" (T-pose), "slide", "treadmill", "frozen", or nil when nothing looks wrong.
 function A.Classify(s)
 	if not s.Seen then return nil end
 	if REF[string.lower(s.Seq or "")] then return "ref" end
-	local v = s.Speed
-	if v and v > MOVING and s.Ground < GROUND_MIN then return "slide" end
-	if v and v < STILL and s.Ground > MOVING then return "treadmill" end
+	-- Both readings must agree: a NextBot's locomotion speed only updates when it thinks (twice a second when idle).
+	local v, p = s.Speed, s.Speed2
+	local fast, slow = v, v
+	if p and v then fast, slow = math.min(v, p), math.max(v, p) elseif p then fast, slow = p, p end
+	if fast and fast > MOVING and s.Ground < GROUND_MIN then return "slide" end
+	if slow and slow < STILL and s.Ground > MOVING then return "treadmill" end
 	if s.Prev and s.Rate > 0 and s.Cycle < DONE and s.Cycle == s.Prev then return "frozen" end
 	return nil
 end
@@ -40,8 +43,9 @@ function A.Census(all)
 		local seq, pos = n:GetSequence(), n:GetPos()
 		local last = n.PB_AnimPos
 		local loco = n.loco
-		if loco then Sample.Speed = loco:GetVelocity():Length2D()
-		else Sample.Speed = last and A.Speed(last, pos, now - (n.PB_AnimT or -99)) or nil end
+		local moved = last and A.Speed(last, pos, now - (n.PB_AnimT or -99)) or nil
+		if loco then Sample.Speed, Sample.Speed2 = loco:GetVelocity():Length2D(), moved
+		else Sample.Speed, Sample.Speed2 = moved, nil end
 		if last then last:Set(pos) else n.PB_AnimPos = Vector(pos) end
 		n.PB_AnimT = now
 		Sample.Ground = n:GetSequenceGroundSpeed(seq)
@@ -60,7 +64,8 @@ function A.Census(all)
 				Speed = Sample.Speed and math.floor(Sample.Speed) or -1, Ground = math.floor(Sample.Ground), Act = n.GetActivity and n:GetActivity() or -1,
 				-- why a soldier stands: its goal, enemy, path and role
 				GoalD = n.Goal and math.floor(pos:Distance(n.Goal)) or -1, Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil,
-				Path = n.PBPath and n.PBPath:IsValid() or false, Aim = n.PathAim ~= nil, Hold = n.HoldWhenEngaged or nil, Moving = n.PB_Moving or nil }
+				Path = n.PBPath and n.PBPath:IsValid() or false, Aim = n.PathAim ~= nil, Hold = n.HoldWhenEngaged or nil, Moving = n.PB_Moving or nil,
+				OnGround = loco and loco:IsOnGround() or nil, Slope = loco and loco:IsOnGround() and math.floor(loco:GetGroundNormal().z * 100) or nil, Z = math.floor(pos.z), On = IsValid(n:GetGroundEntity()) and n:GetGroundEntity():GetClass() or nil }
 		end
 	end)
 	return out

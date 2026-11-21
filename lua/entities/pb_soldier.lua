@@ -398,14 +398,16 @@ local NavLoaded, NavAt = false, -1
 function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
 
 local function Stop(me)
-	me.Goal, me.SteerAt = nil, nil
+	me.Goal, me.SteerAt, me.StillSince = nil, nil, nil -- a finished goal is not standing stuck
 	Act(me, false)
 end
 
 -- The body follows the legs: a soldier with a goal that stands still for STALL_S (blocked, at its goal, waiting on its
--- path) plays its stance instead of running on the spot, and runs again once it moves. Read every MOTION_EVERY s while
--- someone could see it (one velocity Vector), not every tick.
-local STALL_SPEED2, STALL_S, MOTION_EVERY = 20 * 20, 0.4, 0.2
+-- path) plays its stance instead of running on the spot, and runs again once it moves; a new order does not restart the
+-- run while it stands (squads re-order every second). Still for STUCK_S with a goal (on a cliff face, off the navmesh)
+-- it is stuck: the safe nudge (HandleStuck) and a new route. Read every MOTION_EVERY s while someone could see it (one
+-- velocity Vector), not every tick.
+local STALL_SPEED2, STALL_S, STUCK_S, MOTION_EVERY = 20 * 20, 0.4, 4, 0.2
 
 --- Picks the moving or standing animation from the soldier's horizontal speed squared (u/s) at time now.
 function ENT:MotionAnim(now, speed2)
@@ -416,7 +418,19 @@ function ENT:MotionAnim(now, speed2)
 	end
 	local since = self.StillSince
 	if not since then self.StillSince = now return end
-	if self.PB_Moving and now - since >= STALL_S then Act(self, false) end
+	local still = now - since
+	if self.PB_Moving and still >= STALL_S then Act(self, false) end
+	if still >= STUCK_S then
+		self.StillSince, self.GoalChanged = nil, true -- routed afresh next tick (SteerAt is BehaveUpdate's to clear)
+		self:HandleStuck()
+	end
+end
+
+--- A new goal: the run starts unless the soldier has been standing still (it starts once it moves, MotionAnim).
+function ENT:NewGoalAnim(now)
+	local since = self.StillSince
+	if since and now - since >= STALL_S then return end
+	Act(self, true)
 end
 
 function ENT:BehaveUpdate()
@@ -435,8 +449,7 @@ function ENT:BehaveUpdate()
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
 		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
-		Act(self, true)
-		self.StillSince = nil
+		self:NewGoalAnim(now)
 	end
 	if not self.PB_Far and now >= (self.MotionAt or 0) then
 		self.MotionAt = now + MOTION_EVERY

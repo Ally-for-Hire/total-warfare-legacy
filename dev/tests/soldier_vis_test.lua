@@ -45,6 +45,21 @@ return function(check, root)
 	check(walker.PB_Moving == false and walker.CurAct == walker.AnimSet.idle, "soldier motion: standing still 0.4 s with a goal plays the stance")
 	walker:MotionAnim(1.7, 200 * 200)
 	check(walker.PB_Moving == true and walker.CurAct == walker.AnimSet.run, "soldier motion: moving again plays the run again")
+	-- Re-ordered every second while it cannot move (on a cliff face, no path), it keeps standing; 4 s stuck, it is nudged.
+	walker:MotionAnim(2, 0) walker:MotionAnim(2.5, 0)
+	walker:NewGoalAnim(2.6)
+	check(walker.PB_Moving == false, "soldier motion: a new order while standing still does not start a run on the spot")
+	local nudged = 0
+	walker.HandleStuck = function() nudged = nudged + 1 end
+	walker:MotionAnim(6.1, 0)
+	check(nudged == 1 and walker.StillSince == nil and walker.GoalChanged == true, "soldier motion: standing still 4 s with a goal is stuck: nudged once, routed afresh next tick, the clock starts again")
+	walker.SteerAt = 3
+	walker:MotionAnim(20, 0) walker:MotionAnim(24.5, 0)
+	check(walker.SteerAt == 3, "soldier motion: the nudge leaves SteerAt to BehaveUpdate (it does arithmetic on it later in the same call)")
+	walker.HandleStuck = nil
+	local idleOne = setmetatable({ GoalRun = true, Wep = { Act = "smg" }, SelectWeightedSequence = function() return 1 end, StartActivity = function() end }, { __index = e })
+	idleOne:NewGoalAnim(10)
+	check(idleOne.PB_Moving == true, "soldier motion: a new order to a soldier that was not standing stuck starts its run")
 	-- A new soldier stands in its stance from its first frame (it showed the reference T-pose until its first think).
 	local started
 	local function Any() return function() return -1 end end

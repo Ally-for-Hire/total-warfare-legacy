@@ -16,6 +16,12 @@ return function(check, root)
 	check(c(S(0, 0, "ragdoll", 0, 0)) == "ref", "anim health: the ragdoll / reference sequence is a T-pose")
 	check(c(S(200, 0, "idle_angry", 0.7, 0.7, 1, false)) == nil, "anim health: nobody watching, nothing to judge")
 	check(c(S(nil, 214, "RunALL", 0.7, 0.2)) == nil, "anim health: without a fresh position sample, motion is not judged (HL2 NPCs report no velocity)")
+	local stale = S(217, 0, "Idle1_SMG1", 0.7, 0.2) stale.Speed2 = 0
+	check(c(stale) == nil, "anim health: a NextBot's stale locomotion speed (it did not move since the last sample) is no slide")
+	local moved = S(0, 214, "RunALL", 0.7, 0.2) moved.Speed2 = 150
+	check(c(moved) == nil, "anim health: a soldier that did move since the last sample is no treadmill")
+	local both = S(217, 0, "Idle1_SMG1", 0.7, 0.2) both.Speed2 = 200
+	check(c(both) == "slide", "anim health: both readings moving on an idle sequence is a slide")
 	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 99), 0.5) == 100, "anim health: speed is the horizontal distance between samples over the time")
 	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 0), 3) == nil, "anim health: a sample older than 2.5 s gives no speed")
 end

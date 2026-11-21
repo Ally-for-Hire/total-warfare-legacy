@@ -4,7 +4,9 @@
 
 ### Plays better
 - PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and
-  starts running again when it moves. A new soldier no longer shows a T-pose for its first moment.
+  starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
+  off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
+  first moment.
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that
