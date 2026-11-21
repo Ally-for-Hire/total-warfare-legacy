@@ -527,6 +527,63 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		end)
 		return
 	end
+	if args[1] == "baseplates" then
+		-- Selection diagnosis (read only): every ACF baseplate with its solidity and the seat pods on it, and what each
+		-- human's crosshair hits first and behind that. -> data/pb_live/baseplates.json
+		local function Info(e)
+			if not IsValid(e) then return nil end
+			local owner = e.CPPIGetOwner and e:CPPIGetOwner()
+			local phys = e:GetPhysicsObject()
+			return { Class = e:GetClass(), Idx = e:EntIndex(), Model = e:GetModel(), PB = e.PB_Unit ~= nil, War = PB.IsWarEntity and PB.IsWarEntity(e),
+				Owner = IsValid(owner) and (owner.Nick and owner:Nick() or owner:GetClass()) or tostring(owner), NotSolid = e:IsSolid() == false,
+				Solid = e:GetSolid(), SolidFlags = e:GetSolidFlags(), Group = e:GetCollisionGroup(), NoDraw = e:GetNoDraw(),
+				Parent = IsValid(e:GetParent()) and e:GetParent():EntIndex() or nil, Frozen = IsValid(phys) and not phys:IsMotionEnabled() or nil,
+				InvisTrace = e.ACF_InvisibleToTrace, SolidMod = e.SolidMod }
+		end
+		local out = { Plates = {}, Humans = {} }
+		local pods = ents.FindByClass("prop_vehicle_prisoner_pod")
+		for _, bp in ipairs(ents.FindByClass("acf_baseplate")) do
+			local p = Info(bp)
+			local seat = bp.ACF_GetUserVar and bp:ACF_GetUserVar("Seat")
+			p.Seat = IsValid(seat) and seat:EntIndex() or tostring(seat)
+			local phys = bp:GetPhysicsObject()
+			local c = bp:WorldSpaceCenter()
+			p.Size = bp.GetSize and tostring(bp:GetSize()) or nil
+			p.OBB = tostring(bp:OBBMins()) .. " .. " .. tostring(bp:OBBMaxs())
+			if IsValid(phys) then local a, b = phys:GetAABB() p.PhysAABB = tostring(a) .. " .. " .. tostring(b) p.PhysPos = tostring(phys:GetPos() - bp:GetPos()) end
+			p.Custom = bp:GetSolidFlags()
+			p.Rays = {}
+			for _, dir in ipairs({ Vector(0, 0, 1), Vector(0, 0, -1), Vector(1, 0, 0), Vector(0, 1, 0) }) do
+				local t = util.TraceLine({ start = c + dir * 300, endpos = c - dir * 300, filter = player.GetHumans() })
+				p.Rays[#p.Rays + 1] = (t.Entity == bp and "plate") or (IsValid(t.Entity) and t.Entity:GetClass() .. "#" .. t.Entity:EntIndex()) or (t.HitWorld and "world") or "miss"
+			end
+			p.Pods = {}
+			for _, pod in ipairs(pods) do
+				if pod:GetParent() == bp or pod:GetPos():DistToSqr(bp:GetPos()) < 4 then p.Pods[#p.Pods + 1] = Info(pod) end
+			end
+			out.Plates[#out.Plates + 1] = p
+		end
+		for _, ply in ipairs(player.GetHumans()) do
+			local tr = ply:GetEyeTrace()
+			local h = { Admin = ply:IsAdmin(), First = Info(tr.Entity), HitWorld = tr.HitWorld, Behind = {} }
+			local filter = { ply }
+			for _ = 1, 4 do
+				local t = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + ply:GetAimVector() * 32768, filter = filter })
+				if not IsValid(t.Entity) then break end
+				h.Behind[#h.Behind + 1] = Info(t.Entity)
+				filter[#filter + 1] = t.Entity
+			end
+			if IsValid(tr.Entity) then
+				h.CanTool = hook.Run("CanTool", ply, tr, "weld")
+				h.CanPhysgun = hook.Run("PhysgunPickup", ply, tr.Entity)
+			end
+			out.Humans[#out.Humans + 1] = h
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/baseplates.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] baseplate diagnosis written")
+		return
+	end
 	if args[1] == "war" then
 		-- War placement diagnosis: bases and each human's aim point with their sky trace, contents, outdoors verdict and
 		-- nearest nav node / piece; per nav piece: nodes, nodes under real sky, height range. -> data/pb_live/war.json

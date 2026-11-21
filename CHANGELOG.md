@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- How each vehicle drives (top speed, pivot rate, braking, turning circle) is remembered per map across sessions,
+  so a new session's first vehicles already plan corners and fake-drive on measured numbers.
 - Vehicles build over several seconds: after a part that took long to create (an ACF crew seat or gearbox can take
   20-110 ms), the paster rests for as long as it overran, so slow parts never come back to back.
 - Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot

@@ -23,6 +23,17 @@ return function(check, root)
 	for t = 1, 20 do fake:LearnDrive(t * 0.1) end
 	check(units.Hull["hull-fake"] == nil or units.Hull["hull-fake"].Vmax == nil, "hull: nothing is learned while PB fakes the drive")
 
+	-- Kept with the map's learned data (sv_persist SaveAdapt / LoadAdapt): a new session starts where the last one ended.
+	local saved = units.ExportHull and units.ExportHull()
+	check(saved and saved["hull-test"] and saved["hull-test"].TurnRadius == h.TurnRadius, "hull: exported with the map's learned data")
+	units.Hull["hull-test"] = nil
+	units.ImportHull(saved)
+	check(units.Hull["hull-test"] and units.Hull["hull-test"].Vmax == h.Vmax, "hull: a new session reads it back")
+	units.ImportHull({ bad = { Vmax = 0 / 0, TurnRadius = "x", BrakeDecel = 1e9, Yaw = 40 } })
+	local bad = units.Hull.bad
+	check(bad and bad.Vmax == nil and bad.TurnRadius == nil and bad.BrakeDecel == nil and bad.Yaw == 40, "hull: a corrupt file keeps only sane numbers")
+	units.Hull.bad = nil
+
 	dofile(root .. "lua/pb/sv_fakedrive.lua")
 	local fd = PB.FakeDrive
 	check(fd.Learned == units.Hull, "hull: fake drive reads the same record")

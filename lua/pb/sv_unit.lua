@@ -147,6 +147,31 @@ function Units.HullFor(entry)
 	if not h then h = {} Units.Hull[id] = h end
 	return h
 end
+-- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
+local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 } }
+local HULL_MAX = 512
+function Units.ExportHull()
+	local out = {}
+	for id, h in pairs(Units.Hull) do
+		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius } end
+	end
+	return out
+end
+function Units.ImportHull(data)
+	if type(data) ~= "table" then return end
+	local n = 0
+	for id, src in pairs(data) do
+		if n >= HULL_MAX then break end
+		if type(src) == "table" then
+			local h = Units.Hull[id] or {}
+			for key, range in pairs(HULL_RANGE) do
+				local v = src[key]
+				if type(v) == "number" and v >= range[1] and v <= range[2] and h[key] == nil then h[key] = v end
+			end
+			if next(h) ~= nil then Units.Hull[id] = h n = n + 1 end
+		end
+	end
+end
 function Units.SeedHull(u)
 	local h = u.Entry and u.Entry.ID ~= nil and Units.Hull[u.Entry.ID]
 	if h then u.BrakeDecel, u.TurnRadius = u.BrakeDecel or h.BrakeDecel, u.TurnRadius or h.TurnRadius end
