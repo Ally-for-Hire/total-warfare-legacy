@@ -136,7 +136,7 @@ function L.Build(withHooks)
 	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
 		if u.Alive then
 			r.Units[#r.Units + 1] = { Name = u.Entry and u.Entry.Name, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Why = u.Why,
-				Stuck = u.StuckTotal, FF = u.FFHeld, Hold = u.InHold or false, Casemate = u.Casemate, Dormant = u.Dormant or false, Ghost = u.Ghost or false, GhostDist = math.floor(u.GhostDist or 0),
+				Stuck = u.StuckTotal, FF = u.FFHeld, Hold = u.InHold or false, Casemate = u.Casemate, Dormant = u.Dormant or false, Fake = u.Fake or false, UnseenS = u.LastSeen and math.floor(CurTime() - u.LastSeen) or -1, Ghost = u.Ghost or false, GhostDist = math.floor(u.GhostDist or 0),
 				SleptS = math.floor((u.SleptTotal or 0) + (u.Dormant and CurTime() - (u.SleptAt or CurTime()) or 0)) }
 		end
 	end
@@ -1001,7 +1001,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		return
 	end
 	if args[1] == "physab" then
-		-- A/B of PB vehicles' physics cost: 3 s of tick times as they are, 3 s with every PB part frozen, then restored.
+		-- A/B of PB vehicles' physics cost: 5 s of client frames and server ticks as they are, 5 s with every PB part
+		-- frozen, then restored. The client windows matter on a listen server, where ticks keep up and frames pay.
+		-- -> data/pb_live/physab.json
 		local parts = {}
 		for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
 			for _, e in ipairs(u.Ents or {}) do
@@ -1022,16 +1024,23 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			for _, ms in ipairs(w) do sum, maximum = sum + ms, math.max(maximum, ms) if ms > 50 then over = over + 1 end end
 			return { Ticks = #w, AvgMs = #w > 0 and sum / #w or 0, MaxMs = maximum, Over50 = over }
 		end
-		timer.Simple(3, function()
+		local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
+		Fps("phys_live")
+		timer.Simple(5.5, function()
 			phase = 2
 			for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(false) end end
-			timer.Simple(3, function()
+			Fps("phys_frozen")
+			timer.Simple(5.5, function()
 				phase = 3
 				hook.Remove("Tick", "PB_LivePhysAB")
 				for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
-				file.CreateDir("pb_live")
-				file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(win[1]), Frozen = Stats(win[2]) }, true))
-				MsgN("[PB-live] physics A/B written")
+				timer.Simple(1, function()
+					local function Cl(t) return util.JSONToTable(file.Read("pb_live/fps_" .. t .. ".json", "DATA") or "") or {} end
+					file.CreateDir("pb_live")
+					file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(win[1]), Frozen = Stats(win[2]),
+						ClientLive = Cl("phys_live"), ClientFrozen = Cl("phys_frozen") }, true))
+					MsgN("[PB-live] physics A/B written")
+				end)
 			end)
 		end)
 		return

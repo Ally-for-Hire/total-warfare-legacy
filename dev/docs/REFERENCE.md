@@ -34,6 +34,7 @@ when it is out of date).
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles engage targets. | lua/pb/sh_config.lua |
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
+| `pb_fake_drive_unseen` | 1 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (physics is most of a vehicle's cost); a vehicle anyone can see is always on physics. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |

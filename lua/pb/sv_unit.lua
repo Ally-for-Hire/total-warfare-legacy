@@ -1284,11 +1284,13 @@ function Unit:DriveStep(now)
 	end
 	self:Drive(now)
 	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
-	-- AIO drives it on physics. Taken over once its drive kind is known, handed back when the setting is turned off.
+	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
+	-- handed back when that ends.
 	local fd = PB.FakeDrive
+	local fake = fd and fd.Enabled and self.Pos and fd.Enabled(self, now)
 	if self.Fake then
-		if fd.Enabled() then self:FakeStep(now) else self:FakeEnd() end
-	elseif fd and fd.Enabled and fd.Enabled() and self.Wheeled ~= nil and self:FakeBegin(now) then
+		if fake then self:FakeStep(now) else self:FakeEnd() end
+	elseif fake and self.Wheeled ~= nil and self:FakeBegin(now) then
 		self:FakeStep(now)
 	else
 		self:AIO("ProcessDrivetrain", now, self.T)

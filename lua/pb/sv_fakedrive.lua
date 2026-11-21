@@ -117,11 +117,61 @@ FD.Learned = FD.Learned or {} -- [dupe id] = { Vmax, Yaw } measured while it dro
 
 local Units = PB.Units
 local Unit = Units and Units.Meta
+-- Physics LOD (pb_fake_drive_unseen, on by default): VPhysics is most of a vehicle's cost and only matters while a human
+-- can see it. Seen = a human within SEEN_NEAR, or within SEEN_FAR inside their view cone (half-angle acos(SEEN_COS))
+-- with no world brush in between (one trace). Unseen for HIDE_AFTER s: PB drives it; seen again: back on physics.
+local SEEN_NEAR2, SEEN_FAR2, SEEN_COS, HIDE_AFTER = 3000 * 3000, 30000 * 30000, 0.45, 3
+local SeenTr = {}
+local SeenData = { output = SeenTr, mask = MASK_SOLID_BRUSHONLY, start = nil, endpos = nil }
+local SeenEnd = Vector and Vector() or {}
+
+--- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
+function FD.Seen(pos)
+	local px, py, pz = pos.x, pos.y, pos.z + 60
+	for _, p in ipairs(player.GetHumans()) do
+		local eye = p:EyePos()
+		local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+		local d2 = dx * dx + dy * dy + dz * dz
+		if d2 < SEEN_NEAR2 then return true end
+		if d2 < SEEN_FAR2 then
+			local a = p:GetAimVector()
+			if (a.x * dx + a.y * dy + a.z * dz) > SEEN_COS * math.sqrt(d2) then
+				if SeenEnd.SetUnpacked then SeenEnd:SetUnpacked(px, py, pz) else SeenEnd.x, SeenEnd.y, SeenEnd.z = px, py, pz end
+				SeenData.start, SeenData.endpos = eye, SeenEnd
+				if not util.TraceLine(SeenData).Hit then return true end
+			end
+		end
+	end
+	return false
+end
+
+--- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (pb_fake_drive), 2 PB while unseen
+--- (pb_fake_drive_unseen); lastSeen: when a human last could see it, nil before the
+--- first look).
+function FD.WantFake(mode, lastSeen, now)
+	if mode == 1 then return true end
+	if mode ~= 2 or not lastSeen then return false end
+	return now - lastSeen > HIDE_AFTER
+end
+
 if not (Unit and SERVER) then return end
 
 local platePos, plateAng = Vector(), Angle()
 
-function FD.Enabled() return PB.CV and PB.CV.FakeDrive and PB.CV.FakeDrive:GetBool() or false end
+local SEEN_EVERY = 1 -- s between two looks for one vehicle
+
+--- Whether PB drives this vehicle now (pb_fake_drive always; pb_fake_drive_unseen while no human can see it, looked at
+--- once a second). Without a unit: whether PB drives every vehicle.
+function FD.Enabled(u, now)
+	local cv = PB.CV
+	local mode = (cv and cv.FakeDrive and cv.FakeDrive:GetBool()) and 1 or (cv and cv.FakeUnseen and cv.FakeUnseen:GetBool()) and 2 or 0
+	if mode ~= 2 or not u then return mode == 1 end
+	if now >= (u.SeenCheckAt or 0) then
+		u.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
+		if not u.LastSeen or FD.Seen(u.Pos) then u.LastSeen = now end
+	end
+	return FD.WantFake(mode, u.LastSeen, now)
+end
 
 --- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.
 function Unit:FakeModel()

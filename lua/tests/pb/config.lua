@@ -41,6 +41,7 @@ return {
 				expect(cv).to.exist()
 				expect(cv:GetDefault()).to.equal("0")
 				expect(PB.FakeDrive.Enabled()).to.equal(cv:GetBool())
+				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("1") -- unseen vehicles skip physics
 			end,
 		},
 	},

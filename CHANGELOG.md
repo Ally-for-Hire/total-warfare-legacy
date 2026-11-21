@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- Vehicles no player can see skip physics: PB drives them itself from each vehicle's engine, mass and tracks, and
+  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, on by default). Live A/B: freezing
+  three vehicles' physics alone took a war from 12.5 to 15.9 FPS on a listen server.
 - Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
   5 times a second instead of every tick.
 - Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
