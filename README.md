@@ -106,7 +106,7 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_menu` | open the PB Menu |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
 
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
 despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege

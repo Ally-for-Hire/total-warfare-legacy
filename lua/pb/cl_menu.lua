@@ -787,6 +787,8 @@ local function Open()
 		CB("safe_zone", "Base safe zones (no damage, no firing inside own base)")
 		CB("bypass_player_check", "Let NPC vehicles fire without a seated player (crew rules still apply)")
 		CB("debug_draw", "Debug overlay (paths, aim lines)")
+		CB("render_trim", "Faster (opt-in): hide the physical props under a vehicle's visual mesh")
+		CB("detail_lod", "Faster (opt-in): far vehicles skip small parts; treads vanish at range")
 
 		Label(p, "Client")
 		local hud = Check(p, "Show zone & vehicle HUD markers")

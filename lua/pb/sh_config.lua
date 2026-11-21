@@ -29,6 +29,8 @@ PB.CV = {
 	SafeZone       = Var("safe_zone", 1, "1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves.", 0, 1),
 	SafeZoneTime   = Var("safe_zone_time", 20, "Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere.", 0, 300),
 	FakeDrive      = Var("fake_drive", 0, "1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics.", 0, 1),
+	RenderTrim     = Var("render_trim", 0, "1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts.", 0, 1),
+	DetailLod      = Var("detail_lod", 0, "1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range.", 0, 1),
 	FakeUnseen     = Var("fake_drive_unseen", 1, "1 = vehicles no player can see are moved by PB instead of physics (physics is most of a vehicle's cost); a vehicle anyone can see is always on physics.", 0, 1),
 	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),

@@ -35,6 +35,8 @@
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
 
 ### Looks and sounds better
+- Treads and other small parts stay visible at any range. PB's two visual shortcuts are now opt-in settings, off by
+  default: `pb_detail_lod` (far vehicles skip small parts) and `pb_render_trim` (hide props under a visual mesh).
 - The distant war: far gunfire, vehicle deaths and firefights flash on the horizon and are heard after the real sound
   delay, from the right direction (`pb_ambience`).
 - Capture stingers: your side taking or losing a zone plays a short radio cue (`pb_stingers`).

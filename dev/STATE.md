@@ -186,7 +186,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 170 | Owner: player-created AI-controlled contraptions no longer credit the player | aggro credit fell back to the CPPI owner (and ACF reports the gun owner as attacker), so a player's unmanned AI tank made factions hostile to its owner | PB.DamageCredit(attacker, inflictor): no credit when the inflictor or attacker belongs to a CFW contraption the player is not seated in; hand weapons, lone props and the tank they sit in still count. All four aggro hooks use it | hands_test +5 | done |
 | 171 | Owner: infinite magic supply crates at the bases; tanks can return there for a full repair | queued | | O |
 | 172 | Owner: completely overhaul and redesign the menus ground-up for the current context (merges the 'everything in a menu, key to the whole mod' item and review P2) | queued | | O |
-| 173 | Owner: treads are not visible from far away; find why and disable. Any such perf-driven visual hook becomes an opt-in setting in the redesigned menu (STATE 172) | queued | | O |
+| 173 | Owner: treads are not visible from far away; find why and disable. Any such perf-driven visual hook becomes an opt-in setting in the redesigned menu (STATE 172) | PB's own distance detail (sv_unit.lua PB_UnitLod) stopped drawing parts under 25 u radius past 4000 u from every player: track links. The render trim (props under a prop2mesh) is the other visual perf hook | both opt-in, default off: pb_detail_lod, pb_render_trim; Units.LodStep applies the settings each second and draws again what was hidden (Units.Untrim); menu checkboxes now, a performance page in the STATE 172 redesign | render_lod_test (6); GLuaTest defaults | done (menu page with 172) |
 | 174 | Owner: NPCs hold their weapons incorrectly | queued | | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
@@ -650,3 +650,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: paste overrun payback spreads spawns (STATE 168); four owner items and the menu redesign queued (169-172).
 - 2026-11-20: NPC targeting honours GMod's Ignore Players and notarget (STATE 169); treads at range (173) and weapon holding (174) queued.
 - 2026-11-20: a player's unmanned AI contraption no longer provokes factions against its owner (STATE 170).
+- 2026-11-20: treads vanished at range from PB's detail LOD; both visual perf hooks are opt-in now (STATE 173).
