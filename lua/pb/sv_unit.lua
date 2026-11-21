@@ -15,10 +15,11 @@ local math_abs, math_min, math_max, math_Clamp, math_rad, math_deg, math_cos, ma
 local math_NormalizeAngle, math_random, math_Rand = math.NormalizeAngle, math.random, math.Rand
 local util_TraceLine, util_TraceHull = util.TraceLine, util.TraceHull
 
--- The shared spatial grid (sv_grid.lua) is loaded by the autorun first; a Lua refresh mid-game can reload this file
--- without it (seen live: "field 'Grid' (a nil value)"), so load it here when missing.
+-- The helpers this file uses (sv_carry, sv_ground, sv_grid) are loaded by the autorun first; a Lua refresh mid-game can
+-- reload this file without them (seen live: "field 'Grid' (a nil value)"), so each is loaded here when missing. These
+-- run once per load, never per tick; each tests a symbol the helper file introduces.
 if not PB.Carry and include then include("pb/sv_carry.lua") end
-if not (PB.Units and PB.Units.GroundAt) and include then include("pb/sv_ground.lua") end -- likewise the world queries -- a Lua refresh can load this before the carry helpers
+if not (PB.Units and PB.Units.GroundAt) and include then include("pb/sv_ground.lua") end
 if not PB.Grid and include and file and file.Exists and file.Exists("pb/sv_grid.lua", "LUA") then include("pb/sv_grid.lua") end
 
 PB.Units = PB.Units or {}
@@ -444,8 +445,8 @@ function Unit:SlowRetreat(now)
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
 	if order and order.Type == "retreat" and not order.Depot and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
-		if PB.Resupply and PB.Resupply.Unit(self) then
-			PB.Resupply.Rearmed(self, nil)
+		if supply and supply.Unit(self) then
+			supply.Rearmed(self, nil)
 			self:SetOrder(nil)
 			order = nil
 		else
@@ -820,12 +821,15 @@ concommand.Add("pb_clear_units", function(ply)
 	for i = #Units.List, 1, -1 do Units.List[i]:Despawn(0) end
 end, nil, "Remove every live PB vehicle (admins).")
 
-if not Units.Create and include then include("pb/sv_unit_spawn.lua") end -- a Lua refresh can load this file alone
-if not Unit.Sleep and include then include("pb/sv_unit_dormancy.lua") end -- a Lua refresh can load this file alone
-if not Units.LodStep and include then include("pb/sv_unit_render.lua") end -- likewise
-if not Unit.Sense and include then include("pb/sv_unit_sense.lua") end -- likewise
-if not Unit.Drive and include then include("pb/sv_unit_drive.lua") end -- likewise
-if not Unit.Repath and include then include("pb/sv_unit_route.lua") end -- likewise
-if not Unit.HullDown and include then include("pb/sv_unit_tactics.lua") end -- likewise
-if not Units.DepotsOn and include then include("pb/sv_unit_health.lua") end -- likewise (Slow calls Units.DepotsOn)
-if not Unit.Classify and include then include("pb/sv_unit_stall.lua") end -- likewise
+-- The Unit methods live in sv_unit_*.lua, loaded by the autorun right after this file. A Lua refresh can load this file
+-- alone, so each part is loaded here when its symbol is missing (spawn first: stall reads Units.K.DRIVE_TEST). A guard
+-- must test a symbol new with its file, not a method an older version left in memory (Slow calls Units.DepotsOn).
+if not Units.Create and include then include("pb/sv_unit_spawn.lua") end
+if not Unit.Sleep and include then include("pb/sv_unit_dormancy.lua") end
+if not Units.LodStep and include then include("pb/sv_unit_render.lua") end
+if not Unit.Sense and include then include("pb/sv_unit_sense.lua") end
+if not Unit.Drive and include then include("pb/sv_unit_drive.lua") end
+if not Unit.Repath and include then include("pb/sv_unit_route.lua") end
+if not Unit.HullDown and include then include("pb/sv_unit_tactics.lua") end
+if not Units.DepotsOn and include then include("pb/sv_unit_health.lua") end
+if not Unit.Classify and include then include("pb/sv_unit_stall.lua") end
