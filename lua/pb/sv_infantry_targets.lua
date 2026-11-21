@@ -68,9 +68,10 @@ end
 
 --- Whether Base's side fights player contraption T: its owner is hostile to Base, or (pb_armed_hostile) it is armed
 --- and its owner has joined no side. Owners in a side are fought by the sides hostile to theirs, as players are.
+--- Never while NPCs ignore its owner (PB.IgnoresPlayer).
 function Inf.ConHostileTo(t, base)
 	local ply = t.Ply
-	if not IsValid(ply) then return false end
+	if not IsValid(ply) or PB.IgnoresPlayer(ply) then return false end
 	if PB.PlayerHostileTo(ply, base) then return true end
 	return t.Armed and PB.CV.ArmedHostile:GetBool() and not PB.PlayerBase(ply) or false
 end

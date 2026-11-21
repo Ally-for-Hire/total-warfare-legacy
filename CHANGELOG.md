@@ -85,6 +85,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
+  players and their contraptions alone.
 - Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:
   never wrapped twice, put back on shutdown only while still PB's, re-checked every 15 s. Pasting no longer resets
   another addon's `DisablePropCreateEffect` setting.

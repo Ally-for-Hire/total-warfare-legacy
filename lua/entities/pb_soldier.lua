@@ -184,7 +184,7 @@ function ENT:Scan()
 			local u = r
 			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) and not u.InSafe
 				and not (camp and u.AtHome and not (u.Target and u.Target.Visible)) then Add(u.Baseplate, u.Pos) end
-		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT or PB.PlayerHostileTo(r, base)) then
+		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT and not PB.IgnoresPlayer(r) or PB.PlayerHostileTo(r, base)) then
 			Add(r, r:GetPos())
 		end
 	end

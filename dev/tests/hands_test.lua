@@ -75,4 +75,19 @@ return function(check, root)
 	check(PB.SoldierShielded(soldier, home, Vector(300, 0, 0)) == false, "safe zone: after safe_zone_time a soldier at home can be hurt")
 	check(PB.SoldierShielded({}, home, Vector(300, 0, 0)) == false, "safe zone: a soldier with no spawn time has no protection")
 	PB.CV, CurTime = savedCV, savedCT
+
+	-- GMod's "Ignore Players" (ai_ignoreplayers) and notarget: no PB soldier or vehicle treats such a player as a target,
+	-- not even a provoked or always-hostile one.
+	local savedGCV, savedNT = GetConVar, FL_NOTARGET
+	local ignore = false
+	GetConVar = function(n) if n == "ai_ignoreplayers" then return { GetBool = function() return ignore end } end end
+	FL_NOTARGET = 32
+	PB.CV = setmetatable({ PlayersHostile = { GetBool = function() return true end } }, { __index = savedCV })
+	local foe = { Valid = true, Alive = function() return true end, IsFlagSet = function(me, f) return me.NT and f == 32 end }
+	check(PB.PlayerHostileTo(foe, fac) == true, "ignore players: a factionless player is a target while players_hostile is on")
+	ignore = true
+	check(PB.PlayerHostileTo(foe, fac) == false and PB.IgnoresPlayer(foe), "ignore players: ai_ignoreplayers 1 makes every player friendly")
+	ignore, foe.NT = false, true
+	check(PB.PlayerHostileTo(foe, fac) == false, "ignore players: a notarget player is no target")
+	GetConVar, FL_NOTARGET, PB.CV = savedGCV, savedNT, savedCV
 end

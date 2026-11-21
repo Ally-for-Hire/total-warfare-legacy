@@ -42,8 +42,16 @@ function PB.SideKey(base)
 	return a ~= 0 and ("a" .. a) or base:GetPersistID()
 end
 
+local IgnoreCV -- ai_ignoreplayers, looked up until the engine has it
+--- True when no NPC may target Ply: GMod's "Ignore Players" (ai_ignoreplayers 1) or the player's notarget flag.
+function PB.IgnoresPlayer(ply)
+	IgnoreCV = IgnoreCV or (GetConVar and GetConVar("ai_ignoreplayers"))
+	if IgnoreCV and IgnoreCV:GetBool() then return true end
+	return FL_NOTARGET ~= nil and ply.IsFlagSet ~= nil and ply:IsFlagSet(FL_NOTARGET)
+end
+
 function PB.PlayerHostileTo(ply, base)
-	if not IsValid(ply) or not ply:Alive() then return false end
+	if not IsValid(ply) or not ply:Alive() or PB.IgnoresPlayer(ply) then return false end
 	local mine = PB.PlayerBase(ply)
 	if mine and PB.BasesHostile(mine, base) then return true end
 	if not mine and PB.CV.PlayersHostile:GetBool() then return true end
