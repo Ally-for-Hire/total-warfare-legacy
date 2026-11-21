@@ -64,6 +64,7 @@ Server("sv_unit.lua")
 Server("sv_unit_dormancy.lua") -- Unit methods: right after sv_unit.lua
 Server("sv_unit_render.lua")
 Server("sv_unit_sense.lua")
+Server("sv_unit_drive.lua")
 Server("sv_fakedrive.lua")
 Server("sv_insert.lua")
 Server("sv_escort.lua")
