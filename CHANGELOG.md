@@ -98,6 +98,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Vehicles recycled as "stuck" while driving:** the stall watchdog only counted getting closer to the goal in a
+  straight line, so a route that first leads away (out of a walled spawn, round a block) looked like no progress for
+  60 s. Reaching the route's next waypoint now counts; a wedged vehicle is still caught (repaths do not count).
 - **Faked driving (`pb_fake_drive`, and vehicles nobody can see):** a vehicle under an overpass, bridge or roof was put
   on top of it (the ground probe started 360 u up); it now only looks one climbable step above its own ground. Taking a
   vehicle over and handing it back to physics keep its speed instead of stopping it dead.

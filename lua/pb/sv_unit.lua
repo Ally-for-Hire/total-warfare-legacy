@@ -1572,6 +1572,25 @@ function Unit:OutOfFight()
 	if weapons == 0 then return "disarmed" end
 end
 
+--- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
+--- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route (a route that leads away
+--- from the goal first, out of a walled spawn or round a block, was recycled while driving fine), or without a goal
+--- 300 u from where it last progressed. A new route from a repath is not progress, so a wedged unit still times out.
+function Unit:NoProgress(now)
+	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
+	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
+	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
+	local path = self.Path
+	local advanced = path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
+	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
+	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
+		if self.ProgPos and self.WantsMove then self.EverMoved = true end
+		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
+		return false
+	end
+	return now - self.ProgT > (self.EverMoved and 60 or 30) -- a vehicle that never moved at all is judged sooner
+end
+
 function Unit:Slow(now)
 	-- Death / disable checks.
 	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then return self:Die("removed") end
@@ -1748,13 +1767,7 @@ function Unit:Slow(now)
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
 	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
-	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
-	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
-	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
-	if not self.ProgPos or not self.WantsMove or closer or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
-		if self.ProgPos and self.WantsMove then self.EverMoved = true end
-		self.ProgPos, self.ProgT = self.Pos, now
-	elseif now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
+	if self:NoProgress(now) then
 		if self:Rescue(now) then return end -- unseen: carried past the obstacle instead of recycled and re-pasted
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		Units.Recycles = Units.Recycles or {}

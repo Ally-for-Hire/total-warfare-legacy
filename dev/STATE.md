@@ -193,7 +193,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 177 | Owner: vehicles drive away from spawn perfectly fine and then explode | live report: 38 of 41 deaths 'removed' (ACF deleted the controller/baseplate), not PB's own death rules | ACF crew G-force is position-based (acf_crew EnforceGForces, 9 G = death) and 4 dead crew make ACF.DestroyContraption explode the vehicle; PB moves by position (fake drive, unseen hand-off, lifts). Units.GuardCrew: per-crew CrewType wrapper without G damage from Units.Create on, UnguardCrew on insert release; `[PB-death]` line per death | crew_guard_test +5 | fixed offline; confirm live with `[PB-death]` lines |
 | 178 | Owner: vehicles randomly die / explode | same cause as 177, plus out-of-ammo was an instant death | 177's crew guard; with depots an empty vehicle retreats home and rearms (any difficulty) instead of no_ammo death | crew_guard_test +2 | fixed offline; confirm live |
 | 179 | Owner: remove every client indicator of a faction's internal behaviour unless opt-in; drop the client hunt warning, keep hunting and make it more extreme | queued | | O |
-| 180 | Owner: vehicles falsely flagged as stuck despite moving | old console.log: `RECYCLE ... why=moving moved_ever=true` | | | queued | O |
+| 180 | Owner: vehicles falsely flagged as stuck despite moving | old console.log: `RECYCLE ... why=moving moved_ever=true`; the watchdog's only progress was 300 u closer to the goal in a straight line | Unit:NoProgress: reaching the next waypoint of the same route also counts (a repath's new route does not) | stuck_test +2 | done offline; confirm live (no why=moving recycles) |
 | 181 | Owner: navigation on bigcity: vehicles cannot escape their spawn from certain spots; bad spawn spots are kept over several generations before PB gives up | queued | | O |
 | 182 | Owner: vehicle wiggle still exists | queued | | O |
 | 183 | Owner: vehicles see through walls | queued | | O |
@@ -665,3 +665,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: supply depots (STATE 171) and Tuning > All settings (175); owner items 176-178 queued (fake drive broken, vehicles exploding).
 - 2026-11-20: STATE 177/178: ACF crew G-force from PB position moves destroyed vehicles; crews guarded, out-of-ammo goes home to rearm.
 - 2026-11-20: STATE 176 slice 1: fake drive ground probe no longer reaches overhead decks; speed kept across hand-offs. Owner items 180-183 queued.
+- 2026-11-20: STATE 180: stall watchdog counts route waypoints as progress.
