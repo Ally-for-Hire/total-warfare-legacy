@@ -2623,7 +2623,7 @@ PB.Sched.UnitPump = function(now)
 end
 
 concommand.Add("pb_clear_units", function(ply)
-	if IsValid(ply) and not PB.CanEdit(ply) then return end
+	if not PB.Allowed(ply, "destructive") then return end
 	for i = #Units.List, 1, -1 do Units.List[i]:Despawn(0) end
 end, nil, "Remove every live PB vehicle (admins).")
 

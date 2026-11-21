@@ -21,7 +21,7 @@ local function Command(name, usage, fn, action)
 	Help[#Help + 1] = name .. " " .. usage
 	concommand.Add(name, function(ply, _, args, argStr)
 		if IsValid(ply) then
-			if not ply:IsSuperAdmin() then Reply(ply, "[PB-debug] superadmin only") return end
+			if not PB.Allowed(ply, "debug") then Reply(ply, "[PB-debug] superadmin only") return end
 			if not (action and ActionLimit or InfoLimit):Allow(ply:SteamID(), SysTime()) then Reply(ply, "[PB-debug] slow down (rate limit)") return end
 		end
 		local ok, err = pcall(fn, ply, args or {}, tostring(argStr or ""):sub(1, 240))

@@ -246,7 +246,7 @@ end
 hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(ply, e) e.PB_LiveSpawner = ply end)
 
 concommand.Add("pb_live_report", function(ply, _, args)
-	if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
+	if not PB.Allowed(ply, "debug") then return end
 	if args[1] == "prof" then
 		MsgN("[PB-live] profiling 5 s ...")
 		L.Profile(5, function(r)

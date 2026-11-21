@@ -639,7 +639,7 @@ timer.Create("PB_VNavTrust", 60, 0, function() if VN.Ready then VN.SaveTrust() e
 
 -- Debug: draw the lanes near the caller for 15 s, every floor (colour = clearance class; red = failed, green = proven).
 concommand.Add("pb_vnav_draw", function(ply)
-	if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
+	if not PB.Allowed(ply, "debug") then return end
 	if not VN.Ready then MsgN("[PB] vehicle lanes not ready") return end
 	local p = IsValid(ply) and ply:GetPos() or Vector()
 	local cx, cy = CellXY(p.x, p.y)
@@ -666,7 +666,7 @@ concommand.Add("pb_vnav_draw", function(ply)
 end, nil, "Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer).")
 
 concommand.Add("pb_vnav_rebuild", function(ply)
-	if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
+	if not PB.Allowed(ply, "destructive") then return end
 	VN.Ready = false
 	PB.Sched.Job("vnav_build", VN.Build)
 end, nil, "Rebuild the vehicle lanes for this map (cached afterwards).")

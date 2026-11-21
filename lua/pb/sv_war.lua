@@ -408,14 +408,13 @@ end
 
 concommand.Add("pb_war_start", function(ply)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
-	if not IsValid(host) or (IsValid(ply) and not (ply:IsListenServerHost() or PB.CanEdit(ply))) then return end
+	if not IsValid(host) or not PB.Allowed(ply, "edit") then return end
 	War.Start(host, { sides = 2 })
 end, nil, "Start a war where the (host) player is aiming, same as the menu's Start a war here.")
 
 concommand.Add("pb_war_end", function(ply, _, args)
-	if IsValid(ply) and not (ply:IsListenServerHost() or PB.CanEdit(ply)) then return end
 	local all = args[1] == "all"
-	if all and IsValid(ply) and not (ply:IsListenServerHost() or ply:IsSuperAdmin()) then return end
+	if not PB.Allowed(ply, all and "debug" or "destructive") then return end
 	War.End(ply, all)
 end, nil, "End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base.")
 

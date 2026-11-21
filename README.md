@@ -103,6 +103,10 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
+
+Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
+despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
+"PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 

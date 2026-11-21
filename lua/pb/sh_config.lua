@@ -161,8 +161,31 @@ function PB.CanEdit(ply)
 	return ply:IsAdmin()
 end
 
+--- Who may run a PB command or menu action. Tiers:
+---   info         anyone (read-only status)
+---   edit         PB.CanEdit: build and change bases, vehicles, zones, settings (pb_menu_admin_only 0 opens it to all)
+---   destructive  remove or despawn things, end a war, rebuild navigation: listen host or admin ("PB Destructive")
+---   debug        debug and live tools: listen host or superadmin ("PB Debug")
+--- pb_menu_admin_only relaxes only edit. The server console and singleplayer may do everything.
+local TIER_PRIV = { destructive = { "PB Destructive", "IsAdmin" }, debug = { "PB Debug", "IsSuperAdmin" } }
+function PB.Allowed(ply, tier)
+	if not IsValid(ply) or game.SinglePlayer() then return true end
+	if tier == "info" then return true end
+	if tier == "edit" then return PB.CanEdit(ply) end
+	local p = TIER_PRIV[tier]
+	if not p then return false end
+	if ply.IsListenServerHost and ply:IsListenServerHost() then return true end
+	if CAMI and CAMI.PlayerHasAccess then
+		local has = CAMI.PlayerHasAccess(ply, p[1], nil)
+		if has ~= nil then return has end
+	end
+	return ply[p[2]](ply)
+end
+
 if CAMI and CAMI.RegisterPrivilege then
 	CAMI.RegisterPrivilege({ Name = "PB Menu Edit", MinAccess = "admin", Description = "Edit PB NPC bases, vehicles and zones" })
+	CAMI.RegisterPrivilege({ Name = "PB Destructive", MinAccess = "admin", Description = "Remove PB bases and units, end wars, rebuild PB navigation" })
+	CAMI.RegisterPrivilege({ Name = "PB Debug", MinAccess = "superadmin", Description = "PB debug and live testing tools" })
 end
 
 if SERVER then

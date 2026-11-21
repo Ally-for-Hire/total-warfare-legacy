@@ -48,7 +48,7 @@ ErrorNoHalt = print
 ErrorNoHaltWithStack = print
 navmesh = nil
 file = { Exists = function() return false end }
-game = { GetMap = function() return "test" end }
+game = { GetMap = function() return "test" end, SinglePlayer = function() return false end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
 	if TestTrace then return TestTrace(t, t.output or {}) end
@@ -89,6 +89,22 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
+	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
+	local Allowed = PB.Allowed
+	local SavedGame, SavedCAMI, AdminOnly = game, CAMI, 0
+	game, CAMI = { SinglePlayer = function() return false end }, nil
+	PB.CV.AdminOnly = { GetBool = function() return AdminOnly ~= 0 end }
+	local function Ply(admin, super, host) return { Valid = true, IsAdmin = function() return admin end, IsSuperAdmin = function() return super end,
+		IsListenServerHost = function() return host end } end
+	local Pleb, Admin, Super, Host = Ply(false, false, false), Ply(true, false, false), Ply(true, true, false), Ply(false, false, true)
+	Check(Allowed(Pleb, "edit") and not Allowed(Pleb, "destructive") and not Allowed(Pleb, "debug") and Allowed(Pleb, "info"),
+		"permissions: with the menu open to all, a player may edit but never despawn, end wars or use debug tools")
+	AdminOnly = 1
+	Check(not Allowed(Pleb, "edit") and Allowed(Admin, "edit") and Allowed(Admin, "destructive") and not Allowed(Admin, "debug")
+		and Allowed(Super, "debug") and Allowed(Host, "destructive") and Allowed(Host, "debug") and Allowed(nil, "debug") and not Allowed(Admin, "bogus"),
+		"permissions: admins destroy, superadmins and the listen host debug, the console does anything, unknown tiers are refused")
+	game, CAMI = SavedGame, SavedCAMI
+	SavedPB.Allowed, SavedPB.CanEdit = PB.Allowed, PB.CanEdit
 	PB = SavedPB
 end
 dofile(Root .. "lua/pb/sv_packs.lua")
@@ -1026,6 +1042,8 @@ do
 		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
 		table.sort(Pub)
 		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
+		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.base_remove.Tier == "destructive" and NC.CmdSpec.zone_clear_auto.Tier == "destructive"
+			and NC.CmdSpec.base_update.Tier == nil, "net: removing, despawning and ending the war are destructive-tier commands")
 	end
 
 	-- placement

@@ -427,7 +427,7 @@ net.Receive(PB.Net.Cmd, function(len, ply)
 		end
 		return
 	end
-	if not spec.Public and not PB.CanEdit(ply) then return Reply(ply, "Only admins can change that. You can still join a side from the menu.", true) end
+	if not spec.Public and not PB.Allowed(ply, spec.Tier or "edit") then return Reply(ply, "Only admins can change that. You can still join a side from the menu.", true) end
 
 	local size = net.ReadUInt(16)
 	if size == 0 or size > NC.MaxCmdBytes or size * 8 > len then return end

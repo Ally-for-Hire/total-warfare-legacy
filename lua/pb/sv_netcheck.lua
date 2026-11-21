@@ -112,17 +112,18 @@ function Gate:Forget(key) self.B[key], self.Last[key] = nil, nil end
 
 --- Every client command: who may send it, what it costs, how often. sv_net.lua refuses anything not listed here
 --- (dev/tests/run_tests.lua checks that every Commands.<name> in sv_net.lua has a row).
---  Public = any player; otherwise PB.CanEdit. Cost = tokens; Cool = seconds between two uses by one player.
+--  Public = any player; Tier = "destructive" (PB.Allowed: admin regardless of pb_menu_admin_only); otherwise edit
+--  (PB.CanEdit). Cost = tokens; Cool = seconds between two uses by one player.
 NC.CmdSpec = {
 	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 },
-	base_spawn = { Cost = 3, Cool = 1 }, base_update = { Cost = 2 }, base_remove = { Cost = 3, Cool = 0.5 },
-	base_clear_units = { Cost = 3, Cool = 1 }, base_goto = { Cost = 2, Cool = 1 },
-	war_start = { Cost = 8, Cool = 4 }, war_end = { Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
-	veh_reseed = { Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
-	veh_update = { Cost = 2 }, veh_remove = { Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
-	zone_add = { Cost = 3, Cool = 0.5 }, zone_remove = { Cost = 2, Cool = 0.3 }, zone_update = { Cost = 2 },
-	zone_regen = { Cost = 6, Cool = 5 }, zone_clear_auto = { Cost = 4, Cool = 2 },
-	nav_rebuild = { Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 },
+	base_spawn = { Cost = 3, Cool = 1 }, base_update = { Cost = 2 }, base_remove = { Tier = "destructive", Cost = 3, Cool = 0.5 },
+	base_clear_units = { Tier = "destructive", Cost = 3, Cool = 1 }, base_goto = { Cost = 2, Cool = 1 },
+	war_start = { Cost = 8, Cool = 4 }, war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
+	veh_reseed = { Tier = "destructive", Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
+	veh_update = { Cost = 2 }, veh_remove = { Tier = "destructive", Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
+	zone_add = { Cost = 3, Cool = 0.5 }, zone_remove = { Tier = "destructive", Cost = 2, Cool = 0.3 }, zone_update = { Cost = 2 },
+	zone_regen = { Tier = "destructive", Cost = 6, Cool = 5 }, zone_clear_auto = { Tier = "destructive", Cost = 4, Cool = 2 },
+	nav_rebuild = { Tier = "destructive", Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 },
 }
 
 -- Config and cvar sanitising ------------------------------------------------------------------------------------
