@@ -176,13 +176,11 @@ local function Near(list, z, within)
 	return false
 end
 
---- Builds the lattice over the area the NPC graph covers. Floors are flood-filled from the graph's nodes: each floor
---- found offers its height to the 8 neighbouring columns, so a bridge deck, the road under it and every level of a
---- ramp each become their own floor. Runs inside a PB job.
-function VN.Build()
-	local nav = PB.Nav
-	if not nav.Ready or nav.Count == 0 then return end
-	local t0 = SysTime()
+-- The build in stages, each one pass over the previous one's arrays (Yield between them: a PB job).
+
+--- Lattice bounds over the NPC graph's in-world nodes: column size Step (at least BASE_STEP, at most MAX_CELLS
+--- columns), origin column (X0, Y0), W x H columns, and how far a ramp may rise over one column.
+local function Bounds(nav)
 	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
 	for n = 1, nav.Count do
 		local p = nav.Pos[n]
@@ -195,7 +193,14 @@ function VN.Build()
 	local w, h = math_floor(maxX / step) + 3 - x0, math_floor(maxY / step) + 3 - y0
 	local ncol = w * h
 	local up = math_max(110, step * 0.65) -- a ramp may rise this much over one column
+	return step, x0, y0, w, h, ncol, up
 
+end
+
+--- Floors per column, flood-filled from the graph's nodes: each floor found offers its height to the 8 neighbouring
+--- columns, so a bridge deck, the road under it and every level of a ramp each become their own floor. Returns
+--- floors[c] = heights and classes[c] = the widest hull class that fits on each.
+local function FloodFloors(nav, step, x0, y0, w, h, up)
 	local floors, classes, misses = {}, {}, {} -- per column: floor heights, their classes, hint heights that found none
 	local qc, qz, qh, qt = {}, {}, 1, 0
 	local nodes = 0
@@ -245,9 +250,12 @@ function VN.Build()
 			end
 		end
 	end
-	qc, qz, misses = nil, nil, nil
-	Yield()
+	return floors, classes
 
+end
+
+--- Node ids: columns in order, floors lowest first. Start[c] = the column's first id (Start[ncol + 1] closes the list).
+local function OrderNodes(floors, classes, ncol)
 	-- Nodes: columns in order, floors lowest first.
 	local start, z, cl, col = {}, {}, {}, {}
 	local n = 0
@@ -265,11 +273,13 @@ function VN.Build()
 		end
 	end
 	start[ncol + 1] = n + 1
-	floors, classes = nil, nil
-	Yield()
+	return start, z, cl, col, n
 
-	-- Edges: from each node in directions 1..4 to the neighbouring column's floor nearest in height that the hull sweeps
-	-- to; the reverse edge is written too. A floor whose reverse slot is taken by a closer-height floor stays unlinked.
+end
+
+--- Edges: from each node in directions 1..4 to the neighbouring column's floor nearest in height that the hull sweeps
+--- to; the reverse edge is written too. A floor whose reverse slot is taken by a closer-height floor stays unlinked.
+local function LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
 	local e, l, slotDz = {}, {}, {}
 	for i = 1, n * 8 do e[i], l[i] = 0, 0 end
 	local edges = 0
@@ -315,15 +325,35 @@ function VN.Build()
 			end
 		end
 	end
+	return e, l, edges
+end
 
+--- The lattice as the cache stores it (byte strings for classes and edges) and the number of columns with more than
+--- one floor.
+local function Pack(start, z, cl, e, l, n, step, x0, y0, w, h, ncol)
 	local eB, lB, clB = {}, {}, {}
 	for i = 1, n * 8 do eB[i], lB[i] = string.char(e[i]), string.char(l[i]) end
 	for i = 1, n do clB[i] = string.char(cl[i]) end
 	local layered = 0
 	for c = 1, ncol do if start[c + 1] - start[c] > 1 then layered = layered + 1 end end
-	local t = { V = VERSION, Map = game.GetMap(), MapSize = file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME"), Step = step,
+	return { V = VERSION, Map = game.GetMap(), MapSize = file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME"), Step = step,
 		X0 = x0, Y0 = y0, W = w, H = h, Start = start, Z = z, Cl = table.concat(clB), E = table.concat(eB), L = table.concat(lB),
-		Built = os.time() }
+		Built = os.time() }, layered
+end
+
+--- Builds the lattice over the area the NPC graph covers (stages above). Runs inside a PB job.
+function VN.Build()
+	local nav = PB.Nav
+	if not nav.Ready or nav.Count == 0 then return end
+	local t0 = SysTime()
+	local step, x0, y0, w, h, ncol, up = Bounds(nav)
+	local floors, classes = FloodFloors(nav, step, x0, y0, w, h, up)
+	Yield()
+	local start, z, cl, col, n = OrderNodes(floors, classes, ncol)
+	floors, classes = nil, nil
+	Yield()
+	local e, l, edges = LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
+	local t, layered = Pack(start, z, cl, e, l, n, step, x0, y0, w, h, ncol)
 	VN.Trust = {}
 	VN.FromArrays(t)
 	VN.Save(t)
