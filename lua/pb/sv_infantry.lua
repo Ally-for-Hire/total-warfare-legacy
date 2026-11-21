@@ -122,7 +122,6 @@ local BOT_MODELS = {
 	rebels = function() return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9)) end,
 	police = function() return "models/police.mdl" end,
 }
-Inf.BotModels = BOT_MODELS -- the warm-up builds PB soldiers the same way (sv_infantry_warmup.lua)
 
 -- Sight range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour soldiers ("at") see far;
 -- their missiles have no range limit but sight (sv_infantry_at.lua).
@@ -199,26 +198,36 @@ hook.Add("PB_SquadWiped", "PB_InfantryComp", function(squad)
 	hook.Run("PB_SquadComp", squad, outcome)
 end)
 
-local function SpawnSoldier(squad, kind, pos, slot)
+Inf.SOLDIER_FLAGS = bit.bor(256, 512, 8192) -- long visibility, fade corpse, no weapon drop
+
+--- A soldier of Kind with Weapon at Pos in squad SquadName, created but not spawned (squad spawns and the warm-up).
+function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	local def = Inf.Kinds[kind]
-	local done = PB.Sched.Span("inf.create")
 	local bot = Inf.UseBots()
 	local npc = ents.Create(bot and "pb_soldier" or def.Class)
-	done()
 	if not IsValid(npc) then return end
 	npc:SetPos(pos)
-	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
-	npc:SetKeyValue("squadname", squad.Name)
-	npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
+	npc:SetKeyValue("squadname", squadName)
+	npc:SetKeyValue("spawnflags", tostring(Inf.SOLDIER_FLAGS))
 	for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
+	npc:SetKeyValue("additionalequipment", weapon)
+	if bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), def.Health, weapon end
+	Inf.ShimOwner(npc)
+	return npc
+end
+
+local function SpawnSoldier(squad, kind, pos, slot)
+	local def = Inf.Kinds[kind]
 	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
 	local atValue = slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_at.lua).
 	if atValue then weapon = Inf.ATWeapon() end
-	npc:SetKeyValue("additionalequipment", weapon)
-	if bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), def.Health, weapon end
-	Inf.ShimOwner(npc)
+	local done = PB.Sched.Span("inf.create")
+	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)
+	done()
+	if not npc then return end
+	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
 	done = PB.Sched.Span("inf.spawn")
 	npc:Spawn()
 	npc:Activate()
