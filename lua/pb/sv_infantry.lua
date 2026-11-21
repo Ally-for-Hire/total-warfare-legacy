@@ -126,7 +126,7 @@ local BOT_MODELS = {
 -- Sight range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour soldiers ("at") see far;
 -- their missiles have no range limit but sight (sv_infantry_at.lua).
 Inf.WEAPON_RANGE = { weapon_shotgun = 900, weapon_pistol = 1600, weapon_357 = 2200, weapon_smg1 = 2600, weapon_ar2 = 4500,
-	weapon_crossbow = 6000, at = 8000 }
+	weapon_crossbow = 6000, weapon_rpg = 8000, at = 8000 }
 local DEFAULT_RANGE = 3000
 function Inf.WeaponRange(class) return Inf.WEAPON_RANGE[class] or DEFAULT_RANGE end
 
