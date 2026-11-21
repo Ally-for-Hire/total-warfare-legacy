@@ -14,6 +14,7 @@ local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB un
 CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
 local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
+local HudBanter = CreateClientConVar("pb_hud_banter", "1", true, true, "Show the generals' banter on the HUD radio feed (each line says what that general just decided).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
 -- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
 -- singleplayer client throttles its frames and the server ticks inside them).
@@ -210,6 +211,18 @@ net.Receive(PB.Net.Feed, function()
 		table.insert(Feed, 1, e)
 		for i = #Feed, MAX_FEED + 1, -1 do Feed[i] = nil end
 	end
+end)
+
+-- Radio feed: the generals' banter (sv_banter.lua), bottom centre, a few lines that fade; kept out of the chat box.
+-- Each line is also printed to the console for history.
+local Radio = {} -- { Exp, Base, Who, Text }
+local RADIO_LIFE, RADIO_FADE, MAX_RADIO = 7, 1, 3
+
+net.Receive(PB.Net.Say, function()
+	local idx, who, text = net.ReadUInt(MAX_EDICT_BITS), net.ReadString(), net.ReadString()
+	table.insert(Radio, 1, { Exp = CurTime() + RADIO_LIFE, Base = idx, Who = who .. ": ", Text = text })
+	for i = #Radio, MAX_RADIO + 1, -1 do Radio[i] = nil end
+	MsgC(Color(200, 200, 200), "[PB radio] " .. who .. ": " .. text .. "\n")
 end)
 
 net.Receive(PB.Net.Note, function()
@@ -453,6 +466,29 @@ local function DrawAggro(now)
 	end
 end
 
+local function DrawRadio(now)
+	for i = #Radio, 1, -1 do if now > Radio[i].Exp then table.remove(Radio, i) end end
+	local n = #Radio
+	if n == 0 then return end
+	local w, h = ScrW(), ScrH()
+	local lh = draw.GetFontHeight("PB_Small") + 6
+	local y = floor(h * 0.80)
+	for i = 1, n do
+		local e = Radio[i]
+		local a = min(255, (e.Exp - now) / RADIO_FADE * 255)
+		local ww, tw = Measure("PB_Small", e.Who), Measure("PB_Small", e.Text)
+		local x = floor((w - ww - tw) / 2)
+		surface.SetDrawColor(0, 0, 0, a * 0.45)
+		surface.DrawRect(x - 8, y - 3, ww + tw + 16, lh)
+		local b = Entity(e.Base)
+		local col = IsValid(b) and FactionColor(b) or WHITE
+		surface.SetFont("PB_Small")
+		Text(e.Who, x, y, col.r, col.g, col.b, a)
+		Text(e.Text, x + ww, y, 235, 235, 235, a)
+		y = y - lh
+	end
+end
+
 local function DrawHunt(now)
 	if Hunt.N == 0 or now - Hunt.At > 2.5 then return end
 	local w, h = ScrW(), ScrH()
@@ -492,6 +528,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	DrawZones()
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now) end
+	if HudBanter:GetBool() then DrawRadio(now) end
 	DrawHunt(now)
 	DrawAggro(now)
 end)

@@ -1,4 +1,5 @@
--- General banter: the generals trash-talk each other in chat, and every line is a true signal of what the speaker's
+-- General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and
+-- every line is a true signal of what the speaker's
 -- general just decided (sv_general.lua raises the intent; docs/GENERAL.md). Kinds:
 --   objective  picked a zone to take next        assault  launched the attack on it
 --   forced     attacking under strength anyway    took     captured it
@@ -6,7 +7,7 @@
 --   abandon    let a threatened zone of its own go
 --   hunt       sent units after one enemy raider ({zone} is what it hunts: "your artillery")
 -- The rival general sometimes answers. Lines are rate-limited per general (pb_banter_gap) and in total (GLOBAL_GAP),
--- so chat stays readable; an important intent (took, assault, fallback) may speak sooner than the per-general gap.
+-- so the feed stays readable; an important intent (took, assault, fallback) may speak sooner than the per-general gap.
 
 PB.Banter = PB.Banter or {}
 local B = PB.Banter
@@ -101,7 +102,7 @@ B.REPLIES = {
 	},
 }
 
-local Enabled = CreateConVar("pb_banter", "1", FCVAR_ARCHIVE, "1 = the generals trash-talk each other in chat; each line signals what that general just decided.", 0, 1)
+local Enabled = CreateConVar("pb_banter", "1", FCVAR_ARCHIVE, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1)
 local Gap = CreateConVar("pb_banter_gap", "20", FCVAR_ARCHIVE, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600)
 
 --- Fills a line's placeholders.
@@ -135,9 +136,20 @@ local function Rival(base)
 	end
 end
 
+-- Sent only to players whose PB HUD and banter feed are on (pb_hud, pb_hud_banter).
 local function Say(base, text)
-	if PB.Notify then PB.Notify("General of " .. base:GetFactionName() .. ": " .. text, base:GetColorObj()) end
 	B.Said = (B.Said or 0) + 1
+	if not PB.Net.Say then return end
+	local to = {}
+	for _, p in ipairs(player.GetHumans()) do
+		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_banter", 1) ~= 0 then to[#to + 1] = p end
+	end
+	if #to == 0 then return end
+	net.Start(PB.Net.Say)
+	net.WriteUInt(base:EntIndex(), MAX_EDICT_BITS)
+	net.WriteString(base:GetFactionName():sub(1, 60))
+	net.WriteString(text:sub(1, 200))
+	net.Send(to)
 end
 
 B.State = B.State or {} -- [faction name] = { At = last line time, Last = { [kind] = last line } }

@@ -123,7 +123,7 @@ local ClientNet = { ReadUInt = Reader("u"), ReadInt = Reader("i"), ReadString = 
 
 -- Addon globals ---------------------------------------------------------------------------------------------------
 PB = { Version = "test", Net = { Cmd = "pb_cmd", State = "pb_state", Units = "pb_units", Note = "pb_note", Feed = "pb_feed", -- keep in step with sh_config.lua PB.Net
-	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark" },
+	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark", Say = "pb_say" },
 	TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }, Types = {}, Difficulty = { { Name = "Recruit", Income = 1 }, { Name = "Regular", Income = 1 }, { Name = "Veteran", Income = 1 }, { Name = "Ace", Income = 1 } } }
 for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
 do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
@@ -367,6 +367,17 @@ Z.GetZoneName = function() return "Bravo" end
 Now = 5000
 PB.Sched.Tasks.hud_units(Now)
 Check(Deliver("pb_units") == 2, "wire: units message sent to both HUD players and read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+
+-- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
+local savedCV = CreateConVar
+CreateConVar = function(_, def) return { GetBool = function() return def ~= "0" end, GetFloat = function() return tonumber(def) end } end
+dofile(Rel("lua/pb/sv_banter.lua"))
+CreateConVar = savedCV
+PB.Banter.LastAny, PB.Banter.State = nil, {}
+PB.BasesHostile = PB.BasesHostile or function() return true end
+MsgC = MsgC or function() end
+PB.Banter.Intent(Bases[1], "took", "Bravo")
+Check(Deliver("pb_say") >= 1, "wire: a general's banter line is sent to HUD players and read back by cl_hud")
 
 -- a flood of kill-feed events is bounded and readable
 PB.Sched.Tasks.hud_feed(Now)  -- nothing yet
