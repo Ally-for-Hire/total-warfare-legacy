@@ -206,7 +206,7 @@ if rows:
 
 # ---- verdict: python dev/tools/analyze.py <tag> --json [--gates a,b,c] -------------------------------
 ORIGINAL_LINKS = {"ACE-ACF-Profiling", "ACE-Weapons-Plus", "ACF-Extra-ClockEFFX", "ACF-Extras", "ArmoredCombatExtended"}
-DS_ADDONS = pathlib.Path(r"C:\Users\owner\gmodds\server\garrysmod\addons")
+DS_ADDONS = pathlib.Path(r"C:\Users\owner\Dev\gmodds\server\garrysmod\addons")
 GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "captured", "restored"]  # "completed" is informational
 
 

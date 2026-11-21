@@ -16,7 +16,7 @@ import argparse, os, pathlib, shutil, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import selftest as S  # shared: paths, junction helpers, job file, hang detection
 
-SWARM = pathlib.Path(os.environ.get("PB_SWARM", r"C:\Users\owner\gmodds\swarm"))
+SWARM = pathlib.Path(os.environ.get("PB_SWARM", r"C:\Users\owner\Dev\gmodds\swarm"))
 BASE_PORT = 27115
 MAX_PARALLEL = 4
 MAX_SERVERS = int(os.environ.get("PB_MAX_SERVERS", "6"))  # whole machine, all agents together (RAM is the limit)
@@ -31,9 +31,9 @@ MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_li
 SHARED_GMAS = {"3409406786": "gmpublisher.gma"}
 for _m in ("emp_alpinerush_b3", "emp_insurrection_rc4", "emp_plunge_ob2", "emp_silo_rc5", "emp_fuel_a3_2013", "emp_blackmountain", "emp_caverats_rv1a"):
     MAP_GMAS[_m] = "3409406786/gmpublisher.gma"
-MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/gmodds/mapcache"))
+MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
 # Staged add-ons outside the main server (name -> folder): the required ACF SWEP pack (newest upstream, ACF-Team/ACF-3-SWEPs).
-EXTRA = {"acf3_sweps": "C:/Users/owner/gmodds/addons_stage/acf3_sweps"}
+EXTRA = {"acf3_sweps": "C:/Users/owner/Dev/gmodds/addons_stage/acf3_sweps"}
 # Optional Workshop add-ons from the main game's cache (--nadmod): extracted once into MAPCACHE like the maps.
 # Nadmod Prop Protection broke every owner-less ACF part in the owner's playtest (2026-11-19).
 GMCACHE = pathlib.Path(os.environ.get("PB_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))

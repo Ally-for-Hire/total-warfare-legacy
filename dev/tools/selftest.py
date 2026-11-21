@@ -8,7 +8,7 @@ sentinel, kills srcds, ALWAYS restores the original addon set, then prints a ver
 """
 import argparse, ctypes, json, os, pathlib, re, shutil, subprocess, sys, time
 
-DS = pathlib.Path(os.environ.get("GMODDS", r"C:\Users\owner\gmodds\server"))
+DS = pathlib.Path(os.environ.get("GMODDS", r"C:\Users\owner\Dev\gmodds\server"))
 GM = DS / "garrysmod"
 ADDONS = GM / "addons"
 ACF3 = pathlib.Path(os.environ.get("PB_ACF3", r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod\garrysmod\addons\_disabled\ACF-3"))

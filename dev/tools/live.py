@@ -32,8 +32,8 @@ REPORT = GM / "garrysmod" / "data" / "pb_live" / "report.json"
 LOG = GM / "garrysmod" / "console.log"
 # Dedicated mode: the instance shares data/pb, pb_bases (dev.txt turns the live tools on) and pb_live with the client, so
 # the command file and reports work unchanged; only the server's console log lives in the instance.
-GMOD_SERVER = pathlib.Path(r"C:\Users\owner\Documents\GMod-LLM-Wiki\tools\gmod_server.py")
-INSTANCE = pathlib.Path(r"C:\Users\owner\gmodds\instances\pb")
+GMOD_SERVER = pathlib.Path(r"C:\Users\owner\Dev\GMod-LLM-Wiki\tools\gmod_server.py")
+INSTANCE = pathlib.Path(r"C:\Users\owner\Dev\gmodds\instances\pb")
 SHARED_DATA = ("pb", "pb_bases", "pb_live")
 
 
