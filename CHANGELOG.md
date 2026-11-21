@@ -102,6 +102,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
+  8000 u apart, around the crosshair), and the zones between them spread to match.
 - Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
   "treats you as an enemy" notices are opt-in (PB menu > Settings > Faction intel, `pb_hud_intel`). Players are hunted
   harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.

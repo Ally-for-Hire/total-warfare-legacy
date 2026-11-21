@@ -42,8 +42,10 @@ greyed out. *End the war* asks for confirmation (it removes every army).
 2. Navigation not ready: remember the request, start the navigation build, tell the player; the war starts by itself on
    `PB_NavReady` (90 s timeout, then it starts with ring placement).
 3. Candidates: nav nodes of the connected piece containing the player (or the biggest piece), strided to about 700.
-   Wanted points: the known pair from `PB.MapPresets` when every point has a node within 2500 u, else two points opposite
-   each other around the player, spaced by the size of the playable area (`WarSeparation`, 3500..8000 u).
+   Wanted points: the known pair from `PB.MapPresets` (whole-map spawns, used as they are) when every point has a node
+   within 2500 u, else two points opposite each other around the middle of the drivable area (`NC.WarCenter`), across
+   the player's line of sight, spaced by most of the area (`WarSeparation`: 75 % of its extent, 3500 u minimum, at most
+   85 %). Map-wide by design (owner, STATE 185): the cap at 8000 u kept a war on bigcity inside one district.
 4. `PickSpots` takes the nearest candidate to each wanted point that keeps its distance from existing bases, stays in the
    same connected piece as the first pick, and passes the ground check (down-trace, slope, no water, no sky, clear hull).
    At most 60 ground checks per point; spacing relaxes by half before giving up. Failure message: "There is no clear, flat

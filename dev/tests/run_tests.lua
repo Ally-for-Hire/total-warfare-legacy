@@ -1061,7 +1061,7 @@ do
 	-- placement
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
-	Check(NC.WarSeparation(100000) <= 8000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays bounded")
+	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
 	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
 
@@ -1490,6 +1490,7 @@ dofile(Root .. "dev/tests/spawn_escape_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/overshoot_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wall_ram_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

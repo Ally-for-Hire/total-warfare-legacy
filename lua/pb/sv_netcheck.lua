@@ -194,9 +194,24 @@ function NC.WantPoints(cx, cy, yawDeg, n, radius)
 	return out
 end
 
---- Distance wanted between two opposing bases, from the size of the playable area (units).
+--- Distance wanted between two opposing bases, from the size of the playable area (units): most of it (owner: wars
+--- are map-wide; capped at 8000 u, a war on a 30 000 u city stayed in one district). Small maps keep 3500..85 %.
 function NC.WarSeparation(extent)
-	return min(max(extent * 0.5, 3500), 8000, max(extent * 0.85, 1500))
+	return min(max(extent * 0.75, 3500), max(extent * 0.85, 1500))
+end
+
+--- Middle of the area covered by Cands (array of tables with x,y): where a new war is centred.
+function NC.WarCenter(cands)
+	local x0, x1, y0, y1 = huge, -huge, huge, -huge
+	for i = 1, #cands do
+		local c = cands[i]
+		if c.x < x0 then x0 = c.x end
+		if c.x > x1 then x1 = c.x end
+		if c.y < y0 then y0 = c.y end
+		if c.y > y1 then y1 = c.y end
+	end
+	if x1 < x0 then return 0, 0 end
+	return (x0 + x1) / 2, (y0 + y1) / 2
 end
 
 --- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
