@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot
+  movement, which was most of a soldier's cost: live, 44 soldiers had held the frame rate near 6 FPS.
 - Vehicles no player can see skip physics: PB drives them itself from each vehicle's engine, mass and tracks, and
   hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, on by default). Live A/B: freezing
   three vehicles' physics alone took a war from 12.5 to 15.9 FPS on a listen server.

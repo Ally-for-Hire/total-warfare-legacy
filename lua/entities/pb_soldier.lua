@@ -16,10 +16,15 @@ if CLIENT then return end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
--- Animation is server-side for a NextBot: a soldier nobody can see is not animated. Watched = within ANIM_NEAR of a
--- human, or within ANIM_VIEW and inside a human's view cone (half-angle acos(ANIM_VIEW_COS), wider than any FOV so
--- turning the head never shows a frozen pose for long). No trace: a wall in between costs little to animate behind.
-local ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 5000 * 5000, 25000 * 25000, 0.5
+local FAKE_WALK_DT, WALK_SPEED, RUN_SPEED, FACE_AHEAD = 0.2, 110, 230, 60 -- faked walk: think rate (s), speeds (u/s)
+-- Animation and the engine's NextBot movement are server-side: a soldier nobody can see is neither animated nor moved
+-- by the engine (it walks a faked path, ENT:FakeWalk). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
+-- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
+-- between (one trace).
+local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
+local WatchTr = {}
+local WatchData = { output = WatchTr, mask = MASK_SOLID_BRUSHONLY }
+local WatchEnd = Vector()
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread, and
@@ -44,10 +49,14 @@ local function Watched(pos)
 			local eye = p:EyePos()
 			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
 			local d2 = dx * dx + dy * dy + dz * dz
-			if d2 < ANIM_NEAR2 then return true end
+			if d2 < WATCH_NEAR2 then return true end
 			if d2 < ANIM_VIEW2 then
 				local a = p:GetAimVector()
-				if (a.x * dx + a.y * dy + a.z * dz) > ANIM_VIEW_COS * math.sqrt(d2) then return true end
+				if d2 < ANIM_NEAR2 or (a.x * dx + a.y * dy + a.z * dz) > ANIM_VIEW_COS * math.sqrt(d2) then
+					WatchEnd:SetUnpacked(px, py, pz + 48)
+					WatchData.start, WatchData.endpos = eye, WatchEnd
+					if not util.TraceLine(WatchData).Hit then return true end
+				end
 			end
 		end
 	end
@@ -268,7 +277,7 @@ function ENT:Think()
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
-	local nextOne = self.Goal and now or self.NextScan
+	local nextOne = self.Goal and (self.PB_Far and now + FAKE_WALK_DT or now) or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
 		local s = self.NextShot
@@ -354,6 +363,7 @@ function ENT:BehaveUpdate()
 		return
 	end
 	local loco = self.loco
+	if self.WalkD and not self.PB_Far then self.WalkD, self.WalkT, self.GoalChanged = nil, nil, true end -- seen: route afresh
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
@@ -379,6 +389,7 @@ function ENT:BehaveUpdate()
 	end
 	if fresh then path:Compute(self, goal) end
 	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
+	if self.PB_Far then return self:FakeWalk(now, path) end
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
 		path:Update(self)
@@ -396,6 +407,34 @@ function ENT:BehaveUpdate()
 	elseif now - self.SteerAt > PATH_LIFE then
 		self.SteerAt = nil
 	end
+end
+
+--- Faked walk of a soldier nobody can see: placed along its path at walk or run speed, facing along it, with no engine
+--- locomotion (the most expensive part of a moving soldier). Ends with Stop at the path's end.
+local FaceAng = Angle()
+function ENT:FakeWalk(now, path)
+	local dt = math.min(0.5, now - (self.WalkT or now))
+	self.WalkT = now
+	if not self.WalkD then
+		self.WalkD = path:GetCursorPosition()
+		self.loco:SetVelocity(vector_origin)
+	end
+	local len = path:GetLength()
+	local d = math.min(len, self.WalkD + (self.GoalRun and RUN_SPEED or WALK_SPEED) * dt)
+	self.WalkD = d
+	local here = path:GetPositionOnPath(d)
+	if d >= len then
+		self:SetPos(here)
+		return self:FakeStop()
+	end
+	local ahead = path:GetPositionOnPath(math.min(len, d + FACE_AHEAD))
+	FaceAng.y = math.deg(math.atan2(ahead.y - here.y, ahead.x - here.x))
+	self:SetPos(here)
+	self:SetAngles(FaceAng)
+end
+function ENT:FakeStop()
+	self.WalkD, self.WalkT = nil, nil
+	return Stop(self)
 end
 
 function ENT:HandleStuck()

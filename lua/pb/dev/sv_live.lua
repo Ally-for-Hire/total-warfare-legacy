@@ -119,6 +119,8 @@ function L.Build(withHooks)
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
 			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
+			SoldiersFaked = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.WalkD then n = n + 1 end end return n end)(),
+			SoldiersUnseen = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.PB_Far then n = n + 1 end end return n end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
 			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
@@ -995,6 +997,34 @@ concommand.Add("pb_live_report", function(ply, _, args)
 						file.Write("pb_live/renderab.json", util.TableToJSON(out, true))
 						MsgN("[PB-live] render A/B written")
 					end)
+				end)
+			end)
+		end)
+		return
+	end
+	if args[1] == "infab" then
+		-- A/B of PB soldiers' whole cost (their Lua and the engine's NextBot work, which only runs from their think): 5 s of
+		-- client frames as they are, 5 s with every soldier's Think and BehaveUpdate skipped, then restored.
+		-- -> data/pb_live/infab.json
+		local cls = scripted_ents.GetStored("pb_soldier")
+		local t = cls and cls.t
+		if not t then MsgN("[PB-live] infab: no pb_soldier class") return end
+		local think, behave = t.Think, t.BehaveUpdate
+		local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
+		Fps("inf_live")
+		timer.Simple(5.5, function()
+			t.Think = function(me) me:NextThink(CurTime() + 0.5) return true end
+			t.BehaveUpdate = function() end
+			Fps("inf_paused")
+			timer.Simple(5.5, function()
+				if t.Think ~= think then t.Think = think end
+				if t.BehaveUpdate ~= behave then t.BehaveUpdate = behave end
+				for _, e in ipairs(ents.FindByClass("pb_soldier")) do e:NextThink(CurTime()) end
+				timer.Simple(1, function()
+					local function Cl(tag) return util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {} end
+					file.Write("pb_live/infab.json", util.TableToJSON({ Soldiers = #ents.FindByClass("pb_soldier"),
+						ClientLive = Cl("inf_live"), ClientPaused = Cl("inf_paused") }, true))
+					MsgN("[PB-live] soldier A/B written")
 				end)
 			end)
 		end)
