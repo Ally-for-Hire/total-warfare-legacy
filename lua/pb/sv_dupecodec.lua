@@ -1,4 +1,4 @@
--- Pure-Lua reader for AdvDupe2 revision-5 dupe files. Format: docs/PASTE.md section 1.
+-- Pure-Lua reader for AdvDupe2 revision-5 dupe files. Format: dev/docs/PASTE.md section 1.
 --
 -- Replaces AdvDupe2.Decode for PB: AD2 writes the decompressed bytes to data/ad2temp.txt and reads them back one
 -- byte at a time through globals (158-773 ms per bundled dupe, task P3); LZMA itself is 1-7 ms. This reader works

@@ -128,7 +128,7 @@ function PB.L(key, default, ...)
 	return s
 end
 
---- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (tools/l10n.py writes the English
+--- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (dev/tools/l10n.py writes the English
 --- file from the literal strings in cl_menu.lua, with the same slug rule: lower case, runs of other characters to "_",
 --- at most 60 characters).
 function PB.LSlug(text)

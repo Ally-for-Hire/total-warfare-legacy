@@ -1,6 +1,6 @@
 -- PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller.
 -- Output is plain text that reads in a headless console. Commands never throw: a failure prints one line.
--- Guide: docs/DEBUGGING.md (symptom -> command).
+-- Guide: dev/docs/DEBUGGING.md (symptom -> command).
 
 local D, Dbg = PB.DebugLog, PB.Debug
 local Safe, Log, XY = Dbg.Safe, Dbg.Log, Dbg.XY

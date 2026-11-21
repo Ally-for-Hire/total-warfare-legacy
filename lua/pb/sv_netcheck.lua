@@ -1,6 +1,6 @@
 -- Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring,
 -- plain-language error text, problem diagnosis, auto-difficulty and kill-feed merging.
--- No engine calls here (only Lua), so every function is covered by tests/run_tests.lua. sv_net.lua and sv_war.lua
+-- No engine calls here (only Lua), so every function is covered by dev/tests/run_tests.lua. sv_net.lua and sv_war.lua
 -- do the GMod work and call into this file; nothing a client sends is used before it passes through here.
 
 PB = PB or {}
@@ -111,7 +111,7 @@ end
 function Gate:Forget(key) self.B[key], self.Last[key] = nil, nil end
 
 --- Every client command: who may send it, what it costs, how often. sv_net.lua refuses anything not listed here
---- (tests/run_tests.lua checks that every Commands.<name> in sv_net.lua has a row).
+--- (dev/tests/run_tests.lua checks that every Commands.<name> in sv_net.lua has a row).
 --  Public = any player; otherwise PB.CanEdit. Cost = tokens; Cool = seconds between two uses by one player.
 NC.CmdSpec = {
 	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 },

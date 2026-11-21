@@ -1,5 +1,5 @@
 -- Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec,
--- invariant rules and the plain-sentence "why" diagnostics. No GMod calls, so tests/run_tests.lua runs it headless.
+-- invariant rules and the plain-sentence "why" diagnostics. No GMod calls, so dev/tests/run_tests.lua runs it headless.
 -- Server wiring lives in sv_debug.lua / sv_debug_cmd.lua, client drawing in cl_debug.lua.
 
 PB = PB or {}

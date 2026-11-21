@@ -1,4 +1,4 @@
--- Distant war, client side (docs/AMBIENCE.md; events from sv_ambience.lua). A gun firing, a vehicle dying or a squad
+-- Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). A gun firing, a vehicle dying or a squad
 -- firefight beyond earshot shows as a brief flash where it happened (light arrives at once) and is heard after the real
 -- sound delay (distance / 343 m/s) as a directional rumble: further and bigger is deeper and quieter. Only HL2 sounds
 -- every client has. Cost: per event one table and one sound; per frame, with nothing pending, two length checks.

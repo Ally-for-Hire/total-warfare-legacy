@@ -1,4 +1,4 @@
--- Load governor (docs/PERF.md, PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices").
+-- Load governor (dev/docs/PERF.md, dev/PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices").
 -- The server's own tick health decides how much war PB fields. Every WINDOW seconds the tick intervals of that window are
 -- judged: overloaded when more than LAG_SHARE of ticks ran over LAG_MS, or the mean interval is LAG_MEAN times the tick
 -- interval. Control is AIMD (additive increase, multiplicative decrease, the stable rule for sharing a capacity one cannot

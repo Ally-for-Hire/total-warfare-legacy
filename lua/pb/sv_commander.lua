@@ -1,4 +1,4 @@
--- Per-base strategic AI: income, the general's plan (sv_general.lua, docs/GENERAL.md) turned into unit orders, and
+-- Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and
 -- vehicle selection from the general's composition request. Event-driven replans plus a slow periodic pass.
 
 PB.Commander = PB.Commander or {}

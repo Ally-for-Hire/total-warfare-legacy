@@ -1,5 +1,5 @@
--- The general: one faction's strategy layer (docs/GENERAL.md). Pure Lua, no engine calls, so two generals can fight
--- headless in tests/run_tests.lua. Each Think reads a world picture in cost units (built by sv_intel.lua) and returns
+-- The general: one faction's strategy layer (dev/docs/GENERAL.md). Pure Lua, no engine calls, so two generals can fight
+-- headless in dev/tests/run_tests.lua. Each Think reads a world picture in cost units (built by sv_intel.lua) and returns
 -- orders for its units, what to buy next and a plan label. Every choice is scored as expected value per cost risked.
 
 PB = PB or {}
@@ -25,7 +25,7 @@ Gen.Cfg = {
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
 	EvadeFightD = 2000,               -- ...unless an enemy is already this close: running under fire costs more than fighting
 	-- Formations (Gen.Slot): assault wedge on the objective, staging line abreast at the rally. Sim, 24 seeds vs the rusher
-	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (docs/GENERAL.md).
+	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (dev/docs/GENERAL.md).
 	FormLine = false, FormWedge = true, FormSpacing = 300,
 	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
 	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the

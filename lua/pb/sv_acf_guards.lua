@@ -1,5 +1,5 @@
 -- Guards for known endless loops in outside addons. Each guard checks it is replacing exactly the known code and
--- otherwise does nothing; PB never edits other addons' files. Background and evidence: docs/HANG.md.
+-- otherwise does nothing; PB never edits other addons' files. Background and evidence: dev/docs/HANG.md.
 --
 -- ACF-3 Ballistics.PenetrateMapEntity (lua/acf/ballistics/world_pen_sh.lua): its `repeat ... until Back.Entity ==
 -- Trace.Entity` loop only changes state when the back trace hits a non-world entity. When the back trace hits the

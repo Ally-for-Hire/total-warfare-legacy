@@ -2,5 +2,5 @@
 	"title": "PB NPC Bases (ACF)",
 	"type": "tool",
 	"tags": ["fun", "build"],
-	"ignore": ["*.md", ".git/*", "tools/*", "tests/*", "lua/tests/*", "lua/gluatest/*"]
+	"ignore": ["*.md", ".git/*", ".gitignore", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*"]
 }

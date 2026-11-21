@@ -3,7 +3,7 @@
 -- climbing and turning come from the vehicle's own parts (engine power, mass, tracks or wheels), calibrated by how the
 -- dupe really drove, and the hull follows the ground with pitch, roll and a little suspension.
 --
--- The model (FD.Model, FD.Accel, FD.Step) is pure (no engine calls; tests/fakedrive_test.lua). The Unit methods at the
+-- The model (FD.Model, FD.Accel, FD.Step) is pure (no engine calls; dev/tests/fakedrive_test.lua). The Unit methods at the
 -- bottom take a vehicle over: its free parts are frozen and placed every drive step from offsets read once; parented
 -- parts follow their parents. Units are GMod's: 1 u = 1 inch, speeds in u/s, angles in degrees.
 -- Naming: SCREAMING_SNAKE constants, PascalCase for state outside this scope and functions with side effects, camelCase

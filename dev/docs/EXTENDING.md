@@ -1,0 +1,124 @@
+# Extending PB
+
+For addon authors and contributors. How the parts fit: [ARCHITECTURE.md](ARCHITECTURE.md); every convar, command,
+hook and file: [REFERENCE.md](REFERENCE.md). Before you finish anything: `python dev/tools/check.py` must say ALL PASS.
+
+## Listen to PB from another addon
+
+PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values are ignored.
+
+| Hook | Arguments | When |
+|---|---|---|
+| `PB_UnitReady` | unit | a pasted vehicle is handed to its AI and starts driving |
+| `PB_UnitDied` | unit, killer unit or nil | a PB vehicle is destroyed (or shut down for good) |
+| `PB_UnitRecycled` | unit | a stuck PB vehicle is removed to be rebuilt |
+| `PB_SquadSpawned` | squad | an infantry squad is spawned |
+| `PB_SquadWiped` | squad | its last soldier died |
+| `PB_SquadComp` | squad, outcome | a squad's anti-armour composition is scored (learning) |
+| `PB_ZoneCaptured` | zone, base | a side takes a zone |
+| `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
+| `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
+| `PB_NavReady` | source, node count | PB's navigation for the map is ready |
+| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_at.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
+
+A unit is a table: `U.Base` (its pb_base entity), `U.Role` ("MBT", "LT", ...), `U.Pos`, `U.Alive`, `U.Ents` (its parts),
+`U.Target`, `U.Order`. Read it; do not keep it after `PB_UnitDied` / `PB_UnitRecycled`. Example:
+
+```lua
+hook.Add("PB_ZoneCaptured", "MyAddon_Announce", function(Zone, Base)
+	PrintMessage(HUD_PRINTTALK, Base:GetFactionName() .. " took " .. Zone:GetZoneName())
+end)
+```
+
+## Add periodic work
+
+Everything PB does runs inside its scheduler's per-tick budget. Add a task, never a `Think`/`Tick` hook of your own:
+
+```lua
+PB.Sched.Every("my_task", 2, function(Now) ... end) -- every 2 s
+```
+
+Keep it cheap (it shares `pb_budget_ms` with everything else); for long work use a job
+(`PB.Sched.Job("name", function() ... coroutine.yield() ... end)`), which yields when the budget runs out. A task that
+errors five times in a minute is switched off for a while and retried by itself; `pb_debug_perf` shows slow ticks and
+`pb_debug_alloc` the garbage each task makes.
+
+## Add a vehicle behaviour
+
+Vehicle code lives in `sv_unit.lua` as `Unit:` methods called from the three lanes (Slow 2 Hz, Fast 10 Hz, Drive
+15 Hz; slower for far or idle vehicles, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep PB
+light (dev/docs/PERF.md, dev/docs/MODEL.md):
+
+- No new Vector/Angle/table per call on hot paths: compute in numbers, reuse buffers.
+- Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
+  bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
+- "Who is near" goes through `PB.Grid.Near`.
+- Show it: give it a tactic word (`PB.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit.lua) so `pb_hud_tactics`
+  labels it.
+- Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, PB.Units.Meta)` and stubs
+  traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
+
+## Add a strategy feature
+
+The general (`sv_general.lua`) is pure Lua with no engine calls. Give a feature a switch in `Gen.Cfg` and measure it:
+
+```powershell
+$env:PB_GEN_AB = 'MyFlag'; $env:PB_GEN_AB_SEEDS = '24'; luajit dev/tests/run_tests.lua
+```
+
+runs it off and on over 24 seeds from fresh learned state against the naive rusher and general vs general; keep it
+only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning log.
+
+## Add a setting
+
+Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`); client
+ones: `CreateClientConVar` in the client file. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
+until you do).
+
+## Add player-facing text
+
+HUD: `PB.L("hud.key", "English text %s", value)`. Menu: `LT("English text %s", value)` in cl_menu.lua (the menu
+helpers `Btn`, `Label`, `Check`, `Slider` translate their labels themselves). Then `python dev/tools/l10n.py` updates the
+English language file (check.py fails until you do). Translations go in
+`resource/localization/<language>/pb_npc_bases.properties`.
+
+## Add an infantry kind
+
+`Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values, weapons, health) and `Inf.KindOrder`; for PB's own
+soldiers (`pb_infantry_engine 1`) also a model in `BOT_MODELS`; the base menu's kind list is in `cl_menu.lua`
+(`InfBox:AddChoice`). The warm-up builds every kind and weapon at map start by itself.
+
+## Naming
+
+- `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`). Short all-caps names inside functions are variables and
+  camelCase too (`t0`, `npc`, `bp`); the few in-function constants are listed in `dev/tools/rename_locals.py` KEEP_CAPS.
+- `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
+  shared state), module tables and their fields (`PB.FakeDrive`, `FD.Model`, `self.FakeSet`), globals, and functions
+  that change things beyond what is passed in (methods, local functions).
+- `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
+
+`check.py` enforces the camelCase part. `python dev/tools/rename_locals.py lua dev/tests dev/tools/bench` fixes it: scope-aware, it
+renames only in-function locals and parameters (never fields, keys, globals, strings or comments), picks a readable name
+when the plain one would hide a global (`List` -> `items`, `Ents` -> `entList`), and writes a file only when LuaJIT's
+instruction listing of the new file is identical to the old one (names are debug information only).
+
+## Test it in the engine (GLuaTest)
+
+What the headless tests can only mock (real convars, entities and NetworkVars, CFW, the engine's LocalToWorld, ticks
+and timers) is tested with GLuaTest: one file per group in `lua/tests/pb/`, returning `{ groupName, cases = {...} }`.
+Helpers are in `lua/gluatest/extensions/pb.lua` (`PBTest`): a case with `async = true, coroutine = true` calls
+`PBTest.WaitForReady()` first and `PBTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
+spawn through `PBTest.SpawnProp` / `PBTest.SpawnBase` and set convars through `PBTest.SetConvar` with
+`afterEach = PBTest.Cleanup`, so the server is left as found. `expect` exists only inside a case function (GLuaTest
+sets it in that function's environment): a file-level helper returns a value and the case asserts it. Addons that
+install detours late (ACF-3's PhysObj and Entity detours run 1 s after Initialize) may not be live yet when the
+suite starts: wait for them and check the live function before testing through them. Only GLuaTest's own matchers exist (`equal`,
+`beTrue`, `beLessThan`, ...; see its `skills/gluatest/LLM_GUIDE.md`). Run: `python dev/tools/gluatest_ds.py` (a swarm clone
+with ACF-3 and CFW, about a minute; the main server is not touched).
+
+## Check your work
+
+`python dev/tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, regression guard, generated docs and
+language file current); in the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
+--calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
+use `--repeat`).

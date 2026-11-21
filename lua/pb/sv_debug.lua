@@ -414,7 +414,7 @@ function Dbg.Apply()
 		PB.Sched.Every("debug_autosave", 30, function() Dbg.Dump("live") end) -- <map>_live.json: a killed server still leaves a recent dump
 		Safe(PruneDir)
 		Log("note", nil, nil, "flight recorder on (" .. game.GetMap() .. ")")
-		MsgN("[PB-debug] flight recorder ON: pb_debug_status, pb_debug_events, pb_debug_dump (docs/DEBUGGING.md)")
+		MsgN("[PB-debug] flight recorder ON: pb_debug_status, pb_debug_events, pb_debug_dump (dev/docs/DEBUGGING.md)")
 	else
 		tasks.debug_poll, tasks.debug_invariants, tasks.debug_autosave = nil, nil, nil
 		MsgN("[PB-debug] flight recorder OFF (events kept until map change; pb_debug_dump still works)")
@@ -423,7 +423,7 @@ end
 
 cvars.AddChangeCallback("pb_debug_record", function() Dbg.Apply() end, "PB_Debug")
 cvars.AddChangeCallback("pb_debug_draw", function() Dbg.Apply() end, "PB_Debug")
--- data/pb_bases/debug/autostart.txt turns recording on from boot (dedicated servers, tools/debugrun.py test runs).
+-- data/pb_bases/debug/autostart.txt turns recording on from boot (dedicated servers, dev/tools/debugrun.py test runs).
 timer.Simple(0, function()
 	if file.Exists(DIR .. "/autostart.txt", "DATA") and not CVRecord:GetBool() then RunConsoleCommand("pb_debug_record", "1") end
 	Dbg.Apply()

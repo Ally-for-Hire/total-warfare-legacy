@@ -1,4 +1,4 @@
--- PB brains (docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set.
+-- PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set.
 --   predict -> attempt -> record, per owner (one brain per vehicle, squad...), purely probabilistic, no training:
 --   - predict: each tool's chance for this outcome = (successes + Prior * 2) / (tries + 2), from this owner's own record;
 --     the expected time comes from its own successes (else the tool's guess). A tool is drawn with weight chance^3.
@@ -9,7 +9,7 @@
 -- Records are shared by name (one per vehicle type: every T-85M uses and adds to the same counts) and saved per map,
 -- so a later vehicle of that type starts from what earlier ones found (Brain.Save / Brain.Load). An outcome "kind:ctx"
 -- with no record yet falls back to the kind's overall record ("reach:..." -> "reach").
--- Pure Lua apart from Save/Load, tested headless in tests/brain_test.lua.
+-- Pure Lua apart from Save/Load, tested headless in dev/tests/brain_test.lua.
 
 PB = PB or {}
 PB.Brain = PB.Brain or {}

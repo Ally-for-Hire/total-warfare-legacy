@@ -16,7 +16,7 @@ local CELL = 512
 local function CellKey(cx, cy) return cx * 65536 + cy end
 local function Cell(v) return math_floor(v.x / CELL), math_floor(v.y / CELL) end
 
---- True for a usable map position. Hang fix (docs/HANG.md): an inf or huge coordinate (a flung or exploded entity, a
+--- True for a usable map position. Hang fix (dev/docs/HANG.md): an inf or huge coordinate (a flung or exploded entity, a
 --- contact estimated from one) made Cell() return inf, and `for X = CX - 1, CX + 1` never ends there (inf + 1 == inf).
 --- Every grid walk over a caller's position checks this first. The comparisons are false for NaN too.
 local WORLD_LIM = 1e6

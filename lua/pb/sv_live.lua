@@ -1,4 +1,4 @@
--- Live play reports for the owner's own game (tools/live.py, docs/LIVE.md). With pb_live 1 the server writes
+-- Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). With pb_live 1 the server writes
 -- data/pb_live/report.json every REPORT_EVERY s: Lua errors (PB and other addons), tick health, units and their
 -- trouble, team kills, paste and prop-protection counters, and why each human's own seats can or cannot be entered.
 -- `pb_live_report` writes one now; `pb_live_report seats` also asks every CanPlayerEnterVehicle hook by name which
@@ -8,7 +8,7 @@ PB = PB or {}
 PB.Live = PB.Live or {}
 local L = PB.Live
 L.Errors = L.Errors or {}
-local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 10 s for tools/live.py.", 0, 1)
+local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 10 s for dev/tools/live.py.", 0, 1)
 local REPORT_EVERY, MAX_ERRORS, MAX_SEATS = 10, 40, 8 -- 10 s windows: a 60 s mean hid the bursts a player feels
 local SysTime, max, floor = SysTime, math.max, math.floor
 
@@ -561,9 +561,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		return
 	end
 	if args[1] == "calib" then
-		-- Engine call costs in this game (docs/BENCH.md): microseconds and KB of garbage per call for the calls PB makes,
+		-- Engine call costs in this game (dev/docs/BENCH.md): microseconds and KB of garbage per call for the calls PB makes,
 		-- on a live PB vehicle when there is one (else any prop), plus the repeatable AIO controller calls. The bench
-		-- (tools/bench/pb_bench.lua --calib) turns its call counts into milliseconds with these. One burst of ~30-80 ms.
+		-- (dev/tools/bench/pb_bench.lua --calib) turns its call counts into milliseconds with these. One burst of ~30-80 ms.
 		local n = tonumber(args[2]) or 2000
 		local u
 		for _, x in ipairs(PB.Units and PB.Units.All() or {}) do if x.Alive and x.Activated and IsValid(x.Baseplate) then u = x break end end
@@ -1064,9 +1064,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	end
 	L.Write(args[1] == "seats")
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (args[1] == "seats" and " (with seat hooks)" or ""))
-end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (docs/LIVE.md).")
+end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md).")
 
--- File command channel (tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
+-- File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
 -- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.
 local ALLOWED = { "^pb_", "^con_logfile$" } -- pb_live_cl_prof is a client command: in singleplayer the console is shared
 timer.Create("PB_LiveCmd", 2, 0, function()

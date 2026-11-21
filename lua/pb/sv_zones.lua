@@ -200,7 +200,7 @@ end
 local Present = {}
 local CONTEST_SHARE = 0.25
 
--- Who can be inside a zone: from the shared spatial grid (docs/MODEL.md G3: a superset, the exact tests below decide),
+-- Who can be inside a zone: from the shared spatial grid (dev/docs/MODEL.md G3: a superset, the exact tests below decide),
 -- or every vehicle, soldier and player when the grid is absent or the zone is wider than the grid answers.
 local NU, NS, NSq, NP, ZNear = {}, {}, {}, {}, {}
 local function Gather(zPos, r)

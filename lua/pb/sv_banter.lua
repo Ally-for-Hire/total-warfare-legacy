@@ -1,6 +1,6 @@
 -- General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and
 -- every line is a true signal of what the speaker's
--- general just decided (sv_general.lua raises the intent; docs/GENERAL.md). Kinds:
+-- general just decided (sv_general.lua raises the intent; dev/docs/GENERAL.md). Kinds:
 --   objective  picked a zone to take next        assault  launched the attack on it
 --   forced     attacking under strength anyway    took     captured it
 --   timeout    the attack stalled, regrouping     fallback pulled back from it to regroup

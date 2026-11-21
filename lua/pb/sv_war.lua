@@ -186,7 +186,7 @@ local function RingCandidates(anchor, radius)
 	return cands
 end
 
--- Hand-placed spawn pairs for known maps (data only; from docs/R7_FINDINGS.md section c, TPG upstream). Never trusted:
+-- Hand-placed spawn pairs for known maps (data only; from dev/docs/R7_FINDINGS.md section c, TPG upstream). Never trusted:
 -- a preset is used only when every point has a nav node within PRESET_REACH, then the normal ground checks still apply.
 PB.MapPresets = PB.MapPresets or {
 	gm_emp_arid = { { 13127, -11026 }, { -11004, 12164 } }, gm_emp_bush = { { -11392, -11104 }, { 10060, 11788 } },

@@ -1,4 +1,4 @@
--- Intel: each general's picture of the enemy, in cost units (docs/GENERAL.md).
+-- Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md).
 -- Players are known exactly (the generals are omniscient about players: they can bring anything); enemy AI units are
 -- known only while one of our units, zones or the base can see them, and fade once unseen (fog with decay).
 -- The memory core is pure Lua (tests drive it headless); Intel.World is the engine side the commander calls.

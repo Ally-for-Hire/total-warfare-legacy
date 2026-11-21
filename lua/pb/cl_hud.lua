@@ -548,7 +548,7 @@ hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
 	timer.Simple(8, function() if IsValid(rag) then rag:Remove() end end)
 end)
 
--- Client lag profile (tools/live.py, docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
+-- Client lag profile (dev/tools/live.py, dev/docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
 -- frames show up as server lag. `pb_live_cl_prof` times every client render/think hook by name for 5 s, plus real frame
 -- times, and writes data/pb_live/cl_prof.json.
 local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreRender", "PostRender",
@@ -642,7 +642,7 @@ concommand.Add("pb_live_cl_fps", function(_, _, args)
 	end)
 end, nil, "Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json).")
 
--- Class A/B (tools/live.py, docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
+-- Class A/B (dev/tools/live.py, dev/docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
 -- most common entity classes hidden in turn (client-side, restored after), then every addon's render hooks off.
 -- -> data/pb_live/cl_classab.json. Nothing is changed on the server.
 local RENDER_EVENTS = { "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
@@ -731,7 +731,7 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 	Next()
 end, nil, "Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json).")
 
--- Frame phases (docs/LIVE.md): where the client's frame time goes, measured on the same frames, so a moving camera does
+-- Frame phases (dev/docs/LIVE.md): where the client's frame time goes, measured on the same frames, so a moving camera does
 -- not skew it. SysTime marks at the render hook boundaries split each frame into logic (frame start to RenderScene),
 -- sky (3D skybox), world (sky end, or RenderScene, to the opaque pass), opaque entities, the gap before the translucent
 -- pass, translucent entities (beams, sprites, glass), and after (effects, HUD, present, GPU wait). The engine runs the

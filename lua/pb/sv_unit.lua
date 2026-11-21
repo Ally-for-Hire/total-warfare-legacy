@@ -155,7 +155,7 @@ function Units.Create(base, entry, entList, controllers)
 	return u
 end
 
---- Overlap guard (docs/HANG.md): the spawn spot is hull-checked once when the paste starts, but the incremental paste takes
+--- Overlap guard (dev/docs/HANG.md): the spawn spot is hull-checked once when the paste starts, but the incremental paste takes
 --- many ticks and a wedged or reversing unit can move into the frozen new vehicle meanwhile. Unfreezing a contraption
 --- inside another one gave VPhysics hundreds of deeply interpenetrating convex pairs and stalled the server for good
 --- (gm_bigcity_improved, 600 s runs). Returns the intruding unit when at least SPAWN_INTRUDE_PARTS of its parts lie
@@ -309,7 +309,7 @@ function Unit:Activate(now)
 	hook.Run("PB_UnitReady", self)
 end
 
---- Position and velocity of the plate, read once per tick however many lanes run on it (docs/MODEL.md G4).
+--- Position and velocity of the plate, read once per tick however many lanes run on it (dev/docs/MODEL.md G4).
 function Unit:ReadPose(bp, now)
 	if self.PoseAt == now then return end
 	self.PoseAt = now
@@ -528,7 +528,7 @@ local function TargetHostile(u, ply)
 	return PB.PlayerHostileTo(ply, u.Base)
 end
 
---- Muzzle position, computed once per tick (aim, line of sight and fire checks all ask; docs/MODEL.md G6). Callers
+--- Muzzle position, computed once per tick (aim, line of sight and fire checks all ask; dev/docs/MODEL.md G6). Callers
 --- must not modify the returned Vector.
 function Unit:Muzzle()
 	local now = CurTime()
@@ -629,7 +629,7 @@ function Unit:Sense(now)
 	for i = SN, 1, -1 do SCands[i] = nil end
 	SN = 0
 
-	-- Only what the grid finds near us is examined (docs/MODEL.md G3: a superset of everything in range; the exact
+	-- Only what the grid finds near us is examined (dev/docs/MODEL.md G3: a superset of everything in range; the exact
 	-- tests below are the same as scanning every vehicle, soldier and player).
 	local grid = PB.Grid
 	grid.Build(now)
@@ -1303,7 +1303,7 @@ function Unit:Fast(now)
 	local w, t0 = Units.Worst, SysTime()
 	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
-	-- (docs/MODEL.md G1). A target or a threat switches them on at once.
+	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
 	local calm = not self.Target and now - (self.ThreatTime or -99) > 3 and not self:WatchPoint(now)
 	if calm then
 		self.RestAt = self.RestAt or now + TURRET_REST
@@ -1546,7 +1546,7 @@ function Unit:Slow(now)
 	if con and con.ACF_AllCrewKilled then return self:Die("crew") end
 
 	-- Health is the surviving part mass. It only changes when a part is removed, so it is kept by events: every re-sum
-	-- records each part's mass and the EntityRemoved hook below subtracts a removed part's (docs/MODEL.md G2). Re-summed
+	-- records each part's mass and the EntityRemoved hook below subtracts a removed part's (dev/docs/MODEL.md G2). Re-summed
 	-- (hundreds of C calls) only while masses are still settling after the paste and as a slow fallback.
 	local mass = self.MassNow
 	if not mass or not self.MassSettled or now - self.MassAt >= MASS_EVERY then
@@ -2079,7 +2079,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	end
 end)
 
--- A destroyed or removed part takes its mass off its unit's health at once (docs/MODEL.md G2).
+-- A destroyed or removed part takes its mass off its unit's health at once (dev/docs/MODEL.md G2).
 hook.Add("EntityRemoved", "PB_UnitMass", function(ent)
 	local u = ent.PB_Unit
 	local m = u and ent.PB_Mass
@@ -2324,7 +2324,7 @@ function Unit:StartGhost(now)
 end
 
 --- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
---- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (docs/MODEL.md G5).
+--- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (dev/docs/MODEL.md G5).
 function Unit:CaptureOffsets()
 	local bp = self.Baseplate
 	local pv, pYaw = bp:GetPos(), bp:GetAngles().y

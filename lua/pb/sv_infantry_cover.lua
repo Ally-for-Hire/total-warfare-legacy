@@ -1,4 +1,4 @@
--- Infantry cover against vehicles (docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots.
+-- Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots.
 --
 -- Around a squad, 15 candidate spots (3 distances x 5 yaws, centred on "away from the threat") get two brush-only
 -- traces each: ground, and "hidden from the threat at crouch height". The 6 best are kept; each hidden one gets one more

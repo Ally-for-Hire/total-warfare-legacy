@@ -2,7 +2,7 @@
 -- spawning a vehicle never hitches the server, with no player and without AdvDupe2. It follows AdvDupe2's player-less
 -- Paste step for step (advdupe2 sv_clipboard.lua: CreateEntityFromTable :951, Paste :1165, CreateConstraintFromTable
 -- :526, ApplyEntityModifiers :736) with three deliberate differences, each needed because the vehicle now exists
--- across ticks (docs/PASTE.md 3b, 3c):
+-- across ticks (dev/docs/PASTE.md 3b, 3c):
 --  1. Parts stay solid while building. AD2 makes every part non-solid until its tail; ACF detours SetNotSolid with a
 --     next-tick legality check (ACF contraption_sv.lua:466), and a part caught non-solid is disabled for
 --     ACF.IllegalDisableTime (30 s): guns unload, engines stop. That was the failed P1 yield. Parts are frozen, so solid

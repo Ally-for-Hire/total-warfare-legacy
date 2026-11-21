@@ -148,7 +148,7 @@ end
 
 Inf.EscortSlots = EscortSlots
 
--- The squad "reach" outcome (sv_brain.lua, docs/BRAIN.md): one record per squad kind, shared and saved per map.
+-- The squad "reach" outcome (sv_brain.lua, dev/docs/BRAIN.md): one record per squad kind, shared and saved per map.
 Inf.SQUAD_TOOLS = {
 	direct      = { Prior = 0.6,  Min = 15, Max = 120 },
 	flank_left  = { Prior = 0.4,  Min = 20, Max = 150 },

@@ -90,7 +90,7 @@ function Sched.Span(name)
 end
 
 -- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
--- once (docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
+-- once (dev/docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
 -- in quiet ticks. It helps only once the heap has grown GcPause times past the lowest heap seen since the last cycle
 -- (the collector's own pause, read once and restored at once): starting cycles earlier would add atomic phases, which
 -- LuaJIT cannot split (30-100 ms each at this heap size, run perf3-b). A cycle the collector finishes by itself drops

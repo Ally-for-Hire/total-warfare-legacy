@@ -49,7 +49,7 @@ end
 
 local function NavFrame(center)
 	local nav = PB.Nav
-	if not (nav and nav.Ready and nav.Hash) or (nav.InWorld and not nav.InWorld(center)) then return { Nodes = {}, Edges = {} } end -- inf center: endless grid loop (docs/HANG.md)
+	if not (nav and nav.Ready and nav.Hash) or (nav.InWorld and not nav.InWorld(center)) then return { Nodes = {}, Edges = {} } end -- inf center: endless grid loop (dev/docs/HANG.md)
 	local nodes, index, edges = {}, {}, {}
 	local cx, cy = math.floor(center.x / CELL), math.floor(center.y / CELL)
 	local span = math.ceil(NAV_RADIUS / CELL)

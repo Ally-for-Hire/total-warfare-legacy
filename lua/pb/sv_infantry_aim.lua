@@ -1,5 +1,5 @@
 -- Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice.
--- No engine calls (only Vector arithmetic), so tests/run_tests.lua checks it headless.
+-- No engine calls (only Vector arithmetic), so dev/tests/run_tests.lua checks it headless.
 
 PB.ATAim = PB.ATAim or {}
 local Aim = PB.ATAim

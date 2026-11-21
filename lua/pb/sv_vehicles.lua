@@ -174,7 +174,7 @@ function V.Decode(e)
 	end
 	if not hasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
 
-	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, docs/CHIPS.md).
+	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, dev/docs/CHIPS.md).
 	local chipBindings, chipReport = PB.Chips.Strip(dupe)
 	if chipReport.Removed > 0 or (chipReport.Kept and chipReport.Kept[1]) then
 		print(string.format("[PB] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or PB driven%s", tostring(e.Name or e.ID),
@@ -222,7 +222,7 @@ hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(ply, ent)
 end)
 
 -- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). AdvDupe2's player-less Paste stays as the
--- fallback (docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
+-- fallback (dev/docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
 -- paster's stand-in owner for the duration of one paste; the registry is restored afterwards, even on error.
 local function WithOwnerStub(entList)
 	local reg, saved = duplicator.EntityClasses, {}
@@ -618,7 +618,7 @@ end
 local PASTER_FAILS, PASTER_PAUSE = 3, 30
 V.PasterFails = V.PasterFails or 0
 V.PasterPausedUntil = V.PasterPausedUntil or 0
-V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (tools/tests); never on by default
+V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (dev/tools/tests); never on by default
 
 local function Fallback(req, spot, yaw, why)
 	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(why) .. ")")

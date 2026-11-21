@@ -3,7 +3,7 @@
 -- and the Wire links they fed. A link it understands becomes either an AIO job (the controller links the gearbox and
 -- then throttles, shifts and steers through it itself) or, where the AIO has no equivalent, a binding PB drives from
 -- the unit's drive intent (Unit.Actions, the same W/A/S/D the AIO gets). Other links are dropped and logged.
--- What each known chip did, from its source: docs/CHIPS.md.
+-- What each known chip did, from its source: dev/docs/CHIPS.md.
 
 PB = PB or {}
 PB.Chips = PB.Chips or {}

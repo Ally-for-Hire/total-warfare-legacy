@@ -1,4 +1,4 @@
--- One spatial grid for every "who is near X" question (docs/MODEL.md G3): PB vehicles, PB soldiers and human players are
+-- One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): PB vehicles, PB soldiers and human players are
 -- binned into square cells, rebuilt at most every PERIOD seconds, and a query visits the 3x3 cells around a point.
 --
 -- Correctness (superset): cells are Size = R_max + MARGIN wide, where MARGIN bounds how far anything moves in PERIOD

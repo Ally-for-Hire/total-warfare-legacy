@@ -1,4 +1,4 @@
--- PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, docs/SOLDIER.md).
+-- PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, dev/docs/SOLDIER.md).
 -- HL2 NPCs pay for engine schedules, sensing, squad slots and an N x N relationship table, and leave server-side
 -- ragdolls. This bot runs PB's own small brain: a 2 Hz target scan (nearest few candidates get a line-of-sight trace),
 -- navmesh path following recomputed only when the goal changes, hitscan bursts with a friendly-fire line check, and a
@@ -128,7 +128,7 @@ function ENT:Scan()
 	Here, N = self:GetPos(), 0
 	-- CandD is keyed by entity: clear last scan's keys, or it keeps every entity this soldier ever saw alive.
 	for i = #Cands, 1, -1 do CandD[Cands[i]] = nil Cands[i] = nil end
-	-- Only what the shared grid finds near us (docs/MODEL.md G3; exact range test in Add, as before).
+	-- Only what the shared grid finds near us (dev/docs/MODEL.md G3; exact range test in Add, as before).
 	if not PB.Grid then include("pb/sv_grid.lua") end -- a Lua refresh can load this before the grid
 	local grid = PB.Grid
 	grid.Build(CurTime())
