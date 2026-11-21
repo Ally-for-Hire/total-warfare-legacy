@@ -8,6 +8,9 @@ tool works, attempt random tools. Things must never "do things forever".
   vehicle has its own; nothing is shared or saved). Expected time = the owner's mean time to success with that tool, else
   the caller's estimate. A tool is drawn with weight chance^3. Both are
   `PB.Adapt.Beta` and `PB.Adapt.Weight`, the same estimate and draw weight the Adapt selectors use (sv_adapt.lua).
+  A caller may pass per-call priors (`Begin(..., exclude, priors)`): vehicle movement starts each tool at what
+  `Units.Route` learned for that tool from every vehicle of this hull size heading to the goal's 1024 u cell
+  (`Unit:RouteContext`), so the type's own record refines a map-wide one instead of a fixed guess.
 - **Attempt:** one tool, a deadline of 2.5x the expected time (clamped per tool), and a progress probe: no gain of `Gain`
   for `Stall` seconds ends it. Clocks pause while the owner is busy on purpose (`Try:Hold`).
 - **Record:** done / stalled / expired go into the record; a replaced goal aborts without a lesson. Records are shared

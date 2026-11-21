@@ -465,8 +465,12 @@ function Unit:BeginReach(now)
 	local function Left() local d = me.Pos - goal d.z = 0 return d:Length() end
 	-- The right tool depends on where from and where to: coarse cells (4096 u), falling back to the type's overall record.
 	local outcome = string.format("reach:%d:%d:%d:%d", math.floor(self.Pos.x / 4096), math.floor(self.Pos.y / 4096), math.floor(goal.x / 4096), math.floor(goal.y / 4096))
+	-- What routes to this area did for every vehicle of this size (Units.Route) is where this type's brain starts.
+	local priors, ctx = self.ReachPriors or {}, self:RouteContext(goal)
+	self.ReachPriors = priors
+	for k, t in pairs(Units.MOVE_TOOLS) do priors[k] = Units.Route:Estimate(ctx, k, t.Prior) end
 	self.Reach = self.Brain:Begin(outcome, { Progress = Left, Done = function() return me.Arrived end, Gain = REACH_GAIN,
-		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude)
+		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude, priors)
 	self.RouteKey = self.Reach.Key
 end
 
@@ -498,6 +502,11 @@ end
 
 Units.Avoidances = Avoidances
 
+--- The route learner's context: hull size class and the goal's 1024 u cell.
+function Unit:RouteContext(goal)
+	return "r:" .. math.floor((self.Footprint or 150) / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
+end
+
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 function Unit:Repath()
@@ -506,8 +515,8 @@ function Unit:Repath()
 	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
 	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
 	if not self.Amphibious and Units.Wet(goal.x, goal.y, goal.z) then goal = Units.DryNear(goal) or goal end
+	local ctx = self:RouteContext(goal)
 	local fp = self.Footprint or 150
-	local ctx = "r:" .. math.floor(fp / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
 	local opts = {}
 	for _, k in ipairs(PB.Nav.Modes) do
 		if not self.RouteTried[k] then opts[#opts + 1] = { Key = k, Prior = ROUTE_PRIOR[k] or 0.4 } end

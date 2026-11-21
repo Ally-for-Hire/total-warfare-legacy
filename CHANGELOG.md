@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A new vehicle type picks its first routes from what every vehicle of its size learned about getting to that part of
+  the map, instead of a fixed guess, and then learns its own.
 - Big maps get more fronts: the auto zone count grows with the distance between the bases, up to twice
   `pb_zone_count` (14 instead of 7 on a bigcity-sized war), so a map-wide war has something to fight over all along.
 - Held zones are forward supply depots: a zone a side holds and nobody contests repairs, rearms and refuels that side's
