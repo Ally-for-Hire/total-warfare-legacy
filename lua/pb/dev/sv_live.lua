@@ -930,7 +930,8 @@ concommand.Add("pb_live_report", function(ply, _, args)
 					local p = n:GetPos()
 					q.Members[#q.Members + 1] = { Id = n:EntIndex(), Phys = IsValid(n:GetPhysicsObject()), X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
 						Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
-						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo }
+						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo,
+						Fake = n.WalkD ~= nil, Unseen = n.PB_Far or false }
 				end
 			end
 			out[#out + 1] = q
