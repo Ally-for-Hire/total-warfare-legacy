@@ -182,10 +182,8 @@ Command("pb_debug_nav", "", function(ply)
 	local comps = {}
 	local nComp = 0
 	for _, c in pairs(nav.Comp or {}) do if not comps[c] then comps[c] = true nComp = nComp + 1 end end
-	local cache = 0
-	for _ in pairs(nav.PathCache or {}) do cache = cache + 1 end
-	Reply(ply, fmt("[PB-debug] nav %s, %s, %d nodes, %d components, queue %d, path cache %d, build job %s", tostring(nav.Source),
-		nav.Ready and "ready" or "NOT ready", nav.Count or 0, nComp, nav.Queue and #nav.Queue or 0, cache, tostring(PB.Sched.JobRunning("nav_build"))))
+	Reply(ply, fmt("[PB-debug] nav %s, %s, %d nodes, %d components, queue %d, build job %s", tostring(nav.Source),
+		nav.Ready and "ready" or "NOT ready", nav.Count or 0, nComp, nav.Queue and #nav.Queue or 0, tostring(PB.Sched.JobRunning("nav_build"))))
 	local p = AimPos(ply)
 	if p and nav.Ready and nav.Nearest then
 		local n, d2 = nav.Nearest(p)

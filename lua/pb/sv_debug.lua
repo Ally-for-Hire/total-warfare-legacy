@@ -361,7 +361,6 @@ function Dbg.BuildCtx(now)
 	local sz = ctx.Sizes
 	sz["PB.Units.List"] = PB.Units and #PB.Units.List or 0
 	sz["PB.Nav.Queue"] = nav.Queue and #nav.Queue or 0
-	sz["PB.Nav.PathCache"] = Count(nav.PathCache)
 	sz["PB.Sched.Jobs"] = #PB.Sched.Jobs
 	sz["PB.Sched.Tasks"] = Count(PB.Sched.Tasks)
 	sz["PB.Vehicles.Queue"] = v.Queue and #v.Queue or 0

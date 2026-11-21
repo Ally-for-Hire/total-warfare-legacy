@@ -115,7 +115,6 @@ local function Finalize(g, source)
 	Nav.Wid, Nav.Rough = g.Wid, g.Rough
 	Nav.PenW, Nav.PenT = {}, {} -- decaying "vehicles got stuck here" memory (Nav.MarkBad)
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
-	Nav.PathCache = {}
 
 	print(string.format("[PB] Nav ready: %s, %d nodes, %d components", source, g.Count, nextComp))
 	hook.Run("PB_NavReady", source, g.Count)

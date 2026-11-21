@@ -175,7 +175,7 @@ for N = 1, 400 do
 	Hash[K] = Hash[K] or {}
 	table.insert(Hash[K], N)
 end
-Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready, Nav.PathCache = Pos, Adj, Comp, Hash, 400, true, {}
+Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready = Pos, Adj, Comp, Hash, 400, true
 
 -- Nearest
 Check(Nav.Nearest(Vector(810, 790, 0)) == Id(2, 2), "Nearest picks the closest grid node")
@@ -234,7 +234,6 @@ Check(Pos[Id(0, 18)].y == 7200 and Pos[Id(19, 18)].y == 7200, "smoothing never m
 
 -- Avoidance penalty steers a straight route away from a danger point
 local Straight, Avoided
-Nav.PathCache = {}
 for X = 0, 19 do -- remove the wall for this test
 	for Y = 0, 19 do
 		local L = {}
@@ -264,7 +263,6 @@ Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalize
 -- steep bump on its straight line; a walker (no width) keeps the straight line.
 for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
 local Walk, Drive
-Nav.PathCache = {}
 Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Walk = p end)
 Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Drive = p end, { Width = 100 })
 for _ = 1, 5 do Tick() end
@@ -537,14 +535,13 @@ do
 	Hash[K] = Hash[K] or {}
 	table.insert(Hash[K], Island)
 	Nav.Count = 401
-	Nav.PathCache = {}
 	local Got
 	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(p) Got = p end)
 	for _ = 1, 5 do Tick() end
 	Check(Got ~= nil and #Got >= 2, "path from a one-node island routes through the goal's component (" .. tostring(Got and #Got) .. " waypoints)")
 	table.remove(Hash[K])
 	Pos[Island], Adj[Island], Comp[Island] = nil, nil, nil
-	Nav.Count, Nav.PathCache = 400, {}
+	Nav.Count = 400
 end
 
 -- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
