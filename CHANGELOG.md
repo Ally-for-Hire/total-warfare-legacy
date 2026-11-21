@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Parts a builder froze on purpose stay frozen when PB hands a faked vehicle back to physics (fake drive used to wake
+  every part).
 - A vehicle whose gearbox is a chain of boxes no longer fails its drive self-test and gets refunded: the test now puts
   every box in first gear, as spawning does.
 - A vehicle that changes its mind about a route no longer gets its new path overwritten by the answer to its old

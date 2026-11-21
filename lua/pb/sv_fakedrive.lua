@@ -9,6 +9,7 @@
 -- Naming: SCREAMING_SNAKE constants, PascalCase for state outside this scope and functions with side effects, camelCase
 -- for locals and parameters.
 
+if not PB.Carry and include then include("pb/sv_carry.lua") end -- a Lua refresh can load this before the carry helpers
 PB = PB or {}
 PB.FakeDrive = PB.FakeDrive or {}
 local FD = PB.FakeDrive
@@ -220,14 +221,9 @@ function Unit:FakeBegin(now)
 	local pos, ang = bp:GetPos(), bp:GetAngles()
 	local groundZ = Units.GroundAt(pos.x, pos.y, pos.z)
 	if not groundZ then return false end
-	local set = {}
-	for _, ent in ipairs(self.Ents) do
-		if IsValid(ent) and not IsValid(ent:GetParent()) then
-			local localPos, localAng = WorldToLocal(ent:GetPos(), ent:GetAngles(), pos, ang)
-			local phys = ent:GetPhysicsObject()
-			if IsValid(phys) then phys:EnableMotion(false) end
-			set[#set + 1] = { E = ent, Pos = localPos, Ang = localAng }
-		end
+	local set = PB.Carry.Begin(self.Ents)
+	for _, part in ipairs(set) do
+		part.Pos, part.Ang = WorldToLocal(part.E:GetPos(), part.E:GetAngles(), pos, ang)
 	end
 	local state = { X = pos.x, Y = pos.y, Z = groundZ, Yaw = ang.y, V = 0, P = -ang.p, R = ang.r }
 	self.FakeSet, self.FakeState, self.FakeRide, self.FakeT = set, state, pos.z - groundZ, now
@@ -251,14 +247,7 @@ end
 function Unit:FakeEnd()
 	if not self.Fake then return end
 	self.Fake = false
-	for _, part in ipairs(self.FakeSet or {}) do
-		local phys = IsValid(part.E) and part.E:GetPhysicsObject()
-		if phys and IsValid(phys) then
-			phys:EnableMotion(true)
-			phys:Wake()
-			if self.FakeVel then phys:SetVelocity(self.FakeVel) end -- physics carries on at PB's speed, no dead stop
-		end
-	end
+	PB.Carry.End(self.FakeSet, self.FakeVel) -- physics carries on at PB's speed, no dead stop
 	self.FakeSet, self.FakeState = nil, nil
 end
 

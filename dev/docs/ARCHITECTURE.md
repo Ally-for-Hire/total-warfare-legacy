@@ -30,7 +30,8 @@ One `Unit` drives one pasted ACF contraption through its All-In-One controller, 
 | Drive | 15 Hz (5 Hz far and on course, or parked and lined up) | pose, steering decision (Drive), AIO drivetrain |
 
 Calm vehicles go **dormant** (frozen, engines and turrets off); unseen travellers may **ghost** along their route
-(`pb_ghost_travel`). AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
+(`pb_ghost_travel`). Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
+(`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`).
 
 ## Strategy

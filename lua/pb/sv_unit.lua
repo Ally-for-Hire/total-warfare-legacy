@@ -17,6 +17,7 @@ local util_TraceLine, util_TraceHull = util.TraceLine, util.TraceHull
 
 -- The shared spatial grid (sv_grid.lua) is loaded by the autorun first; a Lua refresh mid-game can reload this file
 -- without it (seen live: "field 'Grid' (a nil value)"), so load it here when missing.
+if not PB.Carry and include then include("pb/sv_carry.lua") end -- a Lua refresh can load this before the carry helpers
 if not PB.Grid and include and file and file.Exists and file.Exists("pb/sv_grid.lua", "LUA") then include("pb/sv_grid.lua") end
 
 PB.Units = PB.Units or {}
@@ -299,12 +300,7 @@ function Unit:Activate(now)
 	ctrl:SetDisableFiring(false)
 	ctrl:SetDisableAIOCam(false)
 
-	for _, ent in ipairs(self.Ents) do
-		if IsValid(ent) and not IsValid(ent:GetParent()) then
-			local phys = ent:GetPhysicsObject()
-			if IsValid(phys) then phys:EnableMotion(true) phys:Wake() end
-		end
-	end
+	PB.Carry.Free(self.Ents)
 
 	t.KeyStates, t.ActionStates = {}, {}
 	self.Actions = t.ActionStates
@@ -2528,10 +2524,7 @@ function Unit:CanSleep(now)
 end
 
 function Unit:Unfreeze()
-	for _, e in ipairs(self.Frozen or {}) do
-		local phys = IsValid(e) and e:GetPhysicsObject()
-		if phys and IsValid(phys) then phys:EnableMotion(true) phys:Wake() end
-	end
+	PB.Carry.End(self.Frozen)
 	self.Frozen = nil
 end
 
@@ -2541,14 +2534,7 @@ function Unit:Sleep(now)
 	self:Act("Brake", true)
 	self.CmdThr, self.CmdTurn = 0, 0
 	pcall(self.Ctrl.ProcessDrivetrain, self.Ctrl, self.T)
-	local frozen = {}
-	for _, e in ipairs(self.Ents) do
-		if IsValid(e) and not IsValid(e:GetParent()) then
-			local phys = e:GetPhysicsObject()
-			if IsValid(phys) and phys:IsMotionEnabled() then phys:EnableMotion(false) frozen[#frozen + 1] = e end
-		end
-	end
-	self.Frozen = frozen
+	self.Frozen = PB.Carry.Begin(self.Ents)
 	local t = self.T
 	self:SetEngines(false, t)
 	self:SetTurrets(false)

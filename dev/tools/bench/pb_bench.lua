@@ -93,6 +93,7 @@ local function LoadPB(cfg)
 		Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 	pcall(dofile, Root .. "lua/pb/sv_grid.lua") -- absent in older checkouts (A/B runs)
 	pcall(dofile, Root .. "lua/pb/sv_route.lua") -- absent in older checkouts (A/B runs)
+	dofile(Root .. "lua/pb/sv_carry.lua")
 	dofile(Root .. "lua/pb/sv_unit.lua")
 	pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua") -- absent in older checkouts (A/B runs)
 	local ambOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")

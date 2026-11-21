@@ -204,7 +204,9 @@ return function(check, root)
 	on = true
 	s:Sleep(clock)
 	check(s.Dormant == true and plate.Ph.Motion == false and wheel.Ph.Motion == false, "sleep: free moving parts are frozen")
-	check(welded.Ph.Motion == false and #s.Frozen == 2 and child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
+	local moved = 0
+	for _, r in ipairs(s.Frozen) do if r.Moved then moved = moved + 1 end end
+	check(welded.Ph.Motion == false and moved == 2 and child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
 	check(inputs.engActive == false and inputs.turActive == false and s.Actions.Brake == true, "sleep: engines and turrets off, brakes on")
 	-- Asleep, the pump runs no lanes: only DormantSlow once a second.
 	local lanes = 0
