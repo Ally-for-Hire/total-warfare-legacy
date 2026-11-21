@@ -54,7 +54,7 @@ def send(*commands):
         subprocess.Popen(argv)
 
 
-def start(map_name):
+def start(map_name, players=1):
     if running():
         send("con_logfile console.log", "pb_live 1")
         print("client running: live reports and console logging turned on")
@@ -66,8 +66,9 @@ def start(map_name):
     print("launched the client; waiting for the Workshop mount")
     if not wait_for(lambda line: "workshop addons!" in line and "Mounted 0 of" not in line, pos, 240):
         sys.exit("no Workshop mount seen in 240 s")
-    send("maxplayers 1", "map " + map_name)
-    print(f"loading {map_name} (singleplayer)")
+    # players > 1: a LAN-only listen server (local multiplayer: real networking, still not listed online)
+    send("sv_lan 1", "maxplayers " + str(players), "map " + map_name) if players > 1 else send("maxplayers 1", "map " + map_name)
+    print(f"loading {map_name} ({'singleplayer' if players <= 1 else f'local multiplayer, {players} slots'})")
     if not wait_for(lambda line: line.startswith("[PB]"), pos, 300):
         sys.exit("PB did not report in 300 s (map missing or addon not loaded?)")
     send("pb_live 1")
@@ -173,13 +174,13 @@ def watch():
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="what", required=True)
-    s = sub.add_parser("start"); s.add_argument("--map", default="gm_bigcity_improved_lite")
+    s = sub.add_parser("start"); s.add_argument("--map", default="gm_bigcity_improved_lite"); s.add_argument("--players", type=int, default=1)
     c = sub.add_parser("cmd"); c.add_argument("commands", nargs="+")
     r = sub.add_parser("report"); r.add_argument("--seats", action="store_true")
     sub.add_parser("watch")
     a = ap.parse_args()
     if a.what == "start":
-        start(a.map)
+        start(a.map, a.players)
     elif a.what == "cmd":
         if not running():
             sys.exit("the client is not running")

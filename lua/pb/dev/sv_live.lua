@@ -1207,6 +1207,73 @@ Probes.physab = function(ply, args)
 	end)
 end
 
+Probes.physunit = function(ply, args)
+	-- Which PB vehicle's physics costs the frames: a 4 s baseline, then each unit (up to 6) frozen alone for 4 s, then
+	-- restored; client FPS (pb_live_cl_fps) and server tick cost per window, with the unit's state.
+	-- -> data/pb_live/physunit.json
+	local units = {}
+	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
+		local parts, classes = {}, {}
+		for _, e in ipairs(u.Ents or {}) do
+			local p = IsValid(e) and e:GetPhysicsObject()
+			if IsValid(p) and p:IsMotionEnabled() then parts[#parts + 1] = p classes[e:GetClass()] = (classes[e:GetClass()] or 0) + 1 end
+		end
+		if #parts > 0 and #units < 6 then
+			units[#units + 1] = { U = u, Parts = parts, Info = { Id = u.Id, Name = u.Entry and u.Entry.Name, Why = tostring(u.Why),
+				Kmh = u.Vel and math.floor(u.Vel:Length() * 0.09144) or -1, Stuck = u.StuckTotal, Moving = parts and #parts, Classes = classes,
+				Wheeled = u.Wheeled, NoReverse = u.NoReverse, Ghost = u.Ghost, Dormant = u.Dormant } }
+		end
+	end
+	local rows, cur, last = {}, nil, SysTime()
+	hook.Add("Tick", "PB_LivePhysUnit", function()
+		local now = SysTime()
+		if cur then cur.Ticks, cur.Sum = cur.Ticks + 1, cur.Sum + (now - last) * 1000 end
+		last = now
+	end)
+	local function Window(i, tag, done)
+		cur = { Tag = tag, Ticks = 0, Sum = 0 }
+		rows[i] = cur
+		for _, p in ipairs(player.GetHumans()) do p:ConCommand("pb_live_cl_fps " .. tag) end
+		timer.Simple(4.5, done)
+	end
+	local function Step(k)
+		if k > #units then
+			hook.Remove("Tick", "PB_LivePhysUnit")
+			timer.Simple(1, function()
+				local out = {}
+				for i, r in ipairs(rows) do
+					local c = util.JSONToTable(file.Read("pb_live/fps_" .. r.Tag .. ".json", "DATA") or "") or {}
+					out[i] = { Tag = r.Tag, TickMs = r.Ticks > 0 and r.Sum / r.Ticks or 0, FPS = c.FPS, FrameMs = c.AvgMs, Focused = c.Focused,
+						Unit = i > 1 and units[i - 1].Info or nil }
+				end
+				file.CreateDir("pb_live")
+				file.Write("pb_live/physunit.json", util.TableToJSON(out, true))
+				MsgN("[PB-live] per-unit physics A/B written")
+			end)
+			return
+		end
+		local u = units[k]
+		for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(false) end end
+		Window(k + 1, "pu" .. k, function()
+			for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
+			Step(k + 1)
+		end)
+	end
+	Window(1, "pu0", function() Step(1) end)
+end
+
+Probes.addons = function(ply, args)
+	-- Every Workshop addon the game knows (title, id, mounted, tags, models, size): read only -> data/pb_live/addons.json
+	local out = {}
+	for _, a in ipairs(engine.GetAddons and engine.GetAddons() or {}) do
+		out[#out + 1] = { Title = a.title, Wsid = tostring(a.wsid), Mounted = a.mounted, Downloaded = a.downloaded, Tags = a.tags,
+			Models = a.models, Size = a.size, File = a.file }
+	end
+	file.CreateDir("pb_live")
+	file.Write("pb_live/addons.json", util.TableToJSON(out, true))
+	MsgN("[PB-live] addons written: " .. #out)
+end
+
 Probes.autotest = function(ply, args)
 	-- ACF's own autotester on every baseplate: which tests fail, with their first messages.
 	local out = {}
