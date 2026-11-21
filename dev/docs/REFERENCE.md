@@ -222,6 +222,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_paste_constraints.lua` | Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526) with Player == nil and... |
 | `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
+| `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |

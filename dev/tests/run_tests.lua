@@ -654,6 +654,7 @@ do
 end
 
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
+dofile(Root .. "lua/pb/sv_quota.lua")
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
 Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
@@ -1480,6 +1481,7 @@ dofile(Root .. "dev/tests/water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/share_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/base_removed_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/diff_follow_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/quota_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)

@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A general no longer holds its army back waiting for reinforcements while the vehicle cap is already filled by
+  vehicles still being pasted: it now sees the cap exactly as its commander does.
 - When the automatic difficulty sharpens or eases a side mid-war, its vehicles already in the field follow at once
   (aim, reactions, retreat rules); they used to keep the difficulty they spawned with until they died.
 - Parts a builder froze on purpose stay frozen when PB hands a faked vehicle back to physics (fake drive used to wake

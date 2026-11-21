@@ -84,6 +84,7 @@ Server("sv_infantry_missile.lua")
 Server("sv_infantry_at.lua")
 Server("sv_world.lua")
 Server("sv_general.lua")
+Server("sv_quota.lua") -- before sv_intel and sv_commander: both read PB.Quota
 Server("sv_intel.lua")
 Server("sv_commander.lua")
 Server("sv_persist.lua")

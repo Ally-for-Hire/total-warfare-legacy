@@ -155,32 +155,16 @@ local function WantedRole(infos, base)
 	return heavy >= 2 and "MBT" or "IFV"
 end
 
--- Fair share of the global cap -------------------------------------------------------------------
--- The global cap is shared: a base at or over its share, ceil(cap / active bases), takes no slot while another active
--- base is below its share (and below its own cap). An over-share base whose rival is starved at a full cap hands back
--- one dormant vehicle no player is near every YIELD_EVERY s (recycled with the usual refund). Without this the first
--- base to fill the cap held every slot for good (live, gm_construct: four dormant vehicles on one side, none on the
--- other, for 27+ minutes).
+-- Handing slots back ------------------------------------------------------------------------------------------------
+-- The cap rules live in sv_quota.lua. An over-share base whose rival is starved at a full cap hands back one dormant
+-- vehicle no player is near every YIELD_EVERY s (recycled with the usual refund).
+if not (PB.Quota and PB.Quota.AtCap) and include then include("pb/sv_quota.lua") end -- hot reload: the cap rules load first
+local Quota = PB.Quota
 local YIELD_EVERY, YIELD_FAR2 = 30, 3000 * 3000
-local function GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt() end
-function Cmd.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
---- Another active base below min(Share, its own cap), or nil.
-function Cmd.Starved(base, share)
-	for _, b in ipairs(PB.ActiveBases()) do
-		if b ~= base and b:GetBaseActive() and b:GetUnitCount() < math.min(share, b:GetMaxUnits()) then return b end
-	end
-end
---- Is Base held back by the fair share (at or over it while a rival is starved)?
-function Cmd.OverShare(base, own)
-	local nb = #PB.ActiveBases()
-	if nb < 2 then return false end
-	local share = Cmd.Share(GlobalCap(), nb)
-	return own >= share and Cmd.Starved(base, share) ~= nil, share
-end
 
 local function Yield(base, s, mine, now)
-	if now < (s.YieldAt or 0) or #Units.All() + #V.Queue < GlobalCap() then return end
-	local over, share = Cmd.OverShare(base, #mine)
+	if now < (s.YieldAt or 0) or Quota.Used() < Quota.GlobalCap() then return end
+	local over, share = Quota.OverShare(base, #mine)
 	if not over or #mine <= share then return end
 	for _, u in ipairs(mine) do
 		if u.Alive and u.Dormant and not u.Inserted and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
@@ -194,27 +178,10 @@ local function Yield(base, s, mine, now)
 end
 Cmd.Yield = Yield
 
---- How many vehicles Base may field now (what the HUD shows, not the base's paper cap): its own cap, what the global
---- governor-scaled cap leaves after the other bases' vehicles, held to its fair share while a rival is short of its own.
-function Cmd.CapNow(base, own)
-	local global = GlobalCap()
-	if global <= 0 then return 0 end -- no vehicles at all: the fair share's floor of 1 must not hand one out
-	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (#Units.All() + #V.Queue - own)))
-	local nb = #PB.ActiveBases()
-	if nb > 1 then
-		local share = Cmd.Share(global, nb)
-		if own < share then eff = math.max(eff, math.min(base:GetMaxUnits(), share)) -- owed its share: rivals hand slots back
-		elseif Cmd.Starved(base, share) then eff = math.min(eff, math.max(own, share)) end
-	end
-	return math.max(0, eff)
-end
-
 local function Produce(base, s, infos, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
-	if live + s.Pending >= base:GetMaxUnits() then return end
-	if #Units.All() + #V.Queue >= GlobalCap() then return end -- governor-scaled cap
-	if Cmd.OverShare(base, live + s.Pending) then return end -- leave the rest of the cap to a starved rival
+	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
 	if s.Pending > 0 then return end -- one in the pipe at a time per base
 
 	local options = Roster(base)
@@ -349,7 +316,7 @@ PB.Sched.Every("commander", 1, function(now)
 
 		local mine = Units.ForBase(base)
 		base:SetUnitCount(#mine + s.Pending)
-		if base.SetCapNow then base:SetCapNow(Cmd.CapNow(base, #mine + s.Pending)) end
+		if base.SetCapNow then base:SetCapNow(Quota.CapNow(base, #mine + s.Pending)) end
 
 		if base:GetBaseActive() then
 			local rate = PB.BaseIncome(base)
