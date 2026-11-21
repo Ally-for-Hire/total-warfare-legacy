@@ -23,6 +23,24 @@ return function(check, root)
 	for t = 1, 20 do fake:LearnDrive(t * 0.1) end
 	check(units.Hull["hull-fake"] == nil or units.Hull["hull-fake"].Vmax == nil, "hull: nothing is learned while PB fakes the drive")
 
+	-- Acceleration and climb from the vehicle itself (owner STATE 159): speed gained at full throttle on the straight from
+	-- low speed, and the steepest grade it held speed on (a smoothed pitch, so a bump is not a hill).
+	local acc = setmetatable({ Entry = { ID = "hull-acc" }, Vel = Vector(40, 0, 0), Wheeled = true, CmdThr = 1, CmdTurn = 0,
+		Fwd = Vector(1, 0, 0) }, { __index = meta })
+	units.Hull["hull-acc"] = { Vmax = 600 }
+	for t = 1, 20 do acc.Vel = Vector(40 + t * 15, 0, 0) acc:LearnDrive(t * 0.1) end -- 150 u/s2
+	local ha = units.Hull["hull-acc"]
+	check(ha.Accel and math.abs(ha.Accel - 150) < 20, "hull: low-speed acceleration is measured (" .. tostring(ha.Accel) .. ")")
+	local f = Vector(1, 0, math.tan(math.rad(25))) f:Normalize()
+	acc.Fwd, acc.Vel = f, Vector(200, 0, 0)
+	for t = 21, 60 do acc:LearnDrive(t * 0.1) end
+	check(ha.Climb and ha.Climb > 20 and ha.Climb <= 26, "hull: a held 25 degree climb is kept (" .. tostring(ha.Climb) .. ")")
+	acc.Fwd = Vector(0.5, 0, 0.866)
+	acc:LearnDrive(6.1)
+	acc.Fwd = Vector(1, 0, 0)
+	for t = 62, 64 do acc:LearnDrive(t * 0.1) end
+	check(ha.Climb <= 30, "hull: one jolt to 60 degrees is not a climb")
+
 	-- Kept with the map's learned data (sv_persist SaveAdapt / LoadAdapt): a new session starts where the last one ended.
 	local saved = units.ExportHull and units.ExportHull()
 	check(saved and saved["hull-test"] and saved["hull-test"].TurnRadius == h.TurnRadius, "hull: exported with the map's learned data")
@@ -40,4 +58,9 @@ return function(check, root)
 	local plain = fd.Model(400, 12000, false, 150, 80)
 	local learned = fd.Model(400, 12000, false, 150, 80, { TurnRadius = 1200 })
 	check(learned.TurnRadius > plain.TurnRadius + 300, "hull: a faked car turns on its measured circle")
+	local ref = plain.Vmax * 0.2
+	local strong = fd.Model(400, 12000, false, 150, 80, { Accel = fd.Accel(plain, ref, 0) * 2 })
+	check(math.abs(fd.Accel(strong, ref, 0) - fd.Accel(plain, ref, 0) * 2) < 15, "hull: a faked vehicle accelerates as measured")
+	local goat = fd.Model(400, 12000, false, 150, 80, { Climb = plain.ClimbDeg + 10 })
+	check(goat.ClimbDeg >= plain.ClimbDeg + 9, "hull: and climbs what it was seen to climb")
 end

@@ -137,7 +137,7 @@ end
 -- Creation & activation --------------------------------------------------------------------------
 
 --- How each dupe drives, measured on real physics by its vehicles (Unit:LearnDrive): [dupe id] = { Vmax (u/s), Yaw
---- (pivot deg/s, tracked), BrakeDecel (u/s2), TurnRadius (u) }. The corner planner of the next vehicle of that dupe
+--- (pivot deg/s, tracked), BrakeDecel (u/s2), TurnRadius (u), Accel (low-speed u/s2), Climb (deg held) }. The corner planner of the next vehicle of that dupe
 --- starts from it (Units.SeedHull) and fake drive moves it by it (FD.Learned is this table).
 Units.Hull = Units.Hull or {}
 function Units.HullFor(entry)
@@ -148,12 +148,12 @@ function Units.HullFor(entry)
 	return h
 end
 -- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
-local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 } }
+local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 } }
 local HULL_MAX = 512
 function Units.ExportHull()
 	local out = {}
 	for id, h in pairs(Units.Hull) do
-		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius } end
+		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius, Accel = h.Accel, Climb = h.Climb } end
 	end
 	return out
 end
@@ -1452,6 +1452,19 @@ function Unit:LearnDrive(now)
 			local turn = self.CmdTurn or 0
 			-- Top speed: the peak held under full throttle on the straight, slowly forgotten (a damaged engine, a new map).
 			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then h.Vmax = math_max((h.Vmax or 0) * (1 - 0.002 * dt * 15), v) end
+			-- Acceleration (STATE 159): speed gained at full throttle on the straight below 40 % of top speed.
+			local thr = self.CmdThr or 0
+			if thr == 1 and turn == 0 and not self.Braked and self.LearnV and v > 5 and v < (h.Vmax or 600) * 0.4 then
+				local a = (v - self.LearnV) / dt
+				if a > 0 then h.Accel = math_min(3000, (h.Accel or a) * 0.8 + a * 0.2) end
+			end
+			-- Climb: the steepest smoothed pitch held driving forward at full throttle above walking pace (a bump is not a hill).
+			local fwd = self.Fwd
+			if fwd then
+				local pitch = math_deg(math.asin(math_max(-1, math_min(1, fwd.z))))
+				self.PitchAvg = (self.PitchAvg or pitch) * 0.9 + pitch * 0.1
+				if thr == 1 and v > 60 and self.PitchAvg > 1 and self.Vel:Dot(fwd) > 0 then h.Climb = math_min(60, math_max(h.Climb or 0, self.PitchAvg)) end
+			end
 			-- Pivot rate (tracks): a held turn at walking pace, once the yaw rate has built up.
 			if not self.Wheeled and turn ~= 0 and v < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
 				h.Yaw = (h.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
