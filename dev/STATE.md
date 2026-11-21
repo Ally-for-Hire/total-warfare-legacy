@@ -196,7 +196,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 180 | Owner: vehicles falsely flagged as stuck despite moving | old console.log: `RECYCLE ... why=moving moved_ever=true`; the watchdog's only progress was 300 u closer to the goal in a straight line | Unit:NoProgress: reaching the next waypoint of the same route also counts (a repath's new route does not) | stuck_test +2 | done offline; confirm live (no why=moving recycles) |
 | 181 | Owner: navigation on bigcity: vehicles cannot escape their spawn from certain spots; bad spawn spots are kept over several generations before PB gives up | queued | | O |
 | 182 | Owner: vehicle wiggle still exists | queued | | O |
-| 183 | Owner: vehicles see through walls | queued | | O |
+| 183 | Owner: vehicles see through walls | CanSee counted Fraction > 0.97 as clear (300 u at 10 000 u); Sense refreshed an unseen target's Point live each look (turrets tracked it behind cover, with lead) and could pick an unseen candidate as a new target | Units.Unblocked (40 u slack), Units.Refresh (unseen keeps last seen point; no lead), Units.MayAcquire (unseen only if it hit us within 6 s) | sight_test +7, sense_test reference updated | done offline; confirm live |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -666,3 +666,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: STATE 177/178: ACF crew G-force from PB position moves destroyed vehicles; crews guarded, out-of-ammo goes home to rearm.
 - 2026-11-20: STATE 176 slice 1: fake drive ground probe no longer reaches overhead decks; speed kept across hand-offs. Owner items 180-183 queued.
 - 2026-11-20: STATE 180: stall watchdog counts route waypoints as progress.
+- 2026-11-20: STATE 183: no seeing through walls (sight slack, last-seen aim, no unseen acquisition).

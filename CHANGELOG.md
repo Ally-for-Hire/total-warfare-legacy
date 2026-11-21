@@ -98,6 +98,10 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Vehicles seeing through walls:** a line of sight blocked in the last 3 % of the distance counted as clear (300 u of
+  building at 10 000 u), and a target out of sight was still tracked live, so turrets followed you behind cover. Sight
+  is now blocked by anything more than 40 u short of the target, a hidden target is aimed at where it was last seen
+  (no lead), and an enemy nobody sees only becomes a target if it just shot that vehicle.
 - **Vehicles recycled as "stuck" while driving:** the stall watchdog only counted getting closer to the goal in a
   straight line, so a route that first leads away (out of a walled spawn, round a block) looked like no progress for
   60 s. Reaching the route's next waypoint now counts; a wedged vehicle is still caught (repaths do not count).

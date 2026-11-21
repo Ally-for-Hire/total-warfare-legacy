@@ -542,12 +542,29 @@ end
 
 --- Line of sight from our muzzle to Point; returns visible, hitEntity.
 --- Line of sight from the muzzle to Point; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
+-- Sight is blocked by anything more than SIGHT_SLACK u short of the aim point (a share of the distance let a wall 300 u in
+-- front of a target 10 000 u away count as clear: vehicles saw through buildings).
+local SIGHT_SLACK = 40
+function Units.Unblocked(fraction, dist) return (1 - fraction) * dist <= SIGHT_SLACK end
+
+--- The current target after a look: a visible look refreshes where it is; an unseen one keeps where it was last seen.
+function Units.Refresh(cur, look, now)
+	cur.Visible, cur.D = look.Visible, look.D
+	if look.Visible then cur.Point, cur.LastSeen = look.Point, now end
+end
+
+--- Whether a candidate may become a new target: one in sight, or the vehicle that hit this one in the last 6 s (heard).
+function Units.MayAcquire(u, c, visible, now)
+	return visible or (c.Unit ~= nil and c.Unit == u.LastAttacker and now - (u.LastHit or -99) < 6)
+end
+
 function Unit:CanSee(point, targetCheck, arg)
-	TrData.start = self:Muzzle()
+	local from = self:Muzzle()
+	TrData.start = from
 	TrData.endpos = point
 	TrData.filter = self.T.Filter
 	util_TraceLine(TrData)
-	if TrOut.Fraction > 0.97 then return true, nil end
+	if Units.Unblocked(TrOut.Fraction, from:Distance(point)) then return true, nil end
 	local hit = TrOut.Entity
 	if IsValid(hit) and targetCheck(hit, arg) then return true, hit end
 	return false, hit
@@ -728,6 +745,7 @@ function Unit:Sense(now)
 		local vis = self:CanSee(point, IsTarget, c)
 		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
+		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis, now) then score = 0 end
 		if score > bestScore then
 			best, bestScore = c, score
 			best.Visible, best.Point = vis, point
@@ -738,8 +756,7 @@ function Unit:Sense(now)
 	if best then
 		local same = cur and SameTarget(best, cur)
 		if same then
-			cur.Visible, cur.Point, cur.D = best.Visible, best.Point, best.D
-			if best.Visible then cur.LastSeen = now end
+			Units.Refresh(cur, best, now)
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
 			if not cur and best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
@@ -785,7 +802,7 @@ function Unit:ComputeAim(now)
 		point = AimPointFor(self, tgt)
 	end
 
-	local tVel = tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
+	local tVel = not tgt.Visible and vector_origin or tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
 	local myVel = self.Vel or vector_origin
 	local mv = self.MuzzleVel
 	local lead = self.Diff.Lead

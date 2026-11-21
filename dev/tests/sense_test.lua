@@ -38,7 +38,7 @@ return function(check, root)
 		local best, bestS = nil, 0
 		for i = 1, math.min(#cs, 6) do
 			local c = cs[i]
-			local s = (0.5 + c.O.Power) / (1 + math.sqrt(c.D) / 2500) * (visible[c.O.Pos.x] and 3 or 0.25)
+			local s = (0.5 + c.O.Power) / (1 + math.sqrt(c.D) / 2500) * (visible[c.O.Pos.x] and 3 or 0) -- unseen: never a new target (sight_test)
 			if s > bestS then best, bestS = c.O, s end
 		end
 		full = full + math.min(#cs, 6)
@@ -46,7 +46,7 @@ return function(check, root)
 		traces = 0
 		u:Sense(100)
 		used = used + traces
-		if u.Target and u.Target.Unit == best then agree = agree + 1 end
+		if (u.Target and u.Target.Unit) == best then agree = agree + 1 end -- nil both when none is in sight
 	end
 	check(agree == trials, "sense bound: same target as scoring every candidate (" .. agree .. "/" .. trials .. ")")
 	check(used < full, string.format("sense bound: fewer line-of-sight traces (%d instead of %d)", used, full))
