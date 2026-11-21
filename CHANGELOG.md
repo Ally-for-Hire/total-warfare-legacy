@@ -102,6 +102,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicle wiggle: a turn was held at least 0.3 s even when steering let go, so every small correction overshot and the
+  hull swung left and right. Letting go is now immediate; only starting a turn or throttle waits.
 - **Soldiers running into corners:** between path updates a soldier steered at a point 150 u ahead on its path, a
   straight line that cut every bend; it now aims shorter (90 or 45 u) wherever that line would leave the path.
 - **Soldiers' weapons floated beside them at zero angles:** the weapon is now drawn by your game, merged onto the

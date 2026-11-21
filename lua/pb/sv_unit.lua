@@ -1061,6 +1061,17 @@ local function Steer(u, err, deadband, dist)
 end
 Units.Steer = Steer -- tests
 
+--- The next drive command (-1, 0, 1) from the current one (set at curT) and the wanted one. Letting go is immediate and a
+--- reversal goes through 0; only starting a command waits hold s since the last change. Holding a turn for its dwell
+--- made the smallest correction a 0.3 s pivot (~12 degrees at 40 deg/s), over twice the deadband: the hull overshot
+--- every time and wiggled left-right (dev/tests/wiggle_test.lua: 29 reversals in 10 s, now none).
+function Units.Dwell(cur, curT, want, now, hold)
+	if want == cur then return cur end
+	if want == 0 or cur ~= 0 then return 0 end
+	if now - curT >= hold then return want end
+	return cur
+end
+
 local REVERSE_RANGE_SQR = 3500 * 3500
 --- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
 --- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
@@ -1238,15 +1249,17 @@ function Unit:Drive(now)
 
 	if not (w or a or d or s) then self.WantsMove = false end
 
-	-- Dwell: a turn or throttle command stays at least its hold time before it may change (brake is never delayed).
+	-- Dwell (Units.Dwell): a turn or throttle starts at most once per hold time; letting go is never delayed.
 	local turn, thr = a and 1 or (d and -1 or 0), w and 1 or (s and -1 or 0)
-	if turn ~= (self.CmdTurn or 0) and now - (self.CmdTurnT or -99) >= (self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD) then
-		self.CmdTurn, self.CmdTurnT = turn, now
+	local nextTurn = Units.Dwell(self.CmdTurn or 0, self.CmdTurnT or -99, turn, now, self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD)
+	if nextTurn ~= (self.CmdTurn or 0) then
+		self.CmdTurn, self.CmdTurnT = nextTurn, now
 		Units.TurnChanges = (Units.TurnChanges or 0) + 1 -- input changes, for the live report (pb_live_report)
 	end
 	if brake then thr = 0 end
-	if thr ~= (self.CmdThr or 0) and (brake or now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
-		self.CmdThr, self.CmdThrT = thr, now
+	local nextThr = Units.Dwell(self.CmdThr or 0, self.CmdThrT or -99, thr, now, THROTTLE_HOLD)
+	if nextThr ~= (self.CmdThr or 0) then
+		self.CmdThr, self.CmdThrT = nextThr, now
 		Units.ThrottleChanges = (Units.ThrottleChanges or 0) + 1
 	end
 	local ct, cw = self.CmdTurn or 0, self.CmdThr or 0
