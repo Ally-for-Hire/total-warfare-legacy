@@ -70,3 +70,6 @@ Never change the owner's settings or addons from here; read, report, fix PB.
 - `cl pb_live_cl_classab [repeats] [class ...]`: hides entity classes in turn (client-side) against a fresh baseline.
   Noise is about +-8 ms per window while the owner plays (no-op classes "saved" 5-9 ms); repeat 3+ times, keep the window
   focused (an unfocused GMod window caps near 20 fps).
+
+`report.json` `Counters.TurnChanges` / `ThrottleChanges`: every change of a vehicle's turn or throttle command since load
+(two reports a known time apart give presses per vehicle-minute: the wiggle measure).

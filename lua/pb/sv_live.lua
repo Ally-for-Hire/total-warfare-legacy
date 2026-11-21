@@ -103,6 +103,7 @@ function L.Build(withHooks)
 		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
+			TurnChanges = PB.Units and PB.Units.TurnChanges or 0, ThrottleChanges = PB.Units and PB.Units.ThrottleChanges or 0,
 			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,

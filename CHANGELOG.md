@@ -73,6 +73,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Fixed
+- Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
+  pulsing the throttle at a speed cap.
 - Vehicles route on maps with height: bridges, underpasses, ramps and car parks are separate floors; a waypoint
   under a bridge is not reached from the deck, and shortcuts never cross a canyon or leave a deck.
 - PB infantry take real ACF damage (`pb_soldier_acf_damage`, default 4x) and are no longer launched by blasts and fragments.

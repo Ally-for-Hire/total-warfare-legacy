@@ -569,4 +569,27 @@ return function(check, root)
 	check(ga(Vector(0, 0, 60), Vector(2200, 0, 8)) == false, "shortcut: a clear line over a canyon is not a drive")
 	check(ga(Vector(0, 0, 400), Vector(400, 0, 8)) == false, "shortcut: a line steeper than a ramp (off a deck) is not a drive")
 	TestTrace = nil
+
+	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until the line, release,
+	-- never flip straight to the other side.
+	local st = PB.Units.Steer
+	local u = { YawRate = 0 }
+	local function S(err, rate, dist) u.YawRate = rate or 0 local l, r = st(u, err, 5, dist) return l and "L" or (r and "R" or "-") end
+	check(S(3) == "-", "steer: a heading error inside the deadband is driven straight")
+	check(S(12) == "L", "steer: a heading error beyond it presses the turn")
+	check(S(4, 0) == "L", "steer: the turn is held inside the deadband until the nose reaches the line (no early release)")
+	check(S(4, 20) == "-", "steer: released once the turning momentum will carry the nose onto the line")
+	check(S(-3, -5) == "-", "steer: a small overshoot is driven straight through, not counter-steered")
+	check(S(-9) == "R", "steer: a real error the other way presses that side only after a release")
+	u.SteerSide = 0
+	check(S(8, 0, 300) == "-" and S(8, 0, 3000) == "L", "steer: near the waypoint a small error misses by little and is tolerated; far off it is not")
+	local presses, last = 0, "-"
+	u.SteerSide, u.YawRate = 0, 0
+	for k = 1, 40 do
+		local e = 10 * math.cos(k * 0.6) -- a noisy heading error around the line
+		local c = S(e, 0, 300)
+		if c ~= last and c ~= "-" then presses = presses + 1 end
+		last = c
+	end
+	check(presses == 0, "steer: heading noise within the tolerated miss presses nothing (" .. presses .. ")")
 end

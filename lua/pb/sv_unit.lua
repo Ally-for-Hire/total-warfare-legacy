@@ -112,6 +112,7 @@ local FAST_DT_FAR = 0.4
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
+local CAP_RESUME = 0.8 -- throttle comes back on below this fraction of a speed cap
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -1015,14 +1016,26 @@ end
 
 -- Driving -----------------------------------------------------------------------------------------
 
---- Predictive steering: where the nose will point once its current turning momentum runs out decides the input.
---- Releases the turn before the heading is reached and counter-steers when it is about to overshoot.
-local function Steer(u, err, deadband)
+--- Minimal-input steering: as few presses and releases as possible, straight until it cannot be. Pred is where the
+--- nose will point once its current turning momentum runs out. A turn is pressed only when Pred is off by more than
+--- the engage error (the deadband, or, Dist u from the waypoint, the heading error that misses it by STRAIGHT_MISS,
+--- at most STRAIGHT_MAX_DEG), then held in that one direction until Pred reaches the line, and released: never flipped
+--- to the other side in one step, so an overshoot inside the engage error is driven straight through.
+local STRAIGHT_MISS, STRAIGHT_MAX_DEG = 60, 15
+local function Steer(u, err, deadband, dist)
 	if u.Wheeled then deadband = deadband + 5 end
 	local pred = err - (u.YawRate or 0) * (u.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
-	if math_abs(pred) <= deadband then u.Turning = false return false, false end
-	u.Turning = true
-	return pred > 0, pred < 0
+	local side = u.SteerSide or 0
+	if side ~= 0 then
+		if pred * side <= 0 then side = 0 end
+	else
+		local engage = deadband
+		if dist and dist > 1 then engage = math_max(deadband, math_min(STRAIGHT_MAX_DEG, math_deg(math.atan(STRAIGHT_MISS / dist)))) end
+		if math_abs(pred) > engage then side = pred > 0 and 1 or -1 end
+	end
+	u.SteerSide = side
+	u.Turning = side ~= 0
+	return side > 0, side < 0
 end
 Units.Steer = Steer -- tests
 
@@ -1183,11 +1196,13 @@ function Unit:Drive(now)
 				w = not self.CanNeutral -- neutral steer pivots in place; others need throttle
 				if speed > (tight and 6 or 18) then w, brake = false, true end
 			else
-				a, d = Steer(self, err, tight and 3 or 5)
+				a, d = Steer(self, err, tight and 3 or 5, dist)
 				w = true
 				local cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and 18 or 999))
 				if rev then cap = math_min(cap, 14) end
-				if speed > cap then w = false end
+				-- Throttle off above the cap and on again only below CAP_RESUME of it: no pulsing on the cap itself.
+				if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
+				if self.OverCap then w = false end
 				if speed > cap * 1.8 then brake = true end
 			end
 			if rev and w then
@@ -1205,10 +1220,12 @@ function Unit:Drive(now)
 	local turn, thr = a and 1 or (d and -1 or 0), w and 1 or (s and -1 or 0)
 	if turn ~= (self.CmdTurn or 0) and now - (self.CmdTurnT or -99) >= (self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD) then
 		self.CmdTurn, self.CmdTurnT = turn, now
+		Units.TurnChanges = (Units.TurnChanges or 0) + 1 -- input changes, for the live report (pb_live_report)
 	end
 	if brake then thr = 0 end
 	if thr ~= (self.CmdThr or 0) and (brake or now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
 		self.CmdThr, self.CmdThrT = thr, now
+		Units.ThrottleChanges = (Units.ThrottleChanges or 0) + 1
 	end
 	local ct, cw = self.CmdTurn or 0, self.CmdThr or 0
 	self:Act("MoveForward", cw == 1)
