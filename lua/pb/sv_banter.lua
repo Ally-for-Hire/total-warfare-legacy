@@ -170,8 +170,9 @@ local function StateOf(base)
 	return s
 end
 
---- The general of Base decided Kind about the zone named Zone: say so, with style; the rival may answer.
-function B.Intent(base, kind, zone)
+--- The general of Base decided Kind about the zone named Zone: say so, with style; the rival may answer (only when
+--- MayReply(rival) is true, if given: a reply must be true too).
+function B.Intent(base, kind, zone, mayReply)
 	if not (Enabled:GetBool() and IsValid(base) and B.LINES[kind]) then return end
 	local now = CurTime()
 	local me = StateOf(base)
@@ -182,7 +183,7 @@ function B.Intent(base, kind, zone)
 	local line = B.Pick(B.LINES, kind, me.Last[kind])
 	me.Last[kind] = line
 	Say(base, B.Fill(line, base:GetFactionName(), foeName, zone))
-	if not (rival and B.REPLIES[kind] and math.random() < REPLY_CHANCE) then return end
+	if not (rival and B.REPLIES[kind] and (not mayReply or mayReply(rival)) and math.random() < REPLY_CHANCE) then return end
 	timer.Simple(math.Rand(REPLY_DELAY[1], REPLY_DELAY[2]), function()
 		if not (Enabled:GetBool() and IsValid(rival) and IsValid(base)) then return end
 		local them = StateOf(rival)

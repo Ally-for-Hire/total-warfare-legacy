@@ -109,14 +109,17 @@ function R.RetreatTarget(u)
 	if best then return best:GetPos(), best end
 	return home, nil
 end
---- A retreated unit was rearmed and rejoins: counted, and a rearm at a held zone is told (a true banter signal).
+--- A retreated unit was rearmed and rejoins: counted; a rearm at a held zone marks it for every enemy that saw it
+--- (sv_intel.lua Intel.MarkDepot) and is told on the radio, answered only by a rival that saw it.
 function R.Rearmed(u, zone)
 	local units = PB.Units
 	if units then
 		units.Rearmed = (units.Rearmed or 0) + 1
 		if zone then units.RearmedForward = (units.RearmedForward or 0) + 1 end
 	end
-	if zone and IsValid(zone) and PB.Banter and PB.Banter.Intent then PB.Banter.Intent(u.Base, "rearm", zone:GetZoneName()) end
+	if not (zone and IsValid(zone)) then return end
+	local heard = PB.Intel and PB.Intel.MarkDepot and PB.ActiveBases and PB.Intel.MarkDepot(u, zone, CurTime(), PB.ActiveBases()) or {}
+	if PB.Banter and PB.Banter.Intent then PB.Banter.Intent(u.Base, "rearm", zone:GetZoneName(), function(rival) return heard[rival] == true end) end
 end
 --- Arrived at a zone depot: inside 60 % of its radius.
 function R.AtDepot(u, z)

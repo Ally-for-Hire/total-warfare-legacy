@@ -178,3 +178,10 @@ runs each flag off and on over many seeds from fresh learned state.
 A player of a side runs `pb_ping` (or the menu button) aiming at or near a zone: for 120 s that side's world model gives
 the zone `Value = 2.5` (sv_intel.lua `Intel.Ping`). Gain in `G:Utility` scales with Value, so the general pushes for the
 pinged zone when the trade is worth it and still refuses a losing one.
+
+## Forward depots seen
+
+A unit rearming at a zone its side holds (sv_resupply.lua `R.Rearmed`) is seen by every enemy side that has it fresh in
+its intel (seen within `DEPOT_SEEN_S` 15 s): that side marks the zone and its general values it `DEPOT_VALUE` 1.8 times
+for `DEPOT_FOR` 120 s (`Intel.DepotValue`, multiplied with a ping). The rearm is said on the radio (banter `rearm`); the
+rival answers only if it saw it, so its "on the target list" reply is true. dev/tests/depot_intel_test.lua.

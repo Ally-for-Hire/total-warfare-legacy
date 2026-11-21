@@ -170,6 +170,30 @@ function Intel.PingedZone(base, now)
 	if p and now < p.Until and IsValid(p.Zone) then return p.Zone end
 end
 
+-- Forward depots (sv_resupply.lua R.Rearmed): an enemy side that has the rearming unit in sight (seen within
+-- DEPOT_SEEN_S) marks that zone, and its general values it DEPOT_VALUE times as much for DEPOT_FOR s.
+Intel.DEPOT_VALUE, Intel.DEPOT_FOR, Intel.DEPOT_SEEN_S = 1.8, 120, 15
+Intel.DepotMarks = Intel.DepotMarks or setmetatable({}, { __mode = "k" })
+function Intel.MarkDepot(unit, zone, now, bases)
+	local heard = {}
+	for _, b in ipairs(bases) do
+		local mem = b ~= unit.Base and PB.BasesHostile(b, unit.Base) and Intel.ByBase[b]
+		local e = mem and mem.Mem[unit.Id]
+		if e and now - e.Seen <= Intel.DEPOT_SEEN_S then
+			local marks = Intel.DepotMarks[b]
+			if not marks then marks = setmetatable({}, { __mode = "k" }) Intel.DepotMarks[b] = marks end
+			marks[zone] = now + Intel.DEPOT_FOR
+			heard[b] = true
+		end
+	end
+	return heard
+end
+function Intel.DepotValue(base, zone, now)
+	local marks = Intel.DepotMarks[base]
+	local t = marks and marks[zone]
+	return t and now < t and Intel.DEPOT_VALUE or 1
+end
+
 function Intel.World(base, mine, roles)
 	local i, now, inf = Intel.For(base), CurTime(), PB.Infantry
 	local home = base:GetPos()
@@ -191,7 +215,7 @@ function Intel.World(base, mine, roles)
 		local side = not IsValid(owner) and 0 or PB.BasesHostile(owner, base) and -1 or 1
 		if side == 1 then obs[#obs + 1] = z:GetPos() end
 		zones[#zones + 1] = { Id = z:EntIndex(), Ent = z, Name = z.GetZoneName and z:GetZoneName() or nil, Pos = z:GetPos(), Radius = z:GetRadius(), Owner = side,
-			Value = z == pinged and Intel.PING_VALUE or 1 }
+			Value = (z == pinged and Intel.PING_VALUE or 1) * Intel.DepotValue(base, z, now) }
 	end
 
 	for _, u in ipairs(PB.Units.All()) do
