@@ -115,7 +115,8 @@ The two generals trash-talk each other on a HUD radio feed (bottom centre, up to
 printed to the console; never the chat box), and every line is a real decision: `G:Tell(kind, zone)` follows each
 decision log line and calls the general's `Intent` callback (set in `sv_commander.lua` to `PB.Banter.Intent`). Kinds:
 objective, assault, forced (attacking under strength), took, timeout (stalled, regrouping), fallback, abandon (let a
-threatened zone of its own go) and hunt (sent units after one raider; the line names its class, "your artillery").
+threatened zone of its own go) hunt (sent units after one raider; the line names its class, "your artillery") and rearm (one of its units
+rearmed at a zone it holds, sv_resupply.lua R.Rearmed: that zone is feeding its army; a home rearm says nothing).
 A hunt speaks once, when picked. The rival answers with chance 0.6 after 3-6 s. Lines are rate-limited per general
 (`pb_banter_gap`, default 20 s; took, assault, fallback and forced wait at most 8 s) and globally (6 s between any two
 lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; the feed is faction intel,

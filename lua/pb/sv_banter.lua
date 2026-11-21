@@ -6,6 +6,7 @@
 --   timeout    the attack stalled, regrouping     fallback pulled back from it to regroup
 --   abandon    let a threatened zone of its own go
 --   hunt       sent units after one enemy raider ({zone} is what it hunts: "your artillery")
+--   rearm      a unit of its own rearmed at a zone it holds (sv_resupply.lua): that zone feeds its army
 -- The rival general sometimes answers. Lines are rate-limited per general (pb_banter_gap) and in total (GLOBAL_GAP),
 -- so the feed stays readable; an important intent (took, assault, fallback) may speak sooner than the per-general gap.
 
@@ -60,6 +61,11 @@ B.LINES = {
 		"{zone}? Not worth the fuel. Take it.",
 		"Letting {zone} go. Our tanks have better things to do.",
 	},
+	rearm = {
+		"Topped off at {zone} and heading straight back, {foe}.",
+		"{zone} depot's open. Fresh shells for everyone but you, {foe}.",
+		"Rearmed at {zone}. Thanks for not taking it, {foe}.",
+	},
 }
 
 -- What the rival says back to each kind (the rival is {me} here; {foe} is the first speaker).
@@ -95,6 +101,10 @@ B.REPLIES = {
 	hunt = {
 		"Come and get it. {zone} bites back.",
 		"Good luck catching {zone}, {foe}.",
+	},
+	rearm = {
+		"Then {zone} is the first thing we hit.",
+		"Noted, {foe}. {zone} just went on the target list.",
 	},
 	abandon = {
 		"Free real estate. Thanks for {zone}, {foe}.",

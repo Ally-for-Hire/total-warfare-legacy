@@ -1913,8 +1913,7 @@ function Unit:Slow(now)
 			order = self.Order
 		elseif self.Arrived or supply.AtDepot(self, depot) then
 			if supply.Unit(self) then
-				Units.Rearmed = (Units.Rearmed or 0) + 1
-				Units.RearmedForward = (Units.RearmedForward or 0) + 1
+				supply.Rearmed(self, depot)
 				self:SetOrder(nil)
 			else
 				self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
@@ -1927,7 +1926,7 @@ function Unit:Slow(now)
 	if order and order.Type == "retreat" and not order.Depot and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
 		if PB.Resupply and PB.Resupply.Unit(self) then
-			Units.Rearmed = (Units.Rearmed or 0) + 1
+			PB.Resupply.Rearmed(self, nil)
 			self:SetOrder(nil)
 			order = nil
 		else
