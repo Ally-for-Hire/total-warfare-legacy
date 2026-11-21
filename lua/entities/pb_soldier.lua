@@ -12,7 +12,35 @@ ENT.PrintName = "PB Soldier"
 ENT.Spawnable = false
 ENT.AutomaticFrameAdvance = true
 
-if CLIENT then return end
+-- The weapon is drawn by the client: a clientside model bonemerged onto the soldier, drawn right after the body (its bones
+-- are set up then). A server prop_dynamic bonemerge was valid, parented and merged on the server (live anims probe), yet
+-- clients drew it floating at the soldier's origin with zero angles. The server only names the model (NW2 "PBWep").
+if CLIENT then
+	function ENT:Draw()
+		self:DrawModel()
+		local mdl = self:GetNW2String("PBWep", "")
+		local w = self.PB_Wep
+		if mdl == "" then
+			if IsValid(w) then w:Remove() self.PB_Wep = nil end
+			return
+		end
+		if not IsValid(w) or w.PB_Mdl ~= mdl then
+			if IsValid(w) then w:Remove() end
+			w = ClientsideModel(mdl, RENDERGROUP_OPAQUE)
+			if not IsValid(w) then return end
+			w:SetParent(self)
+			w:AddEffects(EF_BONEMERGE)
+			w:SetNoDraw(true)
+			w.PB_Mdl = mdl
+			self.PB_Wep = w
+		end
+		w:DrawModel()
+	end
+	function ENT:OnRemove()
+		if IsValid(self.PB_Wep) then self.PB_Wep:Remove() end
+	end
+	return
+end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
@@ -104,31 +132,15 @@ function ENT:SelectWeapon(class)
 	local w = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
 	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, w
 	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
-	if IsValid(self.WeaponEnt) then
-		self.WeaponEnt:SetModel(w.Model)
-		self.WeaponEnt.PB_WeaponClass = self.WeaponClass
-		return
-	end
-	-- The visual weapon is attached one tick after spawn: during Initialize the body is not set up yet and a bonemerge
-	-- onto it does not show.
-	local me = self
+	if IsValid(self.WeaponEnt) then self.WeaponEnt:Remove() self.WeaponEnt = nil end -- the old server prop (Lua refresh)
+	self:SetNW2String("PBWep", w.Model)
+end
+-- A Lua refresh: soldiers already alive drop the old server weapon prop for the client-drawn one.
+if ents and ents.FindByClass then
 	timer.Simple(0, function()
-		if not IsValid(me) or IsValid(me.WeaponEnt) then return end
-		local p = ents.Create("prop_dynamic")
-		if not IsValid(p) then return end
-		p:SetModel((WEAPONS[me.WeaponClass] or w).Model)
-		p:SetPos(me:GetPos())
-		p:SetAngles(me:GetAngles())
-		p:SetParent(me)
-		p:SetMoveType(MOVETYPE_NONE)
-		p:SetSolid(SOLID_NONE)
-		p:Spawn()
-		p:AddEffects(bit.bor(EF_BONEMERGE, EF_BONEMERGE_FASTCULL))
-		p:SetColor(Color(255, 255, 255, 255))
-		-- GetClass on the visual returns prop_dynamic; PB's AT code reads the launcher through this field instead.
-		p.PB_WeaponClass = me.WeaponClass
-		me.WeaponEnt = p
-		me:DeleteOnRemove(p)
+		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+			if IsValid(e.WeaponEnt) and e.WeaponClass then e:SelectWeapon(e.WeaponClass) end
+		end
 	end)
 end
 

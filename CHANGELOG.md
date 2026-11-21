@@ -101,6 +101,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Soldiers' weapons floated beside them at zero angles:** the weapon is now drawn by your game, merged onto the
+  soldier's hand bones, instead of a separate server prop (also one networked entity fewer per soldier).
 - **Units clipping through the map, teleporting, fighting under it:** the background shortcuts for things nobody watches
   (vehicles moved by PB instead of physics, soldiers slid along their path) are now opt-in (`pb_fake_drive_unseen`,
   `pb_soldier_fake_walk`, both 0). A stuck soldier is only nudged to a checked spot (inside the world, in reach, ground

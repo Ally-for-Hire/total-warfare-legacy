@@ -961,12 +961,11 @@ concommand.Add("pb_live_report", function(ply, _, args)
 				for _, a in ipairs(acts) do has[a] = SeqOf(n, _G[a]) end
 				models[m] = has
 			end
-			local set, w = n.AnimSet or {}, n.WeaponEnt
+			local set = n.AnimSet or {}
 			local chosen = {}
 			for role, act in pairs(set) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(act) or act, Seq = SeqOf(n, act) } end
 			soldiers[#soldiers + 1] = { Id = n:EntIndex(), Model = m, Weapon = n.WeaponClass, Seq = n:GetSequenceName(n:GetSequence()), Chosen = chosen,
-				WepValid = IsValid(w), WepModel = IsValid(w) and w:GetModel() or nil, WepParent = IsValid(w) and w:GetParent() == n or nil,
-				Bonemerge = IsValid(w) and w:IsEffectActive(EF_BONEMERGE) or nil }
+				WepModel = n:GetNW2String("PBWep", ""), OldProp = IsValid(n.WeaponEnt) } -- the weapon is drawn client-side
 		end)
 		file.CreateDir("pb_live")
 		file.Write("pb_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))

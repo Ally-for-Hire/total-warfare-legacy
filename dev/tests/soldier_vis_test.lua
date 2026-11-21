@@ -30,6 +30,21 @@ return function(check, root)
 	check(w(Vector(2000, 0, 0)) == true, "soldier lod: a soldier right next to a human is always watched")
 	wall = false
 
+	-- The weapon is drawn by the client (bonemerged clientside model): the server only names its model, no server prop
+	-- (that one floated at the soldier's origin with zero angles on clients).
+	local nw, created = {}, 0
+	local savedCreate = ents.Create
+	ents.Create = function() created = created + 1 return nil end
+	local armed = setmetatable({ SetNW2String = function(_, k, v) nw[k] = v end }, { __index = e })
+	armed:SelectWeapon("weapon_ar2")
+	ents.Create = savedCreate
+	check(nw.PBWep == "models/weapons/w_irifle.mdl" and created == 0, "soldier weapon: the server names the model for the client and makes no prop")
+	local savedEnt = ENT
+	ENT, CLIENT = {}, true
+	dofile(root .. "lua/entities/pb_soldier.lua")
+	check(type(ENT.Draw) == "function", "soldier weapon: the client draws the weapon itself")
+	ENT, CLIENT = savedEnt, false
+
 	-- Faked walk: an unwatched soldier steps along its path at its speed, faces along it and stops at the end.
 	local placed, faced
 	local path = { GetCursorPosition = function() return 0 end, GetLength = function() return 1000 end,
