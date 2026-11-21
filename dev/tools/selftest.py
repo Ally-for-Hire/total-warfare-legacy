@@ -167,7 +167,7 @@ def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None)):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None), ("phys_ab", getattr(args, "phys_ab", False) or None), ("cvars", dict(c.split("=", 1) for c in (getattr(args, "cvar", None) or [])) or None)):
         if val or (key == "gc_ms" and val == 0):
             job[key] = val
     return job
@@ -189,6 +189,8 @@ def add_job_args(ap):
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
     ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md)")
+    ap.add_argument("--cvar", action="append", metavar="pb_name=value", help="set a PB convar after the probe's defaults (repeatable; pb_* only)")
+    ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen PB vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")
     ap.add_argument("--alloc", action="store_true", help="60 s in, count PB's garbage per task for 60 s (pb_debug_alloc; report in console.log)")
     ap.add_argument("--watch-all", action="store_true", help="every PB soldier counts as watched (animated), so the anim census judges them with no human")
     ap.add_argument("--paste-sample", action="store_true", help="sample every factory call by source line (slow parts list their top lines in part_spikes)")
@@ -247,9 +249,20 @@ def main():
     t0 = time.time()
     with Staging():
         p = launch(args.map)
+        cpu = []  # (wall s, srcds user+system CPU s) every second with --phys-ab
+        proc = None
+        if args.phys_ab:
+            import psutil
+            proc = psutil.Process(p.pid)
         try:
             deadline = t0 + args.duration + 240
             while time.time() < deadline and not (OUT / "done.txt").exists():
+                if proc:
+                    try:
+                        ct = proc.cpu_times()
+                        cpu.append((time.time(), ct.user + ct.system))
+                    except Exception:
+                        pass
                 if p.poll() is not None:
                     print("srcds exited early rc=", p.returncode)
                     break
@@ -257,7 +270,7 @@ def main():
                 if why:
                     print("early-out:", why)
                     break
-                time.sleep(2)
+                time.sleep(1 if proc else 2)
         finally:
             kill(p)
             time.sleep(2)
@@ -270,6 +283,8 @@ def main():
     res_path = OUT / "result.txt"
     if res_path.exists():
         shutil.copyfile(res_path, archive / "result.json")
+    if args.phys_ab:
+        (archive / "cpu.json").write_text(json.dumps(cpu))
     con = log.read_text(errors="replace") if log.exists() else ""
     errs = [l for l in con.splitlines() if re.search(r"\[ERROR\]|lua/pb/|attempt to|stack traceback", l)]
     pb_errs = [l for l in errs if "pb" in l.lower()]

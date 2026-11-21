@@ -81,4 +81,14 @@ return function(check)
 	Wedge(true)
 	check(v.Struck(entry), "stuck watchdog: a type wedged twice on this map is not bought again")
 	check(not v.Struck({ Name = "fine" }) and v.Struck({ NeverMoved = 2 }), "stuck watchdog: never moved twice is struck too")
+
+	-- nodrive names its cause in the stall log: ACF refuses to start an engine it has disabled (legality), and says why.
+	local gb = {}
+	local eng = { Active = false, Disabled = { Reason = "Bad parent chain" } }
+	local function DU(t) return setmetatable({ T = t }, { __index = meta }) end
+	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines disabled: Bad parent chain", "nodrive: a disabled engine and ACF's reason")
+	eng.Disabled = nil
+	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines off", "nodrive: an engine that is off")
+	check(DU({ Wheels = { 1 }, Engines = {} }):DriveWhy() == "no gearbox link", "nodrive: no gearbox link")
+	check(DU({ Gearbox = gb, Engines = {} }):DriveWhy() == "no wheels", "nodrive: no wheels")
 end

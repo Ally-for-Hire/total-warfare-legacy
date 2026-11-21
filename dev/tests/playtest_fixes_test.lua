@@ -429,6 +429,22 @@ return function(check, root)
 	gClock = gClock + 1
 	g:GhostStep(gClock)
 	check(g.Arrived == true and g.InHold == true and g.Dormant == false, "ghost: arriving holds the goal and turns real")
+	-- A road the ground trace passes through (a prop road over a void on gm_bigcity): the hit far below the route is not
+	-- ground. Stepping from its own height, a ghost walked down floor by floor and out of the world.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	local flat = util.TraceLine
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, -1700) return o end
+	for _ = 1, 3 do gClock = gClock + 1 g:GhostStep(gClock) end
+	util.TraceLine = flat
+	check(math.abs(gp.P.z - 58) < 1e-6 and g.Ghost, "ghost: a ground hit far below the route is ignored (rides at the route's height)")
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, -1700) return o end
+	g:DormantSlow(gClock + 1)
+	util.TraceLine = flat
+	humans[1] = nil
+	check(g.Ghost == false and math.abs(gp.P.z - 64) < 1e-6, "ghost: settling over a road the trace passes through stays at the route's height (+ 6)")
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
 	gp.P, gp.A, gw.P, gw.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }

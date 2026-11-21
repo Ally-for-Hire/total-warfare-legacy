@@ -10,6 +10,10 @@ local GroundAt = Units.GroundAt
 local SLEEP_CALM = 15 -- no threat or hit for this long before a vehicle may sleep or ghost
 -- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; speed, turn rate
 local GHOST_FAR2, GHOST_NEAR2, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 250, 45
+-- Ground for a ghost step is found near the route's own height (its waypoints lie on real floors) and accepted within
+-- GHOST_DZ of it: traced from the ghost's last height, a road the trace passes through (a prop road over a void) dropped
+-- it to the floor below, and step by step out of the world.
+local GHOST_DZ = 150
 
 -- Dormancy ---------------------------------------------------------------------------------------
 -- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
@@ -182,8 +186,16 @@ function Unit:GhostStep(now)
 	local heading = self.GhostYaw or self.Baseplate:GetForward():Angle().y
 	local turn = GHOST_TURN * dt
 	local dYaw = dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(dy, dx)) - heading), -turn, turn) or 0
-	local ground = GroundAt(nxValue, ny, pos.z)
-	self:GhostMove(nxValue, ny, ground and ground + self.RideH or pos.z, dYaw)
+	local routeZ = wp.z
+	local prev = p[self.PathIdx - 1]
+	if prev and prev ~= wp and dist > step then
+		local sx, sy = wp.x - prev.x, wp.y - prev.y
+		local seg = math_sqrt(sx * sx + sy * sy)
+		if seg > 1 then routeZ = wp.z + (prev.z - wp.z) * math_min((dist - step) / seg, 1) end
+	end
+	local ground = GroundAt(nxValue, ny, routeZ)
+	if not ground or math.abs(ground - routeZ) > GHOST_DZ then ground = routeZ end
+	self:GhostMove(nxValue, ny, ground + self.RideH, dYaw)
 	self.GhostDist = (self.GhostDist or 0) + math_min(dist, step)
 	if not p[self.PathIdx] then return self:GhostArrive() end
 end
@@ -199,10 +211,11 @@ end
 
 local SettleTr = { mask = MASK_SOLID, output = {} }
 local SFrom, STo, SMins, SMaxs, SWet = Vector(), Vector(), Vector(), Vector(), Vector()
---- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is.
-function Unit:ClearAt(x, y, z)
+--- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is. DZ: the ground must
+--- lie within DZ of Z (Z a known floor height: a route waypoint, or a ghost's ride height less RideH).
+function Unit:ClearAt(x, y, z, dz)
 	local g = GroundAt(x, y, z)
-	if not g then return nil end
+	if not g or dz and math.abs(g - z) > dz then return nil end
 	SWet:SetUnpacked(x, y, g + 24)
 	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
 	local half = math_min(self.HalfW or 80, 200)
@@ -224,19 +237,21 @@ function Unit:Settle()
 	self.GhostPlaced = false
 	local pos = self.Pos
 	local x, y = pos.x, pos.y
-	local g = self:ClearAt(x, y, pos.z)
+	local floor = pos.z - (self.RideH or 0) -- a ghost rides at its route's height (GhostStep)
+	local g = self:ClearAt(x, y, floor, GHOST_DZ)
 	if not g then
 		local p = self.Path or {}
 		for _, i in ipairs({ self.PathIdx - 1, self.PathIdx, self.PathIdx - 2, self.PathIdx + 1 }) do
 			local w = p[i]
 			if w then
-				g = self:ClearAt(w.x, w.y, w.z)
+				g = self:ClearAt(w.x, w.y, w.z, GHOST_DZ)
 				if g then x, y = w.x, w.y break end
 			end
 		end
 	end
 	if not g then
-		g = GroundAt(x, y, pos.z) or pos.z - (self.RideH or 0)
+		g = GroundAt(x, y, floor)
+		if not g or math.abs(g - floor) > GHOST_DZ then g = floor end
 		Units.SettleBlind = (Units.SettleBlind or 0) + 1
 	end
 	self:GhostMove(x, y, g + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
@@ -264,7 +279,7 @@ function Unit:Rescue(now)
 	for _, i in ipairs({ self.PathIdx + 1, self.PathIdx + 2, self.PathIdx, self.PathIdx - 1 }) do
 		local w = p[i]
 		if w and w:DistToSqr(self.Pos) > RESCUE_MIN2 then
-			local g = self:ClearAt(w.x, w.y, w.z)
+			local g = self:ClearAt(w.x, w.y, w.z, GHOST_DZ)
 			if g then spot, ground, idx = w, g, i break end
 		end
 	end

@@ -412,7 +412,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), phys_ab = PhysAB, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -480,6 +480,39 @@ local function Setup()
 		timer.Simple(60, function() RunConsoleCommand("pb_debug_alloc", "60") Log("PB garbage count started") end)
 	end
 	if Job.watch_all and PB then PB.WatchAll = true Log("every soldier watched") end
+	-- Vehicle physics A/B (STATE 217): from 120 s, 10 s windows alternate live / frozen PB vehicle parts (only parts whose
+	-- motion was on, and exactly those are thawed); selftest.py --phys-ab samples srcds CPU and lines up the wall marks.
+	if Job.phys_ab and PB then
+		PhysAB = {}
+		local frozen, classes = {}, {}
+		local function Set(live)
+			local n = 0
+			if live then
+				for ph in pairs(frozen) do if IsValid(ph) then ph:EnableMotion(true) ph:Wake() n = n + 1 end end
+				frozen = {}
+			else
+				for _, u in ipairs(PB.Units.List) do
+					for _, e in ipairs(u.Ents or {}) do
+						local ph = IsValid(e) and e:GetPhysicsObject()
+						if ph and IsValid(ph) and ph:IsMotionEnabled() then
+							ph:EnableMotion(false) frozen[ph] = true n = n + 1
+							local c = e:GetClass() classes[c] = (classes[c] or 0) + 1
+						end
+					end
+				end
+			end
+			return n
+		end
+		for i = 0, 12 do
+			timer.Simple(120 + i * 10, function()
+				local live = i % 2 == 0
+				local n = Set(live)
+				PhysAB[#PhysAB + 1] = { wall = os.time(), live = live, parts = n, units = #PB.Units.List, classes = not live and i == 1 and table.Copy(classes) or nil }
+				classes = {}
+				Log("phys A/B: %s (%d parts, %d units)", live and "live" or "frozen", n, #PB.Units.List)
+			end)
+		end
+	end
 	if Job.paste_sample and PB and PB.Paste then PB.Paste.SampleEvery = 500 Log("paste line sampler on") end
 	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
@@ -818,6 +851,9 @@ hook.Add("InitPostEntity", "PBTest", function()
 	if Job.nav then RunConsoleCommand("pb_nav_source", Job.nav) end
 	if Job.debug then RunConsoleCommand("pb_debug_draw", "1") end
 	if Job.watchdog then RunConsoleCommand("pb_debug_record", "1") StartWatchdog() end
+	for name, value in pairs(Job.cvars or {}) do
+		if string.match(name, "^pb_[%w_]+$") then RunConsoleCommand(name, tostring(value)) Log("cvar %s %s", name, tostring(value)) end
+	end
 	for _, L in ipairs({ "props", "sents", "constraints", "ropes", "wheels", "thrusters", "vehicles" }) do RunConsoleCommand("sbox_max" .. L, "100000") end
 	RunConsoleCommand("bot")
 	timer.Simple(6, function()

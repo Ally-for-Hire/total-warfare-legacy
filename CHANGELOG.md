@@ -15,6 +15,9 @@
   one after a minute, as intended: every new route it tried counted as progress, so one sat stuck for the whole war.
   A vehicle that is not getting anywhere also stops halting to cover its friends (bounding overwatch) and keeps
   driving. A vehicle type that wedges like that twice on a map is not bought there again while other types exist.
+- Ghost travel (`pb_ghost_travel 1`, still off by default) no longer drops vehicles under city maps: a ghost found the
+  ground through roads the trace passes through and sank floor by floor; it now rides and sets down at its route's
+  height. A ghost cutting a building corner is no longer recycled as lost.
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that

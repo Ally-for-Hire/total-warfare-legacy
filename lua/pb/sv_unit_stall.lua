@@ -116,6 +116,23 @@ function Unit:DriveOk()
 	return false
 end
 
+--- Why DriveOk says no, for the stall log: the missing link, or each engine's state (ACF will not start an engine its
+--- legality check disabled: Entity.Disabled = { Reason, Message }).
+function Unit:DriveWhy()
+	local t = self.T
+	if not t then return "no drivetrain" end
+	if not IsValid(PB.ACFLink(t, "Gearbox")) then return "no gearbox link" end
+	if not next(t.Wheels or {}) then return "no wheels" end
+	local states = {}
+	for e in pairs(t.Engines or {}) do
+		if IsValid(e) then
+			local d = e.Disabled
+			states[#states + 1] = d and ("disabled: " .. tostring(d.Reason)) or (e.Active == false and "off" or "on")
+		end
+	end
+	return #states == 0 and "no engine" or "engines " .. table.concat(states, ", ")
+end
+
 local ObsData = { mask = MASK_SOLID_BRUSHONLY }
 --- True when no living player is within 2500 u with a clear line to the vehicle (so a nudge cannot be seen).
 function Unit:Unobserved()
@@ -174,6 +191,7 @@ local function StallLog(u, rung)
 	MsgN(string.format("[PB-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
 		u.Id, u.Entry.Name or "?", u.StuckTotal, rung, tostring(u.Why), tostring(u.RouteKey), tostring(u.PathWhy), u.Vel:Length() * KMH,
 		u.Baseplate:GetUp().z, u.Blocker and u.Blocker.Entry and u.Blocker.Entry.Name or "-", p.x, p.y, p.z))
+	if u.Why == "nodrive" then MsgN("[PB-stall]   drive: " .. u:DriveWhy()) end
 	if u.Why == "blocked_world" and u.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local e, h = u.BlockEnt, u.BlockHit
 		MsgN(string.format("[PB-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(e) and e:GetClass() or "world", IsValid(e) and tostring(e:GetModel()) or "-", h.x, h.y, h.z, u.BlockNz or 0))
