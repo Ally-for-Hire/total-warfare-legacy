@@ -85,6 +85,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Your own AI- or chip-driven contraptions fight on their own account: their hits on PB no longer make a faction
+  hostile to you. The tank you sit in, your hand weapons and props you throw still count.
 - GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
   players and their contraptions alone.
 - Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:

@@ -129,13 +129,36 @@ local function PlayerFrom(attacker)
 	if IsValid(owner) and owner:IsPlayer() and not attacker.PB_Unit then return owner end
 end
 
+local function ConOf(ent)
+	local ok, con = pcall(ent.CFW_GetContraption, ent)
+	return ok and con or nil
+end
+
+-- Ent belongs to a contraption Ply is not seated in: one of their AI- or chip-driven contraptions.
+local function Unmanned(ent, ply)
+	if not IsValid(ent) or ent == ply or not ent.CFW_GetContraption or ent:IsWeapon() then return false end
+	local con = ConOf(ent)
+	if not con then return false end
+	local veh = ply:InVehicle() and ply:GetVehicle() or nil
+	return not (IsValid(veh) and veh.CFW_GetContraption and ConOf(veh) == con)
+end
+
+--- The player a hit on PB counts against, or nil. A player's unmanned contraption fights on its own account: its hits
+--- never provoke a faction against its owner.
+function PB.DamageCredit(attacker, inflictor)
+	local ply = PlayerFrom(attacker) or PlayerFrom(inflictor)
+	if not ply or Unmanned(inflictor, ply) or Unmanned(attacker, ply) then return end
+	return ply
+end
+local DamageCredit = PB.DamageCredit
+
 hook.Add("EntityTakeDamage", "PB_Aggro", function(target, dmg)
 	local base = PBOwner(target)
 	if not base then return end
 	-- PB vehicles are owner-less (world-owned); fire from PB vehicles or soldiers never provokes a faction against a player.
 	local inflictor = dmg:GetInflictor()
 	if IsValid(inflictor) and (inflictor.PB_Unit or inflictor.PB_Squad) then return end
-	local ply = PlayerFrom(dmg:GetAttacker()) or PlayerFrom(dmg:GetInflictor())
+	local ply = DamageCredit(dmg:GetAttacker(), inflictor)
 	if ply and not (target.PB_Unit and target.PB_Unit.InSafe) then
 		PB.Provoke(ply, base, false)
 		if target.PB_Unit then target.PB_Unit.LastPlayerHit, target.PB_Unit.LastPlayerHitT = ply, CurTime() end
@@ -147,7 +170,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
 	if not unit or not dmgInfo or not dmgInfo.GetAttacker then return end
 	local inf = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
 	if IsValid(inf) and inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
-	local ply = PlayerFrom(dmgInfo:GetAttacker()) or PlayerFrom(inf)
+	local ply = DamageCredit(dmgInfo:GetAttacker(), inf)
 	if ply then
 		PB.Provoke(ply, unit.Base, false)
 		unit.LastPlayerHit, unit.LastPlayerHitT = ply, CurTime()
@@ -165,7 +188,7 @@ end)
 hook.Remove("OnNPCKilled", "PB_Aggro")
 hook.Add("PB_NPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
 	local base = PBOwner(npc)
-	local ply = base and (PlayerFrom(attacker) or PlayerFrom(inflictor))
+	local ply = base and DamageCredit(attacker, inflictor)
 	if ply then PB.Provoke(ply, base, true) end
 end)
 
