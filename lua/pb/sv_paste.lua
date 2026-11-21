@@ -135,11 +135,6 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
-local function AllowTool(name, ...)
-	if name == "CanTool" then return true end
-	return P.HookRun(name, ...)
-end
-
 local function ApplyMod(job, ent, kind, data)
 	local fn = duplicator.EntityModifiers[kind]
 	if not fn then return end
@@ -152,10 +147,15 @@ local function ApplyMod(job, ent, kind, data)
 	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
 	if CLIP_MODS[kind] then
-		P.HookRun = hook.Run
-		hook.Run = AllowTool
+		-- CanTool always passes for the stand-in owner. The original is a local of this call, so a nested swap restores
+		-- the right function.
+		local orig = hook.Run
+		hook.Run = function(name, ...)
+			if name == "CanTool" then return true end
+			return orig(name, ...)
+		end
 		ok, err = pcall(fn, ClipOwner, ent, data)
-		hook.Run = P.HookRun
+		hook.Run = orig
 	else
 		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.

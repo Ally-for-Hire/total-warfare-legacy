@@ -467,11 +467,7 @@ end
 
 local function Q(n) return math.Clamp(math.floor(n + 0.5), -32768, 32767) end
 
---- Per-second income of a base (the same formula the commander uses to pay it; see sv_commander.lua).
-local function Income(b)
-	local d = PB.Difficulty[math.Clamp(b:GetDifficulty(), 1, 4)]
-	return (5 + 2.5 * b:GetZonesHeld()) * d.Income * b:GetIncomeMult()
-end
+local function Income(b) return PB.BaseIncome(b) end -- the formula the commander pays with (sv_intel.lua)
 
 local function Collect()
 	table.Empty(Words) table.Empty(WordIdx)

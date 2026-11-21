@@ -609,4 +609,10 @@ return function(check, root)
 			"classify: a unit with no drive is recycled after 8 s, and the step says it is gone")
 		PB.Vehicles = savedV
 	end
+
+	-- Overwatch is computed once per slow step, not inside a short-circuited drive condition: a held unit's flag is fresh.
+	do
+		local u = setmetatable({ Order = { Type = "capture" }, InHold = true, Pos = Vector(0, 0, 0), Overwatch = true }, PB.Units.Meta)
+		check(u:Overwatching(5) == false and u.Overwatch == false, "overwatch: a holding unit's overwatch flag is cleared when computed")
+	end
 end

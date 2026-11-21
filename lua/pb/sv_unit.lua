@@ -105,7 +105,7 @@ local DRIVE_DT = 1 / 15
 -- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
 -- hulls overshoot at 10 Hz). Far/near is decided at the slow rate. A vehicle parked in a hold and lined up on its threat
 -- (Unit:Drive's hold branch braking) has nothing to steer either and also steps at DRIVE_DT_FAR, near players or not.
-local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
+local DRIVE_DT_FAR, DRIVE_LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
 local FAST_DT_FAR = 0.4
@@ -1108,7 +1108,7 @@ function Unit:Drive(now)
 		if not self.CanNeutral then w = a or d end
 		brake = not (a or d)
 		self.WantsMove = false -- stopped on purpose: not a stall
-	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self:Overwatching(now) then
+	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
 		local tgt = self.Target
@@ -1803,6 +1803,7 @@ function Unit:Slow(now)
 		end
 	end
 
+	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
 	self:Classify(now)
 	if self:RecycleIfNoDrive(now) then return end
 
@@ -1811,7 +1812,7 @@ function Unit:Slow(now)
 
 	self:BreakContact(now)
 	self.DriveFar = not self.Target and now - (self.ThreatTime or -99) > 5 and now >= self.RecoverUntil
-		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > LOD_FAR2
+		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(now) then
@@ -2654,7 +2655,7 @@ hook.Add("PB_UnitReady", "PB_RenderTrim", function(u) timer.Simple(1, function()
 -- Distance detail: past LOD_FAR from every human, a PB vehicle stops drawing its small detail parts (bounding radius
 -- under LOD_SMALL: bolts, hatches, track bits); its body and visual mesh stay, so it is still seen and fought at any
 -- range. Checked once a second per vehicle; parts come back when a player gets close.
-local LOD_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
+local DETAIL_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
 local function Detail(u, show)
 	for _, e in ipairs(u.Ents or {}) do
 		if IsValid(e) and e ~= u.Baseplate and e:GetClass() ~= "sent_prop2mesh" then
@@ -2675,7 +2676,7 @@ timer.Create("PB_UnitLod", 1, 0, function()
 		if u.Alive and u.Pos then
 			local near = math.huge
 			for _, p in ipairs(humans) do near = math.min(near, p:GetPos():DistToSqr(u.Pos)) end
-			if not u.LodFar and near > LOD_FAR2 then Detail(u, false)
+			if not u.LodFar and near > DETAIL_FAR2 then Detail(u, false)
 			elseif u.LodFar and near < LOD_NEAR2 then Detail(u, true) end
 		end
 	end

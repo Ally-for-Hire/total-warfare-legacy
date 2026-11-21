@@ -163,6 +163,7 @@ for I = 1, 3 do Used[I] = Bases[I] end
 PB.ActiveBases = function() return Used end
 PB.CanEdit = function(p) return p.Admin == true end
 PB.Allowed = function(p, tier) return tier == "info" or p.Admin == true end
+PB.BaseIncome = function(b) return (5 + 2.5 * b:GetZonesHeld()) * b:GetIncomeMult() end
 PB.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() == id then return b end end end
 PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }

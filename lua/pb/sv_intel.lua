@@ -151,10 +151,13 @@ function Intel.PlayerThreat(p, now)
 	return c
 end
 
-local function Income(base)
+--- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
+--- formula the commander pays with and the general and HUD report.
+function PB.BaseIncome(base)
 	local diff = PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)]
 	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult()
 end
+local Income = PB.BaseIncome
 
 --- Builds the general's world picture for one base. Mine = that base's vehicle units, Roles = classes it can buy.
 -- Pings (sv_escort.lua pb_ping): a player of a side marks a zone; for PING_FOR s that side's general values it PING_VALUE

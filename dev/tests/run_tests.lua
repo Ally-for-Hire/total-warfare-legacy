@@ -644,6 +644,14 @@ end
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
+do -- one income formula; a difficulty out of range is clamped instead of indexing nil
+	local SavedD = PB.Difficulty
+	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
+	local function B(d, z, m) return { GetDifficulty = function() return d end, GetZonesHeld = function() return z end, GetIncomeMult = function() return m end } end
+	Check(PB.BaseIncome(B(2, 2, 1)) == 10 and PB.BaseIncome(B(9, 0, 1)) == 10 and PB.BaseIncome(B(0, 0, 2)) == 5,
+		"income: (5 + 2.5 per zone) x difficulty x multiplier, difficulty clamped to 1..4")
+	PB.Difficulty = SavedD
+end
 do
 	local Gen, Intel = PB.General, PB.Intel
 	local Seed = 777
