@@ -846,7 +846,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	if args[1] == "squads" then
 		local out = {}
 		for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-			local q = { Kind = tostring(s.Kind), Base = IsValid(s.Base) and s.Base:GetFactionName() or "?", Escort = s.Escort and s.Escort.Id or nil,
+			local q = { Role = s.Role, Kind = tostring(s.Kind), Base = IsValid(s.Base) and s.Base:GetFactionName() or "?", Escort = s.Escort and s.Escort.Id or nil,
 				OrderDist = s.Order and s.Pos and math.floor(s.Pos:Distance(s.Order.Pos)) or nil, Reach = s.Reach and s.Reach.Key or nil,
 				Path = s.Path and #s.Path or nil, Members = {} }
 			for _, n in ipairs(s.Members or {}) do
@@ -854,7 +854,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 					local p = n:GetPos()
 					q.Members[#q.Members + 1] = { Id = n:EntIndex(), Phys = IsValid(n:GetPhysicsObject()), X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
 						Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
-						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil }
+						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo }
 				end
 			end
 			out[#out + 1] = q

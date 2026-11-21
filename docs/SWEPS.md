@@ -103,3 +103,32 @@ AT soldiers now carry every installed pack launcher (`Inf.AT_LAUNCHERS`: `weapon
 `Adapter.FireMissile` path). The base `PrimaryAttack` checks neither next-fire time nor deploy state, so PB fires the
 chosen held launcher directly (`Inf.SwepOf(NPC, Class)`; `SelectWeapon` is only the look). Choice: `PB.Adapt` context
 `l:<fast|slow>` by target ground speed. Warm-up spawns each launcher once. Results: docs/MATCHUPS.md round 4.
+
+## Anti-tank teams and tuning
+
+Anti-tank soldiers are their own unit: **anti-tank teams** (`squad.Role = "at"`), bought separately from rifle squads.
+Rifle squads carry no launchers (`pb_squad_mixed_at 1` brings back the older mixed squads, one or two AT soldiers in
+four, as well as the teams).
+
+- **Buying** (`Inf.Plan`): a base buys an anti-tank team first, while it knows of enemy vehicles (its general's intel,
+  else a hostile vehicle among the anti-armour targets) and has twice the price; otherwise a rifle squad. Each has its
+  own cap. One squad every 8 s at most.
+- **Duty:** a team hunts a lone hostile vehicle out to `pb_at_range` (rifle squads: 3000 u), else escorts like any squad.
+- **Ammunition:** each launcher soldier carries `pb_at_ammo` missiles; with none left he takes up his squad's first
+  weapon and fights as a rifleman (`Inf.DisarmAT`).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `pb_at_squads_per_base` | 1 | anti-tank teams each base keeps alive (0 = none) |
+| `pb_at_squad_size` | 2 | soldiers per team |
+| `pb_at_launchers` | 1 | soldiers in a team who carry launchers; the rest guard them |
+| `pb_at_squad_price` | 90 | points a team costs (a rifle squad costs 45) |
+| `pb_at_ammo` | 3 | missiles per launcher soldier (0 = unlimited) |
+| `pb_at_cooldown` | 12 | base seconds between launches from one soldier (adaptive cadence 0.6-1.6x) |
+| `pb_at_range` | 6500 | launch range against armour (1.5x against light vehicles) |
+| `pb_at_pen` | 400 | warhead: the ACF HEAT round whose penetration is nearest this (mm); chosen again when it changes |
+| `pb_at_speed` | 1900 | missile speed (u/s); reach is this x 30 s |
+| `pb_at_turn` | 35 | guidance turn rate (deg/s) |
+| `pb_at_aim_error` | 1 | gunner aim error (deg): each missile is steered up to this far off the line to the target |
+| `pb_squad_mixed_at` | 0 | 1 = rifle squads also mix in AT soldiers |
+

@@ -36,6 +36,8 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
+  missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
 - Infantry close to about half their weapon's range and kill each other faster (`pb_infantry_damage`, default 2).
 - Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
 - Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.

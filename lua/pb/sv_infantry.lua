@@ -144,7 +144,8 @@ function Inf.ATWeapon() return Inf.ATWeapons()[1] end
 --- Makes a soldier anti-armour: gives him the AT launchers from index From on (the first one may already be his spawn
 --- weapon) and holds the first.
 function Inf.ArmAT(npc, from)
-	npc.PB_AT = true
+	local ammo = PB.CV.ATAmmo:GetInt()
+	npc.PB_AT, npc.PB_ATAmmo = true, ammo > 0 and ammo or nil
 	local l = Inf.ATWeapons()
 	for i = from or 1, #l do pcall(npc.Give, npc, l[i]) end
 	pcall(npc.SelectWeapon, npc, l[1])
@@ -152,14 +153,29 @@ function Inf.ArmAT(npc, from)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 end
 
--- Squad composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
+--- An anti-armour soldier out of missiles takes up his squad's first weapon and fights as a rifleman.
+function Inf.DisarmAT(npc)
+	npc.PB_AT, npc.PB_ATAmmo = nil, nil
+	local sq = npc.PB_Squad
+	local def = sq and Inf.Kinds[sq.Kind]
+	local w = def and def.Weapons[1] or "weapon_smg1"
+	pcall(npc.Give, npc, w)
+	pcall(npc.SelectWeapon, npc, w)
+	npc.PB_Range = Inf.WeaponRange(w)
+	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
+end
+
+-- Squad roles: rifle squads, and anti-tank teams (squad.Role "at": pb_at_squad_size soldiers, the first pb_at_launchers
+-- of them with launchers), each bought and capped separately (Inf.Plan). With pb_squad_mixed_at 1 rifle squads also
+-- mix in AT soldiers, composed as below.
+-- Mixed composition (PB.Adapt context "comp:<light|armor>"): one or two AT soldiers in four. The general's intel says
 -- which vehicles the enemy fields; a squad spawned before anything is known composes on its first vehicle contact (a
 -- rifleman takes the spare launchers). Scored when the squad is gone, by the vehicle damage and kills it made.
 Inf.CompSelect = Inf.CompSelect or PB.Adapt.New({ Decay = 0.95, Floor = 0.15 })
 local COMP = { light = { { Key = "2at", Prior = 0.6 }, { Key = "1at", Prior = 0.45 } },
 	armor = { { Key = "1at", Prior = 0.55 }, { Key = "2at", Prior = 0.45 } } }
 function Inf.ComposeAT(squad, mix)
-	if squad.Comp or not COMP[mix] then return end
+	if squad.Comp or not COMP[mix] or squad.Role == "at" or not PB.CV.MixedAT:GetBool() then return end
 	squad.Comp, squad.CompCtx, squad.ATDmg, squad.ATKills = Inf.CompSelect:Choose("comp:" .. mix, COMP[mix]) or "1at", mix, 0, 0
 	if squad.Comp ~= "2at" then return end
 	for i, n in ipairs(squad.Members) do
@@ -186,7 +202,12 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192))) -- long visibility, fade corpse, no weapon drop
 	for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
 	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
-	local atValue = slot % 4 == AT_SLOT % 4 or squad.Comp == "2at" and slot % 4 == AT_SLOT2 % 4
+	local atValue
+	if squad.Role == "at" then
+		atValue = slot <= PB.CV.ATLaunchers:GetInt()
+	else
+		atValue = PB.CV.MixedAT:GetBool() and (slot % 4 == AT_SLOT % 4 or squad.Comp == "2at" and slot % 4 == AT_SLOT2 % 4)
+	end
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_at.lua).
 	if atValue then weapon = Inf.ATWeapon() end
@@ -216,15 +237,17 @@ end
 -- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
 
 
---- Spawns a squad next to a base (or at At). Returns the squad or nil.
-function Inf.SpawnSquad(base, at)
+--- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At). Returns the squad
+--- or nil.
+function Inf.SpawnSquad(base, at, role)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
-	local size = PB.CV.SquadSize:GetInt()
+	role = role == "at" and "at" or "rifle"
+	local size = role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt()
 	if Inf.NPCCount() + size > (PB.Gov and PB.Gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()) then return end -- governor-scaled cap
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
-		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime() }
+		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role }
 	local intel = PB.Intel and PB.Intel.For and PB.Intel.For(base)
 	Inf.ComposeAT(squad, intel and PB.ATAim.ThreatMix(intel:Threats(CurTime()))) -- nil mix: compose on first contact
 
@@ -286,19 +309,43 @@ end
 
 function Inf.Price() return SQUAD_PRICE end
 
+--- True when Base knows of an enemy vehicle: its general's intel, else a hostile vehicle among the anti-armour targets.
+local ArmorProbe = {}
+function Inf.ArmorKnown(base, now)
+	local intel = PB.Intel and PB.Intel.For and PB.Intel.For(base)
+	if intel and PB.ATAim.ThreatMix(intel:Threats(now)) then return true end
+	if not (Inf.ATTargets and Inf.ATHostile) then return false end
+	ArmorProbe.Base = base
+	for _, t in ipairs(Inf.ATTargets(now)) do if Inf.ATHostile(ArmorProbe, t) then return true end end
+	return false
+end
+
 --- Called by the commander each plan: keeps squads attached to vehicles that need escorts, and
 --- sends spare squads to the zone orders the base's vehicles are working.
 function Inf.Plan(base, units, infos)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads = Inf.ForBase(base)
 
-	-- Production: one squad at a time, up to the per-base cap.
-	if #squads < PB.CV.SquadsPerBase:GetInt() and base:GetPoints() >= SQUAD_PRICE * 2 and CurTime() >= (base.PBState.NextSquad or 0) then
-		local s = Inf.SpawnSquad(base)
-		base.PBState.NextSquad = CurTime() + 8
-		if s then
-			base:SetPoints(base:GetPoints() - SQUAD_PRICE)
-			squads[#squads + 1] = s
+	-- Production: one squad at a time. Anti-tank teams first, while the base knows of enemy vehicles and can pay
+	-- twice their price; then rifle squads, each up to its own cap.
+	local now = CurTime()
+	if now >= (base.PBState.NextSquad or 0) then
+		local rifles, teams = 0, 0
+		for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
+		local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
+		local role, price
+		if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+			role, price = "at", atPrice
+		elseif rifles < PB.CV.SquadsPerBase:GetInt() and points >= SQUAD_PRICE * 2 then
+			role, price = "rifle", SQUAD_PRICE
+		end
+		if role then
+			local s = Inf.SpawnSquad(base, nil, role)
+			base.PBState.NextSquad = now + 8
+			if s then
+				base:SetPoints(base:GetPoints() - price)
+				squads[#squads + 1] = s
+			end
 		end
 	end
 
@@ -316,7 +363,7 @@ function Inf.Plan(base, units, infos)
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
-		elseif Inf.Hunt(s, CurTime(), 3000) then -- a lone hostile vehicle nearby beats escort duty: little units kill big ones
+		elseif Inf.Hunt(s, CurTime(), s.Role == "at" and PB.CV.ATRange:GetFloat() or 3000) then -- a lone hostile vehicle nearby beats escort duty; anti-tank teams look as far as they launch
 			Inf.Attach(s, nil)
 		elseif not s.Escort then
 			local pos = s.Pos or base:GetPos()

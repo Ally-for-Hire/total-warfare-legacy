@@ -20,9 +20,10 @@ Inf.ATIncoming = Inf.ATIncoming or {} -- [target key] = missiles in flight
 Inf.ATCands = Inf.ATCands or {}
 
 local SPEED, FUSE, LIFE, MAX_LIVE, STEP = 1900, 220, 32, 16, 0.1
--- Anti-armour and anti-air soldiers launch at anything they can see: the guided missile reaches REACH. Past the
--- adaptive launch range (pb_at_range x near/mid/far) only the guided missile flies far enough, so it is used there.
-local REACH = SPEED * (LIFE - 2)
+-- Anti-armour and anti-air soldiers launch at anything they can see: the guided missile reaches pb_at_speed x
+-- (LIFE - 2) s. Past the adaptive launch range (pb_at_range x near/mid/far) only the guided missile flies far enough,
+-- so it is used there. Anti-tank missiles take speed, turn rate, aim error and penetration from the pb_at_* settings.
+local function Reach() return PB.CV.ATSpeed:GetFloat() * (LIFE - 2) end
 local UP = Vector(0, 0, 1)
 local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local TraceOut = Trace.output
@@ -133,6 +134,10 @@ Inf.ATKinds = KINDS
 local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
 local STANDOFFS, NO_TUNING = { 0, 0.1, 0.2, 0.3, 0.45 }, { false } -- HEAT StandoffRatio values tried for TargetPen
 local function WarheadOf(kind)
+	if kind == KINDS.at then -- chosen again when pb_at_pen changes
+		local want = PB.CV.ATPen:GetFloat()
+		if kind.TargetPen ~= want then kind.TargetPen, kind.Data, kind.Pen, kind.From, kind.Tried = want, nil, nil, nil, nil end
+	end
 	if kind.Data ~= nil then return kind.Data end
 	kind.Data = false
 	local m = ACF and ACF.Missiles
@@ -220,7 +225,8 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	if not IsValid(ent) then return false end
 	local kindKey = KindKey(ctx)
 	local kind = KINDS[kindKey]
-	local speed = kind.Speed
+	local isAT = kindKey == "at"
+	local speed = isAT and PB.CV.ATSpeed:GetFloat() or kind.Speed
 	local tp, tv = TState(t)
 	local lead = kind.Law == "pn" and Aim.LeadPoint(start, tp, tv, speed, 4) or tp
 	local dir = (Aim.Waypoint(start, lead, profile) - start):GetNormalized()
@@ -235,7 +241,15 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
 	npc:EmitSound("Weapon_RPG.NPC_Single")
 	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
-		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100 }
+		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = isAT and PB.CV.ATTurn:GetFloat() or kind.Turn }
+	-- The gunner's error: a fixed offset of his sight line, up to pb_at_aim_error degrees, so a miss grows with range.
+	local err = isAT and PB.CV.ATAimError:GetFloat() or 0
+	if err > 0 then
+		local e = VectorRand()
+		e:Normalize()
+		e:Mul(math.tan(math.rad(err)) * math.random())
+		m.Err = e
+	end
 	ent.PB_ATM = m
 	Inf.Missiles[#Inf.Missiles + 1] = m
 	Inf.ATIncoming[t.Key] = (Inf.ATIncoming[t.Key] or 0) + 1
@@ -261,6 +275,11 @@ local function Fire(npc, squad, t, now, cool)
 	end
 	if not m then m = Inf.LaunchMissile(npc, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) end
 	if not m then return end
+	local left = npc.PB_ATAmmo
+	if left then
+		npc.PB_ATAmmo = left - 1
+		if left <= 1 then Inf.DisarmAT(npc) end -- out of missiles: a rifleman from now on
+	end
 	if m.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
 		m.Done, m.ReportAt = true, now + 6
 		Inf.ATPending[#Inf.ATPending + 1] = m
@@ -274,7 +293,7 @@ end
 local Buf, Q = {}, {}
 PB.Sched.Every("infantry_at", 1, function(now)
 	local cands
-	local cool = PB.CV.ATCooldown:GetFloat()
+	local cool, reach = PB.CV.ATCooldown:GetFloat(), Reach()
 	Inf.EachMember(function(npc, squad)
 		if not (npc.PB_AT and IsValid(npc)) or now < (npc.PB_NextMissile or 0) or #Inf.Missiles >= MAX_LIVE then return end
 		cands = cands or Inf.ATTargets(now)
@@ -285,7 +304,7 @@ PB.Sched.Every("infantry_at", 1, function(now)
 		local n = 0
 		for _, t in ipairs(cands) do
 			if Hostile(squad, t) then
-				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), REACH, t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
+				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), reach, t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
 				local s = Aim.Score(Q)
 				if s > 0 then
 					n = n + 1
@@ -374,6 +393,8 @@ local function Guide(m, kind, pos, f, t, speed)
 	if len < 1 then return f end
 	local along = math.min((pos - eye):Length() + speed * 0.6, len)
 	local cmd = eye + los * (along / len)
+	local e = m.Err
+	if e then cmd.x, cmd.y, cmd.z = cmd.x + e.x * along, cmd.y + e.y * along, cmd.z + e.z * along end
 	if m.Profile == "top" then
 		local left = len - along
 		if left > Aim.DIVE then cmd.z = cmd.z + math.min(800, left * 0.3) end -- lofted line, dives as it closes
@@ -412,7 +433,7 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 			else
 				-- No target (lost, dead) or no guidance: the missile flies on as it points until it hits or burns out.
 				local f = ent:GetForward()
-				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), kind.Turn * STEP)
+				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), (m.Turn or kind.Turn) * STEP)
 				Sweep.start, Sweep.endpos = pos, pos + dir * (speed * STEP * 1.2)
 				Sweep.filter[1], Sweep.filter[2] = ent, m.Owner
 				util.TraceLine(Sweep)
