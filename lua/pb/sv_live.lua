@@ -861,6 +861,16 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] banter written")
 		return
 	end
+	-- bases: each base entity's faction, collision group and solid type (bases collide with nothing: pb_base/init.lua).
+	if args[1] == "bases" then
+		local out = {}
+		for _, b in ipairs(ents.FindByClass("pb_base")) do
+			out[#out + 1] = { Faction = b:GetFactionName(), CollisionGroup = b:GetCollisionGroup(), Solid = b:GetSolid(), WorldGroup = COLLISION_GROUP_WORLD }
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/bases.json", util.TableToJSON(out, true))
+		return
+	end
 	if args[1] == "squads" then
 		local out = {}
 		for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do

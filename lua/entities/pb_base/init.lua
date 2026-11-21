@@ -5,6 +5,9 @@ AddCSLuaFile("cl_init.lua")
 include("shared.lua")
 
 local MODEL = "models/props_combine/combine_interface001.mdl"
+-- Nothing collides with a base (players, props, vehicles and soldiers pass through it); traces still hit it, so use,
+-- physgun and toolgun work. The same group as GMod's "Disable collisions" property.
+local BASE_COLLISION = COLLISION_GROUP_WORLD
 local PALETTE = {
 	Vector(0.85, 0.2, 0.2), Vector(0.2, 0.45, 0.9), Vector(0.25, 0.75, 0.3), Vector(0.95, 0.75, 0.15),
 	Vector(0.6, 0.3, 0.85), Vector(0.1, 0.8, 0.8), Vector(0.95, 0.5, 0.15), Vector(0.8, 0.8, 0.8),
@@ -57,6 +60,7 @@ function ENT:Initialize()
 	self:PhysicsInit(SOLID_VPHYSICS)
 	self:SetMoveType(MOVETYPE_NONE)
 	self:SetSolid(SOLID_VPHYSICS)
+	self:SetCollisionGroup(BASE_COLLISION)
 	self:SetUseType(SIMPLE_USE)
 	local phys = self:GetPhysicsObject()
 	if IsValid(phys) then phys:EnableMotion(false) end
@@ -160,4 +164,9 @@ function ENT:OnRemove()
 	if PB.Infantry then PB.Infantry.OnBaseRemoved(self) end
 	if PB.Commander then PB.Commander.OnBaseRemoved(self) end
 	hook.Run("PB_BaseChanged", self)
+end
+
+-- Bases already spawned when this file reloads keep their old collision group otherwise.
+for _, b in ipairs(ents.FindByClass("pb_base")) do
+	if b:GetCollisionGroup() ~= BASE_COLLISION then b:SetCollisionGroup(BASE_COLLISION) end
 end

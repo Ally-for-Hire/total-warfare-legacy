@@ -76,6 +76,7 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Nothing collides with a base any more; you can still press E on it and pick it up with the physgun.
 - No more ACF `CheckLimit` errors when a PB vehicle's baseplate seat is regenerated.
 - Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
   pulsing the throttle at a speed cap.
