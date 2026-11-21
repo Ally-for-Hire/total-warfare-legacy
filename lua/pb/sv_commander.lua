@@ -10,6 +10,7 @@ local PLAN_EVERY, MAX_POINTS = 4, 2500
 
 -- How well a vehicle of ACF type `Have` substitutes for a wanted type (rows = wanted).
 Cmd.Buy = Cmd.Buy or PB.Adapt.New({ Name = "vehicle purchase" })
+PB.Adapt.PersistSelector("Buy", function() return Cmd.Buy end)
 
 local AFFINITY = {
 	LT        = { LT = 1, Transport = 0.75, IFV = 0.7, AA = 0.4, MBT = 0.35, SPG = 0.15 },

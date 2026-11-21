@@ -26,6 +26,7 @@ Units.List = Units.List or {}
 Units.NextId = Units.NextId or 0
 -- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
+PB.Adapt.PersistSelector("Route", function() return Units.Route end)
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
 -- The "reach" outcome's tools (sv_brain.lua): PB's vehicle lanes, the three route styles on the general nav graph, and
 -- driving straight at the goal. Each vehicle keeps its own record; nothing is shared or trained.
@@ -45,6 +46,7 @@ Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -
 -- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
 -- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
 Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+PB.Adapt.PersistSelector("Choke", function() return Units.Choke end) -- wedge cells per hull width (mobility-3)
 local CHOKE_PRIOR, CHOKE_R, CHOKE_W = 1, 330, 12
 function Units.ChokeCtx(footprint) return "c:" .. math.floor((footprint or 150) / 60) end
 function Units.ChokeKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.y / 256) end
@@ -172,6 +174,7 @@ function Units.ImportHull(data)
 		end
 	end
 end
+PB.Adapt.Persist("Hull", function() return Units.ExportHull() end, function(d) Units.ImportHull(d) end) -- how each dupe drives (194)
 function Units.SeedHull(u)
 	local h = u.Entry and u.Entry.ID ~= nil and Units.Hull[u.Entry.ID]
 	if h then u.BrakeDecel, u.TurnRadius = u.BrakeDecel or h.BrakeDecel, u.TurnRadius or h.TurnRadius end

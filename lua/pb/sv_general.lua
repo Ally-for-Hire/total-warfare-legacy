@@ -59,6 +59,8 @@ Gen.Counter = Gen.Counter or PB.Adapt.New({ Name = "counter", Decay = 0.97 })
 -- Assault threshold, learned per map (the adapt file is per map): outcome = cost exchange of the assault plus whether it
 -- took the objective. A dense city wants a different margin than an open field.
 Gen.Assault = Gen.Assault or PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
+PB.Adapt.PersistSelector("Counter", function() return Gen.Counter end) -- threat -> counter table
+PB.Adapt.PersistSelector("Assault", function() return Gen.Assault end) -- assault threshold
 local VS = {}
 for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 
