@@ -145,6 +145,7 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
+local ModWorst, ModWorstMs, DupedMs = nil, 0, 0 -- this part's slowest modifier and its OnDuplicated (P.Spikes)
 local function ApplyMod(job, ent, kind, data)
 	local fn = duplicator.EntityModifiers[kind]
 	if not fn then return end
@@ -156,6 +157,7 @@ local function ApplyMod(job, ent, kind, data)
 	-- normal SetMass runs and the modifier must too.
 	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
+	local m0 = SysTime()
 	if CLIP_MODS[kind] then
 		-- CanTool always passes for the stand-in owner, for this call only (PB.Patches.With restores hook.Run).
 		local orig = hook.Run
@@ -168,6 +170,8 @@ local function ApplyMod(job, ent, kind, data)
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
 		ok, err = pcall(fn, ClipOwner, ent, data)
 	end
+	local ms = (SysTime() - m0) * 1000
+	if ms > ModWorstMs then ModWorst, ModWorstMs = kind, ms end
 	if not ok then Report(job, "entity modifier " .. tostring(kind) .. ": " .. tostring(err)) end
 end
 P.ApplyMod = ApplyMod -- tests
@@ -177,7 +181,10 @@ local function Finish(job, ent, v) -- AD2 Paste, per created entity (the non-sol
 	ent.EntityMods = table.Copy(v.EntityMods)
 	ent.PhysicsObjects = table.Copy(v.PhysicsObjects)
 	if v.CollisionGroup then ent:SetCollisionGroup(v.CollisionGroup) end
+	ModWorst, ModWorstMs = nil, 0
+	local d0 = SysTime()
 	if ent.OnDuplicated then ent:OnDuplicated(v) end
+	DupedMs = (SysTime() - d0) * 1000
 	local mods = ent.EntityMods
 	if type(mods) == "table" then
 		if type(mods.trail) == "table" then
@@ -307,7 +314,7 @@ local function Spawn(job, k, src)
 		if #sp >= 16 then table.remove(sp, 1) end
 		sp[#sp + 1] = { At = CurTime(), Class = v.Class, Model = tostring(v.Model), Ms = ms, CreateMs = (s1 - s0) * 1000,
 			GcKb = math.floor(collectgarbage("count") - g0),
-			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate } }
+			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate, Mod = ModWorst, ModMs = ModWorstMs, Duped = DupedMs } }
 	end
 end
 
