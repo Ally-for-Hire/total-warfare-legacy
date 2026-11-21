@@ -604,12 +604,12 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		local base = (SysTime() - t0) / n
 		for _, cs in ipairs(cases) do
 			local name, fn, reps = cs[1], cs[2], cs[3] or n
-			collectgarbage("stop")
+			collectgarbage("stop") -- restarted on every path: a throwing case must not leave the server's GC off
 			local k0, s0 = collectgarbage("count"), SysTime()
-			for _ = 1, reps do fn() end
+			local ok, err = pcall(function() for _ = 1, reps do fn() end end)
 			local dt, dk = SysTime() - s0, collectgarbage("count") - k0
 			collectgarbage("restart")
-			out.Costs[name] = { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps }
+			out.Costs[name] = ok and { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps } or { Error = tostring(err):sub(1, 200) }
 		end
 		-- The bench reads this as a Lua table (no JSON parser there).
 		local lines = { "return {" }
@@ -1101,31 +1101,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (args[1] == "seats" and " (with seat hooks)" or ""))
 end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md).")
 
--- File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
--- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.
-local ALLOWED = { "^pb_", "^con_logfile$" } -- pb_live_cl_prof is a client command: in singleplayer the console is shared
-timer.Create("PB_LiveCmd", 2, 0, function()
-	local t = file.Read("pb_live/cmd.txt", "DATA")
-	if not t or t == "" then return end
-	file.Write("pb_live/cmd.txt", "")
-	for line in t:gmatch("[^\r\n]+") do
-		-- "cl <pb command>" runs a PB client command on every human client (client profiling, HUD checks).
-		local clCmd = line:match("^%s*cl%s+(pb_.*)$")
-		local cmd = not clCmd and line:match("^%s*(%S+)")
-		if clCmd then
-			for _, p in ipairs(player.GetHumans()) do p:ConCommand(clCmd) end
-			MsgN("[PB-live] sent to clients: " .. clCmd)
-		end
-		local ok = false
-		for _, p in ipairs(ALLOWED) do if cmd and cmd:find(p) then ok = true end end
-		if ok then
-			game.ConsoleCommand(line .. "\n")
-			MsgN("[PB-live] ran: " .. line)
-		elseif not clCmd then
-			MsgN("[PB-live] refused (not a PB command): " .. line)
-		end
-	end
-end)
+-- The file command channel (data/pb_live/cmd.txt) is sv_live_cmd.lua.
 
 -- Player paste watch (owner: "my AdvDupe2 tank comes out unlinked / cannot be entered"): when a player's AdvDupe2 paste
 -- finishes, record its size and run ACF's autotester 3 s later; any player part removed within 2 minutes of spawning is
@@ -1171,20 +1147,30 @@ hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
 		SavePastes()
 	end)
 end)
-do
-	local EMeta = FindMetaTable("Entity")
-	local Orig = EMeta.PBLiveOrigRemove or EMeta.Remove
-	EMeta.PBLiveOrigRemove = Orig
-	EMeta.Remove = function(me, ...)
-		local rec = me.PB_LivePaste
-		if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
-			rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
-				By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
-			SavePastes()
+-- Who removed a watched player part: Entity:Remove is wrapped only while pb_live is 1 (installed and taken off by the
+-- convar), and the original comes back only while our wrapper is still the installed one.
+local function RemoveWatch(on)
+	local eMeta = FindMetaTable("Entity")
+	local cur = eMeta.Remove
+	if on then
+		local orig = eMeta.PBLiveOrigRemove or cur
+		local function Wrapper(me, ...)
+			local rec = me.PB_LivePaste
+			if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
+				rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
+					By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
+				SavePastes()
+			end
+			return orig(me, ...)
 		end
-		return Orig(me, ...)
+		eMeta.PBLiveOrigRemove, eMeta.PBLiveRemoveWrapper, eMeta.Remove = orig, Wrapper, Wrapper
+	elseif eMeta.PBLiveOrigRemove and cur == eMeta.PBLiveRemoveWrapper then
+		eMeta.Remove, eMeta.PBLiveOrigRemove, eMeta.PBLiveRemoveWrapper = eMeta.PBLiveOrigRemove, nil, nil
 	end
 end
+L.RemoveWatch = RemoveWatch
+RemoveWatch(CV:GetBool())
+cvars.AddChangeCallback("pb_live", function(_, _, new) RemoveWatch(new ~= "0") end, "PB_LiveRemoveWatch")
 
 -- Hitch catcher: in singleplayer a slow server tick freezes the client frame. Every tick counts what happened in it
 -- (entities created and removed, ACF damage events, PB paste active, PB scheduler ms); a tick over HITCH_MS is kept
