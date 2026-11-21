@@ -19,6 +19,16 @@ local P = PB.Paste
 -- every P.StepEvery ticks: a vehicle builds over several seconds at a small share of each tick instead of in a burst.
 P.SliceMs = 2.5
 P.StepEvery = 2
+-- A tick that overran the slice (one part can cost 20-110 ms: an ACF crew seat or gearbox) is paid back: the paste rests
+-- that many slices' worth of ticks (at most REST_MAX), so heavy parts never stack and a vehicle builds over seconds.
+local REST_MAX = 66
+P.Rest = 0
+
+--- Rest ticks owed after a paste tick of Ms.
+function P.RestTicks(ms)
+	if ms <= P.SliceMs then return 0 end
+	return math.min(REST_MAX, math.floor((ms - P.SliceMs) / P.SliceMs))
+end
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
@@ -476,6 +486,7 @@ function P.Step()
 	local ms = (SysTime() - t0) * 1000
 	job.Ticks = job.Ticks + 1
 	job.MaxMs = math.max(job.MaxMs, ms)
+	P.Rest = P.RestTicks(ms)
 	if job.InFinal then job.FinalMs, job.InFinal = ms, false end -- the tick after the "final" yield is the final tick
 	if res == "final" then job.InFinal = true end
 	if not ok then return Close(job, res) end
@@ -485,5 +496,6 @@ end
 local StepTick = 0
 PB.Sched.Every("paste_step", 0, function()
 	StepTick = StepTick + 1
+	if P.Rest > 0 then P.Rest = P.Rest - 1 return end
 	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end
 end)
