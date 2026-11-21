@@ -38,7 +38,7 @@ when it is out of date).
 | `pb_fake_drive_unseen` | 0 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sh_config.lua |
-| `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
+| `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
 | `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |

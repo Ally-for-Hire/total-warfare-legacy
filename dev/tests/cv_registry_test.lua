@@ -18,6 +18,19 @@ return function(check, root)
 	for name, key in pairs(moved) do
 		check(info and info[name] and cv[key], "registry: pb_" .. name .. " is a Var in sh_config.lua (PB.CV." .. key .. ")")
 	end
+	-- Every setting sits in one menu group (review P2-3's Rules tabs), and how a change applies is known.
+	local groups = { war = true, zones = true, players = true, infantry = true, perf = true, debug = true, maintenance = true }
+	local apply = { live = true, new = true, rebuild = true }
+	local bad = {}
+	for name, i in pairs(info or {}) do
+		if not groups[i.Group] or not apply[i.Apply] then bad[#bad + 1] = name end
+		local quiet = i.Group == "perf" or i.Group == "debug" or i.Group == "maintenance"
+		if flagsOf["pb_" .. name] and (bit.band(flagsOf["pb_" .. name], 4) == 0) ~= quiet then bad[#bad + 1] = name .. "(notify)" end
+	end
+	table.sort(bad)
+	check(#bad == 0, "registry: every setting has a group and an apply mode; perf, debug and maintenance change quietly (" .. table.concat(bad, " ") .. ")")
+	check(info and info.nav_source.Apply == "rebuild" and info.squad_size.Apply == "new" and info.spawn_exclusion.Apply == "new",
+		"registry: a setting that needs a rebuild or applies to what is made next says so")
 	local notify = 4 -- the harness's FCVAR_NOTIFY
 	check(flagsOf.pb_max_units and bit.band(flagsOf.pb_max_units, notify) ~= 0, "registry: a gameplay setting announces its change")
 	check(flagsOf.pb_governor and bit.band(flagsOf.pb_governor, notify) == 0 and bit.band(flagsOf.pb_debug_record, notify) == 0,
@@ -35,6 +48,16 @@ return function(check, root)
 		for _ in src:gmatch("CreateClientConVar%(") do n = n + 1 end
 		check(n <= (f == "cl_hud" and 1 or 0), "registry: " .. f .. ".lua creates no setting of its own (" .. n .. "; pb_live_focus is internal state)")
 	end
+	-- pb_nav_source is checked: a typo used to match no source and silently forced the grid (the weakest graph).
+	local nav, savedSrc, savedPrint, printed = PB.Nav, rawget(PB.CV, "NavSource"), print, 0
+	local src = "navmeh"
+	PB.CV.NavSource = { GetString = function() return src end }
+	print = function() printed = printed + 1 end
+	local a, b = nav.SourceSetting and nav.SourceSetting(), nav.SourceSetting and nav.SourceSetting()
+	src = "ain"
+	local c = nav.SourceSetting and nav.SourceSetting()
+	print, PB.CV.NavSource = savedPrint, savedSrc
+	check(a == "auto" and b == "auto" and printed == 1 and c == "ain", "registry: an unknown pb_nav_source warns once and builds as auto; a known one is kept")
 	for _, f in ipairs({ "sv_governor", "sv_vnav", "sv_banter", "sv_debug", "sv_insert" }) do
 		local src = io.open(root .. "lua/pb/" .. f .. ".lua"):read("*a")
 		check(not src:find("CreateConVar(", 1, true), "registry: " .. f .. ".lua creates no convar of its own")

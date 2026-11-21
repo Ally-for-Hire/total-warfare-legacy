@@ -26,5 +26,12 @@ return function(check, root)
 	navCalls[2].cb({}, "u")
 	navCalls[3].cb({}, "other")
 	check(#got == 3, "route: requesters do not cancel each other")
+	-- pb_vnav applies at once (review P2-1): lanes built, but switched off, the nav graph answers.
+	local savedCV = rawget(PB.CV, "VNav")
+	PB.VNav.Ready = true
+	PB.CV.VNav = { GetBool = function() return false end }
+	rValue.Request(u, "lane", Vector(0, 0, 0), Vector(1, 0, 0), nil, Take, {})
+	check(#navCalls == 4 and #vnCalls == 1, "route: pb_vnav 0 routes on the nav graph at once, even with lanes built")
+	PB.CV.VNav = savedCV
 	PB.Nav.Request, PB.VNav = savedNav, savedVN
 end

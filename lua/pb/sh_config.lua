@@ -4,15 +4,35 @@ local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
 local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 
 -- The settings registry (review P2-1): every server setting is a Var here. PB.CVInfo[name] holds its metadata for the
--- menu and the docs: Default, Help, Min, Max, Group, Apply ("live": read on use; "new": applies to what is created
--- next; "rebuild": needs a rebuild). Opts.Notify = false: a perf or debug switch, changed without a chat line to all.
+-- menu and the docs: Default, Help, Min, Max, Group (GROUP_OF: the menu's Rules tab) and Apply (APPLY_OF; "live": read
+-- on use; "new": applies to what is created next; "rebuild": needs a rebuild). A perf, debug or maintenance setting
+-- changes without the chat line FCVAR_NOTIFY shows every player.
+local GROUP_OF, APPLY_OF = {}, {}
+for group, names in pairs({
+	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
+		"bypass_player_check", "banter", "banter_gap" },
+	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time" },
+	players = { "players_hostile", "aggro_minutes_per_kill", "aggro_max_minutes", "armed_hostile", "menu_admin_only", "ai_insert_max" },
+	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
+		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
+		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
+	perf = { "fake_drive", "render_trim", "detail_lod", "fake_drive_unseen", "soldier_fake_walk", "unseen_rescue", "unit_sleep",
+		"ghost_travel", "budget_ms", "governor", "vnav" },
+	debug = { "debug_draw", "debug_record" },
+	maintenance = { "nav_source" },
+}) do for _, n in ipairs(names) do GROUP_OF[n] = group end end
+for _, n in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
+	"infantry_engine" }) do APPLY_OF[n] = "new" end
+APPLY_OF.nav_source = "rebuild"
+local QUIET = { perf = true, debug = true, maintenance = true }
+
 PB.Convars = PB.Convars or {}
 PB.CVInfo = PB.CVInfo or {}
-local function Var(name, default, help, min, max, opts)
-	opts = opts or {}
-	local cv = CreateConVar("pb_" .. name, tostring(default), opts.Notify == false and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
+local function Var(name, default, help, min, max)
+	local group = GROUP_OF[name]
+	local cv = CreateConVar("pb_" .. name, tostring(default), QUIET[group] and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
 	PB.Convars[name] = cv
-	PB.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = opts.Group, Apply = opts.Apply or "live" }
+	PB.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = group, Apply = APPLY_OF[name] or "live" }
 	return cv
 end
 
@@ -28,7 +48,7 @@ PB.CV = {
 	PlayersHostile = Var("players_hostile", 0, "1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*).", 0, 1),
 	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
-	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
+	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base).", 0, 8),
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
@@ -70,12 +90,12 @@ PB.CV = {
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
-	Governor       = Var("governor", 1, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1, { Group = "perf", Notify = false }),
-	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1, { Group = "perf", Notify = false }),
-	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1, { Group = "war" }),
-	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600, { Group = "war", Notify = false }),
-	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1, { Group = "debug", Notify = false }),
-	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8, { Group = "players" }),
+	Governor       = Var("governor", 1, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1),
+	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),
+	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),
+	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600),
+	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1),
+	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8),
 }
 
 -- Each player's own settings (HUD, sound): metadata in PB.ClientCVInfo on both realms, the convar only on the client

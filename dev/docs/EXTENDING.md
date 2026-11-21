@@ -72,9 +72,11 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 
 ## Add a setting
 
-Server convars: `Var("name", default, "one-line help", min, max, opts)` in `sh_config.lua` (it becomes `pb_name`, never
-a `CreateConVar` in the system's own file); `opts` = `{ Group = "perf", Apply = "live"|"new"|"rebuild", Notify = false }`
-(Notify false: a perf or debug switch, changed without a chat line to every player); metadata lands in `PB.CVInfo`. Client
+Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`, never a
+`CreateConVar` in the system's own file), and its name in `GROUP_OF` above it (war, zones, players, infantry, perf, debug,
+maintenance: the menu's Rules tab; cv_registry_test fails on a setting with none) and, if it does not apply on use, in
+`APPLY_OF` ("new": what is created next; "rebuild"). Perf, debug and maintenance settings change without the chat line
+every player sees; metadata lands in `PB.CVInfo`. Client
 ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `PB.ClientCV` table of
 `sh_config.lua` (metadata in `PB.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
 whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails

@@ -3,8 +3,11 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
-- Turning the load governor, vehicle lanes, banter pacing or the debug recorder on or off no longer posts a server
-  chat line to every player.
+- Changing a performance, debug or maintenance setting (load governor, vehicle lanes, faked drive, the debug recorder,
+  ...) no longer posts a server chat line to every player; gameplay settings still announce their change.
+- Turning `pb_vnav` off takes effect at once (vehicles stop routing on the lanes); turning it on mid-session builds them.
+- A mistyped `pb_nav_source` (or one in capitals) now warns once and builds the best graph it can, instead of silently
+  falling back to the coarse grid.
 - Spare infantry squads now join the zone the general is actually attacking (or rallying at) instead of a zone the
   commander ranked on its own; while the general holds, they stay put. New vehicles face that zone as they spawn.
 - A general no longer holds its army back waiting for reinforcements while the vehicle cap is already filled by
