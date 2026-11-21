@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle whose gearbox is a chain of boxes no longer fails its drive self-test and gets refunded: the test now puts
+  every box in first gear, as spawning does.
 - A vehicle that changes its mind about a route no longer gets its new path overwritten by the answer to its old
   request (lane and road routes could land out of order).
 - A new vehicle type picks its first routes from what every vehicle of its size learned about getting to that part of

@@ -314,10 +314,8 @@ function Unit:Activate(now)
 
 	PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", true) end)
 	self.TurretsOn = true
-	for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", true) end end
-	local gbValue = PB.ACFLink(t, "Gearbox") if IsValid(gbValue) then gbValue:TriggerInput("Gear", 1) end
-	for gb in pairs(t.GearboxEnds or {}) do if IsValid(gb) then gb:TriggerInput("Gear", 1) end end
-	for gb in pairs(t.GearboxIntermediates or {}) do if IsValid(gb) then gb:TriggerInput("Gear", 1) end end
+	self:SetEngines(true)
+	self:EngageGear1()
 
 	self.CanNeutral = t.CanNeutral and not (t.CanSteer or ctrl:GetForceCarSteering())
 	self.UsesFCS = IsValid(PB.ACFLink(t, "TurretComputer")) or ctrl:GetEnableFCS()
@@ -2209,8 +2207,8 @@ function Unit:SelfTest(now)
 	self.TestStage = self.TestStage + 1
 	if self.TestStage == 1 then
 		if c.SetWireParkingBrake then c:SetWireParkingBrake(t, false) end
-		for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", true) end end
-		local gbValue = PB.ACFLink(t, "Gearbox") if IsValid(gbValue) then gbValue:TriggerInput("Gear", 1) end
+		self:SetEngines(true)
+		self:EngageGear1()
 	elseif self.TestStage == 2 then
 		c:SetForceCarSteering(not c:GetForceCarSteering())
 		self.CanNeutral = t.CanNeutral and not (t.CanSteer or c:GetForceCarSteering())
@@ -2225,6 +2223,21 @@ function Unit:SelfTest(now)
 	end
 	self.TestPos, self.TestYaw, self.TestUntil = self.Pos, self.Baseplate:GetAngles().y, now + DRIVE_TEST
 	return false
+end
+
+local NO_PARTS = {}
+--- Switches every engine on or off (T: the controller table, default self.T).
+function Unit:SetEngines(on, t)
+	for e in pairs((t or self.T or NO_PARTS).Engines or NO_PARTS) do if IsValid(e) then e:TriggerInput("Active", on) end end
+end
+
+--- Puts the gearbox and its end and intermediate boxes in first gear.
+function Unit:EngageGear1()
+	local t = self.T or NO_PARTS
+	local gb = PB.ACFLink(t, "Gearbox")
+	if IsValid(gb) then gb:TriggerInput("Gear", 1) end
+	for e in pairs(t.GearboxEnds or NO_PARTS) do if IsValid(e) then e:TriggerInput("Gear", 1) end end
+	for e in pairs(t.GearboxIntermediates or NO_PARTS) do if IsValid(e) then e:TriggerInput("Gear", 1) end end
 end
 
 --- Does the drivetrain look able to move the vehicle (gearbox, powered wheels, an engine that is on)?
@@ -2444,7 +2457,7 @@ function Unit:Shutdown()
 	if IsValid(self.Ctrl) then
 		local t = self.Ctrl:GetTable()
 		t.Active = false
-		for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", false) end end
+		self:SetEngines(false, t)
 		PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", false) end)
 		pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
 	end
@@ -2537,7 +2550,7 @@ function Unit:Sleep(now)
 	end
 	self.Frozen = frozen
 	local t = self.T
-	for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", false) end end
+	self:SetEngines(false, t)
 	self:SetTurrets(false)
 	pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
 	self.Dormant, self.SleptAt, self.SleepPos, self.CalmSince = true, now, self.Pos, nil
@@ -2553,7 +2566,7 @@ function Unit:WakeUp(why)
 	local now = CurTime()
 	local t = self.T
 	if IsValid(self.Ctrl) and t then
-		for engineValue in pairs(t.Engines or {}) do if IsValid(engineValue) then engineValue:TriggerInput("Active", true) end end
+		self:SetEngines(true, t)
 		self:SetTurrets(true)
 	end
 	self.RestAt = nil
