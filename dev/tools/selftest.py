@@ -185,7 +185,8 @@ def add_job_args(ap):
 
 def launch(map_name):
     cmd = [str(DS / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
-           "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv", "+maxplayers", "8"]
+           "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv", "+maxplayers", "8",
+           "+ip", "127.0.0.2"]  # loopback: no firewall prompt for the server's path (swarm.py LOOPBACK_IP)
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 7  # SW_SHOWMINNOACTIVE: own console (required), minimized, no focus steal

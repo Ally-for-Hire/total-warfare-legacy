@@ -213,4 +213,24 @@ return function(check, root)
 	check(p.RestTicks(27.5) == 10, "paste spread: a 27.5 ms tick rests 10 ticks (its overrun in slices)")
 	check(p.RestTicks(500) == 66, "paste spread: rest is capped at about a second")
 	p.SliceMs = 5
+
+	-- Factory profiler: every target is timed by its name while fn runs (nested calls counted in each), and every
+	-- original is back afterwards, also when fn throws; a target whose function is missing is skipped.
+	local fakeMeta, fakeAcf = {}, {}
+	local function Busy(ms) local t = SysTime() + ms / 1000 while SysTime() < t do end end
+	fakeMeta.PhysicsInitMultiConvex = function() Busy(3) return "phys" end
+	fakeAcf.ComputeVolumetricMesh = function() Busy(4) end
+	fakeAcf.Activate = function() fakeAcf.ComputeVolumetricMesh() return "act" end
+	local origMulti, origVol, origAct = fakeMeta.PhysicsInitMultiConvex, fakeAcf.ComputeVolumetricMesh, fakeAcf.Activate
+	local targets = { { fakeMeta, "PhysicsInitMultiConvex", "MultiConvex" }, { fakeAcf, "Activate", "Activate" },
+		{ fakeAcf, "ComputeVolumetricMesh", "Volumetric" }, { fakeMeta, "PhysicsInitConvex", "Convex" } }
+	local ms, ok, r = p.Profiled(targets, function() fakeMeta.PhysicsInitMultiConvex() return fakeAcf.Activate() end)
+	check(ok and r == "act", "paste prof: the profiled call's result comes back")
+	check(ms.MultiConvex >= 2.5 and ms.Volumetric >= 3.5 and ms.Activate >= 3.5 and ms.Convex == 0,
+		"paste prof: each target's own time, a nested call counted in both (Volumetric inside Activate)")
+	check(fakeMeta.PhysicsInitMultiConvex == origMulti and fakeAcf.ComputeVolumetricMesh == origVol and fakeAcf.Activate == origAct
+		and fakeMeta.PhysicsInitConvex == nil, "paste prof: originals restored; a missing target is not created")
+	ms, ok = p.Profiled(targets, function() error("factory failed") end)
+	check(not ok and fakeAcf.Activate == origAct and fakeMeta.PhysicsInitMultiConvex == origMulti,
+		"paste prof: a throwing factory still restores every original")
 end

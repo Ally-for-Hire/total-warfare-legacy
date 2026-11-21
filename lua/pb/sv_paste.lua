@@ -248,32 +248,56 @@ local function GcAdd(key, k0)
 	return collectgarbage("count")
 end
 -- Where a slow part's time goes (P.Spikes[i].Prof, ms): the engine and ACF calls a factory makes, timed only while PB's
--- own factory call runs (the originals are back before it returns, also on error). Wrappers are made once, so a part
--- costs a few table writes.
-local PROF_KEYS = { "PhysicsInit", "SetModel", "Spawn" }
+-- own factory call runs (the originals are back before it returns, also on error). Wrappers are made once per name and
+-- the target list once per ACF table, so a part costs a few table writes. ACF.Activate runs ACF.ComputeVolumetricMesh
+-- in the same call (a per-triangle pass over the part's physics mesh): Volumetric is counted inside Activate too.
 local ProfOrig, ProfMs, ProfWrap = {}, {}, {}
-for _, key in ipairs(PROF_KEYS) do
-	ProfWrap[key] = function(...)
-		local t0 = SysTime()
-		local a, b, c = ProfOrig[key](...)
-		ProfMs[key] = ProfMs[key] + (SysTime() - t0) * 1000
-		return a, b, c
+local function Wrap(name)
+	local w = ProfWrap[name]
+	if not w then
+		w = function(...)
+			local t0 = SysTime()
+			local a, b, c = ProfOrig[name](...)
+			ProfMs[name] = ProfMs[name] + (SysTime() - t0) * 1000
+			return a, b, c
+		end
+		ProfWrap[name] = w
 	end
+	return w
 end
-ProfWrap.Activate = function(...)
-	local t0 = SysTime()
-	local a, b, c = ProfOrig.Activate(...)
-	ProfMs.Activate = ProfMs.Activate + (SysTime() - t0) * 1000
-	return a, b, c
+
+--- Runs fn(...) with each target { table, key, name } timed into ms[name] (0 when it was not called or is missing),
+--- every original restored afterwards, also when fn throws. Returns ms, pcall's ok and fn's first two results.
+function P.Profiled(targets, fn, ...)
+	for i = 1, #targets do
+		local t = targets[i]
+		local tbl, key, name = t[1], t[2], t[3]
+		local f = tbl and tbl[key]
+		ProfMs[name] = 0
+		if type(f) == "function" then ProfOrig[name], tbl[key] = f, Wrap(name) else ProfOrig[name] = nil end
+	end
+	local ok, a, b = pcall(fn, ...)
+	for i = #targets, 1, -1 do
+		local t = targets[i]
+		local f = ProfOrig[t[3]]
+		if f then t[1][t[2]], ProfOrig[t[3]] = f, nil end
+	end
+	return ProfMs, ok, a, b
 end
+
+local ProfTargets, ProfAcf, ProfMeta
 local function ProfCreate(v)
 	local meta, acf = FindMetaTable and FindMetaTable("Entity"), ACF
-	if meta then for _, key in ipairs(PROF_KEYS) do ProfOrig[key], ProfMs[key] = meta[key], 0 meta[key] = ProfWrap[key] end end
-	local hasAct = acf and type(acf.Activate) == "function"
-	if hasAct then ProfOrig.Activate, ProfMs.Activate = acf.Activate, 0 acf.Activate = ProfWrap.Activate end
-	local ok, ent = pcall(Create, v)
-	if meta then for _, key in ipairs(PROF_KEYS) do meta[key] = ProfOrig[key] end end
-	if hasAct then acf.Activate = ProfOrig.Activate end
+	if not ProfTargets or acf ~= ProfAcf or meta ~= ProfMeta then
+		ProfTargets, ProfAcf, ProfMeta = {}, acf, meta
+		for _, k in ipairs({ { "PhysicsInit", "PhysicsInit" }, { "SetModel", "SetModel" }, { "Spawn", "Spawn" },
+			{ "PhysicsInitMultiConvex", "MultiConvex" }, { "PhysicsInitConvex", "Convex" } }) do
+			ProfTargets[#ProfTargets + 1] = { meta, k[1], k[2] }
+		end
+		ProfTargets[#ProfTargets + 1] = { acf, "Activate", "Activate" }
+		ProfTargets[#ProfTargets + 1] = { acf, "ComputeVolumetricMesh", "Volumetric" }
+	end
+	local _, ok, ent = P.Profiled(ProfTargets, Create, v)
 	return ok, ent
 end
 P.ProfMs = ProfMs
@@ -314,7 +338,9 @@ local function Spawn(job, k, src)
 		if #sp >= 16 then table.remove(sp, 1) end
 		sp[#sp + 1] = { At = CurTime(), Class = v.Class, Model = tostring(v.Model), Ms = ms, CreateMs = (s1 - s0) * 1000,
 			GcKb = math.floor(collectgarbage("count") - g0),
-			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate, Mod = ModWorst, ModMs = ModWorstMs, Duped = DupedMs } }
+			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate,
+				MultiConvex = ProfMs.MultiConvex, Convex = ProfMs.Convex, Volumetric = ProfMs.Volumetric,
+				Mod = ModWorst, ModMs = ModWorstMs, Duped = DupedMs } }
 	end
 end
 

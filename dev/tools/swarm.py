@@ -165,10 +165,16 @@ def wait_for_capacity(need, slot):
         waited += 5
 
 
+# Loopback only: listening on the LAN raises a Windows Firewall prompt for every new srcds.exe path, and nothing joins a
+# swarm clone. Not 127.0.0.1, which GMod never puts on the wire (gmod_server.py LOOPBACK_IP).
+LOOPBACK_IP = "127.0.0.2"
+
+
 def launch(root, map_name, n):
     cmd = [str(root / "srcds.exe"), "-console", "-condebug", "-game", "garrysmod", "+gamemode", "sandbox",
            "+map", map_name, "+sv_lan", "1", "-tickrate", "66", "+sv_hibernate_think", "1", "-nohltv",
-           "+maxplayers", "8", "-port", str(BASE_PORT + n), "-clientport", str(BASE_PORT + 100 + n)]
+           "+maxplayers", "8", "-port", str(BASE_PORT + n), "-clientport", str(BASE_PORT + 100 + n),
+           "+ip", LOOPBACK_IP]
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 7  # minimized, no focus steal
