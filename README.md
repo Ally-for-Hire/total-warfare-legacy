@@ -90,6 +90,8 @@ bundled entries refresh from ACF's packs on every map load.
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
+- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ) to be repaired,
+  rearmed and refuelled for free; not while under fire (`pb_resupply`, `pb_resupply_radius`).
 - **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
   does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
   anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only

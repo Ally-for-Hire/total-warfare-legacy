@@ -8,13 +8,41 @@ local cam_Start3D2D, cam_End3D2D, draw_SimpleTextOutlined = cam.Start3D2D, cam.E
 local BLACK = Color(0, 0, 0, 220)
 local Tmp, Ang = Vector(), Angle()
 local LABEL_DIST_SQR = 3000 * 3000
+local DEPOT_COL = Color(0, 208, 255)
+local Depot = GetConVar("pb_resupply")
+
+-- The depot (sv_resupply.lua): client-only crates beside the HQ, parented so they follow it; nothing is networked.
+local CRATES = {
+	{ "models/items/ammocrate_smg1.mdl", Vector(90, 40, 0), Angle(0, 90, 0) },
+	{ "models/items/ammocrate_rockets.mdl", Vector(90, -40, 0), Angle(0, 90, 0) },
+	{ "models/items/item_item_crate.mdl", Vector(70, 0, 0), Angle(0, 20, 0) },
+}
+
+function ENT:MakeCrates()
+	if self.PB_Crates then return end
+	local list = {}
+	for i, c in ipairs(CRATES) do
+		local m = ClientsideModel(c[1], RENDERGROUP_OPAQUE)
+		if IsValid(m) then
+			m:SetParent(self)
+			m:SetLocalPos(c[2])
+			m:SetLocalAngles(c[3])
+			m:SetColor(Color(150, 235, 255))
+			list[i] = m
+		end
+	end
+	self.PB_Crates = list
+end
 
 function ENT:Initialize()
 	PB.ClientBases[self] = true
+	self:MakeCrates()
 end
 
 function ENT:OnRemove()
 	if PB.ClientBases then PB.ClientBases[self] = nil end
+	for _, m in pairs(self.PB_Crates or {}) do if IsValid(m) then m:Remove() end end
+	self.PB_Crates = nil
 end
 
 function ENT:Draw()
@@ -31,6 +59,8 @@ function ENT:Draw()
 		self.PB_Label = string.format("%d/%d vehicles  |  %d supply  |  %d zones", self:GetUnitCount(), self:GetMaxUnits(), self:GetPoints(), self:GetZonesHeld())
 		self.PB_Name = self:GetFactionName()
 		self.PB_NameCol = self:GetColorObj()
+		self.PB_Depot = PB.L("base.depot", "SUPPLY DEPOT - park here to repair, rearm and refuel")
+		if not self.PB_Crates then self:MakeCrates() end
 	end
 
 	Tmp:Set(p)
@@ -40,5 +70,6 @@ function ENT:Draw()
 	cam_Start3D2D(Tmp, Ang, 0.25)
 		draw_SimpleTextOutlined(self.PB_Name, "DermaLarge", 0, 0, self.PB_NameCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, BLACK)
 		draw_SimpleTextOutlined(self.PB_Label, "DermaDefaultBold", 0, 4, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK)
+		if not Depot or Depot:GetBool() then draw_SimpleTextOutlined(self.PB_Depot, "DermaDefaultBold", 0, 22, DEPOT_COL, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK) end
 	cam_End3D2D()
 end

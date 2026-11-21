@@ -87,6 +87,12 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Added
+- **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
+  are not at war with and your vehicle is repaired, rearmed and refuelled for free, as often as you like (not while it is
+  being shot). A PB vehicle that went home out of ammo is rearmed there and goes back to the fight instead of being
+  recycled. `pb_resupply 0` turns depots off.
+- **All settings in the menu:** PB Command > Tuning ends with an "All settings" card holding every server setting not
+  already on the page, so nothing customizable needs the console.
 - Everything for developing the mod now lives in `dev/`; `python dev/tools/package.py` builds a clean copy with only
   what players need.
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.

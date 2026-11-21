@@ -720,10 +720,11 @@ end
 local function BuildTuning(page, panels)
 	page:Add("PBUI_Head"):Set(LT("Tuning"), LT("Settings"), LT("Server rules apply to everyone (admins). Your HUD and sound are just for you."))
 	local scroll = UI.Scroll(page)
-	local admin = {}
+	local admin, shown = {}, {}
 
 	-- A server setting: a slider (Min..Max, Dec decimals) or, without Min, a toggle.
 	local function Server(card, name, title, hint, min, max, dec)
+		shown[name] = true
 		local cv = GetConVar("pb_" .. name)
 		local ctl
 		if min then
@@ -769,6 +770,10 @@ local function BuildTuning(page, panels)
 	Server(field, "zone_count", "Auto zone count", nil, 0, 26)
 	Server(field, "zone_radius", "Default zone radius", nil, 150, 4000)
 
+	local depot = Card(scroll, "Supply depots", "admins")
+	Server(depot, "resupply", "Bases repair, rearm and refuel", "Park by a friendly base; not while under fire")
+	Server(depot, "resupply_radius", "Depot radius (units)", nil, 100, 5000)
+
 	local inf = Card(scroll, "Infantry", "admins")
 	Server(inf, "infantry", "Bases field infantry squads")
 	Server(inf, "squads_per_base", "Squads per base", nil, 0, 8)
@@ -803,6 +808,32 @@ local function BuildTuning(page, panels)
 		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end } })
 	ButtonRow(veh, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
 		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end } })
+
+	-- Every other server setting (PB.Convars), so nothing customizable needs the console: a toggle for 0..1, a slider for a
+	-- bounded value, a text field (applied on Enter) otherwise. Debug-only settings stay with Maintenance.
+	shown.debug_draw = true
+	local rest = {}
+	for name in pairs(PB.Convars or {}) do if not shown[name] then rest[#rest + 1] = name end end
+	table.sort(rest)
+	if #rest > 0 then
+		local all = Card(scroll, "All settings", "admins")
+		for _, name in ipairs(rest) do
+			local cv = PB.Convars[name]
+			local lo, hi = cv:GetMin(), cv:GetMax()
+			local title, hint = (name:gsub("_", " ")), cv:GetHelpText()
+			if lo == 0 and hi == 1 then
+				Server(all, name, title, hint)
+			elseif lo and hi then
+				Server(all, name, title, hint, lo, hi, hi - lo <= 10 and 2 or 0)
+			else
+				local e = Entry()
+				e:SetValue(cv:GetString())
+				e.OnEnter = function(self) PB.Cmd("cvar", { name = name, value = tonumber(self:GetValue()) or self:GetValue() }) end
+				UI.Row(all, title, hint, e, Px(220))
+				admin[#admin + 1] = e
+			end
+		end
+	end
 
 	local maint = Card(scroll, "Maintenance", "admins", C.Warn)
 	Server(maint, "debug_draw", "Debug overlay", "Paths and aim lines")

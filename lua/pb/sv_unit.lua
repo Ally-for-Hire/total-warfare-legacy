@@ -1637,7 +1637,14 @@ function Unit:Slow(now)
 	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
 	if order and order.Type == "retreat" and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
-		return self:Recycle()
+		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
+		if PB.Resupply and PB.Resupply.Unit(self) then
+			Units.Rearmed = (Units.Rearmed or 0) + 1
+			self:SetOrder(nil)
+			order = nil
+		else
+			return self:Recycle()
+		end
 	end
 
 	if self.TestUntil and self:SelfTest(now) then return end
