@@ -2,6 +2,10 @@
 
     python dev/tools/live.py start [--map gm_bigcity_improved_lite]   launch the client into a singleplayer map (or, when it
                                                                   is already running, turn live reports and logging on)
+    python dev/tools/live.py start --dedicated [--map M] [--players N] [--preset "ACF Ultimate"]
+                                                                  run PB on a dedicated server (srcds instance "pb", built by
+                                                                  GMod-LLM-Wiki/tools/gmod_server.py) and join it with the
+                                                                  client: real server tick costs, without client frames
     python dev/tools/live.py cmd "<console command>" [...]            run console commands in the running client
     python dev/tools/live.py report [--seats]                         write and print a live report (pb_live_report)
     python dev/tools/live.py watch                                    stream PB problems from the client console (one per line)
@@ -24,13 +28,31 @@ GM = pathlib.Path(r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod")
 EXE = GM / "gmod.exe"
 REPORT = GM / "garrysmod" / "data" / "pb_live" / "report.json"
 LOG = GM / "garrysmod" / "console.log"
+# Dedicated mode: the instance shares data/pb, pb_bases (dev.txt turns the live tools on) and pb_live with the client, so
+# the command file and reports work unchanged; only the server's console log lives in the instance.
+GMOD_SERVER = pathlib.Path(r"C:\Users\owner\Documents\GMod-LLM-Wiki\tools\gmod_server.py")
+INSTANCE = pathlib.Path(r"C:\Users\owner\gmodds\instances\pb")
+SHARED_DATA = ("pb", "pb_bases", "pb_live")
+
+
+def dedicated_running():
+    m = INSTANCE / "gmod_server.json"
+    pid = json.loads(m.read_text(encoding="utf-8")).get("pid") if m.exists() else None
+    if not pid:
+        return False
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    return f'"{pid}"' in out
+
+
+def server_log():
+    return INSTANCE / "garrysmod" / "console.log" if dedicated_running() else LOG
 PATTERNS = ("[pb_npc_bases]", "lua/pb/", "[PB-stall] RECYCLE", "[PB-stall] GIVE UP", "[PB-stall] DESPAWN", "paste failed",
             "pausing vehicle", "prop protection rejected", "[PB-live]", "TEAM KILL", "vehicle lanes")
 
 
 def running():
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
-    return "gmod.exe" in out
+    return "gmod.exe" in out or dedicated_running()
 
 
 CMDFILE = GM / "garrysmod" / "data" / "pb_live" / "cmd.txt"
@@ -73,6 +95,22 @@ def start(map_name, players=1):
         sys.exit("PB did not report in 300 s (map missing or addon not loaded?)")
     send("pb_live 1")
     print("PB loaded; live reports every 10 s")
+
+
+def start_dedicated(map_name, players, preset):
+    if dedicated_running():
+        send("pb_live 1")
+        print("dedicated server already running: live reports turned on")
+        return
+    if "gmod.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout:
+        sys.exit("close the client first: a listen server holds the game port (the client rejoins once the server is up)")
+    addons = ["--addons", "preset", "--preset", preset] if preset else ["--addons", "client"]
+    argv = [sys.executable, str(GMOD_SERVER), "up", "pb", *addons, "--share-data", *SHARED_DATA, "--map", map_name,
+            "--maxplayers", str(max(2, players)), "--join"]
+    if subprocess.run(argv).returncode != 0:
+        sys.exit("gmod_server.py could not start the instance")
+    send("pb_live 1")
+    print("PB live reports on (dedicated server)")
 
 
 def wait_for(match, pos, timeout):
@@ -145,8 +183,10 @@ def report_events(r, seen, last):
 
 
 def watch():
-    """Follows console.log from its current end and the live report; prints only PB-relevant problems (for a monitor)."""
-    pos = LOG.stat().st_size if LOG.exists() else 0
+    """Follows console.log (the server's, in dedicated mode) from its current end and the live report; prints only
+    PB-relevant problems (for a monitor)."""
+    log = server_log()
+    pos = log.stat().st_size if log.exists() else 0
     rep_mtime, seen, last = REPORT.stat().st_mtime if REPORT.exists() else 0, {}, {}
     while True:
         if REPORT.exists() and REPORT.stat().st_mtime > rep_mtime:
@@ -156,12 +196,12 @@ def watch():
                     print(line, flush=True)
             except (ValueError, OSError):
                 pass
-        if LOG.exists():
-            size = LOG.stat().st_size
+        if log.exists():
+            size = log.stat().st_size
             if size < pos:
                 pos = 0  # the client restarted and the log was truncated
             if size > pos:
-                with open(LOG, "rb") as f:
+                with open(log, "rb") as f:
                     f.seek(pos)
                     chunk = f.read(size - pos)
                 pos = size
@@ -175,12 +215,13 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="what", required=True)
     s = sub.add_parser("start"); s.add_argument("--map", default="gm_bigcity_improved_lite"); s.add_argument("--players", type=int, default=1)
+    s.add_argument("--dedicated", action="store_true"); s.add_argument("--preset")
     c = sub.add_parser("cmd"); c.add_argument("commands", nargs="+")
     r = sub.add_parser("report"); r.add_argument("--seats", action="store_true")
     sub.add_parser("watch")
     a = ap.parse_args()
     if a.what == "start":
-        start(a.map, a.players)
+        start_dedicated(a.map, a.players, a.preset) if a.dedicated else start(a.map, a.players)
     elif a.what == "cmd":
         if not running():
             sys.exit("the client is not running")
