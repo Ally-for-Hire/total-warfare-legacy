@@ -42,10 +42,13 @@ local function Outdoors(p)
 end
 PB.WarOutdoors = Outdoors
 
-local function NavCandidates(anchor)
+-- A map-wide start keeps to the height the player aims at (owner: maps with separate areas at very different heights):
+-- open ground within VERT_BAND of the aimed point's height, else anywhere.
+local VERT_BAND = 1500
+local function NavCandidates(anchor, aimZ)
 	local nav = PB.Nav
 	if not (nav and nav.Ready and nav.Count > 0) then return end
-	local root = nav.Nearest(anchor)
+	local root = anchor and nav.Nearest(anchor) -- no anchor: a map-wide start, on the largest open ground
 	local compOf = nav.DryComp or nav.Comp -- dry pieces: no war split across water
 	local comp = root and compOf[root]
 	-- The piece under the crosshair is the war's piece: the player aimed at it, so it is on the surface they can see.
@@ -72,14 +75,19 @@ local function NavCandidates(anchor)
 	end
 	local stride = math.max(1, math.floor(nav.Count / 1500))
 	-- Sample the graph, counting nodes under open sky per connected piece.
-	local sky, skyBest, skyBestN, outdoor = {}, nil, 0, {}
-	for n = 1, nav.Count, stride do
-		local c = compOf[n]
-		if c and Outdoors(nav.Pos[n]) then
-			outdoor[#outdoor + 1] = n
-			sky[c] = (sky[c] or 0) + 1
-			if sky[c] > skyBestN then skyBest, skyBestN = c, sky[c] end
+	local sky, skyBest, skyBestN, outdoor
+	for pass = aimZ and 1 or 2, 2 do
+		sky, skyBest, skyBestN, outdoor = {}, nil, 0, {}
+		for n = 1, nav.Count, stride do
+			local c = compOf[n]
+			local p = nav.Pos[n]
+			if c and (pass == 2 or math.abs(p.z - aimZ) < VERT_BAND) and Outdoors(p) then
+				outdoor[#outdoor + 1] = n
+				sky[c] = (sky[c] or 0) + 1
+				if sky[c] > skyBestN then skyBest, skyBestN = c, sky[c] end
+			end
 		end
+		if skyBestN >= 20 then break end -- enough open ground at the aimed height
 	end
 	if skyBestN > 0 then
 		-- The player's own piece when it has room under the sky; else the piece with the most open ground.
@@ -181,8 +189,9 @@ local function ScheduleZones()
 	timer.Simple(2.5, Try)
 end
 
---- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases).
-local function Place(ply, count, add, useNav)
+--- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases). MapWide
+--- ("Start war"): the player's aim plays no part; the armies stand equidistant from the map's centre on NC.WarAxis.
+local function Place(ply, count, add, useNav, mapWide)
 	local existing = PB.ActiveBases()
 	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
 	local tr = ply:GetEyeTrace()
@@ -194,7 +203,8 @@ local function Place(ply, count, add, useNav)
 	local anchor = here
 	if add and existing[1] then anchor = existing[1]:GetPos() end
 	local cands, comps
-	if useNav then cands, comps = NavCandidates(anchor) end
+	local wide = mapWide and not add
+	if useNav then cands, comps = NavCandidates(not wide and anchor or nil, wide and here.z or nil) end
 	local sep
 	if cands and #cands > 0 then
 		sep = NC.WarSeparation(NC.Extent(cands))
@@ -208,8 +218,12 @@ local function Place(ply, count, add, useNav)
 	for _, b in ipairs(existing) do anchors[#anchors + 1] = { x = b:GetPos().x, y = b:GetPos().y } end
 	if not add then
 		-- A map preset only when the player did not aim anywhere (looking at the sky): an aimed start goes where it points.
-		want = not aimed and PresetWants(cands, count) or nil
-		if want then
+		want = not wide and not aimed and PresetWants(cands, count) or nil
+		if wide and useNav and comps then
+			local cx, cy = NC.WarCenter(cands)
+			center = Vector(cx, cy, here.z)
+			want = NC.WantPoints(cx, cy, count == 2 and NC.WarAxis(cands, cx, cy, sep / 2) or math.random(0, 359), count, sep / 2)
+		elseif want then
 			sep = math.sqrt((want[1].x - want[2].x) ^ 2 + (want[1].y - want[2].y) ^ 2)
 			center = Vector((want[1].x + want[2].x) / 2, (want[1].y + want[2].y) / 2, here.z)
 		else

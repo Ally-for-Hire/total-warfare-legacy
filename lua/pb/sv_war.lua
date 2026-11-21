@@ -43,7 +43,7 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
 	end
 
-	local made, err = War.Place(ply, need, add, navOk)
+	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
 	if not made then return Say(ply, err, true) end
 
 	local all = PB.ActiveBases()
@@ -88,7 +88,7 @@ concommand.Add("pb_war_start", function(ply)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
 	if not IsValid(host) or not PB.Allowed(ply, "edit") then return end
 	War.Start(host, { sides = 2 })
-end, nil, "Start a war where the (host) player is aiming, same as the menu's Start a war here.")
+end, nil, "Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war.")
 
 concommand.Add("pb_war_end", function(ply, _, args)
 	local all = args[1] == "all"

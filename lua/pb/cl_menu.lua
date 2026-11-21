@@ -418,7 +418,7 @@ local function BuildCommand(page, panels)
 		head:Set(LT("Command"), title, sub)
 
 		if #bases < 2 then
-			go:SetText(UI.Upper(edit and LT("Start a war here") or LT("Waiting for an admin to start the war")))
+			go:SetText(UI.Upper(edit and LT("Start war") or LT("Waiting for an admin to start the war")))
 			go:SetEnabled(edit)
 			go.Action = edit and function() PB.Cmd("war_start", { sides = 2 }) end or nil
 		elseif myBase then

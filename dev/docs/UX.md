@@ -11,7 +11,7 @@ The player never decides something the server can infer. Count decisions removed
 
 | Before | Now |
 | --- | --- |
-| Aim at ground, press "Spawn new base", repeat, set names, colours, alliance numbers, difficulty | One button, **Start a war here**. The server picks two far-apart, flat, dry, clear spots on the largest connected part of the navigation (or a known spawn pair on `gm_emp_*` / `gm_bigcity_improved`), names and colours from the free palette slot, difficulty adapts |
+| Aim at ground, press "Spawn new base", repeat, set names, colours, alliance numbers, difficulty | One button, **Start war**. The server picks two flat, dry, clear spots equidistant from the centre of the largest open area at the aimed height, on an axis it chooses (varied from war to war), names and colours from the free palette slot, difficulty adapts |
 | Choose a side by clicking a base then a button | **Fight for the side that needs help** (weakest side by vehicles, supply, zones), or one Join button per side |
 | Difficulty slider per base | None on the first screen. `PB.NetCheck.AdaptDifficulty` (sv_war.lua `war_director`, every 30 s) eases a side that stays far ahead and sharpens one far behind, within Regular..Ace, two readings in a row and a 90 s cooldown. The Advanced Bases tab can turn it off per base |
 | Read the console for why nothing spawns | The menu lists every problem as one sentence, with a button where a fix exists |
@@ -32,19 +32,20 @@ Top to bottom: headline ("NO WAR YET" / "RED LIONS VS BLUE WOLVES"), one sentenc
 button; below it the Sides card (one row per side: colour, vehicles bar, supply, zones, kills, a Join button) and on the
 right the Alerts card (each problem with its fix) and War controls (Add another side, End the war, War HUD).
 
-The big button is one of: *Start a war here* (admin, fewer than two sides), *Waiting for an admin to start the war*
+The big button is one of: *Start war* (admin, fewer than two sides), *Waiting for an admin to start the war*
 (disabled, non-admin), *Fight for the side that needs help*, *Leave X*. Admin-only buttons are hidden for non-admins, not
 greyed out. *End the war* asks for confirmation (it removes every army).
 
-### Server flow for "Start a war here" (`lua/pb/sv_war.lua`, ground in `sv_war_place.lua`, decisions in `sv_netcheck.lua`)
+### Server flow for "Start war" (`lua/pb/sv_war.lua`, ground in `sv_war_place.lua`, decisions in `sv_netcheck.lua`)
 
 1. Admin gate (`PB.CanEdit`) and rate limit (cost 8, 4 s cooldown per player, 12 tokens/s with burst 30).
 2. Navigation not ready: remember the request, start the navigation build, tell the player; the war starts by itself on
    `PB_NavReady` (90 s timeout, then it starts with ring placement).
-3. Candidates: nav nodes of the connected piece containing the player (or the biggest piece), strided to about 700.
-   Wanted points: the known pair from `PB.MapPresets` (whole-map spawns, used as they are) when every point has a node
-   within 2500 u, else two points opposite each other around the middle of the drivable area (`NC.WarCenter`), across
-   the player's line of sight, spaced by most of the area (`WarSeparation`: 75 % of its extent, 3500 u minimum, at most
+3. Candidates: open-sky nav nodes of the largest connected piece within 1500 u of the height the player aims at (owner,
+   STATE 202: maps with separate areas at very different heights), else of the largest open piece anywhere; strided to
+   about 700. Wanted points: two points opposite each other around the middle of that area (`NC.WarCenter`) on the axis
+   `NC.WarAxis` picks (12 axes scored by ground near both ends and equal distance from the centre; a random one of the
+   near-best, so wars vary; the aim's direction plays no part), spaced by most of the area (`WarSeparation`: 75 % of its extent, 3500 u minimum, at most
    85 %). Map-wide by design (owner, STATE 185): the cap at 8000 u kept a war on bigcity inside one district.
 4. `PickSpots` takes the nearest candidate to each wanted point that keeps its distance from existing bases, stays in the
    same connected piece as the first pick, and passes the ground check (down-trace, slope, no water, no sky, clear hull).
@@ -149,7 +150,7 @@ console. Start the game yourself; automation never does.
    lines, they are the whole bug report. Also look at `garrysmod/clientside_errors.txt`.
 2. (15 s) Hold C and click **PB Command**. **Expect:** a dark window with PB COMMAND top left, six areas on the left
    rail, a headline and a big button. If it does not open, run `pb_menu` in the console and note which worked.
-3. (30 s) Press **Start a war here** (you need to be admin, or in single player). **Expect:** chat message "Getting the map
+3. (30 s) Press **Start war** (you need to be admin, or in single player). **Expect:** chat message "Getting the map
    ready..." or "War started: A vs B", two bases appear far apart on open ground, their names and colours differ, zones
    appear within a few seconds. **Report:** whether a base landed somewhere silly (inside a wall, in water, on a slope).
 4. (30 s) Look at the menu: sides list shows both armies with vehicles, supply, zones; the problem list is either empty or

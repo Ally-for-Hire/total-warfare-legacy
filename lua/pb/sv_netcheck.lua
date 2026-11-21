@@ -214,6 +214,33 @@ function NC.WarCenter(cands)
 	return (x0 + x1) / 2, (y0 + y1) / 2
 end
 
+--- The axis through (Cx, Cy) a two-army war stands on, in degrees (0..165; the armies go to both ends, Half from the
+--- centre). Each axis scores how far its ends lie from real ground (Cands) plus how unequal the two bases' distances
+--- from the centre would be; one of the near-best is picked with Rnd(n) -> 1..n (math.random by default), so wars vary.
+function NC.WarAxis(cands, cx, cy, half, rnd)
+	local scores, best = {}, huge
+	for k = 0, 11 do
+		local a = math.rad(k * 15)
+		local dx, dy = math.cos(a) * half, math.sin(a) * half
+		local e1, e2, r1, r2 = huge, huge, 0, 0
+		for i = 1, #cands do
+			local c = cands[i]
+			local d1 = (c.x - cx - dx) ^ 2 + (c.y - cy - dy) ^ 2
+			local d2 = (c.x - cx + dx) ^ 2 + (c.y - cy + dy) ^ 2
+			if d1 < e1 then e1, r1 = d1, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
+			if d2 < e2 then e2, r2 = d2, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
+		end
+		local s = math.sqrt(e1) + math.sqrt(e2) + math.abs(math.sqrt(r1) - math.sqrt(r2))
+		scores[k + 1] = s
+		if s < best then best = s end
+	end
+	local good = {}
+	for k = 1, 12 do
+		if scores[k] <= best + max(600, best * 0.25) then good[#good + 1] = (k - 1) * 15 end
+	end
+	return good[(rnd or math.random)(#good)] or 0
+end
+
 --- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
 function NC.ExclusionFor(dist, default)
 	return min(default, max(600, dist * 0.3))

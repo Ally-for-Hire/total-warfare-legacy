@@ -19,7 +19,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
-3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
+3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
    soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a

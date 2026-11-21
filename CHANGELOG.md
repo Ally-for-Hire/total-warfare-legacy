@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- **Start war** replaces "Start a war here": the two armies stand equidistant from the centre of the map on an axis
+  the war picks (different from war to war), at the height you are aiming at, so a map with separate areas at very
+  different heights starts the war on the level you look at. The PB Command button and `pb_war_start` both do this.
 - Vehicles no longer sit staring at a wall. One grinding its nose on a wall, or pushing into one while turning toward an
   enemy, now counts as stuck and backs off; a vehicle with no reverse gear rolls back on full lock instead of driving
   into the wall again, and one wrongly marked as having no reverse finds out it does.
