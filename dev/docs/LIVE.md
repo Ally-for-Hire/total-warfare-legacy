@@ -13,7 +13,7 @@ note says otherwise; any other name writes the regular report.
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
-| `python dev/tools/live.py start --dedicated [--map M] [--players N] [--preset NAME]` | runs PB on a dedicated server (srcds instance `pb` from `GMod-LLM-Wiki/tools/gmod_server.py`, data/pb, pb_bases, pb_live shared with the client so cmd.txt and reports work unchanged) and joins it with the client: server tick cost without client frames folded in. Close the client first; `watch` then follows the server's console.log |
+| `python dev/tools/live.py start --dedicated [--map M] [--players N] [--tools] [--preset NAME]` | runs PB on a dedicated server with the bare-minimum "pb" addon profile (plus the map's Workshop item; `--tools` adds small building tools) (srcds instance `pb` from `GMod-LLM-Wiki/tools/gmod_server.py`, data/pb, pb_bases, pb_live shared with the client so cmd.txt and reports work unchanged) and joins it with the client: server tick cost without client frames folded in. Close the client first; `watch` then follows the server's console.log |
 | `python dev/tools/live.py cmd "<cmd>"` | runs console commands in the running client (`gmod.exe -hijack`) |
 | `python dev/tools/live.py report [--seats]` | `pb_live_report`: writes and prints `data/pb_live/report.json` |
 | `python dev/tools/live.py watch` | follows `garrysmod/console.log` and prints PB problem lines only (errors, recycles, give-ups, paste failures, team kills) |

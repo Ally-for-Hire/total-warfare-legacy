@@ -2,10 +2,12 @@
 
     python dev/tools/live.py start [--map gm_bigcity_improved_lite]   launch the client into a singleplayer map (or, when it
                                                                   is already running, turn live reports and logging on)
-    python dev/tools/live.py start --dedicated [--map M] [--players N] [--preset "ACF Ultimate"]
+    python dev/tools/live.py start --dedicated [--map M] [--players N] [--tools] [--preset "ACF Ultimate"]
                                                                   run PB on a dedicated server (srcds instance "pb", built by
                                                                   GMod-LLM-Wiki/tools/gmod_server.py) and join it with the
-                                                                  client: real server tick costs, without client frames
+                                                                  client: real server tick costs, without client frames.
+                                                                  Addons: the "pb" profile (PB's bare minimum + the map's
+                                                                  Workshop item); --tools adds small building tools
     python dev/tools/live.py cmd "<console command>" [...]            run console commands in the running client
     python dev/tools/live.py report [--seats]                         write and print a live report (pb_live_report)
     python dev/tools/live.py watch                                    stream PB problems from the client console (one per line)
@@ -97,14 +99,14 @@ def start(map_name, players=1):
     print("PB loaded; live reports every 10 s")
 
 
-def start_dedicated(map_name, players, preset):
+def start_dedicated(map_name, players, preset, tools=False):
     if dedicated_running():
         send("pb_live 1")
         print("dedicated server already running: live reports turned on")
         return
     if "gmod.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout:
         sys.exit("close the client first: a listen server holds the game port (the client rejoins once the server is up)")
-    addons = ["--addons", "preset", "--preset", preset] if preset else ["--addons", "client"]
+    addons = ["--profile", "pb"] + (["--tools"] if tools else []) + (["--addons", "preset", "--preset", preset] if preset else [])
     argv = [sys.executable, str(GMOD_SERVER), "up", "pb", *addons, "--share-data", *SHARED_DATA, "--map", map_name,
             "--maxplayers", str(max(2, players)), "--join"]
     if subprocess.run(argv).returncode != 0:
@@ -215,13 +217,13 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="what", required=True)
     s = sub.add_parser("start"); s.add_argument("--map", default="gm_bigcity_improved_lite"); s.add_argument("--players", type=int, default=1)
-    s.add_argument("--dedicated", action="store_true"); s.add_argument("--preset")
+    s.add_argument("--dedicated", action="store_true"); s.add_argument("--preset"); s.add_argument("--tools", action="store_true")
     c = sub.add_parser("cmd"); c.add_argument("commands", nargs="+")
     r = sub.add_parser("report"); r.add_argument("--seats", action="store_true")
     sub.add_parser("watch")
     a = ap.parse_args()
     if a.what == "start":
-        start_dedicated(a.map, a.players, a.preset) if a.dedicated else start(a.map, a.players)
+        start_dedicated(a.map, a.players, a.preset, a.tools) if a.dedicated else start(a.map, a.players)
     elif a.what == "cmd":
         if not running():
             sys.exit("the client is not running")
