@@ -218,6 +218,9 @@ def verdict(r):
         pb_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()
                     if re.search(r"\[pb_npc_bases\]|addons/pb_npc_bases/lua", l, re.I) and re.search(r"attempt to|error", l, re.I)]
     want = r["job"].get("units", 0)
+    # The global cap (pb_max_units, shared fairly) can hold a base below its own MaxUnits: expect its fair share then.
+    if r.get("cap") is not None and rows and rows[-1]["bases"]:
+        want = min(want, r["cap"] // len(rows[-1]["bases"]))
     most = {}
     last_bases = rows[-1]["bases"] if rows else []
     for x in rows:

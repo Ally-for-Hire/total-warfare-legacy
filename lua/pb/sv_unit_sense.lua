@@ -381,12 +381,13 @@ end
 -- alternates BOUND_DT s of driving with BOUND_DT s halted, hull to the threat (Unit:Drive's hold branch), and the two
 -- halves of a group are out of step (by unit id), so one half covers while the other moves. Near contact only (a
 -- target, a threat in the last 10 s, or a watched contact); plain travel is never slowed. Friends counted once a second.
+-- A vehicle with no progress for two halves (ProgT, Unit:NoProgress) is wedged or crawling: it drives, it does not cover.
 local BOUND_DT, BOUND_NEAR2 = 9, 2500 * 2500
 function Unit:Overwatching(now)
 	local o = self.Order
 	if not o or o.Type ~= "capture" or self.Arrived or self.InHold or not self.Pos then self.Overwatch = false return false end
 	local contact = (self.Target and self.Target.Visible) or now - (self.ThreatTime or -99) < 10 or self.Watch ~= nil
-	if not contact then self.Overwatch = false return false end
+	if not contact or now - (self.ProgT or now) > 2 * BOUND_DT then self.Overwatch = false return false end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
 		local friends = 0

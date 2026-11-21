@@ -22,6 +22,10 @@ return function(check, root)
 	check(c(moved) == nil, "anim health: a soldier that did move since the last sample is no treadmill")
 	local both = S(217, 0, "Idle1_SMG1", 0.7, 0.2) both.Speed2 = 200
 	check(c(both) == "slide", "anim health: both readings moving on an idle sequence is a slide")
+	local arrived = S(110, 0, "Idle1_SMG1", 0.7, 0.2) arrived.Speed2, arrived.PrevSeq = 109, "RunALL"
+	check(c(arrived) == nil, "anim health: a soldier that was running at the last sample (it just arrived) is no slide")
+	local still = S(110, 0, "Idle1_SMG1", 0.7, 0.2) still.Speed2, still.PrevSeq = 109, "Idle1_SMG1"
+	check(c(still) == "slide", "anim health: moving with the same idle sequence as the last sample is a slide")
 	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 99), 0.5) == 100, "anim health: speed is the horizontal distance between samples over the time")
 	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 0), 3) == nil, "anim health: a sample older than 2.5 s gives no speed")
 end

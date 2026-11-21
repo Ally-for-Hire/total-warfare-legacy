@@ -329,6 +329,10 @@ return function(check, root)
 		check(h1 ~= h2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
 		a.ThreatTime, b.ThreatTime = 105, 105 -- still in contact
 		check(a:Overwatching(109) == h2 and b:Overwatching(109) == h1, "overwatch: they swap every 9 s")
+		local halted = h2 and a or b
+		halted.ProgT = 85 -- no progress for 24 s (wedged, rocking in place): it drives instead of covering
+		check(halted:Overwatching(109) == false and halted.Overwatch == false, "overwatch: a vehicle making no progress never halts to cover")
+		halted.ProgT = nil
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
 		check(a:Overwatching(120) == false and a:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
 		PB.Units.List[2] = nil

@@ -17,7 +17,7 @@ function A.Speed(from, to, dt)
 end
 
 --- Sample S = { Speed (nil: unknown), Speed2 (the position change since the last sample, nil: unknown), Ground (the sequence's ground speed), Seq (name), Cycle, Prev (cycle at the last
---- sample), Rate, Seen }. Returns "ref" (T-pose), "slide", "treadmill", "frozen", or nil when nothing looks wrong.
+--- sample), PrevSeq (sequence name at the last sample), Rate, Seen }. Returns "ref" (T-pose), "slide", "treadmill", "frozen", or nil when nothing looks wrong.
 function A.Classify(s)
 	if not s.Seen then return nil end
 	if REF[string.lower(s.Seq or "")] then return "ref" end
@@ -25,7 +25,8 @@ function A.Classify(s)
 	local v, p = s.Speed, s.Speed2
 	local fast, slow = v, v
 	if p and v then fast, slow = math.min(v, p), math.max(v, p) elseif p then fast, slow = p, p end
-	if fast and fast > MOVING and s.Ground < GROUND_MIN then return "slide" end
+	-- Both readings cover the last second: a soldier that ran then (a new sequence since) has only just stopped.
+	if fast and fast > MOVING and s.Ground < GROUND_MIN and (s.PrevSeq == nil or s.PrevSeq == s.Seq) then return "slide" end
 	if slow and slow < STILL and s.Ground > MOVING then return "treadmill" end
 	if s.Prev and s.Rate > 0 and s.Cycle < DONE and s.Cycle == s.Prev then return "frozen" end
 	return nil
@@ -50,6 +51,7 @@ function A.Census(all)
 		n.PB_AnimT = now
 		Sample.Ground = n:GetSequenceGroundSpeed(seq)
 		Sample.Seq, Sample.Cycle, Sample.Prev, Sample.Rate = n:GetSequenceName(seq), n:GetCycle(), n.PB_AnimCycle, n:GetPlaybackRate()
+		Sample.PrevSeq, n.PB_AnimSeq = n.PB_AnimSeq, Sample.Seq
 		Sample.Seen = all or (n.PB_Far ~= true and (watched == nil or watched(pos)))
 		n.PB_AnimCycle = Sample.Cycle
 		if not Sample.Seen then return end

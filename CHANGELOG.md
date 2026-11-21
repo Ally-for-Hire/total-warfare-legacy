@@ -7,6 +7,10 @@
   starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
   off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
   first moment.
+- A vehicle wedged in place (rocking a few metres back and forth) is now carried free or swapped for a working
+  one after a minute, as intended: every new route it tried counted as progress, so one sat stuck for the whole war.
+  A vehicle that is not getting anywhere also stops halting to cover its friends (bounding overwatch) and keeps
+  driving. A vehicle type that wedges like that twice on a map is not bought there again while other types exist.
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that

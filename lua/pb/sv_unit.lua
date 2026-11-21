@@ -311,17 +311,19 @@ local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONT
 local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s out of the fight before death (Unit:OutOfFight)
 
 --- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
---- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route (a route that leads away
---- from the goal first, out of a walled spawn or round a block, was recycled while driving fine), or without a goal
---- 300 u from where it last progressed. A new route from a repath is not progress, so a wedged unit still times out.
+--- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route 300 u from where it last
+--- progressed (a route that leads away from the goal first, out of a walled spawn or round a block, was recycled while
+--- driving fine), or without a goal 300 u from where it last progressed. A new route from a repath is not progress, nor
+--- is reaching its first waypoint at the unit's feet, so a wedged unit still times out.
 function Unit:NoProgress(now)
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
 	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
 	local path = self.Path
-	local advanced = path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
+	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
+	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
+	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and away) then
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
 		return false
@@ -551,6 +553,11 @@ function Unit:SlowReach(now)
 	self:SpawnEscape(now)
 end
 
+--- Struck off this map's roster (Roster, sv_commander.lua) while other types exist: recycled twice for never moving, or
+--- twice for wedging after it drove (once is bad luck; the same type wedged twice on one map is how it handles the map).
+--- Per session, not saved: the per-map drive estimate (PB.Vehicles.Immobile) learns only from dupes that never moved.
+function Units.Struck(e) return (e.NeverMoved or 0) >= 2 or (e.Wedged or 0) >= 2 end
+
 --- Liveness watchdog, the last rung of the ladder: rescued unseen, else recycled for a refund.
 --- True when the turn ends here (the unit died, was recycled or carried).
 function Unit:SlowWatchdog(now)
@@ -572,6 +579,8 @@ function Unit:SlowWatchdog(now)
 		if not self.EverMoved then
 			PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id)
 			self.Entry.NeverMoved = (self.Entry.NeverMoved or 0) + 1 -- this map: two of these and the type is not bought again
+		else
+			self.Entry.Wedged = (self.Entry.Wedged or 0) + 1 -- Units.Struck
 		end
 		self:Recycle() return true
 	end
