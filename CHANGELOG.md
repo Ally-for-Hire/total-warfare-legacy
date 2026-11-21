@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Big maps get more fronts: the auto zone count grows with the distance between the bases, up to twice
+  `pb_zone_count` (14 instead of 7 on a bigcity-sized war), so a map-wide war has something to fight over all along.
 - Held zones are forward supply depots: a zone a side holds and nobody contests repairs, rearms and refuels that side's
   vehicles, and players not at war with it, inside the zone's radius. Taking ground now keeps an army in the fight.
 - A PB vehicle that runs dry but is still whole falls back to its side's nearest supply point (a held zone near the
