@@ -393,6 +393,7 @@ dofile(Root .. "lua/pb/sv_unit_drive.lua")
 dofile(Root .. "lua/pb/sv_unit_route.lua")
 dofile(Root .. "lua/pb/sv_unit_tactics.lua")
 dofile(Root .. "lua/pb/sv_unit_health.lua")
+dofile(Root .. "lua/pb/sv_unit_stall.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
 	local Died = 0

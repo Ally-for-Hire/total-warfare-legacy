@@ -231,6 +231,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props) and distance detail (small parts... |
 | `lua/pb/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
 | `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for what a vehicle sees and shoots at: sight, target choice (Sense), ballistics, watching,... |
+| `lua/pb/sv_unit_stall.lua` | Stalls: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that is not getting anywhere: why it is not moving (Classify), the drive self-test... |
 | `lua/pb/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |

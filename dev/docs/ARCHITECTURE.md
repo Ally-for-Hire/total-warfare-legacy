@@ -36,7 +36,8 @@ distance detail (`pb_render_trim`, `pb_detail_lod`) in `sv_unit_render.lua`; sig
 ballistics, watching and overwatch in `sv_unit_sense.lua`; steering along the path (Unit:Drive, speed caps, input
 holds) in `sv_unit_drive.lua`; orders, route choice and path requests (SetOrder, BeginReach, Repath) in
 `sv_unit_route.lua`; hull-down and break contact in `sv_unit_tactics.lua`; out-of-the-fight checks, crew G-force
-guard and the damage hooks in `sv_unit_health.lua`. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
+guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the drive self-test and the unstick ladder in
+`sv_unit_stall.lua`. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`).
 
