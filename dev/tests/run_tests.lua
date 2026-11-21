@@ -92,6 +92,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
+	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
 	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
 	local Allowed = PB.Allowed
 	local SavedGame, SavedCAMI, AdminOnly = game, CAMI, 0
@@ -1478,6 +1479,7 @@ dofile(Root .. "dev/tests/sense_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/share_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/base_removed_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/diff_follow_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)

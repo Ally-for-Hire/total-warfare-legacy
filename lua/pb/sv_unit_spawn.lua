@@ -51,7 +51,7 @@ end
 
 function Units.Create(base, entry, entList, controllers)
 	Units.NextId = Units.NextId + 1
-	local diff = PB.Difficulty[math_Clamp(base:GetDifficulty(), 1, 4)]
+	local diff = PB.DiffOf(base)
 	local u = setmetatable({
 		Id = Units.NextId, Base = base, Entry = entry, Ents = entList, Controllers = controllers,
 		Alive = true, Activated = false, Spawned = CurTime(), ActivateAt = CurTime() + 1.2,

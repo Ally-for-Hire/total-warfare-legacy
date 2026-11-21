@@ -155,7 +155,7 @@ end
 --- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
 function PB.BaseIncome(base)
-	local diff = PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)]
+	local diff = PB.DiffOf(base)
 	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult()
 end
 local Income = PB.BaseIncome

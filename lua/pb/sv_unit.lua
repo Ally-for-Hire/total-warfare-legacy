@@ -393,7 +393,13 @@ function Unit:SlowHealth(now)
 end
 
 --- Spawn protection and the 3 s weapon / part / camera refresh.
+--- Fights at its base's difficulty now (Diff is read every Fast step, so it is a field refreshed here, not a call).
+function Unit:FollowBase()
+	if IsValid(self.Base) then self.Diff = PB.DiffOf(self.Base) end
+end
+
 function Unit:SlowRefresh(now)
+	self:FollowBase()
 	-- Spawn protection only: at home, never left, and within safe_zone_time of activation. Staying home is no shield.
 	local home = PB.InSafeZone(self.Base, self.Pos)
 	if not home then self.LeftHome = true end

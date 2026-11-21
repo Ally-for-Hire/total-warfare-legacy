@@ -104,6 +104,8 @@ PB.Difficulty = {
 	[3] = { Name = "Veteran", AimError = 0.8, Settle = 2.0, Reaction = 0.6, Lead = 1.0, Income = 1.15, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.30 },
 	[4] = { Name = "Ace",     AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Income = 1.35, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.35 },
 }
+--- The difficulty entry a base fights at now (it can change mid-war: the automatic difficulty, sv_war.lua).
+function PB.DiffOf(base) return PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)] end
 
 PB.Net = {
 	Cmd   = "pb_cmd",    -- client -> server menu commands

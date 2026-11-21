@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- When the automatic difficulty sharpens or eases a side mid-war, its vehicles already in the field follow at once
+  (aim, reactions, retreat rules); they used to keep the difficulty they spawned with until they died.
 - Parts a builder froze on purpose stay frozen when PB hands a faked vehicle back to physics (fake drive used to wake
   every part).
 - A vehicle whose gearbox is a chain of boxes no longer fails its drive self-test and gets refunded: the test now puts
