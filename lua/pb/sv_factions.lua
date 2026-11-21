@@ -61,6 +61,15 @@ function PB.PlayerHostileTo(ply, base)
 	return a ~= nil and CurTime() < a.Until
 end
 
+--- True when Ent is a friend of Base: a PB vehicle part or soldier of a side not at war with it, or a player it is not
+--- hostile to. Anything else (props, the world, nothing) is not. Fire vetoes for vehicles and soldiers use this.
+function PB.Friendly(ent, base)
+	if not IsValid(ent) then return false end
+	local side = ent.PB_Unit and ent.PB_Unit.Base or ent.PB_Squad and ent.PB_Squad.Base
+	if side then return not PB.BasesHostile(side, base) end
+	return ent:IsPlayer() and not PB.PlayerHostileTo(ent, base)
+end
+
 --- Seconds left on a player's hostility toward Base's side (0 = friendly).
 function PB.AggroLeft(ply, base)
 	local a = ply.PB_Aggro and ply.PB_Aggro[PB.SideKey(base)]

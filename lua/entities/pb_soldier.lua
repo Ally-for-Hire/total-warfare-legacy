@@ -269,11 +269,7 @@ function ENT:Shoot(now)
 	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
 	util.TraceLine(FFTr)
 	local h = FFTr.output.Entity
-	if IsValid(h) and h ~= e then
-		local hb = h.PB_Squad and h.PB_Squad.Base or (h.PB_Unit and h.PB_Unit.Base)
-		if hb and not PB.BasesHostile(hb, self.PB_Base) then self.NextShot = now + 0.4 return end
-		if h:IsPlayer() and not PB.PlayerHostileTo(h, self.PB_Base) then self.NextShot = now + 0.4 return end
-	end
+	if h ~= e and PB.Friendly(h, self.PB_Base) then self.NextShot = now + 0.4 return end
 	self.loco:FaceTowards(e:GetPos())
 	local s = w.Spread * self.SpreadMul
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), w.Dmg, w.Num, self

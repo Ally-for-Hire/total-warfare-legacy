@@ -1114,10 +1114,9 @@ function Unit:UpdateFire(now)
 			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
 			if self.InHold and now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = now, now + 1.5 end
 		end
-		if IsValid(hit) then
-			if hit.PB_Unit and hit.PB_Unit ~= tgt.Unit and not PB.BasesHostile(hit.PB_Unit.Base, self.Base) then can = false end
-			if hit.PB_Squad and hit ~= tgt.Npc and not PB.BasesHostile(hit.PB_Squad.Base, self.Base) then can = false end
-			if hit:IsPlayer() and hit ~= tgt.Ply and not PB.PlayerHostileTo(hit, self.Base) then can = false shield = true end
+		if IsValid(hit) and not (hit.PB_Unit and hit.PB_Unit == tgt.Unit) and hit ~= tgt.Npc and hit ~= tgt.Ply and PB.Friendly(hit, self.Base) then
+			can = false
+			shield = hit:IsPlayer()
 		end
 		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
 		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
