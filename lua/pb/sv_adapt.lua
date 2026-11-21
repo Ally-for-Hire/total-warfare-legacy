@@ -33,116 +33,116 @@ local Defaults = {
 local Meta = {}
 Meta.__index = Meta
 
-function Adapt.New(Opts)
-	local S = setmetatable({}, Meta)
-	for K, V in pairs(Defaults) do S[K] = V end
-	for K, V in pairs(Opts or {}) do S[K] = V end
-	S.Stats, S.Order, S.Count = {}, {}, 0 -- Stats[context][key] = { Win, Lose, Src = { source = weight } }
-	return S
+function Adapt.New(opts)
+	local s = setmetatable({}, Meta)
+	for k, v in pairs(Defaults) do s[k] = v end
+	for k, v in pairs(opts or {}) do s[k] = v end
+	s.Stats, s.Order, s.Count = {}, {}, 0 -- Stats[context][key] = { Win, Lose, Src = { source = weight } }
+	return s
 end
 
-local function Finite(N) return type(N) == "number" and N == N and N > -huge and N < huge end
+local function Finite(n) return type(n) == "number" and n == n and n > -huge and n < huge end
 
-local function Slot(S, Ctx, Key, Make)
-	local C = S.Stats[Ctx]
-	if not C then
-		if not Make then return nil end
-		if S.Count >= S.MaxContexts then
-			local Old = table.remove(S.Order, 1)
-			if Old then S.Stats[Old] = nil S.Count = S.Count - 1 end
+local function Slot(s, ctx, key, make)
+	local c = s.Stats[ctx]
+	if not c then
+		if not make then return nil end
+		if s.Count >= s.MaxContexts then
+			local old = table.remove(s.Order, 1)
+			if old then s.Stats[old] = nil s.Count = s.Count - 1 end
 		end
-		C = {}
-		S.Stats[Ctx] = C
-		S.Order[#S.Order + 1] = Ctx
-		S.Count = S.Count + 1
+		c = {}
+		s.Stats[ctx] = c
+		s.Order[#s.Order + 1] = ctx
+		s.Count = s.Count + 1
 	end
-	local E = C[Key]
-	if not E and Make then
-		E = { Win = 0, Lose = 0, Src = {} }
-		C[Key] = E
+	local e = c[key]
+	if not e and make then
+		e = { Win = 0, Lose = 0, Src = {} }
+		c[key] = e
 	end
-	return E
+	return e
 end
 
 --- Estimated success chance of one option in a context (0..1).
-function Meta:Estimate(Ctx, Key, Prior)
-	local E = Slot(self, Ctx, Key, false)
-	Prior = Finite(Prior) and min(max(Prior, 0), 1) or 0.5
-	if not E then return Prior end
-	local A = self.PriorStrength
-	return (E.Win + A * Prior) / (E.Win + E.Lose + A)
+function Meta:Estimate(ctx, key, prior)
+	local e = Slot(self, ctx, key, false)
+	prior = Finite(prior) and min(max(prior, 0), 1) or 0.5
+	if not e then return prior end
+	local a = self.PriorStrength
+	return (e.Win + a * prior) / (e.Win + e.Lose + a)
 end
 
 --- Picks an option key. Options: array of { Key = any, Prior = 0..1 }. Returns nil for an empty list.
-function Meta:Choose(Ctx, Options)
-	local N = #Options
-	if N == 0 then return nil end
-	if N == 1 then return Options[1].Key end
-	local W, Sum = {}, 0
-	for I = 1, N do
-		local O = Options[I]
-		local V = max(self:Estimate(Ctx, O.Key, O.Prior), 0.02) ^ self.Sharp
-		W[I] = V
-		Sum = Sum + V
+function Meta:Choose(ctx, options)
+	local n = #options
+	if n == 0 then return nil end
+	if n == 1 then return options[1].Key end
+	local w, sum = {}, 0
+	for i = 1, n do
+		local o = options[i]
+		local v = max(self:Estimate(ctx, o.Key, o.Prior), 0.02) ^ self.Sharp
+		w[i] = v
+		sum = sum + v
 	end
-	local Min = self.Floor * Sum / N
-	Sum = 0
-	for I = 1, N do
-		if W[I] < Min then W[I] = Min end
-		Sum = Sum + W[I]
+	local minimum = self.Floor * sum / n
+	sum = 0
+	for i = 1, n do
+		if w[i] < minimum then w[i] = minimum end
+		sum = sum + w[i]
 	end
-	local R = self.Rand() * Sum
-	for I = 1, N do
-		R = R - W[I]
-		if R <= 0 then return Options[I].Key end
+	local r = self.Rand() * sum
+	for i = 1, n do
+		r = r - w[i]
+		if r <= 0 then return options[i].Key end
 	end
-	return Options[N].Key
+	return options[n].Key
 end
 
 --- Records what happened. Outcome 0..1. Returns true when the report counted.
-function Meta:Report(Ctx, Key, Outcome, Source, Weight)
-	if Ctx == nil or Key == nil or not Finite(Outcome) then return false end
-	Outcome = min(max(Outcome, 0), 1)
-	Weight = Finite(Weight) and min(max(Weight, 0), self.MaxWeight) or 1
-	local E = Slot(self, Ctx, Key, true)
-	local Src = Source ~= nil and Source or "?"
-	local Used = E.Src[Src] or 0
-	Weight = min(Weight, self.SourceCap - Used)
-	if Weight < self.MinWeight then return false end
-	E.Src[Src] = Used + Weight
-	local D = self.Decay
-	E.Win, E.Lose = E.Win * D + Outcome * Weight, E.Lose * D + (1 - Outcome) * Weight
-	for S2, V in pairs(E.Src) do -- source allowances fade with the evidence, so a source can report again later
-		V = V * self.SourceDecay
-		E.Src[S2] = V > 0.01 and V or nil
+function Meta:Report(ctx, key, outcome, source, weight)
+	if ctx == nil or key == nil or not Finite(outcome) then return false end
+	outcome = min(max(outcome, 0), 1)
+	weight = Finite(weight) and min(max(weight, 0), self.MaxWeight) or 1
+	local e = Slot(self, ctx, key, true)
+	local src = source ~= nil and source or "?"
+	local used = e.Src[src] or 0
+	weight = min(weight, self.SourceCap - used)
+	if weight < self.MinWeight then return false end
+	e.Src[src] = used + weight
+	local d = self.Decay
+	e.Win, e.Lose = e.Win * d + outcome * weight, e.Lose * d + (1 - outcome) * weight
+	for s2, v in pairs(e.Src) do -- source allowances fade with the evidence, so a source can report again later
+		v = v * self.SourceDecay
+		e.Src[s2] = v > 0.01 and v or nil
 	end
 	return true
 end
 
 --- Plain table for saving (numbers only); Import validates everything it reads.
 function Meta:Export()
-	local Out = {}
-	for Ctx, C in pairs(self.Stats) do
-		if type(Ctx) == "string" then
-			local T = {}
-			for Key, E in pairs(C) do
-				if type(Key) == "string" then T[Key] = { floor(E.Win * 1000) / 1000, floor(E.Lose * 1000) / 1000 } end
+	local out = {}
+	for ctx, c in pairs(self.Stats) do
+		if type(ctx) == "string" then
+			local t = {}
+			for key, e in pairs(c) do
+				if type(key) == "string" then t[key] = { floor(e.Win * 1000) / 1000, floor(e.Lose * 1000) / 1000 } end
 			end
-			Out[Ctx] = T
+			out[ctx] = t
 		end
 	end
-	return Out
+	return out
 end
 
-function Meta:Import(Data)
-	if type(Data) ~= "table" then return false end
-	local Cap = 1e4
-	for Ctx, C in pairs(Data) do
-		if type(Ctx) == "string" and #Ctx <= 64 and type(C) == "table" then
-			for Key, V in pairs(C) do
-				if type(Key) == "string" and #Key <= 64 and type(V) == "table" and Finite(V[1]) and Finite(V[2]) then
-					local E = Slot(self, Ctx, Key, true)
-					E.Win, E.Lose = min(max(V[1], 0), Cap), min(max(V[2], 0), Cap)
+function Meta:Import(data)
+	if type(data) ~= "table" then return false end
+	local cap = 1e4
+	for ctx, c in pairs(data) do
+		if type(ctx) == "string" and #ctx <= 64 and type(c) == "table" then
+			for key, v in pairs(c) do
+				if type(key) == "string" and #key <= 64 and type(v) == "table" and Finite(v[1]) and Finite(v[2]) then
+					local e = Slot(self, ctx, key, true)
+					e.Win, e.Lose = min(max(v[1], 0), cap), min(max(v[2], 0), cap)
 				end
 			end
 		end

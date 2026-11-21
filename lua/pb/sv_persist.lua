@@ -9,60 +9,66 @@ local P = PB.Persist
 
 local function MapFile() return "pb_bases/maps/" .. game.GetMap() .. ".json" end
 
-local function VecT(V) return { x = V.x, y = V.y, z = V.z } end
-local function TVec(T) return Vector(T.x or 0, T.y or 0, T.z or 0) end
+local function VecT(v) return { x = v.x, y = v.y, z = v.z } end
+local function TVec(t) return Vector(t.x or 0, t.y or 0, t.z or 0) end
 
 -- Save files are untrusted input (hand edits, other tools, a crash mid-write). P.Clean keeps only well-formed records:
 -- finite positions inside the largest Source world, finite yaw, a config table (ApplyConfig clamps its fields), string
 -- ids and names of bounded length, bounded counts. Anything else is dropped, never passed to the engine. Pure (tested).
 local WORLD, MAX_BASES, MAX_ZONES = 65536, 32, 64
-local function Num(X) return type(X) == "number" and X == X and X > -math.huge and X < math.huge end
-local function Pos(T) return type(T) == "table" and Num(T.x) and Num(T.y) and Num(T.z) and math.abs(T.x) < WORLD and math.abs(T.y) < WORLD and math.abs(T.z) < WORLD end
-function P.Clean(Data)
-	if type(Data) ~= "table" then return nil end
-	local Out = { Bases = {}, Zones = {} }
-	for _, Rec in ipairs(type(Data.Bases) == "table" and Data.Bases or {}) do
-		if #Out.Bases >= MAX_BASES then break end
-		if type(Rec) == "table" and Pos(Rec.Pos) and (Rec.Yaw == nil or Num(Rec.Yaw)) and (Rec.Cfg == nil or type(Rec.Cfg) == "table") then
-			local Cfg = Rec.Cfg or {}
-			if Cfg.ID ~= nil and not (type(Cfg.ID) == "string" and #Cfg.ID <= 40) then Cfg.ID = nil end
-			if Cfg.Color ~= nil and type(Cfg.Color) ~= "table" then Cfg.Color = nil end
-			Out.Bases[#Out.Bases + 1] = { Pos = Rec.Pos, Yaw = Rec.Yaw or 0, Cfg = Cfg }
+local function Num(x) return type(x) == "number" and x == x and x > -math.huge and x < math.huge end
+local function Pos(t) return type(t) == "table" and Num(t.x) and Num(t.y) and Num(t.z) and math.abs(t.x) < WORLD and math.abs(t.y) < WORLD and math.abs(t.z) < WORLD end
+function P.Clean(data)
+	if type(data) ~= "table" then return nil end
+	local out = { Bases = {}, Zones = {} }
+	for _, rec in ipairs(type(data.Bases) == "table" and data.Bases or {}) do
+		if #out.Bases >= MAX_BASES then break end
+		if type(rec) == "table" and Pos(rec.Pos) and (rec.Yaw == nil or Num(rec.Yaw)) and (rec.Cfg == nil or type(rec.Cfg) == "table") then
+			local cfg = rec.Cfg or {}
+			if cfg.ID ~= nil and not (type(cfg.ID) == "string" and #cfg.ID <= 40) then cfg.ID = nil end
+			if cfg.Color ~= nil and type(cfg.Color) ~= "table" then cfg.Color = nil end
+			out.Bases[#out.Bases + 1] = { Pos = rec.Pos, Yaw = rec.Yaw or 0, Cfg = cfg }
 		end
 	end
-	for _, Rec in ipairs(type(Data.Zones) == "table" and Data.Zones or {}) do
-		if #Out.Zones >= MAX_ZONES then break end
-		if type(Rec) == "table" and Pos(Rec.Pos) and type(Rec.Name) == "string" and #Rec.Name <= 32 and (Rec.Radius == nil or Num(Rec.Radius)) then
-			Out.Zones[#Out.Zones + 1] = { Pos = Rec.Pos, Name = Rec.Name, Radius = Rec.Radius and math.Clamp(Rec.Radius, 150, 4000) or nil }
+	for _, rec in ipairs(type(data.Zones) == "table" and data.Zones or {}) do
+		if #out.Zones >= MAX_ZONES then break end
+		if type(rec) == "table" and Pos(rec.Pos) and type(rec.Name) == "string" and #rec.Name <= 32 and (rec.Radius == nil or Num(rec.Radius)) then
+			out.Zones[#out.Zones + 1] = { Pos = rec.Pos, Name = rec.Name, Radius = rec.Radius and math.Clamp(rec.Radius, 150, 4000) or nil }
 		end
 	end
-	return Out
+	return out
 end
 
 --- An unreadable save is moved aside (<file>.bad) so it is reported once and never retried at every map load.
-local function Quarantine(Path, Why)
-	if file.Rename then file.Rename(Path, Path .. ".bad") end
-	print("[PB] save file " .. Path .. " is unreadable (" .. Why .. "): moved to " .. Path .. ".bad, starting without it")
+local function Quarantine(path, why)
+	if file.Rename then file.Rename(path, path .. ".bad") end
+	print("[PB] save file " .. path .. " is unreadable (" .. why .. "): moved to " .. path .. ".bad, starting without it")
 end
 P.Quarantine = Quarantine
 
+-- Nothing is written before the map's save has been read once (P.Loaded, set by P.Load): a base spawned or changed in
+-- the first seconds (a perma-prop addon restoring its copy, an admin, a test) would otherwise save only the bases alive
+-- then, over the previous session's file, before P.Load reads it. A save asked for meanwhile is written right after.
+-- Returns false when the save was deferred.
 function P.Save()
-	if P.Loading then return end
-	local Data = { Version = 1, Bases = {}, Zones = {} }
-	for _, Base in ipairs(PB.ActiveBases()) do
-		if Base:GetPersistent() then
-			local Cfg = Base:GetConfig()
-			Cfg.Color = VecT(Cfg.Color)
-			Data.Bases[#Data.Bases + 1] = { Pos = VecT(Base:GetPos()), Yaw = Base:GetAngles().y, Cfg = Cfg }
+	if P.Loading then return false end
+	if not P.Loaded then P.SaveWanted = true return false end
+	local data = { Version = 1, Bases = {}, Zones = {} }
+	for _, base in ipairs(PB.ActiveBases()) do
+		if base:GetPersistent() then
+			local cfg = base:GetConfig()
+			cfg.Color = VecT(cfg.Color)
+			data.Bases[#data.Bases + 1] = { Pos = VecT(base:GetPos()), Yaw = base:GetAngles().y, Cfg = cfg }
 		end
 	end
-	for _, Z in ipairs(PB.Zones.All()) do
-		if Z:GetManual() then
-			Data.Zones[#Data.Zones + 1] = { Pos = VecT(Z:GetPos()), Name = Z:GetZoneName(), Radius = Z:GetRadius() }
+	for _, z in ipairs(PB.Zones.All()) do
+		if z:GetManual() then
+			data.Zones[#data.Zones + 1] = { Pos = VecT(z:GetPos()), Name = z:GetZoneName(), Radius = z:GetRadius() }
 		end
 	end
 	file.CreateDir("pb_bases/maps")
-	file.Write(MapFile(), util.TableToJSON(Data, true))
+	file.Write(MapFile(), util.TableToJSON(data, true))
+	return true
 end
 
 function P.SaveSoon()
@@ -73,53 +79,63 @@ hook.Add("PB_BaseChanged", "PB_Persist", function() P.SaveSoon() end)
 hook.Add("PB_ZonesChanged", "PB_Persist", function() P.SaveSoon() end)
 hook.Add("ShutDown", "PB_Persist", function() timer.Remove("PB_PersistSave") P.Save() end)
 
+-- After the first read (file or not) saving is allowed, and a save deferred until now is written.
+local function LoadDone()
+	P.Loaded = true
+	if P.SaveWanted then P.SaveWanted = nil P.SaveSoon() end
+end
+
 function P.Load()
-	local Raw = file.Read(MapFile(), "DATA")
-	if not Raw or Raw == "" then return end
-	local Data = #Raw < 4e6 and P.Clean(util.JSONToTable(Raw)) or nil
-	if not Data then return Quarantine(MapFile(), #Raw >= 4e6 and "too large" or "not a PB save") end
+	local raw = file.Read(MapFile(), "DATA")
+	if not raw or raw == "" then return LoadDone() end
+	local data = #raw < 4e6 and P.Clean(util.JSONToTable(raw)) or nil
+	if not data then Quarantine(MapFile(), #raw >= 4e6 and "too large" or "not a PB save") return LoadDone() end
 
 	P.Loading = true
-	for _, Rec in ipairs(Data.Bases) do
-		local Cfg = Rec.Cfg
-		if not (Cfg.ID and PB.FindBaseByID(Cfg.ID)) then
-			local Ok, Err = pcall(function()
-				local Base = ents.Create("pb_base")
-				if not IsValid(Base) then return end
-				Base:SetPos(TVec(Rec.Pos))
-				Base:SetAngles(Angle(0, Rec.Yaw, 0))
-				if Cfg.ID then Base:SetPersistID(Cfg.ID) end -- before Spawn so defaults are skipped
-				Base:Spawn()
-				Base:Activate()
-				Cfg.Color = TVec(Cfg.Color or {})
-				Base:ApplyConfig(Cfg)
+	for _, rec in ipairs(data.Bases) do
+		local cfg = rec.Cfg
+		if not (cfg.ID and PB.FindBaseByID(cfg.ID)) then
+			local ok, err = pcall(function()
+				local base = ents.Create("pb_base")
+				if not IsValid(base) then return end
+				base:SetPos(TVec(rec.Pos))
+				base:SetAngles(Angle(0, rec.Yaw, 0))
+				if cfg.ID then base:SetPersistID(cfg.ID) end -- before Spawn so defaults are skipped
+				base:Spawn()
+				base:Activate()
+				cfg.Color = TVec(cfg.Color or {})
+				base:ApplyConfig(cfg)
 			end)
-			if not Ok then print("[PB] a saved base could not be restored: " .. tostring(Err)) end
+			if not ok then print("[PB] a saved base could not be restored: " .. tostring(err)) end
 		end
 	end
 
-	local Existing = {}
-	for _, Z in ipairs(PB.Zones.All()) do Existing[Z:GetZoneName()] = Z end
-	for _, Rec in ipairs(Data.Zones) do
-		if not (Existing[Rec.Name] and Existing[Rec.Name]:GetManual()) then
-			local Ok, Err = pcall(PB.Zones.Create, TVec(Rec.Pos), Rec.Name, Rec.Radius, true)
-			if not Ok then print("[PB] a saved zone could not be restored: " .. tostring(Err)) end
+	local existing = {}
+	for _, z in ipairs(PB.Zones.All()) do existing[z:GetZoneName()] = z end
+	for _, rec in ipairs(data.Zones) do
+		if not (existing[rec.Name] and existing[rec.Name]:GetManual()) then
+			local ok, err = pcall(PB.Zones.Create, TVec(rec.Pos), rec.Name, rec.Radius, true)
+			if not ok then print("[PB] a saved zone could not be restored: " .. tostring(err)) end
 		end
 	end
 	P.Loading = false
-	print(string.format("[PB] Restored %d bases and %d zones for %s", #(Data.Bases or {}), #(Data.Zones or {}), game.GetMap()))
+	print(string.format("[PB] Restored %d bases and %d zones for %s", #(data.Bases or {}), #(data.Zones or {}), game.GetMap()))
+	LoadDone()
 end
 
 -- Delay so DT-restoring perma-prop addons and sandbox persistence spawn their copies first.
 hook.Add("InitPostEntity", "PB_PersistLoad", function() timer.Simple(3, P.Load) end)
+-- This file loaded after map start (not through autorun at boot): InitPostEntity has passed, so read the save now, or
+-- saving would stay deferred. A Lua reload keeps PB.Persist, so P.Loaded is already set and nothing is read twice.
+if P.Loaded == nil and CurTime() > 5 then timer.Simple(0, P.Load) end
 hook.Add("PostCleanupMap", "PB_PersistLoad", function()
 	-- Live units were wiped with the map; drop their brains and restore persistent bases/zones.
-	for I = #PB.Units.List, 1, -1 do PB.Units.List[I]:Shutdown() end
+	for i = #PB.Units.List, 1, -1 do PB.Units.List[i]:Shutdown() end
 	PB.Vehicles.Queue = {}
 	timer.Simple(1, function()
 		P.Load()
 		timer.Simple(2, function()
-			for _, Z in ipairs(PB.Zones.All()) do if not Z:GetManual() then return end end
+			for _, z in ipairs(PB.Zones.All()) do if not z:GetManual() then return end end
 			if PB.Nav.Ready then PB.Zones.AutoGenerate() end
 		end)
 	end)
@@ -137,16 +153,16 @@ function P.SaveAdapt()
 end
 
 function P.LoadAdapt()
-	local Raw = file.Read(AdaptFile(), "DATA")
-	local Data = Raw and #Raw < 2e6 and util.JSONToTable(Raw)
-	if type(Data) ~= "table" then return end
-	if PB.Commander and PB.Commander.Buy then PB.Commander.Buy:Import(Data.Buy) end
-	if PB.Units and PB.Units.Route and Data.Route then PB.Units.Route:Import(Data.Route) end
-	if PB.Vehicles and PB.Vehicles.Spot and Data.Spot then PB.Vehicles.Spot:Import(Data.Spot) end
-	if PB.General and Data.Counter then PB.General.Counter:Import(Data.Counter) end -- threat -> counter table
-	if PB.General and PB.General.Assault and Data.Assault then PB.General.Assault:Import(Data.Assault) end -- assault threshold
-	if PB.Vehicles and PB.Vehicles.Drive and Data.Drive then PB.Vehicles.Drive:Import(Data.Drive) end -- drive self-test (per-map immobile)
-	if PB.Units and PB.Units.Choke and Data.Choke then PB.Units.Choke:Import(Data.Choke) end -- wedge cells per hull width (mobility-3)
+	local raw = file.Read(AdaptFile(), "DATA")
+	local data = raw and #raw < 2e6 and util.JSONToTable(raw)
+	if type(data) ~= "table" then return end
+	if PB.Commander and PB.Commander.Buy then PB.Commander.Buy:Import(data.Buy) end
+	if PB.Units and PB.Units.Route and data.Route then PB.Units.Route:Import(data.Route) end
+	if PB.Vehicles and PB.Vehicles.Spot and data.Spot then PB.Vehicles.Spot:Import(data.Spot) end
+	if PB.General and data.Counter then PB.General.Counter:Import(data.Counter) end -- threat -> counter table
+	if PB.General and PB.General.Assault and data.Assault then PB.General.Assault:Import(data.Assault) end -- assault threshold
+	if PB.Vehicles and PB.Vehicles.Drive and data.Drive then PB.Vehicles.Drive:Import(data.Drive) end -- drive self-test (per-map immobile)
+	if PB.Units and PB.Units.Choke and data.Choke then PB.Units.Choke:Import(data.Choke) end -- wedge cells per hull width (mobility-3)
 end
 
 hook.Add("PB_UnitDied", "PB_PersistAdapt", function() Dirty = true end)

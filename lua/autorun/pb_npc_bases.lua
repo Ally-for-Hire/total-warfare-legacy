@@ -5,17 +5,17 @@
 PB = PB or {}
 PB.Version = "0.1.0"
 
-local function Shared(Name)
-	if SERVER then AddCSLuaFile("pb/" .. Name) end
-	include("pb/" .. Name)
+local function Shared(name)
+	if SERVER then AddCSLuaFile("pb/" .. name) end
+	include("pb/" .. name)
 end
 
-local function Server(Name)
-	if SERVER then include("pb/" .. Name) end
+local function Server(name)
+	if SERVER then include("pb/" .. name) end
 end
 
-local function Client(Name)
-	if SERVER then AddCSLuaFile("pb/" .. Name) else include("pb/" .. Name) end
+local function Client(name)
+	if SERVER then AddCSLuaFile("pb/" .. name) else include("pb/" .. name) end
 end
 
 Shared("sh_config.lua")
@@ -39,6 +39,7 @@ Server("sv_chips.lua")
 Server("sv_vehicles.lua")
 Server("sv_grid.lua")
 Server("sv_unit.lua")
+Server("sv_fakedrive.lua")
 Server("sv_insert.lua")
 Server("sv_escort.lua")
 Server("sv_infantry.lua")
@@ -55,6 +56,7 @@ Server("sv_commander.lua")
 Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_net.lua")
+Server("sv_banter.lua")
 Server("sv_ambience.lua")
 Server("sv_war.lua")
 Server("sv_grief.lua")

@@ -1,0 +1,56 @@
+-- Sandbox hands off the war (sv_factions.lua): non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB
+-- vehicle parts, soldiers, bases or zones; admins can; everything else is untouched.
+return function(check, root)
+	local savedHooks = {}
+	local added = {}
+	local savedAdd = hook.Add
+	hook.Add = function(ev, id, fn) added[ev .. "/" .. id] = fn return savedAdd(ev, id, fn) end
+	local savedGT = hook.GetTable
+	hook.GetTable = hook.GetTable or function() return {} end
+	local ok, err = pcall(dofile, root .. "lua/pb/sv_factions.lua")
+	hook.GetTable = savedGT
+	hook.Add = savedAdd
+	check(ok, "hands: sv_factions loads headless (" .. tostring(err) .. ")")
+	if not ok then return end
+	local function Ent(class, f) f = f or {} f.Valid = true f.GetClass = function() return class end return f end
+	local playerValue = { Valid = true, IsAdmin = function() return false end }
+	local admin = { Valid = true, IsAdmin = function() return true end }
+	local part, base, prop = Ent("prop_physics", { PB_Unit = {} }), Ent("pb_base"), Ent("prop_physics")
+	local tool, prop2, grav, unf = added["CanTool/PB_NoTool"], added["CanProperty/PB_NoProperty"], added["GravGunPickupAllowed/PB_NoGravGun"], added["CanPlayerUnfreeze/PB_NoUnfreeze"]
+	check(tool and tool(playerValue, { Entity = part }) == false and tool(playerValue, { Entity = base }) == false, "hands: no toolgun on PB parts or bases for players")
+	check(tool(admin, { Entity = part }) == nil and tool(playerValue, { Entity = prop }) == nil, "hands: admins may; other props are not PB's business")
+	check(prop2(playerValue, "remover", part) == false and grav(playerValue, part) == false and unf(playerValue, part) == false,
+		"hands: no properties, gravity gun or unfreeze on PB parts for players")
+
+	-- Aggro countdown: provoking a faction sends the player their hostile factions and until when.
+	local savedNet, savedNames, savedCV, savedNotify, savedMEB = net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS
+	local message
+	net = { Start = function() message = {} end, WriteUInt = function(v) message[#message + 1] = v end, WriteFloat = function(v) message[#message + 1] = v end, Send = function() end }
+	PB.Net, MAX_EDICT_BITS = { Aggro = "pb_aggro" }, 13
+	PB.CV = setmetatable({ AggroMinutes = { GetFloat = function() return 1 end }, AggroMax = { GetFloat = function() return 5 end } }, { __index = savedCV })
+	PB.NotifyPlayer = function() end
+	local savedColor = Color
+	Color = Color or function(r, g, b) return { r = r, g = g, b = b } end
+	local ply = { Valid = true, IsPlayer = function() return true end }
+	local fac = { Valid = true, EntIndex = function() return 42 end, GetFactionName = function() return "F" end, GetAlliance = function() return 0 end, GetPersistID = function() return "f1" end }
+	PB.Provoke(ply, fac, true)
+	check(message and message[1] == 1 and message[2] == 42 and message[3] and message[3] > CurTime(), "aggro: a provoked player is told the hostile faction and until when")
+	-- Repeat offenders: waiting out the timer and attacking again escalates; ten friendly minutes forget it; still capped.
+	local savedCT = CurTime
+	local t = 1000
+	CurTime = function() return t end
+	local p2 = { Valid = true, IsPlayer = function() return true end }
+	local function Left() return p2.PB_Aggro[PB.SideKey(fac)].Until - t end
+	PB.Provoke(p2, fac, false)
+	check(Left() == 60, "aggro: a first attack is one step (1 min)")
+	t = 1100 PB.Provoke(p2, fac, false)
+	check(Left() == 120, "aggro: attacking again 40 s after it ended starts one step higher (2 min)")
+	t = 1300 PB.Provoke(p2, fac, false)
+	check(Left() == 180, "aggro: and higher again on the next repeat (3 min)")
+	t = 1300 + 180 + 601 PB.Provoke(p2, fac, false)
+	check(Left() == 60, "aggro: ten friendly minutes and the record is clean again")
+	for i = 1, 8 do t = t + Left() + 1 PB.Provoke(p2, fac, false) end
+	check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
+	CurTime = savedCT
+	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor
+end

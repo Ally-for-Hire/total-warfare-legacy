@@ -7,58 +7,58 @@ local Zones = PB.Zones
 
 --- A player counts toward holding or contesting a zone only while they can be fought there: alive, not noclipping,
 --- not spectating, not in god mode (one could otherwise freeze a zone from where nothing can touch them).
-function Zones.Fightable(P)
-	if not (IsValid(P) and P:Alive()) then return false end
-	if P.GetMoveType and P:GetMoveType() == MOVETYPE_NOCLIP then return false end
-	if P.GetObserverMode and P:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
-	if P.HasGodMode and P:HasGodMode() then return false end
+function Zones.Fightable(p)
+	if not (IsValid(p) and p:Alive()) then return false end
+	if p.GetMoveType and p:GetMoveType() == MOVETYPE_NOCLIP then return false end
+	if p.GetObserverMode and p:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
+	if p.HasGodMode and p:HasGodMode() then return false end
 	return true
 end
 Zones.Set = Zones.Set or {}
 
-function Zones.Register(Z) Zones.Set[Z] = true end
-function Zones.Unregister(Z) Zones.Set[Z] = nil end
+function Zones.Register(z) Zones.Set[z] = true end
+function Zones.Unregister(z) Zones.Set[z] = nil end
 
 function Zones.All()
-	local Out = {}
-	for Z in pairs(Zones.Set) do
-		if IsValid(Z) then Out[#Out + 1] = Z else Zones.Set[Z] = nil end
+	local out = {}
+	for z in pairs(Zones.Set) do
+		if IsValid(z) then out[#out + 1] = z else Zones.Set[z] = nil end
 	end
-	return Out
+	return out
 end
 
 function Zones.NextName()
-	local Used = {}
-	for _, Z in ipairs(Zones.All()) do Used[Z:GetZoneName()] = true end
-	for _, Name in ipairs(PB.ZoneNames) do
-		if not Used[Name] then return Name end
+	local used = {}
+	for _, z in ipairs(Zones.All()) do used[z:GetZoneName()] = true end
+	for _, name in ipairs(PB.ZoneNames) do
+		if not used[name] then return name end
 	end
 	return "Zone " .. (#Zones.All() + 1)
 end
 
-function Zones.Create(Pos, Name, Radius, Manual)
-	local Z = ents.Create("pb_zone")
-	if not IsValid(Z) then return end
-	Z:SetPos(Pos)
-	Z:SetManual(Manual and true or false)
-	if Name then Z:SetZoneName(Name) end
-	if Radius then Z:SetRadius(Radius) end
-	Z:Spawn()
-	return Z
+function Zones.Create(pos, name, radius, manual)
+	local z = ents.Create("pb_zone")
+	if not IsValid(z) then return end
+	z:SetPos(pos)
+	z:SetManual(manual and true or false)
+	if name then z:SetZoneName(name) end
+	if radius then z:SetRadius(radius) end
+	z:Spawn()
+	return z
 end
 
 function Zones.ClearAuto()
-	for _, Z in ipairs(Zones.All()) do
+	for _, z in ipairs(Zones.All()) do
 		-- Unregister now: Remove() takes effect at the end of the tick, and a regeneration in this same tick must not
 		-- count the old zones (it would want 0 new ones and leave the map with none).
-		if not Z:GetManual() then Zones.Set[Z] = nil Z:Remove() end
+		if not z:GetManual() then Zones.Set[z] = nil z:Remove() end
 	end
 end
 
-local function OutsideExclusions(Pos, Pad)
-	for _, Base in ipairs(PB.ActiveBases()) do
-		local R = Base:GetExclusion() + Pad
-		if Base:GetPos():DistToSqr(Pos) < R * R then return false end
+local function OutsideExclusions(pos, pad)
+	for _, base in ipairs(PB.ActiveBases()) do
+		local r = base:GetExclusion() + pad
+		if base:GetPos():DistToSqr(pos) < r * r then return false end
 	end
 	return true
 end
@@ -70,120 +70,120 @@ local Generate = function() end
 function Zones.AutoGenerate()
 	if not PB.Nav.Ready or #PB.ActiveBases() == 0 then return false, "nav not ready or no bases" end
 	PB.Sched.Job("zones_gen", function()
-		local Ok, Err = Generate()
-		if Ok == false then print("[PB] zone generation: " .. tostring(Err)) end
+		local ok, err = Generate()
+		if ok == false then print("[PB] zone generation: " .. tostring(err)) end
 	end)
 	return true
 end
 
 function Generate()
-	local Nav = PB.Nav
-	local Bases = PB.ActiveBases()
-	if not Nav.Ready or #Bases == 0 then return false, "nav not ready or no bases" end
+	local nav = PB.Nav
+	local bases = PB.ActiveBases()
+	if not nav.Ready or #bases == 0 then return false, "nav not ready or no bases" end
 
 	Zones.ClearAuto()
-	local Want = PB.CV.ZoneCount:GetInt() - #Zones.All()
-	if Want <= 0 then return true end
+	local want = PB.CV.ZoneCount:GetInt() - #Zones.All()
+	if want <= 0 then return true end
 
-	local Root = Nav.Nearest(Bases[1]:GetPos())
-	if not Root then return false, "no nav node near base" end
+	local root = nav.Nearest(bases[1]:GetPos())
+	if not root then return false, "no nav node near base" end
 	-- The first base's dry piece (islands joined by water are separate), else the whole connected piece.
-	local CompOf = (Nav.DryComp and Nav.DryComp[Root]) and Nav.DryComp or Nav.Comp
-	local Comp = CompOf[Root]
-	for I = 2, #Bases do
-		local N = Nav.Nearest(Bases[I]:GetPos())
-		if not N or CompOf[N] ~= Comp then print(string.format("[PB] zones: WARNING base %d is not in the first base's navmesh component: its vehicles cannot drive to any zone", I)) end
+	local compOf = (nav.DryComp and nav.DryComp[root]) and nav.DryComp or nav.Comp
+	local comp = compOf[root]
+	for i = 2, #bases do
+		local n = nav.Nearest(bases[i]:GetPos())
+		if not n or compOf[n] ~= comp then print(string.format("[PB] zones: WARNING base %d is not in the first base's navmesh component: its vehicles cannot drive to any zone", i)) end
 	end
 
-	local Centroid = Vector()
-	for _, B in ipairs(Bases) do Centroid:Add(B:GetPos()) end
-	Centroid:Div(#Bases)
+	local centroid = Vector()
+	for _, b in ipairs(bases) do centroid:Add(b:GetPos()) end
+	centroid:Div(#bases)
 
-	local Radius = PB.CV.ZoneRadius:GetFloat()
-	local Candidates = {}
-	local Stride = math.max(1, math.floor(Nav.Count / 4000))
-	for N = 1, Nav.Count, Stride do
-		if CompOf[N] == Comp and OutsideExclusions(Nav.Pos[N], Radius) then
-			Candidates[#Candidates + 1] = Nav.Pos[N]
+	local radius = PB.CV.ZoneRadius:GetFloat()
+	local candidates = {}
+	local stride = math.max(1, math.floor(nav.Count / 4000))
+	for n = 1, nav.Count, stride do
+		if compOf[n] == comp and OutsideExclusions(nav.Pos[n], radius) then
+			candidates[#candidates + 1] = nav.Pos[n]
 		end
 	end
-	if #Candidates == 0 then return false, "no candidate nodes outside exclusion radii" end
+	if #candidates == 0 then return false, "no candidate nodes outside exclusion radii" end
 	-- Under open sky only, when there is any: generated navmeshes reach under and inside maps.
-	local Sky = {}
-	local SkyTr, Up = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(0, 0, 32768)
-	for I, P in ipairs(Candidates) do
-		SkyTr.start, SkyTr.endpos = P + Vector(0, 0, 40), P + Up
-		util.TraceLine(SkyTr)
-		local Dry = not util.PointContents or bit.band(util.PointContents(P + Vector(0, 0, 24)) or 0, CONTENTS_WATER) == 0
+	local sky = {}
+	local skyTr, up = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(0, 0, 32768)
+	for i, p in ipairs(candidates) do
+		skyTr.start, skyTr.endpos = p + Vector(0, 0, 40), p + up
+		util.TraceLine(skyTr)
+		local dry = not util.PointContents or bit.band(util.PointContents(p + Vector(0, 0, 24)) or 0, CONTENTS_WATER) == 0
 		-- A real skybox hit only: a trace that hits nothing left the world (a point under the map).
-		if Dry and SkyTr.output.HitSky == true and not SkyTr.output.StartSolid then Sky[#Sky + 1] = P end
-		if I % 64 == 0 then PB.Sched.Yield() end
+		if dry and skyTr.output.HitSky == true and not skyTr.output.StartSolid then sky[#sky + 1] = p end
+		if i % 64 == 0 then PB.Sched.Yield() end
 	end
-	if #Sky > 0 then Candidates = Sky end
+	if #sky > 0 then candidates = sky end
 
-	local Anchors = {}
-	for _, B in ipairs(Bases) do Anchors[#Anchors + 1] = B:GetPos() end
-	for _, Z in ipairs(Zones.All()) do Anchors[#Anchors + 1] = Z:GetPos() end
+	local anchors = {}
+	for _, b in ipairs(bases) do anchors[#anchors + 1] = b:GetPos() end
+	for _, z in ipairs(Zones.All()) do anchors[#anchors + 1] = z:GetPos() end
 
 	-- Spread scale: farther-apart bases => more spread allowed.
-	local Spread = 4000
-	for _, B in ipairs(Bases) do Spread = math.max(Spread, B:GetPos():Distance(Centroid)) end
-	local MinSpacing = math.max(Radius * 2.4, 1400)
+	local spread = 4000
+	for _, b in ipairs(bases) do spread = math.max(spread, b:GetPos():Distance(centroid)) end
+	local minSpacing = math.max(radius * 2.4, 1400)
 	-- Lanes: each pair of bases spans a band; a candidate pays for its offset from the nearest band beyond LaneW.
-	local Lanes = {}
-	for I = 1, #Bases do
-		for J = I + 1, #Bases do
-			local A, B = Bases[I]:GetPos(), Bases[J]:GetPos()
-			Lanes[#Lanes + 1] = { A = A, D = B - A, L2 = math.max(A:DistToSqr(B), 1), W = math.max(1500, A:Distance(B) * 0.25) }
+	local lanes = {}
+	for i = 1, #bases do
+		for j = i + 1, #bases do
+			local a, b = bases[i]:GetPos(), bases[j]:GetPos()
+			lanes[#lanes + 1] = { A = a, D = b - a, L2 = math.max(a:DistToSqr(b), 1), W = math.max(1500, a:Distance(b) * 0.25) }
 		end
 	end
-	local function Off(P)
-		local Best = math.huge
-		for _, L in ipairs(Lanes) do
-			local T = math.Clamp((P - L.A):Dot(L.D) / L.L2, 0, 1)
-			Best = math.min(Best, math.max(0, P:Distance(L.A + L.D * T) - L.W))
+	local function Off(p)
+		local best = math.huge
+		for _, l in ipairs(lanes) do
+			local t = math.Clamp((p - l.A):Dot(l.D) / l.L2, 0, 1)
+			best = math.min(best, math.max(0, p:Distance(l.A + l.D * t) - l.W))
 		end
-		return Best
-	end
-
-	local Placed = 0
-	for _ = 1, Want do
-		local Best, BestScore = nil, -math.huge
-		for I = 1, #Candidates do
-			local P = Candidates[I]
-			local MinD = math.huge
-			for J = 1, #Anchors do
-				local D = P:DistToSqr(Anchors[J])
-				if D < MinD then MinD = D end
-			end
-			MinD = math.sqrt(MinD)
-			if MinD >= MinSpacing then
-				local Score = #Lanes > 0 and math.min(MinD, 6000) - 1.2 * Off(P)
-					or math.min(MinD, 6000) - 0.35 * math.max(0, P:Distance(Centroid) - Spread * 0.6)
-				if Score > BestScore then Best, BestScore = P, Score end
-			end
-			if I % 250 == 0 then PB.Sched.Yield() end
-		end
-		if not Best then break end
-		local Z = Zones.Create(Best + Vector(0, 0, 2), nil, Radius, false)
-		Anchors[#Anchors + 1] = Best
-		Placed = Placed + 1
-		local Ds = {}
-		for I, B in ipairs(Bases) do Ds[I] = string.format("%.0f", Best:Distance(B:GetPos())) end
-		print(string.format("[PB] zone %s at %.0f,%.0f,%.0f: %s u from bases, %.0f u outside the lane", IsValid(Z) and Z.GetZoneName and Z:GetZoneName() or "?",
-			Best.x, Best.y, Best.z, table.concat(Ds, "/"), #Lanes > 0 and Off(Best) or 0))
+		return best
 	end
 
-	print(string.format("[PB] zones: placed %d of %d wanted (%d candidate nodes in the base's navmesh component of %d nodes)", Placed, Want, #Candidates, Nav.Count))
+	local placed = 0
+	for _ = 1, want do
+		local best, bestScore = nil, -math.huge
+		for i = 1, #candidates do
+			local p = candidates[i]
+			local minD = math.huge
+			for j = 1, #anchors do
+				local d = p:DistToSqr(anchors[j])
+				if d < minD then minD = d end
+			end
+			minD = math.sqrt(minD)
+			if minD >= minSpacing then
+				local score = #lanes > 0 and math.min(minD, 6000) - 1.2 * Off(p)
+					or math.min(minD, 6000) - 0.35 * math.max(0, p:Distance(centroid) - spread * 0.6)
+				if score > bestScore then best, bestScore = p, score end
+			end
+			if i % 250 == 0 then PB.Sched.Yield() end
+		end
+		if not best then break end
+		local z = Zones.Create(best + Vector(0, 0, 2), nil, radius, false)
+		anchors[#anchors + 1] = best
+		placed = placed + 1
+		local ds = {}
+		for i, b in ipairs(bases) do ds[i] = string.format("%.0f", best:Distance(b:GetPos())) end
+		print(string.format("[PB] zone %s at %.0f,%.0f,%.0f: %s u from bases, %.0f u outside the lane", IsValid(z) and z.GetZoneName and z:GetZoneName() or "?",
+			best.x, best.y, best.z, table.concat(ds, "/"), #lanes > 0 and Off(best) or 0))
+	end
+
+	print(string.format("[PB] zones: placed %d of %d wanted (%d candidate nodes in the base's navmesh component of %d nodes)", placed, want, #candidates, nav.Count))
 	hook.Run("PB_ZonesChanged")
-	return true, Placed
+	return true, placed
 end
 
 -- Generate once nav is ready and at least one base exists (and when the first base appears).
 local function MaybeAutoGenerate()
 	if not PB.Nav.Ready or #PB.ActiveBases() == 0 then return end
-	for _, Z in ipairs(Zones.All()) do
-		if not Z:GetManual() then return end -- already have auto zones
+	for _, z in ipairs(Zones.All()) do
+		if not z:GetManual() then return end -- already have auto zones
 	end
 	if PB.CV.ZoneCount:GetInt() > #Zones.All() and not PB.Sched.JobRunning("zones_gen") then Zones.AutoGenerate() end
 end
@@ -192,150 +192,150 @@ hook.Add("PB_BaseChanged", "PB_ZonesAuto", function() timer.Create("PB_ZonesAuto
 
 -- Capture simulation ---------------------------------------------------------------------------
 
-local function SideKey(Base)
-	local A = Base:GetAlliance()
-	return A ~= 0 and ("a" .. A) or Base
+local function SideKey(base)
+	local a = base:GetAlliance()
+	return a ~= 0 and ("a" .. a) or base
 end
 
 local Present = {}
 local CONTEST_SHARE = 0.25
 
--- Who can be inside a zone: from the shared spatial grid (docs/MODEL.md G3: a superset, the exact tests below decide),
+-- Who can be inside a zone: from the shared spatial grid (dev/docs/MODEL.md G3: a superset, the exact tests below decide),
 -- or every vehicle, soldier and player when the grid is absent or the zone is wider than the grid answers.
 local NU, NS, NSq, NP, ZNear = {}, {}, {}, {}, {}
-local function Gather(ZPos, R)
-	local U, S, P = 0, 0, 0
-	local Grid = PB.Grid
-	if Grid and R <= Grid.MaxRange() then
-		Grid.Build(CurTime())
-		local Kind, Ref, Aux = Grid.Kind, Grid.Ref, Grid.Aux
-		for I = 1, Grid.Near(ZPos.x, ZPos.y, R, ZNear) do
-			local Slot = ZNear[I]
-			local K = Kind[Slot]
-			if K == 1 then U = U + 1 NU[U] = Ref[Slot]
-			elseif K == 2 then S = S + 1 NS[S], NSq[S] = Ref[Slot], Aux[Slot]
-			else P = P + 1 NP[P] = Ref[Slot] end
+local function Gather(zPos, r)
+	local u, s, p = 0, 0, 0
+	local grid = PB.Grid
+	if grid and r <= grid.MaxRange() then
+		grid.Build(CurTime())
+		local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
+		for i = 1, grid.Near(zPos.x, zPos.y, r, ZNear) do
+			local slot = ZNear[i]
+			local k = kind[slot]
+			if k == 1 then u = u + 1 NU[u] = ref[slot]
+			elseif k == 2 then s = s + 1 NS[s], NSq[s] = ref[slot], aux[slot]
+			else p = p + 1 NP[p] = ref[slot] end
 		end
 	else
-		for _, X in ipairs(PB.Units and PB.Units.All() or {}) do U = U + 1 NU[U] = X end
-		local Inf = PB.Infantry
-		for _, Sq in ipairs(Inf and Inf.Squads or {}) do
-			for _, N in ipairs(Sq.Members) do S = S + 1 NS[S], NSq[S] = N, Sq end
+		for _, x in ipairs(PB.Units and PB.Units.All() or {}) do u = u + 1 NU[u] = x end
+		local inf = PB.Infantry
+		for _, sq in ipairs(inf and inf.Squads or {}) do
+			for _, n in ipairs(sq.Members) do s = s + 1 NS[s], NSq[s] = n, sq end
 		end
-		for _, X in ipairs(player.GetAll()) do P = P + 1 NP[P] = X end
+		for _, x in ipairs(player.GetAll()) do p = p + 1 NP[p] = x end
 	end
-	for I = U + 1, #NU do NU[I] = nil end
-	for I = S + 1, #NS do NS[I], NSq[I] = nil, nil end
-	for I = P + 1, #NP do NP[I] = nil end
-	return U, S, P
+	for i = u + 1, #NU do NU[i] = nil end
+	for i = s + 1, #NS do NS[i], NSq[i] = nil, nil end
+	for i = p + 1, #NP do NP[i] = nil end
+	return u, s, p
 end
 
 PB.Sched.Every("zones_capture", 1, function()
-	local CapTime = PB.CV.CaptureTime:GetFloat()
-	local AllZones = Zones.All()
-	if #AllZones == 0 then return end
+	local capTime = PB.CV.CaptureTime:GetFloat()
+	local allZones = Zones.All()
+	if #allZones == 0 then return end
 
-	for _, Z in ipairs(AllZones) do
-		local ZPos, R = Z:GetPos(), Z:GetRadius()
-		local R2 = R * R
+	for _, z in ipairs(allZones) do
+		local zPos, r = z:GetPos(), z:GetRadius()
+		local r2 = r * r
 		table.Empty(Present)
-		local NUn, NSn, NPn = Gather(ZPos, R)
+		local nUn, nSn, nPn = Gather(zPos, r)
 
 		-- Power per side (alliance), and the strongest base inside each side.
-		for I = 1, NUn do
-			local U = NU[I]
-			if U.Alive and U.Activated ~= false and U.Pos and U.Pos:DistToSqr(ZPos) < R2 and IsValid(U.Base) then -- not while still being pasted
-				local Key = SideKey(U.Base)
-				local S = Present[Key]
-				if not S then S = { Power = 0, Best = U.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
-				S.Power = S.Power + 1
-				S.ByBase[U.Base] = (S.ByBase[U.Base] or 0) + 1
-				if S.ByBase[U.Base] > S.BestPower then S.Best, S.BestPower = U.Base, S.ByBase[U.Base] end
+		for i = 1, nUn do
+			local u = NU[i]
+			if u.Alive and u.Activated ~= false and u.Pos and u.Pos:DistToSqr(zPos) < r2 and IsValid(u.Base) then -- not while still being pasted
+				local key = SideKey(u.Base)
+				local s = Present[key]
+				if not s then s = { Power = 0, Best = u.Base, BestPower = 0, ByBase = {} } Present[key] = s end
+				s.Power = s.Power + 1
+				s.ByBase[u.Base] = (s.ByBase[u.Base] or 0) + 1
+				if s.ByBase[u.Base] > s.BestPower then s.Best, s.BestPower = u.Base, s.ByBase[u.Base] end
 			end
 		end
 		-- Infantry count a quarter vehicle each toward capture.
-		for I = 1, NSn do
-			local N, Sq = NS[I], NSq[I]
-			if IsValid(N) and IsValid(Sq.Base) and N:GetPos():DistToSqr(ZPos) < R2 then
-				local Key = SideKey(Sq.Base)
-				local S = Present[Key]
-				if not S then S = { Power = 0, Best = Sq.Base, BestPower = 0, ByBase = {} } Present[Key] = S end
-				S.Power = S.Power + 0.25
+		for i = 1, nSn do
+			local n, sq = NS[i], NSq[i]
+			if IsValid(n) and IsValid(sq.Base) and n:GetPos():DistToSqr(zPos) < r2 then
+				local key = SideKey(sq.Base)
+				local s = Present[key]
+				if not s then s = { Power = 0, Best = sq.Base, BestPower = 0, ByBase = {} } Present[key] = s end
+				s.Power = s.Power + 0.25
 			end
 		end
-		for I = 1, NPn do
-			local P = NP[I]
-			local Base = Zones.Fightable(P) and PB.PlayerBase(P)
-			if Base and P:GetPos():DistToSqr(ZPos) < R2 then
-				local Key = SideKey(Base)
-				local S = Present[Key]
-				if not S then S = { Power = 0, Best = Base, BestPower = 0, ByBase = {} } Present[Key] = S end
-				S.Power = S.Power + 1
+		for i = 1, nPn do
+			local p = NP[i]
+			local base = Zones.Fightable(p) and PB.PlayerBase(p)
+			if base and p:GetPos():DistToSqr(zPos) < r2 then
+				local key = SideKey(base)
+				local s = Present[key]
+				if not s then s = { Power = 0, Best = base, BestPower = 0, ByBase = {} } Present[key] = s end
+				s.Power = s.Power + 1
 			end
 		end
 
 		-- A contest needs comparable power: a side under CONTEST_SHARE of the strongest one does not freeze the zone (one
 		-- soldier cannot stall four tanks); the strongest side then captures with what it has beyond the opposition.
-		local Sides, Only, Second = 0, nil, nil
-		for _, S in pairs(Present) do
-			Sides = Sides + 1
-			if not Only or S.Power > Only.Power then Second, Only = Only, S
-			elseif not Second or S.Power > Second.Power then Second = S end
+		local sides, only, second = 0, nil, nil
+		for _, s in pairs(Present) do
+			sides = sides + 1
+			if not only or s.Power > only.Power then second, only = only, s
+			elseif not second or s.Power > second.Power then second = s end
 		end
-		if Sides > 1 and Second.Power < Only.Power * CONTEST_SHARE then
-			Sides = 1
-			Only = { Power = Only.Power - Second.Power, Best = Only.Best }
+		if sides > 1 and second.Power < only.Power * CONTEST_SHARE then
+			sides = 1
+			only = { Power = only.Power - second.Power, Best = only.Best }
 		end
 
-		Z:SetContested(Sides > 1)
-		if Sides == 1 then
-			local Owner, Cap = Z:GetOwnerBase(), Z:GetCapBase()
-			local Rate = math.sqrt(math.min(math.max(Only.Power, 0.25), 4)) / CapTime
-			local Progress = Z:GetProgress()
+		z:SetContested(sides > 1)
+		if sides == 1 then
+			local owner, cap = z:GetOwnerBase(), z:GetCapBase()
+			local rate = math.sqrt(math.min(math.max(only.Power, 0.25), 4)) / capTime
+			local progress = z:GetProgress()
 
-			local OwnerFriendly = IsValid(Owner) and not PB.BasesHostile(Owner, Only.Best)
-			if OwnerFriendly then
-				Z:SetProgress(math.min(1, Progress + Rate))
-				Z:SetCapBase(Owner)
-			elseif IsValid(Owner) then
+			local ownerFriendly = IsValid(owner) and not PB.BasesHostile(owner, only.Best)
+			if ownerFriendly then
+				z:SetProgress(math.min(1, progress + rate))
+				z:SetCapBase(owner)
+			elseif IsValid(owner) then
 				-- Neutralize the enemy hold first.
-				Progress = Progress - Rate
-				if Progress <= 0 then
-					Z:SetOwnerBase(NULL)
-					Z:SetCapBase(Only.Best)
-					Z:SetProgress(0)
-					hook.Run("PB_ZoneLost", Z, Owner)
+				progress = progress - rate
+				if progress <= 0 then
+					z:SetOwnerBase(NULL)
+					z:SetCapBase(only.Best)
+					z:SetProgress(0)
+					hook.Run("PB_ZoneLost", z, owner)
 				else
-					Z:SetProgress(Progress)
+					z:SetProgress(progress)
 				end
 			else
-				if not IsValid(Cap) or PB.BasesHostile(Cap, Only.Best) then
-					Z:SetCapBase(Only.Best)
-					Progress = 0
+				if not IsValid(cap) or PB.BasesHostile(cap, only.Best) then
+					z:SetCapBase(only.Best)
+					progress = 0
 				end
-				Progress = Progress + Rate
-				if Progress >= 1 then
-					Z:SetProgress(1)
-					Z:SetOwnerBase(Z:GetCapBase())
-					hook.Run("PB_ZoneCaptured", Z, Z:GetCapBase())
+				progress = progress + rate
+				if progress >= 1 then
+					z:SetProgress(1)
+					z:SetOwnerBase(z:GetCapBase())
+					hook.Run("PB_ZoneCaptured", z, z:GetCapBase())
 				else
-					Z:SetProgress(Progress)
+					z:SetProgress(progress)
 				end
 			end
-		elseif Sides == 0 and not IsValid(Z:GetOwnerBase()) and Z:GetProgress() > 0 then
-			Z:SetProgress(math.max(0, Z:GetProgress() - 0.5 / CapTime)) -- abandoned partial caps decay
+		elseif sides == 0 and not IsValid(z:GetOwnerBase()) and z:GetProgress() > 0 then
+			z:SetProgress(math.max(0, z:GetProgress() - 0.5 / capTime)) -- abandoned partial caps decay
 		end
 	end
 
 	-- Per-base zone counts (drives income and the base HUD).
-	local Held = {}
-	for _, Z in ipairs(AllZones) do
-		local O = Z:GetOwnerBase()
-		if IsValid(O) then Held[O] = (Held[O] or 0) + 1 end
+	local held = {}
+	for _, z in ipairs(allZones) do
+		local o = z:GetOwnerBase()
+		if IsValid(o) then held[o] = (held[o] or 0) + 1 end
 	end
-	for _, Base in ipairs(PB.ActiveBases()) do Base:SetZonesHeld(Held[Base] or 0) end
+	for _, base in ipairs(PB.ActiveBases()) do base:SetZonesHeld(held[base] or 0) end
 end)
 
-hook.Add("PB_ZoneCaptured", "PB_Notify", function(Z, Base)
-	if PB.Notify and IsValid(Base) then PB.Notify(Base:GetFactionName() .. " captured " .. Z:GetZoneName(), Base:GetColorObj()) end
+hook.Add("PB_ZoneCaptured", "PB_Notify", function(z, base)
+	if PB.Notify and IsValid(base) then PB.Notify(base:GetFactionName() .. " captured " .. z:GetZoneName(), base:GetColorObj()) end
 end)

@@ -1,4 +1,4 @@
--- Infantry cover against vehicles (docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots.
+-- Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots.
 --
 -- Around a squad, 15 candidate spots (3 distances x 5 yaws, centred on "away from the threat") get two brush-only
 -- traces each: ground, and "hidden from the threat at crouch height". The 6 best are kept; each hidden one gets one more
@@ -18,137 +18,137 @@ local Out = Tr.output
 local Cands = {}
 for I = 1, #DISTS * #YAWS do Cands[I] = {} end
 
-local function Blocked(A, B)
-	Tr.start, Tr.endpos = A, B
+local function Blocked(a, b)
+	Tr.start, Tr.endpos = a, b
 	util.TraceLine(Tr)
 	return Out.Hit
 end
 
 --- Up to 6 spots { Pos, Hidden, Peek } near From against a threat at Threat, best first (cached per squad).
-function Inf.CoverSpots(Squad, From, Threat, Now)
-	local C = Squad.Cover
-	if C and Now < C.Until and C.From:DistToSqr(From) < 300 * 300 and C.Threat:DistToSqr(Threat) < 600 * 600 then return C.Spots end
-	C = C or { Spots = {} }
-	Squad.Cover = C
-	C.From, C.Threat, C.Until = From * 1, Threat * 1, Now + TTL
-	local Yaw = (From - Threat):Angle().y
-	local Far = From:Distance(Threat)
-	local N = 0
-	for _, D in ipairs(DISTS) do
-		for _, Y in ipairs(YAWS) do
-			local P = From + Angle(0, Yaw + Y, 0):Forward() * D
-			Tr.start, Tr.endpos = P + UP * 80, P - UP * 260
+function Inf.CoverSpots(squad, from, threat, now)
+	local c = squad.Cover
+	if c and now < c.Until and c.From:DistToSqr(from) < 300 * 300 and c.Threat:DistToSqr(threat) < 600 * 600 then return c.Spots end
+	c = c or { Spots = {} }
+	squad.Cover = c
+	c.From, c.Threat, c.Until = from * 1, threat * 1, now + TTL
+	local yaw = (from - threat):Angle().y
+	local far = from:Distance(threat)
+	local n = 0
+	for _, d in ipairs(DISTS) do
+		for _, y in ipairs(YAWS) do
+			local p = from + Angle(0, yaw + y, 0):Forward() * d
+			Tr.start, Tr.endpos = p + UP * 80, p - UP * 260
 			util.TraceLine(Tr)
 			if Out.Hit and not Out.StartSolid and Out.HitNormal.z > 0.7 then
-				local G = Out.HitPos
-				local Hidden = Blocked(Threat, G + UP * 36)
-				N = N + 1
-				local E = Cands[N]
-				E.Pos, E.Hidden, E.Peek = G, Hidden, false
+				local g = Out.HitPos
+				local hidden = Blocked(threat, g + UP * 36)
+				n = n + 1
+				local e = Cands[n]
+				e.Pos, e.Hidden, e.Peek = g, hidden, false
 				-- hidden first, then farther from the threat, then shorter run
-				E.S = (Hidden and 2 or 0) + math.Clamp((G:Distance(Threat) - Far) / 600, -0.5, 0.5) - D / 1500
+				e.S = (hidden and 2 or 0) + math.Clamp((g:Distance(threat) - far) / 600, -0.5, 0.5) - d / 1500
 			end
 		end
 	end
-	table.sort(Cands, function(A, B) return (A.S or -9) > (B.S or -9) end)
-	local Spots = C.Spots
-	for I = 1, KEEP do
-		local E = Cands[I]
-		if I <= N and E.Pos then
-			local S = Spots[I] or {}
-			Spots[I] = S
-			S.Pos, S.Hidden = E.Pos, E.Hidden
-			S.Peek = E.Hidden and not Blocked(Threat, E.Pos + UP * 64)
+	table.sort(Cands, function(a, b) return (a.S or -9) > (b.S or -9) end)
+	local spots = c.Spots
+	for i = 1, KEEP do
+		local e = Cands[i]
+		if i <= n and e.Pos then
+			local s = spots[i] or {}
+			spots[i] = s
+			s.Pos, s.Hidden = e.Pos, e.Hidden
+			s.Peek = e.Hidden and not Blocked(threat, e.Pos + UP * 64)
 		else
-			Spots[I] = nil
+			spots[i] = nil
 		end
 	end
-	for I = 1, #Cands do Cands[I].S = nil end
-	return Spots
+	for i = 1, #Cands do Cands[i].S = nil end
+	return spots
 end
 
-local function Run(NPC, Pos)
-	NPC.PB_Goal = Pos
-	NPC:SetLastPosition(Pos)
-	NPC:SetSchedule(SCHED_FORCED_GO_RUN)
+local function Run(npc, pos)
+	npc.PB_Goal = pos
+	npc:SetLastPosition(pos)
+	npc:SetSchedule(SCHED_FORCED_GO_RUN)
 end
 
 --- After a launch: run to a hidden spot (else sideways), and keep the squad brain off him for a few seconds.
-function Inf.Scoot(NPC, Squad, Threat, Now)
-	local P = NPC:GetPos()
-	local Best
-	for _, S in ipairs(Inf.CoverSpots(Squad, P, Threat, Now)) do
-		if S.Hidden and S.Pos:DistToSqr(P) > 90 * 90 then Best = S.Pos break end
+function Inf.Scoot(npc, squad, threat, now)
+	local p = npc:GetPos()
+	local best
+	for _, s in ipairs(Inf.CoverSpots(squad, p, threat, now)) do
+		if s.Hidden and s.Pos:DistToSqr(p) > 90 * 90 then best = s.Pos break end
 	end
-	if not Best then
-		local Side = (Threat - P):Cross(UP)
-		Side.z = 0
-		Side:Normalize()
-		Best = P + Side * (math.random() < 0.5 and -260 or 260)
+	if not best then
+		local side = (threat - p):Cross(UP)
+		side.z = 0
+		side:Normalize()
+		best = p + side * (math.random() < 0.5 and -260 or 260)
 	end
-	NPC.PB_ScootUntil = Now + 3.5
-	Run(NPC, Best)
+	npc.PB_ScootUntil = now + 3.5
+	Run(npc, best)
 end
 
 --- The best target is hidden: go to a cached Peek spot, else one of six ring spots that can see it (TPG ring).
-function Inf.SeekShot(NPC, Squad, TP, Now)
-	if Now < (NPC.PB_ATSeek or 0) then return end
-	NPC.PB_ATSeek = Now + 5
-	local C = Squad.Cover
-	if C and Now < C.Until and C.Threat:DistToSqr(TP) < 600 * 600 then
-		for _, S in ipairs(C.Spots) do if S.Peek then Run(NPC, S.Pos) return end end
+function Inf.SeekShot(npc, squad, tp, now)
+	if now < (npc.PB_ATSeek or 0) then return end
+	npc.PB_ATSeek = now + 5
+	local c = squad.Cover
+	if c and now < c.Until and c.Threat:DistToSqr(tp) < 600 * 600 then
+		for _, s in ipairs(c.Spots) do if s.Peek then Run(npc, s.Pos) return end end
 	end
-	local Base = NPC:GetPos()
-	local Yaw = (TP - Base):Angle().y
-	for _, Dist in ipairs({ 220, 420 }) do
-		for _, Off in ipairs({ 0, -60, 60 }) do
-			local Spot = Base + Angle(0, Yaw + Off, 0):Forward() * Dist
-			Tr.start, Tr.endpos = Spot + UP * 64, Spot - UP * 200
+	local base = npc:GetPos()
+	local yaw = (tp - base):Angle().y
+	for _, dist in ipairs({ 220, 420 }) do
+		for _, off in ipairs({ 0, -60, 60 }) do
+			local spot = base + Angle(0, yaw + off, 0):Forward() * dist
+			Tr.start, Tr.endpos = spot + UP * 64, spot - UP * 200
 			util.TraceLine(Tr)
 			if Out.Hit and not Out.StartSolid then
-				local Ground = Out.HitPos
-				if not Blocked(Ground + UP * 60, TP) then Run(NPC, Ground) return end
+				local ground = Out.HitPos
+				if not Blocked(ground + UP * 60, tp) then Run(npc, ground) return end
 			end
 		end
 	end
 end
 
 --- Nearest hostile vehicle within Radius of the squad (shared AT target list), or nil.
-function Inf.VehicleThreat(Squad, From, Now, Radius)
+function Inf.VehicleThreat(squad, from, now, radius)
 	if not Inf.ATTargets then return end
-	local Best, BestD = nil, Radius * Radius
-	for _, T in ipairs(Inf.ATTargets(Now)) do
-		if T.P then
-			local D = T.P:DistToSqr(From)
-			if D < BestD and Inf.ATHostile(Squad, T) then Best, BestD = T, D end
+	local best, bestD = nil, radius * radius
+	for _, t in ipairs(Inf.ATTargets(now)) do
+		if t.P then
+			local d = t.P:DistToSqr(from)
+			if d < bestD and Inf.ATHostile(squad, t) then best, bestD = t, d end
 		end
 	end
-	return Best
+	return best
 end
 
 --- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
-function Inf.TakeCover(Squad, Members, Center, Threat, Now)
-	local Spots = Inf.CoverSpots(Squad, Center, Threat, Now)
-	local Hid = 0
-	for _, S in ipairs(Spots) do if S.Hidden then Hid = Hid + 1 end end
-	local Fwd = Threat - Center
-	Fwd.z = 0
-	Fwd:Normalize()
-	local Side = Fwd:Cross(UP)
-	local K, R = 0, 0
-	for _, N in ipairs(Members) do
-		if IsValid(N) and not N.PB_AT and Now >= (N.PB_ScootUntil or 0) then
-			local Goal
-			if Hid > 0 then
-				K = K % Hid + 1
-				local I = 0
-				for _, S in ipairs(Spots) do if S.Hidden then I = I + 1 if I == K then Goal = S.Pos end end end
+function Inf.TakeCover(squad, members, center, threat, now)
+	local spots = Inf.CoverSpots(squad, center, threat, now)
+	local hid = 0
+	for _, s in ipairs(spots) do if s.Hidden then hid = hid + 1 end end
+	local fwd = threat - center
+	fwd.z = 0
+	fwd:Normalize()
+	local side = fwd:Cross(UP)
+	local k, r = 0, 0
+	for _, n in ipairs(members) do
+		if IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) then
+			local goal
+			if hid > 0 then
+				k = k % hid + 1
+				local i = 0
+				for _, s in ipairs(spots) do if s.Hidden then i = i + 1 if i == k then goal = s.Pos end end end
 			else
-				R = R + 1 -- open ground: a loose screen between the vehicle and the launcher, spread so one burst hits one man
-				Goal = Center + Fwd * 260 + Side * ((R % 2 == 0 and 1 or -1) * math.ceil(R / 2) * 220)
+				r = r + 1 -- open ground: a loose screen between the vehicle and the launcher, spread so one burst hits one man
+				goal = center + fwd * 260 + side * ((r % 2 == 0 and 1 or -1) * math.ceil(r / 2) * 220)
 			end
-			if not (N.PB_Goal and N.PB_Goal:DistToSqr(Goal) < 120 * 120) and N:GetPos():DistToSqr(Goal) > 100 * 100 then Run(N, Goal) end
+			if not (n.PB_Goal and n.PB_Goal:DistToSqr(goal) < 120 * 120) and n:GetPos():DistToSqr(goal) > 100 * 100 then Run(n, goal) end
 		end
 	end
 	return true

@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
+  5 times a second instead of every tick.
 - Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
   hits or being moved (`pb_unit_sleep`).
 - Calm turrets are switched off after resting (ACF slewed every active turret every tick); turrets aim at 2 Hz when
@@ -34,6 +36,14 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
+  missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
+- Infantry close to about half their weapon's range and kill each other faster (`pb_infantry_damage`, default 2).
+- Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
+- Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
+- Player contraptions with loaded ACF ammo are targets (`pb_armed_hostile`); one that runs dry is dropped.
+- Guns above 30 mm save their rounds for vehicles and anti-armour soldiers.
+- Infantry missiles are a guided SMAW (82 mm HEAT, command to line of sight) against ground targets and a Stinger (FIM-92, infrared proportional navigation) against aircraft, with limited turn rates: they can miss.
 - Ping an objective: the zone you aim at is worth 2.5x to your side's general for 2 minutes (`pb_ping`, PB menu).
 - Request an escort: the nearest friendly infantry squad comes and follows you (PB menu, `pb_request_escort`; again to dismiss).
 - Insert AI: give your own ACF vehicle (with an AIO controller) to your side's AI; get in or recall to take it back (PB menu, `pb_ai_insert`, `pb_ai_recall`). PB never deletes it.
@@ -62,7 +72,36 @@
 - Zones are contested only by comparable power: one soldier no longer freezes a zone four tanks hold.
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
+### Added
+- Everything for developing the mod now lives in `dev/`; `python dev/tools/package.py` builds a clean copy with only
+  what players need.
+- The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
+
 ### Fixed
+- Nothing collides with a base any more; you can still press E on it and pick it up with the physgun.
+- No more ACF `CheckLimit` errors when a PB vehicle's baseplate seat is regenerated.
+- Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
+  pulsing the throttle at a speed cap.
+- Vehicles route on maps with height: bridges, underpasses, ramps and car parks are separate floors; a waypoint
+  under a bridge is not reached from the deck, and shortcuts never cross a canyon or leave a deck.
+- PB infantry take real ACF damage (`pb_soldier_acf_damage`, default 4x) and are no longer launched by blasts and fragments.
+- Soldiers run at full speed until they are close to their goal.
+- ACF guns and explosions now hurt PB infantry (they had no physics object, which ACF needs to deal damage).
+- Map-wide wars on big open maps: when the map's own nodes or navmesh do not reach every base, PB uses its own driving
+  grid (built in seconds, sized to cover every base) instead, and vehicles spawn on any clear ground near a base.
+  PB no longer suggests generating a navmesh, which froze the server for minutes.
+- Infantry stood still with an order (since the idle-soldier optimisation); they move again, in short legs along PB's
+  own path where the map has no usable nodes.
+- Destroyed vehicles no longer keep driving: a vehicle out of ammo dies at once; one with half its mass or half its
+  crew gone, no driver or gunner left, or no working engine or gun dies after a short grace. Wrecks are cleaned up a
+  few parts per tick instead of all at once.
+- Vehicles build in over a few seconds at a small share of each tick instead of in one burst.
+- `pb_max_units 0` now means no vehicles (it still allowed one; with two bases the fair share also handed one out).
+- Saved bases could be lost: a base spawned or changed in the first seconds after a map load (a perma-prop addon
+  restoring its copy, a fast admin) saved over the previous session's file before PB had read it.
+- Pasting ACF parts no longer logs "entity modifier mass" errors (ACF-3 passed an unknown mass on; CFW threw).
+- In-engine test suite (GLuaTest, `tools/gluatest_ds.py`) for settings, CFW data, faked drive, scheduler, bases,
+  persistence and water; not shipped in the Workshop package.
 - The war HUD and menu show how many vehicles a side can field now (server cap, lag governor and fair share), not its paper cap; Escape closes the PB menu.
 - A finished war no longer leaves its bases' infantry and planning memory (and the dead vehicles it named) in memory.
 - Vehicles no longer wedge against their own base's console right after spawning: routes steer around it.

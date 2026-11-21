@@ -1,2 +1,4 @@
-tools/runs/
-tests/fixtures/
+dev/tools/runs/
+dev/tests/fixtures/
+__pycache__/
+dist/

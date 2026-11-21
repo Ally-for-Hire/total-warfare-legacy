@@ -2,7 +2,7 @@
 -- spawning a vehicle never hitches the server, with no player and without AdvDupe2. It follows AdvDupe2's player-less
 -- Paste step for step (advdupe2 sv_clipboard.lua: CreateEntityFromTable :951, Paste :1165, CreateConstraintFromTable
 -- :526, ApplyEntityModifiers :736) with three deliberate differences, each needed because the vehicle now exists
--- across ticks (docs/PASTE.md 3b, 3c):
+-- across ticks (dev/docs/PASTE.md 3b, 3c):
 --  1. Parts stay solid while building. AD2 makes every part non-solid until its tail; ACF detours SetNotSolid with a
 --     next-tick legality check (ACF contraption_sv.lua:466), and a part caught non-solid is disabled for
 --     ACF.IllegalDisableTime (30 s): guns unload, engines stop. That was the failed P1 yield. Parts are frozen, so solid
@@ -15,7 +15,10 @@
 PB.Paste = PB.Paste or {}
 local P = PB.Paste
 
-P.SliceMs = 5 -- entity and constraint work per tick; one part can overshoot it, the probe reports the worst tick
+-- Entity and constraint work per paste step (one part can overshoot it; the probe reports the worst tick), and a step
+-- every P.StepEvery ticks: a vehicle builds over several seconds at a small share of each tick instead of in a burst.
+P.SliceMs = 2.5
+P.StepEvery = 2
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
@@ -27,8 +30,8 @@ local MODEL = { model = true, Model = true }
 -- Primitive and prop2mesh factories call ply:CheckLimit with no nil check (task 1.4). A plain table: IsValid() is false
 -- for it, so Primitive skips its owner-only branch and prop2mesh just stores it.
 P.OwnerStub = { CheckLimit = function() return true end }
-function P.IsStubClass(Class)
-	return type(Class) == "string" and (Class:sub(1, 10) == "primitive_" or Class == "sent_prop2mesh" or Class == "sent_prop2mesh_legacy")
+function P.IsStubClass(class)
+	return type(class) == "string" and (class:sub(1, 10) == "primitive_" or class == "sent_prop2mesh" or class == "sent_prop2mesh_legacy")
 end
 
 local Deadline = math.huge
@@ -36,85 +39,85 @@ local function Pause()
 	if SysTime() > Deadline then coroutine.yield() end
 end
 
-local function Report(_, Msg)
+local function Report(_, message)
 	P.Stats.ModErrors = P.Stats.ModErrors + 1
-	if P.Stats.ModErrors <= 20 then print("[PB] paste: " .. tostring(Msg)) end
+	if P.Stats.ModErrors <= 20 then print("[PB] paste: " .. tostring(message)) end
 end
 P.Report = Report
 
 -- Creation (AD2 CreateEntityFromTable, Player == nil) ----------------------------------------------------------------
 
-local function DoGenericPhysics(Ent, Data)
-	if type(Data.PhysicsObjects) ~= "table" then return end
-	for Bone, Args in pairs(Data.PhysicsObjects) do
-		local Phys = Ent:GetPhysicsObjectNum(Bone)
-		if IsValid(Phys) then Phys:SetPos(Args.Pos) Phys:SetAngles(Args.Angle) Phys:EnableMotion(false) end
+local function DoGenericPhysics(ent, data)
+	if type(data.PhysicsObjects) ~= "table" then return end
+	for bone, args in pairs(data.PhysicsObjects) do
+		local phys = ent:GetPhysicsObjectNum(bone)
+		if IsValid(phys) then phys:SetPos(args.Pos) phys:SetAngles(args.Angle) phys:EnableMotion(false) end
 	end
 end
 
-local function Generic(Data)
-	if not util.IsValidModel(Data.Model) then return nil end
-	local Ent = ents.Create(Data.Class)
-	if not IsValid(Ent) then return nil end
-	duplicator.DoGeneric(Ent, Data)
-	Ent:Spawn()
-	Ent:Activate()
-	DoGenericPhysics(Ent, Data)
-	return Ent
+local function Generic(data)
+	if not util.IsValidModel(data.Model) then return nil end
+	local ent = ents.Create(data.Class)
+	if not IsValid(ent) then return nil end
+	duplicator.DoGeneric(ent, data)
+	ent:Spawn()
+	ent:Activate()
+	DoGenericPhysics(ent, data)
+	return ent
 end
 
-local function MakeProp(Pos, Ang, Model, _, Data) -- AD2's MakeProp: no spawn effect, frozen
-	if Data.ModelScale then Data.ModelScale = math.Clamp(Data.ModelScale, 1e-5, 1e5) end
-	if not util.IsValidModel(Model) then return nil end
-	Data.Pos, Data.Angle, Data.Model, Data.Frozen = Pos, Ang, Model, true
-	local Prop = ents.Create("prop_physics")
-	if not IsValid(Prop) then return nil end
-	duplicator.DoGeneric(Prop, Data)
-	Prop:Spawn()
-	DoGenericPhysics(Prop, Data)
-	if Data.Flex then duplicator.DoFlex(Prop, Data.Flex, Data.FlexScale) end
-	return Prop
+local function MakeProp(pos, ang, model, _, data) -- AD2's MakeProp: no spawn effect, frozen
+	if data.ModelScale then data.ModelScale = math.Clamp(data.ModelScale, 1e-5, 1e5) end
+	if not util.IsValidModel(model) then return nil end
+	data.Pos, data.Angle, data.Model, data.Frozen = pos, ang, model, true
+	local prop = ents.Create("prop_physics")
+	if not IsValid(prop) then return nil end
+	duplicator.DoGeneric(prop, data)
+	prop:Spawn()
+	DoGenericPhysics(prop, data)
+	if data.Flex then duplicator.DoFlex(prop, data.Flex, data.FlexScale) end
+	return prop
 end
 
-local function Create(V)
+local function Create(v)
 	P.LastWhy = nil
-	hook.Run("AdvDupe2_PreCreateEntity", V, nil) -- ACF converts old tables here (acf/core/entities/compat.lua)
-	local Class = V.Class
-	if scripted_ents.GetMember(Class, "DoNotDuplicate") then return nil end
-	if hook.Run("AdvDupe2_CanCreateEntity", nil, Class) == false then return nil end
-	local EC = duplicator.FindEntityClass(Class)
-	local Ent, Sent
-	if not EC then
-		Ent, Sent = Generic(V), true
+	hook.Run("AdvDupe2_PreCreateEntity", v, nil) -- ACF converts old tables here (acf/core/entities/compat.lua)
+	local class = v.Class
+	if scripted_ents.GetMember(class, "DoNotDuplicate") then return nil end
+	if hook.Run("AdvDupe2_CanCreateEntity", nil, class) == false then return nil end
+	local ec = duplicator.FindEntityClass(class)
+	local ent, sent
+	if not ec then
+		ent, sent = Generic(v), true
 	else
-		local Args = {}
-		for I, Key in pairs(EC.Args) do
-			if POS[Key] then Key = "Pos" elseif ANG[Key] then Key = "Angle" elseif MODEL[Key] then Key = "Model" end
-			local Val = V[Key]
-			if Key == "VehicleTable" and type(Val) == "table" and type(Val.KeyValues) == "table" then
-				Val.KeyValues = { limitview = Val.KeyValues.limitview, vehiclescript = Val.KeyValues.vehiclescript }
+		local args = {}
+		for i, key in pairs(ec.Args) do
+			if POS[key] then key = "Pos" elseif ANG[key] then key = "Angle" elseif MODEL[key] then key = "Model" end
+			local val = v[key]
+			if key == "VehicleTable" and type(val) == "table" and type(val.KeyValues) == "table" then
+				val.KeyValues = { limitview = val.KeyValues.limitview, vehiclescript = val.KeyValues.vehiclescript }
 			end
-			Args[I] = Key == "Data" and V or Val
+			args[i] = key == "Data" and v or val
 		end
-		if Class == "prop_physics" then
-			Ent = MakeProp(unpack(Args, 1, #EC.Args))
+		if class == "prop_physics" then
+			ent = MakeProp(unpack(args, 1, #ec.Args))
 		else
-			local Why
-			Ent, Why = EC.Func(P.IsStubClass(Class) and P.OwnerStub or nil, unpack(Args, 1, #EC.Args))
-			Sent, P.LastWhy = true, Why -- ACF factories return nil and a reason instead of throwing
+			local why
+			ent, why = ec.Func(P.IsStubClass(class) and P.OwnerStub or nil, unpack(args, 1, #ec.Args))
+			sent, P.LastWhy = true, why -- ACF factories return nil and a reason instead of throwing
 		end
 	end
-	if not IsValid(Ent) then return nil end
-	if Sent then
-		for Bone = 0, Ent:GetPhysicsObjectCount() - 1 do
-			local Phys = Ent:GetPhysicsObjectNum(Bone)
-			if IsValid(Phys) then Phys:EnableMotion(false) end
+	if not IsValid(ent) then return nil end
+	if sent then
+		for bone = 0, ent:GetPhysicsObjectCount() - 1 do
+			local phys = ent:GetPhysicsObjectNum(bone)
+			if IsValid(phys) then phys:EnableMotion(false) end
 		end
-		if V.Skin then Ent:SetSkin(V.Skin) end
-		if type(V.BodyG) == "table" then for K, B in pairs(V.BodyG) do Ent:SetBodygroup(K, B) end end
-		if Ent.RestoreNetworkVars then Ent:RestoreNetworkVars(V.DT) end
+		if v.Skin then ent:SetSkin(v.Skin) end
+		if type(v.BodyG) == "table" then for k, b in pairs(v.BodyG) do ent:SetBodygroup(k, b) end end
+		if ent.RestoreNetworkVars then ent:RestoreNetworkVars(v.DT) end
 	end
-	return Ent
+	return ent
 end
 
 -- Clip modifiers (proper_clipping and the formats it imports) ask CanTool for the paster's player and call
@@ -132,78 +135,83 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
-local function AllowTool(Name, ...)
-	if Name == "CanTool" then return true end
-	return P.HookRun(Name, ...)
+local function AllowTool(name, ...)
+	if name == "CanTool" then return true end
+	return P.HookRun(name, ...)
 end
 
-local function ApplyMod(Job, Ent, Type, Data)
-	local Fn = duplicator.EntityModifiers[Type]
-	if not Fn then return end
+local function ApplyMod(job, ent, kind, data)
+	local fn = duplicator.EntityModifiers[kind]
+	if not fn then return end
 	-- Some bundled parts store a mass modifier without a mass; handlers then call SetMass(nil) and throw.
-	if Type == "mass" and not (type(Data) == "table" and tonumber(Data.Mass)) then return end
-	local Ok, Err
-	if CLIP_MODS[Type] then
+	if kind == "mass" and not (type(data) == "table" and tonumber(data.Mass)) then return end
+	-- ACF-3 replaces the mass asked for on its own parts with ent.ACF.Mass (contraption_sv.lua PhysObj:SetMass) and
+	-- passes nil on while ACF has not worked that mass out yet; CFW's SetMass detour then throws. The throwing call
+	-- set no mass, so skipping it changes nothing but the error. Same condition as ACF's: without an ACF table the
+	-- normal SetMass runs and the modifier must too.
+	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
+	local ok, err
+	if CLIP_MODS[kind] then
 		P.HookRun = hook.Run
 		hook.Run = AllowTool
-		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
+		ok, err = pcall(fn, ClipOwner, ent, data)
 		hook.Run = P.HookRun
 	else
 		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
-		Ok, Err = pcall(Fn, ClipOwner, Ent, Data)
+		ok, err = pcall(fn, ClipOwner, ent, data)
 	end
-	if not Ok then Report(Job, "entity modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
+	if not ok then Report(job, "entity modifier " .. tostring(kind) .. ": " .. tostring(err)) end
 end
 P.ApplyMod = ApplyMod -- tests
 
-local function Finish(Job, Ent, V) -- AD2 Paste, per created entity (the non-solid step is left out: see the header)
-	Ent.BoneMods = table.Copy(V.BoneMods)
-	Ent.EntityMods = table.Copy(V.EntityMods)
-	Ent.PhysicsObjects = table.Copy(V.PhysicsObjects)
-	if V.CollisionGroup then Ent:SetCollisionGroup(V.CollisionGroup) end
-	if Ent.OnDuplicated then Ent:OnDuplicated(V) end
-	local Mods = Ent.EntityMods
-	if type(Mods) == "table" then
-		if type(Mods.trail) == "table" then
-			Mods.trail.EndSize = math.Clamp(tonumber(Mods.trail.EndSize) or 0, 0, 1024)
-			Mods.trail.StartSize = math.Clamp(tonumber(Mods.trail.StartSize) or 0, 0, 1024)
+local function Finish(job, ent, v) -- AD2 Paste, per created entity (the non-solid step is left out: see the header)
+	ent.BoneMods = table.Copy(v.BoneMods)
+	ent.EntityMods = table.Copy(v.EntityMods)
+	ent.PhysicsObjects = table.Copy(v.PhysicsObjects)
+	if v.CollisionGroup then ent:SetCollisionGroup(v.CollisionGroup) end
+	if ent.OnDuplicated then ent:OnDuplicated(v) end
+	local mods = ent.EntityMods
+	if type(mods) == "table" then
+		if type(mods.trail) == "table" then
+			mods.trail.EndSize = math.Clamp(tonumber(mods.trail.EndSize) or 0, 0, 1024)
+			mods.trail.StartSize = math.Clamp(tonumber(mods.trail.StartSize) or 0, 0, 1024)
 		end
-		for Type, Data in SortedPairs(Mods) do ApplyMod(Job, Ent, Type, Data) end
-		if Mods.mass then ApplyMod(Job, Ent, "mass", Mods.mass) end         -- AD2 applies these two again, last
-		if Mods.buoyancy then ApplyMod(Job, Ent, "buoyancy", Mods.buoyancy) end
+		for kind, data in SortedPairs(mods) do ApplyMod(job, ent, kind, data) end
+		if mods.mass then ApplyMod(job, ent, "mass", mods.mass) end         -- AD2 applies these two again, last
+		if mods.buoyancy then ApplyMod(job, ent, "buoyancy", mods.buoyancy) end
 	end
-	if type(Ent.BoneMods) == "table" and type(Ent.PhysicsObjects) == "table" then
-		for Type, Fn in pairs(duplicator.BoneModifiers) do
-			for Bone in pairs(Ent.PhysicsObjects) do
-				local BM = Ent.BoneMods[Bone]
-				if type(BM) == "table" and BM[Type] then
-					local Ok, Err = pcall(Fn, nil, Ent, Bone, Ent:GetPhysicsObjectNum(Bone), BM[Type])
-					if not Ok then Report(Job, "bone modifier " .. tostring(Type) .. ": " .. tostring(Err)) end
+	if type(ent.BoneMods) == "table" and type(ent.PhysicsObjects) == "table" then
+		for kind, fn in pairs(duplicator.BoneModifiers) do
+			for bone in pairs(ent.PhysicsObjects) do
+				local bm = ent.BoneMods[bone]
+				if type(bm) == "table" and bm[kind] then
+					local ok, err = pcall(fn, nil, ent, bone, ent:GetPhysicsObjectNum(bone), bm[kind])
+					if not ok then Report(job, "bone modifier " .. tostring(kind) .. ": " .. tostring(err)) end
 				end
 			end
 		end
 	end
-	Ent.SolidMod = not Ent:IsSolid()
+	ent.SolidMod = not ent:IsSolid()
 end
 
 --- World placement of every bone (AD2 Paste, the OrigPos == nil branch). False when the table has no usable bone 0.
-local function Place(V, Pos, Ang)
-	local PO = V.PhysicsObjects
-	local P0 = type(PO) == "table" and PO[0]
-	if type(P0) ~= "table" or not isvector(P0.Pos) or not isangle(P0.Angle) then return false end
-	if type(V.BuildDupeInfo) ~= "table" then V.BuildDupeInfo = {} end
-	local Info = V.BuildDupeInfo
-	Info.PhysicsObjects = table.Copy(PO)
-	local Base = P0.Pos
-	Info.PhysicsObjects[0].Pos = Vector(0, 0, 0)
-	for I, B in pairs(Info.PhysicsObjects) do
-		if type(B) ~= "table" or not isvector(B.Pos) or not isangle(B.Angle) then return false end
-		PO[I].Pos, PO[I].Angle = LocalToWorld(B.Pos + Base, B.Angle, Pos, Ang)
-		PO[I].Frozen = true
+local function Place(v, pos, ang)
+	local po = v.PhysicsObjects
+	local p0 = type(po) == "table" and po[0]
+	if type(p0) ~= "table" or not isvector(p0.Pos) or not isangle(p0.Angle) then return false end
+	if type(v.BuildDupeInfo) ~= "table" then v.BuildDupeInfo = {} end
+	local info = v.BuildDupeInfo
+	info.PhysicsObjects = table.Copy(po)
+	local base = p0.Pos
+	info.PhysicsObjects[0].Pos = Vector(0, 0, 0)
+	for i, b in pairs(info.PhysicsObjects) do
+		if type(b) ~= "table" or not isvector(b.Pos) or not isangle(b.Angle) then return false end
+		po[i].Pos, po[i].Angle = LocalToWorld(b.Pos + base, b.Angle, pos, ang)
+		po[i].Frozen = true
 	end
-	V.Pos, V.Angle = PO[0].Pos, PO[0].Angle
-	Info.PosReset, Info.AngleReset = V.Pos, V.Angle
+	v.Pos, v.Angle = po[0].Pos, po[0].Angle
+	info.PosReset, info.AngleReset = v.Pos, v.Angle
 	return true
 end
 
@@ -212,7 +220,7 @@ local SPIKE_MS = 20
 P.Spikes = P.Spikes or {}
 
 local CaptureJob -- the job whose factory is running: everything created meanwhile is its to remove on failure
-local function Capture(E) local Owned = CaptureJob and CaptureJob.Owned if Owned then Owned[#Owned + 1] = E end end
+local function Capture(e) local owned = CaptureJob and CaptureJob.Owned if owned then owned[#owned + 1] = e end end
 -- Installed once: it records only while a factory runs (CaptureJob set). Adding and removing it around every part cost
 -- 2.2 KB of garbage per part live (hook libraries such as DLib rebuild their tables on each change).
 hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
@@ -220,47 +228,47 @@ hook.Add("OnEntityCreated", "PB_PasteCapture", Capture)
 -- Garbage per paste stage, KB summed over every part (only growth; a GC step inside a stage reads as 0): which of the
 -- copy, placement, capture hook and the class factory makes a paste's garbage. Printed by pb_debug_perf.
 P.Gc = { Copy = 0, Place = 0, Hook = 0, Create = 0, Finish = 0, Parts = 0 }
-local function GcAdd(Key, K0)
-	local D = collectgarbage("count") - K0
-	if D > 0 then P.Gc[Key] = P.Gc[Key] + D end
+local function GcAdd(key, k0)
+	local d = collectgarbage("count") - k0
+	if d > 0 then P.Gc[key] = P.Gc[key] + d end
 	return collectgarbage("count")
 end
-local function Spawn(Job, K, Src)
-	local S0, G0 = SysTime(), collectgarbage("count")
-	local V = table.Copy(Src) -- the cached dupe is never modified
-	local Gk = GcAdd("Copy", G0)
+local function Spawn(job, k, src)
+	local s0, g0 = SysTime(), collectgarbage("count")
+	local v = table.Copy(src) -- the cached dupe is never modified
+	local gk = GcAdd("Copy", g0)
 	P.Gc.Parts = P.Gc.Parts + 1
-	Job.EntityList[K] = V
-	if type(V.Class) ~= "string" or not Place(V, Job.Pos, Job.Ang) then Job.Why = "no placement" return end
-	Gk = GcAdd("Place", Gk)
-	local Mark = #Job.Owned
-	CaptureJob = Job
+	job.EntityList[k] = v
+	if type(v.Class) ~= "string" or not Place(v, job.Pos, job.Ang) then job.Why = "no placement" return end
+	gk = GcAdd("Place", gk)
+	local mark = #job.Owned
+	CaptureJob = job
 	-- Restore whatever AdvDupe2 had: a player's queued AD2 paste spans many ticks with this flag held, and PB pasting a
 	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
-	local PrevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
+	local prevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
-	local Ok, Ent = pcall(Create, V)
-	if AdvDupe2 then AdvDupe2.SpawningEntity = PrevSpawning end
-	Gk = GcAdd("Create", Gk)
+	local ok, ent = pcall(Create, v)
+	if AdvDupe2 then AdvDupe2.SpawningEntity = prevSpawning end
+	gk = GcAdd("Create", gk)
 	CaptureJob = nil
-	if not Ok then -- AD2 removes what a failed factory left behind
-		Report(Job, V.Class .. ": " .. tostring(Ent))
-		for I = #Job.Owned, Mark + 1, -1 do SafeRemoveEntity(Job.Owned[I]) Job.Owned[I] = nil end
+	if not ok then -- AD2 removes what a failed factory left behind
+		Report(job, v.Class .. ": " .. tostring(ent))
+		for i = #job.Owned, mark + 1, -1 do SafeRemoveEntity(job.Owned[i]) job.Owned[i] = nil end
 		return
 	end
-	if not Ent then Job.Why = "factory: " .. tostring(P.LastWhy) return end
-	Job.Created[K] = Ent
-	local S1 = SysTime()
-	local FOk, Err = pcall(Finish, Job, Ent, V)
-	if not FOk then Report(Job, V.Class .. " modifiers: " .. tostring(Err)) end
-	GcAdd("Finish", Gk)
-	local Ms = (SysTime() - S0) * 1000 -- the slowest single part, to find what overshoots a slice
-	if Ms > Job.WorstEntMs then Job.WorstEntMs, Job.WorstEntClass = Ms, V.Class end
-	if Ms > SPIKE_MS and not Job.Warm then
-		local Sp = P.Spikes
-		if #Sp >= 16 then table.remove(Sp, 1) end
-		Sp[#Sp + 1] = { At = CurTime(), Class = V.Class, Model = tostring(V.Model), Ms = Ms, CreateMs = (S1 - S0) * 1000,
-			GcKb = math.floor(collectgarbage("count") - G0) }
+	if not ent then job.Why = "factory: " .. tostring(P.LastWhy) return end
+	job.Created[k] = ent
+	local s1 = SysTime()
+	local fOk, err = pcall(Finish, job, ent, v)
+	if not fOk then Report(job, v.Class .. " modifiers: " .. tostring(err)) end
+	GcAdd("Finish", gk)
+	local ms = (SysTime() - s0) * 1000 -- the slowest single part, to find what overshoots a slice
+	if ms > job.WorstEntMs then job.WorstEntMs, job.WorstEntClass = ms, v.Class end
+	if ms > SPIKE_MS and not job.Warm then
+		local sp = P.Spikes
+		if #sp >= 16 then table.remove(sp, 1) end
+		sp[#sp + 1] = { At = CurTime(), Class = v.Class, Model = tostring(v.Model), Ms = ms, CreateMs = (s1 - s0) * 1000,
+			GcKb = math.floor(collectgarbage("count") - g0) }
 	end
 end
 
@@ -270,216 +278,220 @@ P.PerPartFinish = { proper_clipping = true }
 
 --- AD2's hook.Call("AdvDupe_FinishPasting", nil, Data, 1), one listener at a time (timed; a throwing one does not stop
 --- the rest). Returns the per-part listeners left for later and the cost of each listener run now.
-local function FinishPasting(Job, Data)
-	local Tab, Deferred, By = hook.GetTable and hook.GetTable().AdvDupe_FinishPasting, {}, {}
-	if type(Tab) ~= "table" then -- unknown hook library: AD2's exact call
-		local Ok, Err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, Data, 1)
-		if not Ok then Report(Job, "FinishPasting " .. tostring(Err)) end
-		return Deferred, By
+local function FinishPasting(job, data)
+	local tab, deferred, by = hook.GetTable and hook.GetTable().AdvDupe_FinishPasting, {}, {}
+	if type(tab) ~= "table" then -- unknown hook library: AD2's exact call
+		local ok, err = pcall(hook.Call, "AdvDupe_FinishPasting", nil, data, 1)
+		if not ok then Report(job, "FinishPasting " .. tostring(err)) end
+		return deferred, by
 	end
-	local Copy = {}
-	for Name, Fn in pairs(Tab) do Copy[Name] = Fn end -- a listener may add or remove hooks
-	for Name, Fn in pairs(Copy) do
-		if type(Fn) ~= "function" then -- not a listener
-		elseif type(Name) ~= "string" then -- object-keyed hook: GMod passes the object first and drops it once invalid
-			if IsValid(Name) then
-				local Ok, Err = pcall(Fn, Name, Data, 1)
-				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
+	local copy = {}
+	for name, fn in pairs(tab) do copy[name] = fn end -- a listener may add or remove hooks
+	for name, fn in pairs(copy) do
+		if type(fn) ~= "function" then -- not a listener
+		elseif type(name) ~= "string" then -- object-keyed hook: GMod passes the object first and drops it once invalid
+			if IsValid(name) then
+				local ok, err = pcall(fn, name, data, 1)
+				if not ok then Report(job, "FinishPasting " .. tostring(name) .. ": " .. tostring(err)) end
 			end
 		else
-			if P.PerPartFinish[Name] then
-				Deferred[Name] = Fn
+			if P.PerPartFinish[name] then
+				deferred[name] = fn
 			else
-				local T0 = SysTime()
-				local Ok, Err = pcall(Fn, Data, 1)
-				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
-				By[tostring(Name)] = (SysTime() - T0) * 1000
+				local t0 = SysTime()
+				local ok, err = pcall(fn, data, 1)
+				if not ok then Report(job, "FinishPasting " .. tostring(name) .. ": " .. tostring(err)) end
+				by[tostring(name)] = (SysTime() - t0) * 1000
 			end
 		end
 	end
-	local GM = gmod and gmod.GetGamemode and gmod.GetGamemode()
-	if GM and type(GM.AdvDupe_FinishPasting) == "function" then pcall(GM.AdvDupe_FinishPasting, GM, Data, 1) end
-	return Deferred, By
+	local gm = gmod and gmod.GetGamemode and gmod.GetGamemode()
+	if gm and type(gm.AdvDupe_FinishPasting) == "function" then pcall(gm.AdvDupe_FinishPasting, gm, data, 1) end
+	return deferred, by
 end
 
 --- ACF's controller PostEntityPaste restores every link in one loop, so one throwing or refused link (a turret, a gun)
 --- silently drops the ones after it, and an AIO with no baseplate cannot drive (the didikrup LT2 dupe despawned at 4 s).
 --- After PostEntityPaste, a controller still missing its baseplate links it again from the saved dupe data, and says why
 --- if ACF refuses. Returns true when a relink was needed.
-function P.RelinkController(Job, K, Ent, List, Created)
-	if Ent:GetClass() ~= "acf_controller" or IsValid(PB.ACFLink(Ent, "Baseplate")) then return false end
-	local Mods = type(List[K]) == "table" and type(List[K].EntityMods) == "table" and List[K].EntityMods
-	local UD = type(List[K]) == "table" and type(List[K].ACF_UserData) == "table" and List[K].ACF_UserData
+function P.RelinkController(job, k, ent, items, created)
+	if ent:GetClass() ~= "acf_controller" or IsValid(PB.ACFLink(ent, "Baseplate")) then return false end
+	local mods = type(items[k]) == "table" and type(items[k].EntityMods) == "table" and items[k].EntityMods
+	local ud = type(items[k]) == "table" and type(items[k].ACF_UserData) == "table" and items[k].ACF_UserData
 	-- master: EntityMods.Baseplate = { index }; dev: ACF_UserData.Baseplate = index
-	local Ref = (Mods and type(Mods.Baseplate) == "table" and Mods.Baseplate[1]) or (UD and tonumber(UD.Baseplate))
-	local Target = Ref and Created[Ref]
-	if not IsValid(Target) or not Ent.Link then
-		Report(Job, "controller has no baseplate in the dupe (entity mod Baseplate " .. tostring(Ref) .. ")")
+	local ref = (mods and type(mods.Baseplate) == "table" and mods.Baseplate[1]) or (ud and tonumber(ud.Baseplate))
+	local target = ref and created[ref]
+	if not IsValid(target) or not ent.Link then
+		Report(job, "controller has no baseplate in the dupe (entity mod Baseplate " .. tostring(ref) .. ")")
 		return false
 	end
-	local Ok, Linked, Why = pcall(Ent.Link, Ent, Target)
-	if not Ok then Report(Job, "controller baseplate relink: " .. tostring(Linked)) end
-	if Ok and not Linked then Report(Job, "controller baseplate relink refused: " .. tostring(Why)) end
+	local ok, linked, why = pcall(ent.Link, ent, target)
+	if not ok then Report(job, "controller baseplate relink: " .. tostring(linked)) end
+	if ok and not linked then Report(job, "controller baseplate relink refused: " .. tostring(why)) end
 	P.Stats.Relinked = (P.Stats.Relinked or 0) + 1
 	return true
 end
 
 -- The build, in AD2's order --------------------------------------------------------------------------------------------
 
-local function Build(Job)
-	local Dupe, Chips = Job.Dupe, {}
-	for K, Src in pairs(Dupe.Entities) do
-		if type(Src) == "table" and CHIPS[Src.Class] then Chips[K] = Src else Spawn(Job, K, Src) Pause() end
+local function Build(job)
+	local dupe, chips = job.Dupe, {}
+	for k, src in pairs(dupe.Entities) do
+		if type(src) == "table" and CHIPS[src.Class] then chips[k] = src else Spawn(job, k, src) Pause() end
 	end
-	local Later = {}
-	for _, Src in pairs(Dupe.Constraints or {}) do
-		local Waits = false
-		for _, CE in pairs(type(Src) == "table" and type(Src.Entity) == "table" and Src.Entity or {}) do
-			if type(CE) == "table" and Chips[CE.Index] then Waits = true end
+	local later = {}
+	for _, src in pairs(dupe.Constraints or {}) do
+		local waits = false
+		for _, ce in pairs(type(src) == "table" and type(src.Entity) == "table" and src.Entity or {}) do
+			if type(ce) == "table" and chips[ce.Index] then waits = true end
 		end
-		if Waits then Later[#Later + 1] = Src else P.MakeConstraint(Job, Src) Pause() end -- MakeConstraint: sv_paste_constraints.lua
+		if waits then later[#later + 1] = src else P.MakeConstraint(job, src) Pause() end -- MakeConstraint: sv_paste_constraints.lua
 	end
 
 	coroutine.yield("final") -- the rest runs in one tick, so nothing sees a vehicle with only some links restored
-	local F0 = SysTime()
-	for K, Src in pairs(Chips) do Spawn(Job, K, Src) end
-	for _, Src in ipairs(Later) do P.MakeConstraint(Job, Src) end
-	local F1, PostBy = SysTime(), {}
-	local Created, List = Job.Created, Job.EntityList
-	for K, Ent in pairs(Created) do
-		if IsValid(Ent) then
-			if Ent.PostEntityPaste then
-				local Q0 = SysTime()
-				local Ok, Err = pcall(Ent.PostEntityPaste, Ent, nil, Ent, Created)
-				if not Ok then Report(Job, "PostEntityPaste " .. tostring(Err)) end
-				local Cl = Ent:GetClass()
-				PostBy[Cl] = (PostBy[Cl] or 0) + (SysTime() - Q0) * 1000
+	local f0 = SysTime()
+	for k, src in pairs(chips) do Spawn(job, k, src) end
+	for _, src in ipairs(later) do P.MakeConstraint(job, src) end
+	local f1, postBy = SysTime(), {}
+	local created, items = job.Created, job.EntityList
+	for k, ent in pairs(created) do
+		if IsValid(ent) then
+			if ent.PostEntityPaste then
+				local q0 = SysTime()
+				local ok, err = pcall(ent.PostEntityPaste, ent, nil, ent, created)
+				if not ok then Report(job, "PostEntityPaste " .. tostring(err)) end
+				local cl = ent:GetClass()
+				postBy[cl] = (postBy[cl] or 0) + (SysTime() - q0) * 1000
 			end
-			P.RelinkController(Job, K, Ent, List, Created)
-			local Phys = Ent:GetPhysicsObject()
-			if IsValid(Phys) then Phys:EnableMotion(false) end
-			local Parent = Created[List[K].BuildDupeInfo.DupeParentID]
-			if IsValid(Parent) then Ent:SetParent(Parent) end
-			Ent:SetNotSolid(Ent.SolidMod)
+			P.RelinkController(job, k, ent, items, created)
+			local phys = ent:GetPhysicsObject()
+			if IsValid(phys) then phys:EnableMotion(false) end
+			local parent = created[items[k].BuildDupeInfo.DupeParentID]
+			if IsValid(parent) then ent:SetParent(parent) end
+			ent:SetNotSolid(ent.SolidMod)
 		end
 	end
-	local F2 = SysTime()
-	local Data = { { EntityList = List, CreatedEntities = Created, ConstraintList = Job.ConstraintList,
-		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil } }
-	local Deferred, FinishBy = FinishPasting(Job, Data)
-	Job.Split = { Chips = (F1 - F0) * 1000, Post = (F2 - F1) * 1000, Finish = (SysTime() - F2) * 1000, PostBy = PostBy, FinishBy = FinishBy }
+	local f2 = SysTime()
+	local data = { { EntityList = items, CreatedEntities = created, ConstraintList = job.ConstraintList,
+		CreatedConstraints = job.Constraints, HitPos = job.Pos, Player = nil } }
+	local deferred, finishBy = FinishPasting(job, data)
+	job.Split = { Chips = (f1 - f0) * 1000, Post = (f2 - f1) * 1000, Finish = (SysTime() - f2) * 1000, PostBy = postBy, FinishBy = finishBy }
 	-- Per-part listeners after the final tick, one part per call and sliced: the vehicle is complete, frozen and not yet
 	-- handed to a unit (Done runs after this), so nothing sees it between slices.
-	local One = {}
-	local Part = { { EntityList = List, CreatedEntities = One, ConstraintList = Job.ConstraintList,
-		CreatedConstraints = Job.Constraints, HitPos = Job.Pos, Player = nil } }
-	for Name, Fn in pairs(Deferred) do
-		for K, Ent in pairs(Created) do
-			if IsValid(Ent) then
+	local one = {}
+	local part = { { EntityList = items, CreatedEntities = one, ConstraintList = job.ConstraintList,
+		CreatedConstraints = job.Constraints, HitPos = job.Pos, Player = nil } }
+	for name, fn in pairs(deferred) do
+		for k, ent in pairs(created) do
+			if IsValid(ent) then
 				Pause()
-				One[K] = Ent
-				local Ok, Err = pcall(Fn, Part, 1)
-				One[K] = nil
-				if not Ok then Report(Job, "FinishPasting " .. tostring(Name) .. ": " .. tostring(Err)) end
+				one[k] = ent
+				local ok, err = pcall(fn, part, 1)
+				one[k] = nil
+				if not ok then Report(job, "FinishPasting " .. tostring(name) .. ": " .. tostring(err)) end
 			end
 		end
 	end
 end
 
-local function NewJob(Dupe, Pos, Ang, Opts)
-	return { Dupe = Dupe, Pos = Pos, Ang = Ang, Opts = Opts or {}, T0 = SysTime(), Ticks = 0, MaxMs = 0, FinalMs = 0, WorstEntMs = 0,
+local function NewJob(dupe, pos, ang, opts)
+	return { Dupe = dupe, Pos = pos, Ang = ang, Opts = opts or {}, T0 = SysTime(), Ticks = 0, MaxMs = 0, FinalMs = 0, WorstEntMs = 0,
 		Created = {}, EntityList = {}, ConstraintList = {}, Constraints = {}, Owned = {} }
 end
 
-local function Valid(Job)
-	local Out = {}
-	for _, Ent in pairs(Job.Created) do if IsValid(Ent) then Out[#Out + 1] = Ent end end
-	return Out
+local function Valid(job)
+	local out = {}
+	for _, ent in pairs(job.Created) do if IsValid(ent) then out[#out + 1] = ent end end
+	return out
 end
 
-local function Discard(Job)
-	for _, Ent in pairs(Job.Created) do SafeRemoveEntity(Ent) end
-	for _, Ent in ipairs(Job.Owned) do SafeRemoveEntity(Ent) end
+local function Discard(job)
+	for _, ent in pairs(job.Created) do SafeRemoveEntity(ent) end
+	for _, ent in ipairs(job.Owned) do SafeRemoveEntity(ent) end
 end
 
 --- Builds Dupe at Pos/Ang in this call (tests, admin test spawns). Returns the created entities, or nil and an error.
-function P.Run(Dupe, Pos, Ang)
-	if type(Dupe) ~= "table" or type(Dupe.Entities) ~= "table" then return nil, "no entities" end
-	local Job = NewJob(Dupe, Pos, Ang)
+function P.Run(dupe, pos, ang)
+	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return nil, "no entities" end
+	local job = NewJob(dupe, pos, ang)
 	DisablePropCreateEffect = true
-	local Ok, Err = pcall(function() -- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
-		local Co = coroutine.create(Build)
-		local R1, R2 = coroutine.resume(Co, Job)
-		if R1 and coroutine.status(Co) ~= "dead" then R1, R2 = coroutine.resume(Co) end
-		if not R1 then error(R2, 0) end
+	local ok, err = pcall(function() -- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
+		local co = coroutine.create(Build)
+		local r1, r2 = coroutine.resume(co, job)
+		if r1 and coroutine.status(co) ~= "dead" then r1, r2 = coroutine.resume(co) end
+		if not r1 then error(r2, 0) end
 	end)
 	DisablePropCreateEffect = nil
-	if not Ok then Discard(Job) return nil, tostring(Err) end
-	return Valid(Job), nil, Job
+	if not ok then Discard(job) return nil, tostring(err) end
+	return Valid(job), nil, job
 end
 
 --- Builds one part of a dupe (factory and modifiers, as a paste does) and removes it in the same call: map-start
 --- warm-up, so the first play-time paste does not pay a class's first-use cost (class tables, ACF init). No chips.
 --- Returns whether the part was built, and why not.
-function P.WarmPart(Src, Pos, Ang)
-	if type(Src) ~= "table" or CHIPS[Src.Class] then return false end
-	local Job = NewJob(nil, Pos, Ang)
-	Job.Warm = true
-	local Was = DisablePropCreateEffect
+function P.WarmPart(src, pos, ang)
+	if type(src) ~= "table" or CHIPS[src.Class] then return false end
+	local job = NewJob(nil, pos, ang)
+	job.Warm = true
+	local was = DisablePropCreateEffect
 	DisablePropCreateEffect = true
-	local Ok, Err = pcall(Spawn, Job, 1, Src)
-	DisablePropCreateEffect = Was
-	local Made = IsValid(Job.Created[1])
-	Discard(Job)
-	return Ok and Made, not Ok and tostring(Err) or Job.Why or (not Made and "removed while finishing") or nil
+	local ok, err = pcall(Spawn, job, 1, src)
+	DisablePropCreateEffect = was
+	local made = IsValid(job.Created[1])
+	Discard(job)
+	return ok and made, not ok and tostring(err) or job.Why or (not made and "removed while finishing") or nil
 end
 
 --- Starts building Dupe (a PB.Codec table; never modified) at Pos/Ang over the next ticks. Opts.Alive() returning false
 --- aborts and removes the parts; Opts.Done(List, Err, Job) is called once at the end. One paste at a time.
-function P.Start(Dupe, Pos, Ang, Opts)
+function P.Start(dupe, pos, ang, opts)
 	if P.Active then return false, "another paste is running" end
-	if type(Dupe) ~= "table" or type(Dupe.Entities) ~= "table" then return false, "no entities" end
-	local Job = NewJob(Dupe, Pos, Ang, Opts)
-	Job.Co = coroutine.create(Build)
-	P.Active = Job
+	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return false, "no entities" end
+	local job = NewJob(dupe, pos, ang, opts)
+	job.Co = coroutine.create(Build)
+	P.Active = job
 	return true
 end
 
-local function Close(Job, Err)
+local function Close(job, err)
 	P.Active = nil
-	local St = P.Stats
-	Job.WallMs = (SysTime() - Job.T0) * 1000
-	if Err then
-		St.Fail, St.LastErr = St.Fail + 1, tostring(Err)
-		Discard(Job)
+	local st = P.Stats
+	job.WallMs = (SysTime() - job.T0) * 1000
+	if err then
+		st.Fail, st.LastErr = st.Fail + 1, tostring(err)
+		Discard(job)
 	else
-		St.Count = St.Count + 1
-		St.MaxMs, St.FinalMaxMs = math.max(St.MaxMs, Job.MaxMs), math.max(St.FinalMaxMs, Job.FinalMs)
-		St.WallMaxMs, St.TicksMax = math.max(St.WallMaxMs, Job.WallMs), math.max(St.TicksMax, Job.Ticks)
+		st.Count = st.Count + 1
+		st.MaxMs, st.FinalMaxMs = math.max(st.MaxMs, job.MaxMs), math.max(st.FinalMaxMs, job.FinalMs)
+		st.WallMaxMs, st.TicksMax = math.max(st.WallMaxMs, job.WallMs), math.max(st.TicksMax, job.Ticks)
 	end
-	P.Last = { WallMs = Job.WallMs, MaxMs = Job.MaxMs, FinalMs = Job.FinalMs, Ticks = Job.Ticks, Err = Err and tostring(Err),
-		WorstEntMs = Job.WorstEntMs, WorstEntClass = Job.WorstEntClass, Split = Job.Split } -- numbers only: the job holds a dupe copy
-	if Job.Opts.Done then Job.Opts.Done(not Err and Valid(Job) or nil, Err, Job) end
+	P.Last = { WallMs = job.WallMs, MaxMs = job.MaxMs, FinalMs = job.FinalMs, Ticks = job.Ticks, Err = err and tostring(err),
+		WorstEntMs = job.WorstEntMs, WorstEntClass = job.WorstEntClass, Split = job.Split } -- numbers only: the job holds a dupe copy
+	if job.Opts.Done then job.Opts.Done(not err and Valid(job) or nil, err, job) end
 end
 
 --- Advances the active paste by one slice. Runs every tick from the scheduler.
 function P.Step()
-	local Job = P.Active
-	if not Job then return end
-	if Job.Opts.Alive and not Job.Opts.Alive() then return Close(Job, "aborted: the owner is gone") end
-	local T0 = SysTime()
-	Deadline = T0 + P.SliceMs / 1000
+	local job = P.Active
+	if not job then return end
+	if job.Opts.Alive and not job.Opts.Alive() then return Close(job, "aborted: the owner is gone") end
+	local t0 = SysTime()
+	Deadline = t0 + P.SliceMs / 1000
 	DisablePropCreateEffect = true
-	local Ok, Res = coroutine.resume(Job.Co, Job)
+	local ok, res = coroutine.resume(job.Co, job)
 	DisablePropCreateEffect = nil
 	Deadline = math.huge
-	local Ms = (SysTime() - T0) * 1000
-	Job.Ticks = Job.Ticks + 1
-	Job.MaxMs = math.max(Job.MaxMs, Ms)
-	if Job.InFinal then Job.FinalMs, Job.InFinal = Ms, false end -- the tick after the "final" yield is the final tick
-	if Res == "final" then Job.InFinal = true end
-	if not Ok then return Close(Job, Res) end
-	if coroutine.status(Job.Co) == "dead" then Close(Job) end
+	local ms = (SysTime() - t0) * 1000
+	job.Ticks = job.Ticks + 1
+	job.MaxMs = math.max(job.MaxMs, ms)
+	if job.InFinal then job.FinalMs, job.InFinal = ms, false end -- the tick after the "final" yield is the final tick
+	if res == "final" then job.InFinal = true end
+	if not ok then return Close(job, res) end
+	if coroutine.status(job.Co) == "dead" then Close(job) end
 end
 
-PB.Sched.Every("paste_step", 0, P.Step)
+local StepTick = 0
+PB.Sched.Every("paste_step", 0, function()
+	StepTick = StepTick + 1
+	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end
+end)

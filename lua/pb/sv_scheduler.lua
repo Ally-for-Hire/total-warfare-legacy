@@ -21,28 +21,28 @@ local SLOW_MS = 30 -- a tick over this is recorded with a breakdown of what ran 
 -- s is switched off for a backoff (TRIP_FIRST s, doubling to TRIP_MAX) and retried by itself; one log line per trip,
 -- not a stack per run; the PB Menu problem list names it while it is off (Sched.Tripped).
 local TRIP_ERRS, TRIP_WINDOW, TRIP_FIRST, TRIP_MAX = 5, 60, 30, 600
-function Sched.TaskFailed(Name, Task, Err, Now)
-	if Now - (Task.ErrSince or -math.huge) > TRIP_WINDOW then Task.ErrSince, Task.Errs = Now, 0 end
-	Task.Errs = (Task.Errs or 0) + 1
-	Task.LastErr = tostring(Err)
-	if Task.Errs < TRIP_ERRS then
-		ErrorNoHaltWithStack("[PB] task " .. Name .. ": " .. Task.LastErr .. "\n")
+function Sched.TaskFailed(name, task, err, now)
+	if now - (task.ErrSince or -math.huge) > TRIP_WINDOW then task.ErrSince, task.Errs = now, 0 end
+	task.Errs = (task.Errs or 0) + 1
+	task.LastErr = tostring(err)
+	if task.Errs < TRIP_ERRS then
+		ErrorNoHaltWithStack("[PB] task " .. name .. ": " .. task.LastErr .. "\n")
 		return
 	end
-	Task.Backoff = math.min((Task.Backoff or TRIP_FIRST / 2) * 2, TRIP_MAX)
-	Task.OffUntil, Task.Errs, Task.ErrSince = Now + Task.Backoff, 0, nil
+	task.Backoff = math.min((task.Backoff or TRIP_FIRST / 2) * 2, TRIP_MAX)
+	task.OffUntil, task.Errs, task.ErrSince = now + task.Backoff, 0, nil
 	Sched.Trips = (Sched.Trips or 0) + 1
 	ErrorNoHalt(string.format("[PB] task %s failed %d times in %d s; off for %d s, then retried (last error: %s)\n",
-		Name, TRIP_ERRS, TRIP_WINDOW, Task.Backoff, Task.LastErr))
+		name, TRIP_ERRS, TRIP_WINDOW, task.Backoff, task.LastErr))
 end
 
 --- Tasks switched off by the breaker right now: { { Name, Left, Err } }.
-function Sched.Tripped(Now)
-	local Out = {}
-	for Name, Task in pairs(Sched.Tasks) do
-		if Task.OffUntil and Now < Task.OffUntil then Out[#Out + 1] = { Name = Name, Left = Task.OffUntil - Now, Err = Task.LastErr } end
+function Sched.Tripped(now)
+	local out = {}
+	for name, task in pairs(Sched.Tasks) do
+		if task.OffUntil and now < task.OffUntil then out[#out + 1] = { Name = name, Left = task.OffUntil - now, Err = task.LastErr } end
 	end
-	return Out
+	return out
 end
 
 function Sched.HasBudget()
@@ -57,21 +57,21 @@ function Sched.Elapsed()
 end
 
 --- Registers (or replaces) a periodic task. Interval in seconds.
-function Sched.Every(Name, Interval, Fn)
-	Sched.Tasks[Name] = { Interval = Interval, Next = CurTime() + math.Rand(0, Interval), Fn = Fn }
+function Sched.Every(name, interval, fn)
+	Sched.Tasks[name] = { Interval = interval, Next = CurTime() + math.Rand(0, interval), Fn = fn }
 end
 
 --- Starts a coroutine job. Inside it, call PB.Sched.Yield() often; it only yields when over budget.
-function Sched.Job(Name, Fn)
-	for I = #Sched.Jobs, 1, -1 do
-		if Sched.Jobs[I].Name == Name then table.remove(Sched.Jobs, I) end
+function Sched.Job(name, fn)
+	for i = #Sched.Jobs, 1, -1 do
+		if Sched.Jobs[i].Name == name then table.remove(Sched.Jobs, i) end
 	end
-	Sched.Jobs[#Sched.Jobs + 1] = { Name = Name, Co = coroutine.create(Fn) }
+	Sched.Jobs[#Sched.Jobs + 1] = { Name = name, Co = coroutine.create(fn) }
 end
 
-function Sched.JobRunning(Name)
-	for _, Job in ipairs(Sched.Jobs) do
-		if Job.Name == Name then return true end
+function Sched.JobRunning(name)
+	for _, job in ipairs(Sched.Jobs) do
+		if job.Name == name then return true end
 	end
 	return false
 end
@@ -84,13 +84,13 @@ end
 local Spans = {}
 
 --- Starts a span; call the returned function to end it. Use around coarse blocks (once per second or rarer).
-function Sched.Span(Name)
-	local T0 = SysTime()
-	return function() Spans[Name] = (Spans[Name] or 0) + (SysTime() - T0) * 1000 end
+function Sched.Span(name)
+	local t0 = SysTime()
+	return function() Spans[name] = (Spans[name] or 0) + (SysTime() - t0) * 1000 end
 end
 
 -- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
--- once (docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
+-- once (dev/docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
 -- in quiet ticks. It helps only once the heap has grown GcPause times past the lowest heap seen since the last cycle
 -- (the collector's own pause, read once and restored at once): starting cycles earlier would add atomic phases, which
 -- LuaJIT cannot split (30-100 ms each at this heap size, run perf3-b). A cycle the collector finishes by itself drops
@@ -102,31 +102,31 @@ collectgarbage("setpause", NativePause)
 Sched.GcMs, Sched.GcPause = 0, (tonumber(NativePause) or 200) / 100
 local GcLow = math.huge
 
-local function GcIdle(Stats)
-	local Left = math.min(TickBudget - (SysTime() - TickStart), Sched.GcMs / 1000)
-	if Left <= 0 then return end
-	local Kb = collectgarbage("count")
-	if Kb < GcLow then GcLow = Kb end
-	if Kb < GcLow * Sched.GcPause then return end
-	local G0 = SysTime()
-	local Stop = G0 + Left
+local function GcIdle(stats)
+	local left = math.min(TickBudget - (SysTime() - TickStart), Sched.GcMs / 1000)
+	if left <= 0 then return end
+	local kb = collectgarbage("count")
+	if kb < GcLow then GcLow = kb end
+	if kb < GcLow * Sched.GcPause then return end
+	local g0 = SysTime()
+	local stop = g0 + left
 	repeat
-		local S0, K0 = SysTime(), collectgarbage("count")
-		local Finished = collectgarbage("step", 0) -- true: this step finished a cycle
-		local D = (SysTime() - S0) * 1000
-		if D > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
-			Stats.GcLong, Stats.GcLongMaxMs = (Stats.GcLong or 0) + 1, math.max(Stats.GcLongMaxMs or 0, D)
-			local L = Stats.GcLongLast or {}
-			Stats.GcLongLast = L
-			L[(Stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(D), FreedKb = math.floor(K0 - collectgarbage("count")) }
+		local s0, k0 = SysTime(), collectgarbage("count")
+		local finished = collectgarbage("step", 0) -- true: this step finished a cycle
+		local d = (SysTime() - s0) * 1000
+		if d > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
+			stats.GcLong, stats.GcLongMaxMs = (stats.GcLong or 0) + 1, math.max(stats.GcLongMaxMs or 0, d)
+			local l = stats.GcLongLast or {}
+			stats.GcLongLast = l
+			l[(stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(d), FreedKb = math.floor(k0 - collectgarbage("count")) }
 		end
-		if Finished then
+		if finished then
 			GcLow = collectgarbage("count")
-			Stats.GcCycles = (Stats.GcCycles or 0) + 1
+			stats.GcCycles = (stats.GcCycles or 0) + 1
 			break
 		end
-	until SysTime() >= Stop
-	Stats.GcMs = (Stats.GcMs or 0) + (SysTime() - G0) * 1000
+	until SysTime() >= stop
+	stats.GcMs = (stats.GcMs or 0) + (SysTime() - g0) * 1000
 end
 
 -- Units hook in here (set by sv_unit.lua).
@@ -134,67 +134,67 @@ Sched.UnitPump = Sched.UnitPump or function() end
 
 local function RunTick()
 	TickStart  = SysTime()
-	local Gc0 = collectgarbage("count") -- a slow tick whose heap dropped ran a GC step (not PB work)
+	local gc0 = collectgarbage("count") -- a slow tick whose heap dropped ran a GC step (not PB work)
 	if next(Spans) ~= nil then Spans = {} end -- a new table only after a span ran: slow-tick records keep the old one
 	-- The load governor (sv_governor.lua) shrinks PB's own share of a tick while the server lags: work is spread over
 	-- more ticks instead of competing for a tick the server does not have. Never below 0.25 ms.
-	local Gov = PB.Gov
-	TickBudget = math.max(PB.CV.BudgetMs:GetFloat() * (Gov and Gov.Scale or 1), math.min(PB.CV.BudgetMs:GetFloat(), 0.25)) / 1000
+	local gov = PB.Gov
+	TickBudget = math.max(PB.CV.BudgetMs:GetFloat() * (gov and gov.Scale or 1), math.min(PB.CV.BudgetMs:GetFloat(), 0.25)) / 1000
 
 	if not PB.CV.Enabled:GetBool() then return end
 
-	local Now = CurTime()
+	local now = CurTime()
 
-	local HeavyTask, HeavyMs = nil, 0
-	for Name, Task in pairs(Sched.Tasks) do
-		if Now >= Task.Next and Now >= (Task.OffUntil or 0) then
-			Task.Next = Now + Task.Interval
-			local T0 = SysTime()
-			local Ok, Err = pcall(Task.Fn, Now)
-			if Ok then
-				if Task.OffUntil then Task.OffUntil, Task.Backoff = nil, nil end -- retried and ran: the breaker resets
+	local heavyTask, heavyMs = nil, 0
+	for name, task in pairs(Sched.Tasks) do
+		if now >= task.Next and now >= (task.OffUntil or 0) then
+			task.Next = now + task.Interval
+			local t0 = SysTime()
+			local ok, err = pcall(task.Fn, now)
+			if ok then
+				if task.OffUntil then task.OffUntil, task.Backoff = nil, nil end -- retried and ran: the breaker resets
 			else
-				Sched.TaskFailed(Name, Task, Err, Now)
+				Sched.TaskFailed(name, task, err, now)
 			end
-			local D = (SysTime() - T0) * 1000
-			if D > HeavyMs then HeavyTask, HeavyMs = Name, D end
+			local d = (SysTime() - t0) * 1000
+			if d > heavyMs then heavyTask, heavyMs = name, d end
 		end
 	end
 
 	-- Units get the bulk of the budget; jobs use what is left (always at least one resume).
-	local U0 = SysTime()
-	Sched.UnitPump(Now)
-	local UnitsMs = (SysTime() - U0) * 1000
+	local u0 = SysTime()
+	Sched.UnitPump(now)
+	local unitsMs = (SysTime() - u0) * 1000
 
-	local Job, JobMs = Sched.Jobs[1], 0
-	if Job then
-		local J0 = SysTime()
-		local Ok, Err = coroutine.resume(Job.Co)
-		JobMs = (SysTime() - J0) * 1000
-		if not Ok then ErrorNoHaltWithStack("[PB] job " .. Job.Name .. ": " .. tostring(Err) .. "\n") end
-		if coroutine.status(Job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
+	local job, jobMs = Sched.Jobs[1], 0
+	if job then
+		local j0 = SysTime()
+		local ok, err = coroutine.resume(job.Co)
+		jobMs = (SysTime() - j0) * 1000
+		if not ok then ErrorNoHaltWithStack("[PB] job " .. job.Name .. ": " .. tostring(err) .. "\n") end
+		if coroutine.status(job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end
 
-	local Stats = Sched.Stats
-	if Sched.GcMs > 0 then GcIdle(Stats) end
-	local Ms = (SysTime() - TickStart) * 1000
-	Stats.Ticks = Stats.Ticks + 1
-	Stats.AvgMs = Stats.AvgMs + (Ms - Stats.AvgMs) * 0.02
-	Stats.PeakMs = math.max(Stats.PeakMs * 0.999, Ms)
-	if Ms > SLOW_MS then
-		local Slow = Stats.Slow or {}
-		Stats.Slow = Slow
-		Slow[#Slow + 1] = { At = Now, Ms = Ms, Task = HeavyTask, TaskMs = HeavyMs, UnitsMs = UnitsMs, Job = Job and Job.Name, JobMs = JobMs, Spans = Spans, GcFreedKb = math.floor(Gc0 - collectgarbage("count")) }
-		if #Slow > 20 then table.remove(Slow, 1) end
-		local First = Stats.SlowFirst or {} -- the first ones too: start-up hitches would otherwise scroll out of Slow
-		Stats.SlowFirst = First
-		if #First < 12 then First[#First + 1] = Slow[#Slow] end
+	local stats = Sched.Stats
+	if Sched.GcMs > 0 then GcIdle(stats) end
+	local ms = (SysTime() - TickStart) * 1000
+	stats.Ticks = stats.Ticks + 1
+	stats.AvgMs = stats.AvgMs + (ms - stats.AvgMs) * 0.02
+	stats.PeakMs = math.max(stats.PeakMs * 0.999, ms)
+	if ms > SLOW_MS then
+		local slow = stats.Slow or {}
+		stats.Slow = slow
+		slow[#slow + 1] = { At = now, Ms = ms, Task = heavyTask, TaskMs = heavyMs, UnitsMs = unitsMs, Job = job and job.Name, JobMs = jobMs, Spans = Spans, GcFreedKb = math.floor(gc0 - collectgarbage("count")) }
+		if #slow > 20 then table.remove(slow, 1) end
+		local first = stats.SlowFirst or {} -- the first ones too: start-up hitches would otherwise scroll out of Slow
+		stats.SlowFirst = first
+		if #first < 12 then first[#first + 1] = slow[#slow] end
 	end
 	-- Ring buffer of recent tick costs for percentile reporting (pb_status, self-tests).
-	local Ring = Stats.Ring
-	if not Ring then Ring = {} Stats.Ring = Ring end
-	local Slot = (Stats.Ticks - 1) % 512 + 1 -- first tick writes slot 1: no hole for #Ring
-	Ring[Slot] = Ms
+	local ring = stats.Ring
+	if not ring then ring = {} stats.Ring = ring end
+	local slot = (stats.Ticks - 1) % 512 + 1 -- first tick writes slot 1: no hole for #Ring
+	ring[slot] = ms
 end
 
 -- System pause (failure ladder, top rung). Tasks, jobs and units each have their own guard; an error that still escapes
@@ -203,36 +203,36 @@ end
 -- and soldiers stand where they are until the tick runs again. Never a permanent shutdown.
 local PAUSE_ERRS, PAUSE_WINDOW, PAUSE_FIRST, PAUSE_MAX = 5, 60, 60, 600
 Sched.TickEscapes = Sched.TickEscapes or 0
-function Sched.TickFailed(Err, Now)
+function Sched.TickFailed(err, now)
 	Sched.TickEscapes = Sched.TickEscapes + 1
-	Sched.LastTickErr = tostring(Err)
-	if Now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.EscSince, Sched.EscN = Now, 0 end
+	Sched.LastTickErr = tostring(err)
+	if now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.EscSince, Sched.EscN = now, 0 end
 	Sched.EscN = (Sched.EscN or 0) + 1
 	if Sched.EscN < PAUSE_ERRS then
 		ErrorNoHaltWithStack("[PB] tick: " .. Sched.LastTickErr .. "\n")
 		return
 	end
 	Sched.PauseLen = math.min((Sched.PauseLen or PAUSE_FIRST / 2) * 2, PAUSE_MAX)
-	Sched.PausedUntil, Sched.EscN, Sched.EscSince = Now + Sched.PauseLen, 0, nil
-	local Msg = string.format("PB paused itself for %d s after repeated errors; it resumes by itself. (%s)", Sched.PauseLen, Sched.LastTickErr)
-	ErrorNoHalt("[PB] " .. Msg .. "\n")
-	if PB.Notify then pcall(PB.Notify, Msg, Color and Color(255, 120, 80) or nil, true) end
+	Sched.PausedUntil, Sched.EscN, Sched.EscSince = now + Sched.PauseLen, 0, nil
+	local message = string.format("PB paused itself for %d s after repeated errors; it resumes by itself. (%s)", Sched.PauseLen, Sched.LastTickErr)
+	ErrorNoHalt("[PB] " .. message .. "\n")
+	if PB.Notify then pcall(PB.Notify, message, Color and Color(255, 120, 80) or nil, true) end
 end
 
-function Sched.Paused(Now) return Now < (Sched.PausedUntil or 0) end
+function Sched.Paused(now) return now < (Sched.PausedUntil or 0) end
 
 local function GuardedTick()
-	local Now = CurTime()
+	local now = CurTime()
 	if Sched.PausedUntil then
-		if Now < Sched.PausedUntil then return end
+		if now < Sched.PausedUntil then return end
 		Sched.PausedUntil = nil
 		if PB.Notify then pcall(PB.Notify, "PB resumed.", Color and Color(120, 220, 120) or nil, true) end
 	end
-	local Ok, Err = pcall(RunTick)
-	if Ok then
-		if Sched.PauseLen and Now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.PauseLen = nil end -- a calm minute: backoff resets
+	local ok, err = pcall(RunTick)
+	if ok then
+		if Sched.PauseLen and now - (Sched.EscSince or -math.huge) > PAUSE_WINDOW then Sched.PauseLen = nil end -- a calm minute: backoff resets
 	else
-		Sched.TickFailed(Err, Now)
+		Sched.TickFailed(err, now)
 	end
 end
 Sched.GuardedTick = GuardedTick
@@ -240,20 +240,20 @@ Sched.GuardedTick = GuardedTick
 hook.Add("Tick", "PB_Scheduler", GuardedTick)
 
 --- Percentile (0-1) of the last 512 tick costs in ms.
-function Sched.Percentile(Q)
-	local Ring = Sched.Stats.Ring
-	if not Ring or #Ring == 0 then return 0 end
-	local Copy = {}
-	for I = 1, #Ring do Copy[I] = Ring[I] end
-	table.sort(Copy)
-	return Copy[math.max(1, math.ceil(#Copy * Q))]
+function Sched.Percentile(q)
+	local ring = Sched.Stats.Ring
+	if not ring or #ring == 0 then return 0 end
+	local copy = {}
+	for i = 1, #ring do copy[i] = ring[i] end
+	table.sort(copy)
+	return copy[math.max(1, math.ceil(#copy * q))]
 end
 
-concommand.Add("pb_status", function(Ply)
-	if IsValid(Ply) and not PB.CanEdit(Ply) then return end
-	local S = Sched.Stats
-	local Msg = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
-		S.AvgMs, Sched.Percentile(0.99), S.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
+concommand.Add("pb_status", function(ply)
+	if IsValid(ply) and not PB.CanEdit(ply) then return end
+	local s = Sched.Stats
+	local message = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
+		s.AvgMs, Sched.Percentile(0.99), s.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
 		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
-	if IsValid(Ply) then Ply:PrintMessage(HUD_PRINTCONSOLE, Msg) else print(Msg) end
+	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, message) else print(message) end
 end, nil, "Print PB's tick cost, jobs, units and navigation state.")

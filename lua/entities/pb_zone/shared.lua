@@ -20,7 +20,7 @@ function ENT:SetupDataTables()
 end
 
 function ENT:OwnerColor()
-	local Owner = self:GetOwnerBase()
-	if IsValid(Owner) and Owner.GetColorObj then return Owner:GetColorObj() end
+	local owner = self:GetOwnerBase()
+	if IsValid(owner) and owner.GetColorObj then return owner:GetColorObj() end
 	return Color(200, 200, 200)
 end

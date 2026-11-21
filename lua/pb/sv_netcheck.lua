@@ -1,6 +1,6 @@
 -- Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring,
 -- plain-language error text, problem diagnosis, auto-difficulty and kill-feed merging.
--- No engine calls here (only Lua), so every function is covered by tests/run_tests.lua. sv_net.lua and sv_war.lua
+-- No engine calls here (only Lua), so every function is covered by dev/tests/run_tests.lua. sv_net.lua and sv_war.lua
 -- do the GMod work and call into this file; nothing a client sends is used before it passes through here.
 
 PB = PB or {}
@@ -18,67 +18,67 @@ NC.MaxEntIndex = 8192
 
 -- Scalars -----------------------------------------------------------------------------------------------------
 
-function NC.Finite(N) return type(N) == "number" and N == N and N > -huge and N < huge end
+function NC.Finite(n) return type(n) == "number" and n == n and n > -huge and n < huge end
 
 --- A finite number clamped to Lo..Hi, or Def (default nil) when the value is not a finite number.
-function NC.Num(V, Lo, Hi, Def)
-	if not NC.Finite(V) then return Def end
-	return min(max(V, Lo), Hi)
+function NC.Num(v, lo, hi, def)
+	if not NC.Finite(v) then return def end
+	return min(max(v, lo), hi)
 end
 
-function NC.Int(V, Lo, Hi, Def)
-	if not NC.Finite(V) then return Def end
-	return floor(min(max(V, Lo), Hi) + 0.5)
+function NC.Int(v, lo, hi, def)
+	if not NC.Finite(v) then return def end
+	return floor(min(max(v, lo), hi) + 0.5)
 end
 
 --- A printable string of at most Max bytes (control characters removed, UTF-8 never cut mid-character), or nil.
-function NC.Str(V, Max)
-	if type(V) ~= "string" then return nil end
-	local S = gsub(V, "[%c\127]", "")
-	S = gsub(S, "^%s+", "")
-	S = gsub(S, "%s+$", "")
-	if #S > Max then
-		S = sub(S, 1, Max)
-		for Back = 0, 3 do -- drop an incomplete trailing multi-byte sequence
-			local P = #S - Back
-			if P < 1 then break end
-			local B = byte(S, P)
-			if B >= 0xC0 then
-				local Need = B >= 0xF0 and 4 or (B >= 0xE0 and 3 or 2)
-				if #S - P + 1 < Need then S = sub(S, 1, P - 1) end
+function NC.Str(v, maximum)
+	if type(v) ~= "string" then return nil end
+	local s = gsub(v, "[%c\127]", "")
+	s = gsub(s, "^%s+", "")
+	s = gsub(s, "%s+$", "")
+	if #s > maximum then
+		s = sub(s, 1, maximum)
+		for back = 0, 3 do -- drop an incomplete trailing multi-byte sequence
+			local p = #s - back
+			if p < 1 then break end
+			local b = byte(s, p)
+			if b >= 0xC0 then
+				local need = b >= 0xF0 and 4 or (b >= 0xE0 and 3 or 2)
+				if #s - p + 1 < need then s = sub(s, 1, p - 1) end
 				break
-			elseif B < 0x80 then break end
+			elseif b < 0x80 then break end
 		end
 	end
-	return S
+	return s
 end
 
 --- A usable entity index (1..MaxEntIndex) from untrusted input, or nil.
-function NC.EntIndex(V)
-	if not NC.Finite(V) or V ~= floor(V) or V < 1 or V > NC.MaxEntIndex then return nil end
-	return V
+function NC.EntIndex(v)
+	if not NC.Finite(v) or v ~= floor(v) or v < 1 or v > NC.MaxEntIndex then return nil end
+	return v
 end
 
 --- True when a decoded table is small enough to trust with: depth, node count and string length bounded.
-function NC.Bounded(T, MaxDepth, MaxNodes, MaxStr)
-	local Nodes = 0
-	local function Walk(V, Depth)
-		Nodes = Nodes + 1
-		if Nodes > MaxNodes then return false end
-		local Ty = type(V)
-		if Ty == "string" then return #V <= (MaxStr or 512) end
-		if Ty == "number" then return V == V end
-		if Ty == "boolean" then return true end
-		if Ty ~= "table" or Depth >= MaxDepth then return false end
-		for K, X in pairs(V) do
-			local KT = type(K)
-			if KT ~= "string" and KT ~= "number" then return false end
-			if KT == "string" and #K > 64 then return false end
-			if not Walk(X, Depth + 1) then return false end
+function NC.Bounded(t, maxDepth, maxNodes, maxStr)
+	local nodes = 0
+	local function Walk(v, depth)
+		nodes = nodes + 1
+		if nodes > maxNodes then return false end
+		local ty = type(v)
+		if ty == "string" then return #v <= (maxStr or 512) end
+		if ty == "number" then return v == v end
+		if ty == "boolean" then return true end
+		if ty ~= "table" or depth >= maxDepth then return false end
+		for k, x in pairs(v) do
+			local kt = type(k)
+			if kt ~= "string" and kt ~= "number" then return false end
+			if kt == "string" and #k > 64 then return false end
+			if not Walk(x, depth + 1) then return false end
 		end
 		return true
 	end
-	return Walk(T, 0)
+	return Walk(t, 0)
 end
 
 -- Rate limiting -----------------------------------------------------------------------------------------------
@@ -87,31 +87,31 @@ local Gate = {}
 Gate.__index = Gate
 
 --- Token bucket per key plus a per-command cooldown. PerSec/Burst bound the whole command stream of one player.
-function NC.NewGate(PerSec, Burst)
-	return setmetatable({ Rate = PerSec, Burst = Burst, B = {}, Last = {} }, Gate)
+function NC.NewGate(perSec, burst)
+	return setmetatable({ Rate = perSec, Burst = burst, B = {}, Last = {} }, Gate)
 end
 
-function Gate:Allow(Key, Cmd, Cost, Cooldown, Now)
-	local E = self.B[Key]
-	if not E then E = { Tokens = self.Burst, T = Now } self.B[Key] = E end
-	E.Tokens = min(self.Burst, E.Tokens + max(0, Now - E.T) * self.Rate)
-	E.T = Now
-	if E.Tokens < Cost then return false, "rate" end
-	local L = self.Last[Key]
-	if not L then L = {} self.Last[Key] = L end
-	if Cooldown and Cooldown > 0 then
-		local Prev = L[Cmd]
-		if Prev and Now >= Prev and Now - Prev < Cooldown then return false, "cooldown", Cooldown - (Now - Prev) end
-		L[Cmd] = Now
+function Gate:Allow(key, cmd, cost, cooldown, now)
+	local e = self.B[key]
+	if not e then e = { Tokens = self.Burst, T = now } self.B[key] = e end
+	e.Tokens = min(self.Burst, e.Tokens + max(0, now - e.T) * self.Rate)
+	e.T = now
+	if e.Tokens < cost then return false, "rate" end
+	local l = self.Last[key]
+	if not l then l = {} self.Last[key] = l end
+	if cooldown and cooldown > 0 then
+		local prev = l[cmd]
+		if prev and now >= prev and now - prev < cooldown then return false, "cooldown", cooldown - (now - prev) end
+		l[cmd] = now
 	end
-	E.Tokens = E.Tokens - Cost
+	e.Tokens = e.Tokens - cost
 	return true
 end
 
-function Gate:Forget(Key) self.B[Key], self.Last[Key] = nil, nil end
+function Gate:Forget(key) self.B[key], self.Last[key] = nil, nil end
 
 --- Every client command: who may send it, what it costs, how often. sv_net.lua refuses anything not listed here
---- (tests/run_tests.lua checks that every Commands.<name> in sv_net.lua has a row).
+--- (dev/tests/run_tests.lua checks that every Commands.<name> in sv_net.lua has a row).
 --  Public = any player; otherwise PB.CanEdit. Cost = tokens; Cool = seconds between two uses by one player.
 NC.CmdSpec = {
 	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 },
@@ -128,36 +128,36 @@ NC.CmdSpec = {
 -- Config and cvar sanitising ------------------------------------------------------------------------------------
 
 --- Whitelist and clamp a base configuration sent by a client. Unknown keys are dropped; the base ID is never accepted.
-function NC.CleanConfig(Cfg, IsInfantryKind)
-	if type(Cfg) ~= "table" then return nil end
-	local Out = {}
-	local Name = NC.Str(Cfg.Name, 32)
-	if Name and Name ~= "" then Out.Name = Name end
-	if type(Cfg.Color) == "table" then
-		local C = Cfg.Color
-		Out.Color = {
-			x = NC.Num(C.x or C[1], 0, 1, 1), y = NC.Num(C.y or C[2], 0, 1, 1), z = NC.Num(C.z or C[3], 0, 1, 1),
+function NC.CleanConfig(cfg, isInfantryKind)
+	if type(cfg) ~= "table" then return nil end
+	local out = {}
+	local name = NC.Str(cfg.Name, 32)
+	if name and name ~= "" then out.Name = name end
+	if type(cfg.Color) == "table" then
+		local c = cfg.Color
+		out.Color = {
+			x = NC.Num(c.x or c[1], 0, 1, 1), y = NC.Num(c.y or c[2], 0, 1, 1), z = NC.Num(c.z or c[3], 0, 1, 1),
 		}
 	end
-	Out.Alliance = NC.Int(Cfg.Alliance, 0, 99)
-	Out.Difficulty = NC.Int(Cfg.Difficulty, 1, 4)
-	Out.MaxUnits = NC.Int(Cfg.MaxUnits, 0, 32)
-	Out.Exclusion = NC.Num(Cfg.Exclusion, 300, 20000)
-	Out.Income = NC.Num(Cfg.Income, 0, 10)
-	if type(Cfg.Active) == "boolean" then Out.Active = Cfg.Active end
-	if type(Cfg.Persistent) == "boolean" then Out.Persistent = Cfg.Persistent end
-	if type(Cfg.AutoDiff) == "boolean" then Out.AutoDiff = Cfg.AutoDiff end
-	if type(Cfg.Infantry) == "string" and (Cfg.Infantry == "" or (IsInfantryKind and IsInfantryKind(Cfg.Infantry))) then Out.Infantry = Cfg.Infantry end
-	if type(Cfg.Roster) == "table" then
-		local R = {}
-		for I = 1, min(#Cfg.Roster, 64) do
-			local Raw = Cfg.Roster[I]
-			local ID = type(Raw) == "string" and #Raw <= 160 and NC.Str(Raw, 160)
-			if ID and ID ~= "" then R[#R + 1] = ID end
+	out.Alliance = NC.Int(cfg.Alliance, 0, 99)
+	out.Difficulty = NC.Int(cfg.Difficulty, 1, 4)
+	out.MaxUnits = NC.Int(cfg.MaxUnits, 0, 32)
+	out.Exclusion = NC.Num(cfg.Exclusion, 300, 20000)
+	out.Income = NC.Num(cfg.Income, 0, 10)
+	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
+	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
+	if type(cfg.AutoDiff) == "boolean" then out.AutoDiff = cfg.AutoDiff end
+	if type(cfg.Infantry) == "string" and (cfg.Infantry == "" or (isInfantryKind and isInfantryKind(cfg.Infantry))) then out.Infantry = cfg.Infantry end
+	if type(cfg.Roster) == "table" then
+		local r = {}
+		for i = 1, min(#cfg.Roster, 64) do
+			local raw = cfg.Roster[i]
+			local id = type(raw) == "string" and #raw <= 160 and NC.Str(raw, 160)
+			if id and id ~= "" then r[#r + 1] = id end
 		end
-		Out.Roster = R
+		out.Roster = r
 	end
-	return Out
+	return out
 end
 
 --- Strings the nav_source convar may take; every other string convar is refused.
@@ -165,134 +165,134 @@ NC.StringCvars = { nav_source = { auto = true, navmesh = true, ain = true, grid 
 
 --- The value to hand to RunConsoleCommand for pb_<Name>, or nil when the input is not acceptable.
 --- Cv needs :GetDefault() (string) and optional :GetMin() / :GetMax().
-function NC.CvarValue(Name, Cv, Raw)
-	if type(Name) ~= "string" or not Cv then return nil end
-	local Allowed = NC.StringCvars[Name]
-	if Allowed then
-		if type(Raw) == "string" and Allowed[Raw] then return Raw end
+function NC.CvarValue(name, cv, raw)
+	if type(name) ~= "string" or not cv then return nil end
+	local allowed = NC.StringCvars[name]
+	if allowed then
+		if type(raw) == "string" and allowed[raw] then return raw end
 		return nil
 	end
-	if Raw == true then Raw = 1 elseif Raw == false then Raw = 0 end
-	if type(Raw) == "string" then Raw = tonumber(Raw) end
-	if not NC.Finite(Raw) then return nil end
-	local Lo, Hi = Cv.GetMin and Cv:GetMin(), Cv.GetMax and Cv:GetMax()
-	if Lo then Raw = max(Raw, Lo) end
-	if Hi then Raw = min(Raw, Hi) end
-	return format("%.4g", Raw)
+	if raw == true then raw = 1 elseif raw == false then raw = 0 end
+	if type(raw) == "string" then raw = tonumber(raw) end
+	if not NC.Finite(raw) then return nil end
+	local lo, hi = cv.GetMin and cv:GetMin(), cv.GetMax and cv:GetMax()
+	if lo then raw = max(raw, lo) end
+	if hi then raw = min(raw, hi) end
+	return format("%.4g", raw)
 end
 
 -- Placement -----------------------------------------------------------------------------------------------------
 
 --- N points evenly around Center, starting at YawDeg, at Radius: where each army would ideally stand.
-function NC.WantPoints(Cx, Cy, YawDeg, N, Radius)
-	local Out = {}
-	for I = 0, N - 1 do
-		local A = math.rad(YawDeg + I * 360 / N)
-		Out[#Out + 1] = { x = Cx + math.cos(A) * Radius, y = Cy + math.sin(A) * Radius }
+function NC.WantPoints(cx, cy, yawDeg, n, radius)
+	local out = {}
+	for i = 0, n - 1 do
+		local a = math.rad(yawDeg + i * 360 / n)
+		out[#out + 1] = { x = cx + math.cos(a) * radius, y = cy + math.sin(a) * radius }
 	end
-	return Out
+	return out
 end
 
 --- Distance wanted between two opposing bases, from the size of the playable area (units).
-function NC.WarSeparation(Extent)
-	return min(max(Extent * 0.5, 3500), 8000, max(Extent * 0.85, 1500))
+function NC.WarSeparation(extent)
+	return min(max(extent * 0.5, 3500), 8000, max(extent * 0.85, 1500))
 end
 
 --- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
-function NC.ExclusionFor(Dist, Default)
-	return min(Default, max(600, Dist * 0.3))
+function NC.ExclusionFor(dist, default)
+	return min(default, max(600, dist * 0.3))
 end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).
-function NC.Extent(Cands)
-	local X0, X1, Y0, Y1 = huge, -huge, huge, -huge
-	for I = 1, #Cands do
-		local C = Cands[I]
-		if C.x < X0 then X0 = C.x end
-		if C.x > X1 then X1 = C.x end
-		if C.y < Y0 then Y0 = C.y end
-		if C.y > Y1 then Y1 = C.y end
+function NC.Extent(cands)
+	local x0, x1, y0, y1 = huge, -huge, huge, -huge
+	for i = 1, #cands do
+		local c = cands[i]
+		if c.x < x0 then x0 = c.x end
+		if c.x > x1 then x1 = c.x end
+		if c.y < y0 then y0 = c.y end
+		if c.y > y1 then y1 = c.y end
 	end
-	if X1 < X0 then return 0 end
-	return max(X1 - X0, Y1 - Y0)
+	if x1 < x0 then return 0 end
+	return max(x1 - x0, y1 - y0)
 end
 
 --- Choose one candidate for each wanted point: the nearest one that keeps MinSep from everything already placed,
 --- shares a connected component with the first pick, and passes Opts.Valid(index) (ground/clearance checks).
 --- Opts: Comp (array parallel to Cands), Existing (array of {x,y}), MinSep, Valid, MaxChecks.
 --- Returns an array of candidate indices (shorter than Want when the map has no room) and whether MinSep had to relax.
-function NC.PickSpots(Cands, Want, Opts)
-	Opts = Opts or {}
-	local Picked, Anchors, Relaxed = {}, {}, false
-	for _, E in ipairs(Opts.Existing or {}) do Anchors[#Anchors + 1] = E end
-	local Comp, Valid, MaxChecks = Opts.Comp, Opts.Valid, Opts.MaxChecks or 60
-	local MinSep = Opts.MinSep or 0
-	local Taken, WantComp = {}, nil
+function NC.PickSpots(cands, want, opts)
+	opts = opts or {}
+	local picked, anchors, relaxed = {}, {}, false
+	for _, e in ipairs(opts.Existing or {}) do anchors[#anchors + 1] = e end
+	local comp, valid, maxChecks = opts.Comp, opts.Valid, opts.MaxChecks or 60
+	local minSep = opts.MinSep or 0
+	local taken, wantComp = {}, nil
 
-	for _, W in ipairs(Want) do
-		local Order = {}
-		for I = 1, #Cands do
-			if not Taken[I] and (not WantComp or not Comp or Comp[I] == WantComp) then
-				local C = Cands[I]
-				Order[#Order + 1] = { I, (C.x - W.x) ^ 2 + (C.y - W.y) ^ 2 }
+	for _, w in ipairs(want) do
+		local order = {}
+		for i = 1, #cands do
+			if not taken[i] and (not wantComp or not comp or comp[i] == wantComp) then
+				local c = cands[i]
+				order[#order + 1] = { i, (c.x - w.x) ^ 2 + (c.y - w.y) ^ 2 }
 			end
 		end
-		table.sort(Order, function(A, B) if A[2] ~= B[2] then return A[2] < B[2] end return A[1] < B[1] end)
+		table.sort(order, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
 
-		local Found
-		for Pass = 1, 2 do
-			local Sep = Pass == 1 and MinSep or MinSep * 0.5
-			local Checks = 0
-			for K = 1, #Order do
-				local I = Order[K][1]
-				local C = Cands[I]
-				local Ok = true
-				for A = 1, #Anchors do
-					local An = Anchors[A]
-					if (C.x - An.x) ^ 2 + (C.y - An.y) ^ 2 < Sep * Sep then Ok = false break end
+		local found
+		for pass = 1, 2 do
+			local sep = pass == 1 and minSep or minSep * 0.5
+			local checks = 0
+			for k = 1, #order do
+				local i = order[k][1]
+				local c = cands[i]
+				local ok = true
+				for a = 1, #anchors do
+					local an = anchors[a]
+					if (c.x - an.x) ^ 2 + (c.y - an.y) ^ 2 < sep * sep then ok = false break end
 				end
-				if Ok then
-					Checks = Checks + 1
-					if Checks > MaxChecks then break end
-					if not Valid or Valid(I) then Found = I break end
+				if ok then
+					checks = checks + 1
+					if checks > maxChecks then break end
+					if not valid or valid(i) then found = i break end
 				end
 			end
-			if Found then if Pass == 2 then Relaxed = true end break end
+			if found then if pass == 2 then relaxed = true end break end
 		end
-		if not Found then break end
-		Picked[#Picked + 1] = Found
-		Taken[Found] = true
-		Anchors[#Anchors + 1] = Cands[Found]
-		if Comp then WantComp = Comp[Found] end
+		if not found then break end
+		picked[#picked + 1] = found
+		taken[found] = true
+		anchors[#anchors + 1] = cands[found]
+		if comp then wantComp = comp[found] end
 	end
-	return Picked, Relaxed
+	return picked, relaxed
 end
 
 -- Auto difficulty ---------------------------------------------------------------------------------------------------
 
 --- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.
-function NC.Lead(Kills, Lost, Held, TotalZones, Sides)
-	local Fights = Kills + Lost
-	local KD = (Kills - Lost) / max(Fights, 10)
-	local ZD = 0
-	if TotalZones > 0 and Sides > 0 then ZD = (Held / TotalZones - 1 / Sides) * 2 end
-	return min(max(0.5 * KD + 0.5 * ZD, -1), 1)
+function NC.Lead(kills, lost, held, totalZones, sides)
+	local fights = kills + lost
+	local kd = (kills - lost) / max(fights, 10)
+	local zd = 0
+	if totalZones > 0 and sides > 0 then zd = (held / totalZones - 1 / sides) * 2 end
+	return min(max(0.5 * kd + 0.5 * zd, -1), 1)
 end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
 --- State is the per-base table the caller keeps (Up, Dn, Changed). Needs two readings in a row and a cooldown, so it
 --- cannot oscillate; difficulty stays within 2 (Regular) .. 4 (Ace).
-function NC.AdaptDifficulty(State, Cur, Lead, Now)
-	State.Up, State.Dn = State.Up or 0, State.Dn or 0
-	if Lead > 0.35 then State.Up, State.Dn = State.Up + 1, 0
-	elseif Lead < -0.35 then State.Dn, State.Up = State.Dn + 1, 0
-	else State.Up, State.Dn = 0, 0 end
-	if State.Changed and Now - State.Changed < 90 then return Cur end
-	local New = Cur
-	if State.Up >= 2 then New = max(Cur - 1, 2)
-	elseif State.Dn >= 2 then New = min(Cur + 1, 4) end
-	if New ~= Cur then State.Changed, State.Up, State.Dn = Now, 0, 0 end
-	return New
+function NC.AdaptDifficulty(state, cur, lead, now)
+	state.Up, state.Dn = state.Up or 0, state.Dn or 0
+	if lead > 0.35 then state.Up, state.Dn = state.Up + 1, 0
+	elseif lead < -0.35 then state.Dn, state.Up = state.Dn + 1, 0
+	else state.Up, state.Dn = 0, 0 end
+	if state.Changed and now - state.Changed < 90 then return cur end
+	local new = cur
+	if state.Up >= 2 then new = max(cur - 1, 2)
+	elseif state.Dn >= 2 then new = min(cur + 1, 4) end
+	if new ~= cur then state.Changed, state.Up, state.Dn = now, 0, 0 end
+	return new
 end
 
 -- Plain-language text -----------------------------------------------------------------------------------------------
@@ -313,31 +313,31 @@ local ErrorText = {
 }
 
 --- Turn a raw server error into a sentence a player can act on. Unknown errors are passed through, shortened.
-function NC.Humanize(Err)
-	if Err == nil then return "" end
-	local S = type(Err) == "string" and Err or tostring(Err)
-	local L = lower(S)
-	for _, Row in ipairs(ErrorText) do
-		if find(L, Row[1], 1, true) then return Row[2] end
+function NC.Humanize(err)
+	if err == nil then return "" end
+	local s = type(err) == "string" and err or tostring(err)
+	local l = lower(s)
+	for _, row in ipairs(ErrorText) do
+		if find(l, row[1], 1, true) then return row[2] end
 	end
-	S = NC.Str(S, 160) or ""
-	return "Something went wrong: " .. S
+	s = NC.Str(s, 160) or ""
+	return "Something went wrong: " .. s
 end
 
 local ORDER_VERB = { capture = "Capturing", defend = "Defending", attack = "Attacking", retreat = "Retreating", hold = "Holding", assault = "Assaulting", flank = "Flanking", escort = "Escorting" }
 
 --- Short label of what a unit is doing right now ("Capturing Bravo").
-function NC.OrderText(Type, ZoneName)
-	if type(Type) ~= "string" or Type == "" then return "Idle" end
-	local Verb = ORDER_VERB[Type]
-	if not Verb then
-		local W = NC.Str(Type, 12) or ""
-		Verb = W == "" and "Moving" or (string.upper(sub(W, 1, 1)) .. sub(W, 2))
+function NC.OrderText(kind, zoneName)
+	if type(kind) ~= "string" or kind == "" then return "Idle" end
+	local verb = ORDER_VERB[kind]
+	if not verb then
+		local w = NC.Str(kind, 12) or ""
+		verb = w == "" and "Moving" or (string.upper(sub(w, 1, 1)) .. sub(w, 2))
 	end
-	if type(ZoneName) == "string" and ZoneName ~= "" and Type ~= "retreat" and Type ~= "hold" then
-		return Verb .. " " .. (NC.Str(ZoneName, 16) or "")
+	if type(zoneName) == "string" and zoneName ~= "" and kind ~= "retreat" and kind ~= "hold" then
+		return verb .. " " .. (NC.Str(zoneName, 16) or "")
 	end
-	return Verb
+	return verb
 end
 
 -- Problems with a fix button ------------------------------------------------------------------------------------------
@@ -349,64 +349,65 @@ local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
 --- What is wrong, in order of importance. Facts is a plain table (see War.Facts in sv_war.lua).
 --- Each problem: Id, Sev (3 blocks the war, 2 hurts it, 1 is information), Text, and optionally Fix (server fix id),
 --- FixLabel, Admin (the fix needs admin rights), Link + LinkLabel (the client copies the link).
-function NC.Diagnose(F)
-	local P = {}
-	local function Add(Row) P[#P + 1] = Row end
+function NC.Diagnose(f)
+	local p = {}
+	local function Add(row) p[#p + 1] = row end
 
-	if F.Enabled == false then
+	if f.Enabled == false then
 		Add({ Id = "paused", Sev = 3, Text = "PB is paused, so nothing is being built or fought.", Fix = "resume", FixLabel = "Resume", Admin = true })
 	end
-	if not F.HasACF then
+	if not f.HasACF then
 		Add({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. PB needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
-	if F.HasACF and not F.HasPaste then
+	if f.HasACF and not f.HasPaste then
 		Add({ Id = "no_paste", Sev = 3, Text = "Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map.", Link = AD2_LINK, LinkLabel = "Copy Workshop link" })
 	end
-	if F.HasACF and (F.LibraryEnabled or 0) == 0 then
+	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
 		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
 	end
-	if F.NavBuilding then
+	if f.NavBuilding then
 		Add({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })
-	elseif F.NavReady and F.NavSource == "grid" then
-		Add({ Id = "nav_grid", Sev = 1, Text = "This map has no navigation mesh, so PB built its own driving grid. That works; a real navmesh is a little smarter around buildings.",
-			Fix = "nav_generate", FixLabel = "Generate a navmesh (takes minutes)", Admin = true })
-	elseif not F.NavReady and not F.NavBuilding then
+	elseif f.NavReady and f.NavSource == "grid" then
+		-- No navmesh button: the engine's nav_generate freezes the server for minutes on a large map, and the grid already
+		-- covers every base.
+		Add({ Id = "nav_grid", Sev = 1, Text = "PB built its own driving grid over the area around every base. Nothing to do." })
+	elseif not f.NavReady and not f.NavBuilding then
 		Add({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
 	end
-	if F.InfantryOn and F.HasACF and not F.HasSweps then
+	if f.InfantryOn and f.HasACF and not f.HasSweps then
 		Add({ Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback. Rockets still hurt armour; the pack gives them proper ACF launchers.",
 			Link = SWEP_LINK, LinkLabel = "Copy SWEP pack link" })
 	end
-	if (F.Bases or 0) == 1 then
+	if (f.Bases or 0) == 1 then
 		Add({ Id = "one_base", Sev = 2, Text = "Only one army exists, so nothing will fight.", Fix = "add_enemy", FixLabel = "Add an enemy army", Admin = true })
 	end
-	if (F.Bases or 0) >= 1 and F.NavReady and (F.Zones or 0) == 0 and (F.ZoneCount or 0) > 0 then
+	if (f.Bases or 0) >= 1 and f.NavReady and (f.Zones or 0) == 0 and (f.ZoneCount or 0) > 0 then
 		Add({ Id = "no_zones", Sev = 2, Text = "There is nothing to capture yet.", Fix = "zone_regen", FixLabel = "Create capture zones", Admin = true })
 	end
-	for I, E in ipairs(F.Errors or {}) do
-		if I > 3 then break end
-		Add({ Id = "spawn_" .. I, Sev = 2, Text = (E.Base or "A base") .. " could not build a vehicle. " .. NC.Humanize(E.Text),
+	for i, e in ipairs(f.Errors or {}) do
+		if i > 3 then break end
+		Add({ Id = "spawn_" .. i, Sev = 2, Text = (e.Base or "A base") .. " could not build a vehicle. " .. NC.Humanize(e.Text),
 			Fix = "retry", FixLabel = "Try again", Admin = true })
 	end
-	table.sort(P, function(A, B) if A.Sev ~= B.Sev then return A.Sev > B.Sev end return A.Id < B.Id end)
-	return P
+	table.sort(p, function(a, b) if a.Sev ~= b.Sev then return a.Sev > b.Sev end return a.Id < b.Id end)
+	return p
 end
 
 -- Kill feed -----------------------------------------------------------------------------------------------------------
 
 --- Add Entry to a pending list, merging with an identical earlier entry (same victim and killer kinds, bases, roles,
 --- names) so a firefight of thirty soldiers is one line with a count. Bounded to MaxEntries; returns false when dropped.
-function NC.FeedAdd(List, Entry, MaxEntries)
-	for I = 1, #List do
-		local E = List[I]
-		if E.VK == Entry.VK and E.VB == Entry.VB and E.VR == Entry.VR and E.KK == Entry.KK and E.KB == Entry.KB
-			and E.KR == Entry.KR and E.VN == Entry.VN and E.KN == Entry.KN then
-			E.N = min(E.N + (Entry.N or 1), 31)
+function NC.FeedAdd(items, entry, maxEntries)
+	for i = 1, #items do
+		local e = items[i]
+		if e.VK == entry.VK and e.VB == entry.VB and e.VR == entry.VR and e.KK == entry.KK and e.KB == entry.KB
+			and e.KR == entry.KR and e.VN == entry.VN and e.KN == entry.KN then
+			e.N = min(e.N + (entry.N or 1), 31)
 			return true
 		end
 	end
-	if #List >= MaxEntries then return false end
-	List[#List + 1] = { VK = Entry.VK, VB = Entry.VB, VR = Entry.VR, KK = Entry.KK, KB = Entry.KB, KR = Entry.KR,
-		VN = Entry.VN, KN = Entry.KN, N = min(Entry.N or 1, 31) }
+	if #items >= maxEntries then return false end
+	items[#items + 1] = { VK = entry.VK, VB = entry.VB, VR = entry.VR, KK = entry.KK, KB = entry.KB, KR = entry.KR,
+		VN = entry.VN, KN = entry.KN, N = min(entry.N or 1, 31) }
 	return true
 end

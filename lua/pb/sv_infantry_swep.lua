@@ -1,6 +1,6 @@
 -- AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by PB.
 --
--- Why PB pulls the trigger (docs/SWEPS.md "Why the bazooka did no vehicle damage"): the pack has no NPCShoot_Primary,
+-- Why PB pulls the trigger (dev/docs/SWEPS.md "Why the bazooka did no vehicle damage"): the pack has no NPCShoot_Primary,
 -- so the engine fires an NPC's SWEP only at its GetEnemy(), and an ACF contraption is never an NPC enemy. The SWEP
 -- itself works for NPCs (identity shim, Inf.ShimOwner): PrimaryAttack spawns the pack's real ACF missile (M6A3 HEAT)
 -- from Owner:GetShootPos() along SWEP:ResolveAim(), which for an NPC is its GetAimVector (where its enemy is). So PB
@@ -23,87 +23,87 @@ local Installed
 function Inf.Launchers()
 	if Installed then return Installed end
 	Installed = {}
-	for _, C in ipairs(Inf.AT_LAUNCHERS) do if weapons.Get(C) then Installed[#Installed + 1] = C end end
+	for _, c in ipairs(Inf.AT_LAUNCHERS) do if weapons.Get(c) then Installed[#Installed + 1] = c end end
 	return Installed
 end
 local UP = Vector(0, 0, 1)
 local Gravity = GetConVar("sv_gravity")
 
 local function PBResolveAim(self)
-	local A = self.PB_AimAng
-	if A then return A end
+	local a = self.PB_AimAng
+	if a then return a end
 	return self.PB_OrigResolveAim(self)
 end
 
-local function Steerable(W)
-	if not (IsValid(W) and IsLauncher[W:GetClass()] and isfunction(W.PrimaryAttack) and isfunction(W.ResolveAim)) then return end
-	if W.ResolveAim ~= PBResolveAim then
-		W.PB_OrigResolveAim, W.ResolveAim = W.ResolveAim, PBResolveAim
+local function Steerable(w)
+	if not (IsValid(w) and IsLauncher[w:GetClass()] and isfunction(w.PrimaryAttack) and isfunction(w.ResolveAim)) then return end
+	if w.ResolveAim ~= PBResolveAim then
+		w.PB_OrigResolveAim, w.ResolveAim = w.ResolveAim, PBResolveAim
 	end
-	return W
+	return w
 end
 
 --- The soldier's pack launcher of Class (any held one when Class is nil, the active one first), or nil when he holds
 --- none PB can steer.
-function Inf.SwepOf(NPC, Class)
-	if not IsValid(NPC) then return end
-	local A = NPC:GetActiveWeapon()
-	if IsValid(A) and (not Class or A:GetClass() == Class) and Steerable(A) then return A end
-	local Ok, List = pcall(NPC.GetWeapons, NPC)
-	if not (Ok and istable(List)) then return end
-	for _, W in ipairs(List) do
-		if IsValid(W) and (not Class or W:GetClass() == Class) and Steerable(W) then return W end
+function Inf.SwepOf(npc, class)
+	if not IsValid(npc) then return end
+	local a = npc:GetActiveWeapon()
+	if IsValid(a) and (not class or a:GetClass() == class) and Steerable(a) then return a end
+	local ok, items = pcall(npc.GetWeapons, npc)
+	if not (ok and istable(items)) then return end
+	for _, w in ipairs(items) do
+		if IsValid(w) and (not class or w:GetClass() == class) and Steerable(w) then return w end
 	end
 end
 
 --- Classes of the pack launchers the soldier holds (Out is reused).
-function Inf.HeldLaunchers(NPC, Out)
-	for I = #Out, 1, -1 do Out[I] = nil end
-	local Ok, List = pcall(NPC.GetWeapons, NPC)
-	if Ok and istable(List) then
-		for _, W in ipairs(List) do if IsValid(W) and IsLauncher[W:GetClass()] then Out[#Out + 1] = W:GetClass() end end
+function Inf.HeldLaunchers(npc, out)
+	for i = #out, 1, -1 do out[i] = nil end
+	local ok, items = pcall(npc.GetWeapons, npc)
+	if ok and istable(items) then
+		for _, w in ipairs(items) do if IsValid(w) and IsLauncher[w:GetClass()] then out[#out + 1] = w:GetClass() end end
 	end
-	return Out
+	return out
 end
 
 --- Aim angle for a dumb rocket of Speed (u/s) from Start: intercept lead plus the drop over the flight time.
-function Inf.SwepAim(Start, TP, TV, Speed, G)
-	local Lead, T = Aim.LeadPoint(Start, TP, TV, Speed, 3)
-	T = T or Start:Distance(Lead) / Speed
-	return (Lead + UP * (0.5 * G * T * T) - Start):Angle()
+function Inf.SwepAim(start, tp, tv, speed, g)
+	local lead, t = Aim.LeadPoint(start, tp, tv, speed, 3)
+	t = t or start:Distance(lead) / speed
+	return (lead + UP * (0.5 * g * t * t) - start):Angle()
 end
 
-local function TagMissile(Pos, NPC, M)
-	for _, E in ipairs(ents.FindInSphere(Pos, 160)) do
-		if E:GetClass() == "acf_missile" and E.Owner == NPC and not E.PB_ATM then E.PB_ATM = M return E end
+local function TagMissile(pos, npc, m)
+	for _, e in ipairs(ents.FindInSphere(pos, 160)) do
+		if e:GetClass() == "acf_missile" and e.Owner == npc and not e.PB_ATM then e.PB_ATM = m return e end
 	end
 end
 
 --- Fires the soldier's ACF launcher at target T (sv_infantry_at.lua target record). Returns the outcome record or nil.
-function Inf.FireSwep(NPC, T, TP, TV, Ctx, RangeKey, Class)
-	local W = Inf.SwepOf(NPC, Class)
-	if not W then return end
-	if NPC:GetActiveWeapon() ~= W then pcall(NPC.SelectWeapon, NPC, W:GetClass()) end -- PB fires it either way; this is the look
-	local OkPos, Start = pcall(NPC.GetShootPos, NPC)
-	if not (OkPos and isvector(Start)) then Start = NPC:GetPos() + UP * 60 end
-	local Speed = (tonumber(W.ACFMuzzleVel) or 82) * 39.37
-	local Ang = Inf.SwepAim(Start, TP, TV, Speed, Gravity and Gravity:GetFloat() or 600)
-	NPC:SetAngles(Angle(0, Ang.y, 0)) -- face the shot so the launch reads right
-	local Clip = W:Clip1()
-	if Clip < 1 then W:SetClip1(1) Clip = 1 end
-	if isfunction(W.CancelReload) then pcall(W.CancelReload, W) end
-	W.PB_AimAng = Ang
-	local Ok, Err = pcall(W.PrimaryAttack, W)
-	W.PB_AimAng = nil
-	if not Ok then
-		if not Inf.SwepErrSaid then Inf.SwepErrSaid = true ErrorNoHalt("[PB] ACF launcher failed for an NPC: " .. tostring(Err) .. "\n") end
+function Inf.FireSwep(npc, t, tp, tv, ctx, rangeKey, class)
+	local w = Inf.SwepOf(npc, class)
+	if not w then return end
+	if npc:GetActiveWeapon() ~= w then pcall(npc.SelectWeapon, npc, w:GetClass()) end -- PB fires it either way; this is the look
+	local okPos, start = pcall(npc.GetShootPos, npc)
+	if not (okPos and isvector(start)) then start = npc:GetPos() + UP * 60 end
+	local speed = (tonumber(w.ACFMuzzleVel) or 82) * 39.37
+	local ang = Inf.SwepAim(start, tp, tv, speed, Gravity and Gravity:GetFloat() or 600)
+	npc:SetAngles(Angle(0, ang.y, 0)) -- face the shot so the launch reads right
+	local clip = w:Clip1()
+	if clip < 1 then w:SetClip1(1) clip = 1 end
+	if isfunction(w.CancelReload) then pcall(w.CancelReload, w) end
+	w.PB_AimAng = ang
+	local ok, err = pcall(w.PrimaryAttack, w)
+	w.PB_AimAng = nil
+	if not ok then
+		if not Inf.SwepErrSaid then Inf.SwepErrSaid = true ErrorNoHalt("[PB] ACF launcher failed for an NPC: " .. tostring(err) .. "\n") end
 		return
 	end
-	if W:Clip1() >= Clip then return end -- the SWEP refused the shot (ACF_FireShell hook, reload, ...)
-	local M = { Owner = NPC, Squad = NPC.PB_Squad, Target = T, Born = CurTime(), Ctx = Ctx, RangeKey = RangeKey,
-		Weapon = "swep", Launcher = W:GetClass(), Dmg = 0, Value = T.Value or 100 }
-	M.Ent = TagMissile(Start, NPC, M)
-	NPC.PB_SwepM = M
-	hook.Run("PB_ATLaunched", NPC, T.Unit or T, "swep")
-	return M
+	if w:Clip1() >= clip then return end -- the SWEP refused the shot (ACF_FireShell hook, reload, ...)
+	local m = { Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Ctx = ctx, RangeKey = rangeKey,
+		Weapon = "swep", Launcher = w:GetClass(), Dmg = 0, Value = t.Value or 100 }
+	m.Ent = TagMissile(start, npc, m)
+	npc.PB_SwepM = m
+	hook.Run("PB_ATLaunched", npc, t.Unit or t, "swep")
+	return m
 end

@@ -20,22 +20,22 @@ end
 function ENT:Draw()
 	self:DrawModel()
 
-	local Eye = EyePos()
-	local P = self:GetPos()
-	if Eye:DistToSqr(P) > LABEL_DIST_SQR then return end
+	local eye = EyePos()
+	local p = self:GetPos()
+	if eye:DistToSqr(p) > LABEL_DIST_SQR then return end
 
 	-- The text changes a few times a minute: rebuild it twice a second, not every frame.
-	local Now = CurTime()
-	if Now >= (self.PB_LabelAt or 0) then
-		self.PB_LabelAt = Now + 0.5
+	local now = CurTime()
+	if now >= (self.PB_LabelAt or 0) then
+		self.PB_LabelAt = now + 0.5
 		self.PB_Label = string.format("%d/%d vehicles  |  %d supply  |  %d zones", self:GetUnitCount(), self:GetMaxUnits(), self:GetPoints(), self:GetZonesHeld())
 		self.PB_Name = self:GetFactionName()
 		self.PB_NameCol = self:GetColorObj()
 	end
 
-	Tmp:Set(P)
+	Tmp:Set(p)
 	Tmp.z = Tmp.z + 90
-	Ang:SetUnpacked(0, math.deg(math.atan2(Eye.y - Tmp.y, Eye.x - Tmp.x)) + 90, 90)
+	Ang:SetUnpacked(0, math.deg(math.atan2(eye.y - Tmp.y, eye.x - Tmp.x)) + 90, 90)
 
 	cam_Start3D2D(Tmp, Ang, 0.25)
 		draw_SimpleTextOutlined(self.PB_Name, "DermaLarge", 0, 0, self.PB_NameCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, BLACK)

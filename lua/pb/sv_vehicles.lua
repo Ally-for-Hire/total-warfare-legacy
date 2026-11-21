@@ -25,265 +25,265 @@ function V.Save()
 end
 
 function V.Load()
-	local Raw = file.Read(LIB_FILE, "DATA")
-	local Tbl = Raw and util.JSONToTable(Raw)
-	V.Library = istable(Tbl) and Tbl or {}
-	for _, E in pairs(V.Library) do if istable(E) then E.Immobile = nil end end -- old global flag: immobility is per map now (V.Immobile)
+	local raw = file.Read(LIB_FILE, "DATA")
+	local tbl = raw and util.JSONToTable(raw)
+	V.Library = istable(tbl) and tbl or {}
+	for _, e in pairs(V.Library) do if istable(e) then e.Immobile = nil end end -- old global flag: immobility is per map now (V.Immobile)
 end
 V.Load()
 
 --- Merges ACF's bundled public dupes into the library. Keeps the user's per-entry choices
 --- (enabled, type override, price override, rename, live profile); refreshes the metadata.
 function V.SeedBundled()
-	local Found = PB.Packs.Scan(function(Path) return file.Read(Path, "GAME") end,
-		function(Root) local _, Dirs = file.Find(Root .. "/*", "GAME") return Dirs or {} end)
-	local Seen = {}
-	for _, M in ipairs(Found) do
-		Seen[M.ID] = true
-		local E = V.Library[M.ID]
-		if not E then
-			E = { ID = M.ID, Enabled = true, Role = "auto", CostOverride = 0 }
-			V.Library[M.ID] = E
+	local found = PB.Packs.Scan(function(path) return file.Read(path, "GAME") end,
+		function(root) local _, dirs = file.Find(root .. "/*", "GAME") return dirs or {} end)
+	local seen = {}
+	for _, m in ipairs(found) do
+		seen[m.ID] = true
+		local e = V.Library[m.ID]
+		if not e then
+			e = { ID = m.ID, Enabled = true, Role = "auto", CostOverride = 0 }
+			V.Library[m.ID] = e
 		end
-		E.Bundled, E.File, E.Root = true, M.File, "GAME"
-		E.Name = E.CustomName or M.Name
-		E.Type, E.RawType, E.Mobility = M.Type, M.RawType, E.PartsAir and "Aircraft" or M.Mobility -- parts beat metadata (V.Decode)
-		E.MetaCost, E.WeightT, E.Pack, E.PackName, E.Author, E.Description = M.Cost, M.WeightT, M.Pack, M.PackName, M.Author, M.Description
-		E.Unsupported = nil
-		if E.Mobility == "Aircraft" then
-			E.Unsupported = "aircraft - PB drives ground vehicles only"
-		elseif M.Mobility == "Other" then
-			E.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by PB"
-		elseif not M.Type then
-			E.Unsupported = "unknown ACF type '" .. tostring(M.RawType) .. "' (set a type override)"
+		e.Bundled, e.File, e.Root = true, m.File, "GAME"
+		e.Name = e.CustomName or m.Name
+		e.Type, e.RawType, e.Mobility = m.Type, m.RawType, e.PartsAir and "Aircraft" or m.Mobility -- parts beat metadata (V.Decode)
+		e.MetaCost, e.WeightT, e.Pack, e.PackName, e.Author, e.Description = m.Cost, m.WeightT, m.Pack, m.PackName, m.Author, m.Description
+		e.Unsupported = nil
+		if e.Mobility == "Aircraft" then
+			e.Unsupported = "aircraft - PB drives ground vehicles only"
+		elseif m.Mobility == "Other" then
+			e.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by PB"
+		elseif not m.Type then
+			e.Unsupported = "unknown ACF type '" .. tostring(m.RawType) .. "' (set a type override)"
 		end
-		if E.Unsupported and E.Role == "auto" then E.Enabled = false end
+		if e.Unsupported and e.Role == "auto" then e.Enabled = false end
 	end
 	-- Bundled dupes ACF no longer ships disappear from the library.
-	for ID, E in pairs(V.Library) do
-		if E.Bundled and not Seen[ID] then V.Library[ID] = nil end
+	for id, e in pairs(V.Library) do
+		if e.Bundled and not seen[id] then V.Library[id] = nil end
 	end
 	V.Save()
-	print(string.format("[PB] Vehicle library: %d bundled ACF public dupes", #Found))
+	print(string.format("[PB] Vehicle library: %d bundled ACF public dupes", #found))
 end
 hook.Add("InitPostEntity", "PB_SeedBundled", V.SeedBundled)
 if game.GetWorld and IsValid(game.GetWorld()) then V.SeedBundled() end -- Lua refresh
 
-local function SafeName(Path)
-	return string.StripExtension(string.GetFileFromFilename(Path))
+local function SafeName(path)
+	return string.StripExtension(string.GetFileFromFilename(path))
 end
 
 --- Recursively lists dupe files the server can read (depth/entry capped for big collections).
 function V.ListFiles()
-	local Out = {}
-	local function Walk(Dir, Depth)
-		if Depth > 5 or #Out >= 800 then return end
-		local Files, Dirs = file.Find(Dir .. "/*", "DATA")
-		for _, F in ipairs(Files or {}) do
-			if string.EndsWith(F, ".txt") then Out[#Out + 1] = Dir .. "/" .. F end
+	local out = {}
+	local function Walk(dir, depth)
+		if depth > 5 or #out >= 800 then return end
+		local files, dirs = file.Find(dir .. "/*", "DATA")
+		for _, f in ipairs(files or {}) do
+			if string.EndsWith(f, ".txt") then out[#out + 1] = dir .. "/" .. f end
 		end
-		for _, D in ipairs(Dirs or {}) do Walk(Dir .. "/" .. D, Depth + 1) end
+		for _, d in ipairs(dirs or {}) do Walk(dir .. "/" .. d, depth + 1) end
 	end
-	for _, Root in ipairs(SEARCH_ROOTS) do Walk(Root, 0) end
-	return Out
+	for _, root in ipairs(SEARCH_ROOTS) do Walk(root, 0) end
+	return out
 end
 
-function V.Add(Path, Name, Role)
-	if not isstring(Path) or not file.Exists(Path, "DATA") then return false, "file not found" end
-	if string.find(Path, "..", 1, true) then return false, "bad path" end
-	V.Library[Path] = V.Library[Path] or { ID = Path, File = Path, Root = "DATA", Enabled = true, Role = "auto", CostOverride = 0 }
-	local E = V.Library[Path]
-	E.Name = Name and Name ~= "" and string.sub(Name, 1, 48) or E.Name or SafeName(Path)
-	if Role and (Role == "auto" or PB.Types[Role]) then E.Role = Role end
-	V.Cache[Path] = nil
+function V.Add(path, name, role)
+	if not isstring(path) or not file.Exists(path, "DATA") then return false, "file not found" end
+	if string.find(path, "..", 1, true) then return false, "bad path" end
+	V.Library[path] = V.Library[path] or { ID = path, File = path, Root = "DATA", Enabled = true, Role = "auto", CostOverride = 0 }
+	local e = V.Library[path]
+	e.Name = name and name ~= "" and string.sub(name, 1, 48) or e.Name or SafeName(path)
+	if role and (role == "auto" or PB.Types[role]) then e.Role = role end
+	V.Cache[path] = nil
 	V.Save()
 	return true
 end
 
-function V.Remove(ID)
-	local E = V.Library[ID]
-	if E and E.Bundled then E.Enabled = false V.Save() return end -- bundled entries just disable
-	V.Library[ID] = nil
-	V.Cache[ID] = nil
+function V.Remove(id)
+	local e = V.Library[id]
+	if e and e.Bundled then e.Enabled = false V.Save() return end -- bundled entries just disable
+	V.Library[id] = nil
+	V.Cache[id] = nil
 	V.Save()
 end
 
 --- The vehicle's type: menu override first, then ACF's pack metadata, then a guess from the live profile.
-function V.Role(E)
-	if E.Role and E.Role ~= "auto" and PB.Types[E.Role] then return E.Role end
-	if E.Type and PB.Types[E.Type] then return E.Type end
-	return E.Profile and E.Profile.AutoType or "MBT"
+function V.Role(e)
+	if e.Role and e.Role ~= "auto" and PB.Types[e.Role] then return e.Role end
+	if e.Type and PB.Types[e.Type] then return e.Type end
+	return e.Profile and e.Profile.AutoType or "MBT"
 end
 
 --- Supply price. The cheapest profiled enabled vehicle costs 100; others scale by ACF cost.
-function V.Price(E)
-	if E.CostOverride and E.CostOverride > 0 then return E.CostOverride end
-	local function CostOf(O) return (O.Profile and O.Profile.Cost and O.Profile.Cost > 0 and O.Profile.Cost) or O.MetaCost end
-	local Cost = CostOf(E)
-	if not Cost or Cost <= 0 then return 150 end
-	local Cheapest = math.huge
-	for _, O in pairs(V.Library) do
-		local C = O.Enabled and CostOf(O)
-		if C and C > 0 and C < Cheapest then Cheapest = C end
+function V.Price(e)
+	if e.CostOverride and e.CostOverride > 0 then return e.CostOverride end
+	local function CostOf(o) return (o.Profile and o.Profile.Cost and o.Profile.Cost > 0 and o.Profile.Cost) or o.MetaCost end
+	local cost = CostOf(e)
+	if not cost or cost <= 0 then return 150 end
+	local cheapest = math.huge
+	for _, o in pairs(V.Library) do
+		local c = o.Enabled and CostOf(o)
+		if c and c > 0 and c < cheapest then cheapest = c end
 	end
-	return math.Clamp(math.Round(100 * Cost / Cheapest), 60, 600)
+	return math.Clamp(math.Round(100 * cost / cheapest), 60, 600)
 end
 
 --- Combat power estimate used for force ratios (1 = cheapest vehicle).
-function V.Power(E)
-	return V.Price(E) / 100
+function V.Power(e)
+	return V.Price(e) / 100
 end
 
 -- Decoding --------------------------------------------------------------------------------------
 
-local function Analyze(Dupe)
-	local Footprint, BaseYaw = 60, nil
-	for _, Ent in pairs(Dupe.Entities) do
-		local P = Ent.PhysicsObjects and Ent.PhysicsObjects[0]
-		if P and P.Pos then
-			Footprint = math.max(Footprint, math.sqrt(P.Pos.x * P.Pos.x + P.Pos.y * P.Pos.y))
-			if Ent.Class == "acf_baseplate" and P.Angle then BaseYaw = P.Angle.y end
+local function Analyze(dupe)
+	local footprint, baseYaw = 60, nil
+	for _, ent in pairs(dupe.Entities) do
+		local p = ent.PhysicsObjects and ent.PhysicsObjects[0]
+		if p and p.Pos then
+			footprint = math.max(footprint, math.sqrt(p.Pos.x * p.Pos.x + p.Pos.y * p.Pos.y))
+			if ent.Class == "acf_baseplate" and p.Angle then baseYaw = p.Angle.y end
 		end
 	end
 	-- Half-width across the hull (baseplate frame): what a lane must clear, unlike the turning radius above.
-	local Yaw, HalfW = math.rad(-(BaseYaw or 0)), 40
-	local C, S = math.cos(Yaw), math.sin(Yaw)
-	for _, Ent in pairs(Dupe.Entities) do
-		local P = Ent.PhysicsObjects and Ent.PhysicsObjects[0]
-		if P and P.Pos then HalfW = math.max(HalfW, math.abs(P.Pos.x * S + P.Pos.y * C)) end
+	local yaw, halfW = math.rad(-(baseYaw or 0)), 40
+	local c, s = math.cos(yaw), math.sin(yaw)
+	for _, ent in pairs(dupe.Entities) do
+		local p = ent.PhysicsObjects and ent.PhysicsObjects[0]
+		if p and p.Pos then halfW = math.max(halfW, math.abs(p.Pos.x * s + p.Pos.y * c)) end
 	end
-	return Footprint + 40, BaseYaw or 0, HalfW + 30
+	return footprint + 40, baseYaw or 0, halfW + 30
 end
 
 --- Decodes a library entry (or a DATA-relative path for entries not in the library yet).
-function V.Decode(E)
-	if isstring(E) then E = V.Library[E] or { ID = E, File = E, Root = "DATA" } end
-	local Path = E.File or E.ID
-	local C = V.Cache[E.ID]
-	if C then return C end
+function V.Decode(e)
+	if isstring(e) then e = V.Library[e] or { ID = e, File = e, Root = "DATA" } end
+	local path = e.File or e.ID
+	local c = V.Cache[e.ID]
+	if c then return c end
 
-	local Raw = file.Read(Path, E.Root or "DATA")
-	if not Raw then return nil, "cannot read " .. Path end
+	local raw = file.Read(path, e.Root or "DATA")
+	if not raw then return nil, "cannot read " .. path end
 
-	local Dupe, DecodeErr = PB.Codec.Decode(Raw) -- PB's own reader: AD2's deserializer is ~99 % of its decode time
-	if not Dupe then return nil, "decode failed: " .. tostring(DecodeErr) end
+	local dupe, decodeErr = PB.Codec.Decode(raw) -- PB's own reader: AD2's deserializer is ~99 % of its decode time
+	if not dupe then return nil, "decode failed: " .. tostring(decodeErr) end
 
-	local HasController = false
-	for _, Ent in pairs(Dupe.Entities) do
-		if Ent.Class == "acf_controller" then HasController = true break end
+	local hasController = false
+	for _, ent in pairs(dupe.Entities) do
+		if ent.Class == "acf_controller" then hasController = true break end
 	end
-	if not HasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
+	if not hasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
 
-	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, docs/CHIPS.md).
-	local ChipBindings, ChipReport = PB.Chips.Strip(Dupe)
-	if ChipReport.Removed > 0 or (ChipReport.Kept and ChipReport.Kept[1]) then
-		print(string.format("[PB] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or PB driven%s", tostring(E.Name or E.ID),
-			ChipReport.Removed, table.concat(ChipReport.Names, ", "), table.concat(ChipReport.Kept or {}, ", "), ChipReport.Bound,
-			#ChipReport.Dropped > 0 and ("; dropped " .. table.concat(ChipReport.Dropped, ", ")) or ""))
+	-- PB never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, dev/docs/CHIPS.md).
+	local chipBindings, chipReport = PB.Chips.Strip(dupe)
+	if chipReport.Removed > 0 or (chipReport.Kept and chipReport.Kept[1]) then
+		print(string.format("[PB] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or PB driven%s", tostring(e.Name or e.ID),
+			chipReport.Removed, table.concat(chipReport.Names, ", "), table.concat(chipReport.Kept or {}, ", "), chipReport.Bound,
+			#chipReport.Dropped > 0 and ("; dropped " .. table.concat(chipReport.Dropped, ", ")) or ""))
 	end
-	local Footprint, BaseYaw, HalfW = Analyze(Dupe)
+	local footprint, baseYaw, halfW = Analyze(dupe)
 	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
-	local Amphibious = false
-	for _, Ent in pairs(Dupe.Entities) do if type(Ent) == "table" and Ent.Class == "acf_waterjet" then Amphibious = true break end end
-	C = { Dupe = Dupe, Footprint = Footprint, BaseYaw = BaseYaw, HalfW = HalfW, Amphibious = Amphibious, HeadZ = tonumber(Dupe.HeadEnt.Z) or 0, ChipBindings = ChipBindings }
-	V.Cache[E.ID] = C
+	local amphibious = false
+	for _, ent in pairs(dupe.Entities) do if type(ent) == "table" and ent.Class == "acf_waterjet" then amphibious = true break end end
+	c = { Dupe = dupe, Footprint = footprint, BaseYaw = baseYaw, HalfW = halfW, Amphibious = amphibious, HeadZ = tonumber(dupe.HeadEnt.Z) or 0, ChipBindings = chipBindings }
+	V.Cache[e.ID] = c
 	-- Volumetric ACF armours each convex by its saved material; a part with none is "Default", effectively unarmoured.
 	-- A dupe made for mass-based armour (no ACF_ArmorMesh / ACF_Armor on any prop) would field paper vehicles.
-	if ACF and ACF.ComputeVolumetricMesh and not E.Paper then
-		local Props, Armoured = 0, 0
-		for _, Ent in pairs(Dupe.Entities) do
-			local Cl = type(Ent) == "table" and Ent.Class
-			if Cl == "prop_physics" or (isstring(Cl) and Cl:sub(1, 10) == "primitive_") then
-				Props = Props + 1
-				local M = Ent.EntityMods
-				if M and (M.ACF_ArmorMesh or M.ACF_Armor) then Armoured = Armoured + 1 end
+	if ACF and ACF.ComputeVolumetricMesh and not e.Paper then
+		local props, armoured = 0, 0
+		for _, ent in pairs(dupe.Entities) do
+			local cl = type(ent) == "table" and ent.Class
+			if cl == "prop_physics" or (isstring(cl) and cl:sub(1, 10) == "primitive_") then
+				props = props + 1
+				local m = ent.EntityMods
+				if m and (m.ACF_ArmorMesh or m.ACF_Armor) then armoured = armoured + 1 end
 			end
 		end
-		if Props > 0 and Armoured == 0 then
-			E.Paper = true
-			print("[PB] " .. tostring(E.Name) .. ": no armour data for this ACF's volumetric armour (" .. Props .. " plates on Default); not bought while armoured vehicles exist")
+		if props > 0 and armoured == 0 then
+			e.Paper = true
+			print("[PB] " .. tostring(e.Name) .. ": no armour data for this ACF's volumetric armour (" .. props .. " plates on Default); not bought while armoured vehicles exist")
 		end
 	end
 	-- Its parts decide whether it is a ground vehicle (warmup decodes every enabled entry, so this lands before most buys).
-	if PB.Packs.PartsMobility(Dupe.Entities) == "Air" and V.Library[E.ID] == E and not E.PartsAir then
-		E.PartsAir, E.Mobility = true, "Aircraft"
-		E.Unsupported = "aircraft by its parts (airfoils, no wheels or tracks) - PB drives ground vehicles only"
-		if E.Role == "auto" then E.Enabled = false end
+	if PB.Packs.PartsMobility(dupe.Entities) == "Air" and V.Library[e.ID] == e and not e.PartsAir then
+		e.PartsAir, e.Mobility = true, "Aircraft"
+		e.Unsupported = "aircraft by its parts (airfoils, no wheels or tracks) - PB drives ground vehicles only"
+		if e.Role == "auto" then e.Enabled = false end
 		V.Save()
-		print("[PB] " .. tostring(E.Name) .. ": typed by its parts as an aircraft, not bought for ground war")
+		print("[PB] " .. tostring(e.Name) .. ": typed by its parts as an aircraft, not bought for ground war")
 	end
-	return C
+	return c
 end
 
 -- Paste -----------------------------------------------------------------------------------------
 
-hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(Ply, Ent)
-	if Ent.PB_IsBase and Ent.PBState then Ent.PBState.OwnerSID = Ply:SteamID64() end
+hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(ply, ent)
+	if ent.PB_IsBase and ent.PBState then ent.PBState.OwnerSID = ply:SteamID64() end
 end)
 
 -- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). AdvDupe2's player-less Paste stays as the
--- fallback (docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
+-- fallback (dev/docs/PASTE.md 4.1). For it, Primitive and prop2mesh factories (ply:CheckLimit on nil, task 1.4) get the
 -- paster's stand-in owner for the duration of one paste; the registry is restored afterwards, even on error.
-local function WithOwnerStub(Ents)
-	local Reg, Saved = duplicator.EntityClasses, {}
-	if type(Reg) ~= "table" then return Saved end
-	for _, Data in pairs(Ents) do
-		local Class = type(Data) == "table" and Data.Class
-		if PB.Paste.IsStubClass(Class) and not Saved[Class] then
-			local Entry = Reg[Class]
-			local Func = type(Entry) == "table" and Entry.Func
-			if isfunction(Func) then
-				Saved[Class] = Func
-				Entry.Func = function(Ply, ...)
-					if Ply == nil then Ply = PB.Paste.OwnerStub end
-					return Func(Ply, ...)
+local function WithOwnerStub(entList)
+	local reg, saved = duplicator.EntityClasses, {}
+	if type(reg) ~= "table" then return saved end
+	for _, data in pairs(entList) do
+		local class = type(data) == "table" and data.Class
+		if PB.Paste.IsStubClass(class) and not saved[class] then
+			local entry = reg[class]
+			local func = type(entry) == "table" and entry.Func
+			if isfunction(func) then
+				saved[class] = func
+				entry.Func = function(ply, ...)
+					if ply == nil then ply = PB.Paste.OwnerStub end
+					return func(ply, ...)
 				end
 			end
 		end
 	end
-	return Saved
+	return saved
 end
 
-local function RestoreOwnerStub(Saved)
-	for Class, Func in pairs(Saved) do
-		local Entry = duplicator.EntityClasses[Class]
-		if type(Entry) == "table" then Entry.Func = Func end
+local function RestoreOwnerStub(saved)
+	for class, func in pairs(saved) do
+		local entry = duplicator.EntityClasses[class]
+		if type(entry) == "table" then entry.Func = func end
 	end
 end
 
-local function PasteAD2(C, Pos, Ang)
+local function PasteAD2(c, pos, ang)
 	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then return nil, "Advanced Duplicator 2 is not installed" end
-	local Ents, Cons = table.Copy(C.Dupe.Entities), table.Copy(C.Dupe.Constraints or {})
-	local Saved = WithOwnerStub(Ents)
-	local Ok, Created = pcall(AdvDupe2.duplicator.Paste, nil, Ents, Cons, Pos, Ang, nil, true)
-	RestoreOwnerStub(Saved)
-	if not Ok then return nil, tostring(Created) end
-	local List = {}
-	for _, Ent in pairs(Created) do if IsValid(Ent) then List[#List + 1] = Ent end end
-	return List
+	local entList, cons = table.Copy(c.Dupe.Entities), table.Copy(c.Dupe.Constraints or {})
+	local saved = WithOwnerStub(entList)
+	local ok, created = pcall(AdvDupe2.duplicator.Paste, nil, entList, cons, pos, ang, nil, true)
+	RestoreOwnerStub(saved)
+	if not ok then return nil, tostring(created) end
+	local items = {}
+	for _, ent in pairs(created) do if IsValid(ent) then items[#items + 1] = ent end end
+	return items
 end
 
 local HullTr = {}
 local HullData = { output = HullTr, mask = MASK_SOLID }
 
 --- True when a damaging map trigger overlaps the vehicle's footprint (maps have kill zones, acid, out-of-bounds hurt volumes).
-local function InHazard(Ground, Footprint)
-	for _, E in ipairs(ents.FindInBox(Ground - Vector(Footprint, Footprint, 40), Ground + Vector(Footprint, Footprint, 200))) do
-		local C = E:GetClass()
-		if C == "trigger_hurt" or C == "trigger_hurt_ghost" or C == "point_hurt" or C == "func_nobuild" then return true end
+local function InHazard(ground, footprint)
+	for _, e in ipairs(ents.FindInBox(ground - Vector(footprint, footprint, 40), ground + Vector(footprint, footprint, 200))) do
+		local c = e:GetClass()
+		if c == "trigger_hurt" or c == "trigger_hurt_ghost" or c == "point_hurt" or c == "func_nobuild" then return true end
 	end
 	return false
 end
 
-local function HullClear(Ground, Footprint, Filter)
-	if InHazard(Ground, Footprint) then return false end
+local function HullClear(ground, footprint, filter)
+	if InHazard(ground, footprint) then return false end
 	-- Not into water: every vehicle recycled on gm_guadalcanal had spawned into water and never moved.
-	if util.PointContents and bit.band(util.PointContents(Ground + Vector(0, 0, 24)) or 0, CONTENTS_WATER) ~= 0 then return false end
-	HullData.start = Ground + Vector(0, 0, 24)
-	HullData.endpos = Ground + Vector(0, 0, 26)
-	HullData.mins = Vector(-Footprint, -Footprint, 0)
-	HullData.maxs = Vector(Footprint, Footprint, 120)
-	HullData.filter = Filter
+	if util.PointContents and bit.band(util.PointContents(ground + Vector(0, 0, 24)) or 0, CONTENTS_WATER) ~= 0 then return false end
+	HullData.start = ground + Vector(0, 0, 24)
+	HullData.endpos = ground + Vector(0, 0, 26)
+	HullData.mins = Vector(-footprint, -footprint, 0)
+	HullData.maxs = Vector(footprint, footprint, 120)
+	HullData.filter = filter
 	util.TraceHull(HullData)
 	return not HullTr.Hit
 end
@@ -292,216 +292,240 @@ end
 --- map), prior = how good the ray order says it is. A spot whose vehicle stalled (Unit:ReportSpot 0) loses share; one whose
 --- vehicle got away keeps it. The map's own geometry decides which spots are bad, nothing is hand-listed.
 V.Spot = V.Spot or PB.Adapt.New({ Name = "spawn spot" })
-function V.SpotCtx(BasePos) return "s:" .. math.floor(BasePos.x / 1024) .. ":" .. math.floor(BasePos.y / 1024) end
-function V.SpotKey(Pos) return math.floor(Pos.x / 256) .. "," .. math.floor(Pos.y / 256) end
+function V.SpotCtx(basePos) return "s:" .. math.floor(basePos.x / 1024) .. ":" .. math.floor(basePos.y / 1024) end
+function V.SpotKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.y / 256) end
 
 --- Drive self-test outcomes (Unit:SelfTest), learned per map like the other selectors (saved in data/pb_bases/adapt/<map>.json):
 --- 1 = the dupe moved under throttle here, 0 = it did not even after brake release and the other steering mode. A dupe
 --- whose estimate falls below IMMOBILE_AT (two failures on this map, fewer if it never passed) is not bought here again.
 V.Drive = V.Drive or PB.Adapt.New({ Name = "drive self-test" })
 local DRIVE_PRIOR, IMMOBILE_AT = 0.6, 0.35
-function V.DriveReport(E, Outcome, Source) if E and E.ID then V.Drive:Report("drive", E.ID, Outcome, Source) end end
-function V.Immobile(E) return E ~= nil and E.ID ~= nil and V.Drive:Estimate("drive", E.ID, DRIVE_PRIOR) < IMMOBILE_AT end
+function V.DriveReport(e, outcome, source) if e and e.ID then V.Drive:Report("drive", e.ID, outcome, source) end end
+function V.Immobile(e) return e ~= nil and e.ID ~= nil and V.Drive:Estimate("drive", e.ID, DRIVE_PRIOR) < IMMOBILE_AT end
 
 --- How far (0..1 of Len) a hull of the vehicle's width can drive straight out of a spot along Yaw: world and props, so a
 --- spot facing a wall, a fence or a parked vehicle scores low. One trace.
 local ExitTr = { mask = MASK_SOLID, output = {} }
-local function ExitFrac(Ground, Footprint, Yaw, Len, Filter)
-	local Half = math.min(Footprint * 0.6, 150)
-	ExitTr.start = Ground + Vector(0, 0, 30)
-	ExitTr.endpos = ExitTr.start + Angle(0, Yaw, 0):Forward() * Len
-	ExitTr.mins, ExitTr.maxs = Vector(-8, -Half, 0), Vector(8, Half, 70)
-	ExitTr.filter = Filter
+local function ExitFrac(ground, footprint, yaw, len, filter)
+	local half = math.min(footprint * 0.6, 150)
+	ExitTr.start = ground + Vector(0, 0, 30)
+	ExitTr.endpos = ExitTr.start + Angle(0, yaw, 0):Forward() * len
+	ExitTr.mins, ExitTr.maxs = Vector(-8, -half, 0), Vector(8, half, 70)
+	ExitTr.filter = filter
 	util.TraceHull(ExitTr)
 	return ExitTr.output.StartSolid and 0 or ExitTr.output.Fraction
 end
 
 local SPOT_LEVEL_DZ = 120 -- a spawn spot this far above or below the base is on another level
 local EXIT_OFFSETS = { 0, 45, -45 }
---- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
---- with (the clearest exit near Facing; nil from the navmesh fallback, meaning keep Facing).
---- Ladder: rays around the preferred facing first (several clear candidates, then the learned choice among them); then
---- known-drivable navmesh nodes nearest the base (city streets, tight yards); the caller reports failure only when both find nothing.
-function V.FindSpawnSpot(Center, Footprint, Facing, Filter)
-	-- A spot must lie on the base's own navmesh component, within 250 u (3D) of a node: that rules out rooftops,
-	-- overhangs and fenced-off islands that a straight-down trace happily accepts on a city map.
-	local Nav = PB.Nav
-	local Root = Nav and Nav.Ready and Nav.Nearest(Center)
-	local Comp = Root and Nav.Comp[Root]
-	local function OnNav(P)
-		if not Comp then return true, nil end
-		local N, D2 = Nav.Nearest(P, Comp)
-		return N ~= nil and D2 < 250 * 250, N
-	end
-	local Step = 360 / 12
-	local Cands, Seen = {}, {}
-	for Ring = 1, 4 do
-		local Dist = 250 + Footprint * 1.4 * Ring
-		for I = 0, 11 do
+-- The on-nav rule applies only where the graph reaches the base: a base with no node within NAV_REACH (sparse map
+-- nodes, a partial navmesh) has nothing to check spots against, and plain clear ground counts.
+local NAV_REACH = 1500
+local DownTr = {}
+local DownData = { output = DownTr, mask = MASK_SOLID_BRUSHONLY }
+
+--- Clear spots on rings around Center (up to 5, best first by the ray order); onNav(p) -> ok, node filters them.
+local function RaySpots(center, footprint, facing, filter, onNav, nav)
+	local step = 360 / 12
+	local cands, seen = {}, {}
+	for ring = 1, 4 do
+		local dist = 250 + footprint * 1.4 * ring
+		for i = 0, 11 do
 			-- 0, +30, -30, +60, -60 ... degrees around the preferred facing
-			local Yaw = Facing + math.ceil(I / 2) * Step * (I % 2 == 0 and 1 or -1)
-			local Dir = Angle(0, Yaw, 0):Forward()
-			local P = Center + Dir * Dist
-			local Down = util.TraceLine({ start = P + Vector(0, 0, 300), endpos = P - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
-			if Down.Hit and Down.HitNormal.z > 0.8 and not Down.StartSolid then
-				local Ok, Node = OnNav(Down.HitPos)
-				local Key = V.SpotKey(Down.HitPos)
-				if Ok and not Seen[Key] and HullClear(Down.HitPos, Footprint, Filter) then
-					Seen[Key] = true
-					local Prior = 0.9 - 0.1 * #Cands
-					local Wid = Node and Nav.Wid and Nav.Wid[Node]
-					if Wid then Prior = Prior + (Wid >= Footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
+			local yaw = facing + math.ceil(i / 2) * step * (i % 2 == 0 and 1 or -1)
+			local p = center + Angle(0, yaw, 0):Forward() * dist
+			DownData.start = p + Vector(0, 0, 300)
+			DownData.endpos = p - Vector(0, 0, 800)
+			util.TraceLine(DownData)
+			local down = DownTr
+			if down.Hit and down.HitNormal.z > 0.8 and not down.StartSolid then
+				local hit = down.HitPos
+				local ok, node = onNav(hit)
+				local key = V.SpotKey(hit)
+				if ok and not seen[key] and HullClear(hit, footprint, filter) then
+					seen[key] = true
+					local prior = 0.9 - 0.1 * #cands
+					local wid = node and nav.Wid and nav.Wid[node]
+					if wid then prior = prior + (wid >= footprint * 2.2 and 0.05 or -0.15) end -- room to drive away
 					-- Another level than the base (a pit, a lower road, a roof): graph links down are one way, so a vehicle spawned
 					-- there has no route back (bigcity mob3d: AA15 / WCV units at z -11290, 111 noroute searches). Last choice only.
-					local Dz = math.abs(Down.HitPos.z - Center.z)
-					if Dz > SPOT_LEVEL_DZ then Prior = Prior - 0.5 end
+					if math.abs(hit.z - center.z) > SPOT_LEVEL_DZ then prior = prior - 0.5 end
 					-- A clear drivable exit toward the front (or 45 degrees off it): spawned facing it. Walled-in spots lose.
-					local ExitYaw, Exit = Facing, -1
-					for _, Off in ipairs(EXIT_OFFSETS) do
-						local F = ExitFrac(Down.HitPos, Footprint, Facing + Off, 700, Filter)
-						if F > Exit + 0.05 then ExitYaw, Exit = Facing + Off, F end
+					local exitYaw, exit = facing, -1
+					for _, off in ipairs(EXIT_OFFSETS) do
+						local f = ExitFrac(hit, footprint, facing + off, 700, filter)
+						if f > exit + 0.05 then exitYaw, exit = facing + off, f end
 					end
-					Prior = Prior + (Exit - 0.6) * 0.5 - (Exit < 0.35 and 0.3 or 0)
+					prior = prior + (exit - 0.6) * 0.5 - (exit < 0.35 and 0.3 or 0)
 					-- A way out through cells where this width wedged before (learned, Units.Choke) is a worse spot.
-					if PB.Units and PB.Units.ChokePenalty then Prior = Prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(Footprint, Down.HitPos, ExitYaw)) end
-					Cands[#Cands + 1] = { P = Down.HitPos, Key = Key, Prior = math.Clamp(Prior, 0.1, 0.95), Yaw = ExitYaw }
-					if #Cands >= 5 then break end
+					if PB.Units and PB.Units.ChokePenalty then prior = prior - math.min(0.4, 0.15 * PB.Units.ChokePenalty(footprint, hit, exitYaw)) end
+					cands[#cands + 1] = { P = hit, Key = key, Prior = math.Clamp(prior, 0.1, 0.95), Yaw = exitYaw }
+					if #cands >= 5 then return cands end
 				end
 			end
 		end
-		if #Cands >= 5 then break end
 	end
-	if #Cands > 0 then
-		local Opts = {}
-		for I, C in ipairs(Cands) do Opts[I] = { Key = C.Key, Prior = C.Prior } end
-		local Pick = V.Spot:Choose(V.SpotCtx(Center), Opts)
-		for _, C in ipairs(Cands) do if C.Key == Pick then return C.P, C.Yaw end end
-		return Cands[1].P, Cands[1].Yaw
-	end
-
-	if not (Nav and Nav.Ready) then return end
-	local Near, MaxD2 = {}, 3500 * 3500
-	for N = 1, Nav.Count do
-		local D2 = Nav.Pos[N]:DistToSqr(Center)
-		if D2 < MaxD2 and D2 > 200 * 200 and (not Comp or Nav.Comp[N] == Comp) then Near[#Near + 1] = { N = N, D2 = D2 } end
-	end
-	table.sort(Near, function(A, B) return A.D2 < B.D2 end)
-	for I = 1, math.min(#Near, 40) do
-		local P = Nav.Pos[Near[I].N]
-		if HullClear(P, Footprint, Filter) then return P end
-	end
+	return cands
 end
 
-local function PasteAt(C, Pos, Yaw)
-	return Pos + Vector(0, 0, C.HeadZ + 6), Angle(0, Yaw - C.BaseYaw, 0)
+local function Pick(center, cands)
+	local opts = {}
+	for i, c in ipairs(cands) do opts[i] = { Key = c.Key, Prior = c.Prior } end
+	local pick = V.Spot:Choose(V.SpotCtx(center), opts)
+	for _, c in ipairs(cands) do if c.Key == pick then return c.P, c.Yaw end end
+	return cands[1].P, cands[1].Yaw
+end
+
+local function AnyGround() return true, nil end
+
+--- Finds a clear ground spot around Center for a vehicle with the given footprint radius; returns it and the yaw to spawn
+--- with (the clearest exit near Facing; nil from the node fallback, meaning keep Facing).
+--- Ladder: rays around the preferred facing on the base's own nav component (several clear candidates, then the
+--- learned choice among them); then known-drivable nodes nearest the base (city streets, tight yards); then the rays
+--- again on any clear ground, since open ground beats no vehicle. The caller reports failure only when all find nothing.
+function V.FindSpawnSpot(center, footprint, facing, filter)
+	-- On the base's component a spot must lie within 250 u (3D) of a node: that rules out rooftops, overhangs and
+	-- fenced-off islands that a straight-down trace happily accepts on a city map.
+	local nav = PB.Nav
+	local root, rootD2
+	if nav and nav.Ready then root, rootD2 = nav.Nearest(center) end
+	local comp = root and rootD2 < NAV_REACH * NAV_REACH and nav.Comp[root]
+	local onNav = AnyGround
+	if comp then
+		onNav = function(p)
+			local n, d2 = nav.Nearest(p, comp)
+			return n ~= nil and d2 < 250 * 250, n
+		end
+	end
+	local cands = RaySpots(center, footprint, facing, filter, onNav, nav)
+	if #cands > 0 then return Pick(center, cands) end
+	if not comp then return end -- the rays above already took any clear ground
+
+	local near, maxD2 = {}, 3500 * 3500
+	for n = 1, nav.Count do
+		local d2 = nav.Pos[n]:DistToSqr(center)
+		if d2 < maxD2 and d2 > 200 * 200 and nav.Comp[n] == comp then near[#near + 1] = { N = n, D2 = d2 } end
+	end
+	table.sort(near, function(a, b) return a.D2 < b.D2 end)
+	for i = 1, math.min(#near, 40) do
+		local p = nav.Pos[near[i].N]
+		if HullClear(p, footprint, filter) then return p end
+	end
+
+	cands = RaySpots(center, footprint, facing, filter, AnyGround, nav)
+	if #cands > 0 then return Pick(center, cands) end
+end
+
+local function PasteAt(c, pos, yaw)
+	return pos + Vector(0, 0, c.HeadZ + 6), Angle(0, yaw - c.BaseYaw, 0)
 end
 
 --- Entity list and controllers of a finished paste; removes the parts when no controller came out.
-local function Collect(E, List, Err)
-	if not List then E.Error = Err return nil, nil, Err end
-	local Controllers = {}
-	for _, Ent in ipairs(List) do
-		if Ent:GetClass() == "acf_controller" then Controllers[#Controllers + 1] = Ent end
+local function Collect(e, items, err)
+	if not items then e.Error = err return nil, nil, err end
+	local controllers = {}
+	for _, ent in ipairs(items) do
+		if ent:GetClass() == "acf_controller" then controllers[#controllers + 1] = ent end
 	end
-	if #Controllers == 0 then
-		V.RemoveEnts(List)
-		E.Error = "paste produced no controller"
-		return nil, nil, E.Error
+	if #controllers == 0 then
+		V.RemoveEnts(items)
+		e.Error = "paste produced no controller"
+		return nil, nil, e.Error
 	end
-	E.Error = nil
-	return List, Controllers
+	e.Error = nil
+	return items, controllers
 end
 
 --- Pastes a library entry in this call (admin test spawns, the bench). Mode "ad2" forces the AdvDupe2 path; otherwise
 --- PB's paster, falling back to AdvDupe2 when it fails. Returns entity list, controllers (or nil, nil, error).
-function V.Spawn(E, Pos, Yaw, Mode)
-	local C, Err = V.Decode(E)
-	if not C then E.Error = Err return nil, nil, Err end
-	local P, A = PasteAt(C, Pos, Yaw)
-	local List, PErr
-	if Mode ~= "ad2" then List, PErr = PB.Paste.Run(C.Dupe, P, A) end
-	if not List then List, PErr = PasteAD2(C, P, A) end
-	return Collect(E, List, PErr)
+function V.Spawn(e, pos, yaw, mode)
+	local c, err = V.Decode(e)
+	if not c then e.Error = err return nil, nil, err end
+	local p, a = PasteAt(c, pos, yaw)
+	local items, pErr
+	if mode ~= "ad2" then items, pErr = PB.Paste.Run(c.Dupe, p, a) end
+	if not items then items, pErr = PasteAD2(c, p, a) end
+	return Collect(e, items, pErr)
 end
 
 --- Pastes a library entry over the next ticks with PB's paster. Done(List, Controllers, Err) is called once.
 --- Alive() returning false aborts the paste and removes its parts. Returns false when it could not start.
-function V.SpawnAsync(E, Pos, Yaw, Alive, Done)
-	local C, Err = V.Decode(E)
-	if not C then E.Error = Err return false, Err end
-	local P, A = PasteAt(C, Pos, Yaw)
-	return PB.Paste.Start(C.Dupe, P, A, { Alive = Alive, Done = function(List, PErr, Job)
-		if not List and not Alive() then return Done(nil, nil, PErr, Job) end -- aborted with its owner: not the dupe's fault
-		local L, Ctrls, CErr = Collect(E, List, PErr and ("PB paster: " .. tostring(PErr)))
-		if L and Job then PB.Chips.Attach(C.ChipBindings, Job.Created, Ctrls) end
-		Done(L, Ctrls, CErr, Job)
+function V.SpawnAsync(e, pos, yaw, alive, done)
+	local c, err = V.Decode(e)
+	if not c then e.Error = err return false, err end
+	local p, a = PasteAt(c, pos, yaw)
+	return PB.Paste.Start(c.Dupe, p, a, { Alive = alive, Done = function(items, pErr, job)
+		if not items and not alive() then return done(nil, nil, pErr, job) end -- aborted with its owner: not the dupe's fault
+		local l, ctrls, cErr = Collect(e, items, pErr and ("PB paster: " .. tostring(pErr)))
+		if l and job then PB.Chips.Attach(c.ChipBindings, job.Created, ctrls) end
+		done(l, ctrls, cErr, job)
 	end })
 end
 
 -- Profiling -------------------------------------------------------------------------------------
 
 -- Type guess for custom (non-bundled) dupes that carry no ACF metadata.
-local function AutoType(P)
-	if P.Guns == 0 and P.Racks == 0 then return "Transport" end
-	if P.Caliber < 50 then return P.Mass < 10000 and "Transport" or "IFV" end
-	if P.Caliber >= 100 and P.Mass >= 30000 then return "MBT" end
-	if P.Mass < 22000 then return "LT" end
+local function AutoType(p)
+	if p.Guns == 0 and p.Racks == 0 then return "Transport" end
+	if p.Caliber < 50 then return p.Mass < 10000 and "Transport" or "IFV" end
+	if p.Caliber >= 100 and p.Mass >= 30000 then return "MBT" end
+	if p.Mass < 22000 then return "LT" end
 	return "MBT"
 end
 
 --- Measures a live vehicle and stores the profile on its library entry.
-function V.Profile(E, Ctrl)
-	if not IsValid(Ctrl) then return end
-	local Con = Ctrl.CFW_GetContraption and Ctrl:CFW_GetContraption()
-	if not Con then return end
+function V.Profile(e, ctrl)
+	if not IsValid(ctrl) then return end
+	local con = ctrl.CFW_GetContraption and ctrl:CFW_GetContraption()
+	if not con then return end
 
-	local P = { Mass = 0, Caliber = 0, MuzzleVel = 0, Power = 0, Guns = 0, Racks = 0, Crew = 0, Ents = 0, Cost = 0 }
-	for Ent in pairs(Con.ents or {}) do
-		if IsValid(Ent) then
-			P.Ents = P.Ents + 1
-			local Phys = Ent:GetPhysicsObject()
-			if IsValid(Phys) then P.Mass = P.Mass + Phys:GetMass() end
+	local p = { Mass = 0, Caliber = 0, MuzzleVel = 0, Power = 0, Guns = 0, Racks = 0, Crew = 0, Ents = 0, Cost = 0 }
+	for ent in pairs(con.ents or {}) do
+		if IsValid(ent) then
+			p.Ents = p.Ents + 1
+			local phys = ent:GetPhysicsObject()
+			if IsValid(phys) then p.Mass = p.Mass + phys:GetMass() end
 		end
 	end
-	for Gun in pairs(Ctrl.Guns or {}) do
-		if IsValid(Gun) and not (Ctrl.GunsSmoke and Ctrl.GunsSmoke[Gun]) then
-			P.Guns = P.Guns + 1
-			if (Gun.Caliber or 0) > P.Caliber then
-				P.Caliber = Gun.Caliber or 0
-				P.MuzzleVel = Gun.BulletData and Gun.BulletData.MuzzleVel or 0
+	for gun in pairs(ctrl.Guns or {}) do
+		if IsValid(gun) and not (ctrl.GunsSmoke and ctrl.GunsSmoke[gun]) then
+			p.Guns = p.Guns + 1
+			if (gun.Caliber or 0) > p.Caliber then
+				p.Caliber = gun.Caliber or 0
+				p.MuzzleVel = gun.BulletData and gun.BulletData.MuzzleVel or 0
 			end
 		end
 	end
-	for Rack in pairs(Ctrl.Racks or {}) do if IsValid(Rack) then P.Racks = P.Racks + 1 end end
-	for Eng in pairs(Ctrl.Engines or {}) do if IsValid(Eng) then P.Power = P.Power + (Eng.PeakPower or 0) end end
-	for _ in pairs(Con.entsbyclass and Con.entsbyclass.acf_crew or {}) do P.Crew = P.Crew + 1 end
+	for rack in pairs(ctrl.Racks or {}) do if IsValid(rack) then p.Racks = p.Racks + 1 end end
+	for eng in pairs(ctrl.Engines or {}) do if IsValid(eng) then p.Power = p.Power + (eng.PeakPower or 0) end end
+	for _ in pairs(con.entsbyclass and con.entsbyclass.acf_crew or {}) do p.Crew = p.Crew + 1 end
 
-	local CostSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
-	if CostSystem and CostSystem.CalcCostsFromContraption then
-		local Ok, Cost = pcall(CostSystem.CalcCostsFromContraption, Con)
-		if Ok and isnumber(Cost) then P.Cost = Cost end
+	local costSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
+	if costSystem and costSystem.CalcCostsFromContraption then
+		local ok, cost = pcall(costSystem.CalcCostsFromContraption, con)
+		if ok and isnumber(cost) then p.Cost = cost end
 	end
-	if P.Cost <= 0 then P.Cost = P.Mass / 100 + P.Caliber * 3 end
+	if p.Cost <= 0 then p.Cost = p.Mass / 100 + p.Caliber * 3 end
 
-	P.PW = P.Mass > 0 and P.Power / (P.Mass / 1000) or 0 -- kW per tonne
-	P.AutoType = AutoType(P)
-	P.When = os.time()
-	E.Profile = P
+	p.PW = p.Mass > 0 and p.Power / (p.Mass / 1000) or 0 -- kW per tonne
+	p.AutoType = AutoType(p)
+	p.When = os.time()
+	e.Profile = p
 	V.Save()
-	return P
+	return p
 end
 
 -- Global paste queue ----------------------------------------------------------------------------
 
 --- Request = { Base, Entry, OnSpawned(entList, controllers) , OnFail(err) }
-function V.Enqueue(Req)
-	V.Queue[#V.Queue + 1] = Req
+function V.Enqueue(req)
+	V.Queue[#V.Queue + 1] = req
 end
 
-function V.QueuedFor(Base)
-	local N = 0
-	for _, R in ipairs(V.Queue) do if R.Base == Base then N = N + 1 end end
-	return N
+function V.QueuedFor(base)
+	local n = 0
+	for _, r in ipairs(V.Queue) do if r.Base == base then n = n + 1 end end
+	return n
 end
 
 -- Warm-up: decode every enabled dupe and load its models once at map start, before anyone plays. First-use decode
@@ -509,27 +533,27 @@ end
 -- Part warm-up: one part of each class and model, built and removed, one per tick (first-use class cost and a model's
 -- first physics init, PASTE.md 3e). ACF installs its mass/model helpers 1 s after Initialize (contraption_sv.lua
 -- "ACF Meta Detour"); an ACF part built before that throws inside ACF, so this waits for them (10 s at most).
-local function WarmParts(Caches)
-	local Spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
-	if not IsValid(Spot) or not (PB.Paste and PB.Paste.WarmPart) then return end
-	local WarmPos, Warmed, Wait = Spot:GetPos() + Vector(0, 0, 64), {}, SysTime() + 10
-	while not (ACF and ACF.Contraption and ACF.Contraption.SetMass) and SysTime() < Wait do coroutine.yield() end
-	for Pass = 1, 2 do -- pass 1: one part per class (the large first-use costs, early); pass 2: every other model
-		for _, C in ipairs(Caches) do
-			for _, Ent in pairs(C.Dupe.Entities) do
-				local Cl = type(Ent) == "table" and Ent.Class
-				local Key = isstring(Cl) and Cl .. "|" .. tostring(Ent.Model)
-				if Key and not Warmed[Key] and (Pass == 2 or not Warmed[Cl]) then
-					Warmed[Key], Warmed[Cl] = true, true
-					local Done, T0 = PB.Sched.Span("veh.warmpart"), SysTime()
-					local Ok, Why = PB.Paste.WarmPart(Ent, WarmPos, Angle(0, 0, 0))
-					local Ms, Old = (SysTime() - T0) * 1000, V.WarmStats[Cl] -- per class: the worst model, or a failure
-					if not Old or Ms > Old.Ms or not Ok then
-						V.WarmStats[Cl] = { Ms = Ms, Ok = Ok, Why = Why, Model = tostring(Ent.Model), N = (Old and Old.N or 0) + 1 }
+local function WarmParts(caches)
+	local spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
+	if not IsValid(spot) or not (PB.Paste and PB.Paste.WarmPart) then return end
+	local warmPos, warmed, wait = spot:GetPos() + Vector(0, 0, 64), {}, SysTime() + 10
+	while not (ACF and ACF.Contraption and ACF.Contraption.SetMass) and SysTime() < wait do coroutine.yield() end
+	for pass = 1, 2 do -- pass 1: one part per class (the large first-use costs, early); pass 2: every other model
+		for _, c in ipairs(caches) do
+			for _, ent in pairs(c.Dupe.Entities) do
+				local cl = type(ent) == "table" and ent.Class
+				local key = isstring(cl) and cl .. "|" .. tostring(ent.Model)
+				if key and not warmed[key] and (pass == 2 or not warmed[cl]) then
+					warmed[key], warmed[cl] = true, true
+					local done, t0 = PB.Sched.Span("veh.warmpart"), SysTime()
+					local ok, why = PB.Paste.WarmPart(ent, warmPos, Angle(0, 0, 0))
+					local ms, old = (SysTime() - t0) * 1000, V.WarmStats[cl] -- per class: the worst model, or a failure
+					if not old or ms > old.Ms or not ok then
+						V.WarmStats[cl] = { Ms = ms, Ok = ok, Why = why, Model = tostring(ent.Model), N = (old and old.N or 0) + 1 }
 					else
-						Old.N = Old.N + 1
+						old.N = old.N + 1
 					end
-					Done()
+					done()
 					coroutine.yield()
 				end
 			end
@@ -540,51 +564,51 @@ end
 
 function V.Warmup()
 	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
-	local Ids, Caches = {}, {}
-	for ID, E in pairs(V.Library) do
-		if E.Enabled and not E.Unsupported then Ids[#Ids + 1] = ID end
+	local ids, caches = {}, {}
+	for id, e in pairs(V.Library) do
+		if e.Enabled and not e.Unsupported then ids[#ids + 1] = id end
 	end
-	table.sort(Ids)
+	table.sort(ids)
 	V.WarmStats = {}
-	for _, ID in ipairs(Ids) do
-		local Done = PB.Sched.Span("veh.decode")
-		local C = V.Decode(V.Library[ID])
-		Done()
-		if C then -- model precache loads from disk: yield between models once the tick budget is spent
-			Caches[#Caches + 1] = C
-			local Seen = {}
-			for _, Ent in pairs(C.Dupe.Entities) do
-				local M = Ent.Model
-				if isstring(M) and not Seen[M] then
-					Seen[M] = true
-					Done = PB.Sched.Span("veh.precache")
-					if util.IsValidModel(M) then util.PrecacheModel(M) end
-					Done()
+	for _, id in ipairs(ids) do
+		local done = PB.Sched.Span("veh.decode")
+		local c = V.Decode(V.Library[id])
+		done()
+		if c then -- model precache loads from disk: yield between models once the tick budget is spent
+			caches[#caches + 1] = c
+			local seen = {}
+			for _, ent in pairs(c.Dupe.Entities) do
+				local m = ent.Model
+				if isstring(m) and not seen[m] then
+					seen[m] = true
+					done = PB.Sched.Span("veh.precache")
+					if util.IsValidModel(m) then util.PrecacheModel(m) end
+					done()
 					PB.Sched.Yield()
 				end
 			end
 		end
 		coroutine.yield() -- at most one decode per tick
 	end
-	WarmParts(Caches)
+	WarmParts(caches)
 end
 
 hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
 
 -- Paste statistics (probe field `paste`): MaxMs is the worst single server tick spent pasting, the hitch a player feels.
-local function Record(Ms, Job, Mode)
-	local St = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0, Fallbacks = 0 }
-	V.PasteStats = St
-	St.Count, St.LastMs, St.Mode = St.Count + 1, Ms, Mode
-	St.MaxMs = math.max(St.MaxMs, Ms)
-	if Job then
-		if (Job.MaxMs or 0) >= (St.WorstMs or 0) then -- the worst PB paste's breakdown (numbers only; the job holds a dupe copy)
-			St.WorstMs = Job.MaxMs
-			St.Worst = { Final = Job.FinalMs, Ent = Job.WorstEntClass, EntMs = Job.WorstEntMs, Split = Job.Split, Ticks = Job.Ticks }
+local function Record(ms, job, mode)
+	local st = V.PasteStats or { Count = 0, MaxMs = 0, LastMs = 0, Fallbacks = 0 }
+	V.PasteStats = st
+	st.Count, st.LastMs, st.Mode = st.Count + 1, ms, mode
+	st.MaxMs = math.max(st.MaxMs, ms)
+	if job then
+		if (job.MaxMs or 0) >= (st.WorstMs or 0) then -- the worst PB paste's breakdown (numbers only; the job holds a dupe copy)
+			st.WorstMs = job.MaxMs
+			st.Worst = { Final = job.FinalMs, Ent = job.WorstEntClass, EntMs = job.WorstEntMs, Split = job.Split, Ticks = job.Ticks }
 		end
-		St.WallMs = math.max(St.WallMs or 0, Job.WallMs or 0)
-		St.FinalMs = math.max(St.FinalMs or 0, Job.FinalMs or 0)
-		St.Ticks = math.max(St.Ticks or 0, Job.Ticks or 0)
+		st.WallMs = math.max(st.WallMs or 0, job.WallMs or 0)
+		st.FinalMs = math.max(st.FinalMs or 0, job.FinalMs or 0)
+		st.Ticks = math.max(st.Ticks or 0, job.Ticks or 0)
 	end
 end
 
@@ -594,81 +618,100 @@ end
 local PASTER_FAILS, PASTER_PAUSE = 3, 30
 V.PasterFails = V.PasterFails or 0
 V.PasterPausedUntil = V.PasterPausedUntil or 0
-V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (tools/tests); never on by default
+V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (dev/tools/tests); never on by default
 
-local function Fallback(Req, Spot, Yaw, Why)
-	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(Why) .. ")")
-	local T0 = SysTime()
-	local List, Controllers, Err = V.Spawn(Req.Entry, Spot, Yaw, "ad2")
-	Record((SysTime() - T0) * 1000, nil, "ad2")
+local function Fallback(req, spot, yaw, why)
+	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(why) .. ")")
+	local t0 = SysTime()
+	local items, controllers, err = V.Spawn(req.Entry, spot, yaw, "ad2")
+	Record((SysTime() - t0) * 1000, nil, "ad2")
 	V.PasteStats.Fallbacks = V.PasteStats.Fallbacks + 1
-	if not List then
-		if Req.OnFail then Req.OnFail(Err) end
+	if not items then
+		if req.OnFail then req.OnFail(err) end
 		return
 	end
-	Req.OnSpawned(List, Controllers, Spot)
+	req.OnSpawned(items, controllers, spot)
 end
 
-PB.Sched.Every("vehicle_paste", 0.25, function(Now)
-	if #V.Queue == 0 or PB.Paste.Active or Now < V.PasterPausedUntil then return end
+PB.Sched.Every("vehicle_paste", 0.25, function(now)
+	if #V.Queue == 0 or PB.Paste.Active or now < V.PasterPausedUntil then return end
 	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
-	if Now - V.LastPaste < (PB.Gov and PB.Gov.SpawnInterval() or PB.CV.SpawnInterval:GetFloat()) then return end -- slower while the server lags
+	if now - V.LastPaste < (PB.Gov and PB.Gov.SpawnInterval() or PB.CV.SpawnInterval:GetFloat()) then return end -- slower while the server lags
 	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
 
 	-- Fairness: the base that pasted least recently goes first.
-	local Pick, PickT = nil, math.huge
-	for I = #V.Queue, 1, -1 do
-		local R = V.Queue[I]
-		if not IsValid(R.Base) then
-			table.remove(V.Queue, I)
+	local pick, pickT = nil, math.huge
+	for i = #V.Queue, 1, -1 do
+		local r = V.Queue[i]
+		if not IsValid(r.Base) then
+			table.remove(V.Queue, i)
 		else
-			local T = V.LastByBase[R.Base] or 0
-			if T <= PickT then Pick, PickT = I, T end
+			local t = V.LastByBase[r.Base] or 0
+			if t <= pickT then pick, pickT = i, t end
 		end
 	end
-	if not Pick then return end
+	if not pick then return end
 
-	local Req = table.remove(V.Queue, Pick)
-	V.LastPaste = Now
-	V.LastByBase[Req.Base] = Now
+	local req = table.remove(V.Queue, pick)
+	V.LastPaste = now
+	V.LastByBase[req.Base] = now
 
-	local Dec = V.Decode(Req.Entry)
-	if Req.Entry.Mobility == "Aircraft" then -- never sent on ground paths, whatever bought it
-		if Req.OnFail then Req.OnFail(Req.Entry.Unsupported or "aircraft") end
+	local dec = V.Decode(req.Entry)
+	if req.Entry.Mobility == "Aircraft" then -- never sent on ground paths, whatever bought it
+		if req.OnFail then req.OnFail(req.Entry.Unsupported or "aircraft") end
 		return
 	end
-	local Yaw = Req.Yaw or Req.Base:GetAngles().y
-	local Spot, ExitYaw = V.FindSpawnSpot(Req.Base:GetPos(), (Dec or {}).Footprint or 150, Yaw, {})
-	Yaw = ExitYaw or Yaw
-	if not Spot then
-		if Req.OnFail then Req.OnFail("no clear spawn spot near base") end
+	local yaw = req.Yaw or req.Base:GetAngles().y
+	local spot, exitYaw = V.FindSpawnSpot(req.Base:GetPos(), (dec or {}).Footprint or 150, yaw, {})
+	yaw = exitYaw or yaw
+	if not spot then
+		if req.OnFail then req.OnFail("no clear spawn spot near base") end
 		return
 	end
 
-	local Base = Req.Base
-	local Started, Err = V.SpawnAsync(Req.Entry, Spot, Yaw, function() return IsValid(Base) end, function(List, Controllers, PErr, Job)
-		if List then
+	local base = req.Base
+	local started, err = V.SpawnAsync(req.Entry, spot, yaw, function() return IsValid(base) end, function(items, controllers, pErr, job)
+		if items then
 			V.PasterFails = 0
-			Record(Job.MaxMs, Job, "pb")
-			return Req.OnSpawned(List, Controllers, Spot)
+			Record(job.MaxMs, job, "pb")
+			return req.OnSpawned(items, controllers, spot)
 		end
-		if not IsValid(Base) then return end -- aborted with its base: nothing to report to
+		if not IsValid(base) then return end -- aborted with its base: nothing to report to
 		V.PasterFails = V.PasterFails + 1
 		if V.PasterFails >= PASTER_FAILS then
 			V.PasterFails, V.PasterPausedUntil = 0, CurTime() + PASTER_PAUSE
 			print("[PB] paste: " .. PASTER_FAILS .. " failures in a row; pausing vehicle spawns for " .. PASTER_PAUSE .. " s")
 		end
-		if V.AllowAD2Fallback then return Fallback(Req, Spot, Yaw, PErr) end
-		print("[PB] paste failed: " .. tostring(PErr))
-		if Req.OnFail then Req.OnFail(PErr) end
+		if V.AllowAD2Fallback then return Fallback(req, spot, yaw, pErr) end
+		print("[PB] paste failed: " .. tostring(pErr))
+		if req.OnFail then req.OnFail(pErr) end
 	end)
-	if not Started then
-		if Req.OnFail then Req.OnFail(Err) end
+	if not started then
+		if req.OnFail then req.OnFail(err) end
 	end
 end)
 
-function V.RemoveEnts(List)
-	for _, Ent in ipairs(List or {}) do
-		if IsValid(Ent) then Ent:Remove() end
+-- A vehicle is 100-200 parts with their constraints: removed REMOVE_PER_TICK per tick, so a wreck's cleanup is no
+-- spike. Removals keep the list's order; a part already gone is skipped.
+local REMOVE_PER_TICK = 24
+local RemoveQueue, RemoveHead, RemoveTail = {}, 1, 0 -- queued parts are RemoveQueue[RemoveHead .. RemoveTail]
+local function RemoveStep()
+	local stop = math.min(RemoveTail, RemoveHead + REMOVE_PER_TICK - 1)
+	for i = RemoveHead, stop do
+		local ent = RemoveQueue[i]
+		RemoveQueue[i] = nil
+		if IsValid(ent) then ent:Remove() end
 	end
+	RemoveHead = stop + 1
+	if RemoveHead > RemoveTail then
+		RemoveHead, RemoveTail = 1, 0
+		timer.Remove("PB_RemoveEnts")
+	end
+end
+function V.RemoveEnts(items)
+	for _, ent in ipairs(items or {}) do
+		RemoveTail = RemoveTail + 1
+		RemoveQueue[RemoveTail] = ent
+	end
+	if RemoveTail >= RemoveHead and not timer.Exists("PB_RemoveEnts") then timer.Create("PB_RemoveEnts", 0, 0, RemoveStep) end
 end

@@ -1,0 +1,178 @@
+# The general (R6): intel, plans, counters, economy
+
+Files: `lua/pb/sv_general.lua` (pure Lua strategy layer), `lua/pb/sv_intel.lua` (fog memory, exact player profiles,
+engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategize`: world -> general -> unit orders,
+`Produce` buys the general's request), toy war `dev/tests/general_sim.lua`, tests at the end of `dev/tests/run_tests.lua`.
+
+## What it does (one think per base every 4 s, inside the existing `commander` PB.Sched job)
+
+1. **Intel** (`PB.Intel.World`): own vehicles and squads exact; **players exact** (omniscient: on foot = 40, seated =
+   their contraption priced on the same scale as `V.Price`: `100 x ACF cost / cheapest library vehicle`, clamped
+   40..5000, +40 per missile rack, x(1 + 0.15 x kills on PB units, max 6), class `air` if more than 350 u above
+   ground in the last 30 s, `heavy` >= 400, `armor` >= 200 or calibre >= 75 mm, else `light`; re-measured every 5 s,
+   CFW contraption walk capped at 600 entities). **Enemy AI is belief only**: seen within 4500 u of one of our units,
+   held zones or the base; unseen contacts halve every 60 s and are dropped after 240 s; looking at a remembered spot
+   and not seeing the contact there forgets it (negative information).
+2. **Zone estimates** (influence field): `Contact` = enemy cost on the zone (2.2 radii, 3 for our own zones);
+   `Enemy` = Contact plus enemy within a further 5000 u weighted down linearly, so a roaming army a few seconds away
+   counts. `EnemyCls` = the same per threat class.
+3. **Plans** (`G:Think`), all scored in cost units:
+   - **Local defence**: a threat to a held zone up to 30 % of the army is answered by spare units within 5000 u
+     (reserve, pressure, free; never the main body) with 1.5x the threat, or not at all.
+   - **Main effort**: one concentrated body. Candidates are every zone we do not hold, every held zone under threat
+     that local defence did not take, and **hunts** (every contact seen in the last 8 s worth 90+, sized by all the
+     enemy that could join that fight). Score = expected net value: `P(win) x (zone worth x {enemy 1.6, ours 1.3,
+     neutral 1} + destroyed cost x KillWorth) - expected losses (Lanchester square: winner loses
+     C(1 - sqrt(1 - 1/R^2)))`, discounted by the wait to gather `1.5 x effective enemy` and by travel. KillWorth is
+     0.5 for zones (destroyed units are rebought, a zone keeps paying), 1 for hunts, 1.25 for players.
+   - **Stage then assault**: the body gathers at a rally point *behind* our zone nearest the target (toward home,
+     where the reachable enemy is under half the body) and launches only when the gathered cost is at least the need
+     and at least 75 % of the body is there (or after 150 s). Only the gathered wave attacks; latecomers wait. An
+     objective with no known enemy needs no massing: the whole body goes at once (found on gm_bigcity_improved, where
+     staging before empty zones delayed every capture past the 150 s run).
+   - **Fall back**: a wave under 0.7x of what it faces (or emptied) returns to staging. A threatened rally moves.
+   - **Let go**: a threatened zone that is neither defended locally nor the best objective is given up on purpose
+     (logged once: "let z go"), so no units are fed into a lost fight.
+   - **Reserve**: once any enemy is known, 25 % of the army (from 5 units; a 3-unit army split three ways won nothing on
+     gm_bigcity_improved) holds behind the zone nearest home; it
+     joins the main body when the main body defends one of our zones, and is rebuilt from the waiting main body.
+   - **Pressure**: up to 20 % of the army (cheapest, fastest units first) takes empty zones and probes faded ones,
+     front first: zones nearest the line equidistant from our home and the nearest enemy base (`W.Foes`), zones on the
+     enemy's half weighted 3x, so the first small fights happen in the middle early.
+   - **Evade**: a waiting unit (reserve or staging) that a stronger enemy can reach (1.2x our cost around it) falls
+     back home instead of being overrun where it stands, unless a fresh contact is already within `EvadeFightD`
+     (2000 u): running under fire cost more than fighting in the toy war.
+   - **Assault threshold, learned**: each new zone objective draws its ratio from `Cfg.AssaultRatios` (1.2/1.5/2) via
+     `PB.General.Assault` (`PB.Adapt`, saved in the per-map adapt file, so it is learned per map). When the assault
+     ends (taken, fell back, objective gone) it reports `0.65 x killed/(killed+lost) + 0.35 x taken`. Hunts keep the
+     fixed 1.5 and teach nothing (a fresh contact is now or never).
+   - Plan label (menu/probe): `defend`, `counter` (building against a player threat), `hold`, `retake` (a zone lost
+     in the last 180 s), `flank` (attacking an enemy zone under half the strongest enemy zone), `assault`,
+     `build-up`, `stage`.
+4. **Composition request**: per threat class, known threat cost (players x1.25) minus how much our army covers it
+   (`cost x learned effectiveness x 2`); the class with the largest gap is answered by `PB.General.Counter`
+   (`PB.Adapt`, context `vs:<class>`, prior = the seed table in `sv_general.lua`). The commander buys that role
+   (`Cmd.Buy` still picks the dupe, context unchanged `role:<role>`; the unit also records `BuyPlan`, `BuyCls`).
+5. **Learning**: every PB death reports the killer's class did well against the victim's class and the victim's
+   badly against the killer's, weighted by victim cost / killer cost (0.2..1) and capped per source (`PB.Adapt`).
+   Player kills on PB units and PB kills on players are learned the same way. The table persists per map with the
+   purchase learner (`data/pb_bases/adapt/<map>.json`, key `Counter`).
+
+Orders are deduplicated per unit (same type, zone id, task and within 600 u = no new order; a chase re-orders only
+when the quarry moved 2000 u), so a unit is re-pathed about every 24 s on average (toy war: 2.4-2.9 orders per
+unit-minute).
+
+## Cost
+
+One think: 0.16-0.24 ms in LuaJIT for 20 zones, 60 units, 40 threats (test `general: one think`). Work is
+O(zones x threats + units x (units + threats)) with small constants (rally/evade safety checks walk the threat list);
+at PB's sizes (<= 30 units per base, ~10 zones) that is a few thousand arithmetic operations every 4 s per base.
+Measured in game under the existing `commander.plan` span (see Evidence).
+
+## Toy war (dev/tests/general_sim.lua) and what it shows
+
+Seven zones between two homes 24000 u apart, unit cap 14 per side, Lanchester-style fire in cost units with a hidden
+true effectiveness table, capture in 10 s, each side seeing the other only through its own intel memory.
+
+Gates in `run_tests.lua` (all pass): builds up instead of attacking when too weak; assaults only massed (launch ratio
+>= 1.5) and together while a reserve stays back; falls back when the wave is outmatched; picks the weakly held zone;
+keeps 25 % reserve; local defence for a small threat, lets a hopeless zone go without sending anyone; hunts a lone
+1500-cost player tank with 30 massed units; answers a player aircraft with AA, then switches to IFV after AA keeps
+dying; 20-minute two-general war: >= 5 assaults each, reserve held >= 80 % of thinks, <= 12 objective switches and
+<= 4 orders per unit-minute, no errors.
+
+**Honest result against a naive rusher** (every unit drives to the nearest zone it does not hold, all the time),
+8 seeds x 20 minutes: the general **wins on territory** (4.6 vs 2.4 zones held at the end on average, ahead on 6 of
+8 seeds) and loses very little (1 550 cost in total over 8 games), but in the few fights it takes its exchange ratio
+is still **below 1 (0.55)**. The naive army is a single blob at the unit cap; the general never gets the 1.5x local
+superiority it requires, so it dodges it and takes zones elsewhere. The leftover version lost 12 000 cost per game at
+0.7, 70 % of it feeding defences at under 0.5x local strength. Next lever: a learned assault ratio (adapt the 1.5
+from wave outcomes) and defender advantage, which the toy does not model. Smart vs smart is roughly even (0.55-1.83
+per side per seed).
+
+**2026-11-19 (engage task)**: 150 seeds x 20 min (seeds 501-650, same harness both sides): main 0.56 (43 750 killed /
+78 800 lost), now **0.65-0.67** with **1.8x as much fighting** (76 700-80 150 killed). What moved it: no flight from
+an enemy within 2000 u (0.54 -> 0.62 alone on seeds 1-120) and no reserve under 5 units (0.60 -> 0.65). Front-line
+probes alone cost exchange (0.72 -> 0.58: lone probes meet the rush) and are only a net gain together with the
+no-flee rule. KillWorth 1 reached 0.78 with 5x the fighting but breaks the "chooses the weakly held zone" contract
+test, so it stays 0.5. Harness: `dev/tests/general_sim.lua` via a seed loop (see dev/docs/ENGAGE.md).
+
+Fixed on the way: the order dedupe compared rebuilt zone tables, so every member was re-ordered every think
+(7.5 orders per unit-minute); and an emptied assault wave could stay in `go` forever against an empty zone.
+
+## Wiring (`sv_commander.lua`)
+
+`Strategize(Base, S, Mine)` builds `PB.Intel.World`, runs the base's general (`Base.PBState.General`), applies orders
+as `U:SetOrder({ Type, Zone = zone entity or nil, Pos, Task })` and returns `Infos` (the old zone assessment, the
+general's objective first) for infantry and the production fallback. `Produce` buys `R.Want`. Decisions are logged
+as `[PB] general <faction>: ...` (objective, ASSAULT, fall back, let go, took). `PB.Commander.GeneralStats()` gives
+plan, army, reserve, assaults, fallbacks, let-go count, switches, groups, orders, evades, killed/lost cost and the
+exchange per faction; the self-test probe stores it in every row as `gen`.
+
+## Banter (`sv_banter.lua`)
+
+The two generals trash-talk each other on a HUD radio feed (bottom centre, up to 3 lines that fade after 7 s, also
+printed to the console; never the chat box), and every line is a real decision: `G:Tell(kind, zone)` follows each
+decision log line and calls the general's `Intent` callback (set in `sv_commander.lua` to `PB.Banter.Intent`). Kinds:
+objective, assault, forced (attacking under strength), took, timeout (stalled, regrouping), fallback, abandon (let a
+threatened zone of its own go) and hunt (sent units after one raider; the line names its class, "your artillery").
+A hunt speaks once, when picked. The rival answers with chance 0.6 after 3-6 s. Lines are rate-limited per general
+(`pb_banter_gap`, default 20 s; took, assault, fallback and forced wait at most 8 s) and globally (6 s between any two
+lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; a player hides the feed
+with `pb_hud_banter 0` (PB menu > Settings), and the server then sends that player nothing. Probe: `pb_live_report banter`.
+
+## Evidence (server runs, 150 s, seed 11, slot 2)
+
+| Run | Code | Map | Gates failed | Notes |
+| --- | --- | --- | --- | --- |
+| general-1 | fbb56f9 | gm_construct | none | 14 general decisions, exchange Red 0.4 / Blue 1.0 |
+| general-1 | fbb56f9 | gm_bigcity_improved | moved, killed, captured | regression: staging before empty zones |
+| general-base | main 8167e45 | gm_bigcity_improved | killed | baseline for the regression |
+| general-2 | d34ccae | gm_construct | killed | 4 captures, 85 hits, 0 kills in 150 s |
+| general-2 | d34ccae | gm_bigcity_improved | captured | units on capture orders crawl (0-13 km/h, stuck counts rising, 6 recycled); baseline captured 1 |
+
+No PB errors in any run. `killed` and `captured` at 150 s are single-event gates (0 vs 1) and moved between runs of
+the same code; longer runs are needed to judge them. Probe rows carry `gen` (plan, assaults, fallbacks, let-go,
+switches, groups, orders, evades, killed/lost cost, exchange per faction).
+
+## Tuning knobs
+
+`PB.General.Cfg` (sv_general.lua) and `PB.Intel.Cfg` (sv_intel.lua); every value is commented in place. The ones
+with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWorth`, `EvadeRatio`.
+
+## Not done
+
+- Infantry squads are counted (fixed, cost 45 each) but not ordered by the general; `Inf.Plan` still escorts and
+  follows the general's objective zone.
+- Flank axis from the influence field (a second approach route) is not chosen: "flank" today means attacking a
+  weakly held enemy zone; routes are still `sv_unit.lua` avoidance (`U.Diff.Flank`).
+- Reserve share is a fixed number, not learned. The assault ratio is learned (above) but not yet verified to converge
+  in a long server soak.
+- Aircraft are not bought (roster excludes them); `air` threats are answered by AA vehicles and learned substitutes.
+
+## Tuning log
+
+| Date | Change | Evidence |
+| --- | --- | --- |
+| 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
+| 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
+| 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |
+| 2026-11-19 | Fire support: in a wave with direct-fire vehicles, SPGs hold SupportD = 2200 back on the rally side of the objective (Task "support") | The sim gave every role a 2000 u range, so SPGs held back never fired; it now gives SPGs 3000 (`Sim.RangeOf`; in the game they engage to 9000 and already stop at a 2500 standoff). Same sim, vs naive rusher: old general exchange 0.20, zones 4-3; with fire support 0.50, zones 6-1. War-start runs: not yet (no game while the owner plays) |
+| 2026-11-19 | Scouting: while the main body stages, its lowest-id LT holds ScoutD = 2500 in front of the objective (Task "scout"; counts as gathered, goes with the wave; Cfg.Scout) | Sim vs naive rusher over 8 seeds (1-8): off killed 4000 / lost 8650 (0.46), zone margin +16; on 4100 / 9250 (0.44), margin +22. Kept for the zones; the scout is sometimes lost. War-start runs: not yet |
+| 2026-11-19 | CORRECTION to the scouting row: its 8-seed numbers ran each game on the learned state the previous games left (Gen.Counter / Gen.Assault are global), so they were confounded. Clean A/B (`PB_GEN_AB=Scout PB_GEN_AB_SEEDS=24 luajit dev/tests/run_tests.lua`, fresh learned state per game) | Formations off, 24 seeds vs rusher: scouting off exchange 0.42, zone margin +62; on 0.53, +74. Scouting kept |
+| 2026-11-19 | Formations: assault wedge on the objective (heaviest vehicle at the point, rows inside 0.8 of the zone radius) on; staging line abreast at the rally (inside 0.8 of GatherR) off | 24 seeds vs rusher with scouting: neither 0.53 / +74; wedge 0.80 / +50; line 0.59 / +56; both 0.65 / +24. Without scouting: neither 0.42 / +62, both 0.44 / +64. The wedge buys exchange for some territory; the line only cost territory. War-start runs: not yet |
+| 2026-11-19 | CORRECTION to the fire-support row: its 0.20 -> 0.50 was one back-to-back run (confounded like the scouting one). Clean A/B with a Cfg.Support switch (`PB_GEN_AB=Support PB_GEN_AB_SEEDS=24`, scouting and wedge on) | Off: exchange 0.61, zone margin +56; on: 0.80, +50. Fire support kept |
+| 2026-11-19 | Stalemate memory: each failed assault takes FailPenalty = 150 off that objective's utility, halving every FailHalf = 180 s; taking it clears the record (Cfg.Stalemate) | 24 seeds vs rusher: exchange 0.80 both, zone margin +50 -> +52 (the rusher never builds a defence that stalls an assault, so this sim cannot show the case it is for); general vs general deaths 616 -> 486 (fewer waves fed into one objective). Kept; war-start runs: not yet |
+| 2026-11-20 | No progress (Cfg.ForceProgress, NoProgress = 300 s): a side at its unit cap (its own or the global, governor-scaled one) that has not launched for 300 s attacks with what it has gathered; a forced wave falls back only after losing half its launch cost; forced launches teach the assault threshold nothing | Live 2-hour soak: two capped, evenly matched armies (each saw the other's 6 vehicles at ~2700-3200 cost; main bodies 1786 and 2152) staged for 2-2.6 hours and never attacked. Live after the fix: "NO PROGRESS: assault Charlie anyway" after 870 s (the first version then turned back on the next think: fixed; after the fix a forced wave of 2 (1200 vs est 1062) fought
+until destroyed, and the restarted war kept moving: assaults on both sides, Bravo and Alpha changed hands). The toy sim never stalls this way (A/B identical; capped 4-unit sim: 0 forced launches) |
+
+The sim is sensitive (single-parameter changes swing the exchange ratio from 1.00 to 0.00), so every change here is
+checked in real war-start runs, not only in dev/tests/general_sim.lua. Compare features with the A/B mode, never with
+back-to-back single runs: `PB_GEN_AB=<Cfg flags> [PB_GEN_OFF=<flags>] [PB_GEN_AB_SEEDS=24] luajit dev/tests/run_tests.lua`
+runs each flag off and on over many seeds from fresh learned state.
+
+## Player pings
+
+A player of a side runs `pb_ping` (or the menu button) aiming at or near a zone: for 120 s that side's world model gives
+the zone `Value = 2.5` (sv_intel.lua `Intel.Ping`). Gain in `G:Utility` scales with Value, so the general pushes for the
+pinged zone when the trade is worth it and still refuses a losing one.

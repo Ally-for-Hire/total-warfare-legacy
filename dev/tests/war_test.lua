@@ -1,0 +1,38 @@
+-- War placement (sv_war.lua): only real open sky counts as outdoors. A trace that hits nothing has left the world (the
+-- void under the map), which must never count as open sky.
+return function(check, root)
+	local saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = PB.Sched.Every }
+	CONTENTS_SOLID, CONTENTS_WATER = 1, 32
+	PB.NetCheck = PB.NetCheck or {}
+	local sky, contents = { Hit = true, HitSky = true, StartSolid = false }, 0
+	util = setmetatable({
+		TraceLine = function(t) for k, v in pairs(sky) do t.output[k] = v end return t.output end,
+		PointContents = function() return contents end,
+	}, { __index = saved.util })
+	dofile(root .. "lua/pb/sv_war.lua")
+	local out = PB.WarOutdoors
+	local p = Vector(0, 0, 0)
+	check(out(p) == true, "war: ground under a skybox hit is outdoors")
+	sky = { Hit = false, HitSky = false, StartSolid = false }
+	check(out(p) == false, "war: a trace that hits nothing (left the world, under the map) is not outdoors")
+	sky = { Hit = true, HitSky = true, StartSolid = true }
+	check(out(p) == false, "war: a point inside solid is not outdoors")
+	sky, contents = { Hit = true, HitSky = true, StartSolid = false }, 1
+	check(out(p) == false, "war: solid contents at the point are not outdoors")
+	contents = 32
+	check(out(p) == false, "war: water is not outdoors ground")
+	-- An aimed start stays on the aimed piece, even when the map reports no sky anywhere and a bigger piece lies under it.
+	sky, contents = { Hit = true, HitSky = false, StartSolid = false }, 0
+	local savedNav = PB.Nav
+	local pos, comp = {}, {}
+	for i = 1, 100 do pos[i], comp[i] = Vector(i * 100, 0, 0), 1 end      -- surface piece around the aim point
+	for i = 101, 600 do pos[i], comp[i] = Vector(i * 100, 0, -5000), 2 end -- larger piece under the map
+	PB.Nav = { Ready = true, Count = 600, Pos = pos, Comp = comp, DryComp = comp,
+		Nearest = function(p) local b, bd for i = 1, 600 do local d = pos[i]:DistToSqr(p) if not bd or d < bd then b, bd = i, d end end return b end }
+	local cands = PB.WarNavCandidates(Vector(500, 0, 0))
+	local under = 0
+	for _, c in ipairs(cands or {}) do if c.z < -1000 then under = under + 1 end end
+	check(cands and #cands > 0 and under == 0, "war: an aimed start uses only the aimed (surface) piece, never a bigger one under the map")
+	PB.Nav = savedNav
+	util, CONTENTS_SOLID, CONTENTS_WATER = saved.util, saved.CS, saved.CW
+end

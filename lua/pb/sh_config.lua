@@ -3,10 +3,10 @@
 local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
 
 PB.Convars = PB.Convars or {}
-local function Var(Name, Default, Help, Min, Max)
-	local CV = CreateConVar("pb_" .. Name, tostring(Default), SHARED_FLAGS, Help, Min, Max)
-	PB.Convars[Name] = CV
-	return CV
+local function Var(name, default, help, min, max)
+	local cv = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
+	PB.Convars[name] = cv
+	return cv
 end
 
 PB.CV = {
@@ -22,11 +22,12 @@ PB.CV = {
 	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
-	SquadsPerBase  = Var("squads_per_base", 2, "Infantry squads each base keeps alive.", 0, 8),
+	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base).", 0, 8),
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
 	MaxNPCs        = Var("max_npcs", 12, "Global cap on live PB infantry NPCs.", 0, 200),
 	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
+	FakeDrive      = Var("fake_drive", 0, "1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics.", 0, 1),
 	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
@@ -34,8 +35,23 @@ PB.CV = {
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
-	ATRange        = Var("at_range", 3200, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 8000),
-	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
+	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
+	ATRange        = Var("at_range", 6500, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 10000),
+	SoldierACFDamage = Var("soldier_acf_damage", 4, "Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry.", 0, 20),
+	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage PB infantry deal to each other.", 0, 10),
+	ArmedHostile   = Var("armed_hostile", 1, "1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined.", 0, 1),
+	ATCooldown     = Var("at_cooldown", 12, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
+	-- Anti-tank teams: their own squad type, bought separately while enemy armour is known.
+	ATSquads       = Var("at_squads_per_base", 1, "Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles).", 0, 6),
+	ATSquadSize    = Var("at_squad_size", 2, "Soldiers per anti-tank team.", 1, 6),
+	ATLaunchers    = Var("at_launchers", 1, "Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them.", 1, 6),
+	ATSquadPrice   = Var("at_squad_price", 90, "Points an anti-tank team costs its base (a rifle squad costs 45).", 0, 1000),
+	ATAmmo         = Var("at_ammo", 3, "Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited).", 0, 50),
+	ATPen          = Var("at_pen", 400, "Anti-tank warhead: the ACF HEAT round (among ACF's rocket and missile specs) whose penetration is nearest this many mm.", 50, 1000),
+	ATSpeed        = Var("at_speed", 1900, "Anti-tank missile speed (u/s); its reach is this x 30 s.", 500, 5000),
+	ATTurn         = Var("at_turn", 35, "Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more.", 5, 180),
+	ATAimError     = Var("at_aim_error", 1, "Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range).", 0, 10),
+	MixedAT        = Var("squad_mixed_at", 0, "1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams.", 0, 1),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
@@ -63,14 +79,14 @@ PB.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", s
 
 local Types, Aliases = PB.Types, PB.TypeAliases
 
-function PB.NormalizeType(T)
-	if not isstring(T) then return end
-	if Types[T] then return T end
-	return Aliases[string.lower(T)]
+function PB.NormalizeType(t)
+	if not isstring(t) then return end
+	if Types[t] then return t end
+	return Aliases[string.lower(t)]
 end
 
-function PB.TypeTraits(T)
-	return Types[T] or Types.MBT
+function PB.TypeTraits(t)
+	return Types[t] or Types.MBT
 end
 
 -- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
@@ -91,34 +107,35 @@ PB.Net = {
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
+	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
 }
 
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties
 --- on the client, else Default (English); extra arguments are formatted into it. Text is built when HUD data arrives,
 --- not per frame, so the lookup costs nothing that matters.
-function PB.L(Key, Default, ...)
-	local S = Default
+function PB.L(key, default, ...)
+	local s = default
 	if CLIENT and language and language.GetPhrase then
-		local Name = "pb." .. Key
-		local P = language.GetPhrase(Name)
-		if P and P ~= Name and P ~= "" then S = P end
+		local name = "pb." .. key
+		local p = language.GetPhrase(name)
+		if p and p ~= name and p ~= "" then s = p end
 	end
 	if select("#", ...) > 0 then
-		local Ok, Out = pcall(string.format, S, ...)
-		if Ok then return Out end
-		return string.format(Default, ...) -- a translation with the wrong placeholders falls back to English
+		local ok, out = pcall(string.format, s, ...)
+		if ok then return out end
+		return string.format(default, ...) -- a translation with the wrong placeholders falls back to English
 	end
-	return S
+	return s
 end
 
---- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (tools/l10n.py writes the English
+--- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (dev/tools/l10n.py writes the English
 --- file from the literal strings in cl_menu.lua, with the same slug rule: lower case, runs of other characters to "_",
 --- at most 60 characters).
-function PB.LSlug(Text)
-	return (Text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
+function PB.LSlug(text)
+	return (text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
 end
-function PB.LT(Text, ...)
-	return PB.L("menu." .. PB.LSlug(Text), Text, ...)
+function PB.LT(text, ...)
+	return PB.L("menu." .. PB.LSlug(text), text, ...)
 end
 
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
@@ -132,15 +149,15 @@ PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf"
 	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",
 	"Victor", "Whiskey", "X-ray", "Yankee", "Zulu" }
 
-function PB.CanEdit(Ply)
+function PB.CanEdit(ply)
 	if game.SinglePlayer() then return true end
-	if not IsValid(Ply) then return true end -- server console
+	if not IsValid(ply) then return true end -- server console
 	if not PB.CV.AdminOnly:GetBool() then return true end
 	if CAMI and CAMI.PlayerHasAccess then
-		local Has = CAMI.PlayerHasAccess(Ply, "PB Menu Edit", nil)
-		if Has ~= nil then return Has end
+		local has = CAMI.PlayerHasAccess(ply, "PB Menu Edit", nil)
+		if has ~= nil then return has end
 	end
-	return Ply:IsAdmin()
+	return ply:IsAdmin()
 end
 
 if CAMI and CAMI.RegisterPrivilege then

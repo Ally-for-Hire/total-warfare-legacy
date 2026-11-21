@@ -1,4 +1,4 @@
--- Distant war, client side (docs/AMBIENCE.md; events from sv_ambience.lua). A gun firing, a vehicle dying or a squad
+-- Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). A gun firing, a vehicle dying or a squad
 -- firefight beyond earshot shows as a brief flash where it happened (light arrives at once) and is heard after the real
 -- sound delay (distance / 343 m/s) as a directional rumble: further and bigger is deeper and quieter. Only HL2 sounds
 -- every client has. Cost: per event one table and one sound; per frame, with nothing pending, two length checks.
@@ -27,37 +27,37 @@ local FPos, CuePos = Vector(), Vector()
 local FCol = Color(255, 210, 150, 255)
 local random, floor, Clamp, sqrt = math.random, math.floor, math.Clamp, math.sqrt
 
-local function Play(E)
-	local Eye = EyePos()
-	local Dx, Dy, Dz = E.X - Eye.x, E.Y - Eye.y, E.Z - Eye.z
-	local D = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
-	if D < 1 then return end
-	local Far = Clamp(D / FADE_DIST, 0, 1)
-	local Snd, Vol, Pitch
-	if E.K == 1 then
-		Snd, Vol, Pitch = DEATH[random(#DEATH)], 1 - 0.6 * Far, 85 - Far * 25
-	elseif E.K == 2 then
-		local Now = RealTime()
-		if Now - LastRifles < RIFLE_GAP then return end -- one distant firefight bed at a time
-		LastRifles = Now
-		Snd, Vol, Pitch = RIFLES[random(#RIFLES)], 0.55 - 0.35 * Far, 100 - Far * 10
+local function Play(e)
+	local eye = EyePos()
+	local dx, dy, dz = e.X - eye.x, e.Y - eye.y, e.Z - eye.z
+	local d = sqrt(dx * dx + dy * dy + dz * dz)
+	if d < 1 then return end
+	local far = Clamp(d / FADE_DIST, 0, 1)
+	local snd, vol, pitch
+	if e.K == 1 then
+		snd, vol, pitch = DEATH[random(#DEATH)], 1 - 0.6 * far, 85 - far * 25
+	elseif e.K == 2 then
+		local now = RealTime()
+		if now - LastRifles < RIFLE_GAP then return end -- one distant firefight bed at a time
+		LastRifles = now
+		snd, vol, pitch = RIFLES[random(#RIFLES)], 0.55 - 0.35 * far, 100 - far * 10
 	else
-		Snd, Vol, Pitch = GUN[random(#GUN)], (0.4 + E.S * 0.15) * (1 - 0.7 * Far), 100 - E.S * 8 - Far * 30
+		snd, vol, pitch = GUN[random(#GUN)], (0.4 + e.S * 0.15) * (1 - 0.7 * far), 100 - e.S * 8 - far * 30
 	end
-	CuePos:SetUnpacked(Eye.x + Dx / D * CUE_DIST, Eye.y + Dy / D * CUE_DIST, Eye.z + Dz / D * CUE_DIST)
-	sound.Play(Snd, CuePos, 75, Clamp(floor(Pitch), 50, 120), Clamp(Vol, 0.05, 1))
-	if E.K == 1 and D < FADE_DIST * 0.5 then
-		local Rub = { X = E.X, Y = E.Y, Z = E.Z, K = 3, At = RealTime() + 0.6 + random() * 0.6 }
-		if #Pending < MAX_PENDING then Pending[#Pending + 1] = Rub end
+	CuePos:SetUnpacked(eye.x + dx / d * CUE_DIST, eye.y + dy / d * CUE_DIST, eye.z + dz / d * CUE_DIST)
+	sound.Play(snd, CuePos, 75, Clamp(floor(pitch), 50, 120), Clamp(vol, 0.05, 1))
+	if e.K == 1 and d < FADE_DIST * 0.5 then
+		local rub = { X = e.X, Y = e.Y, Z = e.Z, K = 3, At = RealTime() + 0.6 + random() * 0.6 }
+		if #Pending < MAX_PENDING then Pending[#Pending + 1] = rub end
 	end
 end
 
-local function PlayRubble(E)
-	local Eye = EyePos()
-	local Dx, Dy, Dz = E.X - Eye.x, E.Y - Eye.y, E.Z - Eye.z
-	local D = math.max(sqrt(Dx * Dx + Dy * Dy + Dz * Dz), 1)
-	CuePos:SetUnpacked(Eye.x + Dx / D * CUE_DIST, Eye.y + Dy / D * CUE_DIST, Eye.z + Dz / D * CUE_DIST)
-	sound.Play(RUBBLE[random(#RUBBLE)], CuePos, 70, 90, Clamp(0.4 * (1 - D / FADE_DIST), 0.05, 0.4))
+local function PlayRubble(e)
+	local eye = EyePos()
+	local dx, dy, dz = e.X - eye.x, e.Y - eye.y, e.Z - eye.z
+	local d = math.max(sqrt(dx * dx + dy * dy + dz * dz), 1)
+	CuePos:SetUnpacked(eye.x + dx / d * CUE_DIST, eye.y + dy / d * CUE_DIST, eye.z + dz / d * CUE_DIST)
+	sound.Play(RUBBLE[random(#RUBBLE)], CuePos, 70, 90, Clamp(0.4 * (1 - d / FADE_DIST), 0.05, 0.4))
 end
 
 -- Capture stingers (sv_ambience.lua Sting): a radio click around a tone. 1 your side took a zone, 2 your side lost one,
@@ -69,14 +69,14 @@ local STING = {
 	[3] = { nil, "buttons/blip1.wav", 90, 0.25, nil },
 }
 net.Receive(PB.Net.Zone, function()
-	local S = STING[net.ReadUInt(2)]
-	if not S or not StingVar:GetBool() then return end
-	if S[1] then surface.PlaySound(S[1]) end
-	timer.Simple(S[1] and 0.18 or 0, function()
-		local Ply = LocalPlayer()
-		if IsValid(Ply) then Ply:EmitSound(S[2], 75, S[3], S[4], CHAN_STATIC) end
+	local s = STING[net.ReadUInt(2)]
+	if not s or not StingVar:GetBool() then return end
+	if s[1] then surface.PlaySound(s[1]) end
+	timer.Simple(s[1] and 0.18 or 0, function()
+		local ply = LocalPlayer()
+		if IsValid(ply) then ply:EmitSound(s[2], 75, s[3], s[4], CHAN_STATIC) end
 	end)
-	if S[5] then timer.Simple(0.9, function() surface.PlaySound(S[5]) end) end
+	if s[5] then timer.Simple(0.9, function() surface.PlaySound(s[5]) end) end
 end)
 
 -- Radio barks from the player's own side (sv_ambience.lua A.Bark): a squelch, an HL2 radio line, a squelch.
@@ -87,62 +87,62 @@ local BARK = {
 	[3] = { "npc/combine_soldier/vo/displace.wav", "npc/combine_soldier/vo/displace2.wav" },
 }
 net.Receive(PB.Net.Bark, function()
-	local Lines = BARK[net.ReadUInt(2)]
-	if not Lines or not RadioVar:GetBool() then return end
+	local lines = BARK[net.ReadUInt(2)]
+	if not lines or not RadioVar:GetBool() then return end
 	surface.PlaySound("npc/combine_soldier/vo/on" .. math.random(1, 2) .. ".wav")
-	local Line = Lines[math.random(#Lines)]
+	local line = lines[math.random(#lines)]
 	timer.Simple(0.2, function()
-		local Ply = LocalPlayer()
-		if IsValid(Ply) then Ply:EmitSound(Line, 75, 100, 0.6, CHAN_STATIC) end
+		local ply = LocalPlayer()
+		if IsValid(ply) then ply:EmitSound(line, 75, 100, 0.6, CHAN_STATIC) end
 	end)
 	timer.Simple(2.2, function() surface.PlaySound("npc/combine_soldier/vo/off" .. math.random(1, 3) .. ".wav") end)
 end)
 
 net.Receive(PB.Net.Amb, function()
-	local N = net.ReadUInt(3)
-	local On = Var:GetBool()
-	local Eye, Now = EyePos(), RealTime()
-	for _ = 1, N do
-		local X, Y, Z = net.ReadInt(16) * 2, net.ReadInt(16) * 2, net.ReadInt(16) * 2
-		local K, S = net.ReadUInt(2), net.ReadUInt(2)
-		if On then
-			local Dx, Dy, Dz = X - Eye.x, Y - Eye.y, Z - Eye.z
-			local D = sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
-			if #Pending < MAX_PENDING then Pending[#Pending + 1] = { X = X, Y = Y, Z = Z, K = K, S = S, At = Now + D / SOUND_SPEED } end
-			if K ~= 2 and #Flashes < MAX_FLASH then Flashes[#Flashes + 1] = { X = X, Y = Y, Z = Z, S = S, Death = K == 1, T = Now } end
+	local n = net.ReadUInt(3)
+	local on = Var:GetBool()
+	local eye, now = EyePos(), RealTime()
+	for _ = 1, n do
+		local x, y, z = net.ReadInt(16) * 2, net.ReadInt(16) * 2, net.ReadInt(16) * 2
+		local k, s = net.ReadUInt(2), net.ReadUInt(2)
+		if on then
+			local dx, dy, dz = x - eye.x, y - eye.y, z - eye.z
+			local d = sqrt(dx * dx + dy * dy + dz * dz)
+			if #Pending < MAX_PENDING then Pending[#Pending + 1] = { X = x, Y = y, Z = z, K = k, S = s, At = now + d / SOUND_SPEED } end
+			if k ~= 2 and #Flashes < MAX_FLASH then Flashes[#Flashes + 1] = { X = x, Y = y, Z = z, S = s, Death = k == 1, T = now } end
 		end
 	end
 end)
 
 hook.Add("Think", "PB_Ambience", function()
-	local N = #Pending
-	if N == 0 then return end
-	local Now = RealTime()
-	for I = N, 1, -1 do
-		local E = Pending[I]
-		if Now >= E.At then
-			table.remove(Pending, I)
-			if E.K == 3 then PlayRubble(E) else Play(E) end
+	local n = #Pending
+	if n == 0 then return end
+	local now = RealTime()
+	for i = n, 1, -1 do
+		local e = Pending[i]
+		if now >= e.At then
+			table.remove(Pending, i)
+			if e.K == 3 then PlayRubble(e) else Play(e) end
 		end
 	end
 end)
 
-hook.Add("PostDrawTranslucentRenderables", "PB_AmbienceFlash", function(_, Skybox, Skybox3D)
-	if Skybox or Skybox3D or #Flashes == 0 then return end
-	local Now = RealTime()
+hook.Add("PostDrawTranslucentRenderables", "PB_AmbienceFlash", function(_, skybox, skybox3D)
+	if skybox or skybox3D or #Flashes == 0 then return end
+	local now = RealTime()
 	render.SetMaterial(GLOW)
-	for I = #Flashes, 1, -1 do
-		local F = Flashes[I]
-		local Life = F.Death and 0.4 or 0.12
-		local Age = Now - F.T
-		if Age > Life then
-			table.remove(Flashes, I)
+	for i = #Flashes, 1, -1 do
+		local f = Flashes[i]
+		local life = f.Death and 0.4 or 0.12
+		local age = now - f.T
+		if age > life then
+			table.remove(Flashes, i)
 		else
-			local K = 1 - Age / Life
-			local Size = (F.Death and 1100 or 260 + F.S * 180) * (0.6 + 0.4 * K)
-			FPos:SetUnpacked(F.X, F.Y, F.Z + (F.Death and 80 or 40))
-			FCol.a = 255 * K
-			render.DrawSprite(FPos, Size, Size, FCol)
+			local k = 1 - age / life
+			local size = (f.Death and 1100 or 260 + f.S * 180) * (0.6 + 0.4 * k)
+			FPos:SetUnpacked(f.X, f.Y, f.Z + (f.Death and 80 or 40))
+			FCol.a = 255 * k
+			render.DrawSprite(FPos, size, size, FCol)
 		end
 	end
 end)

@@ -11,58 +11,58 @@ G.SpawnR = SPAWN_R
 G.ByBase = G.ByBase or {} -- [base] = { Name, N, Owners = { nick, ... }, Props = { ent, ... } }
 
 --- Player-owned props that sit where this base pastes and drives out. Pure in its inputs, so it is testable.
-function G.Scan(Base, Found)
-	local Props, Owners, Seen = {}, {}, {}
-	for _, E in ipairs(Found) do
-		if IsValid(E) and not PB.IsWarEntity(E) and E.CPPIGetOwner then
-			local O = E:CPPIGetOwner()
-			if IsValid(O) and O:IsPlayer() then
-				Props[#Props + 1] = E
-				local Nick = O:Nick()
-				if not Seen[Nick] then Seen[Nick] = true Owners[#Owners + 1] = Nick end
+function G.Scan(base, found)
+	local props, owners, seen = {}, {}, {}
+	for _, e in ipairs(found) do
+		if IsValid(e) and not PB.IsWarEntity(e) and e.CPPIGetOwner then
+			local o = e:CPPIGetOwner()
+			if IsValid(o) and o:IsPlayer() then
+				props[#props + 1] = e
+				local nick = o:Nick()
+				if not seen[nick] then seen[nick] = true owners[#owners + 1] = nick end
 			end
 		end
 	end
-	if #Props == 0 then return nil end
-	return { Name = Base:GetFactionName(), N = #Props, Owners = Owners, Props = Props }
+	if #props == 0 then return nil end
+	return { Name = base:GetFactionName(), N = #props, Owners = owners, Props = props }
 end
 
 --- One problem row per boxed-in base (NC.Diagnose rows; the fix "grief_clear" removes the listed props).
 function G.Problems()
-	local Out = {}
-	for Base, R in pairs(G.ByBase) do
-		if IsValid(Base) then
-			local Names = {}
-			for I = 1, math.min(#R.Owners, MAX_NAMES) do Names[I] = R.Owners[I] end
-			local Who = table.concat(Names, ", ") .. (#R.Owners > MAX_NAMES and (" and " .. (#R.Owners - MAX_NAMES) .. " more") or "")
-			Out[#Out + 1] = { Id = "grief_" .. Base:EntIndex(), Sev = 2,
+	local out = {}
+	for base, r in pairs(G.ByBase) do
+		if IsValid(base) then
+			local names = {}
+			for i = 1, math.min(#r.Owners, MAX_NAMES) do names[i] = r.Owners[i] end
+			local who = table.concat(names, ", ") .. (#r.Owners > MAX_NAMES and (" and " .. (#r.Owners - MAX_NAMES) .. " more") or "")
+			out[#out + 1] = { Id = "grief_" .. base:EntIndex(), Sev = 2,
 				Text = string.format("%d player prop%s inside %s's spawn area (%s). New vehicles may not fit or may not be able to drive out.",
-					R.N, R.N == 1 and "" or "s", R.Name, Who),
+					r.N, r.N == 1 and "" or "s", r.Name, who),
 				Fix = "grief_clear", FixLabel = "Remove them", Admin = true }
 		end
 	end
-	return Out
+	return out
 end
 
 --- Removes the props last reported for every base (admin fix). Returns how many were removed.
 function G.Clear()
-	local N = 0
-	for Base, R in pairs(G.ByBase) do
-		for _, E in ipairs(R.Props) do
-			if IsValid(E) and not PB.IsWarEntity(E) then E:Remove() N = N + 1 end
+	local n = 0
+	for base, r in pairs(G.ByBase) do
+		for _, e in ipairs(r.Props) do
+			if IsValid(e) and not PB.IsWarEntity(e) then e:Remove() n = n + 1 end
 		end
-		G.ByBase[Base] = nil
+		G.ByBase[base] = nil
 	end
-	return N
+	return n
 end
 
 if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("grief_scan", SCAN_DT, function()
-		local Live = {}
-		for _, Base in ipairs(PB.ActiveBases()) do
-			Live[Base] = true
-			G.ByBase[Base] = G.Scan(Base, ents.FindInSphere(Base:GetPos(), SPAWN_R))
+		local live = {}
+		for _, base in ipairs(PB.ActiveBases()) do
+			live[base] = true
+			G.ByBase[base] = G.Scan(base, ents.FindInSphere(base:GetPos(), SPAWN_R))
 		end
-		for Base in pairs(G.ByBase) do if not Live[Base] then G.ByBase[Base] = nil end end
+		for base in pairs(G.ByBase) do if not live[base] then G.ByBase[base] = nil end end
 	end)
 end
