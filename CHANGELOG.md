@@ -7,6 +7,9 @@
   starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
   off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
   first moment.
+- Vehicles climbing slowly toward their objective (hills, rough ground) are no longer taken off the field as "stuck"
+  after 30-60 s: progress was measured against half a second earlier, so anything slower than ~55 km/h straight at
+  its goal counted as not getting closer.
 - A vehicle wedged in place (rocking a few metres back and forth) is now carried free or swapped for a working
   one after a minute, as intended: every new route it tried counted as progress, so one sat stuck for the whole war.
   A vehicle that is not getting anywhere also stops halting to cover its friends (bounding overwatch) and keeps

@@ -15,6 +15,16 @@ return function(check)
 	end
 	check(not stuck, "stuck watchdog: a vehicle following a route that leads away from its goal is not stuck")
 
+	-- Straight at its goal on a one-waypoint route, slowly (100 u/s, up a hill), checked every slow step (0.5 s): each step
+	-- is only 50 u closer than the last, but it is 300 u closer than at its last progress every 3 s. Not stuck.
+	local c = setmetatable({ WantsMove = true, Order = { Pos = P(0, 9000) }, Pos = P(0, 0), Path = { P(0, 9000) }, PathIdx = 1 }, { __index = meta })
+	local slow = false
+	for k = 1, 160 do
+		c.Pos = P(0, k * 50)
+		slow = slow or c:NoProgress(k * 0.5)
+	end
+	check(not slow and c.EverMoved, "stuck watchdog: a slow vehicle driving straight at its goal is not stuck")
+
 	-- Wedged: same spot, same waypoint; the route is replaced every 10 s (repaths) and that is not progress.
 	local w = setmetatable({ WantsMove = true, Order = { Pos = P(0, 3000) }, Pos = P(0, 0), Path = path, PathIdx = 2 }, { __index = meta })
 	local at
