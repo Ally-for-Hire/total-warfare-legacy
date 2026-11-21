@@ -6,6 +6,10 @@ Live testing runs PB in the owner's real game and reads what happens.
 The live tools live in `lua/pb/dev/` (never shipped). The server loads them only when `data/pb_bases/dev.txt` exists or
 `pb_dev 1` was set before the map loaded; without that, none of `pb_live*` exists.
 
+A probe is one entry in `sv_live.lua`'s `Probes` table: `Probes.<name> = function(ply, args)`, run by
+`pb_live_report <name> [args]` (args[1] is the name). It writes `data/pb_live/<name>.json` and stays read-only unless its
+note says otherwise; any other name writes the regular report.
+
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
