@@ -583,6 +583,7 @@ function Unit:CanSee(point, targetCheck, arg)
 	return false, hit
 end
 
+local SOFT_AIM_Z = 20 -- u above a soldier's feet
 local function AimPointFor(u, tgt)
 	if tgt.Unit then
 		local o = tgt.Unit
@@ -597,12 +598,21 @@ local function AimPointFor(u, tgt)
 		end
 		return IsValid(o.Baseplate) and o.Baseplate:WorldSpaceCenter() + UP * 30 or o.Pos
 	end
-	if tgt.Npc then return IsValid(tgt.Npc) and tgt.Npc:WorldSpaceCenter() or vector_origin end
+	if tgt.Npc then
+		-- A soldier is aimed at near the knees: a shot a little high still hits the body, a low one bursts at his feet.
+		-- Aimed at the chest, every high miss cleared his head and landed far behind him (owner: infantry overshot).
+		if not IsValid(tgt.Npc) then return vector_origin end
+		local p = tgt.Npc:GetPos() -- a new Vector per call, as WorldSpaceCenter was: callers may keep it as a seen point
+		p.z = p.z + SOFT_AIM_Z
+		return p
+	end
 	if tgt.Con then return IsValid(tgt.Ent) and tgt.Ent:WorldSpaceCenter() or vector_origin end
 	local p = tgt.Ply
 	local veh = p:GetVehicle()
 	if IsValid(veh) then return veh:WorldSpaceCenter() end
-	return p:WorldSpaceCenter()
+	local feet = p:GetPos() -- on foot: the same low aim as a soldier
+	feet.z = feet.z + SOFT_AIM_Z
+	return feet
 end
 
 -- Guns above SMALL_CALIBER mm fire on soldiers only when they carry anti-armour weapons (PB_AT).
@@ -610,6 +620,7 @@ local SMALL_CALIBER = 30
 local function SmallGun(g) return IsValid(g) and (tonumber(g.Caliber) or 0) <= SMALL_CALIBER end
 local function GunMayHit(g, tgt) return not tgt.Npc or tgt.Npc.PB_AT or SmallGun(g) end
 Units.TestGunMayHit = GunMayHit
+Units.AimPointFor = AimPointFor -- tests
 
 -- Any weapon but a machine gun or a smoke launcher lets a vehicle engage anything it can see on the map; machine-gun
 -- vehicles keep pb_engage_range.
@@ -849,7 +860,9 @@ function Unit:ComputeAim(now)
 		local errDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-settle / self.Diff.Settle))
 		local ex, ey, ez = qx - mx, qy - my, qz - mz
 		local r = math.tan(math_rad(errDeg)) * math_sqrt(ex * ex + ey * ey + ez * ez)
-		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r)
+		local ez2 = (math_random() * 2 - 1) * r
+		if Units.AimRadius(tgt) < 70 then ez2 = -math_abs(ez2) * 0.5 end -- against a soldier a miss falls short, at his feet
+		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, ez2)
 	end
 	o:SetUnpacked(o.x + (ot.x - o.x) * 0.25, o.y + (ot.y - o.y) * 0.25, o.z + (ot.z - o.z) * 0.25)
 
@@ -939,15 +952,27 @@ end
 --- Is gun G pointing at Aim within its tolerance? From is where the line to Aim starts (the cached muzzle for the main
 --- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only
 --- engine objects are the gun's forward (and position when no From is given).
-local function Aligned(g, minDeg, aim, dist, from)
+--- Radius is how far off the aim point a shot may pass and still hit (Units.AimRadius); minDeg is the gun's own floor.
+local function Aligned(g, minDeg, aim, dist, from, radius)
 	if not IsValid(g) then return false end
 	local p = from or g:GetPos()
 	local dx, dy, dz = aim.x - p.x, aim.y - p.y, aim.z - p.z
 	local l = math_sqrt(dx * dx + dy * dy + dz * dz)
 	if l < 1e-6 then return true end
 	local f = g:GetForward()
-	local tol = math_max(minDeg, math_deg(math.atan(70 / math_max(dist, 1))))
+	radius = radius or 70
+	local tol = math_deg(math.atan(radius / math_max(dist, 1)))
+	if radius >= 70 then tol = math_max(minDeg, tol) end -- a soldier-sized target is not given the gun's floor
 	return (f.x * dx + f.y * dy + f.z * dz) / l > math_cos(math_rad(tol))
+end
+
+Units.Aligned = Aligned -- tests
+
+--- How far off its aim point a shot may pass and still hit this target: a vehicle 70 u, a soldier or a player on foot
+--- 24 u (the main gun waited only for 70 u, and every soldier hit was luck: shells went over them).
+function Units.AimRadius(tgt)
+	if tgt.Npc or (tgt.Ply and not (IsValid(tgt.Ply) and IsValid(tgt.Ply:GetVehicle()))) then return 24 end
+	return 70
 end
 
 local FF_SPLASH_SQR = 350 * 350
@@ -1020,7 +1045,7 @@ function Unit:UpdateFire(now)
 	if can then
 		local aim = self.AimPoint
 		local dist = self:Muzzle():Distance(aim)
-		fire1 = GunMayHit(self.Gun1, tgt) and Aligned(self.Gun1, 0.6, aim, dist, self:Muzzle())
+		fire1 = GunMayHit(self.Gun1, tgt) and Aligned(self.Gun1, 0.6, aim, dist, self:Muzzle(), Units.AimRadius(tgt))
 		fire2 = GunMayHit(self.Gun2, tgt) and Aligned(self.Gun2, 3, aim, dist) and (dist < 4500 or tgt.Ply ~= nil or tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5, aim, dist) and now >= self.NextMissile and (tgt.Power or 0) >= 1 then
 			fire3 = true
