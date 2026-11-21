@@ -201,6 +201,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_graph.lua` | Graph helpers shared by the nav graph (sv_nav.lua) and the vehicle lattice (sv_vnav.lua): a binary min-heap for A* and a connected-component... |
 | `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square... |
 | `lua/pb/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
+| `lua/pb/sv_ground.lua` | World queries every vehicle file shares (no Unit state): ground height under a point, water at a point (cached per cell: map water never moves),... |
 | `lua/pb/sv_infantry.lua` | Infantry squads: HL2 engine NPCs (pb_infantry_engine 0) or PB soldiers (1, entities/pb_soldier.lua), grouped into squads that fight alongside the... |
 | `lua/pb/sv_infantry_aim.lua` | Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice. |
 | `lua/pb/sv_infantry_at.lua` | Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the best hostile contraption in range:... |
@@ -224,6 +225,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
+| `lua/pb/sv_unit_dormancy.lua` | Dormancy, ghost travel and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |

@@ -384,7 +384,9 @@ end
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
 dofile(Root .. "lua/pb/sv_grid.lua")
 dofile(Root .. "lua/pb/sv_carry.lua")
+dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
+dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
 	local Died = 0

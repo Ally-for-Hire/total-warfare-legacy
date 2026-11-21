@@ -23,7 +23,7 @@ return function(check, root)
 	local bare = setmetatable({ T = {} }, { __index = meta })
 	bare:SetEngines(true) bare:EngageGear1()
 	check(true, "engines: a vehicle with no engines or gearboxes is a no-op")
-	local src = io.open(root .. "lua/pb/sv_unit.lua"):read("*a")
+	local src = io.open(root .. "lua/pb/sv_unit.lua"):read("*a") .. io.open(root .. "lua/pb/sv_unit_dormancy.lua"):read("*a")
 	local _, loops = src:gsub('t%.Engines or {}%) do if IsValid', "")
 	check(loops == 0, "engines: no hand-written engine loops left in sv_unit.lua (" .. loops .. ")")
 end
