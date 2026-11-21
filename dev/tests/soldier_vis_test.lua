@@ -45,6 +45,14 @@ return function(check, root)
 	check(type(ENT.Draw) == "function", "soldier weapon: the client draws the weapon itself")
 	ENT, CLIENT = savedEnt, false
 
+	-- Steering between path updates: the aim point is far ahead on a straight path, but short around a bend, so the
+	-- straight line to it does not cut the corner (soldiers ran into corners). An L: 0..100 along x, then along y.
+	local l = { GetPositionOnPath = function(_, d) return d <= 100 and Vector(d, 0, 0) or Vector(100, d - 100, 0) end }
+	local straight = { GetPositionOnPath = function(_, d) return Vector(d, 0, 0) end }
+	check(PB.SoldierAim(straight, 0, Vector(0, 0, 0)).x == 150, "soldier steer: on a straight path it aims well ahead")
+	local aim = PB.SoldierAim(l, 60, Vector(60, 0, 0))
+	check(aim.y <= 50, "soldier steer: before a corner it aims short, not across it (aim " .. aim.x .. "," .. aim.y .. ")")
+
 	-- Faked walk: an unwatched soldier steps along its path at its speed, faces along it and stops at the end.
 	local placed, faced
 	local path = { GetCursorPosition = function() return 0 end, GetLength = function() return 1000 end,

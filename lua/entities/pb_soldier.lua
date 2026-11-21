@@ -365,10 +365,27 @@ end
 -- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
 -- path (one Path("Follow") per soldier, computed when the goal changes and again after a stuck or PATH_LIFE s). The
 -- engine's path:Update costs about 20 us, so it runs every PATH_EVERY s (staggered); between, the soldier steers at the
--- point AIM_AHEAD u further along the path that the last update left (Approach + FaceTowards, under 1 us). Without a
+-- point PB.SoldierAim picks further along the path that the last update left (Approach + FaceTowards, under 1 us). Without a
 -- navmesh it steers straight at the goal (PB never asks anyone to generate one). NavLoaded is read every NAV_EVERY s.
 local NAV_EVERY, REACH2, STEER_LIFE, PATH_LIFE, IDLE_EVERY = 2, 90 * 90, 40, 60, 0.3
-local PATH_EVERY, AIM_AHEAD = 0.2, 150
+local PATH_EVERY = 0.2
+-- How far ahead along the path the soldier steers, farthest first: the farthest whose straight line from the soldier keeps
+-- the path's midpoint within AIM_BEND u. A fixed 150 u cut the inside of every bend and ran soldiers into corners.
+local AIM_STEPS, AIM_BEND = { 150, 90, 45 }, 20
+
+--- Steering point on a path (path:GetPositionOnPath(d)): cursor is the soldier's progress, from its position.
+function PB.SoldierAim(path, cursor, from)
+	local fx, fy = from.x, from.y
+	local p
+	for _, ahead in ipairs(AIM_STEPS) do
+		p = path:GetPositionOnPath(cursor + ahead)
+		local m = path:GetPositionOnPath(cursor + ahead * 0.5)
+		local dx, dy = p.x - fx, p.y - fy
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len < 1 or math.abs(dx * (m.y - fy) - dy * (m.x - fx)) / len <= AIM_BEND then return p end
+	end
+	return p
+end
 local NavLoaded, NavAt = false, -1
 
 function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
@@ -419,7 +436,11 @@ function ENT:BehaveUpdate()
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
 		path:Update(self)
-		self.PathAim = path:IsValid() and path:GetPositionOnPath(path:GetCursorPosition() + AIM_AHEAD) or nil
+		if path:IsValid() then
+			self.PathAim = PB.SoldierAim(path, path:GetCursorPosition(), self:GetPos())
+		else
+			self.PathAim = nil
+		end
 	else
 		local aim = self.PathAim
 		if aim then

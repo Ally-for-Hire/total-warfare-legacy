@@ -102,6 +102,8 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Soldiers running into corners:** between path updates a soldier steered at a point 150 u ahead on its path, a
+  straight line that cut every bend; it now aims shorter (90 or 45 u) wherever that line would leave the path.
 - **Soldiers' weapons floated beside them at zero angles:** the weapon is now drawn by your game, merged onto the
   soldier's hand bones, instead of a separate server prop (also one networked entity fewer per soldier).
 - **Units clipping through the map, teleporting, fighting under it:** the background shortcuts for things nobody watches

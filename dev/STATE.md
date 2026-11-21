@@ -205,6 +205,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); measure again | | open |
 | 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0, new unseen_rescue default 0 (Rescue teleported by distance alone; now also FD.Seen); live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
 | 191 | Owner: NPC weapons are not at the hand, they float with zero angles | anims probe: every server prop_dynamic valid, parented and EF_BONEMERGE, yet clients drew it unmerged | client-drawn weapon: NW2 PBWep names the model, pb_soldier client Draw keeps a bonemerged ClientsideModel and draws it after the body; refresh migrates live soldiers; probe reports PBWep | soldier_vis_test +2 | done; confirm live |
+| 192 | Owner: NPCs running around often run into corners | pb_soldier steered at path cursor + 150 u between path updates: the straight line cut the inside of bends | PB.SoldierAim: farthest of 150/90/45 u whose line keeps the path midpoint within 20 u | soldier_vis_test +2 | done; confirm live |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -679,3 +680,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: STATE 186/188/190: world guard; background shortcuts (fake drive unseen, soldier fake walk) opt-in; live game switched off. 189 open.
 - 2026-11-20: STATE 191: soldier weapons drawn client-side (bonemerged clientside model).
 - 2026-11-20: STATE 187: marker text only on the pointed-at card.
+- 2026-11-20: STATE 192: soldiers steer short around bends.
