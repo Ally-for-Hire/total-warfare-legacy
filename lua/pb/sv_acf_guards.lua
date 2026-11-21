@@ -1,5 +1,6 @@
 -- Guards for known endless loops in outside addons. Each guard checks it is replacing exactly the known code and
--- otherwise does nothing; PB never edits other addons' files. Background and evidence: dev/docs/HANG.md.
+-- otherwise does nothing; PB never edits other addons' files. Each is an entry of the patch registry (sv_patches.lua):
+-- installed once, re-verified by its watch, restored on ShutDown. Background and evidence: dev/docs/HANG.md.
 --
 -- ACF-3 Ballistics.PenetrateMapEntity (lua/acf/ballistics/world_pen_sh.lua): its `repeat ... until Back.Entity ==
 -- Trace.Entity` loop only changes state when the back trace hits a non-world entity. When the back trace hits the
@@ -43,21 +44,34 @@ local function GuardedPenetrateMapEntity(bullet, trace)
 	return "Penetrated"
 end
 
---- Installs the guard when ACF's function is the known one (same file and first line). Returns true, or false + why.
-function G.Install()
-	local b = ACF and ACF.Ballistics
-	local f = b and b.PenetrateMapEntity
-	if type(f) ~= "function" then return false, "ACF ballistics not loaded" end
-	if f == GuardedPenetrateMapEntity then return true end
+local Patch = PB.Patches
+local function Mirror(orig, guarded) return function(e) G[orig], G[guarded] = e.Original, e.Installed end end
+-- A server that ran the guards from before the registry has them installed: they are ours (PrevInstalled), so the
+-- first registry install wraps ACF's original, not the old guard.
+local function Legacy(spec, orig, guarded)
+	if G[guarded] and G[orig] then spec.PrevInstalled, spec.PrevOriginal = G[guarded], G[orig] end
+	return spec
+end
+
+-- ACF's function must be the known one (same file and first line) and its helpers present.
+local function PenCheck(f)
+	local b = ACF.Ballistics
 	if not (b.GetPenetrationSetup and b.DoRicochet and ACF.InchToMm) then return false, "ACF helpers missing" end
 	local info = debug.getinfo(f, "S")
 	if not (info and info.short_src and info.short_src:find("world_pen_sh.lua", 1, true) and info.linedefined == 171) then
 		return false, "ACF PenetrateMapEntity changed (" .. tostring(info and info.short_src) .. ":" .. tostring(info and info.linedefined) .. "); guard not needed or not safe"
 	end
-	G.Original = f
-	b.PenetrateMapEntity = GuardedPenetrateMapEntity
 	return true
 end
+-- An older load's guard (this file kept it local before the registry) stands for ACF's original it wrapped.
+local function PenStale(f)
+	local info = G.Original and debug.getinfo(f, "S")
+	if info and info.short_src and info.short_src:find("sv_acf_guards.lua", 1, true) then return G.Original end
+end
+Patch.Register(Legacy({ Name = "acf_map_pen", Watch = true, Check = PenCheck, Stale = PenStale, OnInstall = Mirror("Original", "Guarded"),
+	Get = function() return ACF and ACF.Ballistics and ACF.Ballistics.PenetrateMapEntity end,
+	Set = function(f) ACF.Ballistics.PenetrateMapEntity = f end,
+	Make = function() return GuardedPenetrateMapEntity end }, "Original", "Guarded"))
 
 -- Prop protection owner guard. ACF factories call Entity:CPPISetOwner(Player) even when Player is nil, which is how
 -- PB spawns its owner-less NPC vehicles. Nadmod PP indexes the nil player, so ACF's xpcall removes the part. Every ACF
@@ -66,28 +80,24 @@ end
 -- to the addon first (some PP addons accept nil); if that throws, the world entity is offered as the owner (Nadmod
 -- treats it as "belongs to world"), and if that throws too the error is swallowed. The part is never deleted for it.
 G.CPPISwallowed = 0
-function G.InstallCPPI()
-	local meta = FindMetaTable("Entity")
-	local f = meta and meta.CPPISetOwner
-	if type(f) ~= "function" then return false, "no CPPI prop protection loaded" end
-	if f == G.CPPIGuarded then return true end
-	G.CPPIOriginal = f
-	G.CPPIGuarded = function(ent, ply, ...)
-		if IsValid(ply) then return f(ent, ply, ...) end
-		local ok, r = pcall(f, ent, ply, ...)
-		if ok then return r end
-		local world = game and game.GetWorld and game.GetWorld()
-		if world and ply ~= world then
-			local ok2, r2 = pcall(f, ent, world, ...)
-			if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return r2 end
+Patch.Register(Legacy({ Name = "cppi_owner", Watch = true, OnInstall = Mirror("CPPIOriginal", "CPPIGuarded"),
+	Get = function() local m = FindMetaTable and FindMetaTable("Entity") return m and m.CPPISetOwner end,
+	Set = function(f) FindMetaTable("Entity").CPPISetOwner = f end,
+	Make = function(f)
+		return function(ent, ply, ...)
+			if IsValid(ply) then return f(ent, ply, ...) end
+			local ok, r = pcall(f, ent, ply, ...)
+			if ok then return r end
+			local world = game and game.GetWorld and game.GetWorld()
+			if world and ply ~= world then
+				local ok2, r2 = pcall(f, ent, world, ...)
+				if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return r2 end
+			end
+			G.CPPISwallowed = G.CPPISwallowed + 1
+			if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(r)) end
+			return true
 		end
-		G.CPPISwallowed = G.CPPISwallowed + 1
-		if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(r)) end
-		return true
-	end
-	meta.CPPISetOwner = G.CPPIGuarded
-	return true
-end
+	end }, "CPPIOriginal", "CPPIGuarded"))
 
 -- Impact type guard. ACF decides what a shell hit from the target's prop-protection owner: no valid CPPI owner means
 -- "World" (ballistics_sv.lua Ballistics.GetImpactType), so the round takes the world-impact path and the part takes no
@@ -95,22 +105,18 @@ end
 -- player's and other PB vehicles', passed through them as map geometry. PB parts (Ent.PB_Unit, live or wreck) are
 -- props; every other entity gets ACF's own answer.
 G.ImpactFixed = 0
-function G.InstallImpact()
-	local b = ACF and ACF.Ballistics
-	local f = b and b.GetImpactType
-	if type(f) ~= "function" then return false, "ACF ballistics not loaded" end
-	if f == G.ImpactGuarded then return true end
-	G.ImpactOriginal = f
-	G.ImpactGuarded = function(trace, entityValue, ...)
-		if trace and not trace.HitWorld and entityValue and entityValue.PB_Unit and IsValid(entityValue) then
-			G.ImpactFixed = G.ImpactFixed + 1
-			return "Prop"
+Patch.Register(Legacy({ Name = "acf_impact", Watch = true, OnInstall = Mirror("ImpactOriginal", "ImpactGuarded"),
+	Get = function() return ACF and ACF.Ballistics and ACF.Ballistics.GetImpactType end,
+	Set = function(f) ACF.Ballistics.GetImpactType = f end,
+	Make = function(f)
+		return function(trace, entityValue, ...)
+			if trace and not trace.HitWorld and entityValue and entityValue.PB_Unit and IsValid(entityValue) then
+				G.ImpactFixed = G.ImpactFixed + 1
+				return "Prop"
+			end
+			return f(trace, entityValue, ...)
 		end
-		return f(trace, entityValue, ...)
-	end
-	b.GetImpactType = G.ImpactGuarded
-	return true
-end
+	end }, "ImpactOriginal", "ImpactGuarded"))
 
 -- ACF-3 ACF.GenerateLuaSeat (acf/core/utilities/util_sh.lua) starts with Player:CheckLimit("vehicles"). A baseplate
 -- regenerates its seat with its CPPI owner when the seat is removed or did not copy in a paste; a PB vehicle's parts
@@ -118,36 +124,34 @@ end
 -- 19 errors in one war). For an owner that is not a player the guarded call returns no seat, which every ACF caller
 -- handles (no seat is configured); a real player's call is ACF's own.
 G.SeatSkipped = 0
-function G.InstallSeat()
-	local f = ACF and ACF.GenerateLuaSeat
-	if type(f) ~= "function" then return false, "ACF seat generator not loaded" end
-	if f == G.SeatGuarded then return true end
-	G.SeatOriginal = f
-	G.SeatGuarded = function(entityValue, ply, ...)
-		if not (IsValid(ply) and ply.IsPlayer and ply:IsPlayer()) then
-			G.SeatSkipped = G.SeatSkipped + 1
-			return nil
+Patch.Register(Legacy({ Name = "acf_seat", Watch = true, OnInstall = Mirror("SeatOriginal", "SeatGuarded"),
+	Get = function() return ACF and ACF.GenerateLuaSeat end,
+	Set = function(f) ACF.GenerateLuaSeat = f end,
+	Make = function(f)
+		return function(entityValue, ply, ...)
+			if not (IsValid(ply) and ply.IsPlayer and ply:IsPlayer()) then
+				G.SeatSkipped = G.SeatSkipped + 1
+				return nil
+			end
+			return f(entityValue, ply, ...)
 		end
-		return f(entityValue, ply, ...)
-	end
-	ACF.GenerateLuaSeat = G.SeatGuarded
-	return true
-end
+	end }, "SeatOriginal", "SeatGuarded"))
 
+-- Install functions by guard (tests, sv_live). Each returns true, or false and why.
+function G.Install() return Patch.Install("acf_map_pen") end
+function G.InstallCPPI() return Patch.Install("cppi_owner") end
+function G.InstallImpact() return Patch.Install("acf_impact") end
+function G.InstallSeat() return Patch.Install("acf_seat") end
+
+local LABEL = {
+	{ G.Install, "ACF map-penetration loop guard" }, { G.InstallCPPI, "prop-protection owner guard" },
+	{ G.InstallImpact, "ACF impact-type guard (PB vehicles take damage)" }, { G.InstallSeat, "ACF seat guard (no seat for an owner that is not a player)" },
+}
 hook.Add("InitPostEntity", "PB_ACFGuards", function()
-	local ok, why = G.Install()
-	MsgN("[PB] ACF map-penetration loop guard: " .. (ok and "installed" or ("skipped: " .. tostring(why))))
-	ok, why = G.InstallCPPI()
-	MsgN("[PB] prop-protection owner guard: " .. (ok and "installed" or ("skipped: " .. tostring(why))))
-	ok, why = G.InstallImpact()
-	MsgN("[PB] ACF impact-type guard (PB vehicles take damage): " .. (ok and "installed" or ("skipped: " .. tostring(why))))
-	ok, why = G.InstallSeat()
-	MsgN("[PB] ACF seat guard (no seat for an owner that is not a player): " .. (ok and "installed" or ("skipped: " .. tostring(why))))
+	for _, l in ipairs(LABEL) do
+		local ok, why = l[1]()
+		MsgN("[PB] " .. l[2] .. ": " .. (ok and "installed" or ("skipped: " .. tostring(why))))
+	end
 end)
-if timer and timer.Create then -- survives ACF Lua refreshes
-	timer.Create("PB_ImpactGuardWatch", 15, 0, function() G.InstallImpact() G.InstallSeat() end)
-end
-if ACF and ACF.Ballistics then G.InstallImpact() end
-if ACF and ACF.GenerateLuaSeat then G.InstallSeat() end
-if FindMetaTable and FindMetaTable("Entity") and GAMEMODE then G.InstallCPPI() end -- lua refresh mid-game
-
+if timer and timer.Remove then timer.Remove("PB_ImpactGuardWatch") end -- replaced by the registry's watch
+if GAMEMODE then for _, l in ipairs(LABEL) do l[1]() end end -- Lua refresh mid-game

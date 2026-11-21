@@ -49,10 +49,14 @@ table.SortByMember = function() end
 game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 Hooks = {}
-hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end }
+hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end,
+	Remove = function(n, id) if Hooks[n] then Hooks[n][id] = nil end end }
 Concmds, ConVars = {}, {}
 concommand = { Add = function(n, fn) Concmds[n] = fn end }
-list = { Set = function() end }
+Listed = {}
+list = { Set = function(kind, key, val) Listed[kind .. "/" .. key] = val end }
+Props = {}
+properties = { Add = function(name, def) Props[name] = def end }
 spawnmenu = { AddToolMenuOption = function() end }
 local Chat = {}
 chat = { AddText = function(...) Chat[#Chat + 1] = { ... } end }
@@ -72,11 +76,13 @@ local PM = {}
 PM.__index = function(t, k)
 	if k == "PB_Key" or k == "PB_Row" then return nil end
 	if k == "VBar" then return Proxy() end
-	return function(me, ...) return Proxy() end
+	return Proxy() -- callable, so both panel:Method() and panel.Field:Method() work
 end
 PM.__call = function() return Proxy() end
 Proxy = function() return setmetatable({}, PM) end
-vgui = { Create = function() return Proxy() end }
+vgui = { Create = function() return Proxy() end, Register = function() end }
+derma = setmetatable({}, PM)
+Material = function() return Proxy() end
 local NumProxy = Proxy
 surface = setmetatable({}, { __index = function(_, k) if k == "GetTextSize" then return function() return 40, 12 end end return function() end end })
 cam = setmetatable({}, { __index = function() return function() end end })
@@ -161,6 +167,8 @@ local Used = {}
 for I = 1, 3 do Used[I] = Bases[I] end
 PB.ActiveBases = function() return Used end
 PB.CanEdit = function(p) return p.Admin == true end
+PB.Allowed = function(p, tier) return tier == "info" or p.Admin == true end
+PB.BaseIncome = function(b) return (5 + 2.5 * b:GetZonesHeld()) * b:GetIncomeMult() end
 PB.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() == id then return b end end end
 PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }
@@ -383,7 +391,7 @@ Check(Deliver("pb_say") >= 1, "wire: a general's banter line is sent to HUD play
 PB.Sched.Tasks.hud_feed(Now)  -- nothing yet
 Check(Count("pb_feed") == 0, "wire: no kill-feed message when nothing happened")
 for I = 1, 40 do Hooks.PB_UnitDied.PB_Feed({ Base = Used[(I % 3) + 1], Role = "MBT" }, { Base = Used[1], Role = "LT" }) end
-Hooks.OnNPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
+Hooks.PB_NPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
 Hooks.PlayerDeath.PB_Feed(Pleb, nil, { PB_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
 PB.Sched.Tasks.hud_feed(Now + 1)
 Check(Deliver("pb_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")
@@ -400,10 +408,15 @@ local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.PB_ZoneRings, false
 Check(Ok2, "client: zone rings drew (" .. tostring(Err2) .. ")")
 
 -- state snapshot -> menu
+dofile(Rel("lua/pb/cl_style.lua"))
+Check(PB.UI and PB.UI.C and type(PB.UI.Row) == "function", "client: style kit loads headless")
 dofile(Rel("lua/pb/cl_menu.lua"))
 Check(type(Concmds.pb_menu) == "function", "client: pb_menu console command registered")
-local Sub = Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat
-Check(type(Sub) == "function", "client: !pb chat hook registered")
+Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat), "client: the old !pb chat command is retired")
+Check(Listed["DesktopWindows/PBMenu"] and Listed["DesktopWindows/PBMenu"].icon == "pb/menu.png", "client: PB Command sits in the context menu")
+local Prop = Props.pb_command
+Check(Prop and Prop.Filter(nil, { Valid = true, GetClass = function() return "pb_base" end })
+	and not Prop.Filter(nil, { Valid = true, GetClass = function() return "prop_physics" end }), "client: right-click PB Command offered on PB bases only, not on props")
 
 -- Server snapshot as the real BuildShared/SendState would produce it, through the same Merge the client uses.
 Pending = nil

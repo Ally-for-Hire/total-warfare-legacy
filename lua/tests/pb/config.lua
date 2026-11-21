@@ -41,6 +41,10 @@ return {
 				expect(cv).to.exist()
 				expect(cv:GetDefault()).to.equal("0")
 				expect(PB.FakeDrive.Enabled()).to.equal(cv:GetBool())
+				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("0") -- background shortcuts are opt-in
+				expect(GetConVar("pb_soldier_fake_walk"):GetDefault()).to.equal("0")
+				expect(GetConVar("pb_render_trim"):GetDefault()).to.equal("0") -- visual perf hooks are opt-in
+				expect(GetConVar("pb_detail_lod"):GetDefault()).to.equal("0")
 			end,
 		},
 	},

@@ -136,6 +136,8 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
     remove_tree(gm / "data")
     (gm / "data" / "pb_selftest").mkdir(parents=True)
     (gm / "data" / "pb_selftest" / "job.txt").write_text(job_text)
+    (gm / "data" / "pb_bases").mkdir(parents=True, exist_ok=True)
+    (gm / "data" / "pb_bases" / "dev.txt").write_text("dev tools on (swarm run)")  # lua/pb/dev: live channel, AD2 harness
     pre = S.REPO / "dev" / "tools" / "runs" / "predecoded"  # prototype pre-decoded dupes (dev/tools/ad2_to_lua.py), if generated
     if pre.is_dir():
         for f in pre.glob("pre_*.txt"):

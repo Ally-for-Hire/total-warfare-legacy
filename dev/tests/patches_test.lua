@@ -1,0 +1,80 @@
+-- Patch registry (lua/pb/sv_patches.lua): one install per slot, restore only while ours, refresh-safe chaining, and a
+-- call-scoped swap that restores on error and nests.
+return function(check, root)
+	local patch = PB.Patches
+	local slot = { F = function(x) return "orig " .. tostring(x) end }
+	local acfOrig = slot.F
+	local made = 0
+	local function Spec()
+		return { Name = "test_slot", Get = function() return slot.F end, Set = function(f) slot.F = f end,
+			Make = function(orig) made = made + 1 return function(x) return "wrapped " .. orig(x) end end }
+	end
+	patch.Register(Spec())
+	check(patch.Install("test_slot") == true and slot.F(1) == "wrapped orig 1", "patches: install wraps the original")
+	check(patch.Install("test_slot") == true and made == 1 and slot.F(1) == "wrapped orig 1", "patches: installing twice does not wrap twice")
+	check(patch.Installed("test_slot"), "patches: Installed sees our replacement in the slot")
+
+	-- A PB Lua refresh registers the entry again while the old replacement is installed: the new replacement wraps the
+	-- addon's original, not the old wrapper.
+	patch.Register(Spec())
+	check(patch.Install("test_slot") == true and slot.F(2) == "wrapped orig 2", "patches: a PB refresh rewraps the original, not our old wrapper")
+
+	-- An addon refresh puts its own function back: the watch installs again over the new original.
+	local newer = function(x) return "new " .. tostring(x) end
+	slot.F = newer
+	patch.Verify()
+	check(slot.F(3) == "new 3", "patches: Verify leaves entries without Watch alone")
+	local e = patch.ByName.test_slot
+	e.Watch = true
+	patch.Verify()
+	check(slot.F(3) == "wrapped new 3", "patches: Verify reinstalls a watched entry over the addon's new function")
+
+	-- Someone else wrapped over ours: restoring must not throw their wrapper away.
+	local theirs = function(x) return "theirs " .. tostring(x) end
+	slot.F = theirs
+	check(patch.Restore("test_slot") == false and slot.F == theirs, "patches: restore leaves a slot someone else replaced since")
+	patch.Install("test_slot")
+	check(patch.Restore("test_slot") == true and slot.F == theirs and not patch.Installed("test_slot"), "patches: restore puts the original back while ours")
+
+	-- Check refuses an original it does not know.
+	local s2 = Spec()
+	s2.Name, s2.Check = "test_checked", function(o) if o == acfOrig then return true end return false, "changed" end
+	patch.Register(s2)
+	local ok, why = patch.Install("test_checked")
+	check(ok == false and why == "changed" and slot.F == theirs, "patches: Check refuses an unknown original and changes nothing")
+	slot.F = nil
+	ok, why = patch.Install("test_slot")
+	check(ok == false and why ~= nil, "patches: a missing slot is reported, not wrapped")
+	patch.Register(Spec())
+	slot.F = acfOrig
+	patch.Install("test_slot")
+	patch.RestoreAll()
+	check(slot.F == acfOrig, "patches: RestoreAll puts every original back")
+
+	-- An older PB replacement the registry never saw (a load before it existed): Stale names its original.
+	local oldGuard = function(x) return "old guard " .. tostring(x) end
+	local s3 = Spec()
+	s3.Name, s3.Check = "test_checked", function(o) if o == acfOrig then return true end return false, "changed" end
+	s3.Stale = function(cur) if cur == oldGuard then return acfOrig end end
+	patch.Register(s3)
+	slot.F = oldGuard
+	check(patch.Install("test_checked") == true and slot.F(4) == "wrapped orig 4", "patches: an older PB replacement is unwrapped to its original")
+	patch.Restore("test_checked")
+	check(slot.F == acfOrig, "patches: restoring after a stale replacement puts the real original back")
+
+	-- With: scoped value, restored on return and on error, nested swaps restore in order.
+	local t = { V = "a" }
+	local r1, r2 = patch.With(t, "V", "b", function(x) return t.V, x end, 7)
+	check(r1 == "b" and r2 == 7 and t.V == "a", "patches: With sets the value for the call and returns its results")
+	local raised = pcall(patch.With, t, "V", "c", function() error("boom") end)
+	check(not raised and t.V == "a", "patches: With restores the value when the call throws")
+	patch.With(t, "V", "outer", function()
+		patch.With(t, "V", "inner", function() end)
+		check(t.V == "outer", "patches: a nested With restores the outer value")
+	end)
+	check(t.V == "a", "patches: the outer With restores the first value")
+	patch.ByName.test_slot, patch.ByName.test_checked = nil, nil
+	for i = #patch.Order, 1, -1 do
+		if patch.Order[i] == "test_slot" or patch.Order[i] == "test_checked" then table.remove(patch.Order, i) end
+	end
+end

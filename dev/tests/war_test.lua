@@ -35,4 +35,25 @@ return function(check, root)
 	check(cands and #cands > 0 and under == 0, "war: an aimed start uses only the aimed (surface) piece, never a bigger one under the map")
 	PB.Nav = savedNav
 	util, CONTENTS_SOLID, CONTENTS_WATER = saved.util, saved.CS, saved.CW
+
+	-- Ending a war removes only the bases the war made; hand-placed (persistent) bases stay and stay saved.
+	local function FakeBase(war)
+		local b = { Removed = false, War = war, Persist = not war }
+		function b:GetWarMade() return self.War end
+		function b:SetWarMade(v) self.War = v end
+		function b:SetPersistent(v) self.Persist = v end
+		function b:Remove() self.Removed = true end
+		return b
+	end
+	local savedAB, savedZones = PB.ActiveBases, PB.Zones
+	local manual, made = FakeBase(false), FakeBase(false)
+	PB.War.Tag(made)
+	check(made.War == true and made.Persist == false, "war: a war-made base is tagged and never saved with the map")
+	PB.ActiveBases = function() return { manual, made } end
+	PB.Zones = { ClearAuto = function() end }
+	PB.War.End(nil)
+	check(made.Removed and not manual.Removed, "war: ending the war removes the war's bases and keeps a hand-placed base")
+	PB.War.End(nil, true)
+	check(manual.Removed, "war: 'end all' removes every base")
+	PB.ActiveBases, PB.Zones = savedAB, savedZones
 end

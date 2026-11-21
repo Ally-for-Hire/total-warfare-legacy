@@ -30,29 +30,38 @@ when it is out of date).
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
 | `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sv_debug.lua |
+| `pb_detail_lod` | 0 | 0 - 1 | 1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range. | lua/pb/sh_config.lua |
+| `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles engage targets. | lua/pb/sh_config.lua |
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
+| `pb_fake_drive_unseen` | 0 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
 | `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
-| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/sv_live.lua |
+| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |
 | `pb_max_npcs` | 12 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
 | `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
 | `pb_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/pb/sh_config.lua |
 | `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |
 | `pb_players_hostile` | 0 | 0 - 1 | 1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*). | lua/pb/sh_config.lua |
-| `pb_safe_zone` | 1 | 0 - 1 | 1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire. | lua/pb/sh_config.lua |
+| `pb_render_trim` | 0 | 0 - 1 | 1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/pb/sh_config.lua |
+| `pb_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot: a vehicle parked by a base it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/pb/sh_config.lua |
+| `pb_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/pb/sh_config.lua |
+| `pb_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/pb/sh_config.lua |
+| `pb_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/pb/sh_config.lua |
 | `pb_soldier_acf_damage` | 4 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
+| `pb_soldier_fake_walk` | 0 | 0 - 1 | 1 = soldiers no player can see are slid along their path instead of walking (faster). Opt-in: they can end up above or below the ground. | lua/pb/sh_config.lua |
 | `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is never a capture zone and is a safe zone. | lua/pb/sh_config.lua |
 | `pb_spawn_interval` | 20 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
 | `pb_squad_size` | 3 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base). | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
+| `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sv_vnav.lua |
 | `pb_wreck_time` | 25 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
 | `pb_zone_count` | 7 | 0 - 26 | Auto-generated capture zones per map. | lua/pb/sh_config.lua |
@@ -66,7 +75,7 @@ when it is out of date).
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers and hunted warning). | lua/pb/cl_hud.lua |
 | `pb_hud_banter` | 1 | Show the generals' banter on the HUD radio feed (each line says what that general just decided). | lua/pb/cl_hud.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/cl_hud.lua |
-| `pb_hud_feed` | 0 | Show the PB kill feed (GMod's own kill feed already lists NPC deaths). | lua/pb/cl_hud.lua |
+| `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/cl_hud.lua |
 | `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/cl_hud.lua |
 | `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/cl_hud.lua |
 | `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/cl_hud.lua |
@@ -85,15 +94,15 @@ when it is out of date).
 | `pb_clear_units` | Remove every live PB vehicle (admins). | lua/pb/sv_unit.lua |
 | `pb_debug` | PB debug status (same as pb_debug_status) | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/dev/sv_debug_dev.lua |
+| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
@@ -107,19 +116,19 @@ when it is out of date).
 | `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/cl_hud.lua |
-| `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/sv_live.lua |
-| `pb_menu` | Open the PB menu. | lua/pb/cl_menu.lua |
+| `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/dev/sv_live.lua |
+| `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at as your side's objective for 2 minutes. | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call the nearest friendly infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |
 | `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
 | `pb_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/pb/sv_vnav.lua |
-| `pb_war_end` | End the current war: every PB base, its units and the auto zones are removed. | lua/pb/sv_war.lua |
+| `pb_war_end` | End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base. | lua/pb/sv_war.lua |
 | `pb_war_start` | Start a war where the (host) player is aiming, same as the menu's Start a war here. | lua/pb/sv_war.lua |
 
 ## Hooks PB fires
@@ -135,6 +144,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATLaunched` | lua/pb/sv_infantry_at.lua, lua/pb/sv_infantry_swep.lua |
 | `PB_ATOutcome` | lua/pb/sv_infantry_at.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
+| `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |
 | `PB_SquadSpawned` | lua/pb/sv_infantry.lua |
@@ -161,7 +171,13 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
-| `lua/pb/cl_menu.lua` | PB Menu. |
+| `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
+| `lua/pb/cl_style.lua` | PB style kit (client). |
+| `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
+| `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
+| `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |
+| `lua/pb/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
+| `lua/pb/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/pb/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
@@ -193,19 +209,21 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
 | `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
-| `lua/pb/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
 | `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
 | `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring, plain-language error text,... |
 | `lua/pb/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
 | `lua/pb/sv_paste.lua` | PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so spawning a vehicle never... |
 | `lua/pb/sv_paste_constraints.lua` | Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526) with Player == nil and... |
+| `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
+| `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |
+| `lua/pb/sv_world.lua` | Nobody fights under the map. |
 | `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |
 | `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
 | `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |

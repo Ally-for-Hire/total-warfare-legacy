@@ -19,6 +19,16 @@ local P = PB.Paste
 -- every P.StepEvery ticks: a vehicle builds over several seconds at a small share of each tick instead of in a burst.
 P.SliceMs = 2.5
 P.StepEvery = 2
+-- A tick that overran the slice (one part can cost 20-110 ms: an ACF crew seat or gearbox) is paid back: the paste rests
+-- that many slices' worth of ticks (at most REST_MAX), so heavy parts never stack and a vehicle builds over seconds.
+local REST_MAX = 66
+P.Rest = 0
+
+--- Rest ticks owed after a paste tick of Ms.
+function P.RestTicks(ms)
+	if ms <= P.SliceMs then return 0 end
+	return math.min(REST_MAX, math.floor((ms - P.SliceMs) / P.SliceMs))
+end
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
@@ -135,11 +145,6 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
-local function AllowTool(name, ...)
-	if name == "CanTool" then return true end
-	return P.HookRun(name, ...)
-end
-
 local function ApplyMod(job, ent, kind, data)
 	local fn = duplicator.EntityModifiers[kind]
 	if not fn then return end
@@ -152,10 +157,12 @@ local function ApplyMod(job, ent, kind, data)
 	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
 	if CLIP_MODS[kind] then
-		P.HookRun = hook.Run
-		hook.Run = AllowTool
-		ok, err = pcall(fn, ClipOwner, ent, data)
-		hook.Run = P.HookRun
+		-- CanTool always passes for the stand-in owner, for this call only (PB.Patches.With restores hook.Run).
+		local orig = hook.Run
+		ok, err = pcall(PB.Patches.With, hook, "Run", function(name, ...)
+			if name == "CanTool" then return true end
+			return orig(name, ...)
+		end, fn, ClipOwner, ent, data)
 	else
 		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
@@ -414,14 +421,14 @@ end
 function P.Run(dupe, pos, ang)
 	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return nil, "no entities" end
 	local job = NewJob(dupe, pos, ang)
-	DisablePropCreateEffect = true
-	local ok, err = pcall(function() -- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
+	-- No spawn effect for PB parts while it builds (the previous value comes back afterwards).
+	local ok, err = pcall(PB.Patches.With, _G, "DisablePropCreateEffect", true, function()
+		-- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
 		local co = coroutine.create(Build)
 		local r1, r2 = coroutine.resume(co, job)
 		if r1 and coroutine.status(co) ~= "dead" then r1, r2 = coroutine.resume(co) end
 		if not r1 then error(r2, 0) end
 	end)
-	DisablePropCreateEffect = nil
 	if not ok then Discard(job) return nil, tostring(err) end
 	return Valid(job), nil, job
 end
@@ -433,10 +440,7 @@ function P.WarmPart(src, pos, ang)
 	if type(src) ~= "table" or CHIPS[src.Class] then return false end
 	local job = NewJob(nil, pos, ang)
 	job.Warm = true
-	local was = DisablePropCreateEffect
-	DisablePropCreateEffect = true
-	local ok, err = pcall(Spawn, job, 1, src)
-	DisablePropCreateEffect = was
+	local ok, err = pcall(PB.Patches.With, _G, "DisablePropCreateEffect", true, Spawn, job, 1, src)
 	local made = IsValid(job.Created[1])
 	Discard(job)
 	return ok and made, not ok and tostring(err) or job.Why or (not made and "removed while finishing") or nil
@@ -477,13 +481,12 @@ function P.Step()
 	if job.Opts.Alive and not job.Opts.Alive() then return Close(job, "aborted: the owner is gone") end
 	local t0 = SysTime()
 	Deadline = t0 + P.SliceMs / 1000
-	DisablePropCreateEffect = true
-	local ok, res = coroutine.resume(job.Co, job)
-	DisablePropCreateEffect = nil
+	local ok, res = PB.Patches.With(_G, "DisablePropCreateEffect", true, coroutine.resume, job.Co, job)
 	Deadline = math.huge
 	local ms = (SysTime() - t0) * 1000
 	job.Ticks = job.Ticks + 1
 	job.MaxMs = math.max(job.MaxMs, ms)
+	P.Rest = P.RestTicks(ms)
 	if job.InFinal then job.FinalMs, job.InFinal = ms, false end -- the tick after the "final" yield is the final tick
 	if res == "final" then job.InFinal = true end
 	if not ok then return Close(job, res) end
@@ -493,5 +496,6 @@ end
 local StepTick = 0
 PB.Sched.Every("paste_step", 0, function()
 	StepTick = StepTick + 1
+	if P.Rest > 0 then P.Rest = P.Rest - 1 return end
 	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end
 end)

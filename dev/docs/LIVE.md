@@ -3,6 +3,9 @@
 Headless runs (`dev/tools/swarm.py`) cannot see the client: HUD, sound, FPS, entering vehicles, the owner's other addons.
 Live testing runs PB in the owner's real game and reads what happens.
 
+The live tools live in `lua/pb/dev/` (never shipped). The server loads them only when `data/pb_bases/dev.txt` exists or
+`pb_dev 1` was set before the map loaded; without that, none of `pb_live*` exists.
+
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
@@ -10,7 +13,7 @@ Live testing runs PB in the owner's real game and reads what happens.
 | `python dev/tools/live.py report [--seats]` | `pb_live_report`: writes and prints `data/pb_live/report.json` |
 | `python dev/tools/live.py watch` | follows `garrysmod/console.log` and prints PB problem lines only (errors, recycles, give-ups, paste failures, team kills) |
 
-With `pb_live 1` the server also writes the report every 10 s (short windows, so bursts a player feels are not averaged away) (`lua/pb/sv_live.lua`): server tick health (average,
+With `pb_live 1` the server also writes the report every 10 s (short windows, so bursts a player feels are not averaged away) (`lua/pb/dev/sv_live.lua`): server tick health (average,
 worst, frames over 50/100 ms), PB's own ms per tick and heap, Lua errors from every addon (deduplicated, PB's flagged),
 units and their trouble, team kills, paste and prop-protection counters, and each human player's own seats with the
 ACF state that decides entry (unlinked crew, all crew killed, seat legality). `report --seats` additionally asks every
@@ -36,6 +39,7 @@ kills, lag windows).
 | `acfdmg` | one ACF hit on a soldier outside its safe zone, scaled and unscaled (the ratio is `pb_soldier_acf_damage`), the infantry missile warheads, and its speed 0.3 s after a non-lethal blast with a huge push |
 | `botcost` | microseconds per call of each step of a soldier's movement tick (Approach, FaceTowards, IsStuck, GetPos, path:Update, path:GetCurrentGoal) and of a whole BehaveUpdate, on one live soldier; plus stuck and goal counts and the average / slowest speed of soldiers with a goal |
 | `entthink` | 5 s: ms per second each live scripted entity class spends in its own Think, BehaveUpdate, BodyUpdate and physics methods (what hook profiles cannot see); class tables are restored exactly |
+| `dmgcheck` | why a player cannot hurt PB vehicles: per unit spawn protection and distance home, and every `ACF_PreDamageEntity` hook that refuses a hit from the host on one part (with its source) |
 | `bases` | each base entity's faction, collision group and solid type (bases collide with nothing) |
 | `banter` | whether the general banter is loaded, lines said, per base whether its general's intent callback is hooked and its target |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |

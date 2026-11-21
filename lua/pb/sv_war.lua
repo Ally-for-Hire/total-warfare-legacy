@@ -221,6 +221,12 @@ local function PresetWants(cands, count)
 	return want
 end
 
+--- Marks Base as made by a war: "End the war" removes it, and it is never written to the map's save.
+function War.Tag(base)
+	if base.SetWarMade then base:SetWarMade(true) end
+	base:SetPersistent(false)
+end
+
 local function BaseAt(ground, face, ply, cfg)
 	local base = ents.Create("pb_base")
 	if not IsValid(base) then return end
@@ -231,6 +237,7 @@ local function BaseAt(ground, face, ply, cfg)
 	if not IsValid(base) then return end
 	if IsValid(ply) then base.PBState.OwnerSID = ply:SteamID64() end
 	if cfg then base:ApplyConfig(cfg) end
+	War.Tag(base)
 	return base
 end
 
@@ -363,7 +370,7 @@ function War.Start(ply, args, fromPending)
 
 	local all = PB.ActiveBases()
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
-	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Open the menu to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Hold C and open PB Command to join a side.", false)
 	return made
 end
 
@@ -385,24 +392,31 @@ PB.Sched.Every("war_pending", 3, function(now)
 	end
 end)
 
-function War.End(ply)
-	local n = 0
-	for _, b in ipairs(PB.ActiveBases()) do b:Remove() n = n + 1 end
+--- Ends the war: removes the bases it placed (War.Tag) with their units, and the auto zones. Hand-placed bases stay;
+--- All removes every base.
+function War.End(ply, all)
+	local n, kept = 0, 0
+	for _, b in ipairs(PB.ActiveBases()) do
+		if all or (b.GetWarMade and b:GetWarMade()) then b:Remove() n = n + 1 else kept = kept + 1 end
+	end
 	PB.Zones.ClearAuto()
-	hook.Run("PB_ZonesChanged")
-	Say(ply, n > 0 and ("War ended: " .. n .. " bases and all their units were removed.") or "There was no war to end.", n == 0)
+	if hook and hook.Run then hook.Run("PB_ZonesChanged") end
+	local text = n > 0 and ("War ended: " .. n .. " bases and all their units were removed.") or "There was no war to end."
+	if kept > 0 then text = text .. " " .. kept .. " hand-placed base(s) kept (pb_war_end all removes every base)." end
+	Say(ply, text, n == 0)
 end
 
 concommand.Add("pb_war_start", function(ply)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
-	if not IsValid(host) or (IsValid(ply) and not (ply:IsListenServerHost() or PB.CanEdit(ply))) then return end
+	if not IsValid(host) or not PB.Allowed(ply, "edit") then return end
 	War.Start(host, { sides = 2 })
 end, nil, "Start a war where the (host) player is aiming, same as the menu's Start a war here.")
 
-concommand.Add("pb_war_end", function(ply)
-	if IsValid(ply) and not (ply:IsListenServerHost() or PB.CanEdit(ply)) then return end
-	War.End(ply)
-end, nil, "End the current war: every PB base, its units and the auto zones are removed.")
+concommand.Add("pb_war_end", function(ply, _, args)
+	local all = args[1] == "all"
+	if not PB.Allowed(ply, all and "debug" or "destructive") then return end
+	War.End(ply, all)
+end, nil, "End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base.")
 
 --- The side that needs a hand most: fewest vehicles, then least supply.
 function War.WeakestBase()

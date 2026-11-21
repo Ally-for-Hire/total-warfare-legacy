@@ -427,7 +427,7 @@ net.Receive(PB.Net.Cmd, function(len, ply)
 		end
 		return
 	end
-	if not spec.Public and not PB.CanEdit(ply) then return Reply(ply, "Only admins can change that. You can still join a side from the menu.", true) end
+	if not spec.Public and not PB.Allowed(ply, spec.Tier or "edit") then return Reply(ply, "Only admins can change that. You can still join a side from the menu.", true) end
 
 	local size = net.ReadUInt(16)
 	if size == 0 or size > NC.MaxCmdBytes or size * 8 > len then return end
@@ -452,7 +452,9 @@ PB.TypeIndex = {}
 for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end
 
 local MAX_VEH, MAX_SQUAD, MAX_WORDS = 96, 24, 15
-local Mk = { N = 0, X = {}, Y = {}, Z = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {} }
+-- Ent: the entity a marker follows on the client while it is in the client's PVS (baseplate, a squad's first soldier;
+-- 0 none); X, Y, Z: where it is, for a client that cannot see the entity.
+local Mk = { N = 0, X = {}, Y = {}, Z = {}, Ent = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {} }
 local Words, WordIdx = {}, {}
 local BaseIdx = {}
 
@@ -467,11 +469,7 @@ end
 
 local function Q(n) return math.Clamp(math.floor(n + 0.5), -32768, 32767) end
 
---- Per-second income of a base (the same formula the commander uses to pay it; see sv_commander.lua).
-local function Income(b)
-	local d = PB.Difficulty[math.Clamp(b:GetDifficulty(), 1, 4)]
-	return (5 + 2.5 * b:GetZonesHeld()) * d.Income * b:GetIncomeMult()
-end
+local function Income(b) return PB.BaseIncome(b) end -- the formula the commander pays with (sv_intel.lua)
 
 local function Collect()
 	table.Empty(Words) table.Empty(WordIdx)
@@ -482,7 +480,10 @@ local function Collect()
 		local bi = u.Alive and u.Activated and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
 		if bi then
 			n = n + 1
-			Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(u.Pos.x), Q(u.Pos.y), Q(u.Pos.z), bi
+			local bp = u.Baseplate
+			local pos = IsValid(bp) and bp:GetPos() or u.Pos
+			Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(pos.x), Q(pos.y), Q(pos.z), bi
+			Mk.Ent[n] = IsValid(bp) and bp:EntIndex() or 0
 			Mk.Role[n] = PB.TypeIndex[u.Role] or 0
 			Mk.Health[n] = math.Clamp(math.floor(u.Health * 15), 0, 15)
 			Mk.Eng[n] = u.Target ~= nil and u.Target.Visible == true
@@ -500,7 +501,11 @@ local function Collect()
 			if bi then
 				s = s + 1
 				n = n + 1
-				Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(sq.Pos.x), Q(sq.Pos.y), Q(sq.Pos.z), bi
+				local lead
+				for _, m in ipairs(sq.Members) do if IsValid(m) then lead = m break end end
+				local pos = lead and lead:GetPos() or sq.Pos
+				Mk.X[n], Mk.Y[n], Mk.Z[n], Mk.Base[n] = Q(pos.x), Q(pos.y), Q(pos.z), bi
+				Mk.Ent[n] = lead and lead:EntIndex() or 0
 				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
 				local o = sq.Order
 				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
@@ -538,7 +543,7 @@ end
 
 local Hunt = {}
 
-PB.Sched.Every("hud_units", 1, function()
+PB.Sched.Every("hud_units", 0.5, function()
 	local to = {}
 	for _, p in ipairs(player.GetHumans()) do
 		if p:GetInfoNum("pb_hud", 1) ~= 0 then to[#to + 1] = p end
@@ -571,6 +576,7 @@ PB.Sched.Every("hud_units", 1, function()
 		for i = 1, nMk do
 			net.WriteUInt(Mk.Base[i], 3)
 			net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
+			net.WriteUInt(Mk.Ent[i], MAX_EDICT_BITS)
 			net.WriteUInt(Mk.Health[i], 4)
 			net.WriteUInt(Mk.Role[i], 3)
 			net.WriteBool(Mk.Eng[i])
@@ -622,7 +628,8 @@ hook.Add("PB_UnitDied", "PB_Feed", function(u, killer)
 	Record(1, u.Base:EntIndex(), PB.TypeIndex[u.Role] or 0, "", kk, kb, kr, "")
 end)
 
-hook.Add("OnNPCKilled", "PB_Feed", function(npc, attacker, inflictor)
+hook.Remove("OnNPCKilled", "PB_Feed")
+hook.Add("PB_NPCKilled", "PB_Feed", function(npc, attacker, inflictor)
 	local sq = npc.PB_Squad
 	if not (sq and IsValid(sq.Base)) then return end
 	local kk, kb, kr, kn = Actor(attacker)

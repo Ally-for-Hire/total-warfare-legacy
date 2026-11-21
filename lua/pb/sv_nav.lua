@@ -429,7 +429,7 @@ timer.Create("PB_NavRetry", 10, 0, function()
 	if #player.GetAll() > 0 or #PB.ActiveBases() > 0 then Nav.Build(true) end
 end)
 concommand.Add("pb_nav_rebuild", function(ply)
-	if IsValid(ply) and not PB.CanEdit(ply) then return end
+	if not PB.Allowed(ply, "destructive") then return end
 	Nav.Build(true)
 end, nil, "Rebuild PB's navigation for this map (slow; the result is cached).")
 

@@ -12,11 +12,47 @@ ENT.PrintName = "PB Soldier"
 ENT.Spawnable = false
 ENT.AutomaticFrameAdvance = true
 
-if CLIENT then return end
+-- The weapon is drawn by the client: a clientside model bonemerged onto the soldier, drawn right after the body (its bones
+-- are set up then). A server prop_dynamic bonemerge was valid, parented and merged on the server (live anims probe), yet
+-- clients drew it floating at the soldier's origin with zero angles. The server only names the model (NW2 "PBWep").
+if CLIENT then
+	function ENT:Draw()
+		self:DrawModel()
+		local mdl = self:GetNW2String("PBWep", "")
+		local w = self.PB_Wep
+		if mdl == "" then
+			if IsValid(w) then w:Remove() self.PB_Wep = nil end
+			return
+		end
+		if not IsValid(w) or w.PB_Mdl ~= mdl then
+			if IsValid(w) then w:Remove() end
+			w = ClientsideModel(mdl, RENDERGROUP_OPAQUE)
+			if not IsValid(w) then return end
+			w:SetParent(self)
+			w:AddEffects(EF_BONEMERGE)
+			w:SetNoDraw(true)
+			w.PB_Mdl = mdl
+			self.PB_Wep = w
+		end
+		w:DrawModel()
+	end
+	function ENT:OnRemove()
+		if IsValid(self.PB_Wep) then self.PB_Wep:Remove() end
+	end
+	return
+end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
-local ANIM_FAR2 = 4500 * 4500 -- past this from every human the server stops animating the soldier
+local FAKE_WALK_DT, WALK_SPEED, RUN_SPEED, FACE_AHEAD = 0.2, 110, 230, 60 -- faked walk: think rate (s), speeds (u/s)
+-- Animation and the engine's NextBot movement are server-side: a soldier nobody can see is neither animated nor moved
+-- by the engine (it walks a faked path, ENT:FakeWalk). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
+-- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
+-- between (one trace).
+local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
+local WatchTr = {}
+local WatchData = { output = WatchTr, mask = MASK_SOLID_BRUSHONLY }
+local WatchEnd = Vector()
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread, and
@@ -33,10 +69,37 @@ local DEFAULT_WEAPON = "weapon_smg1"
 for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
+--- True when some living human could see Pos (near, or far but in front of them).
+local function Watched(pos)
+	local px, py, pz = pos.x, pos.y, pos.z
+	for _, p in ipairs(player.GetHumans()) do
+		if p:Alive() then
+			local eye = p:EyePos()
+			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+			local d2 = dx * dx + dy * dy + dz * dz
+			if d2 < WATCH_NEAR2 then return true end
+			if d2 < ANIM_VIEW2 then
+				local a = p:GetAimVector()
+				if d2 < ANIM_NEAR2 or (a.x * dx + a.y * dy + a.z * dz) > ANIM_VIEW_COS * math.sqrt(d2) then
+					WatchEnd:SetUnpacked(px, py, pz + 48)
+					WatchData.start, WatchData.endpos = eye, WatchEnd
+					if not util.TraceLine(WatchData).Hit then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+PB.SoldierWatched = Watched
+
 function ENT:Initialize()
 	self:SetModel(self.PBModel or "models/combine_soldier.mdl")
 	self:SetHealth(self.PBHealth or 50)
 	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72))
+	-- Aim pose parameters of this model (HL2 humans: aim_yaw, aim_pitch), with their ranges; -1 when it has none.
+	self.AimYaw, self.AimPitch = self:LookupPoseParameter("aim_yaw"), self:LookupPoseParameter("aim_pitch")
+	if self.AimYaw >= 0 then self.AimYawMin, self.AimYawMax = self:GetPoseParameterRange(self.AimYaw) end
+	if self.AimPitch >= 0 then self.AimPitchMin, self.AimPitchMax = self:GetPoseParameterRange(self.AimPitch) end
 	-- A physics shadow that follows the bot: ACF deals damage only to entities with a physics object (ACF.Check), so
 	-- without it every ACF round and blast hit a soldier and did nothing. Locomotion is unchanged (the shadow follows).
 	self:PhysicsInitShadow(false, false)
@@ -69,31 +132,15 @@ function ENT:SelectWeapon(class)
 	local w = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
 	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, w
 	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
-	if IsValid(self.WeaponEnt) then
-		self.WeaponEnt:SetModel(w.Model)
-		self.WeaponEnt.PB_WeaponClass = self.WeaponClass
-		return
-	end
-	-- The visual weapon is attached one tick after spawn: during Initialize the body is not set up yet and a bonemerge
-	-- onto it does not show.
-	local me = self
+	if IsValid(self.WeaponEnt) then self.WeaponEnt:Remove() self.WeaponEnt = nil end -- the old server prop (Lua refresh)
+	self:SetNW2String("PBWep", w.Model)
+end
+-- A Lua refresh: soldiers already alive drop the old server weapon prop for the client-drawn one.
+if ents and ents.FindByClass then
 	timer.Simple(0, function()
-		if not IsValid(me) or IsValid(me.WeaponEnt) then return end
-		local p = ents.Create("prop_dynamic")
-		if not IsValid(p) then return end
-		p:SetModel((WEAPONS[me.WeaponClass] or w).Model)
-		p:SetPos(me:GetPos())
-		p:SetAngles(me:GetAngles())
-		p:SetParent(me)
-		p:SetMoveType(MOVETYPE_NONE)
-		p:SetSolid(SOLID_NONE)
-		p:Spawn()
-		p:AddEffects(bit.bor(EF_BONEMERGE, EF_BONEMERGE_FASTCULL))
-		p:SetColor(Color(255, 255, 255, 255))
-		-- GetClass on the visual returns prop_dynamic; PB's AT code reads the launcher through this field instead.
-		p.PB_WeaponClass = me.WeaponClass
-		me.WeaponEnt = p
-		me:DeleteOnRemove(p)
+		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
+			if IsValid(e.WeaponEnt) and e.WeaponClass then e:SelectWeapon(e.WeaponClass) end
+		end
 	end)
 end
 
@@ -122,7 +169,8 @@ local function AddXYZ(e, x, y, z)
 	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 
-local ScanNear = {}
+local ScanNear, GridPos = {}, Vector()
+local function SPosOf(grid, slot) GridPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot]) return GridPos end
 function ENT:Scan()
 	local base = self.PB_Base
 	Here, N = self:GetPos(), 0
@@ -134,17 +182,21 @@ function ENT:Scan()
 	grid.Build(CurTime())
 	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
 	local view = self.Wep and self.Wep.Range or 3200
+	local camp = PB.CV.SafeZone:GetBool()
 	ViewR2 = view * view
 	for i = 1, grid.Near(Here.x, Here.y, view, ScanNear) do
 		local slot = ScanNear[i]
 		local k, r = kind[slot], ref[slot]
 		if k == 2 then
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
-			if PB.BasesHostile(aux[slot].Base, base) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+			-- No spawn camping (pb_safe_zone): enemies still at home are targets only while they fight.
+			local sb = aux[slot].Base
+			if PB.BasesHostile(sb, base) and (r.Enemy or not (camp and PB.InSafeZone(sb, SPosOf(grid, slot)))) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif k == 1 then
 			local u = r
-			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) then Add(u.Baseplate, u.Pos) end
-		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT or PB.PlayerHostileTo(r, base)) then
+			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) and not u.InSafe
+				and not (camp and u.AtHome and not (u.Target and u.Target.Visible)) then Add(u.Baseplate, u.Pos) end
+		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT and not PB.IgnoresPlayer(r) or PB.PlayerHostileTo(r, base)) then
 			Add(r, r:GetPos())
 		end
 	end
@@ -165,13 +217,25 @@ end
 -- HL2 models name activities by weapon; the first one this model actually has is used.
 local ANIMS = {
 	rifle  = { run = { ACT_RUN_RIFLE, ACT_RUN_AIM_RIFLE, ACT_RUN }, walk = { ACT_WALK_RIFLE, ACT_WALK_AIM_RIFLE, ACT_WALK },
+		runAim = { ACT_RUN_AIM_RIFLE, ACT_RUN_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_AIM_RIFLE, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_SMG1, ACT_IDLE_RIFLE, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_SMG1, ACT_IDLE_ANGRY, ACT_IDLE_SMG1, ACT_IDLE },
 		fire = { ACT_GESTURE_RANGE_ATTACK_SMG1, ACT_GESTURE_RANGE_ATTACK_AR2 } },
 	pistol = { run = { ACT_RUN_PISTOL, ACT_RUN }, walk = { ACT_WALK_PISTOL, ACT_WALK }, idle = { ACT_IDLE_PISTOL, ACT_IDLE },
+		runAim = { ACT_RUN_AIM_PISTOL, ACT_RUN_PISTOL, ACT_RUN }, walkAim = { ACT_WALK_AIM_PISTOL, ACT_WALK_PISTOL, ACT_WALK },
 		angry = { ACT_IDLE_ANGRY_PISTOL, ACT_IDLE_ANGRY, ACT_IDLE }, fire = { ACT_GESTURE_RANGE_ATTACK_PISTOL } },
 	rpg    = { run = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walk = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
+		runAim = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_RPG, ACT_IDLE_SMG1, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_RPG, ACT_IDLE_ANGRY, ACT_IDLE }, fire = {} },
 }
+-- HL2's weapon tables: a shotgun is carried like a rifle but aimed, held ready and fired with its own poses; an AR2 is
+-- held like an SMG and fired with its own gesture.
+local RIFLE = ANIMS.rifle
+ANIMS.shotgun = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle,
+	runAim = { ACT_RUN_AIM_SHOTGUN, ACT_RUN_AIM_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_AIM_SHOTGUN, ACT_WALK_AIM_RIFLE, ACT_WALK },
+	angry = { ACT_IDLE_ANGRY_SHOTGUN, ACT_IDLE_SHOTGUN_AGITATED, ACT_IDLE_ANGRY_SMG1, ACT_IDLE },
+	fire = { ACT_GESTURE_RANGE_ATTACK_SHOTGUN, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
+ANIMS.ar2 = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle, runAim = RIFLE.runAim, walkAim = RIFLE.walkAim, angry = RIFLE.angry,
+	fire = { ACT_GESTURE_RANGE_ATTACK_AR2, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
 local function Pick(me, items)
 	for _, a in ipairs(items or {}) do if a and me:SelectWeightedSequence(a) >= 0 then return a end end
 	return items and items[#items] or ACT_IDLE
@@ -179,10 +243,12 @@ end
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
 	local kind = me.Wep and me.Wep.Act
-	local t = ANIMS[(kind == "pistol" and "pistol") or (kind == "rpg" and "rpg") or "rifle"]
-	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
+	local t = ANIMS[kind] or RIFLE
+	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), runAim = Pick(me, t.runAim), walkAim = Pick(me, t.walkAim),
+		idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
 	return me.AnimSet
 end
+ENT.PickAnims = AnimSet
 
 -- Fire ----------------------------------------------------------------------------------------------------------------
 
@@ -221,19 +287,23 @@ function ENT:Shoot(now)
 	end
 end
 
+-- Faked walking for unseen soldiers is an opt-in shortcut (pb_soldier_fake_walk): placed along the nav path, a soldier
+-- took the nav mesh's height, which on some maps floats above or sinks below the ground.
+local function FakeWalkOn() local cv = PB.CV and PB.CV.SoldierFakeWalk return cv ~= nil and cv:GetBool() end
+
 function ENT:Think()
 	local now = CurTime()
 	if now >= self.NextScan then
 		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4)
 		self:Scan()
-		-- Nobody within ANIM_FAR: no server animation (nobody sees the feet; hit boxes keep the last pose).
-		local u = PB.Units
-		self.PB_Far = u and u.NearestHuman2 and u.NearestHuman2(self:GetPos()) > ANIM_FAR2 or false
+		-- Nobody can see it: no server animation (hit boxes keep the last pose).
+		self.PB_Far = not Watched(self:GetPos())
 	end
+	if not self.PB_Far then self:AimPose() end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
-	local nextOne = self.Goal and now or self.NextScan
+	local nextOne = self.Goal and (self.PB_Far and FakeWalkOn() and now + FAKE_WALK_DT or now) or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
 		local s = self.NextShot
@@ -247,11 +317,38 @@ function ENT:Think()
 	return true
 end
 
+--- Points the weapon at the enemy through the model's aim pose parameters (the body faces where it walks; without these
+--- the gun pointed straight ahead while the bullets went to the target). Back to neutral once, when the enemy is gone.
+function ENT:AimPose()
+	local e, yawId, pitchId = self.Enemy, self.AimYaw or -1, self.AimPitch or -1
+	if yawId < 0 and pitchId < 0 then return end
+	if not IsValid(e) then
+		if self.Aiming then
+			self.Aiming = false
+			if yawId >= 0 then self:SetPoseParameter("aim_yaw", 0) end
+			if pitchId >= 0 then self:SetPoseParameter("aim_pitch", 0) end
+		end
+		return
+	end
+	self.Aiming = true
+	local me, tp = self:GetPos(), e:WorldSpaceCenter()
+	local dx, dy, dz = tp.x - me.x, tp.y - me.y, tp.z - me.z - EYE.z
+	if yawId >= 0 then
+		local yaw = math.NormalizeAngle(math.deg(math.atan2(dy, dx)) - self:GetAngles().y)
+		self:SetPoseParameter("aim_yaw", math.Clamp(yaw, self.AimYawMin or -60, self.AimYawMax or 60))
+	end
+	if pitchId >= 0 then
+		local pitch = -math.deg(math.atan2(dz, math.sqrt(dx * dx + dy * dy)))
+		self:SetPoseParameter("aim_pitch", math.Clamp(pitch, self.AimPitchMin or -45, self.AimPitchMax or 45))
+	end
+end
+
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(me, moving)
 	local s = AnimSet(me)
-	local want = moving and (me.GoalRun and s.run or s.walk) or (me.Enemy and s.angry or s.idle)
+	local e = me.Enemy
+	local want = moving and (e and (me.GoalRun and s.runAim or s.walkAim) or (me.GoalRun and s.run or s.walk)) or (e and s.angry or s.idle)
 	me.PB_Moving = moving
 	if me.CurAct == want then return end
 	me.CurAct = want
@@ -268,10 +365,27 @@ end
 -- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
 -- path (one Path("Follow") per soldier, computed when the goal changes and again after a stuck or PATH_LIFE s). The
 -- engine's path:Update costs about 20 us, so it runs every PATH_EVERY s (staggered); between, the soldier steers at the
--- point AIM_AHEAD u further along the path that the last update left (Approach + FaceTowards, under 1 us). Without a
+-- point PB.SoldierAim picks further along the path that the last update left (Approach + FaceTowards, under 1 us). Without a
 -- navmesh it steers straight at the goal (PB never asks anyone to generate one). NavLoaded is read every NAV_EVERY s.
 local NAV_EVERY, REACH2, STEER_LIFE, PATH_LIFE, IDLE_EVERY = 2, 90 * 90, 40, 60, 0.3
-local PATH_EVERY, AIM_AHEAD = 0.2, 150
+local PATH_EVERY = 0.2
+-- How far ahead along the path the soldier steers, farthest first: the farthest whose straight line from the soldier keeps
+-- the path's midpoint within AIM_BEND u. A fixed 150 u cut the inside of every bend and ran soldiers into corners.
+local AIM_STEPS, AIM_BEND = { 150, 90, 45 }, 20
+
+--- Steering point on a path (path:GetPositionOnPath(d)): cursor is the soldier's progress, from its position.
+function PB.SoldierAim(path, cursor, from)
+	local fx, fy = from.x, from.y
+	local p
+	for _, ahead in ipairs(AIM_STEPS) do
+		p = path:GetPositionOnPath(cursor + ahead)
+		local m = path:GetPositionOnPath(cursor + ahead * 0.5)
+		local dx, dy = p.x - fx, p.y - fy
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len < 1 or math.abs(dx * (m.y - fy) - dy * (m.x - fx)) / len <= AIM_BEND then return p end
+	end
+	return p
+end
 local NavLoaded, NavAt = false, -1
 
 function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
@@ -292,6 +406,7 @@ function ENT:BehaveUpdate()
 		return
 	end
 	local loco = self.loco
+	if self.WalkD and not self.PB_Far then self.WalkD, self.WalkT, self.GoalChanged = nil, nil, true end -- seen: route afresh
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
@@ -317,10 +432,15 @@ function ENT:BehaveUpdate()
 	end
 	if fresh then path:Compute(self, goal) end
 	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
+	if self.PB_Far and FakeWalkOn() then return self:FakeWalk(now, path) end
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
 		path:Update(self)
-		self.PathAim = path:IsValid() and path:GetPositionOnPath(path:GetCursorPosition() + AIM_AHEAD) or nil
+		if path:IsValid() then
+			self.PathAim = PB.SoldierAim(path, path:GetCursorPosition(), self:GetPos())
+		else
+			self.PathAim = nil
+		end
 	else
 		local aim = self.PathAim
 		if aim then
@@ -336,14 +456,47 @@ function ENT:BehaveUpdate()
 	end
 end
 
-function ENT:HandleStuck()
-	self.loco:ClearStuck()
-	self:SetPos(self:GetPos() + Vector(math_random(-40, 40), math_random(-40, 40), 16))
+--- Faked walk of a soldier nobody can see: placed along its path at walk or run speed, facing along it, with no engine
+--- locomotion (the most expensive part of a moving soldier). Ends with Stop at the path's end.
+local FaceAng = Angle()
+function ENT:FakeWalk(now, path)
+	local dt = math.min(0.5, now - (self.WalkT or now))
+	self.WalkT = now
+	if not self.WalkD then
+		self.WalkD = path:GetCursorPosition()
+		self.loco:SetVelocity(vector_origin)
+	end
+	local len = path:GetLength()
+	local d = math.min(len, self.WalkD + (self.GoalRun and RUN_SPEED or WALK_SPEED) * dt)
+	self.WalkD = d
+	local here = path:GetPositionOnPath(d)
+	if d >= len then
+		self:SetPos(here)
+		return self:FakeStop()
+	end
+	local ahead = path:GetPositionOnPath(math.min(len, d + FACE_AHEAD))
+	FaceAng.y = math.deg(math.atan2(ahead.y - here.y, ahead.x - here.x))
+	self:SetPos(here)
+	self:SetAngles(FaceAng)
+end
+function ENT:FakeStop()
+	self.WalkD, self.WalkT = nil, nil
+	return Stop(self)
 end
 
--- Death: no server ragdoll (the client builds its own, which cl_hud caps), and the NPC hooks PB listens to still run.
+function ENT:HandleStuck()
+	self.loco:ClearStuck()
+	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
+	-- displacements, and they fought on under the map (sv_world.lua).
+	local nudge = PB.Infantry.SafeNudge
+	local to = nudge and nudge(self:GetPos(), math_random(-40, 40), math_random(-40, 40))
+	if to then self:SetPos(to) end
+end
+
+-- Death: no server ragdoll (the client builds its own, which cl_hud caps). PB's listeners hear PB_NPCKilled; the game's
+-- OnNPCKilled (and its kill feed) never sees a PB soldier.
 function ENT:OnKilled(dmg)
-	hook.Run("OnNPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+	hook.Run("PB_NPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
 	if isfunction(self.BecomeRagdollOnClient) then
 		self:BecomeRagdollOnClient()
 		SafeRemoveEntityDelayed(self, 0.2)

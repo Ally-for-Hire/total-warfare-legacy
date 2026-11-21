@@ -3,6 +3,13 @@
 ## Unreleased (after 0.1.0)
 
 ### Weighs less
+- Vehicles build over several seconds: after a part that took long to create (an ACF crew seat or gearbox can take
+  20-110 ms), the paster rests for as long as it overran, so slow parts never come back to back.
+- Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot
+  movement, which was most of a soldier's cost: live, 44 soldiers had held the frame rate near 6 FPS.
+- Vehicles no player can see skip physics: PB drives them itself from each vehicle's engine, mass and tracks, and
+  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, on by default). Live A/B: freezing
+  three vehicles' physics alone took a war from 12.5 to 15.9 FPS on a listen server.
 - Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
   5 times a second instead of every tick.
 - Parked vehicles go dormant: frozen, engines and turrets off, one look around a second; they wake on orders, targets,
@@ -11,7 +18,7 @@
   there is nothing to fight; the gun handler only runs while firing; health is kept by events.
 - One spatial grid for every "who is near" question (vehicle and soldier sensing, the friendly-fire check, zone
   capture): linear in army size, measured by `tools/bench`.
-- Soldiers think only when they have something to do, and are not animated when no player is near.
+- Soldiers think only when they have something to do, and are not animated when no player could see them.
 - Load governor: PB fields fewer vehicles and soldiers while the server is lagging and more when it recovers
   (`pb_governor`).
 - Stuck vehicles nobody can see are carried on along their route instead of being deleted and pasted again.
@@ -28,6 +35,17 @@
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
 
 ### Looks and sounds better
+- **Unit markers** (`pb_hud_units`) sit on the vehicle or soldier itself: each follows its entity live while your game
+  has it, and the server's position (now twice a second, from the hull or the squad's lead soldier, not the squad's
+  centre) otherwise. Point at a marker for a card with its side, type and tactic, orders, health and distance; markers no longer pop up
+  text on their own when you are near.
+- **PB Command**, the new menu: a dark instrument-panel window with six clearly labelled areas (Command, Forces, Garage,
+  Battlefield, Tuning, Systems), live telemetry in the header, toggle switches and cards for every setting, and the
+  performance shortcuts in their own card. Open it from the context menu: hold C and click **PB Command**, or right-click
+  a PB base or zone to jump straight to it. The `!pb` chat command is gone (`pb_menu [area]` still works in the console).
+- Soldiers hold, aim and fire shotguns as shotguns, and AR2s fire with their own gesture, instead of SMG poses.
+- Treads and other small parts stay visible at any range. PB's two visual shortcuts are now opt-in settings, off by
+  default: `pb_detail_lod` (far vehicles skip small parts) and `pb_render_trim` (hide props under a visual mesh).
 - The distant war: far gunfire, vehicle deaths and firefights flash on the horizon and are heard after the real sound
   delay, from the right direction (`pb_ambience`).
 - Capture stingers: your side taking or losing a zone plays a short radio cue (`pb_stingers`).
@@ -73,11 +91,73 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Added
+- **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
+  are not at war with and your vehicle is repaired, rearmed and refuelled for free, as often as you like (not while it is
+  being shot). A PB vehicle that went home out of ammo is rearmed there and goes back to the fight instead of being
+  recycled. `pb_resupply 0` turns depots off.
+- **All settings in the menu:** PB Command > Tuning ends with an "All settings" card holding every server setting not
+  already on the page, so nothing customizable needs the console.
 - Everything for developing the mod now lives in `dev/`; `python dev/tools/package.py` builds a clean copy with only
   what players need.
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles stop shooting over infantry: soldiers are aimed at low (a high shot still hits, a low one bursts at their
+  feet) and the main gun waits until it is on a soldier, not on a vehicle-sized circle around him.
+- Bases stop spawning vehicles where they cannot get out: a vehicle that has tried to leave its spawn for 45 s marks
+  that spot bad at once, and the spot search then looks further out instead of offering the same walled-in spots
+  (seen on bigcity: generation after generation stuck in one yard).
+- Vehicles drive with far fewer inputs and stay on the road: throttle is pressed once and held, speed is kept with the
+  brake, steering only corrects when the vehicle would really miss, and corners are planned: brake on the straight
+  before them and start the turn early, from each vehicle's own measured braking and turning circle. On a three-corner
+  test route: one throttle press instead of up to 41, 2-4 turn presses, at most 92-221 u off the route instead of
+  330-1170 u (corners used to be overshot into the wall), and wheeled vehicles arrive in 27 s instead of 50.
+- Vehicle wiggle: a turn was held at least 0.3 s even when steering let go, so every small correction overshot and the
+  hull swung left and right. Letting go is now immediate; only starting a turn or throttle waits.
+- **Soldiers running into corners:** between path updates a soldier steered at a point 150 u ahead on its path, a
+  straight line that cut every bend; it now aims shorter (90 or 45 u) wherever that line would leave the path.
+- **Soldiers' weapons floated beside them at zero angles:** the weapon is now drawn by your game, merged onto the
+  soldier's hand bones, instead of a separate server prop (also one networked entity fewer per soldier).
+- **Units clipping through the map, teleporting, fighting under it:** the background shortcuts for things nobody watches
+  (vehicles moved by PB instead of physics, soldiers slid along their path) are now opt-in (`pb_fake_drive_unseen`,
+  `pb_soldier_fake_walk`, both 0). A stuck soldier is only nudged to a checked spot (inside the world, in reach, ground
+  under it), a soldier found outside the world goes back to where it last stood inside it, and a vehicle outside the
+  world is recycled. Lifting a stuck vehicle along its route while nobody watches is opt-in too (`pb_unseen_rescue`) and
+  now also checks that nobody is looking that way.
+- **Vehicles seeing through walls:** a line of sight blocked in the last 3 % of the distance counted as clear (300 u of
+  building at 10 000 u), and a target out of sight was still tracked live, so turrets followed you behind cover. Sight
+  is now blocked by anything more than 40 u short of the target, a hidden target is aimed at where it was last seen
+  (no lead), and an enemy nobody sees only becomes a target if it just shot that vehicle.
+- **Vehicles recycled as "stuck" while driving:** the stall watchdog only counted getting closer to the goal in a
+  straight line, so a route that first leads away (out of a walled spawn, round a block) looked like no progress for
+  60 s. Reaching the route's next waypoint now counts; a wedged vehicle is still caught (repaths do not count).
+- **Faked driving (`pb_fake_drive`, and vehicles nobody can see):** a vehicle under an overpass, bridge or roof was put
+  on top of it (the ground probe started 360 u up); it now only looks one climbable step above its own ground. Taking a
+  vehicle over and handing it back to physics keep its speed instead of stopping it dead.
+- **Vehicles that drove off fine and then blew up, or died "randomly":** ACF reads crew G-force from how far a crew
+  member moves each frame, and PB sometimes moves vehicles by position (fake driving, the hand-off for vehicles nobody
+  sees, unstick and flip lifts). That read as 9+ G, killed the crew, and ACF then destroys the whole vehicle. PB crews no
+  longer take G-force damage (shells, fire and spall still kill them); a vehicle you hand back to yourself feels G again.
+- A PB vehicle that ran out of ammo was written off on the spot; with supply depots on it now drives home and rearms.
+- Every PB vehicle death prints one `[PB-death]` console line (cause, age, time since last hit, fake drive), so any
+  death that is not combat stands out.
+- Your own AI- or chip-driven contraptions fight on their own account: their hits on PB no longer make a faction
+  hostile to you. The tank you sit in, your hand weapons and props you throw still count.
+- GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
+  players and their contraptions alone.
+- Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:
+  never wrapped twice, put back on shutdown only while still PB's, re-checked every 15 s. Pasting no longer resets
+  another addon's `DisablePropCreateEffect` setting.
+- No spawn camping: AI units leave enemies sitting in their own base alone unless those enemies fight back.
+- Soldiers point their weapon at what they shoot, run with the gun up while fighting, and keep animating far
+  away while you can see them.
+- Opening the PB menu to every player (`pb_menu_admin_only 0`) no longer lets them despawn everything or end the war:
+  those stay admin-only, and debug tools stay superadmin-only.
+- PB soldier deaths no longer fill GMod's kill feed; PB's own feed (optional) sits top left, under the scoreboard.
+- You can hurt PB vehicles and soldiers near their base again: the base safe zone is now spawn protection
+  (`pb_safe_zone_time`, 20 s) instead of permanent invulnerability while they stay home.
+- Ending a war no longer deletes bases you placed yourself (or their saved copy); `pb_war_end all` still removes
+  every base.
 - Nothing collides with a base any more; you can still press E on it and pick it up with the physgun.
 - No more ACF `CheckLimit` errors when a PB vehicle's baseplate seat is regenerated.
 - Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
@@ -124,6 +204,8 @@
 - Save files are validated on load: a damaged file is set aside, never crashes or hangs the server.
 
 ### Server owners
+- The live-testing and profiling tools are no longer part of the mod players get (`lua/pb/dev/`, loaded only with
+  `pb_dev 1` or `data/pb_bases/dev.txt`).
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
 - Stalemates: a general that fails to take an objective tries a different one instead of feeding waves into it, and an
   army that cannot grow any more attacks with what it has after 5 minutes without progress instead of waiting forever.

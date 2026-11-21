@@ -15,17 +15,22 @@ The player never decides something the server can infer. Count decisions removed
 | Choose a side by clicking a base then a button | **Fight for the side that needs help** (weakest side by vehicles, supply, zones), or one Join button per side |
 | Difficulty slider per base | None on the first screen. `PB.NetCheck.AdaptDifficulty` (sv_war.lua `war_director`, every 30 s) eases a side that stays far ahead and sharpens one far behind, within Regular..Ace, two readings in a row and a 90 s cooldown. The Advanced Bases tab can turn it off per base |
 | Read the console for why nothing spawns | The menu lists every problem as one sentence, with a button where a fix exists |
-| Know a command | `!pb` (also `pb_menu`, C-menu icon, Spawnmenu > Utilities). The server also tells every player once, 12 s after joining, that a war is running and how to join |
+| Know a command | None: hold C, click **PB Command**, or right-click a PB base or zone (also `pb_menu [area]`, Spawnmenu > Utilities). The `!pb` chat command is retired. The server also tells every player once, 12 s after joining, that a war is running and how to join |
 | Wonder who is shooting at you | Full-screen "YOU ARE BEING HUNTED BY X" with count, nearest distance and a direction word |
 
-Advanced options (button bottom right of the first screen) hold the old tabs unchanged apart from an auto-difficulty
-tick box: Bases, Vehicles, Zones, Settings, Status. Nothing in there is ever required.
+PB Command (2026-11-20 redesign) is one dark instrument-panel window (`lua/pb/cl_style.lua`: palette, PBLux Derma skin,
+cards, toggles, telemetry read-outs) with a rail of six areas: **Command** (this first screen), **Forces** (bases),
+**Garage** (vehicle library), **Battlefield** (zones), **Tuning** (every setting in labelled cards: War rules, Production,
+Battlefield, Infantry, Performance with the opt-in shortcuts, HUD and sound, Your vehicle, Maintenance) and **Systems**
+(cost and dependency read-outs). The header carries live telemetry (AI cost, vehicles, infantry, zones); the footer the
+alert count and access level. Nothing outside Command is ever required.
 
 ## 2. First screen (`lua/pb/cl_menu.lua`)
 
-Top to bottom: headline sentence ("No war yet." / "Red Lions vs Blue Wolves"), one sentence about what happens to *me*
+Top to bottom: headline ("NO WAR YET" / "RED LIONS VS BLUE WOLVES"), one sentence about what happens to *me*
 ("Nobody shoots you unless you attack them", "You are fighting for X", "X is hunting you for 40 more seconds"), the big
-button, the problem list, the sides list, a bottom bar (Add another side, End the war, Show war HUD, Advanced options).
+button; below it the Sides card (one row per side: colour, vehicles bar, supply, zones, kills, a Join button) and on the
+right the Alerts card (each problem with its fix) and War controls (Add another side, End the war, War HUD).
 
 The big button is one of: *Start a war here* (admin, fewer than two sides), *Waiting for an admin to start the war*
 (disabled, non-admin), *Fight for the side that needs help*, *Leave X*. Admin-only buttons are hidden for non-admins, not
@@ -80,9 +85,11 @@ markers, unit markers with class and current order ("MBT - Capturing Bravo"), ki
 one line with a count), hunted warning. Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`.
 
 **Default is minimal:** only zone markers and the hunted warning (`pb_hud 1`, every other part 0). The war is meant
-to be felt around the player, not read off the screen; the parts are opt-in in PB menu > Settings. GMod's own kill feed
-already lists NPC deaths, so the PB feed is off by default (two feeds read as a bug). The server sends unit markers and
-the feed only to players who show them.
+to be felt around the player, not read off the screen; the parts are opt-in in PB menu > Settings. PB runs in the background:
+a PB soldier's death never reaches GMod's own kill feed (sv_factions `OnNPCKilled` hook `PB_QuietDeath` hands it to PB's
+`PB_NPCKilled` listeners and stops the gamemode's handler; the NextBot soldier raises `PB_NPCKilled` directly). The PB
+feed is opt-in and draws top left, below the scoreboard when that is shown. The server sends unit markers and the feed
+only to players who show them.
 
 Cost rules: text and colours are built when data arrives (1 Hz markers, 2 Hz feed) or on a 0.5 s refresh, never per frame.
 Per frame only numbers go to `surface.*`. Remaining per-frame allocation is the engine's own: `ToScreen()` tables (capped at
@@ -138,8 +145,8 @@ console. Start the game yourself; automation never does.
 
 1. (30 s) Join. Open the client console (`~`). **Expect:** no red `[PB]` or `pb_` Lua errors. If any: copy the first three
    lines, they are the whole bug report. Also look at `garrysmod/clientside_errors.txt`.
-2. (15 s) Say `!pb` in chat. **Expect:** a window titled "PB War" with a headline, a big button, and a Advanced options
-   button. If it does not open, run `pb_menu` in the console and note which of the two worked.
+2. (15 s) Hold C and click **PB Command**. **Expect:** a dark window with PB COMMAND top left, six areas on the left
+   rail, a headline and a big button. If it does not open, run `pb_menu` in the console and note which worked.
 3. (30 s) Press **Start a war here** (you need to be admin, or in single player). **Expect:** chat message "Getting the map
    ready..." or "War started: A vs B", two bases appear far apart on open ground, their names and colours differ, zones
    appear within a few seconds. **Report:** whether a base landed somewhere silly (inside a wall, in water, on a slope).
@@ -150,10 +157,11 @@ console. Start the game yourself; automation never does.
    with letters and distance, small squares over vehicles with a label like "MBT - Capturing Bravo", kill lines top right
    when something dies. **Report:** anything overlapping, unreadable, or flickering.
 6. (60 s) Walk toward an enemy vehicle until it targets you (or stay still near one). **Expect:** red frame, "YOU ARE
-   BEING HUNTED BY <ARMY>", a count and distance, and LEFT / RIGHT / AHEAD / BEHIND YOU. Press `!pb`, press **Fight for the
+   BEING HUNTED BY <ARMY>", a count and distance, and LEFT / RIGHT / AHEAD / BEHIND YOU. Hold C, open **PB Command**, press **Fight for the
    side that needs help**. **Expect:** the units stop treating you as a target (chat confirms which side you are on).
-7. (30 s) Open **Advanced options**, click each tab once, press **< Back to the war**. **Expect:** no console errors.
-   Turn the HUD off with the "Show war HUD" tick box, confirm everything disappears, turn it back on.
+7. (30 s) Click each area on the rail once (Forces, Garage, Battlefield, Tuning, Systems). **Expect:** no console
+   errors. Turn the HUD off with the War HUD switch (Command > War controls), confirm everything disappears, turn it back
+   on. Right-click a base in the C menu: **PB Command** opens Forces with that base selected.
 8. (30 s) Press **End the war**, confirm. **Expect:** all armies and vehicles vanish; the headline reads "No war yet."
 9. (frame rate) With the war running and the HUD on, open `cl_showfps 1` or `net_graph 1` and compare against HUD off. Note both
    numbers; a drop of more than a few fps is a bug to report.

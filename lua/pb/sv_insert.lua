@@ -69,6 +69,7 @@ function I.Release(u, why)
 	if u.Alive then u:Shutdown() end
 	for _, e in ipairs(u.Ents or {}) do if IsValid(e) and e.PB_Unit == u then e.PB_Unit = nil end end
 	u.Released = true
+	if PB.Units.UnguardCrew then PB.Units.UnguardCrew(u.Ents or {}) end -- a player's crew feels G again
 	if IsValid(u.Owner) and PB.NotifyPlayer then PB.NotifyPlayer(u.Owner, "Your vehicle is yours again (" .. tostring(why) .. ").", Color(130, 230, 140)) end
 end
 

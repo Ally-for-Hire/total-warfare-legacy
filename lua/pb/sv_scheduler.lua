@@ -250,7 +250,7 @@ function Sched.Percentile(q)
 end
 
 concommand.Add("pb_status", function(ply)
-	if IsValid(ply) and not PB.CanEdit(ply) then return end
+	if not PB.Allowed(ply, "info") then return end
 	local s = Sched.Stats
 	local message = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
 		s.AvgMs, Sched.Percentile(0.99), s.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,

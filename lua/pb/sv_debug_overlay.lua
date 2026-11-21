@@ -28,7 +28,9 @@ local function SpawnSpots(b, now)
 	local nav = PB.Nav
 	local root = nav and nav.Ready and nav.Nearest(center)
 	local comp = root and nav.Comp[root]
-	for ring = 1, 4 do
+	local veh = PB.Vehicles
+	local ctx = veh and veh.SpotCtx and veh.SpotCtx(center)
+	for ring = 1, (veh and veh.SpotRings or 4) do
 		local dist = 250 + 150 * 1.4 * ring
 		for i = 0, 11 do
 			local yaw = facing + math.ceil(i / 2) * 30 * (i % 2 == 0 and 1 or -1)
@@ -40,6 +42,7 @@ local function SpawnSpots(b, now)
 				local n, d2 = nav.Nearest(tr.HitPos, comp)
 				if not n or d2 >= 250 * 250 then why = "off the base's nav component" end
 			end
+			if not why and ctx and veh.Spot:Shunned(ctx, veh.SpotKey(tr.HitPos), 0.9, veh.SpotShun) then why = "learned bad (trapped vehicles)" end
 			items[#items + 1] = { Pos = tr.Hit and tr.HitPos or p, Ok = why == nil, Label = why or "ok (hull not checked)" }
 		end
 	end

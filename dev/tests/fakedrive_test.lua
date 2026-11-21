@@ -38,4 +38,42 @@ return function(check, root)
 	-- Learned driving pulls the prior toward what the dupe really did.
 	local l = fd.Model(450, 30000, true, 150, 70, { Vmax = 300, Yaw = 20 })
 	check(math.abs(l.Vmax - (0.3 * tank.Vmax + 0.7 * 300)) < 1e-6, "fake drive: a measured top speed outweighs the prior")
+
+	-- Physics LOD (pb_fake_drive 2): a vehicle no human can see is moved by PB; one somebody can see is on physics.
+	check(fd.WantFake(0, nil, 100) == false and fd.WantFake(1, 99.9, 100) == true, "fake drive LOD: mode 0 never, mode 1 always")
+	check(fd.WantFake(2, 99, 100) == false and fd.WantFake(2, 90, 100) == true and fd.WantFake(2, nil, 100) == false,
+		"fake drive LOD: mode 2 fakes only after a few seconds unseen (never before the first look)")
+	local function V3(x, y, z) return { x = x, y = y, z = z } end
+	local wall = false
+	local savedPlayer, savedUtil = player, util
+	local eye, aim = V3(0, 0, 64), V3(1, 0, 0)
+	local human = { EyePos = function() return eye end, GetAimVector = function() return aim end }
+	player = { GetHumans = function() return { human } end }
+	util = { TraceLine = function(d) d.output.Hit = wall return d.output end }
+	check(fd.Seen(V3(2000, 2000, 0)) == true, "fake drive LOD: a vehicle near a human is seen wherever they look")
+	check(fd.Seen(V3(-12000, 0, 0)) == false, "fake drive LOD: a far vehicle behind the human is not seen")
+	check(fd.Seen(V3(12000, 500, 0)) == true, "fake drive LOD: a far vehicle in front with nothing in between is seen")
+	wall = true
+	check(fd.Seen(V3(12000, 500, 0)) == false, "fake drive LOD: a far vehicle behind a building is not seen")
+	player = { GetHumans = function() return {} end }
+	check(fd.Seen(V3(0, 0, 0)) == false, "fake drive LOD: with no humans nothing is seen")
+	player, util = savedPlayer, savedUtil
+
+	-- The ground probe starts a climbable step above the hull's ground, never on a bridge or roof overhead (it started
+	-- 360 u up: under bigcity overpasses a faked vehicle was put on the deck). A road at 0 with a deck at 250 over x > 0,
+	-- and a 20 degree ramp for x < 0; the stub trace returns the highest surface below its start.
+	util = { TraceLine = function(d)
+		local x, top = d.start.x, d.start.z
+		local road = x < 0 and -x * math.tan(math.rad(20)) or 0
+		local z = (x > 0 and top >= 250) and 250 or road
+		d.output.Hit, d.output.HitPos = z <= top and z >= d.endpos.z, { z = z }
+		return d.output
+	end }
+	check(fd.Ground(100, 0, 0, 0) == 0 and fd.Ground(100, 0, 0, 150) == 0, "fake drive ground: under a bridge it stays on the road")
+	check(math.abs(fd.Ground(-150, 0, 0, 150) - 150 * math.tan(math.rad(20))) < 1e-6, "fake drive ground: a hull-length ahead on a ramp is still found")
+	local b = { X = -400, Y = 0, Z = 400 * math.tan(math.rad(20)), Yaw = 0, V = 300 }
+	local probe = function(x, y) return fd.Ground(x, y, b.Z, math.sqrt((x - b.X) ^ 2 + (y - b.Y) ^ 2)) end
+	for _ = 1, 150 do fd.Step(tank, b, { Throttle = 1, Steer = 0 }, 1 / 15, probe) end
+	check(b.X > 200 and b.Z == 0, "fake drive ground: driving down a ramp and under a bridge ends on the road (z " .. math.floor(b.Z) .. ")")
+	util = savedUtil
 end

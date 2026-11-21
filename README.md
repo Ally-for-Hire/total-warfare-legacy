@@ -5,6 +5,8 @@ ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's C
 drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
 **capture zones**, and fights every other hostile base and unaligned players.
 
+Paths under `dev/` (docs, tests, tools) are in the source repository only; the packaged mod ships without them.
+
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
@@ -16,7 +18,7 @@ drives them through ACF's **All-In-One controller**, sends them over the map's n
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. In game say `!pb` in chat (or console `pb_menu`, or the C-menu icon "PB Menu").
+2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
 3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
    soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
@@ -88,8 +90,13 @@ bundled entries refresh from ACF's packs on every map load.
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
-- **Safe zones:** inside its own base radius a PB vehicle cannot be damaged and does not fire
-  (spawn protection; no spawn camping). Enemies path around hostile safe zones.
+- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ) to be repaired,
+  rearmed and refuelled for free; not while under fire (`pb_resupply`, `pb_resupply_radius`).
+- **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
+  does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
+  anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
+  shoot at an enemy still inside its own base while that enemy is fighting, and generals never send a hunt into an
+  enemy base.
 - Pastes are attributed to the base's placer (or an online admin) for ACF/AD2 permission checks,
   but never land in their undo list, cleanup list or entity limits. With nobody online, bases pause.
 - Players cannot enter PB vehicle seats.
@@ -98,10 +105,14 @@ bundled entries refresh from ACF's packs on every map load.
 
 | Command / ConVar | |
 | --- | --- |
-| `pb_menu` | open the PB Menu |
+| `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield, tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+
+Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
+despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
+"PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 
@@ -144,10 +155,10 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
-- **Escort:** with a side joined, "Call (or dismiss) an infantry escort" in the PB menu (or `pb_request_escort`) brings
+- **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
   the nearest friendly squad to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
-  side's AI" in the PB menu (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
+  side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
   `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, off until checked live), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,

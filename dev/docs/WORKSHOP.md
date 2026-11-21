@@ -15,7 +15,7 @@ fire support, sends a light tank to scout, and goes in as a wedge. Nobody shoots
 
 [h2]Getting started[/h2]
 [list]
-[*]Say [b]!pb[/b] in chat (or open the PB Menu from the C menu).
+[*]Hold [b]C[/b] and click [b]PB Command[/b] (or right-click a PB base or zone).
 [*]Press [b]Start a war here[/b]. PB picks the ground, names, colours, vehicles and zones.
 [*]Join a side with one click, or just watch. Anything that stops the war appears as one sentence with a fix button.
 [/list]
@@ -54,7 +54,7 @@ inside ACF), so a build can show the odd short hitch.
 
 [h2]Server owners[/h2]
 [list]
-[*]Default limits are low on purpose ([b]pb_max_units 4[/b]); raise them in the PB Menu's Settings.
+[*]Default limits are low on purpose ([b]pb_max_units 4[/b]); raise them in PB Command > Tuning.
 [*]Non-admins cannot toolgun, physgun, unfreeze or edit PB's vehicles, soldiers, bases or zones.
 [*]Every setting and command is listed in dev/docs/REFERENCE.md in the addon folder.
 [*][b]pb_debug[/b] in the server console shows PB's status on one screen.

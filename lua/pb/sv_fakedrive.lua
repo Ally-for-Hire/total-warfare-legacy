@@ -117,11 +117,79 @@ FD.Learned = FD.Learned or {} -- [dupe id] = { Vmax, Yaw } measured while it dro
 
 local Units = PB.Units
 local Unit = Units and Units.Meta
+-- Physics LOD (pb_fake_drive_unseen, on by default): VPhysics is most of a vehicle's cost and only matters while a human
+-- can see it. Seen = a human within SEEN_NEAR, or within SEEN_FAR inside their view cone (half-angle acos(SEEN_COS))
+-- with no world brush in between (one trace). Unseen for HIDE_AFTER s: PB drives it; seen again: back on physics.
+local SEEN_NEAR2, SEEN_FAR2, SEEN_COS, HIDE_AFTER = 3000 * 3000, 30000 * 30000, 0.45, 3
+local SeenTr = {}
+local SeenData = { output = SeenTr, mask = MASK_SOLID_BRUSHONLY, start = nil, endpos = nil }
+local SeenEnd = Vector and Vector() or {}
+
+--- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
+function FD.Seen(pos)
+	local px, py, pz = pos.x, pos.y, pos.z + 60
+	for _, p in ipairs(player.GetHumans()) do
+		local eye = p:EyePos()
+		local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+		local d2 = dx * dx + dy * dy + dz * dz
+		if d2 < SEEN_NEAR2 then return true end
+		if d2 < SEEN_FAR2 then
+			local a = p:GetAimVector()
+			if (a.x * dx + a.y * dy + a.z * dz) > SEEN_COS * math.sqrt(d2) then
+				if SeenEnd.SetUnpacked then SeenEnd:SetUnpacked(px, py, pz) else SeenEnd.x, SeenEnd.y, SeenEnd.z = px, py, pz end
+				SeenData.start, SeenData.endpos = eye, SeenEnd
+				if not util.TraceLine(SeenData).Hit then return true end
+			end
+		end
+	end
+	return false
+end
+
+--- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (pb_fake_drive), 2 PB while unseen
+--- (pb_fake_drive_unseen); lastSeen: when a human last could see it, nil before the
+--- first look).
+function FD.WantFake(mode, lastSeen, now)
+	if mode == 1 then return true end
+	if mode ~= 2 or not lastSeen then return false end
+	return now - lastSeen > HIDE_AFTER
+end
+
+-- Ground under a faked hull. The trace starts a climbable step above the hull's own ground, plus what a 37 degree slope
+-- rises over the sample's distance from the hull centre (its corners): starting higher put vehicles under an overpass or
+-- in a building's shadow onto the deck or roof above (bigcity). Brushes only, so the vehicle's own parts are never hit.
+local STEP_UP, SLOPE_UP, DROP = 48, 0.75, 900
+local GrTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local GrFrom, GrTo = Vector and Vector() or {}, Vector and Vector() or {}
+local function SetV(v, x, y, z) if v.SetUnpacked then v:SetUnpacked(x, y, z) else v.x, v.y, v.z = x, y, z end end
+
+--- Ground height at (x, y) for a hull standing on refZ, the sample dist u from its centre; nil when none is found.
+function FD.Ground(x, y, refZ, dist)
+	local top = refZ + STEP_UP + dist * SLOPE_UP
+	SetV(GrFrom, x, y, top)
+	SetV(GrTo, x, y, top - DROP)
+	GrTr.start, GrTr.endpos = GrFrom, GrTo
+	local tr = util.TraceLine(GrTr)
+	return tr.Hit and tr.HitPos.z or nil
+end
+
 if not (Unit and SERVER) then return end
 
 local platePos, plateAng = Vector(), Angle()
 
-function FD.Enabled() return PB.CV and PB.CV.FakeDrive and PB.CV.FakeDrive:GetBool() or false end
+local SEEN_EVERY = 1 -- s between two looks for one vehicle
+
+--- Whether PB drives this vehicle now (pb_fake_drive always; pb_fake_drive_unseen while no human can see it, looked at
+--- once a second). Without a unit: whether PB drives every vehicle.
+function FD.Enabled(u, now)
+	local cv = PB.CV
+	local mode = (cv and cv.FakeDrive and cv.FakeDrive:GetBool()) and 1 or (cv and cv.FakeUnseen and cv.FakeUnseen:GetBool()) and 2 or 0
+	if mode ~= 2 or not u then return mode == 1 end
+	if now >= (u.SeenCheckAt or 0) then
+		u.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
+		if not u.LastSeen or FD.Seen(u.Pos) then u.LastSeen = now end
+	end
+	return FD.WantFake(mode, u.LastSeen, now)
+end
 
 --- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.
 function Unit:FakeModel()
@@ -153,21 +221,32 @@ function Unit:FakeBegin(now)
 	local state = { X = pos.x, Y = pos.y, Z = groundZ, Yaw = ang.y, V = 0, P = -ang.p, R = ang.r }
 	self.FakeSet, self.FakeState, self.FakeRide, self.FakeT = set, state, pos.z - groundZ, now
 	self.FakeModelData = self:FakeModel()
-	self.FakeVel = Vector()
-	self.FakeGround = function(x, y) return Units.GroundAt(x, y, state.Z + 60) end
+	-- Keep the speed it had: starting from 0 stopped a vehicle dead the moment nobody could see it.
+	local vmax = self.FakeModelData.Vmax
+	state.V = math.Clamp(bp:GetVelocity():Dot(bp:GetForward()), -0.4 * vmax, vmax)
+	local rad = math.rad(state.Yaw)
+	self.FakeVel = Vector(math.cos(rad) * state.V, math.sin(rad) * state.V, 0)
+	self.FakeGround = function(x, y)
+		local dx, dy = x - state.X, y - state.Y
+		return FD.Ground(x, y, state.Z, math.sqrt(dx * dx + dy * dy))
+	end
 	self.TestUntil = nil -- the physics self-test means nothing for a vehicle PB moves
 	self.Fake = true
 	Units.Faked = (Units.Faked or 0) + 1
 	return true
 end
 
---- Hands the vehicle back to physics (death, the setting turned off): parts unfrozen where they stand.
+--- Hands the vehicle back to physics (seen again, death, the setting turned off): parts unfrozen where they stand, moving.
 function Unit:FakeEnd()
 	if not self.Fake then return end
 	self.Fake = false
 	for _, part in ipairs(self.FakeSet or {}) do
 		local phys = IsValid(part.E) and part.E:GetPhysicsObject()
-		if phys and IsValid(phys) then phys:EnableMotion(true) phys:Wake() end
+		if phys and IsValid(phys) then
+			phys:EnableMotion(true)
+			phys:Wake()
+			if self.FakeVel then phys:SetVelocity(self.FakeVel) end -- physics carries on at PB's speed, no dead stop
+		end
 	end
 	self.FakeSet, self.FakeState = nil, nil
 end

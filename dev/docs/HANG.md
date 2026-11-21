@@ -91,5 +91,6 @@ ACF-3 `ACF.GenerateLuaSeat` begins with `Player:CheckLimit("vehicles")`. A basep
 owner when the seat is removed or did not copy in a paste; PB's parts belong to the world entity, which has no
 `CheckLimit`, so each regeneration threw (`util_sh.lua:1292`, 19 times in one war on gm_goldencity_day). The guard
 returns no seat for an owner that is not a player (every ACF caller handles a nil seat; counted in
-`report.json` `Counters.SeatSkipped`); a player's call is ACF's own. Re-installed every 15 s with the impact guard.
+`report.json` `Counters.SeatSkipped`); a player's call is ACF's own. Every guard is an entry of the patch registry (`lua/pb/sv_patches.lua`): installed
+once, re-verified every 15 s (an ACF Lua refresh), restored on ShutDown; `report.json` `Counters.Patches` shows each.
 

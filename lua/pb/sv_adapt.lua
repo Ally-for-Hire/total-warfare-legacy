@@ -30,8 +30,14 @@ local Defaults = {
 	Rand = math.random,
 }
 
-local Meta = {}
+-- One method table for every load of this file: a hot reload adds methods to it instead of building a new table that
+-- the selectors already alive (kept across reloads by their owners) would never see.
+local Meta = Adapt.Meta or {}
+Adapt.Meta = Meta
 Meta.__index = Meta
+
+--- An existing selector (made by an older load of this file) on the current methods.
+function Adapt.Adopt(s) return setmetatable(s, Meta) end
 
 function Adapt.New(opts)
 	local s = setmetatable({}, Meta)
@@ -71,6 +77,13 @@ function Meta:Estimate(ctx, key, prior)
 	if not e then return prior end
 	local a = self.PriorStrength
 	return (e.Win + a * prior) / (e.Win + e.Lose + a)
+end
+
+--- True when the evidence says this option fails: it has been reported on and its estimate is below Below. An option
+--- nobody reported on is never shunned, whatever its prior. Callers skip shunned options while others are available.
+function Meta:Shunned(ctx, key, prior, below)
+	if not Slot(self, ctx, key, false) then return false end
+	return self:Estimate(ctx, key, prior) < below
 end
 
 --- Picks an option key. Options: array of { Key = any, Prior = 0..1 }. Returns nil for an empty list.

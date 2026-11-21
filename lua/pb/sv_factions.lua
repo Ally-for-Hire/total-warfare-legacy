@@ -42,8 +42,16 @@ function PB.SideKey(base)
 	return a ~= 0 and ("a" .. a) or base:GetPersistID()
 end
 
+local IgnoreCV -- ai_ignoreplayers, looked up until the engine has it
+--- True when no NPC may target Ply: GMod's "Ignore Players" (ai_ignoreplayers 1) or the player's notarget flag.
+function PB.IgnoresPlayer(ply)
+	IgnoreCV = IgnoreCV or (GetConVar and GetConVar("ai_ignoreplayers"))
+	if IgnoreCV and IgnoreCV:GetBool() then return true end
+	return FL_NOTARGET ~= nil and ply.IsFlagSet ~= nil and ply:IsFlagSet(FL_NOTARGET)
+end
+
 function PB.PlayerHostileTo(ply, base)
-	if not IsValid(ply) or not ply:Alive() then return false end
+	if not IsValid(ply) or not ply:Alive() or PB.IgnoresPlayer(ply) then return false end
 	local mine = PB.PlayerBase(ply)
 	if mine and PB.BasesHostile(mine, base) then return true end
 	if not mine and PB.CV.PlayersHostile:GetBool() then return true end
@@ -121,13 +129,36 @@ local function PlayerFrom(attacker)
 	if IsValid(owner) and owner:IsPlayer() and not attacker.PB_Unit then return owner end
 end
 
+local function ConOf(ent)
+	local ok, con = pcall(ent.CFW_GetContraption, ent)
+	return ok and con or nil
+end
+
+-- Ent belongs to a contraption Ply is not seated in: one of their AI- or chip-driven contraptions.
+local function Unmanned(ent, ply)
+	if not IsValid(ent) or ent == ply or not ent.CFW_GetContraption or ent:IsWeapon() then return false end
+	local con = ConOf(ent)
+	if not con then return false end
+	local veh = ply:InVehicle() and ply:GetVehicle() or nil
+	return not (IsValid(veh) and veh.CFW_GetContraption and ConOf(veh) == con)
+end
+
+--- The player a hit on PB counts against, or nil. A player's unmanned contraption fights on its own account: its hits
+--- never provoke a faction against its owner.
+function PB.DamageCredit(attacker, inflictor)
+	local ply = PlayerFrom(attacker) or PlayerFrom(inflictor)
+	if not ply or Unmanned(inflictor, ply) or Unmanned(attacker, ply) then return end
+	return ply
+end
+local DamageCredit = PB.DamageCredit
+
 hook.Add("EntityTakeDamage", "PB_Aggro", function(target, dmg)
 	local base = PBOwner(target)
 	if not base then return end
 	-- PB vehicles are owner-less (world-owned); fire from PB vehicles or soldiers never provokes a faction against a player.
 	local inflictor = dmg:GetInflictor()
 	if IsValid(inflictor) and (inflictor.PB_Unit or inflictor.PB_Squad) then return end
-	local ply = PlayerFrom(dmg:GetAttacker()) or PlayerFrom(dmg:GetInflictor())
+	local ply = DamageCredit(dmg:GetAttacker(), inflictor)
 	if ply and not (target.PB_Unit and target.PB_Unit.InSafe) then
 		PB.Provoke(ply, base, false)
 		if target.PB_Unit then target.PB_Unit.LastPlayerHit, target.PB_Unit.LastPlayerHitT = ply, CurTime() end
@@ -139,16 +170,25 @@ hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
 	if not unit or not dmgInfo or not dmgInfo.GetAttacker then return end
 	local inf = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
 	if IsValid(inf) and inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
-	local ply = PlayerFrom(dmgInfo:GetAttacker()) or PlayerFrom(inf)
+	local ply = DamageCredit(dmgInfo:GetAttacker(), inf)
 	if ply then
 		PB.Provoke(ply, unit.Base, false)
 		unit.LastPlayerHit, unit.LastPlayerHitT = ply, CurTime()
 	end
 end)
 
-hook.Add("OnNPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
+-- PB soldier deaths stay out of the game's kill feed (the gamemode's OnNPCKilled sends it): PB's listeners hear
+-- PB_NPCKilled instead, and returning a value here stops the gamemode's own handler. Other NPCs are untouched.
+hook.Add("OnNPCKilled", "PB_QuietDeath", function(npc, attacker, inflictor)
+	if not npc.PB_Squad then return end
+	hook.Run("PB_NPCKilled", npc, attacker, inflictor)
+	return true
+end)
+
+hook.Remove("OnNPCKilled", "PB_Aggro")
+hook.Add("PB_NPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
 	local base = PBOwner(npc)
-	local ply = base and (PlayerFrom(attacker) or PlayerFrom(inflictor))
+	local ply = base and DamageCredit(attacker, inflictor)
 	if ply then PB.Provoke(ply, base, true) end
 end)
 
@@ -164,6 +204,11 @@ function PB.InSafeZone(base, pos)
 	if not IsValid(base) then return false end
 	local r = base:GetExclusion()
 	return base:GetPos():DistToSqr(pos) < r * r
+end
+
+--- True while a soldier has spawn protection: inside its own base radius and within safe_zone_time of spawning.
+function PB.SoldierShielded(ent, base, pos)
+	return PB.CV.SafeZone:GetBool() and CurTime() < (ent and ent.PB_ShieldUntil or 0) and PB.InSafeZone(base, pos)
 end
 
 function PB.InAnySafeZone(pos)
@@ -202,21 +247,21 @@ hook.Add("InitPostEntity", "PB_WrapLethal", WrapLethalCheck)
 timer.Create("PB_WrapLethalWatch", 15, 0, WrapLethalCheck) -- survives ACF Lua refreshes
 WrapLethalCheck()
 
--- Safe zones: PB vehicles inside their own base radius take no ACF damage. Bases themselves are
--- always immune.
+-- Spawn protection: a PB vehicle or soldier just spawned inside its own base radius takes no ACF damage (unit.InSafe,
+-- PB.SoldierShielded). Bases themselves are always immune.
 hook.Add("ACF_PreDamageEntity", "PB_SafeZones", function(ent)
 	if ent.PB_Indestructible then return false end
 
 	local unit = ent.PB_Unit
 	if unit and PB.CV.SafeZone:GetBool() and unit.InSafe then return false end
 	local sq = ent.PB_Squad
-	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return false end
+	if sq and PB.SoldierShielded(ent, sq.Base, ent:GetPos()) then return false end
 end)
 
--- Soldiers are as safe in their own base as its vehicles are (engine damage too: bullets, blasts).
+-- Soldiers have the same spawn protection as vehicles (engine damage too: bullets, blasts).
 hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(ent)
 	local sq = ent.PB_Squad
-	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return true end
+	if sq and PB.SoldierShielded(ent, sq.Base, ent:GetPos()) then return true end
 end)
 
 -- ACF hits on PB infantry are scaled by pb_soldier_acf_damage. ACF's squishy damage applies them through TakeDamage in

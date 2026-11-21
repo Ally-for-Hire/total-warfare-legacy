@@ -48,7 +48,7 @@ ErrorNoHalt = print
 ErrorNoHaltWithStack = print
 navmesh = nil
 file = { Exists = function() return false end }
-game = { GetMap = function() return "test" end }
+game = { GetMap = function() return "test" end, SinglePlayer = function() return false end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
 	if TestTrace then return TestTrace(t, t.output or {}) end
@@ -71,6 +71,7 @@ PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCoun
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
+dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and swap goes through
 dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
@@ -89,6 +90,22 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
+	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
+	local Allowed = PB.Allowed
+	local SavedGame, SavedCAMI, AdminOnly = game, CAMI, 0
+	game, CAMI = { SinglePlayer = function() return false end }, nil
+	PB.CV.AdminOnly = { GetBool = function() return AdminOnly ~= 0 end }
+	local function Ply(admin, super, host) return { Valid = true, IsAdmin = function() return admin end, IsSuperAdmin = function() return super end,
+		IsListenServerHost = function() return host end } end
+	local Pleb, Admin, Super, Host = Ply(false, false, false), Ply(true, false, false), Ply(true, true, false), Ply(false, false, true)
+	Check(Allowed(Pleb, "edit") and not Allowed(Pleb, "destructive") and not Allowed(Pleb, "debug") and Allowed(Pleb, "info"),
+		"permissions: with the menu open to all, a player may edit but never despawn, end wars or use debug tools")
+	AdminOnly = 1
+	Check(not Allowed(Pleb, "edit") and Allowed(Admin, "edit") and Allowed(Admin, "destructive") and not Allowed(Admin, "debug")
+		and Allowed(Super, "debug") and Allowed(Host, "destructive") and Allowed(Host, "debug") and Allowed(nil, "debug") and not Allowed(Admin, "bogus"),
+		"permissions: admins destroy, superadmins and the listen host debug, the console does anything, unknown tiers are refused")
+	game, CAMI = SavedGame, SavedCAMI
+	SavedPB.Allowed, SavedPB.CanEdit = PB.Allowed, PB.CanEdit
 	PB = SavedPB
 end
 dofile(Root .. "lua/pb/sv_packs.lua")
@@ -628,6 +645,17 @@ end
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
+Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
+	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
+	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
+do -- one income formula; a difficulty out of range is clamped instead of indexing nil
+	local SavedD = PB.Difficulty
+	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
+	local function B(d, z, m) return { GetDifficulty = function() return d end, GetZonesHeld = function() return z end, GetIncomeMult = function() return m end } end
+	Check(PB.BaseIncome(B(2, 2, 1)) == 10 and PB.BaseIncome(B(9, 0, 1)) == 10 and PB.BaseIncome(B(0, 0, 2)) == 5,
+		"income: (5 + 2.5 per zone) x difficulty x multiplier, difficulty clamped to 1..4")
+	PB.Difficulty = SavedD
+end
 do
 	local Gen, Intel = PB.General, PB.Intel
 	local Seed = 777
@@ -1026,6 +1054,8 @@ do
 		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
 		table.sort(Pub)
 		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
+		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.base_remove.Tier == "destructive" and NC.CmdSpec.zone_clear_auto.Tier == "destructive"
+			and NC.CmdSpec.base_update.Tier == nil, "net: removing, despawning and ending the war are destructive-tier commands")
 	end
 
 	-- placement
@@ -1258,7 +1288,7 @@ do
 		and M(With({}), 0, { Speed = 30 }):find("30 km/h") and M(With({ Arrived = true }), 0):find("holding") and M(With({ Alive = false }), 0):find("dead"),
 		"debug why-moving: one sentence per cause")
 	local S = D.WhyNotShooting
-	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("safe zone") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
+	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("spawn protection") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
 		and S(With({}), 0):find("no target") and S(With({ Target = { Visible = false } }), 0):find("line of sight")
 		and S(With({ Target = { Visible = true }, AimValid = true }), 0):find("engaging") and S(With({}), 0, { HasGun = false }):find("no working main gun"),
 		"debug why-shooting: one sentence per cause")
@@ -1325,6 +1355,7 @@ do
 	concommand.Add = function(name, fn) Cmds[name] = fn end
 	print = function(line) Prints[#Prints + 1] = tostring(line) end
 	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
+	dofile(Root .. "lua/pb/dev/sv_debug_dev.lua")
 	local function Run(name, argStr, ply)
 		local args = {}
 		for w2 in argStr:gmatch("%S+") do args[#args + 1] = w2 end
@@ -1417,6 +1448,7 @@ end
 -- Incremental paster (task P1)
 dofile(Root .. "dev/tests/paste_test.lua")(Check, Root)
 -- ACF endless-loop guard (dev/docs/HANG.md)
+dofile(Root .. "dev/tests/patches_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_guard_test.lua")(Check, Root)
 -- Chip stripping (dev/docs/CHIPS.md)
 dofile(Root .. "dev/tests/chips_test.lua")(Check, Root)
@@ -1444,6 +1476,18 @@ dofile(Root .. "dev/tests/hunt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/insert_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/escort_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/banter_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/live_cmd_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/soldier_vis_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/render_lod_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/resupply_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/sight_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/world_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/wiggle_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/presses_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/spawn_escape_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/overshoot_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

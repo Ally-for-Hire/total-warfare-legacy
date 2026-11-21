@@ -26,8 +26,16 @@ PB.CV = {
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
 	MaxNPCs        = Var("max_npcs", 12, "Global cap on live PB infantry NPCs.", 0, 200),
-	SafeZone       = Var("safe_zone", 1, "1 = vehicles inside their own base exclusion radius cannot be damaged and do not fire.", 0, 1),
+	SafeZone       = Var("safe_zone", 1, "1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves.", 0, 1),
+	SafeZoneTime   = Var("safe_zone_time", 20, "Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere.", 0, 300),
+	Resupply       = Var("resupply", 1, "1 = every base is a supply depot: a vehicle parked by a base it is not at war with is repaired, rearmed and refuelled for free (not while under fire).", 0, 1),
+	ResupplyRadius = Var("resupply_radius", 600, "Radius (units) around a base's HQ that counts as its supply depot.", 100, 5000),
 	FakeDrive      = Var("fake_drive", 0, "1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics.", 0, 1),
+	RenderTrim     = Var("render_trim", 0, "1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts.", 0, 1),
+	DetailLod      = Var("detail_lod", 0, "1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range.", 0, 1),
+	FakeUnseen     = Var("fake_drive_unseen", 0, "1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view.", 0, 1),
+	SoldierFakeWalk = Var("soldier_fake_walk", 0, "1 = soldiers no player can see are slid along their path instead of walking (faster). Opt-in: they can end up above or below the ground.", 0, 1),
+	UnseenRescue   = Var("unseen_rescue", 0, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport.", 0, 1),
 	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),
 	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
@@ -160,8 +168,31 @@ function PB.CanEdit(ply)
 	return ply:IsAdmin()
 end
 
+--- Who may run a PB command or menu action. Tiers:
+---   info         anyone (read-only status)
+---   edit         PB.CanEdit: build and change bases, vehicles, zones, settings (pb_menu_admin_only 0 opens it to all)
+---   destructive  remove or despawn things, end a war, rebuild navigation: listen host or admin ("PB Destructive")
+---   debug        debug and live tools: listen host or superadmin ("PB Debug")
+--- pb_menu_admin_only relaxes only edit. The server console and singleplayer may do everything.
+local TIER_PRIV = { destructive = { "PB Destructive", "IsAdmin" }, debug = { "PB Debug", "IsSuperAdmin" } }
+function PB.Allowed(ply, tier)
+	if not IsValid(ply) or game.SinglePlayer() then return true end
+	if tier == "info" then return true end
+	if tier == "edit" then return PB.CanEdit(ply) end
+	local p = TIER_PRIV[tier]
+	if not p then return false end
+	if ply.IsListenServerHost and ply:IsListenServerHost() then return true end
+	if CAMI and CAMI.PlayerHasAccess then
+		local has = CAMI.PlayerHasAccess(ply, p[1], nil)
+		if has ~= nil then return has end
+	end
+	return ply[p[2]](ply)
+end
+
 if CAMI and CAMI.RegisterPrivilege then
 	CAMI.RegisterPrivilege({ Name = "PB Menu Edit", MinAccess = "admin", Description = "Edit PB NPC bases, vehicles and zones" })
+	CAMI.RegisterPrivilege({ Name = "PB Destructive", MinAccess = "admin", Description = "Remove PB bases and units, end wars, rebuild PB navigation" })
+	CAMI.RegisterPrivilege({ Name = "PB Debug", MinAccess = "superadmin", Description = "PB debug and live testing tools" })
 end
 
 if SERVER then

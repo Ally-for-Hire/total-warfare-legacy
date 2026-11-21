@@ -53,4 +53,58 @@ return function(check, root)
 	check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
 	CurTime = savedCT
 	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor
+
+	-- PB soldier deaths never reach the game's kill feed; other NPCs' deaths still do.
+	local quiet, heard = added["OnNPCKilled/PB_QuietDeath"], {}
+	local savedRun = hook.Run
+	hook.Run = function(ev, npc) if ev == "PB_NPCKilled" then heard[#heard + 1] = npc end end
+	local pbNpc = { PB_Squad = {} }
+	check(quiet and quiet(pbNpc) == true and heard[1] == pbNpc, "kill feed: a PB soldier death goes to PB_NPCKilled and stops the gamemode's feed")
+	check(quiet and quiet({}) == nil and #heard == 1, "kill feed: another NPC's death is left to the game")
+	hook.Run = savedRun
+
+	-- Spawn protection, not a home fortress: a soldier at home is shielded only within safe_zone_time of spawning.
+	local savedCV, savedCT = PB.CV, CurTime
+	PB.CV = setmetatable({ SafeZone = { GetBool = function() return true end }, SafeZoneTime = { GetFloat = function() return 20 end } }, { __index = savedCV })
+	local home = { Valid = true, GetExclusion = function() return 2500 end, GetPos = function() return Vector(0, 0, 0) end }
+	local soldier = { PB_ShieldUntil = 120 }
+	CurTime = function() return 110 end
+	check(PB.SoldierShielded(soldier, home, Vector(300, 0, 0)) == true, "safe zone: a soldier just spawned at home is protected")
+	check(PB.SoldierShielded(soldier, home, Vector(4000, 0, 0)) == false, "safe zone: protection ends outside the home radius")
+	CurTime = function() return 130 end
+	check(PB.SoldierShielded(soldier, home, Vector(300, 0, 0)) == false, "safe zone: after safe_zone_time a soldier at home can be hurt")
+	check(PB.SoldierShielded({}, home, Vector(300, 0, 0)) == false, "safe zone: a soldier with no spawn time has no protection")
+	PB.CV, CurTime = savedCV, savedCT
+
+	-- GMod's "Ignore Players" (ai_ignoreplayers) and notarget: no PB soldier or vehicle treats such a player as a target,
+	-- not even a provoked or always-hostile one.
+	local savedGCV, savedNT = GetConVar, FL_NOTARGET
+	local ignore = false
+	GetConVar = function(n) if n == "ai_ignoreplayers" then return { GetBool = function() return ignore end } end end
+	FL_NOTARGET = 32
+	PB.CV = setmetatable({ PlayersHostile = { GetBool = function() return true end } }, { __index = savedCV })
+	local foe = { Valid = true, Alive = function() return true end, IsFlagSet = function(me, f) return me.NT and f == 32 end }
+	check(PB.PlayerHostileTo(foe, fac) == true, "ignore players: a factionless player is a target while players_hostile is on")
+	ignore = true
+	check(PB.PlayerHostileTo(foe, fac) == false and PB.IgnoresPlayer(foe), "ignore players: ai_ignoreplayers 1 makes every player friendly")
+	ignore, foe.NT = false, true
+	check(PB.PlayerHostileTo(foe, fac) == false, "ignore players: a notarget player is no target")
+	GetConVar, FL_NOTARGET, PB.CV = savedGCV, savedNT, savedCV
+
+	-- Aggro credit: a player's own AI- or chip-driven contraption (no one seated in it) does not make factions hostile
+	-- to its owner; the tank they sit in, their hand weapon or a lone prop does.
+	local tankA, tankB = {}, {}
+	local owner = { Valid = true, IsPlayer = function() return true end, InVehicle = function(me) return me.Seat ~= nil end, GetVehicle = function(me) return me.Seat end }
+	local function Part(con, f) f = f or {} f.Valid = true f.IsPlayer = function() return false end f.IsVehicle = function() return false end
+		f.IsWeapon = function() return f.Weapon == true end f.CPPIGetOwner = function() return owner end
+		f.CFW_GetContraption = function() return con end return f end
+	local gun, seat, swep, lone = Part(tankA), Part(tankA), Part(nil, { Weapon = true }), Part(nil)
+	check(PB.DamageCredit(owner, gun) == nil, "credit: a player's unmanned AI tank firing does not blame its owner")
+	check(PB.DamageCredit(gun, gun) == nil, "credit: nor when the gun itself is the attacker")
+	owner.Seat = seat
+	check(PB.DamageCredit(owner, gun) == owner, "credit: the tank the player sits in is theirs")
+	check(PB.DamageCredit(owner, Part(tankB)) == nil, "credit: sitting in one tank does not make their other AI tank theirs")
+	owner.Seat = nil
+	check(PB.DamageCredit(owner, swep) == owner and PB.DamageCredit(lone, lone) == owner and PB.DamageCredit(owner, owner) == owner,
+		"credit: a hand weapon, a lone prop or the player themself is credited")
 end

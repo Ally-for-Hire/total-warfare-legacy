@@ -36,5 +36,7 @@ better. The vehicle obstacle probe treated soldiers as walls (fixed: the probe i
 
 **Cost (2026-11-19).** A soldier thinks at its next scan (0.4-0.6 s) or its next shot, not every 0.05 s, so an idle
 one costs about 2 thinks a second; `SetEnemy` pulls the next think to now. `BodyUpdate` plays movement from the
-behaviour's own moving flag (no velocity Vector per bot per tick), and not at all beyond 4500 u from every human
-(nobody sees the feet; hit boxes keep the last pose). Bursts feed the distant war (dev/docs/AMBIENCE.md).
+behaviour's own moving flag (no velocity Vector per bot per tick), and only while some human could see the soldier:
+within 5000 u, or within 25000 u and inside a 60-degree half-angle cone around their aim (`PB.SoldierWatched`, checked
+each scan; no trace). Engaged soldiers aim the weapon through the model's `aim_yaw`/`aim_pitch` pose parameters and run
+or walk with the aiming activities, so the gun points where the bullets go. Bursts feed the distant war (dev/docs/AMBIENCE.md).

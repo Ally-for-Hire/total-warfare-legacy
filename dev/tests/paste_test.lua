@@ -206,4 +206,11 @@ return function(check, root)
 	for i = n0 + 1, #all do if all[i].Valid ~= false then left = left + 1 end end
 	check(bad == false and left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
 	check(p.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
+
+	-- Spawn spreading: a tick that overran the slice is paid back with rest ticks, so heavy parts never stack.
+	p.SliceMs = 2.5
+	check(p.RestTicks(2) == 0 and p.RestTicks(2.5) == 0, "paste spread: a tick within the slice needs no rest")
+	check(p.RestTicks(27.5) == 10, "paste spread: a 27.5 ms tick rests 10 ticks (its overrun in slices)")
+	check(p.RestTicks(500) == 66, "paste spread: rest is capped at about a second")
+	p.SliceMs = 5
 end

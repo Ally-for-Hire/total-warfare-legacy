@@ -350,6 +350,8 @@ return function(check, root)
 	local ghostOn = true
 	PB.CV.GhostTravel = { GetBool = function() return ghostOn end }
 	PB.CV.UnitSleep = { GetBool = function() return true end }
+	local savedRescueCV, rescueOn = PB.CV.UnseenRescue, false
+	PB.CV.UnseenRescue = { GetBool = function() return rescueOn end }
 	local gClock = 500
 	CurTime = function() return gClock end
 	util.TraceLine = function(t) -- flat ground at z = 0 everywhere
@@ -435,6 +437,8 @@ return function(check, root)
 	g.EverMoved, g.FlipTime = true, 2
 	check(g:Rescue(gClock) == false, "rescue: not a flipped vehicle")
 	g.FlipTime = 0
+	check(g:Rescue(gClock) == false, "rescue: off by default (pb_unseen_rescue 0: a teleport is opt-in)")
+	rescueOn = true
 	check(g:Rescue(gClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
 	check(math.abs(gp.P.y - 2000) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6 and g.PathIdx == 2 and g.Dormant == false and gp.Ph.Motion == true,
 		"rescue: set down at the next clear waypoint 300+ u ahead, on the ground, unfrozen, route index moved on")
@@ -455,11 +459,12 @@ return function(check, root)
 	check(g:BreakContact(gClock + 2) == false, "break contact: never while it can see the target")
 	g.Target = nil
 	PB.CV.GhostTravel, PB.CV.UnitSleep, CurTime, util.TraceLine, player.GetHumans = savedGhostCV, savedSleepCV2, savedCT2, savedTL, savedHumans
+	PB.CV.UnseenRescue = savedRescueCV
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
 	local sv = {
 		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
-		InAny = PB.InAnySafeZone, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
+		InAny = PB.InAnySafeZone, Shielded = PB.SoldierShielded, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
 	}
 	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
 	PB.CV.SafeZone = { GetBool = function() return true end }
@@ -467,6 +472,7 @@ return function(check, root)
 	local safeAt = nil
 	PB.InSafeZone = function(_, p) return safeAt ~= nil and p.x == safeAt end
 	PB.InAnySafeZone = function() return false end
+	PB.SoldierShielded = function(_, _, p) return safeAt ~= nil and p.x == safeAt end
 	player.GetAll = function() return {} end
 	util.TraceLine = function(t) local o = t.output or {} o.Fraction, o.Hit, o.Entity = 1, false, nil return o end
 	local function Plate(x) return { Valid = true, WorldSpaceCenter = function() return Vector(x, 0, 0) end } end
@@ -485,6 +491,14 @@ return function(check, root)
 	check(t1 ~= nil and t1.Unit == near and t1.Acquired == 10 and t1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
 	me:Sense(11)
 	check(me.Target == t1 and t1.Acquired == 10 and t1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
+	-- No spawn camping: an enemy vehicle still at home is skipped while it does not fight, taken once it does.
+	near.AtHome, me.Target = true, nil
+	me:Sense(11.2)
+	check(me.Target ~= nil and me.Target.Unit == far, "spawn camp: an idle enemy at its own base is no target; the next enemy is")
+	near.Target, me.Target = { Visible = true }, nil
+	me:Sense(11.4)
+	check(me.Target ~= nil and me.Target.Unit == near, "spawn camp: an enemy at its own base that is fighting is a target")
+	near.AtHome, near.Target, me.Target = nil, nil, t1
 	safeAt = nil
 	near.Pos, near.Baseplate = Vector(9500, 0, 0), Plate(9500)
 	me:Sense(12)
@@ -527,6 +541,7 @@ return function(check, root)
 	check(me.Target == nil, "sense: a contraption out of ammo is dropped")
 	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
 	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
+	PB.SoldierShielded = sv.Shielded
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 
 	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck.
@@ -570,7 +585,7 @@ return function(check, root)
 	check(ga(Vector(0, 0, 400), Vector(400, 0, 8)) == false, "shortcut: a line steeper than a ramp (off a deck) is not a drive")
 	TestTrace = nil
 
-	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until the line, release,
+	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until just past the line, release,
 	-- never flip straight to the other side.
 	local st = PB.Units.Steer
 	local u = { YawRate = 0 }
@@ -578,9 +593,9 @@ return function(check, root)
 	check(S(3) == "-", "steer: a heading error inside the deadband is driven straight")
 	check(S(12) == "L", "steer: a heading error beyond it presses the turn")
 	check(S(4, 0) == "L", "steer: the turn is held inside the deadband until the nose reaches the line (no early release)")
-	check(S(4, 20) == "-", "steer: released once the turning momentum will carry the nose onto the line")
+	check(S(4, 20) == "L" and S(4, 30) == "-", "steer: released once the turning momentum will carry the nose half a deadband past the line")
 	check(S(-3, -5) == "-", "steer: a small overshoot is driven straight through, not counter-steered")
-	check(S(-9) == "R", "steer: a real error the other way presses that side only after a release")
+	check(S(-9) == "-" and S(-12) == "R", "steer: right after a release the other way needs twice the error (no left-right limit cycle); a real one presses")
 	u.SteerSide = 0
 	check(S(8, 0, 300) == "-" and S(8, 0, 3000) == "L", "steer: near the waypoint a small error misses by little and is tolerated; far off it is not")
 	local presses, last = 0, "-"
@@ -592,4 +607,25 @@ return function(check, root)
 		last = c
 	end
 	check(presses == 0, "steer: heading noise within the tolerated miss presses nothing (" .. presses .. ")")
+
+	-- Classify only names the cause; the no-drive recycle is its own step and reports that the unit is gone.
+	do
+		local recycled = 0
+		local savedV = PB.Vehicles
+		PB.Vehicles = setmetatable({ DriveReport = function() end }, { __index = savedV })
+		local u = setmetatable({ Baseplate = { GetUp = function() return { z = 1 } end }, Order = {}, HaltUntil = 0, YieldUntil = 0,
+			RecoverUntil = 0, WantsMove = true, StuckTotal = 0, T = { Wheels = {} }, Id = 9, DriveOk = function() return false end,
+			Recycle = function() recycled = recycled + 1 end }, PB.Units.Meta)
+		u:Classify(100)
+		check(u.Why == "nodrive" and recycled == 0, "classify: names nodrive without recycling the unit")
+		check(u:RecycleIfNoDrive(100) == false and u:RecycleIfNoDrive(109) == true and recycled == 1,
+			"classify: a unit with no drive is recycled after 8 s, and the step says it is gone")
+		PB.Vehicles = savedV
+	end
+
+	-- Overwatch is computed once per slow step, not inside a short-circuited drive condition: a held unit's flag is fresh.
+	do
+		local u = setmetatable({ Order = { Type = "capture" }, InHold = true, Pos = Vector(0, 0, 0), Overwatch = true }, PB.Units.Meta)
+		check(u:Overwatching(5) == false and u.Overwatch == false, "overwatch: a holding unit's overwatch flag is cleared when computed")
+	end
 end

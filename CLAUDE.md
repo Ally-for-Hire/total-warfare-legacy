@@ -13,7 +13,8 @@ Read these three files at the start of every session, in this order, before anyt
 ## Layout: what ships and what does not
 
 The mod players get is only `addon.json`, `lua/` (minus `lua/tests/` and `lua/gluatest/`, which GLuaTest needs under
-`lua/`), `resource/`, `README.md` and `CHANGELOG.md`. Everything for developing it lives in `dev/` (docs, tests, tools,
+`lua/`, and `lua/pb/dev/`: developer tools, loaded only with `pb_dev 1` or `data/pb_bases/dev.txt`; this machine has
+the file), `resource/`, `README.md` and `CHANGELOG.md`. Everything for developing it lives in `dev/` (docs, tests, tools,
 STATE, PLAN); paths in this repo are written from the repo root (`dev/tools/check.py`). Build the shippable copy with
 `python dev/tools/package.py` (writes `dist/pb_npc_bases/` and a zip; `dist/` is gitignored). A new top-level file must
 be added to `SHIP` or `DEV` in `dev/tools/package.py`, or `check.py` fails ("ship layout"); the Workshop upload uses the
@@ -95,6 +96,12 @@ Errors thrown inside other addons are listed as OUTSIDE and never end a run.
 - Known traps: `engine.ServerFrameTime` does not exist here; `file.Write` only accepts
   `.txt/.json/.dat`; create links with PowerShell `cmd /c mklink /J`, not Git Bash; other addons'
   errors in the log (`amh_courses`, GLuaTest ACF specs) are not ours.
+- Hot-reload on the owner's live server: GMod re-runs each saved Lua file on its own. A new file loads only when
+  `lua/autorun/pb_npc_bases.lua` is touched, so add the new file to the loader and touch the autorun **before** saving
+  files that use it (otherwise each save of a dependent throws once, e.g. `attempt to index local 'Patch'`). Config
+  files first, then code. This checkout **is** the live addon: every save runs at once, so write a change to one file in
+  a single step and run `python dev/tools/check.py` before the next save (a half-done edit to pb_soldier.lua threw
+  8264 times in 23 s live).
 
 ## Context discipline
 

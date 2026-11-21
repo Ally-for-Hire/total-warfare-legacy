@@ -236,7 +236,7 @@ local function Produce(base, s, infos, live, now, r)
 	-- Save up for a much better fit if it is affordable soon.
 	-- (A base with fewer than two units never saves: an empty base is helpless, see run m16 flatgrass Red.)
 	if dream and live >= 2 and dreamScore > bestScore * 1.4 then
-		local rate = (5 + 2.5 * base:GetZonesHeld()) * PB.Difficulty[base:GetDifficulty()].Income * base:GetIncomeMult()
+		local rate = PB.BaseIncome(base)
 		if rate > 0 and (V.Price(dream) - points) / rate < 40 then return end
 	end
 	if not best then return end
@@ -351,8 +351,7 @@ PB.Sched.Every("commander", 1, function(now)
 		if base.SetCapNow then base:SetCapNow(Cmd.CapNow(base, #mine + s.Pending)) end
 
 		if base:GetBaseActive() then
-			local diff = PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)]
-			local rate = (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult()
+			local rate = PB.BaseIncome(base)
 			base:SetPoints(math.min(MAX_POINTS, base:GetPoints() + rate * dt))
 
 			if now >= s.ReplanAt then

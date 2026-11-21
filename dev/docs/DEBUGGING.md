@@ -20,7 +20,7 @@ and `debug_autosave` (30 s, a yielding job). `pb_debug_perf` shows their cost.
 | Symptom | Run | What to read |
 | --- | --- | --- |
 | A vehicle sits still | `pb_debug_why <id\|look>` | One sentence: no order, waiting for a route, holding at goal, stuck/unstuck, throttle but no movement (wedged, dead engine). |
-| A vehicle will not shoot | `pb_debug_why <id\|look>` | Safe zone, guns paused after an ACF gun error, no gun, no ammo, no target, no line of sight, turret still traversing. |
+| A vehicle will not shoot | `pb_debug_why <id\|look>` | Spawn protection (just spawned at home), guns paused after an ACF gun error, no gun, no ammo, no target, no line of sight, turret still traversing. |
 | Everything about one vehicle | `pb_debug_unit <id\|look>` | Order, path, target, stuck count, faults, last hit, its last 10 events. |
 | Which ids exist | `pb_debug_units` | One line per unit, with the "why not moving" sentence. |
 | A base does not build | `pb_debug_base [name]` | Active/paused, money, pending, max, last spawn error and backoff, recent purchases. |

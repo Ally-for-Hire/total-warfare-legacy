@@ -57,6 +57,19 @@ Gen.Assault = Gen.Assault or PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 
 local VS = {}
 for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 
+--- True when Pos lies inside a hostile base's radius (w.Foes / w.FoeR). No hunt goes there: chasing a unit back into
+--- its base is spawn camping.
+function Gen.InFoeBase(w, pos)
+	local foes, r = w.Foes, w.FoeR
+	if not (foes and pos) then return false end
+	for i, b in ipairs(foes) do
+		local rad = r and r[i] or 2500
+		local x, y = pos.x - b.x, pos.y - b.y
+		if x * x + y * y < rad * rad then return true end
+	end
+	return false
+end
+
 function Gen.ThreatClass(role, cost)
 	if role == "INF" then return "inf" end
 	if role == "SPG" then return "arty" end
@@ -290,7 +303,7 @@ function G:Think(w)
 	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
 	local hunts = {}
 	for _, t in ipairs(w.Threats or {}) do
-		if t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin then
+		if t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin and not Gen.InFoeBase(w, t.Pos) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
 				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, KillWorth = t.Player and 1 or 0.75 } -- removes a raider, but is no substitute for holding ground

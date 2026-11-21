@@ -18,9 +18,27 @@ local function Client(name)
 	if SERVER then AddCSLuaFile("pb/" .. name) else include("pb/" .. name) end
 end
 
+-- Dev tools (lua/pb/dev, never shipped): the server loads them only with pb_dev 1 at boot or data/pb_bases/dev.txt;
+-- a client loads its part when the server sent it.
+local DevCV = CreateConVar("pb_dev", "0", FCVAR_ARCHIVE, "Load PB's developer tools (live test channel, profiling) at the next map load.")
+local function Dev()
+	return file.Exists("pb/dev/sv_live.lua", "LUA") and (DevCV:GetBool() or file.Exists("pb_bases/dev.txt", "DATA"))
+end
+local function DevServer(name)
+	if SERVER and Dev() then include("pb/dev/" .. name) end
+end
+local function DevClient(name)
+	if SERVER then
+		if Dev() then AddCSLuaFile("pb/dev/" .. name) end
+	elseif file.Exists("pb/dev/" .. name, "LUA") then
+		include("pb/dev/" .. name)
+	end
+end
+
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
 
+Server("sv_patches.lua")
 Server("sv_acf_compat.lua")
 Server("sv_scheduler.lua")
 Server("sv_governor.lua")
@@ -50,6 +68,7 @@ Server("sv_infantry_targets.lua")
 Server("sv_infantry_cover.lua")
 Server("sv_infantry_swep.lua")
 Server("sv_infantry_at.lua")
+Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_intel.lua")
 Server("sv_commander.lua")
@@ -59,13 +78,19 @@ Server("sv_net.lua")
 Server("sv_banter.lua")
 Server("sv_ambience.lua")
 Server("sv_war.lua")
+Server("sv_resupply.lua")
 Server("sv_grief.lua")
 Server("sv_debug.lua")
 Server("sv_debug_cmd.lua")
 Server("sv_debug_overlay.lua")
-Server("sv_live.lua")
+DevServer("sv_ad2.lua")
+DevServer("sv_debug_dev.lua")
+DevServer("sv_live.lua")
+DevServer("sv_live_cmd.lua")
 
+Client("cl_style.lua")
 Client("cl_hud.lua")
 Client("cl_ambience.lua")
 Client("cl_menu.lua")
 Client("cl_debug.lua")
+DevClient("cl_live.lua")

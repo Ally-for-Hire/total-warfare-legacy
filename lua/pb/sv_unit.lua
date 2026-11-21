@@ -105,14 +105,14 @@ local DRIVE_DT = 1 / 15
 -- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
 -- hulls overshoot at 10 Hz). Far/near is decided at the slow rate. A vehicle parked in a hold and lined up on its threat
 -- (Unit:Drive's hold branch braking) has nothing to steer either and also steps at DRIVE_DT_FAR, near players or not.
-local DRIVE_DT_FAR, LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
+local DRIVE_DT_FAR, DRIVE_LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
 local FAST_DT_FAR = 0.4
 local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead is where the nose ends up)
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
-local CAP_RESUME = 0.8 -- throttle comes back on below this fraction of a speed cap
+local CAP_RESUME = 0.85 -- the brake lets go below this fraction of a speed cap
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -151,6 +151,7 @@ function Units.Create(base, entry, entList, controllers)
 	}, Unit)
 
 	for _, ent in ipairs(entList) do ent.PB_Unit = u end
+	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every PB move
 	Units.List[#Units.List + 1] = u
 	return u
 end
@@ -514,6 +515,19 @@ function Unit:ReportSpot(outcome)
 	if v and v.SpotKey and IsValid(self.Base) then v.Spot:Report(v.SpotCtx(self.Base:GetPos()), v.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
 end
 
+local SPAWN_ESCAPE_S, SPAWN_ESCAPE_R2 = 45, 1500 * 1500
+--- Whether this vehicle got away from its spawn spot: 1500 u away is a good spot; SPAWN_ESCAPE_S s of wanting to move
+--- while still inside that radius is a bad one, reported then instead of only when the watchdog recycles it, so the
+--- next vehicle from this base is not sent to the same walled-in spot (bigcity: generations stuck in one yard).
+function Unit:SpawnEscape(now)
+	if self.SpotDone or not self.SpawnPos then return end
+	if self.Pos:DistToSqr(self.SpawnPos) > SPAWN_ESCAPE_R2 then self:ReportSpot(1) return end
+	local last = self.EscapeT or now
+	self.EscapeT = now
+	if self.WantsMove then self.EscapeS = (self.EscapeS or 0) + math_min(now - last, 2) end
+	if (self.EscapeS or 0) >= SPAWN_ESCAPE_S then self:ReportSpot(0) end
+end
+
 function Unit:Waypoint()
 	local p = self.Path
 	return p and p[self.PathIdx]
@@ -541,17 +555,35 @@ end
 
 --- Line of sight from our muzzle to Point; returns visible, hitEntity.
 --- Line of sight from the muzzle to Point; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
+-- Sight is blocked by anything more than SIGHT_SLACK u short of the aim point (a share of the distance let a wall 300 u in
+-- front of a target 10 000 u away count as clear: vehicles saw through buildings).
+local SIGHT_SLACK = 40
+function Units.Unblocked(fraction, dist) return (1 - fraction) * dist <= SIGHT_SLACK end
+
+--- The current target after a look: a visible look refreshes where it is; an unseen one keeps where it was last seen.
+function Units.Refresh(cur, look, now)
+	cur.Visible, cur.D = look.Visible, look.D
+	if look.Visible then cur.Point, cur.LastSeen = look.Point, now end
+end
+
+--- Whether a candidate may become a new target: one in sight, or the vehicle that hit this one in the last 6 s (heard).
+function Units.MayAcquire(u, c, visible, now)
+	return visible or (c.Unit ~= nil and c.Unit == u.LastAttacker and now - (u.LastHit or -99) < 6)
+end
+
 function Unit:CanSee(point, targetCheck, arg)
-	TrData.start = self:Muzzle()
+	local from = self:Muzzle()
+	TrData.start = from
 	TrData.endpos = point
 	TrData.filter = self.T.Filter
 	util_TraceLine(TrData)
-	if TrOut.Fraction > 0.97 then return true, nil end
+	if Units.Unblocked(TrOut.Fraction, from:Distance(point)) then return true, nil end
 	local hit = TrOut.Entity
 	if IsValid(hit) and targetCheck(hit, arg) then return true, hit end
 	return false, hit
 end
 
+local SOFT_AIM_Z = 20 -- u above a soldier's feet
 local function AimPointFor(u, tgt)
 	if tgt.Unit then
 		local o = tgt.Unit
@@ -566,12 +598,21 @@ local function AimPointFor(u, tgt)
 		end
 		return IsValid(o.Baseplate) and o.Baseplate:WorldSpaceCenter() + UP * 30 or o.Pos
 	end
-	if tgt.Npc then return IsValid(tgt.Npc) and tgt.Npc:WorldSpaceCenter() or vector_origin end
+	if tgt.Npc then
+		-- A soldier is aimed at near the knees: a shot a little high still hits the body, a low one bursts at his feet.
+		-- Aimed at the chest, every high miss cleared his head and landed far behind him (owner: infantry overshot).
+		if not IsValid(tgt.Npc) then return vector_origin end
+		local p = tgt.Npc:GetPos() -- a new Vector per call, as WorldSpaceCenter was: callers may keep it as a seen point
+		p.z = p.z + SOFT_AIM_Z
+		return p
+	end
 	if tgt.Con then return IsValid(tgt.Ent) and tgt.Ent:WorldSpaceCenter() or vector_origin end
 	local p = tgt.Ply
 	local veh = p:GetVehicle()
 	if IsValid(veh) then return veh:WorldSpaceCenter() end
-	return p:WorldSpaceCenter()
+	local feet = p:GetPos() -- on foot: the same low aim as a soldier
+	feet.z = feet.z + SOFT_AIM_Z
+	return feet
 end
 
 -- Guns above SMALL_CALIBER mm fire on soldiers only when they carry anti-armour weapons (PB_AT).
@@ -579,6 +620,7 @@ local SMALL_CALIBER = 30
 local function SmallGun(g) return IsValid(g) and (tonumber(g.Caliber) or 0) <= SMALL_CALIBER end
 local function GunMayHit(g, tgt) return not tgt.Npc or tgt.Npc.PB_AT or SmallGun(g) end
 Units.TestGunMayHit = GunMayHit
+Units.AimPointFor = AimPointFor -- tests
 
 -- Any weapon but a machine gun or a smoke launcher lets a vehicle engage anything it can see on the map; machine-gun
 -- vehicles keep pb_engage_range.
@@ -642,20 +684,24 @@ function Unit:Sense(now)
 		local k, r = kind[slot], ref[slot]
 		if k == 1 then
 			local o = r
-			if o ~= self and o.Alive and o.Activated and o.Pos and PB.BasesHostile(o.Base, myBase) and not o.InSafe then
+			-- No spawn camping: a unit still at home is fair game only while it fights (has a visible target).
+			if o ~= self and o.Alive and o.Activated and o.Pos and PB.BasesHostile(o.Base, myBase) and not o.InSafe
+				and not (safe and o.AtHome and not (o.Target and o.Target.Visible)) then
 				local d = o.Pos:DistToSqr(myPos)
 				if d < range2 then AddCand(o, nil, nil, d, o.Power) end
 			end
 		elseif k == 2 then
 			local n, sq = r, aux[slot]
 			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
-			-- their own safe zone are immune: shooting them only wastes ammo.
+			-- their spawn protection are immune: shooting them only wastes ammo.
 			if (riflemen or n.PB_AT) and PB.BasesHostile(sq.Base, myBase) then
 				local dx, dy, dz = grid.X[slot] - myPos.x, grid.Y[slot] - myPos.y, grid.Z[slot] - myPos.z
 				local d = dx * dx + dy * dy + dz * dz
 				if d < range2 then
 					SPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot])
-					if not (safe and PB.InSafeZone(sq.Base, SPos)) and IsValid(n) then AddCand(nil, n, nil, d, 0.2) end
+					if not (safe and (PB.SoldierShielded(n, sq.Base, SPos) or (not n.Enemy and PB.InSafeZone(sq.Base, SPos)))) and IsValid(n) then
+						AddCand(nil, n, nil, d, 0.2) -- a soldier at home is a target only while it fights (no spawn camping)
+					end
 				end
 			end
 		else
@@ -723,6 +769,7 @@ function Unit:Sense(now)
 		local vis = self:CanSee(point, IsTarget, c)
 		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
+		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis, now) then score = 0 end
 		if score > bestScore then
 			best, bestScore = c, score
 			best.Visible, best.Point = vis, point
@@ -733,8 +780,7 @@ function Unit:Sense(now)
 	if best then
 		local same = cur and SameTarget(best, cur)
 		if same then
-			cur.Visible, cur.Point, cur.D = best.Visible, best.Point, best.D
-			if best.Visible then cur.LastSeen = now end
+			Units.Refresh(cur, best, now)
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
 			if not cur and best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
@@ -780,7 +826,7 @@ function Unit:ComputeAim(now)
 		point = AimPointFor(self, tgt)
 	end
 
-	local tVel = tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
+	local tVel = not tgt.Visible and vector_origin or tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
 	local myVel = self.Vel or vector_origin
 	local mv = self.MuzzleVel
 	local lead = self.Diff.Lead
@@ -814,7 +860,9 @@ function Unit:ComputeAim(now)
 		local errDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-settle / self.Diff.Settle))
 		local ex, ey, ez = qx - mx, qy - my, qz - mz
 		local r = math.tan(math_rad(errDeg)) * math_sqrt(ex * ex + ey * ey + ez * ez)
-		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r)
+		local ez2 = (math_random() * 2 - 1) * r
+		if Units.AimRadius(tgt) < 70 then ez2 = -math_abs(ez2) * 0.5 end -- against a soldier a miss falls short, at his feet
+		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, ez2)
 	end
 	o:SetUnpacked(o.x + (ot.x - o.x) * 0.25, o.y + (ot.y - o.y) * 0.25, o.z + (ot.z - o.z) * 0.25)
 
@@ -904,15 +952,27 @@ end
 --- Is gun G pointing at Aim within its tolerance? From is where the line to Aim starts (the cached muzzle for the main
 --- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only
 --- engine objects are the gun's forward (and position when no From is given).
-local function Aligned(g, minDeg, aim, dist, from)
+--- Radius is how far off the aim point a shot may pass and still hit (Units.AimRadius); minDeg is the gun's own floor.
+local function Aligned(g, minDeg, aim, dist, from, radius)
 	if not IsValid(g) then return false end
 	local p = from or g:GetPos()
 	local dx, dy, dz = aim.x - p.x, aim.y - p.y, aim.z - p.z
 	local l = math_sqrt(dx * dx + dy * dy + dz * dz)
 	if l < 1e-6 then return true end
 	local f = g:GetForward()
-	local tol = math_max(minDeg, math_deg(math.atan(70 / math_max(dist, 1))))
+	radius = radius or 70
+	local tol = math_deg(math.atan(radius / math_max(dist, 1)))
+	if radius >= 70 then tol = math_max(minDeg, tol) end -- a soldier-sized target is not given the gun's floor
 	return (f.x * dx + f.y * dy + f.z * dz) / l > math_cos(math_rad(tol))
+end
+
+Units.Aligned = Aligned -- tests
+
+--- How far off its aim point a shot may pass and still hit this target: a vehicle 70 u, a soldier or a player on foot
+--- 24 u (the main gun waited only for 70 u, and every soldier hit was luck: shells went over them).
+function Units.AimRadius(tgt)
+	if tgt.Npc or (tgt.Ply and not (IsValid(tgt.Ply) and IsValid(tgt.Ply:GetVehicle()))) then return 24 end
+	return 70
 end
 
 local FF_SPLASH_SQR = 350 * 350
@@ -985,7 +1045,7 @@ function Unit:UpdateFire(now)
 	if can then
 		local aim = self.AimPoint
 		local dist = self:Muzzle():Distance(aim)
-		fire1 = GunMayHit(self.Gun1, tgt) and Aligned(self.Gun1, 0.6, aim, dist, self:Muzzle())
+		fire1 = GunMayHit(self.Gun1, tgt) and Aligned(self.Gun1, 0.6, aim, dist, self:Muzzle(), Units.AimRadius(tgt))
 		fire2 = GunMayHit(self.Gun2, tgt) and Aligned(self.Gun2, 3, aim, dist) and (dist < 4500 or tgt.Ply ~= nil or tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5, aim, dist) and now >= self.NextMissile and (tgt.Power or 0) >= 1 then
 			fire3 = true
@@ -1016,28 +1076,50 @@ end
 
 -- Driving -----------------------------------------------------------------------------------------
 
---- Minimal-input steering: as few presses and releases as possible, straight until it cannot be. Pred is where the
---- nose will point once its current turning momentum runs out. A turn is pressed only when Pred is off by more than
---- the engage error (the deadband, or, Dist u from the waypoint, the heading error that misses it by STRAIGHT_MISS,
---- at most STRAIGHT_MAX_DEG), then held in that one direction until Pred reaches the line, and released: never flipped
---- to the other side in one step, so an overshoot inside the engage error is driven straight through.
-local STRAIGHT_MISS, STRAIGHT_MAX_DEG = 60, 15
-local function Steer(u, err, deadband, dist)
-	if u.Wheeled then deadband = deadband + 5 end
+--- Minimal-input steering (owner: the fewest different presses for the goal; holding W/S is good, A/D is bad). Pred is
+--- where the nose will point once its current turning momentum runs out. A turn is pressed only when Pred is off by
+--- more than the engage error, then held one way until Pred is half the engage error past the line, and released:
+--- never flipped to the other side in one step, so an overshoot inside the engage error is driven straight through.
+--- Without Dist the engage error is the deadband. Dist u from the waypoint it is the heading error that passes it
+--- STRAIGHT_MISS u to the side (STRAIGHT_MIN_DEG..STRAIGHT_MAX_DEG): driving straight keeps that miss distance while the
+--- angle grows on approach, so an angle deadband re-pressed every few seconds of plain straight road. Releasing on the
+--- line made each correction a one-tick tap the drift undid at once (dev/tests/presses_test.lua). For REVERSE_S s after a
+--- release the other direction needs twice the engage error: the shortest press turns a hull a few degrees, more than a
+--- small engage error, and answering that overshoot is a left-right limit cycle.
+local STRAIGHT_MISS, STRAIGHT_MIN_DEG, STRAIGHT_MAX_DEG, REVERSE_S = 120, 3, 15, 2
+local function Steer(u, err, deadband, dist, now)
+	local engage = deadband
+	if dist and dist > 1 then
+		engage = math_max(STRAIGHT_MIN_DEG, math_min(STRAIGHT_MAX_DEG, math_deg(math.atan(STRAIGHT_MISS / dist))))
+		if deadband < 5 then engage = math_min(engage, deadband) end -- precision mode keeps its fine line
+	end
+	if u.Wheeled then engage = engage + (dist and 2 or 5) end
 	local pred = err - (u.YawRate or 0) * (u.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
 	local side = u.SteerSide or 0
+	now = now or CurTime()
 	if side ~= 0 then
-		if pred * side <= 0 then side = 0 end
+		if pred * side <= -0.5 * engage then side, u.SteerLast, u.SteerLastT = 0, side, now end
 	else
-		local engage = deadband
-		if dist and dist > 1 then engage = math_max(deadband, math_min(STRAIGHT_MAX_DEG, math_deg(math.atan(STRAIGHT_MISS / dist)))) end
-		if math_abs(pred) > engage then side = pred > 0 and 1 or -1 end
+		local want = pred > 0 and 1 or -1
+		if want == -(u.SteerLast or 0) and now - (u.SteerLastT or -99) < REVERSE_S then engage = engage * 2 end
+		if math_abs(pred) > engage then side = want end
 	end
 	u.SteerSide = side
 	u.Turning = side ~= 0
 	return side > 0, side < 0
 end
 Units.Steer = Steer -- tests
+
+--- The next drive command (-1, 0, 1) from the current one (set at curT) and the wanted one. Letting go is immediate and a
+--- reversal goes through 0; only starting a command waits hold s since the last change. Holding a turn for its dwell
+--- made the smallest correction a 0.3 s pivot (~12 degrees at 40 deg/s), over twice the deadband: the hull overshot
+--- every time and wiggled left-right (dev/tests/wiggle_test.lua: 29 reversals in 10 s, now none).
+function Units.Dwell(cur, curT, want, now, hold)
+	if want == cur then return cur end
+	if want == 0 or cur ~= 0 then return 0 end
+	if now - curT >= hold then return want end
+	return cur
+end
 
 local REVERSE_RANGE_SQR = 3500 * 3500
 --- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
@@ -1079,6 +1161,7 @@ function Unit:TurnToFight(now)
 end
 
 function Unit:Drive(now)
+	self:LearnDrive(now)
 	local w, a, s, d, brake = false, false, false, false, false
 	self.DriveIdle = false
 	local bp = self.Baseplate
@@ -1104,11 +1187,11 @@ function Unit:Drive(now)
 		local tgt = self.Target
 		local tp = tgt.Point or self.AimPoint or self.Pos
 		local err = math_NormalizeAngle(math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) - myYaw)
-		a, d = Steer(self, err, self:IsCasemate() and 2 or 10)
+		a, d = Steer(self, err, self:IsCasemate() and 2 or 10, nil, now)
 		if not self.CanNeutral then w = a or d end
 		brake = not (a or d)
 		self.WantsMove = false -- stopped on purpose: not a stall
-	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self:Overwatching(now) then
+	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
 		local tgt = self.Target
@@ -1126,7 +1209,7 @@ function Unit:Drive(now)
 			local e1 = math_NormalizeAngle(toYaw + off - myYaw)
 			local e2 = math_NormalizeAngle(toYaw - off - myYaw)
 			local err = math_abs(e1) < math_abs(e2) and e1 or e2
-			a, d = Steer(self, err, 12)
+			a, d = Steer(self, err, 12, nil, now)
 			if self.CanNeutral then w = false else w = a or d end
 			brake = not (a or d)
 			self.DriveErr = math_abs(err)
@@ -1149,12 +1232,29 @@ function Unit:Drive(now)
 			local dist = math_sqrt(tx * tx + ty * ty)
 			local last = self.PathIdx >= #self.Path
 
+			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
+			-- only with a straight approach).
+			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
+			local turnCap = tight and 6 or (self.Wheeled and 25 or 18) -- one turn speed; a car's turn radius is its lock, not its speed
 			local reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local nx = not last and self.Path[self.PathIdx + 1]
-			if nx then -- a turn over 60 degrees here: get close to the corner before turning, or a wide hull cuts into it
+			local cornerBrake = false
+			if nx then
+				-- A corner over 45 degrees: arrive at turn speed (brake on the straight before it: braking is free and nothing
+				-- turns while braking) and start turning a turn-in distance R*tan(angle/2) before it, R being this hull's own
+				-- measured turn radius (Unit:LearnDrive). Turning at the corner point overshot it by the whole radius,
+				-- into the wall beside the next leg (dev/tests/presses_test.lua). A turn over 60 degrees also never starts
+				-- before 120 u / half a hull out: a wide hull cuts the inside corner.
 				local bx, by = nx.x - wp.x, nx.y - wp.y
 				local l = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
-				if l > 0 and tx * bx + ty * by < 0.5 * l then reach = math_max(120, self.Footprint * 0.45) end
+				local c = l > 0 and (tx * bx + ty * by) / l or 1
+				if c < 0.7 then
+					local capU = turnCap / KMH
+					local turnIn = math_min(900, (self.TurnRadius or (self.Wheeled and 700 or 300)) * math_sqrt((1 - c) / (1 + math_max(c, -0.8))))
+					reach = math_max(c < 0.5 and math_max(120, self.Footprint * 0.45) or reach, turnIn)
+					local v = speed / KMH
+					if v > capU and dist - reach < (v * v - capU * capU) / (2 * (self.BrakeDecel or 300)) + v * 0.25 then cornerBrake = true end
+				end
 			end
 			-- Reached in height too: a waypoint on the road under a bridge, or on the next level of a ramp, is not reached
 			-- from the deck or level above it. The baseplate rides above the ground point a waypoint marks.
@@ -1187,24 +1287,25 @@ function Unit:Drive(now)
 			local absErr = math_abs(err)
 			self.DriveErr = absErr -- read by the pump's drive level of detail
 
-			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
-			-- only with a straight approach).
-			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
+			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake
+			-- overrides steering in ACF's controller but A/D stay held through it (no new press), so a tracked turn that
+			-- gathers speed is braked back to turn speed instead of widening into the wall. A car's radius is its steering
+			-- lock whatever the speed: braking it mid-turn only straightens it, so only far over the cap.
+			local cap
 			if absErr > pivotAt then
-				a, d = Steer(self, err, 3)
-				w = not self.CanNeutral -- neutral steer pivots in place; others need throttle
-				if speed > (tight and 6 or 18) then w, brake = false, true end
+				a, d = Steer(self, err, 3, nil, now)
+				w = not self.CanNeutral -- neutral steer pivots in place only with W and S released
+				cap = turnCap
 			else
-				a, d = Steer(self, err, tight and 3 or 5, dist)
+				a, d = Steer(self, err, tight and 3 or 5, dist, now)
 				w = true
-				local cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and 18 or 999))
+				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
-				-- Throttle off above the cap and on again only below CAP_RESUME of it: no pulsing on the cap itself.
-				if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
-				if self.OverCap then w = false end
-				if speed > cap * 1.8 then brake = true end
 			end
+			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
+			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
+			if (self.OverCap or cornerBrake) and not (self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
 			if rev and w then
 				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
 				w, s = false, true
@@ -1216,15 +1317,18 @@ function Unit:Drive(now)
 
 	if not (w or a or d or s) then self.WantsMove = false end
 
-	-- Dwell: a turn or throttle command stays at least its hold time before it may change (brake is never delayed).
+	-- Dwell (Units.Dwell): a turn or throttle starts at most once per hold time; letting go is never delayed.
 	local turn, thr = a and 1 or (d and -1 or 0), w and 1 or (s and -1 or 0)
-	if turn ~= (self.CmdTurn or 0) and now - (self.CmdTurnT or -99) >= (self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD) then
-		self.CmdTurn, self.CmdTurnT = turn, now
+	local nextTurn = Units.Dwell(self.CmdTurn or 0, self.CmdTurnT or -99, turn, now, self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD)
+	if nextTurn ~= (self.CmdTurn or 0) then
+		self.CmdTurn, self.CmdTurnT = nextTurn, now
 		Units.TurnChanges = (Units.TurnChanges or 0) + 1 -- input changes, for the live report (pb_live_report)
 	end
-	if brake then thr = 0 end
-	if thr ~= (self.CmdThr or 0) and (brake or now - (self.CmdThrT or -99) >= THROTTLE_HOLD) then
-		self.CmdThr, self.CmdThrT = thr, now
+	-- A brake does not release W: ACF's controller lets a held brake override the throttle, so speed control by brake
+	-- costs no W press (W stays down while it brakes and pulls away again).
+	local nextThr = Units.Dwell(self.CmdThr or 0, self.CmdThrT or -99, thr, now, THROTTLE_HOLD)
+	if nextThr ~= (self.CmdThr or 0) then
+		self.CmdThr, self.CmdThrT = nextThr, now
 		Units.ThrottleChanges = (Units.ThrottleChanges or 0) + 1
 	end
 	local ct, cw = self.CmdTurn or 0, self.CmdThr or 0
@@ -1233,6 +1337,28 @@ function Unit:Drive(now)
 	self:Act("TurnLeft", ct == 1)
 	self:Act("TurnRight", ct == -1)
 	self:Act("Brake", brake)
+	self.Braked = brake
+end
+
+--- This hull's own driving numbers, measured as it drives (the corner planner in Unit:Drive uses them): BrakeDecel, the
+--- u/s2 it slows by while braking, and TurnRadius, the u radius it turns on while a turn is held on the move without
+--- the brake (speed over yaw rate, once the turn has been held TURN_SETTLE s: the yaw rate is still building before
+--- that). Running averages, clamped to sane ranges; nil until first measured (the planner then assumes 300 u/s2 and a
+--- 700 u radius for wheels, 300 u for tracks).
+local TURN_SETTLE = 0.6
+function Unit:LearnDrive(now)
+	local v, lastT = self.Vel:Length(), self.LearnT
+	if lastT and now > lastT then
+		local dt = now - lastT
+		if self.Braked and self.LearnV and self.LearnV > 50 then
+			local decel = (self.LearnV - v) / dt
+			if decel > 0 then self.BrakeDecel = math_min(2000, math_max(50, (self.BrakeDecel or decel) * 0.8 + decel * 0.2)) end
+		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and v > 40 and math_abs(self.YawRate or 0) > 3 then
+			local r = v / math.rad(math_abs(self.YawRate))
+			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or r) * 0.9 + r * 0.1))
+		end
+	end
+	self.LearnV, self.LearnT = v, now
 end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
@@ -1280,11 +1406,13 @@ function Unit:DriveStep(now)
 	end
 	self:Drive(now)
 	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
-	-- AIO drives it on physics. Taken over once its drive kind is known, handed back when the setting is turned off.
+	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
+	-- handed back when that ends.
 	local fd = PB.FakeDrive
+	local fake = fd and fd.Enabled and self.Pos and fd.Enabled(self, now)
 	if self.Fake then
-		if fd.Enabled() then self:FakeStep(now) else self:FakeEnd() end
-	elseif fd and fd.Enabled and fd.Enabled() and self.Wheeled ~= nil and self:FakeBegin(now) then
+		if fake then self:FakeStep(now) else self:FakeEnd() end
+	elseif fake and self.Wheeled ~= nil and self:FakeBegin(now) then
 		self:FakeStep(now)
 	else
 		self:AIO("ProcessDrivetrain", now, self.T)
@@ -1472,6 +1600,7 @@ end
 -- engine, or without a working gun is death after its grace (ACF's legality checks disable parts for a few seconds).
 -- Parts are listed once after the paste settles, so a check walks only those few parts.
 local HEAVY_DAMAGE, CREW_LEFT = 0.5, 0.5
+local function Depots() local cv = PB.CV.Resupply return cv ~= nil and cv:GetBool() end -- sv_resupply.lua
 local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 }
 local function Working(list)
 	local n = 0
@@ -1489,6 +1618,30 @@ local function Listed(t, name, out)
 		if e then out[#out + 1] = e end
 	end
 	return out
+end
+
+-- ACF crew take G-force damage from frame-to-frame position (acf_crew EnforceGForces: 5 G hurts, 9 G kills) and ACF
+-- destroys the whole contraption at 4 dead crew. PB moves vehicles by position (fake drive, the unseen hand-off, unstick
+-- lifts), which reads as huge G: vehicles drove off fine and then blew up. A PB crew gets its own crew type without G
+-- damage (shells, fire and spall still kill it); the shared ACF crew type is never touched.
+local NO_G = { Damages = false }
+function Units.GuardCrew(crews)
+	for i = 1, #crews do
+		local c = crews[i]
+		local real = IsValid(c) and c.CrewType
+		if real and not real.PB_Guard then
+			local g = setmetatable({ Damages = false }, { __index = real.GForceInfo or NO_G })
+			c.PB_RealCrewType = real
+			c.CrewType = setmetatable({ PB_Guard = true, GForceInfo = g }, { __index = real })
+		end
+	end
+end
+
+function Units.UnguardCrew(crews)
+	for i = 1, #crews do
+		local c = crews[i]
+		if IsValid(c) and c.PB_RealCrewType then c.CrewType, c.PB_RealCrewType = c.PB_RealCrewType, nil end
+	end
 end
 
 function Unit:ListCombatParts()
@@ -1516,7 +1669,8 @@ function Unit:OutOfFight()
 				rounds = rounds + (tonumber(c.Amount) or math.huge)
 			end
 		end
-		if rounds <= 0 then return "no_ammo", true end
+		-- With supply depots an empty vehicle drives home and rearms (the retreat in Unit:Slow); without, it is done.
+		if rounds <= 0 and not Depots() then return "no_ammo", true end
 	end
 	if self.Health < HEAVY_DAMAGE then return "heavy_damage", true end
 	if #p.Crews > 0 then
@@ -1537,6 +1691,25 @@ function Unit:OutOfFight()
 	if engines == 0 and weapons == 0 then return "knocked_out" end
 	if engines == 0 then return "immobile" end
 	if weapons == 0 then return "disarmed" end
+end
+
+--- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
+--- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route (a route that leads away
+--- from the goal first, out of a walled spawn or round a block, was recycled while driving fine), or without a goal
+--- 300 u from where it last progressed. A new route from a repath is not progress, so a wedged unit still times out.
+function Unit:NoProgress(now)
+	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
+	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
+	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
+	local path = self.Path
+	local advanced = path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
+	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
+	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
+		if self.ProgPos and self.WantsMove then self.EverMoved = true end
+		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
+		return false
+	end
+	return now - self.ProgT > (self.EverMoved and 60 or 30) -- a vehicle that never moved at all is judged sooner
 end
 
 function Unit:Slow(now)
@@ -1603,7 +1776,11 @@ function Unit:Slow(now)
 	end
 	self.LastHealth = self.Health
 
-	self.InSafe = PB.InSafeZone(self.Base, self.Pos)
+	-- Spawn protection only: at home, never left, and within safe_zone_time of activation. Staying home is no shield.
+	local home = PB.InSafeZone(self.Base, self.Pos)
+	if not home then self.LeftHome = true end
+	self.AtHome = home
+	self.InSafe = home and not self.LeftHome and now - (self.ActivatedAt or now) < PB.CV.SafeZoneTime:GetFloat()
 
 	if now >= (self.NextRefresh or 0) then
 		self.NextRefresh = now + 3
@@ -1617,17 +1794,25 @@ function Unit:Slow(now)
 
 	-- Retreat: badly hurt or out of main-gun ammo -> go home and recycle for a partial refund.
 	local order = self.Order
-	if (not order or order.Type ~= "retreat") and self.Diff.Retreat > 0 then
+	local depots = Depots()
+	if (not order or order.Type ~= "retreat") and (self.Diff.Retreat > 0 or depots) then
 		local noAmmo = self:OutOfAmmo()
-		if self.Health < self.Diff.Retreat + 0.1 or noAmmo then
+		if self.Diff.Retreat > 0 and self.Health < self.Diff.Retreat + 0.1 or noAmmo then
 			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
 			order = self.Order
 		end
 	end
 	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
-	if order and order.Type == "retreat" and (self.Arrived or self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
-		return self:Recycle()
+	if order and order.Type == "retreat" and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
+		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
+		if PB.Resupply and PB.Resupply.Unit(self) then
+			Units.Rearmed = (Units.Rearmed or 0) + 1
+			self:SetOrder(nil)
+			order = nil
+		else
+			return self:Recycle()
+		end
 	end
 
 	if self.TestUntil and self:SelfTest(now) then return end
@@ -1699,17 +1884,11 @@ function Unit:Slow(now)
 		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
 		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
 	end
-	if not self.SpotDone and self.SpawnPos and self.Pos:DistToSqr(self.SpawnPos) > 1500 * 1500 then self:ReportSpot(1) end
+	self:SpawnEscape(now)
 
 	-- Liveness watchdog, the last rung of the ladder: a unit that wants to move but has gone nowhere for a long time
 	-- (immobilised by damage, wedged, bad dupe) is recycled for a refund so its base can field a working vehicle.
-	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
-	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
-	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
-	if not self.ProgPos or not self.WantsMove or closer or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
-		if self.ProgPos and self.WantsMove then self.EverMoved = true end
-		self.ProgPos, self.ProgT = self.Pos, now
-	elseif now - self.ProgT > (self.EverMoved and 60 or 30) then -- a vehicle that never moved at all is judged sooner
+	if self:NoProgress(now) then
 		if self:Rescue(now) then return end -- unseen: carried past the obstacle instead of recycled and re-pasted
 		PB.Units.Recycled = (PB.Units.Recycled or 0) + 1
 		Units.Recycles = Units.Recycles or {}
@@ -1799,14 +1978,16 @@ function Unit:Slow(now)
 		end
 	end
 
+	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
 	self:Classify(now)
+	if self:RecycleIfNoDrive(now) then return end
 
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
 
 	self:BreakContact(now)
 	self.DriveFar = not self.Target and now - (self.ThreatTime or -99) > 5 and now >= self.RecoverUntil
-		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > LOD_FAR2
+		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
 	if self:CanSleep(now) then
@@ -1820,7 +2001,8 @@ function Unit:Slow(now)
 	end
 end
 
---- Why is this unit (not) moving? One word, cheap, recorded in every probe sample and in the stall log. Deliberate
+--- Why is this unit (not) moving? One word, cheap and pure (only sets self.Why), recorded in every probe sample and in
+--- the stall log. Deliberate
 --- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
 function Unit:Classify(now)
 	local w
@@ -1841,8 +2023,13 @@ function Unit:Classify(now)
 	elseif not self:DriveOk() then w = "nodrive"
 	else w = "stuck_driving" end -- drivetrain fine, nothing ahead, still not moving: wedged or high-centred
 	self.Why = w
-	-- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
-	-- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit.
+end
+
+--- A vehicle with no powered ground drive at all (helicopter listed as ground, missing wheels or gearbox) that has never
+--- moved is not worth keeping: refund it and bench its dupe at once instead of letting it sit as a dead unit. Reads the
+--- cause Classify set. Returns true when the unit was recycled (the caller must stop working on it this tick).
+function Unit:RecycleIfNoDrive(now)
+	local w = self.Why
 	if w == "nodrive" and not self.EverMoved and not self.Stalled then
 		self.NoDriveT = self.NoDriveT or now
 		if now - self.NoDriveT > 8 and self.T and not next(self.T.Wheels or {}) then
@@ -1851,11 +2038,13 @@ function Unit:Classify(now)
 			local e = self.Entry
 			PB.Vehicles.DriveReport(e, 0, "nodrive:" .. self.Id)
 			MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, e and e.Name or "?"))
-			return self:Recycle()
+			self:Recycle()
+			return true
 		end
 	elseif w ~= "nodrive" then
 		self.NoDriveT = nil
 	end
+	return false
 end
 
 --- Drive self-test right after activation (task mobility-2). Under throttle and a turn the vehicle must move 50 u or turn
@@ -2126,6 +2315,10 @@ function Unit:Die(why)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 	end
 	self.DeathWhy = why or "?"
+	-- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
+	local now = CurTime()
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
 	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
 	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()
@@ -2503,8 +2696,11 @@ Units.Rescued = Units.Rescued or 0
 
 function Unit:Rescue(now)
 	if (self.Rescues or 0) >= RESCUE_MAX or not self.EverMoved or self.FlipTime > 0 then return false end
-	if not (PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
-	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end -- never in sight
+	local cv = PB.CV.UnseenRescue -- opt-in: a teleport, and distance alone let players watch it happen
+	if not (cv and cv:GetBool() and PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
+	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end
+	local fd = PB.FakeDrive
+	if fd and fd.Seen and fd.Seen(self.Pos) then return false end -- never in anyone's view either
 	local p = self.Path
 	if not p then return false end
 	local spot, ground, idx
@@ -2610,7 +2806,7 @@ PB.Sched.UnitPump = function(now)
 end
 
 concommand.Add("pb_clear_units", function(ply)
-	if IsValid(ply) and not PB.CanEdit(ply) then return end
+	if not PB.Allowed(ply, "destructive") then return end
 	for i = #Units.List, 1, -1 do Units.List[i]:Despawn(0) end
 end, nil, "Remove every live PB vehicle (admins).")
 
@@ -2618,15 +2814,18 @@ end, nil, "Remove every live PB vehicle (admins).")
 -- drawn twice. On a vehicle that has a visual mesh, PB stops drawing the parts ACF's autotester says should be invisible
 -- (physical props; parented armour props). NoDraw, not ACF's alpha 0: an alpha-0 prop still goes through the
 -- translucent pass. Owner render A/B (gm_guadalcanal): hiding PB vehicles took the client from 6.9 to 22.7 FPS.
+-- Opt-in (pb_render_trim): every part PB hid comes back when the setting is switched off.
 local TRIM_CLASSES = { prop_physics = true, primitive_shape = true, primitive_ladder = true, primitive_rail_slider = true, primitive_staircase = true }
 function Units.Trim(u)
-	if not (u.Alive and IsValid(u.Baseplate)) then return 0 end
+	if not (PB.CV.RenderTrim:GetBool() and u.Alive and IsValid(u.Baseplate)) then return 0 end
 	local hasMesh = false
 	for _, e in ipairs(u.Ents or {}) do if IsValid(e) and e:GetClass() == "sent_prop2mesh" then hasMesh = true break end end
+	u.Trimmed = 0
 	if not hasMesh then return 0 end
 	local n = 0
 	for _, e in ipairs(u.Ents or {}) do
 		if IsValid(e) and e ~= u.Baseplate and TRIM_CLASSES[e:GetClass()] and not e:GetNoDraw() then
+			e.PB_Trimmed = true
 			e:SetNoDraw(true)
 			e:DrawShadow(false)
 			n = n + 1
@@ -2636,12 +2835,25 @@ function Units.Trim(u)
 	Units.TrimmedParts = (Units.TrimmedParts or 0) + n
 	return n
 end
+
+--- Draws again every part Units.Trim hid on U.
+function Units.Untrim(u)
+	for _, e in ipairs(u.Ents or {}) do
+		if IsValid(e) and e.PB_Trimmed then
+			e.PB_Trimmed = nil
+			e:SetNoDraw(false)
+			e:DrawShadow(true)
+		end
+	end
+	u.Trimmed = nil
+end
 hook.Add("PB_UnitReady", "PB_RenderTrim", function(u) timer.Simple(1, function() Units.Trim(u) end) end)
 
 -- Distance detail: past LOD_FAR from every human, a PB vehicle stops drawing its small detail parts (bounding radius
 -- under LOD_SMALL: bolts, hatches, track bits); its body and visual mesh stay, so it is still seen and fought at any
--- range. Checked once a second per vehicle; parts come back when a player gets close.
-local LOD_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
+-- range. Checked once a second per vehicle; parts come back when a player gets close. Opt-in (pb_detail_lod): it hides
+-- track links, so treads vanish at range; switching it off draws them again.
+local DETAIL_FAR2, LOD_NEAR2, LOD_SMALL = 4000 * 4000, 3500 * 3500, 25
 local function Detail(u, show)
 	for _, e in ipairs(u.Ents or {}) do
 		if IsValid(e) and e ~= u.Baseplate and e:GetClass() ~= "sent_prop2mesh" then
@@ -2655,15 +2867,25 @@ local function Detail(u, show)
 	end
 	u.LodFar = not show
 end
-timer.Create("PB_UnitLod", 1, 0, function()
-	local humans = player.GetHumans()
-	if #humans == 0 then return end
+--- One pass of both visual hooks over every live vehicle, applying the current settings (Humans: the human players).
+function Units.LodStep(humans)
+	local detail, trim = PB.CV.DetailLod:GetBool(), PB.CV.RenderTrim:GetBool()
 	for _, u in ipairs(Units.List) do
 		if u.Alive and u.Pos then
-			local near = math.huge
-			for _, p in ipairs(humans) do near = math.min(near, p:GetPos():DistToSqr(u.Pos)) end
-			if not u.LodFar and near > LOD_FAR2 then Detail(u, false)
-			elseif u.LodFar and near < LOD_NEAR2 then Detail(u, true) end
+			if not trim and u.Trimmed then Units.Untrim(u)
+			elseif trim and u.Trimmed == nil and u.Activated then Units.Trim(u) end
+			if not detail then
+				if u.LodFar then Detail(u, true) end
+			else
+				local near = math.huge
+				for _, p in ipairs(humans) do near = math.min(near, p:GetPos():DistToSqr(u.Pos)) end
+				if not u.LodFar and near > DETAIL_FAR2 then Detail(u, false)
+				elseif u.LodFar and near < LOD_NEAR2 then Detail(u, true) end
+			end
 		end
 	end
+end
+timer.Create("PB_UnitLod", 1, 0, function()
+	local humans = player.GetHumans()
+	if #humans > 0 then Units.LodStep(humans) end
 end)

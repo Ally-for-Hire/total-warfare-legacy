@@ -52,7 +52,8 @@ local function SideOf(e)
 	if e.PB_Unit then return e.PB_Unit.Base end
 	if e.PB_ATM then return e.PB_ATM.Squad and e.PB_ATM.Squad.Base end
 end
-hook.Add("OnNPCKilled", "PB_LiveTK", function(npc, att, inf)
+hook.Remove("OnNPCKilled", "PB_LiveTK")
+hook.Add("PB_NPCKilled", "PB_LiveTK", function(npc, att, inf)
 	if not (CV:GetBool() and npc.PB_Squad) then return end
 	local s = SideOf(att) or SideOf(inf)
 	if s and not PB.BasesHostile(s, npc.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end
@@ -96,6 +97,13 @@ end
 
 function L.Build(withHooks)
 	local sched = PB.Sched and PB.Sched.Stats or {}
+	local function PatchState() -- patch registry: entry name -> true while our replacement is in its slot, else why not
+		local t = {}
+		for _, n in ipairs(PB.Patches and PB.Patches.Order or {}) do
+			t[n] = PB.Patches.Installed(n) or PB.Patches.ByName[n].Why or false
+		end
+		return t
+	end
 	local r = {
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
 		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
@@ -107,9 +115,12 @@ function L.Build(withHooks)
 			BanterSaid = PB.Banter and PB.Banter.Said or 0, SeatSkipped = PB.ACFGuards and PB.ACFGuards.SeatSkipped or 0, SeatGuard = PB.ACFGuards and ACF and ACF.GenerateLuaSeat == PB.ACFGuards.SeatGuarded or false,
 			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
+			Patches = PatchState(),
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
 			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
+			SoldiersFaked = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.WalkD then n = n + 1 end end return n end)(),
+			SoldiersUnseen = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.PB_Far then n = n + 1 end end return n end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
 			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
@@ -127,7 +138,7 @@ function L.Build(withHooks)
 	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
 		if u.Alive then
 			r.Units[#r.Units + 1] = { Name = u.Entry and u.Entry.Name, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Why = u.Why,
-				Stuck = u.StuckTotal, FF = u.FFHeld, Hold = u.InHold or false, Casemate = u.Casemate, Dormant = u.Dormant or false, Ghost = u.Ghost or false, GhostDist = math.floor(u.GhostDist or 0),
+				Stuck = u.StuckTotal, FF = u.FFHeld, Hold = u.InHold or false, Casemate = u.Casemate, Dormant = u.Dormant or false, Fake = u.Fake or false, UnseenS = u.LastSeen and math.floor(CurTime() - u.LastSeen) or -1, Ghost = u.Ghost or false, GhostDist = math.floor(u.GhostDist or 0),
 				SleptS = math.floor((u.SleptTotal or 0) + (u.Dormant and CurTime() - (u.SleptAt or CurTime()) or 0)) }
 		end
 	end
@@ -245,7 +256,7 @@ end
 hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(ply, e) e.PB_LiveSpawner = ply end)
 
 concommand.Add("pb_live_report", function(ply, _, args)
-	if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
+	if not PB.Allowed(ply, "debug") then return end
 	if args[1] == "prof" then
 		MsgN("[PB-live] profiling 5 s ...")
 		L.Profile(5, function(r)
@@ -476,10 +487,10 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		-- Who calls collectgarbage (anything but "count"/no-op reads), how long it takes, and whether the slow ticks
 		-- contained such a call or a heap drop. Wraps the global for W s (default 120). -> data/pb_live/gcspy.json
 		local w = tonumber(args[2]) or 120
-		local orig = L.GCOrig or collectgarbage
-		L.GCOrig = orig
+		if PB.Patches.Installed("live_gcspy") then MsgN("[PB-live] gcspy already running") return end
+		local orig = collectgarbage
 		local calls, inTick, slow, last, lastHeap = {}, false, {}, nil, orig("count")
-		collectgarbage = function(opt, ...)
+		local function Spy(opt, ...)
 			if opt == "count" then return orig(opt, ...) end
 			local t0 = SysTime()
 			local a, b = orig(opt, ...)
@@ -493,7 +504,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			inTick = inTick or ms > 20 and k
 			return a, b
 		end
-		gcinfo = gcinfo -- unchanged; gcinfo() only reads
+		PB.Patches.Register({ Name = "live_gcspy", Get = function() return collectgarbage end,
+			Set = function(f) collectgarbage = f end, Make = function() return Spy end })
+		PB.Patches.Install("live_gcspy")
 		hook.Add("Tick", "PB_LiveGCSpy", function()
 			local now, heap = SysTime(), orig("count")
 			if last and (now - last) > 0.1 then
@@ -504,7 +517,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] gcspy running " .. w .. " s")
 		timer.Simple(w, function()
 			hook.Remove("Tick", "PB_LiveGCSpy")
-			collectgarbage = orig
+			PB.Patches.Restore("live_gcspy")
 			local out = {}
 			for k, c in pairs(calls) do out[#out + 1] = { Where = k, N = c.N, TotalMs = math.floor(c.Ms), Worst = c.Worst } end
 			table.sort(out, function(a, b) return a.TotalMs > b.TotalMs end)
@@ -604,12 +617,12 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		local base = (SysTime() - t0) / n
 		for _, cs in ipairs(cases) do
 			local name, fn, reps = cs[1], cs[2], cs[3] or n
-			collectgarbage("stop")
+			collectgarbage("stop") -- restarted on every path: a throwing case must not leave the server's GC off
 			local k0, s0 = collectgarbage("count"), SysTime()
-			for _ = 1, reps do fn() end
+			local ok, err = pcall(function() for _ = 1, reps do fn() end end)
 			local dt, dk = SysTime() - s0, collectgarbage("count") - k0
 			collectgarbage("restart")
-			out.Costs[name] = { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps }
+			out.Costs[name] = ok and { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps } or { Error = tostring(err):sub(1, 200) }
 		end
 		-- The bench reads this as a Lua table (no JSON parser there).
 		local lines = { "return {" }
@@ -861,6 +874,41 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] banter written")
 		return
 	end
+	-- dmgcheck: why a player cannot hurt PB vehicles. Per unit: safe-zone state and distance; for one ACF part each,
+	-- every ACF_PreDamageEntity hook is called with a stand-in damage info whose attacker is the host (read-only; ACF's
+	-- permission hook only reads), and the ones that refuse are listed with their source.
+	if args[1] == "dmgcheck" then
+		local host = player.GetHumans()[1]
+		local fake = { GetAttacker = function() return host end, GetInflictor = function() return host end, GetType = function() return 0 end }
+		local out = { Host = IsValid(host) and host:Nick() or "none", SafeZoneOn = PB.CV.SafeZone:GetBool(), ACFCheck = ACF and ACF.Check ~= nil, Units = {} }
+		local hooks = hook.GetTable().ACF_PreDamageEntity or {}
+		for id, u in ipairs(PB.Units.List or {}) do
+			if #out.Units >= 12 then break end
+			local r = { Id = id, InSafe = u.InSafe, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Refused = {} }
+			if IsValid(u.Base) and u.Pos then r.DistToBase, r.Exclusion = math.floor(u.Base:GetPos():Distance(u.Pos)), u.Base:GetExclusion() end
+			local part
+			for _, e in ipairs(u.Ents or {}) do if IsValid(e) and e.ACF then part = e break end end
+			part = part or (IsValid(u.Baseplate) and u.Baseplate) or nil
+			if IsValid(part) then
+				r.Part = part:GetClass()
+				r.Owner = tostring(part.CPPIGetOwner and part:CPPIGetOwner() or "?")
+				r.HasACF = part.ACF ~= nil
+				if ACF and ACF.Check then r.ACFCheck = tostring(ACF.Check(part)) end
+				for name, fn in pairs(hooks) do
+					local ok, res = pcall(fn, part, nil, fake)
+					if not ok or res == false then
+						local info = debug.getinfo(fn, "S")
+						r.Refused[#r.Refused + 1] = tostring(name) .. " -> " .. (ok and "false" or ("error: " .. tostring(res):sub(1, 80))) .. " (" .. info.short_src .. ":" .. info.linedefined .. ")"
+					end
+				end
+			end
+			out.Units[#out.Units + 1] = r
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/dmgcheck.json", util.TableToJSON(out, true))
+		return
+	end
+
 	-- bases: each base entity's faction, collision group and solid type (bases collide with nothing: pb_base/init.lua).
 	if args[1] == "bases" then
 		local out = {}
@@ -882,7 +930,8 @@ concommand.Add("pb_live_report", function(ply, _, args)
 					local p = n:GetPos()
 					q.Members[#q.Members + 1] = { Id = n:EntIndex(), Phys = IsValid(n:GetPhysicsObject()), X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
 						Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
-						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo }
+						Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo,
+						Fake = n.WalkD ~= nil, Unseen = n.PB_Far or false }
 				end
 			end
 			out[#out + 1] = q
@@ -891,6 +940,36 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		file.Write("pb_live/squads.json", util.TableToJSON({ Legged = PB.Infantry and PB.Infantry.Legged and PB.Infantry.Legged() or false,
 			NavmeshLoaded = navmesh.IsLoaded(), NavAreas = navmesh.GetNavAreaCount(), Squads = out }, true))
 		MsgN("[PB-live] squads written")
+		return
+	end
+	if args[1] == "anims" then
+		-- Soldier weapon holding: per soldier the model, weapon, chosen activities and the sequences they map to, and the
+		-- visual weapon's attachment; per model which weapon activities it has at all. -> data/pb_live/anims.json
+		local acts = { "ACT_IDLE", "ACT_RUN", "ACT_WALK", "ACT_IDLE_SMG1", "ACT_IDLE_RIFLE", "ACT_IDLE_AR2", "ACT_IDLE_PISTOL", "ACT_IDLE_RPG",
+			"ACT_IDLE_SHOTGUN_RELAXED", "ACT_IDLE_SHOTGUN_AGITATED", "ACT_IDLE_SMG1_RELAXED", "ACT_IDLE_ANGRY", "ACT_IDLE_ANGRY_SMG1",
+			"ACT_IDLE_ANGRY_AR2", "ACT_IDLE_ANGRY_PISTOL", "ACT_IDLE_ANGRY_RPG", "ACT_IDLE_ANGRY_SHOTGUN", "ACT_RUN_RIFLE", "ACT_RUN_AIM_RIFLE",
+			"ACT_RUN_AR2", "ACT_RUN_AIM_AR2", "ACT_RUN_PISTOL", "ACT_RUN_AIM_PISTOL", "ACT_RUN_RPG", "ACT_RUN_AIM_SHOTGUN", "ACT_RUN_RIFLE_RELAXED",
+			"ACT_WALK_RIFLE", "ACT_WALK_AIM_RIFLE", "ACT_WALK_AR2", "ACT_WALK_AIM_AR2", "ACT_WALK_PISTOL", "ACT_WALK_AIM_PISTOL", "ACT_WALK_RPG",
+			"ACT_WALK_AIM_SHOTGUN", "ACT_WALK_RIFLE_RELAXED", "ACT_GESTURE_RANGE_ATTACK_SMG1", "ACT_GESTURE_RANGE_ATTACK_AR2",
+			"ACT_GESTURE_RANGE_ATTACK_PISTOL", "ACT_GESTURE_RANGE_ATTACK_SHOTGUN", "ACT_RANGE_ATTACK_SMG1", "ACT_RANGE_ATTACK_AR2" }
+		local models, soldiers = {}, {}
+		local function SeqOf(n, act) local q = act and n:SelectWeightedSequence(act) or -1 return q >= 0 and n:GetSequenceName(q) or false end
+		PB.Infantry.EachMember(function(n)
+			local m = n:GetModel()
+			if not models[m] then
+				local has = {}
+				for _, a in ipairs(acts) do has[a] = SeqOf(n, _G[a]) end
+				models[m] = has
+			end
+			local set = n.AnimSet or {}
+			local chosen = {}
+			for role, act in pairs(set) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(act) or act, Seq = SeqOf(n, act) } end
+			soldiers[#soldiers + 1] = { Id = n:EntIndex(), Model = m, Weapon = n.WeaponClass, Seq = n:GetSequenceName(n:GetSequence()), Chosen = chosen,
+				WepModel = n:GetNW2String("PBWep", ""), OldProp = IsValid(n.WeaponEnt) } -- the weapon is drawn client-side
+		end)
+		file.CreateDir("pb_live")
+		file.Write("pb_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))
+		MsgN("[PB-live] anims written")
 		return
 	end
 	if args[1] == "hitches" then
@@ -954,8 +1033,38 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		end)
 		return
 	end
+	if args[1] == "infab" then
+		-- A/B of PB soldiers' whole cost (their Lua and the engine's NextBot work, which only runs from their think): 5 s of
+		-- client frames as they are, 5 s with every soldier's Think and BehaveUpdate skipped, then restored.
+		-- -> data/pb_live/infab.json
+		local cls = scripted_ents.GetStored("pb_soldier")
+		local t = cls and cls.t
+		if not t then MsgN("[PB-live] infab: no pb_soldier class") return end
+		local think, behave = t.Think, t.BehaveUpdate
+		local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
+		Fps("inf_live")
+		timer.Simple(5.5, function()
+			t.Think = function(me) me:NextThink(CurTime() + 0.5) return true end
+			t.BehaveUpdate = function() end
+			Fps("inf_paused")
+			timer.Simple(5.5, function()
+				if t.Think ~= think then t.Think = think end
+				if t.BehaveUpdate ~= behave then t.BehaveUpdate = behave end
+				for _, e in ipairs(ents.FindByClass("pb_soldier")) do e:NextThink(CurTime()) end
+				timer.Simple(1, function()
+					local function Cl(tag) return util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {} end
+					file.Write("pb_live/infab.json", util.TableToJSON({ Soldiers = #ents.FindByClass("pb_soldier"),
+						ClientLive = Cl("inf_live"), ClientPaused = Cl("inf_paused") }, true))
+					MsgN("[PB-live] soldier A/B written")
+				end)
+			end)
+		end)
+		return
+	end
 	if args[1] == "physab" then
-		-- A/B of PB vehicles' physics cost: 3 s of tick times as they are, 3 s with every PB part frozen, then restored.
+		-- A/B of PB vehicles' physics cost: 5 s of client frames and server ticks as they are, 5 s with every PB part
+		-- frozen, then restored. The client windows matter on a listen server, where ticks keep up and frames pay.
+		-- -> data/pb_live/physab.json
 		local parts = {}
 		for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
 			for _, e in ipairs(u.Ents or {}) do
@@ -976,16 +1085,23 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			for _, ms in ipairs(w) do sum, maximum = sum + ms, math.max(maximum, ms) if ms > 50 then over = over + 1 end end
 			return { Ticks = #w, AvgMs = #w > 0 and sum / #w or 0, MaxMs = maximum, Over50 = over }
 		end
-		timer.Simple(3, function()
+		local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
+		Fps("phys_live")
+		timer.Simple(5.5, function()
 			phase = 2
 			for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(false) end end
-			timer.Simple(3, function()
+			Fps("phys_frozen")
+			timer.Simple(5.5, function()
 				phase = 3
 				hook.Remove("Tick", "PB_LivePhysAB")
 				for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
-				file.CreateDir("pb_live")
-				file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(win[1]), Frozen = Stats(win[2]) }, true))
-				MsgN("[PB-live] physics A/B written")
+				timer.Simple(1, function()
+					local function Cl(t) return util.JSONToTable(file.Read("pb_live/fps_" .. t .. ".json", "DATA") or "") or {} end
+					file.CreateDir("pb_live")
+					file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(win[1]), Frozen = Stats(win[2]),
+						ClientLive = Cl("phys_live"), ClientFrozen = Cl("phys_frozen") }, true))
+					MsgN("[PB-live] physics A/B written")
+				end)
 			end)
 		end)
 		return
@@ -1066,31 +1182,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (args[1] == "seats" and " (with seat hooks)" or ""))
 end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md).")
 
--- File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game
--- ignored it), so live.py also writes commands to data/pb_live/cmd.txt. Only PB's own commands and console logging run.
-local ALLOWED = { "^pb_", "^con_logfile$" } -- pb_live_cl_prof is a client command: in singleplayer the console is shared
-timer.Create("PB_LiveCmd", 2, 0, function()
-	local t = file.Read("pb_live/cmd.txt", "DATA")
-	if not t or t == "" then return end
-	file.Write("pb_live/cmd.txt", "")
-	for line in t:gmatch("[^\r\n]+") do
-		-- "cl <pb command>" runs a PB client command on every human client (client profiling, HUD checks).
-		local clCmd = line:match("^%s*cl%s+(pb_.*)$")
-		local cmd = not clCmd and line:match("^%s*(%S+)")
-		if clCmd then
-			for _, p in ipairs(player.GetHumans()) do p:ConCommand(clCmd) end
-			MsgN("[PB-live] sent to clients: " .. clCmd)
-		end
-		local ok = false
-		for _, p in ipairs(ALLOWED) do if cmd and cmd:find(p) then ok = true end end
-		if ok then
-			game.ConsoleCommand(line .. "\n")
-			MsgN("[PB-live] ran: " .. line)
-		elseif not clCmd then
-			MsgN("[PB-live] refused (not a PB command): " .. line)
-		end
-	end
-end)
+-- The file command channel (data/pb_live/cmd.txt) is sv_live_cmd.lua.
 
 -- Player paste watch (owner: "my AdvDupe2 tank comes out unlinked / cannot be entered"): when a player's AdvDupe2 paste
 -- finishes, record its size and run ACF's autotester 3 s later; any player part removed within 2 minutes of spawning is
@@ -1136,20 +1228,33 @@ hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
 		SavePastes()
 	end)
 end)
-do
-	local EMeta = FindMetaTable("Entity")
-	local Orig = EMeta.PBLiveOrigRemove or EMeta.Remove
-	EMeta.PBLiveOrigRemove = Orig
-	EMeta.Remove = function(me, ...)
-		local rec = me.PB_LivePaste
-		if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
-			rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
-				By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
-			SavePastes()
+-- Who removed a watched player part: Entity:Remove is wrapped only while pb_live is 1 (a patch registry entry,
+-- installed and taken off by the convar).
+PB.Patches.Register({ Name = "live_remove",
+	Get = function() return FindMetaTable("Entity").Remove end,
+	Set = function(f) FindMetaTable("Entity").Remove = f end,
+	Make = function(orig)
+		return function(me, ...)
+			local rec = me.PB_LivePaste
+			if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
+				rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
+					By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
+				SavePastes()
+			end
+			return orig(me, ...)
 		end
-		return Orig(me, ...)
-	end
+	end })
+do -- a server still running the wrapper from before the registry: its original comes back first
+	local m = FindMetaTable("Entity")
+	if m.PBLiveOrigRemove and m.Remove == m.PBLiveRemoveWrapper then m.Remove = m.PBLiveOrigRemove end
+	m.PBLiveOrigRemove, m.PBLiveRemoveWrapper = nil, nil
 end
+local function RemoveWatch(on)
+	if on then PB.Patches.Install("live_remove") else PB.Patches.Restore("live_remove") end
+end
+L.RemoveWatch = RemoveWatch
+RemoveWatch(CV:GetBool())
+cvars.AddChangeCallback("pb_live", function(_, _, new) RemoveWatch(new ~= "0") end, "PB_LiveRemoveWatch")
 
 -- Hitch catcher: in singleplayer a slow server tick freezes the client frame. Every tick counts what happened in it
 -- (entities created and removed, ACF damage events, PB paste active, PB scheduler ms); a tick over HITCH_MS is kept

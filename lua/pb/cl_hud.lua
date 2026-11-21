@@ -8,12 +8,12 @@
 
 PB = PB or {}
 
--- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB menu > Settings).
+-- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB Command > Tuning).
 local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
 CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
 local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
-local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed (GMod's own kill feed already lists NPC deaths).")
+local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).")
 local HudBanter = CreateClientConVar("pb_hud_banter", "1", true, true, "Show the generals' banter on the HUD radio feed (each line says what that general just decided).")
 local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
 -- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
@@ -32,8 +32,8 @@ local floor, min, max, sqrt, sin = math.floor, math.min, math.max, math.sqrt, ma
 
 local WHITE, NEUTRAL = Color(255, 255, 255), Color(170, 170, 170)
 local ALERT = { 255, 70, 50 }
-local MAX_DRAWN, MAX_LABELS, MAX_FEED = 48, 14, 6
-local UNIT_RANGE_SQR, LABEL_RANGE_SQR = 14000 * 14000, 5000 * 5000
+local MAX_DRAWN, MAX_FEED = 48, 6
+local UNIT_RANGE_SQR = 14000 * 14000
 
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
@@ -73,7 +73,8 @@ local RoleName = {}
 for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
-local Us = { N = 0, X = {}, Y = {}, Z = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
+-- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
+local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
 local Hunt = { N = 0, At = -10, Text = "", TextW = 0, Detail = "", DetailW = 0, X = 0, Y = 0, Z = 0, Dist = 0, Sub = "" }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
@@ -136,6 +137,8 @@ net.Receive(PB.Net.Units, function()
 	for i = 1, n do
 		Us.B[i] = net.ReadUInt(3) + 1
 		Us.X[i], Us.Y[i], Us.Z[i] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
+		local idx = net.ReadUInt(MAX_EDICT_BITS)
+		Us.E[i] = idx > 0 and Entity(idx) or nil
 		Us.HP[i] = net.ReadUInt(4) / 15
 		local role = net.ReadUInt(3)
 		Us.Eng[i] = net.ReadBool()
@@ -154,7 +157,7 @@ net.Receive(PB.Net.Units, function()
 	for i = n + 1, #Order do Order[i] = nil end
 	Us.N = n
 
-	-- The nearest MAX_DRAWN units are the only ones ever drawn (nearest first, so the first MAX_LABELS get text).
+	-- The nearest MAX_DRAWN units are the only ones ever drawn (text only on the one pointed at).
 	table.sort(Order, ByDist)
 	local nd = min(n, MAX_DRAWN)
 	for i = 1, nd do Us.Draw[i] = Order[i] end
@@ -380,15 +383,56 @@ local function DrawZones()
 	end
 end
 
+-- Where a marker is now: its entity while the client has it (live), else the server's last position.
+local function MarkerAt(i)
+	local e = Us.E[i]
+	if e and IsValid(e) and not e:IsDormant() then
+		local p = e:GetPos()
+		return p.x, p.y, p.z
+	end
+	return Us.X[i], Us.Y[i], Us.Z[i]
+end
+
+-- The marker nearest the crosshair (within AIM_PX) gets an info card: side, type and tactic, orders, health, distance.
+local AIM_PX = 40
+local CARD_BG, CARD_LINE = Color(8, 12, 18, 225), Color(0, 208, 255)
+local function DrawCard(i, x, y, d2)
+	local c = Bs.Col[Us.B[i]] or NEUTRAL
+	local hp = floor(Us.HP[i] * 100 + 0.5)
+	local l1 = string.upper(Bs.Name[Us.B[i]] or "?")
+	local l2 = Us.Label[i]
+	local l3 = PB.L("hud.card_state", "Health %d%%  -  %s", hp, Us.Eng[i] and PB.L("hud.card_engaging", "engaging") or PB.L("hud.card_calm", "no contact"))
+	local l4 = PB.L("hud.card_dist", "%d m away", floor(math.sqrt(d2) * 0.0254))
+	surface.SetFont("PB_Small")
+	local w = max(Measure("PB_Small", l1), Us.LabelW[i], Measure("PB_Small", l3), Measure("PB_Small", l4)) + 20
+	local _, lh = surface.GetTextSize("M")
+	local h = lh * 4 + 18
+	local cx, cy = x + 18, y - h * 0.5
+	surface.SetDrawColor(CARD_BG.r, CARD_BG.g, CARD_BG.b, CARD_BG.a)
+	surface.DrawRect(cx, cy, w, h)
+	surface.SetDrawColor(c.r, c.g, c.b, 255)
+	surface.DrawRect(cx, cy, 3, h)
+	surface.SetDrawColor(CARD_LINE.r, CARD_LINE.g, CARD_LINE.b, 120)
+	surface.DrawOutlinedRect(cx, cy, w, h)
+	Text(l1, cx + 10, cy + 6, c.r, c.g, c.b, 255)
+	Text(l2, cx + 10, cy + 6 + lh, 235, 240, 245, 255)
+	Text(l3, cx + 10, cy + 8 + lh * 2, hp > 50 and 170 or 255, hp > 50 and 220 or 210, hp > 50 and 235 or 80, 255)
+	Text(l4, cx + 10, cy + 8 + lh * 3, 150, 165, 180, 255)
+end
+
 local function DrawUnits()
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
+	local mx, my = ScrW() * 0.5, ScrH() * 0.5
+	local aimR = AIM_PX * HudScale:GetFloat()
+	local pick, pickD, pickX, pickY, pickD2 = nil, aimR * aimR, 0, 0, 0
 	for k = 1, Us.NDraw do
 		local i = Us.Draw[k]
-		local dx, dy, dz = Us.X[i] - ex, Us.Y[i] - ey, Us.Z[i] - ez
+		local ux, uy, uz = MarkerAt(i)
+		local dx, dy, dz = ux - ex, uy - ey, uz - ez
 		local d2 = dx * dx + dy * dy + dz * dz
 		if d2 < UNIT_RANGE_SQR then
-			ScreenPos:SetUnpacked(Us.X[i], Us.Y[i], Us.Z[i] + 150)
+			ScreenPos:SetUnpacked(ux, uy, uz + 150)
 			local s = ScreenPos:ToScreen()
 			if s.visible then
 				local c = Bs.Col[Us.B[i]] or NEUTRAL
@@ -402,29 +446,29 @@ local function DrawUnits()
 				local hp = Us.HP[i]
 				if hp > 0.5 then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 				surface.DrawRect(x - 10, y + 10, 20 * hp, 3)
-				if k <= MAX_LABELS and d2 < LABEL_RANGE_SQR then
-					surface.SetFont("PB_Small")
-					Text(Us.Label[i], x - Us.LabelW[i] / 2, y - 26, 255, 255, 255, 255)
-				end
+				-- No text near units on its own: pointing at a marker shows its card (DrawCard).
 				if Us.Eng[i] then
 					surface.SetFont("PB_Score")
 					Text("!", x + 11, y - 10, 255, 220, 60, 255)
 				end
+				local ax, ay = x - mx, y - my
+				local a2 = ax * ax + ay * ay
+				if a2 < pickD then pick, pickD, pickX, pickY, pickD2 = i, a2, x, y, d2 end
 			end
 		end
 	end
+	if pick then DrawCard(pick, pickX, pickY, pickD2) end
 end
 
-local function DrawFeed(now)
-	local w = ScrW()
+-- Top left, below the scoreboard when it is shown (the game's own kill feed, top right, never lists PB soldiers).
+local function DrawFeed(now, y)
 	surface.SetFont("PB_Small")
-	local y = 16
 	for i = #Feed, 1, -1 do if now > Feed[i].Exp then table.remove(Feed, i) end end
 	for i = 1, #Feed do
 		local e = Feed[i]
 		local a = min(255, (e.Exp - now) * 255)
 		local total = e.KW + e.MW + e.VW
-		local x = w - 16 - total
+		local x = 16
 		surface.SetDrawColor(0, 0, 0, a * 0.45)
 		surface.DrawRect(x - 6, y - 2, total + 12, 20)
 		surface.SetFont("PB_Small")
@@ -524,10 +568,11 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	local now = CurTime()
 	if now >= NextRefresh then Refresh(now) end
 
-	if HudScores:GetBool() and Bs.N > 0 then DrawScores() end
+	local scores = HudScores:GetBool() and Bs.N > 0
+	if scores then DrawScores() end
 	DrawZones()
 	if HudUnits:GetBool() then DrawUnits() end
-	if HudFeed:GetBool() then DrawFeed(now) end
+	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudBanter:GetBool() then DrawRadio(now) end
 	DrawHunt(now)
 	DrawAggro(now)
@@ -547,269 +592,3 @@ hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
 	end
 	timer.Simple(8, function() if IsValid(rag) then rag:Remove() end end)
 end)
-
--- Client lag profile (dev/tools/live.py, dev/docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
--- frames show up as server lag. `pb_live_cl_prof` times every client render/think hook by name for 5 s, plus real frame
--- times, and writes data/pb_live/cl_prof.json.
-local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreRender", "PostRender",
-	"RenderScene", "RenderScreenspaceEffects", "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
-	"PostDrawTranslucentRenderables", "CalcView", "CreateMove", "PreDrawHalos", "PostDrawEffects", "NeedsDepthPass", "PreDrawViewModel" }
-concommand.Add("pb_live_cl_prof", function()
-	local saved, cost, seen = {}, {}, {}
-	for _, ev in ipairs(CL_EVENTS) do
-		if not seen[ev] then
-			seen[ev] = true
-			for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
-				if isfunction(fn) and isstring(name) then -- object-keyed hooks are left alone (sv_live.lua prof probe)
-					local key = ev .. " / " .. tostring(name)
-					saved[#saved + 1] = { ev, name, fn }
-					hook.Add(ev, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
-						local t = SysTime()
-						local a, b, c, d, e, f = fn(...)
-						cost[key] = (cost[key] or 0) + (SysTime() - t)
-						return a, b, c, d, e, f
-					end)
-				end
-			end
-		end
-	end
-	local frames, worst, last, t0 = 0, 0, SysTime(), SysTime()
-	hook.Add("Think", "PB_LiveClFrames", function()
-		local now = SysTime()
-		frames, worst, last = frames + 1, math.max(worst, now - last), now
-	end)
-	timer.Simple(5, function() xpcall(function()
-		hook.Remove("Think", "PB_LiveClFrames")
-		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
-		local wall = SysTime() - t0
-		local hooks = {}
-		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / wall } end
-		table.sort(hooks, function(a, b) return a.MsPerSec > b.MsPerSec end)
-		while #hooks > 25 do table.remove(hooks) end
-		local sum = 0
-		for _, h in ipairs(hooks) do sum = sum + h.MsPerSec end
-		local classes = {}
-		for _, e in ipairs(ents.GetAll()) do local c = e:GetClass() classes[c] = (classes[c] or 0) + 1 end
-		local top = {}
-		for k, v in pairs(classes) do top[#top + 1] = { k, v } end
-		table.sort(top, function(a, b) return a[2] > b[2] end)
-		while #top > 15 do table.remove(top) end
-		local models = {}
-		for _, e in ipairs(ents.GetAll()) do
-			local c = e:GetClass()
-			if c == "class C_BaseFlex" or c == "prop_physics" or c:find("prop2mesh", 1, true) or c == "base_anim" then
-				local k = c .. " " .. (e:GetModel() or "?") .. (e:GetNoDraw() and " (nodraw)" or "")
-				models[k] = (models[k] or 0) + 1
-			end
-		end
-		local topM = {}
-		for k, v in pairs(models) do topM[#topM + 1] = { k, v } end
-		table.sort(topM, function(a, b) return a[2] > b[2] end)
-		while #topM > 15 do table.remove(topM) end
-		file.CreateDir("pb_live")
-		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Models = topM, FPS = frames / wall, WorstFrameMs = worst * 1000, HooksMsPerSec = sum,
-			Hooks = hooks, Entities = #ents.GetAll(), Classes = top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
-		MsgN("[PB-live] client profile written: data/pb_live/cl_prof.json")
-	end, function(err)
-		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
-		file.CreateDir("pb_live")
-		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(err) .. " | " .. debug.traceback() }))
-	end) end)
-end, nil, "Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json).")
-
--- Frame-time window for the render A/B (sv_live.lua `pb_live_report renderab`): 5 s of frames -> data/pb_live/fps_<tag>.json.
-concommand.Add("pb_live_cl_fps", function(_, _, args)
-	local tag = tostring(args[1] or "x")
-	local times, last, t0, unfocused = {}, SysTime(), SysTime(), 0
-	hook.Add("Think", "PB_LiveFps", function()
-		local now = SysTime()
-		if not system.HasFocus() then unfocused = unfocused + 1 end
-		times[#times + 1] = now - last
-		last = now
-	end)
-	timer.Simple(5, function()
-		hook.Remove("Think", "PB_LiveFps")
-		table.sort(times)
-		local n, sum = #times, 0
-		for _, t in ipairs(times) do sum = sum + t end
-		local low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
-		local k = math.max(1, math.floor(n * 0.01))
-		for i = n - k + 1, n do low = low + (times[i] or 0) end
-		file.CreateDir("pb_live")
-		file.Write("pb_live/fps_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Frames = n, FPS = n / (SysTime() - t0),
-			AvgMs = n > 0 and sum / n * 1000 or 0, WorstMs = (times[n] or 0) * 1000, Low1FPS = low > 0 and k / low or 0,
-			Focused = unfocused == 0, UnfocusedFrames = unfocused, Ents = #ents.GetAll(), P2M = GetConVar("prop2mesh_render_disable") and GetConVar("prop2mesh_render_disable"):GetInt() or -1 }, true))
-	end)
-end, nil, "Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json).")
-
--- Class A/B (dev/tools/live.py, dev/docs/LIVE.md): what costs this client's frames. 3 s windows: a baseline, then each of the
--- most common entity classes hidden in turn (client-side, restored after), then every addon's render hooks off.
--- -> data/pb_live/cl_classab.json. Nothing is changed on the server.
-local RENDER_EVENTS = { "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
-	"PostDrawTranslucentRenderables", "RenderScreenspaceEffects", "PostDrawEffects", "PreDrawHalos", "PreRender", "PostRender",
-	"RenderScene", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreDrawSkyBox", "PostDrawSkyBox" }
-concommand.Add("pb_live_cl_classab", function(_, _, args)
-	local counts = {}
-	for _, e in ipairs(ents.GetAll()) do
-		if not e:IsPlayer() and not e:IsWeapon() and e ~= LocalPlayer():GetViewModel() then
-			local c = e:GetClass()
-			counts[c] = (counts[c] or 0) + 1
-		end
-	end
-	local classes = {}
-	for c, n in pairs(counts) do if n >= 3 then classes[#classes + 1] = { c, n } end end
-	table.sort(classes, function(a, b) return a[2] > b[2] end)
-	while #classes > 14 do table.remove(classes) end
-	-- Arguments pick the classes and how often each is tested: `pb_live_cl_classab 3 acf_crew beam` (repeats first).
-	local reps = 1
-	if args and #args > 0 then
-		reps = math.Clamp(tonumber(args[1]) or 1, 1, 10)
-		classes = {}
-		for k = tonumber(args[1]) and 2 or 1, #args do classes[#classes + 1] = { args[k], counts[args[k]] or 0 } end
-	end
-	-- A baseline window before every test: the scene changes during the run (fights start and end), so each test is
-	-- compared with the frames just before it, not with one baseline at the start.
-	local tests = {}
-	for _ = 1, reps do
-		for _, c in ipairs(classes) do
-			tests[#tests + 1] = { Name = "baseline" }
-			tests[#tests + 1] = { Name = "hide " .. c[1], Class = c[1], Count = c[2] }
-		end
-	end
-	tests[#tests + 1] = { Name = "baseline" }
-	tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
-	local results, hidden, savedHooks = {}, {}, {}
-	local function Apply(t, on)
-		if t.Class then
-			if on then
-				for _, e in ipairs(ents.FindByClass(t.Class)) do if not e:GetNoDraw() then e:SetNoDraw(true) hidden[#hidden + 1] = e end end
-			else
-				for _, e in ipairs(hidden) do if IsValid(e) then e:SetNoDraw(false) end end
-				hidden = {}
-			end
-		elseif t.Hooks then
-			if on then
-				for _, ev in ipairs(RENDER_EVENTS) do
-					for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
-						savedHooks[#savedHooks + 1] = { ev, name, fn }
-						hook.Remove(ev, name)
-					end
-				end
-			else
-				for _, s in ipairs(savedHooks) do hook.Add(s[1], s[2], s[3]) end
-				savedHooks = {}
-			end
-		end
-	end
-	local i = 0
-	local function Next()
-		i = i + 1
-		local t = tests[i]
-		if not t then
-			file.CreateDir("pb_live")
-			file.Write("pb_live/cl_classab.json", util.TableToJSON(results, true))
-			MsgN("[PB-live] class A/B written")
-			return
-		end
-		Apply(t, true)
-		local frames, unfocused, t0 = 0, 0, nil
-		timer.Simple(0.5, function() -- let the change settle for half a second before measuring
-			t0 = SysTime()
-			hook.Add("Think", "PB_LiveClassAB", function()
-				frames = frames + 1
-				if not system.HasFocus() then unfocused = unfocused + 1 end
-			end)
-			timer.Simple(2, function()
-				hook.Remove("Think", "PB_LiveClassAB")
-				local wall = SysTime() - t0
-				Apply(t, false)
-				results[#results + 1] = { Test = t.Name, Count = t.Count, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, Focused = unfocused == 0 }
-				Next()
-			end)
-		end)
-	end
-	Next()
-end, nil, "Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json).")
-
--- Frame phases (dev/docs/LIVE.md): where the client's frame time goes, measured on the same frames, so a moving camera does
--- not skew it. SysTime marks at the render hook boundaries split each frame into logic (frame start to RenderScene),
--- sky (3D skybox), world (sky end, or RenderScene, to the opaque pass), opaque entities, the gap before the translucent
--- pass, translucent entities (beams, sprites, glass), and after (effects, HUD, present, GPU wait). The engine runs the
--- opaque pass once per scene view (main view, water reflection, RT cameras): Views counts them. Read-only: every hook
--- returns nothing, and the client settings that change render cost are only reported. 6 s ->
--- data/pb_live/cl_phases.json.
-local PHASE_CVARS = { "gmod_mcore_test", "mat_queue_mode", "cl_threaded_bone_setup", "r_threaded_renderables",
-	"r_threaded_particles", "fps_max", "r_shadows", "mat_specular", "r_waterforceexpensive", "r_3dsky", "mat_antialias",
-	"prop2mesh_render_disable", "r_lod", "cl_ragdoll_physics_enable", "g_ragdoll_maxcount", "mat_picmip" }
-concommand.Add("pb_live_cl_phases", function()
-	local acc = { Logic = 0, Sky = 0, World = 0, Opaque = 0, Gap = 0, Translucent = 0, After = 0 }
-	local frames, views, unfocused, worst = 0, 0, 0, 0
-	local frameStart, mark, sky0, op0, tr0
-	local t0 = SysTime()
-	local function Phase(k, from, now) if from then acc[k] = acc[k] + (now - from) end end
-	hook.Add("Think", "PB_LivePhases", function()
-		local now = SysTime()
-		if frameStart then
-			local ft = now - frameStart
-			if ft > worst then worst = ft end
-			Phase("After", mark, now)
-			frames = frames + 1
-		end
-		if not system.HasFocus() then unfocused = unfocused + 1 end
-		frameStart, mark = now, nil
-	end)
-	hook.Add("RenderScene", "PB_LivePhases", function()
-		local now = SysTime()
-		Phase("Logic", frameStart, now)
-		mark = now
-	end)
-	hook.Add("PreDrawSkyBox", "PB_LivePhases", function() sky0 = SysTime() end)
-	hook.Add("PostDrawSkyBox", "PB_LivePhases", function()
-		local now = SysTime()
-		Phase("Sky", sky0, now)
-		mark = now
-	end)
-	hook.Add("PreDrawOpaqueRenderables", "PB_LivePhases", function(depth, skybox)
-		if depth or skybox then return end
-		local now = SysTime()
-		Phase("World", mark, now)
-		op0 = now
-		views = views + 1
-	end)
-	hook.Add("PostDrawOpaqueRenderables", "PB_LivePhases", function(depth, skybox)
-		if depth or skybox then return end
-		local now = SysTime()
-		Phase("Opaque", op0, now)
-		mark = now
-	end)
-	hook.Add("PreDrawTranslucentRenderables", "PB_LivePhases", function(depth, skybox)
-		if depth or skybox then return end
-		local now = SysTime()
-		Phase("Gap", mark, now)
-		tr0 = now
-	end)
-	hook.Add("PostDrawTranslucentRenderables", "PB_LivePhases", function(depth, skybox)
-		if depth or skybox then return end
-		local now = SysTime()
-		Phase("Translucent", tr0, now)
-		mark = now
-	end)
-	timer.Simple(6, function()
-		for _, ev in ipairs({ "Think", "RenderScene", "PreDrawSkyBox", "PostDrawSkyBox", "PreDrawOpaqueRenderables",
-			"PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables", "PostDrawTranslucentRenderables" }) do
-			hook.Remove(ev, "PB_LivePhases")
-		end
-		local wall = SysTime() - t0
-		local out = { Frames = frames, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, WorstMs = worst * 1000,
-			ViewsPerFrame = frames > 0 and views / frames or 0, Focused = unfocused == 0, PhaseMs = {}, Cvars = {},
-			FOV = LocalPlayer():GetFOV(), Ents = #ents.GetAll() }
-		for k, v in pairs(acc) do out.PhaseMs[k] = frames > 0 and v / frames * 1000 or 0 end
-		for _, n in ipairs(PHASE_CVARS) do
-			local cv = GetConVar(n)
-			out.Cvars[n] = cv and cv:GetString() or "n/a"
-		end
-		file.CreateDir("pb_live")
-		file.Write("pb_live/cl_phases.json", util.TableToJSON(out, true))
-		MsgN("[PB-live] frame phases written")
-	end)
-end, nil, "Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json).")

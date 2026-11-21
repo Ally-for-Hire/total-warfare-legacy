@@ -29,7 +29,7 @@ function E.Request(ply)
 	local cur = E.Of(ply)
 	if cur then E.Release(cur, "dismissed") return false, "Escort dismissed." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (PB menu), then call for an escort." end
+	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then call for an escort." end
 	local here, best, bestD = ply:GetPos(), nil, REACH2
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
 		if not s.EscortPly and IsValid(s.Base) and not PB.BasesHostile(s.Base, mine) and s.Pos and #s.Members > 0 then
@@ -61,7 +61,7 @@ local PING_REACH2 = 3000 * 3000
 function E.Ping(ply)
 	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (PB menu), then ping an objective." end
+	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then ping an objective." end
 	local tr = ply:GetEyeTrace()
 	local at = tr and tr.Hit and tr.HitPos or ply:GetPos()
 	local best, bestD = nil, PING_REACH2

@@ -224,6 +224,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
+	npc.PB_ShieldUntil = CurTime() + PB.CV.SafeZoneTime:GetFloat() -- spawn protection (PB.SoldierShielded)
 	npc.PB_Base = squad.Base
 	npc.PB_Range = Inf.WeaponRange(npc.PB_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
