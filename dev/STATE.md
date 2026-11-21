@@ -205,7 +205,8 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); measure again | | open |
 | 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0, new unseen_rescue default 0 (Rescue teleported by distance alone; now also FD.Seen); live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
 | 191 | Owner: NPC weapons are not at the hand, they float with zero angles | anims probe: every server prop_dynamic valid, parented and EF_BONEMERGE, yet clients drew it unmerged | client-drawn weapon: NW2 PBWep names the model, pb_soldier client Draw keeps a bonemerged ClientsideModel and draws it after the body; refresh migrates live soldiers; probe reports PBWep | soldier_vis_test +2 | done; confirm live |
-| 193 | Owner: restructure mobility: fewest different presses for the goal; holding W/S good, pressing A/D bad | queued | | | O |
+| 193 | Owner: restructure mobility: fewest different presses for the goal; holding W/S good, pressing A/D bad | presses_test (real Drive on a hull model, 3 corners): 17-19 A/D, 11-66 W/S. Angle deadband re-pressed on straight road (bearing grows on approach), release on the line = one-tick taps, two speed-cap flags pulsed throttle through corners | Steer: engage by miss distance atan(120/dist), release half past the line; one turn cap and one CAP_RESUME 0.5 hysteresis for pivot and cruise; wheels turn at 25 km/h | presses_test budgets: now 3-5 A/D, 8-12 W/S, wheels 44 -> 36 s | done; confirm live |
+| 194 | Owner: consolidate features: everything relates to, uses or results from other features; no one-offs; all on theme | queued (193 merged the two drive speed caps) | | O |
 | 192 | Owner: NPCs running around often run into corners | pb_soldier steered at path cursor + 150 u between path updates: the straight line cut the inside of bends | PB.SoldierAim: farthest of 150/90/45 u whose line keeps the path midpoint within 20 u | soldier_vis_test +2 | done; confirm live |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
@@ -683,3 +684,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: STATE 187: marker text only on the pointed-at card.
 - 2026-11-20: STATE 192: soldiers steer short around bends.
 - 2026-11-20: STATE 182: drive release immediate, only starts dwell (wiggle). Owner item 193 queued.
+- 2026-11-20: STATE 193: minimal-input drive (miss-distance steering, one turn-speed hysteresis). Owner item 194 queued.

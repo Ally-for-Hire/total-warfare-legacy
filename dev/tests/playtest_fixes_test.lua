@@ -585,7 +585,7 @@ return function(check, root)
 	check(ga(Vector(0, 0, 400), Vector(400, 0, 8)) == false, "shortcut: a line steeper than a ramp (off a deck) is not a drive")
 	TestTrace = nil
 
-	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until the line, release,
+	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until just past the line, release,
 	-- never flip straight to the other side.
 	local st = PB.Units.Steer
 	local u = { YawRate = 0 }
@@ -593,7 +593,7 @@ return function(check, root)
 	check(S(3) == "-", "steer: a heading error inside the deadband is driven straight")
 	check(S(12) == "L", "steer: a heading error beyond it presses the turn")
 	check(S(4, 0) == "L", "steer: the turn is held inside the deadband until the nose reaches the line (no early release)")
-	check(S(4, 20) == "-", "steer: released once the turning momentum will carry the nose onto the line")
+	check(S(4, 20) == "L" and S(4, 30) == "-", "steer: released once the turning momentum will carry the nose half a deadband past the line")
 	check(S(-3, -5) == "-", "steer: a small overshoot is driven straight through, not counter-steered")
 	check(S(-9) == "R", "steer: a real error the other way presses that side only after a release")
 	u.SteerSide = 0
