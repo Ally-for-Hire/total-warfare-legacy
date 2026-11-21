@@ -95,6 +95,10 @@ Errors thrown inside other addons are listed as OUTSIDE and never end a run.
 - Known traps: `engine.ServerFrameTime` does not exist here; `file.Write` only accepts
   `.txt/.json/.dat`; create links with PowerShell `cmd /c mklink /J`, not Git Bash; other addons'
   errors in the log (`amh_courses`, GLuaTest ACF specs) are not ours.
+- Hot-reload on the owner's live server: GMod re-runs each saved Lua file on its own. A new file loads only when
+  `lua/autorun/pb_npc_bases.lua` is touched, so add the new file to the loader and touch the autorun **before** saving
+  files that use it (otherwise each save of a dependent throws once, e.g. `attempt to index local 'Patch'`). Config
+  files first, then code.
 
 ## Context discipline
 

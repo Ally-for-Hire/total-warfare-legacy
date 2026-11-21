@@ -147,15 +147,12 @@ local function ApplyMod(job, ent, kind, data)
 	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
 	if CLIP_MODS[kind] then
-		-- CanTool always passes for the stand-in owner. The original is a local of this call, so a nested swap restores
-		-- the right function.
+		-- CanTool always passes for the stand-in owner, for this call only (PB.Patches.With restores hook.Run).
 		local orig = hook.Run
-		hook.Run = function(name, ...)
+		ok, err = pcall(PB.Patches.With, hook, "Run", function(name, ...)
 			if name == "CanTool" then return true end
 			return orig(name, ...)
-		end
-		ok, err = pcall(fn, ClipOwner, ent, data)
-		hook.Run = orig
+		end, fn, ClipOwner, ent, data)
 	else
 		-- Every other modifier also gets the stand-in rather than nil: handlers that index the player (ply:ChatPrint,
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
@@ -414,14 +411,14 @@ end
 function P.Run(dupe, pos, ang)
 	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return nil, "no entities" end
 	local job = NewJob(dupe, pos, ang)
-	DisablePropCreateEffect = true
-	local ok, err = pcall(function() -- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
+	-- No spawn effect for PB parts while it builds (the previous value comes back afterwards).
+	local ok, err = pcall(PB.Patches.With, _G, "DisablePropCreateEffect", true, function()
+		-- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
 		local co = coroutine.create(Build)
 		local r1, r2 = coroutine.resume(co, job)
 		if r1 and coroutine.status(co) ~= "dead" then r1, r2 = coroutine.resume(co) end
 		if not r1 then error(r2, 0) end
 	end)
-	DisablePropCreateEffect = nil
 	if not ok then Discard(job) return nil, tostring(err) end
 	return Valid(job), nil, job
 end
@@ -433,10 +430,7 @@ function P.WarmPart(src, pos, ang)
 	if type(src) ~= "table" or CHIPS[src.Class] then return false end
 	local job = NewJob(nil, pos, ang)
 	job.Warm = true
-	local was = DisablePropCreateEffect
-	DisablePropCreateEffect = true
-	local ok, err = pcall(Spawn, job, 1, src)
-	DisablePropCreateEffect = was
+	local ok, err = pcall(PB.Patches.With, _G, "DisablePropCreateEffect", true, Spawn, job, 1, src)
 	local made = IsValid(job.Created[1])
 	Discard(job)
 	return ok and made, not ok and tostring(err) or job.Why or (not made and "removed while finishing") or nil
@@ -477,9 +471,7 @@ function P.Step()
 	if job.Opts.Alive and not job.Opts.Alive() then return Close(job, "aborted: the owner is gone") end
 	local t0 = SysTime()
 	Deadline = t0 + P.SliceMs / 1000
-	DisablePropCreateEffect = true
-	local ok, res = coroutine.resume(job.Co, job)
-	DisablePropCreateEffect = nil
+	local ok, res = PB.Patches.With(_G, "DisablePropCreateEffect", true, coroutine.resume, job.Co, job)
 	Deadline = math.huge
 	local ms = (SysTime() - t0) * 1000
 	job.Ticks = job.Ticks + 1

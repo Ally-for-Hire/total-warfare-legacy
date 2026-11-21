@@ -71,6 +71,7 @@ PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCoun
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
+dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and swap goes through
 dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
@@ -1446,6 +1447,7 @@ end
 -- Incremental paster (task P1)
 dofile(Root .. "dev/tests/paste_test.lua")(Check, Root)
 -- ACF endless-loop guard (dev/docs/HANG.md)
+dofile(Root .. "dev/tests/patches_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_guard_test.lua")(Check, Root)
 -- Chip stripping (dev/docs/CHIPS.md)
 dofile(Root .. "dev/tests/chips_test.lua")(Check, Root)

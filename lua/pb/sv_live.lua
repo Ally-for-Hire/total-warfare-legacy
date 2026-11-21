@@ -97,6 +97,13 @@ end
 
 function L.Build(withHooks)
 	local sched = PB.Sched and PB.Sched.Stats or {}
+	local function PatchState() -- patch registry: entry name -> true while our replacement is in its slot, else why not
+		local t = {}
+		for _, n in ipairs(PB.Patches and PB.Patches.Order or {}) do
+			t[n] = PB.Patches.Installed(n) or PB.Patches.ByName[n].Why or false
+		end
+		return t
+	end
 	local r = {
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
 		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
@@ -108,6 +115,7 @@ function L.Build(withHooks)
 			BanterSaid = PB.Banter and PB.Banter.Said or 0, SeatSkipped = PB.ACFGuards and PB.ACFGuards.SeatSkipped or 0, SeatGuard = PB.ACFGuards and ACF and ACF.GenerateLuaSeat == PB.ACFGuards.SeatGuarded or false,
 			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
+			Patches = PatchState(),
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
 			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
@@ -477,10 +485,10 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		-- Who calls collectgarbage (anything but "count"/no-op reads), how long it takes, and whether the slow ticks
 		-- contained such a call or a heap drop. Wraps the global for W s (default 120). -> data/pb_live/gcspy.json
 		local w = tonumber(args[2]) or 120
-		local orig = L.GCOrig or collectgarbage
-		L.GCOrig = orig
+		if PB.Patches.Installed("live_gcspy") then MsgN("[PB-live] gcspy already running") return end
+		local orig = collectgarbage
 		local calls, inTick, slow, last, lastHeap = {}, false, {}, nil, orig("count")
-		collectgarbage = function(opt, ...)
+		local function Spy(opt, ...)
 			if opt == "count" then return orig(opt, ...) end
 			local t0 = SysTime()
 			local a, b = orig(opt, ...)
@@ -494,7 +502,9 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			inTick = inTick or ms > 20 and k
 			return a, b
 		end
-		gcinfo = gcinfo -- unchanged; gcinfo() only reads
+		PB.Patches.Register({ Name = "live_gcspy", Get = function() return collectgarbage end,
+			Set = function(f) collectgarbage = f end, Make = function() return Spy end })
+		PB.Patches.Install("live_gcspy")
 		hook.Add("Tick", "PB_LiveGCSpy", function()
 			local now, heap = SysTime(), orig("count")
 			if last and (now - last) > 0.1 then
@@ -505,7 +515,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] gcspy running " .. w .. " s")
 		timer.Simple(w, function()
 			hook.Remove("Tick", "PB_LiveGCSpy")
-			collectgarbage = orig
+			PB.Patches.Restore("live_gcspy")
 			local out = {}
 			for k, c in pairs(calls) do out[#out + 1] = { Where = k, N = c.N, TotalMs = math.floor(c.Ms), Worst = c.Worst } end
 			table.sort(out, function(a, b) return a.TotalMs > b.TotalMs end)
@@ -1148,14 +1158,13 @@ hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
 		SavePastes()
 	end)
 end)
--- Who removed a watched player part: Entity:Remove is wrapped only while pb_live is 1 (installed and taken off by the
--- convar), and the original comes back only while our wrapper is still the installed one.
-local function RemoveWatch(on)
-	local eMeta = FindMetaTable("Entity")
-	local cur = eMeta.Remove
-	if on then
-		local orig = eMeta.PBLiveOrigRemove or cur
-		local function Wrapper(me, ...)
+-- Who removed a watched player part: Entity:Remove is wrapped only while pb_live is 1 (a patch registry entry,
+-- installed and taken off by the convar).
+PB.Patches.Register({ Name = "live_remove",
+	Get = function() return FindMetaTable("Entity").Remove end,
+	Set = function(f) FindMetaTable("Entity").Remove = f end,
+	Make = function(orig)
+		return function(me, ...)
 			local rec = me.PB_LivePaste
 			if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
 				rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
@@ -1164,10 +1173,14 @@ local function RemoveWatch(on)
 			end
 			return orig(me, ...)
 		end
-		eMeta.PBLiveOrigRemove, eMeta.PBLiveRemoveWrapper, eMeta.Remove = orig, Wrapper, Wrapper
-	elseif eMeta.PBLiveOrigRemove and cur == eMeta.PBLiveRemoveWrapper then
-		eMeta.Remove, eMeta.PBLiveOrigRemove, eMeta.PBLiveRemoveWrapper = eMeta.PBLiveOrigRemove, nil, nil
-	end
+	end })
+do -- a server still running the wrapper from before the registry: its original comes back first
+	local m = FindMetaTable("Entity")
+	if m.PBLiveOrigRemove and m.Remove == m.PBLiveRemoveWrapper then m.Remove = m.PBLiveOrigRemove end
+	m.PBLiveOrigRemove, m.PBLiveRemoveWrapper = nil, nil
+end
+local function RemoveWatch(on)
+	if on then PB.Patches.Install("live_remove") else PB.Patches.Restore("live_remove") end
 end
 L.RemoveWatch = RemoveWatch
 RemoveWatch(CV:GetBool())

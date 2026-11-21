@@ -21,6 +21,7 @@ end
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
 
+Server("sv_patches.lua")
 Server("sv_acf_compat.lua")
 Server("sv_scheduler.lua")
 Server("sv_governor.lua")

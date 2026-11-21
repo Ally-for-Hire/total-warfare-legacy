@@ -78,6 +78,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:
+  never wrapped twice, put back on shutdown only while still PB's, re-checked every 15 s. Pasting no longer resets
+  another addon's `DisablePropCreateEffect` setting.
 - No spawn camping: AI units leave enemies sitting in their own base alone unless those enemies fight back.
 - Soldiers point their weapon at what they shoot, run with the gun up while fighting, and keep animating far
   away while you can see them.
