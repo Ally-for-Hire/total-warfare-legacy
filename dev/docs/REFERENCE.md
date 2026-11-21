@@ -30,6 +30,7 @@ when it is out of date).
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
 | `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sv_debug.lua |
+| `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 9000 | 1000 - 60000 | Max range (units) at which PB vehicles engage targets. | lua/pb/sh_config.lua |
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
@@ -38,7 +39,7 @@ when it is out of date).
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
-| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/sv_live.lua |
+| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |
 | `pb_max_npcs` | 12 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
 | `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
@@ -108,11 +109,11 @@ when it is out of date).
 | `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/cl_hud.lua |
-| `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/cl_hud.lua |
-| `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/sv_live.lua |
+| `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/dev/cl_live.lua |
+| `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/dev/sv_live.lua |
 | `pb_menu` | Open the PB menu. | lua/pb/cl_menu.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at as your side's objective for 2 minutes. | lua/pb/sv_escort.lua |
@@ -164,6 +165,9 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
 | `lua/pb/cl_menu.lua` | PB Menu. |
+| `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
+| `lua/pb/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
+| `lua/pb/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/pb/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
@@ -195,8 +199,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
 | `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
-| `lua/pb/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
-| `lua/pb/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
 | `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring, plain-language error text,... |

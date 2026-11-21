@@ -137,6 +137,8 @@
 - Save files are validated on load: a damaged file is set aside, never crashes or hangs the server.
 
 ### Server owners
+- The live-testing and profiling tools are no longer part of the mod players get (`lua/pb/dev/`, loaded only with
+  `pb_dev 1` or `data/pb_bases/dev.txt`).
 - Non-admins cannot toolgun, use properties, gravity-gun or unfreeze PB vehicles, soldiers, bases or zones.
 - Stalemates: a general that fails to take an objective tries a different one instead of feeding waves into it, and an
   army that cannot grow any more attacks with what it has after 5 minutes without progress instead of waiting forever.

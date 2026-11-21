@@ -1,10 +1,10 @@
--- Live command file (lua/pb/sv_live_cmd.lua): only whole PB command names with plain argument tokens run; nothing can
+-- Live command file (lua/pb/dev/sv_live_cmd.lua): only whole PB command names with plain argument tokens run; nothing can
 -- be chained onto a command, and quotes or control characters are refused.
 return function(check, root)
 	local savedGet, savedTimer = GetConVar, timer
 	GetConVar = function() return nil end
 	timer = { Create = function() end }
-	dofile(root .. "lua/pb/sv_live_cmd.lua")
+	dofile(root .. "lua/pb/dev/sv_live_cmd.lua")
 	GetConVar, timer = savedGet, savedTimer
 	local p = PB.LiveCmd.Parse
 	local k, n, a = p("pb_live_report banter")

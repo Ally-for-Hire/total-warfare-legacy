@@ -13,7 +13,8 @@ Read these three files at the start of every session, in this order, before anyt
 ## Layout: what ships and what does not
 
 The mod players get is only `addon.json`, `lua/` (minus `lua/tests/` and `lua/gluatest/`, which GLuaTest needs under
-`lua/`), `resource/`, `README.md` and `CHANGELOG.md`. Everything for developing it lives in `dev/` (docs, tests, tools,
+`lua/`, and `lua/pb/dev/`: developer tools, loaded only with `pb_dev 1` or `data/pb_bases/dev.txt`; this machine has
+the file), `resource/`, `README.md` and `CHANGELOG.md`. Everything for developing it lives in `dev/` (docs, tests, tools,
 STATE, PLAN); paths in this repo are written from the repo root (`dev/tools/check.py`). Build the shippable copy with
 `python dev/tools/package.py` (writes `dist/pb_npc_bases/` and a zip; `dist/` is gitignored). A new top-level file must
 be added to `SHIP` or `DEV` in `dev/tools/package.py`, or `check.py` fails ("ship layout"); the Workshop upload uses the

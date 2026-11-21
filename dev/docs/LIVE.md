@@ -3,6 +3,9 @@
 Headless runs (`dev/tools/swarm.py`) cannot see the client: HUD, sound, FPS, entering vehicles, the owner's other addons.
 Live testing runs PB in the owner's real game and reads what happens.
 
+The live tools live in `lua/pb/dev/` (never shipped). The server loads them only when `data/pb_bases/dev.txt` exists or
+`pb_dev 1` was set before the map loaded; without that, none of `pb_live*` exists.
+
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
@@ -10,7 +13,7 @@ Live testing runs PB in the owner's real game and reads what happens.
 | `python dev/tools/live.py report [--seats]` | `pb_live_report`: writes and prints `data/pb_live/report.json` |
 | `python dev/tools/live.py watch` | follows `garrysmod/console.log` and prints PB problem lines only (errors, recycles, give-ups, paste failures, team kills) |
 
-With `pb_live 1` the server also writes the report every 10 s (short windows, so bursts a player feels are not averaged away) (`lua/pb/sv_live.lua`): server tick health (average,
+With `pb_live 1` the server also writes the report every 10 s (short windows, so bursts a player feels are not averaged away) (`lua/pb/dev/sv_live.lua`): server tick health (average,
 worst, frames over 50/100 ms), PB's own ms per tick and heap, Lua errors from every addon (deduplicated, PB's flagged),
 units and their trouble, team kills, paste and prop-protection counters, and each human player's own seats with the
 ACF state that decides entry (unlinked crew, all crew killed, seat legality). `report --seats` additionally asks every

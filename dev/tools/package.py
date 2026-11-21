@@ -17,9 +17,9 @@ NAME = "pb_npc_bases"
 SHIP = ("addon.json", "lua", "resource", "README.md", "CHANGELOG.md")
 DEV = ("dev", "dist", "CLAUDE.md", ".gitignore", ".git", ".codegraph")
 # Inside shipped folders: GLuaTest specs and its extension must sit under lua/ to be found, but are dev-only.
-DEV_INSIDE = ("lua/tests", "lua/gluatest")
+DEV_INSIDE = ("lua/tests", "lua/gluatest", "lua/pb/dev")
 # addon.json "ignore" must contain these so a Workshop upload matches the package.
-GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", ".gitignore")
+GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*", ".gitignore")
 
 
 def ship_files(root=ROOT):
