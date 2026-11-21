@@ -21,6 +21,10 @@ timer and the `OnEntityCreated` timer.
 (The 55-124 ms gearbox and ammo spikes are not this code: the sampler put 72 of 76 ms on the `{ A, B, C }` line, an
 allocation that triggered a Lua GC step; LuaJIT's atomic phase cannot be split, dev/docs/PERF.md.)
 
+It is also the biggest garbage source in a paste: `selftest --alloc` (gm_construct, 1253 parts) put 100.6 KB per
+part in the factory calls against 11.6 KB for PB's own dupe copy, and one crew seat alone left 607 KB (a new `Vector`
+per cross product, sum and division, a table per triangle). Fewer allocations bring the next GC atomic phase later.
+
 ## Patch shape
 
 1. **Geometry cache keyed by mesh identity.** Model path plus scale (`ModelData.GetEntityScale(entity)`) for normal
