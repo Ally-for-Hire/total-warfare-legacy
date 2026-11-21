@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle that changes its mind about a route no longer gets its new path overwritten by the answer to its old
+  request (lane and road routes could land out of order).
 - A new vehicle type picks its first routes from what every vehicle of its size learned about getting to that part of
   the map, instead of a fixed guess, and then learns its own.
 - Big maps get more fronts: the auto zone count grows with the distance between the bases, up to twice

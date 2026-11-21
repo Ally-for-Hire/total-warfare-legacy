@@ -539,11 +539,11 @@ function Unit:Repath()
 		end
 	end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
+		PB.Route.Cancel(self) -- a route still being solved must not replace the straight drive
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { goal }, false, 1
 		return
 	end
-	local planner = (key == "lane" and PB.VNav and PB.VNav.Ready) and PB.VNav.Request or PB.Nav.Request
-	planner(self, self.Pos, goal, Avoidances(self), function(path, why)
+	PB.Route.Request(self, key, self.Pos, goal, Avoidances(self), function(path, why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = why

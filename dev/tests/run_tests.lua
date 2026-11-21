@@ -77,6 +77,7 @@ dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_nav.lua")
+dofile(Root .. "lua/pb/sv_route.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
@@ -1484,6 +1485,7 @@ dofile(Root .. "dev/tests/soldier_build_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/friendly_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/plan_split_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/graph_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/route_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/zone_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/adapt_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)

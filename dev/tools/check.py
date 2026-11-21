@@ -72,6 +72,13 @@ def main():
         out = (r.stdout + r.stderr).strip().splitlines()
         results.append(step("chaos gate", r.returncode == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
 
+        # 2d. Bench smoke: every pb_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
+        # rots silently otherwise: soldier scenarios errored for a day before anyone ran it).
+        r = subprocess.run([luajit, "dev/tools/bench/pb_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
+        out = (r.stdout + r.stderr).strip().splitlines()
+        errs = [l.strip() for l in out if "ERROR" in l]
+        results.append(step("bench smoke", r.returncode == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
+
     # 3. Regression guard (errors are blockers).
     if os.path.exists(GUARD):
         r = subprocess.run([sys.executable, GUARD, "lua", "dev/tests", "dev/tools"], cwd=ROOT, capture_output=True, text=True)

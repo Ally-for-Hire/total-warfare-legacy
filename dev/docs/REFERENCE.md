@@ -220,6 +220,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
+| `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |

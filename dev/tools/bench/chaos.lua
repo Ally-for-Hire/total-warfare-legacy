@@ -21,9 +21,15 @@ ErrorNoHaltWithStack = function() Logged = Logged + 1 end
 ErrorNoHalt = ErrorNoHaltWithStack
 PB = {}
 dofile(Root .. "lua/pb/sh_config.lua")
-for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_grid.lua" }) do dofile(Root .. "lua/pb/" .. F) end
+for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/pb/" .. F) end
 PB.BasesHostile = function(a, b) return a ~= b end
 PB.PlayerHostileTo = function() return false end
+PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
+	if not IsValid(e) then return false end
+	local side = e.PB_Unit and e.PB_Unit.Base or e.PB_Squad and e.PB_Squad.Base
+	if side then return not PB.BasesHostile(side, base) end
+	return e:IsPlayer() == true and not PB.PlayerHostileTo(e, base)
+end
 PB.InSafeZone = function() return false end
 PB.InAnySafeZone = function() return false end
 PB.ActiveBases = function() return {} end

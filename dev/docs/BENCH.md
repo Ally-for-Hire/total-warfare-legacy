@@ -24,6 +24,10 @@ the KB/s and bytes per call each allocates, inclusive of what it calls. It found
 temporaries a call (2331 -> 241 B/call once done in numbers; fight at N=16: userdata 121 -> 84 a tick, table garbage
 594 -> 271 KB/s). The largest left is Sense: line-of-sight traces and aim points for candidates.
 
+**Bench smoke** (in `dev/tools/check.py`): every `pb_bench.lua` scenario at army size 2 must run without a Lua error, so
+the mock engine keeps up with PB (soldier scenarios errored on new entity methods for a day, 2026-11-20..21). A new
+entity method PB calls goes into `mock.lua` (`Def`).
+
 **Chaos gate** (`luajit dev/tools/bench/chaos.lua [--seconds 60] [--n 8] [--seed 7]`, in `dev/tools/check.py`): the same world
 while AIO calls throw at random, vehicle parts vanish mid-fight and positions come back NaN. Gate: no error escapes
 PB's tick (counted by the tick's own guard, `Sched.TickEscapes`), PB never pauses itself, the scheduler keeps ticking,

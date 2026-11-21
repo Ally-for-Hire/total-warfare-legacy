@@ -118,7 +118,7 @@ with ACF-3 and CFW, about a minute; the main server is not touched).
 
 ## Check your work
 
-`python dev/tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, regression guard, generated docs and
+`python dev/tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, bench smoke, regression guard, generated docs and
 language file current); in the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
 --calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).
