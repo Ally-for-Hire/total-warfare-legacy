@@ -16,6 +16,10 @@ V.Cache      = V.Cache or {}     -- [path] = { Dupe, YawOffset, Footprint, HeadZ
 V.Queue      = V.Queue or {}
 V.LastPaste  = V.LastPaste or 0
 V.LastByBase = V.LastByBase or {}
+hook.Add("PB_BaseRemoved", "PB_Vehicles", function(base)
+	V.LastByBase[base] = nil
+	for i = #V.Queue, 1, -1 do if V.Queue[i].Base == base then table.remove(V.Queue, i) end end
+end)
 
 -- Library persistence ---------------------------------------------------------------------------
 

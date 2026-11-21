@@ -11,7 +11,7 @@ PB = PB or {}
 PB.Insert = PB.Insert or {}
 local I = PB.Insert
 
-I.MaxCV = CreateConVar("pb_ai_insert_max", "2", FCVAR_ARCHIVE, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8)
+I.MaxCV = PB.CV.InsertMax
 
 --- Number of live vehicles Ply has given to the AI.
 function I.Count(ply)

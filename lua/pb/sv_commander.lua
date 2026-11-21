@@ -38,72 +38,6 @@ hook.Add("PB_ZoneLost", "PB_Cmd", ReplanAll)
 hook.Add("PB_UnitDied", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
 hook.Add("PB_UnitReady", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
 
--- Situation assessment ---------------------------------------------------------------------------
-
-local function Assess(base)
-	local zones = PB.Zones.All()
-	local out = {}
-	local basePos = base:GetPos()
-	local all = Units.All()
-
-	for _, z in ipairs(zones) do
-		local zPos, r = z:GetPos(), z:GetRadius() * 2.2
-		local r2 = r * r
-		local threat, friendly = 0, 0
-		local threatPos = Vector()
-		for _, u in ipairs(all) do
-			if u.Alive and u.Pos and u.Pos:DistToSqr(zPos) < r2 then
-				if PB.BasesHostile(u.Base, base) then
-					threat = threat + u.Power
-					threatPos:Add(u.Pos * u.Power)
-				else
-					friendly = friendly + u.Power
-				end
-			end
-		end
-		if PB.Infantry then
-			PB.Infantry.EachMember(function(n, sq)
-				if IsValid(n) and n:GetPos():DistToSqr(zPos) < r2 then
-					if PB.BasesHostile(sq.Base, base) then
-						threat = threat + 0.2
-						threatPos:Add(n:GetPos() * 0.2)
-					else
-						friendly = friendly + 0.2
-					end
-				end
-			end)
-		end
-		for _, p in ipairs(player.GetAll()) do
-			if PB.PlayerHostileTo(p, base) and p:GetPos():DistToSqr(zPos) < r2 then
-				local w = IsValid(p:GetVehicle()) and 1.2 or 0.3
-				threat = threat + w
-				threatPos:Add(p:GetPos() * w)
-			end
-		end
-
-		local owner = z:GetOwnerBase()
-		local mine = IsValid(owner) and not PB.BasesHostile(owner, base)
-		local dist = zPos:Distance(basePos)
-		local prio, need
-		if mine then
-			prio = threat > 0 and (2 + threat) or 0.25
-			need = threat > 0 and threat * 1.25 or 0
-		else
-			prio = IsValid(owner) and 1.6 or 1.3
-			need = math.max(1, threat * 1.3)
-		end
-		prio = prio / (1 + dist / 9000)
-
-		out[#out + 1] = {
-			Zone = z, Mine = mine, Threat = threat, Friendly = friendly, Prio = prio, Need = need,
-			ThreatPos = threat > 0 and threatPos / threat or nil, Assigned = 0, Dist = dist,
-		}
-	end
-
-	table.sort(out, function(a, b) return a.Prio > b.Prio end)
-	return out
-end
-
 -- Production --------------------------------------------------------------------------------------
 
 --- True when this vehicle type's own brain record (sv_brain.lua, saved per map) shows it almost never reaches its goals
@@ -133,54 +67,16 @@ local function Roster(base)
 	return out
 end
 
-local function EnemyHeaviness(base)
-	local sum, n = 0, 0
-	for _, u in ipairs(Units.All()) do
-		if u.Alive and PB.BasesHostile(u.Base, base) then sum, n = sum + u.Power, n + 1 end
-	end
-	return n > 0 and sum / n or 1
-end
-
--- Picks the ACF type the most urgent unmet job calls for.
-local function WantedRole(infos, base)
-	local heavy = EnemyHeaviness(base)
-	for _, info in ipairs(infos) do
-		if info.Assigned < info.Need then
-			-- Holding ground against armor: standoff guns; taking it: MBTs.
-			if info.Threat >= 1.5 or heavy >= 2 then return info.Mine and "SPG" or "MBT" end
-			if not info.Mine and info.Threat == 0 then return info.Dist > 3500 and "LT" or "Transport" end
-			return info.Threat > 0 and "MBT" or "IFV"
-		end
-	end
-	return heavy >= 2 and "MBT" or "IFV"
-end
-
--- Fair share of the global cap -------------------------------------------------------------------
--- The global cap is shared: a base at or over its share, ceil(cap / active bases), takes no slot while another active
--- base is below its share (and below its own cap). An over-share base whose rival is starved at a full cap hands back
--- one dormant vehicle no player is near every YIELD_EVERY s (recycled with the usual refund). Without this the first
--- base to fill the cap held every slot for good (live, gm_construct: four dormant vehicles on one side, none on the
--- other, for 27+ minutes).
+-- Handing slots back ------------------------------------------------------------------------------------------------
+-- The cap rules live in sv_quota.lua. An over-share base whose rival is starved at a full cap hands back one dormant
+-- vehicle no player is near every YIELD_EVERY s (recycled with the usual refund).
+if not (PB.Quota and PB.Quota.AtCap) and include then include("pb/sv_quota.lua") end -- hot reload: the cap rules load first
+local Quota = PB.Quota
 local YIELD_EVERY, YIELD_FAR2 = 30, 3000 * 3000
-local function GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt() end
-function Cmd.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
---- Another active base below min(Share, its own cap), or nil.
-function Cmd.Starved(base, share)
-	for _, b in ipairs(PB.ActiveBases()) do
-		if b ~= base and b:GetBaseActive() and b:GetUnitCount() < math.min(share, b:GetMaxUnits()) then return b end
-	end
-end
---- Is Base held back by the fair share (at or over it while a rival is starved)?
-function Cmd.OverShare(base, own)
-	local nb = #PB.ActiveBases()
-	if nb < 2 then return false end
-	local share = Cmd.Share(GlobalCap(), nb)
-	return own >= share and Cmd.Starved(base, share) ~= nil, share
-end
 
 local function Yield(base, s, mine, now)
-	if now < (s.YieldAt or 0) or #Units.All() + #V.Queue < GlobalCap() then return end
-	local over, share = Cmd.OverShare(base, #mine)
+	if now < (s.YieldAt or 0) or Quota.Used() < Quota.GlobalCap() then return end
+	local over, share = Quota.OverShare(base, #mine)
 	if not over or #mine <= share then return end
 	for _, u in ipairs(mine) do
 		if u.Alive and u.Dormant and not u.Inserted and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
@@ -194,33 +90,16 @@ local function Yield(base, s, mine, now)
 end
 Cmd.Yield = Yield
 
---- How many vehicles Base may field now (what the HUD shows, not the base's paper cap): its own cap, what the global
---- governor-scaled cap leaves after the other bases' vehicles, held to its fair share while a rival is short of its own.
-function Cmd.CapNow(base, own)
-	local global = GlobalCap()
-	if global <= 0 then return 0 end -- no vehicles at all: the fair share's floor of 1 must not hand one out
-	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (#Units.All() + #V.Queue - own)))
-	local nb = #PB.ActiveBases()
-	if nb > 1 then
-		local share = Cmd.Share(global, nb)
-		if own < share then eff = math.max(eff, math.min(base:GetMaxUnits(), share)) -- owed its share: rivals hand slots back
-		elseif Cmd.Starved(base, share) then eff = math.min(eff, math.max(own, share)) end
-	end
-	return math.max(0, eff)
-end
-
-local function Produce(base, s, infos, live, now, r)
+local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
-	if live + s.Pending >= base:GetMaxUnits() then return end
-	if #Units.All() + #V.Queue >= GlobalCap() then return end -- governor-scaled cap
-	if Cmd.OverShare(base, live + s.Pending) then return end -- leave the rest of the cap to a starved rival
+	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
 	if s.Pending > 0 then return end -- one in the pipe at a time per base
 
 	local options = Roster(base)
 	if #options == 0 then return end
 
-	local want = r and AFFINITY[r.Want] and r.Want or WantedRole(infos, base) -- the general asks for a counter
+	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
 	local points = base:GetPoints()
 	local best, bestScore, dream, dreamScore = nil, 0, nil, 0
 	for _, e in ipairs(options) do
@@ -259,9 +138,9 @@ local function Produce(base, s, infos, live, now, r)
 	base:SetPoints(points - price)
 	s.Pending = s.Pending + 1
 
-	-- Face the first objective.
+	-- Face the general's objective (else its rally zone).
 	local yaw = base:GetAngles().y
-	if infos[1] then yaw = (infos[1].Zone:GetPos() - base:GetPos()):Angle().y end
+	if IsValid(focus) then yaw = (focus:GetPos() - base:GetPos()):Angle().y end
 
 	V.Enqueue({
 		Base = base, Entry = best, Yaw = yaw,
@@ -315,12 +194,7 @@ local function Strategize(base, s, mine)
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")
 	local ply = huntId and Player(tonumber(huntId))
 	s.HuntTarget = IsValid(ply) and ply or nil
-	local infos = Assess(base)
-	local focus = r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
-	for i, info in ipairs(infos) do
-		if info.Zone == focus then table.remove(infos, i) table.insert(infos, 1, info) break end
-	end
-	return r, infos
+	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
 end
 
 --- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
@@ -349,7 +223,7 @@ PB.Sched.Every("commander", 1, function(now)
 
 		local mine = Units.ForBase(base)
 		base:SetUnitCount(#mine + s.Pending)
-		if base.SetCapNow then base:SetCapNow(Cmd.CapNow(base, #mine + s.Pending)) end
+		if base.SetCapNow then base:SetCapNow(Quota.CapNow(base, #mine + s.Pending)) end
 
 		if base:GetBaseActive() then
 			local rate = PB.BaseIncome(base)
@@ -358,34 +232,19 @@ PB.Sched.Every("commander", 1, function(now)
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
 				local done = PB.Sched.Span("commander.plan")
-				local r, infos = Strategize(base, s, mine)
+				local r, focus = Strategize(base, s, mine)
 				done()
 				done = PB.Sched.Span("commander.infantry")
-				if PB.Infantry then PB.Infantry.Plan(base, mine, infos) end
+				if PB.Infantry then PB.Infantry.Plan(base, mine, focus) end
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)
-				if now >= (s.BackoffUntil or 0) then Produce(base, s, infos, #mine, now, r) end
+				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 				done()
 			end
 		end
 	end
 end)
-
-function Cmd.OnBaseRemoved(base)
-	-- Base-keyed state goes with the base: weak keys do not free a removed entity that other tables still name, and a
-	-- dead base's infantry pinner table held whole dead vehicles (pb_debug_mem: 2 MB, 953 dead-entity keys after wars).
-	if PB.Infantry and PB.Infantry.Pinners then PB.Infantry.Pinners[base] = nil end
-	if PB.Intel and PB.Intel.ByBase then PB.Intel.ByBase[base] = nil end
-	if V.LastByBase then V.LastByBase[base] = nil end
-	if Units.LastRelease then Units.LastRelease[base] = nil end
-	for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end
-	for i = #V.Queue, 1, -1 do if V.Queue[i].Base == base then table.remove(V.Queue, i) end end
-	for _, z in ipairs(PB.Zones.All()) do
-		if z:GetOwnerBase() == base then z:SetOwnerBase(NULL) z:SetProgress(0) end
-		if z:GetCapBase() == base then z:SetCapBase(NULL) end
-	end
-end
 
 -- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
 hook.Add("PB_UnitDied", "PB_CmdLearn", function(u, killer)

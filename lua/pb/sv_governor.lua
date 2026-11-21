@@ -24,7 +24,7 @@ Gov.DECREASE, Gov.INCREASE, Gov.FLOOR = 0.75, 0.125, 0.25
 Gov.Scale = Gov.Scale or 1
 Gov.Log = Gov.Log or {}
 
-local CV = CreateConVar("pb_governor", "1", FCVAR_ARCHIVE, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1)
+local CV = PB.CV.Governor
 
 --- One window's verdict and the new scale. W = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
 function Gov.Decide(scale, w)

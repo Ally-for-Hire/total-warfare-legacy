@@ -204,7 +204,9 @@ return function(check, root)
 	on = true
 	s:Sleep(clock)
 	check(s.Dormant == true and plate.Ph.Motion == false and wheel.Ph.Motion == false, "sleep: free moving parts are frozen")
-	check(welded.Ph.Motion == false and #s.Frozen == 2 and child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
+	local moved = 0
+	for _, r in ipairs(s.Frozen) do if r.Moved then moved = moved + 1 end end
+	check(welded.Ph.Motion == false and moved == 2 and child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
 	check(inputs.engActive == false and inputs.turActive == false and s.Actions.Brake == true, "sleep: engines and turrets off, brakes on")
 	-- Asleep, the pump runs no lanes: only DormantSlow once a second.
 	local lanes = 0
@@ -544,8 +546,10 @@ return function(check, root)
 	PB.SoldierShielded = sv.Shielded
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 
-	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck.
-	local savedIV = IsValid
+	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck. With depots off (pb_resupply 0):
+	-- with them on, running dry is not death (Units.DepotsOn).
+	local savedIV, savedResupply = IsValid, rawget(PB.CV, "Resupply")
+	PB.CV.Resupply = { GetBool = function() return false end }
 	IsValid = function(x) return type(x) == "table" and x.Valid == true end
 	local function Part(t) t.Valid = true return t end
 	local function Fighter(over)
@@ -571,6 +575,7 @@ return function(check, root)
 	check(Fighter({ Engines = { Part({ Disabled = true }) } }):OutOfFight() == "immobile", "combat death: a disabled engine is immobile")
 	check(Fighter({ Engines = { { Valid = false } }, Weapons = { { Valid = false } } }):OutOfFight() == "knocked_out", "combat death: no engine and no gun is knocked out")
 	IsValid = savedIV
+	PB.CV.Resupply = savedResupply
 
 	-- Shortcut ground (Units.GroundAlong): ground at z 0 everywhere except a canyon between x 900 and 1300.
 	local ga = PB.Units.GroundAlong

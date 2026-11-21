@@ -45,6 +45,9 @@ def build():
                 hud.setdefault(m.group(1), unescape(m.group(2)))
     cfg = read("lua/pb/sh_config.lua")
     tactics = re.findall(STR, re.search(r"PB\.Tactics = \{(.*?)\}", cfg, re.S).group(1))
+    kinds = re.search(r"PB\.InfantryKinds = \{(.*?)\n\}", cfg, re.S)  # menu labels of the infantry kinds (LT(k.Label))
+    for m in re.finditer(r'Label\s*=\s*' + STR, kinds.group(1) if kinds else ""):
+        menu.setdefault(slug(unescape(m.group(1))), unescape(m.group(1)))
     src = read("lua/pb/cl_menu.lua")
     patterns = [
         r'\bLT\(\s*' + STR,

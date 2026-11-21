@@ -18,6 +18,7 @@ PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values
 | `PB_ZoneCaptured` | zone, base | a side takes a zone |
 | `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
 | `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
+| `PB_BaseRemoved` | base | a base is being removed: drop anything you keyed by it (PB's own modules do the same) |
 | `PB_NavReady` | source, node count | PB's navigation for the map is ready |
 | `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
 
@@ -53,7 +54,7 @@ light (dev/docs/PERF.md, dev/docs/MODEL.md):
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
   bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
 - "Who is near" goes through `PB.Grid.Near`.
-- Show it: give it a tactic word (`PB.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit.lua) so `pb_hud_tactics`
+- Show it: give it a tactic word (`PB.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so `pb_hud_tactics`
   labels it.
 - Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, PB.Units.Meta)` and stubs
   traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
@@ -71,8 +72,14 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 
 ## Add a setting
 
-Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`); client
-ones: `CreateClientConVar` in the client file. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
+Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`, never a
+`CreateConVar` in the system's own file), and its name in `GROUP_OF` above it (war, zones, players, infantry, perf, debug,
+maintenance: the menu's Rules tab; cv_registry_test fails on a setting with none) and, if it does not apply on use, in
+`APPLY_OF` ("new": what is created next; "rebuild"). Perf, debug and maintenance settings change without the chat line
+every player sees; metadata lands in `PB.CVInfo`. Client
+ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `PB.ClientCV` table of
+`sh_config.lua` (metadata in `PB.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
+whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
 until you do).
 
 ## Add player-facing text
@@ -84,9 +91,10 @@ English language file (check.py fails until you do). Translations go in
 
 ## Add an infantry kind
 
-`Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values, weapons, health) and `Inf.KindOrder`; for PB's own
-soldiers (`pb_infantry_engine 1`) also a model in `BOT_MODELS`; the base menu's kind list is in `cl_menu.lua`
-(`InfBox:AddChoice`). The warm-up builds every kind and weapon at map start by itself.
+A row `{ Id, Label }` in `PB.InfantryKinds` (`sh_config.lua`: the default order and the base menu's choices, label
+translated by `dev/tools/l10n.py`) and its spawn data in `Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values,
+weapons, health; infantry_kinds_test fails on a listed kind without it); for PB's own soldiers (`pb_infantry_engine 1`)
+also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
 
 ## Naming
 

@@ -1,6 +1,7 @@
 -- The infantry plan in three parts (owner STATE 155, review P1-7): Inf.Produce buys one squad (an anti-tank team first
 -- while the base knows of enemy vehicles and can pay twice its price), Inf.EscortNeeds ranks the vehicles that want an
--- escort (MBTs first, then by power), and Inf.AssignSpare sends a squad with no other job to the base's first zone order.
+-- escort (MBTs first, then by power), and Inf.AssignSpare sends a squad with no other job to the general's focus zone (its objective, else its
+-- rally zone; review P1-5: one strategy layer, the commander no longer ranks zones of its own).
 return function(check, root)
 	PB.Infantry = PB.Infantry or {}
 	dofile(root .. "lua/pb/sv_infantry.lua")
@@ -34,8 +35,13 @@ return function(check, root)
 	inf.SetOrder = function(s, o) orders[#orders + 1] = o s.Order = o end
 	local zone = { GetPos = function() return Vector(5, 0, 0) end }
 	local s = {}
-	inf.AssignSpare(s, { { Zone = zone } })
-	inf.AssignSpare(s, { { Zone = zone } })
-	check(#orders == 1 and orders[1].Zone == zone and orders[1].Type == "capture", "plan: a spare squad goes to the first zone order, once")
+	inf.AssignSpare(s, zone)
+	inf.AssignSpare(s, zone)
+	check(#orders == 1 and orders[1].Zone == zone and orders[1].Type == "capture", "plan: a spare squad goes to the general's focus zone, once")
+	inf.AssignSpare({}, nil)
+	check(#orders == 1, "plan: no focus (the general holds), no new order")
+	local cmd = io.open(root .. "lua/pb/sv_commander.lua"):read("*a")
+	check(not cmd:find("function Assess", 1, true) and not cmd:find("WantedRole", 1, true) and not cmd:find("EnemyHeaviness", 1, true),
+		"plan: one strategy layer: the commander keeps no zone assessment or role picker of its own")
 	PB.CV, inf.SpawnSquad, inf.ArmorKnown, inf.SetOrder = savedCV, savedSpawn, savedArmor, savedSet
 end

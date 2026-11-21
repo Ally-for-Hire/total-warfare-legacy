@@ -1,4 +1,4 @@
--- Hull-down (sv_unit.lua Unit:HullDown): a holding vehicle with a known threat finds a spot near its hold point where the
+-- Hull-down (sv_unit_tactics.lua Unit:HullDown): a holding vehicle with a known threat finds a spot near its hold point where the
 -- gun clears a crest and the hull does not, spread over slow ticks, and drives there; never searches without a threat,
 -- below the difficulty that allows it, or again for the same threat bearing.
 -- World: flat ground at z = 0 and a berm at x = 500, 45 u high, across every y. Threat at (3000, 0, 100).

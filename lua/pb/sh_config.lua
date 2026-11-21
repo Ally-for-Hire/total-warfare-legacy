@@ -1,11 +1,38 @@
 -- Shared configuration: convars, roles, difficulty tables, net message names.
 
 local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
+local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
+
+-- The settings registry (review P2-1): every server setting is a Var here. PB.CVInfo[name] holds its metadata for the
+-- menu and the docs: Default, Help, Min, Max, Group (GROUP_OF: the menu's Rules tab) and Apply (APPLY_OF; "live": read
+-- on use; "new": applies to what is created next; "rebuild": needs a rebuild). A perf, debug or maintenance setting
+-- changes without the chat line FCVAR_NOTIFY shows every player.
+local GROUP_OF, APPLY_OF = {}, {}
+for group, names in pairs({
+	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
+		"bypass_player_check", "banter", "banter_gap" },
+	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time" },
+	players = { "players_hostile", "aggro_minutes_per_kill", "aggro_max_minutes", "armed_hostile", "menu_admin_only", "ai_insert_max" },
+	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
+		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
+		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
+	perf = { "fake_drive", "render_trim", "detail_lod", "fake_drive_unseen", "soldier_fake_walk", "unseen_rescue", "unit_sleep",
+		"ghost_travel", "budget_ms", "governor", "vnav" },
+	debug = { "debug_draw", "debug_record" },
+	maintenance = { "nav_source" },
+}) do for _, n in ipairs(names) do GROUP_OF[n] = group end end
+for _, n in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
+	"infantry_engine" }) do APPLY_OF[n] = "new" end
+APPLY_OF.nav_source = "rebuild"
+local QUIET = { perf = true, debug = true, maintenance = true }
 
 PB.Convars = PB.Convars or {}
+PB.CVInfo = PB.CVInfo or {}
 local function Var(name, default, help, min, max)
-	local cv = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
+	local group = GROUP_OF[name]
+	local cv = CreateConVar("pb_" .. name, tostring(default), QUIET[group] and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
 	PB.Convars[name] = cv
+	PB.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = group, Apply = APPLY_OF[name] or "live" }
 	return cv
 end
 
@@ -17,11 +44,11 @@ PB.CV = {
 	ZoneCount      = Var("zone_count", 7, "Auto-generated capture zones per map; a war whose bases stand more than 11000 u apart gets more, up to twice this.", 0, 26),
 	ZoneRadius     = Var("zone_radius", 650, "Default capture radius of a zone.", 150, 4000),
 	CaptureTime    = Var("capture_time", 25, "Seconds for one vehicle to fully capture a neutral zone.", 3, 600),
-	EngageRange    = Var("engage_range", 9000, "Max range (units) at which PB vehicles engage targets.", 1000, 60000),
+	EngageRange    = Var("engage_range", 9000, "Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see).", 1000, 60000),
 	PlayersHostile = Var("players_hostile", 0, "1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*).", 0, 1),
 	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
-	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor.", 0, 1),
+	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base).", 0, 8),
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
@@ -38,17 +65,17 @@ PB.CV = {
 	UnseenRescue   = Var("unseen_rescue", 0, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport.", 0, 1),
 	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	GhostTravel    = Var("ghost_travel", 0, "1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near.", 0, 1),
-	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend (excluding pastes).", 0.25, 20),
+	BudgetMs       = Var("budget_ms", 2.0, "Server milliseconds per tick the PB scheduler may spend; pastes wait while it runs over 1.5x this.", 0.25, 20),
 	WreckTime      = Var("wreck_time", 25, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),
 	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
 	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
-	ATRange        = Var("at_range", 6500, "Range (units) at which anti-armour infantry launch guided missiles.", 500, 10000),
+	ATRange        = Var("at_range", 6500, "Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets.", 500, 10000),
 	SoldierACFDamage = Var("soldier_acf_damage", 4, "Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry.", 0, 20),
 	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage PB infantry deal to each other.", 0, 10),
 	ArmedHostile   = Var("armed_hostile", 1, "1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined.", 0, 1),
-	ATCooldown     = Var("at_cooldown", 12, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it 0.6-1.6x by results and target value.", 1, 60),
+	ATCooldown     = Var("at_cooldown", 12, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value.", 1, 60),
 	-- Anti-tank teams: their own squad type, bought separately while enemy armour is known.
 	ATSquads       = Var("at_squads_per_base", 1, "Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles).", 0, 6),
 	ATSquadSize    = Var("at_squad_size", 2, "Soldiers per anti-tank team.", 1, 6),
@@ -63,6 +90,43 @@ PB.CV = {
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
+	Governor       = Var("governor", 1, "1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers.", 0, 1),
+	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),
+	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),
+	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600),
+	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1),
+	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8),
+}
+
+-- Infantry kinds a base can field, in the order bases take them by default; the menu offers them by Label. The
+-- server's spawn data for each is sv_infantry.lua Inf.Kinds (infantry_kinds_test: every Id has one).
+PB.InfantryKinds = {
+	{ Id = "combine", Label = "Combine soldiers" },
+	{ Id = "rebels", Label = "Rebels" },
+	{ Id = "police", Label = "Metro police" },
+}
+
+-- Each player's own settings (HUD, sound): metadata in PB.ClientCVInfo on both realms, the convar only on the client
+-- (PB.ClientCV; nil on the server). UserInfo: the server may read it from the player.
+PB.ClientCVInfo = PB.ClientCVInfo or {}
+local function ClientVar(name, default, help, userInfo, min, max, opts)
+	PB.ClientCVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = (opts and opts.Group) or "hud" }
+	if CLIENT then return CreateClientConVar("pb_" .. name, tostring(default), true, userInfo, help, min, max) end
+end
+
+PB.ClientCV = {
+	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers).", true),
+	HudUnits      = ClientVar("hud_units", 0, "Show PB unit markers and labels.", true),
+	HudTactics    = ClientVar("hud_tactics", 0, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
+	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),
+	HudFeed       = ClientVar("hud_feed", 0, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).", true),
+	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.", true),
+	HudRings      = ClientVar("hud_rings", 0, "Draw capture-zone rings on the ground.", false),
+	HudScale      = ClientVar("hud_scale", 1, "Size of the PB HUD text and markers (0.75 - 2).", false, 0.75, 2),
+	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).", false),
+	Ambience      = ClientVar("ambience", 1, "Hear and see distant PB battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
+	Stingers      = ClientVar("stingers", 1, "Radio stinger when your side takes or loses a zone, or a zone near you changes hands.", true, nil, nil, { Group = "sound" }),
+	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 }
 
 -- Vehicle types: the same type names ACF uses for its bundled public dupes
@@ -104,6 +168,8 @@ PB.Difficulty = {
 	[3] = { Name = "Veteran", AimError = 0.8, Settle = 2.0, Reaction = 0.6, Lead = 1.0, Income = 1.15, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.30 },
 	[4] = { Name = "Ace",     AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Income = 1.35, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.35 },
 }
+--- The difficulty entry a base fights at now (it can change mid-war: the automatic difficulty, sv_war.lua).
+function PB.DiffOf(base) return PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)] end
 
 PB.Net = {
 	Cmd   = "pb_cmd",    -- client -> server menu commands

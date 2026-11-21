@@ -12,7 +12,7 @@ function Route.Request(requester, key, from, to, avoid, callback, opts)
 	local tok = (requester.PB_RouteTok or 0) + 1
 	requester.PB_RouteTok = tok
 	local vn = PB.VNav
-	local planner = key == "lane" and vn and vn.Ready and vn.Request or PB.Nav.Request
+	local planner = key == "lane" and vn and vn.Ready and PB.CV.VNav:GetBool() and vn.Request or PB.Nav.Request -- pb_vnav 0: at once
 	planner(requester, from, to, avoid, function(path, why)
 		if requester.PB_RouteTok == tok then callback(path, why) end
 	end, opts)

@@ -314,11 +314,23 @@ end
 
 local function Skip(source, why) print(string.format("[PB] Nav: %s not used (%s); PB's own grid covers the bases instead", source, why)) end
 
+local SOURCES, Warned = { auto = true, navmesh = true, ain = true, grid = true }, nil
+--- The pb_nav_source to build from: a value that is not a source warns once (per value) and builds as auto.
+function Nav.SourceSetting()
+	local s = string.lower(PB.CV.NavSource:GetString())
+	if SOURCES[s] then return s end
+	if Warned ~= s then
+		Warned = s
+		print(string.format("[PB] pb_nav_source \"%s\" is not a source (auto, navmesh, ain or grid): building as auto", s))
+	end
+	return "auto"
+end
+
 function Nav.Build(force)
 	if PB.Sched.JobRunning("nav_build") then return end
 	if Nav.Ready and not force then return end
 
-	local forced = PB.CV.NavSource:GetString()
+	local forced = Nav.SourceSetting()
 	local bases, builtFor = {}, {}
 	for _, b in ipairs(PB.ActiveBases()) do bases[#bases + 1] = b:GetPos() builtFor[b] = true end
 	Nav.BuiltFor = builtFor
@@ -351,7 +363,7 @@ end
 --- True when a base the current graph was not built for has no node within COVER_DIST (placed after the build, outside
 --- the grid or beyond a partial navmesh). Each base triggers at most one rebuild: the rebuild records it in BuiltFor.
 local function NeedsCover()
-	if not Nav.Ready or PB.CV.NavSource:GetString() ~= "auto" then return false end
+	if not Nav.Ready or Nav.SourceSetting() ~= "auto" then return false end
 	local builtFor = Nav.BuiltFor or {}
 	for _, b in ipairs(PB.ActiveBases()) do
 		if not builtFor[b] then

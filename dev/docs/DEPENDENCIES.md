@@ -52,7 +52,7 @@ a CFW update that changes them fails there instead of silently, since every PB r
 | Where (function) | What | Guard | If missing |
 | --- | --- | --- | --- |
 | `sv_factions.lua` fire check | `Ent:CFW_GetContraption()`, `Con.ACF_AllCrewKilled` | exists | returns false: fire blocked |
-| `sv_unit.lua` `Unit:RefreshParts`, `Unit:Slow` | `self.Ctrl:CFW_GetContraption()`, `Con.entsbyclass`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
+| `sv_unit_spawn.lua` `Unit:RefreshParts`, `sv_unit.lua` `Unit:Slow` | `self.Ctrl:CFW_GetContraption()`, `Con.entsbyclass`, `Con.ACF_AllCrewKilled` | pump | errors, unit dies |
 | `sv_unit.lua` line-of-sight filter | `Hit:CFW_GetContraption()` | exists | filter skipped |
 | `sv_vehicles.lua` vehicle profile | `Ctrl:CFW_GetContraption()`, `Con.ents` | exists | profile without contraption data |
 | `sv_intel.lua`, `sv_infantry_targets.lua`, `sv_insert.lua`, `sv_live.lua` | `CFW_GetContraption()`, `CFW.Contraptions`, `Con.ents` | exists / pcall | target or seat skipped |

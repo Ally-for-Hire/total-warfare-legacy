@@ -624,7 +624,7 @@ end
 
 -- Lifecycle ----------------------------------------------------------------------------------------------------------
 
-local VNavCV = CreateConVar("pb_vnav", "1", FCVAR_ARCHIVE, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1)
+local VNavCV = PB.CV.VNav
 
 hook.Add("PB_NavReady", "PB_VNav", function()
 	if not VNavCV:GetBool() then return end
@@ -637,6 +637,15 @@ end)
 if VN.Ready and VN.Layout ~= VERSION then
 	VN.Ready = false
 	if PB.Nav and PB.Nav.Ready and VNavCV:GetBool() and not VN.Load() then PB.Sched.Job("vnav_build", VN.Build) end
+end
+
+-- pb_vnav applies at once: off, routing leaves the lanes at the next request (sv_route.lua); on, load or build them.
+if cvars and cvars.AddChangeCallback then
+	cvars.AddChangeCallback("pb_vnav", function(_, _, new)
+		if tonumber(new) ~= 0 and not VN.Ready and PB.Nav and PB.Nav.Ready and not PB.Sched.JobRunning("vnav_build") and not VN.Load() then
+			PB.Sched.Job("vnav_build", VN.Build)
+		end
+	end, "PB_VNav")
 end
 
 timer.Create("PB_VNavTrust", 60, 0, function() if VN.Ready then VN.SaveTrust() end end)

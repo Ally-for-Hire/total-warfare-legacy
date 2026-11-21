@@ -87,11 +87,15 @@ istable = function(v) return type(v) == "table" end
 do -- load the real type table from sh_config.lua with just enough mocks
 	local SavedPB = PB
 	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
-	CreateConVar = function() return CV(0) end
+	CreateConVar = function(_, def) return CV(tonumber(def) or 0) end
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
+	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
+	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
+	SavedPB.CVInfo, SavedPB.InfantryKinds = PB.CVInfo, PB.InfantryKinds
+	setmetatable(SavedPB.CV, { __index = PB.CV })
 	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
 	local Allowed = PB.Allowed
 	local SavedGame, SavedCAMI, AdminOnly = game, CAMI, 0
@@ -383,7 +387,18 @@ end
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
 dofile(Root .. "lua/pb/sv_grid.lua")
+dofile(Root .. "lua/pb/sv_carry.lua")
+dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
+dofile(Root .. "lua/pb/sv_unit_spawn.lua")
+dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+dofile(Root .. "lua/pb/sv_unit_render.lua")
+dofile(Root .. "lua/pb/sv_unit_sense.lua")
+dofile(Root .. "lua/pb/sv_unit_drive.lua")
+dofile(Root .. "lua/pb/sv_unit_route.lua")
+dofile(Root .. "lua/pb/sv_unit_tactics.lua")
+dofile(Root .. "lua/pb/sv_unit_health.lua")
+dofile(Root .. "lua/pb/sv_unit_stall.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
 	local Died = 0
@@ -642,8 +657,11 @@ do
 end
 
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
+dofile(Root .. "lua/pb/sv_quota.lua")
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
+dofile(Root .. "lua/pb/sv_general_think.lua")
+dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
 	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
 	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
@@ -1310,6 +1328,7 @@ do
 	game.GetTimeScale = function() return 1 end
 	PB.Units.List = {}
 	PB.CV.SafeZone = CV(1)
+	PB.CV.DebugRecord = CreateConVar("pb_debug_record", "0") -- the recorder switch, settable below (CVs.pb_debug_record)
 	dofile(Root .. "lua/pb/sv_debug.lua")
 	local Dbg = PB.Debug
 	Dbg.Apply()
@@ -1466,6 +1485,12 @@ dofile(Root .. "dev/tests/grief_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sense_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/share_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/base_removed_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/diff_follow_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/quota_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cv_registry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)
@@ -1501,6 +1526,9 @@ dofile(Root .. "dev/tests/wall_ram_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/carry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/slow_steps_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

@@ -1,6 +1,7 @@
 # The general (R6): intel, plans, counters, economy
 
-Files: `lua/pb/sv_general.lua` (pure Lua strategy layer), `lua/pb/sv_intel.lua` (fog memory, exact player profiles,
+Files: `lua/pb/sv_general.lua` (pure Lua strategy layer), `lua/pb/sv_general_think.lua` (`G:Think`, one method per phase:
+PhaseCount, Hunts, Sync, LocalDefence, Reserve, Objective, Pressure, Main, Orders, Purchase, Plan), `lua/pb/sv_intel.lua` (fog memory, exact player profiles,
 engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategize`: world -> general -> unit orders,
 `Produce` buys the general's request), toy war `dev/tests/general_sim.lua`, tests at the end of `dev/tests/run_tests.lua`.
 
@@ -16,7 +17,7 @@ engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategi
 2. **Zone estimates** (influence field): `Contact` = enemy cost on the zone (2.2 radii, 3 for our own zones);
    `Enemy` = Contact plus enemy within a further 5000 u weighted down linearly, so a roaming army a few seconds away
    counts. `EnemyCls` = the same per threat class.
-3. **Plans** (`G:Think`), all scored in cost units:
+3. **Plans** (`G:Think`, sv_general_think.lua), all scored in cost units:
    - **Local defence**: a threat to a held zone up to 30 % of the army is answered by spare units within 5000 u
      (reserve, pressure, free; never the main body) with 1.5x the threat, or not at all.
    - **Main effort**: one concentrated body. Candidates are every zone we do not hold, every held zone under threat

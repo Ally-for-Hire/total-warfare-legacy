@@ -3,6 +3,28 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Several setting descriptions said something the code does not do; they now match it (`pb_engage_range`,
+  `pb_budget_ms`, `pb_at_range`, `pb_at_cooldown`, `pb_governor`, `pb_stingers`). A saved base can no longer set a
+  spawn exclusion below 500, the setting's own minimum.
+- The Settings page keeps up while it is open: a setting changed by another admin or from the console shows its new
+  value (not while you are dragging it). The Bases page's roster list is read-only for non-admins like the rest.
+- Every Settings slider now covers its setting's full range (several stopped short: 64 vehicles of 128, a 180 s capture
+  time of 600, ...), so a value set from the console no longer snaps back the next time someone drags the slider.
+- Changing a performance, debug or maintenance setting (load governor, vehicle lanes, faked drive, the debug recorder,
+  ...) no longer posts a server chat line to every player; gameplay settings still announce their change.
+- Turning `pb_vnav` off takes effect at once (vehicles stop routing on the lanes); turning it on mid-session builds them.
+- A mistyped `pb_nav_source` (or one in capitals) now warns once and builds the best graph it can, instead of silently
+  falling back to the coarse grid.
+- Spare infantry squads now join the zone the general is actually attacking (or rallying at) instead of a zone the
+  commander ranked on its own; while the general holds, they stay put. New vehicles face that zone as they spawn.
+- A general no longer holds its army back waiting for reinforcements while the vehicle cap is already filled by
+  vehicles still being pasted: it now sees the cap exactly as its commander does.
+- When the automatic difficulty sharpens or eases a side mid-war, its vehicles already in the field follow at once
+  (aim, reactions, retreat rules); they used to keep the difficulty they spawned with until they died.
+- Parts a builder froze on purpose stay frozen when PB hands a faked vehicle back to physics (fake drive used to wake
+  every part).
+- A vehicle whose gearbox is a chain of boxes no longer fails its drive self-test and gets refunded: the test now puts
+  every box in first gear, as spawning does.
 - A vehicle that changes its mind about a route no longer gets its new path overwritten by the answer to its old
   request (lane and road routes could land out of order).
 - A new vehicle type picks its first routes from what every vehicle of its size learned about getting to that part of

@@ -10,15 +10,11 @@
 PB = PB or {}
 
 -- Default is minimal: zone markers. Everything else is opt-in (PB Command > Tuning).
-local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers).")
-local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
-CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")
-local HudScores = CreateClientConVar("pb_hud_scores", "0", true, false, "Show the PB scoreboard.")
-local HudFeed = CreateClientConVar("pb_hud_feed", "0", true, true, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).")
+local CCV = PB.ClientCV -- the player's own settings (sh_config.lua ClientVar)
+local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScores, CCV.HudFeed
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
-local HudIntel = CreateClientConVar("pb_hud_intel", "0", true, true, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.")
-local HudRings = CreateClientConVar("pb_hud_rings", "0", true, false, "Draw capture-zone rings on the ground.")
+local HudIntel, HudRings = CCV.HudIntel, CCV.HudRings
 -- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
 -- singleplayer client throttles its frames and the server ticks inside them).
 local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
@@ -41,7 +37,7 @@ local UNIT_RANGE_SQR = 14000 * 14000
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
 -- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
-local HudScale = CreateClientConVar("pb_hud_scale", "1", true, false, "Size of the PB HUD text and markers (0.75 - 2).", 0.75, 2)
+local HudScale = CCV.HudScale
 local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
 local function MakeFonts()
 	local h, k = ScrH(), Scale()
@@ -89,7 +85,7 @@ end
 -- Colour-blind palette (pb_hud_colorblind 1): faction colours on the HUD come from the Okabe-Ito set, which stays apart
 -- under red-green and blue-yellow colour blindness (the default palette puts red next to green). Each base keeps one
 -- slot, by entity index among the PB bases (ranked once a second), so a side keeps its colour all game.
-local ColorBlind = CreateClientConVar("pb_hud_colorblind", "0", true, false, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).")
+local ColorBlind = CCV.HudColorBlind
 local CB_PALETTE = { Color(230, 159, 0), Color(86, 180, 233), Color(0, 158, 115), Color(240, 228, 66), Color(0, 114, 178),
 	Color(213, 94, 0), Color(204, 121, 167), Color(200, 200, 200) }
 local CbRank, CbAt = {}, -1

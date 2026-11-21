@@ -55,6 +55,9 @@ function ENT:SpawnFunction(ply, tr, className)
 	return ent
 end
 
+--- A base's server-side state: its roster, live units and stats (one shape for Initialize and the config paths).
+local function NewState() return { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } } end
+
 function ENT:Initialize()
 	self:SetModel(MODEL)
 	self:PhysicsInit(SOLID_VPHYSICS)
@@ -66,7 +69,7 @@ function ENT:Initialize()
 	if IsValid(phys) then phys:EnableMotion(false) end
 
 	self.PB_Indestructible = true
-	self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 }, Saving = 0 }
+	self.PBState = self.PBState or NewState()
 
 	-- Defaults only for fields nothing (dupe / persistence) has filled yet.
 	local fresh = self:GetPersistID() == ""
@@ -123,16 +126,16 @@ function ENT:ApplyConfig(cfg)
 	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
 	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
 	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end
-	if isnumber(cfg.Exclusion) then self:SetExclusion(math.Clamp(cfg.Exclusion, 300, 20000)) end
+	if isnumber(cfg.Exclusion) then self:SetExclusion(math.Clamp(cfg.Exclusion, 500, 20000)) end
 	if isnumber(cfg.Income) then self:SetIncomeMult(math.Clamp(cfg.Income, 0, 10)) end
 	if isbool(cfg.Active) then self:SetBaseActive(cfg.Active) end
 	if isbool(cfg.Persistent) then self:SetPersistent(cfg.Persistent) end
-	if isbool(cfg.AutoDiff) then self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } } self.PBState.AutoDiff = cfg.AutoDiff end
+	if isbool(cfg.AutoDiff) then self.PBState = self.PBState or NewState() self.PBState.AutoDiff = cfg.AutoDiff end
 	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
 	if istable(cfg.Roster) then
 		local roster = {}
 		for _, id in ipairs(cfg.Roster) do if isstring(id) then roster[id] = true end end
-		self.PBState = self.PBState or { Roster = {}, Units = {}, Stats = { Spawned = 0, Lost = 0, Kills = 0 } }
+		self.PBState = self.PBState or NewState()
 		self.PBState.Roster = roster
 	end
 	hook.Run("PB_BaseChanged", self)
@@ -161,8 +164,7 @@ end
 
 function ENT:OnRemove()
 	PB.UnregisterBase(self)
-	if PB.Infantry then PB.Infantry.OnBaseRemoved(self) end
-	if PB.Commander then PB.Commander.OnBaseRemoved(self) end
+	hook.Run("PB_BaseRemoved", self) -- each module drops what it keys by this base
 	hook.Run("PB_BaseChanged", self)
 end
 

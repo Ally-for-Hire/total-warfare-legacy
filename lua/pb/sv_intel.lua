@@ -86,6 +86,7 @@ end
 -- Engine side ------------------------------------------------------------------------------------------------------
 
 Intel.ByBase = Intel.ByBase or setmetatable({}, { __mode = "k" })
+hook.Add("PB_BaseRemoved", "PB_Intel", function(base) Intel.ByBase[base] = nil end)
 
 function Intel.For(base)
 	local i = Intel.ByBase[base]
@@ -154,7 +155,7 @@ end
 --- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
 function PB.BaseIncome(base)
-	local diff = PB.Difficulty[math.Clamp(base:GetDifficulty(), 1, 4)]
+	local diff = PB.DiffOf(base)
 	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult()
 end
 local Income = PB.BaseIncome
@@ -241,13 +242,10 @@ function Intel.World(base, mine, roles)
 	for _, b in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
 		if b ~= base and PB.BasesHostile(b, base) then foes[#foes + 1], foeR[#foes + 1] = b:GetPos(), b:GetExclusion() end
 	end
-	-- At the cap: the commander buys nothing more (this base's own cap, the global governor-scaled one, or its fair share of it), so waiting
-	-- will not strengthen the army (sv_commander.lua refuses a purchase on either).
-	local own = 0
-	for _, u in ipairs(units) do if u.Class ~= "INF" then own = own + 1 end end
-	local global = PB.Gov and PB.Gov.MaxUnits and PB.Gov.MaxUnits() or (PB.CV.MaxUnits and PB.CV.MaxUnits:GetInt()) or math.huge
-	local atCap = (base.GetMaxUnits and own >= base:GetMaxUnits()) or (PB.Units and PB.Units.All and #PB.Units.All() >= global)
-		or (PB.Commander and PB.Commander.OverShare and PB.Commander.OverShare(base, own)) or false
+	-- At the cap: the commander buys nothing more (PB.Quota.AtCap, the same check it buys through), so waiting will not
+	-- strengthen the army. The base's unit count is the commander's own: live vehicles plus pending purchases.
+	local atCap = false
+	if PB.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = PB.Quota.AtCap(base, base:GetUnitCount()) end
 	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
 		AtCap = atCap }
 end

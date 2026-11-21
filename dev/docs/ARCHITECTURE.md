@@ -30,7 +30,18 @@ One `Unit` drives one pasted ACF contraption through its All-In-One controller, 
 | Drive | 15 Hz (5 Hz far and on course, or parked and lined up) | pose, steering decision (Drive), AIO drivetrain |
 
 Calm vehicles go **dormant** (frozen, engines and turrets off); unseen travellers may **ghost** along their route
-(`pb_ghost_travel`). AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
+(`pb_ghost_travel`); both, and the unseen rescue, live in `sv_unit_dormancy.lua` (Unit methods, loaded right after
+`sv_unit.lua`). Ground height, water and nearest-human queries every vehicle file shares are in `sv_ground.lua`; render trim and
+distance detail (`pb_render_trim`, `pb_detail_lod`) in `sv_unit_render.lua`; sight, target choice (Sense), fire checks,
+ballistics, watching and overwatch in `sv_unit_sense.lua`; steering along the path (Unit:Drive, speed caps, input
+holds) in `sv_unit_drive.lua`; orders, route choice and path requests (SetOrder, BeginReach, Repath) in
+`sv_unit_route.lua`; hull-down and break contact in `sv_unit_tactics.lua`; out-of-the-fight checks, crew G-force
+guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the drive self-test and the unstick ladder in
+`sv_unit_stall.lua`; creation, activation and the per-dupe drive record (Units.Create, Unit:Activate, Units.Hull) in
+`sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the pump. `Unit:Slow` is a list of
+named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
+Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
+(`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`).
 
 ## Strategy
@@ -40,6 +51,8 @@ spatial grid (`sv_grid.lua`).
   fallback, fire support, scouting, formations, stalemate memory.
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
+- **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, governor-scaled global cap, fair share); the commander's
+  purchases and the general's "at cap" both use `PB.Quota.AtCap`.
 - **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,
   counters), saved per map.
 
@@ -59,7 +72,8 @@ stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 
 ## The player side
 
-`sv_war.lua` (one-click war, the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
+`sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases and zones
+go), `sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
 menu protocol, rate-limited), `cl_menu.lua` (PB Command, drawn with `cl_style.lua`'s skin and widgets), `cl_hud.lua` (markers, scoreboard, kill feed, aggro
 countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
 `sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off PB's entities), `sv_insert.lua` and

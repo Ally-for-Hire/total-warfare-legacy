@@ -1,4 +1,4 @@
--- War placement (sv_war.lua): only real open sky counts as outdoors. A trace that hits nothing has left the world (the
+-- War placement (sv_war_place.lua): only real open sky counts as outdoors. A trace that hits nothing has left the world (the
 -- void under the map), which must never count as open sky.
 return function(check, root)
 	local saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = PB.Sched.Every }
@@ -10,6 +10,9 @@ return function(check, root)
 		PointContents = function() return contents end,
 	}, { __index = saved.util })
 	dofile(root .. "lua/pb/sv_war.lua")
+	dofile(root .. "lua/pb/sv_war_place.lua")
+	dofile(root .. "lua/pb/sv_problems.lua")
+	check(PB.War.Place and PB.War.RunFix and PB.War.Problems and PB.War.Start, "war: start, placement and the problem list are one PB.War across three files")
 	local out = PB.WarOutdoors
 	local p = Vector(0, 0, 0)
 	check(out(p) == true, "war: ground under a skybox hit is outdoors")

@@ -110,6 +110,25 @@ local function Slider(min, max, dec)
 	return s
 end
 
+local SENT_HOLD = 1 -- s a control keeps the player's own value after a change, while it travels to the server and back
+--- Shows a setting's current value (Cv) on its control (Bound = { Ctl, Slider, Until }) unless the player is dragging it
+--- or changed it before Until; a refresh never sends the value back (PB_Sync tells the slider's OnValueChanged).
+function PB.MenuSync(bound, cv, now)
+	if not cv or now < (bound.Until or 0) then return end
+	local c = bound.Ctl
+	if bound.Slider then
+		if c:IsEditing() == true then return end
+		local have, v = tonumber(c:GetValue()), cv:GetFloat()
+		if have and v and math.abs(have - v) > 1e-4 then
+			c.PB_Sync = true
+			c:SetValue(v)
+			c.PB_Sync = nil
+		end
+	elseif c:GetChecked() ~= cv:GetBool() then
+		c:SetChecked(cv:GetBool())
+	end
+end
+
 local function Entry()
 	local e = vgui.Create("DTextEntry")
 	e:SetFont("PBUI.Body")
@@ -456,9 +475,11 @@ local function BuildForces(page, panels)
 	autoDiff.OnChange = function(_, on) diff:SetEnabled(not on) end
 	local infBox = Combo()
 	infBox:AddChoice(LT("Automatic (by base order)"), "")
-	infBox:AddChoice(LT("Combine soldiers"), "combine")
-	infBox:AddChoice(LT("Rebels"), "rebels")
-	infBox:AddChoice(LT("Metro police"), "police")
+	local kindIndex = { [""] = 1 } -- option id of each kind (sh_config.lua PB.InfantryKinds)
+	for i, k in ipairs(PB.InfantryKinds or {}) do
+		infBox:AddChoice(LT(k.Label), k.Id)
+		kindIndex[k.Id] = i + 1
+	end
 	UI.Row(docCard, LT("Infantry"), LT("Who fights on foot for this base"), infBox, Px(300))
 
 	local prodCard = Card(right, "Production")
@@ -525,8 +546,7 @@ local function BuildForces(page, panels)
 		income:SetValue(b.Income or 1)
 		active:SetChecked(b.Active == true)
 		persist:SetChecked(b.Persistent == true)
-		local kinds = { [""] = 1, combine = 2, rebels = 3, police = 4 }
-		infBox:ChooseOptionID(kinds[b.Infantry or ""] or 1)
+		infBox:ChooseOptionID(kindIndex[b.Infantry or ""] or 1)
 		local allowed = {}
 		for _, id in ipairs(b.Roster or {}) do allowed[id] = true end
 		roster:Clear()
@@ -557,7 +577,7 @@ local function BuildForces(page, panels)
 			shown = nil
 		end
 		local edit = s.CanEdit == true
-		for _, c in ipairs({ name, mixer, alliance, autoDiff, infBox, maxU, excl, income, active, persist, actRow, danger }) do c:SetEnabled(edit) end
+		for _, c in ipairs({ name, mixer, alliance, autoDiff, infBox, maxU, excl, income, active, persist, actRow, danger, roster }) do c:SetEnabled(edit) end
 		diff:SetEnabled(edit and not autoDiff:GetChecked())
 		spawn:SetEnabled(edit)
 	end
@@ -720,68 +740,84 @@ end
 local function BuildTuning(page, panels)
 	page:Add("PBUI_Head"):Set(LT("Tuning"), LT("Settings"), LT("Server rules apply to everyone (admins). Your HUD and sound are just for you."))
 	local scroll = UI.Scroll(page)
-	local admin, shown = {}, {}
+	local admin, shown, bound = {}, {}, {} -- bound: every control that shows a setting (PB.MenuSync, each state tick)
 
-	-- A server setting: a slider (Min..Max, Dec decimals) or, without Min, a toggle.
-	local function Server(card, name, title, hint, min, max, dec)
+	-- A server setting: a slider over its own bounds (sh_config.lua PB.CVInfo, else the convar's; Dec decimals) or, for a
+	-- 0..1 setting, a toggle. The registry is the one range, so the menu never clamps a value set from the console.
+	local function Server(card, name, title, hint, dec)
 		shown[name] = true
 		local cv = GetConVar("pb_" .. name)
+		local info = PB.CVInfo and PB.CVInfo[name]
+		local bounded = cv and cv.GetMin -- a convar the client does not know yet has no bounds: shown as a toggle
+		local min, max = info and info.Min or bounded and cv:GetMin(), info and info.Max or bounded and cv:GetMax()
 		local ctl
-		if min then
+		local b = { Name = "pb_" .. name }
+		if min and max and not (min == 0 and max == 1) then
 			ctl = Slider(min, max, dec)
 			ctl:SetValue(cv and cv:GetFloat() or min)
-			ctl.OnValueChanged = function(_, val)
+			ctl.OnValueChanged = function(self, val)
+				if self.PB_Sync then return end
+				b.Until = CurTime() + 0.4 + SENT_HOLD
 				timer.Create("PB_CV_" .. name, 0.4, 1, function() PB.Cmd("cvar", { name = name, value = math.Round(val, dec or 0) }) end)
 			end
 			UI.Row(card, LT(title), hint and LT(hint) or nil, ctl, Px(320))
+			b.Slider = true
 		else
 			ctl = vgui.Create("PBUI_Toggle")
 			ctl:SetChecked(cv ~= nil and cv:GetBool())
-			ctl.OnChange = function(_, val) PB.Cmd("cvar", { name = name, value = val and 1 or 0 }) end
+			ctl.OnChange = function(_, val)
+				b.Until = CurTime() + SENT_HOLD
+				PB.Cmd("cvar", { name = name, value = val and 1 or 0 })
+			end
 			UI.Row(card, LT(title), hint and LT(hint) or nil, ctl)
 		end
+		b.Ctl = ctl
+		bound[#bound + 1] = b
 		admin[#admin + 1] = ctl
 	end
 	-- A client setting (just this player): a toggle bound to the convar.
 	local function Mine(card, cvar, title, hint)
 		local t = vgui.Create("PBUI_Toggle")
 		t:SetConVar(cvar)
+		local b, send = { Ctl = t, Name = cvar }, t.OnChange
+		t.OnChange = function(self, v) b.Until = CurTime() + SENT_HOLD send(self, v) end
+		bound[#bound + 1] = b
 		UI.Row(card, LT(title), hint and LT(hint) or nil, t)
 	end
 
 	local rules = Card(scroll, "War rules", "admins")
 	Server(rules, "enabled", "PB enabled", "Master switch: off pauses every PB army")
 	Server(rules, "players_hostile", "Players are always targets", "Off: players without a side are left alone until they attack")
-	Server(rules, "aggro_minutes_per_kill", "Provoked: minutes per kill", nil, 0, 10)
-	Server(rules, "aggro_max_minutes", "Provoked: longest grudge (minutes)", nil, 0, 30)
+	Server(rules, "aggro_minutes_per_kill", "Provoked: minutes per kill")
+	Server(rules, "aggro_max_minutes", "Provoked: longest grudge (minutes)")
 	Server(rules, "safe_zone", "Base safe zones", "No damage and no firing inside a side's own base")
 	Server(rules, "bypass_player_check", "Vehicles fire without a seated player", "ACF crew rules still apply")
-	Server(rules, "capture_time", "Capture time (s, one vehicle)", nil, 3, 180)
-	Server(rules, "engage_range", "Engagement range (units)", nil, 1000, 40000)
+	Server(rules, "capture_time", "Capture time (s, one vehicle)")
+	Server(rules, "engage_range", "Engagement range (units)")
 
 	local prod = Card(scroll, "Production", "admins")
-	Server(prod, "max_units", "Vehicles on the map at once", "Shared fairly between the sides", 0, 64)
-	Server(prod, "spawn_interval", "Seconds between vehicle spawns", nil, 1, 60)
-	Server(prod, "min_players", "Players needed before bases produce", nil, 0, 16)
-	Server(prod, "spawn_exclusion", "Default base safe radius", nil, 500, 12000)
-	Server(prod, "wreck_time", "Wreck cleanup (s)", nil, 0, 300)
+	Server(prod, "max_units", "Vehicles on the map at once", "Shared fairly between the sides")
+	Server(prod, "spawn_interval", "Seconds between vehicle spawns")
+	Server(prod, "min_players", "Players needed before bases produce")
+	Server(prod, "spawn_exclusion", "Default base safe radius")
+	Server(prod, "wreck_time", "Wreck cleanup (s)")
 
 	local field = Card(scroll, "Battlefield", "admins")
-	Server(field, "zone_count", "Auto zone count", nil, 0, 26)
-	Server(field, "zone_radius", "Default zone radius", nil, 150, 4000)
+	Server(field, "zone_count", "Auto zone count")
+	Server(field, "zone_radius", "Default zone radius")
 
 	local depot = Card(scroll, "Supply depots", "admins")
 	Server(depot, "resupply", "Bases repair, rearm and refuel", "Park by a friendly base; not while under fire")
-	Server(depot, "resupply_radius", "Depot radius (units)", nil, 100, 5000)
+	Server(depot, "resupply_radius", "Depot radius (units)")
 
 	local inf = Card(scroll, "Infantry", "admins")
 	Server(inf, "infantry", "Bases field infantry squads")
-	Server(inf, "squads_per_base", "Squads per base", nil, 0, 8)
-	Server(inf, "squad_size", "Soldiers per squad", nil, 1, 8)
-	Server(inf, "max_npcs", "Infantry on the map at once", nil, 0, 120)
+	Server(inf, "squads_per_base", "Squads per base")
+	Server(inf, "squad_size", "Soldiers per squad")
+	Server(inf, "max_npcs", "Infantry on the map at once")
 
 	local perf = Card(scroll, "Performance", "shortcuts are opt-in")
-	Server(perf, "budget_ms", "AI budget per tick (ms)", "PB never thinks longer than this in one tick", 0.25, 10, 2)
+	Server(perf, "budget_ms", "AI budget per tick (ms)", "PB never thinks longer than this in one tick", 2)
 	Server(perf, "fake_drive_unseen", "Skip physics for unseen vehicles", "Vehicles nobody can see are moved by PB; seen ones always use physics")
 	Server(perf, "fake_drive", "PB drives every vehicle", "Experimental: no physics for any PB vehicle")
 	Server(perf, "render_trim", "Hide props under visual meshes", "Faster; a badly built dupe can lose visible parts")
@@ -824,7 +860,7 @@ local function BuildTuning(page, panels)
 			if lo == 0 and hi == 1 then
 				Server(all, name, title, hint)
 			elseif lo and hi then
-				Server(all, name, title, hint, lo, hi, hi - lo <= 10 and 2 or 0)
+				Server(all, name, title, hint, hi - lo <= 10 and 2 or 0)
 			else
 				local e = Entry()
 				e:SetValue(cv:GetString())
@@ -844,6 +880,8 @@ local function BuildTuning(page, panels)
 
 	panels.Tuning = function(s)
 		for _, c in ipairs(admin) do c:SetEnabled(s.CanEdit == true) end
+		local now = CurTime()
+		for _, b in ipairs(bound) do PB.MenuSync(b, GetConVar(b.Name), now) end
 	end
 end
 

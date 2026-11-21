@@ -1,4 +1,4 @@
--- Minimal-input driving (sv_unit.lua Unit:Drive). The owner's rule: the most control from the fewest inputs. Pressing
+-- Minimal-input driving (sv_unit_drive.lua Unit:Drive). The owner's rule: the most control from the fewest inputs. Pressing
 -- A or D is bad; W and S should be pressed, and kept held, as few times as possible; braking is free. The real Drive
 -- runs on a simple hull model (tracked with neutral steer, tracked without, wheeled) over a route with two corners and
 -- a shallow dog-leg. Counted: A/D presses, W/S presses (released -> pressed), and the widest the hull strays from the
