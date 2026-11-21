@@ -43,4 +43,38 @@ return function(check, root)
 	check(v2:Chance("reach:1:1:2:2", "lane") > 0.5, "brain: a second vehicle of the same type starts from the first one's success")
 	check(v2:Chance("reach:9:9:9:9", "lane") > 0.5, "brain: an unseen place uses the type's overall record")
 	check(brain.New("veh:U", { lane = { Prior = 0.5 } }):Chance("reach:1:1:2:2", "lane") == 0.5, "brain: another vehicle type has its own record")
+
+	-- One estimate for every learner (review P1-8): a brain and an Adapt selector with the same evidence agree exactly.
+	local adapt = PB.Adapt
+	check(adapt.Beta and adapt.Beta(1, 2, 0.5, 2) == 0.5 and adapt.Beta(0, 0, 0.9, 2) == 0.9, "brain: the shared estimate is Beta(wins + strength * prior)")
+	local same = brain.New("eq:test", { k = { Prior = 0.7 } })
+	local rec = { Tries = 5, Wins = 3, Secs = 30 }
+	same.Rec.go = { k = rec }
+	local sel = adapt.New({ Name = "eq", Decay = 1 }) -- raw counts, as a brain keeps them
+	for i = 1, 3 do sel:Report("go", "k", 1, "w" .. i) end -- one source each (a source is capped)
+	for i = 1, 2 do sel:Report("go", "k", 0, "l" .. i) end
+	check(math.abs(same:Chance("go", "k") - sel:Estimate("go", "k", 0.7)) < 1e-9, "brain: and matches Adapt's estimate for the same evidence")
+	check(adapt.Weight(0.5, 3) == 0.125 and adapt.Weight(0, 3) == 0.02 ^ 3, "brain: one draw weight, chance^3 with a floor")
+
+	-- What the map taught about a place (Units.Route: per goal area and hull size, every vehicle type) is the starting
+	-- point of a brain that has not tried it yet (review P1-8: the route learner was recorded but barely consulted).
+	local fresh = brain.New("pri:test", { a = { Prior = 0.5 }, b = { Prior = 0.5 } })
+	check(fresh:Chance("go", "a", { a = 0.95 }) == 0.95, "brain: a per-call prior replaces the tool's own")
+	local savedRandom = math.random
+	math.random = function(n) return n and 1 or 0.99 end
+	local picks = 0
+	for _ = 1, 3 do if fresh:Pick("go", nil, { a = 0.05, b = 0.95 }) == "b" then picks = picks + 1 end end
+	math.random = savedRandom
+	check(picks == 3, "brain: and steers the draw")
+
+	local units = PB.Units
+	local seen
+	local u = setmetatable({ Pos = Vector(0, 0, 0), Order = { Pos = Vector(5000, 0, 0) }, Footprint = 150,
+		Brain = { Begin = function(_, _, _, _, _, priors) seen = priors return { Key = "lane" } end } }, { __index = units.Meta })
+	local ctx = u:RouteContext(u.Order.Pos)
+	for i = 1, 6 do units.Route:Report(ctx, "alt", 1, "t" .. i) units.Route:Report(ctx, "lane", 0, "f" .. i) end
+	u:BeginReach(10)
+	check(seen and seen.alt > units.MOVE_TOOLS.alt.Prior and seen.lane < units.MOVE_TOOLS.lane.Prior,
+		"brain: a vehicle's reach attempt starts from what routes to that area did before")
+	units.Route.Stats[ctx] = nil
 end

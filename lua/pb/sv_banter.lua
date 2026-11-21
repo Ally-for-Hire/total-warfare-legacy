@@ -6,6 +6,7 @@
 --   timeout    the attack stalled, regrouping     fallback pulled back from it to regroup
 --   abandon    let a threatened zone of its own go
 --   hunt       sent units after one enemy raider ({zone} is what it hunts: "your artillery")
+--   rearm      a unit of its own rearmed at a zone it holds (sv_resupply.lua): that zone feeds its army
 -- The rival general sometimes answers. Lines are rate-limited per general (pb_banter_gap) and in total (GLOBAL_GAP),
 -- so the feed stays readable; an important intent (took, assault, fallback) may speak sooner than the per-general gap.
 
@@ -60,6 +61,11 @@ B.LINES = {
 		"{zone}? Not worth the fuel. Take it.",
 		"Letting {zone} go. Our tanks have better things to do.",
 	},
+	rearm = {
+		"Topped off at {zone} and heading straight back, {foe}.",
+		"{zone} depot's open. Fresh shells for everyone but you, {foe}.",
+		"Rearmed at {zone}. Thanks for not taking it, {foe}.",
+	},
 }
 
 -- What the rival says back to each kind (the rival is {me} here; {foe} is the first speaker).
@@ -95,6 +101,10 @@ B.REPLIES = {
 	hunt = {
 		"Come and get it. {zone} bites back.",
 		"Good luck catching {zone}, {foe}.",
+	},
+	rearm = {
+		"Then {zone} is the first thing we hit.",
+		"Noted, {foe}. {zone} just went on the target list.",
 	},
 	abandon = {
 		"Free real estate. Thanks for {zone}, {foe}.",
@@ -136,13 +146,13 @@ local function Rival(base)
 	end
 end
 
--- Sent only to players whose PB HUD and banter feed are on (pb_hud, pb_hud_banter).
+-- Sent only to players whose PB HUD and faction intel are on (pb_hud, pb_hud_intel): banter is a faction's decisions.
 local function Say(base, text)
 	B.Said = (B.Said or 0) + 1
 	if not PB.Net.Say then return end
 	local to = {}
 	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_banter", 1) ~= 0 then to[#to + 1] = p end
+		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_intel", 0) ~= 0 then to[#to + 1] = p end
 	end
 	if #to == 0 then return end
 	net.Start(PB.Net.Say)
@@ -160,8 +170,9 @@ local function StateOf(base)
 	return s
 end
 
---- The general of Base decided Kind about the zone named Zone: say so, with style; the rival may answer.
-function B.Intent(base, kind, zone)
+--- The general of Base decided Kind about the zone named Zone: say so, with style; the rival may answer (only when
+--- MayReply(rival) is true, if given: a reply must be true too).
+function B.Intent(base, kind, zone, mayReply)
 	if not (Enabled:GetBool() and IsValid(base) and B.LINES[kind]) then return end
 	local now = CurTime()
 	local me = StateOf(base)
@@ -172,7 +183,7 @@ function B.Intent(base, kind, zone)
 	local line = B.Pick(B.LINES, kind, me.Last[kind])
 	me.Last[kind] = line
 	Say(base, B.Fill(line, base:GetFactionName(), foeName, zone))
-	if not (rival and B.REPLIES[kind] and math.random() < REPLY_CHANCE) then return end
+	if not (rival and B.REPLIES[kind] and (not mayReply or mayReply(rival)) and math.random() < REPLY_CHANCE) then return end
 	timer.Simple(math.Rand(REPLY_DELAY[1], REPLY_DELAY[2]), function()
 		if not (Enabled:GetBool() and IsValid(rival) and IsValid(base)) then return end
 		local them = StateOf(rival)

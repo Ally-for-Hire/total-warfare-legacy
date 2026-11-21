@@ -16,7 +16,7 @@ The player never decides something the server can infer. Count decisions removed
 | Difficulty slider per base | None on the first screen. `PB.NetCheck.AdaptDifficulty` (sv_war.lua `war_director`, every 30 s) eases a side that stays far ahead and sharpens one far behind, within Regular..Ace, two readings in a row and a 90 s cooldown. The Advanced Bases tab can turn it off per base |
 | Read the console for why nothing spawns | The menu lists every problem as one sentence, with a button where a fix exists |
 | Know a command | None: hold C, click **PB Command**, or right-click a PB base or zone (also `pb_menu [area]`, Spawnmenu > Utilities). The `!pb` chat command is retired. The server also tells every player once, 12 s after joining, that a war is running and how to join |
-| Wonder who is shooting at you | Full-screen "YOU ARE BEING HUNTED BY X" with count, nearest distance and a direction word |
+| Wonder who is shooting at you | Nothing tells you (owner, 2026-11-21: a faction's decisions are its own; the full-screen hunted warning is gone). Faction intel (`pb_hud_intel`, opt-in) shows the generals' banter and which factions treat you as an enemy |
 
 PB Command (2026-11-20 redesign) is one dark instrument-panel window (`lua/pb/cl_style.lua`: palette, PBLux Derma skin,
 cards, toggles, telemetry read-outs) with a rail of six areas: **Command** (this first screen), **Forces** (bases),
@@ -42,8 +42,10 @@ greyed out. *End the war* asks for confirmation (it removes every army).
 2. Navigation not ready: remember the request, start the navigation build, tell the player; the war starts by itself on
    `PB_NavReady` (90 s timeout, then it starts with ring placement).
 3. Candidates: nav nodes of the connected piece containing the player (or the biggest piece), strided to about 700.
-   Wanted points: the known pair from `PB.MapPresets` when every point has a node within 2500 u, else two points opposite
-   each other around the player, spaced by the size of the playable area (`WarSeparation`, 3500..8000 u).
+   Wanted points: the known pair from `PB.MapPresets` (whole-map spawns, used as they are) when every point has a node
+   within 2500 u, else two points opposite each other around the middle of the drivable area (`NC.WarCenter`), across
+   the player's line of sight, spaced by most of the area (`WarSeparation`: 75 % of its extent, 3500 u minimum, at most
+   85 %). Map-wide by design (owner, STATE 185): the cap at 8000 u kept a war on bigcity inside one district.
 4. `PickSpots` takes the nearest candidate to each wanted point that keeps its distance from existing bases, stays in the
    same connected piece as the first pick, and passes the ground check (down-trace, slope, no water, no sky, clear hull).
    At most 60 ground checks per point; spacing relaxes by half before giving up. Failure message: "There is no clear, flat
@@ -82,9 +84,9 @@ UI go through `NC.Humanize` (known causes become instructions; unknown ones are 
 Scoreboard (supply, income per minute, vehicles, zones, kills, losses, current plan per army), one square per zone in the
 owner's colour with a flashing outline while contested and a progress bar while being captured, world rings and zone
 markers, unit markers with class and current order ("MBT - Capturing Bravo"), kill feed (merged: thirty identical kills are
-one line with a count), hunted warning. Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`.
+one line with a count), faction intel (banter feed and enemy countdown). Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel`.
 
-**Default is minimal:** only zone markers and the hunted warning (`pb_hud 1`, every other part 0). The war is meant
+**Default is minimal:** only zone markers (`pb_hud 1`, every other part 0). The war is meant
 to be felt around the player, not read off the screen; the parts are opt-in in PB menu > Settings. PB runs in the background:
 a PB soldier's death never reaches GMod's own kill feed (sv_factions `OnNPCKilled` hook `PB_QuietDeath` hands it to PB's
 `PB_NPCKilled` listeners and stops the gamemode's handler; the NextBot soldier raises `PB_NPCKilled` directly). The PB
@@ -93,7 +95,7 @@ only to players who show them.
 
 Cost rules: text and colours are built when data arrives (1 Hz markers, 2 Hz feed) or on a 0.5 s refresh, never per frame.
 Per frame only numbers go to `surface.*`. Remaining per-frame allocation is the engine's own: `ToScreen()` tables (capped at
-48 markers plus the zones), `EyePos()`, and `EyeAngles()` while hunted. Culling: markers beyond 14000 u are skipped, labels
+48 markers plus the zones) and `EyePos()`. Culling: markers beyond 14000 u are skipped, labels
 only for the 14 nearest within 5000 u, zone text within 6000 u, base 3D2D text within 3000 u and rebuilt twice a second.
 
 ## 5. Network protocol and limits (`sv_net.lua`, `sv_netcheck.lua`)
@@ -156,8 +158,8 @@ console. Start the game yourself; automation never does.
 5. (30 s) Close the menu. **Expect on screen:** scoreboard top left with two rows and a row of zone squares, zone markers
    with letters and distance, small squares over vehicles with a label like "MBT - Capturing Bravo", kill lines top right
    when something dies. **Report:** anything overlapping, unreadable, or flickering.
-6. (60 s) Walk toward an enemy vehicle until it targets you (or stay still near one). **Expect:** red frame, "YOU ARE
-   BEING HUNTED BY <ARMY>", a count and distance, and LEFT / RIGHT / AHEAD / BEHIND YOU. Hold C, open **PB Command**, press **Fight for the
+6. (60 s) Shoot an enemy vehicle until its side turns on you. **Expect:** no warning on screen (with Faction intel on,
+   the enemy countdown top right). Its units come after you. Hold C, open **PB Command**, press **Fight for the
    side that needs help**. **Expect:** the units stop treating you as a target (chat confirms which side you are on).
 7. (30 s) Click each area on the rail once (Forces, Garage, Battlefield, Tuning, Systems). **Expect:** no console
    errors. Turn the HUD off with the War HUD switch (Command > War controls), confirm everything disappears, turn it back

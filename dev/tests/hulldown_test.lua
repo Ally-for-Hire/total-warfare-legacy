@@ -118,6 +118,7 @@ return function(check, root)
 	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
 	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.
 	do
+		if not PB.Friendly then pcall(dofile, root .. "lua/pb/sv_factions.lua") end -- the fire veto asks PB.Friendly
 		local savedPHT, savedSZ, savedCT2 = PB.PlayerHostileTo, PB.CV.SafeZone, CurTime
 		local friend = { Valid = true, IsPlayer = function() return true end }
 		PB.PlayerHostileTo = function() return false end

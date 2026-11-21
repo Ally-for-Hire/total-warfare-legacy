@@ -1,0 +1,40 @@
+-- One anti-tank composition (owner STATE 155, review P1-7): how many of a squad carry launchers is one number,
+-- Inf.ATCount. An anti-tank team arms its first pb_at_launchers; a rifle squad none, or with pb_squad_mixed_at one, then
+-- one or two once the enemy's vehicle mix is known (Inf.CompSelect). Spawn arms the first N; first contact composes
+-- once and arms riflemen up to N (an AT soldier out of missiles is never handed a fresh launcher).
+return function(check, root)
+	local savedCV = PB.CV
+	local mixed, launchers = true, 2
+	PB.CV = setmetatable({ MixedAT = { GetBool = function() return mixed end }, ATLaunchers = { GetInt = function() return launchers end },
+		ATAmmo = { GetInt = function() return 3 end } }, { __index = savedCV })
+	PB.Infantry = PB.Infantry or {}
+	dofile(root .. "lua/pb/sv_infantry.lua")
+	local inf = PB.Infantry
+	inf.ATWeapons = function() return { "at_a" } end
+	local function Npc() return { IsValid = function() return true end, Give = function() end, SelectWeapon = function() end } end
+
+	check(inf.ATCount and inf.ATCount({ Role = "at" }) == 2, "at comp: an anti-tank team arms pb_at_launchers")
+	mixed = false
+	check(inf.ATCount({ Role = "rifle" }) == 0, "at comp: a rifle squad carries none without pb_squad_mixed_at")
+	mixed = true
+	check(inf.ATCount({ Role = "rifle" }) == 1, "at comp: a mixed squad spawns with one before the enemy is known")
+	check(inf.ATCount({ Role = "rifle", Comp = "2at" }) == 2 and inf.ATCount({ Role = "rifle", Comp = "1at" }) == 1, "at comp: then one or two by its composition")
+	check(inf.ATCount({ Role = "rifle", ATCount = 0, Comp = "2at" }) == 2, "at comp: the count follows the composition")
+
+	local savedChoose = inf.CompSelect.Choose
+	inf.CompSelect.Choose = function() return "2at" end
+	local a, b, c = Npc(), Npc(), Npc()
+	a.PB_AT = true
+	local squad = { Role = "rifle", Members = { a, b, c } }
+	inf.ComposeAT(squad, "light")
+	local armed = (a.PB_AT and 1 or 0) + (b.PB_AT and 1 or 0) + (c.PB_AT and 1 or 0)
+	check(squad.Comp == "2at" and armed == 2, "at comp: first contact arms riflemen up to the composed count (" .. armed .. ")")
+	a.PB_AT, b.PB_AT = nil, nil -- both ran dry (Inf.DisarmAT)
+	inf.ComposeAT(squad, "armor")
+	check(not a.PB_AT and not b.PB_AT and not c.PB_AT, "at comp: composed once; a soldier out of missiles gets no fresh launcher")
+	local team = { Role = "at", Members = { Npc() } }
+	inf.ComposeAT(team, "light")
+	check(team.Comp == nil and not team.Members[1].PB_AT, "at comp: an anti-tank team is not recomposed")
+	inf.CompSelect.Choose = savedChoose
+	PB.CV = savedCV
+end

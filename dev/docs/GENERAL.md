@@ -115,11 +115,12 @@ The two generals trash-talk each other on a HUD radio feed (bottom centre, up to
 printed to the console; never the chat box), and every line is a real decision: `G:Tell(kind, zone)` follows each
 decision log line and calls the general's `Intent` callback (set in `sv_commander.lua` to `PB.Banter.Intent`). Kinds:
 objective, assault, forced (attacking under strength), took, timeout (stalled, regrouping), fallback, abandon (let a
-threatened zone of its own go) and hunt (sent units after one raider; the line names its class, "your artillery").
+threatened zone of its own go) hunt (sent units after one raider; the line names its class, "your artillery") and rearm (one of its units
+rearmed at a zone it holds, sv_resupply.lua R.Rearmed: that zone is feeding its army; a home rearm says nothing).
 A hunt speaks once, when picked. The rival answers with chance 0.6 after 3-6 s. Lines are rate-limited per general
 (`pb_banter_gap`, default 20 s; took, assault, fallback and forced wait at most 8 s) and globally (6 s between any two
-lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; a player hides the feed
-with `pb_hud_banter 0` (PB menu > Settings), and the server then sends that player nothing. Probe: `pb_live_report banter`.
+lines); a speaker never repeats its last line of a kind. `pb_banter 0` silences it for everyone; the feed is faction intel,
+opt-in per player with `pb_hud_intel 1` (PB menu > Settings > Faction intel); the server sends banter only to those players. Probe: `pb_live_report banter`.
 
 ## Evidence (server runs, 150 s, seed 11, slot 2)
 
@@ -154,6 +155,7 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 
 | Date | Change | Evidence |
 | --- | --- | --- |
+| 2026-11-21 | Player hunts harder (owner): any known player hunted for HuntPlayerAge 30 s after last seen whatever his cost, kill worth HuntPlayerWorth 2, re-ordered per HuntPlayerTol 1000 u, taken up at once (even mid-assault), and HuntPlayerFirst puts a winnable player hunt before every zone. Vehicle contacts unchanged | dev/tests/player_hunt_test.lua. Risk, known: the 2026-11-19 row below saw generals that over-valued hunts never take zones; this only applies while a side knows a hostile player, so AI-vs-AI wars are unaffected |
 | 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
 | 2026-11-19 | ZoneWorth kept at 400 | 550 and 700 won zones but traded 0.20 |
@@ -176,3 +178,10 @@ runs each flag off and on over many seeds from fresh learned state.
 A player of a side runs `pb_ping` (or the menu button) aiming at or near a zone: for 120 s that side's world model gives
 the zone `Value = 2.5` (sv_intel.lua `Intel.Ping`). Gain in `G:Utility` scales with Value, so the general pushes for the
 pinged zone when the trade is worth it and still refuses a losing one.
+
+## Forward depots seen
+
+A unit rearming at a zone its side holds (sv_resupply.lua `R.Rearmed`) is seen by every enemy side that has it fresh in
+its intel (seen within `DEPOT_SEEN_S` 15 s): that side marks the zone and its general values it `DEPOT_VALUE` 1.8 times
+for `DEPOT_FOR` 120 s (`Intel.DepotValue`, multiplied with a ping). The rearm is said on the radio (banter `rearm`); the
+rival answers only if it saw it, so its "on the target list" reply is true. dev/tests/depot_intel_test.lua.

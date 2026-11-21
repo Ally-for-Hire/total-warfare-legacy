@@ -37,7 +37,9 @@ within about 20-40 reports (measured in `dev/tests/run_tests.lua`, headless simu
 1. **Vehicle purchase (wired, 2026-11-19).** `sv_commander.lua` `Produce`: every affordable roster entry is a candidate; its
    Prior is its existing Score relative to the best (0.15-0.95); context is `role:<wanted type>`; `Cmd.Buy:Choose` picks.
    Outcome (on `PB_UnitDied`): `min(1, lifetime/180*0.6 + min(kills,2)*0.2)`, source `unit:<id>`. Saved per map to
-   `data/pb_bases/adapt/<map>.json` every 120 s when changed, on shutdown, loaded at InitPostEntity (`sv_persist.lua`).
+   `data/pb_bases/adapt/<map>.json` every 120 s when changed, on shutdown, loaded at InitPostEntity (`sv_persist.lua`). Every learner registers itself
+   where it is made (`PB.Adapt.Persist(name, export, import)` or `PB.Adapt.PersistSelector(name, get)`); the file holds
+   one key per registered name (Buy, Route, Spot, Counter, Assault, Drive, Choke, Hull). A new learner needs only that line.
    Not yet verified in a long run that the learned estimates move play in a useful direction: check `Export()` after a soak.
 
 ## Not done yet (next steps)

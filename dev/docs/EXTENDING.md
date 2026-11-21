@@ -19,7 +19,7 @@ PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values
 | `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
 | `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
 | `PB_NavReady` | source, node count | PB's navigation for the map is ready |
-| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_at.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
+| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
 
 A unit is a table: `U.Base` (its pb_base entity), `U.Role` ("MBT", "LT", ...), `U.Pos`, `U.Alive`, `U.Ents` (its parts),
 `U.Target`, `U.Order`. Read it; do not keep it after `PB_UnitDied` / `PB_UnitRecycled`. Example:
@@ -118,7 +118,7 @@ with ACF-3 and CFW, about a minute; the main server is not touched).
 
 ## Check your work
 
-`python dev/tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, regression guard, generated docs and
+`python dev/tools/check.py` (compile, headless tests, menu smoke and fuzz, chaos gate, bench smoke, regression guard, generated docs and
 language file current); in the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
 --calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).

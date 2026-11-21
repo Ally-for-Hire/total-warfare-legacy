@@ -517,31 +517,6 @@ local function Collect()
 	Mk.N = n
 end
 
-local function HuntFor(ply, out)
-	-- Which armies are hunting this player right now: units whose current target is them (the general may also flag it).
-	table.Empty(out)
-	local here = ply:GetPos()
-	for _, u in ipairs(Units.All()) do
-		local t = u.Alive and u.Target
-		local bi = t and t.Ply == ply and u.Pos and IsValid(u.Base) and BaseIdx[u.Base]
-		if bi then
-			local h = out[bi]
-			if not h then h = { N = 0, D = math.huge } out[bi] = h end
-			h.N = h.N + 1
-			local d = u.Pos:DistToSqr(here)
-			if d < h.D then h.D, h.X, h.Y, h.Z = d, u.Pos.x, u.Pos.y, u.Pos.z end
-		end
-	end
-	for b, i in pairs(BaseIdx) do
-		local s = IsValid(b) and b.PBState
-		if s and s.HuntTarget == ply and not out[i] then
-			local p = b:GetPos()
-			out[i] = { N = 1, D = p:DistToSqr(here), X = p.x, Y = p.y, Z = p.z }
-		end
-	end
-end
-
-local Hunt = {}
 
 PB.Sched.Every("hud_units", 0.5, function()
 	local to = {}
@@ -584,16 +559,7 @@ PB.Sched.Every("hud_units", 0.5, function()
 			net.WriteUInt(Mk.Count[i], 4)
 			if tac then net.WriteUInt(Mk.Tac[i], 5) end
 		end
-		HuntFor(p, Hunt)
-		local k = 0
-		for _ in pairs(Hunt) do k = k + 1 end
-		net.WriteUInt(k, 4)
-		for i, h in pairs(Hunt) do
-			net.WriteUInt(i, 3)
-			net.WriteUInt(math.min(h.N, 63), 6)
-			net.WriteUInt(math.min(math.floor(math.sqrt(h.D) / 2), 16383), 14)
-			net.WriteInt(Q(h.X or 0), 16) net.WriteInt(Q(h.Y or 0), 16) net.WriteInt(Q(h.Z or 0), 16)
-		end
+		net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
 		net.Send(p)
 	end
 end)

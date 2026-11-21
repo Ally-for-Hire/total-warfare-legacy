@@ -70,6 +70,12 @@ local function LoadPB(cfg)
 	for _, f in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/pb/" .. f) end
 	PB.BasesHostile = function(a, b) return a ~= b end
 	PB.PlayerHostileTo = function() return false end
+	PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
+		if not IsValid(e) then return false end
+		local side = e.PB_Unit and e.PB_Unit.Base or e.PB_Squad and e.PB_Squad.Base
+		if side then return not PB.BasesHostile(side, base) end
+		return e:IsPlayer() == true and not PB.PlayerHostileTo(e, base)
+	end
 	PB.InSafeZone = function() return false end
 	PB.InAnySafeZone = function() return false end
 	PB.ActiveBases = function() return {} end
@@ -86,6 +92,7 @@ local function LoadPB(cfg)
 	PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
 		Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
 	pcall(dofile, Root .. "lua/pb/sv_grid.lua") -- absent in older checkouts (A/B runs)
+	pcall(dofile, Root .. "lua/pb/sv_route.lua") -- absent in older checkouts (A/B runs)
 	dofile(Root .. "lua/pb/sv_unit.lua")
 	pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua") -- absent in older checkouts (A/B runs)
 	local ambOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")

@@ -13,6 +13,14 @@ return function(check, root)
 	for i, u in ipairs(items) do PB.Units.List[i] = u end
 	PB.Infantry = { Squads = {} }
 	player.GetAll = function() return {} end
+	-- A unit whose position went NaN or infinite (a part ACF broke; the chaos gate injects them) is left out of the build
+	-- instead of throwing out of it ("table index is NaN" killed the whole build for everyone).
+	local nan = 0 / 0
+	PB.Units.List[#PB.Units.List + 1] = { Alive = true, Pos = Vector(nan, 5, 0) }
+	PB.Units.List[#PB.Units.List + 1] = { Alive = true, Pos = Vector(math.huge, 5, 0) }
+	check(pcall(g.Build, 999, true), "grid: a NaN or infinite position does not break the build")
+	PB.Units.List[#PB.Units.List] = nil
+	PB.Units.List[#PB.Units.List] = nil
 	g.Build(1000, true)
 	-- Move everything by up to 600 u (the margin) after the build: the superset must still hold.
 	for _, u in ipairs(items) do

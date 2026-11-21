@@ -75,7 +75,9 @@ dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and sw
 dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
+dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_nav.lua")
+dofile(Root .. "lua/pb/sv_route.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
@@ -175,7 +177,7 @@ for N = 1, 400 do
 	Hash[K] = Hash[K] or {}
 	table.insert(Hash[K], N)
 end
-Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready, Nav.PathCache = Pos, Adj, Comp, Hash, 400, true, {}
+Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count, Nav.Ready = Pos, Adj, Comp, Hash, 400, true
 
 -- Nearest
 Check(Nav.Nearest(Vector(810, 790, 0)) == Id(2, 2), "Nearest picks the closest grid node")
@@ -234,7 +236,6 @@ Check(Pos[Id(0, 18)].y == 7200 and Pos[Id(19, 18)].y == 7200, "smoothing never m
 
 -- Avoidance penalty steers a straight route away from a danger point
 local Straight, Avoided
-Nav.PathCache = {}
 for X = 0, 19 do -- remove the wall for this test
 	for Y = 0, 19 do
 		local L = {}
@@ -264,7 +265,6 @@ Check(Straight and MinDistTo(Straight, Vector(3800, 4000, 0)) < 500, "unpenalize
 -- steep bump on its straight line; a walker (no width) keeps the straight line.
 for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
 local Walk, Drive
-Nav.PathCache = {}
 Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Walk = p end)
 Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Drive = p end, { Width = 100 })
 for _ = 1, 5 do Tick() end
@@ -537,14 +537,13 @@ do
 	Hash[K] = Hash[K] or {}
 	table.insert(Hash[K], Island)
 	Nav.Count = 401
-	Nav.PathCache = {}
 	local Got
 	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(p) Got = p end)
 	for _ = 1, 5 do Tick() end
 	Check(Got ~= nil and #Got >= 2, "path from a one-node island routes through the goal's component (" .. tostring(Got and #Got) .. " waypoints)")
 	table.remove(Hash[K])
 	Pos[Island], Adj[Island], Comp[Island] = nil, nil, nil
-	Nav.Count, Nav.PathCache = 400, {}
+	Nav.Count = 400
 end
 
 -- Mobility: wide vehicles keep to wide corridors, a stuck spot is avoided and then forgotten, modes give other routes ---
@@ -1061,7 +1060,7 @@ do
 	-- placement
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
-	Check(NC.WarSeparation(100000) <= 8000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays bounded")
+	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
 	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
 
@@ -1480,6 +1479,16 @@ dofile(Root .. "dev/tests/live_cmd_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/soldier_vis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/render_lod_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/resupply_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/depot_intel_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/at_comp_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/soldier_build_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/friendly_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/plan_split_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/graph_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/route_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/vnav_build_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/zone_scale_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/adapt_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sight_test.lua")(Check, Root)
@@ -1488,6 +1497,10 @@ dofile(Root .. "dev/tests/wiggle_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/presses_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/spawn_escape_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/overshoot_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/wall_ram_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

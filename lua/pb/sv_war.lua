@@ -195,7 +195,6 @@ PB.MapPresets = PB.MapPresets or {
 	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
 }
 local PRESET_REACH = 2500
-local PRESET_MAX_SEP, PRESET_SEP = 10000, 9000
 local WAR_POINTS, WAR_INCOME = 600, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
 
 local function PresetWants(cands, count)
@@ -204,12 +203,7 @@ local function PresetWants(cands, count)
 	local want = {}
 	local x1, y1, x2, y2 = p[1] and p[1][1], p[1] and p[1][2], p[2] and p[2][1], p[2] and p[2][2]
 	if not (NC.Finite(x1) and NC.Finite(y1) and NC.Finite(x2) and NC.Finite(y2)) then return end
-	-- Presets are whole-map team spawns; PB armies fight best ~9000 u apart. Keep the axis, pull both ends in.
-	local d = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-	if d > PRESET_MAX_SEP then
-		local mx, my, k = (x1 + x2) / 2, (y1 + y2) / 2, PRESET_SEP / d
-		x1, y1, x2, y2 = mx + (x1 - mx) * k, my + (y1 - my) * k, mx + (x2 - mx) * k, my + (y2 - my) * k
-	end
+	-- Presets are whole-map team spawns, used as they are: wars are map-wide (they were pulled in to 9000 u apart).
 	local pts = { { x1, y1 }, { x2, y2 } }
 	for i = 1, 2 do
 		local x, y = pts[i][1], pts[i][2]
@@ -279,13 +273,13 @@ local function Place(ply, count, add, useNav)
 		if want then
 			sep = math.sqrt((want[1].x - want[2].x) ^ 2 + (want[1].y - want[2].y) ^ 2)
 			center = Vector((want[1].x + want[2].x) / 2, (want[1].y + want[2].y) / 2, here.z)
-		elseif count == 2 then
-			-- Two armies, the war where the player is aiming: one base either side of the crosshair point, across the line
-			-- of sight (the front runs through the point the player picked), as far apart as the area allows.
-			sep = math.min(sep, PRESET_SEP)
-			want = NC.WantPoints(here.x, here.y, yaw + 90, 2, sep / 2)
 		else
-			want = NC.WantPoints(here.x, here.y, yaw, count, sep / 2)
+			-- Map-wide (owner): the armies stand most of the drivable area apart around its middle; the player's view picks
+			-- the axis (two armies: either side of the line of sight, so the front runs across where they look).
+			local cx, cy = here.x, here.y
+			if useNav and comps then cx, cy = NC.WarCenter(cands) end
+			center = Vector(cx, cy, here.z)
+			want = NC.WantPoints(cx, cy, count == 2 and yaw + 90 or yaw, count, sep / 2)
 		end
 	elseif #existing == 1 then
 		local e = existing[1]:GetPos()

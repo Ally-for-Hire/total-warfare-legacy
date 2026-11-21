@@ -90,8 +90,8 @@ bundled entries refresh from ACF's packs on every map load.
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
-- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ) to be repaired,
-  rearmed and refuelled for free; not while under fire (`pb_resupply`, `pb_resupply_radius`).
+- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ), or inside a zone that base
+  holds and nobody is contesting, to be repaired, rearmed and refuelled for free (PB vehicles out of ammo use the nearest one too); not while under fire (`pb_resupply`, `pb_resupply_radius`).
 - **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
   does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
   anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
@@ -113,7 +113,7 @@ bundled entries refresh from ACF's packs on every map load.
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
 despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
 "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,

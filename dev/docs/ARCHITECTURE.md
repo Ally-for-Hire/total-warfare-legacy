@@ -47,7 +47,7 @@ spatial grid (`sv_grid.lua`).
 
 Squads (`sv_infantry*.lua`) of HL2 NPCs or PB's own NextBot soldiers (`entities/pb_soldier.lua`,
 `pb_infantry_engine 1`): escort wedges behind armour (screening ahead in close terrain), cover and shoot-and-scoot
-against vehicles, anti-armour missiles PB guides (`sv_infantry_at.lua`, `entities/pb_missile.lua`). Soldiers are warmed
+against vehicles, anti-armour missiles PB guides (`sv_infantry_at.lua` fires, `sv_infantry_missile.lua` flies, `entities/pb_missile.lua`). Soldiers are warmed
 up at map start so the first squad of a war costs nothing.
 
 ## Vehicles from dupe to battlefield
@@ -76,7 +76,7 @@ governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server
 
 | Tool | What it proves |
 |---|---|
-| `python dev/tools/check.py` | every file compiles, headless tests, menu protocol smoke + fuzz, chaos gate, regression guard, reference current |
+| `python dev/tools/check.py` | every file compiles, headless tests, menu protocol smoke + fuzz, chaos gate, bench smoke, regression guard, reference current |
 | `luajit dev/tools/bench/pb_bench.lua` | PB's real code on a counting mock engine: calls, userdata, traces, time (`--calib` for real costs, `--allocprof` for per-method time and garbage) |
 | `luajit dev/tools/bench/soak.lua`, `chaos.lua` | heap creep over simulated minutes; behaviour under engine faults |
 | `PB_GEN_AB=<flags> luajit dev/tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |

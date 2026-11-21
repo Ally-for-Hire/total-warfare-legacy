@@ -253,6 +253,7 @@ end
 --- map), prior = how good the ray order says it is. A spot whose vehicle stalled (Unit:ReportSpot 0) loses share; one whose
 --- vehicle got away keeps it. The map's own geometry decides which spots are bad, nothing is hand-listed.
 V.Spot = V.Spot and PB.Adapt.Adopt and PB.Adapt.Adopt(V.Spot) or V.Spot or PB.Adapt.New({ Name = "spawn spot" })
+PB.Adapt.PersistSelector("Spot", function() return V.Spot end)
 function V.SpotCtx(basePos) return "s:" .. math.floor(basePos.x / 1024) .. ":" .. math.floor(basePos.y / 1024) end
 function V.SpotKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.y / 256) end
 
@@ -260,6 +261,7 @@ function V.SpotKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.
 --- 1 = the dupe moved under throttle here, 0 = it did not even after brake release and the other steering mode. A dupe
 --- whose estimate falls below IMMOBILE_AT (two failures on this map, fewer if it never passed) is not bought here again.
 V.Drive = V.Drive or PB.Adapt.New({ Name = "drive self-test" })
+PB.Adapt.PersistSelector("Drive", function() return V.Drive end) -- drive self-test (per-map immobile)
 local DRIVE_PRIOR, IMMOBILE_AT = 0.6, 0.35
 function V.DriveReport(e, outcome, source) if e and e.ID then V.Drive:Report("drive", e.ID, outcome, source) end end
 function V.Immobile(e) return e ~= nil and e.ID ~= nil and V.Drive:Estimate("drive", e.ID, DRIVE_PRIOR) < IMMOBILE_AT end

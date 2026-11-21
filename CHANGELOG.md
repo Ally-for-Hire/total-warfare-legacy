@@ -2,7 +2,24 @@
 
 ## Unreleased (after 0.1.0)
 
+### Plays better
+- A vehicle that changes its mind about a route no longer gets its new path overwritten by the answer to its old
+  request (lane and road routes could land out of order).
+- A new vehicle type picks its first routes from what every vehicle of its size learned about getting to that part of
+  the map, instead of a fixed guess, and then learns its own.
+- Big maps get more fronts: the auto zone count grows with the distance between the bases, up to twice
+  `pb_zone_count` (14 instead of 7 on a bigcity-sized war), so a map-wide war has something to fight over all along.
+- Held zones are forward supply depots: a zone a side holds and nobody contests repairs, rearms and refuels that side's
+  vehicles, and players not at war with it, inside the zone's radius. Taking ground now keeps an army in the fight.
+- A PB vehicle that runs dry but is still whole falls back to its side's nearest supply point (a held zone near the
+  front, or home if nearer), rearms and rejoins; a badly hurt one still goes home to be recycled.
+- The generals' radio says when one of their vehicles rearms at a held zone (with faction intel on), and the rival
+  answers when it saw the rearm, and then really does go for that zone for two minutes: a forward depot spotted
+  in use is worth taking out.
+
 ### Weighs less
+- How each vehicle drives (top speed, acceleration, climb, pivot rate, braking, turning circle) is remembered per map across sessions,
+  so a new session's first vehicles already plan corners and fake-drive on measured numbers.
 - Vehicles build over several seconds: after a part that took long to create (an ACF crew seat or gearbox can take
   20-110 ms), the paster rests for as long as it overran, so slow parts never come back to back.
 - Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot
@@ -56,6 +73,8 @@
 ### Fights smarter
 - Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
   missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
+  With `pb_squad_mixed_at 1`, a big rifle squad (6-8) carries the one or two launchers its composition chose, not an
+  extra one per four soldiers.
 - Infantry close to about half their weapon's range and kill each other faster (`pb_infantry_damage`, default 2).
 - Anti-tank rockets penetrate about 380 mm (ACF HEAT), up from about 40-70 mm.
 - Range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour and anti-air soldiers, and vehicles with any gun but a machine gun, engage anything they can see.
@@ -102,6 +121,18 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles remember how their type drives: top speed, pivot rate, braking and turning circle measured by one vehicle
+  are used by the next of the same type from its first corner, and by PB's background driving (which read these numbers
+  but nothing ever wrote them).
+- Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
+  8000 u apart, around the crosshair), and the zones between them spread to match.
+- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
+  "treats you as an enemy" notices are opt-in (PB menu > Settings > Faction intel, `pb_hud_intel`). Players are hunted
+  harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.
+- Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
+  try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
+  into the same wall.
+- A vehicle part with a broken (NaN) position no longer breaks the "who is near" grid for everyone.
 - Vehicles stop shooting over infantry: soldiers are aimed at low (a high shot still hits, a low one bursts at their
   feet) and the main gun waits until it is on a soldier, not on a vehicle-sized circle around him.
 - Bases stop spawning vehicles where they cannot get out: a vehicle that has tried to leave its spawn for 45 s marks

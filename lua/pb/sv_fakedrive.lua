@@ -36,7 +36,8 @@ FD.TopSpeed = topSpeed
 
 --- A vehicle's limits from its parts. powerKw: summed engine peak power (ACF PeakPower), massKg: whole vehicle,
 --- tracked: drives on tracks (neutral steer), halfL / halfW: hull half length and width (u). learned (optional): the
---- dupe's measured top speed (u/s) and yaw rate (deg/s) from real driving, which pull the prior toward the truth.
+--- dupe's measured top speed (u/s), pivot rate (deg/s) and turning circle (u) from real driving (PB.Units.Hull), which
+--- pull the prior toward the truth; also its low-speed acceleration (u/s2) and the steepest grade it held (deg).
 function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
 	local kind = tracked and "tracked" or "wheeled"
 	local power, mass = math.max(1, (powerKw or 0) * 1000), math.max(500, massKg or 0)
@@ -55,8 +56,17 @@ function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
 	model.PivotDps = tracked and math.min(45, math.max(12, 6 + 1.6 * powerPerKg)) or 0
 	model.TurnRadius = tracked and 0 or math.max(250, model.HalfL * 3.2)
 	if learned then
+		if learned.Climb and learned.Climb > model.ClimbDeg then model.ClimbDeg = learned.Climb end -- seen climbing it
 		if learned.Vmax and learned.Vmax > 0 then model.Vmax = 0.3 * model.Vmax + 0.7 * learned.Vmax end
 		if learned.Yaw and learned.Yaw > 0 and tracked then model.PivotDps = 0.3 * model.PivotDps + 0.7 * learned.Yaw end
+		if learned.TurnRadius and learned.TurnRadius > 0 and not tracked then model.TurnRadius = 0.3 * model.TurnRadius + 0.7 * learned.TurnRadius end
+		-- Measured low-speed acceleration: the drive force is scaled so the model gives it at 20 % of top speed.
+		if learned.Accel and learned.Accel > 0 then
+			local vm = math.max(1.5, model.Vmax * 0.2 / U_PER_M)
+			local push = math.min(model.Mu * GRAVITY, ETA * model.P / (model.M * vm))
+			local resist = model.Crr * GRAVITY + DRAG * vm * vm / model.M
+			model.PushScale = math.Clamp(learned.Accel / U_PER_M + resist, push * 0.3, push * 3) / push
+		end
 	end
 	return model
 end
@@ -65,7 +75,7 @@ end
 --- minus rolling resistance, gravity along the slope and drag.
 function FD.Accel(model, v, a)
 	local vm = math.max(1.5, math.abs(v) / U_PER_M)
-	local push = math.min(model.Mu * GRAVITY * math.cos(a), ETA * model.P / (model.M * vm))
+	local push = math.min(model.Mu * GRAVITY * math.cos(a), ETA * model.P / (model.M * vm)) * (model.PushScale or 1)
 	local resist = model.Crr * GRAVITY * math.cos(a) + GRAVITY * math.sin(a) + DRAG * vm * vm / model.M
 	return (push - resist) * U_PER_M
 end
@@ -113,7 +123,8 @@ end
 
 -- Taking a vehicle over (server, with the unit code loaded) ----------------------------------------------------------
 
-FD.Learned = FD.Learned or {} -- [dupe id] = { Vmax, Yaw } measured while it drove on real physics
+-- [dupe id] = { Vmax, Yaw, BrakeDecel, TurnRadius }: PB.Units.Hull, filled by Unit:LearnDrive while it drove on real physics.
+FD.Learned = PB.Units and PB.Units.Hull or FD.Learned or {}
 
 local Units = PB.Units
 local Unit = Units and Units.Meta

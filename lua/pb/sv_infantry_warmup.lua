@@ -45,19 +45,11 @@ PB.Sched.Warmup = function()
 	Inf.WarmStats = stats
 	if not pos then stats.NoSpawnPoint = true return end
 	for _, pair in ipairs(WarmPairs()) do
-		local kind, def, w = pair[1], pair[2], pair[3]
+		local kind, w = pair[1], pair[3]
 		done = PB.Sched.Span("inf.warmup")
 		local t0 = SysTime()
-		local bot = Inf.UseBots and Inf.UseBots()
-		local npc = ents.Create(bot and "pb_soldier" or def.Class)
-		if IsValid(npc) and bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = ((Inf.BotModels or {})[kind] or function() return "models/combine_soldier.mdl" end)(), def.Health, w end
-		if IsValid(npc) then
-			npc:SetPos(pos + Vector(0, 0, 8))
-			npc:SetKeyValue("squadname", "pb_warmup")
-			npc:SetKeyValue("spawnflags", tostring(bit.bor(256, 512, 8192)))
-			for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
-			npc:SetKeyValue("additionalequipment", w)
-			Inf.ShimOwner(npc)
+		local npc = Inf.BuildSoldier(kind, w, pos + Vector(0, 0, 8), "pb_warmup") -- the same soldier a squad spawns
+		if npc then
 			npc:Spawn()
 			npc:Activate()
 			npc:Remove() -- gone before its first AI think

@@ -6,6 +6,10 @@ Live testing runs PB in the owner's real game and reads what happens.
 The live tools live in `lua/pb/dev/` (never shipped). The server loads them only when `data/pb_bases/dev.txt` exists or
 `pb_dev 1` was set before the map loaded; without that, none of `pb_live*` exists.
 
+A probe is one entry in `sv_live.lua`'s `Probes` table: `Probes.<name> = function(ply, args)`, run by
+`pb_live_report <name> [args]` (args[1] is the name). It writes `data/pb_live/<name>.json` and stays read-only unless its
+note says otherwise; any other name writes the regular report.
+
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
@@ -40,6 +44,7 @@ kills, lag windows).
 | `botcost` | microseconds per call of each step of a soldier's movement tick (Approach, FaceTowards, IsStuck, GetPos, path:Update, path:GetCurrentGoal) and of a whole BehaveUpdate, on one live soldier; plus stuck and goal counts and the average / slowest speed of soldiers with a goal |
 | `entthink` | 5 s: ms per second each live scripted entity class spends in its own Think, BehaveUpdate, BodyUpdate and physics methods (what hook profiles cannot see); class tables are restored exactly |
 | `dmgcheck` | why a player cannot hurt PB vehicles: per unit spawn protection and distance home, and every `ACF_PreDamageEntity` hook that refuses a hit from the host on one part (with its source) |
+| `baseplates` | every ACF baseplate: owner, PB or not, solidity, size vs physics box, 4 plate-only traces through its centre, its seat pods; every scalable ACF entity's scaled mesh vs real physics box (convex count, dupe mods); each human's crosshair hit, what lies behind it, and PB's CanTool / PhysgunPickup answer (selection faults) |
 | `bases` | each base entity's faction, collision group and solid type (bases collide with nothing) |
 | `banter` | whether the general banter is loaded, lines said, per base whether its general's intent callback is hooked and its target |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |

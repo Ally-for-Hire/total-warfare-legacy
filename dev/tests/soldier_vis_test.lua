@@ -39,6 +39,13 @@ return function(check, root)
 	armed:SelectWeapon("weapon_ar2")
 	ents.Create = savedCreate
 	check(nw.PBWep == "models/weapons/w_irifle.mdl" and created == 0, "soldier weapon: the server names the model for the client and makes no prop")
+	-- One weapon-range table (owner STATE 155, review P1-7): a PB soldier sees as far as the infantry code says
+	-- (Inf.WeaponRange, then SetMaxLookDistance on arming or running dry), not a copy of its own.
+	if not (PB.Infantry and PB.Infantry.WeaponRange) then PB.Infantry = PB.Infantry or {} dofile(root .. "lua/pb/sv_infantry.lua") end
+	check(armed.ViewRange and armed:ViewRange() == PB.Infantry.WeaponRange("weapon_ar2"), "soldier range: by Inf.WeaponRange for its weapon")
+	armed:SetMaxLookDistance(1234)
+	check(armed:ViewRange() == 1234, "soldier range: what the infantry code set (an AT soldier armed or out of missiles)")
+	check(PB.Infantry.WeaponRange("weapon_rpg") == PB.Infantry.WeaponRange("at"), "soldier range: the launcher prop sees as far as an AT soldier")
 	local savedEnt = ENT
 	ENT, CLIENT = {}, true
 	dofile(root .. "lua/entities/pb_soldier.lua")

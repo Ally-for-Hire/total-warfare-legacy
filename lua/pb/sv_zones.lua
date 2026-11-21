@@ -55,6 +55,15 @@ function Zones.ClearAuto()
 	end
 end
 
+-- A war's bases stand up to most of the drivable area apart (sv_netcheck.lua WarSeparation): the auto zone count grows
+-- with the longest base-to-base distance past ZONE_REF_U, up to ZONE_SCALE_MAX times pb_zone_count (at most ZONE_MAX).
+local ZONE_REF_U, ZONE_SCALE_MAX, ZONE_MAX = 11000, 2, 26
+function Zones.WantCount(count, longest)
+	if count <= 0 then return 0 end
+	local scale = math.Clamp((longest or 0) / ZONE_REF_U, 1, ZONE_SCALE_MAX)
+	return math.min(ZONE_MAX, math.floor(count * scale + 0.5))
+end
+
 local function OutsideExclusions(pos, pad)
 	for _, base in ipairs(PB.ActiveBases()) do
 		local r = base:GetExclusion() + pad
@@ -82,7 +91,9 @@ function Generate()
 	if not nav.Ready or #bases == 0 then return false, "nav not ready or no bases" end
 
 	Zones.ClearAuto()
-	local want = PB.CV.ZoneCount:GetInt() - #Zones.All()
+	local longest = 0
+	for i = 1, #bases do for j = i + 1, #bases do longest = math.max(longest, bases[i]:GetPos():Distance(bases[j]:GetPos())) end end
+	local want = Zones.WantCount(PB.CV.ZoneCount:GetInt(), longest) - #Zones.All()
 	if want <= 0 then return true end
 
 	local root = nav.Nearest(bases[1]:GetPos())

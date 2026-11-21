@@ -15,6 +15,8 @@ PB = PB or {}
 PB.Brain = PB.Brain or {}
 local Brain = PB.Brain
 local max, min, random = math.max, math.min, math.random
+local Adapt = PB.Adapt -- one estimate and one draw weight for every learner (sv_adapt.lua)
+local PRIOR_STRENGTH, SHARP = 2, 3
 
 Brain.Stats = Brain.Stats or { Begun = 0, Done = 0, Stalled = 0, Expired = 0, Random = 0 }
 Brain.Log = Brain.Log or {} -- last results across all owners (newest first), for debugging and live reports
@@ -49,13 +51,13 @@ local function Record(b, outcome, key)
 	return r
 end
 
---- This owner's chance that Key achieves Outcome.
-function Meta:Chance(outcome, key)
+--- This owner's chance that Key achieves Outcome. Priors (optional): [key] = 0..1 for this call, replacing the tool's.
+function Meta:Chance(outcome, key, priors)
 	local t = self.Tools[key]
-	local prior = t and t.Prior or 0.5
+	local prior = priors and priors[key] or t and t.Prior or 0.5
 	local r = Lookup(self, outcome, key)
 	if not r then return prior end
-	return (r.Wins + prior * 2) / (r.Tries + 2)
+	return Adapt.Beta(r.Wins, r.Tries, prior, PRIOR_STRENGTH)
 end
 
 --- Expected seconds for Key to achieve Outcome (own successes, else the tool's guess, else Fallback).
@@ -67,13 +69,13 @@ function Meta:Expected(outcome, key, fallback)
 end
 
 --- Picks a tool: weighted by chance^3 among tools not in Exclude; uniformly at random once every tool is excluded.
-function Meta:Pick(outcome, exclude)
+function Meta:Pick(outcome, exclude, priors)
 	local keys, w, sum = {}, {}, 0
 	for k in pairs(self.Tools) do keys[#keys + 1] = k end
 	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end) -- stable order, so draws are reproducible
 	for _, k in ipairs(keys) do
 		if not (exclude and exclude[k]) then
-			local v = max(self:Chance(outcome, k), 0.02) ^ 3
+			local v = Adapt.Weight(self:Chance(outcome, k, priors), SHARP)
 			w[#w + 1], sum = { k, v }, sum + v
 		end
 	end
@@ -91,12 +93,12 @@ end
 
 --- Starts an attempt. Probe: { Progress = fn() -> number (lower = closer), Done = fn() -> bool, Gain = number, Stall = s,
 --- Expected = s (overrides the prediction, e.g. distance / speed) }.
-function Meta:Begin(outcome, probe, now, exclude)
-	local key, rnd = self:Pick(outcome, exclude)
+function Meta:Begin(outcome, probe, now, exclude, priors)
+	local key, rnd = self:Pick(outcome, exclude, priors)
 	local t = self.Tools[key] or {}
 	local exp = probe.Expected or self:Expected(outcome, key)
 	local try = setmetatable({ Brain = self, Outcome = outcome, Key = key, Random = rnd, Probe = probe, Started = now,
-		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = self:Chance(outcome, key) }, TryMeta)
+		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = self:Chance(outcome, key, priors) }, TryMeta)
 	Brain.Stats.Begun = Brain.Stats.Begun + 1
 	return try
 end

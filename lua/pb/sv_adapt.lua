@@ -39,6 +39,36 @@ Meta.__index = Meta
 --- An existing selector (made by an older load of this file) on the current methods.
 function Adapt.Adopt(s) return setmetatable(s, Meta) end
 
+-- Everything PB learns per map, by its key in data/pb_bases/adapt/<map>.json (sv_persist.lua). Each learner registers
+-- itself where it is made; a file key that nothing registers is ignored, a registered one missing from the file is kept.
+Adapt.Persisted = Adapt.Persisted or {}
+function Adapt.Persist(name, export, import) Adapt.Persisted[name] = { Export = export, Import = import } end
+--- A selector made by Adapt.New, read through Get() at save/load time (survives the module reloading it).
+function Adapt.PersistSelector(name, get)
+	Adapt.Persist(name, function() local s = get() return s and s:Export() end, function(d) local s = get() if s then s:Import(d) end end)
+end
+function Adapt.ExportAll()
+	local out = { Version = 1 }
+	for name, p in pairs(Adapt.Persisted) do
+		local ok, data = pcall(p.Export)
+		if ok then out[name] = data else print("[PB] learned data " .. name .. " not saved: " .. tostring(data)) end
+	end
+	return out
+end
+function Adapt.ImportAll(data)
+	for name, p in pairs(Adapt.Persisted) do
+		if data[name] ~= nil then
+			local ok, err = pcall(p.Import, data[name])
+			if not ok then print("[PB] learned data " .. name .. " not read: " .. tostring(err)) end
+		end
+	end
+end
+
+--- The one success estimate every PB learner uses (Adapt selectors, sv_brain.lua): Beta mean with the prior worth
+--- Strength reports. Weight: the draw weight of an estimate, floored so an option that failed is still retried.
+function Adapt.Beta(wins, tries, prior, strength) return (wins + strength * prior) / (tries + strength) end
+function Adapt.Weight(chance, sharp) return max(chance, 0.02) ^ sharp end
+
 function Adapt.New(opts)
 	local s = setmetatable({}, Meta)
 	for k, v in pairs(Defaults) do s[k] = v end
@@ -75,8 +105,7 @@ function Meta:Estimate(ctx, key, prior)
 	local e = Slot(self, ctx, key, false)
 	prior = Finite(prior) and min(max(prior, 0), 1) or 0.5
 	if not e then return prior end
-	local a = self.PriorStrength
-	return (e.Win + a * prior) / (e.Win + e.Lose + a)
+	return Adapt.Beta(e.Win, e.Win + e.Lose, prior, self.PriorStrength)
 end
 
 --- True when the evidence says this option fails: it has been reported on and its estimate is below Below. An option
@@ -94,7 +123,7 @@ function Meta:Choose(ctx, options)
 	local w, sum = {}, 0
 	for i = 1, n do
 		local o = options[i]
-		local v = max(self:Estimate(ctx, o.Key, o.Prior), 0.02) ^ self.Sharp
+		local v = Adapt.Weight(self:Estimate(ctx, o.Key, o.Prior), self.Sharp)
 		w[i] = v
 		sum = sum + v
 	end

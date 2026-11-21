@@ -55,15 +55,14 @@ local WatchData = { output = WatchTr, mask = MASK_SOLID_BRUSHONLY }
 local WatchEnd = Vector()
 local EYE = Vector(0, 0, 60)
 
--- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread, and
--- Range: how far the soldier looks for enemies (shotguns close, rifles far; the launcher carrier sees far for its
--- missiles).
+-- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread. How far
+-- the soldier looks is the infantry code's one table (ENT:ViewRange).
 local WEAPONS = {
-	weapon_smg1    = { Model = "models/weapons/w_smg1.mdl",    Dmg = 5,  Num = 1, Gap = 0.09, Burst = 5, Spread = 0.05, Act = "smg", Range = 2600 },
-	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2", Range = 4500 },
-	weapon_shotgun = { Model = "models/weapons/w_shotgun.mdl", Dmg = 6,  Num = 7, Gap = 0.9,  Burst = 1, Spread = 0.09, Act = "shotgun", Range = 900 },
-	weapon_pistol  = { Model = "models/weapons/w_pistol.mdl",  Dmg = 6,  Num = 1, Gap = 0.35, Burst = 3, Spread = 0.04, Act = "pistol", Range = 1600 },
-	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg", Range = 8000 },
+	weapon_smg1    = { Model = "models/weapons/w_smg1.mdl",    Dmg = 5,  Num = 1, Gap = 0.09, Burst = 5, Spread = 0.05, Act = "smg" },
+	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2" },
+	weapon_shotgun = { Model = "models/weapons/w_shotgun.mdl", Dmg = 6,  Num = 7, Gap = 0.9,  Burst = 1, Spread = 0.09, Act = "shotgun" },
+	weapon_pistol  = { Model = "models/weapons/w_pistol.mdl",  Dmg = 6,  Num = 1, Gap = 0.35, Burst = 3, Spread = 0.04, Act = "pistol" },
+	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg" },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
 for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
@@ -127,6 +126,12 @@ function ENT:AddEntityRelationship(e, disp) self.Rel[e] = disp end
 function ENT:Disposition(e) return self.Rel[e] or D_NU end
 function ENT:SetCurrentWeaponProficiency(p) self.SpreadMul = PROF_SPREAD[p] or 1 end
 function ENT:GetActiveWeapon() return self.WeaponEnt or NULL end
+function ENT:SetMaxLookDistance(d) self.LookDist = d end
+--- How far this soldier looks for enemies: what the infantry code set, else Inf.WeaponRange for its weapon.
+function ENT:ViewRange()
+	local inf = PB.Infantry
+	return self.LookDist or inf and inf.WeaponRange and inf.WeaponRange(self.WeaponClass) or 3200
+end
 function ENT:Give(class) self.Weapons = self.Weapons or {} self.Weapons[class] = true return NULL end
 function ENT:SelectWeapon(class)
 	local w = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
@@ -181,7 +186,7 @@ function ENT:Scan()
 	local grid = PB.Grid
 	grid.Build(CurTime())
 	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
-	local view = self.Wep and self.Wep.Range or 3200
+	local view = self:ViewRange()
 	local camp = PB.CV.SafeZone:GetBool()
 	ViewR2 = view * view
 	for i = 1, grid.Near(Here.x, Here.y, view, ScanNear) do
@@ -264,11 +269,7 @@ function ENT:Shoot(now)
 	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
 	util.TraceLine(FFTr)
 	local h = FFTr.output.Entity
-	if IsValid(h) and h ~= e then
-		local hb = h.PB_Squad and h.PB_Squad.Base or (h.PB_Unit and h.PB_Unit.Base)
-		if hb and not PB.BasesHostile(hb, self.PB_Base) then self.NextShot = now + 0.4 return end
-		if h:IsPlayer() and not PB.PlayerHostileTo(h, self.PB_Base) then self.NextShot = now + 0.4 return end
-	end
+	if h ~= e and PB.Friendly(h, self.PB_Base) then self.NextShot = now + 0.4 return end
 	self.loco:FaceTowards(e:GetPos())
 	local s = w.Spread * self.SpreadMul
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), w.Dmg, w.Num, self

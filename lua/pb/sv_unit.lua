@@ -26,6 +26,7 @@ Units.List = Units.List or {}
 Units.NextId = Units.NextId or 0
 -- Route choice learns per (goal area, vehicle size): which cost mode (see PB.Nav.Modes) reached the goal without a stuck event.
 Units.Route = Units.Route or PB.Adapt.New({ Name = "route" })
+PB.Adapt.PersistSelector("Route", function() return Units.Route end)
 local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1, wide = 2, alt = 3 }
 -- The "reach" outcome's tools (sv_brain.lua): PB's vehicle lanes, the three route styles on the general nav graph, and
 -- driving straight at the goal. Each vehicle keeps its own record; nothing is shared or trained.
@@ -45,6 +46,7 @@ Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -
 -- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
 -- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
 Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+PB.Adapt.PersistSelector("Choke", function() return Units.Choke end) -- wedge cells per hull width (mobility-3)
 local CHOKE_PRIOR, CHOKE_R, CHOKE_W = 1, 330, 12
 function Units.ChokeCtx(footprint) return "c:" .. math.floor((footprint or 150) / 60) end
 function Units.ChokeKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor(pos.y / 256) end
@@ -136,6 +138,48 @@ end
 
 -- Creation & activation --------------------------------------------------------------------------
 
+--- How each dupe drives, measured on real physics by its vehicles (Unit:LearnDrive): [dupe id] = { Vmax (u/s), Yaw
+--- (pivot deg/s, tracked), BrakeDecel (u/s2), TurnRadius (u), Accel (low-speed u/s2), Climb (deg held) }. The corner planner of the next vehicle of that dupe
+--- starts from it (Units.SeedHull) and fake drive moves it by it (FD.Learned is this table).
+Units.Hull = Units.Hull or {}
+function Units.HullFor(entry)
+	local id = entry and entry.ID
+	if id == nil then return nil end
+	local h = Units.Hull[id]
+	if not h then h = {} Units.Hull[id] = h end
+	return h
+end
+-- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
+local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 } }
+local HULL_MAX = 512
+function Units.ExportHull()
+	local out = {}
+	for id, h in pairs(Units.Hull) do
+		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius, Accel = h.Accel, Climb = h.Climb } end
+	end
+	return out
+end
+function Units.ImportHull(data)
+	if type(data) ~= "table" then return end
+	local n = 0
+	for id, src in pairs(data) do
+		if n >= HULL_MAX then break end
+		if type(src) == "table" then
+			local h = Units.Hull[id] or {}
+			for key, range in pairs(HULL_RANGE) do
+				local v = src[key]
+				if type(v) == "number" and v >= range[1] and v <= range[2] and h[key] == nil then h[key] = v end
+			end
+			if next(h) ~= nil then Units.Hull[id] = h n = n + 1 end
+		end
+	end
+end
+PB.Adapt.Persist("Hull", function() return Units.ExportHull() end, function(d) Units.ImportHull(d) end) -- how each dupe drives (194)
+function Units.SeedHull(u)
+	local h = u.Entry and u.Entry.ID ~= nil and Units.Hull[u.Entry.ID]
+	if h then u.BrakeDecel, u.TurnRadius = u.BrakeDecel or h.BrakeDecel, u.TurnRadius or h.TurnRadius end
+end
+
 function Units.Create(base, entry, entList, controllers)
 	Units.NextId = Units.NextId + 1
 	local diff = PB.Difficulty[math_Clamp(base:GetDifficulty(), 1, 4)]
@@ -149,6 +193,7 @@ function Units.Create(base, entry, entList, controllers)
 		AimOffset = Vector(), AimOffsetTarget = Vector(), NextAimRoll = 0, NextLase = 0, NextMissile = 0,
 		SmokeUntil = 0, NextSmoke = 0, HaltUntil = 0, FlipTime = 0, LastHit = 0, KeyParts = {},
 	}, Unit)
+	Units.SeedHull(u)
 
 	for _, ent in ipairs(entList) do ent.PB_Unit = u end
 	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every PB move
@@ -420,8 +465,12 @@ function Unit:BeginReach(now)
 	local function Left() local d = me.Pos - goal d.z = 0 return d:Length() end
 	-- The right tool depends on where from and where to: coarse cells (4096 u), falling back to the type's overall record.
 	local outcome = string.format("reach:%d:%d:%d:%d", math.floor(self.Pos.x / 4096), math.floor(self.Pos.y / 4096), math.floor(goal.x / 4096), math.floor(goal.y / 4096))
+	-- What routes to this area did for every vehicle of this size (Units.Route) is where this type's brain starts.
+	local priors, ctx = self.ReachPriors or {}, self:RouteContext(goal)
+	self.ReachPriors = priors
+	for k, t in pairs(Units.MOVE_TOOLS) do priors[k] = Units.Route:Estimate(ctx, k, t.Prior) end
 	self.Reach = self.Brain:Begin(outcome, { Progress = Left, Done = function() return me.Arrived end, Gain = REACH_GAIN,
-		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude)
+		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude, priors)
 	self.RouteKey = self.Reach.Key
 end
 
@@ -453,6 +502,11 @@ end
 
 Units.Avoidances = Avoidances
 
+--- The route learner's context: hull size class and the goal's 1024 u cell.
+function Unit:RouteContext(goal)
+	return "r:" .. math.floor((self.Footprint or 150) / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
+end
+
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 function Unit:Repath()
@@ -461,8 +515,8 @@ function Unit:Repath()
 	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
 	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
 	if not self.Amphibious and Units.Wet(goal.x, goal.y, goal.z) then goal = Units.DryNear(goal) or goal end
+	local ctx = self:RouteContext(goal)
 	local fp = self.Footprint or 150
-	local ctx = "r:" .. math.floor(fp / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
 	local opts = {}
 	for _, k in ipairs(PB.Nav.Modes) do
 		if not self.RouteTried[k] then opts[#opts + 1] = { Key = k, Prior = ROUTE_PRIOR[k] or 0.4 } end
@@ -485,11 +539,11 @@ function Unit:Repath()
 		end
 	end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
+		PB.Route.Cancel(self) -- a route still being solved must not replace the straight drive
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { goal }, false, 1
 		return
 	end
-	local planner = (key == "lane" and PB.VNav and PB.VNav.Ready) and PB.VNav.Request or PB.Nav.Request
-	planner(self, self.Pos, goal, Avoidances(self), function(path, why)
+	PB.Route.Request(self, key, self.Pos, goal, Avoidances(self), function(path, why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = why
@@ -513,6 +567,49 @@ function Unit:ReportSpot(outcome)
 	self.SpotDone = true
 	local v = PB.Vehicles
 	if v and v.SpotKey and IsValid(self.Base) then v.Spot:Report(v.SpotCtx(self.Base:GetPos()), v.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
+end
+
+local LegOut = {}
+local LegData = { output = LegOut, mask = MASK_SOLID_BRUSHONLY }
+local LegFrom, LegTo = Vector(), Vector()
+local WALL_REPLAN_S, WALL_HOLD_S, LEG_SLACK = 3, 2, 200
+--- The obstacle probe hit the world: does the leg to the waypoint itself go through it? Then sidestepping only turns the
+--- vehicle back into the wall once the sidestep ends (owner: it rams the wall for a few seconds). A straight try, the
+--- stand-in path after a failed search or the old path while a new one is pending is dropped for a planned route at
+--- once (a straight reach attempt fails, so the brain learns it here); a planned leg through a wall is marked bad and
+--- planned again. The vehicle brakes for WALL_HOLD_S s or until the route arrives. At most once per WALL_REPLAN_S s.
+--- True when it re-planned (the caller skips the sidestep).
+function Unit:WallAhead(now)
+	local wp = self:Waypoint()
+	if not wp or now < (self.WallReplanT or -99) + WALL_REPLAN_S then return false end
+	local dx, dy = wp.x - self.Pos.x, wp.y - self.Pos.y
+	local len = math_sqrt(dx * dx + dy * dy)
+	if len < LEG_SLACK then return false end
+	if not self.LegMins then
+		local half = math_min((self.Footprint or 150) * 0.4, 100)
+		self.LegMins, self.LegMaxs = Vector(-8, -half, 0), Vector(8, half, 50)
+	end
+	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + 16)
+	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + 16)
+	LegData.start, LegData.endpos, LegData.filter, LegData.mins, LegData.maxs = LegFrom, LegTo, self.T.Filter, self.LegMins, self.LegMaxs
+	util_TraceHull(LegData)
+	if not LegOut.Hit or LegOut.Fraction * len > len - LEG_SLACK or (LegOut.HitNormal and LegOut.HitNormal.z >= 0.7) then return false end
+	self.WallReplanT, self.WallHoldUntil = now, now + WALL_HOLD_S
+	Units.WallReplans = (Units.WallReplans or 0) + 1
+	if self.PathWhy == "direct" or self.PathFallback or self.PathPending then
+		self.RouteTried.direct = true
+		if self.PathWhy == "direct" then self:ReportRoute(0) end
+		local try = self.Reach
+		if try and try.Key == "direct" and try.Finish then
+			try:Finish("stalled", now)
+			self.ReachExclude[try.Key] = true
+			self:BeginReach(now)
+		end
+	else
+		PB.Nav.MarkBad(LegOut.HitPos, 4)
+	end
+	self:Repath()
+	return true
 end
 
 local SPAWN_ESCAPE_S, SPAWN_ESCAPE_R2 = 45, 1500 * 1500
@@ -1017,10 +1114,9 @@ function Unit:UpdateFire(now)
 			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
 			if self.InHold and now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = now, now + 1.5 end
 		end
-		if IsValid(hit) then
-			if hit.PB_Unit and hit.PB_Unit ~= tgt.Unit and not PB.BasesHostile(hit.PB_Unit.Base, self.Base) then can = false end
-			if hit.PB_Squad and hit ~= tgt.Npc and not PB.BasesHostile(hit.PB_Squad.Base, self.Base) then can = false end
-			if hit:IsPlayer() and hit ~= tgt.Ply and not PB.PlayerHostileTo(hit, self.Base) then can = false shield = true end
+		if IsValid(hit) and not (hit.PB_Unit and hit.PB_Unit == tgt.Unit) and hit ~= tgt.Npc and hit ~= tgt.Ply and PB.Friendly(hit, self.Base) then
+			can = false
+			shield = hit:IsPlayer()
 		end
 		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
 		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
@@ -1224,7 +1320,10 @@ function Unit:Drive(now)
 		self.WantsMove = false
 	else
 		local wp = self:Waypoint()
-		if not wp then
+		if now < (self.WallHoldUntil or 0) and self.PathPending then
+			brake = true -- the leg ahead went through a wall (Unit:WallAhead): wait for the new route instead of ramming
+			self.DriveErr = 0
+		elseif not wp then
 			brake = true
 			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
 		else
@@ -1347,6 +1446,7 @@ end
 --- 700 u radius for wheels, 300 u for tracks).
 local TURN_SETTLE = 0.6
 function Unit:LearnDrive(now)
+	if self.Fake then self.LearnV, self.LearnT = nil, nil return end -- PB's own model would only teach itself
 	local v, lastT = self.Vel:Length(), self.LearnT
 	if lastT and now > lastT then
 		local dt = now - lastT
@@ -1356,6 +1456,30 @@ function Unit:LearnDrive(now)
 		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and v > 40 and math_abs(self.YawRate or 0) > 3 then
 			local r = v / math.rad(math_abs(self.YawRate))
 			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or r) * 0.9 + r * 0.1))
+		end
+		local h = Units.HullFor(self.Entry)
+		if h then
+			h.BrakeDecel, h.TurnRadius = self.BrakeDecel or h.BrakeDecel, self.TurnRadius or h.TurnRadius
+			local turn = self.CmdTurn or 0
+			-- Top speed: the peak held under full throttle on the straight, slowly forgotten (a damaged engine, a new map).
+			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then h.Vmax = math_max((h.Vmax or 0) * (1 - 0.002 * dt * 15), v) end
+			-- Acceleration (STATE 159): speed gained at full throttle on the straight below 40 % of top speed.
+			local thr = self.CmdThr or 0
+			if thr == 1 and turn == 0 and not self.Braked and self.LearnV and v > 5 and v < (h.Vmax or 600) * 0.4 then
+				local a = (v - self.LearnV) / dt
+				if a > 0 then h.Accel = math_min(3000, (h.Accel or a) * 0.8 + a * 0.2) end
+			end
+			-- Climb: the steepest smoothed pitch held driving forward at full throttle above walking pace (a bump is not a hill).
+			local fwd = self.Fwd
+			if fwd then
+				local pitch = math_deg(math.asin(math_max(-1, math_min(1, fwd.z))))
+				self.PitchAvg = (self.PitchAvg or pitch) * 0.9 + pitch * 0.1
+				if thr == 1 and v > 60 and self.PitchAvg > 1 and self.Vel:Dot(fwd) > 0 then h.Climb = math_min(60, math_max(h.Climb or 0, self.PitchAvg)) end
+			end
+			-- Pivot rate (tracks): a held turn at walking pace, once the yaw rate has built up.
+			if not self.Wheeled and turn ~= 0 and v < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
+				h.Yaw = (h.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
+			end
 		end
 	end
 	self.LearnV, self.LearnT = v, now
@@ -1792,22 +1916,41 @@ function Unit:Slow(now)
 
 	self:Sense(now)
 
-	-- Retreat: badly hurt or out of main-gun ammo -> go home and recycle for a partial refund.
+	-- Retreat: badly hurt -> home, recycled for a partial refund; only out of main-gun ammo -> the side's nearest depot
+	-- (its HQ or a zone it holds uncontested, sv_resupply.lua), rearmed there and back in the fight.
 	local order = self.Order
 	local depots = Depots()
+	local supply = PB.Resupply
 	if (not order or order.Type ~= "retreat") and (self.Diff.Retreat > 0 or depots) then
 		local noAmmo = self:OutOfAmmo()
 		if self.Diff.Retreat > 0 and self.Health < self.Diff.Retreat + 0.1 or noAmmo then
-			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
+			local pos, zone = self.Base:GetPos(), nil
+			if supply and supply.RetreatTarget then pos, zone = supply.RetreatTarget(self) end
+			self:SetOrder({ Type = "retreat", Pos = pos, Depot = zone })
+			order = self.Order
+		end
+	end
+	local depot = order and order.Type == "retreat" and order.Depot
+	if depot then
+		if not (IsValid(depot) and depot:GetOwnerBase() == self.Base and not depot:GetContested()) or not supply.CanRejoin(self) then
+			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() }) -- the depot fell or the unit got hurt on the way
+			order = self.Order
+		elseif self.Arrived or supply.AtDepot(self, depot) then
+			if supply.Unit(self) then
+				supply.Rearmed(self, depot)
+				self:SetOrder(nil)
+			else
+				self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
+			end
 			order = self.Order
 		end
 	end
 	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
-	if order and order.Type == "retreat" and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
+	if order and order.Type == "retreat" and not order.Depot and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
 		if PB.Resupply and PB.Resupply.Unit(self) then
-			Units.Rearmed = (Units.Rearmed or 0) + 1
+			PB.Resupply.Rearmed(self, nil)
 			self:SetOrder(nil)
 			order = nil
 		else
@@ -1937,6 +2080,8 @@ function Unit:Slow(now)
 				if s > bestS then best, bestS = side, s end
 			end
 			self.AvoidBias, self.AvoidUntil = best, now + 1.2
+		elseif wall and not (IsValid(ProbeOut.Entity) and ProbeOut.Entity.PB_Unit) and ProbeOut.HitWorld and self:WallAhead(now) then
+			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
 		elseif wall then
 			local ent = ProbeOut.Entity
 			local o = IsValid(ent) and ent.PB_Unit
