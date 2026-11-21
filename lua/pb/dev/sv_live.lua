@@ -942,6 +942,37 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] squads written")
 		return
 	end
+	if args[1] == "anims" then
+		-- Soldier weapon holding: per soldier the model, weapon, chosen activities and the sequences they map to, and the
+		-- visual weapon's attachment; per model which weapon activities it has at all. -> data/pb_live/anims.json
+		local acts = { "ACT_IDLE", "ACT_RUN", "ACT_WALK", "ACT_IDLE_SMG1", "ACT_IDLE_RIFLE", "ACT_IDLE_AR2", "ACT_IDLE_PISTOL", "ACT_IDLE_RPG",
+			"ACT_IDLE_SHOTGUN_RELAXED", "ACT_IDLE_SHOTGUN_AGITATED", "ACT_IDLE_SMG1_RELAXED", "ACT_IDLE_ANGRY", "ACT_IDLE_ANGRY_SMG1",
+			"ACT_IDLE_ANGRY_AR2", "ACT_IDLE_ANGRY_PISTOL", "ACT_IDLE_ANGRY_RPG", "ACT_IDLE_ANGRY_SHOTGUN", "ACT_RUN_RIFLE", "ACT_RUN_AIM_RIFLE",
+			"ACT_RUN_AR2", "ACT_RUN_AIM_AR2", "ACT_RUN_PISTOL", "ACT_RUN_AIM_PISTOL", "ACT_RUN_RPG", "ACT_RUN_AIM_SHOTGUN", "ACT_RUN_RIFLE_RELAXED",
+			"ACT_WALK_RIFLE", "ACT_WALK_AIM_RIFLE", "ACT_WALK_AR2", "ACT_WALK_AIM_AR2", "ACT_WALK_PISTOL", "ACT_WALK_AIM_PISTOL", "ACT_WALK_RPG",
+			"ACT_WALK_AIM_SHOTGUN", "ACT_WALK_RIFLE_RELAXED", "ACT_GESTURE_RANGE_ATTACK_SMG1", "ACT_GESTURE_RANGE_ATTACK_AR2",
+			"ACT_GESTURE_RANGE_ATTACK_PISTOL", "ACT_GESTURE_RANGE_ATTACK_SHOTGUN", "ACT_RANGE_ATTACK_SMG1", "ACT_RANGE_ATTACK_AR2" }
+		local models, soldiers = {}, {}
+		local function SeqOf(n, act) local q = act and n:SelectWeightedSequence(act) or -1 return q >= 0 and n:GetSequenceName(q) or false end
+		PB.Infantry.EachMember(function(n)
+			local m = n:GetModel()
+			if not models[m] then
+				local has = {}
+				for _, a in ipairs(acts) do has[a] = SeqOf(n, _G[a]) end
+				models[m] = has
+			end
+			local set, w = n.AnimSet or {}, n.WeaponEnt
+			local chosen = {}
+			for role, act in pairs(set) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(act) or act, Seq = SeqOf(n, act) } end
+			soldiers[#soldiers + 1] = { Id = n:EntIndex(), Model = m, Weapon = n.WeaponClass, Seq = n:GetSequenceName(n:GetSequence()), Chosen = chosen,
+				WepValid = IsValid(w), WepModel = IsValid(w) and w:GetModel() or nil, WepParent = IsValid(w) and w:GetParent() == n or nil,
+				Bonemerge = IsValid(w) and w:IsEffectActive(EF_BONEMERGE) or nil }
+		end)
+		file.CreateDir("pb_live")
+		file.Write("pb_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))
+		MsgN("[PB-live] anims written")
+		return
+	end
 	if args[1] == "hitches" then
 		file.CreateDir("pb_live")
 		file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))

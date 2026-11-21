@@ -187,7 +187,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 171 | Owner: infinite magic supply crates at the bases; tanks can return there for a full repair | queued | | O |
 | 172 | Owner: completely overhaul and redesign the menus ground-up for the current context (merges the 'everything in a menu, key to the whole mod' item and review P2) | queued | | O |
 | 173 | Owner: treads are not visible from far away; find why and disable. Any such perf-driven visual hook becomes an opt-in setting in the redesigned menu (STATE 172) | PB's own distance detail (sv_unit.lua PB_UnitLod) stopped drawing parts under 25 u radius past 4000 u from every player: track links. The render trim (props under a prop2mesh) is the other visual perf hook | both opt-in, default off: pb_detail_lod, pb_render_trim; Units.LodStep applies the settings each second and draws again what was hidden (Units.Untrim); menu checkboxes now, a performance page in the STATE 172 redesign | render_lod_test (6); GLuaTest defaults | done (menu page with 172) |
-| 174 | Owner: NPCs hold their weapons incorrectly | queued | | O |
+| 174 | Owner: NPCs hold their weapons incorrectly | live probe (pb_live_report anims): every visual weapon is parented and bonemerged; the pose table was wrong: shotguns used SMG aim/ready/fire poses although combine and citizen models have shotgun ones (CombatIdle1_SG, RunAIMALL1_SG, Idle_Angry_Shotgun, gesture_shoot_shotgun), and AR2s fired with the SMG1 gesture | shotgun and ar2 anim sets after HL2's weapon activity tables; set picked by weapon kind | soldier_vis_test +5 | done; combine soldiers with an RPG still use rifle poses (the model has no RPG activities) |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -651,3 +651,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: NPC targeting honours GMod's Ignore Players and notarget (STATE 169); treads at range (173) and weapon holding (174) queued.
 - 2026-11-20: a player's unmanned AI contraption no longer provokes factions against its owner (STATE 170).
 - 2026-11-20: treads vanished at range from PB's detail LOD; both visual perf hooks are opt-in now (STATE 173).
+- 2026-11-20: soldier weapon poses follow HL2's tables for shotgun and AR2 (STATE 174); owner's game hung at 22:16 (not PB-attributed), tank dupes backed up.

@@ -215,6 +215,15 @@ local ANIMS = {
 		runAim = { ACT_RUN_RPG, ACT_RUN_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_RPG, ACT_WALK_RIFLE, ACT_WALK },
 		idle = { ACT_IDLE_RPG, ACT_IDLE_SMG1, ACT_IDLE }, angry = { ACT_IDLE_ANGRY_RPG, ACT_IDLE_ANGRY, ACT_IDLE }, fire = {} },
 }
+-- HL2's weapon tables: a shotgun is carried like a rifle but aimed, held ready and fired with its own poses; an AR2 is
+-- held like an SMG and fired with its own gesture.
+local RIFLE = ANIMS.rifle
+ANIMS.shotgun = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle,
+	runAim = { ACT_RUN_AIM_SHOTGUN, ACT_RUN_AIM_RIFLE, ACT_RUN }, walkAim = { ACT_WALK_AIM_SHOTGUN, ACT_WALK_AIM_RIFLE, ACT_WALK },
+	angry = { ACT_IDLE_ANGRY_SHOTGUN, ACT_IDLE_SHOTGUN_AGITATED, ACT_IDLE_ANGRY_SMG1, ACT_IDLE },
+	fire = { ACT_GESTURE_RANGE_ATTACK_SHOTGUN, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
+ANIMS.ar2 = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle, runAim = RIFLE.runAim, walkAim = RIFLE.walkAim, angry = RIFLE.angry,
+	fire = { ACT_GESTURE_RANGE_ATTACK_AR2, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
 local function Pick(me, items)
 	for _, a in ipairs(items or {}) do if a and me:SelectWeightedSequence(a) >= 0 then return a end end
 	return items and items[#items] or ACT_IDLE
@@ -222,11 +231,12 @@ end
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
 	local kind = me.Wep and me.Wep.Act
-	local t = ANIMS[(kind == "pistol" and "pistol") or (kind == "rpg" and "rpg") or "rifle"]
+	local t = ANIMS[kind] or RIFLE
 	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), runAim = Pick(me, t.runAim), walkAim = Pick(me, t.walkAim),
 		idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
 	return me.AnimSet
 end
+ENT.PickAnims = AnimSet
 
 -- Fire ----------------------------------------------------------------------------------------------------------------
 

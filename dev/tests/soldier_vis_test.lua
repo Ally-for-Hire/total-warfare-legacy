@@ -6,6 +6,13 @@ return function(check, root)
 	util.TraceLine = function(d) d.output.Hit = wall return d.output end
 	ENT, CLIENT, AddCSLuaFile = {}, false, function() end
 	util.PrecacheModel = function() end
+	-- Activity ids are engine constants: give the ones the soldier names distinct numbers for the headless run.
+	local actNames, madeActs = { "ACT_IDLE", "ACT_RUN", "ACT_WALK", "ACT_IDLE_SMG1", "ACT_IDLE_RIFLE", "ACT_IDLE_ANGRY", "ACT_IDLE_ANGRY_SMG1",
+		"ACT_RUN_RIFLE", "ACT_RUN_AIM_RIFLE", "ACT_WALK_RIFLE", "ACT_WALK_AIM_RIFLE", "ACT_GESTURE_RANGE_ATTACK_SMG1", "ACT_GESTURE_RANGE_ATTACK_AR2",
+		"ACT_GESTURE_RANGE_ATTACK_SHOTGUN", "ACT_IDLE_ANGRY_SHOTGUN", "ACT_IDLE_SHOTGUN_AGITATED", "ACT_RUN_AIM_SHOTGUN", "ACT_WALK_AIM_SHOTGUN",
+		"ACT_RUN_PISTOL", "ACT_WALK_PISTOL", "ACT_IDLE_PISTOL", "ACT_RUN_AIM_PISTOL", "ACT_WALK_AIM_PISTOL", "ACT_IDLE_ANGRY_PISTOL",
+		"ACT_GESTURE_RANGE_ATTACK_PISTOL", "ACT_RUN_RPG", "ACT_WALK_RPG", "ACT_IDLE_RPG", "ACT_IDLE_ANGRY_RPG" }, {}
+	for i, n in ipairs(actNames) do if _G[n] == nil then _G[n] = 5000 + i madeActs[#madeActs + 1] = n end end
 	dofile(root .. "lua/entities/pb_soldier.lua")
 	local e = ENT
 	local function Human(pos, aim)
@@ -51,6 +58,21 @@ return function(check, root)
 	bot.Enemy = nil
 	bot:AimPose()
 	check(poses.aim_yaw == 0 and poses.aim_pitch == 0 and bot.Aiming == false, "soldier aim: back to neutral once the enemy is gone")
+
+	-- Weapon poses (live probe: combine and citizen models have shotgun aim/angry poses and an AR2 fire gesture).
+	local has = {}
+	for _, n in ipairs(actNames) do has[_G[n]] = true end
+	local function Soldier(act) return { Wep = { Act = act }, SelectWeightedSequence = function(_, a) return has[a] and 1 or -1 end } end
+	local sg = e.PickAnims(Soldier("shotgun"))
+	check(sg.angry == ACT_IDLE_ANGRY_SHOTGUN and sg.runAim == ACT_RUN_AIM_SHOTGUN and sg.walkAim == ACT_WALK_AIM_SHOTGUN
+		and sg.fire == ACT_GESTURE_RANGE_ATTACK_SHOTGUN, "soldier pose: a shotgun is aimed, held and fired as a shotgun")
+	check(sg.run == ACT_RUN_RIFLE and sg.walk == ACT_WALK_RIFLE, "soldier pose: a shotgun is carried like a rifle (HL2's own table)")
+	check(e.PickAnims(Soldier("ar2")).fire == ACT_GESTURE_RANGE_ATTACK_AR2, "soldier pose: an AR2 fires with the AR2 gesture")
+	check(e.PickAnims(Soldier("smg")).fire == ACT_GESTURE_RANGE_ATTACK_SMG1, "soldier pose: an SMG keeps the SMG gesture")
+	has[ACT_IDLE_ANGRY_SHOTGUN], has[ACT_GESTURE_RANGE_ATTACK_SHOTGUN] = nil, nil
+	sg = e.PickAnims(Soldier("shotgun"))
+	check(sg.angry == ACT_IDLE_SHOTGUN_AGITATED and sg.fire == ACT_GESTURE_RANGE_ATTACK_SMG1, "soldier pose: a model without them falls back to the next best")
+	for _, n in ipairs(madeActs) do _G[n] = nil end
 
 	ENT, CLIENT, AddCSLuaFile, util.PrecacheModel, player.GetHumans = saved.ENT, saved.CLIENT, saved.ACS, saved.Pre, saved.GH
 	util.TraceLine = saved.TL

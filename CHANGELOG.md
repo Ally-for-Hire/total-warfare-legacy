@@ -35,6 +35,7 @@
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
 
 ### Looks and sounds better
+- Soldiers hold, aim and fire shotguns as shotguns, and AR2s fire with their own gesture, instead of SMG poses.
 - Treads and other small parts stay visible at any range. PB's two visual shortcuts are now opt-in settings, off by
   default: `pb_detail_lod` (far vehicles skip small parts) and `pb_render_trim` (hide props under a visual mesh).
 - The distant war: far gunfire, vehicle deaths and firefights flash on the horizon and are heard after the real sound
