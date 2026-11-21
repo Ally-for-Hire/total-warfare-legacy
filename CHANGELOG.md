@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- The Settings page keeps up while it is open: a setting changed by another admin or from the console shows its new
+  value (not while you are dragging it). The Bases page's roster list is read-only for non-admins like the rest.
 - Every Settings slider now covers its setting's full range (several stopped short: 64 vehicles of 128, a 180 s capture
   time of 600, ...), so a value set from the console no longer snaps back the next time someone drags the slider.
 - Changing a performance, debug or maintenance setting (load governor, vehicle lanes, faked drive, the debug recorder,

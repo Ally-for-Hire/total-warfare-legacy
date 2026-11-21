@@ -449,6 +449,36 @@ State({ Mine = { CanEdit = false, MyFaction = "b", MyAggro = {}, Problems = {} }
 State({ Bases = {} })
 Check(PB.MenuState.Nav and PB.MenuState.Nav.Source == "grid" and PB.MenuState.CanEdit == false and PB.MenuState.MyFaction == "b", "client: partial snapshots merge, Mine and Live fields are lifted to the top level")
 
+-- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value
+-- each state tick, never while the player drags it or right after the player changed it, and a refresh sends nothing.
+local Sync = PB.MenuSync
+Check(Sync ~= nil, "client: the settings page refreshes its controls (PB.MenuSync)")
+if Sync then
+	local sent = 0
+	local sl = { V = 10, Editing = false }
+	function sl:GetValue() return self.V end
+	function sl:SetValue(v) self.V = v if self.OnValueChanged then self:OnValueChanged(v) end end
+	function sl:IsEditing() return self.Editing end
+	sl.OnValueChanged = function(self) if not self.PB_Sync then sent = sent + 1 end end
+	local function Cv(v) return { GetFloat = function() return v end, GetBool = function() return v ~= 0 end } end
+	local b = { Ctl = sl, Slider = true }
+	Sync(b, Cv(40), 100)
+	Check(sl.V == 40 and sent == 0, "client: a slider shows the server's new value without sending it back")
+	sl.Editing = true
+	Sync(b, Cv(55), 101)
+	Check(sl.V == 40, "client: never while the player drags it")
+	sl.Editing, b.Until = false, 103
+	Sync(b, Cv(55), 102)
+	Check(sl.V == 40, "client: nor right after the player's own change (it is still on its way)")
+	Sync(b, Cv(55), 104)
+	Check(sl.V == 55, "client: then it follows the server again")
+	local tg = { Value = false }
+	function tg:GetChecked() return self.Value end
+	function tg:SetChecked(v) self.Value = v end
+	Sync({ Ctl = tg }, Cv(1), 200)
+	Check(tg.Value == true, "client: a toggle follows its setting too")
+end
+
 -- junk from a broken server must not throw
 net.ReadUInt = function() return 0 end
 local Okj = pcall(Recv.pb_state)

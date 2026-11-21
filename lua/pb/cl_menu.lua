@@ -110,6 +110,25 @@ local function Slider(min, max, dec)
 	return s
 end
 
+local SENT_HOLD = 1 -- s a control keeps the player's own value after a change, while it travels to the server and back
+--- Shows a setting's current value (Cv) on its control (Bound = { Ctl, Slider, Until }) unless the player is dragging it
+--- or changed it before Until; a refresh never sends the value back (PB_Sync tells the slider's OnValueChanged).
+function PB.MenuSync(bound, cv, now)
+	if not cv or now < (bound.Until or 0) then return end
+	local c = bound.Ctl
+	if bound.Slider then
+		if c:IsEditing() == true then return end
+		local have, v = tonumber(c:GetValue()), cv:GetFloat()
+		if have and v and math.abs(have - v) > 1e-4 then
+			c.PB_Sync = true
+			c:SetValue(v)
+			c.PB_Sync = nil
+		end
+	elseif c:GetChecked() ~= cv:GetBool() then
+		c:SetChecked(cv:GetBool())
+	end
+end
+
 local function Entry()
 	local e = vgui.Create("DTextEntry")
 	e:SetFont("PBUI.Body")
@@ -557,7 +576,7 @@ local function BuildForces(page, panels)
 			shown = nil
 		end
 		local edit = s.CanEdit == true
-		for _, c in ipairs({ name, mixer, alliance, autoDiff, infBox, maxU, excl, income, active, persist, actRow, danger }) do c:SetEnabled(edit) end
+		for _, c in ipairs({ name, mixer, alliance, autoDiff, infBox, maxU, excl, income, active, persist, actRow, danger, roster }) do c:SetEnabled(edit) end
 		diff:SetEnabled(edit and not autoDiff:GetChecked())
 		spawn:SetEnabled(edit)
 	end
@@ -720,7 +739,7 @@ end
 local function BuildTuning(page, panels)
 	page:Add("PBUI_Head"):Set(LT("Tuning"), LT("Settings"), LT("Server rules apply to everyone (admins). Your HUD and sound are just for you."))
 	local scroll = UI.Scroll(page)
-	local admin, shown = {}, {}
+	local admin, shown, bound = {}, {}, {} -- bound: every control that shows a setting (PB.MenuSync, each state tick)
 
 	-- A server setting: a slider over its own bounds (sh_config.lua PB.CVInfo, else the convar's; Dec decimals) or, for a
 	-- 0..1 setting, a toggle. The registry is the one range, so the menu never clamps a value set from the console.
@@ -731,25 +750,37 @@ local function BuildTuning(page, panels)
 		local bounded = cv and cv.GetMin -- a convar the client does not know yet has no bounds: shown as a toggle
 		local min, max = info and info.Min or bounded and cv:GetMin(), info and info.Max or bounded and cv:GetMax()
 		local ctl
+		local b = { Name = "pb_" .. name }
 		if min and max and not (min == 0 and max == 1) then
 			ctl = Slider(min, max, dec)
 			ctl:SetValue(cv and cv:GetFloat() or min)
-			ctl.OnValueChanged = function(_, val)
+			ctl.OnValueChanged = function(self, val)
+				if self.PB_Sync then return end
+				b.Until = CurTime() + 0.4 + SENT_HOLD
 				timer.Create("PB_CV_" .. name, 0.4, 1, function() PB.Cmd("cvar", { name = name, value = math.Round(val, dec or 0) }) end)
 			end
 			UI.Row(card, LT(title), hint and LT(hint) or nil, ctl, Px(320))
+			b.Slider = true
 		else
 			ctl = vgui.Create("PBUI_Toggle")
 			ctl:SetChecked(cv ~= nil and cv:GetBool())
-			ctl.OnChange = function(_, val) PB.Cmd("cvar", { name = name, value = val and 1 or 0 }) end
+			ctl.OnChange = function(_, val)
+				b.Until = CurTime() + SENT_HOLD
+				PB.Cmd("cvar", { name = name, value = val and 1 or 0 })
+			end
 			UI.Row(card, LT(title), hint and LT(hint) or nil, ctl)
 		end
+		b.Ctl = ctl
+		bound[#bound + 1] = b
 		admin[#admin + 1] = ctl
 	end
 	-- A client setting (just this player): a toggle bound to the convar.
 	local function Mine(card, cvar, title, hint)
 		local t = vgui.Create("PBUI_Toggle")
 		t:SetConVar(cvar)
+		local b, send = { Ctl = t, Name = cvar }, t.OnChange
+		t.OnChange = function(self, v) b.Until = CurTime() + SENT_HOLD send(self, v) end
+		bound[#bound + 1] = b
 		UI.Row(card, LT(title), hint and LT(hint) or nil, t)
 	end
 
@@ -848,6 +879,8 @@ local function BuildTuning(page, panels)
 
 	panels.Tuning = function(s)
 		for _, c in ipairs(admin) do c:SetEnabled(s.CanEdit == true) end
+		local now = CurTime()
+		for _, b in ipairs(bound) do PB.MenuSync(b, GetConVar(b.Name), now) end
 	end
 end
 
