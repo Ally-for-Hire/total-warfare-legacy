@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
+  governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that
   holds far more than its share pays upkeep for it (up to 15% less). Both are announced. `pb_comeback` sets how strong
   it is (0 turns it off). Nothing about how well either side shoots or drives changes.

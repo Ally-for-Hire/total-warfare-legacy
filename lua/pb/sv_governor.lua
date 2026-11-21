@@ -8,10 +8,11 @@
 -- window is judged by the mean alone: a server that keeps up with real time is healthy, one that falls behind is
 -- overloaded. It used to hold the scale instead, which left a war cut to one vehicle a side for as long as the owner
 -- was away from the PC.
--- A listen server ticks inside the host's frames: below 66 fps one frame runs two ticks back to back, so gaps of 0 and
--- about 30 ms alternate while the mean stays on target. There a tick counts as slow only past LAG_MS_LISTEN (a hitch a
--- player feels); 20 ms throttled a healthy listen server to a quarter of its war (live: mean 15.0 ms, 34% of gaps
--- over 20 ms, the war cut to one vehicle a side).
+-- Tick gaps are batched on both kinds of server, so a tick counts as slow only past LAG_MS (a hitch a player feels). A
+-- listen server ticks inside the host's frames: below 66 fps one frame runs two ticks back to back, so gaps of 0 and
+-- about 30 ms alternate while the mean stays on target. A dedicated Windows srcds batches too (live with a client
+-- joined: mean 15.1 ms, 199 of 1321 gaps over 20 ms, 1-2 over 50 ms). A 20 ms mark cut healthy wars of both kinds to
+-- the floor; sustained overload still shows in the mean.
 -- Scale multiplies the vehicle and infantry caps and divides the purchase rate. It only limits new purchases: nothing on
 -- the field is removed. pb_governor 0 turns it off (Scale 1).
 
@@ -19,7 +20,7 @@ PB = PB or {}
 PB.Gov = PB.Gov or {}
 local Gov = PB.Gov
 
-Gov.WINDOW, Gov.LAG_MS, Gov.LAG_SHARE, Gov.LAG_MEAN, Gov.LAG_MS_LISTEN = 20, 20, 0.10, 1.10, 50
+Gov.WINDOW, Gov.LAG_MS, Gov.LAG_SHARE, Gov.LAG_MEAN = 20, 50, 0.10, 1.10
 Gov.DECREASE, Gov.INCREASE, Gov.FLOOR = 0.75, 0.125, 0.25
 Gov.Scale = Gov.Scale or 1
 Gov.Log = Gov.Log or {}
@@ -37,9 +38,8 @@ function Gov.Decide(scale, w)
 	return math.min(1, scale + Gov.INCREASE), "healthy"
 end
 
---- The slow-tick threshold for this server: dedicated servers tick evenly, listen servers in the host's frames.
-function Gov.LagMs(dedicated) return dedicated and Gov.LAG_MS or Gov.LAG_MS_LISTEN end
-local function Dedicated() return game ~= nil and game.IsDedicated ~= nil and game.IsDedicated() or false end
+--- The slow-tick threshold: the same on dedicated and listen servers (both batch tick gaps, see the header).
+function Gov.LagMs() return Gov.LAG_MS end
 
 --- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers). The floor keeps a small cap
 --- from scaling to nothing; an explicit pb_max_units 0 means no vehicles and stays 0.
@@ -62,7 +62,7 @@ local function Close(now)
 		table.insert(Gov.Log, 1, { At = math.floor(now), From = old, To = new, Why = why, Slow = Win.Slow, Ticks = Win.Ticks,
 			MeanMs = Win.Ticks > 0 and math.floor(Win.SumMs / Win.Ticks * 10) / 10 or 0 })
 		Gov.Log[11] = nil
-		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", why, old, new, Win.Slow, Win.Ticks, Gov.LagMs(Dedicated())))
+		MsgN(string.format("[PB] governor: %s, war scale %.2f -> %.2f (%d of %d ticks over %d ms)", why, old, new, Win.Slow, Win.Ticks, Gov.LagMs()))
 	end
 	Win.Ticks, Win.Slow, Win.SumMs, Win.Unfocused = 0, 0, 0, false
 end
@@ -74,7 +74,7 @@ if hook and SysTime then
 			local ms = (t - Last) * 1000
 			if ms < 5000 then -- a map load or a paused game is not a measurement
 				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + ms
-				if ms > Gov.LagMs(Dedicated()) then Win.Slow = Win.Slow + 1 end
+				if ms > Gov.LagMs() then Win.Slow = Win.Slow + 1 end
 			end
 		end
 		Last = t

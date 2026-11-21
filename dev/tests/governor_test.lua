@@ -18,8 +18,11 @@ return function(check, root)
 	check(s == 0.625 and why == "healthy", "governor: an unfocused window's long gaps are not overload while the server keeps up (it recovers)")
 	s, why = g.Decide(0.5, W(1000, 500, 30, true))
 	check(s == 0.375 and why == "overloaded", "governor: an unfocused server that falls behind real time still shrinks the war")
-	check(g.LagMs(true) == 20 and g.LagMs(false) == 50,
+	check(g.LagMs(false) == 50,
 		"governor: a listen server's frame-batched tick gaps (0 / 30 ms) are not slow; only a felt hitch (50 ms) is")
+	-- A dedicated Windows srcds batches ticks too: at a 15.1 ms mean about 15% of gaps run ~30 ms and almost none past
+	-- 50 ms, so a 20 ms mark would cut a healthy war to the floor.
+	check(g.LagMs(true) == 50, "governor: a dedicated server's batched tick gaps (~30 ms) are not slow either")
 	local savedCV = PB.CV
 	PB.CV = { MaxUnits = { GetInt = function() return 4 end }, MaxNPCs = { GetInt = function() return 12 end },
 		SquadSize = { GetInt = function() return 3 end }, SpawnInterval = { GetFloat = function() return 20 end } }
