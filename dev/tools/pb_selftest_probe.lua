@@ -475,6 +475,7 @@ hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
 end)
 local function Setup()
 	if Job.infantry_engine and PB and PB.CV and PB.CV.InfantryEngine then PB.CV.InfantryEngine:SetInt(Job.infantry_engine) Log("infantry engine %d", Job.infantry_engine) end
+	if Job.watch_all and PB then PB.WatchAll = true Log("every soldier watched") end
 	if Job.paste_sample and PB and PB.Paste then PB.Paste.SampleEvery = 500 Log("paste line sampler on") end
 	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end

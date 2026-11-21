@@ -1,11 +1,12 @@
 -- Animation health for the live report: what a watcher would call broken animation, read from server state alone.
--- Judged only for infantry some human could see (PB.SoldierWatched), unless a probe asks for all of them. Speed comes
--- from the position change between samples: HL2 NPCs move by steps and report no velocity.
+-- Judged only for infantry some human could see (PB.SoldierWatched), unless a probe asks for all of them. Speed is the
+-- NextBot locomotion's own velocity; HL2 NPCs move by steps and report none, so theirs is the position change between
+-- samples (an average: their start/stop moments read as one-sample flags). Persistent = flagged STREAK samples running.
 PB = PB or {}
 PB.LiveAnim = PB.LiveAnim or {}
 local A = PB.LiveAnim
 
-local MOVING, STILL, GROUND_MIN, DONE, FRESH = 40, 5, 5, 0.99, 2.5 -- u/s, u/s, u/s, cycle, s
+local MOVING, STILL, GROUND_MIN, DONE, FRESH, STREAK = 40, 5, 5, 0.99, 2.5, 3 -- u/s, u/s, u/s, cycle, s, samples
 local REF = { ragdoll = true, reference = true, ref = true }
 
 --- Horizontal speed between two positions dt seconds apart; nil when the older sample is not fresh.
@@ -31,14 +32,16 @@ local Sample = {}
 
 --- Counts by verdict over every infantry member (all = judge unseen ones too); Worst lists up to five offenders.
 function A.Census(all)
-	local out = { Judged = 0, ref = 0, slide = 0, treadmill = 0, frozen = 0, Worst = {} }
+	local out = { Judged = 0, ref = 0, slide = 0, treadmill = 0, frozen = 0, Persistent = 0, Worst = {} }
 	if not (PB.Infantry and PB.Infantry.EachMember) then return out end
 	local watched, now = PB.SoldierWatched, CurTime()
 	PB.Infantry.EachMember(function(n)
 		if not IsValid(n) then return end
 		local seq, pos = n:GetSequence(), n:GetPos()
 		local last = n.PB_AnimPos
-		Sample.Speed = last and A.Speed(last, pos, now - (n.PB_AnimT or -99)) or nil
+		local loco = n.loco
+		if loco then Sample.Speed = loco:GetVelocity():Length2D()
+		else Sample.Speed = last and A.Speed(last, pos, now - (n.PB_AnimT or -99)) or nil end
 		if last then last:Set(pos) else n.PB_AnimPos = Vector(pos) end
 		n.PB_AnimT = now
 		Sample.Ground = n:GetSequenceGroundSpeed(seq)
@@ -48,11 +51,16 @@ function A.Census(all)
 		if not Sample.Seen then return end
 		out.Judged = out.Judged + 1
 		local v = A.Classify(Sample)
+		n.PB_AnimBad = v and (n.PB_AnimBad or 0) + 1 or 0
 		if not v then return end
 		out[v] = out[v] + 1
+		if n.PB_AnimBad >= STREAK then out.Persistent = out.Persistent + 1 end
 		if #out.Worst < 5 then
-			out.Worst[#out.Worst + 1] = { Id = n:EntIndex(), Class = n:GetClass(), Seq = Sample.Seq, Verdict = v,
-				Speed = Sample.Speed and math.floor(Sample.Speed) or -1, Ground = math.floor(Sample.Ground), Act = n.GetActivity and n:GetActivity() or -1 }
+			out.Worst[#out.Worst + 1] = { Id = n:EntIndex(), Class = n:GetClass(), Seq = Sample.Seq, Verdict = v, Streak = n.PB_AnimBad,
+				Speed = Sample.Speed and math.floor(Sample.Speed) or -1, Ground = math.floor(Sample.Ground), Act = n.GetActivity and n:GetActivity() or -1,
+				-- why a soldier stands: its goal, enemy, path and role
+				GoalD = n.Goal and math.floor(pos:Distance(n.Goal)) or -1, Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil,
+				Path = n.PBPath and n.PBPath:IsValid() or false, Aim = n.PathAim ~= nil, Hold = n.HoldWhenEngaged or nil, Moving = n.PB_Moving or nil }
 		end
 	end)
 	return out
