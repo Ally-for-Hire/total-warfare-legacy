@@ -1,9 +1,11 @@
--- Infantry anti-armour targets beyond PB's own vehicles, and damage attribution for infantry weapons.
+-- Infantry anti-armour targets: the shared list (Inf.ATTargets: PB vehicles and players' contraptions, rebuilt at most
+-- once a second), what a squad may shoot (Inf.ATHostile), hunts, and damage attribution for infantry weapons.
 -- Players' contraptions come from CFW (an ACF-3 requirement) with every call guarded: the vehicle or aircraft a player
 -- sits in, plus big ACF contraptions players own. Hostility is decided per squad by PB.PlayerHostileTo (sv_factions.lua).
 
 local CurTime, IsValid = CurTime, IsValid
 local Inf = PB.Infantry
+local UP = Vector(0, 0, 1)
 
 local function Root(e)
 	for _ = 1, 8 do
@@ -164,3 +166,45 @@ function Inf.Hunt(squad, now, radius)
 	end
 	return true
 end
+
+-- Targets: { Key, Unit? , Ent?, Ply?, Con?, Role, Value, Escorts } ----------------------------------------------------
+local function TEnt(t) if t.Unit then return t.Unit.Baseplate end return t.Ent end
+local function TAlive(t)
+	if t.Unit then return t.Unit.Alive and IsValid(t.Unit.Baseplate) end
+	return IsValid(t.Ent) and (not t.Ply or IsValid(t.Ply))
+end
+local function TState(t)
+	local e = TEnt(t)
+	local ph = e:GetPhysicsObject()
+	return e:WorldSpaceCenter() + UP * 24, IsValid(ph) and ph:GetVelocity() or e:GetVelocity()
+end
+local function Hostile(squad, t)
+	local base = squad.Base
+	if not IsValid(base) then return false end
+	if t.Unit then return PB.BasesHostile(base, t.Unit.Base) end
+	return Inf.ConHostileTo(t, base)
+end
+-- Every hostile-able target this second, with loneliness counted once (shared by all soldiers and missiles).
+local function BuildCands(now)
+	local out, units = {}, PB.Units.All()
+	for _, u in ipairs(units) do
+		-- a unit in its own base safe zone takes no ACF damage (sv_factions.lua) and does not fire: no target, no threat
+		if u.Alive and u.Activated and IsValid(u.Baseplate) and u.Pos and not (u.InSafe and PB.CV.SafeZone:GetBool()) then
+			local t = u.PB_ATTarget or { Key = u, Unit = u, Role = u.Role, Value = u.Price or 150 }
+			u.PB_ATTarget = t
+			local e = 0
+			for _, o in ipairs(units) do
+				if o ~= u and o.Alive and o.Base == u.Base and o.Pos and o.Pos:DistToSqr(u.Pos) < 1500 * 1500 then e = e + 1 end
+			end
+			t.Escorts = e
+			out[#out + 1] = t
+		end
+	end
+	for _, t in ipairs(Inf.PlayerTargets(now)) do if TAlive(t) then out[#out + 1] = t end end
+	for _, t in ipairs(out) do t.P, t.V = TState(t) end
+	Inf.ATCands, Inf.ATCandsAt = out, now
+	return out
+end
+--- Shared target list, rebuilt at most once a second. Inf.ATHostile(Squad, T) says whether a squad may shoot it.
+function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.ATCands end return BuildCands(now) end
+Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState = Hostile, TEnt, TAlive, TState
