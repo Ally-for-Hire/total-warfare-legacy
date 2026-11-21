@@ -554,7 +554,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			p.Custom = bp:GetSolidFlags()
 			p.Rays = {}
 			for _, dir in ipairs({ Vector(0, 0, 1), Vector(0, 0, -1), Vector(1, 0, 0), Vector(0, 1, 0) }) do
-				local t = util.TraceLine({ start = c + dir * 300, endpos = c - dir * 300, filter = player.GetHumans() })
+				local t = util.TraceLine({ start = c + dir * 300, endpos = c - dir * 300, filter = function(x) return x == bp end }) -- the plate alone
 				p.Rays[#p.Rays + 1] = (t.Entity == bp and "plate") or (IsValid(t.Entity) and t.Entity:GetClass() .. "#" .. t.Entity:EntIndex()) or (t.HitWorld and "world") or "miss"
 			end
 			p.Pods = {}
@@ -562,6 +562,45 @@ concommand.Add("pb_live_report", function(ply, _, args)
 				if pod:GetParent() == bp or pod:GetPos():DistToSqr(bp:GetPos()) < 4 then p.Pods[#p.Pods + 1] = Info(pod) end
 			end
 			out.Plates[#out.Plates + 1] = p
+		end
+		-- Every scalable ACF entity: its size, the box ACF's own mesh for that scale spans, and its real physics box.
+		local function Box(meshes)
+			local lo, hi = Vector(math.huge, math.huge, math.huge), Vector(-math.huge, -math.huge, -math.huge)
+			for _, m in ipairs(meshes or {}) do
+				for _, v in ipairs(m) do
+					local p = isvector(v) and v or v.pos
+					if p then lo.x, lo.y, lo.z = math.min(lo.x, p.x), math.min(lo.y, p.y), math.min(lo.z, p.z) hi.x, hi.y, hi.z = math.max(hi.x, p.x), math.max(hi.y, p.y), math.max(hi.z, p.z) end
+				end
+			end
+			return lo.x < math.huge and (tostring(lo) .. " .. " .. tostring(hi)) or nil
+		end
+		out.Scalables = {}
+		for _, e in ipairs(ents.GetAll()) do
+			if e.IsScalable and e.ScaleData and #out.Scalables < 40 then
+				local d, phys = e.ScaleData, e:GetPhysicsObject()
+				local s = { Class = e:GetClass(), Idx = e:EntIndex(), Size = tostring(e:GetSize()), Scale = tostring(e:GetScale()), Path = d.Path, Type = d.Type }
+				local ok, mesh = pcall(function() return d:GetMesh(e:GetScale()) end)
+				s.Expected = ok and Box(mesh) or ("error " .. tostring(mesh))
+				if IsValid(phys) then
+					local a, b = phys:GetAABB()
+					s.Phys = tostring(a) .. " .. " .. tostring(b)
+					local conv = phys.GetMeshConvexes and phys:GetMeshConvexes()
+					s.Convexes = conv and #conv
+					s.Real = conv and Box(conv)
+					if conv and e:GetClass() == "acf_baseplate" then
+						s.Each = {}
+						for i, c in ipairs(conv) do s.Each[i] = #c .. " verts " .. tostring(Box({ c })) end
+						s.Mass = phys:GetMass()
+					end
+				end
+				s.MassCenterOverride = e.ACF_MassCenterOverride and tostring(e.ACF_MassCenterOverride) or nil
+				s.Mods = {}
+				for k in pairs(e.EntityMods or {}) do s.Mods[#s.Mods + 1] = tostring(k) end
+				s.Clips = e.ClipData and #e.ClipData or (e.physclips and #e.physclips) or nil
+				s.Created = e:GetCreationTime()
+				s.Volumetric = e.ACF_VolumetricMesh ~= nil or (e.ACF and e.ACF.VolumetricMesh ~= nil) or nil
+				out.Scalables[#out.Scalables + 1] = s
+			end
 		end
 		for _, ply in ipairs(player.GetHumans()) do
 			local tr = ply:GetEyeTrace()

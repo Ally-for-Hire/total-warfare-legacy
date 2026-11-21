@@ -40,7 +40,7 @@ kills, lag windows).
 | `botcost` | microseconds per call of each step of a soldier's movement tick (Approach, FaceTowards, IsStuck, GetPos, path:Update, path:GetCurrentGoal) and of a whole BehaveUpdate, on one live soldier; plus stuck and goal counts and the average / slowest speed of soldiers with a goal |
 | `entthink` | 5 s: ms per second each live scripted entity class spends in its own Think, BehaveUpdate, BodyUpdate and physics methods (what hook profiles cannot see); class tables are restored exactly |
 | `dmgcheck` | why a player cannot hurt PB vehicles: per unit spawn protection and distance home, and every `ACF_PreDamageEntity` hook that refuses a hit from the host on one part (with its source) |
-| `baseplates` | every ACF baseplate: owner, PB or not, solidity, size vs physics box, 4 traces through its centre, its seat pods; each human's crosshair hit, what lies behind it, and PB's CanTool / PhysgunPickup answer (selection faults) |
+| `baseplates` | every ACF baseplate: owner, PB or not, solidity, size vs physics box, 4 plate-only traces through its centre, its seat pods; every scalable ACF entity's scaled mesh vs real physics box (convex count, dupe mods); each human's crosshair hit, what lies behind it, and PB's CanTool / PhysgunPickup answer (selection faults) |
 | `bases` | each base entity's faction, collision group and solid type (bases collide with nothing) |
 | `banter` | whether the general banter is loaded, lines said, per base whether its general's intent callback is hooked and its target |
 | `squads` | each squad's order distance, escort and path; per soldier position, speed, goal and leg distance, enemy |
