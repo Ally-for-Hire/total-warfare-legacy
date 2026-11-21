@@ -79,7 +79,7 @@ local function TagMissile(pos, npc, m)
 	end
 end
 
---- Fires the soldier's ACF launcher at target T (sv_infantry_at.lua target record). Returns the outcome record or nil.
+--- Fires the soldier's ACF launcher at target T (sv_infantry_targets.lua target record). Returns the outcome record or nil.
 function Inf.FireSwep(npc, t, tp, tv, ctx, rangeKey, class)
 	local w = Inf.SwepOf(npc, class)
 	if not w then return end

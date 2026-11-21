@@ -33,7 +33,7 @@ The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay
 
 - Squad cover: at most 25 s against one threat, then 30 s of carrying on with the order (the AT soldier keeps engaging).
 - General assaults: 300 s from launch without taking the objective ends the assault as a failure (`AssaultMax`).
-- Anti-armour missiles: end by fuse, impact, lost target or lifetime (`sv_infantry_at.lua`).
+- Anti-armour missiles: end by fuse, impact, lost target or lifetime (`sv_infantry_missile.lua`).
 
 ## Next
 

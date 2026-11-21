@@ -138,11 +138,11 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | Hook | Fired in |
 |---|---|
 | `PB_ATDamage` | lua/pb/sv_infantry_targets.lua |
-| `PB_ATDetonated` | lua/pb/sv_infantry_at.lua |
-| `PB_ATEnded` | lua/pb/sv_infantry_at.lua |
+| `PB_ATDetonated` | lua/pb/sv_infantry_missile.lua |
+| `PB_ATEnded` | lua/pb/sv_infantry_missile.lua |
 | `PB_ATKill` | lua/pb/sv_infantry_targets.lua |
-| `PB_ATLaunched` | lua/pb/sv_infantry_at.lua, lua/pb/sv_infantry_swep.lua |
-| `PB_ATOutcome` | lua/pb/sv_infantry_at.lua |
+| `PB_ATLaunched` | lua/pb/sv_infantry_missile.lua, lua/pb/sv_infantry_swep.lua |
+| `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
 | `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
@@ -164,7 +164,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 |---|---|
 | `lua/autorun/pb_npc_bases.lua` | PB NPC Bases - loader. |
 | `lua/entities/pb_base/` | PB base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander (sv_commander.lua) runs its army. |
-| `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_at.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
+| `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_missile.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
 | `lua/entities/pb_soldier.lua` | PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, dev/docs/SOLDIER.md). |
 | `lua/entities/pb_zone/` | PB capture zone: a point the armies fight over (sv_zones.lua runs capture; auto zones are placed from the nav graph). |
 | `lua/gluatest/extensions/pb.lua` | Shared helpers for PB's GLuaTest suite (lua/tests/pb). |
@@ -204,6 +204,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_infantry_at.lua` | Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the best hostile contraption in range:... |
 | `lua/pb/sv_infantry_brain.lua` | Squad brains: escort slots, movement and the 4 Hz think task (split from sv_infantry.lua). |
 | `lua/pb/sv_infantry_cover.lua` | Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots. |
+| `lua/pb/sv_infantry_missile.lua` | The infantry's guided missile (fired by sv_infantry_at.lua): a pb_missile body with an ACF warhead, guided at 10 Hz until it fuses, hits or burns... |
 | `lua/pb/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by PB. |
 | `lua/pb/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: PB vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |

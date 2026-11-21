@@ -927,7 +927,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 			out.Unscaled = Hit()
 			best.PB_Squad = sq
 			if isnumber(out.Scaled) and isnumber(out.Unscaled) and out.Unscaled > 0 then out.Ratio = out.Scaled / out.Unscaled end
-			-- The infantry missile warheads (sv_infantry_at.lua) as ACF built them.
+			-- The infantry missile warheads (sv_infantry_missile.lua) as ACF built them.
 			out.Warheads = {}
 			for name, k in pairs(PB.Infantry.ATKinds or {}) do
 				if k.Tried then out.Tried = k.Tried end

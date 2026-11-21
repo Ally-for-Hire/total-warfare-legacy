@@ -1,4 +1,4 @@
--- PB guided missile body (sv_infantry_at.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its
+-- PB guided missile body (sv_infantry_missile.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its
 -- own sweep. An HL2 rpg_missile created from Lua showed the ERROR model and carried engine behaviour PB never used.
 AddCSLuaFile()
 

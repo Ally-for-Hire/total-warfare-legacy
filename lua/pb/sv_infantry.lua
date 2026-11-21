@@ -124,7 +124,7 @@ local BOT_MODELS = {
 }
 
 -- Sight range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour soldiers ("at") see far;
--- their missiles have no range limit but sight (sv_infantry_at.lua).
+-- their missiles have no range limit but sight (sv_infantry_missile.lua).
 Inf.WEAPON_RANGE = { weapon_shotgun = 900, weapon_pistol = 1600, weapon_357 = 2200, weapon_smg1 = 2600, weapon_ar2 = 4500,
 	weapon_crossbow = 6000, weapon_rpg = 8000, at = 8000 }
 local DEFAULT_RANGE = 3000
@@ -221,7 +221,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
 	local atValue = slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
-	-- fires the guided missile (sv_infantry_at.lua).
+	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
 	local done = PB.Sched.Span("inf.create")
 	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)

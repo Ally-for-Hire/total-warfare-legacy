@@ -47,7 +47,7 @@ spatial grid (`sv_grid.lua`).
 
 Squads (`sv_infantry*.lua`) of HL2 NPCs or PB's own NextBot soldiers (`entities/pb_soldier.lua`,
 `pb_infantry_engine 1`): escort wedges behind armour (screening ahead in close terrain), cover and shoot-and-scoot
-against vehicles, anti-armour missiles PB guides (`sv_infantry_at.lua`, `entities/pb_missile.lua`). Soldiers are warmed
+against vehicles, anti-armour missiles PB guides (`sv_infantry_at.lua` fires, `sv_infantry_missile.lua` flies, `entities/pb_missile.lua`). Soldiers are warmed
 up at map start so the first squad of a war costs nothing.
 
 ## Vehicles from dupe to battlefield

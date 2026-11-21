@@ -208,3 +208,18 @@ end
 --- Shared target list, rebuilt at most once a second. Inf.ATHostile(Squad, T) says whether a squad may shoot it.
 function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.ATCands end return BuildCands(now) end
 Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState = Hostile, TEnt, TAlive, TState
+
+-- Sight and air checks shared by the soldiers and their missiles (world only: brushes block, props do not).
+local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local TraceOut = Trace.output
+local function Visible(from, to)
+	Trace.start, Trace.endpos = from, to
+	util.TraceLine(Trace)
+	return not TraceOut.Hit
+end
+local function Airborne(pos)
+	Trace.start, Trace.endpos = pos, pos - UP * 300
+	util.TraceLine(Trace)
+	return not TraceOut.Hit
+end
+Inf.ATVisible, Inf.ATAirborne = Visible, Airborne

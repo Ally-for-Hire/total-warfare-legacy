@@ -19,7 +19,7 @@ PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values
 | `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
 | `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
 | `PB_NavReady` | source, node count | PB's navigation for the map is ready |
-| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_at.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
+| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
 
 A unit is a table: `U.Base` (its pb_base entity), `U.Role` ("MBT", "LT", ...), `U.Pos`, `U.Alive`, `U.Ents` (its parts),
 `U.Target`, `U.Order`. Read it; do not keep it after `PB_UnitDied` / `PB_UnitRecycled`. Example:

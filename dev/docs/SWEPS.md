@@ -46,12 +46,12 @@ targets with these weapons, how much damage do they do to ACF armour, and how sh
 
 Every fourth soldier is anti-armour (`PB_AT`). With the pack it carries `weapon_acf_bazooka` (the engine AI fires it at
 NPC enemies); with `--no-sweps` it carries the HL2 `weapon_rpg` as a prop. In **both** modes PB also launches its own guided
-missile (`lua/pb/sv_infantry_at.lua`), because the engine AI never picks a vehicle as an enemy (since combat-2 the
+missile (`lua/pb/sv_infantry_at.lua` fires it, `sv_infantry_missile.lua` guides it), because the engine AI never picks a vehicle as an enemy (since combat-2 the
 pack's own launcher is fired by PB too, see the last section):
 
 - Body: an `rpg_missile` made non-solid. PB's 10 Hz sweep is the contact fuse, plus a 260 u proximity fuse. (In run f1
   the engine's own touch explosion and lost targets left 4 of 7 missiles undetonated. Runs combat-mbt: 13/13 detonated.)
-- Two kinds (`KINDS` in `sv_infantry_at.lua`). **Guided anti-tank rocket** against ground targets: the HEAT round,
+- Two kinds (`KINDS` in `sv_infantry_missile.lua`). **Guided anti-tank rocket** against ground targets: the HEAT round,
   among ACF's rocket and missile specs (and HEAT StandoffRatio 0-0.45), whose ACF penetration is nearest 400 mm (live:
   the SPG-9's 73 mm HEAT, 382 mm; the RS82 gave 38 mm, the next step up is the AT-3 at 536 mm), 1900 u/s, command to line of sight: it rides the gunner's sight
   line from his eyes to the target, can loft for a top attack, turns at most 35 deg/s, contact fuse only, and flies
