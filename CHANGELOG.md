@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Spare infantry squads now join the zone the general is actually attacking (or rallying at) instead of a zone the
+  commander ranked on its own; while the general holds, they stay put. New vehicles face that zone as they spawn.
 - A general no longer holds its army back waiting for reinforcements while the vehicle cap is already filled by
   vehicles still being pasted: it now sees the cap exactly as its commander does.
 - When the automatic difficulty sharpens or eases a side mid-war, its vehicles already in the field follow at once

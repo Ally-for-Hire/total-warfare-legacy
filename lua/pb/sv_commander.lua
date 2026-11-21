@@ -38,72 +38,6 @@ hook.Add("PB_ZoneLost", "PB_Cmd", ReplanAll)
 hook.Add("PB_UnitDied", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
 hook.Add("PB_UnitReady", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
 
--- Situation assessment ---------------------------------------------------------------------------
-
-local function Assess(base)
-	local zones = PB.Zones.All()
-	local out = {}
-	local basePos = base:GetPos()
-	local all = Units.All()
-
-	for _, z in ipairs(zones) do
-		local zPos, r = z:GetPos(), z:GetRadius() * 2.2
-		local r2 = r * r
-		local threat, friendly = 0, 0
-		local threatPos = Vector()
-		for _, u in ipairs(all) do
-			if u.Alive and u.Pos and u.Pos:DistToSqr(zPos) < r2 then
-				if PB.BasesHostile(u.Base, base) then
-					threat = threat + u.Power
-					threatPos:Add(u.Pos * u.Power)
-				else
-					friendly = friendly + u.Power
-				end
-			end
-		end
-		if PB.Infantry then
-			PB.Infantry.EachMember(function(n, sq)
-				if IsValid(n) and n:GetPos():DistToSqr(zPos) < r2 then
-					if PB.BasesHostile(sq.Base, base) then
-						threat = threat + 0.2
-						threatPos:Add(n:GetPos() * 0.2)
-					else
-						friendly = friendly + 0.2
-					end
-				end
-			end)
-		end
-		for _, p in ipairs(player.GetAll()) do
-			if PB.PlayerHostileTo(p, base) and p:GetPos():DistToSqr(zPos) < r2 then
-				local w = IsValid(p:GetVehicle()) and 1.2 or 0.3
-				threat = threat + w
-				threatPos:Add(p:GetPos() * w)
-			end
-		end
-
-		local owner = z:GetOwnerBase()
-		local mine = IsValid(owner) and not PB.BasesHostile(owner, base)
-		local dist = zPos:Distance(basePos)
-		local prio, need
-		if mine then
-			prio = threat > 0 and (2 + threat) or 0.25
-			need = threat > 0 and threat * 1.25 or 0
-		else
-			prio = IsValid(owner) and 1.6 or 1.3
-			need = math.max(1, threat * 1.3)
-		end
-		prio = prio / (1 + dist / 9000)
-
-		out[#out + 1] = {
-			Zone = z, Mine = mine, Threat = threat, Friendly = friendly, Prio = prio, Need = need,
-			ThreatPos = threat > 0 and threatPos / threat or nil, Assigned = 0, Dist = dist,
-		}
-	end
-
-	table.sort(out, function(a, b) return a.Prio > b.Prio end)
-	return out
-end
-
 -- Production --------------------------------------------------------------------------------------
 
 --- True when this vehicle type's own brain record (sv_brain.lua, saved per map) shows it almost never reaches its goals
@@ -133,28 +67,6 @@ local function Roster(base)
 	return out
 end
 
-local function EnemyHeaviness(base)
-	local sum, n = 0, 0
-	for _, u in ipairs(Units.All()) do
-		if u.Alive and PB.BasesHostile(u.Base, base) then sum, n = sum + u.Power, n + 1 end
-	end
-	return n > 0 and sum / n or 1
-end
-
--- Picks the ACF type the most urgent unmet job calls for.
-local function WantedRole(infos, base)
-	local heavy = EnemyHeaviness(base)
-	for _, info in ipairs(infos) do
-		if info.Assigned < info.Need then
-			-- Holding ground against armor: standoff guns; taking it: MBTs.
-			if info.Threat >= 1.5 or heavy >= 2 then return info.Mine and "SPG" or "MBT" end
-			if not info.Mine and info.Threat == 0 then return info.Dist > 3500 and "LT" or "Transport" end
-			return info.Threat > 0 and "MBT" or "IFV"
-		end
-	end
-	return heavy >= 2 and "MBT" or "IFV"
-end
-
 -- Handing slots back ------------------------------------------------------------------------------------------------
 -- The cap rules live in sv_quota.lua. An over-share base whose rival is starved at a full cap hands back one dormant
 -- vehicle no player is near every YIELD_EVERY s (recycled with the usual refund).
@@ -178,7 +90,7 @@ local function Yield(base, s, mine, now)
 end
 Cmd.Yield = Yield
 
-local function Produce(base, s, infos, live, now, r)
+local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
 	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
@@ -187,7 +99,7 @@ local function Produce(base, s, infos, live, now, r)
 	local options = Roster(base)
 	if #options == 0 then return end
 
-	local want = r and AFFINITY[r.Want] and r.Want or WantedRole(infos, base) -- the general asks for a counter
+	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
 	local points = base:GetPoints()
 	local best, bestScore, dream, dreamScore = nil, 0, nil, 0
 	for _, e in ipairs(options) do
@@ -226,9 +138,9 @@ local function Produce(base, s, infos, live, now, r)
 	base:SetPoints(points - price)
 	s.Pending = s.Pending + 1
 
-	-- Face the first objective.
+	-- Face the general's objective (else its rally zone).
 	local yaw = base:GetAngles().y
-	if infos[1] then yaw = (infos[1].Zone:GetPos() - base:GetPos()):Angle().y end
+	if IsValid(focus) then yaw = (focus:GetPos() - base:GetPos()):Angle().y end
 
 	V.Enqueue({
 		Base = base, Entry = best, Yaw = yaw,
@@ -282,12 +194,7 @@ local function Strategize(base, s, mine)
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")
 	local ply = huntId and Player(tonumber(huntId))
 	s.HuntTarget = IsValid(ply) and ply or nil
-	local infos = Assess(base)
-	local focus = r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
-	for i, info in ipairs(infos) do
-		if info.Zone == focus then table.remove(infos, i) table.insert(infos, 1, info) break end
-	end
-	return r, infos
+	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
 end
 
 --- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
@@ -325,14 +232,14 @@ PB.Sched.Every("commander", 1, function(now)
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
 				local done = PB.Sched.Span("commander.plan")
-				local r, infos = Strategize(base, s, mine)
+				local r, focus = Strategize(base, s, mine)
 				done()
 				done = PB.Sched.Span("commander.infantry")
-				if PB.Infantry then PB.Infantry.Plan(base, mine, infos) end
+				if PB.Infantry then PB.Infantry.Plan(base, mine, focus) end
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)
-				if now >= (s.BackoffUntil or 0) then Produce(base, s, infos, #mine, now, r) end
+				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 				done()
 			end
 		end
