@@ -111,8 +111,8 @@ The server packer and the shared codec are tested headless (`dev/tests/run_tests
 
 ## Hooks that would make the recorder more precise (not added; other workers own these files)
 
-- `sv_unit.lua` `Unit:SetOrder`: `hook.Run("PB_UnitOrder", self, Order)` (now detected by polling, up to 0.5 s late).
-- `sv_unit.lua` `Unit:Repath` callback: `hook.Run("PB_UnitPath", self, Path)` (also polled).
+- `sv_unit_route.lua` `Unit:SetOrder`: `hook.Run("PB_UnitOrder", self, Order)` (now detected by polling, up to 0.5 s late).
+- `sv_unit_route.lua` `Unit:Repath` callback: `hook.Run("PB_UnitPath", self, Path)` (also polled).
 - `sv_vehicles.lua` `FindSpawnSpot`: `hook.Run("PB_SpawnProbe", Pos, Ok, Reason)` for real hull/nav rejects in the spawn overlay.
 - `sv_commander.lua` `Produce`: `hook.Run("PB_Purchase", Base, Entry, BuyCtx, Cands)` (purchases are logged at `PB_UnitReady`, so failed pastes are only seen through `LastError`).
 - `sv_scheduler.lua`: a `PB_SchedError` hook in the task/job error paths (now caught through `OnLuaError`).
