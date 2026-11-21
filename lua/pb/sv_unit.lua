@@ -94,7 +94,6 @@ Units.Meta = Unit
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
-local UNSEEN_HITS, UNSEEN_WINDOW, RELOCATE_DIST, RELOCATE_COOLDOWN = 3, 20, 700, 30
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
 local GHOST_DT = 0.2 -- ghost travel step interval (Unit:GhostStep, sv_unit_dormancy.lua)
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
@@ -115,6 +114,7 @@ local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 -- Constants the unit's other files (sv_unit_*.lua) share.
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
+Units.K.UNSEEN_WINDOW = 20 -- s: unseen hits this close together count as one attack (BreakContact)
 
 function Units.All() return Units.List end
 function Units.Count() return #Units.List end
@@ -574,178 +574,7 @@ end
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
--- Hull-down: holding with a known threat, a vehicle looks for a spot near its hold point where the gun sees the threat
--- over a crest while the hull is hidden (world line from gun height clear, from mid-hull height blocked), and moves
--- there. HD_PER candidates are scored per slow tick (one ground and two line traces each), so a search of HD_N spots
--- costs 3 * HD_N traces spread over HD_N / HD_PER half-seconds, never a burst. A finished search is kept until the threat
--- bearing turns more than HD_TURN degrees or the order changes; with no threat nothing runs.
-local HD_N, HD_PER, HD_RETRY, HD_TURN, HD_LEASH2 = 13, 2, 15, 30, 600 * 600
-local HD_RING = { { 0, 0 }, { 220, 0 }, { 220, 45 }, { 220, -45 }, { 220, 90 }, { 220, -90 }, { 440, 0 }, { 440, 30 },
-	{ 440, -30 }, { 440, 60 }, { 440, -60 }, { 220, 135 }, { 220, -135 } } -- { radius, degrees off the threat bearing }
-local HdTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
-local HdFrom, HdTo = Vector(), Vector()
-local function HdClear(x, y, z, tx, ty, tz)
-	HdFrom:SetUnpacked(x, y, z)
-	HdTo:SetUnpacked(tx, ty, tz)
-	HdTr.start, HdTr.endpos = HdFrom, HdTo
-	util.TraceLine(HdTr)
-	return not HdTr.output.Hit
-end
-
---- The point a holding vehicle should face: a visible target, a recent hit's direction, or a watched contact. Numbers.
-function Unit:ThreatPoint(now)
-	local tgt = self.Target
-	local p = tgt and tgt.Visible and tgt.Point
-	if p then return p.x, p.y, p.z end
-	if self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
-		local d = self.ThreatDir
-		return self.Pos.x + d.x * 1500, self.Pos.y + d.y * 1500, self.Pos.z + 60
-	end
-	local w = self.Watch
-	if w then return w.x, w.y, w.z end
-end
-
-function Unit:HullDown(now)
-	if not (self.InHold and self.Arrived and self.Diff.HullDown and self.Order and self.Order.Pos) then self.HdI = nil return end
-	if not self.HdI and now < (self.HdNext or 0) then return end
-	local tx, ty, tz = self:ThreatPoint(now)
-	if not tx then self.HdI = nil return end
-	local px, py = self.Pos.x, self.Pos.y
-	local yaw = math_deg(math.atan2(ty - py, tx - px))
-	if not self.HdI then
-		-- Start a search only when the threat bearing moved since the last one.
-		if self.HdYaw and math_abs(math_NormalizeAngle(yaw - self.HdYaw)) < HD_TURN then self.HdNext = now + HD_RETRY return end
-		local g = Units.GroundAt(px, py, self.Pos.z)
-		local gunH = g and self:Muzzle().z - g
-		if not gunH or gunH < 50 then self.HdYaw, self.HdNext = yaw, now + HD_RETRY return end -- no hull to hide below the gun
-		self.HdI, self.HdYaw, self.HdGunH, self.HdG0, self.HdBestS, self.HdBestX, self.HdBestY = 1, yaw, gunH, g, -1, px, py
-	end
-	local h = self.Order.Pos
-	local gunH, hullH = self.HdGunH, self.HdGunH * 0.45
-	for _ = 1, HD_PER do
-		local i = self.HdI
-		local c = HD_RING[i]
-		local a = math_rad(self.HdYaw + c[2])
-		local x, y = px + c[1] * math_cos(a), py + c[1] * math.sin(a)
-		local dx, dy = x - h.x, y - h.y
-		local g = i == 1 and self.HdG0 or dx * dx + dy * dy <= HD_LEASH2 and Units.GroundAt(x, y, self.Pos.z) -- spot 1 is where it stands
-		if g and (self.Amphibious or not Units.Wet(x, y, g, true)) and HdClear(x, y, g + gunH, tx, ty, tz) then -- never a wet spot
-			local s = HdClear(x, y, g + hullH, tx, ty, tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
-			if s > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = s, x, y end
-			if s == 2 and i == 1 then self.HdI = HD_N end -- already hull-down where it stands
-		end
-		self.HdI = self.HdI + 1
-		if self.HdI > HD_N then break end
-	end
-	if self.HdI <= HD_N then return end
-	self.HdI, self.HdNext = nil, now + HD_RETRY
-	local bx, by = self.HdBestX, self.HdBestY
-	self.HullDownSpot = self.HdBestS == 2
-	if self.HdBestS < 2 or (bx - px) ^ 2 + (by - py) ^ 2 < 80 * 80 then return end
-	local g = self:ClearAt(bx, by, self.Pos.z)
-	if not g then return end
-	self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "hulldown", { Vector(bx, by, g) }, false, 1
-	self.Arrived, self.InHold = false, false
-end
-
--- Combat death: a vehicle that can no longer fight is a wreck, not a unit that keeps driving, aiming and holding its
--- base's cap. Out of ammo (every crate empty or gone) is death at once. Heavily damaged (HEAVY_DAMAGE of the settled
--- mass left), crewed by fewer than CREW_LEFT of its crew or by no living driver or no living gunner, without a working
--- engine, or without a working gun is death after its grace (ACF's legality checks disable parts for a few seconds).
--- Parts are listed once after the paste settles, so a check walks only those few parts.
-local HEAVY_DAMAGE, CREW_LEFT = 0.5, 0.5
-local function Depots() local cv = PB.CV.Resupply return cv ~= nil and cv:GetBool() end -- sv_resupply.lua
-local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 }
-local function Working(list)
-	local n = 0
-	for i = 1, #list do
-		local e = list[i]
-		if IsValid(e) and not e.Disabled then n = n + 1 end
-	end
-	return n
-end
-local function Listed(t, name, out)
-	local v = PB.ACFLink(t, name)
-	if type(v) ~= "table" then return out end
-	for k, x in pairs(v) do
-		local e = (type(k) ~= "number" and IsValid(k)) and k or (IsValid(x) and x) or nil
-		if e then out[#out + 1] = e end
-	end
-	return out
-end
-
--- ACF crew take G-force damage from frame-to-frame position (acf_crew EnforceGForces: 5 G hurts, 9 G kills) and ACF
--- destroys the whole contraption at 4 dead crew. PB moves vehicles by position (fake drive, the unseen hand-off, unstick
--- lifts), which reads as huge G: vehicles drove off fine and then blew up. A PB crew gets its own crew type without G
--- damage (shells, fire and spall still kill it); the shared ACF crew type is never touched.
-local NO_G = { Damages = false }
-function Units.GuardCrew(crews)
-	for i = 1, #crews do
-		local c = crews[i]
-		local real = IsValid(c) and c.CrewType
-		if real and not real.PB_Guard then
-			local g = setmetatable({ Damages = false }, { __index = real.GForceInfo or NO_G })
-			c.PB_RealCrewType = real
-			c.CrewType = setmetatable({ PB_Guard = true, GForceInfo = g }, { __index = real })
-		end
-	end
-end
-
-function Units.UnguardCrew(crews)
-	for i = 1, #crews do
-		local c = crews[i]
-		if IsValid(c) and c.PB_RealCrewType then c.CrewType, c.PB_RealCrewType = c.PB_RealCrewType, nil end
-	end
-end
-
-function Unit:ListCombatParts()
-	local crews, crates = {}, {}
-	for _, ent in ipairs(self.Ents) do
-		if IsValid(ent) then
-			local c = ent:GetClass()
-			if c == "acf_crew" then crews[#crews + 1] = ent elseif c == "acf_ammo" then crates[#crates + 1] = ent end
-		end
-	end
-	local t = IsValid(self.Ctrl) and self.Ctrl:GetTable() or {}
-	self.CombatParts = { Crews = crews, Crates = crates, Engines = Listed(t, "Engines", {}), Weapons = Listed(t, "Weapons", {}) }
-end
-
---- The reason this vehicle can no longer fight, or nil. Returns the reason and whether it counts at once.
-function Unit:OutOfFight()
-	local p = self.CombatParts
-	if not p then return end
-	if #p.Crates > 0 then
-		local rounds = 0
-		for i = 1, #p.Crates do
-			local c = p.Crates[i]
-			if IsValid(c) then
-				-- A crate that reports no count (another ACF version) is never read as empty.
-				rounds = rounds + (tonumber(c.Amount) or math.huge)
-			end
-		end
-		-- With supply depots an empty vehicle drives home and rearms (the retreat in Unit:Slow); without, it is done.
-		if rounds <= 0 and not Depots() then return "no_ammo", true end
-	end
-	if self.Health < HEAVY_DAMAGE then return "heavy_damage", true end
-	if #p.Crews > 0 then
-		local alive, driver, gunner, hasDriver, hasGunner = 0, false, false, false, false
-		for i = 1, #p.Crews do
-			local c = p.Crews[i]
-			local role = c.PB_Role
-			if role == nil and IsValid(c) then role = tostring(c.CrewTypeID or "") c.PB_Role = role end
-			if role == "Driver" then hasDriver = true elseif role == "Gunner" then hasGunner = true end
-			if IsValid(c) and c.IsAlive ~= false then
-				alive = alive + 1
-				if role == "Driver" then driver = true elseif role == "Gunner" then gunner = true end
-			end
-		end
-		if alive < #p.Crews * CREW_LEFT or (hasDriver and not driver) or (hasGunner and not gunner) then return "crew" end
-	end
-	local engines, weapons = #p.Engines > 0 and Working(p.Engines), #p.Weapons > 0 and Working(p.Weapons)
-	if engines == 0 and weapons == 0 then return "knocked_out" end
-	if engines == 0 then return "immobile" end
-	if weapons == 0 then return "disarmed" end
-end
+local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s out of the fight before death (Unit:OutOfFight)
 
 --- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
 --- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route (a route that leads away
@@ -849,7 +678,7 @@ function Unit:Slow(now)
 	-- Retreat: badly hurt -> home, recycled for a partial refund; only out of main-gun ammo -> the side's nearest depot
 	-- (its HQ or a zone it holds uncontested, sv_resupply.lua), rearmed there and back in the fight.
 	local order = self.Order
-	local depots = Depots()
+	local depots = Units.DepotsOn()
 	local supply = PB.Resupply
 	if (not order or order.Type ~= "retreat") and (self.Diff.Retreat > 0 or depots) then
 		local noAmmo = self:OutOfAmmo()
@@ -1331,53 +1160,6 @@ function Unit:OutOfAmmo()
 	return g.State ~= "Loaded"
 end
 
--- Damage attribution: who shot us (lets units react to unseen attackers).
-hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
-	local victim = ent.PB_Unit
-	if not victim or not victim.Alive or not dmgInfo or not dmgInfo.GetInflictor then return end
-	local inf = dmgInfo:GetInflictor()
-	local attacker = IsValid(inf) and inf.PB_Unit
-	victim.LastHit = CurTime()
-	if victim.Dormant then victim:WakeUp("hit") end
-	-- Hits from something it cannot see (one shell damages many parts: hits closer than 0.5 s are one) feed BreakContact.
-	local hitNow = CurTime()
-	if not (victim.Target and victim.Target.Visible) and hitNow - (victim.UnseenLast or -99) > 0.5 then
-		if hitNow - (victim.UnseenLast or -99) > UNSEEN_WINDOW then victim.UnseenHits = 0 end
-		victim.UnseenHits, victim.UnseenLast = (victim.UnseenHits or 0) + 1, hitNow
-	end
-	victim.LastDmg = { Type = dmgInfo.GetDamageType and dmgInfo:GetDamageType() or 0, Class = IsValid(inf) and inf:GetClass() or "none", Amount = dmgInfo.GetDamage and dmgInfo:GetDamage() or 0, At = CurTime() }
-	if attacker and attacker ~= victim then
-		victim.LastAttacker = attacker
-		if attacker.Pos and victim.Pos then
-			victim.ThreatDir = (attacker.Pos - victim.Pos):GetNormalized()
-			victim.ThreatTime = CurTime()
-		end
-	elseif dmgInfo.Origin and victim.Pos then
-		victim.ThreatDir = (dmgInfo.Origin - victim.Pos):GetNormalized()
-		victim.ThreatTime = CurTime()
-	end
-end)
-
--- A destroyed or removed part takes its mass off its unit's health at once (dev/docs/MODEL.md G2).
-hook.Add("EntityRemoved", "PB_UnitMass", function(ent)
-	local u = ent.PB_Unit
-	local m = u and ent.PB_Mass
-	if m and u.Alive and u.MassNow then
-		u.MassNow = u.MassNow - m
-		ent.PB_Mass = nil
-	end
-end)
-
--- Engine damage (fall, crush, world, blast) never passes the ACF hook; keep the biggest recent hit per type for diagnosis.
-hook.Add("EntityTakeDamage", "PB_EngineDamage", function(ent, dmgInfo)
-	local unit = ent.PB_Unit
-	if not unit or not unit.Alive then return end
-	local t = unit.EngineDmg or {}
-	unit.EngineDmg = t
-	local typeValue = dmgInfo:GetDamageType()
-	t[typeValue] = (t[typeValue] or 0) + dmgInfo:GetDamage()
-end)
-
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
@@ -1438,51 +1220,6 @@ function Unit:Recycle()
 	end
 	hook.Run("PB_UnitRecycled", self)
 	self:Despawn(0)
-end
-
--- Break contact ------------------------------------------------------------------------------------
--- Never stand and die: hit UNSEEN_HITS times within UNSEEN_WINDOW s by something it cannot see (a hidden gun, a peeker
--- behind cover), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane, a little
--- back) onto clear dry ground, and holds there; the commander's next order replaces it. Not while retreating; at most
--- once per RELOCATE_COOLDOWN s.
-Units.Relocations = Units.Relocations or 0
-function Unit:BreakContact(now)
-	if (self.UnseenHits or 0) < UNSEEN_HITS or now - (self.UnseenLast or -99) > UNSEEN_WINDOW then return false end
-	if now < (self.NextRelocate or 0) or (self.Order and self.Order.Type == "retreat") then return false end
-	if self.Target and self.Target.Visible then return false end
-	self.UnseenHits = 0
-	if now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30 end
-	local dir = self.ThreatDir
-	if not dir then local a = math_random() * 6.2832 dir = Vector(math.cos(a), math.sin(a), 0) end
-	if self:Sidestep(dir.x, dir.y, now) then
-		if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
-		return true
-	end
-	return false
-end
-
---- Moves RELOCATE_DIST sideways to the flat direction (Dx, Dy) (a little back from it) onto clear dry ground, either
---- side, as a "relocated" order the commander's next order replaces. At most once per RELOCATE_COOLDOWN s.
-function Unit:Sidestep(dx, dy, now)
-	if now < (self.NextRelocate or 0) then return false end
-	self.NextRelocate = now + RELOCATE_COOLDOWN
-	local l = math_sqrt(dx * dx + dy * dy)
-	if l < 1e-6 then return false end
-	dx, dy = dx / l, dy / l
-	local px, py = -dy, dx
-	local first = math_random() < 0.5 and 1 or -1
-	for _, side in ipairs({ first, -first }) do
-		local x = self.Pos.x + px * side * RELOCATE_DIST - dx * 200
-		local y = self.Pos.y + py * side * RELOCATE_DIST - dy * 200
-		local g = self:ClearAt(x, y, self.Pos.z)
-		if g then
-			local o = self.Order or {}
-			self:SetOrder({ Type = o.Type or "defend", Zone = o.Zone, Pos = Vector(x, y, g), Task = o.Task, Relocated = true })
-			Units.Relocations = Units.Relocations + 1
-			return true
-		end
-	end
-	return false
 end
 
 --- Drive lane interval for this vehicle now (the drive level of detail: DRIVE_DT_FAR at the top of this file).
@@ -1578,3 +1315,5 @@ if not Units.LodStep and include then include("pb/sv_unit_render.lua") end -- li
 if not Unit.Sense and include then include("pb/sv_unit_sense.lua") end -- likewise
 if not Unit.Drive and include then include("pb/sv_unit_drive.lua") end -- likewise
 if not Unit.Repath and include then include("pb/sv_unit_route.lua") end -- likewise
+if not Unit.HullDown and include then include("pb/sv_unit_tactics.lua") end -- likewise
+if not Units.DepotsOn and include then include("pb/sv_unit_health.lua") end -- likewise (Slow calls Units.DepotsOn)
