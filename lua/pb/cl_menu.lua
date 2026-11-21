@@ -198,7 +198,7 @@ local function Open()
 		endBtn:SetWide(110)
 		endBtn:DockMargin(0, 0, 6, 0)
 		endBtn.DoClick = function()
-			Derma_Query(LT("End the war? Every army and all their vehicles are removed."), "PB", LT("End the war"), function() PB.Cmd("war_end", {}) end, LT("Keep it"))
+			Derma_Query(LT("End the war? The armies it placed and all their vehicles are removed; bases you placed yourself stay."), "PB", LT("End the war"), function() PB.Cmd("war_end", {}) end, LT("Keep it"))
 		end
 
 		local hudBox = bottom:Add("DCheckBoxLabel")

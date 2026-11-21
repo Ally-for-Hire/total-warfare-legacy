@@ -119,7 +119,7 @@ when it is out of date).
 | `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |
 | `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
 | `pb_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/pb/sv_vnav.lua |
-| `pb_war_end` | End the current war: every PB base, its units and the auto zones are removed. | lua/pb/sv_war.lua |
+| `pb_war_end` | End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base. | lua/pb/sv_war.lua |
 | `pb_war_start` | Start a war where the (host) player is aiming, same as the menu's Start a war here. | lua/pb/sv_war.lua |
 
 ## Hooks PB fires
