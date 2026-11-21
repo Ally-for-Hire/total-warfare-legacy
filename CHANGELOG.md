@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Every Settings slider now covers its setting's full range (several stopped short: 64 vehicles of 128, a 180 s capture
+  time of 600, ...), so a value set from the console no longer snaps back the next time someone drags the slider.
 - Changing a performance, debug or maintenance setting (load governor, vehicle lanes, faked drive, the debug recorder,
   ...) no longer posts a server chat line to every player; gameplay settings still announce their change.
 - Turning `pb_vnav` off takes effect at once (vehicles stop routing on the lanes); turning it on mid-session builds them.
