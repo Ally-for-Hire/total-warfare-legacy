@@ -173,6 +173,8 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 157 | Review P1-10 + P3: remaining splits and cleanup | queued | see REVIEW.md | O |
 | 158 | Owner: generalized, intellectual, fully algorithmic AI (SAIN-like: per-bot knowledge, suppression, hearing, cover, squad coordination) so it feels like a real server with real fighting | queued | after 153-155 | O |
 | 159 | Owner: mobility from the vehicle itself (measure each contraption's real speed, accel, turn rate, climb), then drive it with simple math on that model; also navigation research for the best, cheapest solution | queued | after 153, with 155 nav | O |
+| 160 | Owner: I cannot hurt the vehicles with my own stuff | live probe dmgcheck: every hit refused by PB_SafeZones (sv_factions); the vehicles staged 333 and 447 u from home inside the 2500 u safe radius, which made them invulnerable for as long as they stayed home (ACF permissions: mode none, allowed) | the safe zone is spawn protection only: unit.InSafe = at home, never left, within pb_safe_zone_time (new, 20 s) of activation; AtHome (geometric) for retreat arrival; soldiers get PB_ShieldUntil at spawn and PB.SoldierShielded for damage and targeting. Tests: hands_test (4), Sense stub. Live: dmgcheck no refusals, unit at 1829 u from home hittable, no PB error | F |
+| 161 | Owner: soldiers do not hold weapons correctly; animation distance should be longer or follow line of sight so fights look right from far away | queued | | O |
 
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
@@ -618,3 +620,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-20: dev files moved under dev/; dev/tools/package.py builds the shippable mod (STATE 150).
 - 2026-11-20: owner review saved as dev/docs/REVIEW.md and queued (STATE 151-157); AI and mobility asks queued (158-159).
 - 2026-11-20: review P0-1: ending a war keeps hand-placed bases (STATE 151).
+- 2026-11-20: safe zone is spawn protection only; players can hurt PB vehicles at home (STATE 160).

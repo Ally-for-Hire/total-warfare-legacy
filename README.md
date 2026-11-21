@@ -88,8 +88,9 @@ bundled entries refresh from ACF's packs on every map load.
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
-- **Safe zones:** inside its own base radius a PB vehicle cannot be damaged and does not fire
-  (spawn protection; no spawn camping). Enemies path around hostile safe zones.
+- **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
+  does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
+  anywhere, including at home. Enemies path around hostile safe zones.
 - Pastes are attributed to the base's placer (or an online admin) for ACF/AD2 permission checks,
   but never land in their undo list, cleanup list or entity limits. With nobody online, bases pause.
 - Players cannot enter PB vehicle seats.
@@ -101,7 +102,7 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_menu` | open the PB Menu |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw` | server settings (also in the menu) |
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings` | client HUD toggles (minimal by default: zone markers and the hunted warning) |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 

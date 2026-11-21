@@ -861,6 +861,41 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		MsgN("[PB-live] banter written")
 		return
 	end
+	-- dmgcheck: why a player cannot hurt PB vehicles. Per unit: safe-zone state and distance; for one ACF part each,
+	-- every ACF_PreDamageEntity hook is called with a stand-in damage info whose attacker is the host (read-only; ACF's
+	-- permission hook only reads), and the ones that refuse are listed with their source.
+	if args[1] == "dmgcheck" then
+		local host = player.GetHumans()[1]
+		local fake = { GetAttacker = function() return host end, GetInflictor = function() return host end, GetType = function() return 0 end }
+		local out = { Host = IsValid(host) and host:Nick() or "none", SafeZoneOn = PB.CV.SafeZone:GetBool(), ACFCheck = ACF and ACF.Check ~= nil, Units = {} }
+		local hooks = hook.GetTable().ACF_PreDamageEntity or {}
+		for id, u in ipairs(PB.Units.List or {}) do
+			if #out.Units >= 12 then break end
+			local r = { Id = id, InSafe = u.InSafe, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Refused = {} }
+			if IsValid(u.Base) and u.Pos then r.DistToBase, r.Exclusion = math.floor(u.Base:GetPos():Distance(u.Pos)), u.Base:GetExclusion() end
+			local part
+			for _, e in ipairs(u.Ents or {}) do if IsValid(e) and e.ACF then part = e break end end
+			part = part or (IsValid(u.Baseplate) and u.Baseplate) or nil
+			if IsValid(part) then
+				r.Part = part:GetClass()
+				r.Owner = tostring(part.CPPIGetOwner and part:CPPIGetOwner() or "?")
+				r.HasACF = part.ACF ~= nil
+				if ACF and ACF.Check then r.ACFCheck = tostring(ACF.Check(part)) end
+				for name, fn in pairs(hooks) do
+					local ok, res = pcall(fn, part, nil, fake)
+					if not ok or res == false then
+						local info = debug.getinfo(fn, "S")
+						r.Refused[#r.Refused + 1] = tostring(name) .. " -> " .. (ok and "false" or ("error: " .. tostring(res):sub(1, 80))) .. " (" .. info.short_src .. ":" .. info.linedefined .. ")"
+					end
+				end
+			end
+			out.Units[#out.Units + 1] = r
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/dmgcheck.json", util.TableToJSON(out, true))
+		return
+	end
+
 	-- bases: each base entity's faction, collision group and solid type (bases collide with nothing: pb_base/init.lua).
 	if args[1] == "bases" then
 		local out = {}

@@ -388,7 +388,7 @@ function D.WhyNotShooting(u, now, ctx)
 	ctx = ctx or {}
 	if not u.Alive then return "It is dead." end
 	if not u.Activated then return "It is still activating after its paste." end
-	if u.InSafe and ctx.SafeZone then return "It is inside its own base safe zone, where PB vehicles never fire." end
+	if u.InSafe and ctx.SafeZone then return "It has spawn protection (just spawned inside its own base), so it does not fire yet." end
 	if (u.GunsOffUntil or 0) > now then return fmt("Its guns are paused for %.0f s after an ACF gun error (fault %d).", u.GunsOffUntil - now, u.GunFaults or 0) end
 	if ctx.HasGun == false then return "It has no working main gun (destroyed, or the dupe has none)." end
 	if ctx.NoAmmo then return "Its main gun is out of ammunition." end

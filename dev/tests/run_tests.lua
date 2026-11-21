@@ -1258,7 +1258,7 @@ do
 		and M(With({}), 0, { Speed = 30 }):find("30 km/h") and M(With({ Arrived = true }), 0):find("holding") and M(With({ Alive = false }), 0):find("dead"),
 		"debug why-moving: one sentence per cause")
 	local S = D.WhyNotShooting
-	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("safe zone") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
+	Check(S(With({ InSafe = true }), 0, { SafeZone = true }):find("spawn protection") and S(With({ GunsOffUntil = 9, GunFaults = 1 }), 0):find("paused")
 		and S(With({}), 0):find("no target") and S(With({ Target = { Visible = false } }), 0):find("line of sight")
 		and S(With({ Target = { Visible = true }, AimValid = true }), 0):find("engaging") and S(With({}), 0, { HasGun = false }):find("no working main gun"),
 		"debug why-shooting: one sentence per cause")

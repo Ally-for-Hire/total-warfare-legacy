@@ -53,4 +53,17 @@ return function(check, root)
 	check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
 	CurTime = savedCT
 	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor
+
+	-- Spawn protection, not a home fortress: a soldier at home is shielded only within safe_zone_time of spawning.
+	local savedCV, savedCT = PB.CV, CurTime
+	PB.CV = setmetatable({ SafeZone = { GetBool = function() return true end }, SafeZoneTime = { GetFloat = function() return 20 end } }, { __index = savedCV })
+	local home = { Valid = true, GetExclusion = function() return 2500 end, GetPos = function() return Vector(0, 0, 0) end }
+	local soldier = { PB_ShieldUntil = 120 }
+	CurTime = function() return 110 end
+	check(PB.SoldierShielded(soldier, home, Vector(300, 0, 0)) == true, "safe zone: a soldier just spawned at home is protected")
+	check(PB.SoldierShielded(soldier, home, Vector(4000, 0, 0)) == false, "safe zone: protection ends outside the home radius")
+	CurTime = function() return 130 end
+	check(PB.SoldierShielded(soldier, home, Vector(300, 0, 0)) == false, "safe zone: after safe_zone_time a soldier at home can be hurt")
+	check(PB.SoldierShielded({}, home, Vector(300, 0, 0)) == false, "safe zone: a soldier with no spawn time has no protection")
+	PB.CV, CurTime = savedCV, savedCT
 end

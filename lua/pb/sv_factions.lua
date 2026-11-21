@@ -166,6 +166,11 @@ function PB.InSafeZone(base, pos)
 	return base:GetPos():DistToSqr(pos) < r * r
 end
 
+--- True while a soldier has spawn protection: inside its own base radius and within safe_zone_time of spawning.
+function PB.SoldierShielded(ent, base, pos)
+	return PB.CV.SafeZone:GetBool() and CurTime() < (ent and ent.PB_ShieldUntil or 0) and PB.InSafeZone(base, pos)
+end
+
 function PB.InAnySafeZone(pos)
 	for base in pairs(Bases) do
 		if IsValid(base) and PB.InSafeZone(base, pos) then return base end
@@ -202,21 +207,21 @@ hook.Add("InitPostEntity", "PB_WrapLethal", WrapLethalCheck)
 timer.Create("PB_WrapLethalWatch", 15, 0, WrapLethalCheck) -- survives ACF Lua refreshes
 WrapLethalCheck()
 
--- Safe zones: PB vehicles inside their own base radius take no ACF damage. Bases themselves are
--- always immune.
+-- Spawn protection: a PB vehicle or soldier just spawned inside its own base radius takes no ACF damage (unit.InSafe,
+-- PB.SoldierShielded). Bases themselves are always immune.
 hook.Add("ACF_PreDamageEntity", "PB_SafeZones", function(ent)
 	if ent.PB_Indestructible then return false end
 
 	local unit = ent.PB_Unit
 	if unit and PB.CV.SafeZone:GetBool() and unit.InSafe then return false end
 	local sq = ent.PB_Squad
-	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return false end
+	if sq and PB.SoldierShielded(ent, sq.Base, ent:GetPos()) then return false end
 end)
 
--- Soldiers are as safe in their own base as its vehicles are (engine damage too: bullets, blasts).
+-- Soldiers have the same spawn protection as vehicles (engine damage too: bullets, blasts).
 hook.Add("EntityTakeDamage", "PB_SafeZoneSoldiers", function(ent)
 	local sq = ent.PB_Squad
-	if sq and PB.CV.SafeZone:GetBool() and PB.InSafeZone(sq.Base, ent:GetPos()) then return true end
+	if sq and PB.SoldierShielded(ent, sq.Base, ent:GetPos()) then return true end
 end)
 
 -- ACF hits on PB infantry are scaled by pb_soldier_acf_damage. ACF's squishy damage applies them through TakeDamage in

@@ -649,13 +649,13 @@ function Unit:Sense(now)
 		elseif k == 2 then
 			local n, sq = r, aux[slot]
 			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
-			-- their own safe zone are immune: shooting them only wastes ammo.
+			-- their spawn protection are immune: shooting them only wastes ammo.
 			if (riflemen or n.PB_AT) and PB.BasesHostile(sq.Base, myBase) then
 				local dx, dy, dz = grid.X[slot] - myPos.x, grid.Y[slot] - myPos.y, grid.Z[slot] - myPos.z
 				local d = dx * dx + dy * dy + dz * dz
 				if d < range2 then
 					SPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot])
-					if not (safe and PB.InSafeZone(sq.Base, SPos)) and IsValid(n) then AddCand(nil, n, nil, d, 0.2) end
+					if not (safe and PB.SoldierShielded(n, sq.Base, SPos)) and IsValid(n) then AddCand(nil, n, nil, d, 0.2) end
 				end
 			end
 		else
@@ -1603,7 +1603,11 @@ function Unit:Slow(now)
 	end
 	self.LastHealth = self.Health
 
-	self.InSafe = PB.InSafeZone(self.Base, self.Pos)
+	-- Spawn protection only: at home, never left, and within safe_zone_time of activation. Staying home is no shield.
+	local home = PB.InSafeZone(self.Base, self.Pos)
+	if not home then self.LeftHome = true end
+	self.AtHome = home
+	self.InSafe = home and not self.LeftHome and now - (self.ActivatedAt or now) < PB.CV.SafeZoneTime:GetFloat()
 
 	if now >= (self.NextRefresh or 0) then
 		self.NextRefresh = now + 3
@@ -1626,7 +1630,7 @@ function Unit:Slow(now)
 	end
 	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
-	if order and order.Type == "retreat" and (self.Arrived or self.InSafe and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
+	if order and order.Type == "retreat" and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		return self:Recycle()
 	end
 

@@ -459,7 +459,7 @@ return function(check, root)
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
 	local sv = {
 		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
-		InAny = PB.InAnySafeZone, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
+		InAny = PB.InAnySafeZone, Shielded = PB.SoldierShielded, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
 	}
 	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
 	PB.CV.SafeZone = { GetBool = function() return true end }
@@ -467,6 +467,7 @@ return function(check, root)
 	local safeAt = nil
 	PB.InSafeZone = function(_, p) return safeAt ~= nil and p.x == safeAt end
 	PB.InAnySafeZone = function() return false end
+	PB.SoldierShielded = function(_, _, p) return safeAt ~= nil and p.x == safeAt end
 	player.GetAll = function() return {} end
 	util.TraceLine = function(t) local o = t.output or {} o.Fraction, o.Hit, o.Entity = 1, false, nil return o end
 	local function Plate(x) return { Valid = true, WorldSpaceCenter = function() return Vector(x, 0, 0) end } end
@@ -527,6 +528,7 @@ return function(check, root)
 	check(me.Target == nil, "sense: a contraption out of ammo is dropped")
 	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
 	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
+	PB.SoldierShielded = sv.Shielded
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 
 	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck.
