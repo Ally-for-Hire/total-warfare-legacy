@@ -240,6 +240,37 @@ local function GcAdd(key, k0)
 	if d > 0 then P.Gc[key] = P.Gc[key] + d end
 	return collectgarbage("count")
 end
+-- Where a slow part's time goes (P.Spikes[i].Prof, ms): the engine and ACF calls a factory makes, timed only while PB's
+-- own factory call runs (the originals are back before it returns, also on error). Wrappers are made once, so a part
+-- costs a few table writes.
+local PROF_KEYS = { "PhysicsInit", "SetModel", "Spawn" }
+local ProfOrig, ProfMs, ProfWrap = {}, {}, {}
+for _, key in ipairs(PROF_KEYS) do
+	ProfWrap[key] = function(...)
+		local t0 = SysTime()
+		local a, b, c = ProfOrig[key](...)
+		ProfMs[key] = ProfMs[key] + (SysTime() - t0) * 1000
+		return a, b, c
+	end
+end
+ProfWrap.Activate = function(...)
+	local t0 = SysTime()
+	local a, b, c = ProfOrig.Activate(...)
+	ProfMs.Activate = ProfMs.Activate + (SysTime() - t0) * 1000
+	return a, b, c
+end
+local function ProfCreate(v)
+	local meta, acf = FindMetaTable and FindMetaTable("Entity"), ACF
+	if meta then for _, key in ipairs(PROF_KEYS) do ProfOrig[key], ProfMs[key] = meta[key], 0 meta[key] = ProfWrap[key] end end
+	local hasAct = acf and type(acf.Activate) == "function"
+	if hasAct then ProfOrig.Activate, ProfMs.Activate = acf.Activate, 0 acf.Activate = ProfWrap.Activate end
+	local ok, ent = pcall(Create, v)
+	if meta then for _, key in ipairs(PROF_KEYS) do meta[key] = ProfOrig[key] end end
+	if hasAct then acf.Activate = ProfOrig.Activate end
+	return ok, ent
+end
+P.ProfMs = ProfMs
+
 local function Spawn(job, k, src)
 	local s0, g0 = SysTime(), collectgarbage("count")
 	local v = table.Copy(src) -- the cached dupe is never modified
@@ -254,7 +285,7 @@ local function Spawn(job, k, src)
 	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
 	local prevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
-	local ok, ent = pcall(Create, v)
+	local ok, ent = ProfCreate(v)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = prevSpawning end
 	gk = GcAdd("Create", gk)
 	CaptureJob = nil
@@ -275,7 +306,8 @@ local function Spawn(job, k, src)
 		local sp = P.Spikes
 		if #sp >= 16 then table.remove(sp, 1) end
 		sp[#sp + 1] = { At = CurTime(), Class = v.Class, Model = tostring(v.Model), Ms = ms, CreateMs = (s1 - s0) * 1000,
-			GcKb = math.floor(collectgarbage("count") - g0) }
+			GcKb = math.floor(collectgarbage("count") - g0),
+			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate } }
 	end
 end
 

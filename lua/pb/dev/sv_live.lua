@@ -107,7 +107,9 @@ function L.Build(withHooks)
 	local r = {
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
 		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
-		PB = { AvgMs = sched.AvgMs, PeakMs = sched.PeakMs, HeapKB = floor(collectgarbage("count")) },
+		PB = { AvgMs = sched.AvgMs, PeakMs = sched.PeakMs, HeapKB = floor(collectgarbage("count")),
+			-- what the slow PB ticks (over 30 ms) spent their time on, and the GC steps that could not be split
+			Slow = sched.Slow, GcLong = sched.GcLong or 0, GcLongMaxMs = sched.GcLongMaxMs or 0, GcLongLast = sched.GcLongLast, GcCycles = sched.GcCycles or 0 },
 		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
@@ -125,7 +127,8 @@ function L.Build(withHooks)
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
 			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
 		},
-		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
+		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks,
+			Last = PB.Paste and PB.Paste.Last, Worst = PB.Paste and PB.Paste.Stats, Spikes = PB.Paste and PB.Paste.Spikes } or nil,
 	}
 	r.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	r.Recycles = PB.Units and PB.Units.Recycles or {}
