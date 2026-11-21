@@ -23,6 +23,8 @@ when it is out of date).
 | `pb_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/pb/sh_config.lua |
 | `pb_at_squads_per_base` | 1 | 0 - 6 | Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles). | lua/pb/sh_config.lua |
 | `pb_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/pb/sh_config.lua |
+| `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other in chat; each line signals what that general just decided. | lua/pb/sv_banter.lua |
+| `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sv_banter.lua |
 | `pb_budget_ms` | 2.0 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend (excluding pastes). | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
@@ -165,6 +167,7 @@ Each file's own first comment line (docs/ARCHITECTURE.md has how they fit togeth
 | `lua/pb/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
 | `lua/pb/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
 | `lua/pb/sv_ambience.lua` | Distant war (docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
+| `lua/pb/sv_banter.lua` | General banter: the generals trash-talk each other in chat, and every line is a true signal of what the speaker's general just decided... |
 | `lua/pb/sv_brain.lua` | PB brains (docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |

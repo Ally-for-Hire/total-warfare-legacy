@@ -301,6 +301,9 @@ local function Strategize(base, s, mine)
 		g = PB.General.New({ Name = name, Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
 		s.General = g
 	end
+	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a general made before banter existed (Lua refresh)
+		g.Intent, g.IntentBase = function(kind, zone) if PB.Banter then PB.Banter.Intent(base, kind, zone) end end, base
+	end
 	local r = g:Think(PB.Intel.World(base, mine, RolesOf(base)))
 	for _, o in ipairs(r.Orders) do
 		local u = o.Unit.Ref

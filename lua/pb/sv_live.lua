@@ -104,7 +104,7 @@ function L.Build(withHooks)
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
 			TurnChanges = PB.Units and PB.Units.TurnChanges or 0, ThrottleChanges = PB.Units and PB.Units.ThrottleChanges or 0,
-			SeatSkipped = PB.ACFGuards and PB.ACFGuards.SeatSkipped or 0, SeatGuard = PB.ACFGuards and ACF and ACF.GenerateLuaSeat == PB.ACFGuards.SeatGuarded or false,
+			BanterSaid = PB.Banter and PB.Banter.Said or 0, SeatSkipped = PB.ACFGuards and PB.ACFGuards.SeatSkipped or 0, SeatGuard = PB.ACFGuards and ACF and ACF.GenerateLuaSeat == PB.ACFGuards.SeatGuarded or false,
 			Stalls = PB.Units and PB.Units.StallWhy or {}, Deaths = PB.Units and PB.Units.DeathWhy or {}, WaterEscapes = PB.Units and PB.Units.WaterEscapes or 0, Drowned = PB.Units and PB.Units.Drowned or 0,
 			NavStrictMiss = PB.Nav and PB.Nav.Stats and PB.Nav.Stats.StrictMiss or 0,
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
@@ -845,6 +845,22 @@ concommand.Add("pb_live_report", function(ply, _, args)
 		return
 	end
 	-- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
+	-- banter: whether the general banter is loaded, lines said, and per base its general's decision counts and whether
+	-- its intent callback is hooked up (sv_banter.lua).
+	if args[1] == "banter" then
+		local out = { Loaded = PB.Banter ~= nil, Said = PB.Banter and PB.Banter.Said or 0, Generals = {} }
+		for _, b in ipairs(PB.ActiveBases()) do
+			local g = b.PBState and b.PBState.General
+			local st = g and g.Stats or {}
+			out.Generals[#out.Generals + 1] = { Base = b:GetFactionName(), General = g ~= nil, Hooked = g ~= nil and rawget(g, "Intent") ~= nil and g.IntentBase == b,
+				Assaults = st.Assaults, Switches = st.Switches, Abandons = st.Abandons, Fallbacks = st.Fallbacks, Thinks = st.Thinks,
+				Target = g and g.Main and g.Main.Target and tostring(g.Main.Target) or nil, State = g and g.Main and g.Main.State or nil }
+		end
+		file.CreateDir("pb_live")
+		file.Write("pb_live/banter.json", util.TableToJSON(out, true))
+		MsgN("[PB-live] banter written")
+		return
+	end
 	if args[1] == "squads" then
 		local out = {}
 		for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do

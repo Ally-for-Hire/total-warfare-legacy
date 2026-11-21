@@ -92,13 +92,27 @@ local G = {}
 G.__index = G
 
 function Gen.New(opts)
-	local s = setmetatable({ Groups = {}, Of = {}, Last = {}, NextGroup = 0, Name = "?", Log = function() end, Abandoned = {},
+	local s = setmetatable({ Groups = {}, Of = {}, Last = {}, NextGroup = 0, Name = "?", Log = function() end, Intent = function() end, Abandoned = {},
 		Owned = {}, LostAt = {}, Slot = {}, NextSlot = 0,
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
 			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for k, v in pairs(opts or {}) do s[k] = v end
 	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Cfg })
 	return s
+end
+
+local HUNTED = { inf = "your infantry", arty = "your artillery", heavy = "your heavy tank", armor = "your tank", light = "your light vehicle" }
+
+--- Raises a decision as an intent (Intent(kind, zone name); sv_banter.lua voices it). A hunt of a single contact
+--- raises "hunt" once, when it is picked, naming what is hunted.
+function G:Tell(kind, z)
+	local f = self.Intent
+	if not (f and z) then return end
+	if not z.Hunt then return f(kind, z.Name or z.Id) end
+	if kind == "objective" then
+		local cls = next(z.EnemyCls or {})
+		f("hunt", HUNTED[cls] or "your raider")
+	end
 end
 
 function G:NewGroup(task, target)
@@ -434,11 +448,13 @@ function G:Think(w)
 			self.Abandoned[z.Id] = true
 			stats.Abandons = stats.Abandons + 1
 			self.Log(string.format("let %s go (enemy %.0f; not worth the units now)", tostring(z.Name or z.Id), z.Enemy))
+			self:Tell("abandon", z)
 		end
 	end
 	local cur = main.Target and zById[main.Target]
 	if cur and cur.Owner == 1 and cur.Contact <= 0 then
 		self.Log(string.format("took %s", tostring(cur.Name or cur.Id)))
+		self:Tell("took", cur)
 		self:EndAssault(main, true)
 		main.Target, main.State, main.Wave, cur = nil, "stage", nil, nil
 	end
@@ -453,6 +469,7 @@ function G:Think(w)
 		else main.Rally, main.RallyZone = self:RallyFor(best, w, main.Cost) end
 		cur = best
 		self.Log(string.format("objective %s (enemy est %.0f, need %.0f, offence %.0f, value %.0f)", tostring(best.Name or best.Id), best.Enemy, bestNeed, off, bestU))
+		self:Tell("objective", best)
 	end
 
 	-- 4. Pressure: cheap units take empty zones and probe enemy zones whose estimate has faded, for tempo and intel.
@@ -531,10 +548,12 @@ function G:Think(w)
 					stats.Forced = (stats.Forced or 0) + 1
 					main.Learn = false -- a launch under the threshold on purpose: it must not teach the threshold
 					self.Log(string.format("NO PROGRESS: assault %s with %d units anyway (%.0f vs est %.0f, at the unit cap)", tostring(cur.Name or cur.Id), gotN, got, e))
+					self:Tell("forced", cur)
 				else
 					stats.MinLaunchRatio = min(stats.MinLaunchRatio, got / max(e, 1))
 					stats.MinLaunchMargin = min(stats.MinLaunchMargin or huge, got / max(e, 1) / self.Ratio) -- >= 1: never under the threshold
 					self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(cur.Name or cur.Id), gotN, got, e, got / max(e, 1)))
+					self:Tell("assault", cur)
 				end
 			end
 		else
@@ -546,6 +565,7 @@ function G:Think(w)
 				stats.AssaultTimeouts = (stats.AssaultTimeouts or 0) + 1
 				self:EndAssault(main, false)
 				self.Log(string.format("assault on %s ran out of time; regrouping", tostring(cur.Name or cur.Id)))
+				self:Tell("timeout", cur)
 			-- A forced wave (no progress) went in under strength on purpose: it falls back only once it has lost half of
 			-- what it launched with, not at once (live: the first forced wave turned back on the next think).
 			elseif (main.Forced and wave < (main.LaunchCost or 0) * 0.5) or (not main.Forced and wave < e * cfg.FallbackRatio) or not next(main.Wave) then -- an emptied wave regroups even against nothing
@@ -553,6 +573,7 @@ function G:Think(w)
 				stats.Fallbacks = stats.Fallbacks + 1
 				self:EndAssault(main, false)
 				self.Log(string.format("fall back from %s to regroup (%.0f left vs %.0f)", tostring(cur.Name or cur.Id), wave, e))
+				self:Tell("fallback", cur)
 			end
 		end
 	end

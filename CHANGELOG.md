@@ -72,6 +72,9 @@
 - Zones are contested only by comparable power: one soldier no longer freezes a zone four tanks hold.
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
+### Added
+- The two generals trash-talk each other in chat; every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
+
 ### Fixed
 - No more ACF `CheckLimit` errors when a PB vehicle's baseplate seat is regenerated.
 - Vehicles wiggle less: they steer with as few presses as possible, drive straight until they must turn, and stop
