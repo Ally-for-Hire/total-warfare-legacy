@@ -78,6 +78,29 @@ PB.CV = {
 	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8, { Group = "players" }),
 }
 
+-- Each player's own settings (HUD, sound): metadata in PB.ClientCVInfo on both realms, the convar only on the client
+-- (PB.ClientCV; nil on the server). UserInfo: the server may read it from the player.
+PB.ClientCVInfo = PB.ClientCVInfo or {}
+local function ClientVar(name, default, help, userInfo, min, max, opts)
+	PB.ClientCVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = (opts and opts.Group) or "hud" }
+	if CLIENT then return CreateClientConVar("pb_" .. name, tostring(default), true, userInfo, help, min, max) end
+end
+
+PB.ClientCV = {
+	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers).", true),
+	HudUnits      = ClientVar("hud_units", 0, "Show PB unit markers and labels.", true),
+	HudTactics    = ClientVar("hud_tactics", 0, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
+	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),
+	HudFeed       = ClientVar("hud_feed", 0, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).", true),
+	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.", true),
+	HudRings      = ClientVar("hud_rings", 0, "Draw capture-zone rings on the ground.", false),
+	HudScale      = ClientVar("hud_scale", 1, "Size of the PB HUD text and markers (0.75 - 2).", false, 0.75, 2),
+	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).", false),
+	Ambience      = ClientVar("ambience", 1, "Hear and see distant PB battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
+	Stingers      = ClientVar("stingers", 1, "Radio stinger when your side takes or loses a zone.", true, nil, nil, { Group = "sound" }),
+	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
+}
+
 -- Vehicle types: the same type names ACF uses for its bundled public dupes
 -- (data_static/acf_public_dupes/*/pack.txt). Traits drive how each type fights:
 --   StopToShoot  halt briefly for an accurate main-gun shot

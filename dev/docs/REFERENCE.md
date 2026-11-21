@@ -71,19 +71,18 @@ when it is out of date).
 
 | Convar | Default | What it does | File |
 |---|---|---|---|
-| `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/cl_ambience.lua |
-| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/cl_hud.lua |
-| `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/cl_hud.lua |
-| `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/cl_hud.lua |
-| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long. | lua/pb/cl_hud.lua |
-| `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/cl_hud.lua |
-| `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/cl_hud.lua |
-| `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/cl_hud.lua |
-| `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/cl_hud.lua |
-| `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/cl_hud.lua |
-| `pb_live_focus` | 1 | Internal: 1 while the game window has focus. | lua/pb/cl_hud.lua |
-| `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/cl_ambience.lua |
-| `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone. | lua/pb/cl_ambience.lua |
+| `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/sh_config.lua |
+| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/sh_config.lua |
+| `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
+| `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |
+| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long. | lua/pb/sh_config.lua |
+| `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/sh_config.lua |
+| `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/sh_config.lua |
+| `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/sh_config.lua |
+| `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/sh_config.lua |
+| `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/sh_config.lua |
+| `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/sh_config.lua |
+| `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone. | lua/pb/sh_config.lua |
 
 ## Console commands
 

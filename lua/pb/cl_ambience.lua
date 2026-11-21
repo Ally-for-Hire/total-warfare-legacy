@@ -4,7 +4,7 @@
 -- every client has. Cost: per event one table and one sound; per frame, with nothing pending, two length checks.
 
 PB = PB or {}
-local Var = CreateClientConVar("pb_ambience", "1", true, true, "Hear and see distant PB battles (directional, delayed by the speed of sound).")
+local Var = PB.ClientCV.Ambience
 
 local SOUND_SPEED = 13504 -- u/s (343 m/s at 1 u = 1 in)
 local CUE_DIST = 500      -- the sound is placed this far toward the event: directional, never attenuated away
@@ -62,7 +62,7 @@ end
 
 -- Capture stingers (sv_ambience.lua Sting): a radio click around a tone. 1 your side took a zone, 2 your side lost one,
 -- 3 a zone near you changed hands. HL2 sounds only.
-local StingVar = CreateClientConVar("pb_stingers", "1", true, true, "Radio stinger when your side takes or loses a zone.")
+local StingVar = PB.ClientCV.Stingers
 local STING = {
 	[1] = { "npc/combine_soldier/vo/on1.wav", "buttons/blip1.wav", 115, 0.55, "npc/combine_soldier/vo/off1.wav" },
 	[2] = { "npc/combine_soldier/vo/on2.wav", "ambient/alarms/warningbell1.wav", 100, 0.35, "npc/combine_soldier/vo/off2.wav" },
@@ -80,7 +80,7 @@ net.Receive(PB.Net.Zone, function()
 end)
 
 -- Radio barks from the player's own side (sv_ambience.lua A.Bark): a squelch, an HL2 radio line, a squelch.
-local RadioVar = CreateClientConVar("pb_radio", "1", true, true, "Hear your side's radio (contact, unit down, displacing).")
+local RadioVar = PB.ClientCV.Radio
 local BARK = {
 	[1] = { "npc/combine_soldier/vo/contact.wav", "npc/combine_soldier/vo/contactconfim.wav", "npc/combine_soldier/vo/engaging.wav", "npc/combine_soldier/vo/targetmyradial.wav" },
 	[2] = { "npc/combine_soldier/vo/onedown.wav", "npc/combine_soldier/vo/heavyresistance.wav", "npc/combine_soldier/vo/overwatchrequestreinforcement.wav" },

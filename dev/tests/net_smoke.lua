@@ -336,6 +336,7 @@ local Zones = {}
 PB.ClientZones = Zones
 net.ReadUInt, net.ReadInt, net.ReadString, net.ReadBool, net.ReadColor = ClientNet.ReadUInt, ClientNet.ReadInt, ClientNet.ReadString, ClientNet.ReadBool, ClientNet.ReadColor
 net.Receive = function(name, fn) Recv[name] = fn end
+PB.ClientCV = setmetatable({}, { __index = function() return CreateClientConVar() end }) -- sh_config.lua ClientVar, every one on
 dofile(Rel("lua/pb/cl_hud.lua"))
 
 -- fake zone entity

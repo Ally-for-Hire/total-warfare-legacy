@@ -75,7 +75,9 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 Server convars: `Var("name", default, "one-line help", min, max, opts)` in `sh_config.lua` (it becomes `pb_name`, never
 a `CreateConVar` in the system's own file); `opts` = `{ Group = "perf", Apply = "live"|"new"|"rebuild", Notify = false }`
 (Notify false: a perf or debug switch, changed without a chat line to every player); metadata lands in `PB.CVInfo`. Client
-ones: `CreateClientConVar` in the client file. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
+ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `PB.ClientCV` table of
+`sh_config.lua` (metadata in `PB.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
+whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
 until you do).
 
 ## Add player-facing text

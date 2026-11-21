@@ -15,6 +15,7 @@ STR = r'"((?:[^"\\]|\\.)*)"'
 VAR = re.compile(r'\w+\s*=\s*Var\(\s*' + STR + r'\s*,\s*([^,]+?)\s*,\s*' + STR + r'(?:\s*,\s*([^,\)]+)\s*,\s*([^,\)]+))?(?:\s*,\s*\{[^}]*\})?\s*\)')
 CVAR = re.compile(r'CreateConVar\(\s*' + STR + r'\s*,\s*' + STR + r'\s*,\s*[^,]+,\s*' + STR + r'(?:\s*,\s*([^,\)]+)\s*,\s*([^,\)]+))?')
 CLCVAR = re.compile(r'CreateClientConVar\(\s*' + STR + r'\s*,\s*' + STR + r'\s*,\s*[^,]+,\s*[^,]+,\s*' + STR)
+CLVAR = re.compile(r'\w+\s*=\s*ClientVar\(\s*' + STR + r'\s*,\s*([^,]+?)\s*,\s*' + STR)  # sh_config.lua: Key = ClientVar("name", default, "help", ...)
 CMD = re.compile(r'concommand\.Add\(\s*' + STR)
 CMD_HELP = re.compile(r'end,\s*nil,\s*' + STR + r'\s*\)')
 HOOK = re.compile(r'hook\.Run\(\s*"(PB_[A-Za-z0-9_]+)"')
@@ -80,7 +81,10 @@ def build():
                 rng = f"{m.group(4).strip()} - {m.group(5).strip()}" if m.group(4) else ""
                 server.setdefault(m.group(1), (m.group(2), rng, m.group(3), rel))
         for m in CLCVAR.finditer(text):
-            client[m.group(1)] = (m.group(2), m.group(3), rel)
+            if not m.group(3).startswith("Internal:"):  # engine-side state (pb_live_focus), not a setting
+                client[m.group(1)] = (m.group(2), m.group(3), rel)
+        for m in CLVAR.finditer(text):
+            client["pb_" + m.group(1)] = (m.group(2).strip().strip('"'), m.group(3), rel)
         for m in CMD.finditer(text):
             name = m.group(1)
             # the help string is the next "end, nil, "..." )" after this concommand.Add
