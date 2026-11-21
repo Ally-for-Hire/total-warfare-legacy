@@ -149,6 +149,20 @@ function Unit:Nudge(upright)
 	end
 end
 
+local ROLLBACK_MAX, ROLLBACK_SPEED, ROLLBACK_COAST = 12, 110, 1.2 -- per vehicle life; u/s backwards; s of coasting
+--- A vehicle with no reverse gear nosed into a wall cannot leave it under power: a short roll back (one impulse sized by
+--- what simulates, as in Unit:Nudge), coasting on full lock so the nose swings away. Bounded per life.
+function Unit:RollBack(now)
+	local bp = self.Baseplate
+	local phys = IsValid(bp) and bp:GetPhysicsObject()
+	if not phys or not IsValid(phys) then return end
+	self.RollBacks = (self.RollBacks or 0) + 1
+	local total = math.min(self.InitialMass or phys:GetMass(), phys:GetMass() * 1.6)
+	phys:Wake()
+	phys:ApplyForceCenter(bp:GetForward() * (-total * ROLLBACK_SPEED) + UP * total * 15)
+	self.CoastUntil = now + ROLLBACK_COAST
+end
+
 local function StallLog(u, rung)
 	local w = tostring(u.Why)
 	Units.StallWhy[w] = (Units.StallWhy[w] or 0) + 1
@@ -207,7 +221,13 @@ function Unit:Unstick(now, why)
 	end
 	if self.Blocker and self.Blocker.Id and self.Id > self.Blocker.Id and self.BlockT and now - self.BlockT < 3 then back = back + 1.2 end -- the later id gives way for longer
 	self.RecoverUntil = now + back
-	if n >= 2 then
+	-- Reverse unless marked NoReverse; that mark is retried every second rung (a wedged tail looks the same as no reverse
+	-- gear, and Unit:DriveStep clears it once the vehicle backs). A NoReverse vehicle nosed into the world rolls back.
+	self.RecoverBack = not self.NoReverse or n % 2 == 0
+	if self.NoReverse and (self.Why == "blocked_world" or self.Why == "stuck_driving") and (self.RollBacks or 0) < ROLLBACK_MAX then
+		self:RollBack(now)
+	end
+	if n >= 2 and self.WantsMove then -- a stall while turning to fight is no fault of the route
 		PB.Nav.MarkBad(self.Pos + self.Baseplate:GetForward() * ((self.Footprint or 150) + 120), 4 + n)
 		self.RouteTried[self.RouteKey or "std"] = true
 		self:ReportRoute(0)

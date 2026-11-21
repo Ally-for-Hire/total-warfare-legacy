@@ -109,6 +109,7 @@ local DRIVE_DT_FAR, DRIVE_LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
 local FAST_DT_FAR = 0.4
+local STALL_TRAVEL_SQR, STALL_TURN = 40 * 40, 20 -- net u of travel / degrees of turn that end a stall window
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -167,7 +168,10 @@ function Unit:DriveStep(now)
 		self.Wheeled = (ct.CanSteer or (c.GetForceCarSteering and c:GetForceCarSteering())) and true or false
 	end
 	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
-	if not self.NoReverse then
+	if self.NoReverse then
+		-- Retried reverse (Unit:Unstick) that does back: the mark was a wedged tail, not a missing gear.
+		if (self.CmdThr or 0) == -1 and self.Vel:Dot(fwd) < -40 then self.NoReverse, self.NoReverseHits = false, 0 end
+	else
 		if (self.CmdThr or 0) == -1 then
 			self.BackSince = self.BackSince or now
 			if now - self.BackSince > 1.2 then
@@ -470,14 +474,23 @@ function Unit:SlowStuck(now)
 	local moving = speed >= 2 or (IsValid(phys) and math_abs(phys:GetAngleVelocity().z) > 8)
 	self.Moving = moving
 	if moving then self.YieldTotal = math_max(0, self.YieldTotal - 0.25) end
-	if self.WantsMove and now >= self.RecoverUntil and not moving then
-		self.StuckTime = self.StuckTime + SLOW_DT
-		if self.StuckTime > 2.5 then
-			self.StuckTime = 0
-			self:Unstick(now)
+	-- A stall is wanting to move (or holding the throttle while turning to fight: no neutral steer) without net progress
+	-- since the stall began. One fast sample is no progress: a nose grinding on a wall jitters back and forth.
+	local pressing = self.WantsMove or (self.CmdThr or 0) ~= 0
+	if pressing and now >= self.RecoverUntil then
+		local sp, p = self.StuckPos, self.Pos
+		if not self.StuckOn or p:DistToSqr(sp) > STALL_TRAVEL_SQR or math_abs(math_NormalizeAngle((self.LastYaw or 0) - self.StuckYaw)) > STALL_TURN then
+			if sp then sp:SetUnpacked(p.x, p.y, p.z) else self.StuckPos = Vector(p.x, p.y, p.z) end -- the window starts here
+			self.StuckOn, self.StuckYaw, self.StuckTime = true, self.LastYaw or 0, 0
+		else
+			self.StuckTime = self.StuckTime + SLOW_DT
+			if self.StuckTime > 2.5 then
+				self.StuckOn, self.StuckTime = false, 0
+				self:Unstick(now)
+			end
 		end
 	else
-		self.StuckTime = 0
+		self.StuckOn, self.StuckTime = false, 0
 	end
 	-- In water (at least half under): back out, then make for the nearest dry nav node before the rest of the route (a
 	-- repath from inside the water led deeper: live, one IFV logged 8 escapes in a row); the lane counts as failed.

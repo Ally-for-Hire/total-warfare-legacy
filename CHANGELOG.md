@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles no longer sit staring at a wall. One grinding its nose on a wall, or pushing into one while turning toward an
+  enemy, now counts as stuck and backs off; a vehicle with no reverse gear rolls back on full lock instead of driving
+  into the wall again, and one wrongly marked as having no reverse finds out it does.
 - Several setting descriptions said something the code does not do; they now match it (`pb_engage_range`,
   `pb_budget_ms`, `pb_at_range`, `pb_at_cooldown`, `pb_governor`, `pb_stingers`). A saved base can no longer set a
   spawn exclusion below 500, the setting's own minimum.
