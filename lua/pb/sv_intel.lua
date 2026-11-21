@@ -213,9 +213,9 @@ function Intel.World(base, mine, roles)
 	i:Sweep(now, obs)
 	local threats = i:Threats(now)
 	Intel.ZoneEstimates(zones, threats)
-	local foes = {} -- enemy bases are fixed, visible structures: every general knows where they are
+	local foes, foeR = {}, {} -- enemy bases are fixed, visible structures: every general knows where they are and how big
 	for _, b in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
-		if b ~= base and PB.BasesHostile(b, base) then foes[#foes + 1] = b:GetPos() end
+		if b ~= base and PB.BasesHostile(b, base) then foes[#foes + 1], foeR[#foes + 1] = b:GetPos(), b:GetExclusion() end
 	end
 	-- At the cap: the commander buys nothing more (this base's own cap, the global governor-scaled one, or its fair share of it), so waiting
 	-- will not strengthen the army (sv_commander.lua refuses a purchase on either).
@@ -224,7 +224,7 @@ function Intel.World(base, mine, roles)
 	local global = PB.Gov and PB.Gov.MaxUnits and PB.Gov.MaxUnits() or (PB.CV.MaxUnits and PB.CV.MaxUnits:GetInt()) or math.huge
 	local atCap = (base.GetMaxUnits and own >= base:GetMaxUnits()) or (PB.Units and PB.Units.All and #PB.Units.All() >= global)
 		or (PB.Commander and PB.Commander.OverShare and PB.Commander.OverShare(base, own)) or false
-	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes,
+	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
 		AtCap = atCap }
 end
 

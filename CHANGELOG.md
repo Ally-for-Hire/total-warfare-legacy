@@ -78,6 +78,7 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- No spawn camping: AI units leave enemies sitting in their own base alone unless those enemies fight back.
 - Soldiers point their weapon at what they shoot, run with the gun up while fighting, and keep animating far
   away while you can see them.
 - Opening the PB menu to every player (`pb_menu_admin_only 0`) no longer lets them despawn everything or end the war:

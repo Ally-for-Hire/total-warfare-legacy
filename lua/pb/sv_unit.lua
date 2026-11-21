@@ -642,7 +642,9 @@ function Unit:Sense(now)
 		local k, r = kind[slot], ref[slot]
 		if k == 1 then
 			local o = r
-			if o ~= self and o.Alive and o.Activated and o.Pos and PB.BasesHostile(o.Base, myBase) and not o.InSafe then
+			-- No spawn camping: a unit still at home is fair game only while it fights (has a visible target).
+			if o ~= self and o.Alive and o.Activated and o.Pos and PB.BasesHostile(o.Base, myBase) and not o.InSafe
+				and not (safe and o.AtHome and not (o.Target and o.Target.Visible)) then
 				local d = o.Pos:DistToSqr(myPos)
 				if d < range2 then AddCand(o, nil, nil, d, o.Power) end
 			end
@@ -655,7 +657,9 @@ function Unit:Sense(now)
 				local d = dx * dx + dy * dy + dz * dz
 				if d < range2 then
 					SPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot])
-					if not (safe and PB.SoldierShielded(n, sq.Base, SPos)) and IsValid(n) then AddCand(nil, n, nil, d, 0.2) end
+					if not (safe and (PB.SoldierShielded(n, sq.Base, SPos) or (not n.Enemy and PB.InSafeZone(sq.Base, SPos)))) and IsValid(n) then
+						AddCand(nil, n, nil, d, 0.2) -- a soldier at home is a target only while it fights (no spawn camping)
+					end
 				end
 			end
 		else

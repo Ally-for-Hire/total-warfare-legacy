@@ -148,7 +148,8 @@ local function AddXYZ(e, x, y, z)
 	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
 end
 
-local ScanNear = {}
+local ScanNear, GridPos = {}, Vector()
+local function SPosOf(grid, slot) GridPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot]) return GridPos end
 function ENT:Scan()
 	local base = self.PB_Base
 	Here, N = self:GetPos(), 0
@@ -160,16 +161,20 @@ function ENT:Scan()
 	grid.Build(CurTime())
 	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
 	local view = self.Wep and self.Wep.Range or 3200
+	local camp = PB.CV.SafeZone:GetBool()
 	ViewR2 = view * view
 	for i = 1, grid.Near(Here.x, Here.y, view, ScanNear) do
 		local slot = ScanNear[i]
 		local k, r = kind[slot], ref[slot]
 		if k == 2 then
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
-			if PB.BasesHostile(aux[slot].Base, base) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+			-- No spawn camping (pb_safe_zone): enemies still at home are targets only while they fight.
+			local sb = aux[slot].Base
+			if PB.BasesHostile(sb, base) and (r.Enemy or not (camp and PB.InSafeZone(sb, SPosOf(grid, slot)))) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif k == 1 then
 			local u = r
-			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) then Add(u.Baseplate, u.Pos) end
+			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) and not u.InSafe
+				and not (camp and u.AtHome and not (u.Target and u.Target.Visible)) then Add(u.Baseplate, u.Pos) end
 		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT or PB.PlayerHostileTo(r, base)) then
 			Add(r, r:GetPos())
 		end

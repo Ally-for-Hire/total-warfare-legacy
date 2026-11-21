@@ -644,6 +644,9 @@ end
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
 dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
+Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
+	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
+	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
 do -- one income formula; a difficulty out of range is clamped instead of indexing nil
 	local SavedD = PB.Difficulty
 	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }

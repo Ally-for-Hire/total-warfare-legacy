@@ -486,6 +486,14 @@ return function(check, root)
 	check(t1 ~= nil and t1.Unit == near and t1.Acquired == 10 and t1.Visible == true, "sense: the nearer visible enemy vehicle is the target")
 	me:Sense(11)
 	check(me.Target == t1 and t1.Acquired == 10 and t1.LastSeen == 11, "sense: the same target keeps its record and acquisition time")
+	-- No spawn camping: an enemy vehicle still at home is skipped while it does not fight, taken once it does.
+	near.AtHome, me.Target = true, nil
+	me:Sense(11.2)
+	check(me.Target ~= nil and me.Target.Unit == far, "spawn camp: an idle enemy at its own base is no target; the next enemy is")
+	near.Target, me.Target = { Visible = true }, nil
+	me:Sense(11.4)
+	check(me.Target ~= nil and me.Target.Unit == near, "spawn camp: an enemy at its own base that is fighting is a target")
+	near.AtHome, near.Target, me.Target = nil, nil, t1
 	safeAt = nil
 	near.Pos, near.Baseplate = Vector(9500, 0, 0), Plate(9500)
 	me:Sense(12)

@@ -90,7 +90,9 @@ bundled entries refresh from ACF's packs on every map load.
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
 - **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
   does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
-  anywhere, including at home. Enemies path around hostile safe zones.
+  anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
+  shoot at an enemy still inside its own base while that enemy is fighting, and generals never send a hunt into an
+  enemy base.
 - Pastes are attributed to the base's placer (or an online admin) for ACF/AD2 permission checks,
   but never land in their undo list, cleanup list or entity limits. With nobody online, bases pause.
 - Players cannot enter PB vehicle seats.
