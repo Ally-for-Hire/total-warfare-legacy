@@ -36,7 +36,7 @@ The big button is one of: *Start a war here* (admin, fewer than two sides), *Wai
 (disabled, non-admin), *Fight for the side that needs help*, *Leave X*. Admin-only buttons are hidden for non-admins, not
 greyed out. *End the war* asks for confirmation (it removes every army).
 
-### Server flow for "Start a war here" (`lua/pb/sv_war.lua`, decisions in `sv_netcheck.lua`)
+### Server flow for "Start a war here" (`lua/pb/sv_war.lua`, ground in `sv_war_place.lua`, decisions in `sv_netcheck.lua`)
 
 1. Admin gate (`PB.CanEdit`) and rate limit (cost 8, 4 s cooldown per player, 12 tokens/s with burst 30).
 2. Navigation not ready: remember the request, start the navigation build, tell the player; the war starts by itself on

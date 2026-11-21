@@ -223,6 +223,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_paste_constraints.lua` | Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526) with Player == nil and... |
 | `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
+| `lua/pb/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
 | `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
@@ -239,7 +240,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
-| `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (server picks the ground, names and colours), the problem list with fix buttons, the... |
+| `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked for before navigation is... |
+| `lua/pb/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph, the two bases and the zones between them. |
 | `lua/pb/sv_world.lua` | Nobody fights under the map. |
 | `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |
 | `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |

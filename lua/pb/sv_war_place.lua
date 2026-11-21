@@ -1,0 +1,273 @@
+-- Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph, the two bases and the
+-- zones between them. War.Place(ply, count, add, useNav) makes the bases; War.Tag marks a base as the war's own.
+
+PB.War = PB.War or {}
+local War = PB.War
+local NC = PB.NetCheck
+
+-- Placement ----------------------------------------------------------------------------------------------------------
+
+local DownTrace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local HullTrace = { mask = MASK_SOLID, mins = Vector(-70, -70, 4), maxs = Vector(70, 70, 120), output = {} }
+
+--- Flat, dry, clear ground at (or just under/over) Pos. Returns the ground position or nil.
+local function Ground(pos)
+	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 160), pos - Vector(0, 0, 400)
+	local r = util.TraceLine(DownTrace)
+	if not r.Hit or r.HitSky or r.StartSolid or r.HitNormal.z < 0.9 then return end
+	local g = r.HitPos
+	if bit.band(util.PointContents(g + Vector(0, 0, 24)), CONTENTS_WATER) ~= 0 then return end
+	HullTrace.start, HullTrace.endpos = g, g
+	local h = util.TraceHull(HullTrace)
+	if h.StartSolid or h.Hit then return end
+	return g
+end
+
+-- Open sky above a point: the war belongs on the surface. A generated navmesh can cover large areas under or inside the
+-- map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
+local SkyTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local UpA, UpB = Vector(0, 0, 40), Vector(0, 0, 32768)
+local WetP = Vector()
+local function Outdoors(p)
+	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
+	WetP:SetUnpacked(p.x, p.y, p.z + 24)
+	local cont = util.PointContents and util.PointContents(WetP) or 0
+	if bit.band(cont, CONTENTS_WATER) ~= 0 or bit.band(cont, CONTENTS_SOLID) ~= 0 then return false end
+	SkyTr.start, SkyTr.endpos = p + UpA, p + UpB
+	util.TraceLine(SkyTr)
+	local o = SkyTr.output
+	-- Only a real skybox hit counts. A trace that hits nothing has left the world: from under the map the void above a
+	-- point "hits nothing" too.
+	return o.HitSky == true and not o.StartSolid
+end
+PB.WarOutdoors = Outdoors
+
+local function NavCandidates(anchor)
+	local nav = PB.Nav
+	if not (nav and nav.Ready and nav.Count > 0) then return end
+	local root = nav.Nearest(anchor)
+	local compOf = nav.DryComp or nav.Comp -- dry pieces: no war split across water
+	local comp = root and compOf[root]
+	-- The piece under the crosshair is the war's piece: the player aimed at it, so it is on the surface they can see.
+	-- Its open-sky nodes when it has enough of them, else all of its nodes (some maps report no sky to traces). Other
+	-- pieces (a generated navmesh can have large ones under or inside the map) are never used for an aimed start.
+	if comp and nav.Pos[root]:DistToSqr(anchor) < 1500 * 1500 then
+		local all, sky = {}, {}
+		local stride = math.max(1, math.floor(nav.Count / 3000))
+		for n = 1, nav.Count, stride do
+			if compOf[n] == comp then
+				all[#all + 1] = n
+				if Outdoors(nav.Pos[n]) then sky[#sky + 1] = n end
+			end
+		end
+		local use = #sky >= math.max(20, #all * 0.2) and sky or all
+		local cands, comps = {}, {}
+		local keep = math.max(1, math.floor(#use / 700))
+		for i = 1, #use, keep do
+			local n = use[i]
+			cands[#cands + 1] = nav.Pos[n]
+			comps[#cands] = nav.Comp[n]
+		end
+		if #cands > 0 then return cands, comps end
+	end
+	local stride = math.max(1, math.floor(nav.Count / 1500))
+	-- Sample the graph, counting nodes under open sky per connected piece.
+	local sky, skyBest, skyBestN, outdoor = {}, nil, 0, {}
+	for n = 1, nav.Count, stride do
+		local c = compOf[n]
+		if c and Outdoors(nav.Pos[n]) then
+			outdoor[#outdoor + 1] = n
+			sky[c] = (sky[c] or 0) + 1
+			if sky[c] > skyBestN then skyBest, skyBestN = c, sky[c] end
+		end
+	end
+	if skyBestN > 0 then
+		-- The player's own piece when it has room under the sky; else the piece with the most open ground.
+		if not (comp and (sky[comp] or 0) >= math.min(40, skyBestN * 0.4)) then comp = skyBest end
+		local cands, comps = {}, {}
+		local keep = math.max(1, math.floor(#outdoor / 700))
+		for i = 1, #outdoor, keep do
+			local n = outdoor[i]
+			if compOf[n] == comp then cands[#cands + 1] = nav.Pos[n] comps[#cands] = nav.Comp[n] end
+		end
+		return cands, comps
+	end
+	-- No sky anywhere (an indoor map): the largest connected piece, as before.
+	local counts, best, bestN = {}, nil, 0
+	for n = 1, nav.Count do
+		local c = nav.Comp[n]
+		if c then
+			counts[c] = (counts[c] or 0) + 1
+			if counts[c] > bestN then best, bestN = c, counts[c] end
+		end
+	end
+	if not comp or (counts[comp] or 0) < bestN * 0.4 then comp = best end
+	if not comp then return end
+	local cands, comps = {}, {}
+	local stride2 = math.max(1, math.floor(nav.Count / 700))
+	for n = 1, nav.Count, stride2 do
+		if nav.Comp[n] == comp then cands[#cands + 1] = nav.Pos[n] comps[#cands] = comp end
+	end
+	return cands, comps
+end
+
+PB.WarNavCandidates = NavCandidates
+
+-- Without navigation yet: rings of ground points around the anchor.
+local function RingCandidates(anchor, radius)
+	local cands = {}
+	for ring = 1, 4 do
+		for a = 0, 359, 15 do
+			local r = radius * ring / 3
+			cands[#cands + 1] = Vector(anchor.x + math.cos(math.rad(a)) * r, anchor.y + math.sin(math.rad(a)) * r, anchor.z)
+		end
+	end
+	return cands
+end
+
+-- Hand-placed spawn pairs for known maps (data only; from dev/docs/R7_FINDINGS.md section c, TPG upstream). Never trusted:
+-- a preset is used only when every point has a nav node within PRESET_REACH, then the normal ground checks still apply.
+PB.MapPresets = PB.MapPresets or {
+	gm_emp_arid = { { 13127, -11026 }, { -11004, 12164 } }, gm_emp_bush = { { -11392, -11104 }, { 10060, 11788 } },
+	gm_emp_manticore = { { -6670, -3958 }, { 10288, 2047 } }, gm_emp_midbridge = { { 632, -9715 }, { -628, 9755 } },
+	gm_emp_palmbay = { { -6577, -8994 }, { 8857, 10746 } }, gm_emp_commandergrad = { { 3216, 12558 }, { -7078, -13608 } },
+	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
+}
+local PRESET_REACH = 2500
+local WAR_POINTS, WAR_INCOME = 600, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
+
+local function PresetWants(cands, count)
+	local p = PB.MapPresets[game.GetMap()]
+	if not (p and count == 2 and cands and #cands > 0) then return end
+	local want = {}
+	local x1, y1, x2, y2 = p[1] and p[1][1], p[1] and p[1][2], p[2] and p[2][1], p[2] and p[2][2]
+	if not (NC.Finite(x1) and NC.Finite(y1) and NC.Finite(x2) and NC.Finite(y2)) then return end
+	-- Presets are whole-map team spawns, used as they are: wars are map-wide (they were pulled in to 9000 u apart).
+	local pts = { { x1, y1 }, { x2, y2 } }
+	for i = 1, 2 do
+		local x, y = pts[i][1], pts[i][2]
+		local near = math.huge
+		for _, c in ipairs(cands) do near = math.min(near, (c.x - x) ^ 2 + (c.y - y) ^ 2) end
+		if near > PRESET_REACH ^ 2 then return end -- map version differs or the point is off the drivable area
+		want[i] = { x = x, y = y }
+	end
+	return want
+end
+
+--- Marks Base as made by a war: "End the war" removes it, and it is never written to the map's save.
+function War.Tag(base)
+	if base.SetWarMade then base:SetWarMade(true) end
+	base:SetPersistent(false)
+end
+
+local function BaseAt(ground, face, ply, cfg)
+	local base = ents.Create("pb_base")
+	if not IsValid(base) then return end
+	base:SetPos(ground + Vector(0, 0, 2))
+	base:SetAngles(Angle(0, (face - ground):Angle().y, 0))
+	base:Spawn()
+	base:Activate()
+	if not IsValid(base) then return end
+	if IsValid(ply) then base.PBState.OwnerSID = ply:SteamID64() end
+	if cfg then base:ApplyConfig(cfg) end
+	War.Tag(base)
+	return base
+end
+
+local function ScheduleZones()
+	local function Try()
+		if PB.Nav and PB.Nav.Ready and not PB.Sched.JobRunning("zones_gen") then PB.Zones.AutoGenerate() end
+	end
+	timer.Simple(2.5, Try)
+end
+
+--- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases).
+local function Place(ply, count, add, useNav)
+	local existing = PB.ActiveBases()
+	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
+	local tr = ply:GetEyeTrace()
+	local aimed = tr and tr.Hit and not tr.HitSky
+	local here = aimed and tr.HitPos or ply:GetPos()
+	local yaw = ply:EyeAngles().y
+	local excl = PB.CV.Exclusion:GetFloat()
+
+	local anchor = here
+	if add and existing[1] then anchor = existing[1]:GetPos() end
+	local cands, comps
+	if useNav then cands, comps = NavCandidates(anchor) end
+	local sep
+	if cands and #cands > 0 then
+		sep = NC.WarSeparation(NC.Extent(cands))
+	else
+		sep = 6000
+		cands, comps = RingCandidates(add and anchor or here, sep), nil
+	end
+
+	local want, center = nil, here
+	local anchors = {}
+	for _, b in ipairs(existing) do anchors[#anchors + 1] = { x = b:GetPos().x, y = b:GetPos().y } end
+	if not add then
+		-- A map preset only when the player did not aim anywhere (looking at the sky): an aimed start goes where it points.
+		want = not aimed and PresetWants(cands, count) or nil
+		if want then
+			sep = math.sqrt((want[1].x - want[2].x) ^ 2 + (want[1].y - want[2].y) ^ 2)
+			center = Vector((want[1].x + want[2].x) / 2, (want[1].y + want[2].y) / 2, here.z)
+		else
+			-- Map-wide (owner): the armies stand most of the drivable area apart around its middle; the player's view picks
+			-- the axis (two armies: either side of the line of sight, so the front runs across where they look).
+			local cx, cy = here.x, here.y
+			if useNav and comps then cx, cy = NC.WarCenter(cands) end
+			center = Vector(cx, cy, here.z)
+			want = NC.WantPoints(cx, cy, count == 2 and yaw + 90 or yaw, count, sep / 2)
+		end
+	elseif #existing == 1 then
+		local e = existing[1]:GetPos()
+		local dx, dy = here.x - e.x, here.y - e.y
+		local l = math.sqrt(dx * dx + dy * dy)
+		if l < 500 then dx, dy, l = math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 1 end
+		want = { { x = e.x + dx / l * sep, y = e.y + dy / l * sep } }
+		center = e
+	else
+		local cx, cy = 0, 0
+		for _, a in ipairs(anchors) do cx, cy = cx + a.x, cy + a.y end
+		cx, cy = cx / #anchors, cy / #anchors
+		local ax, ay = anchors[2].x - anchors[1].x, anchors[2].y - anchors[1].y
+		local l = math.max(1, math.sqrt(ax * ax + ay * ay))
+		local side = (#existing % 2 == 0) and 1 or -1
+		want = { { x = cx - ay / l * sep * 0.5 * side, y = cy + ax / l * sep * 0.5 * side } }
+		center = Vector(cx, cy, existing[1]:GetPos().z)
+	end
+
+	local groundOf = {}
+	local picked, relaxed = NC.PickSpots(cands, want, {
+		Comp = comps, Existing = anchors, MinSep = math.max(sep * 0.55, 1200),
+		Valid = function(i) local g = Ground(cands[i]) if g then groundOf[i] = g return true end end,
+	})
+	if #picked < #want then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
+
+	local made = {}
+	for _, i in ipairs(picked) do
+		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
+		local b = BaseAt(groundOf[i], center, ply, { Income = WAR_INCOME })
+		if b then b:SetPoints(math.max(b:GetPoints(), WAR_POINTS)) end
+		if not b then
+			for _, m in ipairs(made) do if IsValid(m) then m:Remove() end end
+			return nil, "The server could not create a base (entity limit?). Nothing was changed."
+		end
+		made[#made + 1] = b
+	end
+
+	-- On a small map the bases are closer than the default safe radius allows: shrink it so zones fit between them.
+	local all = PB.ActiveBases()
+	for _, b in ipairs(made) do
+		local nearest = math.huge
+		for _, o in ipairs(all) do
+			if o ~= b then nearest = math.min(nearest, o:GetPos():Distance(b:GetPos())) end
+		end
+		if nearest < math.huge then b:SetExclusion(NC.ExclusionFor(nearest, excl)) end
+	end
+	ScheduleZones()
+	return made, nil, relaxed
+end
+
+War.Place = Place

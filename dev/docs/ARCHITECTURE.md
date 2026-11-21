@@ -72,7 +72,8 @@ stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 
 ## The player side
 
-`sv_war.lua` (one-click war, the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
+`sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases and zones
+go), `sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
 menu protocol, rate-limited), `cl_menu.lua` (PB Command, drawn with `cl_style.lua`'s skin and widgets), `cl_hud.lua` (markers, scoreboard, kill feed, aggro
 countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
 `sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off PB's entities), `sv_insert.lua` and
