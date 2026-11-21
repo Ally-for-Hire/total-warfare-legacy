@@ -178,6 +178,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
 | `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |
 | `lua/pb/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
+| `lua/pb/dev/sv_live_anim.lua` | Animation health for the live report: what a watcher would call broken animation, read from server state alone. |
 | `lua/pb/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |

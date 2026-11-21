@@ -283,6 +283,7 @@ local function Sample()
 	if IsValid(Bot) then
 		for _, B in ipairs(PB.ActiveBases()) do Aggro[B:GetFactionName()] = PB.PlayerHostileTo(Bot, B) end
 	end
+	if not PB.LiveAnim and file.Exists("pb/dev/sv_live_anim.lua", "LUA") then include("pb/dev/sv_live_anim.lua") end
 	local TickAvg = TickN > 0 and TickSum / TickN or 0
 	local TickPeak = TickMax
 	TickMax, TickSum, TickN = 0, 0, 0
@@ -292,6 +293,7 @@ local function Sample()
 		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, gc_long = PB.Sched.Stats.GcLong or 0, gc_long_max = math.floor(PB.Sched.Stats.GcLongMaxMs or 0), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 		gen = PB.Commander.GeneralStats and PB.Commander.GeneralStats() or nil,
+		anim = PB.LiveAnim and PB.LiveAnim.Census(true) or nil, -- every member judged: unseen PB soldiers are frozen by design
 	}
 end
 
@@ -473,6 +475,7 @@ hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
 end)
 local function Setup()
 	if Job.infantry_engine and PB and PB.CV and PB.CV.InfantryEngine then PB.CV.InfantryEngine:SetInt(Job.infantry_engine) Log("infantry engine %d", Job.infantry_engine) end
+	if Job.paste_sample and PB and PB.Paste then PB.Paste.SampleEvery = 500 Log("paste line sampler on") end
 	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
 	WrapFire("acf_gun", "shots")

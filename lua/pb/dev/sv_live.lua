@@ -124,6 +124,7 @@ function L.Build(withHooks)
 			SoldiersFaked = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.WalkD then n = n + 1 end end return n end)(),
 			SoldiersUnseen = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.PB_Far then n = n + 1 end end return n end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
+			Anim = PB.LiveAnim and PB.LiveAnim.Last or nil, -- broken animation a human could see (sv_live_anim.lua)
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
 			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
 		},
@@ -1071,6 +1072,12 @@ Probes.anims = function(ply, args)
 	file.CreateDir("pb_live")
 	file.Write("pb_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))
 	MsgN("[PB-live] anims written")
+end
+
+Probes.animhealth = function(ply, args) -- every infantry member judged, seen or not -> data/pb_live/animhealth.json
+	file.CreateDir("pb_live")
+	file.Write("pb_live/animhealth.json", util.TableToJSON(PB.LiveAnim.Census(true), true))
+	MsgN("[PB-live] animhealth written")
 end
 
 Probes.hitches = function(ply, args)

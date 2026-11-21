@@ -20,6 +20,7 @@ Launching or sending commands brings the game window forward: only do it when th
 import argparse
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -35,6 +36,16 @@ LOG = GM / "garrysmod" / "console.log"
 GMOD_SERVER = pathlib.Path(r"C:\Users\owner\Dev\GMod-LLM-Wiki\tools\gmod_server.py")
 INSTANCE = pathlib.Path(r"C:\Users\owner\Dev\gmodds\instances\pb")
 SHARED_DATA = ("pb", "pb_bases", "pb_live")
+# A dedicated server reads commands from gmod_server.py's channel (PB's own file channel runs on listen servers only),
+# and starts with the owner's PB settings: the archived pb_* values of the owner's own game (cfg/server.vdf).
+SERVER_CMDFILE = INSTANCE / "garrysmod" / "data" / "gmod_server" / "cmd.txt"
+OWNER_VDF = GM / "garrysmod" / "cfg" / "server.vdf"
+VDF_PAIR = re.compile(r'^\s*"(pb_[A-Za-z0-9_]+)"\s+"([A-Za-z0-9_.:/-]*)"\s*$')
+
+
+def owner_settings(text):
+    """The pb_* name/value pairs in a server.vdf text; values that are not plain tokens are left out."""
+    return [m.groups() for m in map(VDF_PAIR.match, text.splitlines()) if m]
 
 
 def dedicated_running():
@@ -61,9 +72,14 @@ CMDFILE = GM / "garrysmod" / "data" / "pb_live" / "cmd.txt"
 
 
 def send(*commands):
-    """Each command is 'name arg arg'. pb_* and con_logfile go through PB's file channel only (read every 2 s); anything
+    """Each command is 'name arg arg'. On a dedicated server every command goes through gmod_server.py's channel. pb_* and con_logfile go through PB's file channel only (read every 2 s); anything
     else is handed to the client with -hijack (which does not reach every client). Sending a command both ways ran it
     twice, and every -hijack launch also started a second gmod.exe ("Only one instance" dialog)."""
+    if dedicated_running():
+        with open(SERVER_CMDFILE, "a", encoding="utf-8") as f:
+            for c in commands:
+                f.write(c + chr(10))
+        return
     CMDFILE.parent.mkdir(parents=True, exist_ok=True)
     filed = [c for c in commands if c.split()[0].startswith("pb_") or c.split()[0] == "con_logfile"]
     other = [c for c in commands if c not in filed]
@@ -111,6 +127,9 @@ def start_dedicated(map_name, players, preset, tools=False):
             "--maxplayers", str(max(2, players)), "--join"]
     if subprocess.run(argv).returncode != 0:
         sys.exit("gmod_server.py could not start the instance")
+    mine = owner_settings(OWNER_VDF.read_text(encoding="utf-8", errors="replace")) if OWNER_VDF.exists() else []
+    send(*(f"{k} {v}" for k, v in mine if k != "pb_live"))
+    print(f"{len(mine)} of the owner's PB settings applied")
     send("pb_live 1")
     print("PB live reports on (dedicated server)")
 

@@ -285,19 +285,76 @@ function P.Profiled(targets, fn, ...)
 	return ProfMs, ok, a, b
 end
 
-local ProfTargets, ProfAcf, ProfMeta
+-- Test-only line sampler (P.SampleEvery = instructions between samples; nil, the default, keeps it off): while one
+-- factory call runs, a count hook charges the time since its last sample to the Lua line that was running then, so
+-- time inside an engine call lands on the line that called it. The JIT is off for the call (compiled code fires no
+-- count hooks) and any hook set before (Starfall's CPU quota) is put back.
+local SampMs, SampSrc, SampLine, SampT = {}, nil, 0, 0
+local getinfo, gethook, sethook = debug.getinfo, debug.gethook, debug.sethook
+local function SampCharge(now)
+	if not SampSrc then return end
+	local bySrc = SampMs[SampSrc]
+	if not bySrc then bySrc = {} SampMs[SampSrc] = bySrc end
+	bySrc[SampLine] = (bySrc[SampLine] or 0) + (now - SampT) * 1000
+end
+local function SampHook()
+	local now = SysTime()
+	SampCharge(now)
+	local i = getinfo(2, "Sl")
+	SampSrc, SampLine, SampT = i and i.short_src, i and i.currentline or 0, SysTime()
+end
+
+--- Runs fn(...) sampled every `every` instructions. Returns the per-source, per-line ms table, pcall's ok and fn's first
+--- two results.
+function P.Sampled(every, fn, ...)
+	for k in pairs(SampMs) do SampMs[k] = nil end
+	SampSrc = nil
+	local pf, pm, pc = gethook()
+	local jitOn = jit and jit.status and jit.status()
+	if jitOn then jit.off() jit.flush() end
+	sethook(SampHook, "", every)
+	SampT = SysTime()
+	local ok, a, b = pcall(fn, ...)
+	sethook()
+	SampCharge(SysTime())
+	if jitOn then jit.on() end
+	if pf then sethook(pf, pm, pc) end
+	return SampMs, ok, a, b
+end
+
+--- The n slowest lines of a P.Sampled table: { Line = "src:line", Ms }.
+function P.TopLines(ms, n)
+	local out = {}
+	for src, lines in pairs(ms) do
+		for line, t in pairs(lines) do out[#out + 1] = { Line = src .. ":" .. line, Ms = math.floor(t * 100) / 100 } end
+	end
+	table.sort(out, function(x, y) return x.Ms > y.Ms end)
+	for i = #out, n + 1, -1 do out[i] = nil end
+	return out
+end
+local function SampledCreate(v)
+	local _, ok, a, b = P.Sampled(P.SampleEvery, Create, v)
+	if not ok then error(a, 0) end
+	return a, b
+end
+
+local ProfTargets, ProfAcf, ProfMeta, ProfModelData
 local function ProfCreate(v)
 	local meta, acf = FindMetaTable and FindMetaTable("Entity"), ACF
-	if not ProfTargets or acf ~= ProfAcf or meta ~= ProfMeta then
-		ProfTargets, ProfAcf, ProfMeta = {}, acf, meta
+	local md = acf and acf.ModelData
+	if not ProfTargets or acf ~= ProfAcf or meta ~= ProfMeta or md ~= ProfModelData then
+		ProfTargets, ProfAcf, ProfMeta, ProfModelData = {}, acf, meta, md
 		for _, k in ipairs({ { "PhysicsInit", "PhysicsInit" }, { "SetModel", "SetModel" }, { "Spawn", "Spawn" },
 			{ "PhysicsInitMultiConvex", "MultiConvex" }, { "PhysicsInitConvex", "Convex" } }) do
 			ProfTargets[#ProfTargets + 1] = { meta, k[1], k[2] }
 		end
 		ProfTargets[#ProfTargets + 1] = { acf, "Activate", "Activate" }
 		ProfTargets[#ProfTargets + 1] = { acf, "ComputeVolumetricMesh", "Volumetric" }
+		-- Inside Volumetric: the engine's physics mesh copy (Mesh) and the per-convex material, mass and health (Materials).
+		ProfTargets[#ProfTargets + 1] = { md, "SanitizeMesh", "Mesh" }
+		ProfTargets[#ProfTargets + 1] = { acf, "SetConvexMaterials", "Materials" }
 	end
-	local _, ok, ent = P.Profiled(ProfTargets, Create, v)
+	local _, ok, ent = P.Profiled(ProfTargets, P.SampleEvery and SampledCreate or Create, v)
 	return ok, ent
 end
 P.ProfMs = ProfMs
@@ -340,6 +397,7 @@ local function Spawn(job, k, src)
 			GcKb = math.floor(collectgarbage("count") - g0),
 			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate,
 				MultiConvex = ProfMs.MultiConvex, Convex = ProfMs.Convex, Volumetric = ProfMs.Volumetric,
+				Mesh = ProfMs.Mesh, Materials = ProfMs.Materials, Lines = P.SampleEvery and P.TopLines(SampMs, 5) or nil,
 				Mod = ModWorst, ModMs = ModWorstMs, Duped = DupedMs } }
 	end
 end

@@ -13,7 +13,7 @@ note says otherwise; any other name writes the regular report.
 | Command | What it does |
 |---|---|
 | `python dev/tools/live.py start [--map M]` | launches the client into singleplayer M with `-condebug` and `pb_live 1`; if it is already running, turns logging and live reports on |
-| `python dev/tools/live.py start --dedicated [--map M] [--players N] [--tools] [--preset NAME]` | runs PB on a dedicated server with the bare-minimum "pb" addon profile (plus the map's Workshop item; `--tools` adds small building tools) (srcds instance `pb` from `GMod-LLM-Wiki/tools/gmod_server.py`, data/pb, pb_bases, pb_live shared with the client so cmd.txt and reports work unchanged) and joins it with the client: server tick cost without client frames folded in. Close the client first; `watch` then follows the server's console.log |
+| `python dev/tools/live.py start --dedicated [--map M] [--players N] [--tools] [--preset NAME]` | runs PB on a dedicated server with the bare-minimum "pb" addon profile (plus the map's Workshop item; `--tools` adds small building tools) (srcds instance `pb` from `GMod-LLM-Wiki/tools/gmod_server.py`, data/pb, pb_bases, pb_live shared with the client so reports work unchanged) and joins it with the client: server tick cost without client frames folded in. The server starts with the owner's own PB settings (every plain `pb_*` value in the client's `cfg/server.vdf`; without them it ran PB's defaults, HL2 NPCs instead of PB soldiers), and `cmd`/probes go through gmod_server.py's channel (`data/gmod_server/cmd.txt` in the instance): PB's `cmd.txt` runs on listen servers only. Close the client first; `watch` then follows the server's console.log |
 | `python dev/tools/live.py cmd "<cmd>"` | runs console commands in the running client (`gmod.exe -hijack`) |
 | `python dev/tools/live.py report [--seats]` | `pb_live_report`: writes and prints `data/pb_live/report.json` |
 | `python dev/tools/live.py watch` | follows `garrysmod/console.log` and prints PB problem lines only (errors, recycles, give-ups, paste failures, team kills) |
@@ -55,6 +55,7 @@ kills, lag windows).
 | `gc [W]` | Vector/Angle/Entity finalizers, one full collect timed, slow ticks with step multiplier default vs 400 (W s each) |
 | `gcspy [W]` | wraps `collectgarbage` for W s (default 120): every caller (except reads) with time, and whether slow ticks had one |
 | `physab`, `renderab` | A/B windows: physics frozen, PB vehicles/soldiers hidden |
+| `animhealth` | every infantry member judged, seen or not (sv_live_anim.lua): T-pose (ragdoll/reference sequence), slide (moving over 40 u/s on a sequence without ground speed), treadmill (a moving sequence on the spot), frozen (cycle unchanged since the last sample). The 10 s report's `Counters.Anim` counts the same for members a human could see |
 
 Client side: `pb_live_cl_prof`, `pb_live_cl_fps <tag>`, `pb_live_cl_classab`. The report also carries `Sleep` (sleeps,
 wakes by reason, ghosts, blind settles) and per unit `Dormant`, `SleptS`, `Ghost`, `GhostDist` (dev/docs/PERF.md).

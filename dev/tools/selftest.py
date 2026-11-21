@@ -17,7 +17,12 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 CONFLICTS = ["ArmoredCombatExtended", "ACE-Weapons-Plus", "ACE-ACF-Profiling", "ACF-Extras", "ACF-Extra-ClockEFFX"]
 AUTORUN = GM / "lua" / "autorun" / "server"
 PROBE_DST = AUTORUN / "pb_selftest.lua"
-STALE = [AUTORUN / "sftool_serve_bench.lua"]
+# Set aside for a run, restored after: the base install's loose GLuaTest runs every test suite at boot (its deliberate
+# failures land in the run's errors); gluatest_ds.py runs the suites on its own clone.
+STALE = [AUTORUN / "sftool_serve_bench.lua", GM / "lua" / "autorun" / "gluatest.lua"]
+# Folders set aside the same way, moved out of addons/ (any folder there mounts): the GLuaTest addon copy.
+ASIDE = GM / "addons_set_aside"
+STALE_DIRS = [ADDONS / "GLuaTest"]
 OUT = GM / "data" / "pb_selftest"
 
 
@@ -97,6 +102,13 @@ class Staging:
                 self.m["moved"].append([str(d), str(s)])
                 save_manifest(self.m)
                 s.rename(d)
+        for s in STALE_DIRS:
+            if s.exists():
+                ASIDE.mkdir(exist_ok=True)
+                d = ASIDE / s.name
+                self.m["moved"].append([str(d), str(s)])
+                save_manifest(self.m)
+                s.rename(d)
         shutil.copyfile(REPO / "dev" / "tools" / "pb_selftest_probe.lua", PROBE_DST)
         return self
 
@@ -155,7 +167,7 @@ def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None))):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None)):
         if val or (key == "gc_ms" and val == 0):
             job[key] = val
     return job
@@ -177,6 +189,7 @@ def add_job_args(ap):
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
     ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md)")
+    ap.add_argument("--paste-sample", action="store_true", help="sample every factory call by source line (slow parts list their top lines in part_spikes)")
     ap.add_argument("--infantry-engine", type=int, choices=[0, 1], help="0 = HL2 engine NPCs, 1 = PB NextBot soldiers (pb_infantry_engine)")
     ap.add_argument("--gc-ms", type=float, help="PB idle-GC budget per tick in ms (0 = off; default 1)")
     ap.add_argument("--war-start", action="store_true", help="no probe bases: a bot player presses 'Start a war here' (PB.War.Start)")
