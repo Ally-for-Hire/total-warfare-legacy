@@ -117,7 +117,7 @@ when it is out of date).
 | `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/dev/cl_live.lua |
 | `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/dev/cl_live.lua |
 | `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/dev/sv_live.lua |
-| `pb_menu` | Open the PB menu. | lua/pb/cl_menu.lua |
+| `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at as your side's objective for 2 minutes. | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call the nearest friendly infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
@@ -167,7 +167,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit labels (class and current... |
-| `lua/pb/cl_menu.lua` | PB Menu. |
+| `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
+| `lua/pb/cl_style.lua` | PB style kit (client). |
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
 | `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
 | `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |

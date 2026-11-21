@@ -8,7 +8,7 @@
 
 PB = PB or {}
 
--- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB menu > Settings).
+-- Default is minimal: zone markers and the "you are hunted" warning. Everything else is opt-in (PB Command > Tuning).
 local HudVar = CreateClientConVar("pb_hud", "1", true, true, "Show the PB HUD (minimal by default: zone markers and hunted warning).")
 local HudUnits = CreateClientConVar("pb_hud_units", "0", true, true, "Show PB unit markers and labels.")
 CreateClientConVar("pb_hud_tactics", "0", true, true, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).")

@@ -370,7 +370,7 @@ function War.Start(ply, args, fromPending)
 
 	local all = PB.ActiveBases()
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
-	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Open the menu to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Hold C and open PB Command to join a side.", false)
 	return made
 end
 

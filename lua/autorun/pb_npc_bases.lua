@@ -86,6 +86,7 @@ DevServer("sv_debug_dev.lua")
 DevServer("sv_live.lua")
 DevServer("sv_live_cmd.lua")
 
+Client("cl_style.lua")
 Client("cl_hud.lua")
 Client("cl_ambience.lua")
 Client("cl_menu.lua")

@@ -18,7 +18,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. In game say `!pb` in chat (or console `pb_menu`, or the C-menu icon "PB Menu").
+2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
 3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
    soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
@@ -103,7 +103,7 @@ bundled entries refresh from ACF's packs on every map load.
 
 | Command / ConVar | |
 | --- | --- |
-| `pb_menu` | open the PB Menu |
+| `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield, tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
@@ -153,10 +153,10 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
-- **Escort:** with a side joined, "Call (or dismiss) an infantry escort" in the PB menu (or `pb_request_escort`) brings
+- **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
   the nearest friendly squad to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
-  side's AI" in the PB menu (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
+  side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
   `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, off until checked live), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,

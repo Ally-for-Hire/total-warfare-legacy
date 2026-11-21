@@ -35,6 +35,10 @@
   `docs/PERF.md`, and live probes (`pb_live_report alloc / gc / gcspy / hitches / calib / war`).
 
 ### Looks and sounds better
+- **PB Command**, the new menu: a dark instrument-panel window with six clearly labelled areas (Command, Forces, Garage,
+  Battlefield, Tuning, Systems), live telemetry in the header, toggle switches and cards for every setting, and the
+  performance shortcuts in their own card. Open it from the context menu: hold C and click **PB Command**, or right-click
+  a PB base or zone to jump straight to it. The `!pb` chat command is gone (`pb_menu [area]` still works in the console).
 - Soldiers hold, aim and fire shotguns as shotguns, and AR2s fire with their own gesture, instead of SMG poses.
 - Treads and other small parts stay visible at any range. PB's two visual shortcuts are now opt-in settings, off by
   default: `pb_detail_lod` (far vehicles skip small parts) and `pb_render_trim` (hide props under a visual mesh).
