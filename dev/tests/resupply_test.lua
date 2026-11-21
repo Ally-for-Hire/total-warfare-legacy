@@ -53,6 +53,20 @@ return function(check, root)
 	check(r.DepotFor(Vector(30200, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: a contested zone is not")
 	check(r.DepotFor(Vector(20500, 0, 0), function(x) return x == blue end, 600 * 600) == nil, "resupply: nor is a zone held by the enemy")
 	check(r.DepotFor(Vector(21500, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: outside the zone's radius there is none")
+	-- A unit out of ammo but still whole retreats to its side's nearest depot (a held zone near the front, not the HQ
+	-- across the map) and rejoins from there; a badly hurt one still goes home to be recycled.
+	local near = Zone(blue, Vector(15000, 0, 0), false)
+	PB.Zones.Set[near] = true
+	local dry = { Base = blue, Pos = Vector(14000, 0, 0), Health = 0.97, Diff = { Retreat = 0.4 }, Ents = {} }
+	local pos, zone = r.RetreatTarget(dry)
+	check(zone == near and pos == near:GetPos(), "resupply: out of ammo, a unit falls back to the nearest held zone, not the HQ")
+	dry.Pos = Vector(1000, 0, 0)
+	pos, zone = r.RetreatTarget(dry)
+	check(zone == nil and pos == blue:GetPos(), "resupply: the HQ when that is nearer")
+	local hurt = { Base = blue, Pos = Vector(14000, 0, 0), Health = 0.5, Diff = { Retreat = 0.4 }, Ents = {} }
+	pos, zone = r.RetreatTarget(hurt)
+	check(zone == nil and pos == blue:GetPos(), "resupply: a badly hurt unit goes home (lost parts are only recycled there)")
+	check(r.AtDepot(dry, near) == false and r.AtDepot({ Pos = Vector(15200, 0, 0) }, near) == true, "resupply: arrived inside the zone's depot")
 	PB.Bases, PB.Zones = savedBases, savedZones
 	ACF = savedACF
 end

@@ -59,10 +59,12 @@ end
 
 --- A PB unit home from a retreat: rearms and repairs it when it is still mostly whole. True = it rejoins the fight; false =
 --- recycle it as before (parts already destroyed cannot be brought back).
-function R.Unit(u)
-	if not On() then return false end
+function R.CanRejoin(u)
 	local retreat = u.Diff and u.Diff.Retreat or 0
-	if (u.Health or 0) < math.max(REJOIN, retreat + 0.2) then return false end
+	return (u.Health or 0) >= math.max(REJOIN, retreat + 0.2)
+end
+function R.Unit(u)
+	if not On() or not R.CanRejoin(u) then return false end
 	R.Contraption(u.Ents)
 	u.SupplyAt = CurTime() + EVERY_S
 	return true
@@ -89,6 +91,28 @@ function R.DepotFor(pos, hostile, r2)
 			if IsValid(owner) and pos:DistToSqr(z:GetPos()) <= rad * rad and not hostile(owner) then return owner, z end
 		end
 	end
+end
+--- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
+--- its base holds uncontested; any other to the HQ, where lost parts are recycled. Returns pos, zone (nil = the HQ).
+function R.RetreatTarget(u)
+	local base = u.Base
+	local home = base:GetPos()
+	local zones = PB.Zones and PB.Zones.Set
+	if not (On() and zones and u.Pos and R.CanRejoin(u)) then return home, nil end
+	local best, bestD = nil, u.Pos:DistToSqr(home)
+	for z in pairs(zones) do
+		if IsValid(z) and z:GetOwnerBase() == base and not z:GetContested() then
+			local d = u.Pos:DistToSqr(z:GetPos())
+			if d < bestD then best, bestD = z, d end
+		end
+	end
+	if best then return best:GetPos(), best end
+	return home, nil
+end
+--- Arrived at a zone depot: inside 60 % of its radius.
+function R.AtDepot(u, z)
+	local r = z:GetRadius() * 0.6
+	return u.Pos ~= nil and u.Pos:DistToSqr(z:GetPos()) <= r * r
 end
 local Asker -- the player whose depot is being found (Hostile reads it: no closure per call)
 local function PlayerHostile(base) return PB.PlayerHostileTo(Asker, base) end

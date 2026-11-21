@@ -5,6 +5,8 @@
 ### Plays better
 - Held zones are forward supply depots: a zone a side holds and nobody contests repairs, rearms and refuels that side's
   vehicles, and players not at war with it, inside the zone's radius. Taking ground now keeps an army in the fight.
+- A PB vehicle that runs dry but is still whole falls back to its side's nearest supply point (a held zone near the
+  front, or home if nearer), rearms and rejoins; a badly hurt one still goes home to be recycled.
 
 ### Weighs less
 - How each vehicle drives (top speed, pivot rate, braking, turning circle) is remembered per map across sessions,

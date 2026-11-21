@@ -1892,19 +1892,39 @@ function Unit:Slow(now)
 
 	self:Sense(now)
 
-	-- Retreat: badly hurt or out of main-gun ammo -> go home and recycle for a partial refund.
+	-- Retreat: badly hurt -> home, recycled for a partial refund; only out of main-gun ammo -> the side's nearest depot
+	-- (its HQ or a zone it holds uncontested, sv_resupply.lua), rearmed there and back in the fight.
 	local order = self.Order
 	local depots = Depots()
+	local supply = PB.Resupply
 	if (not order or order.Type ~= "retreat") and (self.Diff.Retreat > 0 or depots) then
 		local noAmmo = self:OutOfAmmo()
 		if self.Diff.Retreat > 0 and self.Health < self.Diff.Retreat + 0.1 or noAmmo then
-			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
+			local pos, zone = self.Base:GetPos(), nil
+			if supply and supply.RetreatTarget then pos, zone = supply.RetreatTarget(self) end
+			self:SetOrder({ Type = "retreat", Pos = pos, Depot = zone })
+			order = self.Order
+		end
+	end
+	local depot = order and order.Type == "retreat" and order.Depot
+	if depot then
+		if not (IsValid(depot) and depot:GetOwnerBase() == self.Base and not depot:GetContested()) or not supply.CanRejoin(self) then
+			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() }) -- the depot fell or the unit got hurt on the way
+			order = self.Order
+		elseif self.Arrived or supply.AtDepot(self, depot) then
+			if supply.Unit(self) then
+				Units.Rearmed = (Units.Rearmed or 0) + 1
+				Units.RearmedForward = (Units.RearmedForward or 0) + 1
+				self:SetOrder(nil)
+			else
+				self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() })
+			end
 			order = self.Order
 		end
 	end
 	-- Home, or at the end of its retreat route (the ladder may have moved the goal off the base): recycle as planned. An
 	-- arrived retreater used to keep "wanting to move" until the stall watchdog recycled it (bigcity mob2b, why=arrived).
-	if order and order.Type == "retreat" and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
+	if order and order.Type == "retreat" and not order.Depot and (self.Arrived or self.AtHome and self.Pos:DistToSqr(self.Base:GetPos()) < (self.Base:GetExclusion() * 0.6) ^ 2) then
 		-- The base depot rearms a unit that is still mostly whole; the commander gives it a new order (sv_resupply.lua).
 		if PB.Resupply and PB.Resupply.Unit(self) then
 			Units.Rearmed = (Units.Rearmed or 0) + 1
