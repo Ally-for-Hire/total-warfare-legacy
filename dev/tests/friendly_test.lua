@@ -1,5 +1,5 @@
 -- One friend check (owner STATE 155, review P1-7): a PB vehicle part, PB soldier or player in the line of fire is a
--- friend of Base by PB.Friendly (sv_factions.lua). Vehicles (sv_unit.lua UpdateFire) and soldiers (pb_soldier.lua) hold
+-- friend of Base by PB.Friendly (sv_factions.lua). Vehicles (sv_unit_sense.lua UpdateFire) and soldiers (pb_soldier.lua) hold
 -- fire on the same answer.
 return function(check, root)
 	if not PB.Friendly then pcall(dofile, root .. "lua/pb/sv_factions.lua") end

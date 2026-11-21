@@ -1,4 +1,4 @@
--- Bounded target choice (sv_unit.lua Unit:Sense): checking candidates in descending pre-score and stopping once no later
+-- Bounded target choice (sv_unit_sense.lua Unit:Sense): checking candidates in descending pre-score and stopping once no later
 -- one could win picks the same target as scoring all of the six nearest, with fewer line-of-sight traces.
 -- Randomized: 300 trials of 2-9 enemy vehicles at random distances, powers and visibility.
 return function(check, root)

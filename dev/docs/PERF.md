@@ -35,7 +35,7 @@ the owner stopped the session). Run it next time.
 
 ## What PB does
 
-**Dormancy** (`pb_unit_sleep 1`, `Unit:Sleep` in sv_unit.lua). A vehicle holding (or without an order) with no target,
+**Dormancy** (`pb_unit_sleep 1`, `Unit:Sleep` in sv_unit_dormancy.lua). A vehicle holding (or without an order) with no target,
 no threat or hit for 15 s, not moving, upright and dry for 3 s goes dormant: its free physical parts are frozen (no
 VPhysics), engines off (no ACF `CalcRPM` think, no idle sound), turrets off (no slew), PB skips its aim, fire and drive
 lanes (no AIO calls), and it looks around once a second. A new order, a target, a threat, damage to any part or being
