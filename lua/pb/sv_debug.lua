@@ -19,7 +19,7 @@ Dbg.State = Dbg.State or {}                            -- invariant history (D.C
 Dbg.Stats = Dbg.Stats or { Events = 0, Dumps = 0, ErrorDumps = 0, DeathDumps = 0, Findings = 0, CostMs = 0, LastDump = nil }
 Dbg.On = Dbg.On or false
 
-local CVRecord = CreateConVar("pb_debug_record", "0", FCVAR_ARCHIVE, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1)
+local CVRecord = PB.CV.DebugRecord
 
 local function Safe(fn, ...)
 	local ok, a, b = pcall(fn, ...)

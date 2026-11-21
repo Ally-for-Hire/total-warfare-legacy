@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(ROOT, "dev", "docs", "REFERENCE.md")
 
 STR = r'"((?:[^"\\]|\\.)*)"'
-VAR = re.compile(r'\w+\s*=\s*Var\(\s*' + STR + r'\s*,\s*([^,]+?)\s*,\s*' + STR + r'(?:\s*,\s*([^,\)]+)\s*,\s*([^,\)]+))?\s*\)')
+VAR = re.compile(r'\w+\s*=\s*Var\(\s*' + STR + r'\s*,\s*([^,]+?)\s*,\s*' + STR + r'(?:\s*,\s*([^,\)]+)\s*,\s*([^,\)]+))?(?:\s*,\s*\{[^}]*\})?\s*\)')
 CVAR = re.compile(r'CreateConVar\(\s*' + STR + r'\s*,\s*' + STR + r'\s*,\s*[^,]+,\s*' + STR + r'(?:\s*,\s*([^,\)]+)\s*,\s*([^,\)]+))?')
 CLCVAR = re.compile(r'CreateClientConVar\(\s*' + STR + r'\s*,\s*' + STR + r'\s*,\s*[^,]+,\s*[^,]+,\s*' + STR)
 CMD = re.compile(r'concommand\.Add\(\s*' + STR)

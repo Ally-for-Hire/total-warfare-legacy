@@ -1,11 +1,18 @@
 -- Shared configuration: convars, roles, difficulty tables, net message names.
 
 local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
+local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 
+-- The settings registry (review P2-1): every server setting is a Var here. PB.CVInfo[name] holds its metadata for the
+-- menu and the docs: Default, Help, Min, Max, Group, Apply ("live": read on use; "new": applies to what is created
+-- next; "rebuild": needs a rebuild). Opts.Notify = false: a perf or debug switch, changed without a chat line to all.
 PB.Convars = PB.Convars or {}
-local function Var(name, default, help, min, max)
-	local cv = CreateConVar("pb_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
+PB.CVInfo = PB.CVInfo or {}
+local function Var(name, default, help, min, max, opts)
+	opts = opts or {}
+	local cv = CreateConVar("pb_" .. name, tostring(default), opts.Notify == false and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
 	PB.Convars[name] = cv
+	PB.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = opts.Group, Apply = opts.Apply or "live" }
 	return cv
 end
 
@@ -63,6 +70,12 @@ PB.CV = {
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
+	Governor       = Var("governor", 1, "1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers.", 0, 1, { Group = "perf", Notify = false }),
+	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1, { Group = "perf", Notify = false }),
+	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1, { Group = "war" }),
+	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600, { Group = "war", Notify = false }),
+	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1, { Group = "debug", Notify = false }),
+	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8, { Group = "players" }),
 }
 
 -- Vehicle types: the same type names ACF uses for its bundled public dupes

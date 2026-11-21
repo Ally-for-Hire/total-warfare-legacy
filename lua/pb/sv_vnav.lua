@@ -624,7 +624,7 @@ end
 
 -- Lifecycle ----------------------------------------------------------------------------------------------------------
 
-local VNavCV = CreateConVar("pb_vnav", "1", FCVAR_ARCHIVE, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1)
+local VNavCV = PB.CV.VNav
 
 hook.Add("PB_NavReady", "PB_VNav", function()
 	if not VNavCV:GetBool() then return end

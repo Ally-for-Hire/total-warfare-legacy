@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Turning the load governor, vehicle lanes, banter pacing or the debug recorder on or off no longer posts a server
+  chat line to every player.
 - Spare infantry squads now join the zone the general is actually attacking (or rallying at) instead of a zone the
   commander ranked on its own; while the general holds, they stay put. New vehicles face that zone as they spawn.
 - A general no longer holds its army back waiting for reinforcements while the vehicle cap is already filled by

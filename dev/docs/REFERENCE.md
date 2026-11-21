@@ -9,7 +9,7 @@ when it is out of date).
 |---|---|---|---|---|
 | `pb_aggro_max_minutes` | 5 | 0 - 120 | Cap on how long a provoked faction stays hostile to a player. | lua/pb/sh_config.lua |
 | `pb_aggro_minutes_per_kill` | 1 | 0 - 60 | Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step). | lua/pb/sh_config.lua |
-| `pb_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the PB AI at once. | lua/pb/sv_insert.lua |
+| `pb_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the PB AI at once. | lua/pb/sh_config.lua |
 | `pb_armed_hostile` | 1 | 0 - 1 | 1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined. | lua/pb/sh_config.lua |
 | `pb_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/pb/sh_config.lua |
 | `pb_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/pb/sh_config.lua |
@@ -23,13 +23,13 @@ when it is out of date).
 | `pb_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/pb/sh_config.lua |
 | `pb_at_squads_per_base` | 1 | 0 - 6 | Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles). | lua/pb/sh_config.lua |
 | `pb_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/pb/sh_config.lua |
-| `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/pb/sv_banter.lua |
-| `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sv_banter.lua |
+| `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/pb/sh_config.lua |
+| `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sh_config.lua |
 | `pb_budget_ms` | 2.0 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend (excluding pastes). | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
-| `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sv_debug.lua |
+| `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sh_config.lua |
 | `pb_detail_lod` | 0 | 0 - 1 | 1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range. | lua/pb/sh_config.lua |
 | `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
@@ -37,7 +37,7 @@ when it is out of date).
 | `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
 | `pb_fake_drive_unseen` | 0 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost). Opt-in: a faked vehicle can look wrong when it comes into view. | lua/pb/sh_config.lua |
 | `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
-| `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sv_governor.lua |
+| `pb_governor` | 1 | 0 - 1 | 1 = PB fields fewer vehicles and soldiers while the server is lagging, and more again when it recovers. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor. | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
@@ -62,7 +62,7 @@ when it is out of date).
 | `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base). | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
-| `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sv_vnav.lua |
+| `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
 | `pb_wreck_time` | 25 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
 | `pb_zone_count` | 7 | 0 - 26 | Auto-generated capture zones per map; a war whose bases stand more than 11000 u apart gets more, up to twice this. | lua/pb/sh_config.lua |
 | `pb_zone_radius` | 650 | 150 - 4000 | Default capture radius of a zone. | lua/pb/sh_config.lua |

@@ -546,8 +546,10 @@ return function(check, root)
 	PB.SoldierShielded = sv.Shielded
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 
-	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck.
-	local savedIV = IsValid
+	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck. With depots off (pb_resupply 0):
+	-- with them on, running dry is not death (Units.DepotsOn).
+	local savedIV, savedResupply = IsValid, rawget(PB.CV, "Resupply")
+	PB.CV.Resupply = { GetBool = function() return false end }
 	IsValid = function(x) return type(x) == "table" and x.Valid == true end
 	local function Part(t) t.Valid = true return t end
 	local function Fighter(over)
@@ -573,6 +575,7 @@ return function(check, root)
 	check(Fighter({ Engines = { Part({ Disabled = true }) } }):OutOfFight() == "immobile", "combat death: a disabled engine is immobile")
 	check(Fighter({ Engines = { { Valid = false } }, Weapons = { { Valid = false } } }):OutOfFight() == "knocked_out", "combat death: no engine and no gun is knocked out")
 	IsValid = savedIV
+	PB.CV.Resupply = savedResupply
 
 	-- Shortcut ground (Units.GroundAlong): ground at z 0 everywhere except a canyon between x 900 and 1300.
 	local ga = PB.Units.GroundAlong

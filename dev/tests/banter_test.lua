@@ -1,10 +1,7 @@
 -- General banter (lua/pb/sv_banter.lua): every line is filled, never repeats back to back, is rate-limited, and is
 -- raised by the general's real decisions (sv_general.lua G:Tell).
 return function(check, root)
-	local savedCV = CreateConVar
-	CreateConVar = function(_, def) return { GetBool = function() return def ~= "0" end, GetFloat = function() return tonumber(def) end } end
-	dofile(root .. "lua/pb/sv_banter.lua")
-	CreateConVar = savedCV
+	dofile(root .. "lua/pb/sv_banter.lua") -- pb_banter and pb_banter_gap read as their sh_config.lua defaults
 	local b = PB.Banter
 
 	local kinds, filled = 0, true

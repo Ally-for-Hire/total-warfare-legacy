@@ -112,8 +112,7 @@ B.REPLIES = {
 	},
 }
 
-local Enabled = CreateConVar("pb_banter", "1", FCVAR_ARCHIVE, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1)
-local Gap = CreateConVar("pb_banter_gap", "20", FCVAR_ARCHIVE, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600)
+local Enabled, Gap = PB.CV.Banter, PB.CV.BanterGap
 
 --- Fills a line's placeholders.
 function B.Fill(line, me, foe, zone)

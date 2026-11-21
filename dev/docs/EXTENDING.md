@@ -72,7 +72,9 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 
 ## Add a setting
 
-Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`); client
+Server convars: `Var("name", default, "one-line help", min, max, opts)` in `sh_config.lua` (it becomes `pb_name`, never
+a `CreateConVar` in the system's own file); `opts` = `{ Group = "perf", Apply = "live"|"new"|"rebuild", Notify = false }`
+(Notify false: a perf or debug switch, changed without a chat line to every player); metadata lands in `PB.CVInfo`. Client
 ones: `CreateClientConVar` in the client file. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
 until you do).
 

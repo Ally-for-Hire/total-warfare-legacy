@@ -377,10 +377,10 @@ PB.Sched.Tasks.hud_units(Now)
 Check(Deliver("pb_units") == 2, "wire: units message sent to both HUD players and read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
 
 -- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
-local savedCV = CreateConVar
-CreateConVar = function(_, def) return { GetBool = function() return def ~= "0" end, GetFloat = function() return tonumber(def) end } end
+PB.CV = PB.CV or {}
+PB.CV.Banter = { GetBool = function() return true end } -- pb_banter 1, pb_banter_gap 20 (sh_config.lua)
+PB.CV.BanterGap = { GetFloat = function() return 20 end }
 dofile(Rel("lua/pb/sv_banter.lua"))
-CreateConVar = savedCV
 PB.Banter.LastAny, PB.Banter.State = nil, {}
 PB.BasesHostile = PB.BasesHostile or function() return true end
 MsgC = MsgC or function() end
