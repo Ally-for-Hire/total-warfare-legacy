@@ -15,6 +15,8 @@ PB = PB or {}
 PB.Brain = PB.Brain or {}
 local Brain = PB.Brain
 local max, min, random = math.max, math.min, math.random
+local Adapt = PB.Adapt -- one estimate and one draw weight for every learner (sv_adapt.lua)
+local PRIOR_STRENGTH, SHARP = 2, 3
 
 Brain.Stats = Brain.Stats or { Begun = 0, Done = 0, Stalled = 0, Expired = 0, Random = 0 }
 Brain.Log = Brain.Log or {} -- last results across all owners (newest first), for debugging and live reports
@@ -55,7 +57,7 @@ function Meta:Chance(outcome, key)
 	local prior = t and t.Prior or 0.5
 	local r = Lookup(self, outcome, key)
 	if not r then return prior end
-	return (r.Wins + prior * 2) / (r.Tries + 2)
+	return Adapt.Beta(r.Wins, r.Tries, prior, PRIOR_STRENGTH)
 end
 
 --- Expected seconds for Key to achieve Outcome (own successes, else the tool's guess, else Fallback).
@@ -73,7 +75,7 @@ function Meta:Pick(outcome, exclude)
 	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end) -- stable order, so draws are reproducible
 	for _, k in ipairs(keys) do
 		if not (exclude and exclude[k]) then
-			local v = max(self:Chance(outcome, k), 0.02) ^ 3
+			local v = Adapt.Weight(self:Chance(outcome, k), SHARP)
 			w[#w + 1], sum = { k, v }, sum + v
 		end
 	end

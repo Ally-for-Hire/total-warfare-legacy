@@ -6,7 +6,8 @@ tool works, attempt random tools. Things must never "do things forever".
 
 - **Predict:** a tool's chance for an outcome = (successes + Prior * 2) / (tries + 2) from the owner's own record (each
   vehicle has its own; nothing is shared or saved). Expected time = the owner's mean time to success with that tool, else
-  the caller's estimate. A tool is drawn with weight chance^3.
+  the caller's estimate. A tool is drawn with weight chance^3. Both are
+  `PB.Adapt.Beta` and `PB.Adapt.Weight`, the same estimate and draw weight the Adapt selectors use (sv_adapt.lua).
 - **Attempt:** one tool, a deadline of 2.5x the expected time (clamped per tool), and a progress probe: no gain of `Gain`
   for `Stall` seconds ends it. Clocks pause while the owner is busy on purpose (`Try:Hold`).
 - **Record:** done / stalled / expired go into the record; a replaced goal aborts without a lesson. Records are shared
