@@ -154,6 +154,24 @@ function FD.WantFake(mode, lastSeen, now)
 	return now - lastSeen > HIDE_AFTER
 end
 
+-- Ground under a faked hull. The trace starts a climbable step above the hull's own ground, plus what a 37 degree slope
+-- rises over the sample's distance from the hull centre (its corners): starting higher put vehicles under an overpass or
+-- in a building's shadow onto the deck or roof above (bigcity). Brushes only, so the vehicle's own parts are never hit.
+local STEP_UP, SLOPE_UP, DROP = 48, 0.75, 900
+local GrTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local GrFrom, GrTo = Vector and Vector() or {}, Vector and Vector() or {}
+local function SetV(v, x, y, z) if v.SetUnpacked then v:SetUnpacked(x, y, z) else v.x, v.y, v.z = x, y, z end end
+
+--- Ground height at (x, y) for a hull standing on refZ, the sample dist u from its centre; nil when none is found.
+function FD.Ground(x, y, refZ, dist)
+	local top = refZ + STEP_UP + dist * SLOPE_UP
+	SetV(GrFrom, x, y, top)
+	SetV(GrTo, x, y, top - DROP)
+	GrTr.start, GrTr.endpos = GrFrom, GrTo
+	local tr = util.TraceLine(GrTr)
+	return tr.Hit and tr.HitPos.z or nil
+end
+
 if not (Unit and SERVER) then return end
 
 local platePos, plateAng = Vector(), Angle()
@@ -203,21 +221,32 @@ function Unit:FakeBegin(now)
 	local state = { X = pos.x, Y = pos.y, Z = groundZ, Yaw = ang.y, V = 0, P = -ang.p, R = ang.r }
 	self.FakeSet, self.FakeState, self.FakeRide, self.FakeT = set, state, pos.z - groundZ, now
 	self.FakeModelData = self:FakeModel()
-	self.FakeVel = Vector()
-	self.FakeGround = function(x, y) return Units.GroundAt(x, y, state.Z + 60) end
+	-- Keep the speed it had: starting from 0 stopped a vehicle dead the moment nobody could see it.
+	local vmax = self.FakeModelData.Vmax
+	state.V = math.Clamp(bp:GetVelocity():Dot(bp:GetForward()), -0.4 * vmax, vmax)
+	local rad = math.rad(state.Yaw)
+	self.FakeVel = Vector(math.cos(rad) * state.V, math.sin(rad) * state.V, 0)
+	self.FakeGround = function(x, y)
+		local dx, dy = x - state.X, y - state.Y
+		return FD.Ground(x, y, state.Z, math.sqrt(dx * dx + dy * dy))
+	end
 	self.TestUntil = nil -- the physics self-test means nothing for a vehicle PB moves
 	self.Fake = true
 	Units.Faked = (Units.Faked or 0) + 1
 	return true
 end
 
---- Hands the vehicle back to physics (death, the setting turned off): parts unfrozen where they stand.
+--- Hands the vehicle back to physics (seen again, death, the setting turned off): parts unfrozen where they stand, moving.
 function Unit:FakeEnd()
 	if not self.Fake then return end
 	self.Fake = false
 	for _, part in ipairs(self.FakeSet or {}) do
 		local phys = IsValid(part.E) and part.E:GetPhysicsObject()
-		if phys and IsValid(phys) then phys:EnableMotion(true) phys:Wake() end
+		if phys and IsValid(phys) then
+			phys:EnableMotion(true)
+			phys:Wake()
+			if self.FakeVel then phys:SetVelocity(self.FakeVel) end -- physics carries on at PB's speed, no dead stop
+		end
 	end
 	self.FakeSet, self.FakeState = nil, nil
 end

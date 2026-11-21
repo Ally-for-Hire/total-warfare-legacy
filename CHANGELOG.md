@@ -98,6 +98,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- **Faked driving (`pb_fake_drive`, and vehicles nobody can see):** a vehicle under an overpass, bridge or roof was put
+  on top of it (the ground probe started 360 u up); it now only looks one climbable step above its own ground. Taking a
+  vehicle over and handing it back to physics keep its speed instead of stopping it dead.
 - **Vehicles that drove off fine and then blew up, or died "randomly":** ACF reads crew G-force from how far a crew
   member moves each frame, and PB sometimes moves vehicles by position (fake driving, the hand-off for vehicles nobody
   sees, unstick and flip lifts). That read as 9+ G, killed the crew, and ACF then destroys the whole vehicle. PB crews no
