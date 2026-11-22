@@ -61,7 +61,7 @@ when it is out of date).
 | `pb_spawn_interval` | 20 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
 | `pb_squad_size` | 3 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
-| `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base). | lua/pb/sh_config.lua |
+| `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
