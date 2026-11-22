@@ -66,7 +66,7 @@ function Unit:ReverseFacing(routeYaw, waypointDist)
 	local tgt = self.Target
 	local tp = tgt and tgt.Visible and (tgt.Point or self.AimPoint)
 	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end
-	local enemyYaw = (tp - self.Pos):Angle().y
+	local enemyYaw = math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) -- numbers: this runs every drive step in a fight
 	return math_abs(math_NormalizeAngle(routeYaw - enemyYaw)) > 110
 end
 
