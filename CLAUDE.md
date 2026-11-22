@@ -100,7 +100,7 @@ Errors thrown inside other addons are listed as OUTSIDE and never end a run.
   `lua/autorun/pb_npc_bases.lua` is touched, so add the new file to the loader and touch the autorun **before** saving
   files that use it (otherwise each save of a dependent throws once, e.g. `attempt to index local 'Patch'`). Config
   files first, then code. This checkout **is** the live addon: every save runs at once, so write a change to one file in
-  a single step and run `python dev/tools/check.py` before the next save (a half-done edit to pb_soldier.lua threw
+  a single step and run `python dev/tools/check.py --internal` before the next save (a half-done edit to pb_soldier.lua threw
   8264 times in 23 s live).
 
 ## Context discipline

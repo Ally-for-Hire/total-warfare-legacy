@@ -90,7 +90,7 @@ governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server
 
 | Tool | What it proves |
 |---|---|
-| `python dev/tools/check.py` | every file compiles, headless tests (5 runs: a test leaking state into a seeded one fails only some), menu protocol smoke + fuzz, chaos gate, bench smoke, regression guard, reference current |
+| `python dev/tools/check.py` | the gate: every file compiles, a headless war under injected faults has no escaped error, menu protocol smoke + fuzz, addon.json, ship layout. `--internal`: plus the detailed headless suite (5 runs: a test leaking state into a seeded one fails only some), bench smoke, regression guard, generated files and naming |
 | `luajit dev/tools/bench/pb_bench.lua` | PB's real code on a counting mock engine: calls, userdata, traces, time (`--calib` for real costs, `--allocprof` for per-method time and garbage) |
 | `luajit dev/tools/bench/soak.lua`, `chaos.lua` | heap creep over simulated minutes; behaviour under engine faults |
 | `PB_GEN_AB=<flags> luajit dev/tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |

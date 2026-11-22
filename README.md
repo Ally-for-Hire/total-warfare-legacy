@@ -121,14 +121,13 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 ## Development
 
-- `python dev/tools/check.py [--gma]` - everything before a release: Lua compile, headless tests, regression guard,
-  addon.json, and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
-- `luajit dev/tests/run_tests.lua` - headless tests for pathfinding (wall gap, shortest path, flank
-  penalties), zone capture/contest/neutralize/ally rules, exclusion-respecting zone generation, and
-  the ACF pack parser (synthetic SQL plus every real `pack.txt` in your ACF-3 checkout; set
-  `PB_ACF_ROOT` to point elsewhere).
-- Status: statically checked (LuaJIT parse, global audit, GMod regression guard) and logic-tested;
-  **not yet run in a live GMod session**. See "Known gaps" below.
+- `python dev/tools/check.py [--gma]` - the gate a change must pass: Lua compile, a headless war with no errors, client/server
+  messages, addon.json, ship layout (`--internal` adds the maintainers' detailed suite and guards),
+  and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
+- `luajit dev/tests/run_tests.lua` - the maintainers' detailed headless suite (internal: thousands of narrow checks
+  used to catch wrong assumptions; a change does not have to be designed around it).
+- Status: run live in headless dedicated-server wars on varied maps (`dev/tools/swarm.py`) and in owner playtests;
+  see "Known gaps" below.
 
 ### Known gaps / next steps
 

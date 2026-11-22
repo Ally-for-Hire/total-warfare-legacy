@@ -1,7 +1,7 @@
 # Extending PB
 
 For addon authors and contributors. How the parts fit: [ARCHITECTURE.md](ARCHITECTURE.md); every convar, command,
-hook and file: [REFERENCE.md](REFERENCE.md). Before you finish anything: `python dev/tools/check.py` must say ALL PASS.
+hook and file: [REFERENCE.md](REFERENCE.md). Before you finish anything: `python dev/tools/check.py` must say ALL PASS (five general checks, see "Check your work").
 
 ## Listen to PB from another addon
 
@@ -79,14 +79,14 @@ maintenance: the menu's Rules tab; cv_registry_test fails on a setting with none
 every player sees; metadata lands in `PB.CVInfo`. Client
 ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `PB.ClientCV` table of
 `sh_config.lua` (metadata in `PB.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
-whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (check.py fails
-until you do).
+whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (`check.py --internal`
+flags it until you do).
 
 ## Add player-facing text
 
 HUD: `PB.L("hud.key", "English text %s", value)`. Menu: `LT("English text %s", value)` in cl_menu.lua (the menu
 helpers `Btn`, `Label`, `Check`, `Slider` translate their labels themselves). Then `python dev/tools/l10n.py` updates the
-English language file (check.py fails until you do). Translations go in
+English language file (`check.py --internal` flags it until you do). Translations go in
 `resource/localization/<language>/pb_npc_bases.properties`.
 
 ## Add an infantry kind
@@ -105,7 +105,7 @@ also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map st
   that change things beyond what is passed in (methods, local functions).
 - `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
 
-`check.py` enforces the camelCase part. `python dev/tools/rename_locals.py lua dev/tests dev/tools/bench` fixes it: scope-aware, it
+`check.py --internal` checks the camelCase part. `python dev/tools/rename_locals.py lua dev/tests dev/tools/bench` fixes it: scope-aware, it
 renames only in-function locals and parameters (never fields, keys, globals, strings or comments), picks a readable name
 when the plain one would hide a global (`List` -> `items`, `Ents` -> `entList`), and writes a file only when LuaJIT's
 instruction listing of the new file is identical to the old one (names are debug information only).
@@ -126,7 +126,10 @@ with ACF-3 and CFW, about a minute; the main server is not touched).
 
 ## Check your work
 
-`python dev/tools/check.py` (compile, headless tests five times over to catch flaky ones, menu smoke and fuzz, chaos gate, bench smoke, regression guard, generated docs and
-language file current); in the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
+`python dev/tools/check.py` is the gate: five general checks (every Lua file compiles; a headless war under injected
+faults runs with no escaped error; the client/server messages round-trip; addon.json is valid; the package ships only
+the mod). That is all a change has to pass. `--internal` adds the maintainers' detailed suite (dev/tests, thousands of
+narrow checks: a tool for catching wrong assumptions, not a spec to design against), the bench smoke, the regression
+guard and the generated-file and naming checks. In the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
 --calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).

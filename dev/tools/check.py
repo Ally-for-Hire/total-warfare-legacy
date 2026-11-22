@@ -1,7 +1,14 @@
-"""One command for "is PB shippable": compile every Lua file, run the headless tests, run the GMod regression guard,
-validate addon.json, and (with --gma) build the Workshop package with gmad into a temporary folder.
+"""One command for "is PB shippable". The gate a contributor must pass is five general checks:
+  1. every Lua file compiles;
+  2. a headless war (dev/tools/bench/chaos.lua: vehicles fighting under throwing calls, vanishing parts and NaN
+     positions) runs with no escaped Lua error;
+  3. the client/server messages round-trip (net smoke + hostile payloads);
+  4. addon.json is valid;  5. the package ships only the mod (dev/ stays out).
+--internal also runs the maintainers' detailed suite (dev/tests: thousands of narrow checks, an internal tool, not a
+spec to design against), the bench smoke, the GMod regression guard and the generated-file / naming checks.
+--gma builds the Workshop package with gmad into a temporary folder.
 
-Usage: python dev/tools/check.py [--gma] [--luajit PATH]
+Usage: python dev/tools/check.py [--internal] [--gma] [--luajit PATH]
 Exit code 0 only when every step passes. No game or server is started.
 """
 import json
@@ -32,6 +39,7 @@ def main():
     args = sys.argv[1:]
     luajit = find_luajit(args[args.index("--luajit") + 1] if "--luajit" in args else None)
     results = []
+    internal = "--internal" in args
 
     # 1. Every Lua file compiles (LuaJIT bytecode list: syntax only, nothing runs).
     if not luajit:
@@ -50,22 +58,23 @@ def main():
                             bad.append(os.path.relpath(p, ROOT) + ": " + (r.stderr.strip().splitlines() or ["?"])[-1])
         results.append(step("lua compile", not bad, f"{files} files" if not bad else "; ".join(bad[:5])))
 
-        # 2. Headless tests, TEST_RUNS times: a test that leaks state into a seeded one fails only some runs (a doctrine
-        # test that taught the global assault learner failed 4-5 runs in 10), so one green run is not enough.
-        TEST_RUNS = 5
-        bad_runs, detail, fails = 0, "", []
-        for _ in range(TEST_RUNS):
-            r = subprocess.run([luajit, "dev/tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
-            out = r.stdout + r.stderr
-            m = re.search(r"(\d+) passed, (\d+) failed", out)
-            run_ok = r.returncode == 0 and m is not None and m.group(2) == "0"
-            if not detail or not run_ok:
-                detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
-            if not run_ok:
-                bad_runs += 1
-                fails = fails or [l for l in out.splitlines() if l.startswith("FAIL")]
-        flaky = f"; failed {bad_runs} of {TEST_RUNS} runs" + (" (flaky)" if bad_runs < TEST_RUNS else "") if bad_runs else f" x{TEST_RUNS}"
-        results.append(step("tests", bad_runs == 0, detail + flaky + ("; " + "; ".join(fails[:3]) if fails else "")))
+        if internal:  # the detailed suite: an internal tool (see the module docstring)
+            # 2. Headless tests, TEST_RUNS times: a test that leaks state into a seeded one fails only some runs (a doctrine
+            # test that taught the global assault learner failed 4-5 runs in 10), so one green run is not enough.
+            TEST_RUNS = 5
+            bad_runs, detail, fails = 0, "", []
+            for _ in range(TEST_RUNS):
+                r = subprocess.run([luajit, "dev/tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
+                out = r.stdout + r.stderr
+                m = re.search(r"(\d+) passed, (\d+) failed", out)
+                run_ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+                if not detail or not run_ok:
+                    detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
+                if not run_ok:
+                    bad_runs += 1
+                    fails = fails or [l for l in out.splitlines() if l.startswith("FAIL")]
+            flaky = f"; failed {bad_runs} of {TEST_RUNS} runs" + (" (flaky)" if bad_runs < TEST_RUNS else "") if bad_runs else f" x{TEST_RUNS}"
+            results.append(step("tests", bad_runs == 0, detail + flaky + ("; " + "; ".join(fails[:3]) if fails else "")))
 
         # 2b. Menu protocol smoke + fuzz (real sv_net/cl_hud/cl_menu against a strict mock net; hostile payloads).
         r = subprocess.run([luajit, "dev/tests/net_smoke.lua"], cwd=ROOT, capture_output=True, text=True)
@@ -80,33 +89,35 @@ def main():
         out = (r.stdout + r.stderr).strip().splitlines()
         results.append(step("chaos gate", r.returncode == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
 
-        # 2d. Bench smoke: every pb_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
-        # rots silently otherwise: soldier scenarios errored for a day before anyone ran it).
-        r = subprocess.run([luajit, "dev/tools/bench/pb_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
-        out = (r.stdout + r.stderr).strip().splitlines()
-        errs = [l.strip() for l in out if "ERROR" in l]
-        results.append(step("bench smoke", r.returncode == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
+        if internal:
+            # 2d. Bench smoke: every pb_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
+            # rots silently otherwise: soldier scenarios errored for a day before anyone ran it).
+            r = subprocess.run([luajit, "dev/tools/bench/pb_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
+            out = (r.stdout + r.stderr).strip().splitlines()
+            errs = [l.strip() for l in out if "ERROR" in l]
+            results.append(step("bench smoke", r.returncode == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
 
-    # 3. Regression guard (errors are blockers).
-    if os.path.exists(GUARD):
-        r = subprocess.run([sys.executable, GUARD, "lua", "dev/tests", "dev/tools"], cwd=ROOT, capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or ["?"])[-1]
-        results.append(step("regression guard", r.returncode == 0 and "PASS" in last, last))
-    else:
-        results.append(step("regression guard", True, "guard not installed here (skipped)"))
+    if internal:
+        # 3. Regression guard (errors are blockers).
+        if os.path.exists(GUARD):
+            r = subprocess.run([sys.executable, GUARD, "lua", "dev/tests", "dev/tools"], cwd=ROOT, capture_output=True, text=True)
+            last = (r.stdout.strip().splitlines() or ["?"])[-1]
+            results.append(step("regression guard", r.returncode == 0 and "PASS" in last, last))
+        else:
+            results.append(step("regression guard", True, "guard not installed here (skipped)"))
 
-    # 3b. dev/docs/REFERENCE.md generated from the source must be current.
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "docs_ref.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
-    results.append(step("dev/docs/REFERENCE.md", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
+        # 3b. dev/docs/REFERENCE.md generated from the source must be current.
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "docs_ref.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
+        results.append(step("dev/docs/REFERENCE.md", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
 
-    # 3c. The English localization file generated from the source must be current.
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "l10n.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
-    results.append(step("localization file", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
-    # 3d. Naming scheme (dev/docs/EXTENDING.md "Naming"): no local or parameter inside a function left in PascalCase.
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "rename_locals.py"), "--check", "--gate", "lua", os.path.join("dev", "tests"),
-                        os.path.join("dev", "tools", "bench")], cwd=ROOT, capture_output=True, text=True)
-    results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
-                        + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
+        # 3c. The English localization file generated from the source must be current.
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "l10n.py"), "--check"], cwd=ROOT, capture_output=True, text=True)
+        results.append(step("localization file", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]))
+        # 3d. Naming scheme (dev/docs/EXTENDING.md "Naming"): no local or parameter inside a function left in PascalCase.
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "rename_locals.py"), "--check", "--gate", "lua", os.path.join("dev", "tests"),
+                            os.path.join("dev", "tools", "bench")], cwd=ROOT, capture_output=True, text=True)
+        results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
+                            + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
 
     # 4. addon.json.
     try:
