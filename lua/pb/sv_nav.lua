@@ -728,6 +728,20 @@ local function Wet(p)
 	WetQ:SetUnpacked(p.x, p.y, p.z + 24)
 	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
 end
+-- A straight leg's water: hull traces do not see it, so a corner cut over a lake shore looked clear (live: gm_construct).
+local LegQ = Vector()
+--- True when the straight leg A -> B is dry at samples every 64 u (at most 16, the ends excluded).
+function Nav.LegDry(a, b)
+	if not Nav.HasWater then return true end
+	local dx, dy = b.x - a.x, b.y - a.y
+	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for k = 1, n do
+		local f = k / (n + 1)
+		LegQ:SetUnpacked(a.x + dx * f, a.y + dy * f, a.z + (b.z - a.z) * f)
+		if Wet(LegQ) then return false end
+	end
+	return true
+end
 local LIFT, Traces = Vector(0, 0, 48), 0
 local function Sliced() Traces = Traces + 1 if Traces % 16 == 0 then Yield() end end
 local function HullClear(a, b, half)
@@ -775,7 +789,7 @@ local function Simplify(ids, from, to, width)
 		d1.z, d2.z = 0, 0
 		local l1, l2 = d1:Length(), d2:Length()
 		local keep = l1 > 1 and l2 > 1 and d1:Dot(d2) / (l1 * l2) < 0.985 or math.abs(b.z - a.z) > 96
-		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) then out[#out + 1] = b end
+		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) or not Nav.LegDry(a, c) then out[#out + 1] = b end
 	end
 	out[#out + 1] = pts[#pts]
 	if half > 0 then
