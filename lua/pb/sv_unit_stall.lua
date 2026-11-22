@@ -118,6 +118,22 @@ end
 
 --- Why DriveOk says no, for the stall log: the missing link, or each engine's state (ACF will not start an engine its
 --- legality check disabled: Entity.Disabled = { Reason, Message }).
+--- Tanks linked to an ACF engine that can feed it now: ACF burns only from these (tanks sharing the engine's parent)
+--- and switches an engine with none off again on its next think.
+--- ACF leaves a part shot to zero health in place, destroyed (ACF.IsDestroyed): it does nothing until repaired.
+local function Wrecked(e)
+	local a = e.ACF
+	return a ~= nil and a.Health ~= nil and a.Health <= 0
+end
+
+local function LinkedFuel(e)
+	local n = 0
+	for t in pairs(e.FuelTanks or {}) do
+		if IsValid(t) and (t.CanConsume and t.CanConsume(t) or not t.CanConsume and t.Active and (t.Amount or 0) > 0 and not Wrecked(t)) then n = n + 1 end
+	end
+	return n
+end
+
 function Unit:DriveWhy()
 	local t = self.T
 	if not t then return "no drivetrain" end
@@ -127,22 +143,27 @@ function Unit:DriveWhy()
 	for e in pairs(t.Engines or {}) do
 		if IsValid(e) then
 			local d = e.Disabled
-			states[#states + 1] = d and ("disabled: " .. tostring(d.Reason)) or (e.Active == false and "off" or "on")
+			states[#states + 1] = d and ("disabled: " .. tostring(d.Reason)) or Wrecked(e) and "destroyed" or (e.Active == false and "off" or "on")
 		end
 	end
 	if #states == 0 then return "no engine" end
 	local out = "engines " .. table.concat(states, ", ")
 	if not out:find("off", 1, true) then return out end
 	-- ACF stops an engine that finds no usable fuel tank (operational, switched on, not empty).
-	local n, fuel, on, why = 0, 0, 0, nil
+	local n, fuel, on, why, linked, wrecked = 0, 0, 0, nil, 0, 0
+	for e in pairs(t.Engines) do
+		if IsValid(e) and e.Active == false then linked = linked + LinkedFuel(e) end
+	end
 	for _, e in ipairs(self.Ents or {}) do
 		if IsValid(e) and e:GetClass() == "acf_fueltank" then
 			n, fuel = n + 1, fuel + (e.Amount or 0)
 			if e.Active then on = on + 1 end
+			if Wrecked(e) then wrecked = wrecked + 1 end
 			why = why or e.Disabled and e.Disabled.Reason
 		end
 	end
-	return string.format("%s; fuel tanks %d, fuel %d, on %d%s", out, n, math.floor(fuel), on, why and (", disabled: " .. tostring(why)) or "")
+	return string.format("%s; fuel tanks %d, fuel %d, on %d%s, linked %d%s", out, n, math.floor(fuel), on, why and (", disabled: " .. tostring(why)) or "", linked,
+		wrecked > 0 and (", destroyed " .. wrecked) or "")
 end
 
 --- An awake unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again,
@@ -151,8 +172,13 @@ local ENGINE_RETRY = 2
 function Unit:RestartEngines(now)
 	if self.Dormant or self.Why ~= "nodrive" or now < (self.EngineRetryAt or 0) then return end
 	local off = false
+	local fuel = ACF and ACF.Mobility and ACF.Mobility.Fuel
 	for e in pairs((self.T or NO_PARTS).Engines or NO_PARTS) do
-		if IsValid(e) and e.Active == false and not e.Disabled then off = true break end
+		if IsValid(e) and e.Active == false and not e.Disabled and not Wrecked(e) then
+			-- Re-pair it with the tanks on its parent, as ACF does when it is parented; still starved, ACF would stop it again.
+			if fuel and fuel.Join and LinkedFuel(e) == 0 then fuel.Join(e) end
+			if not (fuel and ACF.RequireFuel and LinkedFuel(e) == 0) then off = true end
+		end
 	end
 	if not off then return end
 	self.EngineRetryAt = now + ENGINE_RETRY

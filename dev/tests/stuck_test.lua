@@ -88,10 +88,17 @@ return function(check)
 	local function DU(t) return setmetatable({ T = t }, { __index = meta }) end
 	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines disabled: Bad parent chain", "nodrive: a disabled engine and ACF's reason")
 	eng.Disabled = nil
-	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines off; fuel tanks 0, fuel 0, on 0", "nodrive: an engine that is off")
+	check(DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }):DriveWhy() == "engines off; fuel tanks 0, fuel 0, on 0, linked 0", "nodrive: an engine that is off")
 	local tank = { GetClass = function() return "acf_fueltank" end, Amount = 0, Active = true }
 	local fu = DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } }) fu.Ents = { tank }
-	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 0, on 1", "nodrive: an engine that is off reports its fuel (ACF stops an engine with no usable tank)")
+	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 0, on 1, linked 0", "nodrive: an engine that is off reports its fuel (ACF stops an engine with no usable tank)")
+	-- ACF burns only from tanks linked to the engine (sharing its parent): the line counts the usable ones.
+	eng.FuelTanks = { [tank] = true } tank.Amount = 5
+	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 5, on 1, linked 1", "nodrive: usable tanks linked to the engine (" .. fu:DriveWhy() .. ")")
+	-- ACF keeps parts shot to zero health in place, destroyed: a destroyed tank feeds nothing (a mobility kill).
+	tank.ACF = { Health = 0 }
+	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 5, on 1, linked 0, destroyed 1", "nodrive: a shot-up tank is named (" .. fu:DriveWhy() .. ")")
+	eng.FuelTanks, tank.Amount, tank.ACF = nil, 0, nil
 	check(DU({ Wheels = { 1 }, Engines = {} }):DriveWhy() == "no gearbox link", "nodrive: no gearbox link")
 	check(DU({ Gearbox = gb, Engines = {} }):DriveWhy() == "no wheels", "nodrive: no wheels")
 
@@ -105,4 +112,19 @@ return function(check)
 	eng.Disabled = { Reason = "x" } ru.Dormant = false ru:RestartEngines(30)
 	eng.Disabled = nil
 	check(on == 2, "nodrive: never while dormant, nor for an engine ACF disabled")
+	-- An engine with no usable linked tank is re-registered with ACF's fuel groups first (it pairs with tanks on its parent).
+	local savedACF, joined = ACF, nil
+	ACF = { Mobility = { Fuel = { Join = function(x) joined = x end } } }
+	ru:RestartEngines(40)
+	ACF = savedACF
+	check(joined == eng and on == 3, "nodrive: an engine without a usable linked tank re-joins ACF's fuel group, then starts")
+	-- Futile restarts are skipped: still no usable linked tank where ACF requires fuel, or a destroyed engine.
+	ACF = { RequireFuel = true, Mobility = { Fuel = { Join = function() end } } }
+	ru:RestartEngines(50)
+	ACF = savedACF
+	eng.ACF = { Health = 0 }
+	ru:RestartEngines(60)
+	check(on == 3, "nodrive: no restart for a starved engine or a destroyed one (" .. on .. ")")
+	check(ru:DriveWhy() == "engines destroyed", "nodrive: a destroyed engine is named (" .. ru:DriveWhy() .. ")")
+	eng.ACF = nil
 end

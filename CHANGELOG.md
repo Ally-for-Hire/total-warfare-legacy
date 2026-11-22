@@ -19,7 +19,9 @@
   ground through roads the trace passes through and sank floor by floor; it now rides and sets down at its route's
   height. A ghost cutting a building corner is no longer recycled as lost.
 - A vehicle that woke from dormancy with its engines still off (fuel to spare, nothing wrong with them) switches them
-  on again within a couple of seconds instead of sitting dead until it is recycled.
+  on again within a couple of seconds instead of sitting dead until it is recycled. An engine that lost its link to
+  the fuel tanks on its own parent is paired with them again first; one whose engine or fuel was shot out (a mobility
+  kill) is left as it is, and the stall log says so.
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that
