@@ -702,6 +702,7 @@ function Unit:Slow(now)
 	self:SlowProbe(now)
 	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
 	self:Classify(now)
+	self:RestartEngines(now)
 	if self:RecycleIfNoDrive(now) then return end
 	self:SlowCalm(now)
 end

@@ -145,6 +145,21 @@ function Unit:DriveWhy()
 	return string.format("%s; fuel tanks %d, fuel %d, on %d%s", out, n, math.floor(fuel), on, why and (", disabled: " .. tostring(why)) or "")
 end
 
+--- An awake unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again,
+--- at most every ENGINE_RETRY s: a wake from dormancy sometimes left them off with fuel to spare (Units.EngineRestarts).
+local ENGINE_RETRY = 2
+function Unit:RestartEngines(now)
+	if self.Dormant or self.Why ~= "nodrive" or now < (self.EngineRetryAt or 0) then return end
+	local off = false
+	for e in pairs((self.T or NO_PARTS).Engines or NO_PARTS) do
+		if IsValid(e) and e.Active == false and not e.Disabled then off = true break end
+	end
+	if not off then return end
+	self.EngineRetryAt = now + ENGINE_RETRY
+	self:SetEngines(true)
+	Units.EngineRestarts = (Units.EngineRestarts or 0) + 1
+end
+
 local ObsData = { mask = MASK_SOLID_BRUSHONLY }
 --- True when no living player is within 2500 u with a clear line to the vehicle (so a nudge cannot be seen).
 function Unit:Unobserved()

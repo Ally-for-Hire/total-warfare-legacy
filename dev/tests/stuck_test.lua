@@ -94,4 +94,15 @@ return function(check)
 	check(fu:DriveWhy() == "engines off; fuel tanks 1, fuel 0, on 1", "nodrive: an engine that is off reports its fuel (ACF stops an engine with no usable tank)")
 	check(DU({ Wheels = { 1 }, Engines = {} }):DriveWhy() == "no gearbox link", "nodrive: no gearbox link")
 	check(DU({ Gearbox = gb, Engines = {} }):DriveWhy() == "no wheels", "nodrive: no wheels")
+
+	-- Engines left off after a wake (fuel fine, not disabled): the unit switches them on again, at most every 2 s.
+	local on = 0
+	local ru = DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } })
+	ru.Why, ru.SetEngines = "nodrive", function(_, b) if b then on = on + 1 end end
+	ru:RestartEngines(10) ru:RestartEngines(11) ru:RestartEngines(12.5)
+	check(on == 2, "nodrive: engines that are merely off are switched on again, every 2 s at most (" .. on .. ")")
+	ru.Dormant = true ru:RestartEngines(20)
+	eng.Disabled = { Reason = "x" } ru.Dormant = false ru:RestartEngines(30)
+	eng.Disabled = nil
+	check(on == 2, "nodrive: never while dormant, nor for an engine ACF disabled")
 end
