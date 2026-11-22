@@ -153,4 +153,21 @@ return function(check)
 	local sd = DU({ Gearbox = sgb, Engines = { [se] = true }, Wheels = { [w1] = true, [w2] = true, [w3] = true, [w4] = true },
 		ControllerWelds = { [w1] = {}, [w2] = {} } })
 	check(sd:DriveState() == "gear 1, rpm 1500, throttle 0.80, brakes 0/0, latched 2/4", "stuck_driving: drive state (" .. sd:DriveState() .. ")")
+
+	-- An overwatch halt (parked on purpose to cover a friend) is no progress: a vehicle stuck in place while bounding
+	-- used to refresh its own liveness every halt, so overwatch never lapsed and the watchdog never ran (live: 59 s).
+	local ow = setmetatable({ WantsMove = true, Order = { Pos = P(0, 5000) }, Pos = P(0, 0), Path = path, PathIdx = 1 }, { __index = meta })
+	ow:NoProgress(0)
+	for t = 1, 20 do ow.Overwatch, ow.WantsMove = t % 18 < 9, t % 18 >= 9 ow:NoProgress(t) end
+	check(ow.ProgT == 0, "overwatch: halts to cover do not count as progress for a vehicle that has not moved (" .. tostring(ow.ProgT) .. ")")
+
+	-- A new order for (nearly) the same spot keeps the liveness clocks and the ladder: one re-ordered every ~20 s to the
+	-- spot it is wedged short of was never given up on (live: 95 s, ladder back to rung 1 each time).
+	local ro = setmetatable({ Order = { Type = "hold", Pos = P(0, 3000) }, Pos = P(0, 0), GoalBest = 2000, GoalBestT = 5, StuckCount = 3,
+		LadderLoops = 1, RouteTried = {} }, { __index = meta })
+	ro.Repath = function() end
+	ro:SetOrder({ Type = "hold", Pos = P(120, 3000), Task = "reserve" })
+	check(ro.GoalBest == 2000 and ro.StuckCount == 3 and ro.LadderLoops == 1, "order: the same spot again keeps the watchdog's clocks and the ladder")
+	ro:SetOrder({ Type = "capture", Pos = P(4000, 0) })
+	check(ro.GoalBest == nil and ro.StuckCount == 0, "order: a new spot starts them afresh")
 end

@@ -26,6 +26,8 @@
   down in all instead of a fresh 16 s per roll (seen: 74 s of flip, right, flip).
 - Two vehicles bounding forward under fire now really take turns: some pairs halted to cover each other at the same
   time and went nowhere (seen: 31 s), because turns followed their id numbers.
+- A stuck vehicle is no longer hidden from the stuck watchdog by halting to cover a friend (seen: 59 s in place), nor by
+  being re-ordered to the same spot again and again (seen: 95 s): it is carried free or swapped as intended.
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that

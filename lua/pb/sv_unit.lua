@@ -325,7 +325,9 @@ function Unit:NoProgress(now)
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
 	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	if not self.ProgPos or not self.WantsMove or closer or advanced or not goalD then
+	-- Parked on purpose counts as alive, except an overwatch halt: it lasts only while the vehicle makes progress
+	-- (Unit:Overwatching), so counting it would keep a stuck vehicle covering forever.
+	if not self.ProgPos or not self.WantsMove and not self.Overwatch or closer or advanced or not goalD then
 		self.GoalT = now
 		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
 	elseif now - (self.GoalT or now) > WANDER_S then
