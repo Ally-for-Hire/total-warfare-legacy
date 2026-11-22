@@ -10,6 +10,10 @@ return function(check, root)
 	util.PointContents = function(p) return p.y > 100 and 32 or 0 end
 	check(vn.RingDry(0, 0, 0, 72) == true, "vnav shore: water 100 u off is outside a 72 u hull")
 	check(vn.RingDry(0, 0, 0, 120) == false, "vnav shore: and inside a 120 u hull")
+	-- STATE 235: the top of a flooded ramp (gm_construct ws33: two vehicles slid ~500 u down it): the water surface is
+	-- below the cell floor, so a sample at floor + 24 alone reads dry.
+	util.PointContents = function(p) return (p.y > 50 and p.z < -30) and 32 or 0 end
+	check(vn.RingDry(0, 0, 0, 72) == false, "vnav shore: water below the floor on a sloping shore is not dry")
 	PB.Nav.HasWater = false
 	check(vn.RingDry(0, 0, 0, 216) == true, "vnav shore: a dry map skips the samples")
 	util.PointContents, CONTENTS_WATER, PB.Nav.HasWater = spc, scw, hw

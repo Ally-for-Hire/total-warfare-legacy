@@ -20,7 +20,7 @@ if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load th
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
-local VERSION = 5 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230); 5: dry hull rings (STATE 232)
+local VERSION = 6 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230); 5: dry hull rings (STATE 232); 6: rings sample below the floor too (STATE 235)
 local BASE_STEP, MAX_CELLS, MAX_LAYERS, MAX_NODES = 160, 90000, 6, 150000
 local SAME_FLOOR, NEAR_FLOOR = 48, 60 -- grounds this close are one floor; a hint this close to a floor is not traced
 VN.RADII = { 72, 120, 168, 216 }      -- clearance classes: hull half-size in units
@@ -157,13 +157,20 @@ end
 
 -- A clearance class also needs dry ground under its hull: a lane cell beside a lake let a wide hull hang over the water.
 local RingP = Vector()
---- True when the ground R out from (X, Y) in 4 directions is dry at Z + 24 (always on a map with no water near the graph).
+-- Two heights, as Nav.Shore: at the top of a flooded ramp the water surface lies below the floor (gm_construct: two
+-- vehicles slid ~500 u down one).
+local RING_DZ = { 24, -72 }
+--- True when the ground R out from (X, Y) in 4 directions is dry at Z + 24 and Z - 72 (always on a map with no water
+--- near the graph).
 function VN.RingDry(x, y, z, r)
 	if PB.Nav and PB.Nav.HasWater == false then return true end
 	for d = 0, 3 do
 		local a = d * math.pi / 2
-		RingP:SetUnpacked(x + math.cos(a) * r, y + math.sin(a) * r, z + 24)
-		if bit.band(util.PointContents(RingP) or 0, CONTENTS_WATER) ~= 0 then return false end
+		local rx, ry = x + math.cos(a) * r, y + math.sin(a) * r
+		for h = 1, #RING_DZ do
+			RingP:SetUnpacked(rx, ry, z + RING_DZ[h])
+			if bit.band(util.PointContents(RingP) or 0, CONTENTS_WATER) ~= 0 then return false end
+		end
 	end
 	return true
 end
