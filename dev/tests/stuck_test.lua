@@ -59,7 +59,7 @@ return function(check)
 		if k % 120 == 0 then pit.GoalBest = nil end
 		if not pitAt and pit:NoProgress(t) then pitAt = t end
 	end
-	check(pitAt ~= nil and pitAt <= 260, "stuck watchdog: a vehicle trapped in a pit with fresh routes and orders times out (at " .. tostring(pitAt) .. " s)")
+	check(pitAt ~= nil and pitAt <= 260 and pit.NoProgWhy == "trap", "stuck watchdog: a vehicle trapped in a pit with fresh routes and orders times out (at " .. tostring(pitAt) .. " s)")
 	-- Holding at its zone is parked on purpose, however long: never trapped.
 	local hold = setmetatable({ WantsMove = false, Order = { Pos = P(0, 9000) }, Pos = P(0, 0), Path = { P(0, 0) }, PathIdx = 1, EverMoved = true }, { __index = meta })
 	local held = false

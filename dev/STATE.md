@@ -894,3 +894,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 254: a recycle short of a goal is remembered for every vehicle; the general does not hunt there (ws80 fuel: two recycles at one hunt spot).
 - 2026-11-22: STATE 255: a flip marks its ground bad for graph and lane routes (ws81: 8 flips of two WTV-12s on one slope). ws79-81 70-100 ms unit spikes are host contention from parallel servers (single-map runs stay under 5 ms).
 - 2026-11-22: STATE 256: the watchdog catches a vehicle trapped in a pit (ws82: 10 minutes, new routes and order flips reset the wander rule).
+- 2026-11-22: ws83 insurrection (same placement as ws81): gates pass, worst unit step 3.3 ms; 5 recycles (ws81: 3), all 15-40 stall events; none fits the trap rule (two drove 14000 u in their last 240 s, one sat within 164 u). RECYCLE lines now name the watchdog rule (rule=trap|wander|stall).

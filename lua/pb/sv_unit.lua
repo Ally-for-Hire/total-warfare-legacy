@@ -349,6 +349,7 @@ function Unit:NoProgress(now)
 	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
 		self.TrapPos, self.TrapT = self.Pos, now
 	elseif now - self.TrapT > TRAP_S then
+		self.NoProgWhy = "trap"
 		return true
 	end
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
@@ -362,6 +363,7 @@ function Unit:NoProgress(now)
 		self.GoalT = now
 		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
 	elseif now - (self.GoalT or now) > WANDER_S then
+		self.NoProgWhy = "wander"
 		return true -- driving, but round in circles
 	end
 	if self.GoalT == now or away then
@@ -369,6 +371,7 @@ function Unit:NoProgress(now)
 		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
 		return false
 	end
+	self.NoProgWhy = "stall"
 	return now - self.ProgT > (self.EverMoved and 60 or 30) -- a vehicle that never moved at all is judged sooner
 end
 
@@ -626,7 +629,7 @@ function Unit:SlowWatchdog(now)
 		self:ReportRoute(0)
 		self:ReportSpot(0)
 		if self.Order and self.Order.Pos and Units.GoalFailed then Units.GoalFailed(self.Order.Pos, now) end
-		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
+		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
 		if not self.EverMoved then
