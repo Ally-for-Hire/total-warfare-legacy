@@ -963,3 +963,5 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 286: infantry cover is caused by being hunted (aim or toll), not a 25/30 s clock.
 - 2026-11-22: STATE 287: kill credit follows the last hitter; both 15 s credit windows deleted.
 - 2026-11-22: STATE 288: target loss is geometric (Units.Lost) and pool exit is immediate; 5 s drop clock deleted.
+- 2026-11-22: ws94 (emp_caverats_rv1a, 300 s, server only) after STATE 286-288: all gates pass, no PB errors; 314 hits, 1 kill, 1 lost, 6 caps, 15 shots at infantry; tick 15.1 ms; PB avg 0.38 ms, worst 10 s 1.84 at boot.
+- 2026-11-22: LEAD: the probe's squad `engaged` (soldiers with an engine GetEnemy) is 0 in every sample of ws91, ws93 and ws94, so server-only runs never exercise infantry-vs-infantry (Engaged/CloseIn/MarkPinner paths). Suspected cause: Source NPC AI efficiency goes dormant with no player connected (unverified; needs a client or a bot player). Do not read `engaged` = 0 in headless runs as a PB regression.
