@@ -82,8 +82,8 @@ return function(check, root)
 	for _, u in ipairs(all) do u.Target = {} end
 	cmd.Reassign(a, s, Mine(), 600)
 	check("yield: never a unit in a fight", recycled == 3)
-	for _, u in ipairs(all) do u.Target, u.ThreatTime = nil, 598 end
-	all[2].ThreatTime, all[2].LastHit = nil, 595
+	for _, u in ipairs(all) do u.Target, u.ThreatTime, u.ThreatPt, u.ThreatSpot, u.ThreatBy = nil, 605, Vector(900, 0, 0), u.Pos, false end
+	all[2].ThreatTime = 608 -- just hit
 	cmd.Reassign(a, s, Mine(), 610)
 	check("yield: never one just hit or threatened", recycled == 3)
 	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.

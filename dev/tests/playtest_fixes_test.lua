@@ -197,9 +197,9 @@ return function(check, root)
 	check(s:CanSleep(clock) == true, "sleep: a calm holding vehicle may go dormant")
 	s.Target = {}
 	check(s:CanSleep(clock) == false, "sleep: never with a target")
-	s.Target, s.LastHit = nil, clock - 5
+	s.Target, s.ThreatTime, s.ThreatPt, s.ThreatSpot, s.ThreatBy = nil, clock - 5, Vector(500, 0, 0), Vector(0, 0, 0), false
 	check(s:CanSleep(clock) == false, "sleep: never right after being hit")
-	s.LastHit = 0
+	s.ThreatTime = nil
 	on = false
 	check(s:CanSleep(clock) == false, "sleep: pb_unit_sleep 0 keeps it awake")
 	on = true
@@ -322,6 +322,7 @@ return function(check, root)
 	do
 		local zn = {}
 		local function V(id) return setmetatable({ Id = id, Alive = true, Base = "a", Pos = Vector(id * 100, 0, 0), ThreatTime = 95,
+			ThreatPt = Vector(5000, 0, 0), ThreatSpot = Vector(id * 100, 0, 0), ThreatBy = false,
 			Order = { Type = "capture", Zone = zn } }, PB.Units.Meta) end
 		local a, b = V(1), V(2)
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end

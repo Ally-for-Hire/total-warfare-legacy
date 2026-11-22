@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles stay alert as long as whoever shot them is still out there, and relax as soon as the shooter dies or leaves, instead of on fixed timers.
 - A player's unmanned turret or drone no longer runs up a toll on its owner, and a base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
 - A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
 - PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.

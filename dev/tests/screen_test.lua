@@ -39,7 +39,7 @@ return function(check, root)
 	check(not inf.Screening(c, 100, false), "screen: a halted vehicle keeps its squad behind")
 	c.Target = { Point = Vector(2000, 0, 0) }
 	check(not inf.Screening(c, 100, true), "screen: in contact the squad drops back behind the hull")
-	c.Target, c.ThreatTime = nil, 95
+	c.Target, c.ThreatTime, c.ThreatPt, c.ThreatSpot, c.ThreatBy = nil, 95, Vector(800, 0, 0), Vector(0, 0, 0), false
 	check(not inf.Screening(c, 100, true), "screen: hit in the last 10 s, no screening")
 
 	c.ThreatTime = nil

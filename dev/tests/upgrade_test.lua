@@ -7,7 +7,8 @@ return function(check, root)
 	check(type(q.Victim) == "function" and q.UPGRADE_RICH and q.UPGRADE_GAIN and q.UpgradeVictim == nil, "upgrade: one victim rule, Quota.Victim")
 	if type(q.Victim) ~= "function" then return end
 	local now = 1000
-	local function u(price, calm) return { Alive = true, Dormant = false, ThreatTime = calm and 0 or now - 2, Pos = { x = 0, y = 0, z = 0 }, Entry = { P = price } } end
+	local function u(price, calm) return { Alive = true, Dormant = false, ThreatTime = calm and 0 or now - 2, Pos = Vector(0, 0, 0),
+		ThreatPt = Vector(100, 0, 0), ThreatSpot = Vector(0, 0, 0), ThreatBy = false, Entry = { P = price } } end
 	local mine = { u(150, false), u(400, true), u(200, true) }
 	local function price(e) return e.P end
 	local far, near = function() return 1e12 end, function() return 1 end

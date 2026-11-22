@@ -7,7 +7,6 @@ local math_min, math_Clamp, math_rad, math_sqrt, math_NormalizeAngle = math.min,
 local Units = PB.Units
 local Unit = Units.Meta
 local GroundAt = Units.GroundAt
-local SLEEP_CALM = 15 -- no threat or hit for this long before a vehicle may sleep or ghost
 -- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; speed, turn rate
 local GHOST_FAR2, GHOST_NEAR2, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 250, 45
 -- Ground for a ghost step is found near the route's own height (its waypoints lie on real floors) and accepted within
@@ -18,7 +17,7 @@ local GHOST_DZ, SETTLE_NZ = 150, 0.8
 
 -- Dormancy ---------------------------------------------------------------------------------------
 -- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
--- order, no target, no threat or hit for SLEEP_CALM s, not moving, upright, dry) it goes dormant: its physical parts are
+-- order, no target, no standing threat (Units.Threatened), not moving, upright, dry) it goes dormant: its physical parts are
 -- frozen (VPhysics stops simulating them), its engines and turrets are switched off (no ACF engine think, idle sound or
 -- turret slew), and PB skips its aim, fire and drive lanes (no AIO controller calls). It only looks around once every
 -- SLEEP_SENSE s (Unit:Sense: the same targets it would engage awake). Anything that needs it wakes it at once: a new
@@ -29,7 +28,7 @@ function Unit:CanSleep(now)
 	if not PB.CV.UnitSleep:GetBool() or self.TestUntil or self.Target or self.WantsMove or self.Moving then return false end
 	local o = self.Order
 	if o and (o.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
-	if now - (self.ThreatTime or -99) < SLEEP_CALM or now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Units.Threatened(self, now) then return false end
 	if now < self.RecoverUntil or now < self.HaltUntil or now < self.YieldUntil or now < (self.PeekUntil or 0) then return false end
 	if self.FlipTime > 0 then return false end
 	return self.Baseplate:WaterLevel() == 0
@@ -87,13 +86,13 @@ function Unit:DormantSlow(now)
 	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
 	self:Sense(now)
 	if self.Target then return self:WakeUp("target") end
-	if now - (self.ThreatTime or -99) < SLEEP_CALM then return self:WakeUp("threat") end
+	if Units.Threatened(self, now) then return self:WakeUp("threat") end
 end
 
 
 -- Ghost travel -------------------------------------------------------------------------------------
 -- Most of a war's driving happens where nobody is. A vehicle on a real route (lanes or the nav graph, not a straight
--- guess) with no target, no threat for SLEEP_CALM s and no human within GHOST_FAR goes dormant (frozen, engines and
+-- guess) with no target, no standing threat and no human within GHOST_FAR goes dormant (frozen, engines and
 -- turrets off) and is carried along its route at GHOST_SPEED, GHOST_DT at a time: its free parts are moved and turned
 -- together (parented parts follow), held at its own ride height over the ground below. It turns real (Unit:Settle, then
 -- Unit:WakeUp) the moment a human comes within GHOST_NEAR, it sees a target, it is hit, it is given a new order or it
@@ -107,7 +106,7 @@ function Unit:CanGhost(now)
 	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
 	local p = self.Path
 	if not p or self.PathFallback or self.PathWhy == "direct" or not p[self.PathIdx] then return false end
-	if now - (self.ThreatTime or -99) < SLEEP_CALM or now - (self.LastHit or -99) < SLEEP_CALM then return false end
+	if Units.Threatened(self, now) then return false end
 	if now < self.RecoverUntil or self.FlipTime > 0 or self.Baseplate:WaterLevel() > 0 then return false end
 	return Units.NearestHuman2(self.Pos) > GHOST_FAR2
 end

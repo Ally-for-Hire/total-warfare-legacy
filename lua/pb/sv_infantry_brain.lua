@@ -117,7 +117,7 @@ end
 --- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
 --- ambush before the tank drives into it); in contact, they drop back behind the hull.
 function Inf.Screening(u, now, moving)
-	return moving and not u.Target and now - (u.ThreatTime or -99) > 10 and Inf.CloseTerrain(u, now)
+	return moving and not u.Target and not PB.Units.Threatened(u, now) and Inf.CloseTerrain(u, now)
 end
 
 -- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.

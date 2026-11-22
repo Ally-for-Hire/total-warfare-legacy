@@ -59,7 +59,7 @@ human comes within 6000 u, it sees a target, is hit, is given a new order or arr
 ground (where it is, else the nearest clear route waypoint), 6 u above its suspension. Live report: per-unit
 `Ghost`/`GhostDist`, `Sleep.Ghosts`, `Sleep.SettleBlind` (settles with no clear spot found).
 
-**Awake vehicles.** Calm turrets (no target, no threat for 3 s) rest forward at 2 Hz instead of 10 Hz; the AIO gun
+**Awake vehicles.** Calm turrets (no target, no standing threat: Units.Threatened) rest forward at 2 Hz instead of 10 Hz; the AIO gun
 handler runs only while a trigger is held and once after release; health (part masses: hundreds of C calls) is re-read
 after a hit, while settling or every 4 s instead of every 0.5 s; target sensing uses pooled candidates (no tables or
 closures per call); chip bindings skip dormant vehicles.

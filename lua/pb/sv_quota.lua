@@ -44,12 +44,12 @@ function Q.AtCap(base, own)
 end
 
 -- Giving a slot up (the commander's Reassign): the vehicle that goes is the least useful one, asleep first, else the
--- cheapest calm one (asleep, or no target and neither threatened nor hit for UPGRADE_CALM s: live, war units are
+-- cheapest calm one (asleep, or no target and no standing threat, Units.Threatened: live, war units are
 -- rarely asleep). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
 -- 2500 ceiling, where income is lost) trades one for the best it can afford when that costs UPGRADE_GAIN times more.
-Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_CALM = 1500, 1.5, 20
+Q.UPGRADE_RICH, Q.UPGRADE_GAIN = 1500, 1.5
 function Q.Calm(u, now)
-	return u.Dormant or not u.Target and now - (u.ThreatTime or -1e9) > Q.UPGRADE_CALM and now - (u.LastHit or -1e9) > Q.UPGRADE_CALM
+	return u.Dormant or not u.Target and not PB.Units.Threatened(u, now)
 end
 --- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
 --- squared distance), priced at most MaxP (PriceOf(entry); nil: any), asleep before awake, then cheapest; with Keep,

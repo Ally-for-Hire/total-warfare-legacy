@@ -121,6 +121,7 @@ local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
 Units.K.RELOCATE_DIST = 700 -- u: a break-contact move; unseen hits count per spot this wide (BreakContact)
+Units.K.THREAT_FADE = 10 -- s: a placed threat is believed this long without fresh evidence (Units.Threatened)
 
 function Units.All() return Units.List end
 function Units.Count() return #Units.List end
@@ -229,10 +230,10 @@ function Unit:Fast(now)
 
 	local t = self.T
 	local w, t0 = Units.Worst, SysTime()
-	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
+	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
-	local calm = not self.Target and now - (self.ThreatTime or -99) > 3 and not self:WatchPoint(now)
+	local calm = not self.Target and not Units.Threatened(self, now) and not self:WatchPoint(now)
 	if calm then
 		self.RestAt = self.RestAt or now + TURRET_REST
 		if self.TurretsOn and now >= self.RestAt then self:SetTurrets(false) end
@@ -853,7 +854,7 @@ function Unit:SlowCalm(now)
 	self:HullDown(now)
 
 	self:BreakContact(now)
-	self.DriveFar = not self.Target and now - (self.ThreatTime or -99) > 5 and now >= self.RecoverUntil
+	self.DriveFar = not self.Target and not Units.Threatened(self, now) and now >= self.RecoverUntil
 		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
