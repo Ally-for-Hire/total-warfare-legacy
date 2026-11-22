@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A tank finished off by a player or squad is credited to whoever hit it last, so the side hunts the real killer even after a long fight.
 - Squads take cover from a vehicle that is hunting them (aiming at them or killing their side) and keep moving past one that is busy elsewhere.
 - Vehicles keep their front armour and guns on the spot a hidden gun fired from while it is still there, even as they move, and escorts keep the side away from it.
 - On infantry maps, ground where squads were cut down stops being avoided once later squads cross it unharmed.
