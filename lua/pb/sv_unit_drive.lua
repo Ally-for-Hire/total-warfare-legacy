@@ -142,14 +142,15 @@ function Unit:Drive(now)
 		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
-		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
+		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else where the last hit came from (Units.ThreatAt).
 		local tgt = self.Target
 		local dx, dy
 		if tgt and tgt.Visible then
 			local tp = tgt.Point or self.Pos
 			dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y
-		elseif self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
-			dx, dy = self.ThreatDir.x, self.ThreatDir.y
+		else
+			local tp = Units.ThreatAt(self)
+			if tp then dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y end
 		end
 		if dx and now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).

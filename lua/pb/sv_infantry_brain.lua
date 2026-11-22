@@ -128,8 +128,8 @@ local function EscortSlots(unit, count, squad, screen)
 		away = unit.Baseplate:GetForward()
 	elseif unit.Target and unit.Target.Point then
 		away = (pos - unit.Target.Point)
-	elseif unit.ThreatDir and CurTime() - (unit.ThreatTime or 0) < 20 then
-		away = -unit.ThreatDir
+	elseif PB.Units.ThreatAt(unit) then
+		away = pos - PB.Units.ThreatAt(unit)
 	else
 		away = -unit.Baseplate:GetForward() -- trail behind when no threat is known
 	end

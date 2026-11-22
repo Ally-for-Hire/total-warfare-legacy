@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles keep their front armour and guns on the spot a hidden gun fired from while it is still there, even as they move, and escorts keep the side away from it.
 - On infantry maps, ground where squads were cut down stops being avoided once later squads cross it unharmed.
 - A vehicle being picked off by a gun it cannot see moves after the third hit at the same spot, however slowly they come, and moves again if the gun finds it at the new spot.
 - A hidden gun that keeps firing from one spot stays a target for the vehicles it hit; once it relocates they stop shooting at where it was.

@@ -28,4 +28,28 @@ return function(check, root)
 	local src = io.open(root .. "lua/pb/sv_unit_drive.lua"):read("*a")
 	check(not src:find("HIT_MEMORY", 1, true), "sight: turning to fight uses no hit-memory timer")
 	check(units.MayAcquire(me, { Unit = {} }, true, 10), "sight: a visible enemy always may be")
+
+	-- Where the threat is: the point a hit came from, while that knowledge holds. A known shooter until it moves off;
+	-- an unknown one (a hidden gun) until this unit moves off the spot where it was hit. No clock.
+	check(units.ThreatAt ~= nil, "threat: Units.ThreatAt exists")
+	if units.ThreatAt then
+		local shooter = { Pos = Vector(4000, 0, 0), Alive = true }
+		local v = { Pos = Vector(0, 0, 0), ThreatPt = Vector(4000, 0, 0), ThreatSpot = Vector(0, 0, 0), ThreatBy = shooter }
+		check(units.ThreatAt(v) == v.ThreatPt, "threat: a known shooter still where it fired is the threat point")
+		v.Pos = Vector(3000, 3000, 0)
+		check(units.ThreatAt(v) == v.ThreatPt, "threat: the point holds while this unit moves (aim is recomputed from where it is)")
+		shooter.Pos = Vector(4000, 1500, 0)
+		check(units.ThreatAt(v) == nil, "threat: once the shooter moves off, the point is stale")
+		shooter.Pos, shooter.Alive = Vector(4000, 0, 0), false
+		check(units.ThreatAt(v) == nil, "threat: a dead shooter is no threat point")
+		v.ThreatBy, v.Pos = false, Vector(100, 0, 0)
+		check(units.ThreatAt(v) == v.ThreatPt, "threat: an unknown gun's point holds while the unit stays on the spot it was hit")
+		v.Pos = Vector(1500, 0, 0)
+		check(units.ThreatAt(v) == nil, "threat: once the unit moves off that spot, an unknown gun's point is stale")
+	end
+	for _, f in ipairs({ "sv_unit_drive.lua", "sv_unit_sense.lua", "sv_unit_tactics.lua", "sv_infantry_brain.lua" }) do
+		local src = io.open(root .. "lua/pb/" .. f):read("*a")
+		check(not src:find("ThreatDir and now - (self.ThreatTime", 1, true) and not src:find("ThreatDir and CurTime() - (unit.ThreatTime", 1, true)
+			and not src:find("dir and now - (self.ThreatTime", 1, true), "threat: " .. f .. " reads the threat point, not a timed direction")
+	end
 end

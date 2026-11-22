@@ -48,6 +48,18 @@ function Units.Heard(u, unit)
 	return unit ~= nil and unit == u.LastAttacker and from ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(from) < HEARD_R2
 end
 
+--- Where the threat is (a Vector) or nil: the point the last hit came from (ThreatPt), while that knowledge holds. A
+--- known shooter (ThreatBy) while it is alive and within HEARD_R of that point; an unknown one while this unit is still
+--- within RELOCATE_DIST of the spot where it was hit (ThreatSpot). Callers aim from where the unit is now.
+local SPOT2 = Units.K.RELOCATE_DIST * Units.K.RELOCATE_DIST
+function Units.ThreatAt(u)
+	local p, by = u.ThreatPt, u.ThreatBy
+	if not p then return nil end
+	if by then return (by.Alive ~= false and by.Pos ~= nil and by.Pos:DistToSqr(p) < HEARD_R2) and p or nil end
+	local s = u.ThreatSpot
+	return (s ~= nil and u.Pos ~= nil and u.Pos:DistToSqr(s) < SPOT2) and p or nil
+end
+
 --- Whether a candidate may become a new target: one in sight, or one it hears.
 function Units.MayAcquire(u, c, visible)
 	return visible or Units.Heard(u, c.Unit)
@@ -308,8 +320,8 @@ function Unit:ComputeAim(now)
 
 	if not tgt then
 		self.AimValid = false
-		local dir = self.ThreatDir
-		if dir and now - (self.ThreatTime or 0) < 15 then return muzzle + dir * 3000 end
+		local tp = Units.ThreatAt(self)
+		if tp then return tp + UP * 60 end
 		local w = self:WatchPoint(now)
 		if w then return w end
 		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60

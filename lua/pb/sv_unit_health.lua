@@ -136,11 +136,11 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 		victim.LastAttacker, victim.LastBy, victim.HitFrom = attacker, attacker.Id, attacker.Pos
 		if attacker.Pos and victim.Pos then
 			victim.ThreatDir = (attacker.Pos - victim.Pos):GetNormalized()
-			victim.ThreatTime = CurTime()
+			victim.ThreatTime, victim.ThreatPt, victim.ThreatSpot, victim.ThreatBy = CurTime(), attacker.Pos, victim.Pos, attacker
 		end
 	elseif dmgInfo.Origin and victim.Pos then
 		victim.ThreatDir = (dmgInfo.Origin - victim.Pos):GetNormalized()
-		victim.ThreatTime = CurTime()
+		victim.ThreatTime, victim.ThreatPt, victim.ThreatSpot, victim.ThreatBy = CurTime(), Vector(dmgInfo.Origin), victim.Pos, false
 	end
 end)
 

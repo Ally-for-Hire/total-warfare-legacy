@@ -26,15 +26,14 @@ local function HdClear(x, y, z, tx, ty, tz)
 	return not HdTr.output.Hit
 end
 
---- The point a holding vehicle should face: a visible target, a recent hit's direction, or a watched contact. Numbers.
+--- The point a holding vehicle should face: a visible target, where the last hit came from (Units.ThreatAt), or a
+--- watched contact. Numbers.
 function Unit:ThreatPoint(now)
 	local tgt = self.Target
 	local p = tgt and tgt.Visible and tgt.Point
 	if p then return p.x, p.y, p.z end
-	if self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
-		local d = self.ThreatDir
-		return self.Pos.x + d.x * 1500, self.Pos.y + d.y * 1500, self.Pos.z + 60
-	end
+	local tp = Units.ThreatAt(self)
+	if tp then return tp.x, tp.y, tp.z + 60 end
 	local w = self.Watch
 	if w then return w.x, w.y, w.z end
 end
