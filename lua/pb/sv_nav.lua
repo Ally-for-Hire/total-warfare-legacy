@@ -44,6 +44,25 @@ end
 
 local Yield = function() PB.Sched.Yield() end
 
+Nav.SHORE_R = 128
+local ShoreP = Vector()
+local SHORE_DZ = { 24, -72 } -- a shore slopes down to the water: above P's floor and below it
+local DIRS = {}
+for k = 0, 7 do DIRS[k + 1] = { math.cos(k * math.pi / 4), math.sin(k * math.pi / 4) } end
+--- True when water lies R from P in any of 8 directions, at two heights.
+function Nav.WaterNear(p, r)
+	for k = 1, 8 do
+		local d = DIRS[k]
+		for h = 1, 2 do
+			ShoreP:SetUnpacked(p.x + d[1] * r, p.y + d[2] * r, p.z + SHORE_DZ[h])
+			if bit.band(util.PointContents(ShoreP) or 0, CONTENTS_WATER) ~= 0 then return true end
+		end
+	end
+	return false
+end
+--- True when water lies within SHORE_R of P.
+function Nav.Shore(p) return Nav.WaterNear(p, Nav.SHORE_R) end
+
 local function Finalize(g, source)
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
 	local comp, nextComp = Graph.Label(g.Adj, g.Count, nil, Yield)
@@ -58,15 +77,30 @@ local function Finalize(g, source)
 		bucket[#bucket + 1] = n
 	end
 
-	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may.
-	local water, wp = {}, Vector()
+	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may. A dry node with
+	-- water within SHORE_R is shore: wide vehicles pay more there.
+	local water, shore, wp = {}, {}, Vector()
 	for n = 1, g.Count do
 		local p = g.Pos[n]
 		wp:SetUnpacked(p.x, p.y, p.z + 24)
 		if bit.band(util.PointContents(wp), CONTENTS_WATER) ~= 0 then water[n] = true end
 		if n % 256 == 0 then Yield() end
 	end
-	Nav.Water, Nav.HasWater = water, next(water) ~= nil
+	-- HasWater: the map has water near the graph (Units.Wet answers dry everywhere without it). Not only a wet node:
+	-- gm_construct's navmesh has no node in its lake.
+	local nw, ns, far = 0, 0, false
+	for n = 1, g.Count do
+		if water[n] then nw = nw + 1 elseif Nav.Shore(g.Pos[n]) then shore[n] = true ns = ns + 1 end
+		if n % 64 == 0 then Yield() end
+	end
+	if nw + ns == 0 then
+		for n = 1, g.Count do
+			if Nav.WaterNear(g.Pos[n], 512) then far = true break end
+			if n % 64 == 0 then Yield() end
+		end
+	end
+	Nav.Water, Nav.ShoreN, Nav.HasWater = water, shore, nw + ns > 0 or far
+	if Nav.HasWater then print(string.format("[PB] Nav: water near the graph (%d nodes in water, %d on a shore)", nw, ns)) end
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
 	local dry = Graph.Label(g.Adj, g.Count, function(n) return not water[n] end, Yield)
@@ -499,10 +533,11 @@ end
 --- Width (hull width the vehicle needs) and Mode (1..3) shape the cost; Seed varies mode 3. Yields inside the nav_solve job.
 local STEEP_K = 8
 local HARD_NARROW = 0.5
+local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, penW, penT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
-	local nWater = Nav.Water or Empty
+	local nWater, nShore = Nav.Water or Empty, Nav.ShoreN or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
 	local nk, rk = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
@@ -559,6 +594,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if wd and wd < width then mul = mul + (1 - wd / width) * nk end
 					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
+					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
 					local pt = penT[nb]
 					if pt and pt > now then mul = mul + penW[nb] * (pt - now) / BAD_TTL end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
@@ -583,6 +619,12 @@ end
 -- Hull-aware smoothing (task mobility-2: wide hulls scraped walls on bigcity street corners). Traces are world-only
 -- (props move, units are handled by the drive probe) and time-sliced with the search.
 local WallTr = { mask = MASK_PLAYERSOLID_BRUSHONLY, output = {} }
+local WetQ = Vector()
+local function Wet(p)
+	if not Nav.HasWater then return false end
+	WetQ:SetUnpacked(p.x, p.y, p.z + 24)
+	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
+end
 local LIFT, Traces = Vector(0, 0, 48), 0
 local function Sliced() Traces = Traces + 1 if Traces % 16 == 0 then Yield() end end
 local function HullClear(a, b, half)
@@ -629,7 +671,7 @@ local function Simplify(ids, from, to, width)
 			if l > 1 then
 				local side = Vector(-dir.y / l, dir.x / l, 0)
 				local shift = (WallDist(out[i], side, range) - WallDist(out[i], side * -1, range)) * 0.5
-				out[i] = out[i] + side * shift
+				if not Wet(out[i] + side * shift) then out[i] = out[i] + side * shift end -- walls never include water
 			end
 		end
 	end

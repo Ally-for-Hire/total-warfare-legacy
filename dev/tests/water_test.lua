@@ -99,6 +99,33 @@ return function(check, root)
 	check("coast: an amphibious vehicle does not", am.WaterBrakeUntil == nil)
 	util.PointContents, CONTENTS_WATER, units.GroundAt = spc2, scw2, sga2
 	units.WetReset()
+	-- Shore nodes (STATE 228): a dry node with water within Nav.SHORE_R costs wide vehicles more, so routes keep off
+	-- lake edges when there is another way.
+	check("shore: Nav.Shore exists", type(PB.Nav.Shore) == "function")
+	if type(PB.Nav.Shore) == "function" then
+		local spc3, scw3 = util.PointContents, CONTENTS_WATER
+		CONTENTS_WATER = 32
+		util.PointContents = function(p) return p.x > 50 and 32 or 0 end
+		check("shore: water beside the node", PB.Nav.Shore(Vector(0, 0, 0)) == true)
+		check("shore: dry all round", PB.Nav.Shore(Vector(-500, 0, 0)) == false)
+		util.PointContents = function(p) return (p.x > 50 and p.z < -30) and 32 or 0 end
+		check("shore: water below the node's height on a sloping shore", PB.Nav.Shore(Vector(0, 0, 0)) == true)
+		-- HasWater means the map has water near the graph, not that a node is wet: on gm_construct no navmesh node is
+		-- in the lake, HasWater was false, and Units.Wet answered dry everywhere (vehicles drove in unwarned).
+		check("water near: Nav.WaterNear exists", type(PB.Nav.WaterNear) == "function")
+		if type(PB.Nav.WaterNear) == "function" then
+			util.PointContents = function(p) return p.x > 400 and 32 or 0 end
+			check("water near: a lake 450 u off a node is near at 512", PB.Nav.WaterNear(Vector(0, 0, 0), 512) == true)
+			check("water near: not at 128", PB.Nav.WaterNear(Vector(0, 0, 0), 128) == false)
+		end
+		util.PointContents, CONTENTS_WATER = spc3, scw3
+	end
+	local nf = io.open((root or "") .. "lua/pb/sv_nav.lua", "rb")
+	if nf then
+		local ns = nf:read("*a") nf:close()
+		check("shore: A* charges shore nodes", ns:find("nShore", 1, true) ~= nil)
+		check("shore: centring never moves a waypoint onto water", ns:find("not Wet(out[i] + side * shift)", 1, true) ~= nil)
+	end
 	local f = io.open((root or "") .. "lua/pb/sv_unit_drive.lua", "rb")
 	if f then
 		local src = f:read("*a") f:close()
