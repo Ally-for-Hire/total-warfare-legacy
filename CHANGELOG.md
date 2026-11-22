@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles told to hold a spot that lies in water hold the nearest dry ground instead of driving in and drowning.
 - A vehicle trapped in a pit is given up on after 4 minutes instead of circling in it for the rest of the battle.
 - Vehicles steer around ground where one of them flipped, instead of rolling over on the same slope again.
 - Commanders stop sending vehicles one after another to hunt at a spot the last one could not reach.

@@ -40,6 +40,12 @@ local SAME_GOAL2 = 300 * 300 -- a new order this close to the old goal is the sa
 
 function Unit:SetOrder(order)
 	if self.Dormant then self:WakeUp("order") end
+	-- A goal in water (a spot spread from a point by a lake) is the nearest dry nav node for a vehicle that cannot swim.
+	local gp = order and order.Pos
+	if gp and not self.Amphibious and Units.Wet and Units.Wet(gp.x, gp.y, gp.z) then
+		local dry = Units.DryNear and Units.DryNear(gp)
+		if dry then order.Pos = dry end
+	end
 	local prev = self.Order
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
