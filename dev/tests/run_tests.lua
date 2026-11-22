@@ -80,6 +80,7 @@ dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
+dofile(Root .. "lua/pb/sv_field.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_route.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
@@ -590,7 +591,7 @@ do
 	Nav.Wid = nil
 
 	-- a spot marked bad is steered around, and forgotten once the memory has faded
-	Nav.PenW, Nav.PenT = {}, {}
+	PB.Field.Reset()
 	local Bad = Vector(3800, 4000, 0)
 	Nav.MarkBad(Bad, 20, 450)
 	local Around = Route({ Mode = 1 }, From, To)
@@ -598,7 +599,7 @@ do
 	Now = Now + 400
 	local Healed = Route({ Mode = 1 }, From, To)
 	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
-	Nav.PenW, Nav.PenT = {}, {}
+	PB.Field.Reset()
 
 	-- mode 3 offers a different route than mode 1 for some seeds
 	local Base = Route({ Mode = 1 }, From, To)
@@ -1574,6 +1575,7 @@ dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

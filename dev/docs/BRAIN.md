@@ -64,6 +64,25 @@ Owner direction (2026-11-22), queued in this order:
    online least-squares fit, O(inputs^2) per update) and drive any dupe by choosing the inputs whose learned effects
    best produce the wanted motion.
 
+## One machine (owner direction 2026-11-22: the smallest core that produces the most outcomes)
+
+The mod is one input-output machine: game events in, orders out. Two shared parts carry the intelligence, and a
+behaviour that can be an outcome of them is not written separately:
+
+- **What worked** (`PB.Adapt` estimates, `PB.Brain` attempts and causes): learned per context, already shared by
+  every picker.
+- **Where things happen** (`PB.Field`, `lua/pb/sv_field.lua`): decaying weights on nav nodes, one channel per kind of
+  event (influence maps on the nav graph; exponential decay, events add). Every system that weighs ground reads it
+  instead of keeping its own list of bad places.
+
+Steps (each lands with the code it deletes):
+1. `PB.Field` with the "stuck" channel, replacing `Nav.PenW/PenT` (`Nav.MarkBad` writes it, A* reads it).
+2. A `loss:<side>` channel: every PB death deposits its price where it fell; that side's routes cost its kill zones,
+   so flanking around an ambush, avoiding an AT nest and choosing a safer approach are one rule.
+3. The general reads the field: an objective's expected cost is the side's losses near it; replaces `FailWeight`
+   and `Units.GoalFails` (a failed goal is a stuck deposit).
+4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use.
+
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
   whether killing a contact pays is learned instead of weighted (TollWorth stays the prior).
