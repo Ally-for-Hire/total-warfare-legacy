@@ -955,3 +955,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 283: break contact counts unseen hits per spot, not per 20 s window; relocation cooldown deleted. SHIELD_MAX (4 s of blocking) and smoke NextSmoke 30 s remain timers, queued.
 - 2026-11-22: STATE 284: squads book safe passages through Field.Walk. Queued design item: one shared threat confidence (ThreatTime windows 3/5/8/10/15/20 s, SLEEP_CALM, UPGRADE_CALM) invalidated by movement.
 - 2026-11-22: STATE 285: threat direction is a point with geometric validity (Units.ThreatAt); four direction windows deleted.
+- 2026-11-22: CORRECTION: ws92 was launched with --maps gm_caverats; the map is emp_caverats_rv1a, and swarm waited 200 s for a heartbeat. `selftest.stalled` now ends a run at once when the console log says "map load failed". Rerun as ws93.

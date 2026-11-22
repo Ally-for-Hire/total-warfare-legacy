@@ -159,6 +159,12 @@ def stalled(out, t0, now):
     """Why a run must be killed although the probe reported nothing, or None."""
     prog = out / "progress.txt"
     if not prog.exists():
+        log = out.parent.parent / "console.log"
+        try:
+            if log.exists() and "map load failed" in log.read_text(errors="replace"):
+                return "map load failed (wrong map name, or the map is not installed)"
+        except OSError:
+            pass
         return "no heartbeat 200 s after launch (boot hang)" if now - t0 > 200 else None
     return "heartbeat stopped for 45 s (server hang)" if now - prog.stat().st_mtime > 45 else None
 
