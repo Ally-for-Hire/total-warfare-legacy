@@ -65,10 +65,12 @@ local function Fire(npc, squad, t, now, cool)
 	local m
 	if weapon == "swep" then
 		local spd = Aim.SpeedCtx(t.V)
+		local done = PB.Sched.Span("at.swep")
 		m = Inf.FireSwep(npc, t, t.P, t.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
+		done()
 		if m then m.SpeedCtx = spd end
 	end
-	if not m then m = Inf.LaunchMissile(npc, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) end
+	if not m then local done = PB.Sched.Span("at.missile") m = Inf.LaunchMissile(npc, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) done() end
 	if not m then return end
 	local left = npc.PB_ATAmmo
 	if left then
@@ -82,7 +84,9 @@ local function Fire(npc, squad, t, now, cool)
 	if not hasSwep or far then m.Weapon = nil end -- no weapon choice was made: nothing to learn
 	m.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
 	npc.PB_NextMissile = now + Aim.Cooldown(cool, m.CadKey, t.Value) * math.Rand(0.85, 1.15)
+	local done = PB.Sched.Span("at.scoot")
 	Inf.Scoot(npc, squad, t.P, now)
+	done()
 end
 
 local Buf, Q = {}, {}
@@ -91,7 +95,7 @@ PB.Sched.Every("infantry_at", 1, function(now)
 	local cool, reach = PB.CV.ATCooldown:GetFloat(), Inf.ATReach()
 	Inf.EachMember(function(npc, squad)
 		if not (npc.PB_AT and IsValid(npc)) or now < (npc.PB_NextMissile or 0) or #Inf.Missiles >= Inf.ATMaxLive then return end
-		cands = cands or Inf.ATTargets(now)
+		if not cands then local done = PB.Sched.Span("at.targets") cands = Inf.ATTargets(now) done() end
 		if now >= (squad.ATRangeUntil or 0) then
 			squad.ATRangeKey, squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", now + 30
 		end
@@ -117,11 +121,13 @@ PB.Sched.Every("infantry_at", 1, function(now)
 			local t = c.T
 			if Visible(eye, t.P) then
 				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(t.Role) and "light" or "armor") end -- no intel at spawn
+				local done = PB.Sched.Span("at.fire") -- spans: slow-tick records name the costly step (rare events only)
 				Fire(npc, squad, t, now, cool)
+				done()
 				return
 			end
 			first = first or t.P
 		end
-		if first then Inf.SeekShot(npc, squad, first, now) end
+		if first then local done = PB.Sched.Span("at.seek") Inf.SeekShot(npc, squad, first, now) done() end
 	end)
 end)

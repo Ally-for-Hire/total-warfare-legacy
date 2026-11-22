@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- No hitch on the first infantry missile of a war: its models, sound and warhead are loaded at map start.
 - A side that has fallen behind gets its share of vehicle slots back sooner, so it can rebuild instead of saving up
   supply it cannot spend.
 - Infantry squads with nothing else to do now join their general's hunt for enemy infantry instead of standing at

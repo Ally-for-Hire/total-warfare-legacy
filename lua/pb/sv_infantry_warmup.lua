@@ -34,7 +34,10 @@ end
 
 -- Inf.WarmStats: one row per warm-up NPC ({ Kind, Weapon, Ms }); the probe reports it (cold cost per pair).
 PB.Sched.Warmup = function()
-	for _, m in ipairs(WarmModels()) do
+	local models = WarmModels()
+	for _, m in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do models[#models + 1] = m end
+	if Inf.LAUNCH_SOUND then util.PrecacheSound(Inf.LAUNCH_SOUND) end
+	for _, m in ipairs(models) do
 		local done = PB.Sched.Span("inf.warmup") -- measured per step, so the span is work, not wall time across yields
 		if util.IsValidModel(m) then util.PrecacheModel(m) end
 		done()
@@ -57,6 +60,20 @@ PB.Sched.Warmup = function()
 		stats[#stats + 1] = { Kind = kind, Weapon = w, Ms = (SysTime() - t0) * 1000 }
 		done()
 		coroutine.yield() -- one kind-weapon pair per tick
+	end
+	-- One missile body: its entity class is first used here, not by the first launch in a fight.
+	done = PB.Sched.Span("inf.warmup")
+	if scripted_ents.Get("pb_missile") then
+		local e = ents.Create("pb_missile")
+		if IsValid(e) then e:SetPos(pos + Vector(0, 0, 8)) e:Spawn() e:Remove() end
+	end
+	done()
+	-- Each warhead's ACF round, tuned once (up to 40 ACF CreateSpec calls): otherwise paid at the first impact.
+	for _, kind in SortedPairs(Inf.ATKinds or {}) do
+		done = PB.Sched.Span("inf.warmup")
+		if Inf.ATWarheadOf then Inf.ATWarheadOf(kind) end
+		done()
+		coroutine.yield()
 	end
 end
 

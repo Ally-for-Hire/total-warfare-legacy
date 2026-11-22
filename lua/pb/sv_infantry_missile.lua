@@ -38,6 +38,13 @@ local KINDS = {
 	aa = { Speed = 4500, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
 		Warheads = { { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HE" }, { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HEAT" } } },
 }
+-- What the infantry warm-up pays at map start (sv_infantry_warmup.lua): live, the first guided launch cost 82 ms.
+Inf.LAUNCH_SOUND = "Weapon_RPG.NPC_Single"
+function Inf.MissileModels()
+	local out = {}
+	for _, k in SortedPairs(KINDS) do out[#out + 1] = k.Model end
+	return out
+end
 Inf.ATKinds = KINDS
 local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
 local STANDOFFS, NO_TUNING = { 0, 0.1, 0.2, 0.3, 0.45 }, { false } -- HEAT StandoffRatio values tried for TargetPen
@@ -147,7 +154,7 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	ent:SetSolid(SOLID_NONE) -- PB's own sweep is the contact fuse; the engine's touch explosion would waste the warhead
 	ent:SetLocalVelocity(dir * speed)
 	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
-	npc:EmitSound("Weapon_RPG.NPC_Single")
+	npc:EmitSound(Inf.LAUNCH_SOUND)
 	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = isAT and PB.CV.ATTurn:GetFloat() or kind.Turn }
 	-- The gunner's error: a fixed offset of his sight line, up to pb_at_aim_error degrees, so a miss grows with range.

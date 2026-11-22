@@ -419,8 +419,12 @@ end
 function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
+	local done = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
+	done()
+	done = PB.Sched.Span("inf.assign")
 	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now, huntAt)
+	done()
 end
 
 -- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed
