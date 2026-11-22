@@ -18,6 +18,13 @@ tool works, attempt random tools. Things must never "do things forever".
   start from what earlier ones of the same type found. Outcomes are keyed by coarse start and goal cells (4096 u),
   falling back to the kind's overall record for places the type has not seen.
   A failed tool is excluded for the current goal; once every tool has failed, tools are drawn uniformly at random.
+- **Why:** an attempt can fail with a cause (`Try:Fail(now, "killed:at")`). Each outcome keeps its recent causes
+  (older ones fade x0.7 per new failure; in memory only, the situation changes); the strongest is its problem
+  (`Brain:Problem`). While there is one, tools are judged on fixing it: chances come from the `fix:<cause>` record,
+  starting at the remedy priors the brain was made with (`Brain.New(name, tools, { [cause] = { [tool] = 0.75 } })`)
+  and every other tool's own prior. Remedies that keep failing drop below the rest, so the draw turns to anything
+  else on the list; a success clears the problem. Every result is logged with its start time, cause and the problem
+  it was fixing. Cost: one decision is O(tools); memory O(outcomes x (tools + causes)), bounded at save.
 
 ## Converted
 
@@ -38,5 +45,12 @@ The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay
 ## Next
 
 Cover spot choice, anti-armour weapon choice (already adaptive) and general objective choice as full tool sets.
+Owner direction (2026-11-22), queued in this order:
+1. The general as a brain: "send <INF / AT / role> to <zone>" attempts, resolved by what happened there (taken =
+   done; the force sent dying = failed with the killer's class as the cause), remedies per cause (infantry killing
+   ours -> more infantry or a vehicle at 0.75), loss counted with use (cost spent).
+2. Driving as a brain over the controls: learn each input's effect on forward speed and yaw per vehicle type (an
+   online least-squares fit, O(inputs^2) per update) and drive any dupe by choosing the inputs whose learned effects
+   best produce the wanted motion.
 
 Live: `pb_live_report` includes `Brain.Stats` and the last 10 results; the console logs `[PB-brain]` on each failed attempt.
