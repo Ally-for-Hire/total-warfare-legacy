@@ -820,3 +820,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-21: STATE 227: upgrades fire on calm (not only asleep) vehicles, only within the fair share; seen live.
 - 2026-11-21: STATE 225/204: doctrines learned per map from assault outcomes (Gen.DoctrineAdapt, persisted).
 - 2026-11-21: STATE 225: doctrine record saves live; generals announce their style to players.
+- 2026-11-21: CORRECTION: 42e09dd was committed after check.py printed NOT SHIPPABLE (a flaky test: doctrine_test's EndAssault taught the global Gen.Assault, 4-5/10 runs failed 'no progress'); the test now swaps both learners, 0/12 fail.

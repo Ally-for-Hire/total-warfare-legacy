@@ -34,8 +34,10 @@ return function(check, root)
 	local da = gen.DoctrineAdapt
 	check(da and type(da.Report) == "function", "doctrine: Gen.DoctrineAdapt learns doctrines")
 	if da then
-		local savedDa = gen.DoctrineAdapt
+		-- EndAssault also teaches the global assault ratio, which later tests read: both learners are swapped out.
+		local savedDa, savedAs = gen.DoctrineAdapt, gen.Assault
 		gen.DoctrineAdapt = PB.Adapt.New({ Name = "doctrine test", Decay = 0.95 })
+		gen.Assault = PB.Adapt.New({ Name = "assault test", Decay = 0.9 })
 		local d = gen.New({ Doctrine = "prober" })
 		d.Stats.KilledCost, d.Stats.LostCost = 0, 0
 		local m = { Target = 1, K0 = 0, L0 = 0, Learn = true, Ratio = 1.5 }
@@ -46,7 +48,7 @@ return function(check, root)
 		s0:EndAssault({ Target = 1, K0 = 0, L0 = 0, Learn = true, Ratio = 1.5 }, false)
 		local ep, es = gen.DoctrineAdapt:Estimate("doctrine", "prober", 0.5), gen.DoctrineAdapt:Estimate("doctrine", "standard", 0.5)
 		check(ep > 0.5 and math.abs(es - 0.5) < 1e-9, "doctrine: a won assault raises its doctrine; a general that drew none teaches nothing")
-		gen.DoctrineAdapt = savedDa
+		gen.DoctrineAdapt, gen.Assault = savedDa, savedAs
 	end
 	local f = io.open(root .. "lua/pb/sv_general.lua", "rb")
 	local gs = f:read("*a") f:close()
