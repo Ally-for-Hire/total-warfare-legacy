@@ -86,8 +86,9 @@ Steps (each lands with the code it deletes):
    where it fell; both planners pay `LOSS_K` x that per cell for the side's own routes, so going around an ambush, an
    AT nest or a kill zone is one rule. A vehicle leaving a cell unhit and unwedged is a safe passage
    (`Unit:SlowField`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. Squads do not book passages yet.
-3. The general reads the field: an objective's expected cost is the side's losses near it; replaces `FailWeight`
-   and `Units.GoalFails` (a failed goal is a stuck deposit).
+3. DONE (STATE 275): the general reads the field: `G:Utility` adds the side's loss weight at the objective (x
+   `Field.COST`) to the expected loss, and travel pays 1 + its stuck weight; `FailWeight`, `Cfg.Stalemate` and
+   `Units.GoalFails` are gone (a failed goal is a stuck deposit, `Units.GoalFailed`).
 4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use, without their
    cooldowns (`YIELD_EVERY`, `UPGRADE_EVERY`, `TRADE_AFTER`, `TRADE_EVERY`): a trade is an attempt whose result
    (did the side lose less afterwards) moves the confidence that the next one pays.

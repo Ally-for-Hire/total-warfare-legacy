@@ -50,7 +50,7 @@ planners and any other ground choice share it).
 
 - **General** (`sv_general.lua`, dev/docs/GENERAL.md): one faction's plan in pure Lua (no engine calls; the toy war in
   `dev/tests/general_sim.lua` runs it): main effort, reserve, local defence, pressure, hunts, staging and assault waves,
-  fallback, fire support, scouting, formations, stalemate memory.
+  fallback, fire support, scouting, formations. Ground it paid for is read from the field (`PB.Field`).
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
 - **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, governor-scaled global cap, fair share); the commander's

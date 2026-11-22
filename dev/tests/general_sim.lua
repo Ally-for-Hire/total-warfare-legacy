@@ -29,8 +29,9 @@ function Sim.New(opts)
 	for s = 1, 2 do
 		local home = { x = s == 1 and 0 or 24000, y = 0, z = 0 }
 		w.Sides[s] = { Home = home, Points = opts.Points or 600, Intel = Intel.New(), Killed = 0, Lost = 0, Buys = {}, LostBy = {},
-			Naive = opts.Naive == s, Gen = Gen.New({ Name = "side" .. s }), Think = 0 }
+			Naive = opts.Naive == s, Gen = Gen.New({ Name = "side" .. s, LossCh = "loss:" .. s }), Think = 0 }
 	end
+	PB.Field.Reset()
 	return w
 end
 
@@ -127,6 +128,7 @@ function Sim.Step(w)
 		local t = u.Target
 		if t then
 			t.HP = t.HP - u.Cost * Sim.True(w, u.Class, t.Cls) * Sim.Dps
+			t.HitAt = w.T
 			if t.HP <= 0 and not t.Dead then t.Dead, t.Killer = true, u end
 		end
 	end
@@ -141,6 +143,7 @@ function Sim.Step(w)
 			if w.Sides[k.Side] then w.Sides[k.Side].Killed = w.Sides[k.Side].Killed + u.Cost end
 			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
 			if me then me.Gen.Stats.LostCost = me.Gen.Stats.LostCost + u.Cost end
+			if me then PB.Field.Deposit(me.Gen.LossCh, u.Pos.x, u.Pos.y, u.Cost / PB.Field.COST, 500, w.T) end -- sv_intel.lua's loss field
 			if me and me.Gen.NoteLoss then me.Gen:NoteLoss(k.Cls, u.Cost) end -- the engine's sv_intel.lua books (G:NoteLoss)
 			if me and me.Intel.Toll then me.Intel:Toll(k.Id, u.Cost, w.T) end -- and the killer's toll
 			if w.Sides[k.Side] then w.Sides[k.Side].Gen.Stats.KilledCost = w.Sides[k.Side].Gen.Stats.KilledCost + u.Cost end
@@ -154,6 +157,12 @@ function Sim.Step(w)
 		local l = sqrt(x * x + y * y)
 		local step = min(l, Sim.Speed * (u.Target and 0.4 or 1) * (u.Player and 1.5 or 1))
 		if l > 1 then u.Pos.x, u.Pos.y = u.Pos.x + x / l * step, u.Pos.y + y / l * step end
+		-- a cell left unhit is a safe passage (Unit:SlowField)
+		local k = PB.Field.Key(u.Pos.x, u.Pos.y)
+		if k ~= u.Cell then
+			if u.Cell and (u.HitAt or -1) < u.CellIn and w.Sides[u.Side] then PB.Field.Pass(w.Sides[u.Side].Gen.LossCh, u.Cell) end
+			u.Cell, u.CellIn = k, w.T
+		end
 	end
 	-- Capture: one side alone on a zone takes it after CapTime.
 	for _, z in ipairs(w.Zones) do

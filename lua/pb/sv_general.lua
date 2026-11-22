@@ -28,9 +28,6 @@ Gen.Cfg = {
 	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (dev/docs/GENERAL.md).
 	FormLine = false, FormWedge = true, FormSpacing = 300,
 	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
-	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the
-	-- general stops feeding waves into the one objective it cannot take and tries another (it may come back later).
-	Stalemate = true, FailPenalty = 150, FailHalf = 180,
 	-- No progress: a side that has not launched for NoProgress s and cannot grow (at its unit cap: waiting will not raise
 	-- its strength) attacks with what it has gathered instead of staging forever (live soak: the losing side held 0 zones
 	-- for over an hour). Forced launches teach the assault threshold nothing (Stats.Forced).
@@ -289,8 +286,11 @@ function G:Utility(z, f, w, mz)
 	local lossWin = r > 1 and commit * (1 - sqrt(1 - 1 / (r * r))) or commit -- Lanchester square: winner's losses
 	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
 	local loss = p * lossWin + (1 - p) * 0.5 * commit
+	local fValue, zx, zy = PB.Field, z.Pos.x, z.Pos.y
+	-- What this ground already cost the side (its loss field, in cost units) is expected again.
+	if self.LossCh then loss = loss + fValue.At(self.LossCh, zx, zy, self.Now) * fValue.COST end
 	local wait = max(0, need - f) / max(w.Income or 1, 0.5)
-	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale
+	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale * (1 + fValue.At("stuck", zx, zy, self.Now))
 	return (gain - loss) / (1 + wait / cfg.Patience) / (1 + travel), need, e
 end
 
@@ -346,12 +346,6 @@ function G:PickRatio()
 	return tonumber(k) or self.Cfg.AssaultRatio
 end
 
---- Failed assaults on objective Id still remembered now (each one's weight halves every FailHalf s).
-function G:FailWeight(id)
-	local f = self.Failed and self.Failed[id]
-	if not f then return 0 end
-	return f.N * 0.5 ^ ((self.Now - f.At) / self.Cfg.FailHalf)
-end
 
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
 -- The general as a brain (dev/docs/BRAIN.md): an objective is an attempt "take:<zone>" whose tool is the force new
@@ -413,14 +407,7 @@ end
 
 function G:EndAssault(main, took)
 	self:EndTry(main, took)
-	if main.Target ~= nil then
-		self.Failed = self.Failed or {}
-		if took then self.Failed[main.Target] = nil
-		else
-			self.Failed[main.Target] = { N = self:FailWeight(main.Target) + 1, At = self.Now }
-			self.Stats.Failures = (self.Stats.Failures or 0) + 1
-		end
-	end
+	if main.Target ~= nil and not took then self.Stats.Failures = (self.Stats.Failures or 0) + 1 end
 	if not main.K0 then return end
 	if not main.Learn then main.K0, main.L0 = nil, nil return end
 	local k, l = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0

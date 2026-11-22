@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Generals steer clear of objectives that have been bleeding their troops, and stop sending vehicles where earlier ones got stuck for good; both fade as later troops get through safely, instead of after a fixed time.
 - Each side remembers where it lost troops and routes its vehicles around those kill zones; every vehicle that gets through a spot safely makes it trusted again.
 - A general that decides infantry is the answer no longer has to wait for a tank to die first: it sends an idle vehicle back to base and fields squads in its place (it always keeps one vehicle).
 - Generals no longer single players out: anyone, player or AI, who keeps killing a side's troops becomes that side's priority target, and a player who stays out of the fight is left alone. Players are only known where a side can see them.

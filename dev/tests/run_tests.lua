@@ -845,19 +845,6 @@ do
 		Check(Mostly > 0.35, string.format("drivability: one stalled vehicle among good drives keeps the dupe (estimate %.2f)", Mostly))
 	end
 
-	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
-	do
-		local SG = Gen.New()
-		SG.Now = 1000
-		SG:EndAssault({ Target = 7 }, false)
-		SG:EndAssault({ Target = 7 }, false)
-		Check(math.abs(SG:FailWeight(7) - 2) < 1e-9 and SG.Stats.Failures == 2, "stalemate: two failed assaults on one objective are remembered")
-		SG.Now = 1000 + Gen.Cfg.FailHalf
-		Check(math.abs(SG:FailWeight(7) - 1) < 1e-9 and SG:FailWeight(8) == 0, "stalemate: the memory halves every FailHalf s; other objectives are untouched")
-		SG:EndAssault({ Target = 7 }, true)
-		Check(SG:FailWeight(7) == 0, "stalemate: taking the objective clears its failures")
-	end
-
 	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
@@ -936,13 +923,15 @@ do
 	-- No progress (the live soak's stalemate): both sides capped at 4 units for 20 minutes, where staging can stall for
 	-- good. With ForceProgress a side that cannot grow and has not launched for NoProgress s attacks anyway.
 	do
-		local SavedMax, SavedFP = Sim.MaxUnits, Gen.Cfg.ForceProgress
+		local SavedMax, SavedFP, SavedCounter, SavedAssault = Sim.MaxUnits, Gen.Cfg.ForceProgress, Gen.Counter, Gen.Assault
 		local Result = {}
 		for _, On in ipairs({ false, true }) do
 			Gen.Cfg.ForceProgress = On
 			local Forced, Deaths, Assaults = 0, 0, 0
 			for Seed = 1, 6 do
 				Sim.MaxUnits = 4
+				-- both passes start from the same learners: what one pass learned must not decide the other
+				Gen.Counter, Gen.Assault = PB.Adapt.New({ Name = "counter", Decay = 0.97 }), PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 				math.randomseed(Seed)
 				local X = Sim.New()
 				Sim.Run(X, 1200)
@@ -951,7 +940,7 @@ do
 			end
 			Result[On] = { Forced = Forced, Deaths = Deaths, Assaults = Assaults }
 		end
-		Sim.MaxUnits, Gen.Cfg.ForceProgress = SavedMax, SavedFP
+		Sim.MaxUnits, Gen.Cfg.ForceProgress, Gen.Counter, Gen.Assault = SavedMax, SavedFP, SavedCounter, SavedAssault
 		print(string.format("  capped war (4 units, 6 seeds): no-progress off: %d assaults, %d deaths; on: %d assaults (%d forced), %d deaths",
 			Result[false].Assaults, Result[false].Deaths, Result[true].Assaults, Result[true].Forced, Result[true].Deaths))
 		Check(Result[false].Forced == 0 and Result[true].Assaults >= Result[false].Assaults, "no progress: forced launches only with the rule on, and never fewer assaults")

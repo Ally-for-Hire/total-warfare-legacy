@@ -1,13 +1,14 @@
 -- The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here;
 -- "loss:<base>": what that side lost here). Failures add weight; a safe passage takes PASS of it away (Pass); with
 -- no fresh evidence a channel's confidence halves over the half-life of its kind (Half, else HALF). Weights are
--- capped at MAX and faded cells are dropped by Prune. A planner pays LOSS_K x its side's loss weight per cell. Whatever weighs ground (both route
+-- capped at MAX and faded cells are dropped by Prune. A planner pays LOSS_K x its side's loss weight per cell; a
+-- loss weight is a cost / COST. Whatever weighs ground (both route
 -- planners, objectives, spawn spots) reads it by position instead of keeping its own list of places.
 
 PB.Field = PB.Field or {}
 local F = PB.Field
 local math_floor, math_exp, math_min = math.floor, math.exp, math.min
-F.CELL, F.HALF, F.MAX, F.GONE, F.PASS, F.LOSS_K = 256, 120, 20, 0.05, 0.2, 0.25
+F.CELL, F.HALF, F.MAX, F.GONE, F.PASS, F.LOSS_K, F.COST = 256, 120, 20, 0.05, 0.2, 0.25, 100
 F.Half = { stuck = 50, loss = 300 }
 F.Ch = F.Ch or {}
 

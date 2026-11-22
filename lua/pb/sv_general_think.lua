@@ -46,13 +46,11 @@ function G:PhaseHunts(t)
 	local w, cfg, zById = t.W, t.Cfg, t.ZById
 	-- Hunts: every fresh contact is also a candidate objective, sized by all the enemy that could join that fight, so an
 	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
-	-- Not where a vehicle was just recycled short of its goal (Units.GoalFailedNear): the next one would wedge there too.
 	local hunts = {}
-	local failed = PB.Units and PB.Units.GoalFailedNear
 	for _, t in ipairs(w.Threats or {}) do
 		local toll = t.Toll or 0
 		local fresh = t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin and t.Age <= cfg.TollAge
-		if fresh and not Gen.InFoeBase(w, t.Pos) and not (failed and failed(t.Pos, w.Now)) then
+		if fresh and not Gen.InFoeBase(w, t.Pos) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
 				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player, Toll = toll,
@@ -216,7 +214,6 @@ function G:PhaseObjective(t)
 		if z.Owner == -1 then maxE = max(maxE, z.Enemy) end
 		if z.Owner ~= 1 or (z.Contact > 0 and not defending[z.Id]) then
 			z.U, z.Need = self:Utility(z, off, w, z.MArmy)
-			if cfg.Stalemate and self.Failed then z.U = z.U - cfg.FailPenalty * self:FailWeight(z.Id) end
 			if z.U ~= z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
 				self.NaNSeen = true
 				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(z.Name or z.Id),

@@ -290,7 +290,7 @@ end
 local SQUAD_CREDIT = 15
 local F, LOSS_R = PB.Field, 500
 --- The victim's side remembers what it lost at Pos (field channel "loss:<base>", price / 100).
-local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / 100, LOSS_R, CurTime()) end end
+local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / F.COST, LOSS_R, CurTime()) end end
 
 function Intel.UnitDied(u, killer)
 	for _, i in pairs(Intel.ByBase) do i:Forget(u.Id) end
