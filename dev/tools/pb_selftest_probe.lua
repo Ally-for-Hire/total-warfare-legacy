@@ -394,7 +394,7 @@ hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Due
 
 local function Finish(Reason)
 	local W = PB.Units and PB.Units.Worst
-	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
+	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s, %s %.1f), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s, %s)", W.Slow, W.SlowWho, tostring(W.SlowStep), W.SlowStepMs or 0, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "", tostring(W.DriveStep)) end
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
 		local S = B.PBState
 		local G = S and S.General

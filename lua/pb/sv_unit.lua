@@ -194,7 +194,9 @@ function Unit:DriveStep(now)
 			lp:Set(self.Pos)
 		end
 	end
+	local t1 = SysTime()
 	self:Drive(now)
+	local t2 = SysTime()
 	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
 	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
 	-- handed back when that ends.
@@ -207,9 +209,15 @@ function Unit:DriveStep(now)
 	else
 		self:AIO("ProcessDrivetrain", now, self.T)
 	end
-	local ms = (SysTime() - t0) * 1000
+	local t3 = SysTime()
+	local ms = (t3 - t0) * 1000
 	local w = Units.Worst
-	if ms > w.Drive then w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?" end
+	if ms > w.Drive then
+		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
+		local pre, steer, train = t1 - t0, t2 - t1, t3 - t2
+		w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?"
+		w.DriveStep = (train >= steer and train >= pre) and (self.Fake and "fake" or "aio") or (steer >= pre and "steer" or "pose")
+	end
 end
 
 function Unit:Fast(now)
@@ -810,21 +818,30 @@ function Unit:SlowCalm(now)
 end
 
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
+--- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
+--- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
+local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
+local function Lap(name)
+	local t = SysTime()
+	if LapName and t - LapT > LapMax then LapMax, LapWorst = t - LapT, LapName end
+	LapT, LapName = t, name
+end
+
 function Unit:Slow(now)
-	if self:SlowHealth(now) then return end
-	self:SlowRefresh(now)
-	self:Sense(now)
-	if self:SlowRetreat(now) then return end
-	if self.TestUntil and self:SelfTest(now) then return end
-	if self:SlowStuck(now) then return end
-	self:SlowReach(now)
-	if self:SlowWatchdog(now) then return end
-	self:SlowProbe(now)
-	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
-	self:Classify(now)
-	self:RestartEngines(now)
-	if self:RecycleIfNoDrive(now) then return end
-	self:SlowCalm(now)
+	Lap("health") if self:SlowHealth(now) then return end
+	Lap("refresh") self:SlowRefresh(now)
+	Lap("sense") self:Sense(now)
+	Lap("retreat") if self:SlowRetreat(now) then return end
+	Lap("selftest") if self.TestUntil and self:SelfTest(now) then return end
+	Lap("stuck") if self:SlowStuck(now) then return end
+	Lap("reach") self:SlowReach(now)
+	Lap("watchdog") if self:SlowWatchdog(now) then return end
+	Lap("probe") self:SlowProbe(now)
+	Lap("overwatch") self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
+	Lap("classify") self:Classify(now)
+	Lap("engines") self:RestartEngines(now)
+	Lap("recycle") if self:RecycleIfNoDrive(now) then return end
+	Lap("calm") self:SlowCalm(now)
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------
@@ -919,9 +936,11 @@ local function Pump(u, now) -- a named function: a closure per unit per tick was
 	if now >= u.NextSlow then
 		u.NextSlow = now + SLOW_DT
 		local t0 = SysTime()
+		LapName, LapWorst, LapMax = nil, nil, 0
 		u:Slow(now)
+		Lap(nil)
 		local ms = (SysTime() - t0) * 1000
-		if ms > w.Slow then w.Slow, w.SlowWho = ms, u.Entry and u.Entry.Name or "?" end
+		if ms > w.Slow then w.Slow, w.SlowWho, w.SlowStep, w.SlowStepMs = ms, u.Entry and u.Entry.Name or "?", LapWorst, LapMax * 1000 end
 		if not u.Alive then return end
 	end
 	if now >= u.NextFast then
