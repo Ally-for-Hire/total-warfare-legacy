@@ -126,7 +126,18 @@ function Inf.VehicleThreat(squad, from, now, radius)
 	return best
 end
 
---- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
+---- Whether vehicle target T hunts Squad: a PB vehicle aiming at one of its soldiers, or any vehicle (a player's by its
+--- driver) whose toll on the squad's side (Intel: our cost it killed, fading) is at least one soldier.
+function Inf.Hunted(squad, t, now)
+	local u = t.Unit
+	local n = u and u.Target and u.Target.Npc
+	if n and IsValid(n) and n.PB_Squad == squad then return true end
+	local key = u and u.Id or (t.Ply and IsValid(t.Ply) and "p" .. t.Ply:UserID())
+	if key == nil or not PB.Intel or not IsValid(squad.Base) then return false end
+	return PB.Intel.For(squad.Base):TollOf(key, now) >= Inf.SoldierCost(squad)
+end
+
+-- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
 function Inf.TakeCover(squad, members, center, threat, now)
 	local spots = Inf.CoverSpots(squad, center, threat, now)
