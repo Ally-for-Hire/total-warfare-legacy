@@ -20,7 +20,7 @@ if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load th
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
-local VERSION = 4 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230)
+local VERSION = 5 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230); 5: dry hull rings (STATE 232)
 local BASE_STEP, MAX_CELLS, MAX_LAYERS, MAX_NODES = 160, 90000, 6, 150000
 local SAME_FLOOR, NEAR_FLOOR = 48, 60 -- grounds this close are one floor; a hint this close to a floor is not traced
 VN.RADII = { 72, 120, 168, 216 }      -- clearance classes: hull half-size in units
@@ -155,6 +155,19 @@ local function Ground(x, y, zHint, up)
 	return o.HitPos.z
 end
 
+-- A clearance class also needs dry ground under its hull: a lane cell beside a lake let a wide hull hang over the water.
+local RingP = Vector()
+--- True when the ground R out from (X, Y) in 4 directions is dry at Z + 24 (always on a map with no water near the graph).
+function VN.RingDry(x, y, z, r)
+	if PB.Nav and PB.Nav.HasWater == false then return true end
+	for d = 0, 3 do
+		local a = d * math.pi / 2
+		RingP:SetUnpacked(x + math.cos(a) * r, y + math.sin(a) * r, z + 24)
+		if bit.band(util.PointContents(RingP) or 0, CONTENTS_WATER) ~= 0 then return false end
+	end
+	return true
+end
+
 local function Fits(x, y, z, k)
 	TA:SetUnpacked(x, y, z + 28)
 	HTr.start, HTr.endpos, HTr.mins, HTr.maxs = TA, TA, Mins[k], Maxs[k]
@@ -232,7 +245,7 @@ local function FloodFloors(nav, step, x0, y0, w, h, up)
 			if g then TA:SetUnpacked(x, y, g + 24) if bit.band(util.PointContents(TA), CONTENTS_WATER) ~= 0 then g = nil end end
 			local k = 0
 			if g and not (f and Near(f, g, SAME_FLOOR)) then
-				while k < #RADII and Fits(x, y, g, k + 1) do k = k + 1 end
+				while k < #RADII and Fits(x, y, g, k + 1) and VN.RingDry(x, y, g, RADII[k + 1]) do k = k + 1 end
 			end
 			if k > 0 then
 				f = f or {}

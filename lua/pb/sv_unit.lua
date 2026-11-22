@@ -524,9 +524,10 @@ function Unit:SlowStuck(now)
 	end
 end
 
---- One line when a dry vehicle gets wet: where its route was taking it, so a route into water can be told from a
---- drive that left the route.
-function Unit:WaterLog()
+--- Two lines when a dry vehicle gets wet (Tag "[PB-water]") or dies never hit ("[PB-death]"): where its route was
+--- taking it, so a route into trouble can be told from a drive that left the route.
+function Unit:WaterLog(tag)
+	tag = tag or "[PB-water]"
 	local p, i = self.Path, self.PathIdx or 0
 	local w = p and p[i]
 	local prev = p and p[i - 1]
@@ -534,11 +535,11 @@ function Unit:WaterLog()
 	local pts = {}
 	for k = 1, p and math.min(#p, 10) or 0 do pts[k] = string.format("%.0f,%.0f", p[k].x, p[k].y) end
 	local v, now = self.Vel, CurTime()
-	print(string.format("[PB-water] unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
-		self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
+	print(string.format("%s unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
+		tag, self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
 		tostring(self.PathFallback), i, p and #p or 0, At(w), At(prev), At(self.Order and self.Order.Pos)))
-	print(string.format("[PB-water]   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
-		tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
+	print(string.format("%s   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
+		tag, tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
 		now < (self.AvoidUntil or 0) and string.format("%.0f", self.AvoidBias or 0) or "-", At(self.SpawnPos), table.concat(pts, " ")))
 end
 
@@ -799,6 +800,7 @@ function Unit:Die(why)
 	local now = CurTime()
 	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
 		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
 	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
 	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()
