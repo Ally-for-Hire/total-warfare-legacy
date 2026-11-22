@@ -62,6 +62,22 @@ function Nav.WaterNear(p, r)
 end
 --- True when water lies within SHORE_R of P.
 function Nav.Shore(p) return Nav.WaterNear(p, Nav.SHORE_R) end
+-- Open sky above dry ground: wars and zones belong on the surface. A generated navmesh can cover large areas under or
+-- inside the map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
+local SkyTr, SkyA, SkyB, SkyP = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(), Vector(), Vector()
+SkyTr.start, SkyTr.endpos = SkyA, SkyB
+--- True when P is dry, not inside solid, and a trace up from it hits the skybox. A lake surface is open sky too, and
+--- most vehicles drown there; a trace that hits nothing has left the world (the void above a point under the map).
+function Nav.Outdoors(p)
+	SkyP:SetUnpacked(p.x, p.y, p.z + 24)
+	local cont = util.PointContents and util.PointContents(SkyP) or 0
+	if bit.band(cont, CONTENTS_WATER) ~= 0 or bit.band(cont, CONTENTS_SOLID) ~= 0 then return false end
+	SkyA:SetUnpacked(p.x, p.y, p.z + 40)
+	SkyB:SetUnpacked(p.x, p.y, p.z + 32768)
+	util.TraceLine(SkyTr)
+	local o = SkyTr.output
+	return o.HitSky == true and not o.StartSolid
+end
 local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
 Nav.LINK_K = LINK_K
 local LINK_DIP = 200 -- a creek bed this far under the straight line between two node floors still counts

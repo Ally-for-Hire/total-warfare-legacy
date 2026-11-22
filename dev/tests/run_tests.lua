@@ -68,7 +68,7 @@ player = { GetAll = function() return {} end }
 math.Rand = function(a, b) return a + (b - a) * math.random() end
 math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
-MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
+MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER, CONTENTS_SOLID = 0, 0, 0, 1
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end

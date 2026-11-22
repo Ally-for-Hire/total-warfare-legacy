@@ -637,7 +637,7 @@ Probes.war = function(ply, args)
 	local function SkyAt(p)
 		local t = util.TraceLine({ start = p + Vector(0, 0, 40), endpos = p + Vector(0, 0, 32768), mask = MASK_SOLID_BRUSHONLY })
 		return { Hit = t.Hit, HitSky = t.HitSky, StartSolid = t.StartSolid, HitZ = math.floor(t.HitPos.z), Tex = t.HitTexture,
-			Contents = util.PointContents(p + Vector(0, 0, 24)), Outdoors = PB.WarOutdoors and PB.WarOutdoors(p) or "n/a" }
+			Contents = util.PointContents(p + Vector(0, 0, 24)), Outdoors = PB.Nav.Outdoors and PB.Nav.Outdoors(p) or "n/a" }
 	end
 	local function NavAt(p)
 		local n = nav and nav.Ready and nav.Nearest(p)
@@ -664,7 +664,7 @@ Probes.war = function(ply, args)
 				if not e then e = { Comp = c, N = 0, Sky = 0, MinZ = math.huge, MaxZ = -math.huge } comps[c] = e end
 				local p = nav.Pos[n]
 				e.N, e.MinZ, e.MaxZ = e.N + 1, math.min(e.MinZ, math.floor(p.z)), math.max(e.MaxZ, math.floor(p.z))
-				if PB.WarOutdoors and PB.WarOutdoors(p) then e.Sky = e.Sky + 1 end
+				if PB.Nav.Outdoors and PB.Nav.Outdoors(p) then e.Sky = e.Sky + 1 end
 			end
 		end
 		for _, e in pairs(comps) do out.Comps[#out.Comps + 1] = e end

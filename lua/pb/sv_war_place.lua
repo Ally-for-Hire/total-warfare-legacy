@@ -56,24 +56,7 @@ local function YardProbe(x, y, z)
 	return o.HitPos.z, bit.band(util.PointContents(YardW) or 0, CONTENTS_WATER) ~= 0
 end
 
--- Open sky above a point: the war belongs on the surface. A generated navmesh can cover large areas under or inside the
--- map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
-local SkyTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
-local UpA, UpB = Vector(0, 0, 40), Vector(0, 0, 32768)
-local WetP = Vector()
-local function Outdoors(p)
-	-- Dry ground under open sky: a lake surface is open sky too, and most vehicles drown there.
-	WetP:SetUnpacked(p.x, p.y, p.z + 24)
-	local cont = util.PointContents and util.PointContents(WetP) or 0
-	if bit.band(cont, CONTENTS_WATER) ~= 0 or bit.band(cont, CONTENTS_SOLID) ~= 0 then return false end
-	SkyTr.start, SkyTr.endpos = p + UpA, p + UpB
-	util.TraceLine(SkyTr)
-	local o = SkyTr.output
-	-- Only a real skybox hit counts. A trace that hits nothing has left the world: from under the map the void above a
-	-- point "hits nothing" too.
-	return o.HitSky == true and not o.StartSolid
-end
-PB.WarOutdoors = Outdoors
+local Outdoors = PB.Nav.Outdoors -- the war belongs on the surface: dry ground under open sky
 
 -- A map-wide start keeps to the height the player aims at (owner: maps with separate areas at very different heights):
 -- open ground within VERT_BAND of the aimed point's height, else anywhere.

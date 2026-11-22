@@ -135,7 +135,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   Hunt.TextW/DetailW. base_spawn cfg path (sv_net.lua:238-242), RebuildSides' unused canEdit, orphan "Warm-up" header.
 - Write-only counters: deleted (STATE 291); Trimmed is render state and MuzzleBlocked feeds the probe. Drop load-order
   guards in hot paths once loader order holds.
-- Duplicates: ~~water test → Units.Wet~~ (done: ClearAt asks Units.Wet; the planner's dip-aware WetUnder is a different question); outdoors probe → PB.Nav.Outdoors; ~~player damage attribution → one handler~~ (done: PB_Attribution names every hitter)
+- Duplicates: ~~water test → Units.Wet~~ (done: ClearAt asks Units.Wet; the planner's dip-aware WetUnder is a different question); ~~outdoors probe → PB.Nav.Outdoors~~ (done); ~~player damage attribution → one handler~~ (done: PB_Attribution names every hitter)
   field; one WriteNote; one Btn helper; one chip class set; one paste stats object; PB.KMH (0.09144); Units.Clock(lane,
   ms, u); Sched.Stop(name).
 - Half-finished: FD.Learned read but never written (fake drive's calibration claim false): record Vmax and yaw rate

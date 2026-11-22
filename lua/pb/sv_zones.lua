@@ -4,6 +4,7 @@
 
 PB.Zones = PB.Zones or {}
 local Zones = PB.Zones
+local Outdoors = PB.Nav.Outdoors -- zones belong on the surface too: dry ground under open sky
 
 --- A player counts toward holding or contesting a zone only while they can be fought there: alive, not noclipping,
 --- not spectating, not in god mode (one could otherwise freeze a zone from where nothing can touch them).
@@ -129,13 +130,8 @@ function Generate()
 	if #candidates == 0 then return false, "no candidate nodes outside exclusion radii" end
 	-- Under open sky only, when there is any: generated navmeshes reach under and inside maps.
 	local sky = {}
-	local skyTr, up = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(0, 0, 32768)
 	for i, p in ipairs(candidates) do
-		skyTr.start, skyTr.endpos = p + Vector(0, 0, 40), p + up
-		util.TraceLine(skyTr)
-		local dry = not util.PointContents or bit.band(util.PointContents(p + Vector(0, 0, 24)) or 0, CONTENTS_WATER) == 0
-		-- A real skybox hit only: a trace that hits nothing left the world (a point under the map).
-		if dry and skyTr.output.HitSky == true and not skyTr.output.StartSolid then sky[#sky + 1] = p end
+		if Outdoors(p) then sky[#sky + 1] = p end
 		if i % 64 == 0 then PB.Sched.Yield() end
 	end
 	if #sky > 0 then candidates = sky end
