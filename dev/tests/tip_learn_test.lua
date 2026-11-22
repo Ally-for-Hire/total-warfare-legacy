@@ -32,4 +32,18 @@ return function(check, root)
 	units.ImportHull(saved)
 	check(units.Hull["tip-a"] and units.Hull["tip-a"].TipKmh and math.abs(units.Hull["tip-a"].TipKmh - 36) < 1, "tip: kept with the map's learned data")
 	for _, id in ipairs({ "tip-a", "tip-a2", "tip-fall", "tip-hit", "tip-slow", "tip-low" }) do units.Hull[id] = nil end
+	-- A flip marks the spot for every route (ws81 fuel: two WTV-12s flipped four times each on one side slope at 3-16
+	-- km/h, righted and routed back over it each time). Graph routes avoid it (Nav.MarkBad); lane routes trust its edge less.
+	local marks, wedges = {}, {}
+	local savedNav, savedVN = PB.Nav, PB.VNav
+	PB.Nav = { MarkBad = function(p, w, r) marks[#marks + 1] = { p, w, r } end }
+	PB.VNav = { Ready = true, Wedged = function(p, f) wedges[#wedges + 1] = p end }
+	local fu = setmetatable({ Entry = { ID = "tip-mark" }, FlipTime = 0, Pos = Vector(10, 20, 0), Vel = Vector(0, 0, 0), PreFlipZ = 0, PreFlipV = 0,
+		Fwd = Vector(1, 0, 0), Baseplate = { GetUp = function() return Vector(0, 0, -1) end } }, { __index = meta })
+	fu.Unobserved = function() return false end
+	fu:FlipStep(1)
+	fu:FlipStep(1.5)
+	check(#marks == 1 and marks[1][1].x == 10 and #wedges == 1, "tip: a flip marks its spot once, for graph and lane routes (" .. #marks .. ", " .. #wedges .. ")")
+	PB.Nav, PB.VNav = savedNav, savedVN
+	units.Hull["tip-mark"] = nil
 end

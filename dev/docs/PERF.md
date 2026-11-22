@@ -91,6 +91,10 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
 `Ghost`. Tick health and `PB.AvgMs` should drop when vehicles are parked. `pb_unit_sleep 0` / `1` is the A/B switch;
 `pb_ghost_travel 1` turns ghosts on.
 
+- Judge single unit-step spikes on single-map runs. Swarm runs with two or three maps run that many servers at once:
+  ws79-ws81 showed one-off 70-100 ms unit steps in cheap phases (pose reads, Sense, Fast, ACF's drivetrain) with no GC
+  that tick, while the single-map runs ws75-ws78 never went over 4.7 ms. That is the host scheduling, not PB code.
+
 ## Next candidates
 
 - `Entity:SetPreventTransmit` for parts hidden by the render trim (never drawn, still networked): fewer client

@@ -94,7 +94,8 @@ Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local FLIP_GIVEUP, FLIP_SETTLED, FLIP_SEEN_GIVEUP = 16, 8, 60 -- s flipped unseen before giving up; s upright before the clocks clear; s flipped in all
-local WET_MARK, WET_MARK_R = 6, 300 -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
+local WET_MARK, WET_MARK_R = 6, 300
+local FLIP_MARK, FLIP_MARK_R = 6, 300 -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -748,7 +749,15 @@ end
 --- given fresh clocks each time. FlipTime is the flipped time in all. True when the unit died.
 function Unit:FlipStep(now)
 	if self.Baseplate:GetUp().z < 0.25 then
-		if self.FlipTime == 0 then self:LearnTip(now) end
+		if self.FlipTime == 0 then
+			self:LearnTip(now)
+			-- The ground that rolled it rolls the next one: graph routes avoid it, and the lane edge it was on loses trust.
+			if self.Pos then
+				if PB.Nav and PB.Nav.MarkBad then PB.Nav.MarkBad(self.Pos, FLIP_MARK, FLIP_MARK_R) end
+				local vn = PB.VNav
+				if vn and vn.Ready and vn.Wedged and self.Fwd then vn.Wedged(self.Pos, self.Fwd) end
+			end
+		end
 		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
 		if self:Unobserved() then
 			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
