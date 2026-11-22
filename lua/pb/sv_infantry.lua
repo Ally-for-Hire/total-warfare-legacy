@@ -259,7 +259,7 @@ function Inf.SpawnSquad(base, at, role)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt()
-	if Inf.NPCCount() + size > (PB.Gov and PB.Gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()) then return end -- governor-scaled cap
+	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
@@ -336,6 +336,37 @@ function Inf.ArmorKnown(base, now)
 	return false
 end
 
+-- Infantry war: a base that can field no vehicle here (every type struck or immobile, or pb_max_units 0) turns each
+-- vehicle slot it cannot fill into WAR_SQUADS_PER_SLOT rifle squads, up to WAR_MAX_SQUADS, and the soldier cap grows by
+-- those squads (governor-scaled). Three soldiers cost the server far less than one vehicle.
+Inf.WAR_SQUADS_PER_SLOT, Inf.WAR_MAX_SQUADS, Inf.WAR_DEFAULT_UNITS = 2, 8, 4
+
+--- Vehicle slots a base cannot fill: its fair share of the global cap (pb_max_units 0: of WAR_DEFAULT_UNITS), bounded
+--- by its own cap, minus what it fields; 0 while it has a usable roster.
+function Inf.WarSlots(starved, own, global, nb, baseMax)
+	if not starved then return 0 end
+	if global <= 0 then global = Inf.WAR_DEFAULT_UNITS end
+	local share = math.min(math.max(1, math.ceil(global / math.max(nb or 1, 1))), baseMax or math.huge)
+	return math.max(0, share - own)
+end
+
+--- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads (0 stays 0).
+function Inf.RifleCap(base)
+	local cap = PB.CV.SquadsPerBase:GetInt()
+	if cap <= 0 then return 0 end
+	local free = base.PBState and base.PBState.FreeSlots or 0
+	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT))
+end
+
+--- Live soldier cap: the governor-scaled pb_max_npcs plus every base's war squads at the same scale.
+function Inf.NPCCap()
+	local gov = PB.Gov
+	local cap = gov and gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()
+	local per, size, extra = math.max(PB.CV.SquadsPerBase:GetInt(), 0), PB.CV.SquadSize:GetInt(), 0
+	for _, b in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(b) - per) * size end
+	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
+end
+
 --- Production: one squad at a time (8 s apart), appended to Squads. Anti-tank teams first, while the base knows of
 --- enemy vehicles and can pay twice their price; then rifle squads, each up to its own cap.
 function Inf.Produce(base, squads, now)
@@ -346,7 +377,7 @@ function Inf.Produce(base, squads, now)
 	local role, price
 	if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
-	elseif rifles < PB.CV.SquadsPerBase:GetInt() and points >= SQUAD_PRICE * 2 then
+	elseif rifles < Inf.RifleCap(base) and points >= SQUAD_PRICE * 2 then
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end

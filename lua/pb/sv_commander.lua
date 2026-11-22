@@ -58,13 +58,15 @@ local function Roster(base)
 	for id, e in pairs(V.Library) do
 		if e.Enabled and not e.Error and not e.Paper and not V.Immobile(e) and not PoorMover(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 	end
-	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
-	if #out == 0 then
+	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
+	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
+	local starved = #out == 0
+	if starved then
 		for id, e in pairs(V.Library) do
-			if e.Enabled and not V.Immobile(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
+			if e.Enabled and not V.Immobile(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 		end
 	end
-	return out
+	return out, starved
 end
 
 -- Handing slots back ------------------------------------------------------------------------------------------------
@@ -273,7 +275,11 @@ PB.Sched.Every("commander", 1, function(now)
 				local r, focus, huntAt = Strategize(base, s, mine)
 				done()
 				done = PB.Sched.Span("commander.infantry")
-				if PB.Infantry then PB.Infantry.Plan(base, mine, focus, huntAt) end
+				if PB.Infantry then
+					local _, starved = Roster(base)
+					s.FreeSlots = PB.Infantry.WarSlots(starved or Quota.GlobalCap() <= 0, #mine + s.Pending, Quota.GlobalCap(), #PB.ActiveBases(), base:GetMaxUnits())
+					PB.Infantry.Plan(base, mine, focus, huntAt)
+				end
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)
