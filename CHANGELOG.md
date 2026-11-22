@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A player's unmanned turret or drone no longer runs up a toll on its owner, and a base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
 - A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
 - PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.
 - Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.

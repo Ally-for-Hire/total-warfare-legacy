@@ -39,6 +39,7 @@ local Hooks, Now = {}, 0
 hook = {
 	Add = function(name, id, fn) Hooks[name] = Hooks[name] or {} Hooks[name][id] = fn end,
 	Run = function(name, ...) for _, fn in pairs(Hooks[name] or {}) do local r = fn(...) if r ~= nil then return r end end end,
+	GetTable = function() return Hooks end,
 }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 concommand = { Add = function() end }
@@ -1575,6 +1576,7 @@ dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/loss_field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/target_toll_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/damage_toll_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/attribution_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/trap_field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------

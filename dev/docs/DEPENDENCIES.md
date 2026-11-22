@@ -25,10 +25,10 @@ Guard legend: **exists** = checks the function/table exists first; **pcall** = w
 
 | Where | What | Guard | If missing or renamed |
 | --- | --- | --- | --- |
-| `sv_factions.lua:155-177` | wraps `ACF_PreFireWeapon` id `ACF_CheckPlayerContraptionLethals`, re-checked every 15 s (`PB_WrapLethalWatch`) | exists (`Tbl and Tbl[id]`); the wrapper body has **none** | not found: no wrap, ACF blocks all PB fire (fails safe: no shooting). Wrapper error would break ACF's own hook chain: needs a pcall in Phase 2 |
-| `sv_factions.lua:112` | `ACF_OnDamageEntity` (aggro) | none | no aggro tracking |
-| `sv_unit.lua:720` | `ACF_OnDamageEntity` (attribution) | none | no kill credit |
-| `sv_factions.lua:182` | `ACF_PreDamageEntity` (safe zones) | none | safe zones stop working |
+| `sv_factions.lua:223-245` | wraps `ACF_PreFireWeapon` id `ACF_CheckPlayerContraptionLethals`, re-checked every 15 s (`PB_WrapLethalWatch`) | exists (`Tbl and Tbl[id]`); the wrapper body has **none** | not found: no wrap, ACF blocks all PB fire (fails safe: no shooting). Wrapper error would break ACF's own hook chain: needs a pcall in Phase 2 |
+| `sv_unit_health.lua:122` | `ACF_OnDamageEntity` `PB_Attribution`: names the hitter (`LastBy`: PB vehicle, squad, or player by `PB.DamageCredit`) and provokes | none | no toll, kill credit, aggro or unseen-hit reaction from ACF hits |
+| `sv_infantry_targets.lua:103`, `sv_resupply.lua:173`, `sv_factions.lua:268` | `ACF_OnDamageEntity`: AT damage score, depot pause, soldier damage scaling mark | none | AT squads unscored; depots repair under fire; ACF hits on soldiers unscaled |
+| `sv_factions.lua:250` | `ACF_PreDamageEntity` (safe zones) | none | safe zones stop working |
 | `pb_base/shared.lua:10`, `pb_zone/shared.lua:10` | `ENT.ACF_InvisibleToBallistics = true` | n/a (a flag ACF reads) | shells hit the HQ (harmless) |
 | `sv_unit.lua:384` | `ACF.Gravity` | exists + default 600 | uses 600 |
 | `sv_vehicles.lua:318-320` | `ACF.Contraption.CostSystem.CalcCostsFromContraption` | exists + pcall | price estimated without ACF cost |

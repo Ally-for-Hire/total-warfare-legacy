@@ -118,17 +118,27 @@ function Units.UnseenHit(u, now)
 	u.UnseenHits, u.UnseenLast = (u.UnseenHits or 0) + 1, now
 end
 
--- Damage attribution: who shot us (lets units react to unseen attackers).
+-- Damage attribution: who shot us (lets units react to unseen attackers, and is the hitter every credit names).
 hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	local victim = ent.PB_Unit
 	if not victim or not victim.Alive or not dmgInfo or not dmgInfo.GetInflictor then return end
 	local inf = dmgInfo:GetInflictor()
 	local attacker = IsValid(inf) and inf.PB_Unit
 	victim.LastHit = CurTime()
-	-- A soldier's hit (its gun, rocket or missile; ACF names the soldier as attacker): the squad is credited on a kill.
+	-- LastBy is the last hitter, the one key the toll, the kill credit and the provoke on death all read: a PB vehicle,
+	-- a squad (its soldier's gun, rocket or missile; ACF names the soldier as attacker), or a player as PB.DamageCredit
+	-- counts them. A hitter none of those is credits no one; the unit's own ammo or fuel leaves the credit where it was.
 	local squadOf = PB.Infantry and PB.Infantry.SquadOf
-	local squad = squadOf and not attacker and (IsValid(inf) and squadOf(inf) or dmgInfo.GetAttacker and squadOf(dmgInfo:GetAttacker()))
-	if squad and squad.Base ~= victim.Base then victim.LastSquad, victim.LastBy = squad, "s" .. tostring(squad.Id) end
+	local by = dmgInfo.GetAttacker and dmgInfo:GetAttacker()
+	local squad = squadOf and not attacker and (IsValid(inf) and squadOf(inf) or squadOf(by))
+	if squad then
+		if squad.Base ~= victim.Base then victim.LastSquad, victim.LastBy = squad, "s" .. tostring(squad.Id) end
+	elseif not attacker then
+		local credit = PB.DamageCredit
+		local ply = credit and credit(by, inf)
+		victim.LastPly, victim.LastBy = ply or victim.LastPly, ply and "p" .. ply:UserID() or nil
+		if ply and PB.Provoke then PB.Provoke(ply, victim.Base, false) end
+	end
 	if victim.Dormant then victim:WakeUp("hit") end
 	if not (victim.Target and victim.Target.Visible) then Units.UnseenHit(victim, CurTime()) end
 	victim.LastDmg = { Type = dmgInfo.GetDamageType and dmgInfo:GetDamageType() or 0, Class = IsValid(inf) and inf:GetClass() or "none", Amount = dmgInfo.GetDamage and dmgInfo:GetDamage() or 0, At = CurTime() }

@@ -328,7 +328,7 @@ function Intel.UnitDied(u, killer)
 		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
 		return
 	end
-	local p = u.PB_LastPly
+	local p = u.LastPly
 	if IsValid(p) and by == "p" .. p:UserID() then
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
@@ -378,12 +378,4 @@ hook.Add("PlayerDeath", "PB_Intel", function(ply, inflictor, attacker)
 	local theirs = GenOf(k.Base)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + (t and t.Cost or 40) end
 	PB.General.Learn(k.Role, k.Price, PB.General.ThreatClass(k.Role, k.Price), nil, t and t.Cost or 40, t and t.Cls or "inf", "unit:" .. tostring(k.Id))
-end)
-
--- Who among the players hurt a PB unit (ACF attributes damage to the gun's owner): used for proven-threat weighting.
-hook.Add("ACF_OnDamageEntity", "PB_Intel", function(ent, _, dmgInfo)
-	local victim = ent.PB_Unit
-	if not victim or not dmgInfo or not dmgInfo.GetAttacker then return end
-	local a = dmgInfo:GetAttacker()
-	if IsValid(a) and a:IsPlayer() then victim.PB_LastPly, victim.LastBy = a, "p" .. a:UserID() end
 end)
