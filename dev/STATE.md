@@ -942,3 +942,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 277: evidence rules for the want hold rejected in the sim; 90 s kept, learned commitment queued.
 - 2026-11-22: STATE 278: live ws91 caverats: field and slot rule clean, real war (1500 cost/side); home-yard wedge lead.
 - 2026-11-22: STATE 279: learned want hold rejected (traded ground for exchange); zone-time outcome queued.
+- 2026-11-22: ws91 yard lead detail: SPG unit 17 drove in place (speed 6-14, <100 u in 200 s) in a basin at (10200,-290,-27), every reach tool stalled; MBT unit 16 climbed and slid on a slope at (10500..10650,-480..-100). Crimson lost nothing near home, so no loss weight steered them; a geometry probe of that yard is the next step if it recurs.
