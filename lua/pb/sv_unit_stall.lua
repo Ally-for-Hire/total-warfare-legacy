@@ -379,6 +379,8 @@ function Unit:DryFirst()
 	-- SPG went deeper on each of 7 escapes heading for one).
 	local d = self.LastDry and (self.LastDry + UP * 8) or Units.DryNear(self.Pos)
 	if not d then return false end
+	local head = p[self.PathIdx or 1]
+	if head:DistToSqr(d) < 64 then self.RepathAt = nil return true end -- already heading for it (repeated escapes)
 	local new = { d }
 	for k = self.PathIdx or 1, #p do new[#new + 1] = p[k] end
 	self.Path, self.PathIdx, self.RepathAt = new, 1, nil

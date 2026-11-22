@@ -14,6 +14,10 @@ return function(check, root)
 	u.NoReverse = true
 	check(u:ReverseOut(170, 300) == false, "water reverse: a vehicle that cannot reverse does not")
 	check(setmetatable({}, m):ReverseOut(170, 300) == false, "water reverse: a dry vehicle does not")
+	-- Repeated escapes prepended the same way-out point each time (ws37 fuel: one point 4 times at the head of the path).
+	local w = setmetatable({ Pos = Vector(0, 0, 0), LastDry = Vector(10, 0, 0), Path = { Vector(500, 0, 0) }, PathIdx = 1 }, m)
+	w:DryFirst() w:DryFirst() w:DryFirst()
+	check(#w.Path == 2, "water reverse: repeated escapes keep one way-out point")
 	local f = io.open(root .. "lua/pb/sv_unit_drive.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("self:ReverseOut(", 1, true) ~= nil, "water reverse: the driver uses it")
 end

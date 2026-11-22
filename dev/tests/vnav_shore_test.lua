@@ -12,8 +12,17 @@ return function(check, root)
 	check(vn.RingDry(0, 0, 0, 120) == false, "vnav shore: and inside a 120 u hull")
 	-- STATE 235: the top of a flooded ramp (gm_construct ws33: two vehicles slid ~500 u down it): the water surface is
 	-- below the cell floor, so a sample at floor + 24 alone reads dry.
+	-- The ring follows its own ground (STATE 237): emp_insurrection_rc4's water brushes reach under its displacement banks,
+	-- so a fixed sample 72 u below the floor read water along every bank and the lanes lost a third of their floors.
+	local stl = util.TraceLine
+	local groundZ = 0
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.StartSolid, o.HitPos = true, false, Vector(t.start.x, t.start.y, groundZ) return o end
 	util.PointContents = function(p) return (p.y > 50 and p.z < -30) and 32 or 0 end
-	check(vn.RingDry(0, 0, 0, 72) == false, "vnav shore: water below the floor on a sloping shore is not dry")
+	groundZ = -60
+	check(vn.RingDry(0, 0, 0, 72) == false, "vnav shore: a flooded ramp below the floor is not dry")
+	groundZ = 0
+	check(vn.RingDry(0, 0, 0, 72) == true, "vnav shore: a water brush under a dry bank is dry")
+	util.TraceLine = stl
 	PB.Nav.HasWater = false
 	check(vn.RingDry(0, 0, 0, 216) == true, "vnav shore: a dry map skips the samples")
 	util.PointContents, CONTENTS_WATER, PB.Nav.HasWater = spc, scw, hw
