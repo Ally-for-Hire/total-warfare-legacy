@@ -90,14 +90,15 @@ local function Yield(base, s, mine, now)
 end
 Cmd.Yield = Yield
 
--- At the cap with supply to spare: trade the cheapest dormant vehicle for the best affordable one (Quota.UpgradeVictim).
+-- At the cap with supply to spare: trade the cheapest calm vehicle for the best affordable one (Quota.UpgradeVictim).
 local function Upgrade(base, s, mine, now)
 	if now < (s.UpgradeAt or 0) or s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
+	if not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases()) then return end
 	local points = base:GetPoints()
 	if points < Quota.UPGRADE_RICH then return end
 	local top = 0
 	for _, e in ipairs(Roster(base)) do local p = V.Price(e) if p <= points and p > top then top = p end end
-	local u = Quota.UpgradeVictim(mine, top, V.Price, Units.NearestHuman2, YIELD_FAR2)
+	local u = Quota.UpgradeVictim(mine, top, V.Price, Units.NearestHuman2, YIELD_FAR2, now)
 	if not u then return end
 	s.UpgradeAt, s.UpgradeMin = now + Quota.UPGRADE_EVERY, V.Price(u.Entry) * Quota.UPGRADE_GAIN
 	s.Stats.Upgrades = (s.Stats.Upgrades or 0) + 1

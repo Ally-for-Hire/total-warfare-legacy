@@ -1,21 +1,31 @@
 -- Upgrades (sv_quota.lua, sv_commander.lua): a base at its cap sitting on near-ceiling supply (live: 1809 and rising for
--- 140 s at a fair share of 2) hands back its cheapest dormant vehicle no player is near when the best it can afford
+-- 140 s at a fair share of 2) hands back its cheapest calm vehicle (asleep, or no target and not shot at or threatened
+-- for UPGRADE_CALM s: live, war units are rarely asleep) no player is near when the best it can afford
 -- costs UPGRADE_GAIN times more; the freed slot buys the better one, so surplus supply is not wasted.
 return function(check, root)
 	local q = PB.Quota
 	check(type(q.UpgradeVictim) == "function" and q.UPGRADE_RICH and q.UPGRADE_GAIN, "upgrade: Quota.UpgradeVictim exists")
 	if type(q.UpgradeVictim) ~= "function" then return end
-	local function u(price, dormant) return { Alive = true, Dormant = dormant, Pos = { x = 0, y = 0, z = 0 }, Entry = { P = price } } end
+	local now = 1000
+	local function u(price, calm) return { Alive = true, Dormant = false, ThreatTime = calm and 0 or now - 2, Pos = { x = 0, y = 0, z = 0 }, Entry = { P = price } } end
 	local mine = { u(150, false), u(400, true), u(200, true) }
 	local function price(e) return e.P end
 	local far, near = function() return 1e12 end, function() return 1 end
-	check(q.UpgradeVictim(mine, 600, price, far, 9e6) == mine[3], "upgrade: the cheapest dormant vehicle goes")
-	check(q.UpgradeVictim(mine, 250, price, far, 9e6) == nil, "upgrade: none unless the better one costs UPGRADE_GAIN times more")
-	check(q.UpgradeVictim(mine, 600, price, near, 9e6) == nil, "upgrade: never one a player is near")
+	check(q.UpgradeVictim(mine, 600, price, far, 9e6, now) == mine[3], "upgrade: the cheapest calm vehicle goes, not one under threat")
+	mine[1].ThreatTime, mine[1].Dormant = now - 2, true
+	check(q.UpgradeVictim(mine, 600, price, far, 9e6, now) == mine[1], "upgrade: an asleep vehicle is calm")
+	mine[1].Dormant, mine[3].Target = false, {}
+	check(q.UpgradeVictim(mine, 600, price, far, 9e6, now) == mine[2], "upgrade: never one with a target")
+	mine[3].Target = nil
+	check(q.UpgradeVictim(mine, 250, price, far, 9e6, now) == nil, "upgrade: none unless the better one costs UPGRADE_GAIN times more")
+	check(q.UpgradeVictim(mine, 600, price, near, 9e6, now) == nil, "upgrade: never one a player is near")
 	mine[3].Inserted = true
-	check(q.UpgradeVictim(mine, 600, price, far, 9e6) == mine[2], "upgrade: never a player-inserted vehicle")
+	check(q.UpgradeVictim(mine, 600, price, far, 9e6, now) == mine[2], "upgrade: never a player-inserted vehicle")
 	local f = io.open(root .. "lua/pb/sv_commander.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Upgrade(base, s, mine, now)", 1, true) ~= nil, "upgrade: the commander runs it with Yield")
+	check(type(q.OwnSlot) == "function" and q.OwnSlot(2, 4, 2) and not q.OwnSlot(3, 4, 2) and q.OwnSlot(5, 4, 1),
+		"upgrade: only a slot within the fair share is the base's own (live: one over its share upgraded and the rival took the slot)")
+	check(s:find("Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases())", 1, true) ~= nil, "upgrade: the commander upgrades only its own slot")
 	check(type(q.UpgradeOptions) == "function", "upgrade: Quota.UpgradeOptions exists")
 	if type(q.UpgradeOptions) ~= "function" then return end
 	local opts = { { P = 150 }, { P = 300 }, { P = 450 } }

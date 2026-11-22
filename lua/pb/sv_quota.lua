@@ -32,21 +32,30 @@ function Q.AtCap(base, own)
 	return own >= base:GetMaxUnits() or Q.Used() >= Q.GlobalCap() or Q.OverShare(base, own) or false
 end
 
--- Upgrades: a base at its cap with at least UPGRADE_RICH supply (near the 2500 ceiling, where income is lost) hands
--- back its cheapest dormant vehicle no player is near once the best it can afford costs UPGRADE_GAIN times more.
-Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_EVERY = 2000, 1.5, 60
+-- Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the 2500 ceiling,
+-- where income is lost; live peaks at a fair share of 2: 1617-1922) hands
+-- back its cheapest calm vehicle no player is near once the best it can afford costs UPGRADE_GAIN times more. Calm:
+-- asleep, or no target and neither threatened nor hit for UPGRADE_CALM s (live, war units are rarely asleep).
+Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_EVERY, Q.UPGRADE_CALM = 1500, 1.5, 60, 20
+local function Calm(u, now)
+	return u.Dormant or not u.Target and now - (u.ThreatTime or -1e9) > Q.UPGRADE_CALM and now - (u.LastHit or -1e9) > Q.UPGRADE_CALM
+end
 --- The vehicle to recycle for an upgrade to one costing Top, or nil. PriceOf(entry) prices a vehicle; Nearest2(pos) is
 --- the squared distance to the nearest player, who must be farther than Far2.
-function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2)
+function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2, now)
 	local best, bestP
 	for _, u in ipairs(mine) do
-		if u.Alive and u.Dormant and not u.Inserted and u.Entry then
+		if u.Alive and not u.Inserted and u.Entry and Calm(u, now) then
 			local p = priceOf(u.Entry)
 			if p * Q.UPGRADE_GAIN <= top and (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
 		end
 	end
 	return best
 end
+
+--- Is a vehicle slot of a base holding Own vehicles its own to refill (within its fair share of Global among Nb active
+--- bases)? A base over its share hands slots back instead (Yield): an upgrade there gives the slot to a rival.
+function Q.OwnSlot(own, global, nb) return (nb or 1) < 2 or own <= Q.Share(global, nb) end
 
 --- The purchase options after an upgrade: only those costing at least Floor (the recycled vehicle's price x
 --- UPGRADE_GAIN), so the freed slot is not spent on the same cheap type; all of them when none reach it.
