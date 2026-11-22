@@ -839,3 +839,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-21: ws11 sweep (insurrection, plunge, silo): no PB errors; big-map no-contact as on alpinerush; GENERAL.md: why garrisons are not A/B'd in the toy war.
 - 2026-11-22: STATE 230: grid nav on maps with no player spawns no longer builds on the world roof (emp_blackmountain: 0 -> 2 war bases); placement hull follows the slope; ws12 fuel 0-node grid, caverats all gates pass.
 - 2026-11-22: STATE 231: cliff final leg ends on the node; grid centers from map anchors and the BSP entity lump (emp_fuel_a3_2013 0 -> 4020 nodes, first war there).
+- 2026-11-22: STATE 231 note: players now rank after spawn points on every map (they ranked first); a first grid on a normal map covers the spawns, and a base placed outside it still gets its one coverage rebuild (NeedsCover). Not live-checked on a big GMod map yet.
