@@ -278,6 +278,7 @@ function Inf.SpawnSquad(base, at, role)
 		end
 	end
 	if #squad.Members == 0 then return end
+	squad.Size, squad.Price = #squad.Members, role == "at" and PB.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
 	local done = PB.Sched.Span("inf.relate")
@@ -324,6 +325,19 @@ end
 -- Commander integration: production and assignment -------------------------------------------
 
 function Inf.Price() return SQUAD_PRICE end
+
+--- One soldier's share of its squad's price (the cost the generals book for a soldier lost or killed).
+function Inf.SoldierCost(squad)
+	return (squad.Price or SQUAD_PRICE) / math.max(squad.Size or PB.CV.SquadSize:GetInt(), 1)
+end
+
+--- The PB squad an entity fights for: a soldier, or what a soldier owns (its weapon, rocket or missile); else nil.
+function Inf.SquadOf(ent)
+	if not IsValid(ent) then return nil end
+	if ent.PB_Squad then return ent.PB_Squad end
+	local owner = ent.GetOwner and ent:GetOwner()
+	return IsValid(owner) and owner.PB_Squad or nil
+end
 
 --- True when Base knows of an enemy vehicle: its general's intel, else a hostile vehicle among the anti-armour targets.
 local ArmorProbe = {}
@@ -374,10 +388,13 @@ function Inf.Produce(base, squads, now)
 	local rifles, teams = 0, 0
 	for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
+	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
+	local rifleCap = Inf.RifleCap(base)
+	local warAT = base.PBState.WarAT and rifleCap - math.max(PB.CV.SquadsPerBase:GetInt(), 0) or 0
 	local role, price
-	if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+	if teams < PB.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
-	elseif rifles < Inf.RifleCap(base) and points >= SQUAD_PRICE * 2 then
+	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * 2 then
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end

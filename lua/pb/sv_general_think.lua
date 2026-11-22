@@ -486,7 +486,8 @@ function G:PhasePurchase(t)
 		wantCls = wantCls or "light"
 	end
 	local opts = {}
-	for _, role in ipairs(w.Roles or {}) do opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3 } end
+	local held = cur and cur.Owner ~= 1 and cur.Enemy or 0 -- the objective's defence (Gen.DugInMult)
+	for _, role in ipairs(w.Roles or {}) do opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) } end
 	local want = Gen.Counter:Choose(VS[wantCls], opts)
 	t.Threat, t.ByPly, t.Want, t.WantCls, t.Gap = threat, byPly, want, wantCls, gap
 end

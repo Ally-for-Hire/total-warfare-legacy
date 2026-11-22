@@ -124,6 +124,16 @@ function Gen.ThreatClass(role, cost)
 	return "light"
 end
 
+-- A dug-in objective: an enemy estimate of DUG_IN cost units there (about two tanks or a dozen squads) or more weighs
+-- infantry down to half in the purchase draw, so armour answers a fortress; the counter table still learns outcomes.
+Gen.DUG_IN = 600
+local DUG_MASS = { INF = -0.5 }
+function Gen.DugInMult(role, enemy, dugIn)
+	local k = DUG_MASS[role]
+	if not k then return 1 end
+	return 1 + k * min(1, max(0, (enemy or 0) / (dugIn or Gen.DUG_IN)))
+end
+
 --- Learned effectiveness of our class against a threat class (0..1).
 function Gen.Eff(role, cls)
 	local s = Gen.Seed[cls]

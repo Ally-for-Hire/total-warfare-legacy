@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- The generals now weigh infantry against vehicles by what each actually trades: against tanks they may answer with masses of anti-tank teams instead of another tank, and against a heavily held point they lean on armour instead of feeding in infantry.
 - A vehicle stuck on a lake bank pulls forward up it instead of reversing into the water.
 - On maps where vehicles cannot get around, bases fight an infantry war instead: the vehicle slots they cannot fill become extra rifle squads, and vehicle types that keep getting stuck are no longer bought again.
 - Vehicles boxed in by water back off and find another way instead of steering into the lake, and dodge obstacles toward dry ground.

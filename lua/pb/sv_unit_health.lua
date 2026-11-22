@@ -115,6 +115,10 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	local inf = dmgInfo:GetInflictor()
 	local attacker = IsValid(inf) and inf.PB_Unit
 	victim.LastHit = CurTime()
+	-- A soldier's hit (its gun, rocket or missile; ACF names the soldier as attacker): the squad is credited on a kill.
+	local squadOf = PB.Infantry and PB.Infantry.SquadOf
+	local squad = squadOf and not attacker and (IsValid(inf) and squadOf(inf) or dmgInfo.GetAttacker and squadOf(dmgInfo:GetAttacker()))
+	if squad and squad.Base ~= victim.Base then victim.LastSquad, victim.LastSquadAt = squad, victim.LastHit end
 	if victim.Dormant then victim:WakeUp("hit") end
 	-- Hits from something it cannot see (one shell damages many parts: hits closer than 0.5 s are one) feed BreakContact.
 	local hitNow = CurTime()

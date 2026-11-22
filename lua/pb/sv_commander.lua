@@ -120,6 +120,7 @@ local function Produce(base, s, focus, live, now, r)
 	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
 	if s.Pending > 0 then return end -- one in the pipe at a time per base
 
+	if r and r.Want == "INF" then return end -- the general spends this slot on squads (commander loop: s.FreeSlots)
 	local options = Quota.UpgradeOptions(Roster(base), s.UpgradeMin, V.Price)
 	if #options == 0 then return end
 
@@ -194,6 +195,9 @@ local function RolesOf(base)
 		local role = V.Role(e)
 		if not seen[role] then seen[role] = true out[#out + 1] = role end
 	end
+	-- Infantry competes with the vehicle roles on learned cost-efficiency (Gen.Counter); a "INF" want fills vehicle slots
+	-- with squads (Inf.WarSlots) instead of buying a vehicle.
+	if PB.Infantry and PB.CV.Infantry:GetBool() and PB.CV.SquadsPerBase:GetInt() > 0 then out[#out + 1] = "INF" end
 	return out
 end
 
@@ -277,7 +281,9 @@ PB.Sched.Every("commander", 1, function(now)
 				done = PB.Sched.Span("commander.infantry")
 				if PB.Infantry then
 					local _, starved = Roster(base)
-					s.FreeSlots = PB.Infantry.WarSlots(starved or Quota.GlobalCap() <= 0, #mine + s.Pending, Quota.GlobalCap(), #PB.ActiveBases(), base:GetMaxUnits())
+					local wantInf = r and r.Want == "INF"
+					s.FreeSlots = PB.Infantry.WarSlots(starved or wantInf or Quota.GlobalCap() <= 0, #mine + s.Pending, Quota.GlobalCap(), #PB.ActiveBases(), base:GetMaxUnits())
+					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					PB.Infantry.Plan(base, mine, focus, huntAt)
 				end
 				done()

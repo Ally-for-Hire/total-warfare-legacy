@@ -54,9 +54,15 @@ engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategi
    (`cost x learned effectiveness x 2`); the class with the largest gap is answered by `PB.General.Counter`
    (`PB.Adapt`, context `vs:<class>`, prior = the seed table in `sv_general.lua`). The commander buys that role
    (`Cmd.Buy` still picks the dupe, context unchanged `role:<role>`; the unit also records `BuyPlan`, `BuyCls`).
+   Infantry is one of the options (`INF`, while infantry is on): a general that wants infantry buys no vehicle and
+   its empty vehicle slots become squads instead (`Inf.WarSlots`, two per slot, anti-tank teams while the want is
+   against armour). A dug-in objective (enemy estimate `Gen.DUG_IN` 600 or more, `Cfg.DugIn`) halves infantry's draw
+   weight (`Gen.DugInMult`, an option `Mult` in `PB.Adapt` Choose), so armour answers a fortress.
 5. **Learning**: every PB death reports the killer's class did well against the victim's class and the victim's
    badly against the killer's, weighted by victim cost / killer cost (0.2..1) and capped per source (`PB.Adapt`).
-   Player kills on PB units and PB kills on players are learned the same way. The table persists per map with the
+   Player kills on PB units and PB kills on players are learned the same way, and so are soldiers: a soldier's death
+   (`Intel.SoldierDied`) books its share of the squad price lost and killed and teaches the killer's class against
+   `INF`; a vehicle killed within 15 s of a squad's hit (`LastSquad`) credits that squad (`INF` against its class). The table persists per map with the
    purchase learner (`data/pb_bases/adapt/<map>.json`, key `Counter`).
 
 Orders are deduplicated per unit (same type, zone id, task and within 600 u = no new order; a chase re-orders only
@@ -192,6 +198,7 @@ screen (PressureFrac 0.3, ProbeCost 80), patient (Patience 120, MinCommit 40); n
 | 2026-11-21 | Hot zone (pb_hot_zone 300): the war names one zone, not a base's home zone, worth Intel.HOT_VALUE 2 to every general for 300 s, announced and framed orange on the HUD | Scratch sim (hot zone rotating every 300 s through the five middle zones), 48 seeds x 1200 s. Value 1 (off): general vs general flips 67.6 / game, deaths 23.7; rusher exchange 0.61, margin +144. Value 2: 68.2, 25.3; 0.62, +158 (kept). Value 3: 68.2, 25.4; 0.69, +130 (costs zones). The point is a moving front players can follow; the generals do not lose by it |
 | 2026-11-21 | REJECTED, not shipped: hot zone prize (the holder when it moves on earns 30 / 60 s of its income) | Same scratch sim, 48 seeds: prize 0 / 30 / 60 s all identical (flips 68.1, deaths 25.0, mean abs margin 2.21, rusher 0.62 / +158). Both sides sit at the unit cap with supply to spare, so more supply buys nothing; a reward has to be something the cap does not block |
 | 2026-11-21 | Hot zone holder may field one vehicle over its cap, fair share and the global cap (Quota.HOT_SLOTS 1) | Same scratch sim (holder's AtCap and purchase cap +N), 48 seeds: +0: mean abs end margin 2.17, deaths 24.9, rusher 0.62 / +158; +1: 1.46, 25.0, 0.62 / +150; +2: 1.88, 26.8, 0.64 / +130. 96 seeds: +0: 2.02, 25.2, 0.63 / +284; +1: 1.58, 26.5, 0.58 / +296. Kept for closer wars (the reward is worth fighting for and changes hands) |
+| 2026-11-22 | REJECTED part: a dug-in objective also weighing MBT/IFV/SPG up 1.5x | Vehicle-only sim, 24 seeds: rusher exch 0.89 / +58 on vs 0.93 / +68 off, vs standard within the mirror noise (-16). Kept only the infantry half (x0.5 at a fortress), which the vehicle-only sim cannot see; the counter table learns infantry's real exchange |
 | 2026-11-21 | Player hunts harder (owner): any known player hunted for HuntPlayerAge 30 s after last seen whatever his cost, kill worth HuntPlayerWorth 2, re-ordered per HuntPlayerTol 1000 u, taken up at once (even mid-assault), and HuntPlayerFirst puts a winnable player hunt before every zone. Vehicle contacts unchanged | dev/tests/player_hunt_test.lua. Risk, known: the 2026-11-19 row below saw generals that over-valued hunts never take zones; this only applies while a side knows a hostile player, so AI-vs-AI wars are unaffected |
 | 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |

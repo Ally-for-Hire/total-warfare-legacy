@@ -263,7 +263,10 @@ end
 -- in cost units, for both generals. A PB unit killed by a player credits that player (proven-threat weighting).
 local function GenOf(base) return IsValid(base) and base.PBState and base.PBState.General end
 
-hook.Add("PB_UnitDied", "PB_Intel", function(u, killer)
+-- A squad is credited with a vehicle it hit within SQUAD_CREDIT s of the kill (no PB vehicle killed it).
+local SQUAD_CREDIT = 15
+
+function Intel.UnitDied(u, killer)
 	for _, i in pairs(Intel.ByBase) do i:Forget(u.Id) end
 	local gen = PB.General
 	if not gen or not u.Role then return end
@@ -276,13 +279,43 @@ hook.Add("PB_UnitDied", "PB_Intel", function(u, killer)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
 		return
 	end
+	local sq = u.LastSquad
+	if sq and CurTime() - (u.LastSquadAt or -99) < SQUAD_CREDIT then
+		local theirs = GenOf(sq.Base)
+		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
+		return
+	end
 	local p = u.PB_LastPly
 	if IsValid(p) and CurTime() - (u.PB_LastPlyAt or 0) < 15 then
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
 		gen.Learn(nil, t and t.Cost or 40, t and t.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(p:UserID()))
 	end
-end)
+end
+hook.Add("PB_UnitDied", "PB_Intel", function(u, killer) Intel.UnitDied(u, killer) end)
+
+--- A PB soldier died: its side books one soldier's cost lost, the killer's side (a PB vehicle or squad) books it
+--- killed, and the counter table learns the killer's class against infantry ("INF" for soldiers).
+function Intel.SoldierDied(npc, attacker, inflictor)
+	local sq, gen = npc.PB_Squad, PB.General
+	if not (sq and gen) then return end
+	local cost = PB.Infantry.SoldierCost(sq)
+	local mine = GenOf(sq.Base)
+	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
+	local unit = (IsValid(attacker) and attacker.PB_Unit) or (IsValid(inflictor) and inflictor.PB_Unit)
+	local ksq = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
+	local kBase = unit and unit.Base or ksq and ksq.Base
+	if kBase == sq.Base then return end -- its own side's fire: no lesson, no kill
+	local theirs = kBase and GenOf(kBase)
+	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+	if unit and unit.Role then
+		gen.Learn(unit.Role, unit.Price, gen.ThreatClass(unit.Role, unit.Price), "INF", cost, "inf", "unit:" .. tostring(unit.Id))
+	elseif ksq then
+		gen.Learn("INF", ksq.Price or 45, "inf", "INF", cost, "inf", "squad:" .. tostring(ksq.Id))
+	end
+end
+hook.Add("PB_NPCKilled", "PB_Intel", function(npc, attacker, inflictor) Intel.SoldierDied(npc, attacker, inflictor) end)
 
 -- A PB unit that kills a player: its class answered that player's class (players are priced like vehicles).
 hook.Add("PlayerDeath", "PB_Intel", function(ply, inflictor, attacker)
