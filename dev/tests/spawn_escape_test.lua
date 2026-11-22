@@ -25,6 +25,13 @@ return function(check, root)
 	local away = U()
 	for t = 1, 20 do away.Pos = Vector(t * 100, 0, 0) away:SpawnEscape(t) end
 	check(away.Spots[1] == 1, "spawn escape: one that drove away reports the spot good")
+	local wet = U()
+	wet.InWater = true
+	for t = 1, 20 do wet.Pos = Vector(t * 100, 0, 0) wet:SpawnEscape(t) end
+	check(#wet.Spots == 0, "spawn escape: 1500 u away in a lake is not a good spot (STATE 228)")
+	wet.InWater = false
+	wet:SpawnEscape(21)
+	check(wet.Spots[1] == 1, "spawn escape: the same vehicle back on dry ground reports it good")
 
 	local s = PB.Adapt.New({ Name = "spot test" })
 	check(not s:Shunned("c", "a", 0.9, 0.5), "shunned: a spot with no evidence is not shunned")
