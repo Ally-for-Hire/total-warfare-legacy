@@ -774,10 +774,28 @@ local function Setup()
 				local Bp = U.Alive and not U.Fake and U.Baseplate
 				if IsValid(Bp) and not U.Flipped0 and Bp:GetUp().z > 0.9 then
 					U.Flipped0 = true
+					-- The whole physical group turns over (wheels are separate bodies constrained to the plate; flipping the plate
+					-- alone left them pinning it upside down through every lift, ws63/ws64).
+					local Group = {}
+					for _, E in ipairs(U.Ents or { Bp }) do
+						if IsValid(E) and E ~= Bp and not IsValid(E:GetParent()) then
+							Group[#Group + 1] = { E, Bp:WorldToLocal(E:GetPos()), Bp:WorldToLocalAngles(E:GetAngles()) }
+						end
+					end
 					local A = Bp:GetAngles()
 					Bp:SetPos(Bp:GetPos() + Vector(0, 0, 60))
 					Bp:SetAngles(Angle(A.p, A.y, A.r + 180))
+					for _, G in ipairs(Group) do
+						G[1]:SetPos(Bp:LocalToWorld(G[2])) G[1]:SetAngles(Bp:LocalToWorldAngles(G[3]))
+						local P = G[1]:GetPhysicsObject() if IsValid(P) then P:Wake() end
+					end
 					local Ph = Bp:GetPhysicsObject() if IsValid(Ph) then Ph:Wake() end
+					local Last, Uid = -2, tostring(U.Id)
+					timer.Create("pbtest_flipwatch" .. Uid, 1, 60, function() -- what each lift does: up on every change
+						if not IsValid(Bp) then timer.Remove("pbtest_flipwatch" .. Uid) return end
+						local Z = Bp:GetUp().z
+						if math.abs(Z - Last) > 0.05 then Last = Z Log("inject: unit %s up=%.2f (%d physical parts)", Uid, Z, #Group + 1) end
+					end)
 					Done = Done + 1
 					Log("inject: flipped unit %s %s (%d)", tostring(U.Id), U.Entry and U.Entry.Name or "?", Done)
 					return
