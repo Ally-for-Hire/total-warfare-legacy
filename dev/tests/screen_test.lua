@@ -1,6 +1,6 @@
 -- Infantry screening (sv_infantry_brain.lua): in close terrain a squad escorting an advancing vehicle out of contact
--- walks ahead of it; in the open, or in contact, it keeps the wedge behind the hull. Close terrain costs at most 4
--- traces per vehicle per 2 s.
+-- walks ahead of it; in the open, or in contact, it keeps the wedge behind the hull. Close terrain is a fact of the spot
+-- (map brushes never move): at most 4 traces per map cell, shared by every vehicle, never repeated.
 return function(check, root)
 	PB.Infantry = PB.Infantry or {}
 	local inf = PB.Infantry
@@ -20,19 +20,24 @@ return function(check, root)
 		return o
 	end
 	local fwd = Vector(1, 0, 0)
-	local function U() return { Pos = Vector(0, 0, 0), Footprint = 150, Baseplate = { GetForward = function() return fwd end } } end
+	local function U(x) return { Pos = Vector(x or 0, 0, 0), Footprint = 150, Baseplate = { GetForward = function() return fwd end } } end
 
+	if inf.CloseReset then inf.CloseReset() end
 	local a = U()
 	traces = 0
 	check(inf.CloseTerrain(a, 10) == true and traces == 3, "screen: walls on every side is close terrain, decided after 3 hits")
 	traces = 0
 	inf.CloseTerrain(a, 11)
-	check(traces == 0, "screen: the answer is cached for 2 s")
+	inf.CloseTerrain(a, 1e6)
+	inf.CloseTerrain(U(), 12)
+	check(traces == 0, "screen: the spot's answer is kept for good and shared by every vehicle there")
 	walls = 1
-	local b = U()
+	local b = U(5000)
 	traces = 0
 	check(inf.CloseTerrain(b, 10) == false and traces == 3, "screen: open ground is not close terrain, decided early")
 	walls = 4
+	local src = io.open(root .. "lua/pb/sv_infantry_brain.lua"):read("*a")
+	check(not src:find("CloseAt", 1, true), "screen: no per-vehicle re-trace timer")
 
 	local c = U()
 	check(inf.Screening(c, 100, true) == true, "screen: advancing in close terrain out of contact, the squad screens")
