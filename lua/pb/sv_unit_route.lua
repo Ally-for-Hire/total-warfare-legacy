@@ -36,16 +36,38 @@ function Units.GoalFailedNear(pos, now)
 	return false
 end
 
+--- A goal a hull can stand on: dry at P and at SHORE_R u around it, else SHORE_STEP u toward the dry side when that spot
+--- is all dry too, else the nearest dry nav node (Units.DryNear), else nil. Water answers are cached per cell (Units.Wet).
+local SHORE_R, SHORE_STEP = 200, 250
+local RING_X, RING_Y = { 1, -1, 0, 0 }, { 0, 0, 1, -1 }
+local function AllDry(x, y, z)
+	if Units.Wet(x, y, z) then return false end
+	for i = 1, 4 do if Units.Wet(x + RING_X[i] * SHORE_R, y + RING_Y[i] * SHORE_R, z) then return false end end
+	return true
+end
+function Units.ShoreSafe(p)
+	if AllDry(p.x, p.y, p.z) then return p end
+	if not Units.Wet(p.x, p.y, p.z) then
+		local dx, dy = 0, 0
+		for i = 1, 4 do
+			if not Units.Wet(p.x + RING_X[i] * SHORE_R, p.y + RING_Y[i] * SHORE_R, p.z) then dx, dy = dx + RING_X[i], dy + RING_Y[i] end
+		end
+		local l = math_sqrt(dx * dx + dy * dy)
+		if l > 0 then
+			local x, y = p.x + dx / l * SHORE_STEP, p.y + dy / l * SHORE_STEP
+			if AllDry(x, y, p.z) then return Vector(x, y, p.z) end
+		end
+	end
+	return Units.DryNear and Units.DryNear(p) or nil
+end
+
 local SAME_GOAL2 = 300 * 300 -- a new order this close to the old goal is the same destination to the watchdog and the ladder
 
 function Unit:SetOrder(order)
 	if self.Dormant then self:WakeUp("order") end
-	-- A goal in water (a spot spread from a point by a lake) is the nearest dry nav node for a vehicle that cannot swim.
+	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
 	local gp = order and order.Pos
-	if gp and not self.Amphibious and Units.Wet and Units.Wet(gp.x, gp.y, gp.z) then
-		local dry = Units.DryNear and Units.DryNear(gp)
-		if dry then order.Pos = dry end
-	end
+	if gp and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(gp) or gp end
 	local prev = self.Order
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order

@@ -20,5 +20,10 @@ return function(check, root)
 	local d = U(false)
 	d:SetOrder({ Type = "hold", Pos = Vector(700, 30, 0) })
 	check(d.Order.Pos.x == 700, "water goal: a dry goal is untouched")
+	-- A goal on the shore (dry at its point, water within a hull of it: ws85 WPV-12 overshot a hold spot 140 u from the
+	-- water into it) moves away from the water, toward the dry side.
+	local sh = U(false)
+	sh:SetOrder({ Type = "hold", Pos = Vector(50, 30, 0) })
+	check(sh.Order.Pos.x >= 250 and sh.Order.Pos.y == 30, "water goal: a shore goal moves inland (" .. tostring(sh.Order.Pos.x) .. ")")
 	units.Wet, units.DryNear = savedWet, savedDry
 end
