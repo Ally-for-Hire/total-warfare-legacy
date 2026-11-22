@@ -144,4 +144,13 @@ return function(check)
 	died, fv.FlipTime = nil, 0
 	run(0, 10, -0.6) run(10, 19, 1) run(19, 29, -0.6)
 	check(died == nil, "flip: 8 s upright starts a new clock (" .. fv.FlipTime .. ")")
+
+	-- stuck_driving (drivetrain fine, nothing ahead, not moving) logs the drive state: gear, engine rpm and throttle,
+	-- gearbox brakes, and wheels the controller latched (welded to the plate as a parking lock).
+	local w1, w2, w3, w4 = {}, {}, {}, {}
+	local sgb = { Gear = 1, LBrake = 0, RBrake = 0 }
+	local se = { FlyRPM = 1500, Throttle = 0.8, Active = true }
+	local sd = DU({ Gearbox = sgb, Engines = { [se] = true }, Wheels = { [w1] = true, [w2] = true, [w3] = true, [w4] = true },
+		ControllerWelds = { [w1] = {}, [w2] = {} } })
+	check(sd:DriveState() == "gear 1, rpm 1500, throttle 0.80, brakes 0/0, latched 2/4", "stuck_driving: drive state (" .. sd:DriveState() .. ")")
 end

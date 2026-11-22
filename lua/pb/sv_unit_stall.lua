@@ -184,6 +184,25 @@ function Unit:DriveWhy()
 		wrecked > 0 and (", destroyed " .. wrecked) or "")
 end
 
+--- What the drivetrain is doing while the unit wants to move and does not: main gearbox gear, the fastest engine's rpm
+--- and throttle, gearbox brakes (left/right), wheels the controller latched (welded to the plate as a parking lock) of all.
+function Unit:DriveState()
+	local t = self.T
+	if not t then return "no drivetrain" end
+	local gb = PB.ACFLink(t, "Gearbox")
+	local rpm, thr = 0, 0
+	for e in pairs(t.Engines or {}) do
+		if IsValid(e) and (e.FlyRPM or 0) >= rpm then rpm, thr = e.FlyRPM or 0, e.Throttle or 0 end
+	end
+	local wheels, latched = 0, 0
+	for w in pairs(t.Wheels or {}) do
+		wheels = wheels + 1
+		if IsValid((t.ControllerWelds or {})[w]) then latched = latched + 1 end
+	end
+	return string.format("gear %s, rpm %d, throttle %.2f, brakes %d/%d, latched %d/%d", tostring(IsValid(gb) and gb.Gear or "-"),
+		math.floor(rpm), thr, IsValid(gb) and gb.LBrake or 0, IsValid(gb) and gb.RBrake or 0, latched, wheels)
+end
+
 --- An awake unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again,
 --- at most every ENGINE_RETRY s: a wake from dormancy sometimes left them off with fuel to spare (Units.EngineRestarts).
 local ENGINE_RETRY = 2
@@ -263,6 +282,7 @@ local function StallLog(u, rung)
 		u.Id, u.Entry.Name or "?", u.StuckTotal, rung, tostring(u.Why), tostring(u.RouteKey), tostring(u.PathWhy), u.Vel:Length() * KMH,
 		u.Baseplate:GetUp().z, u.Blocker and u.Blocker.Entry and u.Blocker.Entry.Name or "-", p.x, p.y, p.z))
 	if u.Why == "nodrive" then MsgN("[PB-stall]   drive: " .. u:DriveWhy()) end
+	if u.Why == "stuck_driving" then MsgN("[PB-stall]   drivestate: " .. u:DriveState()) end
 	if u.Why == "blocked_world" and u.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local e, h = u.BlockEnt, u.BlockHit
 		MsgN(string.format("[PB-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(e) and e:GetClass() or "world", IsValid(e) and tostring(e:GetModel()) or "-", h.x, h.y, h.z, u.BlockNz or 0))
