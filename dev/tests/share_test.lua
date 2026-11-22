@@ -58,6 +58,24 @@ return function(check, root)
 	cap = 8
 	cmd.Yield(a, s, mine, 400)
 	check("yield: none while the cap has room", recycled == 1)
+	-- War vehicles are rarely asleep (live ws71 gm_construct, 900 s: Crimson yielded twice; Azure, under its share, sat on
+	-- 1646 supply with two vehicles): with none dormant, a calm one (Quota.Calm) is handed back, never one in a fight.
+	cap = 4
+	for _, u in ipairs(mine) do u.Dormant, u.Target = false, {} end
+	local picked
+	mine[3].Target = nil
+	mine[3].Recycle = function() recycled = recycled + 1 picked = 3 end
+	cmd.Yield(a, s, mine, 500)
+	check("yield: with none asleep, a calm unit is handed back", recycled == 2 and picked == 3)
+	for _, u in ipairs(mine) do u.Target = {} end
+	cmd.Yield(a, s, mine, 600)
+	check("yield: never a unit in a fight", recycled == 2)
+	for _, u in ipairs(mine) do u.Target = nil end
+	mine[2].LastHit = 595
+	mine[2].Recycle = function() recycled = recycled + 1 picked = 2 end
+	mine[3].ThreatTime, mine[4].ThreatTime, mine[1].ThreatTime = 598, 598, 598
+	cmd.Yield(a, s, mine, 610)
+	check("yield: never one just hit or threatened", recycled == 2)
 	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.
 	cap, bases = 4, { a, b }
 	a.GetMaxUnits, b.GetMaxUnits = function() return 8 end, function() return 8 end

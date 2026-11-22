@@ -148,7 +148,7 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
   follows the general's objective zone. Garrisons (squads holding front zones) are not A/B'd: in the toy war a
   zone flips when one side stands on it alone, so a garrison would win by the model's own contest rule. It needs live
   evidence of what PB squads do on a zone first. Live so far (STATE 247): in 240 s war runs zones change hands once or
-  twice and none was ever retaken, so a garrison cannot show an effect there; it needs a long soak. Spare squads now
+  twice and none was ever retaken, so a garrison cannot show an effect there; 900 s soaks (STATE 248) retook none either. Spare squads now
   sweep to the general's hunt objective (the anti-tank team used to stand idle through every hunt).
 - Flank axis from the influence field (a second approach route) is not chosen: "flank" today means attacking a
   weakly held enemy zone; routes are still `sv_unit.lua` avoidance (`U.Diff.Flank`).

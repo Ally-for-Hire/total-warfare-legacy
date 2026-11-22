@@ -78,15 +78,20 @@ local function Yield(base, s, mine, now)
 	if now < (s.YieldAt or 0) or Quota.Used() < Quota.GlobalCap() then return end
 	local over, share = Quota.OverShare(base, #mine)
 	if not over or #mine <= share then return end
+	-- A dormant vehicle first, else the cheapest calm one (Quota.Calm): war vehicles are rarely asleep, and live ws71
+	-- gm_construct yielded twice in 900 s while the starved rival sat on 1646 supply with two vehicles.
+	local pick, pickP
 	for _, u in ipairs(mine) do
-		if u.Alive and u.Dormant and not u.Inserted and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
-			s.YieldAt = now + YIELD_EVERY
-			s.Stats.Yielded = (s.Stats.Yielded or 0) + 1
-			print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share))
-			u:Recycle()
-			return
+		if u.Alive and not u.Inserted and (u.Dormant or Quota.Calm(u, now)) and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
+			local p = u.Dormant and -1 or (u.Entry and V.Price(u.Entry) or 0)
+			if not pickP or p < pickP then pick, pickP = u, p end
 		end
 	end
+	if not pick then return end
+	s.YieldAt = now + YIELD_EVERY
+	s.Stats.Yielded = (s.Stats.Yielded or 0) + 1
+	print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share))
+	pick:Recycle()
 end
 Cmd.Yield = Yield
 

@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side that has fallen behind gets its share of vehicle slots back sooner, so it can rebuild instead of saving up
+  supply it cannot spend.
 - Infantry squads with nothing else to do now join their general's hunt for enemy infantry instead of standing at
   their base.
 - Vehicles that back out of water keep reversing until they are clear of the bank, instead of turning around at the
