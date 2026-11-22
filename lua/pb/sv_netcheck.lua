@@ -214,6 +214,33 @@ function NC.WarCenter(cands)
 	return (x0 + x1) / 2, (y0 + y1) / 2
 end
 
+--- The axis through (Cx, Cy) a two-army war stands on, in degrees (0..165; the armies go to both ends, Half from the
+--- centre). Each axis scores how far its ends lie from real ground (Cands) plus how unequal the two bases' distances
+--- from the centre would be; one of the near-best is picked with Rnd(n) -> 1..n (math.random by default), so wars vary.
+function NC.WarAxis(cands, cx, cy, half, rnd)
+	local scores, best = {}, huge
+	for k = 0, 11 do
+		local a = math.rad(k * 15)
+		local dx, dy = math.cos(a) * half, math.sin(a) * half
+		local e1, e2, r1, r2 = huge, huge, 0, 0
+		for i = 1, #cands do
+			local c = cands[i]
+			local d1 = (c.x - cx - dx) ^ 2 + (c.y - cy - dy) ^ 2
+			local d2 = (c.x - cx + dx) ^ 2 + (c.y - cy + dy) ^ 2
+			if d1 < e1 then e1, r1 = d1, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
+			if d2 < e2 then e2, r2 = d2, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
+		end
+		local s = math.sqrt(e1) + math.sqrt(e2) + math.abs(math.sqrt(r1) - math.sqrt(r2))
+		scores[k + 1] = s
+		if s < best then best = s end
+	end
+	local good = {}
+	for k = 1, 12 do
+		if scores[k] <= best + max(600, best * 0.25) then good[#good + 1] = (k - 1) * 15 end
+	end
+	return good[(rnd or math.random)(#good)] or 0
+end
+
 --- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
 function NC.ExclusionFor(dist, default)
 	return min(default, max(600, dist * 0.3))
@@ -293,6 +320,16 @@ function NC.Lead(kills, lost, held, totalZones, sides)
 	local zd = 0
 	if totalZones > 0 and sides > 0 then zd = (held / totalZones - 1 / sides) * 2 end
 	return min(max(0.5 * kd + 0.5 * zd, -1), 1)
+end
+
+--- Income multiplier from a side's Lead (NC.Lead): well behind (under -0.2) it surges, up to x1.75 at -0.8; far ahead
+--- (over 0.4) it pays overextension upkeep, down to x0.85 at 1. Strength (pb_comeback, 0..1) scales both; 0 is off.
+function NC.Comeback(lead, strength)
+	strength = tonumber(strength) or 1
+	if type(lead) ~= "number" or lead ~= lead or strength <= 0 then return 1 end
+	if lead < -0.2 then return 1 + strength * 0.75 * min(1, (-lead - 0.2) / 0.6) end
+	if lead > 0.4 then return 1 - strength * 0.15 * min(1, (lead - 0.4) / 0.6) end
+	return 1
 end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.

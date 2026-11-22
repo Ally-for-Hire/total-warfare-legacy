@@ -79,18 +79,19 @@ return {
 			end,
 		},
 		{
-			name = "Hand-back unfreezes every part PB froze",
+			name = "Hand-back unfreezes every part PB froze and leaves a part frozen before the takeover frozen",
 			when = function() return PB.FakeDrive ~= nil and PB.Units.Meta.FakeBegin ~= nil end,
 			func = function(state)
-				local unit = BuildUnit(state)
+				local unit, bp, a, b = BuildUnit(state)
 				state.Unit = unit
+				bp:GetPhysicsObject():EnableMotion(true) -- a driving vehicle: free parts move, one was frozen by its owner
+				a:GetPhysicsObject():EnableMotion(true)
 				expect(unit:FakeBegin(CurTime())).to.beTrue()
-				local set = unit.FakeSet
 				unit:FakeEnd()
 				expect(unit.Fake).to.beFalse()
-				for _, part in ipairs(set) do
-					expect(part.E:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
-				end
+				expect(bp:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
+				expect(a:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
+				expect(b:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
 			end,
 		},
 		{

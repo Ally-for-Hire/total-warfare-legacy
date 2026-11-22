@@ -23,15 +23,21 @@ function Unit:GoalBad(pos, now)
 	return false
 end
 
+local SAME_GOAL2 = 300 * 300 -- a new order this close to the old goal is the same destination to the watchdog and the ladder
+
 function Unit:SetOrder(order)
 	if self.Dormant then self:WakeUp("order") end
+	local prev = self.Order
+	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
 	self.Arrived = false
 	self.InHold = false
 	self.HdI, self.HdYaw, self.HdNext, self.HullDownSpot = nil, nil, 0, nil
-	self.StuckCount = 0
-	self.LadderLoops = 0
-	self.GoalBest, self.GoalBestT = nil, CurTime()
+	if not same then -- the same spot again (a task or tolerance change) keeps them, or re-orders hide a wedged vehicle
+		self.StuckCount = 0
+		self.LadderLoops = 0
+		self.GoalBest, self.GoalBestT = nil, CurTime()
+	end
 	self.RouteTried = {}
 	self.RouteReported = true -- an order replaced mid-route says nothing about that route
 	if self.Reach then self.Reach:Abort() end

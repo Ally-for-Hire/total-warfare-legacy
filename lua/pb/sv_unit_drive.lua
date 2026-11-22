@@ -113,8 +113,9 @@ function Unit:Drive(now)
 	end
 
 	if now < self.RecoverUntil then
-		-- A vehicle that cannot reverse arcs forward away from the obstacle instead of pushing a reverse that never comes.
-		if self.NoReverse then w = true else s = true end
+		-- Back off; a vehicle that cannot reverse arcs forward away from the obstacle instead of pushing a reverse that
+		-- never comes, after coasting through its roll back (Unit:RollBack) on full lock.
+		if self.RecoverBack ~= false then s = true elseif now >= (self.CoastUntil or 0) then w = true end
 		a, d = self.RecoverTurn > 0, self.RecoverTurn < 0
 	elseif self.PeekUntil and now < self.PeekUntil then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.

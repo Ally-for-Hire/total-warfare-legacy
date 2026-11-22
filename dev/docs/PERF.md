@@ -42,7 +42,11 @@ lanes (no AIO calls), and it looks around once a second. A new order, a target, 
 moved wakes it, and waking restores exactly what sleeping froze. In the owner's last report all 4 vehicles were
 holding, fully simulated.
 
-**Ghost travel** (`pb_ghost_travel`, default 0 until checked live). A vehicle on a real route (lanes or the nav graph,
+**Ghost travel** (`pb_ghost_travel`, default 0: checked live, left off as a gameplay choice, since frozen vehicles move
+unseen. 14 swarm and selftest runs on 6 maps found and fixed falls through prop roads, settling in walls or on slopes and
+world-check recycles. CPU A/B on gm_construct, 4 a side, 300 s, ghost off / on / off / on: srcds median 67.1 / 62.4 /
+67.1 / 56.2 % of a core, with ghosts only 3-5 % of vehicle time, so mostly fight variance; worth about 2.5 % of a core
+per vehicle ghosting). A vehicle on a real route (lanes or the nav graph,
 never a straight-line guess), calm, with no human within 7000 u travels dormant: its free parts are carried along the
 route at 250 u/s in 0.2 s steps at its measured ride height over the ground, turning at 45 deg/s. It turns real when a
 human comes within 6000 u, it sees a target, is hit, is given a new order or arrives; it is first put on clear dry
@@ -55,7 +59,7 @@ after a hit, while settling or every 4 s instead of every 0.5 s; target sensing 
 closures per call); chip bindings skip dormant vehicles.
 
 **Load governor** (`pb_governor 1`, `lua/pb/sv_governor.lua`). Every 20 s the server's own tick intervals are judged:
-overloaded when over 10 % of ticks ran over 20 ms (50 ms on a listen server, whose ticks run batched in the host's frames) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
+overloaded when over 10 % of ticks ran over 50 ms (a felt hitch: tick gaps come batched at ~30 ms on listen servers and on a dedicated Windows srcds alike) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
 scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); while a player's window is unfocused it is judged by the mean tick alone (keeps up = healthy). The scale multiplies
 the vehicle and infantry caps, divides the purchase rate and scales PB's own per-tick budget (`pb_budget_ms`, never
 below 0.25 ms: PB spreads its work over more ticks while the server lags); nothing on the field is removed. Live

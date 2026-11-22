@@ -22,5 +22,11 @@ return function(check, root)
 	check(lost.P.z == 100 and not lost.Removed, "world: a soldier under the map is put back where it last stood inside it")
 	check(fresh.Removed, "world: one that was never inside the map is removed")
 	check(inf.SafeNudge ~= nil, "world: the stuck nudge has a checked version")
+	-- A ghost (no physics, nobody near) whose straight leg cuts a building corner is not lost: Settle places it for real.
+	local recycled = 0
+	local function U(ghost) return { Alive = true, Activated = true, Pos = Vector(0, 0, -5000), Ghost = ghost, Id = 1, Recycle = function() recycled = recycled + 1 end } end
+	local ghost, real = U(true), U(false)
+	for _ = 1, 2 do inf.WorldCheckUnits({ ghost, real }) end
+	check(recycled == 1, "world: a ghost outside the world is left to Settle; a real vehicle there is recycled")
 	util = savedUtil
 end

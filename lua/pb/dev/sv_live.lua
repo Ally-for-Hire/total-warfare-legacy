@@ -107,7 +107,9 @@ function L.Build(withHooks)
 	local r = {
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
 		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
-		PB = { AvgMs = sched.AvgMs, PeakMs = sched.PeakMs, HeapKB = floor(collectgarbage("count")) },
+		PB = { AvgMs = sched.AvgMs, PeakMs = sched.PeakMs, HeapKB = floor(collectgarbage("count")),
+			-- what the slow PB ticks (over 30 ms) spent their time on, and the GC steps that could not be split
+			Slow = sched.Slow, GcLong = sched.GcLong or 0, GcLongMaxMs = sched.GcLongMaxMs or 0, GcLongLast = sched.GcLongLast, GcCycles = sched.GcCycles or 0 },
 		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
@@ -122,10 +124,12 @@ function L.Build(withHooks)
 			SoldiersFaked = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.WalkD then n = n + 1 end end return n end)(),
 			SoldiersUnseen = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.PB_Far then n = n + 1 end end return n end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
+			Anim = PB.LiveAnim and PB.LiveAnim.Last or nil, -- broken animation a human could see (sv_live_anim.lua)
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
 			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
 		},
-		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks } or nil,
+		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks,
+			Last = PB.Paste and PB.Paste.Last, Worst = PB.Paste and PB.Paste.Stats, Spikes = PB.Paste and PB.Paste.Spikes } or nil,
 	}
 	r.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	r.Recycles = PB.Units and PB.Units.Recycles or {}
@@ -1070,6 +1074,12 @@ Probes.anims = function(ply, args)
 	MsgN("[PB-live] anims written")
 end
 
+Probes.animhealth = function(ply, args) -- every infantry member judged, seen or not -> data/pb_live/animhealth.json
+	file.CreateDir("pb_live")
+	file.Write("pb_live/animhealth.json", util.TableToJSON(PB.LiveAnim.Census(true), true))
+	MsgN("[PB-live] animhealth written")
+end
+
 Probes.hitches = function(ply, args)
 	file.CreateDir("pb_live")
 	file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
@@ -1202,6 +1212,73 @@ Probes.physab = function(ply, args)
 			end)
 		end)
 	end)
+end
+
+Probes.physunit = function(ply, args)
+	-- Which PB vehicle's physics costs the frames: a 4 s baseline, then each unit (up to 6) frozen alone for 4 s, then
+	-- restored; client FPS (pb_live_cl_fps) and server tick cost per window, with the unit's state.
+	-- -> data/pb_live/physunit.json
+	local units = {}
+	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
+		local parts, classes = {}, {}
+		for _, e in ipairs(u.Ents or {}) do
+			local p = IsValid(e) and e:GetPhysicsObject()
+			if IsValid(p) and p:IsMotionEnabled() then parts[#parts + 1] = p classes[e:GetClass()] = (classes[e:GetClass()] or 0) + 1 end
+		end
+		if #parts > 0 and #units < 6 then
+			units[#units + 1] = { U = u, Parts = parts, Info = { Id = u.Id, Name = u.Entry and u.Entry.Name, Why = tostring(u.Why),
+				Kmh = u.Vel and math.floor(u.Vel:Length() * 0.09144) or -1, Stuck = u.StuckTotal, Moving = parts and #parts, Classes = classes,
+				Wheeled = u.Wheeled, NoReverse = u.NoReverse, Ghost = u.Ghost, Dormant = u.Dormant } }
+		end
+	end
+	local rows, cur, last = {}, nil, SysTime()
+	hook.Add("Tick", "PB_LivePhysUnit", function()
+		local now = SysTime()
+		if cur then cur.Ticks, cur.Sum = cur.Ticks + 1, cur.Sum + (now - last) * 1000 end
+		last = now
+	end)
+	local function Window(i, tag, done)
+		cur = { Tag = tag, Ticks = 0, Sum = 0 }
+		rows[i] = cur
+		for _, p in ipairs(player.GetHumans()) do p:ConCommand("pb_live_cl_fps " .. tag) end
+		timer.Simple(4.5, done)
+	end
+	local function Step(k)
+		if k > #units then
+			hook.Remove("Tick", "PB_LivePhysUnit")
+			timer.Simple(1, function()
+				local out = {}
+				for i, r in ipairs(rows) do
+					local c = util.JSONToTable(file.Read("pb_live/fps_" .. r.Tag .. ".json", "DATA") or "") or {}
+					out[i] = { Tag = r.Tag, TickMs = r.Ticks > 0 and r.Sum / r.Ticks or 0, FPS = c.FPS, FrameMs = c.AvgMs, Focused = c.Focused,
+						Unit = i > 1 and units[i - 1].Info or nil }
+				end
+				file.CreateDir("pb_live")
+				file.Write("pb_live/physunit.json", util.TableToJSON(out, true))
+				MsgN("[PB-live] per-unit physics A/B written")
+			end)
+			return
+		end
+		local u = units[k]
+		for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(false) end end
+		Window(k + 1, "pu" .. k, function()
+			for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
+			Step(k + 1)
+		end)
+	end
+	Window(1, "pu0", function() Step(1) end)
+end
+
+Probes.addons = function(ply, args)
+	-- Every Workshop addon the game knows (title, id, mounted, tags, models, size): read only -> data/pb_live/addons.json
+	local out = {}
+	for _, a in ipairs(engine.GetAddons and engine.GetAddons() or {}) do
+		out[#out + 1] = { Title = a.title, Wsid = tostring(a.wsid), Mounted = a.mounted, Downloaded = a.downloaded, Tags = a.tags,
+			Models = a.models, Size = a.size, File = a.file }
+	end
+	file.CreateDir("pb_live")
+	file.Write("pb_live/addons.json", util.TableToJSON(out, true))
+	MsgN("[PB-live] addons written: " .. #out)
 end
 
 Probes.autotest = function(ply, args)

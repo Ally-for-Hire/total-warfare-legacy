@@ -329,6 +329,10 @@ return function(check, root)
 		check(h1 ~= h2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
 		a.ThreatTime, b.ThreatTime = 105, 105 -- still in contact
 		check(a:Overwatching(109) == h2 and b:Overwatching(109) == h1, "overwatch: they swap every 9 s")
+		local halted = h2 and a or b
+		halted.ProgT = 85 -- no progress for 24 s (wedged, rocking in place): it drives instead of covering
+		check(halted:Overwatching(109) == false and halted.Overwatch == false, "overwatch: a vehicle making no progress never halts to cover")
+		halted.ProgT = nil
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
 		check(a:Overwatching(120) == false and a:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
 		PB.Units.List[2] = nil
@@ -337,6 +341,17 @@ return function(check, root)
 		b.Order.Type = "defend"
 		check(b:Overwatching(140) == false, "overwatch: only while advancing on a capture")
 		PB.Units.List[1] = nil
+		-- Ids of the same parity (live: units 19 and 21 covered each other at once, both halted, 31 s): turns follow each
+		-- vehicle's rank among its bounding friends, not its id.
+		local c, d = V(19), V(21)
+		PB.Units.List[1], PB.Units.List[2] = c, d
+		local split = true
+		for t = 100, 136, 3 do
+			c.ThreatTime, d.ThreatTime = t - 1, t - 1
+			if c:Overwatching(t) == d:Overwatching(t) then split = false end
+		end
+		check(split, "overwatch: two friends with ids of one parity still take turns")
+		PB.Units.List[1], PB.Units.List[2] = nil, nil
 	end
 
 	-- Health by events (dev/docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
@@ -358,7 +373,7 @@ return function(check, root)
 	CurTime = function() return gClock end
 	util.TraceLine = function(t) -- flat ground at z = 0 everywhere
 		local o = t.output or {}
-		o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, 0)
+		o.Hit, o.HitPos, o.HitNormal = true, Vector(t.start.x, t.start.y, 0), Vector(0, 0, 1)
 		return o
 	end
 	local humans = {}
@@ -425,6 +440,44 @@ return function(check, root)
 	gClock = gClock + 1
 	g:GhostStep(gClock)
 	check(g.Arrived == true and g.InHold == true and g.Dormant == false, "ghost: arriving holds the goal and turns real")
+	-- A road the ground trace passes through (a prop road over a void on gm_bigcity): the hit far below the route is not
+	-- ground. Stepping from its own height, a ghost walked down floor by floor and out of the world.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	local flat = util.TraceLine
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, -1700) return o end
+	for _ = 1, 3 do gClock = gClock + 1 g:GhostStep(gClock) end
+	util.TraceLine = flat
+	check(math.abs(gp.P.z - 58) < 1e-6 and g.Ghost, "ghost: a ground hit far below the route is ignored (rides at the route's height)")
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, -1700) return o end
+	g:DormantSlow(gClock + 1)
+	util.TraceLine = flat
+	humans[1] = nil
+	check(g.Ghost == false and math.abs(gp.P.z - 64) < 1e-6, "ghost: settling over a road the trace passes through stays at the route's height (+ 6)")
+	-- No clear spot in the world anywhere near (inside a building block): back where it started ghosting, not set down blind.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	for _ = 1, 2 do gClock = gClock + 1 g:GhostStep(gClock) end
+	local savedIW = util.IsInWorld
+	util.IsInWorld = function(p) return p.x < 100 end -- only the start is inside the world
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	g:DormantSlow(gClock + 1)
+	humans[1], util.IsInWorld = nil, savedIW
+	check(g.Ghost == false and math.abs(gp.P.x) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6, "ghost: with no clear spot in the world it settles back where it started ghosting")
+	-- Steep ground everywhere ahead (a mountainside): a ghost keeps the pitch and roll it had, so set down there it tipped
+	-- over and rocked in place; it goes back where it started ghosting instead.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	for _ = 1, 2 do gClock = gClock + 1 g:GhostStep(gClock) end
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos, o.HitNormal = true, Vector(t.start.x, t.start.y, 0), Vector(0, 0, t.start.x > 100 and 0.5 or 1) return o end
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	g:DormantSlow(gClock + 1)
+	humans[1], util.TraceLine = nil, flat
+	check(g.Ghost == false and math.abs(gp.P.x) < 1e-6, "ghost: with only steep ground near it settles back where it started ghosting")
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
 	gp.P, gp.A, gw.P, gw.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }

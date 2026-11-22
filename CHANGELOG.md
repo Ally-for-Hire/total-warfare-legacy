@@ -3,6 +3,42 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and
+  starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
+  off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
+  first moment.
+- Vehicles climbing slowly toward their objective (hills, rough ground) are no longer taken off the field as "stuck"
+  after 30-60 s: progress was measured against half a second earlier, so anything slower than ~55 km/h straight at
+  its goal counted as not getting closer. Nor is one taking the long way round (out and back on a city block): any
+  vehicle still driving counts as alive; one that drives for 3 minutes without getting anywhere is swapped out.
+- A vehicle wedged in place (rocking a few metres back and forth) is now carried free or swapped for a working
+  one after a minute, as intended: every new route it tried counted as progress, so one sat stuck for the whole war.
+  A vehicle that is not getting anywhere also stops halting to cover its friends (bounding overwatch) and keeps
+  driving. A vehicle type that wedges like that twice on a map is not bought there again while other types exist.
+- Ghost travel (`pb_ghost_travel 1`, still off by default) no longer drops vehicles under city maps: a ghost found the
+  ground through roads the trace passes through and sank floor by floor; it now rides and sets down at its route's
+  height. A ghost cutting a building corner is no longer recycled as lost.
+- A vehicle that woke from dormancy with its engines still off (fuel to spare, nothing wrong with them) switches them
+  on again within a couple of seconds instead of sitting dead until it is recycled. An engine that lost its link to
+  the fuel tanks on its own parent is paired with them again first; one whose engine or fuel was shot out (a mobility
+  kill) is left as it is, and the stall log says so.
+- A vehicle set back on its tracks on a slope it cannot hold, rolling straight back over, is given up after 16 s upside
+  down in all instead of a fresh 16 s per roll (seen: 74 s of flip, right, flip).
+- Two vehicles bounding forward under fire now really take turns: some pairs halted to cover each other at the same
+  time and went nowhere (seen: 31 s), because turns followed their id numbers.
+- A stuck vehicle is no longer hidden from the stuck watchdog by halting to cover a friend (seen: 59 s in place), nor by
+  being re-ordered to the same spot again and again (seen: 95 s): it is carried free or swapped as intended.
+- On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
+  governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
+- A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that
+  holds far more than its share pays upkeep for it (up to 15% less). Both are announced. `pb_comeback` sets how strong
+  it is (0 turns it off). Nothing about how well either side shoots or drives changes.
+- **Start war** replaces "Start a war here": the two armies stand equidistant from the centre of the map on an axis
+  the war picks (different from war to war), at the height you are aiming at, so a map with separate areas at very
+  different heights starts the war on the level you look at. The PB Command button and `pb_war_start` both do this.
+- Vehicles no longer sit staring at a wall. One grinding its nose on a wall, or pushing into one while turning toward an
+  enemy, now counts as stuck and backs off; a vehicle with no reverse gear rolls back on full lock instead of driving
+  into the wall again, and one wrongly marked as having no reverse finds out it does.
 - Several setting descriptions said something the code does not do; they now match it (`pb_engage_range`,
   `pb_budget_ms`, `pb_at_range`, `pb_at_cooldown`, `pb_governor`, `pb_stingers`). A saved base can no longer set a
   spawn exclusion below 500, the setting's own minimum.

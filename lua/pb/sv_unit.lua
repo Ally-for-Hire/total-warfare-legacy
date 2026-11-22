@@ -93,6 +93,7 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+local FLIP_GIVEUP, FLIP_SETTLED = 16, 8 -- s flipped in all before giving up; s upright before the flip clock clears
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -109,6 +110,7 @@ local DRIVE_DT_FAR, DRIVE_LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
 -- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
 -- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
 local FAST_DT_FAR = 0.4
+local STALL_TRAVEL_SQR, STALL_TURN = 40 * 40, 20 -- net u of travel / degrees of turn that end a stall window
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
@@ -167,7 +169,10 @@ function Unit:DriveStep(now)
 		self.Wheeled = (ct.CanSteer or (c.GetForceCarSteering and c:GetForceCarSteering())) and true or false
 	end
 	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
-	if not self.NoReverse then
+	if self.NoReverse then
+		-- Retried reverse (Unit:Unstick) that does back: the mark was a wedged tail, not a missing gear.
+		if (self.CmdThr or 0) == -1 and self.Vel:Dot(fwd) < -40 then self.NoReverse, self.NoReverseHits = false, 0 end
+	else
 		if (self.CmdThr or 0) == -1 then
 			self.BackSince = self.BackSince or now
 			if now - self.BackSince > 1.2 then
@@ -306,18 +311,29 @@ local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONT
 
 local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s out of the fight before death (Unit:OutOfFight)
 
---- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved).
---- Progress: 300 u closer to its goal than ever, reaching the next waypoint of the same route (a route that leads away
---- from the goal first, out of a walled spawn or round a block, was recycled while driving fine), or without a goal
---- 300 u from where it last progressed. A new route from a repath is not progress, so a wedged unit still times out.
+--- Liveness watchdog test: true when a unit that wants to move has made no progress for 60 s (30 s if it never moved),
+--- or has kept driving for WANDER_S without getting anywhere.
+--- Progress: 300 u from where it last progressed (a wedged unit rocks in place; a detour out of a walled spawn, round a
+--- block or the long way round on a one-waypoint route drives on). Getting somewhere: 300 u closer to its goal than the
+--- last time it got somewhere (GoalBest moves only then: measured against the last slow step, a vehicle closing slower
+--- than 600 u/s never counted), or the next waypoint of the same route. A new route from a repath is neither.
+local WANDER_S = 180
 function Unit:NoProgress(now)
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
-	if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
 	local path = self.Path
-	local advanced = path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
+	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
+	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	if not self.ProgPos or not self.WantsMove or closer or advanced or (not goalD and self.Pos:DistToSqr(self.ProgPos) > 300 * 300) then
+	-- Parked on purpose counts as alive, except an overwatch halt: it lasts only while the vehicle makes progress
+	-- (Unit:Overwatching), so counting it would keep a stuck vehicle covering forever.
+	if not self.ProgPos or not self.WantsMove and not self.Overwatch or closer or advanced or not goalD then
+		self.GoalT = now
+		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
+	elseif now - (self.GoalT or now) > WANDER_S then
+		return true -- driving, but round in circles
+	end
+	if self.GoalT == now or away then
 		if self.ProgPos and self.WantsMove then self.EverMoved = true end
 		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
 		return false
@@ -371,17 +387,7 @@ function Unit:SlowHealth(now)
 		end
 	end
 
-	if self.Baseplate:GetUp().z < 0.25 then
-		self.FlipTime = self.FlipTime + SLOW_DT
-		-- Unobserved and upside down: a small flank lift every few seconds (never in front of a player), then give up.
-		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
-			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-			if self:Unobserved() then self:Nudge(true) end
-		end
-		if self.FlipTime > 16 then self:Die("flipped") return true end
-	else
-		self.FlipTime = 0
-	end
+	if self:FlipStep(now) then return true end
 
 	if self.Health < self.LastHealth - 0.04 then
 		self.LastHit = now
@@ -470,14 +476,23 @@ function Unit:SlowStuck(now)
 	local moving = speed >= 2 or (IsValid(phys) and math_abs(phys:GetAngleVelocity().z) > 8)
 	self.Moving = moving
 	if moving then self.YieldTotal = math_max(0, self.YieldTotal - 0.25) end
-	if self.WantsMove and now >= self.RecoverUntil and not moving then
-		self.StuckTime = self.StuckTime + SLOW_DT
-		if self.StuckTime > 2.5 then
-			self.StuckTime = 0
-			self:Unstick(now)
+	-- A stall is wanting to move (or holding the throttle while turning to fight: no neutral steer) without net progress
+	-- since the stall began. One fast sample is no progress: a nose grinding on a wall jitters back and forth.
+	local pressing = self.WantsMove or (self.CmdThr or 0) ~= 0
+	if pressing and now >= self.RecoverUntil then
+		local sp, p = self.StuckPos, self.Pos
+		if not self.StuckOn or p:DistToSqr(sp) > STALL_TRAVEL_SQR or math_abs(math_NormalizeAngle((self.LastYaw or 0) - self.StuckYaw)) > STALL_TURN then
+			if sp then sp:SetUnpacked(p.x, p.y, p.z) else self.StuckPos = Vector(p.x, p.y, p.z) end -- the window starts here
+			self.StuckOn, self.StuckYaw, self.StuckTime = true, self.LastYaw or 0, 0
+		else
+			self.StuckTime = self.StuckTime + SLOW_DT
+			if self.StuckTime > 2.5 then
+				self.StuckOn, self.StuckTime = false, 0
+				self:Unstick(now)
+			end
 		end
 	else
-		self.StuckTime = 0
+		self.StuckOn, self.StuckTime = false, 0
 	end
 	-- In water (at least half under): back out, then make for the nearest dry nav node before the rest of the route (a
 	-- repath from inside the water led deeper: live, one IFV logged 8 escapes in a row); the lane counts as failed.
@@ -538,6 +553,11 @@ function Unit:SlowReach(now)
 	self:SpawnEscape(now)
 end
 
+--- Struck off this map's roster (Roster, sv_commander.lua) while other types exist: recycled twice for never moving, or
+--- twice for wedging after it drove (once is bad luck; the same type wedged twice on one map is how it handles the map).
+--- Per session, not saved: the per-map drive estimate (PB.Vehicles.Immobile) learns only from dupes that never moved.
+function Units.Struck(e) return (e.NeverMoved or 0) >= 2 or (e.Wedged or 0) >= 2 end
+
 --- Liveness watchdog, the last rung of the ladder: rescued unseen, else recycled for a refund.
 --- True when the turn ends here (the unit died, was recycled or carried).
 function Unit:SlowWatchdog(now)
@@ -559,6 +579,8 @@ function Unit:SlowWatchdog(now)
 		if not self.EverMoved then
 			PB.Vehicles.DriveReport(self.Entry, 0, "watchdog:" .. self.Id)
 			self.Entry.NeverMoved = (self.Entry.NeverMoved or 0) + 1 -- this map: two of these and the type is not bought again
+		else
+			self.Entry.Wedged = (self.Entry.Wedged or 0) + 1 -- Units.Struck
 		end
 		self:Recycle() return true
 	end
@@ -639,6 +661,25 @@ function Unit:SlowProbe(now)
 	end
 end
 
+--- Upside down (up z < 0.25): unobserved, a small flank lift every 4 s (at most 6 per life, never in front of a player);
+--- FLIP_GIVEUP s flipped in all and the unit dies "flipped". The clock clears only after FLIP_SETTLED s upright, so a
+--- vehicle righted onto a slope it cannot hold, rolling straight back over, is not given a fresh clock each time.
+--- True when the unit died.
+function Unit:FlipStep(now)
+	if self.Baseplate:GetUp().z < 0.25 then
+		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
+		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
+			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
+			if self:Unobserved() then self:Nudge(true) end
+		end
+		if self.FlipTime > FLIP_GIVEUP then self:Die("flipped") return true end
+	elseif self.FlipTime > 0 then
+		self.UprightSince = self.UprightSince or now
+		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.UprightSince = 0, nil end
+	end
+	return false
+end
+
 --- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.
 function Unit:SlowCalm(now)
 	self:LeaveHoldIfPushed()
@@ -673,6 +714,7 @@ function Unit:Slow(now)
 	self:SlowProbe(now)
 	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
 	self:Classify(now)
+	self:RestartEngines(now)
 	if self:RecycleIfNoDrive(now) then return end
 	self:SlowCalm(now)
 end

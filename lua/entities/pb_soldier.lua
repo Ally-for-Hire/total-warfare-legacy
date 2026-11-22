@@ -70,6 +70,7 @@ local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WE
 
 --- True when some living human could see Pos (near, or far but in front of them).
 local function Watched(pos)
+	if PB.WatchAll then return true end -- test runs with no human (selftest --watch-all): judge every soldier's animation
 	local px, py, pz = pos.x, pos.y, pos.z
 	for _, p in ipairs(player.GetHumans()) do
 		if p:Alive() then
@@ -110,6 +111,11 @@ function ENT:Initialize()
 	self.Rel = {}
 	self.NextScan, self.NextShot, self.BurstLeft, self.SpreadMul = 0, 0, 0, 1
 	self:SelectWeapon(self.PBWeapon or DEFAULT_WEAPON)
+	-- Standing in its stance from the first frame: until its first think (an idle soldier thinks twice a second) a new
+	-- soldier showed the model's reference T-pose.
+	local idle = self:PickAnims().idle
+	self.CurAct = idle
+	self:StartActivity(idle)
 end
 
 -- NPC compatibility ---------------------------------------------------------------------------------------------------
@@ -392,8 +398,39 @@ local NavLoaded, NavAt = false, -1
 function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
 
 local function Stop(me)
-	me.Goal, me.SteerAt = nil, nil
+	me.Goal, me.SteerAt, me.StillSince = nil, nil, nil -- a finished goal is not standing stuck
 	Act(me, false)
+end
+
+-- The body follows the legs: a soldier with a goal that stands still for STALL_S (blocked, at its goal, waiting on its
+-- path) plays its stance instead of running on the spot, and runs again once it moves; a new order does not restart the
+-- run while it stands (squads re-order every second). Still for STUCK_S with a goal (on a cliff face, off the navmesh)
+-- it is stuck: the safe nudge (HandleStuck) and a new route. Read every MOTION_EVERY s while someone could see it (one
+-- velocity Vector), not every tick.
+local STALL_SPEED2, STALL_S, STUCK_S, MOTION_EVERY = 20 * 20, 0.4, 4, 0.2
+
+--- Picks the moving or standing animation from the soldier's horizontal speed squared (u/s) at time now.
+function ENT:MotionAnim(now, speed2)
+	if speed2 >= STALL_SPEED2 then
+		self.StillSince = nil
+		if not self.PB_Moving then Act(self, true) end
+		return
+	end
+	local since = self.StillSince
+	if not since then self.StillSince = now return end
+	local still = now - since
+	if self.PB_Moving and still >= STALL_S then Act(self, false) end
+	if still >= STUCK_S then
+		self.StillSince, self.GoalChanged = nil, true -- routed afresh next tick (SteerAt is BehaveUpdate's to clear)
+		self:HandleStuck()
+	end
+end
+
+--- A new goal: the run starts unless the soldier has been standing still (it starts once it moves, MotionAnim).
+function ENT:NewGoalAnim(now)
+	local since = self.StillSince
+	if since and now - since >= STALL_S then return end
+	Act(self, true)
 end
 
 function ENT:BehaveUpdate()
@@ -412,7 +449,11 @@ function ENT:BehaveUpdate()
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
 		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
-		Act(self, true)
+		self:NewGoalAnim(now)
+	end
+	if not self.PB_Far and now >= (self.MotionAt or 0) then
+		self.MotionAt = now + MOTION_EVERY
+		self:MotionAnim(now, loco:GetVelocity():Length2DSqr())
 	end
 	if not NavLoaded then
 		if self:GetPos():DistToSqr(goal) <= REACH2 or now - self.SteerAt >= STEER_LIFE then return Stop(self) end

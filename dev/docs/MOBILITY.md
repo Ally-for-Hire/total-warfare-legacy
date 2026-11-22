@@ -36,6 +36,9 @@ Fixes:
 - Travel gate (`dev/tools/analyze.py`): `moved` now judges only time "under way" (an order, not holding / arrived / halted /
   self-testing): a non-SPG unit under way 40 s or more, and every stall-recycled unit, must cover 1500 u while under way or
   reach its objective; 80 % must. The old displacement metric is `moved_old`; both print on the `travel:` line.
+  `moved_old` / `moved_1500` (80 % / 90 % of non-SPG units over 1500 u from spawn) count only units with 40 s or more
+  outside deliberate holds (hold, halt, arrived, yield, noorder, idle, spawn, selftest): a late spawn that held most of
+  its life is not a mobility fault.
   On m5: run 1 new 13/16 (old 10/13), run 2 new 12/17 (old 9/13).
 
 Not a stall, seen in m5: `didikruppididldoboombarolla LT2` dies at age 4-5 s with every part removed: its AIO controller

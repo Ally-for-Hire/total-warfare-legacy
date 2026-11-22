@@ -105,6 +105,7 @@ DevServer("sv_ad2.lua")
 DevServer("sv_debug_dev.lua")
 DevServer("sv_live.lua")
 DevServer("sv_live_cmd.lua")
+DevServer("sv_live_anim.lua")
 
 Client("cl_style.lua")
 Client("cl_hud.lua")

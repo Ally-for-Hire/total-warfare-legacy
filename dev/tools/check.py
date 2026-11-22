@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-GUARD = "C:/Users/owner/Documents/GMod-LLM-Wiki/tools/gmod_regression_guard.py"
+GUARD = "C:/Users/owner/Dev/GMod-LLM-Wiki/tools/gmod_regression_guard.py"
 
 
 def find_luajit(explicit):

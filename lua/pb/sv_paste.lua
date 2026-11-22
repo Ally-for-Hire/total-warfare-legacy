@@ -145,6 +145,7 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	Nick = function() return "PB" end, Name = function() return "PB" end, GetName = function() return "PB" end,
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
+local ModWorst, ModWorstMs, DupedMs = nil, 0, 0 -- this part's slowest modifier and its OnDuplicated (P.Spikes)
 local function ApplyMod(job, ent, kind, data)
 	local fn = duplicator.EntityModifiers[kind]
 	if not fn then return end
@@ -156,6 +157,7 @@ local function ApplyMod(job, ent, kind, data)
 	-- normal SetMass runs and the modifier must too.
 	if kind == "mass" and ent.IsACFEntity and not ent.ACF_UserWeighable and ent.ACF and not ent.ACF.Mass then return end
 	local ok, err
+	local m0 = SysTime()
 	if CLIP_MODS[kind] then
 		-- CanTool always passes for the stand-in owner, for this call only (PB.Patches.With restores hook.Run).
 		local orig = hook.Run
@@ -168,6 +170,8 @@ local function ApplyMod(job, ent, kind, data)
 		-- ply:CheckLimit) no longer throw on a player-less paste, and IsValid(ply) is still false for them.
 		ok, err = pcall(fn, ClipOwner, ent, data)
 	end
+	local ms = (SysTime() - m0) * 1000
+	if ms > ModWorstMs then ModWorst, ModWorstMs = kind, ms end
 	if not ok then Report(job, "entity modifier " .. tostring(kind) .. ": " .. tostring(err)) end
 end
 P.ApplyMod = ApplyMod -- tests
@@ -177,7 +181,10 @@ local function Finish(job, ent, v) -- AD2 Paste, per created entity (the non-sol
 	ent.EntityMods = table.Copy(v.EntityMods)
 	ent.PhysicsObjects = table.Copy(v.PhysicsObjects)
 	if v.CollisionGroup then ent:SetCollisionGroup(v.CollisionGroup) end
+	ModWorst, ModWorstMs = nil, 0
+	local d0 = SysTime()
 	if ent.OnDuplicated then ent:OnDuplicated(v) end
+	DupedMs = (SysTime() - d0) * 1000
 	local mods = ent.EntityMods
 	if type(mods) == "table" then
 		if type(mods.trail) == "table" then
@@ -240,6 +247,118 @@ local function GcAdd(key, k0)
 	if d > 0 then P.Gc[key] = P.Gc[key] + d end
 	return collectgarbage("count")
 end
+-- Where a slow part's time goes (P.Spikes[i].Prof, ms): the engine and ACF calls a factory makes, timed only while PB's
+-- own factory call runs (the originals are back before it returns, also on error). Wrappers are made once per name and
+-- the target list once per ACF table, so a part costs a few table writes. ACF.Activate runs ACF.ComputeVolumetricMesh
+-- in the same call (a per-triangle pass over the part's physics mesh): Volumetric is counted inside Activate too.
+local ProfOrig, ProfMs, ProfWrap = {}, {}, {}
+local function Wrap(name)
+	local w = ProfWrap[name]
+	if not w then
+		w = function(...)
+			local t0 = SysTime()
+			local a, b, c = ProfOrig[name](...)
+			ProfMs[name] = ProfMs[name] + (SysTime() - t0) * 1000
+			return a, b, c
+		end
+		ProfWrap[name] = w
+	end
+	return w
+end
+
+--- Runs fn(...) with each target { table, key, name } timed into ms[name] (0 when it was not called or is missing),
+--- every original restored afterwards, also when fn throws. Returns ms, pcall's ok and fn's first two results.
+function P.Profiled(targets, fn, ...)
+	for i = 1, #targets do
+		local t = targets[i]
+		local tbl, key, name = t[1], t[2], t[3]
+		local f = tbl and tbl[key]
+		ProfMs[name] = 0
+		if type(f) == "function" then ProfOrig[name], tbl[key] = f, Wrap(name) else ProfOrig[name] = nil end
+	end
+	local ok, a, b = pcall(fn, ...)
+	for i = #targets, 1, -1 do
+		local t = targets[i]
+		local f = ProfOrig[t[3]]
+		if f then t[1][t[2]], ProfOrig[t[3]] = f, nil end
+	end
+	return ProfMs, ok, a, b
+end
+
+-- Test-only line sampler (P.SampleEvery = instructions between samples; nil, the default, keeps it off): while one
+-- factory call runs, a count hook charges the time since its last sample to the Lua line that was running then, so
+-- time inside an engine call lands on the line that called it. The JIT is off for the call (compiled code fires no
+-- count hooks) and any hook set before (Starfall's CPU quota) is put back.
+local SampMs, SampSrc, SampLine, SampT = {}, nil, 0, 0
+local getinfo, gethook, sethook = debug.getinfo, debug.gethook, debug.sethook
+local function SampCharge(now)
+	if not SampSrc then return end
+	local bySrc = SampMs[SampSrc]
+	if not bySrc then bySrc = {} SampMs[SampSrc] = bySrc end
+	bySrc[SampLine] = (bySrc[SampLine] or 0) + (now - SampT) * 1000
+end
+local function SampHook()
+	local now = SysTime()
+	SampCharge(now)
+	local i = getinfo(2, "Sl")
+	SampSrc, SampLine, SampT = i and i.short_src, i and i.currentline or 0, SysTime()
+end
+
+--- Runs fn(...) sampled every `every` instructions. Returns the per-source, per-line ms table, pcall's ok and fn's first
+--- two results.
+function P.Sampled(every, fn, ...)
+	for k in pairs(SampMs) do SampMs[k] = nil end
+	SampSrc = nil
+	local pf, pm, pc = gethook()
+	local jitOn = jit and jit.status and jit.status()
+	if jitOn then jit.off() jit.flush() end
+	sethook(SampHook, "", every)
+	SampT = SysTime()
+	local ok, a, b = pcall(fn, ...)
+	sethook()
+	SampCharge(SysTime())
+	if jitOn then jit.on() end
+	if pf then sethook(pf, pm, pc) end
+	return SampMs, ok, a, b
+end
+
+--- The n slowest lines of a P.Sampled table: { Line = "src:line", Ms }.
+function P.TopLines(ms, n)
+	local out = {}
+	for src, lines in pairs(ms) do
+		for line, t in pairs(lines) do out[#out + 1] = { Line = src .. ":" .. line, Ms = math.floor(t * 100) / 100 } end
+	end
+	table.sort(out, function(x, y) return x.Ms > y.Ms end)
+	for i = #out, n + 1, -1 do out[i] = nil end
+	return out
+end
+local function SampledCreate(v)
+	local _, ok, a, b = P.Sampled(P.SampleEvery, Create, v)
+	if not ok then error(a, 0) end
+	return a, b
+end
+
+local ProfTargets, ProfAcf, ProfMeta, ProfModelData
+local function ProfCreate(v)
+	local meta, acf = FindMetaTable and FindMetaTable("Entity"), ACF
+	local md = acf and acf.ModelData
+	if not ProfTargets or acf ~= ProfAcf or meta ~= ProfMeta or md ~= ProfModelData then
+		ProfTargets, ProfAcf, ProfMeta, ProfModelData = {}, acf, meta, md
+		for _, k in ipairs({ { "PhysicsInit", "PhysicsInit" }, { "SetModel", "SetModel" }, { "Spawn", "Spawn" },
+			{ "PhysicsInitMultiConvex", "MultiConvex" }, { "PhysicsInitConvex", "Convex" } }) do
+			ProfTargets[#ProfTargets + 1] = { meta, k[1], k[2] }
+		end
+		ProfTargets[#ProfTargets + 1] = { acf, "Activate", "Activate" }
+		ProfTargets[#ProfTargets + 1] = { acf, "ComputeVolumetricMesh", "Volumetric" }
+		-- Inside Volumetric: the engine's physics mesh copy (Mesh) and the per-convex material, mass and health (Materials).
+		ProfTargets[#ProfTargets + 1] = { md, "SanitizeMesh", "Mesh" }
+		ProfTargets[#ProfTargets + 1] = { acf, "SetConvexMaterials", "Materials" }
+	end
+	local _, ok, ent = P.Profiled(ProfTargets, P.SampleEvery and SampledCreate or Create, v)
+	return ok, ent
+end
+P.ProfMs = ProfMs
+
 local function Spawn(job, k, src)
 	local s0, g0 = SysTime(), collectgarbage("count")
 	local v = table.Copy(src) -- the cached dupe is never modified
@@ -254,7 +373,7 @@ local function Spawn(job, k, src)
 	-- part in between used to force it false in the middle of the player's paste (their tank came out unlinked).
 	local prevSpawning = AdvDupe2 and AdvDupe2.SpawningEntity
 	if AdvDupe2 then AdvDupe2.SpawningEntity = true end
-	local ok, ent = pcall(Create, v)
+	local ok, ent = ProfCreate(v)
 	if AdvDupe2 then AdvDupe2.SpawningEntity = prevSpawning end
 	gk = GcAdd("Create", gk)
 	CaptureJob = nil
@@ -275,7 +394,11 @@ local function Spawn(job, k, src)
 		local sp = P.Spikes
 		if #sp >= 16 then table.remove(sp, 1) end
 		sp[#sp + 1] = { At = CurTime(), Class = v.Class, Model = tostring(v.Model), Ms = ms, CreateMs = (s1 - s0) * 1000,
-			GcKb = math.floor(collectgarbage("count") - g0) }
+			GcKb = math.floor(collectgarbage("count") - g0),
+			Prof = { Init = ProfMs.PhysicsInit, Model = ProfMs.SetModel, Spawn = ProfMs.Spawn, Activate = ProfMs.Activate,
+				MultiConvex = ProfMs.MultiConvex, Convex = ProfMs.Convex, Volumetric = ProfMs.Volumetric,
+				Mesh = ProfMs.Mesh, Materials = ProfMs.Materials, Lines = P.SampleEvery and P.TopLines(SampMs, 5) or nil,
+				Mod = ModWorst, ModMs = ModWorstMs, Duped = DupedMs } }
 	end
 end
 

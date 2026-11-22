@@ -16,7 +16,7 @@ fire support, sends a light tank to scout, and goes in as a wedge. Nobody shoots
 [h2]Getting started[/h2]
 [list]
 [*]Hold [b]C[/b] and click [b]PB Command[/b] (or right-click a PB base or zone).
-[*]Press [b]Start a war here[/b]. PB picks the ground, names, colours, vehicles and zones.
+[*]Press [b]Start war[/b]. PB picks the ground, names, colours, vehicles and zones.
 [*]Join a side with one click, or just watch. Anything that stops the war appears as one sentence with a fix button.
 [/list]
 

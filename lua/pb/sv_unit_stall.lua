@@ -116,6 +116,113 @@ function Unit:DriveOk()
 	return false
 end
 
+--- Why DriveOk says no, for the stall log: the missing link, or each engine's state (ACF will not start an engine its
+--- legality check disabled: Entity.Disabled = { Reason, Message }).
+--- Tanks linked to an ACF engine that can feed it now: ACF burns only from these (tanks sharing the engine's parent)
+--- and switches an engine with none off again on its next think.
+--- ACF leaves a part shot to zero health in place, destroyed (ACF.IsDestroyed): it does nothing until repaired.
+local function Wrecked(e)
+	local a = e.ACF
+	return a ~= nil and a.Health ~= nil and a.Health <= 0
+end
+
+local function LinkedFuel(e)
+	local n = 0
+	for t in pairs(e.FuelTanks or {}) do
+		if IsValid(t) and (t.CanConsume and t.CanConsume(t) or not t.CanConsume and t.Active and (t.Amount or 0) > 0 and not Wrecked(t)) then n = n + 1 end
+	end
+	return n
+end
+
+--- Links ACF's engine and gearbox clocks broke (stretched or bent too far), which ACF lists on the source for 60 s:
+--- "" or "; broken links: source->target reason N s ago, ..." (at most 3).
+local function BrokenLinks(ents)
+	local out, n = {}, 0
+	for _, e in ipairs(ents or {}) do
+		local b = IsValid(e) and e.ACF_BrokenLinks
+		for target, entry in pairs(b or {}) do
+			n = n + 1
+			if n <= 3 then
+				out[n] = string.format("%s->%s %s %d s ago", e:GetClass(), IsValid(target) and target:GetClass() or "?",
+					tostring(entry.Reason), math.floor(CurTime() - (entry.Stamp or CurTime())))
+			end
+		end
+	end
+	if n == 0 then return "" end
+	return "; broken links: " .. table.concat(out, ", ") .. (n > 3 and string.format(" (+%d)", n - 3) or "")
+end
+
+function Unit:DriveWhy()
+	local t = self.T
+	if not t then return "no drivetrain" end
+	if not IsValid(PB.ACFLink(t, "Gearbox")) then return "no gearbox link" .. BrokenLinks(self.Ents) end
+	if not next(t.Wheels or {}) then return "no wheels" .. BrokenLinks(self.Ents) end
+	local states = {}
+	for e in pairs(t.Engines or {}) do
+		if IsValid(e) then
+			local d = e.Disabled
+			states[#states + 1] = d and ("disabled: " .. tostring(d.Reason)) or Wrecked(e) and "destroyed" or (e.Active == false and "off" or "on")
+		end
+	end
+	if #states == 0 then return "no engine" end
+	local out = "engines " .. table.concat(states, ", ")
+	if not out:find("off", 1, true) then return out end
+	-- ACF stops an engine that finds no usable fuel tank (operational, switched on, not empty).
+	local n, fuel, on, why, linked, wrecked = 0, 0, 0, nil, 0, 0
+	for e in pairs(t.Engines) do
+		if IsValid(e) and e.Active == false then linked = linked + LinkedFuel(e) end
+	end
+	for _, e in ipairs(self.Ents or {}) do
+		if IsValid(e) and e:GetClass() == "acf_fueltank" then
+			n, fuel = n + 1, fuel + (e.Amount or 0)
+			if e.Active then on = on + 1 end
+			if Wrecked(e) then wrecked = wrecked + 1 end
+			why = why or e.Disabled and e.Disabled.Reason
+		end
+	end
+	return string.format("%s; fuel tanks %d, fuel %d, on %d%s, linked %d%s", out, n, math.floor(fuel), on, why and (", disabled: " .. tostring(why)) or "", linked,
+		wrecked > 0 and (", destroyed " .. wrecked) or "")
+end
+
+--- What the drivetrain is doing while the unit wants to move and does not: main gearbox gear, the fastest engine's rpm
+--- and throttle, gearbox brakes (left/right), wheels the controller latched (welded to the plate as a parking lock) of all.
+function Unit:DriveState()
+	local t = self.T
+	if not t then return "no drivetrain" end
+	local gb = PB.ACFLink(t, "Gearbox")
+	local rpm, thr = 0, 0
+	for e in pairs(t.Engines or {}) do
+		if IsValid(e) and (e.FlyRPM or 0) >= rpm then rpm, thr = e.FlyRPM or 0, e.Throttle or 0 end
+	end
+	local wheels, latched = 0, 0
+	for w in pairs(t.Wheels or {}) do
+		wheels = wheels + 1
+		if IsValid((t.ControllerWelds or {})[w]) then latched = latched + 1 end
+	end
+	return string.format("gear %s, rpm %d, throttle %.2f, brakes %d/%d, latched %d/%d", tostring(IsValid(gb) and gb.Gear or "-"),
+		math.floor(rpm), thr, IsValid(gb) and gb.LBrake or 0, IsValid(gb) and gb.RBrake or 0, latched, wheels)
+end
+
+--- An awake unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again,
+--- at most every ENGINE_RETRY s: a wake from dormancy sometimes left them off with fuel to spare (Units.EngineRestarts).
+local ENGINE_RETRY = 2
+function Unit:RestartEngines(now)
+	if self.Dormant or self.Why ~= "nodrive" or now < (self.EngineRetryAt or 0) then return end
+	local off = false
+	local fuel = ACF and ACF.Mobility and ACF.Mobility.Fuel
+	for e in pairs((self.T or NO_PARTS).Engines or NO_PARTS) do
+		if IsValid(e) and e.Active == false and not e.Disabled and not Wrecked(e) then
+			-- Re-pair it with the tanks on its parent, as ACF does when it is parented; still starved, ACF would stop it again.
+			if fuel and fuel.Join and LinkedFuel(e) == 0 then fuel.Join(e) end
+			if not (fuel and ACF.RequireFuel and LinkedFuel(e) == 0) then off = true end
+		end
+	end
+	if not off then return end
+	self.EngineRetryAt = now + ENGINE_RETRY
+	self:SetEngines(true)
+	Units.EngineRestarts = (Units.EngineRestarts or 0) + 1
+end
+
 local ObsData = { mask = MASK_SOLID_BRUSHONLY }
 --- True when no living player is within 2500 u with a clear line to the vehicle (so a nudge cannot be seen).
 function Unit:Unobserved()
@@ -149,6 +256,20 @@ function Unit:Nudge(upright)
 	end
 end
 
+local ROLLBACK_MAX, ROLLBACK_SPEED, ROLLBACK_COAST = 12, 110, 1.2 -- per vehicle life; u/s backwards; s of coasting
+--- A vehicle with no reverse gear nosed into a wall cannot leave it under power: a short roll back (one impulse sized by
+--- what simulates, as in Unit:Nudge), coasting on full lock so the nose swings away. Bounded per life.
+function Unit:RollBack(now)
+	local bp = self.Baseplate
+	local phys = IsValid(bp) and bp:GetPhysicsObject()
+	if not phys or not IsValid(phys) then return end
+	self.RollBacks = (self.RollBacks or 0) + 1
+	local total = math.min(self.InitialMass or phys:GetMass(), phys:GetMass() * 1.6)
+	phys:Wake()
+	phys:ApplyForceCenter(bp:GetForward() * (-total * ROLLBACK_SPEED) + UP * total * 15)
+	self.CoastUntil = now + ROLLBACK_COAST
+end
+
 local function StallLog(u, rung)
 	local w = tostring(u.Why)
 	Units.StallWhy[w] = (Units.StallWhy[w] or 0) + 1
@@ -160,6 +281,8 @@ local function StallLog(u, rung)
 	MsgN(string.format("[PB-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
 		u.Id, u.Entry.Name or "?", u.StuckTotal, rung, tostring(u.Why), tostring(u.RouteKey), tostring(u.PathWhy), u.Vel:Length() * KMH,
 		u.Baseplate:GetUp().z, u.Blocker and u.Blocker.Entry and u.Blocker.Entry.Name or "-", p.x, p.y, p.z))
+	if u.Why == "nodrive" then MsgN("[PB-stall]   drive: " .. u:DriveWhy()) end
+	if u.Why == "stuck_driving" then MsgN("[PB-stall]   drivestate: " .. u:DriveState()) end
 	if u.Why == "blocked_world" and u.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local e, h = u.BlockEnt, u.BlockHit
 		MsgN(string.format("[PB-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(e) and e:GetClass() or "world", IsValid(e) and tostring(e:GetModel()) or "-", h.x, h.y, h.z, u.BlockNz or 0))
@@ -207,7 +330,13 @@ function Unit:Unstick(now, why)
 	end
 	if self.Blocker and self.Blocker.Id and self.Id > self.Blocker.Id and self.BlockT and now - self.BlockT < 3 then back = back + 1.2 end -- the later id gives way for longer
 	self.RecoverUntil = now + back
-	if n >= 2 then
+	-- Reverse unless marked NoReverse; that mark is retried every second rung (a wedged tail looks the same as no reverse
+	-- gear, and Unit:DriveStep clears it once the vehicle backs). A NoReverse vehicle nosed into the world rolls back.
+	self.RecoverBack = not self.NoReverse or n % 2 == 0
+	if self.NoReverse and (self.Why == "blocked_world" or self.Why == "stuck_driving") and (self.RollBacks or 0) < ROLLBACK_MAX then
+		self:RollBack(now)
+	end
+	if n >= 2 and self.WantsMove then -- a stall while turning to fight is no fault of the route
 		PB.Nav.MarkBad(self.Pos + self.Baseplate:GetForward() * ((self.Footprint or 150) + 120), 4 + n)
 		self.RouteTried[self.RouteKey or "std"] = true
 		self:ReportRoute(0)

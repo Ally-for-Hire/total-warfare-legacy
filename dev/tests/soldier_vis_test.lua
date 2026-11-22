@@ -29,6 +29,45 @@ return function(check, root)
 	check(w(Vector(20000, 2000, 0)) == false and w(Vector(0, 4000, 0)) == false, "soldier lod: a building between the human and the soldier hides it")
 	check(w(Vector(2000, 0, 0)) == true, "soldier lod: a soldier right next to a human is always watched")
 	wall = false
+	PB.WatchAll = true
+	check(w(Vector(-20000, 0, 0)) == true, "soldier anim: a test run that watches everything (PB.WatchAll) animates every soldier")
+	PB.WatchAll = nil
+	-- The body follows what the legs do: a soldier with a goal that stands still (blocked, arrived, waiting on its path)
+	-- plays its stance, not a run on the spot (selftest --watch-all: soldiers treadmilled up to 35 s).
+	local acts = {}
+	local walker = setmetatable({ GoalRun = true, Wep = { Act = "smg" }, SelectWeightedSequence = function() return 1 end,
+		StartActivity = function(_, a) acts[#acts + 1] = a end }, { __index = e })
+	walker:MotionAnim(0, 200 * 200)
+	check(walker.PB_Moving == true, "soldier motion: moving plays the run")
+	walker:MotionAnim(1, 0)
+	check(walker.PB_Moving == true, "soldier motion: a moment's stop (turning, a bump) keeps the run")
+	walker:MotionAnim(1.5, 0)
+	check(walker.PB_Moving == false and walker.CurAct == walker.AnimSet.idle, "soldier motion: standing still 0.4 s with a goal plays the stance")
+	walker:MotionAnim(1.7, 200 * 200)
+	check(walker.PB_Moving == true and walker.CurAct == walker.AnimSet.run, "soldier motion: moving again plays the run again")
+	-- Re-ordered every second while it cannot move (on a cliff face, no path), it keeps standing; 4 s stuck, it is nudged.
+	walker:MotionAnim(2, 0) walker:MotionAnim(2.5, 0)
+	walker:NewGoalAnim(2.6)
+	check(walker.PB_Moving == false, "soldier motion: a new order while standing still does not start a run on the spot")
+	local nudged = 0
+	walker.HandleStuck = function() nudged = nudged + 1 end
+	walker:MotionAnim(6.1, 0)
+	check(nudged == 1 and walker.StillSince == nil and walker.GoalChanged == true, "soldier motion: standing still 4 s with a goal is stuck: nudged once, routed afresh next tick, the clock starts again")
+	walker.SteerAt = 3
+	walker:MotionAnim(20, 0) walker:MotionAnim(24.5, 0)
+	check(walker.SteerAt == 3, "soldier motion: the nudge leaves SteerAt to BehaveUpdate (it does arithmetic on it later in the same call)")
+	walker.HandleStuck = nil
+	local idleOne = setmetatable({ GoalRun = true, Wep = { Act = "smg" }, SelectWeightedSequence = function() return 1 end, StartActivity = function() end }, { __index = e })
+	idleOne:NewGoalAnim(10)
+	check(idleOne.PB_Moving == true, "soldier motion: a new order to a soldier that was not standing stuck starts its run")
+	-- A new soldier stands in its stance from its first frame (it showed the reference T-pose until its first think).
+	local started
+	local function Any() return function() return -1 end end
+	local loco = setmetatable({}, { __index = function() return function() end end })
+	local fresh = setmetatable({ loco = loco, AnimSet = false, Wep = false, SelectWeightedSequence = function() return 1 end, StartActivity = function(_, a) started = a end,
+		SelectWeapon = function() end, LookupPoseParameter = function() return -1 end }, { __index = function(_, k) return e[k] or Any() end })
+	fresh:Initialize()
+	check(started ~= nil and fresh.CurAct == started, "soldier spawn: the idle stance starts in Initialize, no T-pose frame")
 
 	-- The weapon is drawn by the client (bonemerged clientside model): the server only names its model, no server prop
 	-- (that one floated at the soldier's origin with zero angles on clients).

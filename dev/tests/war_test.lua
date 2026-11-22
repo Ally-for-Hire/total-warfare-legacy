@@ -36,6 +36,19 @@ return function(check, root)
 	local under = 0
 	for _, c in ipairs(cands or {}) do if c.z < -1000 then under = under + 1 end end
 	check(cands and #cands > 0 and under == 0, "war: an aimed start uses only the aimed (surface) piece, never a bigger one under the map")
+	-- "Start war" (map-wide) keeps to the aimed height when areas lie at very different heights (owner), both under sky.
+	sky = { Hit = true, HitSky = true, StartSolid = false }
+	local function Heights(list)
+		local hi, lo = 0, 0
+		for _, q in ipairs(list or {}) do if q.z < -1000 then lo = lo + 1 else hi = hi + 1 end end
+		return hi, lo
+	end
+	local hi, lo = Heights(PB.WarNavCandidates(nil, 40))
+	check(hi > 0 and lo == 0, "war: a map-wide start aimed at the upper area stays at that height (" .. hi .. "/" .. lo .. ")")
+	hi, lo = Heights(PB.WarNavCandidates(nil, -4900))
+	check(lo > 0 and hi == 0, "war: a map-wide start aimed at the lower area stays at that height")
+	hi, lo = Heights(PB.WarNavCandidates(nil, 20000))
+	check(lo > 0 and hi == 0, "war: aimed at a height with no ground, it takes the largest open area")
 	PB.Nav = savedNav
 	util, CONTENTS_SOLID, CONTENTS_WATER = saved.util, saved.CS, saved.CW
 

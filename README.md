@@ -19,7 +19,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
-3. Press **Start a war here**. PB picks the ground, names, colours, vehicles and capture zones, and keeps the
+3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
    soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
@@ -160,6 +160,6 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, off until checked live), calm
+  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.

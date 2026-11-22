@@ -156,7 +156,8 @@ end
 --- formula the commander pays with and the general and HUD report.
 function PB.BaseIncome(base)
 	local diff = PB.DiffOf(base)
-	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult()
+	local s = base.PBState
+	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult() * (s and s.Comeback or 1) -- NC.Comeback
 end
 local Income = PB.BaseIncome
 
