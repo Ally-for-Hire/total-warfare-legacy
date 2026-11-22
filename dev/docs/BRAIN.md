@@ -64,4 +64,12 @@ Owner direction (2026-11-22), queued in this order:
    online least-squares fit, O(inputs^2) per update) and drive any dupe by choosing the inputs whose learned effects
    best produce the wanted motion.
 
+Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
+- Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
+  whether killing a contact pays is learned instead of weighted (TollWorth stays the prior).
+- An INF want can do nothing while the vehicle share is full (ws90): trade a calm vehicle for squads when the brain's
+  infantry estimate clearly beats the vehicle's, with a hold-down so a re-drawn want does not churn.
+- The purchase want is re-drawn every think (ws90: LT, AA, SPG, INF within minutes); draw once per purchase slot.
+- Controls learning for driving (item 3 above).
+
 Live: `pb_live_report` includes `Brain.Stats` and the last 10 results; the console logs `[PB-brain]` on each failed attempt.
