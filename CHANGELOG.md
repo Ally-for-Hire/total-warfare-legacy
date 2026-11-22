@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Infantry that cannot keep up with the vehicle it escorts lets it go and joins the fight instead of trailing it across the map.
+- Each general remembers why its attacks on a point failed (what killed its troops) and commits a force that answers it next time.
 - The generals now weigh infantry against vehicles by what each actually trades: against tanks they may answer with masses of anti-tank teams instead of another tank, and against a heavily held point they lean on armour instead of feeding in infantry.
 - A vehicle stuck on a lake bank pulls forward up it instead of reversing into the water.
 - On maps where vehicles cannot get around, bases fight an infantry war instead: the vehicle slots they cannot fill become extra rifle squads, and vehicle types that keep getting stuck are no longer bought again.
