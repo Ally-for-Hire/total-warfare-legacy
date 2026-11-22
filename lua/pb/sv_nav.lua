@@ -403,6 +403,27 @@ function Nav.GridGround(x, y, top, bottom, trace)
 	return nil, "roof"
 end
 
+--- Whether grid nodes A and B (SPACING apart) link: under 0.55 * SPACING of height between them, and Clear(p, q) on the
+--- straight line or on two halves bent at the ground under the midpoint (Ground(x, y, top, bottom), as Nav.GridGround),
+--- each half no steeper than GRID_BEND_GRADE (live ws46: 29 degree ridge faces flipped light vehicles). A crest between two
+--- nodes is no wall.
+Nav.GRID_BEND_GRADE = 0.3
+function Nav.GridLink(a, b, spacing, clear, ground)
+	local lim = spacing * 0.55
+	if math.abs(a.z - b.z) >= lim then return false end
+	if clear(a, b) then return true end
+	local m = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
+	if not m then return false end
+	m.z = m.z + 4
+	local rise = spacing * 0.5 * Nav.GRID_BEND_GRADE
+	if math.abs(m.z - a.z) >= rise or math.abs(m.z - b.z) >= rise then return false end
+	if clear(a, m) and clear(m, b) then
+		Nav.GridBent = (Nav.GridBent or 0) + 1
+		return true
+	end
+	return false
+end
+
 local function BuildFromGrid()
 	local centers, src = GridCenters()
 	print(string.format("[PB] Nav: grid centered on %d %s", #centers, src))
@@ -437,6 +458,12 @@ local function BuildFromGrid()
 	local hullTr = {}
 	local hullData = { mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
 	local up = Vector(0, 0, 40)
+	local function Clear(p, q)
+		hullData.start, hullData.endpos = p + up, q + up
+		util_TraceHull(hullData)
+		return not hullTr.Hit
+	end
+	Nav.GridBent = 0
 	for gx = -half, half do
 		for gy = -half, half do
 			local a = index[gx * 1024 + gy]
@@ -445,14 +472,9 @@ local function BuildFromGrid()
 					for dyValue = -1, 1 do
 						if dxValue == 1 or dyValue == 1 then
 							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
-							if b and math.abs(g.Pos[a].z - g.Pos[b].z) < spacing * 0.55 then
-								hullData.start = g.Pos[a] + up
-								hullData.endpos = g.Pos[b] + up
-								util_TraceHull(hullData)
-								if not hullTr.Hit then
-									Link(g, a, b)
-									Link(g, b, a)
-								end
+							if b and Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround) then
+								Link(g, a, b)
+								Link(g, b, a)
 							end
 						end
 					end
@@ -462,6 +484,7 @@ local function BuildFromGrid()
 		end
 	end
 
+	if Nav.GridBent > 0 then print(string.format("[PB] Nav: grid links bent over %d crests", Nav.GridBent)) end
 	if g.Count == 0 then
 		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
 			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))

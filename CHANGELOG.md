@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- On rolling maps the vehicle route network has fewer gaps: a gentle rise between two route points no longer splits them.
 - Vehicles stop driving back into flooded hollows: route shortcuts check the ground for water, not a line above it.
   A vehicle stranded on a small patch of the route map heads for the main network instead of straight at its goal.
 - Vehicles no longer cut across streams: the shortcut past a waypoint checks the whole way for water, and routes
