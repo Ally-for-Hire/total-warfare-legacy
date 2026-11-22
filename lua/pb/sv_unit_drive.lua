@@ -72,10 +72,13 @@ end
 
 -- Out of water backwards: the way out (LastDry, Unit:DryFirst) is usually behind, and a car turns with W held, so a
 -- forward U-turn on a flooded ramp went deeper (live: two vehicles slid ~500 u down and died).
-local REVERSE_OUT_DEG, REVERSE_OUT_DIST = 100, 1000
+-- It holds REVERSE_OUT_HOLD s past the last wet moment: a car reads dry at the waterline, and turning forward there
+-- swung it back in (live ws60: 17 entries at one bank).
+local REVERSE_OUT_DEG, REVERSE_OUT_DIST, REVERSE_OUT_HOLD = 100, 1000, 3
 --- True when a wet unit that can reverse should back straight to a waypoint Err degrees off its nose, Dist away.
 function Unit:ReverseOut(err, dist)
-	return self.InWater == true and not self.NoReverse and dist < REVERSE_OUT_DIST and math_abs(err) > REVERSE_OUT_DEG
+	local wet = self.InWater == true or (self.WetAt ~= nil and CurTime() - self.WetAt < REVERSE_OUT_HOLD)
+	return wet and not self.NoReverse and dist < REVERSE_OUT_DIST and math_abs(err) > REVERSE_OUT_DEG
 end
 
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.

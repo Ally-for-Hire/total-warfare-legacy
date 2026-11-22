@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles that back out of water keep reversing until they are clear of the bank, instead of turning around at the
+  waterline and sliding back in, and routes avoid a shore where a vehicle just got wet.
 - Vehicle routes no longer jump gorges between two points of a mountain road.
 - A vehicle that flips while you are watching is no longer written off after 16 seconds: it gets its righting help once
   out of sight.

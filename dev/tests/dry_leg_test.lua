@@ -7,12 +7,12 @@ return function(check, root)
 	if not (m and m.DryFirst) then check(false, "dry leg: Unit:DryFirst exists") return end
 	local legWet = units.LegWet
 	local asked
-	local function U() return setmetatable({ Pos = Vector(0, 0, 0), LastDry = Vector(10, 0, 0), Path = { Vector(2000, 0, 0) }, PathIdx = 1,
+	local function U() return setmetatable({ Pos = Vector(0, 0, 0), LastDry = Vector(400, 0, 0), Path = { Vector(2000, 0, 0) }, PathIdx = 1,
 		Repath = function(_, from) asked = from end }, m) end
 	units.LegWet = function() return true end
 	asked = nil
 	local u = U()
-	check(u:DryFirst() == true and asked ~= nil and asked.x == 10, "dry leg: a wet leg on from the way out plans from it")
+	check(u:DryFirst() == true and asked ~= nil and asked.x == 400, "dry leg: a wet leg on from the way out plans from it")
 	units.LegWet = function() return false end
 	asked = nil
 	u = U()

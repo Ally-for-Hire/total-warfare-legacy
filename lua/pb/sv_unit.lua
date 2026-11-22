@@ -94,6 +94,7 @@ Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local FLIP_GIVEUP, FLIP_SETTLED, FLIP_SEEN_GIVEUP = 16, 8, 60 -- s flipped unseen before giving up; s upright before the clocks clear; s flipped in all
+local WET_MARK, WET_MARK_R = 6, 300 -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -510,8 +511,9 @@ function Unit:SlowStuck(now)
 	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
 	if not self.Amphibious then
 		local wl = self.Baseplate:WaterLevel()
-		if wl > 0 and not self.InWater then self:WaterLog() end
+		if wl > 0 and not self.InWater then self:WaterLog() PB.Nav.MarkBad(self.Pos, WET_MARK, WET_MARK_R) end
 		self.InWater = wl > 0
+		if wl > 0 then self.WetAt = now end
 		if wl == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
 			self.WetRun = 0
 			local d = self.LastDry

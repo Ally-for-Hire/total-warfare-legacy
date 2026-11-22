@@ -372,6 +372,7 @@ function Units.DryNear(p)
 end
 
 --- Puts the last dry spot (else the nearest dry nav node) in front of the rest of the route and holds the repath (a copy: paths can be shared).
+local ESCAPE_NEAR2, ESCAPE_PAST = 150 ^ 2, 300 -- escape target closer than this is the waterline; how far past it to aim
 function Unit:DryFirst()
 	local p = self.Path
 	if not (p and p[self.PathIdx or 1]) then return false end
@@ -379,6 +380,16 @@ function Unit:DryFirst()
 	-- SPG went deeper on each of 7 escapes heading for one).
 	local d = self.LastDry and (self.LastDry + UP * 8) or Units.DryNear(self.Pos)
 	if not d then return false end
+	-- Backing out reads dry at the waterline, so the last dry spot creeps to the edge (live ws59: 16 entries at one
+	-- puddle); aim past it along the backing line when that point is dry.
+	if self.LastDry and (d:DistToSqr(self.Pos) < ESCAPE_NEAR2 or Units.Wet(d.x, d.y, d.z)) then
+		local dx, dy = d.x - self.Pos.x, d.y - self.Pos.y
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len > 1 then
+			local qx, qy = d.x + dx / len * ESCAPE_PAST, d.y + dy / len * ESCAPE_PAST
+			if not Units.Wet(qx, qy, d.z) then d = Vector(qx, qy, d.z) end
+		end
+	end
 	local head = p[self.PathIdx or 1]
 	if head:DistToSqr(d) < 64 then self.RepathAt = nil return true end -- already heading for it (repeated escapes)
 	local new = { d }
