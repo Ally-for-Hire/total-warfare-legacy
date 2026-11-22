@@ -2,7 +2,12 @@
 -- and Gen.Cfg, so two matches on one map do not play the same; Gen.New without one stays standard (tests and sims).
 return function(check, root)
 	local gen = PB.General
-	check(gen.Doctrines and gen.Doctrines.standard and gen.Doctrines.raider, "doctrine: standard and raider exist")
+	check(gen.Doctrines and gen.Doctrines.standard and gen.Doctrines.raider and gen.Doctrines.hunter and gen.Doctrines.prober,
+		"doctrine: standard, raider, hunter and prober exist")
+	local listed, named = 0, true
+	for k in pairs(gen.Doctrines or {}) do listed = listed + 1 end
+	for _, k in ipairs(gen.DoctrineNames or {}) do named = named and gen.Doctrines[k] ~= nil end
+	check(named and listed == #(gen.DoctrineNames or {}), "doctrine: DoctrineNames lists every doctrine once")
 	local g = gen.New({ Doctrine = "raider" })
 	check(g.Doctrine == "raider" and g.Cfg.PressureFrac == gen.Doctrines.raider.PressureFrac and g.Cfg.ZoneWorth == gen.Cfg.ZoneWorth,
 		"doctrine: raider overlays its fields and leaves the rest to Gen.Cfg")

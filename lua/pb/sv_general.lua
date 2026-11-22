@@ -46,13 +46,15 @@ Gen.Cfg = {
 }
 
 -- Doctrines: Cfg overlays between a general's own Cfg and Gen.Cfg. Only doctrines that held their own in the sim are
--- here (24 + 48 seeds, fresh learned state, dev/docs/GENERAL.md): raider took more zones from the rusher and traded
--- even with a standard general. Aggressive, cautious and flanker variants lost exchange or zones and are not offered.
+-- here (seeded sims, fresh learned state, dev/docs/GENERAL.md): each took as many zones from the rusher and traded
+-- even with a standard general. Aggressive, cautious, flanker, screen and patient variants lost exchange or zones.
 Gen.Doctrines = {
 	standard = {},
 	raider = { PressureFrac = 0.35, ProbeCost = 100, HuntMin = 60 }, -- more cheap units out taking and probing zones
+	hunter = { HuntMin = 45, HuntAge = 12, HuntTol = 1500 },         -- chases smaller and staler contacts
+	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
 }
-Gen.DoctrineNames = { "standard", "raider" }
+Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
 for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
 function Gen.PickDoctrine(rand)
 	if not Gen.Cfg.Doctrines then return "standard" end

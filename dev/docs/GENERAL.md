@@ -156,10 +156,12 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 
 A live general draws a doctrine when its base first plans (`Gen.PickDoctrine`, `Gen.Cfg.Doctrines`, on by default) and
 logs it (`[PB] general <name>: doctrine raider`). A doctrine is a Cfg overlay between the general's own Cfg and
-`Gen.Cfg`; `Gen.New` without one is standard, so tests and sims stay deterministic. Offered: `standard` and `raider`
-(PressureFrac 0.35, ProbeCost 100, HuntMin 60: more cheap units taking and probing zones, smaller hunts). Tried and
-not offered: aggressive (Patience 45, FallbackRatio 0.75, SwitchMargin 1.2, MinCommit 15), cautious (Patience 150,
-FallbackRatio 1.05, EvadeRatio 1.0), flanker (DistScale 20000, RallyMin 2600); numbers in the tuning log.
+`Gen.Cfg`; `Gen.New` without one is standard, so tests and sims stay deterministic. Offered, drawn evenly: `standard`;
+`raider` (PressureFrac 0.35, ProbeCost 100, HuntMin 60: more cheap units taking and probing zones, smaller hunts);
+`hunter` (HuntMin 45, HuntAge 12, HuntTol 1500: chases smaller, staler contacts); `prober` (ProbeCost 140: probes
+more strongly held zones). Tried and not offered: aggressive (Patience 45, FallbackRatio 0.75, SwitchMargin 1.2,
+MinCommit 15), cautious (Patience 150, FallbackRatio 1.05, EvadeRatio 1.0), flanker (DistScale 20000, RallyMin 2600),
+screen (PressureFrac 0.3, ProbeCost 80), patient (Patience 120, MinCommit 40); numbers in the tuning log.
 
 ## Tuning log
 
@@ -167,6 +169,7 @@ FallbackRatio 1.05, EvadeRatio 1.0), flanker (DistScale 20000, RallyMin 2600); n
 | --- | --- | --- |
 | 2026-11-21 | REJECTED, not shipped: capture intel (a zone that turns enemy with no known enemy near it adds an unseen contact there, cost 150 armor, for hunts and zone estimates). Idea from a live 2 v 2 capture race on emp_alpinerush_b3 (no contact in 300 s) | Sim general vs general, 24 seeds x 900 s, fresh learned state per game, the flag on one side, sides swapped: 2 units a side, zones held by the capture-intel side -0.29 / -0.37 against off/off, deaths per run 1.2 -> 1.0-1.1 (no extra contact); 4 units -0.13 / +0.34. It chases a zone the enemy has already left instead of taking ground |
 | 2026-11-21 | Doctrines: a live general draws standard or raider per match (Cfg.Doctrines) | Sim, fresh learned state per game, the doctrine on side 1 vs the rusher and on alternating sides vs a standard general, 24 / 48 seeds x 1200 s. Standard: rusher exchange 0.80 / 0.59, margin +52 / +120; vs standard 0.94 / 1.00, margin +3 / -8 (the noise floor). Raider: 0.53 / 0.51, +82 / +146; vs standard 1.03 / 1.02, +10 / +4 (more zones, fewer kills: kept). Aggressive 0.61 / 0.47, +42 / +114; vs standard margin -8 / -15. Cautious 0.53 / 0.44, +66 / +132; vs standard -9 / -6. Flanker 0.42 / 0.40, +54 / +120; vs standard exchange 0.85 / 0.89. The last three are not offered |
+| 2026-11-21 | Doctrines hunter and prober added | Same harness, 24 / 48 / 96 seeds. Standard: rusher exchange 0.80 / 0.59 / 0.49, margin +52 / +120 / +224; vs standard 0.94 / 1.00 / 0.97, margin +3 / -8 / -16 (noise floor). Hunter: 0.73 / 0.55 / 0.47, +50 / +118 / +222; vs standard 0.97 / 0.99 / 0.97, +9 / +6 / -10 (neutral: kept for variety). Prober: 0.66 / 0.57 / 0.45, +52 / +124 / +270; vs standard 1.09 / 1.03 / 1.04, +10 / +18 / +0 (kept; not the default, it gives up some exchange). Screen (PressureFrac 0.3, ProbeCost 80) 0.56 / 0.47 and patient (Patience 120, MinCommit 40) 0.57 / 0.50 lost exchange: not offered |
 | 2026-11-21 | Player hunts harder (owner): any known player hunted for HuntPlayerAge 30 s after last seen whatever his cost, kill worth HuntPlayerWorth 2, re-ordered per HuntPlayerTol 1000 u, taken up at once (even mid-assault), and HuntPlayerFirst puts a winnable player hunt before every zone. Vehicle contacts unchanged | dev/tests/player_hunt_test.lua. Risk, known: the 2026-11-19 row below saw generals that over-valued hunts never take zones; this only applies while a side knows a hostile player, so AI-vs-AI wars are unaffected |
 | 2026-11-19 | Hunt objectives value a kill at 0.75 (a player 1.0), was 1.0 / 1.25 | With 1.0 the generals only hunted once contact was made and never took zones (war-start runs: 0 captures). Sim vs naive rusher: zones 2-5 -> 5-2 |
 | 2026-11-19 | FallbackRatio 0.9, was 0.7 | Sim sweep (fallback x assault ratio x evade ratio): 0.9 is the only setting with exchange 1.00 and zones 6-1; neighbours drop to 0.0-0.4. War-start runs on construct, bigcity, flatgrass: all gates pass (ws8) |
