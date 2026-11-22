@@ -93,8 +93,11 @@ Steps (each lands with the code it deletes):
    to a starved rival, to squads, or to an upgrade, with no cooldown (`YIELD_EVERY`, `UPGRADE_EVERY`, `TRADE_AFTER`,
    `TRADE_EVERY` deleted): the freed slot gates the next, since nothing goes again until it is filled. Whether
    trading for infantry pays is learned where the want is drawn (the general's counter and brain), not per trade.
-5. Timer gates to evidence: `Cfg.WantHold` (a want stays while its confidence holds, not for 90 s), `GIVEUP_MEMORY`,
-   `FailHalf`, `TollHalf` and the like, each replaced by the outcome it stands for.
+5. Timer gates to evidence: `GIVEUP_MEMORY` and `FailHalf` are gone (steps 3-4). `Cfg.WantHold` is not a gate but a
+   trade-off: in the sim every hold rule (timed, until bought, until its evidence moves or falls, while its threat
+   stands) lies on one exchange-versus-ground curve, and 90 s is its best point (GENERAL.md tuning log, 2026-11-22).
+   Next: learn the commitment per map like the assault threshold (`Gen.Assault`), a `PB.Adapt` choice among hold
+   lengths reported by what each purchase cycle won and lost. `TollHalf` and the like follow.
 
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
