@@ -187,7 +187,8 @@ function Unit:Drive(now)
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
 			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
-			local turnCap = tight and 6 or (self.Wheeled and 25 or 18) -- one turn speed; a car's turn radius is its lock, not its speed
+			local turnCap = self:TurnCap(tight)
+			local tipped = not tight and turnCap < (self.Wheeled and 25 or 18) -- a hull that rolled over: its turns stay under its tip speed
 			local reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local nx = not last and self.Path[self.PathIdx + 1]
 			local cornerBrake = false
@@ -254,10 +255,11 @@ function Unit:Drive(now)
 				w = true
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
+				if tipped and absErr > 10 then cap = math_min(cap, turnCap) end
 			end
 			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
 			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
-			if (self.OverCap or cornerBrake) and not (self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
+			if (self.OverCap or cornerBrake) and not (not tipped and self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
 			if rev and w then
 				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
 				w, s = false, true

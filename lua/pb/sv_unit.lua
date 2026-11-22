@@ -739,6 +739,7 @@ end
 --- given fresh clocks each time. FlipTime is the flipped time in all. True when the unit died.
 function Unit:FlipStep(now)
 	if self.Baseplate:GetUp().z < 0.25 then
+		if self.FlipTime == 0 then self:LearnTip(now) end
 		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
 		if self:Unobserved() then
 			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
@@ -750,11 +751,41 @@ function Unit:FlipStep(now)
 			end
 		end
 		if (self.FlipUnseen or 0) > FLIP_GIVEUP or self.FlipTime > FLIP_SEEN_GIVEUP then self:Die("flipped") return true end
-	elseif self.FlipTime > 0 then
-		self.UprightSince = self.UprightSince or now
-		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.FlipUnseen, self.UprightSince = 0, 0, nil end
+	else
+		self.PreFlipV, self.PreFlipZ = self.Vel and self.Vel:Length() or 0, self.Pos and self.Pos.z
+		if self.FlipTime > 0 then
+			self.UprightSince = self.UprightSince or now
+			if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.FlipUnseen, self.UprightSince = 0, 0, nil end
+		end
 	end
 	return false
+end
+
+--- Rolled over on the level (within TIP_FALL of the height one slow step before), unhit for TIP_HIT s and above TIP_MIN
+--- km/h: the hull's tip speed becomes TIP_SHARE of that speed (never raised, never under TIP_FLOOR), and Unit:TurnCap
+--- holds its turns below it. Live data: WTV-12 made 20 of 31 flip deaths, most within 100 u of its driving height at
+--- 30-79 km/h.
+local TIP_FALL, TIP_HIT, TIP_MIN, TIP_SHARE, TIP_FLOOR = 100, 2, 20, 0.75, 12
+function Unit:LearnTip(now)
+	if self.Fake or not self.PreFlipZ or not self.Pos then return end
+	if self.PreFlipZ - self.Pos.z > TIP_FALL then return end
+	if (self.LastHit or 0) > 0 and now - self.LastHit < TIP_HIT then return end
+	local kmh = (self.PreFlipV or 0) * KMH
+	if kmh <= TIP_MIN then return end
+	local h = Units.HullFor(self.Entry)
+	if not h then return end
+	h.TipKmh = math_max(TIP_FLOOR, math_min(h.TipKmh or math.huge, kmh * TIP_SHARE))
+	MsgN(string.format("[PB-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, h.TipKmh))
+end
+
+--- One turn speed in km/h; a car's turn radius is its lock, not its speed. A hull that rolled over turns below its
+--- tip speed (Unit:LearnTip).
+function Unit:TurnCap(tight)
+	if tight then return 6 end
+	local cap = self.Wheeled and 25 or 18
+	local h = self.Entry and self.Entry.ID ~= nil and Units.Hull[self.Entry.ID]
+	local tip = h and h.TipKmh
+	return tip and tip < cap and tip or cap
 end
 
 --- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.
