@@ -16,7 +16,8 @@ M.__index = M
 
 function Intel.New() return setmetatable({ Mem = {}, Tolls = {} }, M) end
 
---- Books Cost of ours killed by the contact Key (known or not yet seen): its toll, halving every TollHalf s.
+--- Books Cost of ours killed by the contact Key (known or not yet seen): its toll, a debt that Pay settles and whose
+--- old part fades (half every TollHalf s: confidence in an old grudge).
 function M:Toll(key, cost, now)
 	local tolls = self.Tolls or {}
 	self.Tolls = tolls
@@ -29,6 +30,11 @@ local function TollOf(self, key, now)
 	return e and e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) or 0
 end
 M.TollOf = TollOf
+--- What we made the contact Key pay (our hits and kills on it) comes off its toll, never below 0.
+function M:Pay(key, cost, now)
+	local e = self.Tolls and self.Tolls[key]
+	if e then e.V, e.T = math.max(TollOf(self, key, now) - (cost or 0), 0), now end
+end
 
 --- Records a sighting. Player contacts are re-seen every think, so they never fade.
 function M:See(key, cls, cost, pos, now, playerValue)
@@ -37,7 +43,8 @@ function M:See(key, cls, cost, pos, now, playerValue)
 	e.Cls, e.Cost, e.x, e.y, e.z, e.Seen, e.Player = cls, cost, pos.x, pos.y, pos.z or 0, now, playerValue
 end
 
-function M:Forget(key) self.Mem[key] = nil end
+--- The contact Key is gone (destroyed, wiped): no memory of it and nothing owed.
+function M:Forget(key) self.Mem[key] = nil if self.Tolls then self.Tolls[key] = nil end end
 
 --- Negative information: a remembered contact whose last position we can see now but that was not seen is gone from there.
 function M:Sweep(now, observers, sight)
@@ -297,6 +304,7 @@ function Intel.Hurt(u, cost)
 	if cost <= 0 then return end
 	u.Tolled = (u.Tolled or 0) + cost
 	Tolled(u.Base, u.LastBy, cost)
+	if IsValid(u.LastByBase) then Intel.For(u.LastByBase):Pay(u.Id, cost, CurTime()) end -- the hitter's side was paid
 end
 
 local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / F.COST, LOSS_R, CurTime()) end end
@@ -362,6 +370,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	end
 	local theirs = kBase and GenOf(kBase)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+	if IsValid(kBase) then Intel.For(kBase):Pay("s" .. tostring(sq.Id), cost, CurTime()) end
 	if unit and unit.Role then
 		gen.Learn(unit.Role, unit.Price, gen.ThreatClass(unit.Role, unit.Price), "INF", cost, "inf", "unit:" .. tostring(unit.Id))
 	elseif ksq then
@@ -369,6 +378,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	end
 end
 hook.Add("PB_NPCKilled", "PB_Intel", function(npc, attacker, inflictor) Intel.SoldierDied(npc, attacker, inflictor) end)
+hook.Add("PB_SquadWiped", "PB_Intel", function(squad) for _, i in pairs(Intel.ByBase) do i:Forget("s" .. tostring(squad.Id)) end end)
 
 -- A PB unit that kills a player: its class answered that player's class (players are priced like vehicles).
 hook.Add("PlayerDeath", "PB_Intel", function(ply, inflictor, attacker)
@@ -377,5 +387,6 @@ hook.Add("PlayerDeath", "PB_Intel", function(ply, inflictor, attacker)
 	local t = ply.PB_Threat
 	local theirs = GenOf(k.Base)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + (t and t.Cost or 40) end
+	if IsValid(k.Base) then Intel.For(k.Base):Pay("p" .. ply:UserID(), t and t.Cost or 40, CurTime()) end
 	PB.General.Learn(k.Role, k.Price, PB.General.ThreatClass(k.Role, k.Price), nil, t and t.Cost or 40, t and t.Cls or "inf", "unit:" .. tostring(k.Id))
 end)

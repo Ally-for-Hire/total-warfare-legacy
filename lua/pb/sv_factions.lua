@@ -171,7 +171,7 @@ hook.Add("EntityTakeDamage", "PB_Aggro", function(target, dmg)
 	local ply = DamageCredit(dmg:GetAttacker(), inflictor)
 	if ply and not (target.PB_Unit and target.PB_Unit.InSafe) then
 		PB.Provoke(ply, base, false)
-		if target.PB_Unit then target.PB_Unit.LastPly, target.PB_Unit.LastBy = ply, "p" .. ply:UserID() end
+		if target.PB_Unit then target.PB_Unit.LastPly, target.PB_Unit.LastBy, target.PB_Unit.LastByBase = ply, "p" .. ply:UserID(), nil end
 	end
 end)
 
