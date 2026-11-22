@@ -1,5 +1,6 @@
--- An escort that falls ESCORT_LEASH behind its vehicle lets go and takes a spare job (the general's zone or hunt), and
--- does not take another escort for ESCORT_REST s: on a large map a walking squad never catches a driving vehicle.
+-- An escort that falls ESCORT_LEASH behind its vehicle lets go and takes a spare job (the general's zone or hunt): on a
+-- large map a walking squad never catches a driving vehicle. It does not take that vehicle back while it is still out
+-- of the leash, but any vehicle in reach (or that one, come back) at once: no rest clock.
 return function(check, root)
 	local inf = PB.Infantry
 	check(inf.ESCORT_LEASH, "escort leash: Inf.ESCORT_LEASH exists")
@@ -16,11 +17,17 @@ return function(check, root)
 	inf.Attach(s, far)
 	inf.AssignEscorts(base, { s }, {}, nil, 100)
 	check(s.Escort == nil and far.Squad == nil and spare == 1, "escort leash: a squad left far behind lets its vehicle go and takes a spare job")
+	far.Pos = Vector(inf.ESCORT_LEASH + 200, 0, 0)
+	inf.AssignEscorts(base, { s }, { far }, nil, 101)
+	check(s.Escort == nil, "escort leash: the vehicle it lost is not taken back while still out of the leash")
 	local near = { Alive = true, Pos = Vector(300, 0, 0), Activated = true }
-	inf.AssignEscorts(base, { s }, { near }, nil, 110)
-	check(s.Escort == nil, "escort leash: it rests from escorting for a while")
-	inf.AssignEscorts(base, { s }, { near }, nil, 100 + inf.ESCORT_REST + 1)
-	check(s.Escort == near, "escort leash: then escorts again")
+	inf.AssignEscorts(base, { s }, { near }, nil, 102)
+	check(s.Escort == near, "escort leash: a vehicle in reach is escorted at once")
+	inf.Attach(s, nil)
+	far.Pos = Vector(1500, 0, 0)
+	inf.AssignEscorts(base, { s }, { far }, nil, 103)
+	check(s.Escort == far, "escort leash: the lost vehicle, come back within the leash, can be escorted again")
+	check(inf.ESCORT_REST == nil, "escort leash: no rest clock")
 	local close = { Alive = true, Pos = Vector(1000, 0, 0), Activated = true }
 	local t = { Pos = Vector(0, 0, 0) }
 	inf.Attach(t, close)

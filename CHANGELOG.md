@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
 - PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.
 - Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.
 - A tank finished off by a player or squad is credited to whoever hit it last, so the side hunts the real killer even after a long fight.

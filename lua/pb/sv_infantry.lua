@@ -440,8 +440,8 @@ end
 
 --- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that
 --- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order. An escort ESCORT_LEASH u behind
---- its vehicle lets go and takes no escort for ESCORT_REST s.
-Inf.ESCORT_LEASH, Inf.ESCORT_REST = 4000, 60
+--- its vehicle lets go (LostEscort) and does not take that vehicle back while it is still out of the leash.
+Inf.ESCORT_LEASH = 4000
 local LEASH2 = Inf.ESCORT_LEASH * Inf.ESCORT_LEASH
 function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
@@ -449,19 +449,19 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 		local e = s.Escort
 		if e and s.Pos and e.Pos and s.Pos:DistToSqr(e.Pos) > LEASH2 then
 			Inf.Attach(s, nil)
-			s.EscortRestUntil = now + Inf.ESCORT_REST
+			s.LostEscort = e
 		end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
 		elseif Inf.Hunt(s, now, s.Role == "at" and PB.CV.ATRange:GetFloat() or 3000) then -- anti-tank teams look as far as they launch
 			Inf.Attach(s, nil)
-		elseif not s.Escort and now < (s.EscortRestUntil or 0) then
-			Inf.AssignSpare(s, focus, huntAt)
 		elseif not s.Escort then
 			local pos = s.Pos or base:GetPos()
 			local best, bestI, bestD = nil, nil, math.huge
+			local lost = s.LostEscort
+			if lost and not lost.Alive then s.LostEscort, lost = nil, nil end
 			for i, u in ipairs(needy) do
 				local d = u.Pos:DistToSqr(pos)
-				if d < bestD then best, bestI, bestD = u, i, d end
+				if d < bestD and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, d end
 			end
 			if best and bestD < 6000 * 6000 then
 				table.remove(needy, bestI)
