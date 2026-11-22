@@ -165,6 +165,13 @@ local Income = PB.BaseIncome
 -- Pings (sv_escort.lua pb_ping): a player of a side marks a zone; for PING_FOR s that side's general values it PING_VALUE
 -- times as much (Gain scales with Value in General:Utility), so it pushes for it when the trade is worth it, not blindly.
 Intel.PING_VALUE, Intel.PING_FOR = 2.5, 120
+-- The war's hot zone (sv_war.lua, pb_hot_zone) is worth HOT_VALUE to every general (sim: x2 kept trades and zones, x3
+-- cost zones; dev/docs/GENERAL.md).
+Intel.HOT_VALUE = 2
+function Intel.HotValue(z)
+	local w = PB.War
+	return w and w.Hot == z and Intel.HOT_VALUE or 1
+end
 Intel.Pings = Intel.Pings or setmetatable({}, { __mode = "k" })
 function Intel.Ping(base, zone, now) Intel.Pings[base] = { Zone = zone, Until = now + Intel.PING_FOR } end
 function Intel.PingedZone(base, now)
@@ -217,7 +224,7 @@ function Intel.World(base, mine, roles)
 		local side = not IsValid(owner) and 0 or PB.BasesHostile(owner, base) and -1 or 1
 		if side == 1 then obs[#obs + 1] = z:GetPos() end
 		zones[#zones + 1] = { Id = z:EntIndex(), Ent = z, Name = z.GetZoneName and z:GetZoneName() or nil, Pos = z:GetPos(), Radius = z:GetRadius(), Owner = side,
-			Value = (z == pinged and Intel.PING_VALUE or 1) * Intel.DepotValue(base, z, now) }
+			Value = (z == pinged and Intel.PING_VALUE or 1) * Intel.DepotValue(base, z, now) * Intel.HotValue(z) }
 	end
 
 	for _, u in ipairs(PB.Units.All()) do

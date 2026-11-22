@@ -59,6 +59,7 @@ local function Text(str, x, y, r, g, b, a)
 	surface.DrawText(str)
 end
 local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
+local HotWord = PB.L("hud.hot", "HOT")
 
 local function Measure(font, str)
 	surface.SetFont(font)
@@ -75,7 +76,7 @@ local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name =
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
-local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {} }
+local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
 
 local function BaseName(entIdx)
@@ -256,7 +257,8 @@ local function Refresh(now)
 		Zs.Col[i] = FactionColor(owner)
 		Zs.CapCol[i] = FactionColor(cap)
 		Zs.Init[i] = string.sub(Zs.Name[i], 1, 1)
-		local label = string.format("%s  %dm", Zs.Name[i], floor(eye:Distance(p) * 0.0254))
+		Zs.Hot[i] = z.GetHot and z:GetHot() or false
+		local label = string.format(Zs.Hot[i] and "%s  " .. HotWord .. "  %dm" or "%s  %dm", Zs.Name[i], floor(eye:Distance(p) * 0.0254))
 		Zs.Label[i], Zs.LabelW[i] = label, Measure("PB_Small", label)
 	end
 	Zs.N = #items
@@ -343,6 +345,10 @@ local function DrawZones()
 			local dist = sqrt(dx * dx + dy * dy + dz * dz)
 			local c = (Zs.Cont[i] and blink) and nil or Zs.Col[i]
 			local size = max(18, min(34, 34 - dist / 600)) * Scale()
+			if Zs.Hot[i] then -- the war's hot zone: an orange frame
+				surface.SetDrawColor(255, 150, 60, 255)
+				surface.DrawRect(s.x - size / 2 - 3, s.y - size / 2 - 3, size + 6, size + 6)
+			end
 			surface.SetDrawColor(0, 0, 0, 200)
 			surface.DrawRect(s.x - size / 2, s.y - size / 2, size, size)
 			if c then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end

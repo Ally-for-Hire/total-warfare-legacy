@@ -332,6 +332,24 @@ function NC.Comeback(lead, strength)
 	return 1
 end
 
+--- The next hot zone (sv_war.lua): an index into Zones (points with x, y), never Prev and never a zone that is the
+--- nearest to one of Bases (its home zone) while another is left. Rand(n) returns 1..n. Nil when there are no zones.
+function NC.PickHot(zones, bases, prev, rand)
+	local home, cands = {}, {}
+	for _, b in ipairs(bases) do
+		local best, bd = nil, huge
+		for i, z in ipairs(zones) do
+			local d = (z.x - b.x) ^ 2 + (z.y - b.y) ^ 2
+			if d < bd then best, bd = i, d end
+		end
+		if best then home[best] = true end
+	end
+	for i in ipairs(zones) do if i ~= prev and not home[i] then cands[#cands + 1] = i end end
+	if #cands == 0 then for i in ipairs(zones) do if i ~= prev then cands[#cands + 1] = i end end end
+	if #cands == 0 and #zones > 0 then cands[1] = 1 end
+	return cands[1] and cands[rand(#cands)] or nil
+end
+
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
 --- State is the per-base table the caller keeps (Up, Dn, Changed). Needs two readings in a row and a cooldown, so it
 --- cannot oscillate; difficulty stays within 2 (Regular) .. 4 (Ace).

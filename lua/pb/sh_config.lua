@@ -11,7 +11,7 @@ local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
 		"bypass_player_check", "banter", "banter_gap", "comeback" },
-	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time" },
+	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time", "hot_zone" },
 	players = { "players_hostile", "aggro_minutes_per_kill", "aggro_max_minutes", "armed_hostile", "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
@@ -94,6 +94,7 @@ PB.CV = {
 	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),
 	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),
 	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600),
+	HotZone        = Var("hot_zone", 300, "Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off.", 0, 1800),
 	Comeback       = Var("comeback", 1, "How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off.", 0, 1),
 	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1),
 	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the PB AI at once.", 0, 8),
