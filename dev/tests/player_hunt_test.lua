@@ -1,8 +1,9 @@
--- Harder hunts on players (owner: leave hunt behaviour, make it more extreme; the client gets no warning). A player
--- the side knows about is hunted even when cheap (on foot) and for HuntPlayerAge s after he was last seen (the chase
--- goes on to where he was); a vehicle contact still needs HuntMin worth and HuntAge freshness.
+-- No contact is special: what a contact has cost a side (its toll: the cost of ours it killed, fading) is what makes
+-- it worth hunting. A deadly contact is hunted even cheap and for TollAge s after it was last seen, worth more the
+-- more it took, and one on a rampage (RampageToll) is taken up at once; a player who has killed nothing is just a
+-- contact of his cost. Intel books the toll on the killer's key whoever killed (a PB vehicle, a squad, a player).
 return function(check)
-	local gen = PB.General
+	local gen, intel = PB.General, PB.Intel
 	local function World(threat)
 		local units = {}
 		for i = 1, 4 do units[i] = { Id = i, Cost = 120, Class = "MBT", Pos = Vector(i * 100, 0, 0) } end
@@ -18,10 +19,24 @@ return function(check)
 		for _, m in ipairs(logs) do if m:find("objective hunt") then return true end end
 		return false
 	end
-	check(Objective({ Key = "hp7", Cls = "inf", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20, Player = true }),
-		"player hunt: a player on foot seen 20 s ago is hunted (cheap and not fresh)")
-	check(not Objective({ Key = "u9", Cls = "light", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20 }),
-		"player hunt: an AI contact as cheap and as old is not")
-	check(Objective({ Key = "hp8", Cls = "armor", Cost = 300, Pos = Vector(5000, 0, 0), Age = 2, Player = true }),
-		"player hunt: a player in a tank comes before a free zone")
+	check(not Objective({ Key = "p7", Cls = "inf", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20, Player = true }),
+		"toll hunt: a harmless player on foot seen 20 s ago is no hunt")
+	check(Objective({ Key = "p7", Cls = "inf", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20, Player = true, Toll = 500 }),
+		"toll hunt: the same player after killing 500 of ours is hunted (cheap and not fresh)")
+	check(Objective({ Key = "u9", Cls = "light", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20, Toll = 500 }),
+		"toll hunt: so is an AI contact with the same toll: nothing is special about players")
+	-- A fresh contact worth a hunt is a candidate on its cost and competes on utility (no toll: a free zone may win).
+	local g = gen.New({ Name = "hunt test" })
+	local tt = { W = World({ Key = "p8", Cls = "armor", Cost = 300, Pos = Vector(5000, 0, 0), Age = 2, Player = true }), Cfg = g.Cfg, ZById = {} }
+	tt.W.Now = 100
+	g:PhaseHunts(tt)
+	check(#tt.Hunts == 1 and tt.Hunts[1].KillWorth == 0.75, "toll hunt: a fresh player tank is a hunt candidate on its cost, worth no more than any contact")
+	local i = intel.New()
+	i:Toll("p3", 200, 0)
+	i:Toll("p3", 100, 0)
+	i:See("p3", "inf", 40, Vector(0, 0, 0), 0, true)
+	local t = i:Threats(0)[1]
+	check(t and t.Toll == 300, "toll hunt: intel sums what a contact killed (" .. tostring(t and t.Toll) .. ")")
+	t = i:Threats(intel.Cfg.TollHalf)[1]
+	check(t and math.abs(t.Toll - 150) < 1, "toll hunt: the toll halves every TollHalf s")
 end

@@ -6,8 +6,7 @@ local math_abs, math_cos, math_deg, math_rad, math_random, math_sqrt, math_Norma
 	math.abs, math.cos, math.deg, math.rad, math.random, math.sqrt, math.NormalizeAngle
 local Units = PB.Units
 local Unit = Units.Meta
-local UNSEEN_WINDOW = Units.K.UNSEEN_WINDOW
-local UNSEEN_HITS, RELOCATE_DIST, RELOCATE_COOLDOWN = 3, 700, 30 -- break contact: hits before moving, sideways u, cooldown s
+local UNSEEN_HITS, RELOCATE_DIST = 3, Units.K.RELOCATE_DIST -- break contact: unseen hits at one spot before moving, sideways u
 
 -- Hull-down: holding with a known threat, a vehicle looks for a spot near its hold point where the gun sees the threat
 -- over a crest while the hull is hidden (world line from gun height clear, from mid-hull height blocked), and moves
@@ -27,15 +26,14 @@ local function HdClear(x, y, z, tx, ty, tz)
 	return not HdTr.output.Hit
 end
 
---- The point a holding vehicle should face: a visible target, a recent hit's direction, or a watched contact. Numbers.
+--- The point a holding vehicle should face: a visible target, where the last hit came from (Units.ThreatAt), or a
+--- watched contact. Numbers.
 function Unit:ThreatPoint(now)
 	local tgt = self.Target
 	local p = tgt and tgt.Visible and tgt.Point
 	if p then return p.x, p.y, p.z end
-	if self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
-		local d = self.ThreatDir
-		return self.Pos.x + d.x * 1500, self.Pos.y + d.y * 1500, self.Pos.z + 60
-	end
+	local tp = Units.ThreatAt(self)
+	if tp then return tp.x, tp.y, tp.z + 60 end
 	local w = self.Watch
 	if w then return w.x, w.y, w.z end
 end
@@ -84,14 +82,13 @@ function Unit:HullDown(now)
 end
 
 -- Break contact --------------------------------------------------------------------------------------
--- Never stand and die: hit UNSEEN_HITS times within UNSEEN_WINDOW s by something it cannot see (a hidden gun, a peeker
--- behind cover), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane, a little
--- back) onto clear dry ground, and holds there; the commander's next order replaces it. Not while retreating; at most
--- once per RELOCATE_COOLDOWN s.
+-- Never stand and die: hit UNSEEN_HITS times at one spot by something it cannot see (a hidden gun, a peeker behind
+-- cover; Units.UnseenHit), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane,
+-- a little back) onto clear dry ground, and holds there; the commander's next order replaces it. Not while retreating.
+-- The move itself starts a new spot, so it answers again only to fresh hits there.
 Units.Relocations = Units.Relocations or 0
 function Unit:BreakContact(now)
-	if (self.UnseenHits or 0) < UNSEEN_HITS or now - (self.UnseenLast or -99) > UNSEEN_WINDOW then return false end
-	if now < (self.NextRelocate or 0) or (self.Order and self.Order.Type == "retreat") then return false end
+	if (self.UnseenHits or 0) < UNSEEN_HITS or (self.Order and self.Order.Type == "retreat") then return false end
 	if self.Target and self.Target.Visible then return false end
 	self.UnseenHits = 0
 	if now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30 end
@@ -105,10 +102,8 @@ function Unit:BreakContact(now)
 end
 
 --- Moves RELOCATE_DIST sideways to the flat direction (Dx, Dy) (a little back from it) onto clear dry ground, either
---- side, as a "relocated" order the commander's next order replaces. At most once per RELOCATE_COOLDOWN s.
+--- side, as a "relocated" order the commander's next order replaces.
 function Unit:Sidestep(dx, dy, now)
-	if now < (self.NextRelocate or 0) then return false end
-	self.NextRelocate = now + RELOCATE_COOLDOWN
 	local l = math_sqrt(dx * dx + dy * dy)
 	if l < 1e-6 then return false end
 	dx, dy = dx / l, dy / l

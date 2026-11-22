@@ -180,7 +180,6 @@ local function Finalize(g, source)
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = g.Pos, g.Adj, comp, hash, g.Count
 	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.
 	Nav.Wid, Nav.Rough = g.Wid, g.Rough
-	Nav.PenW, Nav.PenT = {}, {} -- decaying "vehicles got stuck here" memory (Nav.MarkBad)
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
 
 	print(string.format("[PB] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
@@ -691,41 +690,13 @@ local HeapPush, HeapPop = Graph.Heap()
 Nav.Modes = { "std", "wide", "alt" }
 local NARROW_K, ROUGH_K = { 2, 5, 3 }, { 0.3, 1, 0.5 }
 
---- Stamps a "got stuck here" penalty on the nodes around Pos; it fades linearly to nothing over TTL seconds, so a
---- one-off blocker (a wedged unit, a prop) is forgotten while a real choke stays avoided as long as it keeps happening.
-local BAD_TTL, BAD_MAX = 150, 400
+--- "Got stuck here" (field channel "stuck"): a one-off blocker (a wedged unit, a prop) fades, a real choke stays
+--- costly while it keeps happening.
 function Nav.MarkBad(pos, weight, radius)
-	if not Nav.Ready or not Nav.InWorld(pos) then return end
-	local now, r2 = CurTime(), (radius or 350) ^ 2
-	local cx, cy = Cell(pos)
-	local penW, penT, nPos = Nav.PenW, Nav.PenT, Nav.Pos
-	Nav.BadCount = Nav.BadCount or 0
-	for x = cx - 1, cx + 1 do
-		for y = cy - 1, cy + 1 do
-			local bucket = Nav.Hash[CellKey(x, y)]
-			if bucket then
-				for i = 1, #bucket do
-					local n = bucket[i]
-					if nPos[n]:DistToSqr(pos) < r2 then
-						local left = penT[n] and math.max(0, (penT[n] - now) / BAD_TTL) or 0
-						local w = math.min(20, (penW[n] or 0) * left + weight)
-						if not penW[n] then Nav.BadCount = Nav.BadCount + 1 end
-						penW[n], penT[n] = w, now + BAD_TTL
-					end
-				end
-			end
-		end
-	end
+	if Nav.InWorld(pos) then PB.Field.Deposit("stuck", pos.x, pos.y, weight, radius or 350, CurTime()) end
 end
 
-local function PruneBad()
-	local now, penW, penT, n = CurTime(), Nav.PenW, Nav.PenT, 0
-	if not penW then return end
-	for k, t in pairs(penT) do
-		if t < now then penW[k], penT[k] = nil, nil else n = n + 1 end
-	end
-	Nav.BadCount = n
-end
+local function PruneBad() PB.Field.Prune(CurTime()) Nav.BadCount = PB.Field.Count() end
 
 local function NodePenalty(pos, avoid)
 	local p = 0
@@ -745,9 +716,10 @@ end
 local STEEP_K = 8
 local HARD_NARROW = 0.5
 local SHORE_K = 1.5
-local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater)
+local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater, loss)
 	Gen = Gen + 1
-	local nPos, nAdj, nWid, nRough, penW, penT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
+	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, PB.Field.Chan("stuck"), PB.Field.Read
+	local lossC, lossK = loss and PB.Field.Ch[loss], PB.Field.LOSS_K
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
@@ -806,8 +778,8 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
-					local pt = penT[nb]
-					if pt and pt > now then mul = mul + penW[nb] * (pt - now) / BAD_TTL end
+					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now)
+					if lossC then mul = mul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
@@ -962,10 +934,10 @@ local function Solve(req)
 	local o = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
 	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
-	local ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, (o.Width or 0) > 0, o.Water)
+	local ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, (o.Width or 0) > 0, o.Water, o.Loss)
 	if not ids and (o.Width or 0) > 0 then
 		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
-		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water)
+		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water, o.Loss)
 	end
 	if not ids then return nil, "noroute" end
 	return Simplify(ids, req.From, req.To, o.Width), "ok"

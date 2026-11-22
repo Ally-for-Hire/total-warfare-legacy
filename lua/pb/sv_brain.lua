@@ -19,6 +19,11 @@ local Adapt = PB.Adapt -- one estimate and one draw weight for every learner (sv
 local PRIOR_STRENGTH, SHARP = 2, 3
 
 Brain.Stats = Brain.Stats or { Begun = 0, Done = 0, Stalled = 0, Expired = 0, Random = 0 }
+Brain.Stats.Failed = Brain.Stats.Failed or 0
+-- Why attempts failed: [name][outcome][cause] = weight; each new failure of an outcome fades the older causes by
+-- WHY_FADE, so the problem is what has been going wrong lately. Situational, so not saved.
+Brain.Why = Brain.Why or {}
+local WHY_FADE, PROBLEM_MIN = 0.7, 1
 Brain.Log = Brain.Log or {} -- last results across all owners (newest first), for debugging and live reports
 Brain.Store = Brain.Store or {} -- [name] = record table, shared by every brain of that name
 local LOG_MAX = 40
@@ -29,18 +34,46 @@ local TryMeta = {}
 TryMeta.__index = TryMeta
 
 --- Tools: { [key] = { Prior = 0..1, Guess = seconds, Min = s, Max = s } }. Name labels log entries.
-function Brain.New(name, tools)
+--- Remedies (optional): { [cause] = { [key] = prior } }: the tools believed to fix that cause, and how likely.
+function Brain.New(name, tools, remedies)
 	local rec = Brain.Store[name]
 	if not rec then rec = {} Brain.Store[name] = rec end
-	return setmetatable({ Name = name, Tools = tools, Rec = rec }, Meta)
+	local why = Brain.Why[name]
+	if not why then why = {} Brain.Why[name] = why end
+	return setmetatable({ Name = name, Tools = tools, Rec = rec, Remedies = remedies or {}, WhyRec = why }, Meta)
 end
 
-local function Kind(outcome) return (tostring(outcome):match("^([^:]+)")) end
+--- The cause that has been failing Outcome lately (weight PROBLEM_MIN or more), or nil.
+function Meta:Problem(outcome)
+	local w = self.WhyRec[outcome]
+	if not w then return nil end
+	local best, bestW = nil, PROBLEM_MIN - 1e-9
+	for c, v in pairs(w) do if v > bestW then best, bestW = c, v end end
+	return best
+end
+
+-- Outcome keys: "kind:detail@context". Lookups fall back from the full key to the key without its context, then to
+-- the kind; results are recorded into each of them (Outcomes), so learning carries over between contexts.
+local function Kind(outcome) return (tostring(outcome):match("^([^:@]+)")) end
+local function Bare(outcome) return (tostring(outcome):match("^([^@]+)")) end
 local function Lookup(b, outcome, key)
 	local r = b.Rec[outcome] and b.Rec[outcome][key]
 	if r and r.Tries > 0 then return r end
+	local bare = Bare(outcome)
+	if bare ~= outcome then
+		r = b.Rec[bare] and b.Rec[bare][key]
+		if r and r.Tries > 0 then return r end
+	end
 	local k = Kind(outcome)
-	return k ~= outcome and b.Rec[k] and b.Rec[k][key] or nil
+	return k ~= bare and b.Rec[k] and b.Rec[k][key] or nil
+end
+local Chain = {}
+local function Outcomes(outcome)
+	local bare, k = Bare(outcome), Kind(outcome)
+	Chain[1], Chain[2], Chain[3] = outcome, nil, nil
+	if bare ~= outcome then Chain[#Chain + 1] = bare end
+	if k ~= bare then Chain[#Chain + 1] = k end
+	return Chain
 end
 
 local function Record(b, outcome, key)
@@ -69,7 +102,25 @@ function Meta:Expected(outcome, key, fallback)
 end
 
 --- Picks a tool: weighted by chance^3 among tools not in Exclude; uniformly at random once every tool is excluded.
+--- While Outcome has a problem, chances are those of fixing it ("fix:<cause>", remedy priors first). Third result:
+--- that cause, or nil.
 function Meta:Pick(outcome, exclude, priors)
+	local cause = self:Problem(outcome)
+	if cause then
+		local rem = self.Remedies[cause]
+		if rem then
+			local merged = {}
+			if priors then for k, v in pairs(priors) do merged[k] = v end end
+			for k, v in pairs(rem) do merged[k] = v end
+			priors = merged
+		end
+		outcome = "fix:" .. cause .. (tostring(outcome):match("(@.+)$") or "")
+	end
+	local key, rnd = self:PickIn(outcome, exclude, priors)
+	return key, rnd, cause
+end
+
+function Meta:PickIn(outcome, exclude, priors)
 	local keys, w, sum = {}, {}, 0
 	for k in pairs(self.Tools) do keys[#keys + 1] = k end
 	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end) -- stable order, so draws are reproducible
@@ -94,11 +145,14 @@ end
 --- Starts an attempt. Probe: { Progress = fn() -> number (lower = closer), Done = fn() -> bool, Gain = number, Stall = s,
 --- Expected = s (overrides the prediction, e.g. distance / speed) }.
 function Meta:Begin(outcome, probe, now, exclude, priors)
-	local key, rnd = self:Pick(outcome, exclude, priors)
+	local key, rnd, cause = self:Pick(outcome, exclude, priors)
 	local t = self.Tools[key] or {}
 	local exp = probe.Expected or self:Expected(outcome, key)
-	local try = setmetatable({ Brain = self, Outcome = outcome, Key = key, Random = rnd, Probe = probe, Started = now,
-		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = self:Chance(outcome, key, priors) }, TryMeta)
+	local rem = cause and self.Remedies[cause]
+	local ctx = tostring(outcome):match("(@.+)$") or ""
+	local chance = cause and self:Chance("fix:" .. cause .. ctx, key, rem and rem[key] and { [key] = rem[key] } or priors) or self:Chance(outcome, key, priors)
+	local try = setmetatable({ Brain = self, Outcome = outcome, Key = key, Random = rnd, Probe = probe, Started = now, Fix = cause,
+		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = chance }, TryMeta)
 	Brain.Stats.Begun = Brain.Stats.Begun + 1
 	return try
 end
@@ -123,20 +177,46 @@ end
 --- Ends the attempt without a lesson (the goal was replaced: says nothing about the tool).
 function TryMeta:Abort() self.Result = self.Result or "aborted" end
 
-function TryMeta:Finish(result, now)
+--- Ends the attempt as a failure with a cause (e.g. "killed:at"): recorded like a stall, and the cause is remembered.
+function TryMeta:Fail(now, cause)
+	if self.Result then return self.Result end
+	return self:Finish("failed", now, cause)
+end
+
+function TryMeta:Finish(result, now, cause)
+	if self.Result then return self.Result end
 	self.Result = result
 	-- Into the specific outcome and the kind's overall record (the fallback for places this type has not seen).
-	local k = Kind(self.Outcome)
-	for _, o in ipairs(k ~= self.Outcome and { self.Outcome, k } or { self.Outcome }) do
+	for _, o in ipairs(Outcomes(self.Outcome)) do
 		local r = Record(self.Brain, o, self.Key)
 		r.Tries = r.Tries + 1
 		if result == "done" then r.Wins, r.Secs = r.Wins + 1, r.Secs + (now - self.Started) end
 	end
+	-- Started against a problem: also how well this tool fixes that cause (specific record only, no kind fallback).
+	if self.Fix then
+		local fix = "fix:" .. self.Fix
+		local ctx = tostring(self.Outcome):match("(@.+)$")
+		for i = 1, ctx and 2 or 1 do
+			local r = Record(self.Brain, i == 1 and fix .. (ctx or "") or fix, self.Key)
+			r.Tries = r.Tries + 1
+			if result == "done" then r.Wins, r.Secs = r.Wins + 1, r.Secs + (now - self.Started) end
+		end
+	end
+	local why = self.Brain.WhyRec
+	if result == "done" then
+		why[self.Outcome] = nil
+	elseif cause then
+		local w = why[self.Outcome]
+		if not w then w = {} why[self.Outcome] = w end
+		for c, v in pairs(w) do w[c] = v * WHY_FADE end
+		w[cause] = (w[cause] or 0) + 1
+	end
 	Brain.Dirty = true
 	local s = Brain.Stats
-	if result == "done" then s.Done = s.Done + 1 elseif result == "stalled" then s.Stalled = s.Stalled + 1 else s.Expired = s.Expired + 1 end
+	if result == "done" then s.Done = s.Done + 1 elseif result == "stalled" then s.Stalled = s.Stalled + 1
+	elseif result == "failed" then s.Failed = s.Failed + 1 else s.Expired = s.Expired + 1 end
 	table.insert(Brain.Log, 1, { Brain = self.Brain.Name, Outcome = self.Outcome, Tool = self.Key, Result = result, Random = self.Random,
-		Secs = math.floor(now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100 })
+		Secs = math.floor(now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100, T = self.Started, Why = cause, Fix = self.Fix })
 	Brain.Log[LOG_MAX + 1] = nil
 	return result
 end

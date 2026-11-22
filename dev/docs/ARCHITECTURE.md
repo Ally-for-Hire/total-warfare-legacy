@@ -42,13 +42,15 @@ guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the
 named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
 Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
-spatial grid (`sv_grid.lua`).
+spatial grid (`sv_grid.lua`). "What happened where" lives in one field of decaying weights on 256 u map cells, one
+channel per kind of event (`sv_field.lua`, `PB.Field`: `Deposit` writes, `At`/`Read` read by position, so both route
+planners and any other ground choice share it).
 
 ## Strategy
 
 - **General** (`sv_general.lua`, dev/docs/GENERAL.md): one faction's plan in pure Lua (no engine calls; the toy war in
   `dev/tests/general_sim.lua` runs it): main effort, reserve, local defence, pressure, hunts, staging and assault waves,
-  fallback, fire support, scouting, formations, stalemate memory.
+  fallback, fire support, scouting, formations. Ground it paid for is read from the field (`PB.Field`).
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
 - **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, governor-scaled global cap, fair share); the commander's
@@ -90,7 +92,7 @@ governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server
 
 | Tool | What it proves |
 |---|---|
-| `python dev/tools/check.py` | every file compiles, headless tests (5 runs: a test leaking state into a seeded one fails only some), menu protocol smoke + fuzz, chaos gate, bench smoke, regression guard, reference current |
+| `python dev/tools/check.py` | the gate: every file compiles, a headless war under injected faults has no escaped error, menu protocol smoke + fuzz, addon.json, ship layout. `--internal`: plus the detailed headless suite (5 runs: a test leaking state into a seeded one fails only some), bench smoke, regression guard, generated files and naming |
 | `luajit dev/tools/bench/pb_bench.lua` | PB's real code on a counting mock engine: calls, userdata, traces, time (`--calib` for real costs, `--allocprof` for per-method time and garbage) |
 | `luajit dev/tools/bench/soak.lua`, `chaos.lua` | heap creep over simulated minutes; behaviour under engine faults |
 | `PB_GEN_AB=<flags> luajit dev/tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |

@@ -35,47 +35,57 @@ return function(check, root)
 	check("share: a global cap of 0 gives every base 0, not the share's floor of 1", q.CapNow(a, 0) == 0 and q.CapNow(b, 0) == 0)
 	cap, bases = savedCap, savedBases
 
-	-- Yield: Crimson holds the whole cap of 4, Azure is on 0.
-	b.GetMaxUnits, b.N, bases = function() return 8 end, 0, { a, b }
-	local recycled, mine = 0, {}
-	for i = 1, 4 do mine[i] = { Alive = true, Dormant = i > 1, Pos = Vector(i, 0, 0), Recycle = function() recycled = recycled + 1 end } end
-	PB.Units.All = function() return mine end
+	-- Yield (Commander.Reassign): Crimson holds the whole cap of 4, Azure is on 0. A freed slot gates the next hand-back:
+	-- none again until someone fills it, and none of this is timed.
+	b.GetMaxUnits, bases = function() return 8 end, { a, b }
+	a.GetPoints = function() return 0 end
+	local recycled, picked, all, rival = 0, nil, {}, {}
+	local function Recycle(u) recycled, picked = recycled + 1, u.Tag u.Alive = false end
+	local function Fresh(dormant)
+		all, rival, b.N = {}, {}, 0
+		for i = 1, 4 do all[i] = { Alive = true, Dormant = dormant and i > 1, Pos = Vector(i, 0, 0), Recycle = Recycle, Tag = i } end
+	end
+	local function Mine() local o = {} for _, u in ipairs(all) do if u.Alive then o[#o + 1] = u end end return o end
+	PB.Units.All = function() local o = Mine() for _, r in ipairs(rival) do o[#o + 1] = r end return o end
 	local near = math.huge
 	PB.Units.NearestHuman2 = function() return near end
-	local s = { Stats = {} }
-	cmd.Yield(a, s, mine, 100)
+	local s = { Stats = {}, Pending = 0 }
+	Fresh(true)
+	cmd.Reassign(a, s, Mine(), 100)
 	check("yield: an over-share base hands back one dormant unit", recycled == 1 and s.Stats.Yielded == 1)
-	cmd.Yield(a, s, mine, 110)
-	check("yield: at most one per 30 s", recycled == 1)
+	cmd.Reassign(a, s, Mine(), 100)
+	check("yield: none again while the freed slot is unfilled", recycled == 1)
+	rival[1], b.N = { Alive = true }, 1
+	cmd.Reassign(a, s, Mine(), 101)
+	check("yield: once the rival fills it and is still starved, the next goes at once", recycled == 2)
+	Fresh(true)
 	near = 100 * 100
-	cmd.Yield(a, s, mine, 200)
-	check("yield: never a unit a player is near", recycled == 1)
+	cmd.Reassign(a, s, Mine(), 200)
+	check("yield: never a unit a player is near", recycled == 2)
 	near = math.huge
 	b.N = 2
-	cmd.Yield(a, s, mine, 300)
-	check("yield: none once the rival has its share", recycled == 1)
+	cmd.Reassign(a, s, Mine(), 300)
+	check("yield: none once the rival has its share", recycled == 2)
 	b.N = 0
 	cap = 8
-	cmd.Yield(a, s, mine, 400)
-	check("yield: none while the cap has room", recycled == 1)
+	cmd.Reassign(a, s, Mine(), 400)
+	check("yield: none while the cap has room", recycled == 2)
 	-- War vehicles are rarely asleep (live ws71 gm_construct, 900 s: Crimson yielded twice; Azure, under its share, sat on
 	-- 1646 supply with two vehicles): with none dormant, a calm one (Quota.Calm) is handed back, never one in a fight.
 	cap = 4
-	for _, u in ipairs(mine) do u.Dormant, u.Target = false, {} end
-	local picked
-	mine[3].Target = nil
-	mine[3].Recycle = function() recycled = recycled + 1 picked = 3 end
-	cmd.Yield(a, s, mine, 500)
-	check("yield: with none asleep, a calm unit is handed back", recycled == 2 and picked == 3)
-	for _, u in ipairs(mine) do u.Target = {} end
-	cmd.Yield(a, s, mine, 600)
-	check("yield: never a unit in a fight", recycled == 2)
-	for _, u in ipairs(mine) do u.Target = nil end
-	mine[2].LastHit = 595
-	mine[2].Recycle = function() recycled = recycled + 1 picked = 2 end
-	mine[3].ThreatTime, mine[4].ThreatTime, mine[1].ThreatTime = 598, 598, 598
-	cmd.Yield(a, s, mine, 610)
-	check("yield: never one just hit or threatened", recycled == 2)
+	Fresh(false)
+	for _, u in ipairs(all) do u.Target = {} end
+	all[3].Target = nil
+	cmd.Reassign(a, s, Mine(), 500)
+	check("yield: with none asleep, a calm unit is handed back", recycled == 3 and picked == 3)
+	Fresh(false)
+	for _, u in ipairs(all) do u.Target = {} end
+	cmd.Reassign(a, s, Mine(), 600)
+	check("yield: never a unit in a fight", recycled == 3)
+	for _, u in ipairs(all) do u.Target, u.ThreatTime = nil, 598 end
+	all[2].ThreatTime, all[2].LastHit = nil, 595
+	cmd.Reassign(a, s, Mine(), 610)
+	check("yield: never one just hit or threatened", recycled == 3)
 	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.
 	cap, bases = 4, { a, b }
 	a.GetMaxUnits, b.GetMaxUnits = function() return 8 end, function() return 8 end

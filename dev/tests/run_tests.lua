@@ -80,6 +80,7 @@ dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master
 dofile(Root .. "lua/pb/sv_scheduler.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
+dofile(Root .. "lua/pb/sv_field.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_route.lua")
 dofile(Root .. "lua/pb/sv_zones.lua")
@@ -590,7 +591,7 @@ do
 	Nav.Wid = nil
 
 	-- a spot marked bad is steered around, and forgotten once the memory has faded
-	Nav.PenW, Nav.PenT = {}, {}
+	PB.Field.Reset()
 	local Bad = Vector(3800, 4000, 0)
 	Nav.MarkBad(Bad, 20, 450)
 	local Around = Route({ Mode = 1 }, From, To)
@@ -598,7 +599,14 @@ do
 	Now = Now + 400
 	local Healed = Route({ Mode = 1 }, From, To)
 	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
-	Nav.PenW, Nav.PenT = {}, {}
+	PB.Field.Reset()
+	-- a side routes around where it lost troops; another side's losses are not its concern
+	PB.Field.Deposit("loss:1", Bad.x, Bad.y, 20, 450, Now)
+	local Mine = Route({ Mode = 1, Loss = "loss:1" }, From, To)
+	local Theirs = Route({ Mode = 1, Loss = "loss:2" }, From, To)
+	Check(Mine and MinDistTo(Mine, Bad) >= 400, "a side routes around its own losses")
+	Check(Theirs and MinDistTo(Theirs, Bad) < 500, "another side's losses do not bend a route")
+	PB.Field.Reset()
 
 	-- mode 3 offers a different route than mode 1 for some seeds
 	local Base = Route({ Mode = 1 }, From, To)
@@ -743,7 +751,7 @@ do
 
 	-- A counter that keeps losing is replaced: air threat -> AA first; after AA keeps dying to it, IFV is bought more.
 	G = Gen.New()
-	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true }
+	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true, Toll = 1500 } -- it has been killing us
 	local Roles = { "AA", "IFV", "MBT" }
 	local function Wants(n)
 		local c = {}
@@ -837,19 +845,6 @@ do
 		Check(Mostly > 0.35, string.format("drivability: one stalled vehicle among good drives keeps the dupe (estimate %.2f)", Mostly))
 	end
 
-	-- Stalemate memory: a failed assault on an objective is remembered (halving every FailHalf s); taking it clears that.
-	do
-		local SG = Gen.New()
-		SG.Now = 1000
-		SG:EndAssault({ Target = 7 }, false)
-		SG:EndAssault({ Target = 7 }, false)
-		Check(math.abs(SG:FailWeight(7) - 2) < 1e-9 and SG.Stats.Failures == 2, "stalemate: two failed assaults on one objective are remembered")
-		SG.Now = 1000 + Gen.Cfg.FailHalf
-		Check(math.abs(SG:FailWeight(7) - 1) < 1e-9 and SG:FailWeight(8) == 0, "stalemate: the memory halves every FailHalf s; other objectives are untouched")
-		SG:EndAssault({ Target = 7 }, true)
-		Check(SG:FailWeight(7) == 0, "stalemate: taking the objective clears its failures")
-	end
-
 	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
@@ -928,13 +923,15 @@ do
 	-- No progress (the live soak's stalemate): both sides capped at 4 units for 20 minutes, where staging can stall for
 	-- good. With ForceProgress a side that cannot grow and has not launched for NoProgress s attacks anyway.
 	do
-		local SavedMax, SavedFP = Sim.MaxUnits, Gen.Cfg.ForceProgress
+		local SavedMax, SavedFP, SavedCounter, SavedAssault = Sim.MaxUnits, Gen.Cfg.ForceProgress, Gen.Counter, Gen.Assault
 		local Result = {}
 		for _, On in ipairs({ false, true }) do
 			Gen.Cfg.ForceProgress = On
 			local Forced, Deaths, Assaults = 0, 0, 0
 			for Seed = 1, 6 do
 				Sim.MaxUnits = 4
+				-- both passes start from the same learners: what one pass learned must not decide the other
+				Gen.Counter, Gen.Assault = PB.Adapt.New({ Name = "counter", Decay = 0.97 }), PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 				math.randomseed(Seed)
 				local X = Sim.New()
 				Sim.Run(X, 1200)
@@ -943,7 +940,7 @@ do
 			end
 			Result[On] = { Forced = Forced, Deaths = Deaths, Assaults = Assaults }
 		end
-		Sim.MaxUnits, Gen.Cfg.ForceProgress = SavedMax, SavedFP
+		Sim.MaxUnits, Gen.Cfg.ForceProgress, Gen.Counter, Gen.Assault = SavedMax, SavedFP, SavedCounter, SavedAssault
 		print(string.format("  capped war (4 units, 6 seeds): no-progress off: %d assaults, %d deaths; on: %d assaults (%d forced), %d deaths",
 			Result[false].Assaults, Result[false].Deaths, Result[true].Assaults, Result[true].Forced, Result[true].Deaths))
 		Check(Result[false].Forced == 0 and Result[true].Assaults >= Result[false].Assaults, "no progress: forced launches only with the rule on, and never fewer assaults")
@@ -1567,6 +1564,17 @@ dofile(Root .. "dev/tests/avoid_water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/reverse_face_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_war_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/combined_arms_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/brain_why_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/loss_field_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/target_toll_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/damage_toll_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
@@ -1753,6 +1761,7 @@ do
 	VMeta.Angle, VMeta.Cross, VMeta.Normalize, VMeta.__unm = nil, nil, nil, nil
 	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
 end
+dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 
 -- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------
 do

@@ -46,16 +46,16 @@ function G:PhaseHunts(t)
 	local w, cfg, zById = t.W, t.Cfg, t.ZById
 	-- Hunts: every fresh contact is also a candidate objective, sized by all the enemy that could join that fight, so an
 	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
-	-- Not where a vehicle was just recycled short of its goal (Units.GoalFailedNear): the next one would wedge there too.
 	local hunts = {}
-	local failed = PB.Units and PB.Units.GoalFailedNear
 	for _, t in ipairs(w.Threats or {}) do
-		local fresh = t.Player and t.Age <= cfg.HuntPlayerAge or (t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin)
-		if fresh and not Gen.InFoeBase(w, t.Pos) and not (failed and failed(t.Pos, w.Now)) then
+		local toll = t.Toll or 0
+		local fresh = t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin and t.Age <= cfg.TollAge
+		if fresh and not Gen.InFoeBase(w, t.Pos) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player,
-				KillWorth = t.Player and cfg.HuntPlayerWorth or 0.75 } -- a raider removed, but no substitute for holding ground
+				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player, Toll = toll,
+				-- a raider removed is no substitute for holding ground, unless it has been costing us
+				KillWorth = 0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(t.Cost, 1)) }
 			hunts[#hunts + 1] = h
 			zById[h.Id] = h
 		end
@@ -214,7 +214,6 @@ function G:PhaseObjective(t)
 		if z.Owner == -1 then maxE = max(maxE, z.Enemy) end
 		if z.Owner ~= 1 or (z.Contact > 0 and not defending[z.Id]) then
 			z.U, z.Need = self:Utility(z, off, w, z.MArmy)
-			if cfg.Stalemate and self.Failed then z.U = z.U - cfg.FailPenalty * self:FailWeight(z.Id) end
 			if z.U ~= z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
 				self.NaNSeen = true
 				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(z.Name or z.Id),
@@ -227,9 +226,9 @@ function G:PhaseObjective(t)
 	for _, h in ipairs(hunts) do
 		h.U, h.Need = self:Utility(h, off, w, h.MArmy)
 		if h.U > bestU then best, bestU, bestNeed = h, h.U, h.Need end
-		if h.Player and h.U > preyU then prey, preyU = h, h.U end
+		if h.Toll >= cfg.RampageToll and h.U > preyU then prey, preyU = h, h.U end
 	end
-	if cfg.HuntPlayerFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
+	if cfg.RampageFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
 	-- Threatened zones neither defended nor chosen are let go on purpose (units are worth more than a lost fight).
 	for _, z in ipairs(threatened) do
 		if defending[z.Id] or z == best or z.Id == main.Target then self.Abandoned[z.Id] = nil
@@ -248,11 +247,19 @@ function G:PhaseObjective(t)
 		main.Target, main.State, main.Wave, cur = nil, "stage", nil, nil
 	end
 	if cur and not cur.U then cur = nil main.Target = nil self:EndAssault(main, false) end
-	local playerFirst = best and best.Player and best ~= cur and not (cur and cur.Player) -- a player hunt is taken up at once
+	local function Rampage(z) return z and z.Hunt and (z.Toll or 0) >= cfg.RampageToll end
+	local playerFirst = best and Rampage(best) and best ~= cur and not Rampage(cur) -- a rampaging contact is taken up at once
 	if best and (not cur or playerFirst or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
 		if cur and main.State ~= "stage" then self:EndAssault(main, false) end
 		if cur then stats.Switches = stats.Switches + 1 end
 		main.Target, main.State, main.Since, main.Wave = best.Id, "stage", now, nil
+		if best.Hunt then
+			if self.Try then self.Try:Abort() self.Try = nil end
+		else
+			local top, cls = 0, nil
+			for c, v in pairs(best.EnemyCls or {}) do if v > top then cls, top = c, v end end
+			self:StartTry(best.Id, w.Roles, cls, w)
+		end
 		main.Learn = not best.Hunt -- a fresh contact is hunted now or never: fixed margin, and it teaches nothing
 		main.Ratio = main.Learn and self:PickRatio() or cfg.AssaultRatio
 		self.Ratio = main.Ratio
@@ -467,10 +474,13 @@ end
 function G:PhasePurchase(t)
 	local w, units, cur = t.W, t.Units, t.Cur
 	-- What to buy: the threat class with the most uncovered cost, answered by what has worked best against it.
-	local threat, cover, byPly = {}, {}, {}
+	-- A contact's threat is its cost plus half its toll; byPly: the threat of contacts that have been killing us
+	-- (toll HuntMin+), which makes the plan "counter".
+	local threat, cover, byPly, tollMin = {}, {}, {}, self.Cfg.HuntMin
 	for _, t in ipairs(w.Threats or {}) do
-		threat[t.Cls] = (threat[t.Cls] or 0) + t.Cost * (t.Player and 1.25 or 1)
-		if t.Player then byPly[t.Cls] = (byPly[t.Cls] or 0) + t.Cost * 1.25 end
+		local v = t.Cost + 0.5 * (t.Toll or 0)
+		threat[t.Cls] = (threat[t.Cls] or 0) + v
+		if (t.Toll or 0) >= tollMin then byPly[t.Cls] = (byPly[t.Cls] or 0) + v end
 	end
 	for _, u in ipairs(units) do
 		if not u.Busy then for c in pairs(threat) do cover[c] = (cover[c] or 0) + u.Cost * Gen.Eff(u.Class, c) * 2 end end
@@ -486,8 +496,29 @@ function G:PhasePurchase(t)
 		wantCls = wantCls or "light"
 	end
 	local opts = {}
-	for _, role in ipairs(w.Roles or {}) do opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3 } end
-	local want = Gen.Counter:Choose(VS[wantCls], opts)
+	local held = cur and cur.Owner ~= 1 and cur.Enemy or 0 -- the objective's defence (Gen.DugInMult)
+	local geo, scale = Gen.Geo(w.Geo), w.Lag or 1 -- the situation (Gen.ContextMult; Gen.Context(w) keys the attempts)
+	for _, role in ipairs(w.Roles or {}) do
+		opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) * Gen.ContextMult(role, geo, scale) }
+	end
+	-- Drawn once per WantHold s while the main threat class stays the same (and the force can still be fielded).
+	local want, now, held = nil, w.Now or 0, self.WantHeld
+	local at = self.WantAt or -huge
+	if held and self.WantHeldCls == wantCls and now >= at and now - at < self.Cfg.WantHold then
+		for _, o in ipairs(opts) do if o.Key == held then want = held break end end
+	end
+	if not want then
+		want = Gen.Counter:Choose(VS[wantCls], opts)
+		self.WantHeld, self.WantHeldCls, self.WantAt = want, wantCls, now
+	end
+	-- The attempt on the objective (G:StartTry): against a problem there its remedy force gets new resources, while the
+	-- side can field it; otherwise the learned counter's pick is the force, and the attempt is booked to it.
+	local try = self.Try
+	if try and not try.Result and cur and try.Zone == cur.Id then
+		local fieldable = false
+		for _, o in ipairs(opts) do if o.Key == try.Key then fieldable = true break end end
+		if try.Fix and fieldable then want = try.Key elseif want then try.Key = want end
+	end
 	t.Threat, t.ByPly, t.Want, t.WantCls, t.Gap = threat, byPly, want, wantCls, gap
 end
 

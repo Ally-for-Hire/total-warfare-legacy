@@ -3,6 +3,22 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A tank finished off by a player or squad is credited to whoever hit it last, so the side hunts the real killer even after a long fight.
+- Squads take cover from a vehicle that is hunting them (aiming at them or killing their side) and keep moving past one that is busy elsewhere.
+- Vehicles keep their front armour and guns on the spot a hidden gun fired from while it is still there, even as they move, and escorts keep the side away from it.
+- On infantry maps, ground where squads were cut down stops being avoided once later squads cross it unharmed.
+- A vehicle being picked off by a gun it cannot see moves after the third hit at the same spot, however slowly they come, and moves again if the gun finds it at the new spot.
+- A hidden gun that keeps firing from one spot stays a target for the vehicles it hit; once it relocates they stop shooting at where it was.
+- A vehicle under fire turns its guns on whoever is hurting it in proportion to the damage done, not for a fixed few seconds after each hit.
+- Gunners focus whoever has been killing their side: a player, squad or vehicle with a body count draws every gun in reach, and that pull fades once it stops.
+- Generals steer clear of objectives that have been bleeding their troops, and stop sending vehicles where earlier ones got stuck for good; both fade as later troops get through safely, instead of after a fixed time.
+- Each side remembers where it lost troops and routes its vehicles around those kill zones; every vehicle that gets through a spot safely makes it trusted again.
+- A general that decides infantry is the answer no longer has to wait for a tank to die first: it sends an idle vehicle back to base and fields squads in its place (it always keeps one vehicle).
+- Generals no longer single players out: anyone, player or AI, who keeps killing a side's troops becomes that side's priority target, and a player who stays out of the fight is left alone. Players are only known where a side can see them.
+- Generals read the battlefield: on cramped maps they lean on infantry and anti-tank teams, on open ground on tanks and artillery, and on a struggling server on the cheaper soldier; what they learn is remembered per situation and per map.
+- Infantry that cannot keep up with the vehicle it escorts lets it go and joins the fight instead of trailing it across the map.
+- Each general remembers why its attacks on a point failed (what killed its troops) and commits a force that answers it next time.
+- The generals now weigh infantry against vehicles by what each actually trades: against tanks they may answer with masses of anti-tank teams instead of another tank, and against a heavily held point they lean on armour instead of feeding in infantry.
 - A vehicle stuck on a lake bank pulls forward up it instead of reversing into the water.
 - On maps where vehicles cannot get around, bases fight an infantry war instead: the vehicle slots they cannot fill become extra rifle squads, and vehicle types that keep getting stuck are no longer bought again.
 - Vehicles boxed in by water back off and find another way instead of steering into the lake, and dodge obstacles toward dry ground.

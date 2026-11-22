@@ -95,9 +95,9 @@ function Unit:IsCasemate()
 	return self.Casemate
 end
 
-local FIGHT_RANGE_SQR, HIT_MEMORY = 6000 * 6000, 4
---- Stop the route and fight: a casemate with a visible target in range, or any unit hit in the last few seconds by
---- the target it can see. Never while retreating; a standoff hold (SPG) already stops on its own.
+local FIGHT_RANGE_SQR = 6000 * 6000
+--- Stop the route and fight: a casemate with a visible target in range, or any unit that hears the target it can see
+--- (Units.Heard: it hit this unit and has not moved off from where it fired). Never while retreating; a standoff hold (SPG) already stops on its own.
 function Unit:TurnToFight(now)
 	local tgt = self.Target
 	if not (tgt and tgt.Visible) or (self.Order and self.Order.Type == "retreat") then return false end
@@ -105,7 +105,7 @@ function Unit:TurnToFight(now)
 	local tp = tgt.Point or self.AimPoint
 	if not tp or self.Pos:DistToSqr(tp) > FIGHT_RANGE_SQR then return false end
 	if self:IsCasemate() then return true end
-	return now - (self.LastHit or -99) < HIT_MEMORY and tgt.Unit ~= nil and tgt.Unit == self.LastAttacker
+	return Units.Heard(self, tgt.Unit)
 end
 
 function Unit:Drive(now)
@@ -142,14 +142,15 @@ function Unit:Drive(now)
 		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
-		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else a recent hit's direction.
+		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else where the last hit came from (Units.ThreatAt).
 		local tgt = self.Target
 		local dx, dy
 		if tgt and tgt.Visible then
 			local tp = tgt.Point or self.Pos
 			dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y
-		elseif self.ThreatDir and now - (self.ThreatTime or -99) < 8 then
-			dx, dy = self.ThreatDir.x, self.ThreatDir.y
+		else
+			local tp = Units.ThreatAt(self)
+			if tp then dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y end
 		end
 		if dx and now >= self.HaltUntil then
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).

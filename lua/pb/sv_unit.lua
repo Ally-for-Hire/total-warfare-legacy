@@ -120,7 +120,7 @@ local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 -- Constants the unit's other files (sv_unit_*.lua) share.
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
-Units.K.UNSEEN_WINDOW = 20 -- s: unseen hits this close together count as one attack (BreakContact)
+Units.K.RELOCATE_DIST = 700 -- u: a break-contact move; unseen hits count per spot this wide (BreakContact)
 
 function Units.All() return Units.List end
 function Units.Count() return #Units.List end
@@ -426,6 +426,7 @@ function Unit:SlowHealth(now)
 
 	if self.Health < self.LastHealth - 0.04 then
 		self.LastHit = now
+		if PB.Intel and PB.Intel.Hurt then PB.Intel.Hurt(self, (self.LastHealth - self.Health) * (self.Price or 100)) end
 		if now >= self.NextSmoke and self.Health < 0.8 then
 			self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30
 		end
@@ -629,7 +630,7 @@ function Unit:SlowWatchdog(now)
 		self.Stalled = true
 		self:ReportRoute(0)
 		self:ReportSpot(0)
-		if self.Order and self.Order.Pos and Units.GoalFailed then Units.GoalFailed(self.Order.Pos, now) end
+		if self.Order and self.Order.Pos then Units.GoalFailed(self.Order.Pos) end
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
@@ -892,6 +893,17 @@ function Unit:Slow(now)
 	Lap("engines") self:RestartEngines(now)
 	Lap("recycle") if self:RecycleIfNoDrive(now) then return end
 	Lap("calm") self:SlowCalm(now)
+	Lap("field") self:SlowField(now)
+end
+
+--- The field learns from passage: leaving a cell unhit and unwedged is evidence it is safe (PB.Field.Pass) on the
+--- stuck channel and this side's loss channel.
+function Unit:SlowField(now)
+	local p = self.Pos
+	if not p then return end
+	local fValue = PB.Field
+	local clean = (self.LastHit or -1e9) < (self.FieldIn or 0) and self.StuckTotal == self.FieldStuck
+	if fValue.Walk(self, p.x, p.y, now, clean, "stuck", fValue.LossOf(self.Base)) then self.FieldStuck = self.StuckTotal end
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------

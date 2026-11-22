@@ -28,20 +28,18 @@ Gen.Cfg = {
 	-- with scouting: wedge alone exchange 0.53 -> 0.80 (zone margin +74 -> +50); the line cost zones (dev/docs/GENERAL.md).
 	FormLine = false, FormWedge = true, FormSpacing = 300,
 	Scout = true, ScoutD = 2500,                    -- while the main body stages, one light tank watches the objective from this far out
-	-- Stalemate: every failed assault on an objective takes FailPenalty off its utility, halving every FailHalf s, so the
-	-- general stops feeding waves into the one objective it cannot take and tries another (it may come back later).
-	Stalemate = true, FailPenalty = 150, FailHalf = 180,
 	-- No progress: a side that has not launched for NoProgress s and cannot grow (at its unit cap: waiting will not raise
 	-- its strength) attacks with what it has gathered instead of staging forever (live soak: the losing side held 0 zones
 	-- for over an hour). Forced launches teach the assault threshold nothing (Stats.Forced).
 	ForceProgress = true, NoProgress = 300,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
-	-- Players are hunted harder (owner: make hunts more extreme; the player gets no warning): any player the side knows
-	-- about, however cheap, for HuntPlayerAge s after last seen (the chase goes on to where he was), worth HuntPlayerWorth
-	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
-	-- player hunt the main body can win (positive utility) comes before every zone.
-	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
+	-- Toll (Intel: the cost of ours a contact killed, fading): a contact with a toll of HuntMin or more is a hunt even
+	-- cheap and for TollAge s after last seen; a kill is worth 0.75 + TollWorth x toll / its cost (at most
+	-- TollWorthMax more); one with RampageToll or more is taken up at once, even mid-assault (RampageFirst: before
+	-- every zone while the main body can win it). A player's chase re-orders per HuntPlayerTol (players move fast).
+	WantHold = 90, -- a drawn purchase want is held this long while the threat it answers stays the main one
+	TollAge = 30, TollWorth = 0.1, TollWorthMax = 1.25, RampageToll = 400, RampageFirst = true, HuntPlayerTol = 1000,
 	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
 	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }
@@ -122,6 +120,41 @@ function Gen.ThreatClass(role, cost)
 	if role == "SPG" then return "arty" end
 	if role == "MBT" then return (cost or 0) >= 400 and "heavy" or "armor" end
 	return "light"
+end
+
+-- A dug-in objective: an enemy estimate of DUG_IN cost units there (about two tanks or a dozen squads) or more weighs
+-- infantry down to half in the purchase draw, so armour answers a fortress; the counter table still learns outcomes.
+Gen.DUG_IN = 600
+local DUG_MASS = { INF = -0.5 }
+function Gen.DugInMult(role, enemy, dugIn)
+	local k = DUG_MASS[role]
+	if not k then return 1 end
+	return 1 + k * min(1, max(0, (enemy or 0) / (dugIn or Gen.DUG_IN)))
+end
+
+-- Context: map geometry (Gen.Geo from VNav.RoomyFrac), human players among the threats, server load (the load
+-- governor's scale). Derived weights start each force where the situation suggests; the brain learns per context.
+local GEO_MULT = {
+	tight = { INF = 1.3, LT = 0.9, IFV = 0.9, MBT = 0.7, SPG = 0.6, AA = 0.8, Transport = 0.8 },
+	open = { INF = 0.85, LT = 1.1, IFV = 1, MBT = 1.15, SPG = 1.2, AA = 1, Transport = 1 },
+}
+-- Under load a soldier costs the server far less than a vehicle: at scale 0.5 infantry x1.15, vehicles x0.95.
+local LAG_INF, LAG_VEH = 0.3, 0.1
+function Gen.Geo(roomy)
+	if not roomy then return "mixed" end
+	return roomy < 0.25 and "tight" or roomy > 0.6 and "open" or "mixed"
+end
+function Gen.ContextMult(force, geo, scale)
+	local g = GEO_MULT[geo]
+	local m = g and g[force] or 1
+	local load = 1 - min(1, max(0, scale or 1))
+	return m * (force == "INF" and 1 + LAG_INF * load or 1 - LAG_VEH * load)
+end
+--- "<geometry>:<players>:<load>" for the brain's outcome keys, from the general's world (Geo, Lag, Threats).
+function Gen.Context(w)
+	local pvp = false
+	for _, t in ipairs(w.Threats or {}) do if t.Player then pvp = true break end end
+	return Gen.Geo(w.Geo) .. (pvp and ":pvp" or ":bots") .. ((w.Lag or 1) < 0.75 and ":lag" or ":ok")
 end
 
 --- Learned effectiveness of our class against a threat class (0..1).
@@ -253,8 +286,11 @@ function G:Utility(z, f, w, mz)
 	local lossWin = r > 1 and commit * (1 - sqrt(1 - 1 / (r * r))) or commit -- Lanchester square: winner's losses
 	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
 	local loss = p * lossWin + (1 - p) * 0.5 * commit
+	local fValue, zx, zy = PB.Field, z.Pos.x, z.Pos.y
+	-- What this ground already cost the side (its loss field, in cost units) is expected again.
+	if self.LossCh then loss = loss + fValue.At(self.LossCh, zx, zy, self.Now) * fValue.COST end
 	local wait = max(0, need - f) / max(w.Income or 1, 0.5)
-	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale
+	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale * (1 + fValue.At("stuck", zx, zy, self.Now))
 	return (gain - loss) / (1 + wait / cfg.Patience) / (1 + travel), need, e
 end
 
@@ -310,23 +346,68 @@ function G:PickRatio()
 	return tonumber(k) or self.Cfg.AssaultRatio
 end
 
---- Failed assaults on objective Id still remembered now (each one's weight halves every FailHalf s).
-function G:FailWeight(id)
-	local f = self.Failed and self.Failed[id]
-	if not f then return 0 end
-	return f.N * 0.5 ^ ((self.Now - f.At) / self.Cfg.FailHalf)
-end
 
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
-function G:EndAssault(main, took)
-	if main.Target ~= nil then
-		self.Failed = self.Failed or {}
-		if took then self.Failed[main.Target] = nil
-		else
-			self.Failed[main.Target] = { N = self:FailWeight(main.Target) + 1, At = self.Now }
-			self.Stats.Failures = (self.Stats.Failures or 0) + 1
-		end
+-- The general as a brain (dev/docs/BRAIN.md): an objective is an attempt "take:<zone>" whose tool is the force new
+-- resources go to (the purchase want). EndAssault resolves it: taken at a fair price = done; taken while losing over
+-- COSTLY x what it killed plus COSTLY_FLOOR = failed "costly"; not taken = failed, caused by the killer class that cost
+-- the most during the attempt (NoteLoss), or "held" when nothing died. Remedies: what is believed to answer a cause.
+Gen.Forces = { "INF", "LT", "IFV", "MBT", "SPG", "AA", "Transport" }
+Gen.Remedies = {
+	inf = { IFV = 0.75, INF = 0.75, LT = 0.75 }, at = { INF = 0.75, IFV = 0.75 }, light = { MBT = 0.75, IFV = 0.75 },
+	armor = { INF = 0.75, SPG = 0.75, MBT = 0.75 }, heavy = { INF = 0.75, SPG = 0.75 }, arty = { LT = 0.75, IFV = 0.75 },
+	air = { AA = 0.75 }, costly = { SPG = 0.75, MBT = 0.75 }, held = { SPG = 0.75, MBT = 0.75, INF = 0.75 },
+}
+Gen.COSTLY, Gen.COSTLY_FLOOR = 2, 150
+local FORCE_TOOLS = {}
+for _, f in ipairs(Gen.Forces) do FORCE_TOOLS[f] = { Prior = 0.5, Min = 60, Max = 900 } end
+local TRY_PROBE = { Progress = function() return 0 end, Done = function() return false end, Expected = 120 }
+
+--- Starts the attempt on objective ZoneId with a force the side can field (Roles); Cls: the enemy class there, whose
+--- learned counters (Gen.Eff) are the priors. Ends any attempt still open, without a lesson.
+function G:StartTry(zoneId, roles, cls, w)
+	local brain = PB.Brain
+	if not (brain and brain.New) or self.Cfg.Brain == false then return end
+	if not self.Brain then self.Brain = brain.New("general", FORCE_TOOLS, Gen.Remedies) end
+	if self.Try and not self.Try.Result then self.Try:Abort() end
+	local ok, exclude = {}, {}
+	for _, r in ipairs(roles or {}) do ok[r] = true end
+	for k in pairs(FORCE_TOOLS) do if not ok[k] then exclude[k] = true end end
+	local geo, scale = Gen.Geo(w and w.Geo), w and w.Lag or 1
+	local priors = {}
+	for k in pairs(FORCE_TOOLS) do
+		priors[k] = min(0.95, (cls and Gen.Seed[cls] and Gen.Eff(k, cls) or 0.5) * Gen.ContextMult(k, geo, scale))
 	end
+	local ctx = w and "@" .. Gen.Context(w) or ""
+	self.Try, self.TryLoss = self.Brain:Begin("take:" .. tostring(zoneId) .. ctx, TRY_PROBE, self.Now or 0, exclude, priors), {}
+	self.Try.Zone = zoneId
+end
+
+--- A loss of ours (Cost) to a killer of class Cls ("inf", "at", "armor"...), counted toward the open attempt's cause.
+function G:NoteLoss(cls, cost)
+	local l = self.TryLoss
+	if l and cls then l[cls] = (l[cls] or 0) + (cost or 0) end
+end
+
+function G:EndTry(main, took)
+	local try = self.Try
+	if not (try and not try.Result and main.Target ~= nil and try.Zone == main.Target) then return end
+	self.Try = nil
+	local now = self.Now or 0
+	if took then
+		local k = main.K0 and self.Stats.KilledCost - main.K0 or 0
+		local l = main.L0 and self.Stats.LostCost - main.L0 or 0
+		if l > Gen.COSTLY * k + Gen.COSTLY_FLOOR then try:Fail(now, "costly") else try:Finish("done", now) end
+		return
+	end
+	local cause, top = "held", 0
+	for c, v in pairs(self.TryLoss or {}) do if v > top then cause, top = c, v end end
+	try:Fail(now, cause)
+end
+
+function G:EndAssault(main, took)
+	self:EndTry(main, took)
+	if main.Target ~= nil and not took then self.Stats.Failures = (self.Stats.Failures or 0) + 1 end
 	if not main.K0 then return end
 	if not main.Learn then main.K0, main.L0 = nil, nil return end
 	local k, l = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0

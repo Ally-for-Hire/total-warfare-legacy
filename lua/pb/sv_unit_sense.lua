@@ -40,9 +40,29 @@ function Units.Refresh(cur, look, now)
 	if look.Visible then cur.Point, cur.LastSeen = look.Point, now end
 end
 
---- Whether a candidate may become a new target: one in sight, or the vehicle that hit this one in the last 6 s (heard).
-function Units.MayAcquire(u, c, visible, now)
-	return visible or (c.Unit ~= nil and c.Unit == u.LastAttacker and now - (u.LastHit or -99) < 6)
+--- Heard: the vehicle that last hit this one, while it is still within HEARD_R of where that shot came from (HitFrom).
+--- Moving off is what makes the knowledge stale, so a gun that keeps firing from one spot stays answerable.
+local HEARD_R2 = 600 * 600
+function Units.Heard(u, unit)
+	local from = u.HitFrom
+	return unit ~= nil and unit == u.LastAttacker and from ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(from) < HEARD_R2
+end
+
+--- Where the threat is (a Vector) or nil: the point the last hit came from (ThreatPt), while that knowledge holds. A
+--- known shooter (ThreatBy) while it is alive and within HEARD_R of that point; an unknown one while this unit is still
+--- within RELOCATE_DIST of the spot where it was hit (ThreatSpot). Callers aim from where the unit is now.
+local SPOT2 = Units.K.RELOCATE_DIST * Units.K.RELOCATE_DIST
+function Units.ThreatAt(u)
+	local p, by = u.ThreatPt, u.ThreatBy
+	if not p then return nil end
+	if by then return (by.Alive ~= false and by.Pos ~= nil and by.Pos:DistToSqr(p) < HEARD_R2) and p or nil end
+	local s = u.ThreatSpot
+	return (s ~= nil and u.Pos ~= nil and u.Pos:DistToSqr(s) < SPOT2) and p or nil
+end
+
+--- Whether a candidate may become a new target: one in sight, or one it hears.
+function Units.MayAcquire(u, c, visible)
+	return visible or Units.Heard(u, c.Unit)
 end
 
 function Unit:CanSee(point, targetCheck, arg)
@@ -125,6 +145,20 @@ local function AddCand(unit, npc, ply, d, power, con, ent)
 	SCands[SN] = c
 end
 local function ByD(a, b) return a.D < b.D end
+
+--- What killing candidate C is worth beyond its power: 1 + what it has killed of this side (its toll in the side's
+--- Intel, fading) over this vehicle's own price. The keys are the ones deaths are booked under (sv_intel.lua).
+function Units.TollMult(self, c, now)
+	local key
+	if c.Unit then key = c.Unit.Id
+	else
+		local sq = c.Npc and c.Npc.PB_Squad
+		if sq then sq.TollKey = sq.TollKey or "s" .. tostring(sq.Id) key = sq.TollKey
+		elseif c.Ply then c.Ply.PB_TollKey = c.Ply.PB_TollKey or "p" .. c.Ply:UserID() key = c.Ply.PB_TollKey end
+	end
+	if key == nil or not (PB.Intel and self.Base) then return 1 end
+	return 1 + PB.Intel.For(self.Base):TollOf(key, now) / math_max(self.Price or 100, 1)
+end
 local function SameTarget(a, b)
 	return (a.Unit and b.Unit == a.Unit) or (a.Ply and b.Ply == a.Ply) or (a.Npc and b.Npc == a.Npc) or (a.Con and b.Con == a.Con)
 end
@@ -222,8 +256,8 @@ function Unit:Sense(now)
 		local c = cands[i]
 		local pre = (0.5 + c.Power) / (1 + math_sqrt(c.D) / 2500)
 		if cur and SameTarget(c, cur) then pre = pre * 1.4 end
-		if self.LastAttacker and (c.Unit == self.LastAttacker) and now - self.LastHit < 6 then pre = pre * 2 end
 		if pinning and pinning(myBase, c.Unit or c.Npc or c.Ply, now) then pre = pre * 2 end -- it is fighting our infantry
+		pre = pre * Units.TollMult(self, c, now) -- it has been killing our side
 		if zPos then
 			local tp = c.Unit and c.Unit.Pos or (c.Npc or c.Ply or c.Ent):GetPos()
 			if tp:DistToSqr(zPos) < zr2 then pre = pre * 1.5 end
@@ -243,7 +277,7 @@ function Unit:Sense(now)
 		local vis = self:CanSee(point, IsTarget, c)
 		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
-		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis, now) then score = 0 end
+		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis) then score = 0 end
 		if score > bestScore then
 			best, bestScore = c, score
 			best.Visible, best.Point = vis, point
@@ -286,8 +320,8 @@ function Unit:ComputeAim(now)
 
 	if not tgt then
 		self.AimValid = false
-		local dir = self.ThreatDir
-		if dir and now - (self.ThreatTime or 0) < 15 then return muzzle + dir * 3000 end
+		local tp = Units.ThreatAt(self)
+		if tp then return tp + UP * 60 end
 		local w = self:WatchPoint(now)
 		if w then return w end
 		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60
@@ -510,8 +544,9 @@ function Unit:UpdateFire(now)
 	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).
 	if shield then
 		self.ShieldSince = self.ShieldSince or now
-		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint and self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then
-			self.ShieldSince, Units.Shielded = nil, (Units.Shielded or 0) + 1
+		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint then
+			if self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then Units.Shielded = (Units.Shielded or 0) + 1 end
+			self.ShieldSince = nil -- tried: another SHIELD_MAX of blocking before the next try
 		end
 	else
 		self.ShieldSince = nil

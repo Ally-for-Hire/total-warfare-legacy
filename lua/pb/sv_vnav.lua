@@ -91,7 +91,7 @@ function VN.FromArrays(t)
 	for c = 1, t.W * t.H do
 		for i = t.Start[c], t.Start[c + 1] - 1 do col[i] = c end
 	end
-	VN.Col, VN.N = col, #t.Z
+	VN.Col, VN.N, VN.RoomyCache = col, #t.Z, nil
 	VN.Off = {}
 	for d = 1, 8 do VN.Off[d] = DX[d] + DY[d] * t.W end
 	VN.Built, VN.Layout = t.Built, VERSION
@@ -476,6 +476,18 @@ function VN.Drove(pa, pb_)
 end
 
 --- A vehicle wedged at Pos facing Fwd: the edge it was trying counts against itself.
+--- Share of lane nodes a tank-sized hull (clearance class 3+, RADII[3]) fits: the map's room for armour, 0..1, or nil
+--- before the lanes exist. Counted once per lane set (RoomyCache is cleared when lanes are built or loaded).
+function VN.RoomyFrac()
+	if VN.RoomyCache then return VN.RoomyCache end
+	local cl, n = VN.Cl, VN.N
+	if not (cl and n and n > 0) then return nil end
+	local roomy = 0
+	for i = 1, n do if string_byte(cl, i) >= 3 then roomy = roomy + 1 end end
+	VN.RoomyCache = roomy / n
+	return VN.RoomyCache
+end
+
 function VN.Wedged(pos, fwd)
 	if not VN.Ready then return end
 	local i = NodeAt(pos.x, pos.y, pos.z)
@@ -510,11 +522,13 @@ local function AvoidPenalty(x, y, avoid)
 end
 
 --- A* over the lattice for class Need, node S to node G. Returns the node list from start to goal, or nil.
-function VN.Search(s, g, need, avoid, maxIter)
+function VN.Search(s, g, need, avoid, maxIter, loss)
 	SGen = SGen + 1
 	local gen, gen0 = SGen, VN.Gen
 	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
 	local w, step, z, trust, e, lB, col, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
+	local fValue, now = PB.Field, CurTime()
+	local stuck, lossC, fRead, lossK = fValue.Ch.stuck, loss and fValue.Ch[loss], fValue.Read, fValue.LOSS_K
 	local gc = col[g]
 	local gx, gy = (gc - 1) % w, math_floor((gc - 1) / w)
 	local function H(i)
@@ -554,9 +568,11 @@ function VN.Search(s, g, need, avoid, maxIter)
 					local len = step * DLEN[d]
 					local mul = 1 + (t == nil and UNKNOWN_K or (t < 0 and -t * FAIL_K or 0)) + (k == need and TIGHT_K or 0)
 					mul = mul + math_abs(z[nb] - zc) / len * STEEP_K
-					if avoid and #avoid > 0 then
+					if (avoid and #avoid > 0) or stuck or lossC then
 						local x, y = Center(nb)
-						mul = mul + AvoidPenalty(x, y, avoid)
+						if avoid then mul = mul + AvoidPenalty(x, y, avoid) end
+						if stuck then mul = mul + fRead(stuck, x, y, now) end
+						if lossC then mul = mul + lossK * fRead(lossC, x, y, now) end
 					end
 					local tg = cg + len * mul
 					if Stamp[nb] ~= gen or tg < GS[nb] then
@@ -637,7 +653,7 @@ function VN.Drain()
 		local req = table.remove(VN.Queue, 1)
 		local need = req.Opts.Need
 		local s, g = VN.Nearest(req.From, need), VN.Nearest(req.To, need, 6)
-		local cells = s and g and (s == g and { s } or VN.Search(s, g, need, req.Avoid))
+		local cells = s and g and (s == g and { s } or VN.Search(s, g, need, req.Avoid, nil, req.Opts.Loss))
 		st.Searches, st.Iter = st.Searches + 1, st.Iter + (VN.LastIter or 0)
 		if cells then
 			req.Callback(VN.Smooth(cells, need, req.To), "lane")

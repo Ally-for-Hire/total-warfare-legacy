@@ -11,30 +11,10 @@ local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1
 local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 
 --- Order = { Type = "capture"|"defend"|"attack"|"retreat"|"hold", Zone = ent|nil, Pos = Vector }
-local GIVEUP_MEMORY, GIVEUP_R2, GIVEUP_MAX = 90, 800 * 800, 16
-
---- Goals a vehicle was recycled short of (the watchdog), shared by every vehicle: { X, Y, At }, newest last, at most
---- GIVEUP_MAX. A recycle used to take the lesson with it, and the general sent the next vehicle to the same spot.
-Units.GoalFails = Units.GoalFails or {}
-function Units.GoalFailed(pos, now)
-	local l = Units.GoalFails
-	l[#l + 1] = { X = pos.x, Y = pos.y, At = now }
-	if #l > GIVEUP_MAX then table.remove(l, 1) end
-end
-
---- True when Pos is within 800 u of a goal a vehicle was recycled short of in the last GIVEUP_MEMORY s.
-function Units.GoalFailedNear(pos, now)
-	local l = Units.GoalFails
-	for i = #l, 1, -1 do
-		local g = l[i]
-		if now - g.At > GIVEUP_MEMORY then table.remove(l, i)
-		else
-			local dx, dy = g.X - pos.x, g.Y - pos.y
-			if dx * dx + dy * dy < GIVEUP_R2 then return true end
-		end
-	end
-	return false
-end
+--- A goal a vehicle was recycled short of (the watchdog) is ground the next vehicle would wedge on too: stuck weight
+--- there (PB.Field), which every route and every objective's travel cost already pay for.
+local GIVEUP_W, GIVEUP_R = 6, 800
+function Units.GoalFailed(pos) PB.Field.Deposit("stuck", pos.x, pos.y, GIVEUP_W, GIVEUP_R, CurTime()) end
 
 --- A goal a hull can stand on: dry at P and at SHORE_R u around it, else SHORE_STEP u toward the dry side when that spot
 --- is all dry too, else the nearest dry nav node (Units.DryNear), else nil. Water answers are cached per cell (Units.Wet).
@@ -187,7 +167,7 @@ function Unit:Repath(from)
 		self.Path = path or (from and { from, goal } or { goal }) -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = path == nil
 		self.PathIdx = 1
-	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
+	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious, Loss = PB.Field.LossOf(self.Base),
 		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or fp * 0.55) })
 end
 

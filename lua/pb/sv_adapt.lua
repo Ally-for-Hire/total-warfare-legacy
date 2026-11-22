@@ -123,7 +123,7 @@ function Meta:Choose(ctx, options)
 	local w, sum = {}, 0
 	for i = 1, n do
 		local o = options[i]
-		local v = Adapt.Weight(self:Estimate(ctx, o.Key, o.Prior), self.Sharp)
+		local v = Adapt.Weight(self:Estimate(ctx, o.Key, o.Prior), self.Sharp) * (o.Mult or 1) -- Mult: the caller's context weight
 		w[i] = v
 		sum = sum + v
 	end
