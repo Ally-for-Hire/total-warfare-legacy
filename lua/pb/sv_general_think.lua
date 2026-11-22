@@ -46,10 +46,12 @@ function G:PhaseHunts(t)
 	local w, cfg, zById = t.W, t.Cfg, t.ZById
 	-- Hunts: every fresh contact is also a candidate objective, sized by all the enemy that could join that fight, so an
 	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
+	-- Not where a vehicle was just recycled short of its goal (Units.GoalFailedNear): the next one would wedge there too.
 	local hunts = {}
+	local failed = PB.Units and PB.Units.GoalFailedNear
 	for _, t in ipairs(w.Threats or {}) do
 		local fresh = t.Player and t.Age <= cfg.HuntPlayerAge or (t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin)
-		if fresh and not Gen.InFoeBase(w, t.Pos) then
+		if fresh and not Gen.InFoeBase(w, t.Pos) and not (failed and failed(t.Pos, w.Now)) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
 				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player,

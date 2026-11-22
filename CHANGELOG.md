@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Commanders stop sending vehicles one after another to hunt at a spot the last one could not reach.
 - A vehicle that rolls over in a corner teaches its model to take corners slower, on that map from then on.
 - No hitch when the first infantry squad of a war spawns on maps without player starts (Empire maps).
 - No hitch on the first infantry missile of a war: its models, sound and warhead are loaded at map start.

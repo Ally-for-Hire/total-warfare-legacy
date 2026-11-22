@@ -11,14 +11,27 @@ local ROUTE_PRIOR, MODE_INDEX = { std = 0.6, wide = 0.5, alt = 0.35 }, { std = 1
 local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 
 --- Order = { Type = "capture"|"defend"|"attack"|"retreat"|"hold", Zone = ent|nil, Pos = Vector }
-local GIVEUP_MEMORY, GIVEUP_R2 = 90, 800 * 800
+local GIVEUP_MEMORY, GIVEUP_R2, GIVEUP_MAX = 90, 800 * 800, 16
 
---- True when Pos is near a goal this unit already failed to reach (ladder ran out twice) in the last GIVEUP_MEMORY s.
-function Unit:GoalBad(pos, now)
-	for i = #(self.BadGoals or {}), 1, -1 do
-		local g = self.BadGoals[i]
-		if now - g.At > GIVEUP_MEMORY then table.remove(self.BadGoals, i)
-		elseif pos and g.Pos:DistToSqr(pos) < GIVEUP_R2 then return true end
+--- Goals a vehicle was recycled short of (the watchdog), shared by every vehicle: { X, Y, At }, newest last, at most
+--- GIVEUP_MAX. A recycle used to take the lesson with it, and the general sent the next vehicle to the same spot.
+Units.GoalFails = Units.GoalFails or {}
+function Units.GoalFailed(pos, now)
+	local l = Units.GoalFails
+	l[#l + 1] = { X = pos.x, Y = pos.y, At = now }
+	if #l > GIVEUP_MAX then table.remove(l, 1) end
+end
+
+--- True when Pos is within 800 u of a goal a vehicle was recycled short of in the last GIVEUP_MEMORY s.
+function Units.GoalFailedNear(pos, now)
+	local l = Units.GoalFails
+	for i = #l, 1, -1 do
+		local g = l[i]
+		if now - g.At > GIVEUP_MEMORY then table.remove(l, i)
+		else
+			local dx, dy = g.X - pos.x, g.Y - pos.y
+			if dx * dx + dy * dy < GIVEUP_R2 then return true end
+		end
 	end
 	return false
 end
