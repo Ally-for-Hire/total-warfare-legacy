@@ -17,6 +17,8 @@ local function GroundAt(x, y, z)
 	return GOut.Hit and GOut.HitPos.z or nil
 end
 Units.GroundAt = GroundAt
+--- Up component of the ground's normal at the last GroundAt hit (1 = flat; 1 when the trace gave none).
+function Units.GroundNz() local n = GOut.HitNormal return n and n.z or 1 end
 
 --- Is there water at (X, Y) near height Z (the ground there, or Z when the ground is not found)? Point contents 24 u up.
 --- Ground: Z already is the ground height (no ground trace).

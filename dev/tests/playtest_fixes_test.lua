@@ -362,7 +362,7 @@ return function(check, root)
 	CurTime = function() return gClock end
 	util.TraceLine = function(t) -- flat ground at z = 0 everywhere
 		local o = t.output or {}
-		o.Hit, o.HitPos = true, Vector(t.start.x, t.start.y, 0)
+		o.Hit, o.HitPos, o.HitNormal = true, Vector(t.start.x, t.start.y, 0), Vector(0, 0, 1)
 		return o
 	end
 	local humans = {}
@@ -456,6 +456,17 @@ return function(check, root)
 	g:DormantSlow(gClock + 1)
 	humans[1], util.IsInWorld = nil, savedIW
 	check(g.Ghost == false and math.abs(gp.P.x) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6, "ghost: with no clear spot in the world it settles back where it started ghosting")
+	-- Steep ground everywhere ahead (a mountainside): a ghost keeps the pitch and roll it had, so set down there it tipped
+	-- over and rocked in place; it goes back where it started ghosting instead.
+	gp.P, gw.P = Vector(0, 0, 50), Vector(0, 60, 20)
+	g.Pos, g.Path, g.PathIdx, g.Arrived, g.InHold, g.WantsMove = Vector(0, 0, 50), { Vector(1000, 0, 8), Vector(2000, 0, 8) }, 1, false, false, true
+	g:StartGhost(gClock)
+	for _ = 1, 2 do gClock = gClock + 1 g:GhostStep(gClock) end
+	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.HitPos, o.HitNormal = true, Vector(t.start.x, t.start.y, 0), Vector(0, 0, t.start.x > 100 and 0.5 or 1) return o end
+	humans[1] = { Alive = function() return true end, GetPos = function() return Vector(gp.P.x, 2000, 0) end }
+	g:DormantSlow(gClock + 1)
+	humans[1], util.TraceLine = nil, flat
+	check(g.Ghost == false and math.abs(gp.P.x) < 1e-6, "ghost: with only steep ground near it settles back where it started ghosting")
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
 	gp.P, gp.A, gw.P, gw.A = Vector(0, 0, 50), { p = 0, y = 0, r = 0 }, Vector(0, 60, 20), { p = 0, y = 0, r = 0 }

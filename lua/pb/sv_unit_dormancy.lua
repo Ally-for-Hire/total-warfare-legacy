@@ -12,8 +12,9 @@ local SLEEP_CALM = 15 -- no threat or hit for this long before a vehicle may sle
 local GHOST_FAR2, GHOST_NEAR2, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 250, 45
 -- Ground for a ghost step is found near the route's own height (its waypoints lie on real floors) and accepted within
 -- GHOST_DZ of it: traced from the ghost's last height, a road the trace passes through (a prop road over a void) dropped
--- it to the floor below, and step by step out of the world.
-local GHOST_DZ = 150
+-- it to the floor below, and step by step out of the world. A ghost keeps the pitch and roll it had, so it is set down
+-- only where the ground's normal is within ~37 degrees of vertical (SETTLE_NZ): on a mountainside it tipped over.
+local GHOST_DZ, SETTLE_NZ = 150, 0.8
 
 -- Dormancy ---------------------------------------------------------------------------------------
 -- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
@@ -216,7 +217,7 @@ local SFrom, STo, SMins, SMaxs, SWet = Vector(), Vector(), Vector(), Vector(), V
 --- lie within DZ of Z (Z a known floor height: a route waypoint, or a ghost's ride height less RideH).
 function Unit:ClearAt(x, y, z, dz)
 	local g = GroundAt(x, y, z)
-	if not g or dz and math.abs(g - z) > dz then return nil end
+	if not g or dz and (math.abs(g - z) > dz or Units.GroundNz() < SETTLE_NZ) then return nil end
 	SWet:SetUnpacked(x, y, g + 24)
 	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
 	if util.IsInWorld and not util.IsInWorld(SWet) then return nil end -- the world check would recycle it there
@@ -253,9 +254,10 @@ function Unit:Settle()
 	end
 	if not g then -- set down blind at the route's height (a prop road the ground trace misses) while that is in the world
 		g = GroundAt(x, y, floor)
+		local steep = g ~= nil and Units.GroundNz() < SETTLE_NZ
 		if not g or math.abs(g - floor) > GHOST_DZ then g = floor end
 		SWet:SetUnpacked(x, y, g + 24)
-		if self.GhostFrom and util.IsInWorld and not util.IsInWorld(SWet) then -- inside a block: back where it started ghosting
+		if self.GhostFrom and (steep or util.IsInWorld and not util.IsInWorld(SWet)) then -- a block or a mountainside: back where it started ghosting
 			x, y, g = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
 		end
 		Units.SettleBlind = (Units.SettleBlind or 0) + 1
