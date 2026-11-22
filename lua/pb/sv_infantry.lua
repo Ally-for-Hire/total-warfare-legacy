@@ -335,6 +335,7 @@ end
 function Inf.SquadOf(ent)
 	if not IsValid(ent) then return nil end
 	if ent.PB_Squad then return ent.PB_Squad end
+	if ent.PB_ATM and ent.PB_ATM.Squad then return ent.PB_ATM.Squad end -- a squad's guided missile
 	local owner = ent.GetOwner and ent:GetOwner()
 	return IsValid(owner) and owner.PB_Squad or nil
 end

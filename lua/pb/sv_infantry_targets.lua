@@ -80,7 +80,7 @@ end
 
 -- Attribution: which infantry weapon hurt a PB unit (guided missile or ACF SWEP), so kills can be credited ------------
 local function InfantryKind(infl, att)
-	if IsValid(infl) and infl.PB_ATMissile then return "missile", infl.PB_ATM end
+	if IsValid(infl) and infl.PB_ATMissile then return "missile", infl.PB_ATM, infl.PB_ATM and infl.PB_ATM.Squad end
 	local own = IsValid(infl) and (infl.Owner or infl:GetOwner())
 	local squad = IsValid(own) and own.PB_Squad or IsValid(att) and att.PB_Squad
 	if not squad then return end
@@ -90,8 +90,8 @@ local function InfantryKind(infl, att)
 	local shooter = IsValid(own) and own or att
 	local sm = IsValid(infl) and infl.PB_ATM or IsValid(shooter) and shooter.PB_SwepM
 	if sm and CurTime() - sm.Born > 8 then sm = nil end
-	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and sm) then return "swep", sm end
-	return "smallarms"
+	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and sm) then return "swep", sm, squad end
+	return "smallarms", nil, squad
 end
 
 local function Amount(result)
@@ -103,10 +103,10 @@ end
 hook.Add("ACF_OnDamageEntity", "PB_InfantryAT", function(ent, result, dmgInfo)
 	local u = ent.PB_Unit
 	if not (u and u.Alive and dmgInfo and dmgInfo.GetInflictor) then return end
-	local kind, m = InfantryKind(dmgInfo:GetInflictor(), dmgInfo.GetAttacker and dmgInfo:GetAttacker())
+	local kind, m, squad = InfantryKind(dmgInfo:GetInflictor(), dmgInfo.GetAttacker and dmgInfo:GetAttacker())
 	if not kind then return end
 	local dmg = Amount(result)
-	if kind ~= "smallarms" then u.InfHit, u.InfHitT, u.InfHitM = kind, CurTime(), m end
+	if kind ~= "smallarms" then u.InfHit, u.InfHitBy, u.InfHitM = kind, squad and "s" .. tostring(squad.Id), m end
 	if m then
 		m.Dmg = m.Dmg + dmg
 		if m.Squad then m.Squad.ATDmg = (m.Squad.ATDmg or 0) + dmg end -- squad composition score (Inf.ComposeAT)
@@ -115,7 +115,7 @@ hook.Add("ACF_OnDamageEntity", "PB_InfantryAT", function(ent, result, dmgInfo)
 end)
 
 hook.Add("PB_UnitDied", "PB_InfantryAT", function(u)
-	if not (u.InfHit and CurTime() - (u.InfHitT or 0) < 20) then return end
+	if not (u.InfHit and u.InfHitBy ~= nil and u.LastBy == u.InfHitBy) then return end -- the squad hit it last
 	local m = u.InfHitM
 	if m then
 		m.Killed = true

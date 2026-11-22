@@ -1587,6 +1587,7 @@ dofile(Root .. "dev/tests/damage_toll_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/attribution_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/threat_fade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/toll_paid_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/at_kill_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/trap_field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
