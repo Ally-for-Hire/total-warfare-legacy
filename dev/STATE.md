@@ -814,3 +814,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-21: STATE 202 slice 4: hot zone (pb_hot_zone): a rotating, announced objective worth x2 to every general.
 - 2026-11-21: STATE 202 slice 4: hot zone checked live (rotates, both generals retarget, one captured it); console line added.
 - 2026-11-21: STATE 225: a war's generals draw different doctrines (both raider twice live).
+- 2026-11-21: STATE 202 slice 4: hot zone supply prize rejected (sim identical: sides at the unit cap).
