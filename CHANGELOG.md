@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles leapfrogging toward the enemy now cover by position: the one a bound ahead waits for its friends while they close, then moves on, and never waits on a friend that is stuck.
 - A holding vehicle whose gun is blocked by cover edges forward until its gun clears, and gives up after a hull length instead of nudging on a timer.
 - A side stops singling out a shooter once it has made that shooter pay back what it cost, instead of carrying the grudge on a timer.
 - A side holding the hot zone no longer scraps a healthy vehicle and buys it straight back again and again.

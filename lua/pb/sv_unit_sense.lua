@@ -424,32 +424,33 @@ function Unit:WatchPoint(now)
 	return w
 end
 
--- Bounding overwatch: advancing on an objective near the enemy with at least one friend on the same objective, a vehicle
--- alternates BOUND_DT s of driving with BOUND_DT s halted, hull to the threat (Unit:Drive's hold branch), and the two
--- halves of a group are out of step (by unit id), so one half covers while the other moves. Near contact only (a
--- target, a standing threat, or a watched contact); plain travel is never slowed. Friends counted once a second.
--- A vehicle with no progress for two halves (ProgT, Unit:NoProgress) is wedged or crawling: it drives, it does not cover.
-local BOUND_DT, BOUND_NEAR2 = 9, 2500 * 2500
+-- Bounding overwatch: advancing on an objective near the enemy (a target, a standing threat, or a watched contact), a
+-- vehicle a bound (BOUND_LEN) ahead of its friends on the same objective halts, hull to the threat (Unit:Drive's hold
+-- branch), and covers them while they close; it moves on once one draws level, and the friend that gets a bound ahead
+-- covers next. Friends that are not getting closer (wedged, crawling, holding) are not covered, so nobody waits on them,
+-- and plain travel is never slowed. Friends are counted once a second; their closing is read between two counts.
+local BOUND_LEN, BOUND_CLOSE, BOUND_NEAR2 = 750, 32, 2500 * 2500
 function Unit:Overwatching(now)
 	local o = self.Order
-	if not o or o.Type ~= "capture" or self.Arrived or self.InHold or not self.Pos then self.Overwatch = false return false end
-	local contact = (self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil
-	if not contact or now - (self.ProgT or now) > 2 * BOUND_DT then self.Overwatch = false return false end
+	local contact = o and o.Type == "capture" and o.Pos and not self.Arrived and not self.InHold and self.Pos
+		and ((self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil)
+	if not contact then self.Overwatch, self.BoundHalt, self.BoundFd = false, false, nil return false end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
-		local friends, rank = 0, 0
+		local goal, friends, fd = o.Pos, 0, math.huge
 		for _, f in ipairs(Units.List) do
 			if f ~= self and f.Alive and f.Pos and f.Base == self.Base and f.Order and f.Order.Zone == o.Zone and f.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
 				friends = friends + 1
-				if (f.Id or 0) < (self.Id or 0) then rank = rank + 1 end
+				local d = f.Pos:Distance(goal)
+				if d < fd then fd = d end
 			end
 		end
-		self.BoundFriends, self.BoundRank = friends, rank
+		local lead, closing = fd - self.Pos:Distance(goal), self.BoundFd ~= nil and self.BoundFd - fd >= BOUND_CLOSE
+		self.BoundFriends, self.BoundFd = friends, friends > 0 and fd or nil
+		self.BoundHalt = closing and lead >= (self.BoundHalt and 0 or BOUND_LEN)
 	end
-	-- Turns by rank among the bounding friends (ids of one parity would halt together and cover nobody).
-	local halt = (self.BoundFriends or 0) > 0 and (math.floor(now / BOUND_DT) + (self.BoundRank or 0)) % 2 == 1
-	self.Overwatch = halt
-	return halt
+	self.Overwatch = self.BoundHalt == true
+	return self.Overwatch
 end
 
 -- Tactic label (the HUD's pb_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is

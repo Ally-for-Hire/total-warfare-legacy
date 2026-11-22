@@ -318,42 +318,46 @@ return function(check, root)
 		PB.Intel, PB.CV.EngageRange = savedIntel, savedER
 	end
 
-	-- Bounding overwatch: two vehicles on one objective near contact take turns halting; alone or far from contact, never.
+	-- Bounding overwatch: a vehicle a bound ahead of its advancing friends on its objective near contact halts to cover; it
+	-- covers while they close and moves on once one passes it, so the turn passes by position, not by a clock. A friend that
+	-- stops closing (wedged) frees it. Alone or far from contact, never.
 	do
 		local zn = {}
-		local function V(id) return setmetatable({ Id = id, Alive = true, Base = "a", Pos = Vector(id * 100, 0, 0), ThreatTime = 95,
-			ThreatPt = Vector(5000, 0, 0), ThreatSpot = Vector(id * 100, 0, 0), ThreatBy = false,
-			Order = { Type = "capture", Zone = zn } }, PB.Units.Meta) end
-		local a, b = V(1), V(2)
+		local goal = Vector(10000, 0, 0)
+		local function V(id, x) return setmetatable({ Id = id, Alive = true, Base = "a", Pos = Vector(x, 0, 0), ThreatTime = 95,
+			ThreatPt = Vector(x + 3000, 0, 0), ThreatSpot = Vector(x, 0, 0), ThreatBy = false,
+			Order = { Type = "capture", Zone = zn, Pos = goal } }, PB.Units.Meta) end
+		local function Step(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime, u.ThreatSpot = t - 1, u.Pos u:Overwatching(t) end end
+		local a, b = V(1, 0), V(2, -300)
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 		PB.Units.List[1], PB.Units.List[2] = a, b
-		local h1, h2 = a:Overwatching(100), b:Overwatching(100)
-		check(h1 ~= h2, "overwatch: of two vehicles advancing on one objective near contact, one halts while the other moves")
-		a.ThreatTime, b.ThreatTime = 105, 105 -- still in contact
-		check(a:Overwatching(109) == h2 and b:Overwatching(109) == h1, "overwatch: they swap every 9 s")
-		local halted = h2 and a or b
-		halted.ProgT = 85 -- no progress for 24 s (wedged, rocking in place): it drives instead of covering
-		check(halted:Overwatching(109) == false and halted.Overwatch == false, "overwatch: a vehicle making no progress never halts to cover")
-		halted.ProgT = nil
+		Step(100, a, b)
+		check(not a.Overwatch and not b.Overwatch, "overwatch: friends within a bound of each other both advance")
+		a.Pos, b.Pos = Vector(1000, 0, 0), Vector(-200, 0, 0)
+		Step(101, a, b)
+		check(a.Overwatch and not b.Overwatch, "overwatch: a bound ahead of its friend, the leader halts to cover; the friend moves up")
+		b.Pos = Vector(200, 0, 0)
+		Step(102, a, b)
+		check(a.Overwatch, "overwatch: the leader covers while its friend closes")
+		Step(103, a, b)
+		check(not a.Overwatch, "overwatch: a friend that stopped closing (wedged) frees the leader")
+		Step(104, a, b)
+		check(not a.Overwatch, "overwatch: a friend that is not advancing never makes the leader halt again")
+		b.Pos = Vector(700, 0, 0) Step(105, a, b)
+		a.Pos, b.Pos = Vector(1100, 0, 0), Vector(1900, 0, 0) Step(106, a, b)
+		check(b.Overwatch and not a.Overwatch, "overwatch: once the friend is a bound ahead the turn passes: it covers, the old leader moves")
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
-		check(a:Overwatching(120) == false and a:Overwatching(129) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
+		a.Pos = Vector(5000, 0, 0)
+		check(a:Overwatching(120) == false and a:Overwatching(122) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
 		PB.Units.List[2] = nil
 		b.BoundAt = 0
-		check(b:Overwatching(130) == false and b:Overwatching(139) == false, "overwatch: a vehicle alone never halts")
+		Step(130, b) Step(132, b)
+		check(not b.Overwatch, "overwatch: a vehicle alone never halts")
 		b.Order.Type = "defend"
 		check(b:Overwatching(140) == false, "overwatch: only while advancing on a capture")
 		PB.Units.List[1] = nil
-		-- Ids of the same parity (live: units 19 and 21 covered each other at once, both halted, 31 s): turns follow each
-		-- vehicle's rank among its bounding friends, not its id.
-		local c, d = V(19), V(21)
-		PB.Units.List[1], PB.Units.List[2] = c, d
-		local split = true
-		for t = 100, 136, 3 do
-			c.ThreatTime, d.ThreatTime = t - 1, t - 1
-			if c:Overwatching(t) == d:Overwatching(t) then split = false end
-		end
-		check(split, "overwatch: two friends with ids of one parity still take turns")
-		PB.Units.List[1], PB.Units.List[2] = nil, nil
+		local src = io.open(root .. "lua/pb/sv_unit_sense.lua"):read("*a")
+		check(not src:find("BOUND_DT", 1, true) and not src:find("math.floor(now /", 1, true), "overwatch: turns pass by position, no bound clock")
 	end
 
 	-- Health by events (dev/docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
