@@ -89,17 +89,18 @@ Steps (each lands with the code it deletes):
 3. DONE (STATE 275): the general reads the field: `G:Utility` adds the side's loss weight at the objective (x
    `Field.COST`) to the expected loss, and travel pays 1 + its stuck weight; `FailWeight`, `Cfg.Stalemate` and
    `Units.GoalFails` are gone (a failed goal is a stuck deposit, `Units.GoalFailed`).
-4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use, without their
-   cooldowns (`YIELD_EVERY`, `UPGRADE_EVERY`, `TRADE_AFTER`, `TRADE_EVERY`): a trade is an attempt whose result
-   (did the side lose less afterwards) moves the confidence that the next one pays.
+4. DONE (STATE 276): one slot rule, `Cmd.Reassign`: a base holding every slot it may gives one up (`Quota.Victim`)
+   to a starved rival, to squads, or to an upgrade, with no cooldown (`YIELD_EVERY`, `UPGRADE_EVERY`, `TRADE_AFTER`,
+   `TRADE_EVERY` deleted): the freed slot gates the next, since nothing goes again until it is filled. Whether
+   trading for infantry pays is learned where the want is drawn (the general's counter and brain), not per trade.
 5. Timer gates to evidence: `Cfg.WantHold` (a want stays while its confidence holds, not for 90 s), `GIVEUP_MEMORY`,
    `FailHalf`, `TollHalf` and the like, each replaced by the outcome it stands for.
 
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
   whether killing a contact pays is learned instead of weighted (TollWorth stays the prior).
-- DONE (STATE 271): an INF want with the vehicle share full trades the cheapest calm vehicle for squads
-  (`Quota.TradeVictim`: the want held `TRADE_AFTER` 30 s, one per `TRADE_EVERY` 90 s, one vehicle always kept).
+- DONE (STATE 271, timers removed in 276): an INF want with the vehicle share full trades the cheapest calm vehicle
+  for squads, one vehicle always kept.
 - DONE (STATE 269): the purchase want is held `Cfg.WantHold` 90 s per threat class instead of re-drawn every think.
 - Controls learning for driving (item 3 above).
 

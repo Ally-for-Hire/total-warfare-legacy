@@ -59,7 +59,7 @@ engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategi
    Infantry is one of the options (`INF`, while infantry is on): a general that wants infantry buys no vehicle and
    its empty vehicle slots become squads instead (`Inf.WarSlots`, two per slot, anti-tank teams while the want is
    against armour). With every slot filled, the commander trades its cheapest calm vehicle no player is near for
-   squads once the want has lasted 30 s (`Quota.TradeVictim`, one per 90 s, the last vehicle kept). A dug-in objective (enemy estimate `Gen.DUG_IN` 600 or more, `Cfg.DugIn`) halves infantry's draw
+   squads (`Cmd.Reassign`, `Quota.Victim`; the last vehicle kept; the freed war slot stops a second trade). A dug-in objective (enemy estimate `Gen.DUG_IN` 600 or more, `Cfg.DugIn`) halves infantry's draw
    weight (`Gen.DugInMult`, an option `Mult` in `PB.Adapt` Choose), so armour answers a fortress.
 5. **Learning**: every PB death reports the killer's class did well against the victim's class and the victim's
    badly against the killer's, weighted by victim cost / killer cost (0.2..1) and capped per source (`PB.Adapt`).

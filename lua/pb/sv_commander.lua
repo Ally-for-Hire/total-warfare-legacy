@@ -69,64 +69,43 @@ local function Roster(base)
 	return out, starved
 end
 
--- Handing slots back ------------------------------------------------------------------------------------------------
--- The cap rules live in sv_quota.lua. An over-share base whose rival is starved at a full cap hands back one dormant
--- vehicle no player is near every YIELD_EVERY s (recycled with the usual refund).
+-- A slot's most valuable use ---------------------------------------------------------------------------------------
+-- The cap rules live in sv_quota.lua. A base holding every slot it may gives one back (Quota.Victim: asleep first, else
+-- its cheapest calm vehicle, never one a player is near; recycled with the usual refund) when the slot is worth more
+-- elsewhere: to a starved rival while the global cap is full, to squads while its general wants infantry (the last
+-- vehicle stays; the freed slot becomes a war slot), or to a vehicle UPGRADE_GAIN times better while supply piles up
+-- (the next purchase costs at least that much: s.UpgradeMin). The freed slot gates the next: nothing goes again until
+-- the slot is filled, so no timer is needed.
 if not (PB.Quota and PB.Quota.AtCap) and include then include("pb/sv_quota.lua") end -- hot reload: the cap rules load first
 local Quota = PB.Quota
-local YIELD_EVERY, YIELD_FAR2 = 30, 3000 * 3000
+local FAR2 = 3000 * 3000
+local STAT = { yield = "Yielded", trade = "Traded", upgrade = "Upgrades" }
 
-local function Yield(base, s, mine, now)
-	if now < (s.YieldAt or 0) or Quota.Used() < Quota.GlobalCap() then return end
+local function Reassign(base, s, mine, now, r)
+	if s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
 	local over, share = Quota.OverShare(base, #mine)
-	if not over or #mine <= share then return end
-	-- A dormant vehicle first, else the cheapest calm one (Quota.Calm): war vehicles are rarely asleep, and live ws71
-	-- gm_construct yielded twice in 900 s while the starved rival sat on 1646 supply with two vehicles.
-	local pick, pickP
-	for _, u in ipairs(mine) do
-		if u.Alive and not u.Inserted and (u.Dormant or Quota.Calm(u, now)) and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
-			local p = u.Dormant and -1 or (u.Entry and V.Price(u.Entry) or 0)
-			if not pickP or p < pickP then pick, pickP = u, p end
-		end
+	local why, maxP, keep, top
+	if over and #mine > share and Quota.Used() >= Quota.GlobalCap() then why = "yield"
+	elseif r and r.Want == "INF" and (s.FreeSlots or 0) == 0 then why, keep = "trade", true
+	else
+		local points = base:GetPoints()
+		if points < Quota.UPGRADE_RICH or not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
+		top = 0
+		for _, e in ipairs(Roster(base)) do local p = V.Price(e) if p <= points and p > top then top = p end end
+		why, maxP = "upgrade", top / Quota.UPGRADE_GAIN
 	end
-	if not pick then return end
-	s.YieldAt = now + YIELD_EVERY
-	s.Stats.Yielded = (s.Stats.Yielded or 0) + 1
-	print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share))
-	pick:Recycle()
-end
-Cmd.Yield = Yield
-
--- At the cap with supply to spare: trade the cheapest calm vehicle for the best affordable one (Quota.UpgradeVictim).
-local function Upgrade(base, s, mine, now)
-	if now < (s.UpgradeAt or 0) or s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
-	if not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
-	local points = base:GetPoints()
-	if points < Quota.UPGRADE_RICH then return end
-	local top = 0
-	for _, e in ipairs(Roster(base)) do local p = V.Price(e) if p <= points and p > top then top = p end end
-	local u = Quota.UpgradeVictim(mine, top, V.Price, Units.NearestHuman2, YIELD_FAR2, now)
+	local u = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, maxP, keep)
 	if not u then return end
-	s.UpgradeAt, s.UpgradeMin = now + Quota.UPGRADE_EVERY, V.Price(u.Entry) * Quota.UPGRADE_GAIN
-	s.Stats.Upgrades = (s.Stats.Upgrades or 0) + 1
-	print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), tostring(u.Entry.Name), V.Price(u.Entry), top, points))
+	s.Stats[STAT[why]] = (s.Stats[STAT[why]] or 0) + 1
+	local name = tostring(u.Entry and u.Entry.Name or "a vehicle")
+	if why == "upgrade" then
+		s.UpgradeMin = V.Price(u.Entry) * Quota.UPGRADE_GAIN
+		print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(u.Entry), top, base:GetPoints()))
+	elseif why == "trade" then print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), name))
+	else print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share)) end
 	u:Recycle()
 end
-Cmd.Upgrade = Upgrade
-
--- The general wants infantry but every vehicle slot this base may hold is filled: free one for squads (Quota.TradeVictim).
-local function Trade(base, s, mine, now, r)
-	if not (r and r.Want == "INF") then s.InfSince = nil return end
-	s.InfSince = s.InfSince or now
-	if now < (s.TradeAt or 0) or (s.FreeSlots or 0) > 0 or not Quota.AtCap(base, #mine + s.Pending) then return end
-	local u = Quota.TradeVictim(mine, s.InfSince, now, V.Price, Units.NearestHuman2, YIELD_FAR2)
-	if not u then return end
-	s.TradeAt = now + Quota.TRADE_EVERY
-	s.Stats.Traded = (s.Stats.Traded or 0) + 1
-	print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), tostring(u.Entry.Name)))
-	u:Recycle()
-end
-Cmd.Trade = Trade
+Cmd.Reassign = Reassign
 
 local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
@@ -302,9 +281,7 @@ PB.Sched.Every("commander", 1, function(now)
 				end
 				done()
 				done = PB.Sched.Span("commander.produce")
-				Yield(base, s, mine, now)
-				Upgrade(base, s, mine, now)
-				Trade(base, s, mine, now, r)
+				Reassign(base, s, mine, now, r)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 				done()
 			end

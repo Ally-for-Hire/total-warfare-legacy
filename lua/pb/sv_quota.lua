@@ -43,48 +43,34 @@ function Q.AtCap(base, own)
 	return own - bonus >= base:GetMaxUnits() or Q.Used() - bonus >= Q.GlobalCap() or Q.OverShare(base, own) or false
 end
 
--- Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the 2500 ceiling,
--- where income is lost; live peaks at a fair share of 2: 1617-1922) hands
--- back its cheapest calm vehicle no player is near once the best it can afford costs UPGRADE_GAIN times more. Calm:
--- asleep, or no target and neither threatened nor hit for UPGRADE_CALM s (live, war units are rarely asleep).
-Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_EVERY, Q.UPGRADE_CALM = 1500, 1.5, 60, 20
+-- Giving a slot up (the commander's Reassign): the vehicle that goes is the least useful one, asleep first, else the
+-- cheapest calm one (asleep, or no target and neither threatened nor hit for UPGRADE_CALM s: live, war units are
+-- rarely asleep). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
+-- 2500 ceiling, where income is lost) trades one for the best it can afford when that costs UPGRADE_GAIN times more.
+Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_CALM = 1500, 1.5, 20
 function Q.Calm(u, now)
 	return u.Dormant or not u.Target and now - (u.ThreatTime or -1e9) > Q.UPGRADE_CALM and now - (u.LastHit or -1e9) > Q.UPGRADE_CALM
 end
---- The vehicle to recycle for an upgrade to one costing Top, or nil. PriceOf(entry) prices a vehicle; Nearest2(pos) is
---- the squared distance to the nearest player, who must be farther than Far2.
-function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2, now)
-	local best, bestP
-	for _, u in ipairs(mine) do
-		if u.Alive and not u.Inserted and u.Entry and Q.Calm(u, now) then
-			local p = priceOf(u.Entry)
-			if p * Q.UPGRADE_GAIN <= top and (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
-		end
-	end
-	return best
-end
-
---- Trades: a general that wants infantry (purchase want INF) while its base can buy no vehicle slot gives one back
---- for squads (Inf.WarSlots), once the want has lasted TRADE_AFTER s, at most once per TRADE_EVERY s, always keeping
---- one vehicle. The victim: the cheapest calm vehicle no player is near (squared distance Nearest2 above Far2), or nil.
-Q.TRADE_AFTER, Q.TRADE_EVERY = 30, 90
-function Q.TradeVictim(mine, since, now, priceOf, nearest2, far2)
-	if not since or now - since < Q.TRADE_AFTER then return end
+--- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
+--- squared distance), priced at most MaxP (PriceOf(entry); nil: any), asleep before awake, then cheapest; with Keep,
+--- never the last live vehicle.
+function Q.Victim(mine, now, priceOf, nearest2, far2, maxP, keep)
 	local alive, best, bestP = 0
 	for _, u in ipairs(mine) do
 		if u.Alive then
 			alive = alive + 1
-			if not u.Inserted and u.Entry and Q.Calm(u, now) then
-				local p = priceOf(u.Entry)
-				if (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
+			if not u.Inserted and Q.Calm(u, now) then
+				local p = u.Entry and priceOf(u.Entry) or 0
+				local rank = u.Dormant and p - 1e6 or p
+				if (not maxP or p <= maxP) and (not bestP or rank < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, rank end
 			end
 		end
 	end
-	if alive >= 2 then return best end
+	if not keep or alive >= 2 then return best end
 end
 
 --- Is a vehicle slot of a base holding Own vehicles its own to refill (within its fair share of Global among Nb active
---- bases, plus Bonus hot zone slots)? A base over that hands slots back instead (Yield): an upgrade there gives the
+--- bases, plus Bonus hot zone slots)? A base over that hands slots back instead (Reassign): an upgrade there gives the
 --- slot to a rival.
 function Q.OwnSlot(own, global, nb, bonus) return (nb or 1) < 2 or own - (bonus or 0) <= Q.Share(global, nb) end
 
