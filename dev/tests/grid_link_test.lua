@@ -9,6 +9,11 @@ return function(check)
 	local crest = function(p, q) return not ((p.x == 0 and q.x == 420) or (p.x == 420 and q.x == 0)) end -- the straight line hits
 	local hill = function(x, y) return Vector(x, y, 50) end
 	check(nav.GridLink(a, b, 420, function() return true end, hill) == true, "grid link: a clear straight link stays")
+	-- ws57 emp_blackmountain: two never-hit losses fell 300-600 u off mountain roads; a clear trace 40 u above both nodes
+	-- said nothing about the ground between them (a gorge is air).
+	check(nav.GridLink(a, b, 420, function() return true end, function(x, y) return Vector(x, y, -600) end) == false, "grid link: a gorge between nodes is no link")
+	check(nav.GridLink(a, b, 420, function() return true end, function() return nil, "miss" end) == false, "grid link: no ground between nodes is no link")
+	check(nav.GridLink(a, b, 420, function() return true end, function() return nil, "wet" end) == true, "grid link: water between nodes is left to the wet links")
 	check(nav.GridLink(a, b, 420, crest, hill) == true, "grid link: a crest between the nodes links through its top")
 	check(nav.GridLink(a, b, 420, function() return false end, hill) == false, "grid link: a wall stays a wall")
 	check(nav.GridLink(a, b, 420, crest, function() return nil, "miss" end) == false, "grid link: no ground at the bend, no link")

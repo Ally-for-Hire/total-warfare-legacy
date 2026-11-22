@@ -434,10 +434,13 @@ Nav.GRID_BEND_GRADE = 0.3
 function Nav.GridLink(a, b, spacing, clear, ground)
 	local lim = spacing * 0.55
 	if math.abs(a.z - b.z) >= lim then return false, "dz" end
-	if clear(a, b) then return true end
+	-- The ground between: a clear trace above both nodes says nothing about a gorge under it (live ws57 emp_blackmountain:
+	-- vehicles off mountain roads, 300-600 u down). Water there is left to the wet links (Nav.WetLinks).
 	local m, why = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
+	if m then m.z = m.z + 4 end
+	if why ~= "wet" and (not m or m.z < (a.z + b.z) * 0.5 - lim * 0.5) then return false, "gap" end
+	if clear(a, b) then return true end
 	if not m then return false, "mid_" .. tostring(why) end
-	m.z = m.z + 4
 	local rise = spacing * 0.5 * Nav.GRID_BEND_GRADE
 	if math.abs(m.z - (a.z + b.z) * 0.5) >= rise then return false, "bend" end
 	if math.abs(m.z - a.z) >= lim * 0.5 or math.abs(m.z - b.z) >= lim * 0.5 then return false, "steep" end

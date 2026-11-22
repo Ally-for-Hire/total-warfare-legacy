@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicle routes no longer jump gorges between two points of a mountain road.
 - A vehicle that flips while you are watching is no longer written off after 16 seconds: it gets its righting help once
   out of sight.
 - Vehicles no longer drift off causeway edges at corners, and one that got wet plans a fresh dry way on instead of
