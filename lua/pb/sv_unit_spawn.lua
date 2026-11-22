@@ -238,7 +238,6 @@ end
 
 --- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call
 --- (2, 4, 8 ... 30 s) and the vehicle carries on; the error is reported once per call name. Returns the call's success.
-Units.AIOFaults = Units.AIOFaults or 0
 function Unit:AIO(name, now, ...)
 	local off = self.AIOOff
 	if off and now < (off[name] or 0) then return false end
@@ -251,7 +250,6 @@ function Unit:AIO(name, now, ...)
 	self.AIOFails = self.AIOFails or {}
 	self.AIOFails[name] = n + 1
 	off[name] = now + math_min(2 ^ (n + 1), 30)
-	Units.AIOFaults = Units.AIOFaults + 1
 	if n == 0 then MsgN("[PB-outside] unit " .. tostring(self.Id) .. " " .. name .. " error, backing off: " .. tostring(err)) end
 	return false
 end

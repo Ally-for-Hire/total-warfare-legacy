@@ -593,7 +593,6 @@ function Unit:SlowReach(now)
 		elseif st ~= "running" then
 			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
 			self.ReachExclude[try.Key] = true
-			Units.ReachFails = (Units.ReachFails or 0) + 1
 			if Units.StallLogs < 300 then
 				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
 					try.Key, st, now - try.Started, try.Chance, try.Random and ", random" or ""))

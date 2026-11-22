@@ -133,8 +133,8 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   G.Count (sv_grid), Chips.Moving. Missile: MISSILE_MODEL, w_missile precache, unreachable rpg_missile fallback
   (sv_infantry_at.lua:215-224). pb_soldier: PB_WeaponClass, HoldWhenEngaged, Disposition, self.Weapons. HUD:
   Hunt.TextW/DetailW. base_spawn cfg path (sv_net.lua:238-242), RebuildSides' unused canEdit, orphan "Warm-up" header.
-- Write-only counters (surface in the dev report or delete): Shielded, SenseTraced/SenseCands, AIOFaults, ReachFails,
-  Units.Faked, Trimmed, MuzzleBlocked. Drop load-order guards in hot paths once loader order holds.
+- Write-only counters: deleted (STATE 291); Trimmed is render state and MuzzleBlocked feeds the probe. Drop load-order
+  guards in hot paths once loader order holds.
 - Duplicates: water test → Units.Wet; outdoors probe → PB.Nav.Outdoors; player damage attribution → one handler
   field; one WriteNote; one Btn helper; one chip class set; one paste stats object; PB.KMH (0.09144); Units.Clock(lane,
   ms, u); Sched.Stop(name).

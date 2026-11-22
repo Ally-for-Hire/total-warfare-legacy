@@ -277,13 +277,11 @@ function Unit:Sense(now)
 		while j >= 1 and cands[j].Pre < c.Pre do cands[j + 1] = cands[j] j = j - 1 end
 		cands[j + 1] = c
 	end
-	local traced = 0
 	for i = 1, nc do
 		local c = cands[i]
 		if bestScore >= c.Pre * 3 then break end
 		local point = AimPointFor(self, c)
 		local vis = self:CanSee(point, IsTarget, c)
-		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
 		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis) then score = 0 end
 		if score > bestScore then
@@ -291,7 +289,6 @@ function Unit:Sense(now)
 			best.Visible, best.Point = vis, point
 		end
 	end
-	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + traced, (Units.SenseCands or 0) + nc
 
 	if best then
 		local same = cur and SameTarget(best, cur)
@@ -554,7 +551,7 @@ function Unit:UpdateFire(now)
 	if shield then
 		self.ShieldSince = self.ShieldSince or now
 		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint then
-			if self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then Units.Shielded = (Units.Shielded or 0) + 1 end
+			self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now)
 			self.ShieldSince = nil -- tried: another SHIELD_MAX of blocking before the next try
 		end
 	else

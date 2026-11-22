@@ -239,7 +239,6 @@ function Unit:FakeBegin(now)
 	end
 	self.TestUntil = nil -- the physics self-test means nothing for a vehicle PB moves
 	self.Fake = true
-	Units.Faked = (Units.Faked or 0) + 1
 	return true
 end
 
