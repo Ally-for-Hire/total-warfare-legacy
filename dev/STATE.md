@@ -885,3 +885,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: probe: deaths whose last damage is an infantry missile/rpg count as inf_kills, not unexplained (ws77 AA15 crew kill by acf_missile).
 - 2026-11-22: STATE 251: engine deaths log the drivetrain state (ws78 WCV-105 immobile, never hit, cause unknown); ws78 WTV-12 flip death was the probe bot in view.
 - 2026-11-22: STATE 252: hulls that roll over in a turn learn a tip speed and turn below it (WTV-12: 20 of 31 flip deaths).
+- 2026-11-22: ws79 (insurrection, gm_construct, fuel, 900 s each): 0 flip deaths (expected ~1 from the 20/318 WTV-12 rate; 7 WTV-12 spawns, none flipped); one T-85M rollover at 23 km/h learned a 17 km/h cap and was righted; falls taught nothing. Weak but consistent evidence for STATE 252. insurrection hit/killed gates: known noise.
