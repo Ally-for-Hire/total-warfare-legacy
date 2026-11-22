@@ -1573,6 +1573,7 @@ dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

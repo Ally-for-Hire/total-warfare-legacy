@@ -114,6 +114,20 @@ local function Upgrade(base, s, mine, now)
 end
 Cmd.Upgrade = Upgrade
 
+-- The general wants infantry but every vehicle slot this base may hold is filled: free one for squads (Quota.TradeVictim).
+local function Trade(base, s, mine, now, r)
+	if not (r and r.Want == "INF") then s.InfSince = nil return end
+	s.InfSince = s.InfSince or now
+	if now < (s.TradeAt or 0) or (s.FreeSlots or 0) > 0 or not Quota.AtCap(base, #mine + s.Pending) then return end
+	local u = Quota.TradeVictim(mine, s.InfSince, now, V.Price, Units.NearestHuman2, YIELD_FAR2)
+	if not u then return end
+	s.TradeAt = now + Quota.TRADE_EVERY
+	s.Stats.Traded = (s.Stats.Traded or 0) + 1
+	print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), tostring(u.Entry.Name)))
+	u:Recycle()
+end
+Cmd.Trade = Trade
+
 local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
@@ -290,6 +304,7 @@ PB.Sched.Every("commander", 1, function(now)
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)
 				Upgrade(base, s, mine, now)
+				Trade(base, s, mine, now, r)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 				done()
 			end

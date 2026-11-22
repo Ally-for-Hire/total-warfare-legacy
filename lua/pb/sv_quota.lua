@@ -64,6 +64,25 @@ function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2, now)
 	return best
 end
 
+--- Trades: a general that wants infantry (purchase want INF) while its base can buy no vehicle slot gives one back
+--- for squads (Inf.WarSlots), once the want has lasted TRADE_AFTER s, at most once per TRADE_EVERY s, always keeping
+--- one vehicle. The victim: the cheapest calm vehicle no player is near (squared distance Nearest2 above Far2), or nil.
+Q.TRADE_AFTER, Q.TRADE_EVERY = 30, 90
+function Q.TradeVictim(mine, since, now, priceOf, nearest2, far2)
+	if not since or now - since < Q.TRADE_AFTER then return end
+	local alive, best, bestP = 0
+	for _, u in ipairs(mine) do
+		if u.Alive then
+			alive = alive + 1
+			if not u.Inserted and u.Entry and Q.Calm(u, now) then
+				local p = priceOf(u.Entry)
+				if (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
+			end
+		end
+	end
+	if alive >= 2 then return best end
+end
+
 --- Is a vehicle slot of a base holding Own vehicles its own to refill (within its fair share of Global among Nb active
 --- bases, plus Bonus hot zone slots)? A base over that hands slots back instead (Yield): an upgrade there gives the
 --- slot to a rival.
