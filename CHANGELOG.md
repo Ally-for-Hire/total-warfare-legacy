@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- No hitch when the first infantry squad of a war spawns on maps without player starts (Empire maps).
 - No hitch on the first infantry missile of a war: its models, sound and warhead are loaded at map start.
 - A side that has fallen behind gets its share of vehicle slots back sooner, so it can rebuild instead of saving up
   supply it cannot spend.

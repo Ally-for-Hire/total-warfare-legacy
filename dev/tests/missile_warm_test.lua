@@ -10,4 +10,10 @@ return function(check, root)
 	check(w:find('ents.Create("pb_missile")', 1, true) ~= nil, "missile warm: the warm-up spawns one missile body")
 	-- The first impact tuned the warhead: up to 8 rounds x 5 standoffs of ACF CreateSpec (WarheadOf), mid-fight.
 	check(w:find("Inf.ATWarheadOf(kind)", 1, true) ~= nil, "missile warm: the warm-up tunes each warhead")
+	-- Empire maps have no info_player_* (live ws62/ws73 emp_blackmountain: NoSpawnPoint, so nothing was warmed and the
+	-- first squad cost ~200 ms at war start): any in-world info_* point serves, and warheads need no position at all.
+	check(w:find('ents.FindByClass("info_*")', 1, true) ~= nil and w:find("util.IsInWorld", 1, true) ~= nil,
+		"missile warm: with no player start, any in-world info point serves")
+	local tune, nosp = w:find("Inf.ATWarheadOf(kind)", 1, true), w:find("stats.NoSpawnPoint = true", 1, true)
+	check(tune ~= nil and nosp ~= nil and tune < nosp, "missile warm: warheads are tuned before the spawn point is needed")
 end
