@@ -62,6 +62,53 @@ function Nav.WaterNear(p, r)
 end
 --- True when water lies within SHORE_R of P.
 function Nav.Shore(p) return Nav.WaterNear(p, Nav.SHORE_R) end
+local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
+Nav.LINK_K = LINK_K
+local LINK_DIP = 200 -- a creek bed this far under the straight line between two node floors still counts
+local LinkQ, LinkFrom, LinkTo, LinkTr = Vector(), Vector(), Vector(), {}
+local LinkData = { start = LinkFrom, endpos = LinkTo, output = LinkTr, mask = MASK_SOLID_BRUSHONLY }
+local function Contents(x, y, z)
+	LinkQ:SetUnpacked(x, y, z)
+	return bit.band(util.PointContents(LinkQ) or 0, CONTENTS_WATER) ~= 0
+end
+--- Water at the ground under (x, y, z): at z + 24, or in a dip down to LINK_DIP whose own floor is wet (a water brush
+--- reaching under a dry bank is not).
+local function WetUnder(x, y, z)
+	if Contents(x, y, z + 24) then return true end
+	if not Contents(x, y, z - LINK_DIP) then return false end
+	LinkFrom:SetUnpacked(x, y, z + 24)
+	LinkTo:SetUnpacked(x, y, z - LINK_DIP - 40)
+	LinkData.start, LinkData.endpos = LinkFrom, LinkTo
+	util.TraceLine(LinkData)
+	return LinkTr.Hit and not LinkTr.StartSolid and Contents(x, y, LinkTr.HitPos.z + 24) or false
+end
+local function LinkWet(a, b)
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for k = 1, n do
+		local f = k / (n + 1)
+		if WetUnder(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	end
+	return false
+end
+--- Links between two dry nodes whose leg crosses water at its ground, keyed both ways; and how many.
+function Nav.WetLinks(g, water)
+	local out, n = {}, 0
+	if not Nav.HasWater then return out, 0 end
+	for a = 1, g.Count do
+		if not water[a] then
+			local l = g.Adj[a]
+			for i = 1, #l do
+				local b = l[i]
+				if b > a and not water[b] and LinkWet(g.Pos[a], g.Pos[b]) then
+					out[a * LINK_K + b], out[b * LINK_K + a], n = true, true, n + 1
+				end
+			end
+		end
+		if a % 16 == 0 then Yield() end
+	end
+	return out, n
+end
 
 local function Finalize(g, source)
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
@@ -100,7 +147,9 @@ local function Finalize(g, source)
 		end
 	end
 	Nav.Water, Nav.ShoreN, Nav.HasWater = water, shore, nw + ns > 0 or far
-	if Nav.HasWater then print(string.format("[PB] Nav: water near the graph (%d nodes in water, %d on a shore)", nw, ns)) end
+	local wetL, nl = Nav.WetLinks(g, water)
+	Nav.WetL = wetL
+	if Nav.HasWater then print(string.format("[PB] Nav: water near the graph (%d nodes in water, %d on a shore, %d wet links)", nw, ns, nl)) end
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
 	local dry = Graph.Label(g.Adj, g.Count, function(n) return not water[n] end, Yield)
@@ -640,7 +689,7 @@ local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, penW, penT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
-	local nWater, nShore = Nav.Water or Empty, Nav.ShoreN or Empty
+	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
 	local nk, rk = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
@@ -689,7 +738,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 				local wd = nWid[nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
-				local wet = width > 0 and not allowWater and nWater[nb]
+				local wet = width > 0 and not allowWater and (nWater[nb] or nWetL[cur * LINK_K + nb])
 				if Closed[nb] ~= Gen and not (strict and ((wd and wd < width * HARD_NARROW) or wet) and nb ~= goal) then
 					local nbPos = nPos[nb]
 					local mul = 1

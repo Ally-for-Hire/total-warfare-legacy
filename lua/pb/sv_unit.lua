@@ -306,6 +306,17 @@ function Units.GroundAlong(a, b)
 	end
 	return true
 end
+-- Water along a straight drive from A to B: a Units.Wet sample every 64 u of the way (at most 16).
+function Units.LegWet(a, b)
+	if PB.Nav and PB.Nav.HasWater == false then return false end
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local n = math.max(1, math.min(16, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for s = 1, n do
+		local f = s / (n + 1)
+		if Units.Wet(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	end
+	return false
+end
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
@@ -703,9 +714,7 @@ function Unit:SlowProbe(now)
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		local nx = p[self.PathIdx + 1]
-		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not (Units.Wet(self.Pos.x * 0.75 + nx.x * 0.25, self.Pos.y * 0.75 + nx.y * 0.25, self.Pos.z * 0.75 + nx.z * 0.25)
-			or Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
-			or Units.Wet(self.Pos.x * 0.25 + nx.x * 0.75, self.Pos.y * 0.25 + nx.y * 0.75, self.Pos.z * 0.25 + nx.z * 0.75))) then
+		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not Units.LegWet(self.Pos, nx)) then
 			self.PathIdx = self.PathIdx + 1
 		end
 	end
