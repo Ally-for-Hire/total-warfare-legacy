@@ -55,7 +55,9 @@ util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothi
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
 	if TestTrace then return TestTrace(t, t.output or {}) end
 	local o, f = t.output or {}, TestWall and TestWall(t) or 1
-	o.Hit, o.Fraction, o.HitPos = f < 1, f, t.endpos
+	local s, e = t.start, t.endpos
+	if f >= 1 and s.x == e.x and s.y == e.y and s.z >= 0 and e.z < 0 then f = s.z / (s.z - e.z) end -- the floor at z 0
+	o.Hit, o.Fraction, o.HitPos = f < 1, f, f < 1 and Vector(s.x + (e.x - s.x) * f, s.y + (e.y - s.y) * f, s.z + (e.z - s.z) * f) or e
 	return o
 end
 util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
@@ -1546,6 +1548,8 @@ dofile(Root .. "dev/tests/shortcut_water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wet_link_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/island_route_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/grid_link_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/corner_shift_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/dry_leg_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/upgrade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)

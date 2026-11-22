@@ -124,7 +124,7 @@ return function(check, root)
 	if nf then
 		local ns = nf:read("*a") nf:close()
 		check("shore: A* charges shore nodes", ns:find("nShore", 1, true) ~= nil)
-		check("shore: centring never moves a waypoint onto water", ns:find("not Wet(out[i] + side * shift)", 1, true) ~= nil)
+		check("shore: centring never moves a waypoint onto water", ns:find("Nav.ShiftOk(out[i], out[i] + side * shift, half)", 1, true) ~= nil)
 	end
 	local f = io.open((root or "") .. "lua/pb/sv_unit_drive.lua", "rb")
 	if f then

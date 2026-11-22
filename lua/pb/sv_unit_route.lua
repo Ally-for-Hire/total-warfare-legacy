@@ -98,7 +98,8 @@ end
 
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
-function Unit:Repath()
+--- New route to the order's goal; From (a dry way-out spot, Unit:DryFirst) plans from there and keeps it first.
+function Unit:Repath(from)
 	if not self.Order or not self.Pos then return end
 	local goal = self.Order.Pos
 	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
@@ -117,26 +118,32 @@ function Unit:Repath()
 	local key = self.Reach and self.Reach.Key or Units.Route:Choose(ctx, opts) or "std"
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = key, ctx, false, false
 	self.PathPending = true
-	-- A straight drive must stay dry (sampled every 200 u), unless the vehicle swims; otherwise it is a normal route.
-	if key == "direct" and not self.Amphibious and util.PointContents then
-		local from, d = self.Pos, goal - self.Pos
+	local start = from or self.Pos
+	-- A straight drive must stay dry (sampled every 200 u at the ground: a line over a dip passes above its water), unless
+	-- the vehicle swims; otherwise it is a normal route.
+	if key == "direct" and not self.Amphibious then
+		local d = goal - start
 		local steps = math_max(1, math.floor(d:Length() / 200))
 		for i = 1, steps do
-			local p = from + d * (i / steps)
-			p.z = p.z + 24
-			if bit.band(util.PointContents(p) or 0, CONTENTS_WATER) ~= 0 then key = "std" self.RouteKey = "std" break end
+			local p = start + d * (i / steps)
+			if Units.Wet(p.x, p.y, p.z) then key = "std" self.RouteKey = "std" break end
 		end
 	end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		PB.Route.Cancel(self) -- a route still being solved must not replace the straight drive
-		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", { goal }, false, 1
+		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", from and { from, goal } or { goal }, false, 1
 		return
 	end
-	PB.Route.Request(self, key, self.Pos, goal, Avoidances(self), function(path, why)
+	PB.Route.Request(self, key, start, goal, Avoidances(self), function(path, why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = why
-		self.Path = path or { goal } -- no graph route: drive straight and let avoidance cope
+		if from and path then -- a copy: paths can be shared
+			local p = { from }
+			for i = 1, #path do p[i + 1] = path[i] end
+			path = p
+		end
+		self.Path = path or (from and { from, goal } or { goal }) -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = path == nil
 		self.PathIdx = 1
 	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,

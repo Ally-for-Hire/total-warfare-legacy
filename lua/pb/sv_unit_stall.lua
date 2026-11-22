@@ -384,6 +384,9 @@ function Unit:DryFirst()
 	local new = { d }
 	for k = self.PathIdx or 1, #p do new[#new + 1] = p[k] end
 	self.Path, self.PathIdx, self.RepathAt = new, 1, nil
+	-- The route was planned from the wet spot: when its next leg from the way out crosses water too, plan on from there
+	-- (live ws52 emp_insurrection_rc4: 36 wet entries at one bank, each back across the same water).
+	if new[2] and Units.LegWet(d, new[2]) then self:Repath(d) end
 	return true
 end
 

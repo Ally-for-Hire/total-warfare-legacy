@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles no longer drift off causeway edges at corners, and one that got wet plans a fresh dry way on instead of
+  heading back across the same water.
 - On rolling maps the vehicle route network has fewer gaps: a gentle rise between two route points no longer splits them.
 - Vehicles stop driving back into flooded hollows: route shortcuts check the ground for water, not a line above it.
   A vehicle stranded on a small patch of the route map heads for the main network instead of straight at its goal.

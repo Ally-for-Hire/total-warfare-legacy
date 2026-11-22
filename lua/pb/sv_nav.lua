@@ -82,6 +82,26 @@ local function WetUnder(x, y, z)
 	util.TraceLine(LinkData)
 	return LinkTr.Hit and not LinkTr.StartSolid and Contents(x, y, LinkTr.HitPos.z + 24) or false
 end
+local SHIFT_DROP = 64
+local ShiftFrom, ShiftTo, ShiftTr = Vector(), Vector(), {}
+local ShiftData = { start = ShiftFrom, endpos = ShiftTo, output = ShiftTr, mask = MASK_SOLID_BRUSHONLY }
+local function GroundNear(x, y, z)
+	ShiftFrom:SetUnpacked(x, y, z + 48)
+	ShiftTo:SetUnpacked(x, y, z - SHIFT_DROP)
+	ShiftData.start, ShiftData.endpos = ShiftFrom, ShiftTo
+	util.TraceLine(ShiftData)
+	return ShiftTr.Hit and not ShiftTr.StartSolid
+end
+--- Whether a route corner P may move to Q: ground within SHIFT_DROP of P's height under Q and under the hull's outer edge
+--- HALF beyond Q, and no water at Q. Centring between a railing and an open drop reads the drop as room (live ws51
+--- emp_fuel_a3_2013: three vehicles off one causeway corner).
+function Nav.ShiftOk(p, q, half)
+	local dx, dy = q.x - p.x, q.y - p.y
+	local l = math.sqrt(dx * dx + dy * dy)
+	if l < 1 then return true end
+	if not GroundNear(q.x, q.y, p.z) or not GroundNear(q.x + dx / l * half, q.y + dy / l * half, p.z) then return false end
+	return not (Nav.HasWater and WetUnder(q.x, q.y, p.z))
+end
 local function LinkWet(a, b)
 	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
 	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
@@ -879,7 +899,7 @@ local function Simplify(ids, from, to, width)
 			if l > 1 then
 				local side = Vector(-dir.y / l, dir.x / l, 0)
 				local shift = (WallDist(out[i], side, range) - WallDist(out[i], side * -1, range)) * 0.5
-				if not Wet(out[i] + side * shift) then out[i] = out[i] + side * shift end -- walls never include water
+				if Nav.ShiftOk(out[i], out[i] + side * shift, half) then out[i] = out[i] + side * shift end
 			end
 		end
 	end
