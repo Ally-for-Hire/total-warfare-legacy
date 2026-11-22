@@ -60,6 +60,14 @@ function Units.ThreatAt(u)
 	return (s ~= nil and u.Pos ~= nil and u.Pos:DistToSqr(s) < SPOT2) and p or nil
 end
 
+--- Whether target record T is lost: gone, or more than HEARD_R from the point it was last seen at (where the guns aim),
+--- so that point no longer finds it.
+function Units.Lost(t)
+	local u, e = t.Unit, t.Npc or t.Ply or t.Ent
+	local p = u and u.Pos or (not u and IsValid(e) and e:GetPos()) or nil
+	return not (p and t.Point and p:DistToSqr(t.Point) < HEARD_R2)
+end
+
 --- Whether a candidate may become a new target: one in sight, or one it hears.
 function Units.MayAcquire(u, c, visible)
 	return visible or Units.Heard(u, c.Unit)
@@ -289,14 +297,15 @@ function Unit:Sense(now)
 		local same = cur and SameTarget(best, cur)
 		if same then
 			Units.Refresh(cur, best, now)
+			if not cur.Visible and Units.Lost(cur) then self.Target = nil end -- unseen and moved off where the guns aim
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
 			if not cur and best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
 			self.Target = { Unit = best.Unit, Npc = best.Npc, Ply = best.Ply, Con = best.Con, Ent = best.Ent, D = best.D, Power = best.Power, Visible = best.Visible,
 				Point = best.Point, Acquired = now, LastSeen = best.Visible and now or 0 }
 		end
-	elseif cur and now - (cur.LastSeen or 0) > 5 then
-		self.Target = nil
+	elseif cur then
+		self.Target = nil -- no longer a candidate: out of reach, in a safe zone, or no longer hostile
 	end
 
 	-- Drop dead / invalid targets.

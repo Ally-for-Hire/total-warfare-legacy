@@ -31,6 +31,19 @@ return function(check, root)
 
 	-- Where the threat is: the point a hit came from, while that knowledge holds. A known shooter until it moves off;
 	-- an unknown one (a hidden gun) until this unit moves off the spot where it was hit. No clock.
+	-- Losing a target: kept while it is still near the point it was last seen at (where the guns aim), dropped once it
+	-- has moved off; no clock.
+	check(units.Lost ~= nil, "sight: Units.Lost exists")
+	if units.Lost then
+		local foe = { Pos = Vector(5000, 0, 0) }
+		local t = { Unit = foe, Point = Vector(5000, 0, 0), LastSeen = -1e6 }
+		check(units.Lost(t) == false, "sight: an unseen target still where it was seen long ago is kept")
+		foe.Pos = Vector(5000, 900, 0)
+		check(units.Lost(t) == true, "sight: one that has moved off its last-seen point is lost")
+	end
+	local sensesrc = io.open(root .. "lua/pb/sv_unit_sense.lua"):read("*a")
+	check(not sensesrc:find("now - (cur.LastSeen or 0) > 5", 1, true) and sensesrc:find("not cur.Visible and Units.Lost(cur)", 1, true) ~= nil,
+		"sight: no 5 s target-drop clock; an unseen target is dropped once it is lost")
 	check(units.ThreatAt ~= nil, "threat: Units.ThreatAt exists")
 	if units.ThreatAt then
 		local shooter = { Pos = Vector(4000, 0, 0), Alive = true }

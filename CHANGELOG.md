@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.
 - A tank finished off by a player or squad is credited to whoever hit it last, so the side hunts the real killer even after a long fight.
 - Squads take cover from a vehicle that is hunting them (aiming at them or killing their side) and keep moving past one that is busy elsewhere.
 - Vehicles keep their front armour and guns on the spot a hidden gun fired from while it is still there, even as they move, and escorts keep the side away from it.
