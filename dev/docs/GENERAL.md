@@ -145,7 +145,9 @@ with the most effect in the toy war: `ReserveMinUnits`, `EvadeFightD`, `KillWort
 ## Not done
 
 - Infantry squads are counted (fixed, cost 45 each) but not ordered by the general; `Inf.Plan` still escorts and
-  follows the general's objective zone.
+  follows the general's objective zone. Garrisons (squads holding front zones) are not A/B'd: in the toy war a
+  zone flips when one side stands on it alone, so a garrison would win by the model's own contest rule. It needs live
+  evidence of what PB squads do on a zone first.
 - Flank axis from the influence field (a second approach route) is not chosen: "flank" today means attacking a
   weakly held enemy zone; routes are still `sv_unit.lua` avoidance (`U.Diff.Flank`).
 - Reserve share is a fixed number (0.15, sim A/B in the tuning log), not learned; it forms only at 5+ army units. The assault ratio is learned (above) but not yet verified to converge
