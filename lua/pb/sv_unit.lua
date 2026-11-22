@@ -95,7 +95,8 @@ Units.Meta = Unit
 local FAST_DT, SLOW_DT = 0.1, 0.5
 local FLIP_GIVEUP, FLIP_SETTLED, FLIP_SEEN_GIVEUP = 16, 8, 60 -- s flipped unseen before giving up; s upright before the clocks clear; s flipped in all
 local WET_MARK, WET_MARK_R = 6, 300
-local FLIP_MARK, FLIP_MARK_R = 6, 300 -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
+local FLIP_MARK, FLIP_MARK_R = 6, 300
+local AVOID_SIDES, WALL_WET_PENALTY = { 40, -40 }, 0.1 -- steer-off sides (degrees); a side ending in water counts a tenth -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -669,6 +670,15 @@ function Unit:WaterCoast(now)
 	if Units.Wet(self.Pos.x + d.x * len, self.Pos.y + d.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
 end
 
+--- The side to steer off water ahead (degrees, +40 left first, or -40) whose end LEN u out is dry, and whether either is.
+function Units.DrySide(x, y, z, yaw, len)
+	for _, side in ipairs(AVOID_SIDES) do
+		local a = math_rad(yaw + side)
+		if not Units.Wet(x + math_cos(a) * len, y + math.sin(a) * len, z) then return side, true end
+	end
+	return 40, false
+end
+
 --- Obstacle and water probe ahead, and shortcuts past a waypoint already in clear view.
 function Unit:SlowProbe(now)
 	self:WaterCoast(now)
@@ -695,13 +705,19 @@ function Unit:SlowProbe(now)
 			-- touched a ramp: a shore slopes into the lake. Not halfway too: that turned vehicles off routes along a shore
 			-- (live: stuck_driving rose to 329 in 30 min with it).
 			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
-			local best, bestS = 40, -1
-			for _, side in ipairs({ 40, -40 }) do
-				local d = Angle(0, fwd:Angle().y + side, 0):Forward() * len
-				local s = Units.Wet(self.Pos.x + d.x, self.Pos.y + d.y, self.Pos.z) and 0 or 1
-				if s > bestS then best, bestS = side, s end
+			local best, anyDry = Units.DrySide(self.Pos.x, self.Pos.y, self.Pos.z, math_deg(math.atan2(fwd.y, fwd.x)), len)
+			if not anyDry then
+				-- Water ahead and on both sides: steering either way drives in. Back off it as from the water itself (ReverseOut,
+				-- which keeps the vehicle wanting to move: a halt would reset the watchdog's trap clock), mark it, plan again.
+				self.WetAt = now
+				if now >= (self.WetReplanAt or 0) then
+					self.WetReplanAt = now + 3
+					PB.Nav.MarkBad(Vector(ex, ey, self.Pos.z), WET_MARK, WET_MARK_R)
+					self:Repath()
+				end
+			else
+				self.AvoidBias, self.AvoidUntil = best, now + 1.2
 			end
-			self.AvoidBias, self.AvoidUntil = best, now + 1.2
 		elseif wall and not (IsValid(ProbeOut.Entity) and ProbeOut.Entity.PB_Unit) and ProbeOut.HitWorld and self:WallAhead(now) then
 			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
 		elseif wall then
@@ -719,10 +735,13 @@ function Unit:SlowProbe(now)
 				self.YieldTotal = self.YieldTotal + 1
 			else
 				local best, bestFrac = 40, -1
-				for _, side in ipairs({ 40, -40 }) do
+				for _, side in ipairs(AVOID_SIDES) do
 					ProbeData.endpos = ProbeData.start + Angle(0, fwd:Angle().y + side, 0):Forward() * len
 					util_TraceHull(ProbeData)
-					if ProbeOut.Fraction > bestFrac then best, bestFrac = side, ProbeOut.Fraction end
+					local frac = ProbeOut.Fraction
+					local e = ProbeData.endpos
+					if not self.Amphibious and Units.Wet(e.x, e.y, self.Pos.z) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
+					if frac > bestFrac then best, bestFrac = side, frac end
 				end
 				self.AvoidBias, self.AvoidUntil = best, now + 1.2
 			end
