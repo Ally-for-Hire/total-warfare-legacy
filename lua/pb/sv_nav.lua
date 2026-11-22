@@ -719,6 +719,7 @@ local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater, loss)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, PB.Field.Chan("stuck"), PB.Field.Read
+	local trap = PB.Field.Chan("trap")
 	local lossC, lossK = loss and PB.Field.Ch[loss], PB.Field.LOSS_K
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
@@ -778,7 +779,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
-					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now)
+					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
 					if lossC then mul = mul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)

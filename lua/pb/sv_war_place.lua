@@ -201,6 +201,21 @@ function War.Tag(base)
 	base:SetPersistent(false)
 end
 
+--- Whether ground G has a known trap (field "trap": vehicles that drove there wedged for good, kept per map) within the
+--- yard's outer ring.
+function War.TrapNear(g, now)
+	local f = PB.Field
+	local c = f and f.Ch.trap
+	if not c then return false end
+	local r, step = NC.YARD_R and NC.YARD_R[#NC.YARD_R] or 700, f.CELL
+	for dx = -r, r, step do
+		for dy = -r, r, step do
+			if dx * dx + dy * dy <= r * r and f.Read(c, g.x + dx, g.y + dy, now) >= f.GONE then return true end
+		end
+	end
+	return false
+end
+
 local function BaseAt(ground, face, ply, cfg)
 	local base = ents.Create("pb_base")
 	if not IsValid(base) then return end
@@ -289,7 +304,7 @@ local function Place(ply, count, add, useNav, mapWide)
 	-- footprint alone, and maps with no flat ground (emp_blackmountain) to steeper footprints (NC.GROUND_NZ).
 	local groundOf = {}
 	local picked, relaxed
-	local fails = { wet = 0, drop = 0, miss = 0, steep = 0, hull = 0 }
+	local fails = { wet = 0, drop = 0, miss = 0, steep = 0, hull = 0, trap = 0 }
 	local nzs = NC.GROUND_NZ
 	War.FirstBlock = nil
 	for pass = 1, #nzs + 1 do
@@ -302,14 +317,15 @@ local function Place(ply, count, add, useNav, mapWide)
 				if pass == 1 then
 					local ok, why = NC.YardOk(g.x, g.y, g.z, YardProbe)
 					if not ok then fails[why] = fails[why] + 1 return false end
+					if War.TrapNear(g, CurTime()) then fails.trap = fails.trap + 1 return false end
 				end
 				groundOf[i] = g
 				return true
 			end,
 		})
 		if #picked >= #want then break end
-		print(string.format("[PB] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked); %s",
-			pass, fails.wet, fails.drop, fails.miss, fails.steep, fails.hull,
+		print(string.format("[PB] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked, %d by a known trap); %s",
+			pass, fails.wet, fails.drop, fails.miss, fails.steep, fails.hull, fails.trap,
 			pass <= #nzs and ("trying footprints to normal z " .. nzs[pass]) or "giving up"))
 		if War.FirstBlock then print("[PB] war: first blocked footprint: " .. War.FirstBlock) end
 	end

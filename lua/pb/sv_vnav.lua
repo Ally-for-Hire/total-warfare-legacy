@@ -529,6 +529,7 @@ function VN.Search(s, g, need, avoid, maxIter, loss)
 	local w, step, z, trust, e, lB, col, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
 	local fValue, now = PB.Field, CurTime()
 	local stuck, lossC, fRead, lossK = fValue.Ch.stuck, loss and fValue.Ch[loss], fValue.Read, fValue.LOSS_K
+	local trap = fValue.Ch.trap
 	local gc = col[g]
 	local gx, gy = (gc - 1) % w, math_floor((gc - 1) / w)
 	local function H(i)
@@ -568,10 +569,11 @@ function VN.Search(s, g, need, avoid, maxIter, loss)
 					local len = step * DLEN[d]
 					local mul = 1 + (t == nil and UNKNOWN_K or (t < 0 and -t * FAIL_K or 0)) + (k == need and TIGHT_K or 0)
 					mul = mul + math_abs(z[nb] - zc) / len * STEEP_K
-					if (avoid and #avoid > 0) or stuck or lossC then
+					if (avoid and #avoid > 0) or stuck or trap or lossC then
 						local x, y = Center(nb)
 						if avoid then mul = mul + AvoidPenalty(x, y, avoid) end
 						if stuck then mul = mul + fRead(stuck, x, y, now) end
+						if trap then mul = mul + fRead(trap, x, y, now) end
 						if lossC then mul = mul + lossK * fRead(lossC, x, y, now) end
 					end
 					local tg = cg + len * mul

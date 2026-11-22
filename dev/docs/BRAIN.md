@@ -91,6 +91,9 @@ Steps (each lands with the code it deletes):
    AT nest or a kill zone is one rule. A vehicle leaving a cell unhit and unwedged is a safe passage
    (`Field.Walk`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. A squad that crosses a cell losing
    nobody books the same passage on its side's loss channel (not on stuck: soldiers getting through proves nothing for tracks).
+   A watchdog recycle of a vehicle that had driven marks "trap" (half-life 1800 s of play, saved per map): both
+   planners pay it like stuck, clean passages lighten it, and `War.TrapNear` keeps a war's base yards off it on the
+   first placement pass. The map's traps are learned once, not once per session.
 3. DONE (STATE 275): the general reads the field: `G:Utility` adds the side's loss weight at the objective (x
    `Field.COST`) to the expected loss, and travel pays 1 + its stuck weight; `FailWeight`, `Cfg.Stalemate` and
    `Units.GoalFails` are gone (a failed goal is a stuck deposit, `Units.GoalFailed`).

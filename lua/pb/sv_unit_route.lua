@@ -14,6 +14,9 @@ local REACH_SPEED, REACH_GAIN, REACH_STALL = 250, 200, 12
 --- A goal a vehicle was recycled short of (the watchdog) is ground the next vehicle would wedge on too: stuck weight
 --- there (PB.Field), which every route and every objective's travel cost already pay for.
 local GIVEUP_W, GIVEUP_R = 6, 800
+--- A vehicle that drove to Pos and wedged there for good (the watchdog recycled it): the "trap" field, kept per map.
+local TRAP_W, TRAP_R = 1, 300
+function Units.Trapped(pos) PB.Field.Deposit("trap", pos.x, pos.y, TRAP_W, TRAP_R, CurTime()) end
 function Units.GoalFailed(pos) PB.Field.Deposit("stuck", pos.x, pos.y, GIVEUP_W, GIVEUP_R, CurTime()) end
 
 --- A goal a hull can stand on: dry at P and at SHORE_R u around it, else SHORE_STEP u toward the dry side when that spot
