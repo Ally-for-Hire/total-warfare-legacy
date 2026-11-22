@@ -133,7 +133,8 @@ return function(check, root)
 	check(c1:TurnToFight(10) == false, "turn to fight: never while retreating")
 	c2.Target, c2.Pos, c2.Order = { Visible = true, Point = Vector(3000, 0, 0), Unit = { Id = 1 } }, Vector(0, 0, 0), { Type = "attack" }
 	check(c2:TurnToFight(10) == false, "turn to fight: a turreted unit not under fire keeps driving")
-	c2.LastHit, c2.LastAttacker = 8, c2.Target.Unit
+	c2.Target.Unit.Pos = Vector(3000, 0, 0)
+	c2.LastHit, c2.LastAttacker, c2.HitFrom = 8, c2.Target.Unit, Vector(3000, 0, 0)
 	check(c2:TurnToFight(10) == true, "turn to fight: a turreted unit hit by the target it sees stops to fight")
 
 	-- Face the enemy: back along a route that leads away from a close visible enemy; not when it cannot reverse.

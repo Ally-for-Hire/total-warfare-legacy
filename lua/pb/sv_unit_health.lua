@@ -128,7 +128,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	end
 	victim.LastDmg = { Type = dmgInfo.GetDamageType and dmgInfo:GetDamageType() or 0, Class = IsValid(inf) and inf:GetClass() or "none", Amount = dmgInfo.GetDamage and dmgInfo:GetDamage() or 0, At = CurTime() }
 	if attacker and attacker ~= victim then
-		victim.LastAttacker, victim.LastBy = attacker, attacker.Id
+		victim.LastAttacker, victim.LastBy, victim.HitFrom = attacker, attacker.Id, attacker.Pos
 		if attacker.Pos and victim.Pos then
 			victim.ThreatDir = (attacker.Pos - victim.Pos):GetNormalized()
 			victim.ThreatTime = CurTime()

@@ -40,9 +40,17 @@ function Units.Refresh(cur, look, now)
 	if look.Visible then cur.Point, cur.LastSeen = look.Point, now end
 end
 
---- Whether a candidate may become a new target: one in sight, or the vehicle that hit this one in the last 6 s (heard).
-function Units.MayAcquire(u, c, visible, now)
-	return visible or (c.Unit ~= nil and c.Unit == u.LastAttacker and now - (u.LastHit or -99) < 6)
+--- Heard: the vehicle that last hit this one, while it is still within HEARD_R of where that shot came from (HitFrom).
+--- Moving off is what makes the knowledge stale, so a gun that keeps firing from one spot stays answerable.
+local HEARD_R2 = 600 * 600
+function Units.Heard(u, unit)
+	local from = u.HitFrom
+	return unit ~= nil and unit == u.LastAttacker and from ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(from) < HEARD_R2
+end
+
+--- Whether a candidate may become a new target: one in sight, or one it hears.
+function Units.MayAcquire(u, c, visible)
+	return visible or Units.Heard(u, c.Unit)
 end
 
 function Unit:CanSee(point, targetCheck, arg)
@@ -257,7 +265,7 @@ function Unit:Sense(now)
 		local vis = self:CanSee(point, IsTarget, c)
 		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
-		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis, now) then score = 0 end
+		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis) then score = 0 end
 		if score > bestScore then
 			best, bestScore = c, score
 			best.Visible, best.Point = vis, point

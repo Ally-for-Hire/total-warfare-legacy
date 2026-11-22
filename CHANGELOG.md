@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A hidden gun that keeps firing from one spot stays a target for the vehicles it hit; once it relocates they stop shooting at where it was.
 - A vehicle under fire turns its guns on whoever is hurting it in proportion to the damage done, not for a fixed few seconds after each hit.
 - Gunners focus whoever has been killing their side: a player, squad or vehicle with a body count draws every gun in reach, and that pull fades once it stops.
 - Generals steer clear of objectives that have been bleeding their troops, and stop sending vehicles where earlier ones got stuck for good; both fade as later troops get through safely, instead of after a fixed time.

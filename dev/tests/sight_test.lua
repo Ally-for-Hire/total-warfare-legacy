@@ -1,7 +1,7 @@
 -- Vehicles must not see through walls (sv_unit.lua sight). A trace that stops at a wall in front of the target is
 -- blocked however far away it is (it counted as clear within the last 3 % of the distance: 300 u at 10 000 u), and a
 -- target out of sight keeps the point where it was last seen instead of being tracked live through the building.
-return function(check)
+return function(check, root)
 	local units = PB.Units
 	check(units.Unblocked(1, 10000) and units.Unblocked(0.998, 10000), "sight: a trace that reaches the aim point (within 40 u) is clear")
 	check(not units.Unblocked(0.975, 10000), "sight: a wall 250 u in front of a target 10 000 u away blocks the view")
@@ -18,7 +18,14 @@ return function(check)
 	local me = { LastAttacker = nil, LastHit = 0 }
 	local hidden = { Unit = {} }
 	check(not units.MayAcquire(me, hidden, false, 10), "sight: an enemy nobody sees is not picked as a new target")
-	me.LastAttacker, me.LastHit = hidden.Unit, 7
-	check(units.MayAcquire(me, hidden, false, 10), "sight: the enemy that just hit it is (heard, not seen)")
+	hidden.Unit.Pos = Vector(3000, 0, 0)
+	me.LastAttacker, me.LastHit, me.HitFrom = hidden.Unit, 7, Vector(3000, 0, 0)
+	check(units.MayAcquire(me, hidden, false, 10), "sight: the enemy that hit it is (heard, not seen)")
+	check(units.MayAcquire(me, hidden, false, 1000), "sight: still heard long after, while it stays where it fired from")
+	hidden.Unit.Pos = Vector(3000, 2000, 0)
+	check(not units.MayAcquire(me, hidden, false, 10), "sight: once it moves off from where it fired, it is no longer heard")
+	check(units.Heard ~= nil, "sight: Units.Heard is the one rule")
+	local src = io.open(root .. "lua/pb/sv_unit_drive.lua"):read("*a")
+	check(not src:find("HIT_MEMORY", 1, true), "sight: turning to fight uses no hit-memory timer")
 	check(units.MayAcquire(me, { Unit = {} }, true, 10), "sight: a visible enemy always may be")
 end
