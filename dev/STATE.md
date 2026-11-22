@@ -880,3 +880,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 249: infantry spans; the warm-up pays the missile's first use (82 ms launch spike gone).
 - 2026-11-22: STATE 250: the infantry warm-up runs on maps with no player start (Empire maps warmed nothing).
 - 2026-11-22: alloc profile ws77 (gm_construct war): PB 409 KB/s, paste 252 of it; steady ~157 KB/s, no standout allocator (PERF.md).
+- 2026-11-22: probe: deaths whose last damage is an infantry missile/rpg count as inf_kills, not unexplained (ws77 AA15 crew kill by acf_missile).

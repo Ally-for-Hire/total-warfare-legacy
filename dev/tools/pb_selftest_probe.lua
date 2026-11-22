@@ -179,7 +179,8 @@ hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	local LD = U.LastDmg
 	local Cls = LD and (LD.Class or LD.Inflictor) or ""
 	if K or tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true) then C.kills_all = (C.kills_all or 0) + 1 end
-	if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	local InfKill = tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true)
+	if K then C.kills = C.kills + 1 elseif InfKill then C.inf_kills = (C.inf_kills or 0) + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
 	if K and K ~= U and not PB.BasesHostile(K.Base, U.Base) then C.team_kills = (C.team_kills or 0) + 1 Log("TEAM KILL %s killed ally %s", K.Entry.Name, U.Entry.Name) end
 	local P = U.Pos
 	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
