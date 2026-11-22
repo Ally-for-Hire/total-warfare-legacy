@@ -176,7 +176,7 @@
 
 ### Added
 - Hot zones: every 5 minutes the war names one contested zone that every side wants (announced, orange frame and
-  "HOT" on the HUD), so the front keeps moving. `pb_hot_zone` sets how long each lasts; 0 turns it off.
+  "HOT" on the HUD), so the front keeps moving. Whoever holds it may field one vehicle over its limit. `pb_hot_zone` sets how long each lasts; 0 turns it off.
 - **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
   are not at war with and your vehicle is repaired, rearmed and refuelled for free, as often as you like (not while it is
   being shot). A PB vehicle that went home out of ammo is rearmed there and goes back to the fight instead of being

@@ -20,8 +20,18 @@ function Q.Starved(base, share)
 		if b ~= base and b:GetBaseActive() and b:GetUnitCount() < math.min(share, b:GetMaxUnits()) then return b end
 	end
 end
+-- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap, its fair share and the global cap
+-- (scratch sim, 96 seeds: wars closer, mean end zone margin 2.02 -> 1.58): a prize a full cap does not block.
+Q.HOT_SLOTS = 1
+function Q.HotBonus(base)
+	local w = PB.War
+	local z = w and w.Hot
+	return z and z.IsValid and z:IsValid() and z.GetOwnerBase and z:GetOwnerBase() == base and Q.HOT_SLOTS or 0
+end
+
 --- Is Base held back by the fair share (at or over it while a rival is starved)? Also returns the share.
 function Q.OverShare(base, own)
+	own = own - Q.HotBonus(base)
 	local nb = #PB.ActiveBases()
 	if nb < 2 then return false end
 	local share = Q.Share(Q.GlobalCap(), nb)
@@ -29,7 +39,8 @@ function Q.OverShare(base, own)
 end
 --- May Base not field another vehicle? Own counts its live vehicles plus purchases still pending.
 function Q.AtCap(base, own)
-	return own >= base:GetMaxUnits() or Q.Used() >= Q.GlobalCap() or Q.OverShare(base, own) or false
+	local bonus = Q.HotBonus(base)
+	return own - bonus >= base:GetMaxUnits() or Q.Used() - bonus >= Q.GlobalCap() or Q.OverShare(base, own) or false
 end
 
 -- Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the 2500 ceiling,
@@ -71,6 +82,12 @@ end
 function Q.CapNow(base, own)
 	local global = Q.GlobalCap()
 	if global <= 0 then return 0 end -- no vehicles at all: the fair share's floor of 1 must not hand one out
+	local bonus = Q.HotBonus(base)
+	if bonus > 0 then return Q.CapNow0(base, own - bonus, global) + bonus end
+	return Q.CapNow0(base, own, global)
+end
+--- CapNow without the hot zone slot.
+function Q.CapNow0(base, own, global)
 	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (Q.Used() - own)))
 	local nb = #PB.ActiveBases()
 	if nb > 1 then

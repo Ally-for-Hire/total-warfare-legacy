@@ -143,7 +143,7 @@ local function NewHot(now, last, bases)
 	if War.Hot then
 		local name = War.Hot.GetZoneName and War.Hot:GetZoneName() or "A zone"
 		print(string.format("[PB] hot zone: %s for %d s", name, last))
-		if PB.Notify then PB.Notify(name .. " is the hot zone: every side wants it now.", Color(255, 150, 60)) end
+		if PB.Notify then PB.Notify(name .. " is the hot zone: whoever holds it may field one more vehicle.", Color(255, 150, 60)) end
 	end
 end
 
