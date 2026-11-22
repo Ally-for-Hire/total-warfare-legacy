@@ -46,10 +46,15 @@ The unstick ladder's rungs 1-3 (reverse and turn, mark the spot bad, nudge) stay
 
 Cover spot choice, anti-armour weapon choice (already adaptive) and general objective choice as full tool sets.
 Owner direction (2026-11-22), queued in this order:
-1. The general as a brain: "send <INF / AT / role> to <zone>" attempts, resolved by what happened there (taken =
-   done; the force sent dying = failed with the killer's class as the cause), remedies per cause (infantry killing
-   ours -> more infantry or a vehicle at 0.75), loss counted with use (cost spent).
-2. Driving as a brain over the controls: learn each input's effect on forward speed and yaw per vehicle type (an
+1. DONE (STATE 265): the general as a brain (`G:StartTry` / `G:NoteLoss` / `G:EndTry`, `Gen.Remedies`). An objective
+   is an attempt "take:<zone>"; its tool is the force new resources go to. Taken at a fair price = done; taken while
+   losing over 2x what it killed + 150 = failed "costly"; not taken = failed with the killer class that cost the most
+   ("at" for anti-tank teams; "held" when nothing died). Without a problem the learned counter's pick is the force and
+   is booked to the attempt; against a problem the remedy force gets the purchases. Sim A/B (48 seeds, vehicle-only):
+   brain on rusher 0.90 / +126, off 0.91 / +142, head to head +8 (mirror noise about 18): neutral.
+2. Pretraining and context (owner, 2026-11-22): start smart from offline sims or derived priors, keyed by context
+   (players, map geometry, lag...), and get smarter during the battle.
+3. Driving as a brain over the controls: learn each input's effect on forward speed and yaw per vehicle type (an
    online least-squares fit, O(inputs^2) per update) and drive any dupe by choosing the inputs whose learned effects
    best produce the wanted motion.
 

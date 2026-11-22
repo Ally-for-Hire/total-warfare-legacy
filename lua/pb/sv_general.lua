@@ -328,7 +328,63 @@ function G:FailWeight(id)
 end
 
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
+-- The general as a brain (dev/docs/BRAIN.md): an objective is an attempt "take:<zone>" whose tool is the force new
+-- resources go to (the purchase want). EndAssault resolves it: taken at a fair price = done; taken while losing over
+-- COSTLY x what it killed plus COSTLY_FLOOR = failed "costly"; not taken = failed, caused by the killer class that cost
+-- the most during the attempt (NoteLoss), or "held" when nothing died. Remedies: what is believed to answer a cause.
+Gen.Forces = { "INF", "LT", "IFV", "MBT", "SPG", "AA", "Transport" }
+Gen.Remedies = {
+	inf = { IFV = 0.75, INF = 0.75, LT = 0.75 }, at = { INF = 0.75, IFV = 0.75 }, light = { MBT = 0.75, IFV = 0.75 },
+	armor = { INF = 0.75, SPG = 0.75, MBT = 0.75 }, heavy = { INF = 0.75, SPG = 0.75 }, arty = { LT = 0.75, IFV = 0.75 },
+	air = { AA = 0.75 }, costly = { SPG = 0.75, MBT = 0.75 }, held = { SPG = 0.75, MBT = 0.75, INF = 0.75 },
+}
+Gen.COSTLY, Gen.COSTLY_FLOOR = 2, 150
+local FORCE_TOOLS = {}
+for _, f in ipairs(Gen.Forces) do FORCE_TOOLS[f] = { Prior = 0.5, Min = 60, Max = 900 } end
+local TRY_PROBE = { Progress = function() return 0 end, Done = function() return false end, Expected = 120 }
+
+--- Starts the attempt on objective ZoneId with a force the side can field (Roles); Cls: the enemy class there, whose
+--- learned counters (Gen.Eff) are the priors. Ends any attempt still open, without a lesson.
+function G:StartTry(zoneId, roles, cls)
+	local brain = PB.Brain
+	if not (brain and brain.New) or self.Cfg.Brain == false then return end
+	if not self.Brain then self.Brain = brain.New("general", FORCE_TOOLS, Gen.Remedies) end
+	if self.Try and not self.Try.Result then self.Try:Abort() end
+	local ok, exclude = {}, {}
+	for _, r in ipairs(roles or {}) do ok[r] = true end
+	for k in pairs(FORCE_TOOLS) do if not ok[k] then exclude[k] = true end end
+	local priors
+	if cls and Gen.Seed[cls] then
+		priors = {}
+		for k in pairs(FORCE_TOOLS) do priors[k] = Gen.Eff(k, cls) end
+	end
+	self.Try, self.TryLoss = self.Brain:Begin("take:" .. tostring(zoneId), TRY_PROBE, self.Now or 0, exclude, priors), {}
+end
+
+--- A loss of ours (Cost) to a killer of class Cls ("inf", "at", "armor"...), counted toward the open attempt's cause.
+function G:NoteLoss(cls, cost)
+	local l = self.TryLoss
+	if l and cls then l[cls] = (l[cls] or 0) + (cost or 0) end
+end
+
+function G:EndTry(main, took)
+	local try = self.Try
+	if not (try and not try.Result and main.Target ~= nil and try.Outcome == "take:" .. tostring(main.Target)) then return end
+	self.Try = nil
+	local now = self.Now or 0
+	if took then
+		local k = main.K0 and self.Stats.KilledCost - main.K0 or 0
+		local l = main.L0 and self.Stats.LostCost - main.L0 or 0
+		if l > Gen.COSTLY * k + Gen.COSTLY_FLOOR then try:Fail(now, "costly") else try:Finish("done", now) end
+		return
+	end
+	local cause, top = "held", 0
+	for c, v in pairs(self.TryLoss or {}) do if v > top then cause, top = c, v end end
+	try:Fail(now, cause)
+end
+
 function G:EndAssault(main, took)
+	self:EndTry(main, took)
 	if main.Target ~= nil then
 		self.Failed = self.Failed or {}
 		if took then self.Failed[main.Target] = nil

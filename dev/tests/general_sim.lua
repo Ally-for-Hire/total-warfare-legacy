@@ -141,6 +141,7 @@ function Sim.Step(w)
 			if w.Sides[k.Side] then w.Sides[k.Side].Killed = w.Sides[k.Side].Killed + u.Cost end
 			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
 			if me then me.Gen.Stats.LostCost = me.Gen.Stats.LostCost + u.Cost end
+			if me and me.Gen.NoteLoss then me.Gen:NoteLoss(k.Cls, u.Cost) end -- the engine's sv_intel.lua books (G:NoteLoss)
 			if w.Sides[k.Side] then w.Sides[k.Side].Gen.Stats.KilledCost = w.Sides[k.Side].Gen.Stats.KilledCost + u.Cost end
 			Gen.Learn(not k.Player and k.Class or nil, k.Cost, k.Cls, not u.Player and u.Class or nil, u.Cost, u.Cls, "u" .. k.Id)
 			for _, s in ipairs(w.Sides) do s.Intel:Forget(u.Id) end

@@ -262,6 +262,9 @@ end
 -- (killer class did well against the victim's, the victim's did badly against the killer's) and books the exchange,
 -- in cost units, for both generals. A PB unit killed by a player credits that player (proven-threat weighting).
 local function GenOf(base) return IsValid(base) and base.PBState and base.PBState.General end
+--- A loss to a killer of class Cls, for the general's open attempt (G:NoteLoss): anti-tank teams count as "at".
+local function Noted(gen, cls, cost) if gen and gen.NoteLoss then gen:NoteLoss(cls, cost) end end
+local function SquadCls(sq) return sq.Role == "at" and "at" or "inf" end
 
 -- A squad is credited with a vehicle it hit within SQUAD_CREDIT s of the kill (no PB vehicle killed it).
 local SQUAD_CREDIT = 15
@@ -276,11 +279,13 @@ function Intel.UnitDied(u, killer)
 	if killer and killer.Role then
 		local theirs = GenOf(killer.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+		Noted(mine, gen.ThreatClass(killer.Role, killer.Price), cost)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
 		return
 	end
 	local sq = u.LastSquad
 	if sq and CurTime() - (u.LastSquadAt or -99) < SQUAD_CREDIT then
+		Noted(mine, SquadCls(sq), cost)
 		local theirs = GenOf(sq.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
@@ -290,6 +295,7 @@ function Intel.UnitDied(u, killer)
 	if IsValid(p) and CurTime() - (u.PB_LastPlyAt or 0) < 15 then
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
+		Noted(mine, t and t.Cls or "inf", cost)
 		gen.Learn(nil, t and t.Cost or 40, t and t.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(p:UserID()))
 	end
 end
@@ -307,6 +313,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	local ksq = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
 	local kBase = unit and unit.Base or ksq and ksq.Base
 	if kBase == sq.Base then return end -- its own side's fire: no lesson, no kill
+	if unit and unit.Role then Noted(mine, gen.ThreatClass(unit.Role, unit.Price), cost) elseif ksq then Noted(mine, SquadCls(ksq), cost) end
 	local theirs = kBase and GenOf(kBase)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 	if unit and unit.Role then
