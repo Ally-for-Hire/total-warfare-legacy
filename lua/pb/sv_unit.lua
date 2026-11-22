@@ -670,11 +670,15 @@ function Unit:WaterCoast(now)
 	if Units.Wet(self.Pos.x + d.x * len, self.Pos.y + d.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
 end
 
---- The side to steer off water ahead (degrees, +40 left first, or -40) whose end LEN u out is dry, and whether either is.
+--- Water halfway or LEN u out along yaw A (degrees) from (X, Y, Z): a side is driven through, not jumped to its end.
+local function SideWet(x, y, z, a, len)
+	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
+	return Units.Wet(x + c * len * 0.5, y + s * len * 0.5, z) or Units.Wet(x + c * len, y + s * len, z)
+end
+--- The side to steer off water ahead (degrees, +40 left first, or -40) that is dry out to LEN u, and whether either is.
 function Units.DrySide(x, y, z, yaw, len)
 	for _, side in ipairs(AVOID_SIDES) do
-		local a = math_rad(yaw + side)
-		if not Units.Wet(x + math_cos(a) * len, y + math.sin(a) * len, z) then return side, true end
+		if not SideWet(x, y, z, yaw + side, len) then return side, true end
 	end
 	return 40, false
 end
@@ -735,12 +739,12 @@ function Unit:SlowProbe(now)
 				self.YieldTotal = self.YieldTotal + 1
 			else
 				local best, bestFrac = 40, -1
+				local yaw0 = math_deg(math.atan2(fwd.y, fwd.x))
 				for _, side in ipairs(AVOID_SIDES) do
 					ProbeData.endpos = ProbeData.start + Angle(0, fwd:Angle().y + side, 0):Forward() * len
 					util_TraceHull(ProbeData)
 					local frac = ProbeOut.Fraction
-					local e = ProbeData.endpos
-					if not self.Amphibious and Units.Wet(e.x, e.y, self.Pos.z) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
+					if not self.Amphibious and SideWet(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
 					if frac > bestFrac then best, bestFrac = side, frac end
 				end
 				self.AvoidBias, self.AvoidUntil = best, now + 1.2
