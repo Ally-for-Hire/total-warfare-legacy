@@ -112,7 +112,9 @@ end
 
 local function Finalize(g, source)
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
-	local comp, nextComp = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local comp, nextComp, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local largest = 0
+	for i = 1, nextComp do if (sizes and sizes[i] or 0) > largest then largest = sizes[i] end end
 
 	-- Spatial hash for Nearest() lookups.
 	local hash = {}
@@ -161,7 +163,7 @@ local function Finalize(g, source)
 	Nav.PenW, Nav.PenT = {}, {} -- decaying "vehicles got stuck here" memory (Nav.MarkBad)
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
 
-	print(string.format("[PB] Nav ready: %s, %d nodes, %d components", source, g.Count, nextComp))
+	print(string.format("[PB] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
 	hook.Run("PB_NavReady", source, g.Count)
 end
 
@@ -404,24 +406,26 @@ function Nav.GridGround(x, y, top, bottom, trace)
 end
 
 --- Whether grid nodes A and B (SPACING apart) link: under 0.55 * SPACING of height between them, and Clear(p, q) on the
---- straight line or on two halves bent at the ground under the midpoint (Ground(x, y, top, bottom), as Nav.GridGround),
---- each half no steeper than GRID_BEND_GRADE (live ws46: 29 degree ridge faces flipped light vehicles). A crest between two
---- nodes is no wall.
+--- straight line or on two halves bent at the ground under the midpoint (Ground(x, y, top, bottom), as Nav.GridGround):
+--- each half no steeper than a whole link, and the bend off the straight line within GRID_BEND_GRADE of a half (live ws46:
+--- 29 degree ridge faces flipped light vehicles; ws48: capping each half's own rise cut every even slope). A crest between
+--- two nodes is no wall.
 Nav.GRID_BEND_GRADE = 0.3
 function Nav.GridLink(a, b, spacing, clear, ground)
 	local lim = spacing * 0.55
-	if math.abs(a.z - b.z) >= lim then return false end
+	if math.abs(a.z - b.z) >= lim then return false, "dz" end
 	if clear(a, b) then return true end
-	local m = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
-	if not m then return false end
+	local m, why = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
+	if not m then return false, "mid_" .. tostring(why) end
 	m.z = m.z + 4
 	local rise = spacing * 0.5 * Nav.GRID_BEND_GRADE
-	if math.abs(m.z - a.z) >= rise or math.abs(m.z - b.z) >= rise then return false end
+	if math.abs(m.z - (a.z + b.z) * 0.5) >= rise then return false, "bend" end
+	if math.abs(m.z - a.z) >= lim * 0.5 or math.abs(m.z - b.z) >= lim * 0.5 then return false, "steep" end
 	if clear(a, m) and clear(m, b) then
 		Nav.GridBent = (Nav.GridBent or 0) + 1
 		return true
 	end
-	return false
+	return false, "hull"
 end
 
 local function BuildFromGrid()
@@ -464,6 +468,7 @@ local function BuildFromGrid()
 		return not hullTr.Hit
 	end
 	Nav.GridBent = 0
+	local cut = {}
 	for gx = -half, half do
 		for gy = -half, half do
 			local a = index[gx * 1024 + gy]
@@ -472,9 +477,14 @@ local function BuildFromGrid()
 					for dyValue = -1, 1 do
 						if dxValue == 1 or dyValue == 1 then
 							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
-							if b and Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround) then
-								Link(g, a, b)
-								Link(g, b, a)
+							if b then
+								local ok, why = Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround)
+								if ok then
+									Link(g, a, b)
+									Link(g, b, a)
+								else
+									cut[why] = (cut[why] or 0) + 1
+								end
 							end
 						end
 					end
@@ -484,7 +494,10 @@ local function BuildFromGrid()
 		end
 	end
 
-	if Nav.GridBent > 0 then print(string.format("[PB] Nav: grid links bent over %d crests", Nav.GridBent)) end
+	local cuts = {}
+	for k, v in pairs(cut) do cuts[#cuts + 1] = k .. " " .. v end
+	table.sort(cuts)
+	print(string.format("[PB] Nav: grid links bent over %d crests; cut: %s", Nav.GridBent, table.concat(cuts, ", ")))
 	if g.Count == 0 then
 		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
 			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))

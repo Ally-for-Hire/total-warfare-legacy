@@ -16,4 +16,10 @@ return function(check)
 	-- ws46: a 29 degree grade each side let light vehicles over ridges they flipped on (2 never-hit flips).
 	check(nav.GridLink(a, b, 420, crest, function(x, y) return Vector(x, y, 90) end) == false, "grid link: a sharp ridge is no bend")
 	check(nav.GridLink(a, Vector(420, 0, 240), 420, function() return true end, hill) == false, "grid link: too steep between nodes")
+	-- ws48 emp_alpinerush_b3: 1437 links cut as "bend" were mostly even slopes (each half rises half the link): the cap is
+	-- on how far the bend leaves the straight line, not on each half's rise.
+	local up = Vector(420, 0, 200)
+	local slope = function(p, q) return not ((p.x == 0 and q.x == 420) or (p.x == 420 and q.x == 0)) end
+	check(nav.GridLink(a, up, 420, slope, function(x, y) return Vector(x, y, 96) end) == true, "grid link: an even slope bends at its middle")
+	check(nav.GridLink(a, up, 420, slope, function(x, y) return Vector(x, y, 196) end) == false, "grid link: a half steeper than a link is refused")
 end
