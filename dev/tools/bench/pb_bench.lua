@@ -91,6 +91,7 @@ local function LoadPB(cfg)
 	PB.VNav = { Ready = true, Request = route, NeedClass = function() return 1 end, Drove = function() end, Wedged = function() end, Step = 160 }
 	PB.Vehicles = { Cache = {}, Role = function() return "MBT" end, Power = function() return 1 end, Price = function() return 50 end,
 		Profile = function() end, DriveReport = function() end, RemoveEnts = function(l) for _, e in ipairs(l) do e.Valid = false end end }
+	pcall(dofile, Root .. "lua/pb/sv_field.lua") -- absent in older checkouts (A/B runs)
 	pcall(dofile, Root .. "lua/pb/sv_grid.lua") -- absent in older checkouts (A/B runs)
 	pcall(dofile, Root .. "lua/pb/sv_route.lua") -- absent in older checkouts (A/B runs)
 	dofile(Root .. "lua/pb/sv_carry.lua")

@@ -522,11 +522,13 @@ local function AvoidPenalty(x, y, avoid)
 end
 
 --- A* over the lattice for class Need, node S to node G. Returns the node list from start to goal, or nil.
-function VN.Search(s, g, need, avoid, maxIter)
+function VN.Search(s, g, need, avoid, maxIter, loss)
 	SGen = SGen + 1
 	local gen, gen0 = SGen, VN.Gen
 	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
 	local w, step, z, trust, e, lB, col, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
+	local fValue, now = PB.Field, CurTime()
+	local stuck, lossC, fRead, lossK = fValue.Ch.stuck, loss and fValue.Ch[loss], fValue.Read, fValue.LOSS_K
 	local gc = col[g]
 	local gx, gy = (gc - 1) % w, math_floor((gc - 1) / w)
 	local function H(i)
@@ -566,9 +568,11 @@ function VN.Search(s, g, need, avoid, maxIter)
 					local len = step * DLEN[d]
 					local mul = 1 + (t == nil and UNKNOWN_K or (t < 0 and -t * FAIL_K or 0)) + (k == need and TIGHT_K or 0)
 					mul = mul + math_abs(z[nb] - zc) / len * STEEP_K
-					if avoid and #avoid > 0 then
+					if (avoid and #avoid > 0) or stuck or lossC then
 						local x, y = Center(nb)
-						mul = mul + AvoidPenalty(x, y, avoid)
+						if avoid then mul = mul + AvoidPenalty(x, y, avoid) end
+						if stuck then mul = mul + fRead(stuck, x, y, now) end
+						if lossC then mul = mul + lossK * fRead(lossC, x, y, now) end
 					end
 					local tg = cg + len * mul
 					if Stamp[nb] ~= gen or tg < GS[nb] then
@@ -649,7 +653,7 @@ function VN.Drain()
 		local req = table.remove(VN.Queue, 1)
 		local need = req.Opts.Need
 		local s, g = VN.Nearest(req.From, need), VN.Nearest(req.To, need, 6)
-		local cells = s and g and (s == g and { s } or VN.Search(s, g, need, req.Avoid))
+		local cells = s and g and (s == g and { s } or VN.Search(s, g, need, req.Avoid, nil, req.Opts.Loss))
 		st.Searches, st.Iter = st.Searches + 1, st.Iter + (VN.LastIter or 0)
 		if cells then
 			req.Callback(VN.Smooth(cells, need, req.To), "lane")

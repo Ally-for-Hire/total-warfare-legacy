@@ -187,7 +187,7 @@ function Unit:Repath(from)
 		self.Path = path or (from and { from, goal } or { goal }) -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = path == nil
 		self.PathIdx = 1
-	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious,
+	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious, Loss = PB.Field.LossOf(self.Base),
 		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or fp * 0.55) })
 end
 

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Each side remembers where it lost troops and routes its vehicles around those kill zones; every vehicle that gets through a spot safely makes it trusted again.
 - A general that decides infantry is the answer no longer has to wait for a tank to die first: it sends an idle vehicle back to base and fields squads in its place (it always keeps one vehicle).
 - Generals no longer single players out: anyone, player or AI, who keeps killing a side's troops becomes that side's priority target, and a player who stays out of the fight is left alone. Players are only known where a side can see them.
 - Generals read the battlefield: on cramped maps they lean on infantry and anti-tank teams, on open ground on tanks and artillery, and on a struggling server on the cheaper soldier; what they learn is remembered per situation and per map.

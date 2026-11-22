@@ -7,27 +7,28 @@ return function(check, root)
 	if not (intel.SoldierDied and intel.UnitDied and inf.SquadOf and inf.SoldierCost) then return end
 	local learned, savedLearn = {}, gen.Learn
 	gen.Learn = function(kr, kc, kcls, vr, vc, vcls) learned[#learned + 1] = { kr, kc, kcls, vr, vc, vcls } end
-	local function Base() return { PBState = { General = { Stats = { LostCost = 0, KilledCost = 0 } } } } end
+	local function Base() return { PBState = { General = { Stats = { LostCost = 0, KilledCost = 0 } } }, EntIndex = function() return 1 end } end
 	local red, blue = Base(), Base()
 	local rs, bs = red.PBState.General.Stats, blue.PBState.General.Stats
 	local sq = { Base = red, Price = 45, Size = 3, Role = "rifle", Id = 1 }
+	local function Soldier() return { PB_Squad = sq, GetPos = function() return Vector(0, 0, 0) end } end
 	check(inf.SoldierCost(sq) == 15, "combined arms: a soldier costs its squad's price over its size")
 	check(inf.SquadOf({ PB_Squad = sq }) == sq, "combined arms: a soldier is its squad's")
 	check(inf.SquadOf({ GetOwner = function() return { PB_Squad = sq } end }) == sq, "combined arms: a soldier's rocket is its squad's")
 	check(inf.SquadOf({}) == nil, "combined arms: anything else belongs to no squad")
 
 	local tank = { Role = "MBT", Price = 300, Base = blue, Id = 7 }
-	intel.SoldierDied({ PB_Squad = sq }, { PB_Unit = tank }, nil)
+	intel.SoldierDied(Soldier(), { PB_Unit = tank }, nil)
 	local l = learned[#learned]
 	check(rs.LostCost == 15 and bs.KilledCost == 15, "combined arms: a soldier killed by a tank books 15 lost / killed")
 	check(l and l[1] == "MBT" and l[4] == "INF" and l[5] == 15 and l[6] == "inf", "combined arms: the tank learns it beats infantry")
 	local foe = { Base = blue, Price = 45, Size = 3, Role = "rifle", Id = 2 }
-	intel.SoldierDied({ PB_Squad = sq }, { PB_Squad = foe }, nil)
+	intel.SoldierDied(Soldier(), { PB_Squad = foe }, nil)
 	l = learned[#learned]
 	check(bs.KilledCost == 30 and l[1] == "INF" and l[4] == "INF", "combined arms: soldier against soldier is infantry against infantry")
 
 	local before = rs.KilledCost
-	intel.SoldierDied({ PB_Squad = sq }, { PB_Unit = { Role = "IFV", Price = 200, Base = red, Id = 3 } }, nil)
+	intel.SoldierDied(Soldier(), { PB_Unit = { Role = "IFV", Price = 200, Base = red, Id = 3 } }, nil)
 	check(rs.KilledCost == before, "combined arms: friendly fire books no kill")
 	local victim = { Role = "MBT", Price = 300, Base = blue, Id = 9, LastSquad = sq, LastSquadAt = CurTime() }
 	intel.UnitDied(victim, nil)

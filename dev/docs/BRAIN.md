@@ -82,8 +82,10 @@ a failure deposits weight and a safe passage takes weight away; time decay only 
 Steps (each lands with the code it deletes):
 1. DONE (STATE 272-273): `PB.Field` with the "stuck" channel, replacing `Nav.PenW/PenT` (`Nav.MarkBad` writes it,
    A* reads it).
-2. A `loss:<side>` channel: every PB death deposits its price where it fell; that side's routes cost its kill zones,
-   so flanking around an ambush, avoiding an AT nest and choosing a safer approach are one rule.
+2. DONE (STATE 274): a `loss:<side>` channel: every PB vehicle or soldier death deposits price / 100 within 500 u
+   where it fell; both planners pay `LOSS_K` x that per cell for the side's own routes, so going around an ambush, an
+   AT nest or a kill zone is one rule. A vehicle leaving a cell unhit and unwedged is a safe passage
+   (`Unit:SlowField`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. Squads do not book passages yet.
 3. The general reads the field: an objective's expected cost is the side's losses near it; replaces `FailWeight`
    and `Units.GoalFails` (a failed goal is a stuck deposit).
 4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use, without their

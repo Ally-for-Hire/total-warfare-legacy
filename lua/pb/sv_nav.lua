@@ -716,9 +716,10 @@ end
 local STEEP_K = 8
 local HARD_NARROW = 0.5
 local SHORE_K = 1.5
-local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater)
+local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater, loss)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, PB.Field.Chan("stuck"), PB.Field.Read
+	local lossC, lossK = loss and PB.Field.Ch[loss], PB.Field.LOSS_K
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
@@ -778,6 +779,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
 					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now)
+					if lossC then mul = mul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
@@ -932,10 +934,10 @@ local function Solve(req)
 	local o = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
 	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
-	local ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, (o.Width or 0) > 0, o.Water)
+	local ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, (o.Width or 0) > 0, o.Water, o.Loss)
 	if not ids and (o.Width or 0) > 0 then
 		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
-		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water)
+		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water, o.Loss)
 	end
 	if not ids then return nil, "noroute" end
 	return Simplify(ids, req.From, req.To, o.Width), "ok"

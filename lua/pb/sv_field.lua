@@ -1,13 +1,14 @@
 -- The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here;
--- "loss:<base>": what that side lost here). Events add, each channel halves over its half-life (HALF, or
--- Half[channel]), weights are capped at MAX, and faded cells are dropped by Prune. Whatever weighs ground (both route
+-- "loss:<base>": what that side lost here). Failures add weight; a safe passage takes PASS of it away (Pass); with
+-- no fresh evidence a channel's confidence halves over the half-life of its kind (Half, else HALF). Weights are
+-- capped at MAX and faded cells are dropped by Prune. A planner pays LOSS_K x its side's loss weight per cell. Whatever weighs ground (both route
 -- planners, objectives, spawn spots) reads it by position instead of keeping its own list of places.
 
 PB.Field = PB.Field or {}
 local F = PB.Field
 local math_floor, math_exp, math_min = math.floor, math.exp, math.min
-F.CELL, F.HALF, F.MAX, F.GONE = 256, 120, 20, 0.05
-F.Half = { stuck = 50 }
+F.CELL, F.HALF, F.MAX, F.GONE, F.PASS, F.LOSS_K = 256, 120, 20, 0.05, 0.2, 0.25
+F.Half = { stuck = 50, loss = 300 }
 F.Ch = F.Ch or {}
 
 local CELL = F.CELL
@@ -16,12 +17,12 @@ local Key = F.Key
 
 local function Chan(ch)
 	local c = F.Ch[ch]
-	if not c then c = { W = {}, T = {}, K = math.log(0.5) / (F.Half[ch] or F.HALF) } F.Ch[ch] = c end
+	if not c then c = { W = {}, T = {}, K = math.log(0.5) / F.HalfOf(ch) } F.Ch[ch] = c end
 	return c
 end
 F.Chan = Chan
 
-function F.HalfOf(ch) return F.Half[ch] or F.HALF end
+function F.HalfOf(ch) return F.Half[string.match(ch, "^[^:]*")] or F.HALF end
 function F.Reset() F.Ch = {} end
 
 --- Weight at (X, Y) on a channel table C (F.Chan) at Now: the raw read the planners use in their inner loops.
@@ -51,6 +52,21 @@ function F.Deposit(ch, x, y, w, radius, now)
 			end
 		end
 	end
+end
+
+--- Evidence against channel Ch in cell K (F.Key): something got through unharmed.
+function F.Pass(ch, k)
+	local c = F.Ch[ch]
+	local w = c and c.W[k]
+	if w then c.W[k] = w * (1 - F.PASS) end
+end
+
+--- The loss channel of Base's side (nil without a valid base).
+function F.LossOf(base)
+	local st = IsValid(base) and base.PBState
+	if not st then return end
+	st.LossCh = st.LossCh or "loss:" .. base:EntIndex()
+	return st.LossCh
 end
 
 function F.Prune(now)

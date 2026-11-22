@@ -288,6 +288,9 @@ end
 
 -- A squad is credited with a vehicle it hit within SQUAD_CREDIT s of the kill (no PB vehicle killed it).
 local SQUAD_CREDIT = 15
+local F, LOSS_R = PB.Field, 500
+--- The victim's side remembers what it lost at Pos (field channel "loss:<base>", price / 100).
+local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / 100, LOSS_R, CurTime()) end end
 
 function Intel.UnitDied(u, killer)
 	for _, i in pairs(Intel.ByBase) do i:Forget(u.Id) end
@@ -296,6 +299,7 @@ function Intel.UnitDied(u, killer)
 	local cost, cls = u.Price or 100, gen.ThreatClass(u.Role, u.Price)
 	local mine = GenOf(u.Base)
 	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
+	Lost(u.Base, u.Pos, cost)
 	if killer and killer.Role then
 		local theirs = GenOf(killer.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
@@ -332,6 +336,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	local cost = PB.Infantry.SoldierCost(sq)
 	local mine = GenOf(sq.Base)
 	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
+	if IsValid(npc) then Lost(sq.Base, npc:GetPos(), cost) end
 	local unit = (IsValid(attacker) and attacker.PB_Unit) or (IsValid(inflictor) and inflictor.PB_Unit)
 	local ksq = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
 	local kBase = unit and unit.Base or ksq and ksq.Base

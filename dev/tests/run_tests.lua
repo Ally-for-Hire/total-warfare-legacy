@@ -600,6 +600,13 @@ do
 	local Healed = Route({ Mode = 1 }, From, To)
 	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
 	PB.Field.Reset()
+	-- a side routes around where it lost troops; another side's losses are not its concern
+	PB.Field.Deposit("loss:1", Bad.x, Bad.y, 20, 450, Now)
+	local Mine = Route({ Mode = 1, Loss = "loss:1" }, From, To)
+	local Theirs = Route({ Mode = 1, Loss = "loss:2" }, From, To)
+	Check(Mine and MinDistTo(Mine, Bad) >= 400, "a side routes around its own losses")
+	Check(Theirs and MinDistTo(Theirs, Bad) < 500, "another side's losses do not bend a route")
+	PB.Field.Reset()
 
 	-- mode 3 offers a different route than mode 1 for some seeds
 	local Base = Route({ Mode = 1 }, From, To)
@@ -1576,6 +1583,7 @@ dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/loss_field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
