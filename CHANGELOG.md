@@ -5,6 +5,8 @@
 ### Plays better
 - Wars start on maps whose ground is far from the map center and has no player spawns (emp_fuel_a3_2013): PB reads
   the map's capture and resource points to find where play happens.
+- A vehicle that drives into water backs straight out the way it came instead of turning around (which took it
+  deeper down sloping banks).
 - Lanes for wide vehicles need dry ground under the whole hull, not just its center (lake edges).
 - Vehicles no longer spawn facing off a ledge: a spawn spot's way out must have ground under it.
 - Vehicles stop at the top of a cliff instead of driving down it to an order spot at its foot.

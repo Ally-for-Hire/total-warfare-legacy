@@ -70,6 +70,14 @@ function Unit:ReverseFacing(routeYaw, waypointDist)
 	return math_abs(math_NormalizeAngle(routeYaw - enemyYaw)) > 110
 end
 
+-- Out of water backwards: the way out (LastDry, Unit:DryFirst) is usually behind, and a car turns with W held, so a
+-- forward U-turn on a flooded ramp went deeper (live: two vehicles slid ~500 u down and died).
+local REVERSE_OUT_DEG, REVERSE_OUT_DIST = 100, 1000
+--- True when a wet unit that can reverse should back straight to a waypoint Err degrees off its nose, Dist away.
+function Unit:ReverseOut(err, dist)
+	return self.InWater == true and not self.NoReverse and dist < REVERSE_OUT_DIST and math_abs(err) > REVERSE_OUT_DEG
+end
+
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
 function Unit:IsCasemate()
 	if self.Casemate ~= nil then return self.Casemate end
@@ -222,7 +230,7 @@ function Unit:Drive(now)
 			if now < self.AvoidUntil then yaw = yaw + self.AvoidBias end
 			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
 			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
-			local rev = self:ReverseFacing(yaw, dist)
+			local rev = self:ReverseFacing(yaw, dist) or self:ReverseOut(math_NormalizeAngle(yaw - myYaw), dist)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
