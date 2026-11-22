@@ -522,13 +522,28 @@ function Unit:FriendNear(point, tgt)
 	return false
 end
 
+--- Peeking: a holding vehicle whose muzzle is blocked by cover its eye sees past creeps forward (PeekFrom: where the
+--- creep began) until the gun clears. A creep of one hull length (Footprint) that did not clear it ends the peek, and no
+--- new peek starts within a hull length of that spot (PeekFailed); a clear line or no target ends it at once.
+function Unit:PeekStep(blocked)
+	local p, from = self.Pos, self.PeekFrom
+	if not (blocked and self.InHold and p) then self.PeekFrom = nil return end
+	local r2 = (self.Footprint or 150) ^ 2
+	if from then
+		if p:DistToSqr(from) > r2 then self.PeekFailed, self.PeekFrom = from, nil end
+		return
+	end
+	local failed = self.PeekFailed
+	if not (failed and p:DistToSqr(failed) < r2) then self.PeekFrom = Vector(p.x, p.y, p.z) end
+end
+
 function Unit:UpdateFire(now)
 	local tgt = self.Target
 	local can = tgt and tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
 		and now - (tgt.Acquired or now) >= self.Diff.Reaction
 
 	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle, soldier or player.
-	local shield = false
+	local shield, blocked = false, false
 	if can then
 		TrData.start = self:Muzzle()
 		TrData.endpos = self.AimPoint
@@ -539,7 +554,7 @@ function Unit:UpdateFire(now)
 		if TrOut.HitWorld and TrOut.Fraction < 0.92 then
 			can = false
 			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
-			if self.InHold and now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = now, now + 1.5 end
+			blocked = true
 		end
 		if IsValid(hit) and not (hit.PB_Unit and hit.PB_Unit == tgt.Unit) and hit ~= tgt.Npc and hit ~= tgt.Ply and PB.Friendly(hit, self.Base) then
 			can = false
@@ -552,6 +567,7 @@ function Unit:UpdateFire(now)
 			self.FFHeld = (self.FFHeld or 0) + 1
 		end
 	end
+	self:PeekStep(blocked)
 
 	-- Body-shielding: a friendly player in the line of fire delays the shot, never forever. After SHIELD_MAX s of
 	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).

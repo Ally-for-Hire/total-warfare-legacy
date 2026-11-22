@@ -29,7 +29,7 @@ function Unit:CanSleep(now)
 	local o = self.Order
 	if o and (o.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
 	if Units.Threatened(self, now) then return false end
-	if now < self.RecoverUntil or now < self.HaltUntil or now < self.YieldUntil or now < (self.PeekUntil or 0) then return false end
+	if now < self.RecoverUntil or now < self.HaltUntil or now < self.YieldUntil or self.PeekFrom then return false end
 	if self.FlipTime > 0 then return false end
 	return self.Baseplate:WaterLevel() == 0
 end

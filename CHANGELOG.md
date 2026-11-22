@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A holding vehicle whose gun is blocked by cover edges forward until its gun clears, and gives up after a hull length instead of nudging on a timer.
 - A side stops singling out a shooter once it has made that shooter pay back what it cost, instead of carrying the grudge on a timer.
 - A side holding the hot zone no longer scraps a healthy vehicle and buys it straight back again and again.
 - Vehicles stay alert as long as whoever shot them is still out there, and relax as soon as the shooter dies or leaves, instead of on fixed timers.
