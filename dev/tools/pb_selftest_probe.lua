@@ -267,6 +267,11 @@ local function Sample()
 			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
 			safe = U.InSafe or false, err = U.Errors,
 			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
+			-- Drive state, for "drove the wrong way" questions: heading, commands, steering error, the waypoint, reflexes.
+			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn,
+			derr = U.DriveErr and math.Round(U.DriveErr) or nil, rec = (U.RecoverUntil or 0) > CurTime() or nil,
+			avoid = (U.AvoidUntil or 0) > CurTime() and U.AvoidBias or nil,
+			wp = U.Path and U.Path[U.PathIdx or 1] and { math.Round(U.Path[U.PathIdx or 1].x), math.Round(U.Path[U.PathIdx or 1].y) } or nil,
 		}
 	end
 	local Zones = {}
