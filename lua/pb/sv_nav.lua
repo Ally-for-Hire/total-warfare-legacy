@@ -238,21 +238,85 @@ end
 local GRID_SPACING, GRID_MIN_REACH, GRID_MARGIN, GRID_HALF_MAX = 420, 12600, 6000, 75
 local HULL_MINS, HULL_MAXS = Vector(-44, -44, 0), Vector(44, 44, 48)
 
+-- Gameplay anchors a mapper places where play happens: what centers the grid on a map with no HL2 player spawns
+-- (Empires maps: resource and capture points, buildings, commanders).
+local ANCHOR_WORDS = { "spawn", "info_player", "cap_point", "resource_point", "commander", "building", "flag" }
+--- True when an entity class Cls names a gameplay anchor.
+function Nav.AnchorClass(cls)
+	if cls == "sky_camera" or cls == "worldspawn" then return false end -- worldspawn sits at the origin (ws26)
+	for i = 1, #ANCHOR_WORDS do
+		if string.find(cls, ANCHOR_WORDS[i], 1, true) then return true end
+	end
+	return false
+end
+
+--- Origins (Vectors) of the anchor entities (Nav.AnchorClass) in a BSP entity lump's text.
+function Nav.LumpAnchors(text)
+	local out = {}
+	if type(text) ~= "string" then return out end
+	for block in string.gmatch(text, "%b{}") do
+		local cls = string.match(block, '"classname"%s+"([^"]*)"')
+		if cls and Nav.AnchorClass(cls) then
+			local x, y, z = string.match(block, '"origin"%s+"(%S+)%s+(%S+)%s+([^"]+)"')
+			x, y, z = tonumber(x), tonumber(y), tonumber(z)
+			if x and y and z then out[#out + 1] = Vector(x, y, z) end
+		end
+	end
+	return out
+end
+
+-- The map file's entity lump (lump 0: offset and length right after the 8-byte header); nil when unreadable.
+local function MapEntityText()
+	local f = file.Open("maps/" .. game.GetMap() .. ".bsp", "rb", "GAME")
+	if not f then return nil end
+	f:Seek(8)
+	local ofs, len = f:ReadLong(), f:ReadLong()
+	local text
+	if ofs and len and ofs > 0 and len > 0 and len < 16 * 1024 * 1024 then
+		f:Seek(ofs)
+		text = f:Read(len)
+	end
+	f:Close()
+	return text
+end
+
 local function GridCenters()
 	local centers = {}
 	for _, base in ipairs(PB.ActiveBases()) do centers[#centers + 1] = base:GetPos() end
+	local src = "bases"
+	-- Before any base: map facts first. Spawn points give real ground (the map origin did not: a map whose ground lies
+	-- at z = -8000 got a grid of 0 nodes, every down-trace ended above the ground).
 	if #centers == 0 then
-		for _, ply in ipairs(player.GetAll()) do centers[#centers + 1] = ply:GetPos() end
-	end
-	-- At map start there are neither bases nor players: spawn points give real ground. The map origin did not (a map
-	-- whose ground lies at z = -8000 got a grid of 0 nodes: every down-trace ended above the ground).
-	if #centers == 0 then
+		src = "spawns"
 		for _, cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel" }) do
 			for _, e in ipairs(ents.FindByClass(cls)) do centers[#centers + 1] = e:GetPos() end
 		end
 	end
-	if #centers == 0 then centers[1] = Vector(0, 0, 0) end
-	return centers
+	-- No player spawns (emp_fuel_a3_2013: ground at z -8500): gameplay anchors the map placed.
+	if #centers == 0 then
+		src = "anchor entities"
+		for _, e in ipairs(ents.GetAll()) do
+			-- WorldSpaceCenter: a brush entity's GetPos is the map origin.
+			if e:CreatedByMap() and Nav.AnchorClass(e:GetClass()) then
+				centers[#centers + 1] = e:WorldSpaceCenter()
+				if #centers == 1 then src = "anchor entities (" .. e:GetClass() .. ")" end
+			end
+		end
+	end
+	-- Classes this game does not know (Empires) are never created: read their origins from the map file.
+	if #centers == 0 then
+		src = "map file anchors"
+		local text = MapEntityText()
+		centers = Nav.LumpAnchors(text)
+		print(string.format("[PB] Nav: no spawns or anchor entities; map file entity lump %s bytes, %d anchors", text and #text or "no", #centers))
+	end
+	-- Players last: on a map with no spawns they start at the origin, in the air above the ground or outside the world.
+	if #centers == 0 then
+		src = "players"
+		for _, ply in ipairs(player.GetAll()) do if util.IsInWorld(ply:GetPos()) then centers[#centers + 1] = ply:GetPos() end end
+	end
+	if #centers == 0 then centers[1], src = Vector(0, 0, 0), "map origin" end
+	return centers, src
 end
 
 -- A grid column's ground. A down-trace that starts above the map (in the void) stops on the world shell's outer face,
@@ -262,7 +326,8 @@ Nav.GRID_ROOF_STEPS, Nav.GRID_ROOF_SKIP = 8, 64
 local GgOut = {}
 local GgData = { mask = MASK_SOLID_BRUSHONLY, output = GgOut }
 local GgA, GgB, GgUp = Vector(), Vector(), Vector()
---- Walkable dry ground in the column (X, Y) from Top down to Bottom: its position (a fresh Vector), or nil. Trace
+--- Walkable dry ground in the column (X, Y) from Top down to Bottom: its position (a fresh Vector), or nil and why
+--- ("miss", "sky", "roof", "steep", "wet"). Trace
 --- defaults to util.TraceLine (filling Data.output).
 function Nav.GridGround(x, y, top, bottom, trace)
 	trace = trace or util_TraceLine
@@ -272,22 +337,26 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		GgB:SetUnpacked(x, y, bottom)
 		GgData.start, GgData.endpos = GgA, GgB
 		trace(GgData)
-		if not GgOut.Hit or GgOut.HitSky then return nil end
+		if not GgOut.Hit then return nil, "miss" end
+		if GgOut.HitSky then return nil, "sky" end
 		local hz = GgOut.HitPos.z
 		GgUp:SetUnpacked(x, y, hz + 8)
 		local c = util.PointContents(GgUp)
 		if GgOut.StartSolid or bit.band(c, CONTENTS_SOLID) ~= 0 then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
-			if z <= bottom then return nil end
+			if z <= bottom then return nil, "roof" end
 		else
-			if GgOut.HitNormal.z <= 0.75 or bit.band(c, CONTENTS_WATER) ~= 0 then return nil end
+			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
+			if bit.band(c, CONTENTS_WATER) ~= 0 then return nil, "wet" end
 			return Vector(x, y, hz)
 		end
 	end
+	return nil, "roof"
 end
 
 local function BuildFromGrid()
-	local centers = GridCenters()
+	local centers, src = GridCenters()
+	print(string.format("[PB] Nav: grid centered on %d %s", #centers, src))
 	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
 	for _, c in ipairs(centers) do
 		minX, maxX, minY, maxY = math.min(minX, c.x), math.max(maxX, c.x), math.min(minY, c.y), math.max(maxY, c.y)
@@ -300,14 +369,17 @@ local function BuildFromGrid()
 
 	local g, index = NewGraph(), {}
 	local top, bottom = maxZ + 2500, minZ - 4000
+	local fails = { miss = 0, sky = 0, roof = 0, steep = 0, wet = 0 }
 
 	for gx = -half, half do
 		for gy = -half, half do
 			local x, y = mid.x + gx * spacing, mid.y + gy * spacing
-			local ground = Nav.GridGround(x, y, top, bottom)
+			local ground, why = Nav.GridGround(x, y, top, bottom)
 			if ground then
 				ground.z = ground.z + 4
 				index[gx * 1024 + gy] = AddNode(g, ground)
+			else
+				fails[why] = fails[why] + 1
 			end
 			Yield()
 		end
@@ -341,6 +413,10 @@ local function BuildFromGrid()
 		end
 	end
 
+	if g.Count == 0 then
+		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
+			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))
+	end
 	return g
 end
 
@@ -672,12 +748,25 @@ end
 -- only dropped when the straight leg past it is clear for that hull, and every kept waypoint is moved toward the middle
 -- of the corridor (between the walls within reach), so a wide vehicle following the legs keeps its flanks off the walls.
 -- Always builds new vectors: the inputs are the graph's own node positions.
+-- The off-graph final leg: a goal ground-snapped to the foot of a cliff beside its node (live: emp_blackmountain, 385 u
+-- below over 43 u) is reached at the node instead. Arrival is judged in 2D, so the order still completes.
+Nav.CLIFF_DZ, Nav.CLIFF_SLOPE = 160, 1.5
+--- To, or Last when the leg Last -> To climbs or drops more than CLIFF_DZ at a slope steeper than CLIFF_SLOPE.
+function Nav.EndLeg(last, to)
+	if not last then return to end
+	local dz = math.abs(to.z - last.z)
+	if dz <= Nav.CLIFF_DZ then return to end
+	local dx, dy = to.x - last.x, to.y - last.y
+	if dz > Nav.CLIFF_SLOPE * math.sqrt(dx * dx + dy * dy) then return last end
+	return to
+end
+
 local function Simplify(ids, from, to, width)
 	local nPos = Nav.Pos
 	local half = math.min((width or 0) * 0.5, 120)
 	local pts = { from }
 	for i = 1, #ids do pts[#pts + 1] = nPos[ids[i]] end
-	pts[#pts + 1] = to
+	pts[#pts + 1] = Nav.EndLeg(#ids > 0 and nPos[ids[#ids]] or nil, to)
 
 	local out = { pts[1] }
 	for i = 2, #pts - 1 do
@@ -736,7 +825,7 @@ local function Solve(req)
 		g = Nav.Nearest(req.To, Nav.Comp[s])
 	end
 	if not g then return nil, "nogoal" end
-	if s == g then return { req.To }, "ok" end
+	if s == g then return { Nav.EndLeg(Nav.Pos[g], req.To) }, "ok" end
 
 	local o = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense

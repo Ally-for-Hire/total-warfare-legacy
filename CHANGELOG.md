@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Wars start on maps whose ground is far from the map center and has no player spawns (emp_fuel_a3_2013): PB reads
+  the map's capture and resource points to find where play happens.
+- Vehicles stop at the top of a cliff instead of driving down it to an order spot at its foot.
 - Wars start on maps with no player spawn points (emp_blackmountain): PB's own navigation was being built on the
   outside roof of the map, so no base fit anywhere. Bases on sloped ground are no longer rejected as blocked.
 - Big armies keep a smaller reserve at home (15 % instead of 25 %): in the toy war it trades better and holds as

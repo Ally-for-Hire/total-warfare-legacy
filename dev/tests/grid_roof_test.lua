@@ -30,6 +30,53 @@ return function(check, root)
 	util.PointContents = function() return 1 end
 	check(nav.GridGround(10, 20, 2500, -4000, World) == nil, "grid roof: solid all the way down gives no node")
 	util.PointContents, CONTENTS_SOLID, CONTENTS_WATER = spc, scs, scw
+	-- A map with no player spawns centers the grid on gameplay anchors (emp_fuel_a3_2013: ground at z -8500, the origin
+	-- fallback traced 2500..-4000 and hit only sky, 0 nodes).
+	check(type(nav.AnchorClass) == "function", "grid anchors: Nav.AnchorClass exists")
+	if type(nav.AnchorClass) == "function" then
+		check(nav.AnchorClass("emp_resource_point") and nav.AnchorClass("emp_building_imp_barracks") and nav.AnchorClass("emp_cap_point")
+			and nav.AnchorClass("info_player_teamspawn") and nav.AnchorClass("emp_nf_commander"), "grid anchors: spawn, cap, resource, building, commander")
+		check(not nav.AnchorClass("sky_camera") and not nav.AnchorClass("light_spot") and not nav.AnchorClass("env_sprite")
+			and not nav.AnchorClass("func_brush")
+			and not nav.AnchorClass("prop_physics_multiplayer") and not nav.AnchorClass("worldspawn"), "grid anchors: not sky_camera, lights, sprites or brushes")
+	end
+	-- Classes the game does not know (Empires) are never created, so their origins come from the map's entity lump.
+	check(type(nav.LumpAnchors) == "function", "grid anchors: Nav.LumpAnchors exists")
+	if type(nav.LumpAnchors) == "function" then
+		local lump = [[
+{
+"classname" "worldspawn"
+}
+{
+"origin" "2048 2048 -8536.46"
+"classname" "emp_resource_point"
+}
+{
+"classname" "light"
+"origin" "1 2 3"
+}
+{
+"classname" "sky_camera"
+"origin" "0 0 7552"
+}
+{
+"classname" "emp_building_imp_refinery"
+"origin" "11776 -12800 -8376"
+}
+]]
+		local pts = nav.LumpAnchors(lump)
+		check(#pts == 2 and math.abs(pts[1].z + 8536.46) < 0.1 and math.abs(pts[2].x - 11776) < 0.1, "grid anchors: two anchors read from the lump")
+		check(#nav.LumpAnchors("") == 0 and #nav.LumpAnchors(nil) == 0, "grid anchors: an empty lump gives none")
+	end
 	local f = io.open(root .. "lua/pb/sv_nav.lua", "rb") local s = f:read("*a") f:close()
+	check(s:find("Nav.LumpAnchors(", 1, true) ~= nil and s:find('"maps/" .. game.GetMap() .. ".bsp"', 1, true) ~= nil,
+		"grid anchors: GridCenters reads the map's entity lump")
+	-- With no spawns the bot player stands at the origin in the void (ws22 emp_fuel_a3_2013: "1 centers, mid 0 0").
+	check(s:find("util.IsInWorld(ply:GetPos())", 1, true) ~= nil, "grid anchors: a player counts as a center only inside the world")
+	-- ws23: the origin passes IsInWorld on both Empires maps (open air above the ground), so map facts come first.
+	local gc = s:match("local function GridCenters%(%)(.-)return centers")
+	local iLump, iPly = gc and gc:find("Nav.LumpAnchors(", 1, true), gc and gc:find("player.GetAll()", 1, true)
+	check(iLump and iPly and iLump < iPly, "grid anchors: spawns and map anchors come before players")
+	check(s:find("Nav.AnchorClass(e:GetClass())", 1, true) ~= nil, "grid anchors: GridCenters uses Nav.AnchorClass")
 	check(s:find("Nav.GridGround(x, y, top, bottom)", 1, true) ~= nil, "grid roof: the grid build uses Nav.GridGround")
 end
