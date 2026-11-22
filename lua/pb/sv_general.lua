@@ -42,6 +42,7 @@ Gen.Cfg = {
 	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
 	-- player hunt the main body can win (positive utility) comes before every zone.
 	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
+	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
 	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }
 
@@ -227,7 +228,7 @@ function G:Utility(z, f, w, mz)
 	local r = commit / max(e, 1)
 	local p = r * r / (1 + r * r)
 	local lossWin = r > 1 and commit * (1 - sqrt(1 - 1 / (r * r))) or commit -- Lanchester square: winner's losses
-	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
+	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
 	local loss = p * lossWin + (1 - p) * 0.5 * commit
 	local wait = max(0, need - f) / max(w.Income or 1, 0.5)
 	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale

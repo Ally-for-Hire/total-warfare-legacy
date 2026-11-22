@@ -129,6 +129,8 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Generals fight for connected territory: a zone next to ground they already hold is worth more to them than an
+  isolated one deep in enemy land, so the front grows outward instead of jumping (sim: more zones held, better trades).
 - Generals no longer all play alike: each base's general draws a doctrine for the match, and says which in the
   console: standard, raider (more cheap vehicles out taking empty zones), hunter (chases smaller, older sightings) or
   prober (probes better-held zones).
