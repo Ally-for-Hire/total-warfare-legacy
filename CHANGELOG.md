@@ -22,6 +22,8 @@
   on again within a couple of seconds instead of sitting dead until it is recycled. An engine that lost its link to
   the fuel tanks on its own parent is paired with them again first; one whose engine or fuel was shot out (a mobility
   kill) is left as it is, and the stall log says so.
+- A vehicle set back on its tracks on a slope it cannot hold, rolling straight back over, is given up after 16 s upside
+  down in all instead of a fresh 16 s per roll (seen: 74 s of flip, right, flip).
 - On a dedicated server the war is no longer cut to a quarter of its size while the server runs fine: the load
   governor took the normal ~30 ms gaps between batched ticks for lag. Only a hitch a player feels (50 ms) counts now.
 - A side that is being beaten rallies: it earns up to 75% more income until it is back in the fight, and a side that

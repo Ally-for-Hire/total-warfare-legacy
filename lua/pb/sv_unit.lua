@@ -93,6 +93,7 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
+local FLIP_GIVEUP, FLIP_SETTLED = 16, 8 -- s flipped in all before giving up; s upright before the flip clock clears
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -384,17 +385,7 @@ function Unit:SlowHealth(now)
 		end
 	end
 
-	if self.Baseplate:GetUp().z < 0.25 then
-		self.FlipTime = self.FlipTime + SLOW_DT
-		-- Unobserved and upside down: a small flank lift every few seconds (never in front of a player), then give up.
-		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
-			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-			if self:Unobserved() then self:Nudge(true) end
-		end
-		if self.FlipTime > 16 then self:Die("flipped") return true end
-	else
-		self.FlipTime = 0
-	end
+	if self:FlipStep(now) then return true end
 
 	if self.Health < self.LastHealth - 0.04 then
 		self.LastHit = now
@@ -666,6 +657,25 @@ function Unit:SlowProbe(now)
 			self.PathIdx = self.PathIdx + 1
 		end
 	end
+end
+
+--- Upside down (up z < 0.25): unobserved, a small flank lift every 4 s (at most 6 per life, never in front of a player);
+--- FLIP_GIVEUP s flipped in all and the unit dies "flipped". The clock clears only after FLIP_SETTLED s upright, so a
+--- vehicle righted onto a slope it cannot hold, rolling straight back over, is not given a fresh clock each time.
+--- True when the unit died.
+function Unit:FlipStep(now)
+	if self.Baseplate:GetUp().z < 0.25 then
+		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
+		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
+			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
+			if self:Unobserved() then self:Nudge(true) end
+		end
+		if self.FlipTime > FLIP_GIVEUP then self:Die("flipped") return true end
+	elseif self.FlipTime > 0 then
+		self.UprightSince = self.UprightSince or now
+		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.UprightSince = 0, nil end
+	end
+	return false
 end
 
 --- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.

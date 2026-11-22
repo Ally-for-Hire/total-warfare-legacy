@@ -132,4 +132,16 @@ return function(check)
 	check(on == 3, "nodrive: no restart for a starved engine or a destroyed one (" .. on .. ")")
 	check(ru:DriveWhy() == "engines destroyed", "nodrive: a destroyed engine is named (" .. ru:DriveWhy() .. ")")
 	eng.ACF = nil
+
+	-- Flip clock: a vehicle righted by a nudge that rolls straight back over (a slope it cannot hold) keeps counting; the
+	-- clock clears only after 8 s upright, so it is given up after 16 s flipped in all, not 16 s per roll (live: 74 s).
+	local up, died = -0.6, nil
+	local fv = setmetatable({ FlipTime = 0, Baseplate = { GetUp = function() return { z = up } end } }, { __index = meta })
+	fv.Unobserved, fv.Nudge, fv.Die = function() return false end, function() end, function(_, w) died = w end
+	local function run(t0, t1, z) up = z for i = t0 * 2, t1 * 2 - 1 do if not died then fv:FlipStep(i / 2) end end end
+	run(0, 10, -0.6) run(10, 14, 1) run(14, 21, -0.6)
+	check(died == "flipped", "flip: rolling back over after a short righting keeps the clock (" .. tostring(died) .. ", " .. fv.FlipTime .. ")")
+	died, fv.FlipTime = nil, 0
+	run(0, 10, -0.6) run(10, 19, 1) run(19, 29, -0.6)
+	check(died == nil, "flip: 8 s upright starts a new clock (" .. fv.FlipTime .. ")")
 end

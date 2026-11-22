@@ -17,6 +17,7 @@ for l in bad:
     print("  ", l["name"], "->", l["err"])
 # Causes that are a decision, not a fault (Unit:Classify in lua/pb/sv_unit_stall.lua names every cause).
 DELIBERATE = {"hold", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
+HELD = DELIBERATE - {"moving", "recover"}  # deliberately not travelling: these seconds do not count toward the travel gates
 # A sample is "under way" when the unit is meant to be driving: it has an order and is not holding it (garrison, staging,
 # reserve, defending, arrived) or still self-testing its drive. Only that time is judged by the travel gate.
 NOT_UNDER_WAY = {"hold", "arrived", "halt", "noorder", "selftest", "spawn"}
@@ -231,12 +232,12 @@ def verdict(r):
         for u in x["units"]:
             if u.get("pos"):
                 kind[u["id"]] = u.get("type")
-                seen.setdefault(u["id"], [x["t"], x["t"]])[1] = x["t"]
+                if u.get("why") not in HELD: seen[u["id"]] = seen.get(u["id"], 0) + 1  # one sample per second
                 f = first.setdefault(u["id"], u["pos"])
                 far[u["id"]] = max(far.get(u["id"], 0), ((u["pos"][0] - f[0]) ** 2 + (u["pos"][1] - f[1]) ** 2) ** 0.5)
-    # Fair gate: artillery (SPG) holds position by design and late spawns have had no time, so only mobile units
-    # observed for 40 s or more count; each must have covered 1500 u.
-    far = {i: d for i, d in far.items() if kind.get(i) != "SPG" and seen[i][1] - seen[i][0] >= 40}
+    # Fair gate: artillery (SPG) holds position by design, and late spawns or units holding most of their life have had
+    # no time, so only mobile units with 40 s or more outside deliberate holds count; each must have covered 1500 u.
+    far = {i: d for i, d in far.items() if kind.get(i) != "SPG" and seen.get(i, 0) >= 40}
     traveled = sum(1 for d in far.values() if d > 1500)
     # Redefined travel gate (task mobility-2): deliberate holds are excluded; a unit under way for 40 s or more must cover
     # 1500 u while under way or reach its objective; so must every stall-recycled unit. The old metric stays as moved_old.
