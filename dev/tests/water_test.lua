@@ -1,5 +1,5 @@
 -- Units.Wet: point contents 24 u above the ground at (X, Y); water is not solid, so hull traces never report it.
-return function(check)
+return function(check, root)
 	local units = PB.Units
 	local savedPC, savedCW, savedGA = util.PointContents, CONTENTS_WATER, units.GroundAt
 	CONTENTS_WATER = 32
@@ -65,4 +65,43 @@ return function(check)
 	units.WetReset()
 	PB.Nav = savedNav
 	units.WetReset()
+
+	-- Probe direction (STATE 228): live, fighting vehicles rolled or backed into gm_construct's lake while the probe only
+	-- looked where the nose points. The probe follows the motion; a coasting vehicle heading into water brakes.
+	check("probe dir: Unit:ProbeDir exists", type(units.Meta.ProbeDir) == "function")
+	if type(units.Meta.ProbeDir) ~= "function" then return end
+	local fwdV = Vector(1, 0, 0)
+	local plate = { GetForward = function() return Vector(fwdV.x, fwdV.y, fwdV.z) end }
+	local m = setmetatable({ Vel = Vector(0, 300, 0), Baseplate = plate, CmdThr = 1 }, units.Meta)
+	local out = Vector()
+	local d = m:ProbeDir(out)
+	check("probe dir: follows the velocity once moving", d == out and math.abs(d.y - 1) < 1e-6 and math.abs(d.x) < 1e-6)
+	m.Vel = Vector(10, 0, 0)
+	d = m:ProbeDir(out)
+	check("probe dir: the nose when nearly still", math.abs(d.x - 1) < 1e-6)
+	m.CmdThr = -1
+	d = m:ProbeDir(out)
+	check("probe dir: backwards while reversing", math.abs(d.x + 1) < 1e-6)
+	check("probe dir: a coasting check exists", type(units.Meta.WaterCoast) == "function")
+	local spc2, scw2, sga2 = util.PointContents, CONTENTS_WATER, units.GroundAt
+	CONTENTS_WATER = 32
+	util.PointContents = function(p) return p.y > 200 and 32 or 0 end
+	units.GroundAt = function() return 0 end
+	units.WetReset()
+	local c = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, 250, 0), Baseplate = plate, CmdThr = 0, WantsMove = false }, units.Meta)
+	c:WaterCoast(10)
+	check("coast: rolling toward water brakes", (c.WaterBrakeUntil or 0) > 10)
+	local e = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, -250, 0), Baseplate = plate, CmdThr = 0, WantsMove = false }, units.Meta)
+	e:WaterCoast(10)
+	check("coast: rolling away from water does not", e.WaterBrakeUntil == nil)
+	local am = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, 250, 0), Baseplate = plate, Amphibious = true }, units.Meta)
+	am:WaterCoast(10)
+	check("coast: an amphibious vehicle does not", am.WaterBrakeUntil == nil)
+	util.PointContents, CONTENTS_WATER, units.GroundAt = spc2, scw2, sga2
+	units.WetReset()
+	local f = io.open((root or "") .. "lua/pb/sv_unit_drive.lua", "rb")
+	if f then
+		local src = f:read("*a") f:close()
+		check("coast: Drive brakes while WaterBrakeUntil holds", src:find("WaterBrakeUntil", 1, true) ~= nil)
+	end
 end

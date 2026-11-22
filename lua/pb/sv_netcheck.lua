@@ -311,6 +311,26 @@ function NC.PickSpots(cands, want, opts)
 	return picked, relaxed
 end
 
+-- A base's yard: where its vehicles spawn and make their first moves. Two rings of 8 samples around the base.
+NC.YARD_R, NC.YARD_DROP = { 350, 700 }, 250
+--- True when the ground around (Gx, Gy, Gz) is dry everywhere and, on the inner ring, nowhere more than YARD_DROP
+--- below the base (a cliff edge). Probe(x, y, z) returns ground z (nil: no ground within reach), wet, wall; a wall
+--- sample is neutral. A failure also returns why ("wet" or "drop").
+function NC.YardOk(gx, gy, gz, probe)
+	for ring = 1, #NC.YARD_R do
+		local r = NC.YARD_R[ring]
+		for k = 0, 7 do
+			local a = k * math.pi / 4
+			local z, wet, wall = probe(gx + math.cos(a) * r, gy + math.sin(a) * r, gz)
+			if not wall then
+				if wet then return false, "wet" end
+				if ring == 1 and (z == nil or gz - z > NC.YARD_DROP) then return false, "drop" end
+			end
+		end
+	end
+	return true
+end
+
 -- Auto difficulty ---------------------------------------------------------------------------------------------------
 
 --- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.

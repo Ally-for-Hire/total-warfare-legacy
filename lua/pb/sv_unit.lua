@@ -499,6 +499,7 @@ function Unit:SlowStuck(now)
 	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
 	if not self.Amphibious then
 		local wl = self.Baseplate:WaterLevel()
+		if wl > 0 and not self.InWater then self:WaterLog() end
 		self.InWater = wl > 0
 		if wl == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
 			self.WetRun = 0
@@ -521,6 +522,24 @@ function Unit:SlowStuck(now)
 			self:DryFirst()
 		end
 	end
+end
+
+--- One line when a dry vehicle gets wet: where its route was taking it, so a route into water can be told from a
+--- drive that left the route.
+function Unit:WaterLog()
+	local p, i = self.Path, self.PathIdx or 0
+	local w = p and p[i]
+	local prev = p and p[i - 1]
+	local function At(v) return v and string.format("%.0f,%.0f,%.0f wet=%s", v.x, v.y, v.z, tostring(Units.Wet(v.x, v.y, v.z))) or "-" end
+	local pts = {}
+	for k = 1, p and math.min(#p, 10) or 0 do pts[k] = string.format("%.0f,%.0f", p[k].x, p[k].y) end
+	local v, now = self.Vel, CurTime()
+	print(string.format("[PB-water] unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
+		self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
+		tostring(self.PathFallback), i, p and #p or 0, At(w), At(prev), At(self.Order and self.Order.Pos)))
+	print(string.format("[PB-water]   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
+		tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
+		now < (self.AvoidUntil or 0) and string.format("%.0f", self.AvoidBias or 0) or "-", At(self.SpawnPos), table.concat(pts, " ")))
 end
 
 --- The reach attempt (paused while stopping on purpose), pending repaths, choke reports and the spawn escape.
@@ -586,13 +605,42 @@ function Unit:SlowWatchdog(now)
 	end
 end
 
+--- The flat direction the vehicle is going, written into Out: its velocity once it moves (a fight halt, a slope or a
+--- reverse is not where the nose points), else its nose, backwards while reversing.
+function Unit:ProbeDir(out)
+	local v = self.Vel
+	local vx, vy = v.x, v.y
+	local sp = math.sqrt(vx * vx + vy * vy)
+	if sp > 60 then out:SetUnpacked(vx / sp, vy / sp, 0) return out end
+	local f = self.Baseplate:GetForward()
+	local k = (self.CmdThr or 0) == -1 and -1 or 1
+	local l = math.sqrt(f.x * f.x + f.y * f.y)
+	if l < 1e-3 then out:SetUnpacked(k, 0, 0) return out end
+	out:SetUnpacked(f.x / l * k, f.y / l * k, 0)
+	return out
+end
+
+--- A vehicle that is not driving but still moves (rolling down a shore, pushed in a fight) brakes for a second when
+--- water lies ahead of its motion.
+function Unit:WaterCoast(now)
+	if self.Amphibious or self.InWater or self.WantsMove then return end
+	local v = self.Vel
+	if v.x * v.x + v.y * v.y < 60 * 60 then return end
+	self.ProbeDirV = self.ProbeDirV or Vector()
+	local d = self:ProbeDir(self.ProbeDirV)
+	local len = 220 + math.sqrt(v.x * v.x + v.y * v.y) * 0.8
+	if Units.Wet(self.Pos.x + d.x * len, self.Pos.y + d.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
+end
+
 --- Obstacle and water probe ahead, and shortcuts past a waypoint already in clear view.
 function Unit:SlowProbe(now)
+	self:WaterCoast(now)
 	-- Water is not solid, so no hull trace sees it: a non-amphibious vehicle checks for it separately (Units.Wet) before
 	-- a shortcut and at its probe's reach ahead (live: tracked vehicles drove into gm_construct's water, 54 escapes).
 	-- Obstacle probe ahead (hull trace scaled to speed and footprint).
 	if self.WantsMove and now >= self.AvoidUntil then
-		local fwd = self.Baseplate:GetForward()
+		self.ProbeDirV = self.ProbeDirV or Vector()
+		local fwd = self:ProbeDir(self.ProbeDirV) -- where it goes, not where the nose points (live: backed into a lake)
 		local len = 220 + self.Vel:Length() * 0.8
 		local half = math_min(self.Footprint * 0.5, 120)
 		-- Low enough to see kerbs, planters and low walls (bigcity mob2a: "stuck_driving" with nothing seen ahead was a

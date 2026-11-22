@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A war no longer puts a base on the edge of a lake or a cliff: its yard must be dry ground. Vehicles that back up,
+  slide or get pushed while fighting now see water behind them and brake instead of drowning.
 - A side at its vehicle limit no longer sits on supply it cannot spend: once it has 1500 of the 2500 it can hold, it trades
   its cheapest idle vehicle (not fighting, never one a player is near) for a clearly better one, at most once a minute.
 - PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and

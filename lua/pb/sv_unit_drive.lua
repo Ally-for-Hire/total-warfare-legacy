@@ -277,6 +277,7 @@ function Unit:Drive(now)
 	self:Act("MoveBack", cw == -1)
 	self:Act("TurnLeft", ct == 1)
 	self:Act("TurnRight", ct == -1)
+	if now < (self.WaterBrakeUntil or 0) then brake = true end -- coasting toward water (Unit:WaterCoast)
 	self:Act("Brake", brake)
 	self.Braked = brake
 end

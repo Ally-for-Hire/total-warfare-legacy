@@ -4,6 +4,8 @@
 
 local Failures, Passed = 0, 0
 local function Check(cond, message)
+	-- check(name, cond) (avoid, share and water tests) is the same check: a name is not a passing condition.
+	if type(cond) == "string" and type(message) ~= "string" then cond, message = message, cond end
 	if cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. message) end
 end
 
@@ -1533,6 +1535,7 @@ dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_axis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/comeback_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hotzone_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/war_yard_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/upgrade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
