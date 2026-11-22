@@ -615,7 +615,7 @@ function VN.Smooth(cells, need, to)
 		i = i + 1
 		if i % 8 == 0 then Yield() end
 	end
-	if to then out[#out] = to end
+	if to then out[math_max(#out, 1)] = to end
 	return out
 end
 

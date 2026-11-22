@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Vehicles stop driving back into flooded hollows: route shortcuts check the ground for water, not a line above it.
+  A vehicle stranded on a small patch of the route map heads for the main network instead of straight at its goal.
 - Vehicles no longer cut across streams: the shortcut past a waypoint checks the whole way for water, and routes
   avoid links that cross a creek between two dry spots.
 - Wars start on maps whose ground is far from the map center and has no player spawns (emp_fuel_a3_2013): PB reads

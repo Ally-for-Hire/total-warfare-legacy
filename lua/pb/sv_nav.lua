@@ -778,18 +778,11 @@ local function Wet(p)
 	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
 end
 -- A straight leg's water: hull traces do not see it, so a corner cut over a lake shore looked clear (live: gm_construct).
-local LegQ = Vector()
---- True when the straight leg A -> B is dry at samples every 64 u (at most 16, the ends excluded).
+--- True when the straight leg A -> B is dry at its ground (WetUnder) every 64 u (at most 16, the ends excluded): a line
+--- out of a wet basin runs above the water in its dip (live ws44 emp_insurrection_rc4).
 function Nav.LegDry(a, b)
 	if not Nav.HasWater then return true end
-	local dx, dy = b.x - a.x, b.y - a.y
-	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
-	for k = 1, n do
-		local f = k / (n + 1)
-		LegQ:SetUnpacked(a.x + dx * f, a.y + dy * f, a.z + (b.z - a.z) * f)
-		if Wet(LegQ) then return false end
-	end
-	return true
+	return not LinkWet(a, b)
 end
 local LIFT, Traces = Vector(0, 0, 48), 0
 local function Sliced() Traces = Traces + 1 if Traces % 16 == 0 then Yield() end end
@@ -873,21 +866,38 @@ function Nav.Request(requester, from, to, avoid, callback, opts)
 	if not PB.Sched.JobRunning("nav_solve") then PB.Sched.Job("nav_solve", Nav.Drain) end
 end
 
+local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
+--- Start and goal nodes for a route (and why there are none). The goal decides the component: a vehicle within 900 u
+--- of the goal's piece routes from it. Else its own piece, while that comes within ISLAND_REACH of the goal; a piece
+--- that does not is an island (kerbs, pads, fenced yards, a basin) and the vehicle joins the goal's piece at its node
+--- nearest the vehicle when that is within ISLAND_JOIN (live ws43: a base's large piece joined 19800 u away, a straight
+--- drive across the map).
+function Nav.Ends(from, to)
+	local g = Nav.Nearest(to)
+	local near, d
+	if g then
+		near, d = Nav.Nearest(from, Nav.Comp[g])
+		if near and d < 900 * 900 then return near, g end
+	end
+	local s = Nav.Nearest(from)
+	if not s then return nil, nil, "nonav" end
+	local own = Nav.Nearest(to, Nav.Comp[s])
+	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return s, own end
+	if near and d < ISLAND_JOIN2 then
+		local st = Nav.Stats
+		st.IslandJoins = (st.IslandJoins or 0) + 1
+		if st.IslandJoins <= 3 then print(string.format("[PB] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(d))) end
+		return near, g
+	end
+	if not own then return s, nil, "nogoal" end
+	return s, own
+end
+
 local function Solve(req)
 	if not Nav.Ready then return nil, "nonav" end
-	-- The goal decides the component: a vehicle whose nearest node sits on a tiny disconnected island (kerbs, pads,
-	-- fenced yards on big maps) must route from the nearest node of the goal's component, not strand itself.
-	local s, g = nil, Nav.Nearest(req.To)
-	if g then
-		local near, d = Nav.Nearest(req.From, Nav.Comp[g])
-		if near and d < 900 * 900 then s = near end
-	end
-	if not s then
-		s = Nav.Nearest(req.From)
-		if not s then return nil, "nonav" end
-		g = Nav.Nearest(req.To, Nav.Comp[s])
-	end
-	if not g then return nil, "nogoal" end
+	local s, g, why = Nav.Ends(req.From, req.To)
+	if not s then return nil, why end
+	if not g then return nil, why end
 	if s == g then return { Nav.EndLeg(Nav.Pos[g], req.To) }, "ok" end
 
 	local o = req.Opts or {}
