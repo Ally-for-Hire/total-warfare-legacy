@@ -956,3 +956,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 284: squads book safe passages through Field.Walk. Queued design item: one shared threat confidence (ThreatTime windows 3/5/8/10/15/20 s, SLEEP_CALM, UPGRADE_CALM) invalidated by movement.
 - 2026-11-22: STATE 285: threat direction is a point with geometric validity (Units.ThreatAt); four direction windows deleted.
 - 2026-11-22: CORRECTION: ws92 was launched with --maps gm_caverats; the map is emp_caverats_rv1a, and swarm waited 200 s for a heartbeat. `selftest.stalled` now ends a run at once when the console log says "map load failed". Rerun as ws93.
+- 2026-11-22: ws93 (emp_caverats_rv1a, 300 s, server only) after STATE 281-285: all gates pass, no PB errors; 418 hits, 1 kill, 7 caps, 3 recycles; tick 15.1 ms; PB avg 0.31 ms (last 10 s 0.17), worst 10 s 1.78 ms and peaks all at boot (t 1-5, nav build); governor dipped to 0.75 once at spawn and recovered.
