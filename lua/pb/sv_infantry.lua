@@ -375,15 +375,24 @@ function Inf.EscortNeeds(units)
 	return Needy
 end
 
---- A squad with no other job joins the general's focus zone (its objective, else its rally zone); none while it holds.
-function Inf.AssignSpare(s, z)
-	if not IsValid(z) then return end
+--- A squad with no other job joins the general's focus zone (its objective, else its rally zone), else sweeps to the
+--- position the general hunts (At: a hunt objective has no zone entity; live ws69, an AT team stood idle through every
+--- hunt), re-aimed when the hunt moves SWEEP_MOVE; none while it holds.
+local SWEEP_MOVE2 = 500 * 500
+function Inf.AssignSpare(s, z, at)
+	if not IsValid(z) then
+		if not at then return end
+		local o = s.Order
+		if o and o.Type == "sweep" and (o.Pos.x - at.x) ^ 2 + (o.Pos.y - at.y) ^ 2 < SWEEP_MOVE2 then return end
+		Inf.SetOrder(s, { Type = "sweep", Pos = Vector(at.x, at.y, at.z) })
+		return
+	end
 	if not (s.Order and s.Order.Zone == z) then Inf.SetOrder(s, { Type = "capture", Zone = z, Pos = z:GetPos() }) end
 end
 
 --- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that
 --- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order.
-function Inf.AssignEscorts(base, squads, needy, focus, now)
+function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
@@ -400,18 +409,18 @@ function Inf.AssignEscorts(base, squads, needy, focus, now)
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
 			else
-				Inf.AssignSpare(s, focus)
+				Inf.AssignSpare(s, focus, huntAt)
 			end
 		end
 	end
 end
 
---- Called by the commander each plan: buys squads, then gives every squad its job (Focus: the general's zone, or nil).
-function Inf.Plan(base, units, focus)
+--- Called by the commander each plan: buys squads, then gives every squad its job (Focus: the general's zone, or nil; HuntAt: the position of a hunt objective, or nil).
+function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
 	Inf.Produce(base, squads, now)
-	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now)
+	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now, huntAt)
 end
 
 -- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed

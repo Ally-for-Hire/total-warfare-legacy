@@ -225,7 +225,9 @@ local function Strategize(base, s, mine)
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")
 	local ply = huntId and Player(tonumber(huntId))
 	s.HuntTarget = IsValid(ply) and ply or nil
-	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
+	-- A hunt objective has a position but no zone entity: its position goes to the squads separately (Inf.AssignSpare).
+	local hunt = r.Target and not r.Target.Ent and r.Target.Hunt and r.Target.Pos or nil
+	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent, hunt
 end
 
 --- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
@@ -263,10 +265,10 @@ PB.Sched.Every("commander", 1, function(now)
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
 				local done = PB.Sched.Span("commander.plan")
-				local r, focus = Strategize(base, s, mine)
+				local r, focus, huntAt = Strategize(base, s, mine)
 				done()
 				done = PB.Sched.Span("commander.infantry")
-				if PB.Infantry then PB.Infantry.Plan(base, mine, focus) end
+				if PB.Infantry then PB.Infantry.Plan(base, mine, focus, huntAt) end
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)

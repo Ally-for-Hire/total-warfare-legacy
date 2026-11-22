@@ -242,6 +242,18 @@ local function LeakCounters()
 	return { gc_kb = math.Round(collectgarbage("count")), tm_simple = SimplePending, tm_named = Named, pb_hooks = Hooks, ents_unit = Units, ents_squad = Squads }
 end
 
+-- What each base's commander last handed its squads (idle-squad diagnosis): the focus zone name, "none" or the class.
+local PlanFocus = setmetatable({}, { __mode = "k" })
+timer.Simple(1, function()
+	local Inf = PB.Infantry
+	if not (Inf and Inf.Plan) or Inf.PlanWrapped then return end
+	local Orig = Inf.Plan
+	Inf.PlanWrapped = true
+	Inf.Plan = function(Base, Units, Focus, ...)
+		PlanFocus[Base] = not IsValid(Focus) and "none" or (Focus.GetZoneName and Focus:GetZoneName() or Focus:GetClass())
+		return Orig(Base, Units, Focus, ...)
+	end
+end)
 local function Sample()
 	local T = CurTime() - Start
 	local Units = {}
@@ -276,7 +288,8 @@ local function Sample()
 			end
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
-			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil }
+			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
+			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]

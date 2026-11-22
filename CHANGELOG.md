@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Infantry squads with nothing else to do now join their general's hunt for enemy infantry instead of standing at
+  their base.
 - Vehicles that back out of water keep reversing until they are clear of the bank, instead of turning around at the
   waterline and sliding back in, and routes avoid a shore where a vehicle just got wet.
 - Vehicle routes no longer jump gorges between two points of a mountain road.
