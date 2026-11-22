@@ -30,7 +30,29 @@ return function(check, root)
 	local any = gen.PickDoctrine(function() return 1 end, { standard = true, raider = true, hunter = true, prober = true })
 	gen.Cfg.Doctrines = saved
 	check(free and gen.Doctrines[any] ~= nil, "doctrine: a war's generals draw different doctrines while any is left, then any")
-	local f = io.open(root .. "lua/pb/sv_commander.lua", "rb")
+	-- Learned per map (STATE 204): a drawn general's assault outcomes teach its doctrine; the draw follows the evidence.
+	local da = gen.DoctrineAdapt
+	check(da and type(da.Report) == "function", "doctrine: Gen.DoctrineAdapt learns doctrines")
+	if da then
+		local savedDa = gen.DoctrineAdapt
+		gen.DoctrineAdapt = PB.Adapt.New({ Name = "doctrine test", Decay = 0.95 })
+		local d = gen.New({ Doctrine = "prober" })
+		d.Stats.KilledCost, d.Stats.LostCost = 0, 0
+		local m = { Target = 1, K0 = 0, L0 = 0, Learn = true, Ratio = 1.5 }
+		d.Stats.KilledCost = 600
+		d:EndAssault(m, true)
+		local s0 = gen.New()
+		s0.Stats.KilledCost, s0.Stats.LostCost = 0, 600
+		s0:EndAssault({ Target = 1, K0 = 0, L0 = 0, Learn = true, Ratio = 1.5 }, false)
+		local ep, es = gen.DoctrineAdapt:Estimate("doctrine", "prober", 0.5), gen.DoctrineAdapt:Estimate("doctrine", "standard", 0.5)
+		check(ep > 0.5 and math.abs(es - 0.5) < 1e-9, "doctrine: a won assault raises its doctrine; a general that drew none teaches nothing")
+		gen.DoctrineAdapt = savedDa
+	end
+	local f = io.open(root .. "lua/pb/sv_general.lua", "rb")
+	local gs = f:read("*a") f:close()
+	check(gs:find('Gen.DoctrineAdapt:Choose("doctrine"', 1, true) ~= nil and gs:find('PersistSelector("Doctrine"', 1, true) ~= nil,
+		"doctrine: the live draw follows the per-map record, saved with the map's other lessons")
+	f = io.open(root .. "lua/pb/sv_commander.lua", "rb")
 	local src = f:read("*a") f:close()
 	check(src:find("Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
 end

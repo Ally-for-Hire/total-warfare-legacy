@@ -57,7 +57,9 @@ Gen.Doctrines = {
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
 for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
---- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left.
+--- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left. The
+--- draw follows this map's record (Gen.DoctrineAdapt: assault outcomes of generals that drew each doctrine); Rand(n)
+--- instead draws evenly (tests).
 function Gen.PickDoctrine(rand, taken)
 	if not Gen.Cfg.Doctrines then return "standard" end
 	local names = Gen.DoctrineNames
@@ -66,7 +68,10 @@ function Gen.PickDoctrine(rand, taken)
 		for _, n in ipairs(names) do if not taken[n] then free[#free + 1] = n end end
 		if #free > 0 then names = free end
 	end
-	return names[(rand or math.random)(#names)]
+	if rand then return names[rand(#names)] end
+	local opts = {}
+	for i, n in ipairs(names) do opts[i] = { Key = n, Prior = 0.5 } end
+	return Gen.DoctrineAdapt:Choose("doctrine", opts) or names[1]
 end
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).
@@ -86,6 +91,9 @@ Gen.Counter = Gen.Counter or PB.Adapt.New({ Name = "counter", Decay = 0.97 })
 Gen.Assault = Gen.Assault or PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 PB.Adapt.PersistSelector("Counter", function() return Gen.Counter end) -- threat -> counter table
 PB.Adapt.PersistSelector("Assault", function() return Gen.Assault end) -- assault threshold
+-- Doctrine record, per map: a drawn general's assault outcomes, so the draw leans to what has worked on this map.
+Gen.DoctrineAdapt = Gen.DoctrineAdapt or PB.Adapt.New({ Name = "doctrine", Decay = 0.95 })
+PB.Adapt.PersistSelector("Doctrine", function() return Gen.DoctrineAdapt end)
 local VS = {}
 for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 
@@ -143,6 +151,7 @@ function Gen.New(opts)
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
 			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for k, v in pairs(opts or {}) do s[k] = v end
+	s.LearnDoctrine = s.Doctrine ~= nil and Gen.Doctrines[s.Doctrine] ~= nil -- drawn (live), not defaulted (tests, sims)
 	s.Doctrine = Gen.Doctrines[s.Doctrine or "standard"] and s.Doctrine or "standard"
 	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Doctrines[s.Doctrine] })
 	return s
@@ -316,6 +325,7 @@ function G:EndAssault(main, took)
 	local k, l = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0
 	local out = k + l > 0 and (0.65 * k / (k + l) + 0.35 * (took and 1 or 0)) or (took and 0.8 or 0.3)
 	Gen.Assault:Report(self.Ctx or "assault", tostring(main.Ratio or self.Cfg.AssaultRatio), out, "gen:" .. tostring(self.Name), 1)
+	if self.LearnDoctrine then Gen.DoctrineAdapt:Report("doctrine", self.Doctrine, out, "gen:" .. tostring(self.Name), 1) end
 	self.Stats.AssaultOut = (self.Stats.AssaultOut or 0) + 1
 	main.K0, main.L0 = nil, nil
 end
