@@ -1,12 +1,18 @@
--- The field: decaying weights on nav nodes, one channel per kind of event ("stuck": hulls wedged or wet here). Events
--- add, each channel halves over its half-life (HALF, or Half[channel]), weights are capped at MAX, and faded nodes are
--- dropped by Prune. Whatever weighs ground (routes, objectives, spawn spots) reads it instead of keeping its own list.
+-- The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here;
+-- "loss:<base>": what that side lost here). Events add, each channel halves over its half-life (HALF, or
+-- Half[channel]), weights are capped at MAX, and faded cells are dropped by Prune. Whatever weighs ground (both route
+-- planners, objectives, spawn spots) reads it by position instead of keeping its own list of places.
 
 PB.Field = PB.Field or {}
 local F = PB.Field
-F.HALF, F.MAX, F.GONE = 120, 20, 0.05
+local math_floor, math_exp, math_min = math.floor, math.exp, math.min
+F.CELL, F.HALF, F.MAX, F.GONE = 256, 120, 20, 0.05
 F.Half = { stuck = 50 }
 F.Ch = F.Ch or {}
+
+local CELL = F.CELL
+function F.Key(x, y) return (math_floor(x / CELL) + 32768) * 65536 + math_floor(y / CELL) + 32768 end
+local Key = F.Key
 
 local function Chan(ch)
 	local c = F.Ch[ch]
@@ -18,28 +24,44 @@ F.Chan = Chan
 function F.HalfOf(ch) return F.Half[ch] or F.HALF end
 function F.Reset() F.Ch = {} end
 
---- Weight of node N on a channel table C (F.Chan) at Now: the raw read A* uses in its inner loop.
-function F.Read(c, n, now)
-	local t = c.T[n]
+--- Weight at (X, Y) on a channel table C (F.Chan) at Now: the raw read the planners use in their inner loops.
+function F.Read(c, x, y, now)
+	local k = Key(x, y)
+	local t = c.T[k]
 	if not t then return 0 end
-	return c.W[n] * math.exp(c.K * (now - t))
+	return c.W[k] * math_exp(c.K * (now - t))
 end
-function F.Get(ch, n, now) local c = F.Ch[ch] return c and F.Read(c, n, now) or 0 end
+function F.At(ch, x, y, now) local c = F.Ch[ch] return c and F.Read(c, x, y, now) or 0 end
 
-function F.Add(ch, n, w, now)
+--- Adds Weight on channel Ch to every cell whose centre is within Radius of (X, Y) (at least the cell holding it).
+function F.Deposit(ch, x, y, w, radius, now)
 	local c = Chan(ch)
-	c.W[n], c.T[n] = math.min(F.MAX, F.Read(c, n, now) + w), now
-end
-
-function F.Prune(now)
-	for _, c in pairs(F.Ch) do
-		for n in pairs(c.T) do
-			if F.Read(c, n, now) < F.GONE then c.W[n], c.T[n] = nil, nil end
+	local r = radius or 0
+	local x0, x1, y0, y1 = math_floor((x - r) / CELL), math_floor((x + r) / CELL), math_floor((y - r) / CELL), math_floor((y + r) / CELL)
+	local own, r2 = Key(x, y), r * r
+	for cx = x0, x1 do
+		local dx = (cx + 0.5) * CELL - x
+		for cy = y0, y1 do
+			local dy = (cy + 0.5) * CELL - y
+			local k = (cx + 32768) * 65536 + cy + 32768
+			if k == own or dx * dx + dy * dy <= r2 then
+				local t = c.T[k]
+				local left = t and c.W[k] * math_exp(c.K * (now - t)) or 0
+				c.W[k], c.T[k] = math_min(F.MAX, left + w), now
+			end
 		end
 	end
 end
 
---- Nodes held on every channel.
+function F.Prune(now)
+	for _, c in pairs(F.Ch) do
+		for k, t in pairs(c.T) do
+			if c.W[k] * math_exp(c.K * (now - t)) < F.GONE then c.W[k], c.T[k] = nil, nil end
+		end
+	end
+end
+
+--- Cells held on every channel.
 function F.Count()
 	local n = 0
 	for _, c in pairs(F.Ch) do for _ in pairs(c.T) do n = n + 1 end end

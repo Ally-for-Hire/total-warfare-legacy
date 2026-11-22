@@ -42,8 +42,9 @@ guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the
 named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
 Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
-spatial grid (`sv_grid.lua`). "What happened where" lives in one field of decaying weights on nav nodes, one channel
-per kind of event (`sv_field.lua`, `PB.Field`; `Nav.Deposit` writes it, A* and other ground choices read it).
+spatial grid (`sv_grid.lua`). "What happened where" lives in one field of decaying weights on 256 u map cells, one
+channel per kind of event (`sv_field.lua`, `PB.Field`: `Deposit` writes, `At`/`Read` read by position, so both route
+planners and any other ground choice share it).
 
 ## Strategy
 

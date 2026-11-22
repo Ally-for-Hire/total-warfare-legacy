@@ -180,7 +180,6 @@ local function Finalize(g, source)
 	Nav.Pos, Nav.Adj, Nav.Comp, Nav.Hash, Nav.Count = g.Pos, g.Adj, comp, hash, g.Count
 	-- Wid[n]: corridor width at the node (navmesh area's short side; nil when the source has no width), Rough[n]: true on soft ground.
 	Nav.Wid, Nav.Rough = g.Wid, g.Rough
-	PB.Field.Reset() -- node ids are per graph
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
 
 	print(string.format("[PB] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
@@ -691,27 +690,11 @@ local HeapPush, HeapPop = Graph.Heap()
 Nav.Modes = { "std", "wide", "alt" }
 local NARROW_K, ROUGH_K = { 2, 5, 3 }, { 0.3, 1, 0.5 }
 
---- Adds Weight on channel Ch of the field (PB.Field) to the nodes within Radius of Pos.
-function Nav.Deposit(ch, pos, weight, radius)
-	if not Nav.Ready or not Nav.InWorld(pos) then return end
-	local now, r2 = CurTime(), (radius or 350) ^ 2
-	local cx, cy = Cell(pos)
-	local nPos = Nav.Pos
-	for x = cx - 1, cx + 1 do
-		for y = cy - 1, cy + 1 do
-			local bucket = Nav.Hash[CellKey(x, y)]
-			if bucket then
-				for i = 1, #bucket do
-					local n = bucket[i]
-					if nPos[n]:DistToSqr(pos) < r2 then PB.Field.Add(ch, n, weight, now) end
-				end
-			end
-		end
-	end
+--- "Got stuck here" (field channel "stuck"): a one-off blocker (a wedged unit, a prop) fades, a real choke stays
+--- costly while it keeps happening.
+function Nav.MarkBad(pos, weight, radius)
+	if Nav.InWorld(pos) then PB.Field.Deposit("stuck", pos.x, pos.y, weight, radius or 350, CurTime()) end
 end
-
---- "Got stuck here": a one-off blocker (a wedged unit, a prop) fades, a real choke stays costly while it keeps happening.
-function Nav.MarkBad(pos, weight, radius) Nav.Deposit("stuck", pos, weight, radius) end
 
 local function PruneBad() PB.Field.Prune(CurTime()) Nav.BadCount = PB.Field.Count() end
 
@@ -794,7 +777,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
-					if stuck.T[nb] then mul = mul + fRead(stuck, nb, now) end
+					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now)
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care

@@ -71,17 +71,26 @@ behaviour that can be an outcome of them is not written separately:
 
 - **What worked** (`PB.Adapt` estimates, `PB.Brain` attempts and causes): learned per context, already shared by
   every picker.
-- **Where things happen** (`PB.Field`, `lua/pb/sv_field.lua`): decaying weights on nav nodes, one channel per kind of
-  event (influence maps on the nav graph; exponential decay, events add). Every system that weighs ground reads it
-  instead of keeping its own list of bad places.
+- **Where things happen** (`PB.Field`, `lua/pb/sv_field.lua`): decaying weights on 256 u map cells, one channel per
+  kind of event (influence maps; events add, read by position so both route planners share it). Every system that
+  weighs ground reads it instead of keeping its own list of bad places.
+
+No arbitrary gates (owner, 2026-11-22): no "wait N s" or "once per N s" decision rules. A behaviour acts, observes
+what followed, and keeps a confidence that tests raise or lower and that fades without fresh evidence. In the field
+a failure deposits weight and a safe passage takes weight away; time decay only stands for confidence fading.
 
 Steps (each lands with the code it deletes):
-1. `PB.Field` with the "stuck" channel, replacing `Nav.PenW/PenT` (`Nav.MarkBad` writes it, A* reads it).
+1. DONE (STATE 272-273): `PB.Field` with the "stuck" channel, replacing `Nav.PenW/PenT` (`Nav.MarkBad` writes it,
+   A* reads it).
 2. A `loss:<side>` channel: every PB death deposits its price where it fell; that side's routes cost its kill zones,
    so flanking around an ambush, avoiding an AT nest and choosing a safer approach are one rule.
 3. The general reads the field: an objective's expected cost is the side's losses near it; replaces `FailWeight`
    and `Units.GoalFails` (a failed goal is a stuck deposit).
-4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use.
+4. One slot rule: `Yield`, `Upgrade` and `Trade` are one choice of a slot's most valuable use, without their
+   cooldowns (`YIELD_EVERY`, `UPGRADE_EVERY`, `TRADE_AFTER`, `TRADE_EVERY`): a trade is an attempt whose result
+   (did the side lose less afterwards) moves the confidence that the next one pays.
+5. Timer gates to evidence: `Cfg.WantHold` (a want stays while its confidence holds, not for 90 s), `GIVEUP_MEMORY`,
+   `FailHalf`, `TollHalf` and the like, each replaced by the outcome it stands for.
 
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
