@@ -212,15 +212,15 @@ function Unit:GhostArrive()
 end
 
 local SettleTr = { mask = MASK_SOLID, output = {} }
-local SFrom, STo, SMins, SMaxs, SWet = Vector(), Vector(), Vector(), Vector(), Vector()
+local SFrom, STo, SMins, SMaxs, SPt = Vector(), Vector(), Vector(), Vector(), Vector()
 --- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is. DZ: the ground must
 --- lie within DZ of Z (Z a known floor height: a route waypoint, or a ghost's ride height less RideH).
 function Unit:ClearAt(x, y, z, dz)
 	local g = GroundAt(x, y, z)
 	if not g or dz and (math.abs(g - z) > dz or Units.GroundNz() < SETTLE_NZ) then return nil end
-	SWet:SetUnpacked(x, y, g + 24)
-	if util.PointContents and bit.band(util.PointContents(SWet) or 0, CONTENTS_WATER) ~= 0 then return nil end
-	if util.IsInWorld and not util.IsInWorld(SWet) then return nil end -- the world check would recycle it there
+	if Units.Wet(x, y, g, true) then return nil end -- the drive probe's own answer for this ground
+	SPt:SetUnpacked(x, y, g + 24)
+	if util.IsInWorld and not util.IsInWorld(SPt) then return nil end -- the world check would recycle it there
 	local half = math_min(self.HalfW or 80, 200)
 	SFrom:SetUnpacked(x, y, g + 24)
 	STo:SetUnpacked(x, y, g + 30)
@@ -256,8 +256,8 @@ function Unit:Settle()
 		g = GroundAt(x, y, floor)
 		local steep = g ~= nil and Units.GroundNz() < SETTLE_NZ
 		if not g or math.abs(g - floor) > GHOST_DZ then g = floor end
-		SWet:SetUnpacked(x, y, g + 24)
-		if self.GhostFrom and (steep or util.IsInWorld and not util.IsInWorld(SWet)) then -- a block or a mountainside: back where it started ghosting
+		SPt:SetUnpacked(x, y, g + 24)
+		if self.GhostFrom and (steep or util.IsInWorld and not util.IsInWorld(SPt)) then -- a block or a mountainside: back where it started ghosting
 			x, y, g = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
 		end
 		Units.SettleBlind = (Units.SettleBlind or 0) + 1

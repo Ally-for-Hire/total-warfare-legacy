@@ -803,12 +803,6 @@ end
 -- Hull-aware smoothing (task mobility-2: wide hulls scraped walls on bigcity street corners). Traces are world-only
 -- (props move, units are handled by the drive probe) and time-sliced with the search.
 local WallTr = { mask = MASK_PLAYERSOLID_BRUSHONLY, output = {} }
-local WetQ = Vector()
-local function Wet(p)
-	if not Nav.HasWater then return false end
-	WetQ:SetUnpacked(p.x, p.y, p.z + 24)
-	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
-end
 -- A straight leg's water: hull traces do not see it, so a corner cut over a lake shore looked clear (live: gm_construct).
 --- True when the straight leg A -> B is dry at its ground (WetUnder) every 64 u (at most 16, the ends excluded): a line
 --- out of a wet basin runs above the water in its dip (live ws44 emp_insurrection_rc4).
