@@ -341,6 +341,17 @@ return function(check, root)
 		b.Order.Type = "defend"
 		check(b:Overwatching(140) == false, "overwatch: only while advancing on a capture")
 		PB.Units.List[1] = nil
+		-- Ids of the same parity (live: units 19 and 21 covered each other at once, both halted, 31 s): turns follow each
+		-- vehicle's rank among its bounding friends, not its id.
+		local c, d = V(19), V(21)
+		PB.Units.List[1], PB.Units.List[2] = c, d
+		local split = true
+		for t = 100, 136, 3 do
+			c.ThreatTime, d.ThreatTime = t - 1, t - 1
+			if c:Overwatching(t) == d:Overwatching(t) then split = false end
+		end
+		check(split, "overwatch: two friends with ids of one parity still take turns")
+		PB.Units.List[1], PB.Units.List[2] = nil, nil
 	end
 
 	-- Health by events (dev/docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.

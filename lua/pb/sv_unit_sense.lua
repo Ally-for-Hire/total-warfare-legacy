@@ -390,15 +390,17 @@ function Unit:Overwatching(now)
 	if not contact or now - (self.ProgT or now) > 2 * BOUND_DT then self.Overwatch = false return false end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
-		local friends = 0
+		local friends, rank = 0, 0
 		for _, f in ipairs(Units.List) do
 			if f ~= self and f.Alive and f.Pos and f.Base == self.Base and f.Order and f.Order.Zone == o.Zone and f.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
 				friends = friends + 1
+				if (f.Id or 0) < (self.Id or 0) then rank = rank + 1 end
 			end
 		end
-		self.BoundFriends = friends
+		self.BoundFriends, self.BoundRank = friends, rank
 	end
-	local halt = (self.BoundFriends or 0) > 0 and (math.floor(now / BOUND_DT) + (self.Id or 0)) % 2 == 1
+	-- Turns by rank among the bounding friends (ids of one parity would halt together and cover nobody).
+	local halt = (self.BoundFriends or 0) > 0 and (math.floor(now / BOUND_DT) + (self.BoundRank or 0)) % 2 == 1
 	self.Overwatch = halt
 	return halt
 end
