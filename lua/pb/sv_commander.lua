@@ -208,6 +208,8 @@ local function Strategize(base, s, mine)
 		local name = base:GetFactionName()
 		g = PB.General.New({ Name = name, Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
 		g.Log("doctrine " .. g.Doctrine)
+		local line = PB.General.DoctrineText[g.Doctrine]
+		if line and PB.Notify then PB.Notify(name .. "'s general " .. line .. ".", Color(220, 220, 160)) end
 		s.General = g
 	end
 	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a general made before banter existed (Lua refresh)

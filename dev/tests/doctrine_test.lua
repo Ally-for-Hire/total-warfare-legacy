@@ -52,7 +52,10 @@ return function(check, root)
 	local gs = f:read("*a") f:close()
 	check(gs:find('Gen.DoctrineAdapt:Choose("doctrine"', 1, true) ~= nil and gs:find('PersistSelector("Doctrine"', 1, true) ~= nil,
 		"doctrine: the live draw follows the per-map record, saved with the map's other lessons")
+	local told = gen.DoctrineText
+	check(type(told) == "table" and told.raider and told.hunter and told.prober and told.standard, "doctrine: every doctrine has a line for players")
 	f = io.open(root .. "lua/pb/sv_commander.lua", "rb")
 	local src = f:read("*a") f:close()
+	check(src:find("PB.General.DoctrineText[g.Doctrine]", 1, true) ~= nil, "doctrine: players are told which one each general plays")
 	check(src:find("Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
 end

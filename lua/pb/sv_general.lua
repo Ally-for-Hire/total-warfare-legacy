@@ -56,6 +56,13 @@ Gen.Doctrines = {
 	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
+-- What players are told when a general takes the field (sv_commander.lua).
+Gen.DoctrineText = {
+	standard = "fights by the book",
+	raider = "raids: expect cheap vehicles snatching empty zones",
+	hunter = "hunts: lone vehicles and soldiers will be chased down",
+	prober = "probes: expect even well-held zones to be tested",
+}
 for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
 --- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left. The
 --- draw follows this map's record (Gen.DoctrineAdapt: assault outcomes of generals that drew each doctrine); Rand(n)
