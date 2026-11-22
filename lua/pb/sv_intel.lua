@@ -254,8 +254,9 @@ function Intel.World(base, mine, roles)
 	-- strengthen the army. The base's unit count is the commander's own: live vehicles plus pending purchases.
 	local atCap = false
 	if PB.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = PB.Quota.AtCap(base, base:GetUnitCount()) end
+	local vn = PB.VNav
 	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
-		AtCap = atCap }
+		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil, Lag = PB.Gov and PB.Gov.Scale or 1 }
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

@@ -258,7 +258,7 @@ function G:PhaseObjective(t)
 		else
 			local top, cls = 0, nil
 			for c, v in pairs(best.EnemyCls or {}) do if v > top then cls, top = c, v end end
-			self:StartTry(best.Id, w.Roles, cls)
+			self:StartTry(best.Id, w.Roles, cls, w)
 		end
 		main.Learn = not best.Hunt -- a fresh contact is hunted now or never: fixed margin, and it teaches nothing
 		main.Ratio = main.Learn and self:PickRatio() or cfg.AssaultRatio
@@ -494,12 +494,15 @@ function G:PhasePurchase(t)
 	end
 	local opts = {}
 	local held = cur and cur.Owner ~= 1 and cur.Enemy or 0 -- the objective's defence (Gen.DugInMult)
-	for _, role in ipairs(w.Roles or {}) do opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) } end
+	local geo, scale = Gen.Geo(w.Geo), w.Lag or 1 -- the situation (Gen.ContextMult; Gen.Context(w) keys the attempts)
+	for _, role in ipairs(w.Roles or {}) do
+		opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) * Gen.ContextMult(role, geo, scale) }
+	end
 	local want = Gen.Counter:Choose(VS[wantCls], opts)
 	-- The attempt on the objective (G:StartTry): against a problem there its remedy force gets new resources, while the
 	-- side can field it; otherwise the learned counter's pick is the force, and the attempt is booked to it.
 	local try = self.Try
-	if try and not try.Result and cur and try.Outcome == "take:" .. tostring(cur.Id) then
+	if try and not try.Result and cur and try.Zone == cur.Id then
 		local fieldable = false
 		for _, o in ipairs(opts) do if o.Key == try.Key then fieldable = true break end end
 		if try.Fix and fieldable then want = try.Key elseif want then try.Key = want end

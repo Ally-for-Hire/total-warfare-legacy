@@ -134,6 +134,31 @@ function Gen.DugInMult(role, enemy, dugIn)
 	return 1 + k * min(1, max(0, (enemy or 0) / (dugIn or Gen.DUG_IN)))
 end
 
+-- Context: map geometry (Gen.Geo from VNav.RoomyFrac), human players among the threats, server load (the load
+-- governor's scale). Derived weights start each force where the situation suggests; the brain learns per context.
+local GEO_MULT = {
+	tight = { INF = 1.3, LT = 0.9, IFV = 0.9, MBT = 0.7, SPG = 0.6, AA = 0.8, Transport = 0.8 },
+	open = { INF = 0.85, LT = 1.1, IFV = 1, MBT = 1.15, SPG = 1.2, AA = 1, Transport = 1 },
+}
+-- Under load a soldier costs the server far less than a vehicle: at scale 0.5 infantry x1.15, vehicles x0.95.
+local LAG_INF, LAG_VEH = 0.3, 0.1
+function Gen.Geo(roomy)
+	if not roomy then return "mixed" end
+	return roomy < 0.25 and "tight" or roomy > 0.6 and "open" or "mixed"
+end
+function Gen.ContextMult(force, geo, scale)
+	local g = GEO_MULT[geo]
+	local m = g and g[force] or 1
+	local load = 1 - min(1, max(0, scale or 1))
+	return m * (force == "INF" and 1 + LAG_INF * load or 1 - LAG_VEH * load)
+end
+--- "<geometry>:<players>:<load>" for the brain's outcome keys, from the general's world (Geo, Lag, Threats).
+function Gen.Context(w)
+	local pvp = false
+	for _, t in ipairs(w.Threats or {}) do if t.Player then pvp = true break end end
+	return Gen.Geo(w.Geo) .. (pvp and ":pvp" or ":bots") .. ((w.Lag or 1) < 0.75 and ":lag" or ":ok")
+end
+
 --- Learned effectiveness of our class against a threat class (0..1).
 function Gen.Eff(role, cls)
 	local s = Gen.Seed[cls]
@@ -345,7 +370,7 @@ local TRY_PROBE = { Progress = function() return 0 end, Done = function() return
 
 --- Starts the attempt on objective ZoneId with a force the side can field (Roles); Cls: the enemy class there, whose
 --- learned counters (Gen.Eff) are the priors. Ends any attempt still open, without a lesson.
-function G:StartTry(zoneId, roles, cls)
+function G:StartTry(zoneId, roles, cls, w)
 	local brain = PB.Brain
 	if not (brain and brain.New) or self.Cfg.Brain == false then return end
 	if not self.Brain then self.Brain = brain.New("general", FORCE_TOOLS, Gen.Remedies) end
@@ -353,12 +378,14 @@ function G:StartTry(zoneId, roles, cls)
 	local ok, exclude = {}, {}
 	for _, r in ipairs(roles or {}) do ok[r] = true end
 	for k in pairs(FORCE_TOOLS) do if not ok[k] then exclude[k] = true end end
-	local priors
-	if cls and Gen.Seed[cls] then
-		priors = {}
-		for k in pairs(FORCE_TOOLS) do priors[k] = Gen.Eff(k, cls) end
+	local geo, scale = Gen.Geo(w and w.Geo), w and w.Lag or 1
+	local priors = {}
+	for k in pairs(FORCE_TOOLS) do
+		priors[k] = min(0.95, (cls and Gen.Seed[cls] and Gen.Eff(k, cls) or 0.5) * Gen.ContextMult(k, geo, scale))
 	end
-	self.Try, self.TryLoss = self.Brain:Begin("take:" .. tostring(zoneId), TRY_PROBE, self.Now or 0, exclude, priors), {}
+	local ctx = w and "@" .. Gen.Context(w) or ""
+	self.Try, self.TryLoss = self.Brain:Begin("take:" .. tostring(zoneId) .. ctx, TRY_PROBE, self.Now or 0, exclude, priors), {}
+	self.Try.Zone = zoneId
 end
 
 --- A loss of ours (Cost) to a killer of class Cls ("inf", "at", "armor"...), counted toward the open attempt's cause.
@@ -369,7 +396,7 @@ end
 
 function G:EndTry(main, took)
 	local try = self.Try
-	if not (try and not try.Result and main.Target ~= nil and try.Outcome == "take:" .. tostring(main.Target)) then return end
+	if not (try and not try.Result and main.Target ~= nil and try.Zone == main.Target) then return end
 	self.Try = nil
 	local now = self.Now or 0
 	if took then

@@ -52,8 +52,14 @@ Owner direction (2026-11-22), queued in this order:
    ("at" for anti-tank teams; "held" when nothing died). Without a problem the learned counter's pick is the force and
    is booked to the attempt; against a problem the remedy force gets the purchases. Sim A/B (48 seeds, vehicle-only):
    brain on rusher 0.90 / +126, off 0.91 / +142, head to head +8 (mirror noise about 18): neutral.
-2. Pretraining and context (owner, 2026-11-22): start smart from offline sims or derived priors, keyed by context
-   (players, map geometry, lag...), and get smarter during the battle.
+2. DONE (STATE 267): context. Outcome keys carry "@<geometry>:<players>:<load>" (`Gen.Context`: geometry from the
+   vehicle lanes' share of tank-sized clearance, `VNav.RoomyFrac`, tight < 0.25 < mixed < 0.6 < open; pvp when a
+   human is among the threats; lag when the governor's scale is under 0.75). Lookups fall back context -> outcome ->
+   kind, and results are recorded into each, so learning carries over. Derived start: prior = the learned counter's
+   effectiveness x `Gen.ContextMult` (tight: INF 1.3, MBT 0.7, SPG 0.6; open: MBT 1.15, SPG 1.2, INF 0.85; load:
+   infantry up to x1.15, vehicles down to x0.95), also applied to ordinary purchases. Brain records persist per map,
+   so later battles there start from what earlier ones learned. Offline sim pretraining was not done: the toy sim has
+   no infantry and no geometry, so what it would teach is not what the real war rewards.
 3. Driving as a brain over the controls: learn each input's effect on forward speed and yaw per vehicle type (an
    online least-squares fit, O(inputs^2) per update) and drive any dupe by choosing the inputs whose learned effects
    best produce the wanted motion.

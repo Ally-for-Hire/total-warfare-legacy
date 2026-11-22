@@ -91,7 +91,7 @@ function VN.FromArrays(t)
 	for c = 1, t.W * t.H do
 		for i = t.Start[c], t.Start[c + 1] - 1 do col[i] = c end
 	end
-	VN.Col, VN.N = col, #t.Z
+	VN.Col, VN.N, VN.RoomyCache = col, #t.Z, nil
 	VN.Off = {}
 	for d = 1, 8 do VN.Off[d] = DX[d] + DY[d] * t.W end
 	VN.Built, VN.Layout = t.Built, VERSION
@@ -476,6 +476,18 @@ function VN.Drove(pa, pb_)
 end
 
 --- A vehicle wedged at Pos facing Fwd: the edge it was trying counts against itself.
+--- Share of lane nodes a tank-sized hull (clearance class 3+, RADII[3]) fits: the map's room for armour, 0..1, or nil
+--- before the lanes exist. Counted once per lane set (RoomyCache is cleared when lanes are built or loaded).
+function VN.RoomyFrac()
+	if VN.RoomyCache then return VN.RoomyCache end
+	local cl, n = VN.Cl, VN.N
+	if not (cl and n and n > 0) then return nil end
+	local roomy = 0
+	for i = 1, n do if string_byte(cl, i) >= 3 then roomy = roomy + 1 end end
+	VN.RoomyCache = roomy / n
+	return VN.RoomyCache
+end
+
 function VN.Wedged(pos, fwd)
 	if not VN.Ready then return end
 	local i = NodeAt(pos.x, pos.y, pos.z)
