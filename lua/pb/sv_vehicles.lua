@@ -270,17 +270,46 @@ local DRIVE_PRIOR, IMMOBILE_AT = 0.6, 0.35
 function V.DriveReport(e, outcome, source) if e and e.ID then V.Drive:Report("drive", e.ID, outcome, source) end end
 function V.Immobile(e) return e ~= nil and e.ID ~= nil and V.Drive:Estimate("drive", e.ID, DRIVE_PRIOR) < IMMOBILE_AT end
 
+-- The exit's ground: EXIT_SAMPLES ground heights along it (live: a spot facing off a ledge scored a full exit, its
+-- vehicle fell 460 u). A step down of more than EXIT_DROP between samples is a cliff; a missing sample is a hole.
+V.EXIT_SAMPLES, V.EXIT_DROP = 4, 120
+--- Fraction (0..1) of the exit before its first missing or cliff sample; Zs[k] is the ground at k / EXIT_SAMPLES of it.
+function V.ExitGroundFrac(z, zs)
+	local prev, n = z, V.EXIT_SAMPLES
+	for k = 1, n do
+		local g = zs[k]
+		if g == nil or prev - g > V.EXIT_DROP then return (k - 1) / n end
+		prev = g
+	end
+	return 1
+end
+
 --- How far (0..1 of Len) a hull of the vehicle's width can drive straight out of a spot along Yaw: world and props, so a
---- spot facing a wall, a fence or a parked vehicle scores low. One trace.
+--- spot facing a wall, a fence or a parked vehicle scores low, and ground (V.ExitGroundFrac), so one facing off a ledge does.
 local ExitTr = { mask = MASK_SOLID, output = {} }
+local ExitDown = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local ExitZs, ExitA, ExitB = {}, Vector(), Vector()
 local function ExitFrac(ground, footprint, yaw, len, filter)
 	local half = math.min(footprint * 0.6, 150)
+	local dir = Angle(0, yaw, 0):Forward()
 	ExitTr.start = ground + Vector(0, 0, 30)
-	ExitTr.endpos = ExitTr.start + Angle(0, yaw, 0):Forward() * len
+	ExitTr.endpos = ExitTr.start + dir * len
 	ExitTr.mins, ExitTr.maxs = Vector(-8, -half, 0), Vector(8, half, 70)
 	ExitTr.filter = filter
 	util.TraceHull(ExitTr)
-	return ExitTr.output.StartSolid and 0 or ExitTr.output.Fraction
+	if ExitTr.output.StartSolid then return 0 end
+	local wall = ExitTr.output.Fraction
+	local n = V.EXIT_SAMPLES
+	for k = 1, n do
+		local d = len * k / n
+		ExitA:SetUnpacked(ground.x + dir.x * d, ground.y + dir.y * d, ground.z + 120)
+		ExitB:SetUnpacked(ExitA.x, ExitA.y, ground.z - 600)
+		ExitDown.start, ExitDown.endpos = ExitA, ExitB
+		util.TraceLine(ExitDown)
+		local o = ExitDown.output
+		ExitZs[k] = (o.Hit and not o.StartSolid) and o.HitPos.z or nil
+	end
+	return math.min(wall, V.ExitGroundFrac(ground.z, ExitZs))
 end
 
 local SPOT_LEVEL_DZ = 120 -- a spawn spot this far above or below the base is on another level
