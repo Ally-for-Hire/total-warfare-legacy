@@ -96,8 +96,10 @@ Steps (each lands with the code it deletes):
 5. Timer gates to evidence: `GIVEUP_MEMORY` and `FailHalf` are gone (steps 3-4). `Cfg.WantHold` is not a gate but a
    trade-off: in the sim every hold rule (timed, until bought, until its evidence moves or falls, while its threat
    stands) lies on one exchange-versus-ground curve, and 90 s is its best point (GENERAL.md tuning log, 2026-11-22).
-   Next: learn the commitment per map like the assault threshold (`Gen.Assault`), a `PB.Adapt` choice among hold
-   lengths reported by what each purchase cycle won and lost. `TollHalf` and the like follow.
+   A learned hold (`PB.Adapt` over 45 / 90 / 180 s, each cycle reported as gain / (gain + loss) with a zone at
+   ZoneWorth once) was rejected: it bought exchange with ground (GENERAL.md, 2026-11-22). Next try: count ground as
+   zone-time (what holding a zone earns over the cycle), so the outcome values what the war is won by. `TollHalf` and
+   the like follow.
 
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so
