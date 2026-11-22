@@ -504,7 +504,16 @@ function G:PhasePurchase(t)
 	for _, role in ipairs(w.Roles or {}) do
 		opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) * Gen.ContextMult(role, geo, scale) }
 	end
-	local want = Gen.Counter:Choose(VS[wantCls], opts)
+	-- Drawn once per WantHold s while the main threat class stays the same (and the force can still be fielded).
+	local want, now, held = nil, w.Now or 0, self.WantHeld
+	local at = self.WantAt or -huge
+	if held and self.WantHeldCls == wantCls and now >= at and now - at < self.Cfg.WantHold then
+		for _, o in ipairs(opts) do if o.Key == held then want = held break end end
+	end
+	if not want then
+		want = Gen.Counter:Choose(VS[wantCls], opts)
+		self.WantHeld, self.WantHeldCls, self.WantAt = want, wantCls, now
+	end
 	-- The attempt on the objective (G:StartTry): against a problem there its remedy force gets new resources, while the
 	-- side can field it; otherwise the learned counter's pick is the force, and the attempt is booked to it.
 	local try = self.Try

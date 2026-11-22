@@ -41,6 +41,7 @@ Gen.Cfg = {
 	-- cheap and for TollAge s after last seen; a kill is worth 0.75 + TollWorth x toll / its cost (at most
 	-- TollWorthMax more); one with RampageToll or more is taken up at once, even mid-assault (RampageFirst: before
 	-- every zone while the main body can win it). A player's chase re-orders per HuntPlayerTol (players move fast).
+	WantHold = 90, -- a drawn purchase want is held this long while the threat it answers stays the main one
 	TollAge = 30, TollWorth = 0.1, TollWorthMax = 1.25, RampageToll = 400, RampageFirst = true, HuntPlayerTol = 1000,
 	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
 	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
