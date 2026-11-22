@@ -333,6 +333,10 @@ function Unit:Unstick(now, why)
 	-- Reverse unless marked NoReverse; that mark is retried every second rung (a wedged tail looks the same as no reverse
 	-- gear, and Unit:DriveStep clears it once the vehicle backs). A NoReverse vehicle nosed into the world rolls back.
 	self.RecoverBack = not self.NoReverse or n % 2 == 0
+	if self.RecoverBack and not self.Amphibious and Units.Wet then -- never back into water off a bank (Units.RecoverForward)
+		local p, f = self.Pos, self.Baseplate:GetForward()
+		if Units.RecoverForward(p.x, p.y, p.z, math.deg(math.atan2(f.y, f.x)), (self.Footprint or 150) + 200) then self.RecoverBack = false end
+	end
 	if self.NoReverse and (self.Why == "blocked_world" or self.Why == "stuck_driving") and (self.RollBacks or 0) < ROLLBACK_MAX then
 		self:RollBack(now)
 	end

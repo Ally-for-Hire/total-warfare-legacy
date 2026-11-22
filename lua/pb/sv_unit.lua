@@ -682,6 +682,10 @@ function Units.DrySide(x, y, z, yaw, len)
 	end
 	return 40, false
 end
+--- Should the unstick manoeuvre arc forward instead of reversing? Only with water behind (out to LEN u) and none ahead.
+function Units.RecoverForward(x, y, z, yaw, len)
+	return SideWet(x, y, z, yaw + 180, len) and not SideWet(x, y, z, yaw, len)
+end
 
 --- Obstacle and water probe ahead, and shortcuts past a waypoint already in clear view.
 function Unit:SlowProbe(now)
