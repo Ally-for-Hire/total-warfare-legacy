@@ -331,6 +331,24 @@ function NC.YardOk(gx, gy, gz, probe)
 	return true
 end
 
+-- A base footprint's ground: flat to the first GROUND_NZ, steeper steps only when a map has nothing flatter (a mountain
+-- map's grid accepts normal z > 0.75; vehicles spawn on 0.8).
+NC.GROUND_NZ = { 0.9, 0.8 }
+--- Why a footprint's down trace and checks fail at slope MinNz: nil (usable), "miss", "steep", "wet" or "hull".
+function NC.GroundWhy(hit, sky, startSolid, nz, wet, hullBlocked, minNz)
+	if not hit or sky or startSolid then return "miss" end
+	if nz < minNz then return "steep" end
+	if wet then return "wet" end
+	if hullBlocked then return "hull" end
+end
+
+--- How far a footprint clearance hull of half width Half must sit over a ground point with normal z Nz so its corners
+--- clear the slope: 4 u on flat ground.
+function NC.HullLift(nz, half)
+	nz = math.max(nz, 0.1)
+	return 4 + half * 1.4143 * math.sqrt(math.max(0, 1 - nz * nz)) / nz
+end
+
 -- Auto difficulty ---------------------------------------------------------------------------------------------------
 
 --- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.

@@ -255,6 +255,37 @@ local function GridCenters()
 	return centers
 end
 
+-- A grid column's ground. A down-trace that starts above the map (in the void) stops on the world shell's outer face,
+-- where the point just above is CONTENTS_SOLID: step GRID_ROOF_SKIP through that roof and trace again, at most
+-- GRID_ROOF_STEPS times.
+Nav.GRID_ROOF_STEPS, Nav.GRID_ROOF_SKIP = 8, 64
+local GgOut = {}
+local GgData = { mask = MASK_SOLID_BRUSHONLY, output = GgOut }
+local GgA, GgB, GgUp = Vector(), Vector(), Vector()
+--- Walkable dry ground in the column (X, Y) from Top down to Bottom: its position (a fresh Vector), or nil. Trace
+--- defaults to util.TraceLine (filling Data.output).
+function Nav.GridGround(x, y, top, bottom, trace)
+	trace = trace or util_TraceLine
+	local z = top
+	for _ = 1, Nav.GRID_ROOF_STEPS do
+		GgA:SetUnpacked(x, y, z)
+		GgB:SetUnpacked(x, y, bottom)
+		GgData.start, GgData.endpos = GgA, GgB
+		trace(GgData)
+		if not GgOut.Hit or GgOut.HitSky then return nil end
+		local hz = GgOut.HitPos.z
+		GgUp:SetUnpacked(x, y, hz + 8)
+		local c = util.PointContents(GgUp)
+		if GgOut.StartSolid or bit.band(c, CONTENTS_SOLID) ~= 0 then
+			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
+			if z <= bottom then return nil end
+		else
+			if GgOut.HitNormal.z <= 0.75 or bit.band(c, CONTENTS_WATER) ~= 0 then return nil end
+			return Vector(x, y, hz)
+		end
+	end
+end
+
 local function BuildFromGrid()
 	local centers = GridCenters()
 	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
@@ -268,19 +299,15 @@ local function BuildFromGrid()
 	local half = math.ceil(reach / spacing)
 
 	local g, index = NewGraph(), {}
-	local tr = {}
-	local traceData = { mask = MASK_SOLID_BRUSHONLY, output = tr }
 	local top, bottom = maxZ + 2500, minZ - 4000
 
 	for gx = -half, half do
 		for gy = -half, half do
 			local x, y = mid.x + gx * spacing, mid.y + gy * spacing
-			traceData.start = Vector(x, y, top)
-			traceData.endpos = Vector(x, y, bottom)
-			util_TraceLine(traceData)
-			if tr.Hit and not tr.StartSolid and not tr.HitSky and tr.HitNormal.z > 0.75
-				and bit.band(util.PointContents(tr.HitPos + Vector(0, 0, 8)), CONTENTS_WATER) == 0 then
-				index[gx * 1024 + gy] = AddNode(g, tr.HitPos + Vector(0, 0, 4))
+			local ground = Nav.GridGround(x, y, top, bottom)
+			if ground then
+				ground.z = ground.z + 4
+				index[gx * 1024 + gy] = AddNode(g, ground)
 			end
 			Yield()
 		end

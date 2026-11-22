@@ -8,18 +8,36 @@ local NC = PB.NetCheck
 -- Placement ----------------------------------------------------------------------------------------------------------
 
 local DownTrace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
-local HullTrace = { mask = MASK_SOLID, mins = Vector(-70, -70, 4), maxs = Vector(70, 70, 120), output = {} }
+local HULL_HALF = 70
+local HullTrace = { mask = MASK_SOLID, mins = Vector(-HULL_HALF, -HULL_HALF, 4), maxs = Vector(HULL_HALF, HULL_HALF, 120), output = {} }
 
---- Flat, dry, clear ground at (or just under/over) Pos. Returns the ground position or nil.
-local function Ground(pos)
+--- Dry, clear ground at (or just under/over) Pos no steeper than MinNz (default 0.9). Returns the ground position, or
+--- nil and why (NC.GroundWhy).
+local function Ground(pos, minNz)
 	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 160), pos - Vector(0, 0, 400)
 	local r = util.TraceLine(DownTrace)
-	if not r.Hit or r.HitSky or r.StartSolid or r.HitNormal.z < 0.9 then return end
+	local why = NC.GroundWhy(r.Hit, r.HitSky, r.StartSolid, r.HitNormal.z, false, false, minNz or 0.9)
+	if why then return nil, why end
 	local g = r.HitPos
-	if bit.band(util.PointContents(g + Vector(0, 0, 24)), CONTENTS_WATER) ~= 0 then return end
+	local wet = bit.band(util.PointContents(g + Vector(0, 0, 24)), CONTENTS_WATER) ~= 0
+	if wet then return nil, "wet" end
+	local lift = NC.HullLift(r.HitNormal.z, HULL_HALF)
+	HullTrace.mins:SetUnpacked(-HULL_HALF, -HULL_HALF, lift)
+	HullTrace.maxs:SetUnpacked(HULL_HALF, HULL_HALF, lift + 116)
 	HullTrace.start, HullTrace.endpos = g, g
 	local h = util.TraceHull(HullTrace)
-	if h.StartSolid or h.Hit then return end
+	if h.StartSolid or h.Hit then
+		if not War.FirstBlock then
+			local e = h.Entity
+			local up = util.TraceLine({ start = g + Vector(0, 0, 2), endpos = g + Vector(0, 0, 400), mask = MASK_SOLID })
+			local small = util.TraceHull({ start = g, endpos = g, mins = Vector(-8, -8, lift), maxs = Vector(8, 8, lift + 16), mask = MASK_SOLID })
+			War.FirstBlock = string.format("%s at %d %d %d%s; nz %.2f lift %.0f, contents %d / %d, ceiling %.0f, 16 u box %s, down from %d",
+				IsValid(e) and e:GetClass() or (e == game.GetWorld() and "world" or "nothing"), g.x, g.y, g.z,
+				h.StartSolid and " (starts solid)" or "", r.HitNormal.z, lift, util.PointContents(g + Vector(0, 0, 8)),
+				util.PointContents(g + Vector(0, 0, 60)), up.Fraction * 398, small.StartSolid and "solid" or "clear", pos.z + 160)
+		end
+		return nil, "hull"
+	end
 	return g
 end
 
@@ -268,16 +286,19 @@ local function Place(ply, count, add, useNav, mapWide)
 	end
 
 	-- A dry yard first (live: a base on a lake rim drowned its vehicles); maps with water everywhere fall back to the
-	-- footprint alone.
+	-- footprint alone, and maps with no flat ground (emp_blackmountain) to steeper footprints (NC.GROUND_NZ).
 	local groundOf = {}
 	local picked, relaxed
-	local fails = { wet = 0, drop = 0, ground = 0 }
-	for pass = 1, 2 do
+	local fails = { wet = 0, drop = 0, miss = 0, steep = 0, hull = 0 }
+	local nzs = NC.GROUND_NZ
+	War.FirstBlock = nil
+	for pass = 1, #nzs + 1 do
+		local minNz = nzs[math.max(1, pass - 1)]
 		picked, relaxed = NC.PickSpots(cands, want, {
 			Comp = comps, Existing = anchors, MinSep = math.max(sep * 0.55, 1200), MaxChecks = pass == 1 and 200 or nil,
 			Valid = function(i)
-				local g = Ground(cands[i])
-				if not g then fails.ground = fails.ground + 1 return false end
+				local g, gwhy = Ground(cands[i], minNz)
+				if not g then fails[gwhy] = fails[gwhy] + 1 return false end
 				if pass == 1 then
 					local ok, why = NC.YardOk(g.x, g.y, g.z, YardProbe)
 					if not ok then fails[why] = fails[why] + 1 return false end
@@ -287,10 +308,10 @@ local function Place(ply, count, add, useNav, mapWide)
 			end,
 		})
 		if #picked >= #want then break end
-		if pass == 1 then
-			print(string.format("[PB] war: no base spot with a dry yard (%d wet, %d at a drop, %d no ground); placing on the footprint alone",
-				fails.wet, fails.drop, fails.ground))
-		end
+		print(string.format("[PB] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked); %s",
+			pass, fails.wet, fails.drop, fails.miss, fails.steep, fails.hull,
+			pass <= #nzs and ("trying footprints to normal z " .. nzs[pass]) or "giving up"))
+		if War.FirstBlock then print("[PB] war: first blocked footprint: " .. War.FirstBlock) end
 	end
 	if #picked < #want then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
 

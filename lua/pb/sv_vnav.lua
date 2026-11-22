@@ -20,7 +20,7 @@ if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load th
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
-local VERSION = 3 -- 2: water cells are not drivable; 3: floors per column
+local VERSION = 4 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230)
 local BASE_STEP, MAX_CELLS, MAX_LAYERS, MAX_NODES = 160, 90000, 6, 150000
 local SAME_FLOOR, NEAR_FLOOR = 48, 60 -- grounds this close are one floor; a hint this close to a floor is not traced
 VN.RADII = { 72, 120, 168, 216 }      -- clearance classes: hull half-size in units

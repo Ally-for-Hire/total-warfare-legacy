@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Wars start on maps with no player spawn points (emp_blackmountain): PB's own navigation was being built on the
+  outside roof of the map, so no base fit anywhere. Bases on sloped ground are no longer rejected as blocked.
 - Big armies keep a smaller reserve at home (15 % instead of 25 %): in the toy war it trades better and holds as
   much ground.
 - Generals answer raids on their zones with more of the army nearby and stop over-valuing far zones: in the toy war
