@@ -162,7 +162,7 @@ general grows a connected front instead of reaching for isolated deep zones it c
 
 A live general draws a doctrine when its base first plans (`Gen.PickDoctrine`, `Gen.Cfg.Doctrines`, on by default) and
 logs it (`[PB] general <name>: doctrine raider`). A doctrine is a Cfg overlay between the general's own Cfg and
-`Gen.Cfg`; `Gen.New` without one is standard, so tests and sims stay deterministic. Offered, drawn evenly: `standard`;
+`Gen.Cfg`; `Gen.New` without one is standard, so tests and sims stay deterministic. Offered, drawn evenly among those the war's other generals are not playing (any, once all are taken): `standard`;
 `raider` (PressureFrac 0.35, ProbeCost 100, HuntMin 60: more cheap units taking and probing zones, smaller hunts);
 `hunter` (HuntMin 45, HuntAge 12, HuntTol 1500: chases smaller, staler contacts); `prober` (ProbeCost 140: probes
 more strongly held zones). Tried and not offered: aggressive (Patience 45, FallbackRatio 0.75, SwitchMargin 1.2,

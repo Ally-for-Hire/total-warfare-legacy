@@ -57,9 +57,16 @@ Gen.Doctrines = {
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
 for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
-function Gen.PickDoctrine(rand)
+--- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left.
+function Gen.PickDoctrine(rand, taken)
 	if not Gen.Cfg.Doctrines then return "standard" end
-	return Gen.DoctrineNames[(rand or math.random)(#Gen.DoctrineNames)]
+	local names = Gen.DoctrineNames
+	if taken then
+		local free = {}
+		for _, n in ipairs(names) do if not taken[n] then free[#free + 1] = n end end
+		if #free > 0 then names = free end
+	end
+	return names[(rand or math.random)(#names)]
 end
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).

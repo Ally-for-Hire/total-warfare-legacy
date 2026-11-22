@@ -174,11 +174,21 @@ end
 
 -- The general decides (grouped orders: rally, then attack together); the commander only translates. Infos (zone
 -- assessment) still feeds infantry and the production fallback, with the general's objective moved to the front.
+-- Doctrines the other bases' generals already play (Gen.PickDoctrine skips them while another is left).
+local function DoctrinesInUse(base)
+	local taken = {}
+	for _, b in ipairs(PB.ActiveBases()) do
+		local g = b ~= base and b.PBState and b.PBState.General
+		if g and g.Doctrine then taken[g.Doctrine] = true end
+	end
+	return taken
+end
+
 local function Strategize(base, s, mine)
 	local g = s.General
 	if not g then
 		local name = base:GetFactionName()
-		g = PB.General.New({ Name = name, Doctrine = PB.General.PickDoctrine(), Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
+		g = PB.General.New({ Name = name, Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
 		g.Log("doctrine " .. g.Doctrine)
 		s.General = g
 	end

@@ -24,7 +24,13 @@ return function(check, root)
 	for _ = 1, 10 do got[gen.PickDoctrine(rand)] = true end
 	gen.Cfg.Doctrines = saved
 	check(off == "standard" and got.standard and got.raider, "doctrine: the pick is standard when off and draws every doctrine when on")
+	gen.Cfg.Doctrines = true
+	local free = true
+	for k = 1, 8 do free = free and gen.PickDoctrine(function(n) return (k - 1) % n + 1 end, { standard = true, raider = true, hunter = true }) == "prober" end
+	local any = gen.PickDoctrine(function() return 1 end, { standard = true, raider = true, hunter = true, prober = true })
+	gen.Cfg.Doctrines = saved
+	check(free and gen.Doctrines[any] ~= nil, "doctrine: a war's generals draw different doctrines while any is left, then any")
 	local f = io.open(root .. "lua/pb/sv_commander.lua", "rb")
 	local src = f:read("*a") f:close()
-	check(src:find("Doctrine = PB.General.PickDoctrine()", 1, true) ~= nil, "doctrine: the commander's general draws one")
+	check(src:find("Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
 end
