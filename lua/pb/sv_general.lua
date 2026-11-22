@@ -14,12 +14,12 @@ Gen.Cfg = {
 	AssaultRatios = { 1.2, 1.5, 2 }, -- candidates for the learned threshold (Gen.Assault, per map file): cost efficiency
 	MinCost = 150,        -- smallest force sent anywhere
 	DefendRatio = 1.5,    -- a local defence brings 1.5x the threat, or does not go
-	LocalFrac = 0.3, LocalReach = 5000, -- local defence: threats up to 30 % of the army, from units within reach
+	LocalFrac = 0.45, LocalReach = 5000, -- local defence: threats up to 45 % of the army, from units within reach
 	FallbackRatio = 0.9,  -- an attacking wave under 0.9x of what it faces regroups at the rally point (sim: 0.7 traded 0.58, 0.9 traded 1.00)
 	PressureFrac = 0.2, ProbeCost = 60, -- cheap units take empty zones and probe faded enemy zones
 	AssaultMax = 300,     -- an assault that has not taken its objective by then ends as a failure and stages again
 	GatherR = 1000, RallyMin = 1800, StageMax = 240, MinCommit = 25, SwitchMargin = 1.35,
-	ZoneWorth = 400, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
+	ZoneWorth = 300, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
 	DistScale = 9000, Patience = 90, MoveTol = 600,
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
