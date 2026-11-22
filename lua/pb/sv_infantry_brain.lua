@@ -265,6 +265,7 @@ local function ThinkSquad(squad, now)
 	end
 	if count == 0 then return end
 	squad.Pos = sumPos / count
+	PB.Field.Walk(squad, squad.Pos.x, squad.Pos.y, now, (squad.LastLoss or -1e9) < (squad.FieldIn or 0), PB.Field.LossOf(squad.Base))
 
 	if fighting then
 		CloseIn(members, now)

@@ -89,7 +89,8 @@ Steps (each lands with the code it deletes):
 2. DONE (STATE 274): a `loss:<side>` channel: every PB vehicle or soldier death deposits price / 100 within 500 u
    where it fell; both planners pay `LOSS_K` x that per cell for the side's own routes, so going around an ambush, an
    AT nest or a kill zone is one rule. A vehicle leaving a cell unhit and unwedged is a safe passage
-   (`Unit:SlowField`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. Squads do not book passages yet.
+   (`Field.Walk`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. A squad that crosses a cell losing
+   nobody books the same passage on its side's loss channel (not on stuck: soldiers getting through proves nothing for tracks).
 3. DONE (STATE 275): the general reads the field: `G:Utility` adds the side's loss weight at the objective (x
    `Field.COST`) to the expected loss, and travel pays 1 + its stuck weight; `FailWeight`, `Cfg.Stalemate` and
    `Units.GoalFails` are gone (a failed goal is a stuck deposit, `Units.GoalFailed`).

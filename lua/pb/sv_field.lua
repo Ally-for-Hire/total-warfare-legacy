@@ -63,6 +63,21 @@ function F.Pass(ch, k)
 end
 
 --- The loss channel of Base's side (nil without a valid base).
+--- A mover (a unit or a squad) at (X, Y): when it leaves a cell it crossed Clean (nothing went wrong while it was in
+--- it), that cell is safe-passage evidence for channels A and B. FieldCell / FieldIn hold the cell it is in and since
+--- when. True when it changed cell.
+function F.Walk(m, x, y, now, clean, a, b)
+	local k = F.Key(x, y)
+	local was = m.FieldCell
+	if was == k then return false end
+	if was and clean then
+		if a then F.Pass(a, was) end
+		if b then F.Pass(b, was) end
+	end
+	m.FieldCell, m.FieldIn = k, now
+	return true
+end
+
 function F.LossOf(base)
 	local st = IsValid(base) and base.PBState
 	if not st then return end

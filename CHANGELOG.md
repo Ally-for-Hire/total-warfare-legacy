@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- On infantry maps, ground where squads were cut down stops being avoided once later squads cross it unharmed.
 - A vehicle being picked off by a gun it cannot see moves after the third hit at the same spot, however slowly they come, and moves again if the gun finds it at the new spot.
 - A hidden gun that keeps firing from one spot stays a target for the vehicles it hit; once it relocates they stop shooting at where it was.
 - A vehicle under fire turns its guns on whoever is hurting it in proportion to the damage done, not for a fixed few seconds after each hit.

@@ -346,6 +346,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	local sq, gen = npc.PB_Squad, PB.General
 	if not (sq and gen) then return end
 	local cost = PB.Infantry.SoldierCost(sq)
+	sq.LastLoss = CurTime()
 	local mine = GenOf(sq.Base)
 	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
 	if IsValid(npc) then Lost(sq.Base, npc:GetPos(), cost) end

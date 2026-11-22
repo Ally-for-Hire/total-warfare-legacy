@@ -902,15 +902,8 @@ function Unit:SlowField(now)
 	local p = self.Pos
 	if not p then return end
 	local fValue = PB.Field
-	local k = fValue.Key(p.x, p.y)
-	local was = self.FieldCell
-	if was == k then return end
-	if was and (self.LastHit or -1e9) < self.FieldIn and self.StuckTotal == self.FieldStuck then
-		fValue.Pass("stuck", was)
-		local ch = fValue.LossOf(self.Base)
-		if ch then fValue.Pass(ch, was) end
-	end
-	self.FieldCell, self.FieldIn, self.FieldStuck = k, now, self.StuckTotal
+	local clean = (self.LastHit or -1e9) < (self.FieldIn or 0) and self.StuckTotal == self.FieldStuck
+	if fValue.Walk(self, p.x, p.y, now, clean, "stuck", fValue.LossOf(self.Base)) then self.FieldStuck = self.StuckTotal end
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------

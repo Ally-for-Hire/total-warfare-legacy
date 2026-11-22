@@ -36,5 +36,25 @@ return function(check, root)
 	local nav = io.open(root .. "lua/pb/sv_nav.lua"):read("*a")
 	local vnav = io.open(root .. "lua/pb/sv_vnav.lua"):read("*a")
 	check(nav:find("LOSS_K", 1, true) and vnav:find("LOSS_K", 1, true), "loss field: both route planners pay for their side's losses")
+
+	-- Squads are movers too: a squad that crosses a cell losing nobody is safe-passage evidence for its side.
+	f.Reset()
+	check(f.Walk ~= nil, "loss field: PB.Field.Walk is the one mover rule")
+	if f.Walk then
+		f.Deposit(ch, 600, 0, 4, 300, 1)
+		local w0 = f.At(ch, 600, 0, 1)
+		local sq = {}
+		check(f.Walk(sq, 600, 0, 1, true, ch) == true and f.At(ch, 600, 0, 1) == w0, "loss field: entering a cell proves nothing yet")
+		check(f.Walk(sq, 610, 0, 2, true, ch) == false, "loss field: moving inside a cell is no change")
+		f.Walk(sq, 1200, 0, 3, true, ch)
+		local w1 = f.At(ch, 600, 0, 1)
+		check(w1 < w0, "loss field: leaving it cleanly lightens it")
+		f.Walk(sq, 600, 0, 4, true, ch)
+		f.Walk(sq, 1200, 0, 5, false, ch)
+		check(f.At(ch, 600, 0, 1) == w1, "loss field: leaving it after a loss there does not")
+	end
+	local brain = io.open(root .. "lua/pb/sv_infantry_brain.lua"):read("*a")
+	check(brain:find("PB.Field.Walk(squad", 1, true) ~= nil and intel:find("sq.LastLoss = ", 1, true) ~= nil,
+		"loss field: squads walk the field and a soldier's death marks his squad's loss")
 	f.Reset()
 end
