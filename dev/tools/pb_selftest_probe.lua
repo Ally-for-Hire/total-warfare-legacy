@@ -283,6 +283,21 @@ local function Sample()
 	for _, B in ipairs(PB.ActiveBases()) do
 		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetZonesHeld(), err = B.PBState.LastError }
 	end
+	-- Nearest hostile PB soldier to a squad's first live member (u, rounded): whether squads ever meet.
+	local function FoeD(S)
+		local me
+		for _, N in ipairs(S.Members) do if IsValid(N) then me = N:GetPos() break end end
+		if not me then return nil end
+		local best
+		for _, O in ipairs(PB.Infantry.All()) do
+			if O ~= S and PB.BasesHostile(S.Base, O.Base) then
+				for _, N in ipairs(O.Members) do
+					if IsValid(N) then local d = me:Distance(N:GetPos()) if not best or d < best then best = d end end
+				end
+			end
+		end
+		return best and math.Round(best) or nil
+	end
 	local Squads = {}
 	for _, S in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
 		local Alive, Gap, Engaged = 0, 0, 0
@@ -295,7 +310,7 @@ local function Sample()
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
 			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
-			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role }
+			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]
