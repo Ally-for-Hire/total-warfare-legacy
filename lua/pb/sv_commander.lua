@@ -85,7 +85,7 @@ local function Reassign(base, s, mine, now, r)
 	if s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
 	local over, share = Quota.OverShare(base, #mine)
 	local why, maxP, keep, top
-	if over and #mine > share and Quota.Used() >= Quota.GlobalCap() then why = "yield"
+	if over and #mine - Quota.HotBonus(base) > share and Quota.Used() >= Quota.GlobalCap() then why = "yield" -- the hot slot is its own
 	elseif r and r.Want == "INF" and (s.FreeSlots or 0) == 0 then why, keep = "trade", true
 	else
 		local points = base:GetPoints()
@@ -102,7 +102,7 @@ local function Reassign(base, s, mine, now, r)
 		s.UpgradeMin = V.Price(u.Entry) * Quota.UPGRADE_GAIN
 		print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(u.Entry), top, base:GetPoints()))
 	elseif why == "trade" then print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), name))
-	else print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share)) end
+	else print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - Quota.HotBonus(base) - share, share)) end
 	u:Recycle()
 end
 Cmd.Reassign = Reassign

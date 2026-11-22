@@ -86,6 +86,17 @@ return function(check, root)
 	all[2].ThreatTime = 608 -- just hit
 	cmd.Reassign(a, s, Mine(), 610)
 	check("yield: never one just hit or threatened", recycled == 3)
+	-- The hot zone holder's extra slot is its own (live ws99 emp_caverats_rv1a: Azure, 3 of a share of 2 with the hot zone,
+	-- handed a slot back and bought it again itself, seven times in 600 s): it never yields that slot, and holds no more.
+	local savedHot = q.HotBonus
+	q.HotBonus = function(base) return base == a and 1 or 0 end
+	Fresh(false)
+	all[4].Alive, rival, b.N = false, { { Alive = true } }, 1
+	local before = recycled
+	cmd.Reassign(a, s, Mine(), 700)
+	check("yield: the hot zone holder keeps its extra slot", recycled == before)
+	check("yield: the hot zone holder at its share plus the hot slot buys no more", q.AtCap(a, 3) == true)
+	q.HotBonus = savedHot
 	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.
 	cap, bases = 4, { a, b }
 	a.GetMaxUnits, b.GetMaxUnits = function() return 8 end, function() return 8 end
