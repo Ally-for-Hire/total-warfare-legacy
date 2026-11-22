@@ -134,11 +134,29 @@ local function LinkedFuel(e)
 	return n
 end
 
+--- Links ACF's engine and gearbox clocks broke (stretched or bent too far), which ACF lists on the source for 60 s:
+--- "" or "; broken links: source->target reason N s ago, ..." (at most 3).
+local function BrokenLinks(ents)
+	local out, n = {}, 0
+	for _, e in ipairs(ents or {}) do
+		local b = IsValid(e) and e.ACF_BrokenLinks
+		for target, entry in pairs(b or {}) do
+			n = n + 1
+			if n <= 3 then
+				out[n] = string.format("%s->%s %s %d s ago", e:GetClass(), IsValid(target) and target:GetClass() or "?",
+					tostring(entry.Reason), math.floor(CurTime() - (entry.Stamp or CurTime())))
+			end
+		end
+	end
+	if n == 0 then return "" end
+	return "; broken links: " .. table.concat(out, ", ") .. (n > 3 and string.format(" (+%d)", n - 3) or "")
+end
+
 function Unit:DriveWhy()
 	local t = self.T
 	if not t then return "no drivetrain" end
-	if not IsValid(PB.ACFLink(t, "Gearbox")) then return "no gearbox link" end
-	if not next(t.Wheels or {}) then return "no wheels" end
+	if not IsValid(PB.ACFLink(t, "Gearbox")) then return "no gearbox link" .. BrokenLinks(self.Ents) end
+	if not next(t.Wheels or {}) then return "no wheels" .. BrokenLinks(self.Ents) end
 	local states = {}
 	for e in pairs(t.Engines or {}) do
 		if IsValid(e) then

@@ -101,6 +101,11 @@ return function(check)
 	eng.FuelTanks, tank.Amount, tank.ACF = nil, 0, nil
 	check(DU({ Wheels = { 1 }, Engines = {} }):DriveWhy() == "no gearbox link", "nodrive: no gearbox link")
 	check(DU({ Gearbox = gb, Engines = {} }):DriveWhy() == "no wheels", "nodrive: no wheels")
+	-- ACF lists links its clocks broke (stretched or bent too far) on the source for 60 s: the line names them.
+	local wheel = { GetClass = function() return "prop_physics" end }
+	local box = { GetClass = function() return "acf_gearbox" end, ACF_BrokenLinks = { [wheel] = { Reason = "Excessive distance", Stamp = CurTime() - 4 } } }
+	local bw = DU({ Gearbox = gb, Engines = {} }) bw.Ents = { box }
+	check(bw:DriveWhy() == "no wheels; broken links: acf_gearbox->prop_physics Excessive distance 4 s ago", "nodrive: links ACF broke are named (" .. bw:DriveWhy() .. ")")
 
 	-- Engines left off after a wake (fuel fine, not disabled): the unit switches them on again, at most every 2 s.
 	local on = 0
