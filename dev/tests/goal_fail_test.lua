@@ -18,7 +18,7 @@ return function(check, root)
 	local g = PB.General.New({ Name = "goal-fail" })
 	local function Hunts(pos)
 		local w = { Now = 110, Home = { x = 0, y = 0, z = 0 }, Zones = {}, Units = {}, Roles = { "MBT" },
-			Threats = { { Key = "p1", Cls = "inf", Pos = pos, Cost = 40, Age = 0, Player = true } } }
+			Threats = { { Key = "p1", Cls = "inf", Pos = pos, Cost = 40, Age = 0, Player = true, Toll = 400 } } }
 		local t = { W = w, Cfg = g.Cfg, ZById = {} }
 		g:PhaseHunts(t)
 		return #t.Hunts

@@ -58,7 +58,7 @@ function Sim.View(w, s)
 		zones[#zones + 1] = { Id = z.Id, Name = z.Name, Pos = z.Pos, Radius = z.Radius, Owner = side, Value = 1 }
 	end
 	for _, u in ipairs(w.Units) do
-		if Hostile(u.Side, s) and (u.Player or Intel.Visible(u.Pos, obs)) then me.Intel:See(u.Id, u.Cls, u.Cost, u.Pos, w.T, u.Player and true or nil) end
+		if Hostile(u.Side, s) and ((u.Player and not Intel.Cfg.PlayerFog) or Intel.Visible(u.Pos, obs)) then me.Intel:See(u.Id, u.Cls, u.Cost, u.Pos, w.T, u.Player and true or nil) end
 	end
 	me.Intel:Sweep(w.T, obs)
 	local threats = me.Intel:Threats(w.T)
@@ -142,6 +142,7 @@ function Sim.Step(w)
 			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
 			if me then me.Gen.Stats.LostCost = me.Gen.Stats.LostCost + u.Cost end
 			if me and me.Gen.NoteLoss then me.Gen:NoteLoss(k.Cls, u.Cost) end -- the engine's sv_intel.lua books (G:NoteLoss)
+			if me and me.Intel.Toll then me.Intel:Toll(k.Id, u.Cost, w.T) end -- and the killer's toll
 			if w.Sides[k.Side] then w.Sides[k.Side].Gen.Stats.KilledCost = w.Sides[k.Side].Gen.Stats.KilledCost + u.Cost end
 			Gen.Learn(not k.Player and k.Class or nil, k.Cost, k.Cls, not u.Player and u.Class or nil, u.Cost, u.Cls, "u" .. k.Id)
 			for _, s in ipairs(w.Sides) do s.Intel:Forget(u.Id) end

@@ -743,7 +743,7 @@ do
 
 	-- A counter that keeps losing is replaced: air threat -> AA first; after AA keeps dying to it, IFV is bought more.
 	G = Gen.New()
-	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true }
+	local Air = { Key = "p2", Cls = "air", Cost = 1500, Pos = Pt(9000, 0), Age = 0, Player = true, Toll = 1500 } -- it has been killing us
 	local Roles = { "AA", "IFV", "MBT" }
 	local function Wants(n)
 		local c = {}

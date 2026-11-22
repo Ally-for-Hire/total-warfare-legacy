@@ -37,11 +37,11 @@ Gen.Cfg = {
 	ForceProgress = true, NoProgress = 300,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
 	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
-	-- Players are hunted harder (owner: make hunts more extreme; the player gets no warning): any player the side knows
-	-- about, however cheap, for HuntPlayerAge s after last seen (the chase goes on to where he was), worth HuntPlayerWorth
-	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
-	-- player hunt the main body can win (positive utility) comes before every zone.
-	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
+	-- Toll (Intel: the cost of ours a contact killed, fading): a contact with a toll of HuntMin or more is a hunt even
+	-- cheap and for TollAge s after last seen; a kill is worth 0.75 + TollWorth x toll / its cost (at most
+	-- TollWorthMax more); one with RampageToll or more is taken up at once, even mid-assault (RampageFirst: before
+	-- every zone while the main body can win it). A player's chase re-orders per HuntPlayerTol (players move fast).
+	TollAge = 30, TollWorth = 0.1, TollWorthMax = 1.25, RampageToll = 400, RampageFirst = true, HuntPlayerTol = 1000,
 	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
 	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }

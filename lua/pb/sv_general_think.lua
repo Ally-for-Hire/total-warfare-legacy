@@ -50,12 +50,14 @@ function G:PhaseHunts(t)
 	local hunts = {}
 	local failed = PB.Units and PB.Units.GoalFailedNear
 	for _, t in ipairs(w.Threats or {}) do
-		local fresh = t.Player and t.Age <= cfg.HuntPlayerAge or (t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin)
+		local toll = t.Toll or 0
+		local fresh = t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin and t.Age <= cfg.TollAge
 		if fresh and not Gen.InFoeBase(w, t.Pos) and not (failed and failed(t.Pos, w.Now)) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player,
-				KillWorth = t.Player and cfg.HuntPlayerWorth or 0.75 } -- a raider removed, but no substitute for holding ground
+				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player, Toll = toll,
+				-- a raider removed is no substitute for holding ground, unless it has been costing us
+				KillWorth = 0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(t.Cost, 1)) }
 			hunts[#hunts + 1] = h
 			zById[h.Id] = h
 		end
@@ -227,9 +229,9 @@ function G:PhaseObjective(t)
 	for _, h in ipairs(hunts) do
 		h.U, h.Need = self:Utility(h, off, w, h.MArmy)
 		if h.U > bestU then best, bestU, bestNeed = h, h.U, h.Need end
-		if h.Player and h.U > preyU then prey, preyU = h, h.U end
+		if h.Toll >= cfg.RampageToll and h.U > preyU then prey, preyU = h, h.U end
 	end
-	if cfg.HuntPlayerFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
+	if cfg.RampageFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
 	-- Threatened zones neither defended nor chosen are let go on purpose (units are worth more than a lost fight).
 	for _, z in ipairs(threatened) do
 		if defending[z.Id] or z == best or z.Id == main.Target then self.Abandoned[z.Id] = nil
@@ -248,7 +250,8 @@ function G:PhaseObjective(t)
 		main.Target, main.State, main.Wave, cur = nil, "stage", nil, nil
 	end
 	if cur and not cur.U then cur = nil main.Target = nil self:EndAssault(main, false) end
-	local playerFirst = best and best.Player and best ~= cur and not (cur and cur.Player) -- a player hunt is taken up at once
+	local function Rampage(z) return z and z.Hunt and (z.Toll or 0) >= cfg.RampageToll end
+	local playerFirst = best and Rampage(best) and best ~= cur and not Rampage(cur) -- a rampaging contact is taken up at once
 	if best and (not cur or playerFirst or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
 		if cur and main.State ~= "stage" then self:EndAssault(main, false) end
 		if cur then stats.Switches = stats.Switches + 1 end
@@ -474,10 +477,13 @@ end
 function G:PhasePurchase(t)
 	local w, units, cur = t.W, t.Units, t.Cur
 	-- What to buy: the threat class with the most uncovered cost, answered by what has worked best against it.
-	local threat, cover, byPly = {}, {}, {}
+	-- A contact's threat is its cost plus half its toll; byPly: the threat of contacts that have been killing us
+	-- (toll HuntMin+), which makes the plan "counter".
+	local threat, cover, byPly, tollMin = {}, {}, {}, self.Cfg.HuntMin
 	for _, t in ipairs(w.Threats or {}) do
-		threat[t.Cls] = (threat[t.Cls] or 0) + t.Cost * (t.Player and 1.25 or 1)
-		if t.Player then byPly[t.Cls] = (byPly[t.Cls] or 0) + t.Cost * 1.25 end
+		local v = t.Cost + 0.5 * (t.Toll or 0)
+		threat[t.Cls] = (threat[t.Cls] or 0) + v
+		if (t.Toll or 0) >= tollMin then byPly[t.Cls] = (byPly[t.Cls] or 0) + v end
 	end
 	for _, u in ipairs(units) do
 		if not u.Busy then for c in pairs(threat) do cover[c] = (cover[c] or 0) + u.Cost * Gen.Eff(u.Class, c) * 2 end end

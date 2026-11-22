@@ -1,6 +1,7 @@
 -- Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md).
--- Players are known exactly (the generals are omniscient about players: they can bring anything); enemy AI units are
--- known only while one of our units, zones or the base can see them, and fade once unseen (fog with decay).
+-- Contacts (enemy AI units, squads and players alike) are known while one of our units, zones or the base can see them,
+-- and fade once unseen (fog with decay). No contact is special: what one has cost us (its toll: the cost of ours it
+-- killed, halving every TollHalf s) is what makes it a priority (sv_general_think.lua hunts and purchases).
 -- The memory core is pure Lua (tests drive it headless); Intel.World is the engine side the commander calls.
 
 PB = PB or {}
@@ -8,12 +9,25 @@ PB.Intel = PB.Intel or {}
 local Intel = PB.Intel
 local max, min, huge = math.max, math.min, math.huge
 
-Intel.Cfg = { Sight = 4500, HalfLife = 60, Forget = 240, ZoneReach = 2.2, OwnReach = 3, Influence = 5000 }
+Intel.Cfg = { Sight = 4500, HalfLife = 60, Forget = 240, ZoneReach = 2.2, OwnReach = 3, Influence = 5000, TollHalf = 120, PlayerFog = true }
 
 local M = {}
 M.__index = M
 
-function Intel.New() return setmetatable({ Mem = {} }, M) end
+function Intel.New() return setmetatable({ Mem = {}, Tolls = {} }, M) end
+
+--- Books Cost of ours killed by the contact Key (known or not yet seen): its toll, halving every TollHalf s.
+function M:Toll(key, cost, now)
+	local tolls = self.Tolls or {}
+	self.Tolls = tolls
+	local e = tolls[key]
+	if not e then e = { V = 0, T = now } tolls[key] = e end
+	e.V, e.T = e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) + (cost or 0), now
+end
+local function TollOf(self, key, now)
+	local e = self.Tolls and self.Tolls[key]
+	return e and e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) or 0
+end
 
 --- Records a sighting. Player contacts are re-seen every think, so they never fade.
 function M:See(key, cls, cost, pos, now, playerValue)
@@ -43,8 +57,9 @@ function M:Threats(now)
 	for k, e in pairs(self.Mem) do
 		local age = now - e.Seen
 		if age > cfg.Forget then self.Mem[k] = nil
-		else out[#out + 1] = { Key = k, Cls = e.Cls, Cost = e.Cost * 0.5 ^ (age / cfg.HalfLife), Pos = e, Player = e.Player, Age = age } end
+		else out[#out + 1] = { Key = k, Cls = e.Cls, Cost = e.Cost * 0.5 ^ (age / cfg.HalfLife), Pos = e, Player = e.Player, Age = age, Toll = TollOf(self, k, now) } end
 	end
+	for k in pairs(self.Tolls or {}) do if TollOf(self, k, now) < 1 then self.Tolls[k] = nil end end -- faded: bounded memory
 	return out
 end
 
@@ -240,7 +255,7 @@ function Intel.World(base, mine, roles)
 	for _, p in ipairs(player.GetAll()) do
 		if p:Alive() and PB.PlayerHostileTo(p, base) then
 			local t = Intel.PlayerThreat(p, now)
-			i:See("p" .. p:UserID(), t.Cls, t.Cost, t.Pos, now, true)
+			if not Intel.Cfg.PlayerFog or Intel.Visible(t.Pos, obs) then i:See("p" .. p:UserID(), t.Cls, t.Cost, t.Pos, now, true) end
 		end
 	end
 	i:Sweep(now, obs)
@@ -266,6 +281,10 @@ local function GenOf(base) return IsValid(base) and base.PBState and base.PBStat
 --- A loss to a killer of class Cls, for the general's open attempt (G:NoteLoss): anti-tank teams count as "at".
 local function Noted(gen, cls, cost) if gen and gen.NoteLoss then gen:NoteLoss(cls, cost) end end
 local function SquadCls(sq) return sq.Role == "at" and "at" or "inf" end
+--- The victim's side books Cost on the killer's contact key (the keys Intel.World sees contacts under).
+local function Tolled(victimBase, key, cost)
+	if key ~= nil and IsValid(victimBase) then Intel.For(victimBase):Toll(key, cost, CurTime()) end
+end
 
 -- A squad is credited with a vehicle it hit within SQUAD_CREDIT s of the kill (no PB vehicle killed it).
 local SQUAD_CREDIT = 15
@@ -281,12 +300,14 @@ function Intel.UnitDied(u, killer)
 		local theirs = GenOf(killer.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 		Noted(mine, gen.ThreatClass(killer.Role, killer.Price), cost)
+		Tolled(u.Base, killer.Id, cost)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
 		return
 	end
 	local sq = u.LastSquad
 	if sq and CurTime() - (u.LastSquadAt or -99) < SQUAD_CREDIT then
 		Noted(mine, SquadCls(sq), cost)
+		Tolled(u.Base, "s" .. tostring(sq.Id), cost)
 		local theirs = GenOf(sq.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
@@ -297,6 +318,7 @@ function Intel.UnitDied(u, killer)
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
 		Noted(mine, t and t.Cls or "inf", cost)
+		Tolled(u.Base, "p" .. p:UserID(), cost)
 		gen.Learn(nil, t and t.Cost or 40, t and t.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(p:UserID()))
 	end
 end
@@ -314,7 +336,13 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	local ksq = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
 	local kBase = unit and unit.Base or ksq and ksq.Base
 	if kBase == sq.Base then return end -- its own side's fire: no lesson, no kill
-	if unit and unit.Role then Noted(mine, gen.ThreatClass(unit.Role, unit.Price), cost) elseif ksq then Noted(mine, SquadCls(ksq), cost) end
+	if unit and unit.Role then Noted(mine, gen.ThreatClass(unit.Role, unit.Price), cost) Tolled(sq.Base, unit.Id, cost)
+	elseif ksq then Noted(mine, SquadCls(ksq), cost) Tolled(sq.Base, "s" .. tostring(ksq.Id), cost)
+	elseif IsValid(attacker) and attacker.IsPlayer and attacker:IsPlayer() then
+		local t = attacker.PB_Threat
+		Noted(mine, t and t.Cls or "inf", cost)
+		Tolled(sq.Base, "p" .. attacker:UserID(), cost)
+	end
 	local theirs = kBase and GenOf(kBase)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 	if unit and unit.Role then
