@@ -287,8 +287,6 @@ local function Tolled(victimBase, key, cost)
 	if key ~= nil and IsValid(victimBase) then Intel.For(victimBase):Toll(key, cost, CurTime()) end
 end
 
--- A squad is credited with a vehicle it hit within SQUAD_CREDIT s of the kill (no PB vehicle killed it).
-local SQUAD_CREDIT = 15
 local F, LOSS_R = PB.Field, 500
 --- The victim's side remembers what it lost at Pos (field channel "loss:<base>", price / 100).
 --- A health drop of a vehicle books its cost against whoever hit it last (LastBy: a unit id, "s"..squad or "p"..player);
@@ -320,8 +318,9 @@ function Intel.UnitDied(u, killer)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
 		return
 	end
-	local sq = u.LastSquad
-	if sq and CurTime() - (u.LastSquadAt or -99) < SQUAD_CREDIT then
+	-- No PB vehicle killed it: whoever hit it last (LastBy) is credited, a squad or a player, however long ago.
+	local by, sq = u.LastBy, u.LastSquad
+	if sq and by == "s" .. tostring(sq.Id) then
 		Noted(mine, SquadCls(sq), cost)
 		Tolled(u.Base, "s" .. tostring(sq.Id), rest)
 		local theirs = GenOf(sq.Base)
@@ -330,7 +329,7 @@ function Intel.UnitDied(u, killer)
 		return
 	end
 	local p = u.PB_LastPly
-	if IsValid(p) and CurTime() - (u.PB_LastPlyAt or 0) < 15 then
+	if IsValid(p) and by == "p" .. p:UserID() then
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
 		Noted(mine, t and t.Cls or "inf", cost)
@@ -386,5 +385,5 @@ hook.Add("ACF_OnDamageEntity", "PB_Intel", function(ent, _, dmgInfo)
 	local victim = ent.PB_Unit
 	if not victim or not dmgInfo or not dmgInfo.GetAttacker then return end
 	local a = dmgInfo:GetAttacker()
-	if IsValid(a) and a:IsPlayer() then victim.PB_LastPly, victim.PB_LastPlyAt, victim.LastBy = a, CurTime(), "p" .. a:UserID() end
+	if IsValid(a) and a:IsPlayer() then victim.PB_LastPly, victim.LastBy = a, "p" .. a:UserID() end
 end)
