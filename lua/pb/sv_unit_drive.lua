@@ -66,8 +66,19 @@ function Unit:ReverseFacing(routeYaw, waypointDist)
 	local tgt = self.Target
 	local tp = tgt and tgt.Visible and (tgt.Point or self.AimPoint)
 	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end
-	local enemyYaw = (tp - self.Pos):Angle().y
+	local enemyYaw = math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) -- numbers: this runs every drive step in a fight
 	return math_abs(math_NormalizeAngle(routeYaw - enemyYaw)) > 110
+end
+
+-- Out of water backwards: the way out (LastDry, Unit:DryFirst) is usually behind, and a car turns with W held, so a
+-- forward U-turn on a flooded ramp went deeper (live: two vehicles slid ~500 u down and died).
+-- It holds REVERSE_OUT_HOLD s past the last wet moment: a car reads dry at the waterline, and turning forward there
+-- swung it back in (live ws60: 17 entries at one bank).
+local REVERSE_OUT_DEG, REVERSE_OUT_DIST, REVERSE_OUT_HOLD = 100, 1000, 3
+--- True when a wet unit that can reverse should back straight to a waypoint Err degrees off its nose, Dist away.
+function Unit:ReverseOut(err, dist)
+	local wet = self.InWater == true or (self.WetAt ~= nil and CurTime() - self.WetAt < REVERSE_OUT_HOLD)
+	return wet and not self.NoReverse and dist < REVERSE_OUT_DIST and math_abs(err) > REVERSE_OUT_DEG
 end
 
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
@@ -176,7 +187,8 @@ function Unit:Drive(now)
 			-- Precision mode right after a block or stuck event: line up first, then crawl through (gaps it can pass but
 			-- only with a straight approach).
 			local tight = now - (self.BlockT or -99) < TIGHT_FOR or now - (self.LastStuckT or -99) < TIGHT_FOR * 2
-			local turnCap = tight and 6 or (self.Wheeled and 25 or 18) -- one turn speed; a car's turn radius is its lock, not its speed
+			local turnCap = self:TurnCap(tight)
+			local tipped = not tight and turnCap < (self.Wheeled and 25 or 18) -- a hull that rolled over: its turns stay under its tip speed
 			local reach = self.PathWhy == "hulldown" and 70 or math_max(220, self.Footprint * 0.8) -- a crest is a few dozen units wide
 			local nx = not last and self.Path[self.PathIdx + 1]
 			local cornerBrake = false
@@ -222,7 +234,7 @@ function Unit:Drive(now)
 			if now < self.AvoidUntil then yaw = yaw + self.AvoidBias end
 			-- Keep the front to a close visible enemy: when the route leads away from it, back along the route instead of
 			-- turning tail. The nose then points opposite the route, and steering inverts while reversing.
-			local rev = self:ReverseFacing(yaw, dist)
+			local rev = self:ReverseFacing(yaw, dist) or self:ReverseOut(math_NormalizeAngle(yaw - myYaw), dist)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
@@ -243,10 +255,11 @@ function Unit:Drive(now)
 				w = true
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
+				if tipped and absErr > 10 then cap = math_min(cap, turnCap) end
 			end
 			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
 			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
-			if (self.OverCap or cornerBrake) and not (self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
+			if (self.OverCap or cornerBrake) and not (not tipped and self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
 			if rev and w then
 				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
 				w, s = false, true

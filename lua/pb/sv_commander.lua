@@ -58,13 +58,15 @@ local function Roster(base)
 	for id, e in pairs(V.Library) do
 		if e.Enabled and not e.Error and not e.Paper and not V.Immobile(e) and not PoorMover(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 	end
-	-- Entries with an error from an earlier attempt get another chance only when nothing else exists.
-	if #out == 0 then
+	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
+	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
+	local starved = #out == 0
+	if starved then
 		for id, e in pairs(V.Library) do
-			if e.Enabled and not V.Immobile(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
+			if e.Enabled and not V.Immobile(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
 		end
 	end
-	return out
+	return out, starved
 end
 
 -- Handing slots back ------------------------------------------------------------------------------------------------
@@ -78,15 +80,20 @@ local function Yield(base, s, mine, now)
 	if now < (s.YieldAt or 0) or Quota.Used() < Quota.GlobalCap() then return end
 	local over, share = Quota.OverShare(base, #mine)
 	if not over or #mine <= share then return end
+	-- A dormant vehicle first, else the cheapest calm one (Quota.Calm): war vehicles are rarely asleep, and live ws71
+	-- gm_construct yielded twice in 900 s while the starved rival sat on 1646 supply with two vehicles.
+	local pick, pickP
 	for _, u in ipairs(mine) do
-		if u.Alive and u.Dormant and not u.Inserted and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
-			s.YieldAt = now + YIELD_EVERY
-			s.Stats.Yielded = (s.Stats.Yielded or 0) + 1
-			print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share))
-			u:Recycle()
-			return
+		if u.Alive and not u.Inserted and (u.Dormant or Quota.Calm(u, now)) and Units.NearestHuman2(u.Pos) > YIELD_FAR2 then
+			local p = u.Dormant and -1 or (u.Entry and V.Price(u.Entry) or 0)
+			if not pickP or p < pickP then pick, pickP = u, p end
 		end
 	end
+	if not pick then return end
+	s.YieldAt = now + YIELD_EVERY
+	s.Stats.Yielded = (s.Stats.Yielded or 0) + 1
+	print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - share, share))
+	pick:Recycle()
 end
 Cmd.Yield = Yield
 
@@ -225,7 +232,9 @@ local function Strategize(base, s, mine)
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")
 	local ply = huntId and Player(tonumber(huntId))
 	s.HuntTarget = IsValid(ply) and ply or nil
-	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent
+	-- A hunt objective has a position but no zone entity: its position goes to the squads separately (Inf.AssignSpare).
+	local hunt = r.Target and not r.Target.Ent and r.Target.Hunt and r.Target.Pos or nil
+	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent, hunt
 end
 
 --- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
@@ -263,10 +272,14 @@ PB.Sched.Every("commander", 1, function(now)
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
 				local done = PB.Sched.Span("commander.plan")
-				local r, focus = Strategize(base, s, mine)
+				local r, focus, huntAt = Strategize(base, s, mine)
 				done()
 				done = PB.Sched.Span("commander.infantry")
-				if PB.Infantry then PB.Infantry.Plan(base, mine, focus) end
+				if PB.Infantry then
+					local _, starved = Roster(base)
+					s.FreeSlots = PB.Infantry.WarSlots(starved or Quota.GlobalCap() <= 0, #mine + s.Pending, Quota.GlobalCap(), #PB.ActiveBases(), base:GetMaxUnits())
+					PB.Infantry.Plan(base, mine, focus, huntAt)
+				end
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)

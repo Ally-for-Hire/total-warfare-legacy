@@ -49,7 +49,7 @@ PB.CV = {
 	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
 	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
-	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base).", 0, 8),
+	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8.", 0, 8),
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
 	InfantryEngine = Var("infantry_engine", 0, "Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses).", 0, 1),
 	MaxNPCs        = Var("max_npcs", 12, "Global cap on live PB infantry NPCs.", 0, 200),

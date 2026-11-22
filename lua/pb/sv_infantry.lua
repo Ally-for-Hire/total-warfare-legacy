@@ -259,7 +259,7 @@ function Inf.SpawnSquad(base, at, role)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt()
-	if Inf.NPCCount() + size > (PB.Gov and PB.Gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()) then return end -- governor-scaled cap
+	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "pb_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
@@ -336,6 +336,37 @@ function Inf.ArmorKnown(base, now)
 	return false
 end
 
+-- Infantry war: a base that can field no vehicle here (every type struck or immobile, or pb_max_units 0) turns each
+-- vehicle slot it cannot fill into WAR_SQUADS_PER_SLOT rifle squads, up to WAR_MAX_SQUADS, and the soldier cap grows by
+-- those squads (governor-scaled). Three soldiers cost the server far less than one vehicle.
+Inf.WAR_SQUADS_PER_SLOT, Inf.WAR_MAX_SQUADS, Inf.WAR_DEFAULT_UNITS = 2, 8, 4
+
+--- Vehicle slots a base cannot fill: its fair share of the global cap (pb_max_units 0: of WAR_DEFAULT_UNITS), bounded
+--- by its own cap, minus what it fields; 0 while it has a usable roster.
+function Inf.WarSlots(starved, own, global, nb, baseMax)
+	if not starved then return 0 end
+	if global <= 0 then global = Inf.WAR_DEFAULT_UNITS end
+	local share = math.min(math.max(1, math.ceil(global / math.max(nb or 1, 1))), baseMax or math.huge)
+	return math.max(0, share - own)
+end
+
+--- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads (0 stays 0).
+function Inf.RifleCap(base)
+	local cap = PB.CV.SquadsPerBase:GetInt()
+	if cap <= 0 then return 0 end
+	local free = base.PBState and base.PBState.FreeSlots or 0
+	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT))
+end
+
+--- Live soldier cap: the governor-scaled pb_max_npcs plus every base's war squads at the same scale.
+function Inf.NPCCap()
+	local gov = PB.Gov
+	local cap = gov and gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()
+	local per, size, extra = math.max(PB.CV.SquadsPerBase:GetInt(), 0), PB.CV.SquadSize:GetInt(), 0
+	for _, b in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(b) - per) * size end
+	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
+end
+
 --- Production: one squad at a time (8 s apart), appended to Squads. Anti-tank teams first, while the base knows of
 --- enemy vehicles and can pay twice their price; then rifle squads, each up to its own cap.
 function Inf.Produce(base, squads, now)
@@ -346,7 +377,7 @@ function Inf.Produce(base, squads, now)
 	local role, price
 	if teams < PB.CV.ATSquads:GetInt() and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
-	elseif rifles < PB.CV.SquadsPerBase:GetInt() and points >= SQUAD_PRICE * 2 then
+	elseif rifles < Inf.RifleCap(base) and points >= SQUAD_PRICE * 2 then
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end
@@ -375,15 +406,24 @@ function Inf.EscortNeeds(units)
 	return Needy
 end
 
---- A squad with no other job joins the general's focus zone (its objective, else its rally zone); none while it holds.
-function Inf.AssignSpare(s, z)
-	if not IsValid(z) then return end
+--- A squad with no other job joins the general's focus zone (its objective, else its rally zone), else sweeps to the
+--- position the general hunts (At: a hunt objective has no zone entity; live ws69, an AT team stood idle through every
+--- hunt), re-aimed when the hunt moves SWEEP_MOVE; none while it holds.
+local SWEEP_MOVE2 = 500 * 500
+function Inf.AssignSpare(s, z, at)
+	if not IsValid(z) then
+		if not at then return end
+		local o = s.Order
+		if o and o.Type == "sweep" and (o.Pos.x - at.x) ^ 2 + (o.Pos.y - at.y) ^ 2 < SWEEP_MOVE2 then return end
+		Inf.SetOrder(s, { Type = "sweep", Pos = Vector(at.x, at.y, at.z) })
+		return
+	end
 	if not (s.Order and s.Order.Zone == z) then Inf.SetOrder(s, { Type = "capture", Zone = z, Pos = z:GetPos() }) end
 end
 
 --- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that
 --- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order.
-function Inf.AssignEscorts(base, squads, needy, focus, now)
+function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
@@ -400,18 +440,22 @@ function Inf.AssignEscorts(base, squads, needy, focus, now)
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
 			else
-				Inf.AssignSpare(s, focus)
+				Inf.AssignSpare(s, focus, huntAt)
 			end
 		end
 	end
 end
 
---- Called by the commander each plan: buys squads, then gives every squad its job (Focus: the general's zone, or nil).
-function Inf.Plan(base, units, focus)
+--- Called by the commander each plan: buys squads, then gives every squad its job (Focus: the general's zone, or nil; HuntAt: the position of a hunt objective, or nil).
+function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
+	local done = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
-	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now)
+	done()
+	done = PB.Sched.Span("inf.assign")
+	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now, huntAt)
+	done()
 end
 
 -- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed

@@ -62,10 +62,79 @@ function Nav.WaterNear(p, r)
 end
 --- True when water lies within SHORE_R of P.
 function Nav.Shore(p) return Nav.WaterNear(p, Nav.SHORE_R) end
+local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
+Nav.LINK_K = LINK_K
+local LINK_DIP = 200 -- a creek bed this far under the straight line between two node floors still counts
+local LinkQ, LinkFrom, LinkTo, LinkTr = Vector(), Vector(), Vector(), {}
+local LinkData = { start = LinkFrom, endpos = LinkTo, output = LinkTr, mask = MASK_SOLID_BRUSHONLY }
+local function Contents(x, y, z)
+	LinkQ:SetUnpacked(x, y, z)
+	return bit.band(util.PointContents(LinkQ) or 0, CONTENTS_WATER) ~= 0
+end
+--- Water at the ground under (x, y, z): at z + 24, or in a dip down to LINK_DIP whose own floor is wet (a water brush
+--- reaching under a dry bank is not).
+local function WetUnder(x, y, z)
+	if Contents(x, y, z + 24) then return true end
+	if not Contents(x, y, z - LINK_DIP) then return false end
+	LinkFrom:SetUnpacked(x, y, z + 24)
+	LinkTo:SetUnpacked(x, y, z - LINK_DIP - 40)
+	LinkData.start, LinkData.endpos = LinkFrom, LinkTo
+	util.TraceLine(LinkData)
+	return LinkTr.Hit and not LinkTr.StartSolid and Contents(x, y, LinkTr.HitPos.z + 24) or false
+end
+local SHIFT_DROP = 64
+local ShiftFrom, ShiftTo, ShiftTr = Vector(), Vector(), {}
+local ShiftData = { start = ShiftFrom, endpos = ShiftTo, output = ShiftTr, mask = MASK_SOLID_BRUSHONLY }
+local function GroundNear(x, y, z)
+	ShiftFrom:SetUnpacked(x, y, z + 48)
+	ShiftTo:SetUnpacked(x, y, z - SHIFT_DROP)
+	ShiftData.start, ShiftData.endpos = ShiftFrom, ShiftTo
+	util.TraceLine(ShiftData)
+	return ShiftTr.Hit and not ShiftTr.StartSolid
+end
+--- Whether a route corner P may move to Q: ground within SHIFT_DROP of P's height under Q and under the hull's outer edge
+--- HALF beyond Q, and no water at Q. Centring between a railing and an open drop reads the drop as room (live ws51
+--- emp_fuel_a3_2013: three vehicles off one causeway corner).
+function Nav.ShiftOk(p, q, half)
+	local dx, dy = q.x - p.x, q.y - p.y
+	local l = math.sqrt(dx * dx + dy * dy)
+	if l < 1 then return true end
+	if not GroundNear(q.x, q.y, p.z) or not GroundNear(q.x + dx / l * half, q.y + dy / l * half, p.z) then return false end
+	return not (Nav.HasWater and WetUnder(q.x, q.y, p.z))
+end
+local function LinkWet(a, b)
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for k = 1, n do
+		local f = k / (n + 1)
+		if WetUnder(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	end
+	return false
+end
+--- Links between two dry nodes whose leg crosses water at its ground, keyed both ways; and how many.
+function Nav.WetLinks(g, water)
+	local out, n = {}, 0
+	if not Nav.HasWater then return out, 0 end
+	for a = 1, g.Count do
+		if not water[a] then
+			local l = g.Adj[a]
+			for i = 1, #l do
+				local b = l[i]
+				if b > a and not water[b] and LinkWet(g.Pos[a], g.Pos[b]) then
+					out[a * LINK_K + b], out[b * LINK_K + a], n = true, true, n + 1
+				end
+			end
+		end
+		if a % 16 == 0 then Yield() end
+	end
+	return out, n
+end
 
 local function Finalize(g, source)
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
-	local comp, nextComp = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local comp, nextComp, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local largest = 0
+	for i = 1, nextComp do if (sizes and sizes[i] or 0) > largest then largest = sizes[i] end end
 
 	-- Spatial hash for Nearest() lookups.
 	local hash = {}
@@ -100,7 +169,9 @@ local function Finalize(g, source)
 		end
 	end
 	Nav.Water, Nav.ShoreN, Nav.HasWater = water, shore, nw + ns > 0 or far
-	if Nav.HasWater then print(string.format("[PB] Nav: water near the graph (%d nodes in water, %d on a shore)", nw, ns)) end
+	local wetL, nl = Nav.WetLinks(g, water)
+	Nav.WetL = wetL
+	if Nav.HasWater then print(string.format("[PB] Nav: water near the graph (%d nodes in water, %d on a shore, %d wet links)", nw, ns, nl)) end
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
 	local dry = Graph.Label(g.Adj, g.Count, function(n) return not water[n] end, Yield)
@@ -112,7 +183,7 @@ local function Finalize(g, source)
 	Nav.PenW, Nav.PenT = {}, {} -- decaying "vehicles got stuck here" memory (Nav.MarkBad)
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
 
-	print(string.format("[PB] Nav ready: %s, %d nodes, %d components", source, g.Count, nextComp))
+	print(string.format("[PB] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
 	hook.Run("PB_NavReady", source, g.Count)
 end
 
@@ -238,25 +309,151 @@ end
 local GRID_SPACING, GRID_MIN_REACH, GRID_MARGIN, GRID_HALF_MAX = 420, 12600, 6000, 75
 local HULL_MINS, HULL_MAXS = Vector(-44, -44, 0), Vector(44, 44, 48)
 
+-- Gameplay anchors a mapper places where play happens: what centers the grid on a map with no HL2 player spawns
+-- (Empires maps: resource and capture points, buildings, commanders).
+local ANCHOR_WORDS = { "spawn", "info_player", "cap_point", "resource_point", "commander", "building", "flag" }
+--- True when an entity class Cls names a gameplay anchor.
+function Nav.AnchorClass(cls)
+	if cls == "sky_camera" or cls == "worldspawn" then return false end -- worldspawn sits at the origin (ws26)
+	for i = 1, #ANCHOR_WORDS do
+		if string.find(cls, ANCHOR_WORDS[i], 1, true) then return true end
+	end
+	return false
+end
+
+--- Origins (Vectors) of the anchor entities (Nav.AnchorClass) in a BSP entity lump's text.
+function Nav.LumpAnchors(text)
+	local out = {}
+	if type(text) ~= "string" then return out end
+	for block in string.gmatch(text, "%b{}") do
+		local cls = string.match(block, '"classname"%s+"([^"]*)"')
+		if cls and Nav.AnchorClass(cls) then
+			local x, y, z = string.match(block, '"origin"%s+"(%S+)%s+(%S+)%s+([^"]+)"')
+			x, y, z = tonumber(x), tonumber(y), tonumber(z)
+			if x and y and z then out[#out + 1] = Vector(x, y, z) end
+		end
+	end
+	return out
+end
+
+-- The map file's entity lump (lump 0: offset and length right after the 8-byte header); nil when unreadable.
+local function MapEntityText()
+	local f = file.Open("maps/" .. game.GetMap() .. ".bsp", "rb", "GAME")
+	if not f then return nil end
+	f:Seek(8)
+	local ofs, len = f:ReadLong(), f:ReadLong()
+	local text
+	if ofs and len and ofs > 0 and len > 0 and len < 16 * 1024 * 1024 then
+		f:Seek(ofs)
+		text = f:Read(len)
+	end
+	f:Close()
+	return text
+end
+
 local function GridCenters()
 	local centers = {}
 	for _, base in ipairs(PB.ActiveBases()) do centers[#centers + 1] = base:GetPos() end
+	local src = "bases"
+	-- Before any base: map facts first. Spawn points give real ground (the map origin did not: a map whose ground lies
+	-- at z = -8000 got a grid of 0 nodes, every down-trace ended above the ground).
 	if #centers == 0 then
-		for _, ply in ipairs(player.GetAll()) do centers[#centers + 1] = ply:GetPos() end
-	end
-	-- At map start there are neither bases nor players: spawn points give real ground. The map origin did not (a map
-	-- whose ground lies at z = -8000 got a grid of 0 nodes: every down-trace ended above the ground).
-	if #centers == 0 then
+		src = "spawns"
 		for _, cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel" }) do
 			for _, e in ipairs(ents.FindByClass(cls)) do centers[#centers + 1] = e:GetPos() end
 		end
 	end
-	if #centers == 0 then centers[1] = Vector(0, 0, 0) end
-	return centers
+	-- No player spawns (emp_fuel_a3_2013: ground at z -8500): gameplay anchors the map placed.
+	if #centers == 0 then
+		src = "anchor entities"
+		for _, e in ipairs(ents.GetAll()) do
+			-- WorldSpaceCenter: a brush entity's GetPos is the map origin.
+			if e:CreatedByMap() and Nav.AnchorClass(e:GetClass()) then
+				centers[#centers + 1] = e:WorldSpaceCenter()
+				if #centers == 1 then src = "anchor entities (" .. e:GetClass() .. ")" end
+			end
+		end
+	end
+	-- Classes this game does not know (Empires) are never created: read their origins from the map file.
+	if #centers == 0 then
+		src = "map file anchors"
+		local text = MapEntityText()
+		centers = Nav.LumpAnchors(text)
+		print(string.format("[PB] Nav: no spawns or anchor entities; map file entity lump %s bytes, %d anchors", text and #text or "no", #centers))
+	end
+	-- Players last: on a map with no spawns they start at the origin, in the air above the ground or outside the world.
+	if #centers == 0 then
+		src = "players"
+		for _, ply in ipairs(player.GetAll()) do if util.IsInWorld(ply:GetPos()) then centers[#centers + 1] = ply:GetPos() end end
+	end
+	if #centers == 0 then centers[1], src = Vector(0, 0, 0), "map origin" end
+	return centers, src
+end
+
+-- A grid column's ground. A down-trace that starts above the map (in the void) stops on the world shell's outer face,
+-- where the point just above is CONTENTS_SOLID: step GRID_ROOF_SKIP through that roof and trace again, at most
+-- GRID_ROOF_STEPS times.
+Nav.GRID_ROOF_STEPS, Nav.GRID_ROOF_SKIP = 8, 64
+local GgOut = {}
+local GgData = { mask = MASK_SOLID_BRUSHONLY, output = GgOut }
+local GgA, GgB, GgUp = Vector(), Vector(), Vector()
+--- Walkable dry ground in the column (X, Y) from Top down to Bottom: its position (a fresh Vector), or nil and why
+--- ("miss", "sky", "roof", "steep", "wet"). Trace
+--- defaults to util.TraceLine (filling Data.output).
+function Nav.GridGround(x, y, top, bottom, trace)
+	trace = trace or util_TraceLine
+	local z = top
+	for _ = 1, Nav.GRID_ROOF_STEPS do
+		GgA:SetUnpacked(x, y, z)
+		GgB:SetUnpacked(x, y, bottom)
+		GgData.start, GgData.endpos = GgA, GgB
+		trace(GgData)
+		if not GgOut.Hit then return nil, "miss" end
+		if GgOut.HitSky then return nil, "sky" end
+		local hz = GgOut.HitPos.z
+		GgUp:SetUnpacked(x, y, hz + 8)
+		local c = util.PointContents(GgUp)
+		if GgOut.StartSolid or bit.band(c, CONTENTS_SOLID) ~= 0 then
+			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
+			if z <= bottom then return nil, "roof" end
+		else
+			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
+			if bit.band(c, CONTENTS_WATER) ~= 0 then return nil, "wet" end
+			return Vector(x, y, hz)
+		end
+	end
+	return nil, "roof"
+end
+
+--- Whether grid nodes A and B (SPACING apart) link: under 0.55 * SPACING of height between them, and Clear(p, q) on the
+--- straight line or on two halves bent at the ground under the midpoint (Ground(x, y, top, bottom), as Nav.GridGround):
+--- each half no steeper than a whole link, and the bend off the straight line within GRID_BEND_GRADE of a half (live ws46:
+--- 29 degree ridge faces flipped light vehicles; ws48: capping each half's own rise cut every even slope). A crest between
+--- two nodes is no wall.
+Nav.GRID_BEND_GRADE = 0.3
+function Nav.GridLink(a, b, spacing, clear, ground)
+	local lim = spacing * 0.55
+	if math.abs(a.z - b.z) >= lim then return false, "dz" end
+	-- The ground between: a clear trace above both nodes says nothing about a gorge under it (live ws57 emp_blackmountain:
+	-- vehicles off mountain roads, 300-600 u down). Water there is left to the wet links (Nav.WetLinks).
+	local m, why = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
+	if m then m.z = m.z + 4 end
+	if why ~= "wet" and (not m or m.z < (a.z + b.z) * 0.5 - lim * 0.5) then return false, "gap" end
+	if clear(a, b) then return true end
+	if not m then return false, "mid_" .. tostring(why) end
+	local rise = spacing * 0.5 * Nav.GRID_BEND_GRADE
+	if math.abs(m.z - (a.z + b.z) * 0.5) >= rise then return false, "bend" end
+	if math.abs(m.z - a.z) >= lim * 0.5 or math.abs(m.z - b.z) >= lim * 0.5 then return false, "steep" end
+	if clear(a, m) and clear(m, b) then
+		Nav.GridBent = (Nav.GridBent or 0) + 1
+		return true
+	end
+	return false, "hull"
 end
 
 local function BuildFromGrid()
-	local centers = GridCenters()
+	local centers, src = GridCenters()
+	print(string.format("[PB] Nav: grid centered on %d %s", #centers, src))
 	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
 	for _, c in ipairs(centers) do
 		minX, maxX, minY, maxY = math.min(minX, c.x), math.max(maxX, c.x), math.min(minY, c.y), math.max(maxY, c.y)
@@ -268,19 +465,18 @@ local function BuildFromGrid()
 	local half = math.ceil(reach / spacing)
 
 	local g, index = NewGraph(), {}
-	local tr = {}
-	local traceData = { mask = MASK_SOLID_BRUSHONLY, output = tr }
 	local top, bottom = maxZ + 2500, minZ - 4000
+	local fails = { miss = 0, sky = 0, roof = 0, steep = 0, wet = 0 }
 
 	for gx = -half, half do
 		for gy = -half, half do
 			local x, y = mid.x + gx * spacing, mid.y + gy * spacing
-			traceData.start = Vector(x, y, top)
-			traceData.endpos = Vector(x, y, bottom)
-			util_TraceLine(traceData)
-			if tr.Hit and not tr.StartSolid and not tr.HitSky and tr.HitNormal.z > 0.75
-				and bit.band(util.PointContents(tr.HitPos + Vector(0, 0, 8)), CONTENTS_WATER) == 0 then
-				index[gx * 1024 + gy] = AddNode(g, tr.HitPos + Vector(0, 0, 4))
+			local ground, why = Nav.GridGround(x, y, top, bottom)
+			if ground then
+				ground.z = ground.z + 4
+				index[gx * 1024 + gy] = AddNode(g, ground)
+			else
+				fails[why] = fails[why] + 1
 			end
 			Yield()
 		end
@@ -289,6 +485,13 @@ local function BuildFromGrid()
 	local hullTr = {}
 	local hullData = { mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
 	local up = Vector(0, 0, 40)
+	local function Clear(p, q)
+		hullData.start, hullData.endpos = p + up, q + up
+		util_TraceHull(hullData)
+		return not hullTr.Hit
+	end
+	Nav.GridBent = 0
+	local cut = {}
 	for gx = -half, half do
 		for gy = -half, half do
 			local a = index[gx * 1024 + gy]
@@ -297,13 +500,13 @@ local function BuildFromGrid()
 					for dyValue = -1, 1 do
 						if dxValue == 1 or dyValue == 1 then
 							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
-							if b and math.abs(g.Pos[a].z - g.Pos[b].z) < spacing * 0.55 then
-								hullData.start = g.Pos[a] + up
-								hullData.endpos = g.Pos[b] + up
-								util_TraceHull(hullData)
-								if not hullTr.Hit then
+							if b then
+								local ok, why = Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround)
+								if ok then
 									Link(g, a, b)
 									Link(g, b, a)
+								else
+									cut[why] = (cut[why] or 0) + 1
 								end
 							end
 						end
@@ -314,6 +517,14 @@ local function BuildFromGrid()
 		end
 	end
 
+	local cuts = {}
+	for k, v in pairs(cut) do cuts[#cuts + 1] = k .. " " .. v end
+	table.sort(cuts)
+	print(string.format("[PB] Nav: grid links bent over %d crests; cut: %s", Nav.GridBent, table.concat(cuts, ", ")))
+	if g.Count == 0 then
+		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
+			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))
+	end
 	return g
 end
 
@@ -537,7 +748,7 @@ local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, penW, penT = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, Nav.PenW or Empty, Nav.PenT or Empty
-	local nWater, nShore = Nav.Water or Empty, Nav.ShoreN or Empty
+	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
 	local nk, rk = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
@@ -586,7 +797,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 				local wd = nWid[nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
-				local wet = width > 0 and not allowWater and nWater[nb]
+				local wet = width > 0 and not allowWater and (nWater[nb] or nWetL[cur * LINK_K + nb])
 				if Closed[nb] ~= Gen and not (strict and ((wd and wd < width * HARD_NARROW) or wet) and nb ~= goal) then
 					local nbPos = nPos[nb]
 					local mul = 1
@@ -625,6 +836,13 @@ local function Wet(p)
 	WetQ:SetUnpacked(p.x, p.y, p.z + 24)
 	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
 end
+-- A straight leg's water: hull traces do not see it, so a corner cut over a lake shore looked clear (live: gm_construct).
+--- True when the straight leg A -> B is dry at its ground (WetUnder) every 64 u (at most 16, the ends excluded): a line
+--- out of a wet basin runs above the water in its dip (live ws44 emp_insurrection_rc4).
+function Nav.LegDry(a, b)
+	if not Nav.HasWater then return true end
+	return not LinkWet(a, b)
+end
 local LIFT, Traces = Vector(0, 0, 48), 0
 local function Sliced() Traces = Traces + 1 if Traces % 16 == 0 then Yield() end end
 local function HullClear(a, b, half)
@@ -645,12 +863,25 @@ end
 -- only dropped when the straight leg past it is clear for that hull, and every kept waypoint is moved toward the middle
 -- of the corridor (between the walls within reach), so a wide vehicle following the legs keeps its flanks off the walls.
 -- Always builds new vectors: the inputs are the graph's own node positions.
+-- The off-graph final leg: a goal ground-snapped to the foot of a cliff beside its node (live: emp_blackmountain, 385 u
+-- below over 43 u) is reached at the node instead. Arrival is judged in 2D, so the order still completes.
+Nav.CLIFF_DZ, Nav.CLIFF_SLOPE = 160, 1.5
+--- To, or Last when the leg Last -> To climbs or drops more than CLIFF_DZ at a slope steeper than CLIFF_SLOPE.
+function Nav.EndLeg(last, to)
+	if not last then return to end
+	local dz = math.abs(to.z - last.z)
+	if dz <= Nav.CLIFF_DZ then return to end
+	local dx, dy = to.x - last.x, to.y - last.y
+	if dz > Nav.CLIFF_SLOPE * math.sqrt(dx * dx + dy * dy) then return last end
+	return to
+end
+
 local function Simplify(ids, from, to, width)
 	local nPos = Nav.Pos
 	local half = math.min((width or 0) * 0.5, 120)
 	local pts = { from }
 	for i = 1, #ids do pts[#pts + 1] = nPos[ids[i]] end
-	pts[#pts + 1] = to
+	pts[#pts + 1] = Nav.EndLeg(#ids > 0 and nPos[ids[#ids]] or nil, to)
 
 	local out = { pts[1] }
 	for i = 2, #pts - 1 do
@@ -659,7 +890,7 @@ local function Simplify(ids, from, to, width)
 		d1.z, d2.z = 0, 0
 		local l1, l2 = d1:Length(), d2:Length()
 		local keep = l1 > 1 and l2 > 1 and d1:Dot(d2) / (l1 * l2) < 0.985 or math.abs(b.z - a.z) > 96
-		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) then out[#out + 1] = b end
+		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) or not Nav.LegDry(a, c) then out[#out + 1] = b end
 	end
 	out[#out + 1] = pts[#pts]
 	if half > 0 then
@@ -671,7 +902,7 @@ local function Simplify(ids, from, to, width)
 			if l > 1 then
 				local side = Vector(-dir.y / l, dir.x / l, 0)
 				local shift = (WallDist(out[i], side, range) - WallDist(out[i], side * -1, range)) * 0.5
-				if not Wet(out[i] + side * shift) then out[i] = out[i] + side * shift end -- walls never include water
+				if Nav.ShiftOk(out[i], out[i] + side * shift, half) then out[i] = out[i] + side * shift end
 			end
 		end
 	end
@@ -694,22 +925,39 @@ function Nav.Request(requester, from, to, avoid, callback, opts)
 	if not PB.Sched.JobRunning("nav_solve") then PB.Sched.Job("nav_solve", Nav.Drain) end
 end
 
+local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
+--- Start and goal nodes for a route (and why there are none). The goal decides the component: a vehicle within 900 u
+--- of the goal's piece routes from it. Else its own piece, while that comes within ISLAND_REACH of the goal; a piece
+--- that does not is an island (kerbs, pads, fenced yards, a basin) and the vehicle joins the goal's piece at its node
+--- nearest the vehicle when that is within ISLAND_JOIN (live ws43: a base's large piece joined 19800 u away, a straight
+--- drive across the map).
+function Nav.Ends(from, to)
+	local g = Nav.Nearest(to)
+	local near, d
+	if g then
+		near, d = Nav.Nearest(from, Nav.Comp[g])
+		if near and d < 900 * 900 then return near, g end
+	end
+	local s = Nav.Nearest(from)
+	if not s then return nil, nil, "nonav" end
+	local own = Nav.Nearest(to, Nav.Comp[s])
+	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return s, own end
+	if near and d < ISLAND_JOIN2 then
+		local st = Nav.Stats
+		st.IslandJoins = (st.IslandJoins or 0) + 1
+		if st.IslandJoins <= 3 then print(string.format("[PB] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(d))) end
+		return near, g
+	end
+	if not own then return s, nil, "nogoal" end
+	return s, own
+end
+
 local function Solve(req)
 	if not Nav.Ready then return nil, "nonav" end
-	-- The goal decides the component: a vehicle whose nearest node sits on a tiny disconnected island (kerbs, pads,
-	-- fenced yards on big maps) must route from the nearest node of the goal's component, not strand itself.
-	local s, g = nil, Nav.Nearest(req.To)
-	if g then
-		local near, d = Nav.Nearest(req.From, Nav.Comp[g])
-		if near and d < 900 * 900 then s = near end
-	end
-	if not s then
-		s = Nav.Nearest(req.From)
-		if not s then return nil, "nonav" end
-		g = Nav.Nearest(req.To, Nav.Comp[s])
-	end
-	if not g then return nil, "nogoal" end
-	if s == g then return { req.To }, "ok" end
+	local s, g, why = Nav.Ends(req.From, req.To)
+	if not s then return nil, why end
+	if not g then return nil, why end
+	if s == g then return { Nav.EndLeg(Nav.Pos[g], req.To) }, "ok" end
 
 	local o = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense

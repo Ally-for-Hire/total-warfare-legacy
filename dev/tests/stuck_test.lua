@@ -46,6 +46,26 @@ return function(check)
 	end
 	check(at ~= nil and at <= 190, "stuck watchdog: a vehicle circling without getting closer still times out (at " .. tostring(at) .. " s)")
 
+	-- Trapped in a pit (ws82 fuel: Ur Inal, 10 minutes in a bowl 1000 u wide): every reach tool brings a new route whose
+	-- waypoints it reaches inside the pit, and orders that flip capture/defend reset its best distance. It never leaves
+	-- 1200 u of one spot while its goal is 9000 u off: it times out all the same.
+	local pit = setmetatable({ WantsMove = true, Order = { Pos = P(0, 9000) }, Pos = P(0, 0), Path = { P(0, 0) }, PathIdx = 1, EverMoved = true }, { __index = meta })
+	local pitAt
+	for k = 1, 1200 do
+		local t = k * 0.5
+		pit.Pos = P(500 * math.sin(t * 0.3), 500 * math.cos(t * 0.3))
+		if k % 30 == 0 then pit.Path, pit.PathIdx = { P(0, 0), P(300, 300), P(-300, 300), P(0, 9000) }, 1 end
+		if k % 6 == 0 and pit.PathIdx < 3 then pit.PathIdx = pit.PathIdx + 1 end
+		if k % 120 == 0 then pit.GoalBest = nil end
+		if not pitAt and pit:NoProgress(t) then pitAt = t end
+	end
+	check(pitAt ~= nil and pitAt <= 260 and pit.NoProgWhy == "trap", "stuck watchdog: a vehicle trapped in a pit with fresh routes and orders times out (at " .. tostring(pitAt) .. " s)")
+	-- Holding at its zone is parked on purpose, however long: never trapped.
+	local hold = setmetatable({ WantsMove = false, Order = { Pos = P(0, 9000) }, Pos = P(0, 0), Path = { P(0, 0) }, PathIdx = 1, EverMoved = true }, { __index = meta })
+	local held = false
+	for k = 1, 1200 do hold.Pos = P(200 * math.sin(k * 0.1), 0) held = held or hold:NoProgress(k * 0.5) end
+	check(not held, "stuck watchdog: a vehicle holding still for 10 minutes is not trapped")
+
 	-- Wedged: same spot, same waypoint; the route is replaced every 10 s (repaths) and that is not progress.
 	local w = setmetatable({ WantsMove = true, Order = { Pos = P(0, 3000) }, Pos = P(0, 0), Path = path, PathIdx = 2 }, { __index = meta })
 	local at
@@ -137,13 +157,25 @@ return function(check)
 	-- clock clears only after 8 s upright, so it is given up after 16 s flipped in all, not 16 s per roll (live: 74 s).
 	local up, died = -0.6, nil
 	local fv = setmetatable({ FlipTime = 0, Baseplate = { GetUp = function() return { z = up } end } }, { __index = meta })
-	fv.Unobserved, fv.Nudge, fv.Die = function() return false end, function() end, function(_, w) died = w end
+	local seen, lifts = false, 0
+	fv.Unobserved, fv.Nudge, fv.Die = function() return not seen end, function() lifts = lifts + 1 end, function(_, w) died = w end
 	local function run(t0, t1, z) up = z for i = t0 * 2, t1 * 2 - 1 do if not died then fv:FlipStep(i / 2) end end end
 	run(0, 10, -0.6) run(10, 14, 1) run(14, 21, -0.6)
 	check(died == "flipped", "flip: rolling back over after a short righting keeps the clock (" .. tostring(died) .. ", " .. fv.FlipTime .. ")")
-	died, fv.FlipTime = nil, 0
+	died, fv.FlipTime, fv.FlipUnseen = nil, 0, 0
 	run(0, 10, -0.6) run(10, 19, 1) run(19, 29, -0.6)
 	check(died == nil, "flip: 8 s upright starts a new clock (" .. fv.FlipTime .. ")")
+	-- Watched (STATE 243): live ws55 (--inject flip), 9 of 10 lifts were skipped as seen by a player yet spent the lift
+	-- budget, and the 16 s clock ran on, so a vehicle flipped in view died before any unseen moment to right it.
+	died, fv.FlipTime, fv.FlipUnseen, fv.Nudges, fv.NextNudge, seen, lifts = nil, 0, 0, 0, nil, true, 0
+	run(100, 140, -0.6)
+	check(died == nil and lifts == 0, "flip: watched, no lift and no give-up at 40 s (" .. tostring(died) .. ")")
+	seen = false
+	run(140, 152, -0.6)
+	check(lifts >= 2, "flip: unseen again, the lifts it did not spend come (" .. lifts .. ")")
+	died, fv.FlipTime, fv.FlipUnseen, fv.Nudges, fv.NextNudge, seen = nil, 0, 0, 0, nil, true
+	run(200, 262, -0.6)
+	check(died == "flipped", "flip: watched flipped for over a minute is given up (" .. tostring(died) .. ")")
 
 	-- stuck_driving (drivetrain fine, nothing ahead, not moving) logs the drive state: gear, engine rpm and throttle,
 	-- gearbox brakes, and wheels the controller latched (welded to the plate as a parking lock).

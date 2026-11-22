@@ -93,7 +93,10 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
-local FLIP_GIVEUP, FLIP_SETTLED = 16, 8 -- s flipped in all before giving up; s upright before the flip clock clears
+local FLIP_GIVEUP, FLIP_SETTLED, FLIP_SEEN_GIVEUP = 16, 8, 60 -- s flipped unseen before giving up; s upright before the clocks clear; s flipped in all
+local WET_MARK, WET_MARK_R = 6, 300
+local FLIP_MARK, FLIP_MARK_R = 6, 300
+local AVOID_SIDES, WALL_WET_PENALTY = { 40, -40 }, 0.1 -- steer-off sides (degrees); a side ending in water counts a tenth -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -193,7 +196,9 @@ function Unit:DriveStep(now)
 			lp:Set(self.Pos)
 		end
 	end
+	local t1 = SysTime()
 	self:Drive(now)
+	local t2 = SysTime()
 	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
 	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
 	-- handed back when that ends.
@@ -206,9 +211,15 @@ function Unit:DriveStep(now)
 	else
 		self:AIO("ProcessDrivetrain", now, self.T)
 	end
-	local ms = (SysTime() - t0) * 1000
+	local t3 = SysTime()
+	local ms = (t3 - t0) * 1000
 	local w = Units.Worst
-	if ms > w.Drive then w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?" end
+	if ms > w.Drive then
+		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
+		local pre, steer, train = t1 - t0, t2 - t1, t3 - t2
+		w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?"
+		w.DriveStep = (train >= steer and train >= pre) and (self.Fake and "fake" or "aio") or (steer >= pre and "steer" or "pose")
+	end
 end
 
 function Unit:Fast(now)
@@ -306,6 +317,17 @@ function Units.GroundAlong(a, b)
 	end
 	return true
 end
+-- Water along a straight drive from A to B: a Units.Wet sample every 64 u of the way (at most 16).
+function Units.LegWet(a, b)
+	if PB.Nav and PB.Nav.HasWater == false then return false end
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local n = math.max(1, math.min(16, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for s = 1, n do
+		local f = s / (n + 1)
+		if Units.Wet(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	end
+	return false
+end
 -- Soldiers (NPCs, PB NextBots: CONTENTS_MONSTER) move out of the way or get run over; they are not walls to route around.
 local ProbeData = { output = ProbeOut, mask = bit.band(MASK_SOLID, bit.bnot(CONTENTS_MONSTER)) }
 
@@ -318,8 +340,19 @@ local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s o
 --- last time it got somewhere (GoalBest moves only then: measured against the last slow step, a vehicle closing slower
 --- than 600 u/s never counted), or the next waypoint of the same route. A new route from a repath is neither.
 local WANDER_S = 180
+-- Trapped: wanting to move toward a goal over TRAP_GOAL u away and not leaving TRAP_R u of one spot for TRAP_S s. Routes
+-- and orders do not reset it (ws82 fuel: a vehicle spent 10 minutes in a pit 1000 u wide, each new reach tool's route
+-- and each capture/defend flip counting as progress). 240 s for 1200 u is under 0.5 km/h.
+local TRAP_S, TRAP_R2, TRAP_GOAL = 240, 1200 * 1200, 1500
 function Unit:NoProgress(now)
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
+	local tp = self.TrapPos
+	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
+		self.TrapPos, self.TrapT = self.Pos, now
+	elseif now - self.TrapT > TRAP_S then
+		self.NoProgWhy = "trap"
+		return true
+	end
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
 	local path = self.Path
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
@@ -331,6 +364,7 @@ function Unit:NoProgress(now)
 		self.GoalT = now
 		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
 	elseif now - (self.GoalT or now) > WANDER_S then
+		self.NoProgWhy = "wander"
 		return true -- driving, but round in circles
 	end
 	if self.GoalT == now or away then
@@ -338,6 +372,7 @@ function Unit:NoProgress(now)
 		self.ProgPos, self.ProgT, self.ProgIdx = self.Pos, now, self.PathIdx or 1
 		return false
 	end
+	self.NoProgWhy = "stall"
 	return now - self.ProgT > (self.EverMoved and 60 or 30) -- a vehicle that never moved at all is judged sooner
 end
 
@@ -499,8 +534,9 @@ function Unit:SlowStuck(now)
 	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
 	if not self.Amphibious then
 		local wl = self.Baseplate:WaterLevel()
-		if wl > 0 and not self.InWater then self:WaterLog() end
+		if wl > 0 and not self.InWater then self:WaterLog() PB.Nav.MarkBad(self.Pos, WET_MARK, WET_MARK_R) end
 		self.InWater = wl > 0
+		if wl > 0 then self.WetAt = now end
 		if wl == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
 			self.WetRun = 0
 			local d = self.LastDry
@@ -524,9 +560,10 @@ function Unit:SlowStuck(now)
 	end
 end
 
---- One line when a dry vehicle gets wet: where its route was taking it, so a route into water can be told from a
---- drive that left the route.
-function Unit:WaterLog()
+--- Two lines when a dry vehicle gets wet (Tag "[PB-water]") or dies never hit ("[PB-death]"): where its route was
+--- taking it, so a route into trouble can be told from a drive that left the route.
+function Unit:WaterLog(tag)
+	tag = tag or "[PB-water]"
 	local p, i = self.Path, self.PathIdx or 0
 	local w = p and p[i]
 	local prev = p and p[i - 1]
@@ -534,11 +571,11 @@ function Unit:WaterLog()
 	local pts = {}
 	for k = 1, p and math.min(#p, 10) or 0 do pts[k] = string.format("%.0f,%.0f", p[k].x, p[k].y) end
 	local v, now = self.Vel, CurTime()
-	print(string.format("[PB-water] unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
-		self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
+	print(string.format("%s unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
+		tag, self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
 		tostring(self.PathFallback), i, p and #p or 0, At(w), At(prev), At(self.Order and self.Order.Pos)))
-	print(string.format("[PB-water]   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
-		tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
+	print(string.format("%s   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
+		tag, tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
 		now < (self.AvoidUntil or 0) and string.format("%.0f", self.AvoidBias or 0) or "-", At(self.SpawnPos), table.concat(pts, " ")))
 end
 
@@ -592,7 +629,8 @@ function Unit:SlowWatchdog(now)
 		self.Stalled = true
 		self:ReportRoute(0)
 		self:ReportSpot(0)
-		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
+		if self.Order and self.Order.Pos and Units.GoalFailed then Units.GoalFailed(self.Order.Pos, now) end
+		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
 		if not self.EverMoved then
@@ -632,6 +670,23 @@ function Unit:WaterCoast(now)
 	if Units.Wet(self.Pos.x + d.x * len, self.Pos.y + d.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
 end
 
+--- Water halfway or LEN u out along yaw A (degrees) from (X, Y, Z): a side is driven through, not jumped to its end.
+local function SideWet(x, y, z, a, len)
+	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
+	return Units.Wet(x + c * len * 0.5, y + s * len * 0.5, z) or Units.Wet(x + c * len, y + s * len, z)
+end
+--- The side to steer off water ahead (degrees, +40 left first, or -40) that is dry out to LEN u, and whether either is.
+function Units.DrySide(x, y, z, yaw, len)
+	for _, side in ipairs(AVOID_SIDES) do
+		if not SideWet(x, y, z, yaw + side, len) then return side, true end
+	end
+	return 40, false
+end
+--- Should the unstick manoeuvre arc forward instead of reversing? Only with water behind (out to LEN u) and none ahead.
+function Units.RecoverForward(x, y, z, yaw, len)
+	return SideWet(x, y, z, yaw + 180, len) and not SideWet(x, y, z, yaw, len)
+end
+
 --- Obstacle and water probe ahead, and shortcuts past a waypoint already in clear view.
 function Unit:SlowProbe(now)
 	self:WaterCoast(now)
@@ -658,13 +713,19 @@ function Unit:SlowProbe(now)
 			-- touched a ramp: a shore slopes into the lake. Not halfway too: that turned vehicles off routes along a shore
 			-- (live: stuck_driving rose to 329 in 30 min with it).
 			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
-			local best, bestS = 40, -1
-			for _, side in ipairs({ 40, -40 }) do
-				local d = Angle(0, fwd:Angle().y + side, 0):Forward() * len
-				local s = Units.Wet(self.Pos.x + d.x, self.Pos.y + d.y, self.Pos.z) and 0 or 1
-				if s > bestS then best, bestS = side, s end
+			local best, anyDry = Units.DrySide(self.Pos.x, self.Pos.y, self.Pos.z, math_deg(math.atan2(fwd.y, fwd.x)), len)
+			if not anyDry then
+				-- Water ahead and on both sides: steering either way drives in. Back off it as from the water itself (ReverseOut,
+				-- which keeps the vehicle wanting to move: a halt would reset the watchdog's trap clock), mark it, plan again.
+				self.WetAt = now
+				if now >= (self.WetReplanAt or 0) then
+					self.WetReplanAt = now + 3
+					PB.Nav.MarkBad(Vector(ex, ey, self.Pos.z), WET_MARK, WET_MARK_R)
+					self:Repath()
+				end
+			else
+				self.AvoidBias, self.AvoidUntil = best, now + 1.2
 			end
-			self.AvoidBias, self.AvoidUntil = best, now + 1.2
 		elseif wall and not (IsValid(ProbeOut.Entity) and ProbeOut.Entity.PB_Unit) and ProbeOut.HitWorld and self:WallAhead(now) then
 			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
 		elseif wall then
@@ -682,10 +743,13 @@ function Unit:SlowProbe(now)
 				self.YieldTotal = self.YieldTotal + 1
 			else
 				local best, bestFrac = 40, -1
-				for _, side in ipairs({ 40, -40 }) do
+				local yaw0 = math_deg(math.atan2(fwd.y, fwd.x))
+				for _, side in ipairs(AVOID_SIDES) do
 					ProbeData.endpos = ProbeData.start + Angle(0, fwd:Angle().y + side, 0):Forward() * len
 					util_TraceHull(ProbeData)
-					if ProbeOut.Fraction > bestFrac then best, bestFrac = side, ProbeOut.Fraction end
+					local frac = ProbeOut.Fraction
+					if not self.Amphibious and SideWet(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
+					if frac > bestFrac then best, bestFrac = side, frac end
 				end
 				self.AvoidBias, self.AvoidUntil = best, now + 1.2
 			end
@@ -702,31 +766,84 @@ function Unit:SlowProbe(now)
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		local nx = p[self.PathIdx + 1]
-		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not (Units.Wet(self.Pos.x * 0.75 + nx.x * 0.25, self.Pos.y * 0.75 + nx.y * 0.25, self.Pos.z * 0.75 + nx.z * 0.25)
-			or Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
-			or Units.Wet(self.Pos.x * 0.25 + nx.x * 0.75, self.Pos.y * 0.25 + nx.y * 0.75, self.Pos.z * 0.25 + nx.z * 0.75))) then
+		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not Units.LegWet(self.Pos, nx)) then
 			self.PathIdx = self.PathIdx + 1
 		end
 	end
 end
 
---- Upside down (up z < 0.25): unobserved, a small flank lift every 4 s (at most 6 per life, never in front of a player);
---- FLIP_GIVEUP s flipped in all and the unit dies "flipped". The clock clears only after FLIP_SETTLED s upright, so a
---- vehicle righted onto a slope it cannot hold, rolling straight back over, is not given a fresh clock each time.
---- True when the unit died.
+--- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
+--- An engine death also names the drivetrain state (Unit:DriveWhy: ACF's disable reason, fuel, broken links).
+local ENGINE_DEATH = { immobile = true, knocked_out = true }
+function Unit:DeathLog(now)
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	if ENGINE_DEATH[self.DeathWhy] then MsgN("[PB-death]   drive: " .. self:DriveWhy()) end
+	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
+end
+
+--- Upside down (up z < 0.25): a small flank lift every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
+--- flipped unseen, or FLIP_SEEN_GIVEUP s flipped in all, and the unit dies "flipped". Seen seconds spend neither lifts nor
+--- the unseen clock (live ws55: a vehicle flipped in view died before any unseen moment to right it). The clocks clear
+--- only after FLIP_SETTLED s upright, so a vehicle righted onto a slope it cannot hold, rolling straight back over, is not
+--- given fresh clocks each time. FlipTime is the flipped time in all. True when the unit died.
 function Unit:FlipStep(now)
 	if self.Baseplate:GetUp().z < 0.25 then
-		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
-		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
-			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-			if self:Unobserved() then self:Nudge(true) end
+		if self.FlipTime == 0 then
+			self:LearnTip(now)
+			-- The ground that rolled it rolls the next one: graph routes avoid it, and the lane edge it was on loses trust.
+			if self.Pos then
+				if PB.Nav and PB.Nav.MarkBad then PB.Nav.MarkBad(self.Pos, FLIP_MARK, FLIP_MARK_R) end
+				local vn = PB.VNav
+				if vn and vn.Ready and vn.Wedged and self.Fwd then vn.Wedged(self.Pos, self.Fwd) end
+			end
 		end
-		if self.FlipTime > FLIP_GIVEUP then self:Die("flipped") return true end
-	elseif self.FlipTime > 0 then
-		self.UprightSince = self.UprightSince or now
-		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.UprightSince = 0, nil end
+		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
+		if self:Unobserved() then
+			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
+			if self.FlipUnseen > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
+				self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
+				self:Nudge(true)
+				print(string.format("[PB-flip] unit %s %s lift %d up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
+					self.Entry and self.Entry.Name or "?", self.Nudges, self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
+			end
+		end
+		if (self.FlipUnseen or 0) > FLIP_GIVEUP or self.FlipTime > FLIP_SEEN_GIVEUP then self:Die("flipped") return true end
+	else
+		self.PreFlipV, self.PreFlipZ = self.Vel and self.Vel:Length() or 0, self.Pos and self.Pos.z
+		if self.FlipTime > 0 then
+			self.UprightSince = self.UprightSince or now
+			if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.FlipUnseen, self.UprightSince = 0, 0, nil end
+		end
 	end
 	return false
+end
+
+--- Rolled over on the level (within TIP_FALL of the height one slow step before), unhit for TIP_HIT s and above TIP_MIN
+--- km/h: the hull's tip speed becomes TIP_SHARE of that speed (never raised, never under TIP_FLOOR), and Unit:TurnCap
+--- holds its turns below it. Live data: WTV-12 made 20 of 31 flip deaths, most within 100 u of its driving height at
+--- 30-79 km/h.
+local TIP_FALL, TIP_HIT, TIP_MIN, TIP_SHARE, TIP_FLOOR = 100, 2, 20, 0.75, 12
+function Unit:LearnTip(now)
+	if self.Fake or not self.PreFlipZ or not self.Pos then return end
+	if self.PreFlipZ - self.Pos.z > TIP_FALL then return end
+	if (self.LastHit or 0) > 0 and now - self.LastHit < TIP_HIT then return end
+	local kmh = (self.PreFlipV or 0) * KMH
+	if kmh <= TIP_MIN then return end
+	local h = Units.HullFor(self.Entry)
+	if not h then return end
+	h.TipKmh = math_max(TIP_FLOOR, math_min(h.TipKmh or math.huge, kmh * TIP_SHARE))
+	MsgN(string.format("[PB-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, h.TipKmh))
+end
+
+--- One turn speed in km/h; a car's turn radius is its lock, not its speed. A hull that rolled over turns below its
+--- tip speed (Unit:LearnTip).
+function Unit:TurnCap(tight)
+	if tight then return 6 end
+	local cap = self.Wheeled and 25 or 18
+	local h = self.Entry and self.Entry.ID ~= nil and Units.Hull[self.Entry.ID]
+	local tip = h and h.TipKmh
+	return tip and tip < cap and tip or cap
 end
 
 --- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.
@@ -751,21 +868,30 @@ function Unit:SlowCalm(now)
 end
 
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
+--- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
+--- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
+local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
+local function Lap(name)
+	local t = SysTime()
+	if LapName and t - LapT > LapMax then LapMax, LapWorst = t - LapT, LapName end
+	LapT, LapName = t, name
+end
+
 function Unit:Slow(now)
-	if self:SlowHealth(now) then return end
-	self:SlowRefresh(now)
-	self:Sense(now)
-	if self:SlowRetreat(now) then return end
-	if self.TestUntil and self:SelfTest(now) then return end
-	if self:SlowStuck(now) then return end
-	self:SlowReach(now)
-	if self:SlowWatchdog(now) then return end
-	self:SlowProbe(now)
-	self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
-	self:Classify(now)
-	self:RestartEngines(now)
-	if self:RecycleIfNoDrive(now) then return end
-	self:SlowCalm(now)
+	Lap("health") if self:SlowHealth(now) then return end
+	Lap("refresh") self:SlowRefresh(now)
+	Lap("sense") self:Sense(now)
+	Lap("retreat") if self:SlowRetreat(now) then return end
+	Lap("selftest") if self.TestUntil and self:SelfTest(now) then return end
+	Lap("stuck") if self:SlowStuck(now) then return end
+	Lap("reach") self:SlowReach(now)
+	Lap("watchdog") if self:SlowWatchdog(now) then return end
+	Lap("probe") self:SlowProbe(now)
+	Lap("overwatch") self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
+	Lap("classify") self:Classify(now)
+	Lap("engines") self:RestartEngines(now)
+	Lap("recycle") if self:RecycleIfNoDrive(now) then return end
+	Lap("calm") self:SlowCalm(now)
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------
@@ -795,10 +921,8 @@ function Unit:Die(why)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 	end
 	self.DeathWhy = why or "?"
-	-- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
 	local now = CurTime()
-	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
-		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	self:DeathLog(now)
 	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
 	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()
@@ -862,9 +986,11 @@ local function Pump(u, now) -- a named function: a closure per unit per tick was
 	if now >= u.NextSlow then
 		u.NextSlow = now + SLOW_DT
 		local t0 = SysTime()
+		LapName, LapWorst, LapMax = nil, nil, 0
 		u:Slow(now)
+		Lap(nil)
 		local ms = (SysTime() - t0) * 1000
-		if ms > w.Slow then w.Slow, w.SlowWho = ms, u.Entry and u.Entry.Name or "?" end
+		if ms > w.Slow then w.Slow, w.SlowWho, w.SlowStep, w.SlowStepMs = ms, u.Entry and u.Entry.Name or "?", LapWorst, LapMax * 1000 end
 		if not u.Alive then return end
 	end
 	if now >= u.NextFast then

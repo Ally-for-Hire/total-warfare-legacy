@@ -29,6 +29,12 @@ tracking 98. PB_Scheduler was 247 KB/s, most of it the ACF AIO controller calls 
 per call, ProcessTurrets builds Vectors). Standalone LuaJIT bench (2026-11-19): dead userdata cost a full collect ~3x
 dead tables and give 25x worse worst frames under churn, so allocation *count* of Vector/Angle matters, not bytes.
 
+PB's own garbage, 2026-11-22 (`selftest --alloc` in a gm_construct war, ws77, 60 s window): 409 KB/s in all, of
+which pasting is 252 KB/s (3.8 KB per step, mostly the ACF factory calls, dev/docs/ACF_MESH_CACHE.md) and the rest
+~157 KB/s: the unit pump 48 (AIO 21, DriveStep 21, Fast 16, Slow 11; about 0.6 KB per call, mostly the Vectors engine
+getters return), infantry_think 8, commander 7. The drive step already computes yaw without an Angle; no single PB
+allocator stands out.
+
 Open question: a natural cycle end (~860 ms) costs about twice a forced full collect (418 ms). `pb_live_report gcspy`
 wraps `collectgarbage` for 2.5 min and records every caller and whether each slow tick contained one (did not finish:
 the owner stopped the session). Run it next time.
@@ -84,6 +90,10 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
 `pb_live 1`, then read `report.json`: `Sleep` (sleeps, wakes by reason, ghosts) and per unit `Dormant`, `SleptS`,
 `Ghost`. Tick health and `PB.AvgMs` should drop when vehicles are parked. `pb_unit_sleep 0` / `1` is the A/B switch;
 `pb_ghost_travel 1` turns ghosts on.
+
+- Judge single unit-step spikes on single-map runs. Swarm runs with two or three maps run that many servers at once:
+  ws79-ws81 showed one-off 70-100 ms unit steps in cheap phases (pose reads, Sense, Fast, ACF's drivetrain) with no GC
+  that tick, while the single-map runs ws75-ws78 never went over 4.7 ms. That is the host scheduling, not PB code.
 
 ## Next candidates
 

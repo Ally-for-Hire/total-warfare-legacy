@@ -3,6 +3,41 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle stuck on a lake bank pulls forward up it instead of reversing into the water.
+- On maps where vehicles cannot get around, bases fight an infantry war instead: the vehicle slots they cannot fill become extra rifle squads, and vehicle types that keep getting stuck are no longer bought again.
+- Vehicles boxed in by water back off and find another way instead of steering into the lake, and dodge obstacles toward dry ground.
+- Vehicles told to hold a spot that lies in water hold the nearest dry ground instead of driving in and drowning.
+- A vehicle trapped in a pit is given up on after 4 minutes instead of circling in it for the rest of the battle.
+- Vehicles steer around ground where one of them flipped, instead of rolling over on the same slope again.
+- Commanders stop sending vehicles one after another to hunt at a spot the last one could not reach.
+- A vehicle that rolls over in a corner teaches its model to take corners slower, on that map from then on.
+- No hitch when the first infantry squad of a war spawns on maps without player starts (Empire maps).
+- No hitch on the first infantry missile of a war: its models, sound and warhead are loaded at map start.
+- A side that has fallen behind gets its share of vehicle slots back sooner, so it can rebuild instead of saving up
+  supply it cannot spend.
+- Infantry squads with nothing else to do now join their general's hunt for enemy infantry instead of standing at
+  their base.
+- Vehicles that back out of water keep reversing until they are clear of the bank, instead of turning around at the
+  waterline and sliding back in, and routes avoid a shore where a vehicle just got wet.
+- Vehicle routes no longer jump gorges between two points of a mountain road.
+- A vehicle that flips while you are watching is no longer written off after 16 seconds: it gets its righting help once
+  out of sight.
+- Vehicles no longer drift off causeway edges at corners, and one that got wet plans a fresh dry way on instead of
+  heading back across the same water.
+- On rolling maps the vehicle route network has fewer gaps: a gentle rise between two route points no longer splits them.
+- Vehicles stop driving back into flooded hollows: route shortcuts check the ground for water, not a line above it.
+  A vehicle stranded on a small patch of the route map heads for the main network instead of straight at its goal.
+- Vehicles no longer cut across streams: the shortcut past a waypoint checks the whole way for water, and routes
+  avoid links that cross a creek between two dry spots.
+- Wars start on maps whose ground is far from the map center and has no player spawns (emp_fuel_a3_2013): PB reads
+  the map's capture and resource points to find where play happens.
+- A vehicle that drives into water backs straight out the way it came instead of turning around (which took it
+  deeper down sloping banks).
+- Lanes for wide vehicles need dry ground under the whole hull, not just its center (lake edges).
+- Vehicles no longer spawn facing off a ledge: a spawn spot's way out must have ground under it.
+- Vehicles stop at the top of a cliff instead of driving down it to an order spot at its foot.
+- Wars start on maps with no player spawn points (emp_blackmountain): PB's own navigation was being built on the
+  outside roof of the map, so no base fit anywhere. Bases on sloped ground are no longer rejected as blocked.
 - Big armies keep a smaller reserve at home (15 % instead of 25 %): in the toy war it trades better and holds as
   much ground.
 - Generals answer raids on their zones with more of the army nearby and stop over-valuing far zones: in the toy war

@@ -179,7 +179,8 @@ hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	local LD = U.LastDmg
 	local Cls = LD and (LD.Class or LD.Inflictor) or ""
 	if K or tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true) then C.kills_all = (C.kills_all or 0) + 1 end
-	if K then C.kills = C.kills + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
+	local InfKill = tostring(Cls):find("missile", 1, true) or tostring(Cls):find("rpg", 1, true)
+	if K then C.kills = C.kills + 1 elseif InfKill then C.inf_kills = (C.inf_kills or 0) + 1 else C.unexplained_deaths = (C.unexplained_deaths or 0) + 1 end local D = U.LastDmg
 	if K and K ~= U and not PB.BasesHostile(K.Base, U.Base) then C.team_kills = (C.team_kills or 0) + 1 Log("TEAM KILL %s killed ally %s", K.Entry.Name, U.Entry.Name) end
 	local P = U.Pos
 	Log("died %s killer=%s why=%s age=%.1f hp=%.2f pos=%s last_damage=%s", U.Entry.Name, K and K.Entry.Name or "?", tostring(U.DeathWhy), CurTime() - (U.Spawned or CurTime()), U.Health or -1,
@@ -242,6 +243,18 @@ local function LeakCounters()
 	return { gc_kb = math.Round(collectgarbage("count")), tm_simple = SimplePending, tm_named = Named, pb_hooks = Hooks, ents_unit = Units, ents_squad = Squads }
 end
 
+-- What each base's commander last handed its squads (idle-squad diagnosis): the focus zone name, "none" or the class.
+local PlanFocus = setmetatable({}, { __mode = "k" })
+timer.Simple(1, function()
+	local Inf = PB.Infantry
+	if not (Inf and Inf.Plan) or Inf.PlanWrapped then return end
+	local Orig = Inf.Plan
+	Inf.PlanWrapped = true
+	Inf.Plan = function(Base, Units, Focus, ...)
+		PlanFocus[Base] = not IsValid(Focus) and "none" or (Focus.GetZoneName and Focus:GetZoneName() or Focus:GetClass())
+		return Orig(Base, Units, Focus, ...)
+	end
+end)
 local function Sample()
 	local T = CurTime() - Start
 	local Units = {}
@@ -254,6 +267,11 @@ local function Sample()
 			path = U.Path and #U.Path or 0, idx = U.PathIdx, stuck = U.StuckCount, hold = U.InHold or false,
 			safe = U.InSafe or false, err = U.Errors,
 			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
+			-- Drive state, for "drove the wrong way" questions: heading, commands, steering error, the waypoint, reflexes.
+			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn,
+			derr = U.DriveErr and math.Round(U.DriveErr) or nil, rec = (U.RecoverUntil or 0) > CurTime() or nil,
+			avoid = (U.AvoidUntil or 0) > CurTime() and U.AvoidBias or nil,
+			wp = U.Path and U.Path[U.PathIdx or 1] and { math.Round(U.Path[U.PathIdx or 1].x), math.Round(U.Path[U.PathIdx or 1].y) } or nil,
 		}
 	end
 	local Zones = {}
@@ -276,7 +294,8 @@ local function Sample()
 			end
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
-			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil }
+			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
+			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]
@@ -380,7 +399,7 @@ hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Due
 
 local function Finish(Reason)
 	local W = PB.Units and PB.Units.Worst
-	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s)", W.Slow, W.SlowWho, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "") end
+	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s, %s %.1f), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s, %s)", W.Slow, W.SlowWho, tostring(W.SlowStep), W.SlowStepMs or 0, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "", tostring(W.DriveStep)) end
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
 		local S = B.PBState
 		local G = S and S.General
@@ -764,6 +783,43 @@ local function Setup()
 		timer.Simple(30, function()
 			Log("inject: nav request to an inf goal")
 			PB.Nav.Request({}, Vector(0, 0, 0), Vector(math.huge, 0, 0), nil, function(_, Why) Log("inject: nav_inf answered %s", tostring(Why)) end)
+		end)
+	end
+	if Job.inject == "flip" then -- flip recovery (STATE 243): roll one moving vehicle onto its roof every 30 s from t=60 (4 in all)
+		local Done = 0
+		timer.Create("pbtest_flip", 30, 4, function()
+			if CurTime() < 60 then return end
+			for _, U in ipairs(PB.Units.All()) do
+				local Bp = U.Alive and not U.Fake and U.Baseplate
+				if IsValid(Bp) and not U.Flipped0 and Bp:GetUp().z > 0.9 then
+					U.Flipped0 = true
+					-- The whole physical group turns over (wheels are separate bodies constrained to the plate; flipping the plate
+					-- alone left them pinning it upside down through every lift, ws63/ws64).
+					local Group = {}
+					for _, E in ipairs(U.Ents or { Bp }) do
+						if IsValid(E) and E ~= Bp and not IsValid(E:GetParent()) then
+							Group[#Group + 1] = { E, Bp:WorldToLocal(E:GetPos()), Bp:WorldToLocalAngles(E:GetAngles()) }
+						end
+					end
+					local A = Bp:GetAngles()
+					Bp:SetPos(Bp:GetPos() + Vector(0, 0, 60))
+					Bp:SetAngles(Angle(A.p, A.y, A.r + 180))
+					for _, G in ipairs(Group) do
+						G[1]:SetPos(Bp:LocalToWorld(G[2])) G[1]:SetAngles(Bp:LocalToWorldAngles(G[3]))
+						local P = G[1]:GetPhysicsObject() if IsValid(P) then P:Wake() end
+					end
+					local Ph = Bp:GetPhysicsObject() if IsValid(Ph) then Ph:Wake() end
+					local Last, Uid = -2, tostring(U.Id)
+					timer.Create("pbtest_flipwatch" .. Uid, 1, 60, function() -- what each lift does: up on every change
+						if not IsValid(Bp) then timer.Remove("pbtest_flipwatch" .. Uid) return end
+						local Z = Bp:GetUp().z
+						if math.abs(Z - Last) > 0.05 then Last = Z Log("inject: unit %s up=%.2f (%d physical parts)", Uid, Z, #Group + 1) end
+					end)
+					Done = Done + 1
+					Log("inject: flipped unit %s %s (%d)", tostring(U.Id), U.Entry and U.Entry.Name or "?", Done)
+					return
+				end
+			end
 		end)
 	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws

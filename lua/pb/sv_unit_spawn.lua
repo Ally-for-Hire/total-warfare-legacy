@@ -19,12 +19,12 @@ function Units.HullFor(entry)
 	return h
 end
 -- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
-local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 } }
+local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 }, TipKmh = { 12, 200 } }
 local HULL_MAX = 512
 function Units.ExportHull()
 	local out = {}
 	for id, h in pairs(Units.Hull) do
-		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius, Accel = h.Accel, Climb = h.Climb } end
+		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius, Accel = h.Accel, Climb = h.Climb, TipKmh = h.TipKmh } end
 	end
 	return out
 end

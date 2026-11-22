@@ -188,7 +188,7 @@ def add_job_args(ap):
     ap.add_argument("--swep-bench", action="store_true", help="probe whether an NPC can hold and fire the ACF SWEPs")
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
-    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md)")
+    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md); flip = roll a vehicle onto its roof every 30 s from t=60, 4 in all (flip recovery)")
     ap.add_argument("--cvar", action="append", metavar="pb_name=value", help="set a PB convar after the probe's defaults (repeatable; pb_* only)")
     ap.add_argument("--cpu", action="store_true", help="sample srcds CPU every second into runs/<tag>/cpu.json (no A/B)")
     ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen PB vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")

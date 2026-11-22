@@ -55,7 +55,9 @@ util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothi
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
 	if TestTrace then return TestTrace(t, t.output or {}) end
 	local o, f = t.output or {}, TestWall and TestWall(t) or 1
-	o.Hit, o.Fraction, o.HitPos = f < 1, f, t.endpos
+	local s, e = t.start, t.endpos
+	if f >= 1 and s.x == e.x and s.y == e.y and s.z >= 0 and e.z < 0 then f = s.z / (s.z - e.z) end -- the floor at z 0
+	o.Hit, o.Fraction, o.HitPos = f < 1, f, f < 1 and Vector(s.x + (e.x - s.x) * f, s.y + (e.y - s.y) * f, s.z + (e.z - s.z) * f) or e
 	return o
 end
 util.TraceLine, util.TraceHull = OpenTrace, OpenTrace
@@ -1536,11 +1538,35 @@ dofile(Root .. "dev/tests/war_axis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/comeback_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hotzone_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_yard_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/grid_roof_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cliff_leg_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/vnav_shore_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/spawn_ledge_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/path_water_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/water_reverse_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/shortcut_water_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/wet_link_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/island_route_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/grid_link_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/corner_shift_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/dry_leg_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/wet_mark_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/dry_edge_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reverse_hold_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/missile_warm_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/upgrade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/carry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/slow_steps_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/death_log_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/tip_learn_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/goal_fail_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/water_goal_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/avoid_water_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reverse_face_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/inf_war_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")

@@ -20,7 +20,7 @@ if not PB.Graph then include("pb/sv_graph.lua") end -- a Lua refresh can load th
 local math_floor, math_abs, math_max, math_min, math_sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
 local string_byte, SysTime, Vector = string.byte, SysTime, Vector
 
-local VERSION = 3 -- 2: water cells are not drivable; 3: floors per column
+local VERSION = 7 -- 2: water cells are not drivable; 3: floors per column; 4: grid seeds under a void roof (STATE 230); 5: dry hull rings (STATE 232); 6: rings sample below the floor too (STATE 235); 7: ... at the ring point's own ground (STATE 237)
 local BASE_STEP, MAX_CELLS, MAX_LAYERS, MAX_NODES = 160, 90000, 6, 150000
 local SAME_FLOOR, NEAR_FLOOR = 48, 60 -- grounds this close are one floor; a hint this close to a floor is not traced
 VN.RADII = { 72, 120, 168, 216 }      -- clearance classes: hull half-size in units
@@ -155,6 +155,37 @@ local function Ground(x, y, zHint, up)
 	return o.HitPos.z
 end
 
+-- A clearance class also needs dry ground under its hull: a lane cell beside a lake let a wide hull hang over the water.
+local RingP = Vector()
+-- Two heights, as Nav.Shore: at the top of a flooded ramp the water surface lies below the floor (gm_construct: two
+-- vehicles slid ~500 u down one). Water 72 u down is confirmed at the ring point's own ground + 24: water brushes reach
+-- under displacement banks (emp_insurrection_rc4: the fixed sample cost the lanes a third of their floors).
+local RingTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local RingA, RingB = Vector(), Vector()
+local function WaterAt(p) return bit.band(util.PointContents(p) or 0, CONTENTS_WATER) ~= 0 end
+--- True when the ground R out from (X, Y) in 4 directions is dry for a hull: no water at Z + 24, and none at that
+--- point's own ground + 24 when water lies 72 u down (always on a map with no water near the graph).
+function VN.RingDry(x, y, z, r)
+	if PB.Nav and PB.Nav.HasWater == false then return true end
+	for d = 0, 3 do
+		local a = d * math.pi / 2
+		local rx, ry = x + math.cos(a) * r, y + math.sin(a) * r
+		RingP:SetUnpacked(rx, ry, z + 24)
+		if WaterAt(RingP) then return false end
+		RingP:SetUnpacked(rx, ry, z - 72)
+		if WaterAt(RingP) then
+			RingA:SetUnpacked(rx, ry, z + 24)
+			RingB:SetUnpacked(rx, ry, z - 240)
+			RingTr.start, RingTr.endpos = RingA, RingB
+			local o = util.TraceLine(RingTr) or RingTr.output
+			local gz = (o.Hit and not o.StartSolid) and o.HitPos.z or (z - 72)
+			RingP:SetUnpacked(rx, ry, gz + 24)
+			if WaterAt(RingP) then return false end
+		end
+	end
+	return true
+end
+
 local function Fits(x, y, z, k)
 	TA:SetUnpacked(x, y, z + 28)
 	HTr.start, HTr.endpos, HTr.mins, HTr.maxs = TA, TA, Mins[k], Maxs[k]
@@ -232,7 +263,7 @@ local function FloodFloors(nav, step, x0, y0, w, h, up)
 			if g then TA:SetUnpacked(x, y, g + 24) if bit.band(util.PointContents(TA), CONTENTS_WATER) ~= 0 then g = nil end end
 			local k = 0
 			if g and not (f and Near(f, g, SAME_FLOOR)) then
-				while k < #RADII and Fits(x, y, g, k + 1) do k = k + 1 end
+				while k < #RADII and Fits(x, y, g, k + 1) and VN.RingDry(x, y, g, RADII[k + 1]) do k = k + 1 end
 			end
 			if k > 0 then
 				f = f or {}
@@ -584,7 +615,7 @@ function VN.Smooth(cells, need, to)
 		i = i + 1
 		if i % 8 == 0 then Yield() end
 	end
-	if to then out[#out] = to end
+	if to then out[math_max(#out, 1)] = to end
 	return out
 end
 

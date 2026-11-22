@@ -48,7 +48,7 @@ end
 -- back its cheapest calm vehicle no player is near once the best it can afford costs UPGRADE_GAIN times more. Calm:
 -- asleep, or no target and neither threatened nor hit for UPGRADE_CALM s (live, war units are rarely asleep).
 Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_EVERY, Q.UPGRADE_CALM = 1500, 1.5, 60, 20
-local function Calm(u, now)
+function Q.Calm(u, now)
 	return u.Dormant or not u.Target and now - (u.ThreatTime or -1e9) > Q.UPGRADE_CALM and now - (u.LastHit or -1e9) > Q.UPGRADE_CALM
 end
 --- The vehicle to recycle for an upgrade to one costing Top, or nil. PriceOf(entry) prices a vehicle; Nearest2(pos) is
@@ -56,7 +56,7 @@ end
 function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2, now)
 	local best, bestP
 	for _, u in ipairs(mine) do
-		if u.Alive and not u.Inserted and u.Entry and Calm(u, now) then
+		if u.Alive and not u.Inserted and u.Entry and Q.Calm(u, now) then
 			local p = priceOf(u.Entry)
 			if p * Q.UPGRADE_GAIN <= top and (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
 		end

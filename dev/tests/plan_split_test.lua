@@ -40,6 +40,17 @@ return function(check, root)
 	check(#orders == 1 and orders[1].Zone == zone and orders[1].Type == "capture", "plan: a spare squad goes to the general's focus zone, once")
 	inf.AssignSpare({}, nil)
 	check(#orders == 1, "plan: no focus (the general holds), no new order")
+	-- A hunt objective has a position and no zone entity (live ws69 emp_insurrection_rc4: an AT team had no order in 80
+	-- of 194 samples, all while its general hunted infantry): spare squads sweep to the hunt instead of standing.
+	local h = {}
+	inf.AssignSpare(h, nil, { x = 100, y = 0, z = 0 })
+	check(#orders == 2 and orders[2].Type == "sweep" and orders[2].Pos.x == 100, "plan: no focus zone but a hunt: a spare squad sweeps to it")
+	inf.AssignSpare(h, nil, { x = 300, y = 0, z = 0 })
+	check(#orders == 2, "plan: a hunt that moved a little keeps the sweep order")
+	inf.AssignSpare(h, nil, { x = 1500, y = 0, z = 0 })
+	check(#orders == 3 and orders[3].Pos.x == 1500, "plan: a hunt that moved far re-aims the sweep")
+	local cmd0 = io.open(root .. "lua/pb/sv_commander.lua"):read("*a")
+	check(cmd0:find("PB.Infantry.Plan(base, mine, focus, huntAt)", 1, true) ~= nil, "plan: the commander hands squads the hunt position")
 	local cmd = io.open(root .. "lua/pb/sv_commander.lua"):read("*a")
 	check(not cmd:find("function Assess", 1, true) and not cmd:find("WantedRole", 1, true) and not cmd:find("EnemyHeaviness", 1, true),
 		"plan: one strategy layer: the commander keeps no zone assessment or role picker of its own")

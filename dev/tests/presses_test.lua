@@ -7,18 +7,20 @@
 return function(check)
 	local meta = PB.Units.Meta
 	local dt = 1 / 15
-	local function Run(kind)
+	local function Run(kind, tip)
 		local neutral, wheeled = kind == "pivot", kind == "wheels"
+		local entry = tip and { ID = "presses-tip" } or nil
+		if tip then PB.Units.Hull["presses-tip"] = { TipKmh = tip } end
 		local path = { Vector(3000, 0, 0), Vector(3000, 3000, 0), Vector(4500, 3150, 0), Vector(7500, 3150, 0) }
 		local u = setmetatable({
 			Pos = Vector(0, 0, 0), Vel = Vector(0, 0, 0), Fwd = Vector(1, 0, 0), YawRate = 0,
 			Path = path, PathIdx = 1, Footprint = 300, CanNeutral = neutral, Wheeled = wheeled, NoReverse = true,
 			RecoverUntil = 0, HaltUntil = 0, YieldUntil = 0, AvoidUntil = 0, DriveNoted = true, Traits = {}, Diff = {},
-			Keys = {}, ReportRoute = function() end,
+			Keys = {}, ReportRoute = function() end, Entry = entry,
 		}, { __index = meta })
 		u.Act = function(self, name, on) self.Keys[name] = on end
 		local yaw, v, yawRate = 0, 0, 0
-		local turns, throttles, lastTurn, lastThr, stray = 0, 0, 0, 0, 0
+		local turns, throttles, lastTurn, lastThr, stray, turnKmh = 0, 0, 0, 0, 0, 0
 		local line = { Vector(0, 0, 0), path[1], path[2], path[3], path[4] }
 		local t = 0
 		while t < 120 and not u.Arrived do
@@ -54,8 +56,10 @@ return function(check)
 				near = math.min(near, math.sqrt(dx * dx + dy * dy))
 			end
 			stray = math.max(stray, near)
+			turnKmh = math.max(turnKmh, v * math.rad(math.abs(yawRate))) -- lateral acceleration, u/s2: what rolls a car
 		end
-		return u.Arrived, turns, throttles, t, stray
+		if tip then PB.Units.Hull["presses-tip"] = nil end
+		return u.Arrived, turns, throttles, t, stray, turnKmh
 	end
 	-- Budgets { A/D presses, W/S presses, s to the goal, u strayed }. Before STATE 193 the same route took 3-4 A/D and
 	-- 6-41 W/S presses (W lifted on every speed limit), up to 50 s, and strayed 330-1170 u: corners were driven at
@@ -68,4 +72,8 @@ return function(check)
 		local info = string.format("%s: %d A/D presses, %d W/S presses, %.0f s, strays %.0f u", kind, turns, throttles, t, stray)
 		check(ok and turns <= b[1] and throttles <= b[2] and t <= b[3] and stray <= b[4], "presses: " .. info .. " (budget " .. table.concat(b, " / ") .. ")")
 	end
+	-- A car that rolled over (Unit:LearnTip, tip 14 km/h) still gets there, with well under the plain car's sideways pull.
+	local _, _, _, _, _, plainLat = Run("wheels")
+	local ok, _, _, t, _, tipLat = Run("wheels", 14)
+	check(ok and t <= 60 and tipLat < plainLat * 0.6, string.format("presses: a tipped car turns with %.0f u/s2 sideways (plain %.0f), arrives in %.0f s", tipLat, plainLat, t))
 end

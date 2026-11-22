@@ -333,6 +333,10 @@ function Unit:Unstick(now, why)
 	-- Reverse unless marked NoReverse; that mark is retried every second rung (a wedged tail looks the same as no reverse
 	-- gear, and Unit:DriveStep clears it once the vehicle backs). A NoReverse vehicle nosed into the world rolls back.
 	self.RecoverBack = not self.NoReverse or n % 2 == 0
+	if self.RecoverBack and not self.Amphibious and Units.Wet then -- never back into water off a bank (Units.RecoverForward)
+		local p, f = self.Pos, self.Baseplate:GetForward()
+		if Units.RecoverForward(p.x, p.y, p.z, math.deg(math.atan2(f.y, f.x)), (self.Footprint or 150) + 200) then self.RecoverBack = false end
+	end
 	if self.NoReverse and (self.Why == "blocked_world" or self.Why == "stuck_driving") and (self.RollBacks or 0) < ROLLBACK_MAX then
 		self:RollBack(now)
 	end
@@ -372,6 +376,7 @@ function Units.DryNear(p)
 end
 
 --- Puts the last dry spot (else the nearest dry nav node) in front of the rest of the route and holds the repath (a copy: paths can be shared).
+local ESCAPE_NEAR2, ESCAPE_PAST = 150 ^ 2, 300 -- escape target closer than this is the waterline; how far past it to aim
 function Unit:DryFirst()
 	local p = self.Path
 	if not (p and p[self.PathIdx or 1]) then return false end
@@ -379,9 +384,24 @@ function Unit:DryFirst()
 	-- SPG went deeper on each of 7 escapes heading for one).
 	local d = self.LastDry and (self.LastDry + UP * 8) or Units.DryNear(self.Pos)
 	if not d then return false end
+	-- Backing out reads dry at the waterline, so the last dry spot creeps to the edge (live ws59: 16 entries at one
+	-- puddle); aim past it along the backing line when that point is dry.
+	if self.LastDry and (d:DistToSqr(self.Pos) < ESCAPE_NEAR2 or Units.Wet(d.x, d.y, d.z)) then
+		local dx, dy = d.x - self.Pos.x, d.y - self.Pos.y
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len > 1 then
+			local qx, qy = d.x + dx / len * ESCAPE_PAST, d.y + dy / len * ESCAPE_PAST
+			if not Units.Wet(qx, qy, d.z) then d = Vector(qx, qy, d.z) end
+		end
+	end
+	local head = p[self.PathIdx or 1]
+	if head:DistToSqr(d) < 64 then self.RepathAt = nil return true end -- already heading for it (repeated escapes)
 	local new = { d }
 	for k = self.PathIdx or 1, #p do new[#new + 1] = p[k] end
 	self.Path, self.PathIdx, self.RepathAt = new, 1, nil
+	-- The route was planned from the wet spot: when its next leg from the way out crosses water too, plan on from there
+	-- (live ws52 emp_insurrection_rc4: 36 wet entries at one bank, each back across the same water).
+	if new[2] and Units.LegWet(d, new[2]) then self:Repath(d) end
 	return true
 end
 
