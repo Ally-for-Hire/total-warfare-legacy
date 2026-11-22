@@ -879,3 +879,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 248: the over-share side hands back calm vehicles too (a starved side sat on 1646 supply); still no zone retaken in 900 s.
 - 2026-11-22: STATE 249: infantry spans; the warm-up pays the missile's first use (82 ms launch spike gone).
 - 2026-11-22: STATE 250: the infantry warm-up runs on maps with no player start (Empire maps warmed nothing).
+- 2026-11-22: alloc profile ws77 (gm_construct war): PB 409 KB/s, paste 252 of it; steady ~157 KB/s, no standout allocator (PERF.md).
