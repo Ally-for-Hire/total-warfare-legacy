@@ -14,10 +14,12 @@ function Q.GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:Get
 --- Vehicles holding a slot of the global cap: live ones and queued pastes.
 function Q.Used() return #PB.Units.All() + #PB.Vehicles.Queue end
 function Q.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
---- Another active base below min(Share, its own cap), or nil.
+--- Another active base below min(Share, its own cap), or nil. Slots a base turned into rifle squads (Inf.WarSlots,
+--- PBState.FreeSlots) are its share in use, not missing.
 function Q.Starved(base, share)
 	for _, b in ipairs(PB.ActiveBases()) do
-		if b ~= base and b:GetBaseActive() and b:GetUnitCount() < math.min(share, b:GetMaxUnits()) then return b end
+		local used = b:GetUnitCount() + (b.PBState and b.PBState.FreeSlots or 0)
+		if b ~= base and b:GetBaseActive() and used < math.min(share, b:GetMaxUnits()) then return b end
 	end
 end
 -- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap, its fair share and the global cap

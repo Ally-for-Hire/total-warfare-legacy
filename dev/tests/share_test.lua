@@ -25,6 +25,14 @@ return function(check, root)
 	check("share: the full base is held back", q.OverShare(a, 4) == true)
 	b.N = 2
 	check("share: no rival starved, no hold", q.OverShare(a, 4) == false)
+	-- A rival whose missing vehicles are slots it turned into rifle squads (Inf.WarSlots: FreeSlots) uses its share
+	-- (live ws101 emp_alpinerush_b3: Crimson traded a vehicle for squads, Azure bought the slot, then handed it back
+	-- to a base that did not want it).
+	b.N, b.PBState.FreeSlots = 1, 1
+	check("share: a rival using its missing slots for squads is not starved", q.Starved(a, 2) == nil and q.OverShare(a, 4) == false)
+	b.PBState.FreeSlots = nil
+	check("share: one vehicle short with no squads in its place is starved", q.Starved(a, 2) == b)
+	b.N = 2
 	b.GetMaxUnits = function() return 0 end
 	b.N = 0
 	check("share: a rival with no cap of its own is not starved", q.OverShare(a, 4) == false)
