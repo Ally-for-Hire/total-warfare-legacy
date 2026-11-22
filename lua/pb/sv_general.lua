@@ -42,7 +42,22 @@ Gen.Cfg = {
 	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
 	-- player hunt the main body can win (positive utility) comes before every zone.
 	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
+	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }
+
+-- Doctrines: Cfg overlays between a general's own Cfg and Gen.Cfg. Only doctrines that held their own in the sim are
+-- here (24 + 48 seeds, fresh learned state, dev/docs/GENERAL.md): raider took more zones from the rusher and traded
+-- even with a standard general. Aggressive, cautious and flanker variants lost exchange or zones and are not offered.
+Gen.Doctrines = {
+	standard = {},
+	raider = { PressureFrac = 0.35, ProbeCost = 100, HuntMin = 60 }, -- more cheap units out taking and probing zones
+}
+Gen.DoctrineNames = { "standard", "raider" }
+for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
+function Gen.PickDoctrine(rand)
+	if not Gen.Cfg.Doctrines then return "standard" end
+	return Gen.DoctrineNames[(rand or math.random)(#Gen.DoctrineNames)]
+end
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).
 Gen.Classes = { "inf", "light", "armor", "heavy", "arty", "air" }
@@ -118,7 +133,8 @@ function Gen.New(opts)
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
 			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for k, v in pairs(opts or {}) do s[k] = v end
-	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Cfg })
+	s.Doctrine = Gen.Doctrines[s.Doctrine or "standard"] and s.Doctrine or "standard"
+	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Doctrines[s.Doctrine] })
 	return s
 end
 

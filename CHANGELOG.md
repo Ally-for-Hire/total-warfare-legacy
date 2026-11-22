@@ -129,6 +129,8 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Generals no longer all play alike: each base's general draws a doctrine for the match, standard or raider (more
+  cheap vehicles out taking empty zones and probing, smaller hunts), and says which in the console.
 - Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
   missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
   With `pb_squad_mixed_at 1`, a big rifle squad (6-8) carries the one or two launchers its composition chose, not an
