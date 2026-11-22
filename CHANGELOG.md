@@ -9,6 +9,7 @@
   off there, and vehicles drove straight in. Routes also keep wide vehicles off lake edges when there is another way.
 - A side at its vehicle limit no longer sits on supply it cannot spend: once it has 1500 of the 2500 it can hold, it trades
   its cheapest idle vehicle (not fighting, never one a player is near) for a clearly better one, at most once a minute.
+  Holding the hot zone no longer stops it.
 - PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and
   starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
   off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its

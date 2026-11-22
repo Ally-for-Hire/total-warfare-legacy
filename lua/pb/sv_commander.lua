@@ -93,7 +93,7 @@ Cmd.Yield = Yield
 -- At the cap with supply to spare: trade the cheapest calm vehicle for the best affordable one (Quota.UpgradeVictim).
 local function Upgrade(base, s, mine, now)
 	if now < (s.UpgradeAt or 0) or s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
-	if not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases()) then return end
+	if not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
 	local points = base:GetPoints()
 	if points < Quota.UPGRADE_RICH then return end
 	local top = 0

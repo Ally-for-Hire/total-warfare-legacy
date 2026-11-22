@@ -25,7 +25,9 @@ return function(check, root)
 	check(s:find("Upgrade(base, s, mine, now)", 1, true) ~= nil, "upgrade: the commander runs it with Yield")
 	check(type(q.OwnSlot) == "function" and q.OwnSlot(2, 4, 2) and not q.OwnSlot(3, 4, 2) and q.OwnSlot(5, 4, 1),
 		"upgrade: only a slot within the fair share is the base's own (live: one over its share upgraded and the rival took the slot)")
-	check(s:find("Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases())", 1, true) ~= nil, "upgrade: the commander upgrades only its own slot")
+	check(q.OwnSlot(3, 4, 2, 1) and not q.OwnSlot(4, 4, 2, 1),
+		"upgrade: the hot zone's extra slot is the holder's own (live: Crimson held 3 of a share of 2 at 2500 supply, never upgraded)")
+	check(s:find("Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base))", 1, true) ~= nil, "upgrade: the commander upgrades only its own slot")
 	check(type(q.UpgradeOptions) == "function", "upgrade: Quota.UpgradeOptions exists")
 	if type(q.UpgradeOptions) ~= "function" then return end
 	local opts = { { P = 150 }, { P = 300 }, { P = 450 } }

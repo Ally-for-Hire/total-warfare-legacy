@@ -65,8 +65,9 @@ function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2, now)
 end
 
 --- Is a vehicle slot of a base holding Own vehicles its own to refill (within its fair share of Global among Nb active
---- bases)? A base over its share hands slots back instead (Yield): an upgrade there gives the slot to a rival.
-function Q.OwnSlot(own, global, nb) return (nb or 1) < 2 or own <= Q.Share(global, nb) end
+--- bases, plus Bonus hot zone slots)? A base over that hands slots back instead (Yield): an upgrade there gives the
+--- slot to a rival.
+function Q.OwnSlot(own, global, nb, bonus) return (nb or 1) < 2 or own - (bonus or 0) <= Q.Share(global, nb) end
 
 --- The purchase options after an upgrade: only those costing at least Floor (the recycled vehicle's price x
 --- UPGRADE_GAIN), so the freed slot is not spent on the same cheap type; all of them when none reach it.

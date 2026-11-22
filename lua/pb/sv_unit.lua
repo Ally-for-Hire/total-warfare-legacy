@@ -695,14 +695,15 @@ function Unit:SlowProbe(now)
 	-- Shortcut: skip a waypoint when the next-but-one is already in clear view and there is ground all the way to it
 	-- (a clear line across a canyon, off a bridge deck or over a ledge is no drive).
 	local p = self.Path
-	if p and self.PathIdx < #p then
+	if p and self.PathIdx < #p and not self.InWater then
 		ProbeData.start = self.Pos + UP * 60
 		ProbeData.endpos = p[self.PathIdx + 1] + UP * 60
 		ProbeData.mins, ProbeData.maxs = self.ShortMins, self.ShortMaxs
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		local nx = p[self.PathIdx + 1]
-		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not (Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
+		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not (Units.Wet(self.Pos.x * 0.75 + nx.x * 0.25, self.Pos.y * 0.75 + nx.y * 0.25, self.Pos.z * 0.75 + nx.z * 0.25)
+			or Units.Wet((self.Pos.x + nx.x) * 0.5, (self.Pos.y + nx.y) * 0.5, (self.Pos.z + nx.z) * 0.5)
 			or Units.Wet(self.Pos.x * 0.25 + nx.x * 0.75, self.Pos.y * 0.25 + nx.y * 0.75, self.Pos.z * 0.25 + nx.z * 0.75))) then
 			self.PathIdx = self.PathIdx + 1
 		end

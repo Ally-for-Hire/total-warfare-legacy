@@ -131,4 +131,11 @@ return function(check, root)
 		local src = f:read("*a") f:close()
 		check("coast: Drive brakes while WaterBrakeUntil holds", src:find("WaterBrakeUntil", 1, true) ~= nil)
 	end
+	local uf = io.open((root or "") .. "lua/pb/sv_unit.lua", "rb")
+	if uf then
+		local us = uf:read("*a") uf:close()
+		-- Live (gm_construct pond): a vehicle in water skipped 5 waypoints in place; the cut's start was never sampled.
+		check("shortcut: none while in water", us:find("if p and self.PathIdx < #p and not self.InWater then", 1, true) ~= nil)
+		check("shortcut: water sampled a quarter of the way too", us:find("self.Pos.x * 0.75 + nx.x * 0.25", 1, true) ~= nil)
+	end
 end
