@@ -426,6 +426,7 @@ function Unit:SlowHealth(now)
 
 	if self.Health < self.LastHealth - 0.04 then
 		self.LastHit = now
+		if PB.Intel and PB.Intel.Hurt then PB.Intel.Hurt(self, (self.LastHealth - self.Health) * (self.Price or 100)) end
 		if now >= self.NextSmoke and self.Health < 0.8 then
 			self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30
 		end

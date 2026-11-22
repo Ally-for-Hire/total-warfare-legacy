@@ -291,6 +291,16 @@ end
 local SQUAD_CREDIT = 15
 local F, LOSS_R = PB.Field, 500
 --- The victim's side remembers what it lost at Pos (field channel "loss:<base>", price / 100).
+--- A health drop of a vehicle books its cost against whoever hit it last (LastBy: a unit id, "s"..squad or "p"..player);
+--- Tolled sums it so the kill books only the rest and a vehicle's toll never passes its price.
+function Intel.Hurt(u, cost)
+	if u.LastBy == nil or not IsValid(u.Base) or cost <= 0 then return end
+	cost = math.min(cost, (u.Price or 100) - (u.Tolled or 0))
+	if cost <= 0 then return end
+	u.Tolled = (u.Tolled or 0) + cost
+	Tolled(u.Base, u.LastBy, cost)
+end
+
 local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / F.COST, LOSS_R, CurTime()) end end
 
 function Intel.UnitDied(u, killer)
@@ -301,18 +311,19 @@ function Intel.UnitDied(u, killer)
 	local mine = GenOf(u.Base)
 	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
 	Lost(u.Base, u.Pos, cost)
+	local rest = math.max(cost - (u.Tolled or 0), 0)
 	if killer and killer.Role then
 		local theirs = GenOf(killer.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 		Noted(mine, gen.ThreatClass(killer.Role, killer.Price), cost)
-		Tolled(u.Base, killer.Id, cost)
+		Tolled(u.Base, killer.Id, rest)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
 		return
 	end
 	local sq = u.LastSquad
 	if sq and CurTime() - (u.LastSquadAt or -99) < SQUAD_CREDIT then
 		Noted(mine, SquadCls(sq), cost)
-		Tolled(u.Base, "s" .. tostring(sq.Id), cost)
+		Tolled(u.Base, "s" .. tostring(sq.Id), rest)
 		local theirs = GenOf(sq.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
 		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
@@ -323,7 +334,7 @@ function Intel.UnitDied(u, killer)
 		p.PB_Kills = (p.PB_Kills or 0) + 1
 		local t = p.PB_Threat
 		Noted(mine, t and t.Cls or "inf", cost)
-		Tolled(u.Base, "p" .. p:UserID(), cost)
+		Tolled(u.Base, "p" .. p:UserID(), rest)
 		gen.Learn(nil, t and t.Cost or 40, t and t.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(p:UserID()))
 	end
 end
@@ -374,5 +385,5 @@ hook.Add("ACF_OnDamageEntity", "PB_Intel", function(ent, _, dmgInfo)
 	local victim = ent.PB_Unit
 	if not victim or not dmgInfo or not dmgInfo.GetAttacker then return end
 	local a = dmgInfo:GetAttacker()
-	if IsValid(a) and a:IsPlayer() then victim.PB_LastPly, victim.PB_LastPlyAt = a, CurTime() end
+	if IsValid(a) and a:IsPlayer() then victim.PB_LastPly, victim.PB_LastPlyAt, victim.LastBy = a, CurTime(), "p" .. a:UserID() end
 end)

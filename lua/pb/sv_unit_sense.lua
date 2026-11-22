@@ -236,7 +236,6 @@ function Unit:Sense(now)
 		local c = cands[i]
 		local pre = (0.5 + c.Power) / (1 + math_sqrt(c.D) / 2500)
 		if cur and SameTarget(c, cur) then pre = pre * 1.4 end
-		if self.LastAttacker and (c.Unit == self.LastAttacker) and now - self.LastHit < 6 then pre = pre * 2 end
 		if pinning and pinning(myBase, c.Unit or c.Npc or c.Ply, now) then pre = pre * 2 end -- it is fighting our infantry
 		pre = pre * Units.TollMult(self, c, now) -- it has been killing our side
 		if zPos then
