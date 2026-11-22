@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle trapped in a pit is given up on after 4 minutes instead of circling in it for the rest of the battle.
 - Vehicles steer around ground where one of them flipped, instead of rolling over on the same slope again.
 - Commanders stop sending vehicles one after another to hunt at a spot the last one could not reach.
 - A vehicle that rolls over in a corner teaches its model to take corners slower, on that map from then on.

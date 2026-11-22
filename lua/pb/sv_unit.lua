@@ -339,8 +339,18 @@ local GRACE = { knocked_out = 8, crew = 6, immobile = 20, disarmed = 20 } -- s o
 --- last time it got somewhere (GoalBest moves only then: measured against the last slow step, a vehicle closing slower
 --- than 600 u/s never counted), or the next waypoint of the same route. A new route from a repath is neither.
 local WANDER_S = 180
+-- Trapped: wanting to move toward a goal over TRAP_GOAL u away and not leaving TRAP_R u of one spot for TRAP_S s. Routes
+-- and orders do not reset it (ws82 fuel: a vehicle spent 10 minutes in a pit 1000 u wide, each new reach tool's route
+-- and each capture/defend flip counting as progress). 240 s for 1200 u is under 0.5 km/h.
+local TRAP_S, TRAP_R2, TRAP_GOAL = 240, 1200 * 1200, 1500
 function Unit:NoProgress(now)
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
+	local tp = self.TrapPos
+	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
+		self.TrapPos, self.TrapT = self.Pos, now
+	elseif now - self.TrapT > TRAP_S then
+		return true
+	end
 	local closer = goalD and (not self.GoalBest or goalD < self.GoalBest - 300)
 	local path = self.Path
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
