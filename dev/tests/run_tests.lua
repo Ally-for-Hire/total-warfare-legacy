@@ -47,8 +47,16 @@ CurTime = function() return Now end
 SysTime = os.clock
 IsValid = function(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) end
 NULL = setmetatable({ Valid = false }, {})
-ErrorNoHalt = print
-ErrorNoHaltWithStack = print
+-- A scheduled job or task that throws is reported, never silent: an unexpected one fails the run (tests expecting one
+-- swap these out).
+JobErrors = 0
+local JOB_ERRORS = { "[PB] job ", "[PB] task ", "[PB] tick: " }
+local function Reported(m)
+	print(m)
+	m = tostring(m)
+	for _, pre in ipairs(JOB_ERRORS) do if m:sub(1, #pre) == pre then JobErrors = JobErrors + 1 end end
+end
+ErrorNoHalt, ErrorNoHaltWithStack = Reported, Reported
 navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end, SinglePlayer = function() return false end }
@@ -1808,5 +1816,6 @@ do
 	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
 end
 
+Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
