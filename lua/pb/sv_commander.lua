@@ -90,13 +90,30 @@ local function Yield(base, s, mine, now)
 end
 Cmd.Yield = Yield
 
+-- At the cap with supply to spare: trade the cheapest calm vehicle for the best affordable one (Quota.UpgradeVictim).
+local function Upgrade(base, s, mine, now)
+	if now < (s.UpgradeAt or 0) or s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
+	if not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
+	local points = base:GetPoints()
+	if points < Quota.UPGRADE_RICH then return end
+	local top = 0
+	for _, e in ipairs(Roster(base)) do local p = V.Price(e) if p <= points and p > top then top = p end end
+	local u = Quota.UpgradeVictim(mine, top, V.Price, Units.NearestHuman2, YIELD_FAR2, now)
+	if not u then return end
+	s.UpgradeAt, s.UpgradeMin = now + Quota.UPGRADE_EVERY, V.Price(u.Entry) * Quota.UPGRADE_GAIN
+	s.Stats.Upgrades = (s.Stats.Upgrades or 0) + 1
+	print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), tostring(u.Entry.Name), V.Price(u.Entry), top, points))
+	u:Recycle()
+end
+Cmd.Upgrade = Upgrade
+
 local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
 	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
 	if s.Pending > 0 then return end -- one in the pipe at a time per base
 
-	local options = Roster(base)
+	local options = Quota.UpgradeOptions(Roster(base), s.UpgradeMin, V.Price)
 	if #options == 0 then return end
 
 	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
@@ -135,6 +152,7 @@ local function Produce(base, s, focus, live, now, r)
 	end
 
 	local price = V.Price(best)
+	s.UpgradeMin = nil
 	base:SetPoints(points - price)
 	s.Pending = s.Pending + 1
 
@@ -174,11 +192,24 @@ end
 
 -- The general decides (grouped orders: rally, then attack together); the commander only translates. Infos (zone
 -- assessment) still feeds infantry and the production fallback, with the general's objective moved to the front.
+-- Doctrines the other bases' generals already play (Gen.PickDoctrine skips them while another is left).
+local function DoctrinesInUse(base)
+	local taken = {}
+	for _, b in ipairs(PB.ActiveBases()) do
+		local g = b ~= base and b.PBState and b.PBState.General
+		if g and g.Doctrine then taken[g.Doctrine] = true end
+	end
+	return taken
+end
+
 local function Strategize(base, s, mine)
 	local g = s.General
 	if not g then
 		local name = base:GetFactionName()
-		g = PB.General.New({ Name = name, Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
+		g = PB.General.New({ Name = name, Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
+		g.Log("doctrine " .. g.Doctrine)
+		local line = PB.General.DoctrineText[g.Doctrine]
+		if line and PB.Notify then PB.Notify(name .. "'s general " .. line .. ".", Color(220, 220, 160)) end
 		s.General = g
 	end
 	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a general made before banter existed (Lua refresh)
@@ -239,6 +270,7 @@ PB.Sched.Every("commander", 1, function(now)
 				done()
 				done = PB.Sched.Span("commander.produce")
 				Yield(base, s, mine, now)
+				Upgrade(base, s, mine, now)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 				done()
 			end

@@ -200,6 +200,15 @@ function G:PhaseObjective(t)
 	for _, gr in pairs(defending) do off = off - gr.Cost end
 	local best, bestU, bestNeed, maxE = nil, -huge, 0, 0
 	for _, z in ipairs(zones) do
+		z.Front = nil
+		if cfg.Frontier and z.Owner ~= 1 then -- front: its nearest other zone is ours (scale-free across maps)
+			local nd, near = huge, nil
+			for _, o in ipairs(zones) do
+				local d = o ~= z and (o.Pos.x - z.Pos.x) ^ 2 + (o.Pos.y - z.Pos.y) ^ 2 or huge
+				if d < nd then nd, near = d, o end
+			end
+			z.Front = near and near.Owner == 1 or nil
+		end
 		if z.Owner == -1 then maxE = max(maxE, z.Enemy) end
 		if z.Owner ~= 1 or (z.Contact > 0 and not defending[z.Id]) then
 			z.U, z.Need = self:Utility(z, off, w, z.MArmy)

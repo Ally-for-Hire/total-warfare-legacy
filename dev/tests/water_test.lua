@@ -1,5 +1,5 @@
 -- Units.Wet: point contents 24 u above the ground at (X, Y); water is not solid, so hull traces never report it.
-return function(check)
+return function(check, root)
 	local units = PB.Units
 	local savedPC, savedCW, savedGA = util.PointContents, CONTENTS_WATER, units.GroundAt
 	CONTENTS_WATER = 32
@@ -65,4 +65,77 @@ return function(check)
 	units.WetReset()
 	PB.Nav = savedNav
 	units.WetReset()
+
+	-- Probe direction (STATE 228): live, fighting vehicles rolled or backed into gm_construct's lake while the probe only
+	-- looked where the nose points. The probe follows the motion; a coasting vehicle heading into water brakes.
+	check("probe dir: Unit:ProbeDir exists", type(units.Meta.ProbeDir) == "function")
+	if type(units.Meta.ProbeDir) ~= "function" then return end
+	local fwdV = Vector(1, 0, 0)
+	local plate = { GetForward = function() return Vector(fwdV.x, fwdV.y, fwdV.z) end }
+	local m = setmetatable({ Vel = Vector(0, 300, 0), Baseplate = plate, CmdThr = 1 }, units.Meta)
+	local out = Vector()
+	local d = m:ProbeDir(out)
+	check("probe dir: follows the velocity once moving", d == out and math.abs(d.y - 1) < 1e-6 and math.abs(d.x) < 1e-6)
+	m.Vel = Vector(10, 0, 0)
+	d = m:ProbeDir(out)
+	check("probe dir: the nose when nearly still", math.abs(d.x - 1) < 1e-6)
+	m.CmdThr = -1
+	d = m:ProbeDir(out)
+	check("probe dir: backwards while reversing", math.abs(d.x + 1) < 1e-6)
+	check("probe dir: a coasting check exists", type(units.Meta.WaterCoast) == "function")
+	local spc2, scw2, sga2 = util.PointContents, CONTENTS_WATER, units.GroundAt
+	CONTENTS_WATER = 32
+	util.PointContents = function(p) return p.y > 200 and 32 or 0 end
+	units.GroundAt = function() return 0 end
+	units.WetReset()
+	local c = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, 250, 0), Baseplate = plate, CmdThr = 0, WantsMove = false }, units.Meta)
+	c:WaterCoast(10)
+	check("coast: rolling toward water brakes", (c.WaterBrakeUntil or 0) > 10)
+	local e = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, -250, 0), Baseplate = plate, CmdThr = 0, WantsMove = false }, units.Meta)
+	e:WaterCoast(10)
+	check("coast: rolling away from water does not", e.WaterBrakeUntil == nil)
+	local am = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(0, 250, 0), Baseplate = plate, Amphibious = true }, units.Meta)
+	am:WaterCoast(10)
+	check("coast: an amphibious vehicle does not", am.WaterBrakeUntil == nil)
+	util.PointContents, CONTENTS_WATER, units.GroundAt = spc2, scw2, sga2
+	units.WetReset()
+	-- Shore nodes (STATE 228): a dry node with water within Nav.SHORE_R costs wide vehicles more, so routes keep off
+	-- lake edges when there is another way.
+	check("shore: Nav.Shore exists", type(PB.Nav.Shore) == "function")
+	if type(PB.Nav.Shore) == "function" then
+		local spc3, scw3 = util.PointContents, CONTENTS_WATER
+		CONTENTS_WATER = 32
+		util.PointContents = function(p) return p.x > 50 and 32 or 0 end
+		check("shore: water beside the node", PB.Nav.Shore(Vector(0, 0, 0)) == true)
+		check("shore: dry all round", PB.Nav.Shore(Vector(-500, 0, 0)) == false)
+		util.PointContents = function(p) return (p.x > 50 and p.z < -30) and 32 or 0 end
+		check("shore: water below the node's height on a sloping shore", PB.Nav.Shore(Vector(0, 0, 0)) == true)
+		-- HasWater means the map has water near the graph, not that a node is wet: on gm_construct no navmesh node is
+		-- in the lake, HasWater was false, and Units.Wet answered dry everywhere (vehicles drove in unwarned).
+		check("water near: Nav.WaterNear exists", type(PB.Nav.WaterNear) == "function")
+		if type(PB.Nav.WaterNear) == "function" then
+			util.PointContents = function(p) return p.x > 400 and 32 or 0 end
+			check("water near: a lake 450 u off a node is near at 512", PB.Nav.WaterNear(Vector(0, 0, 0), 512) == true)
+			check("water near: not at 128", PB.Nav.WaterNear(Vector(0, 0, 0), 128) == false)
+		end
+		util.PointContents, CONTENTS_WATER = spc3, scw3
+	end
+	local nf = io.open((root or "") .. "lua/pb/sv_nav.lua", "rb")
+	if nf then
+		local ns = nf:read("*a") nf:close()
+		check("shore: A* charges shore nodes", ns:find("nShore", 1, true) ~= nil)
+		check("shore: centring never moves a waypoint onto water", ns:find("not Wet(out[i] + side * shift)", 1, true) ~= nil)
+	end
+	local f = io.open((root or "") .. "lua/pb/sv_unit_drive.lua", "rb")
+	if f then
+		local src = f:read("*a") f:close()
+		check("coast: Drive brakes while WaterBrakeUntil holds", src:find("WaterBrakeUntil", 1, true) ~= nil)
+	end
+	local uf = io.open((root or "") .. "lua/pb/sv_unit.lua", "rb")
+	if uf then
+		local us = uf:read("*a") uf:close()
+		-- Live (gm_construct pond): a vehicle in water skipped 5 waypoints in place; the cut's start was never sampled.
+		check("shortcut: none while in water", us:find("if p and self.PathIdx < #p and not self.InWater then", 1, true) ~= nil)
+		check("shortcut: water sampled a quarter of the way too", us:find("self.Pos.x * 0.75 + nx.x * 0.25", 1, true) ~= nil)
+	end
 end

@@ -4,6 +4,8 @@
 
 local Failures, Passed = 0, 0
 local function Check(cond, message)
+	-- check(name, cond) (avoid, share and water tests) is the same check: a name is not a passing condition.
+	if type(cond) == "string" and type(message) ~= "string" then cond, message = message, cond end
 	if cond then Passed = Passed + 1 else Failures = Failures + 1 print("FAIL: " .. message) end
 end
 
@@ -662,6 +664,8 @@ dofile(Root .. "lua/pb/sv_intel.lua")
 dofile(Root .. "lua/pb/sv_general.lua")
 dofile(Root .. "lua/pb/sv_general_think.lua")
 dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
 Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
 	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
 	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
@@ -1530,6 +1534,9 @@ dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_axis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/comeback_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/hotzone_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/war_yard_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/upgrade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/carry_test.lua")(Check, Root)

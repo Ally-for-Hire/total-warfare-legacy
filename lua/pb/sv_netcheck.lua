@@ -311,6 +311,26 @@ function NC.PickSpots(cands, want, opts)
 	return picked, relaxed
 end
 
+-- A base's yard: where its vehicles spawn and make their first moves. Two rings of 8 samples around the base.
+NC.YARD_R, NC.YARD_DROP = { 350, 700 }, 250
+--- True when the ground around (Gx, Gy, Gz) is dry everywhere and, on the inner ring, nowhere more than YARD_DROP
+--- below the base (a cliff edge). Probe(x, y, z) returns ground z (nil: no ground within reach), wet, wall; a wall
+--- sample is neutral. A failure also returns why ("wet" or "drop").
+function NC.YardOk(gx, gy, gz, probe)
+	for ring = 1, #NC.YARD_R do
+		local r = NC.YARD_R[ring]
+		for k = 0, 7 do
+			local a = k * math.pi / 4
+			local z, wet, wall = probe(gx + math.cos(a) * r, gy + math.sin(a) * r, gz)
+			if not wall then
+				if wet then return false, "wet" end
+				if ring == 1 and (z == nil or gz - z > NC.YARD_DROP) then return false, "drop" end
+			end
+		end
+	end
+	return true
+end
+
 -- Auto difficulty ---------------------------------------------------------------------------------------------------
 
 --- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.
@@ -330,6 +350,24 @@ function NC.Comeback(lead, strength)
 	if lead < -0.2 then return 1 + strength * 0.75 * min(1, (-lead - 0.2) / 0.6) end
 	if lead > 0.4 then return 1 - strength * 0.15 * min(1, (lead - 0.4) / 0.6) end
 	return 1
+end
+
+--- The next hot zone (sv_war.lua): an index into Zones (points with x, y), never Prev and never a zone that is the
+--- nearest to one of Bases (its home zone) while another is left. Rand(n) returns 1..n. Nil when there are no zones.
+function NC.PickHot(zones, bases, prev, rand)
+	local home, cands = {}, {}
+	for _, b in ipairs(bases) do
+		local best, bd = nil, huge
+		for i, z in ipairs(zones) do
+			local d = (z.x - b.x) ^ 2 + (z.y - b.y) ^ 2
+			if d < bd then best, bd = i, d end
+		end
+		if best then home[best] = true end
+	end
+	for i in ipairs(zones) do if i ~= prev and not home[i] then cands[#cands + 1] = i end end
+	if #cands == 0 then for i in ipairs(zones) do if i ~= prev then cands[#cands + 1] = i end end end
+	if #cands == 0 and #zones > 0 then cands[1] = 1 end
+	return cands[1] and cands[rand(#cands)] or nil
 end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.

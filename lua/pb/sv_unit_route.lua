@@ -207,7 +207,7 @@ local SPAWN_ESCAPE_S, SPAWN_ESCAPE_R2 = 45, 1500 * 1500
 --- next vehicle from this base is not sent to the same walled-in spot (bigcity: generations stuck in one yard).
 function Unit:SpawnEscape(now)
 	if self.SpotDone or not self.SpawnPos then return end
-	if self.Pos:DistToSqr(self.SpawnPos) > SPAWN_ESCAPE_R2 then self:ReportSpot(1) return end
+	if not self.InWater and self.Pos:DistToSqr(self.SpawnPos) > SPAWN_ESCAPE_R2 then self:ReportSpot(1) return end -- a lake is no way out
 	local last = self.EscapeT or now
 	self.EscapeT = now
 	if self.WantsMove then self.EscapeS = (self.EscapeS or 0) + math_min(now - last, 2) end

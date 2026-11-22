@@ -3,6 +3,17 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Big armies keep a smaller reserve at home (15 % instead of 25 %): in the toy war it trades better and holds as
+  much ground.
+- Generals answer raids on their zones with more of the army nearby and stop over-valuing far zones: in the toy war
+  they trade better and hold slightly more ground.
+- A war no longer puts a base on the edge of a lake or a cliff: its yard must be dry ground. Vehicles that back up,
+  slide or get pushed while fighting now see water behind them and brake instead of drowning.
+- Vehicles see lakes on maps whose navigation has no point in the water (gm_construct): every water check was
+  off there, and vehicles drove straight in. Routes also keep wide vehicles off lake edges when there is another way.
+- A side at its vehicle limit no longer sits on supply it cannot spend: once it has 1500 of the 2500 it can hold, it trades
+  its cheapest idle vehicle (not fighting, never one a player is near) for a clearly better one, at most once a minute.
+  Holding the hot zone no longer stops it.
 - PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and
   starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
   off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
@@ -129,6 +140,11 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- Generals fight for connected territory: a zone next to ground they already hold is worth more to them than an
+  isolated one deep in enemy land, so the front grows outward instead of jumping (sim: more zones held, better trades).
+- Generals no longer all play alike: each base's general draws a doctrine for the match, one its opponents are not
+  playing and, over time, one that has won assaults on this map, and announces its style to players (also in the console): standard, raider (more cheap vehicles out taking empty zones), hunter (chases smaller, older sightings) or
+  prober (probes better-held zones).
 - Anti-tank soldiers are their own unit: small anti-tank teams bought separately (they cost more), with limited
   missiles, a slower cadence, gunner aim error and many `pb_at_*` settings; rifle squads no longer carry launchers.
   With `pb_squad_mixed_at 1`, a big rifle squad (6-8) carries the one or two launchers its composition chose, not an
@@ -168,6 +184,8 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Added
+- Hot zones: every 5 minutes the war names one contested zone that every side wants (announced, orange frame and
+  "HOT" on the HUD), so the front keeps moving. Whoever holds it may field one vehicle over its limit. `pb_hot_zone` sets how long each lasts; 0 turns it off.
 - **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
   are not at war with and your vehicle is repaired, rearmed and refuelled for free, as often as you like (not while it is
   being shot). A PB vehicle that went home out of ammo is rearmed there and goes back to the fight instead of being

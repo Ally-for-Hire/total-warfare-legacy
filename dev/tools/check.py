@@ -50,14 +50,22 @@ def main():
                             bad.append(os.path.relpath(p, ROOT) + ": " + (r.stderr.strip().splitlines() or ["?"])[-1])
         results.append(step("lua compile", not bad, f"{files} files" if not bad else "; ".join(bad[:5])))
 
-        # 2. Headless tests.
-        r = subprocess.run([luajit, "dev/tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
-        out = r.stdout + r.stderr
-        m = re.search(r"(\d+) passed, (\d+) failed", out)
-        ok = r.returncode == 0 and m is not None and m.group(2) == "0"
-        detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
-        fails = [l for l in out.splitlines() if l.startswith("FAIL")]
-        results.append(step("tests", ok, detail + ("; " + "; ".join(fails[:3]) if fails else "")))
+        # 2. Headless tests, TEST_RUNS times: a test that leaks state into a seeded one fails only some runs (a doctrine
+        # test that taught the global assault learner failed 4-5 runs in 10), so one green run is not enough.
+        TEST_RUNS = 5
+        bad_runs, detail, fails = 0, "", []
+        for _ in range(TEST_RUNS):
+            r = subprocess.run([luajit, "dev/tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
+            out = r.stdout + r.stderr
+            m = re.search(r"(\d+) passed, (\d+) failed", out)
+            run_ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+            if not detail or not run_ok:
+                detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
+            if not run_ok:
+                bad_runs += 1
+                fails = fails or [l for l in out.splitlines() if l.startswith("FAIL")]
+        flaky = f"; failed {bad_runs} of {TEST_RUNS} runs" + (" (flaky)" if bad_runs < TEST_RUNS else "") if bad_runs else f" x{TEST_RUNS}"
+        results.append(step("tests", bad_runs == 0, detail + flaky + ("; " + "; ".join(fails[:3]) if fails else "")))
 
         # 2b. Menu protocol smoke + fuzz (real sv_net/cl_hud/cl_menu against a strict mock net; hostile payloads).
         r = subprocess.run([luajit, "dev/tests/net_smoke.lua"], cwd=ROOT, capture_output=True, text=True)

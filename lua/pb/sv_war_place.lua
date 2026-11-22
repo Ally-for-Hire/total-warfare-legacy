@@ -23,6 +23,21 @@ local function Ground(pos)
 	return g
 end
 
+-- The yard probe stops at water surfaces too, so a deep lake reads as wet instead of as a drop.
+local YardTr = { mask = bit.bor(MASK_SOLID_BRUSHONLY, CONTENTS_WATER), output = {} }
+local YardA, YardB, YardW = Vector(), Vector(), Vector()
+local function YardProbe(x, y, z)
+	YardA:SetUnpacked(x, y, z + 160)
+	YardB:SetUnpacked(x, y, z - 1200)
+	YardTr.start, YardTr.endpos = YardA, YardB
+	util.TraceLine(YardTr)
+	local o = YardTr.output
+	if o.StartSolid then return z, false, true end
+	if not o.Hit then return nil, false end
+	YardW:SetUnpacked(o.HitPos.x, o.HitPos.y, o.HitPos.z - 4)
+	return o.HitPos.z, bit.band(util.PointContents(YardW) or 0, CONTENTS_WATER) ~= 0
+end
+
 -- Open sky above a point: the war belongs on the surface. A generated navmesh can cover large areas under or inside the
 -- map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
 local SkyTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
@@ -252,11 +267,31 @@ local function Place(ply, count, add, useNav, mapWide)
 		center = Vector(cx, cy, existing[1]:GetPos().z)
 	end
 
+	-- A dry yard first (live: a base on a lake rim drowned its vehicles); maps with water everywhere fall back to the
+	-- footprint alone.
 	local groundOf = {}
-	local picked, relaxed = NC.PickSpots(cands, want, {
-		Comp = comps, Existing = anchors, MinSep = math.max(sep * 0.55, 1200),
-		Valid = function(i) local g = Ground(cands[i]) if g then groundOf[i] = g return true end end,
-	})
+	local picked, relaxed
+	local fails = { wet = 0, drop = 0, ground = 0 }
+	for pass = 1, 2 do
+		picked, relaxed = NC.PickSpots(cands, want, {
+			Comp = comps, Existing = anchors, MinSep = math.max(sep * 0.55, 1200), MaxChecks = pass == 1 and 200 or nil,
+			Valid = function(i)
+				local g = Ground(cands[i])
+				if not g then fails.ground = fails.ground + 1 return false end
+				if pass == 1 then
+					local ok, why = NC.YardOk(g.x, g.y, g.z, YardProbe)
+					if not ok then fails[why] = fails[why] + 1 return false end
+				end
+				groundOf[i] = g
+				return true
+			end,
+		})
+		if #picked >= #want then break end
+		if pass == 1 then
+			print(string.format("[PB] war: no base spot with a dry yard (%d wet, %d at a drop, %d no ground); placing on the footprint alone",
+				fails.wet, fails.drop, fails.ground))
+		end
+	end
 	if #picked < #want then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
 
 	local made = {}

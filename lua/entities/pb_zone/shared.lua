@@ -17,6 +17,7 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Entity", 1, "CapBase")
 	self:NetworkVar("Bool",   0, "Contested")
 	self:NetworkVar("Bool",   1, "Manual",    { KeyName = "pb_manual" })
+	self:NetworkVar("Bool",   2, "Hot") -- the war's hot zone (sv_war.lua, pb_hot_zone)
 end
 
 function ENT:OwnerColor()

@@ -124,8 +124,36 @@ local function Comeback(b, s, lead)
 	end
 end
 
+-- A zone spawned before the Hot network var existed (hot reload) has no SetHot.
+local function MarkHot(z, on) if IsValid(z) and z.SetHot then z:SetHot(on) end end
+
+--- Names the next hot zone (NC.PickHot: not the last, not a base's home zone) for Last s and announces it.
+local function NewHot(now, last, bases)
+	local zones, pts, homes, prev = PB.Zones.All(), {}, {}, nil
+	for i, z in ipairs(zones) do
+		local p = z:GetPos()
+		pts[i] = { x = p.x, y = p.y }
+		if z == War.Hot then prev = i end
+	end
+	for i, b in ipairs(bases) do local p = b:GetPos() homes[i] = { x = p.x, y = p.y } end
+	local i = NC.PickHot(pts, homes, prev, math.random)
+	MarkHot(War.Hot, false)
+	War.Hot, War.HotUntil = i and zones[i] or nil, now + last
+	MarkHot(War.Hot, true)
+	if War.Hot then
+		local name = War.Hot.GetZoneName and War.Hot:GetZoneName() or "A zone"
+		print(string.format("[PB] hot zone: %s for %d s", name, last))
+		if PB.Notify then PB.Notify(name .. " is the hot zone: whoever holds it may field one more vehicle.", Color(255, 150, 60)) end
+	end
+end
+
 PB.Sched.Every("war_director", 30, function(now)
 	local bases = PB.ActiveBases()
+	local hotFor = PB.CV.HotZone and PB.CV.HotZone:GetFloat() or 0
+	if #bases < 2 or hotFor <= 0 then
+		MarkHot(War.Hot, false)
+		War.Hot = nil
+	elseif not IsValid(War.Hot) or now >= (War.HotUntil or 0) then NewHot(now, hotFor, bases) end
 	if #bases < 2 then
 		for _, b in ipairs(bases) do if b.PBState then b.PBState.Comeback, b.PBState.ComebackState = 1, nil end end
 		return

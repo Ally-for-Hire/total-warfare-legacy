@@ -8,18 +8,18 @@ local Gen = PB.General
 local max, min, sqrt, huge = math.max, math.min, math.sqrt, math.huge
 
 Gen.Cfg = {
-	ReserveFrac = 0.25, ReserveMinUnits = 5, -- share of the army held back; joins the main body when it defends our zone.
+	ReserveFrac = 0.15, ReserveMinUnits = 5, -- share of the army held back; joins the main body when it defends our zone.
 	                                          -- Under 5 units a reserve only splits a force too small to win anything
 	AssaultRatio = 1.5,   -- gathered strength over the (effective) enemy estimate before an assault launches (fallback)
 	AssaultRatios = { 1.2, 1.5, 2 }, -- candidates for the learned threshold (Gen.Assault, per map file): cost efficiency
 	MinCost = 150,        -- smallest force sent anywhere
 	DefendRatio = 1.5,    -- a local defence brings 1.5x the threat, or does not go
-	LocalFrac = 0.3, LocalReach = 5000, -- local defence: threats up to 30 % of the army, from units within reach
+	LocalFrac = 0.45, LocalReach = 5000, -- local defence: threats up to 45 % of the army, from units within reach
 	FallbackRatio = 0.9,  -- an attacking wave under 0.9x of what it faces regroups at the rally point (sim: 0.7 traded 0.58, 0.9 traded 1.00)
 	PressureFrac = 0.2, ProbeCost = 60, -- cheap units take empty zones and probe faded enemy zones
 	AssaultMax = 300,     -- an assault that has not taken its objective by then ends as a failure and stages again
 	GatherR = 1000, RallyMin = 1800, StageMax = 240, MinCommit = 25, SwitchMargin = 1.35,
-	ZoneWorth = 400, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
+	ZoneWorth = 300, KillWorth = 0.5, -- a held zone pays on; destroyed enemy cost is rebought, so it counts half
 	DistScale = 9000, Patience = 90, MoveTol = 600,
 	SafeNear = 1500, SafeFar = 5000, -- threat kernel for rally, reserve and hunt sizing
 	EvadeRatio = 1.2,                 -- a waiting unit falls back when the reachable enemy exceeds 1.2x our cost around it
@@ -42,7 +42,44 @@ Gen.Cfg = {
 	-- of his cost, re-ordered per HuntPlayerTol he moves, and taken up at once, even mid-assault. HuntPlayerFirst: a
 	-- player hunt the main body can win (positive utility) comes before every zone.
 	HuntPlayerAge = 30, HuntPlayerWorth = 2, HuntPlayerTol = 1000, HuntPlayerFirst = true,
+	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
+	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }
+
+-- Doctrines: Cfg overlays between a general's own Cfg and Gen.Cfg. Only doctrines that held their own in the sim are
+-- here (seeded sims, fresh learned state, dev/docs/GENERAL.md): each took as many zones from the rusher and traded
+-- even with a standard general. Aggressive, cautious, flanker, screen and patient variants lost exchange or zones.
+Gen.Doctrines = {
+	standard = {},
+	raider = { PressureFrac = 0.35, ProbeCost = 100, HuntMin = 60 }, -- more cheap units out taking and probing zones
+	hunter = { HuntMin = 45, HuntAge = 12, HuntTol = 1500 },         -- chases smaller and staler contacts
+	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
+}
+Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
+-- What players are told when a general takes the field (sv_commander.lua).
+Gen.DoctrineText = {
+	standard = "fights by the book",
+	raider = "raids: expect cheap vehicles snatching empty zones",
+	hunter = "hunts: lone vehicles and soldiers will be chased down",
+	prober = "probes: expect even well-held zones to be tested",
+}
+for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
+--- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left. The
+--- draw follows this map's record (Gen.DoctrineAdapt: assault outcomes of generals that drew each doctrine); Rand(n)
+--- instead draws evenly (tests).
+function Gen.PickDoctrine(rand, taken)
+	if not Gen.Cfg.Doctrines then return "standard" end
+	local names = Gen.DoctrineNames
+	if taken then
+		local free = {}
+		for _, n in ipairs(names) do if not taken[n] then free[#free + 1] = n end end
+		if #free > 0 then names = free end
+	end
+	if rand then return names[rand(#names)] end
+	local opts = {}
+	for i, n in ipairs(names) do opts[i] = { Key = n, Prior = 0.5 } end
+	return Gen.DoctrineAdapt:Choose("doctrine", opts) or names[1]
+end
 
 -- Threat classes (what the enemy is) and our classes (vehicle roles plus infantry squads).
 Gen.Classes = { "inf", "light", "armor", "heavy", "arty", "air" }
@@ -61,6 +98,9 @@ Gen.Counter = Gen.Counter or PB.Adapt.New({ Name = "counter", Decay = 0.97 })
 Gen.Assault = Gen.Assault or PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 PB.Adapt.PersistSelector("Counter", function() return Gen.Counter end) -- threat -> counter table
 PB.Adapt.PersistSelector("Assault", function() return Gen.Assault end) -- assault threshold
+-- Doctrine record, per map: a drawn general's assault outcomes, so the draw leans to what has worked on this map.
+Gen.DoctrineAdapt = Gen.DoctrineAdapt or PB.Adapt.New({ Name = "doctrine", Decay = 0.95 })
+PB.Adapt.PersistSelector("Doctrine", function() return Gen.DoctrineAdapt end)
 local VS = {}
 for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 
@@ -118,7 +158,9 @@ function Gen.New(opts)
 		Stats = { Thinks = 0, Plans = {}, Groups = 0, Assaults = 0, Fallbacks = 0, Abandons = 0, Switches = 0, Orders = 0, MinLaunchRatio = huge,
 			ResSamples = 0, ResHeld = 0, KilledCost = 0, LostCost = 0, RallyMoves = 0, Evades = 0, Supports = 0, Scouts = 0 } }, G)
 	for k, v in pairs(opts or {}) do s[k] = v end
-	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Cfg })
+	s.LearnDoctrine = s.Doctrine ~= nil and Gen.Doctrines[s.Doctrine] ~= nil -- drawn (live), not defaulted (tests, sims)
+	s.Doctrine = Gen.Doctrines[s.Doctrine or "standard"] and s.Doctrine or "standard"
+	s.Cfg = setmetatable(opts and opts.Cfg or {}, { __index = Gen.Doctrines[s.Doctrine] })
 	return s
 end
 
@@ -209,7 +251,7 @@ function G:Utility(z, f, w, mz)
 	local r = commit / max(e, 1)
 	local p = r * r / (1 + r * r)
 	local lossWin = r > 1 and commit * (1 - sqrt(1 - 1 / (r * r))) or commit -- Lanchester square: winner's losses
-	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
+	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
 	local loss = p * lossWin + (1 - p) * 0.5 * commit
 	local wait = max(0, need - f) / max(w.Income or 1, 0.5)
 	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale
@@ -290,6 +332,7 @@ function G:EndAssault(main, took)
 	local k, l = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0
 	local out = k + l > 0 and (0.65 * k / (k + l) + 0.35 * (took and 1 or 0)) or (took and 0.8 or 0.3)
 	Gen.Assault:Report(self.Ctx or "assault", tostring(main.Ratio or self.Cfg.AssaultRatio), out, "gen:" .. tostring(self.Name), 1)
+	if self.LearnDoctrine then Gen.DoctrineAdapt:Report("doctrine", self.Doctrine, out, "gen:" .. tostring(self.Name), 1) end
 	self.Stats.AssaultOut = (self.Stats.AssaultOut or 0) + 1
 	main.K0, main.L0 = nil, nil
 end
