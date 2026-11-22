@@ -160,6 +160,6 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, off until checked live), calm
+  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.

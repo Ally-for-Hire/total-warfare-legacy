@@ -42,7 +42,11 @@ lanes (no AIO calls), and it looks around once a second. A new order, a target, 
 moved wakes it, and waking restores exactly what sleeping froze. In the owner's last report all 4 vehicles were
 holding, fully simulated.
 
-**Ghost travel** (`pb_ghost_travel`, default 0 until checked live). A vehicle on a real route (lanes or the nav graph,
+**Ghost travel** (`pb_ghost_travel`, default 0: checked live, left off as a gameplay choice, since frozen vehicles move
+unseen. 14 swarm and selftest runs on 6 maps found and fixed falls through prop roads, settling in walls or on slopes and
+world-check recycles. CPU A/B on gm_construct, 4 a side, 300 s, ghost off / on / off / on: srcds median 67.1 / 62.4 /
+67.1 / 56.2 % of a core, with ghosts only 3-5 % of vehicle time, so mostly fight variance; worth about 2.5 % of a core
+per vehicle ghosting). A vehicle on a real route (lanes or the nav graph,
 never a straight-line guess), calm, with no human within 7000 u travels dormant: its free parts are carried along the
 route at 250 u/s in 0.2 s steps at its measured ride height over the ground, turning at 45 deg/s. It turns real when a
 human comes within 6000 u, it sees a target, is hit, is given a new order or arrives; it is first put on clear dry

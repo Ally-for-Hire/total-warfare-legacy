@@ -16,7 +16,7 @@ print("library entries with errors:", len(bad))
 for l in bad:
     print("  ", l["name"], "->", l["err"])
 # Causes that are a decision, not a fault (Unit:Classify in lua/pb/sv_unit_stall.lua names every cause).
-DELIBERATE = {"hold", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
+DELIBERATE = {"hold", "hulldown", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
 HELD = DELIBERATE - {"moving", "recover"}  # deliberately not travelling: these seconds do not count toward the travel gates
 # A sample is "under way" when the unit is meant to be driving: it has an order and is not holding it (garrison, staging,
 # reserve, defending, arrived) or still self-testing its drive. Only that time is judged by the travel gate.
