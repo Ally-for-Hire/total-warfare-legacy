@@ -190,6 +190,7 @@ def add_job_args(ap):
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
     ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md)")
     ap.add_argument("--cvar", action="append", metavar="pb_name=value", help="set a PB convar after the probe's defaults (repeatable; pb_* only)")
+    ap.add_argument("--cpu", action="store_true", help="sample srcds CPU every second into runs/<tag>/cpu.json (no A/B)")
     ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen PB vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")
     ap.add_argument("--alloc", action="store_true", help="60 s in, count PB's garbage per task for 60 s (pb_debug_alloc; report in console.log)")
     ap.add_argument("--watch-all", action="store_true", help="every PB soldier counts as watched (animated), so the anim census judges them with no human")
@@ -249,9 +250,9 @@ def main():
     t0 = time.time()
     with Staging():
         p = launch(args.map)
-        cpu = []  # (wall s, srcds user+system CPU s) every second with --phys-ab
+        cpu = []  # (wall s, srcds user+system CPU s) every second with --phys-ab or --cpu
         proc = None
-        if args.phys_ab:
+        if args.phys_ab or getattr(args, "cpu", False):
             import psutil
             proc = psutil.Process(p.pid)
         try:
@@ -283,7 +284,7 @@ def main():
     res_path = OUT / "result.txt"
     if res_path.exists():
         shutil.copyfile(res_path, archive / "result.json")
-    if args.phys_ab:
+    if args.phys_ab or getattr(args, "cpu", False):
         (archive / "cpu.json").write_text(json.dumps(cpu))
     con = log.read_text(errors="replace") if log.exists() else ""
     errs = [l for l in con.splitlines() if re.search(r"\[ERROR\]|lua/pb/|attempt to|stack traceback", l)]
