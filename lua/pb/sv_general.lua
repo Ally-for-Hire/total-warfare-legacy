@@ -8,7 +8,7 @@ local Gen = PB.General
 local max, min, sqrt, huge = math.max, math.min, math.sqrt, math.huge
 
 Gen.Cfg = {
-	ReserveFrac = 0.25, ReserveMinUnits = 5, -- share of the army held back; joins the main body when it defends our zone.
+	ReserveFrac = 0.15, ReserveMinUnits = 5, -- share of the army held back; joins the main body when it defends our zone.
 	                                          -- Under 5 units a reserve only splits a force too small to win anything
 	AssaultRatio = 1.5,   -- gathered strength over the (effective) enemy estimate before an assault launches (fallback)
 	AssaultRatios = { 1.2, 1.5, 2 }, -- candidates for the learned threshold (Gen.Assault, per map file): cost efficiency

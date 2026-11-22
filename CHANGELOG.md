@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Big armies keep a smaller reserve at home (15 % instead of 25 %): in the toy war it trades better and holds as
+  much ground.
 - A war no longer puts a base on the edge of a lake or a cliff: its yard must be dry ground. Vehicles that back up,
   slide or get pushed while fighting now see water behind them and brake instead of drowning.
 - Vehicles see lakes on maps whose navigation has no point in the water (gm_construct): every water check was
