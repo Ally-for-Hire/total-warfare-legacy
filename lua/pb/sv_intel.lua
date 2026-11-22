@@ -28,6 +28,7 @@ local function TollOf(self, key, now)
 	local e = self.Tolls and self.Tolls[key]
 	return e and e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) or 0
 end
+M.TollOf = TollOf
 
 --- Records a sighting. Player contacts are re-seen every think, so they never fade.
 function M:See(key, cls, cost, pos, now, playerValue)

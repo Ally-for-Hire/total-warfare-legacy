@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Gunners focus whoever has been killing their side: a player, squad or vehicle with a body count draws every gun in reach, and that pull fades once it stops.
 - Generals steer clear of objectives that have been bleeding their troops, and stop sending vehicles where earlier ones got stuck for good; both fade as later troops get through safely, instead of after a fixed time.
 - Each side remembers where it lost troops and routes its vehicles around those kill zones; every vehicle that gets through a spot safely makes it trusted again.
 - A general that decides infantry is the answer no longer has to wait for a tank to die first: it sends an idle vehicle back to base and fields squads in its place (it always keeps one vehicle).

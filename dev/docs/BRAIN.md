@@ -79,6 +79,10 @@ No arbitrary gates (owner, 2026-11-22): no "wait N s" or "once per N s" decision
 what followed, and keeps a confidence that tests raise or lower and that fades without fresh evidence. In the field
 a failure deposits weight and a safe passage takes weight away; time decay only stands for confidence fading.
 
+- **Who costs what** (Intel tolls, `sv_intel.lua`): what each contact has killed of a side, fading. The general's
+  hunts and every gunner's target choice (`Units.TollMult`: 1 + toll / own price) read the same numbers, so a
+  player, squad or vehicle that keeps killing a side draws its guns and its hunts without a rule naming it.
+
 Steps (each lands with the code it deletes):
 1. DONE (STATE 272-273): `PB.Field` with the "stuck" channel, replacing `Nav.PenW/PenT` (`Nav.MarkBad` writes it,
    A* reads it).

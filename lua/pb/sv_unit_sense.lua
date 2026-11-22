@@ -125,6 +125,20 @@ local function AddCand(unit, npc, ply, d, power, con, ent)
 	SCands[SN] = c
 end
 local function ByD(a, b) return a.D < b.D end
+
+--- What killing candidate C is worth beyond its power: 1 + what it has killed of this side (its toll in the side's
+--- Intel, fading) over this vehicle's own price. The keys are the ones deaths are booked under (sv_intel.lua).
+function Units.TollMult(self, c, now)
+	local key
+	if c.Unit then key = c.Unit.Id
+	else
+		local sq = c.Npc and c.Npc.PB_Squad
+		if sq then sq.TollKey = sq.TollKey or "s" .. tostring(sq.Id) key = sq.TollKey
+		elseif c.Ply then c.Ply.PB_TollKey = c.Ply.PB_TollKey or "p" .. c.Ply:UserID() key = c.Ply.PB_TollKey end
+	end
+	if key == nil or not (PB.Intel and self.Base) then return 1 end
+	return 1 + PB.Intel.For(self.Base):TollOf(key, now) / math_max(self.Price or 100, 1)
+end
 local function SameTarget(a, b)
 	return (a.Unit and b.Unit == a.Unit) or (a.Ply and b.Ply == a.Ply) or (a.Npc and b.Npc == a.Npc) or (a.Con and b.Con == a.Con)
 end
@@ -224,6 +238,7 @@ function Unit:Sense(now)
 		if cur and SameTarget(c, cur) then pre = pre * 1.4 end
 		if self.LastAttacker and (c.Unit == self.LastAttacker) and now - self.LastHit < 6 then pre = pre * 2 end
 		if pinning and pinning(myBase, c.Unit or c.Npc or c.Ply, now) then pre = pre * 2 end -- it is fighting our infantry
+		pre = pre * Units.TollMult(self, c, now) -- it has been killing our side
 		if zPos then
 			local tp = c.Unit and c.Unit.Pos or (c.Npc or c.Ply or c.Ent):GetPos()
 			if tp:DistToSqr(zPos) < zr2 then pre = pre * 1.5 end
