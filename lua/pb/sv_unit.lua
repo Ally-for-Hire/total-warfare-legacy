@@ -93,7 +93,7 @@ Unit.__index = Unit
 Units.Meta = Unit
 
 local FAST_DT, SLOW_DT = 0.1, 0.5
-local FLIP_GIVEUP, FLIP_SETTLED = 16, 8 -- s flipped in all before giving up; s upright before the flip clock clears
+local FLIP_GIVEUP, FLIP_SETTLED, FLIP_SEEN_GIVEUP = 16, 8, 60 -- s flipped unseen before giving up; s upright before the clocks clear; s flipped in all
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
@@ -720,21 +720,27 @@ function Unit:SlowProbe(now)
 	end
 end
 
---- Upside down (up z < 0.25): unobserved, a small flank lift every 4 s (at most 6 per life, never in front of a player);
---- FLIP_GIVEUP s flipped in all and the unit dies "flipped". The clock clears only after FLIP_SETTLED s upright, so a
---- vehicle righted onto a slope it cannot hold, rolling straight back over, is not given a fresh clock each time.
---- True when the unit died.
+--- Upside down (up z < 0.25): a small flank lift every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
+--- flipped unseen, or FLIP_SEEN_GIVEUP s flipped in all, and the unit dies "flipped". Seen seconds spend neither lifts nor
+--- the unseen clock (live ws55: a vehicle flipped in view died before any unseen moment to right it). The clocks clear
+--- only after FLIP_SETTLED s upright, so a vehicle righted onto a slope it cannot hold, rolling straight back over, is not
+--- given fresh clocks each time. FlipTime is the flipped time in all. True when the unit died.
 function Unit:FlipStep(now)
 	if self.Baseplate:GetUp().z < 0.25 then
 		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
-		if self.FlipTime > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
-			self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-			if self:Unobserved() then self:Nudge(true) end
+		if self:Unobserved() then
+			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
+			if self.FlipUnseen > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
+				self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
+				self:Nudge(true)
+				print(string.format("[PB-flip] unit %s %s lift %d up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
+					self.Entry and self.Entry.Name or "?", self.Nudges, self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
+			end
 		end
-		if self.FlipTime > FLIP_GIVEUP then self:Die("flipped") return true end
+		if (self.FlipUnseen or 0) > FLIP_GIVEUP or self.FlipTime > FLIP_SEEN_GIVEUP then self:Die("flipped") return true end
 	elseif self.FlipTime > 0 then
 		self.UprightSince = self.UprightSince or now
-		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.UprightSince = 0, nil end
+		if now - self.UprightSince >= FLIP_SETTLED then self.FlipTime, self.FlipUnseen, self.UprightSince = 0, 0, nil end
 	end
 	return false
 end

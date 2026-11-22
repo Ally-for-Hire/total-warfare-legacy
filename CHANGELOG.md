@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle that flips while you are watching is no longer written off after 16 seconds: it gets its righting help once
+  out of sight.
 - Vehicles no longer drift off causeway edges at corners, and one that got wet plans a fresh dry way on instead of
   heading back across the same water.
 - On rolling maps the vehicle route network has fewer gaps: a gentle rise between two route points no longer splits them.

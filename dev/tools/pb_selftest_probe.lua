@@ -766,6 +766,25 @@ local function Setup()
 			PB.Nav.Request({}, Vector(0, 0, 0), Vector(math.huge, 0, 0), nil, function(_, Why) Log("inject: nav_inf answered %s", tostring(Why)) end)
 		end)
 	end
+	if Job.inject == "flip" then -- flip recovery (STATE 243): roll one moving vehicle onto its roof every 30 s from t=60 (4 in all)
+		local Done = 0
+		timer.Create("pbtest_flip", 30, 4, function()
+			if CurTime() < 60 then return end
+			for _, U in ipairs(PB.Units.All()) do
+				local Bp = U.Alive and not U.Fake and U.Baseplate
+				if IsValid(Bp) and not U.Flipped0 and Bp:GetUp().z > 0.9 then
+					U.Flipped0 = true
+					local A = Bp:GetAngles()
+					Bp:SetPos(Bp:GetPos() + Vector(0, 0, 60))
+					Bp:SetAngles(Angle(A.p, A.y, A.r + 180))
+					local Ph = Bp:GetPhysicsObject() if IsValid(Ph) then Ph:Wake() end
+					Done = Done + 1
+					Log("inject: flipped unit %s %s (%d)", tostring(U.Id), U.Entry and U.Entry.Name or "?", Done)
+					return
+				end
+			end
+		end)
+	end
 	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
 		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
 	end
