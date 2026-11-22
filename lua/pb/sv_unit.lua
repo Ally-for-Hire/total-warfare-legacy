@@ -722,6 +722,16 @@ function Unit:SlowProbe(now)
 	end
 end
 
+--- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
+--- An engine death also names the drivetrain state (Unit:DriveWhy: ACF's disable reason, fuel, broken links).
+local ENGINE_DEATH = { immobile = true, knocked_out = true }
+function Unit:DeathLog(now)
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	if ENGINE_DEATH[self.DeathWhy] then MsgN("[PB-death]   drive: " .. self:DriveWhy()) end
+	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
+end
+
 --- Upside down (up z < 0.25): a small flank lift every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
 --- flipped unseen, or FLIP_SEEN_GIVEUP s flipped in all, and the unit dies "flipped". Seen seconds spend neither lifts nor
 --- the unseen clock (live ws55: a vehicle flipped in view died before any unseen moment to right it). The clocks clear
@@ -813,11 +823,8 @@ function Unit:Die(why)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 	end
 	self.DeathWhy = why or "?"
-	-- One line per death so a "random" one can be told apart in console.log: a removal long after the last hit is not combat.
 	local now = CurTime()
-	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
-		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
-	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
+	self:DeathLog(now)
 	Units.DeathWhy = Units.DeathWhy or {} -- deaths by cause since load, uncapped (the live report's Counters.Deaths)
 	Units.DeathWhy[self.DeathWhy] = (Units.DeathWhy[self.DeathWhy] or 0) + 1
 	self:Shutdown()
