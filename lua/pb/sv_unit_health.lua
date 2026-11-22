@@ -5,7 +5,7 @@
 local CurTime, IsValid = CurTime, IsValid
 local Units = PB.Units
 local Unit = Units.Meta
-local UNSEEN_WINDOW = Units.K.UNSEEN_WINDOW
+local SPOT2 = Units.K.RELOCATE_DIST * Units.K.RELOCATE_DIST
 
 --- Do held zones and depots resupply (pb_resupply, sv_resupply.lua)? Then running dry is not death.
 function Units.DepotsOn() local cv = PB.CV.Resupply return cv ~= nil and cv:GetBool() end
@@ -108,6 +108,16 @@ function Unit:OutOfFight()
 	if weapons == 0 then return "disarmed" end
 end
 
+--- A hit from something it cannot see, counted per spot: the count starts again once the unit is RELOCATE_DIST from
+--- where it began, so standing where it keeps being hit is what BreakContact answers. One shell damages many parts:
+--- hits closer than 0.5 s are one.
+function Units.UnseenHit(u, now)
+	if now - (u.UnseenLast or -99) <= 0.5 then return end
+	local from = u.UnseenFrom
+	if not from or not u.Pos or u.Pos:DistToSqr(from) > SPOT2 then u.UnseenHits, u.UnseenFrom = 0, u.Pos end
+	u.UnseenHits, u.UnseenLast = (u.UnseenHits or 0) + 1, now
+end
+
 -- Damage attribution: who shot us (lets units react to unseen attackers).
 hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	local victim = ent.PB_Unit
@@ -120,12 +130,7 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 	local squad = squadOf and not attacker and (IsValid(inf) and squadOf(inf) or dmgInfo.GetAttacker and squadOf(dmgInfo:GetAttacker()))
 	if squad and squad.Base ~= victim.Base then victim.LastSquad, victim.LastSquadAt, victim.LastBy = squad, victim.LastHit, "s" .. tostring(squad.Id) end
 	if victim.Dormant then victim:WakeUp("hit") end
-	-- Hits from something it cannot see (one shell damages many parts: hits closer than 0.5 s are one) feed BreakContact.
-	local hitNow = CurTime()
-	if not (victim.Target and victim.Target.Visible) and hitNow - (victim.UnseenLast or -99) > 0.5 then
-		if hitNow - (victim.UnseenLast or -99) > UNSEEN_WINDOW then victim.UnseenHits = 0 end
-		victim.UnseenHits, victim.UnseenLast = (victim.UnseenHits or 0) + 1, hitNow
-	end
+	if not (victim.Target and victim.Target.Visible) then Units.UnseenHit(victim, CurTime()) end
 	victim.LastDmg = { Type = dmgInfo.GetDamageType and dmgInfo:GetDamageType() or 0, Class = IsValid(inf) and inf:GetClass() or "none", Amount = dmgInfo.GetDamage and dmgInfo:GetDamage() or 0, At = CurTime() }
 	if attacker and attacker ~= victim then
 		victim.LastAttacker, victim.LastBy, victim.HitFrom = attacker, attacker.Id, attacker.Pos

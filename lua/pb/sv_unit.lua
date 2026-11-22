@@ -120,7 +120,7 @@ local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 -- Constants the unit's other files (sv_unit_*.lua) share.
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
-Units.K.UNSEEN_WINDOW = 20 -- s: unseen hits this close together count as one attack (BreakContact)
+Units.K.RELOCATE_DIST = 700 -- u: a break-contact move; unseen hits count per spot this wide (BreakContact)
 
 function Units.All() return Units.List end
 function Units.Count() return #Units.List end

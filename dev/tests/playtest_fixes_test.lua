@@ -509,8 +509,20 @@ return function(check, root)
 	check(g:BreakContact(gClock) == true and g.SmokeUntil > gClock, "break contact: three unseen hits pop smoke and relocate")
 	local np = g.Order.Pos
 	check(math.abs(math.abs(np.y) - 700) < 1e-6 and math.abs(np.x + 200) < 1e-6 and g.Order.Relocated, "break contact: sideways to the threat, a little back, as the new hold point")
-	g.UnseenHits, g.UnseenLast = 3, gClock + 1
-	check(g:BreakContact(gClock + 1) == false, "break contact: not again inside the cooldown")
+	check(g:BreakContact(gClock + 1) == false, "break contact: the new spot starts with no unseen hits")
+	g.UnseenHits = 3
+	check(g:BreakContact(gClock + 1) == true, "break contact: hit three times at the new spot, it moves again at once (no cooldown)")
+	check(PB.Units.UnseenHit ~= nil, "break contact: Units.UnseenHit counts hits per spot")
+	if PB.Units.UnseenHit then
+		local h = { Pos = Vector(0, 0, 0) }
+		PB.Units.UnseenHit(h, 10) PB.Units.UnseenHit(h, 10.2) PB.Units.UnseenHit(h, 11) PB.Units.UnseenHit(h, 200)
+		check(h.UnseenHits == 3, "break contact: hits at one spot add up however far apart in time; one shell (0.5 s) is one hit")
+		h.Pos = Vector(800, 0, 0)
+		PB.Units.UnseenHit(h, 201)
+		check(h.UnseenHits == 1, "break contact: once it has moved off, the count starts again at the new spot")
+	end
+	local tsrc = io.open(root .. "lua/pb/sv_unit_tactics.lua"):read("*a")
+	check( not tsrc:find("COOLDOWN", 1, true) and not tsrc:find("UNSEEN_WINDOW", 1, true), "break contact: no window, no cooldown")
 	g.NextRelocate, g.Target = 0, { Visible = true }
 	check(g:BreakContact(gClock + 2) == false, "break contact: never while it can see the target")
 	g.Target = nil

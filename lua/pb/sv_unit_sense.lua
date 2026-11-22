@@ -532,8 +532,9 @@ function Unit:UpdateFire(now)
 	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).
 	if shield then
 		self.ShieldSince = self.ShieldSince or now
-		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint and self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then
-			self.ShieldSince, Units.Shielded = nil, (Units.Shielded or 0) + 1
+		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint then
+			if self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then Units.Shielded = (Units.Shielded or 0) + 1 end
+			self.ShieldSince = nil -- tried: another SHIELD_MAX of blocking before the next try
 		end
 	else
 		self.ShieldSince = nil
