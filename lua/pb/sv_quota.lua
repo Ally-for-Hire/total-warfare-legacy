@@ -32,6 +32,31 @@ function Q.AtCap(base, own)
 	return own >= base:GetMaxUnits() or Q.Used() >= Q.GlobalCap() or Q.OverShare(base, own) or false
 end
 
+-- Upgrades: a base at its cap with at least UPGRADE_RICH supply (near the 2500 ceiling, where income is lost) hands
+-- back its cheapest dormant vehicle no player is near once the best it can afford costs UPGRADE_GAIN times more.
+Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_EVERY = 2000, 1.5, 60
+--- The vehicle to recycle for an upgrade to one costing Top, or nil. PriceOf(entry) prices a vehicle; Nearest2(pos) is
+--- the squared distance to the nearest player, who must be farther than Far2.
+function Q.UpgradeVictim(mine, top, priceOf, nearest2, far2)
+	local best, bestP
+	for _, u in ipairs(mine) do
+		if u.Alive and u.Dormant and not u.Inserted and u.Entry then
+			local p = priceOf(u.Entry)
+			if p * Q.UPGRADE_GAIN <= top and (not bestP or p < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, p end
+		end
+	end
+	return best
+end
+
+--- The purchase options after an upgrade: only those costing at least Floor (the recycled vehicle's price x
+--- UPGRADE_GAIN), so the freed slot is not spent on the same cheap type; all of them when none reach it.
+function Q.UpgradeOptions(options, floor, priceOf)
+	if not floor then return options end
+	local kept = {}
+	for _, e in ipairs(options) do if priceOf(e) >= floor then kept[#kept + 1] = e end end
+	return #kept > 0 and kept or options
+end
+
 --- How many vehicles Base may field now (what the HUD shows, not the base's paper cap): its own cap, what the global
 --- cap leaves after the other bases' vehicles, held to its fair share while a rival is short of its own.
 function Q.CapNow(base, own)

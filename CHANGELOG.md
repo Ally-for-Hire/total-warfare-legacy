@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side at its vehicle limit no longer sits on supply it cannot spend: once it is near the 2500 ceiling it trades
+  its cheapest parked vehicle (never one a player is near) for a clearly better one, at most once a minute.
 - PB soldiers no longer run on the spot: one that is blocked, waiting or at its goal stands in its stance and
   starts running again when it moves, even while its squad keeps re-ordering it. One stuck for 4 s (on a cliff face,
   off the walkable ground) is nudged to a safe spot and routed again. A new soldier no longer shows a T-pose for its
