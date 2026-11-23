@@ -4,17 +4,17 @@
 -- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
 -- tested; the save is untrusted input (Clean).
 -- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, CK, Score } from kills on PB vehicles
--- (VK), soldiers (SK) and contract targets (CK, sv_contract.lua); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
+-- (VK), soldiers (SK), contract targets (CK, sv_contract.lua) and spot assists (AK: a vehicle they spotted died to someone else, sv_escort.lua); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
 -- (Bounty: a quarter of a vehicle's price, SOLDIER_BOUNTY a soldier).
 
 PB.Campaign = PB.Campaign or {}
 local C = PB.Campaign
 C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "pb_bases/campaign.json", 16, 100000, 256
-C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE = 5, 5, 0.25, 20
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE = 5, 5, 0.25, 20, 2
 C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
 
 --- A career's score from its kills.
-function C.ScoreOf(p) return p.VK * C.VEHICLE_SCORE + p.SK + p.CK * C.CONTRACT_SCORE end
+function C.ScoreOf(p) return p.VK * C.VEHICLE_SCORE + p.SK + p.CK * C.CONTRACT_SCORE + (p.AK or 0) * C.ASSIST_SCORE end
 
 local function Count(x) return type(x) == "number" and x == x and math.Clamp(math.floor(x), 0, C.MAX_COUNT) or 0 end
 local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
@@ -28,7 +28,7 @@ function C.Clean(data)
 	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
 		if np >= C.MAX_PLAYERS then break end
 		if type(sid) == "string" and #sid <= 24 and type(p) == "table" and type(p.Name) == "string" and #p.Name <= 32 then
-			local rec = { Name = p.Name, VK = Count(p.VK), SK = Count(p.SK), CK = Count(p.CK) }
+			local rec = { Name = p.Name, VK = Count(p.VK), SK = Count(p.SK), CK = Count(p.CK), AK = Count(p.AK) }
 			rec.Score = C.ScoreOf(rec)
 			out.Players[sid] = rec
 			np = np + 1
@@ -109,10 +109,10 @@ end
 --- this kill earned one.
 function C.Credit(roster, sid, name, kind)
 	local p = roster.Players[sid]
-	if not p then p = { Name = name, VK = 0, SK = 0, CK = 0, Score = 0 } roster.Players[sid] = p end
+	if not p then p = { Name = name, VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = p end
 	p.Name = string.sub(tostring(name), 1, 32)
 	local before = C.Title(p.Score)
-	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 else p.SK = p.SK + 1 end
+	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 elseif kind == "a" then p.AK = (p.AK or 0) + 1 else p.SK = p.SK + 1 end
 	p.Score = C.ScoreOf(p)
 	local after = C.Title(p.Score)
 	return p, after ~= before and after or nil
@@ -168,8 +168,8 @@ function C.Award(ply, kind)
 	local t = C.Today[sid]
 	if not t then t = { Kills = 0, Score = 0 } C.Today[sid] = t end
 	t.Name = rec.Name
-	if kind ~= "c" then t.Kills = t.Kills + 1 end
-	t.Score = t.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or 1)
+	if kind == "v" or kind == "s" then t.Kills = t.Kills + 1 end
+	t.Score = t.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or kind == "a" and C.ASSIST_SCORE or 1)
 	C.Badge(ply, rec)
 	return promo
 end
@@ -321,7 +321,16 @@ if hook and hook.Add then
 	hook.Add("PlayerDeath", "PB_Streak", function(ply) C.EndStreak(ply) end)
 	hook.Add("PB_UnitDied", "PB_Career", function(u)
 		local p = u.LastPly
-		if IsValid(p) and u.LastBy == "p" .. p:UserID() then C.OnKill(p, u.Base, u.Price or 100) end
+		local killer = IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil
+		if killer then C.OnKill(p, u.Base, u.Price or 100) end
+		local spotter = u.SpotBy -- spotted (sv_escort.lua pb_spot) and still marked: an assist unless the spotter killed it
+		if IsValid(spotter) and spotter ~= killer and (u.SpotUntil or 0) > CurTime() then
+			local mine = PB.PlayerBase and PB.PlayerBase(spotter)
+			if IsValid(mine) and IsValid(u.Base) and PB.BasesHostile(mine, u.Base) then
+				local promo = C.Award(spotter, "a")
+				if PB.NotifyPlayer then PB.NotifyPlayer(spotter, "Spot assist: +" .. C.ASSIST_SCORE .. (promo and (". Promoted to " .. promo .. "!") or "."), Color(255, 220, 90)) end
+			end
+		end
 	end)
 	hook.Add("PB_NPCKilled", "PB_Career", function(npc, attacker, inflictor)
 		local ply = PB.DamageCredit and PB.DamageCredit(attacker, inflictor)

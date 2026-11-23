@@ -88,6 +88,11 @@ return function(check, root)
 	check(camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "day report: a contract adds score, not a kill")
 	local best = camp.Report({ a = { Name = "A", Kills = 3, Score = 9 }, b = { Name = "B", Kills = 1, Score = 25 } })
 	check(best and best.Name == "B" and camp.Report({}) == nil, "day report: the best soldier of the day is the one who scored most")
+	local before = camp.ScoreOf(camp.Roster.Players["4242"])
+	camp.Award(ply, "a")
+	local rec = camp.Roster.Players["4242"]
+	check(rec.AK == 1 and rec.Score == before + camp.ASSIST_SCORE and camp.Today["4242"].Kills == 2, "spot assist: a spotted kill pays the spotter score, not a kill")
+	check(camp.Clean({ Players = { x = { Name = "Z", VK = 1, SK = 0, CK = 0, AK = 3 } } }).Players.x.AK == 3, "spot assist: assists are saved with the career")
 	camp.Load = savedLoad
 	local ace = {}
 	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")

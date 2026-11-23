@@ -197,7 +197,7 @@ function E.Spot(ply, now)
 	local u = E.SpotPick(eye, ply:GetAimVector(), Candidates, mine, PB.BasesHostile)
 	if u and util.TraceLine({ start = eye, endpos = u.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then u = nil end
 	if not u then return false, "No enemy in your sights." end
-	u.SpotUntil = now + E.SPOT_LIFE
+	u.SpotUntil, u.SpotBy = now + E.SPOT_LIFE, ply
 	local what
 	if u.Members then
 		PB.Intel.For(mine):See("s" .. u.Id, "inf", (PB.Infantry.Price and PB.Infantry.Price() or 45) * #u.Members / math.max(PB.CV.SquadSize:GetInt(), 1), u.Pos, now)
