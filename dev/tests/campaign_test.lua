@@ -83,6 +83,11 @@ return function(check, root)
 	camp.Roster.Players["4242"].Score = 10000
 	camp.Badge(ply)
 	check(nw.PB_Title == camp.TITLES[#camp.TITLES][2] and nw.PB_NextAt == 0, "career: the top title has no next one")
+	check(camp.Today["4242"] and camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE, "day report: the day keeps each player's kills and score")
+	camp.Award(ply, "c")
+	check(camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "day report: a contract adds score, not a kill")
+	local best = camp.Report({ a = { Name = "A", Kills = 3, Score = 9 }, b = { Name = "B", Kills = 1, Score = 25 } })
+	check(best and best.Name == "B" and camp.Report({}) == nil, "day report: the best soldier of the day is the one who scored most")
 	camp.Load = savedLoad
 	local ace = {}
 	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")

@@ -150,10 +150,26 @@ function C.EndStreak(ply)
 	if ply.SetNW2Int then ply:SetNW2Int("PB_Streak", 0) end
 end
 
---- Puts a kill of Kind on Ply's career and badge. Returns the new title when this kill earned one.
+-- This map day's record per SteamID64 ({Name, Kills, Score}), reported and cleared when the day is scored.
+C.Today = C.Today or {}
+
+--- The player who scored most in Today, or nil.
+function C.Report(today)
+	local best
+	for _, t in pairs(today) do if not best or t.Score > best.Score then best = t end end
+	return best
+end
+
+--- Puts a kill of Kind on Ply's career, badge and day. Returns the new title when this kill earned one.
 function C.Award(ply, kind)
-	local rec, promo = C.Credit(C.Load(), ply:SteamID64(), ply:Nick(), kind)
+	local sid = ply:SteamID64()
+	local rec, promo = C.Credit(C.Load(), sid, ply:Nick(), kind)
 	C.Dirty = true
+	local t = C.Today[sid]
+	if not t then t = { Kills = 0, Score = 0 } C.Today[sid] = t end
+	t.Name = rec.Name
+	if kind ~= "c" then t.Kills = t.Kills + 1 end
+	t.Score = t.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or 1)
 	C.Badge(ply, rec)
 	return promo
 end
@@ -241,6 +257,13 @@ function C.EndDay(winner)
 	if not winner then return end
 	C.Save()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
+	local best = C.Report(C.Today)
+	if best and PB.Notify then PB.Notify("Best soldier of the day: " .. best.Name .. " (" .. best.Kills .. " kills, +" .. best.Score .. ").", Color(255, 220, 90)) end
+	for _, p in ipairs(PB.NotifyPlayer and player.GetHumans() or {}) do
+		local t = C.Today[p:SteamID64()]
+		if t then PB.NotifyPlayer(p, "Your day: " .. t.Kills .. " kills, +" .. t.Score .. " score.", Color(255, 220, 90)) end
+	end
+	C.Today = {}
 end
 
 -- The round clock (5 s): on a win the day is scored at once, and 20 s later the war starts over around any player.
