@@ -22,6 +22,7 @@ function PB.Blast(pos, filler, attacker, inflictor)
 		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(attacker, inflictor or attacker))
 	end)
 	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
+	if PB.Fort and PB.Fort.Wreck then PB.Fort.Wreck(pos, PB.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
 end
 
 --- A screen of radius R at Pos for Life s from Now.

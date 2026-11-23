@@ -27,4 +27,11 @@ return function(check, root)
 	check(Src("lua/pb/sv_unit_tactics.lua"):find("Strike.Blocks", 1, true) and Src("lua/pb/sv_infantry_cover.lua"):find("Strike.Blocks", 1, true),
 		"fort: hull-down search and infantry cover count placed cover")
 	sValue.Screens = {}
+	-- Blasts wreck cover: every barrier within BREAK_R of a PB explosion is thrown and goes.
+	local function Piece(x) return { Valid = true, GetPos = function() return Vector(x, 0, 0) end } end
+	local near1, near2, far = Piece(50), Piece(-120), Piece(900)
+	local hit = PB.Fort.Hit({ near1, far, near2 }, Vector(0, 0, 0), PB.Fort.BREAK_R)
+	check(#hit == 2 and hit[1] == near1 and hit[2] == near2, "fort: a blast wrecks the barriers within reach, not the rest")
+	local h = io.open(root .. "lua/pb/sv_strike.lua", "rb") local strike = h:read("*a") h:close()
+	check(strike:find("PB.Fort.Wreck(pos", 1, true), "fort: every PB explosion can wreck cover")
 end

@@ -32,6 +32,38 @@ local function Alive(site)
 	return list
 end
 
+-- A PB explosion (PB.Blast) wrecks the barriers within BREAK_R: each is thrown clear and removed WRECK_LIFE s later,
+-- its blockers going with it; the site builds a new piece in its slot.
+F.BREAK_R, F.WRECK_LIFE, F.THROW = 160, 8, 450
+
+--- The pieces of List within R of Pos.
+function F.Hit(list, pos, r)
+	local out, r2 = {}, r * r
+	for _, e in ipairs(list) do if IsValid(e) and e:GetPos():DistToSqr(pos) < r2 then out[#out + 1] = e end end
+	return out
+end
+
+--- Wrecks every placed barrier within R of Pos.
+function F.Wreck(pos, r)
+	for _, list in pairs(F.Pieces) do
+		for _, e in ipairs(F.Hit(list, pos, r)) do
+			if not e.PB_Wrecked then
+				e.PB_Wrecked = true
+				e:SetNW2Bool("PB_Fort", false)
+				local ph = e:GetPhysicsObject()
+				if IsValid(ph) then
+					ph:EnableMotion(true)
+					local d = e:GetPos() - pos
+					d.z = math.abs(d.z) + 60
+					d:Normalize()
+					ph:ApplyForceCenter(d * ph:GetMass() * F.THROW)
+				end
+				SafeRemoveEntityDelayed(e, F.WRECK_LIFE)
+			end
+		end
+	end
+end
+
 local function EnemyYaw(owner, pos)
 	local best, bd = nil, math.huge
 	for _, b in ipairs(PB.ActiveBases()) do
