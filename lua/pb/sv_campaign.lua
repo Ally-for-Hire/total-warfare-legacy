@@ -54,14 +54,16 @@ function C.Rank(s) return math.Clamp(3 + math.floor(((s.Wins or 0) - (s.Losses o
 
 local function Worth(b) return b:GetZonesHeld() * 100 + b:GetUnitCount() * 20 + b:GetPoints() / 10 end
 
---- Scores a day among Bases (two or more): every side's record gets the day, the leader a win, the rest a loss.
---- Returns the winner's name.
-function C.Score(roster, bases)
+--- Scores a day among Bases (two or more): every side's record gets the day, the leader (or Winner, a round's) a
+--- win, the rest a loss. Returns the winner's name.
+function C.Score(roster, bases, winner)
 	if #bases < 2 then return nil end
-	local best, bw = nil, -math.huge
-	for _, b in ipairs(bases) do
-		local w = Worth(b)
-		if w > bw then best, bw = b, w end
+	local best, bw = winner, -math.huge
+	if not best then
+		for _, b in ipairs(bases) do
+			local w = Worth(b)
+			if w > bw then best, bw = b, w end
+		end
 	end
 	roster.Day = roster.Day + 1
 	for _, b in ipairs(bases) do
@@ -127,6 +129,30 @@ function C.Summary(roster)
 	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(t, ", ")
 end
 
+-- Rounds: a side holding DOMINANCE of the zones (and at least 2) for ROUND_HOLD s wins the day (RoundStep "win");
+-- ROUND_WARN s before, the map is told once ("warn"). Another side taking the grip, or nobody holding it, resets it.
+C.DOMINANCE, C.ROUND_HOLD, C.ROUND_WARN = 0.75, 180, 60
+
+--- The base holding DOMINANCE of Owners (each zone's owner base, or false for neutral), or nil.
+function C.Dominant(owners)
+	local n, count, best, bc = #owners, {}, nil, 0
+	for _, o in ipairs(owners) do
+		if o then
+			count[o] = (count[o] or 0) + 1
+			if count[o] > bc then best, bc = o, count[o] end
+		end
+	end
+	if bc >= 2 and bc >= n * C.DOMINANCE then return best end
+end
+
+function C.RoundStep(st, dom, dt)
+	if dom ~= st.Dom then st.Dom, st.Hold, st.Warned = dom, 0, nil end
+	if not dom then st.Hold = 0 return nil end
+	st.Hold = st.Hold + dt
+	if st.Hold >= C.ROUND_HOLD then st.Winner = dom return "win" end
+	if not st.Warned and st.Hold >= C.ROUND_HOLD - C.ROUND_WARN then st.Warned = true return "warn" end
+end
+
 --- What PB Command shows: { Day, Sides = { { Name, Wins, Losses, Rank (word), Color }, ... } }, best record first.
 function C.View(roster)
 	local sides = {}
@@ -165,16 +191,45 @@ function C.NextCfg(cfg)
 	return s and C.Cfg(s, cfg) or cfg
 end
 
---- Scores the running war's day once (War.End, map change, shutdown) and saves.
-function C.EndDay()
+--- Scores the running war's day once (War.End, map change, shutdown; Winner: a round's) and saves.
+function C.EndDay(winner)
+	if C.Scored then C.Scored = nil return end -- a round already scored this war
 	local bases = {}
 	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then bases[#bases + 1] = b end end
 	local roster = C.Load()
-	local winner = C.Score(roster, bases)
+	winner = C.Score(roster, bases, winner)
 	if not winner then return end
 	C.Save()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
 end
+
+-- The round clock (5 s): on a win the day is scored at once, and 20 s later the war starts over around any player.
+C.Round = C.Round or {}
+local function RoundTick()
+	local st = C.Round
+	if st.Over or not (PB.CV.WarRounds and PB.CV.WarRounds:GetBool()) then return end
+	local war = 0
+	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then war = war + 1 end end
+	if war < 2 then C.Round = {} return end
+	local owners = {}
+	for _, z in ipairs(PB.Zones.All()) do local o = z:GetOwnerBase() owners[#owners + 1] = IsValid(o) and o or false end
+	local ev = C.RoundStep(st, C.Dominant(owners), 5)
+	if ev == "warn" and PB.Notify then
+		PB.Notify(st.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
+	elseif ev == "win" then
+		st.Over = true
+		C.EndDay(st.Winner)
+		C.Scored = true
+		if PB.Notify then PB.Notify(st.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end
+		timer.Simple(20, function()
+			local host = player.GetHumans()[1]
+			if PB.War and PB.War.End then PB.War.End(host) end
+			C.Round = {}
+			if IsValid(host) and PB.War.Start then PB.War.Start(host, { sides = war }) end
+		end)
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTick) end
 
 --- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier).
 function C.OnKill(ply, victim, price)

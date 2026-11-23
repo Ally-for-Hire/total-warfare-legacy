@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Victory: a side that holds three quarters of the zones for 3 minutes wins the day (with a 1-minute warning), and the war starts over with the campaign's armies (pb_war_rounds 0 turns it off).
 - Contracts: your side is offered the enemy's most valuable vehicle as a target, marked in gold on your HUD and war map; destroying it pays your side half its price and counts on your career.
 - Player careers: your kills build a record and a title (Private to Colonel) that last across maps, and each kill on an enemy of your side earns your side supply.
 - A side buys a rifle squad for every transport or IFV that has none, so carriers drive loaded.

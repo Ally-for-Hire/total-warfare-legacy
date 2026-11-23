@@ -47,6 +47,17 @@ return function(check, root)
 	check(v2.Players[1].Name == "Ana" and v2.Players[1].Title == camp.Title(rec.Score) and #v2.Players == 2, "career: the campaign card lists the best players first")
 	local cl = camp.Clean({ Players = { ["1"] = { Name = "X", VK = 2, SK = -1 }, bad = 5, ["2"] = { Name = 7 } } })
 	check(cl.Players["1"] and cl.Players["1"].SK == 0 and cl.Players["1"].Score == 2 * camp.VEHICLE_SCORE and not cl.Players["2"], "career: a damaged save keeps only sane player records")
+	-- Rounds: a side holding most of the map for ROUND_HOLD s wins the day; the clock resets when it loses its grip.
+	local wa, wb = { Valid = true }, { Valid = true }
+	check(camp.Dominant({ wa, wa, wa, wb }) == wa, "round: three of four zones is dominance")
+	check(camp.Dominant({ wa, wa, wb, wb }) == nil and camp.Dominant({ wa }) == nil, "round: half the map, or a single zone, is not")
+	check(camp.Dominant({ wa, wa, wa, false }) == wa, "round: neutral zones count against nobody but the share")
+	local st = {}
+	check(camp.RoundStep(st, wa, 10) == nil and st.Hold == 10, "round: holding starts the clock")
+	check(camp.RoundStep(st, wa, camp.ROUND_HOLD - 70) == "warn" and camp.RoundStep(st, wa, 1) == nil, "round: the map hears when a win is near, once")
+	check(camp.RoundStep(st, nil, 5) == nil and st.Hold == 0, "round: losing the grip resets the clock")
+	camp.RoundStep(st, wb, camp.ROUND_HOLD - 1)
+	check(camp.RoundStep(st, wb, 2) == "win" and st.Winner == wb, "round: holding long enough wins the day")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
