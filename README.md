@@ -158,6 +158,7 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   the nearest friendly squad to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
+- **Mines:** "Bury a mine where I aim" (or `pb_mine`): an anti-tank mine for your side, 10 supply, 4 each.
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;

@@ -13,6 +13,8 @@
 -- with it) sets it off as a PB.Blast of MINE_FILLER kg. A capture does not change sides: the old owner's mines stay live.
 -- Counterplay: a hostile squad within SAP_R of a mine defuses it (one per squad per fort pass), and any damage to a mine
 -- (a shot, a blast) sets it off where it lies. Either way the field is known (F.Known).
+-- Players lay mines too (pb_mine, PB menu): on the ground they aim at within PLACE_R, out of a vehicle, MINE_COST from
+-- their side's supply (no reserve kept), up to PLAYER_MINES each; the mine is their side's, like an engineer's.
 
 PB.Fort = PB.Fort or {}
 local F = PB.Fort
@@ -128,6 +130,31 @@ local function Blow(i, defused)
 	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
 	if #known >= F.KNOWN_MAX then table.remove(known, 1) end
 	known[#known + 1] = { X = m.X, Y = m.Y, Base = m.Base, Until = now + F.KNOWN_LIFE }
+end
+
+F.PLACE_R, F.PLAYER_MINES = 250, 4
+
+--- Whether a player may bury a mine Dist from them on ground (HitWorld) with Points of side supply and Laid mines down.
+--- Returns true, or false and why.
+function F.CanPlace(dist, hitWorld, points, laid)
+	if laid >= F.PLAYER_MINES then return false, "You already have " .. laid .. " mines down." end
+	if dist > F.PLACE_R then return false, "Aim at the ground closer to you." end
+	if not hitWorld then return false, "Mines go in the ground." end
+	if points < F.MINE_COST then return false, "Your side needs " .. F.MINE_COST .. " supply for a mine." end
+	return true
+end
+
+function F.PlayerMine(ply)
+	local side = IsValid(ply) and PB.PlayerBase(ply)
+	if not IsValid(side) then return false, "Join a side first (PB menu)." end
+	if ply:InVehicle() then return false, "Get out of the vehicle to dig a mine in." end
+	if #F.Mines >= F.MINE_MAX then return false, "The map holds as many mines as it can." end
+	local tr = ply:GetEyeTrace()
+	local ok, why = F.CanPlace(tr.HitPos:Distance(ply:GetPos()), tr.HitWorld and tr.HitNormal.z > 0.7, side:GetPoints(), MinesAt(ply, side))
+	if not ok then return false, why end
+	if PB.Units.Wet(tr.HitPos.x, tr.HitPos.y, tr.HitPos.z, true) then return false, "Not in water." end
+	Lay(ply, side, tr.HitPos.x, tr.HitPos.y, tr.HitPos.z)
+	return true
 end
 
 --- Sets off every mine a hostile vehicle stands on.
@@ -253,6 +280,12 @@ end
 if timer and timer.Create then
 	timer.Create("PB_Fort", 5, 0, function() F.Think(CurTime()) end)
 	timer.Create("PB_Mines", 0.25, 0, F.MineTick)
+end
+if concommand and concommand.Add then
+	concommand.Add("pb_mine", function(ply)
+		local ok, why = F.PlayerMine(ply)
+		if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
+	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
 if hook and hook.Add then
 	hook.Add("EntityTakeDamage", "PB_Mines", function(e)

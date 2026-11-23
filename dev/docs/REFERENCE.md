@@ -130,6 +130,7 @@ when it is out of date).
 | `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/dev/cl_live.lua |
 | `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/dev/sv_live.lua |
 | `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
+| `pb_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/pb/sv_fort.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at (or zone index [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
 | `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |

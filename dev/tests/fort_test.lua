@@ -70,4 +70,12 @@ return function(check, root)
 	check(PB.Fort.Sapper({ Sq(100, ally), Sq(900, foe) }, mine, Hostile) == nil, "mines: friendly squads and distant foes do not defuse")
 	local f2 = io.open(root .. "lua/pb/sv_fort.lua", "rb") local ft2 = f2:read("*a") f2:close()
 	check(ft2:find('"EntityTakeDamage", "PB_Mines"', 1, true), "mines: shooting a mine sets it off")
+	-- Players lay mines too: on the ground within reach, from their side's supply, up to PLAYER_MINES each.
+	local F = PB.Fort
+	check(F.CanPlace(100, true, F.MINE_COST, 0) == true, "mines: a player buries one on the ground at their feet")
+	check(select(2, F.CanPlace(F.PLACE_R + 1, true, 999, 0)):find("closer"), "mines: not out of reach")
+	check(select(2, F.CanPlace(100, false, 999, 0)):find("ground"), "mines: only on the ground")
+	check(select(2, F.CanPlace(100, true, F.MINE_COST - 1, 0)):find("supply"), "mines: paid from the side's supply")
+	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
+	check(ft2:find('"pb_mine"', 1, true) and Src("lua/pb/cl_menu.lua"):find('"pb_mine"', 1, true), "mines: pb_mine and a menu button")
 end
