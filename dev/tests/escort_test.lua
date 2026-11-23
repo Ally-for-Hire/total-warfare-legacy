@@ -114,4 +114,11 @@ return function(check, root)
 	check(not r(false, 300, false, true) and not r(true, 300, true, true), "escort ride: off when the player gets out or the squad is in a fight")
 	local esc = Src("lua/pb/sv_escort.lua")
 	check(esc:find(".Mount(s,", 1, true) and esc:find(".Dismount(s,", 1, true), "escort ride: uses the tank riders' mount and dismount")
+	-- Captured orders: a player who kills an enemy officer learns where that side's vehicles and squads near him are.
+	local foeBase, otherBase = { Valid = true }, { Valid = true }
+	local tank, squadNear, far2, other, wreck = { Base = foeBase, Pos = Vector(1000, 0, 0) }, { Base = foeBase, Pos = Vector(0, 2000, 0), Members = { 1 } },
+		{ Base = foeBase, Pos = Vector(9000, 0, 0) }, { Base = otherBase, Pos = Vector(500, 0, 0) }, { Base = foeBase, Pos = Vector(100, 0, 0), Alive = false }
+	local got2 = e.OrdersReveal and e.OrdersReveal({ tank, squadNear, far2, other, wreck, { Base = foeBase, Pos = Vector(50, 0, 0), Members = {} } }, foeBase, Vector(0, 0, 0)) or {}
+	check(#got2 == 2 and got2[1] == tank and got2[2] == squadNear, "orders: the officer's side's forces near him are revealed (not far ones, other sides, wrecks or empty squads)")
+	check(esc:find('"PB_Orders"', 1, true) and esc:find("PB_Officer", 1, true), "orders: taken off a dead officer")
 end

@@ -215,6 +215,35 @@ end
 
 local spotAt = setmetatable({}, { __mode = "k" })
 local Candidates = {}
+local function Gather()
+	local n = 0
+	for _, u in ipairs(PB.Units.All()) do n = n + 1 Candidates[n] = u end
+	for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do n = n + 1 Candidates[n] = sq end
+	for i = n + 1, #Candidates do Candidates[i] = nil end
+	return Candidates
+end
+--- Tags U (a unit or squad) on every HUD for Life s and tells Mine's general. Returns what it is, for the radio.
+local function Reveal(u, mine, ply, now, life)
+	u.SpotUntil, u.SpotBy = now + life, ply
+	if u.Members then
+		PB.Intel.For(mine):See("s" .. u.Id, "inf", (PB.Infantry.Price and PB.Infantry.Price() or 45) * #u.Members / math.max(PB.CV.SquadSize:GetInt(), 1), u.Pos, now)
+		return "infantry squad"
+	end
+	PB.Intel.For(mine):See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+	return u.Role or "vehicle"
+end
+
+-- Captured orders: a player who kills an enemy officer takes his orders: every live vehicle and squad of the officer's
+-- side within ORDERS_R of him is tagged for the player's side for ORDERS_LIFE s.
+E.ORDERS_R, E.ORDERS_LIFE = 4000, 45
+--- Units and squads of Base within ORDERS_R of Pos (alive, squads with soldiers).
+function E.OrdersReveal(list, base, pos)
+	local out, r2 = {}, E.ORDERS_R * E.ORDERS_R
+	for _, u in ipairs(list) do
+		if u.Base == base and u.Alive ~= false and u.Pos and not (u.Members and #u.Members == 0) and u.Pos:DistToSqr(pos) <= r2 then out[#out + 1] = u end
+	end
+	return out
+end
 --- Ply spots what they aim at. Returns true and the unit, or false and why (nil: still on cooldown, say nothing).
 function E.Spot(ply, now)
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
@@ -222,11 +251,7 @@ function E.Spot(ply, now)
 	if now < (spotAt[ply] or 0) then return false, nil end
 	spotAt[ply] = now + E.SPOT_COOLDOWN
 	local eye = ply:GetShootPos()
-	local n = 0
-	for _, u in ipairs(PB.Units.All()) do n = n + 1 Candidates[n] = u end
-	for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do n = n + 1 Candidates[n] = sq end
-	for i = n + 1, #Candidates do Candidates[i] = nil end
-	local u = E.SpotPick(eye, ply:GetAimVector(), Candidates, mine, PB.BasesHostile)
+	local u = E.SpotPick(eye, ply:GetAimVector(), Gather(), mine, PB.BasesHostile)
 	if u and util.TraceLine({ start = eye, endpos = u.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then u = nil end
 	if not u then
 		-- Nothing to spot: at open ground the player's escort holds there; at their feet it falls back in (E.HoldOrder).
@@ -236,15 +261,7 @@ function E.Spot(ply, now)
 		if r == "follow" then return false, "Your escort falls back in on you." end
 		return false, "No enemy in your sights."
 	end
-	u.SpotUntil, u.SpotBy = now + E.SPOT_LIFE, ply
-	local what
-	if u.Members then
-		PB.Intel.For(mine):See("s" .. u.Id, "inf", (PB.Infantry.Price and PB.Infantry.Price() or 45) * #u.Members / math.max(PB.CV.SquadSize:GetInt(), 1), u.Pos, now)
-		what = "infantry squad"
-	else
-		PB.Intel.For(mine):See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
-		what = u.Role or "vehicle"
-	end
+	local what = Reveal(u, mine, ply, now, E.SPOT_LIFE)
 	local m = math.floor(eye:Distance(u.Pos) * 0.01905)
 	PB.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. what .. " " .. m .. " m away.", Color(255, 150, 60))
 	local wing, squad, sent = WingOf(ply), E.Of(ply), nil
@@ -299,6 +316,17 @@ if concommand then
 end
 if hook then
 	hook.Add("PlayerDisconnected", "PB_EscortRelease", function(ply) E.Release(E.Of(ply)) end)
+	hook.Add("PB_NPCKilled", "PB_Orders", function(npc, attacker)
+		local sq = npc.PB_Officer and npc.PB_Squad
+		if not (sq and IsValid(attacker) and attacker:IsPlayer() and IsValid(sq.Base)) then return end
+		local mine = PB.PlayerBase and PB.PlayerBase(attacker)
+		if not (IsValid(mine) and PB.BasesHostile(mine, sq.Base)) then return end
+		local list, now = E.OrdersReveal(Gather(), sq.Base, npc:GetPos()), CurTime()
+		for _, u in ipairs(list) do Reveal(u, mine, attacker, now, E.ORDERS_LIFE) end
+		if #list > 0 and PB.NotifySide then
+			PB.NotifySide(mine, attacker:Nick() .. " took orders off a dead " .. sq.Base:GetFactionName() .. " officer: " .. #list .. " enemy positions marked.", Color(255, 150, 60))
+		end
+	end)
 	hook.Add("PlayerButtonDown", "PB_Spot", function(ply, button)
 		if button ~= ply:GetInfoNum("pb_spot_key", MOUSE_MIDDLE or 109) then return end
 		local ok, why = E.Spot(ply, CurTime())
