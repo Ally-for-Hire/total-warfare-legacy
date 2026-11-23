@@ -532,18 +532,11 @@ local function DrawRadio(now)
 	end
 end
 
--- The side's contract target (sv_contract.lua, NW2 "PB_Contract"; zero = none): a gold diamond and its distance.
-local ContractLabel, ContractAt = "", 0
-local function DrawContract(now)
-	local lp = LocalPlayer()
-	if not IsValid(lp) then return end
-	local v = lp:GetNW2Vector("PB_Contract", vector_origin)
+-- Gold marks with their distance: the side's contract target (sv_contract.lua, NW2 PB_Contract) and the supply drop
+-- (sv_drop.lua, Global2 PB_Drop); zero = none.
+local function DrawMark(v, lift, label)
 	if v.x == 0 and v.y == 0 and v.z == 0 then return end
-	if now >= ContractAt then
-		ContractAt = now + 0.5
-		ContractLabel = PB.L("hud.contract", "CONTRACT  %d m", floor(lp:GetPos():Distance(v) * 0.01905))
-	end
-	ScreenPos:SetUnpacked(v.x, v.y, v.z + 220)
+	ScreenPos:SetUnpacked(v.x, v.y, v.z + lift)
 	local s = ScreenPos:ToScreen()
 	if not s.visible then return end
 	local x, y = s.x, s.y
@@ -551,8 +544,23 @@ local function DrawContract(now)
 	surface.DrawRect(x - 9, y - 9, 18, 18)
 	surface.SetDrawColor(255, 200, 60, 255)
 	surface.DrawOutlinedRect(x - 7, y - 7, 14, 14, 2)
-	local tw = Measure("PB_Small", ContractLabel)
-	Text(ContractLabel, x - tw / 2, y + 12, 255, 200, 60, 255)
+	local tw = Measure("PB_Small", label)
+	Text(label, x - tw / 2, y + 12, 255, 200, 60, 255)
+end
+
+local ContractLabel, DropLabel, MarkAt = "", "", 0
+local function DrawContract(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	local cv, dv = lp:GetNW2Vector("PB_Contract", vector_origin), GetGlobal2Vector("PB_Drop", vector_origin)
+	if now >= MarkAt then
+		MarkAt = now + 0.5
+		local here = lp:GetPos()
+		ContractLabel = PB.L("hud.contract", "CONTRACT  %d m", floor(here:Distance(cv) * 0.01905))
+		DropLabel = PB.L("hud.drop", "SUPPLY DROP  %d m", floor(here:Distance(dv) * 0.01905))
+	end
+	DrawMark(cv, 220, ContractLabel)
+	DrawMark(dv, 60, DropLabel)
 end
 
 -- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.

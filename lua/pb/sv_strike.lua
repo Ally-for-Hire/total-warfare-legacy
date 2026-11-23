@@ -75,7 +75,7 @@ local function Ground(x, y, z)
 	return tr.Hit and tr.HitPos or Vector(x, y, z)
 end
 
-local function Smoke(pos, k)
+function S.Smoke(pos, k)
 	-- Three stacks across the screen: the cloud players see is the one the AI cannot see through.
 	for i = -1, 1 do
 		local e = ents.Create("env_smokestack")
@@ -111,7 +111,7 @@ function S.Call(base, kind, pos, now)
 	end
 	if kind == "smoke" then
 		S.Screen(pos, k.Radius, k.Delay + k.Life, now) -- blocks from the call: the shells are already in the air
-		timer.Simple(k.Delay, function() Smoke(pos, k) end)
+		timer.Simple(k.Delay, function() S.Smoke(pos, k) end)
 	else
 		timer.Simple(k.Delay - 2, function() sound.Play(WHISTLE, pos, 140, 100, 1) end)
 		for _ = 1, k.Shells do

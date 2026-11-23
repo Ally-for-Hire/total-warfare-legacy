@@ -62,6 +62,7 @@ when it is out of date).
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
 | `pb_squad_size` | 3 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
+| `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
@@ -149,6 +150,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
 | `PB_BaseRemoved` | lua/entities/pb_base/init.lua |
+| `PB_HotZone` | lua/pb/sv_war.lua |
 | `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |
@@ -201,6 +203,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_debug.lua` | PB flight recorder (server). |
 | `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
+| `lua/pb/sv_drop.lua` | Supply drops: every new hot zone (sv_war.lua NewHot, hook PB_HotZone) gets a supply crate dropped into it under a smoke column. |
 | `lua/pb/sv_dupecodec.lua` | Pure-Lua reader for AdvDupe2 revision-5 dupe files. |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |

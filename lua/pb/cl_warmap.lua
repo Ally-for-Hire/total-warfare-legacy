@@ -400,6 +400,13 @@ function PANEL:Paint(w, h)
 		local x, y = WM.ToView(cx, cy, half, size, cv.x, cv.y)
 		Ring(ox + x, oy + y, 9 + 3 * pulse, 16, 0, 6.2832, 255, 200, 60, 255)
 	end
+	-- The supply drop (sv_drop.lua): a pale gold double ring.
+	local dv = GetGlobal2Vector("PB_Drop", vector_origin)
+	if dv.x ~= 0 or dv.y ~= 0 then
+		local x, y = WM.ToView(cx, cy, half, size, dv.x, dv.y)
+		Ring(ox + x, oy + y, 7, 16, 0, 6.2832, 255, 230, 140, 255)
+		Ring(ox + x, oy + y, 12 + 2 * pulse, 16, 0, 6.2832, 255, 230, 140, 160)
+	end
 
 	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.
 	for i = 1, self.Nz do

@@ -143,6 +143,7 @@ local function NewHot(now, last, bases)
 	MarkHot(War.Hot, false)
 	War.Hot, War.HotUntil = i and zones[i] or nil, now + last
 	MarkHot(War.Hot, true)
+	hook.Run("PB_HotZone", War.Hot)
 	if War.Hot then
 		local name = War.Hot.GetZoneName and War.Hot:GetZoneName() or "A zone"
 		print(string.format("[PB] hot zone: %s for %d s", name, last))
@@ -155,6 +156,7 @@ PB.Sched.Every("war_director", 30, function(now)
 	local hotFor = PB.CV.HotZone and PB.CV.HotZone:GetFloat() or 0
 	if #bases < 2 or hotFor <= 0 then
 		MarkHot(War.Hot, false)
+		if War.Hot then hook.Run("PB_HotZone", nil) end
 		War.Hot = nil
 	elseif not IsValid(War.Hot) or now >= (War.HotUntil or 0) then NewHot(now, hotFor, bases) end
 	if #bases < 2 then
