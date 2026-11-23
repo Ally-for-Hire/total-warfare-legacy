@@ -95,6 +95,11 @@ def main():
             r = subprocess.run([luajit, "dev/tools/bench/pb_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
             out = (r.stdout + r.stderr).strip().splitlines()
             errs = [l.strip() for l in out if "ERROR" in l]
+            # The park scenario has nothing to do, so every unit must go dormant: otherwise it measures something else (it
+            # measured a standoff for weeks once guns engaged at any range they could see: STATE 306).
+            park = next((out[i + 2].split() for i, l in enumerate(out) if l.startswith("park:") and i + 2 < len(out)), [])
+            asleep = bool(park) and park[-1] == "2/2"
+            if not errs and not asleep: errs = ["park: not every unit went dormant (" + (park[-1] if park else "no row") + "); the scenario no longer measures dormancy"]
             results.append(step("bench smoke", r.returncode == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
 
     if internal:

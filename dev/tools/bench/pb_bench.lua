@@ -133,16 +133,20 @@ end
 
 -- Scenarios ---------------------------------------------------------------------------------------------------------------
 -- Two armies (sides A and B) of N/2 vehicles each, one human somewhere. Orders are given once all are active.
+-- FAR_GAP / FAR_HUMAN: out of sight. A vehicle with a real gun engages at any range it can see (Unit:EngageRange: the map size, 60000
+-- on the boundless mock world) and the mock has no cover, so armies 30000 apart stayed locked on each other and park
+-- measured a standoff (no unit ever slept) instead of nothing to do.
+local FAR_GAP, FAR_HUMAN = 90000, { 0, -90000 }
 local SCEN = {
-	park = { Doc = "both armies hold their ground, far apart (nothing to do)", Gap = 30000, Order = "hold", HumanAt = { 0, 60000 } },
-	park_awake = { Doc = "as park, dormancy off (pb_unit_sleep 0): the cost dormancy removes", Gap = 30000, Order = "hold",
-		HumanAt = { 0, 60000 }, CV = { pb_unit_sleep = 0 } },
-	travel = { Doc = "both armies drive 20000 u to goals, never meeting, human far away", Gap = 30000, Order = "travel", HumanAt = { 0, 60000 }, Settle = 8 },
-	travel_ghost = { Doc = "as travel, ghost travel on (pb_ghost_travel 1)", Gap = 30000, Order = "travel", HumanAt = { 0, 60000 },
+	park = { Doc = "both armies hold their ground, far apart (nothing to do)", Gap = FAR_GAP, Order = "hold", HumanAt = FAR_HUMAN },
+	park_awake = { Doc = "as park, dormancy off (pb_unit_sleep 0): the cost dormancy removes", Gap = FAR_GAP, Order = "hold",
+		HumanAt = FAR_HUMAN, CV = { pb_unit_sleep = 0 } },
+	travel = { Doc = "both armies drive 20000 u to goals, never meeting, human far away", Gap = FAR_GAP, Order = "travel", HumanAt = FAR_HUMAN, Settle = 8 },
+	travel_ghost = { Doc = "as travel, ghost travel on (pb_ghost_travel 1)", Gap = FAR_GAP, Order = "travel", HumanAt = FAR_HUMAN,
 		CV = { pb_ghost_travel = 1 }, Settle = 8 },
-	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive 1): PB moves the vehicles, no physics", Gap = 30000, Order = "travel",
-		HumanAt = { 0, 60000 }, CV = { pb_fake_drive = 1 }, Settle = 8 },
-	fight = { Doc = "armies 3000 u apart hold and fire at each other", Gap = 3000, Order = "hold", HumanAt = { 0, 60000 } },
+	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive 1): PB moves the vehicles, no physics", Gap = FAR_GAP, Order = "travel",
+		HumanAt = FAR_HUMAN, CV = { pb_fake_drive = 1 }, Settle = 8 },
+	fight = { Doc = "armies 3000 u apart hold and fire at each other", Gap = 3000, Order = "hold", HumanAt = FAR_HUMAN },
 }
 local ORDER = { "park", "park_awake", "travel", "travel_ghost", "travel_fake", "fight" }
 
