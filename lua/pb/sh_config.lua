@@ -184,6 +184,7 @@ PB.Net = {
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
+	Strike = "pb_strike_fx", -- server -> client a strike landing (sv_strike.lua): kind, x, y, radius, seconds (war map)
 }
 
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties
@@ -217,7 +218,7 @@ end
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
 -- order of entries is the wire format; at most 31.
 PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
-	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving" }
+	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column", "mounted" }
 PB.TacticIdx = {}
 for I, W in ipairs(PB.Tactics) do PB.TacticIdx[W] = I end
 

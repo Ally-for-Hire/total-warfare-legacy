@@ -56,12 +56,16 @@ function E.Think(s)
 	return true
 end
 
---- Pings the zone nearest Ply's crosshair for Ply's side (Intel.Ping): its general values it more for a while.
+--- Marks the zone nearest Ply's crosshair (or Zone) for Ply's side (Intel.Ping): Kind "push" (default) makes its
+--- general value it more for a while, "ignore" writes it off.
 local PING_REACH2 = 3000 * 3000
-function E.Ping(ply)
+function E.Ping(ply, zone, kind)
 	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then ping an objective." end
+	-- A zone named outright (the war map's click) needs no aim.
+	local v = kind == "ignore" and PB.Intel.IGNORE_VALUE or nil
+	if IsValid(zone) and zone.PB_IsZone then PB.Intel.Ping(mine, zone, CurTime(), v) return true, zone end
 	local tr = ply:GetEyeTrace()
 	local at = tr and tr.Hit and tr.HitPos or ply:GetPos()
 	local best, bestD = nil, PING_REACH2
@@ -70,18 +74,22 @@ function E.Ping(ply)
 		if d < bestD then best, bestD = z, d end
 	end
 	if not best then return false, "Aim at (or near) a capture zone to ping it." end
-	PB.Intel.Ping(mine, best, CurTime())
+	PB.Intel.Ping(mine, best, CurTime(), v)
 	return true, best
 end
 
 if concommand then
-	concommand.Add("pb_ping", function(ply)
-		local ok, r = E.Ping(ply)
+	concommand.Add("pb_ping", function(ply, _, args)
+		local idx = tonumber(args and args[1])
+		local ignore = args and args[2] == "ignore"
+		local ok, r = E.Ping(ply, idx and Entity(idx) or nil, ignore and "ignore" or nil)
 		if PB.NotifyPlayer then
-			PB.NotifyPlayer(ply, ok and ("Your side will push for " .. (r.GetZoneName and r:GetZoneName() or "that zone") .. " for 2 minutes, when it can win it.") or r,
+			local name = ok and (r.GetZoneName and r:GetZoneName() or "that zone")
+			PB.NotifyPlayer(ply, ok and (ignore and ("Your side will leave " .. name .. " alone for 2 minutes.")
+				or ("Your side will push for " .. name .. " for 2 minutes, when it can win it.")) or r,
 				ok and Color(130, 230, 140) or nil)
 		end
-	end, nil, "Mark the capture zone you are aiming at as your side's objective for 2 minutes.")
+	end, nil, "Mark the capture zone you are aiming at (or zone index [push|ignore]) for your side for 2 minutes.")
 	concommand.Add("pb_request_escort", function(ply)
 		local ok, r = E.Request(ply)
 		if PB.NotifyPlayer then

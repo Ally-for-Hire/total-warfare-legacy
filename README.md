@@ -105,7 +105,7 @@ bundled entries refresh from ACF's packs on every map load.
 
 | Command / ConVar | |
 | --- | --- |
-| `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield, tuning, systems) |
+| `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |

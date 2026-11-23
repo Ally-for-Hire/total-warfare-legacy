@@ -213,6 +213,7 @@ Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState = Hostile, TEnt, TAlive, TSta
 local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local TraceOut = Trace.output
 local function Visible(from, to)
+	if PB.Strike and PB.Strike.Blocks(from, to) then return false end -- smoke screens (sv_strike.lua)
 	Trace.start, Trace.endpos = from, to
 	util.TraceLine(Trace)
 	return not TraceOut.Hit

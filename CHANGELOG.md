@@ -3,6 +3,18 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side buys a rifle squad for every transport or IFV that has none, so carriers drive loaded.
+- A vehicle's smoke launchers now blind the AI too: enemies lose sight of it behind its smoke.
+- Soldiers prefer to escort (and ride) transports and IFVs over tanks.
+- PB Command shows the campaign: the day and every army's wins, losses and rank.
+- Defensive fire: a side shells enemy vehicles taking one of its zones when none of its own are near; every barrage and smoke screen now shows on the war map until it ends.
+- Campaign: armies come back map after map with their names, colours and win/loss record; winners field aces, beaten sides regulars, and each war's end scores the day (pb_campaign_reset starts over).
+- Fortifications: held zones and bases slowly grow concrete barriers facing the enemy, from spare supply; tanks go hull-down behind them and soldiers take cover there.
+- Commander mode: on the war map, tell your side to push or ignore a zone, and right-click to call a barrage or smoke screen from your side's supply.
+- Mounted infantry: soldiers escorting a vehicle now ride on its hull while it travels, so they keep up with the armour, and jump off when the shooting starts, when they arrive, or when their ride is hit.
+- Off-map support: when a general sends its army in, it can spend supply on a smoke screen that hides the attack from the defenders (the AI really cannot see through it) and, against a strong defence with no friends nearby, an artillery barrage on the objective.
+- Platoons: vehicles sent to the same objective now travel together on one road, the ones in front easing off so the group arrives as one, and leapfrog once they meet the enemy. The HUD and war map show them as "column".
+- New war map: PB Command's Battlefield area now shows the whole war from above, with every base, zone and unit live, what each unit is doing, and where the fighting is. Click a zone to make it your side's objective. Scroll to zoom, drag to pan. Bind it with `bind m "pb_menu battlefield"`.
 - A side no longer scraps a healthy, freshly bought vehicle to free a slot for a rival whose replacement is already on its way.
 - Generals keep chasing an enemy they lost sight of while it is still believed worth it, and drop the chase once they look and it is gone, instead of forgetting it after a few seconds.
 - Vehicles learn the spots where they got hung up on the ground, not only where they hit a wall, so later vehicles spawn and route around them.

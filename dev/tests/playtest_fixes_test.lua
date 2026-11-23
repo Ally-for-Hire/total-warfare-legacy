@@ -339,7 +339,7 @@ return function(check, root)
 		local function V(id, x) return setmetatable({ Id = id, Alive = true, Base = "a", Pos = Vector(x, 0, 0), ThreatTime = 95,
 			ThreatPt = Vector(x + 3000, 0, 0), ThreatSpot = Vector(x, 0, 0), ThreatBy = false,
 			Order = { Type = "capture", Zone = zn, Pos = goal } }, PB.Units.Meta) end
-		local function Step(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime, u.ThreatSpot = t - 1, u.Pos u:Overwatching(t) end end
+		local function Step(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime, u.ThreatSpot = t - 1, u.Pos u:Platoon(t) end end
 		local a, b = V(1, 0), V(2, -300)
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 		PB.Units.List[1], PB.Units.List[2] = a, b
@@ -360,14 +360,33 @@ return function(check, root)
 		check(b.Overwatch and not a.Overwatch, "overwatch: once the friend is a bound ahead the turn passes: it covers, the old leader moves")
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
 		a.Pos = Vector(5000, 0, 0)
-		check(a:Overwatching(120) == false and a:Overwatching(122) == false, "overwatch: no contact, no halting (plain travel is never slowed)")
+		check(a:Platoon(120) == false and a:Platoon(122) == false, "overwatch: no contact, no halting")
 		PB.Units.List[2] = nil
 		b.BoundAt = 0
 		Step(130, b) Step(132, b)
 		check(not b.Overwatch, "overwatch: a vehicle alone never halts")
 		b.Order.Type = "defend"
-		check(b:Overwatching(140) == false, "overwatch: only while advancing on a capture")
+		check(b:Platoon(140) == false, "overwatch: only while advancing on a capture")
 		PB.Units.List[1] = nil
+		-- Out of contact the platoon keeps together: one far ahead of its rearmost closing friend closes up (slows), a friend
+		-- that is not closing is never waited for, and a vehicle alone is never slowed.
+		local c, d = V(3, 3000), V(4, 1000)
+		c.ThreatPt, d.ThreatPt = nil, nil
+		PB.Units.List[1], PB.Units.List[2] = c, d
+		local function Calm(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime = nil u:Platoon(t) end end
+		Calm(200, c, d) d.Pos = Vector(1100, 0, 0) Calm(201, c, d) Calm(202, c, d)
+		check(c.Closing and not c.Overwatch and not d.Closing, "platoon: 2000 u ahead of a closing friend, the leader closes up without halting")
+		check(PB.Units.Meta.Tactic(c, 202) == PB.TacticIdx["column"], "platoon: travelling with friends shows as column")
+		d.Pos = Vector(2300, 0, 0) Calm(203, c, d) Calm(204, c, d)
+		check(not c.Closing, "platoon: once the friend is near, the leader drives on")
+		d.Pos = Vector(-2000, 0, 0) Calm(205, c, d) Calm(206, c, d) Calm(207, c, d)
+		check(not c.Closing, "platoon: a friend that is not closing is never waited for")
+		PB.Units.List[2] = nil
+		Calm(210, c) Calm(212, c)
+		check(not c.Closing and (c.PlatFriends or 0) == 0, "platoon: alone, never slowed")
+		PB.Units.List[1] = nil
+		local dsrc = io.open(root .. "lua/pb/sv_unit_drive.lua"):read("*a")
+		check(dsrc:find("self.Closing", 1, true) ~= nil, "platoon: the drive caps a closing-up vehicle's speed")
 		local src = io.open(root .. "lua/pb/sv_unit_sense.lua"):read("*a")
 		check(not src:find("BOUND_DT", 1, true) and not src:find("math.floor(now /", 1, true), "overwatch: turns pass by position, no bound clock")
 	end
@@ -714,6 +733,6 @@ return function(check, root)
 	-- Overwatch is computed once per slow step, not inside a short-circuited drive condition: a held unit's flag is fresh.
 	do
 		local u = setmetatable({ Order = { Type = "capture" }, InHold = true, Pos = Vector(0, 0, 0), Overwatch = true }, PB.Units.Meta)
-		check(u:Overwatching(5) == false and u.Overwatch == false, "overwatch: a holding unit's overwatch flag is cleared when computed")
+		check(u:Platoon(5) == false and u.Overwatch == false, "overwatch: a holding unit's overwatch flag is cleared when computed")
 	end
 end

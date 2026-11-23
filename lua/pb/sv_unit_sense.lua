@@ -82,6 +82,7 @@ end
 
 function Unit:CanSee(point, targetCheck, arg)
 	local from = self:Muzzle()
+	if PB.Strike and PB.Strike.Blocks(from, point) then return false, nil end -- nobody sees through a smoke screen
 	TrData.start = from
 	TrData.endpos = point
 	TrData.filter = self.T.Filter
@@ -431,30 +432,41 @@ function Unit:WatchPoint(now)
 	return w
 end
 
--- Bounding overwatch: advancing on an objective near the enemy (a target, a standing threat, or a watched contact), a
--- vehicle a bound (BOUND_LEN) ahead of its friends on the same objective halts, hull to the threat (Unit:Drive's hold
--- branch), and covers them while they close; it moves on once one draws level, and the friend that gets a bound ahead
--- covers next. Friends that are not getting closer (wedged, crawling, holding) are not covered, so nobody waits on them,
--- and plain travel is never slowed. Friends are counted once a second; their closing is read between two counts.
-local BOUND_LEN, BOUND_CLOSE, BOUND_NEAR2 = 750, 32, 2500 * 2500
-function Unit:Overwatching(now)
+-- Platoons: vehicles of one side on the same objective move as one. Once a second each counts its friends on that
+-- objective within BOUND_NEAR2 (PlatFriends): the one nearest the goal (BoundFd) and the rearmost that is closing (a
+-- friend's own last two counts, PlatPrevD - PlatD; wedged, crawling or parked friends are never waited for).
+-- In contact (a visible target, a standing threat or a watched contact): bounding overwatch. The vehicle a bound
+-- (BOUND_LEN) ahead of every friend halts, hull to the threat (Unit:Drive's hold branch), and covers them while they
+-- close; it moves on once one draws level, and the friend that gets a bound ahead covers next.
+-- Out of contact: a vehicle more than COLUMN_LEN ahead of the rearmost closing friend closes up (Closing: Unit:Drive caps
+-- its speed) until it is within COLUMN_LEN * 0.6, so the platoon travels and arrives together. Alone, never slowed.
+local BOUND_LEN, BOUND_CLOSE, BOUND_NEAR2, COLUMN_LEN = 750, 32, 2500 * 2500, 1500
+local ADVANCE = { capture = true, attack = true }
+function Unit:Platoon(now)
 	local o = self.Order
-	local contact = o and o.Type == "capture" and o.Pos and not self.Arrived and not self.InHold and self.Pos
-		and ((self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil)
-	if not contact then self.Overwatch, self.BoundHalt, self.BoundFd = false, false, nil return false end
+	if not (o and ADVANCE[o.Type] and o.Pos and not self.Arrived and not self.InHold and self.Pos) then
+		self.Overwatch, self.BoundHalt, self.BoundFd, self.Closing, self.PlatFriends, self.PlatD, self.PlatPrevD = false, false, nil, false, 0, nil, nil
+		return false
+	end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
-		local goal, friends, fd = o.Pos, 0, math.huge
+		local goal = o.Pos
+		local myD = self.Pos:Distance(goal)
+		self.PlatPrevD, self.PlatD = self.PlatD, myD
+		local friends, fd, rd = 0, math.huge, nil
 		for _, f in ipairs(Units.List) do
 			if f ~= self and f.Alive and f.Pos and f.Base == self.Base and f.Order and f.Order.Zone == o.Zone and f.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
 				friends = friends + 1
 				local d = f.Pos:Distance(goal)
 				if d < fd then fd = d end
+				if f.PlatPrevD and f.PlatD and f.PlatPrevD - f.PlatD >= BOUND_CLOSE and (not rd or d > rd) then rd = d end
 			end
 		end
-		local lead, closing = fd - self.Pos:Distance(goal), self.BoundFd ~= nil and self.BoundFd - fd >= BOUND_CLOSE
-		self.BoundFriends, self.BoundFd = friends, friends > 0 and fd or nil
-		self.BoundHalt = closing and lead >= (self.BoundHalt and 0 or BOUND_LEN)
+		local contact = (self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil
+		local lead, closing = fd - myD, self.BoundFd ~= nil and self.BoundFd - fd >= BOUND_CLOSE
+		self.PlatFriends, self.BoundFriends, self.BoundFd = friends, contact and friends or 0, friends > 0 and fd or nil
+		self.BoundHalt = contact and closing and lead >= (self.BoundHalt and 0 or BOUND_LEN)
+		self.Closing = not contact and rd ~= nil and rd - myD > (self.Closing and COLUMN_LEN * 0.6 or COLUMN_LEN)
 	end
 	self.Overwatch = self.BoundHalt == true
 	return self.Overwatch
@@ -474,6 +486,7 @@ function Unit:Tactic(now)
 	if self.PathWhy == "hulldown" and not self.Arrived then return t["to hull-down"] end
 	if self.InHold and self.HullDownSpot then return t["hull-down"] end
 	if STUCK_WHY[self.Why] then return t["stuck"] end
+	if (self.PlatFriends or 0) > 0 and not self.InHold and not self.Arrived and now - (self.BoundAt or -99) < 2 then return t["column"] end
 	local task = o and TASK_TACTIC[o.Task]
 	if task then return t[task] end
 	if self.InHold or self.Arrived then return t["holding"] end

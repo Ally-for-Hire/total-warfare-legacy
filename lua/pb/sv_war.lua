@@ -48,6 +48,8 @@ function War.Start(ply, args, fromPending)
 
 	local all = PB.ActiveBases()
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
+	local camp = PB.Campaign and PB.Campaign.Load()
+	if camp and #camp.Sides > 0 and PB.Notify then PB.Notify(PB.Campaign.Summary(camp), Color(255, 220, 90)) end
 	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Hold C and open PB Command to join a side.", false)
 	return made
 end
@@ -74,6 +76,7 @@ end)
 --- All removes every base.
 function War.End(ply, all)
 	local n, kept = 0, 0
+	if PB.Campaign then pcall(PB.Campaign.EndDay) end -- the day goes on the campaign record before the bases go
 	for _, b in ipairs(PB.ActiveBases()) do
 		if all or (b.GetWarMade and b:GetWarMade()) then b:Remove() n = n + 1 else kept = kept + 1 end
 	end

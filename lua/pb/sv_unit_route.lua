@@ -63,6 +63,7 @@ function Unit:SetOrder(order)
 		self.GoalBest, self.GoalBestT = nil, CurTime()
 	end
 	self.RouteTried = {}
+	self.MayShare = true -- the first route on an order may follow a platoon-mate's (Units.RouteMate)
 	self.RouteReported = true -- an order replaced mid-route says nothing about that route
 	if self.Reach then self.Reach:Abort() end
 	self.Reach, self.ReachExclude = nil, {}
@@ -120,6 +121,28 @@ function Unit:RouteContext(goal)
 	return "r:" .. math.floor((self.Footprint or 150) / 60) .. ":" .. math.floor(goal.x / 1024) .. ":" .. math.floor(goal.y / 1024)
 end
 
+--- A platoon-mate whose road U may follow to Goal from Start: same side and objective, its own planned route in hand (not
+--- a straight try, a stand-in or one still being solved), at least as wide as U, starting within SHARE_FROM of Start
+--- and ending within SHARE_GOAL of Goal. Returns the mate and the index of its waypoint nearest Start.
+local SHARE_FROM2, SHARE_GOAL2 = 800 * 800, 1500 * 1500
+function Units.RouteMate(u, start, goal)
+	local zone = u.Order and u.Order.Zone
+	if zone == nil then return nil end
+	local fp = u.Footprint or 150
+	for _, m in ipairs(Units.List) do
+		local p = m ~= u and m.Alive and m.Base == u.Base and m.Order and m.Order.Zone == zone and m.Path
+		if p and #p > 1 and not m.PathPending and not m.PathFallback and m.PathWhy ~= "direct" and m.PathWhy ~= "hulldown"
+			and (m.Footprint or 150) >= fp and m.Pos and m.Pos:DistToSqr(start) < SHARE_FROM2 and p[#p]:DistToSqr(goal) < SHARE_GOAL2 then
+			local best, bestD = 1, math.huge
+			for i = math_max(1, (m.PathIdx or 1) - 1), #p - 1 do
+				local d = p[i]:DistToSqr(start)
+				if d < bestD then best, bestD = i, d end
+			end
+			return m, best
+		end
+	end
+end
+
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (PB.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 --- New route to the order's goal; From (a dry way-out spot, Unit:DryFirst) plans from there and keeps it first.
@@ -143,6 +166,19 @@ function Unit:Repath(from)
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = key, ctx, false, false
 	self.PathPending = true
 	local start = from or self.Pos
+	-- A platoon drives one road: the first route on an order follows a mate's, ending at this vehicle's own slot.
+	local share = self.MayShare and not from
+	self.MayShare = false
+	local mate, at = nil, nil
+	if share then mate, at = Units.RouteMate(self, start, goal) end
+	if mate then
+		PB.Route.Cancel(self)
+		local p, mp = {}, mate.Path
+		for i = at, #mp - 1 do p[#p + 1] = mp[i] end
+		p[#p + 1] = goal
+		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "shared", p, false, 1
+		return
+	end
 	-- A straight drive must stay dry (sampled every 200 u at the ground: a line over a dip passes above its water), unless
 	-- the vehicle swims; otherwise it is a normal route.
 	if key == "direct" and not self.Amphibious then

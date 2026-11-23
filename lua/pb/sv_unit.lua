@@ -370,7 +370,7 @@ function Unit:NoProgress(now)
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
 	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	-- Parked on purpose counts as alive, except an overwatch halt (Unit:Overwatching): the vehicle still means to move
+	-- Parked on purpose counts as alive, except an overwatch halt (Unit:Platoon): the vehicle still means to move
 	-- on, so a halt is no evidence that it can.
 	if not self.ProgPos or not self.WantsMove and not self.Overwatch or closer or advanced or not goalD then
 		self.GoalT = now
@@ -439,9 +439,7 @@ function Unit:SlowHealth(now)
 	if self.Health < self.LastHealth - 0.04 then
 		self.LastHit = now
 		if PB.Intel and PB.Intel.Hurt then PB.Intel.Hurt(self, (self.LastHealth - self.Health) * (self.Price or 100)) end
-		if now >= self.NextSmoke and self.Health < 0.8 then
-			self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30
-		end
+		if self.Health < 0.8 then self:PopSmoke(now) end
 	end
 	self.LastHealth = self.Health
 end
@@ -910,7 +908,7 @@ function Unit:Slow(now)
 	Lap("reach") self:SlowReach(now)
 	Lap("watchdog") if self:SlowWatchdog(now) then return end
 	Lap("probe") self:SlowProbe(now)
-	Lap("overwatch") self:Overwatching(now) -- sets self.Overwatch for this step's Classify and the drive lane
+	Lap("platoon") self:Platoon(now) -- sets self.Overwatch and self.Closing for this step's Classify and the drive lane
 	Lap("classify") self:Classify(now)
 	Lap("engines") self:RestartEngines(now)
 	Lap("recycle") if self:RecycleIfNoDrive(now) then return end

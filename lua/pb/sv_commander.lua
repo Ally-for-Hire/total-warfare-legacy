@@ -224,6 +224,7 @@ local function Strategize(base, s, mine)
 		local u = o.Unit.Ref
 		if u and u.Alive then u:SetOrder({ Type = o.Type, Zone = o.Zone and o.Zone.Ent or nil, Pos = Vector(o.X, o.Y, o.Z), Task = o.Task }) end
 	end
+	if r.Strike and PB.Strike then PB.Strike.Decide(base, r.Strike, CurTime()) end -- off-map fire on a launched assault
 	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.
 	local main = g.Main
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")

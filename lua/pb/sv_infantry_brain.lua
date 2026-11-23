@@ -247,10 +247,11 @@ local function ThinkSquad(squad, now)
 		local moving = u.Vel and u.Vel:Length() > 60
 		local screen = Inf.Screening(u, now, moving)
 		squad.Screening = screen or nil
+		if Inf.RideWant and Inf.RideWant(squad, u, now) then Inf.Mount(squad, u) elseif squad.Riding then Inf.Dismount(squad, u) end -- sv_infantry_ride.lua
 		local slots = EscortSlots(u, #members, squad, screen)
 		local deep = #members -- the AT soldier takes the deepest slot, the riflemen screen him
 		for i, n in ipairs(members) do
-			if IsValid(n) and now >= (n.PB_ScootUntil or 0) then
+			if IsValid(n) and not n.PB_Ride and now >= (n.PB_ScootUntil or 0) then
 				local s = i
 				if n.PB_AT then s = deep elseif i == deep then s = ATIndex(members) or i end
 				-- Engaged soldiers fight on unless the tank is pulling away from them.

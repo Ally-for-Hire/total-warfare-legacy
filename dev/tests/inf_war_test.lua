@@ -19,9 +19,14 @@ return function(check, root)
 	check(inf.RifleCap(a) == 6, "inf war: two unfillable vehicle slots are four more rifle squads")
 	a.PBState.FreeSlots = 9
 	check(inf.RifleCap(a) == inf.WAR_MAX_SQUADS, "inf war: never past the war squad ceiling")
+	a.PBState.FreeSlots, a.PBState.EmptyCarriers = 0, 1
+	check(inf.RifleCap(a) == 3, "carriers: an empty transport or IFV is one more rifle squad to ride it")
+	local apc, ifv, tank = { Alive = true, Activated = true, Role = "Transport" }, { Alive = true, Activated = true, Role = "IFV", Squad = {} }, { Alive = true, Activated = true, Role = "MBT" }
+	check(inf.EmptyCarriers({ apc, ifv, tank }) == 1, "carriers: counts only carriers with no squad")
 	perBase = 0
 	check(inf.RifleCap(a) == 0, "inf war: pb_squads_per_base 0 still means no rifle squads")
 	perBase = 2
+	a.PBState.EmptyCarriers = nil
 
 	a.PBState.FreeSlots, b.PBState.FreeSlots = 2, 2
 	PB.ActiveBases = function() return { a, b } end

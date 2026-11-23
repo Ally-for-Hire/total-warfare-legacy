@@ -122,6 +122,7 @@ local function BuildShared(now)
 	end
 	table.SortByMember(zs, "Name", true)
 	Section("Zones", zs)
+	if PB.Campaign then Section("Campaign", PB.Campaign.View(PB.Campaign.Load())) end
 
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
 		Shared.Vehicles = now
@@ -510,7 +511,7 @@ local function Collect()
 				local o = sq.Order
 				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
-				Mk.Tac[n] = 0
+				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0
 			end
 		end
 	end
@@ -521,7 +522,7 @@ end
 PB.Sched.Every("hud_units", 0.5, function()
 	local to = {}
 	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 then to[#to + 1] = p end
+		if p:GetInfoNum("pb_hud", 1) ~= 0 or p:GetInfoNum("pb_warmap_open", 0) ~= 0 then to[#to + 1] = p end
 	end
 	if #to == 0 then return end
 
@@ -544,9 +545,10 @@ PB.Sched.Every("hud_units", 0.5, function()
 		end
 		net.WriteUInt(#Words, 4)
 		for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
-		local nMk = p:GetInfoNum("pb_hud_units", 0) ~= 0 and Mk.N or 0 -- markers only for players who show them
+		local map = p:GetInfoNum("pb_warmap_open", 0) ~= 0 -- the war map shows every unit and its tactic
+		local nMk = (map or p:GetInfoNum("pb_hud_units", 0) ~= 0) and Mk.N or 0 -- markers only for players who show them
 		net.WriteUInt(nMk, 7)
-		local tac = nMk > 0 and p:GetInfoNum("pb_hud_tactics", 0) ~= 0 -- tactic words only for players who asked for them
+		local tac = nMk > 0 and (map or p:GetInfoNum("pb_hud_tactics", 0) ~= 0) -- tactic words only for players who asked for them
 		net.WriteBool(tac)
 		for i = 1, nMk do
 			net.WriteUInt(Mk.Base[i], 3)

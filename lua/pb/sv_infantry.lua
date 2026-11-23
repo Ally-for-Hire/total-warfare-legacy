@@ -317,6 +317,7 @@ end
 
 function Inf.Attach(squad, unit)
 	if squad.Escort == unit then return end
+	if squad.Riding and Inf.Dismount then Inf.Dismount(squad, squad.Escort) end -- riders get off before the escort ends
 	if squad.Escort then squad.Escort.Squad = nil end
 	squad.Escort = unit
 	if unit then unit.Squad = squad end
@@ -365,12 +366,23 @@ function Inf.WarSlots(starved, own, global, nb, baseMax)
 	return math.max(0, share - own)
 end
 
---- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads (0 stays 0).
+--- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads plus one per carrier with no squad
+--- (PBState.EmptyCarriers, counted each plan), never past WAR_MAX_SQUADS (0 stays 0).
 function Inf.RifleCap(base)
 	local cap = PB.CV.SquadsPerBase:GetInt()
 	if cap <= 0 then return 0 end
-	local free = base.PBState and base.PBState.FreeSlots or 0
-	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT))
+	local st = base.PBState
+	local free, empty = st and st.FreeSlots or 0, st and st.EmptyCarriers or 0
+	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT + empty))
+end
+
+--- How many of Units are carriers (Inf.CARRIER_PULL roles) fielded with no squad.
+function Inf.EmptyCarriers(units)
+	local n = 0
+	for _, u in ipairs(units) do
+		if u.Alive and u.Activated and not u.Squad and Inf.CARRIER_PULL[u.Role] then n = n + 1 end
+	end
+	return n
 end
 
 --- Live soldier cap: the governor-scaled pb_max_npcs plus every base's war squads at the same scale.
@@ -443,6 +455,8 @@ end
 --- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order. An escort ESCORT_LEASH u behind
 --- its vehicle lets go (LostEscort) and does not take that vehicle back while it is still out of the leash.
 Inf.ESCORT_LEASH = 4000
+-- Carriers pull escorts from further away (squared-distance factor): soldiers ride them (sv_infantry_ride.lua).
+Inf.CARRIER_PULL = { Transport = 0.25, IFV = 0.4 }
 local LEASH2 = Inf.ESCORT_LEASH * Inf.ESCORT_LEASH
 function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
@@ -462,9 +476,10 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 			if lost and not lost.Alive then s.LostEscort, lost = nil, nil end
 			for i, u in ipairs(needy) do
 				local d = u.Pos:DistToSqr(pos)
-				if d < bestD and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, d end
+				local w = d * (Inf.CARRIER_PULL[u.Role] or 1)
+				if w < bestD and d < 6000 * 6000 and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, w end
 			end
-			if best and bestD < 6000 * 6000 then
+			if best then
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
 			else
@@ -478,6 +493,7 @@ end
 function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
+	base.PBState.EmptyCarriers = Inf.EmptyCarriers(units)
 	local done = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
 	done()

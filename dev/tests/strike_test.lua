@@ -1,0 +1,84 @@
+-- Strikes (sv_strike.lua): off-map fire a side buys with supply when its general launches an assault. Smoke screens
+-- block PB sight lines while they stand; a barrage is bought only when the enemy there is worth it and no friend is in
+-- the impact area. Every blast goes through one helper (PB.Blast), the infantry missile's too.
+return function(check, root)
+	dofile(root .. "lua/pb/sv_strike.lua")
+	local sValue = PB.Strike
+	sValue.Screens = {}
+	sValue.Screen(Vector(0, 0, 0), 500, 30, 100)
+	check(sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 110), "strike: a sight line through a smoke screen is blocked")
+	check(not sValue.Blocks(Vector(-1000, 800, 0), Vector(1000, 800, 0), 110), "strike: a line past the screen is clear")
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(-600, 0, 0), 110), "strike: a line that stops short of the screen is clear")
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 131) and #sValue.Screens == 0, "strike: a screen lifts after its life and is forgotten")
+
+	local points = 1000
+	local base = { Valid = true, GetPoints = function() return points end, SetPoints = function(_, v) points = v end, GetFactionName = function() return "A" end }
+	local savedList, savedInf = PB.Units.List, PB.Infantry
+	PB.Units.List, PB.Infantry = {}, nil
+	local s = { X = 5000, Y = 0, Z = 0, Value = 1000, RX = 0, RY = 0 }
+	local got = sValue.Decide(base, s, 100)
+	check(got.he and got.smoke and points == 1000 - sValue.KINDS.he.Cost - sValue.KINDS.smoke.Cost, "strike: a valuable defended objective gets a barrage and a screen, paid from supply")
+	local sx = sValue.Screens[#sValue.Screens]
+	check(sx and sx.X < 5000 and sx.X > 3000, "strike: the screen stands on the objective's side of the approach")
+	points = 1000
+	got = sValue.Decide(base, { X = 5000, Y = 0, Z = 0, Value = 100, RX = 0, RY = 0 }, 200)
+	check(not got.he and got.smoke, "strike: an enemy worth less than the barrage gets only smoke")
+	points = 1000
+	PB.Units.List = { { Alive = true, Base = base, Pos = Vector(5100, 0, 0) } }
+	got = sValue.Decide(base, s, 300)
+	check(not got.he, "strike: no barrage with a friend in the impact area")
+	PB.Units.List = {}
+	points = 10
+	got = sValue.Decide(base, s, 400)
+	check(not got.he and not got.smoke and points == 10, "strike: nothing bought without the supply for it")
+	got = sValue.Decide(base, { X = 5000, Y = 0, Z = 0, Value = 0, RX = 0, RY = 0 }, 500)
+	check(not got.he and not got.smoke, "strike: an empty objective gets nothing")
+	PB.Units.List, PB.Infantry = savedList, savedInf
+
+	-- A player on a side calls a strike on the war map: paid from that side's supply, once per cooldown, never unaligned.
+	points = 1000
+	local savedPB = PB.PlayerBase
+	local caller = { Valid = true, IsPlayer = function() return true end }
+	PB.PlayerBase = function() return nil end
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 1000) == false and points == 1000, "commander strike: needs a side")
+	PB.PlayerBase = function() return base end
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 1000) == true and points == 1000 - sValue.KINDS.he.Cost, "commander strike: paid from the side's supply")
+	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1005) == false, "commander strike: one call per cooldown")
+	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1000 + sValue.PLAYER_COOLDOWN) == true, "commander strike: again after the cooldown")
+	check(sValue.PlayerCall(caller, "nuke", Vector(0, 0, 0), 5000) == false, "commander strike: unknown kinds are refused")
+	PB.PlayerBase = savedPB
+	sValue.Screens = {}
+	-- Defensive fire: enemy vehicles on a held zone with no friend near draw a barrage on them.
+	local own, foe = { Valid = true }, { Valid = true }
+	local savedHostile = PB.BasesHostile
+	PB.BasesHostile = function(x, y) return x ~= y end
+	local list = { { Alive = true, Base = foe, Pos = Vector(100, 0, 0) }, { Alive = true, Base = foe, Pos = Vector(300, 0, 0) }, { Alive = true, Base = foe, Pos = Vector(5000, 0, 0) } }
+	local dx, dy = sValue.DefendAt(own, Vector(0, 0, 0), 650, list, {})
+	check(dx == 200 and dy == 0, "defend: a barrage falls on the enemy vehicles taking the zone")
+	list[4] = { Alive = true, Base = own, Pos = Vector(400, 0, 0) }
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, {}) == nil, "defend: never on the side's own vehicles")
+	list[4] = nil
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, { { Base = own, Pos = Vector(250, 0, 0) } }) == nil, "defend: never on the side's own soldiers")
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, { list[3] }, {}) == nil, "defend: nothing to shell on an empty zone")
+	PB.BasesHostile = savedHostile
+	-- A vehicle's own smoke launchers lay a real screen in front of it toward the threat; one without launchers only
+	-- gets the cooldown.
+	sValue.Screens = {}
+	local meta = PB.Units.Meta
+	local gun = { Valid = true }
+	local car = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, ThreatDir = Vector(1, 0, 0), Ctrl = { GunsSmoke = { [gun] = true } } }, { __index = meta })
+	car:PopSmoke(10)
+	check(car.SmokeUntil > 10 and #sValue.Screens == 1 and sValue.Screens[1].X > 0, "smoke: a vehicle's launchers lay a screen toward the threat")
+	check(sValue.Blocks(Vector(-200, 0, 60), Vector(3000, 0, 60), 11), "smoke: the enemy cannot see the vehicle through it")
+	car:PopSmoke(12)
+	check(#sValue.Screens == 1, "smoke: one volley per cooldown")
+	local bare = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, Ctrl = {} }, { __index = meta })
+	bare:PopSmoke(10)
+	check(#sValue.Screens == 1 and bare.NextSmoke > 10, "smoke: no launchers, no screen")
+	sValue.Screens = {}
+	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
+	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
+	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")
+	check(Src("sv_general_think.lua"):find("t.Strike", 1, true) ~= nil and Src("sv_commander.lua"):find("PB.Strike.Decide", 1, true) ~= nil,
+		"strike: the general reports an assault launch and the commander buys the strikes")
+end

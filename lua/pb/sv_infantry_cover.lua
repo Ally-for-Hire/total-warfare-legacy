@@ -21,7 +21,7 @@ for I = 1, #DISTS * #YAWS do Cands[I] = {} end
 local function Blocked(a, b)
 	Tr.start, Tr.endpos = a, b
 	util.TraceLine(Tr)
-	return Out.Hit
+	return Out.Hit or (PB.Strike and PB.Strike.Blocks(a, b)) -- smoke and placed cover (sv_fort.lua)
 end
 
 --- Up to 6 spots { Pos, Hidden, Peek } near From against a threat at Threat, best first (cached per squad).

@@ -317,7 +317,9 @@ local function Place(ply, count, add, useNav, mapWide)
 	local made = {}
 	for _, i in ipairs(picked) do
 		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
-		local b = BaseAt(groundOf[i], center, ply, { Income = WAR_INCOME })
+		local cfg = { Income = WAR_INCOME }
+		if PB.Campaign then cfg = PB.Campaign.NextCfg(cfg) end -- a returning side (sv_campaign.lua)
+		local b = BaseAt(groundOf[i], center, ply, cfg)
 		if b then b:SetPoints(math.max(b:GetPoints(), WAR_POINTS)) end
 		if not b then
 			for _, m in ipairs(made) do if IsValid(m) then m:Remove() end end

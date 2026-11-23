@@ -195,8 +195,25 @@ function Intel.HotValue(z)
 	local w = PB.War
 	return w and w.Hot == z and Intel.HOT_VALUE or 1
 end
+-- Commander marks: each side holds one mark per zone (push = PING_VALUE, ignore = IGNORE_VALUE), side by side; the
+-- side's objective (PingedZone) is its latest push.
+Intel.IGNORE_VALUE = 0.25
+Intel.Marks = Intel.Marks or setmetatable({}, { __mode = "k" })
 Intel.Pings = Intel.Pings or setmetatable({}, { __mode = "k" })
-function Intel.Ping(base, zone, now) Intel.Pings[base] = { Zone = zone, Until = now + Intel.PING_FOR } end
+function Intel.Ping(base, zone, now, value)
+	value = value or Intel.PING_VALUE
+	local m = Intel.Marks[base]
+	if not m then m = setmetatable({}, { __mode = "k" }) Intel.Marks[base] = m end
+	m[zone] = { Value = value, Until = now + Intel.PING_FOR }
+	local p = Intel.Pings[base]
+	if value > 1 then Intel.Pings[base] = { Zone = zone, Until = now + Intel.PING_FOR }
+	elseif p and p.Zone == zone then Intel.Pings[base] = nil end
+end
+function Intel.MarkValue(base, zone, now)
+	local m = Intel.Marks[base]
+	local k = m and m[zone]
+	return k and now < k.Until and k.Value or 1
+end
 function Intel.PingedZone(base, now)
 	local p = Intel.Pings[base]
 	if p and now < p.Until and IsValid(p.Zone) then return p.Zone end
@@ -230,7 +247,6 @@ function Intel.World(base, mine, roles)
 	local i, now, inf = Intel.For(base), CurTime(), PB.Infantry
 	local home = base:GetPos()
 	local obs, units, zones = { home }, {}, {}
-	local pinged = Intel.PingedZone(base, now)
 	for _, u in ipairs(mine) do
 		if u.Alive and u.Pos then
 			obs[#obs + 1] = u.Pos
@@ -247,7 +263,7 @@ function Intel.World(base, mine, roles)
 		local side = not IsValid(owner) and 0 or PB.BasesHostile(owner, base) and -1 or 1
 		if side == 1 then obs[#obs + 1] = z:GetPos() end
 		zones[#zones + 1] = { Id = z:EntIndex(), Ent = z, Name = z.GetZoneName and z:GetZoneName() or nil, Pos = z:GetPos(), Radius = z:GetRadius(), Owner = side,
-			Value = (z == pinged and Intel.PING_VALUE or 1) * Intel.DepotValue(base, z, now) * Intel.HotValue(z) }
+			Value = Intel.MarkValue(base, z, now) * Intel.DepotValue(base, z, now) * Intel.HotValue(z) }
 	end
 
 	for _, u in ipairs(PB.Units.All()) do

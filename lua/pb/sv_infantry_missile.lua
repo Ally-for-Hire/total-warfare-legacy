@@ -82,14 +82,7 @@ local function WarheadOf(kind)
 end
 Inf.ATWarheadOf = WarheadOf
 
-local function Blast(m, pos)
-	local filler = PB.CV.ATFiller:GetFloat()
-	local owner = IsValid(m.Owner) and m.Owner or game.GetWorld()
-	local ok = ACF and ACF.Damage and ACF.Damage.createExplosion and ACF.Damage.Objects and pcall(function()
-		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(owner, m.Ent))
-	end)
-	if not ok then util.BlastDamage(m.Ent, owner, pos, 400, 400) end
-end
+local function Blast(m, pos) PB.Blast(pos, PB.CV.ATFiller:GetFloat(), m.Owner, m.Ent) end
 
 -- Ends a missile. Dir = jet direction for a HEAT shot (nil = no shot, just a blast where it is).
 local function Finish(m, pos, dir, why)

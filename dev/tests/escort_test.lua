@@ -36,6 +36,18 @@ return function(check, root)
 	check(PB.Intel.PingedZone(mine, CurTime() + 200) == nil and PB.Intel.PingedZone(theirs, CurTime()) == nil, "ping: it lapses after 2 minutes and only counts for that side")
 	ply.GetEyeTrace = function() return { Hit = true, HitPos = Vector(5000, 5000, 0) } end
 	check(e.Ping(ply) == false, "ping: nothing within 3000 u of the crosshair, nothing pinged")
+	-- The war map names the zone outright: no aim needed, but only a capture zone counts.
+	zb.PB_IsZone = true
+	local okm, zm = e.Ping(ply, zb)
+	check(okm and zm == zb and PB.Intel.PingedZone(mine, CurTime()) == zb, "ping: a zone clicked on the war map is pinged without aiming")
+	check(e.Ping(ply, { Valid = true }) == false, "ping: something that is not a zone falls back to the crosshair")
+	-- Commander marks: push and ignore stand per zone, side by side; the general's value of each zone follows them.
+	za.PB_IsZone = true
+	local okI = e.Ping(ply, za, "ignore")
+	check(okI and PB.Intel.MarkValue(mine, za, CurTime()) < 1 and PB.Intel.MarkValue(mine, zb, CurTime()) > 1,
+		"commander: one zone written off while another is pushed")
+	check(PB.Intel.MarkValue(theirs, za, CurTime()) == 1 and PB.Intel.MarkValue(mine, za, CurTime() + 200) == 1, "commander: marks are per side and lapse")
+	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed zone is still the side's objective")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end
