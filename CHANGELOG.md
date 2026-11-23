@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Prisoners: walk up on foot to the last one or two men of a broken enemy squad and they surrender, drop their guns and walk to your HQ, worth 25 supply each.
 - Launcher pickup: kill a squad's anti-tank soldier and a rifleman runs to his body and takes up the launcher; finish the squad or the launcher keeps coming.
 - Captured orders: kill an enemy officer (the warm-tinted soldier) and his side's vehicles and squads near him are marked for your side for 45 s.
 - Worn-down PB squads close together join into one full squad instead of fighting on as stragglers.

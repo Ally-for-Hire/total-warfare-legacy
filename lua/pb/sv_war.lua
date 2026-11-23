@@ -210,7 +210,7 @@ War.TIPS = {
 	"Stay near friendly infantry: they patch up and rearm your vehicle once a minute, and you on foot.",
 	"Enlist your own ACF vehicle (pb_enlist): bases build copies of your design and you score for its kills.",
 	"Dead? pb_battlecam follows the hottest fight on the map.",
-	"Enemy officers wear a warm tint: kill one to break his squad and mark his side's forces nearby.",
+	"Enemy officers wear a warm tint: kill one to break his squad and mark his side's forces nearby; walk up to the last men to take them prisoner.",
 }
 function War.Tip(i) return War.TIPS[i] end
 

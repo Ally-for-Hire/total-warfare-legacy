@@ -14,6 +14,9 @@
 -- Squad merge: two squads of a side both at half strength or less, within MERGE_R of each other and free (no player
 -- escort, not riding, not a crew going home), join into one of at most the larger spawn size: value adds up, the better
 -- kill record and veterancy stay, a lost officer is replaced. Checked every MERGE_EVERY s.
+-- Surrender: a broken squad (officer dead) down to SURRENDER_MAX men with a hostile player on foot within SURRENDER_R
+-- gives up to that player: disarmed, it joins the player's side as prisoners walking to its HQ (Bailed: no other job),
+-- and arriving there (CREW_HOME_R) is worth PRISONER_SUPPLY per man to that side and an assist to the captor.
 
 PB.Infantry = PB.Infantry or {}
 local Inf = PB.Infantry
@@ -94,6 +97,36 @@ function Inf.CreditKill(squad)
 end
 
 Inf.MERGE_R, Inf.MERGE_EVERY = 600, 5
+Inf.SURRENDER_R, Inf.SURRENDER_MAX, Inf.PRISONER_SUPPLY = 400, 2, 25
+--- The player Squad gives up to now, or nil. Hostile(ply, base) says the player is at war with the squad.
+function Inf.SurrenderTo(squad, players, now, hostile)
+	local n = #squad.Members
+	if (squad.BrokenUntil or 0) <= now or squad.Bailed or n == 0 or n > Inf.SURRENDER_MAX or not squad.Pos then return end
+	local r2 = Inf.SURRENDER_R * Inf.SURRENDER_R
+	for _, p in ipairs(players) do
+		if p:Alive() and not p:InVehicle() and hostile(p, squad.Base) and p:GetPos():DistToSqr(squad.Pos) <= r2 then return p end
+	end
+end
+--- Squad gives up to Ply of side Captor: disarmed prisoners of Captor walking to its HQ.
+function Inf.Surrender(squad, ply, captor)
+	local old = squad.Base
+	if squad.Escort then Inf.Attach(squad, nil) end
+	squad.Base, squad.Captive, squad.Bailed, squad.Price, squad.EscortPly = captor, ply, true, 0, nil
+	for _, n in ipairs(squad.Members) do
+		if IsValid(n) then
+			local w = n:GetActiveWeapon()
+			if IsValid(w) then w:Remove() end
+			n.PB_AT, n.PB_Officer = nil, nil
+			n:SetColor(Color(235, 235, 235))
+			Inf.RelateAll(n, captor)
+		end
+	end
+	local home = captor:GetPos()
+	Inf.SetOrder(squad, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) })
+	if PB.NotifySide and IsValid(ply) then
+		PB.NotifySide(captor, ply:Nick() .. " took " .. #squad.Members .. " " .. (IsValid(old) and old:GetFactionName() or "enemy") .. " prisoners: they walk to our HQ.", Color(255, 200, 60))
+	end
+end
 local function Weak(s)
 	local n = #s.Members
 	return n > 0 and n * 2 <= (s.Size or n) and s.Pos and not (s.EscortPly or s.Riding or s.Bailed) and IsValid(s.Base)
@@ -184,10 +217,25 @@ if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("squad_merge", Inf.MERGE_EVERY, function()
 		for _, p in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(p[1], p[2]) end
 	end)
+	PB.Sched.Every("surrender", 2, function()
+		local players, now = player.GetHumans(), CurTime()
+		if #players == 0 then return end
+		for _, s in ipairs(Inf.Squads or {}) do
+			local p = Inf.SurrenderTo(s, players, now, PB.PlayerHostileTo)
+			local captor = p and PB.PlayerBase and PB.PlayerBase(p)
+			if IsValid(captor) then Inf.Surrender(s, p, captor) end
+		end
+	end)
 	PB.Sched.Every("crew_home", 3, function()
 		for i = #(Inf.Squads or {}), 1, -1 do
 			local s = Inf.Squads[i]
-			if s and s.Bailed and IsValid(s.Base) then
+			if s and s.Captive and IsValid(s.Base) and s.Pos and s.Pos:DistToSqr(s.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
+				local got = Inf.PRISONER_SUPPLY * #s.Members
+				s.Base:SetPoints(s.Base:GetPoints() + got)
+				if IsValid(s.Captive) and PB.Campaign then PB.Campaign.Award(s.Captive, "a") end
+				if PB.NotifySide then PB.NotifySide(s.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
+				Inf.RemoveSquad(s)
+			elseif s and s.Bailed and not s.Captive and IsValid(s.Base) then
 				s.Base.PB_Crews = s.Base.PB_Crews or {}
 				if Inf.CrewHome(s.Base.PB_Crews, s, s.Base:GetPos()) then Inf.RemoveSquad(s) end
 			end

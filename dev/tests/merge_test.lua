@@ -2,7 +2,7 @@
 -- join into one; the emptied squad leaves the list without counting as wiped.
 return function(check)
 	local inf = PB.Infantry
-	local function Man() return { SetSquad = function(s, n) s.Sq = n end, SetCurrentWeaponProficiency = function() end } end
+	local function Man() return { SetSquad = function(s, n) s.Sq = n end, SetCurrentWeaponProficiency = function() end, GetActiveWeapon = function() end, SetColor = function() end } end
 	local blue, red = { GetDifficulty = function() return 2 end }, { GetDifficulty = function() return 2 end }
 	local function Sq(base, x, n, size, extra)
 		local s = { Base = base, Pos = Vector(x, 0, 0), Members = {}, Size = size, Name = "sq" .. x, Price = 45 }
@@ -32,4 +32,28 @@ return function(check)
 	inf.Merge(c, d)
 	check(d.Officer.PB_Officer and not c.Members[1] and not d.Members[3].PB_Officer, "merge: one officer leads; the other is a soldier now (his death breaks nobody)")
 	inf.Squads = savedSquads
+	-- Surrender: a broken squad down to its last men with a hostile player on foot close by gives up; disarmed, it
+	-- walks to the captor's base as prisoners and is worth supply there.
+	local function P(x, inVeh, alive)
+		return { P = Vector(x, 0, 0), GetPos = function(s) return s.P end, Alive = function() return alive ~= false end, InVehicle = function() return inVeh == true end }
+	end
+	local hostile = function(p, base) return base == red end
+	local broke = Sq(red, 0, 2, 4, { BrokenUntil = 150 })
+	local near, rider, far3 = P(300), P(100, true), P(2000)
+	check(inf.SurrenderTo and inf.SurrenderTo(broke, { far3, rider, near }, 100, hostile) == near, "surrender: a broken squad gives up to the hostile player on foot close by")
+	check(inf.SurrenderTo(broke, { near }, 200, hostile) == nil, "surrender: not once it has rallied")
+	check(inf.SurrenderTo(Sq(red, 0, 3, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: not while it has men to fight")
+	check(inf.SurrenderTo(Sq(red, 0, 2, 4), { near }, 100, hostile) == nil, "surrender: not with its officer alive")
+	check(inf.SurrenderTo(Sq(blue, 0, 2, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: never to a friend")
+	local savedRelate, savedOrder2, savedNote = inf.RelateAll, inf.SetOrder, PB.NotifySide
+	PB.NotifySide = nil
+	Color = Color or function() end
+	local related = 0
+	inf.RelateAll = function() related = related + 1 end
+	inf.SetOrder = function(s, o) s.Order = o end
+	blue.GetPos = function() return Vector(5000, 0, 0) end
+	inf.Surrender(broke, near, blue)
+	check(broke.Base == blue and broke.Captive == near and broke.Bailed and broke.Price == 0 and related == 2 and broke.Order.Type == "retreat" and broke.Order.Pos.x == 5000,
+		"surrender: the prisoners change sides, disarmed, and walk to the captor's base")
+	inf.RelateAll, inf.SetOrder, PB.NotifySide = savedRelate, savedOrder2, savedNote
 end

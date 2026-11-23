@@ -84,6 +84,7 @@ local function RelateAll(npc, base)
 	end)
 	for _, p in ipairs(player.GetAll()) do Relate(npc, p, PB.PlayerHostileTo(p, base)) end
 end
+Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
 -- Player dispositions change over time (aggro timers, faction joins): refresh cheaply.
 PB.Sched.Every("infantry_relations", 1, function()
