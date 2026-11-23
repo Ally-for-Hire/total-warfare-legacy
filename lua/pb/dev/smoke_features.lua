@@ -54,6 +54,13 @@ else
 		for _, e in ipairs(ents.FindByClass("prop_physics")) do if e:GetNW2Bool("PB_Fort") then n = n + 1 end end
 		return n
 	end)
+	Step("mines", function() return #PB.Fort.Mines .. " laid", #PB.Fort.Known .. " known fields" end)
+	Step("wrecks", function() return #PB.Drop.Wrecks .. " wrecks to salvage" end)
+	Step("enlisted", function()
+		local n = 0
+		for _, e in pairs(PB.Vehicles.Library) do if e.EnlistedBy then n = n + 1 end end
+		return n .. " enlisted designs"
+	end)
 	Step("officers", function()
 		local n, broken = 0, nil
 		for _, s in ipairs(PB.Infantry.All()) do
