@@ -10,6 +10,16 @@ return function(check, root)
 	local vok, verr = pcall(dofile, root .. "lua/pb/sv_vehicles.lua")
 	file.Read = savedRead
 	check(vok, "base removed: sv_vehicles loads in the harness (" .. tostring(verr) .. ")")
+	if vok then -- strikes are per session (PB.Units.Struck): a saved library forgets them on load
+		util = util or {}
+		local lib, read, json = PB.Vehicles.Library, file.Read, util.JSONToTable
+		util.JSONToTable = function() return { x = { ID = "x", Enabled = true, NeverMoved = 2, Wedged = 2 } } end
+		file.Read = function() return '{"x":{"ID":"x","Enabled":true,"NeverMoved":2,"Wedged":2}}' end
+		PB.Vehicles.Load()
+		local e = PB.Vehicles.Library.x
+		file.Read, PB.Vehicles.Library, util.JSONToTable = read, lib, json
+		check(e and e.NeverMoved == nil and e.Wedged == nil, "vehicle library: never-moved and wedged strikes do not outlive the session")
+	end
 	local src = io.open(root .. "lua/entities/pb_base/init.lua"):read("*a")
 	check(src:find('hook.Run("PB_BaseRemoved", self)', 1, true) ~= nil, "base removed: pb_base OnRemove fires PB_BaseRemoved")
 	check(not src:find("OnBaseRemoved", 1, true), "base removed: OnRemove no longer calls each module by hand")

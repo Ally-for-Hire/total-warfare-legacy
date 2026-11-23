@@ -356,7 +356,17 @@ local WANDER_S = 180
 -- and orders do not reset it (ws82 fuel: a vehicle spent 10 minutes in a pit 1000 u wide, each new reach tool's route
 -- and each capture/defend flip counting as progress). 240 s for 1200 u is under 0.5 km/h.
 local TRAP_S, TRAP_R2, TRAP_GOAL = 240, 1200 * 1200, 1500
+-- Hopeless: every route tool has failed toward this goal and HOPE_TRIES random retries in a row failed at under
+-- HOPE_CHANCE: the brain itself expects nothing more here, so the watchdog takes it now (rescue, else recycle) rather
+-- than letting reverse-and-turn wiggles hold off the stall and trap rules for minutes.
+Unit.HOPE_TRIES, Unit.HOPE_CHANCE = 4, 0.12
+function Unit:Despair(try)
+	if try.Random and (try.Chance or 1) < Unit.HOPE_CHANCE then self.Hopeless = (self.Hopeless or 0) + 1 else self.Hopeless = 0 end
+	return self.Hopeless >= Unit.HOPE_TRIES
+end
+
 function Unit:NoProgress(now)
+	if (self.Hopeless or 0) >= Unit.HOPE_TRIES then self.NoProgWhy = "hopeless" return true end
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
 	local tp = self.TrapPos
 	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
@@ -612,10 +622,11 @@ function Unit:SlowReach(now)
 		if self.InHold or self:TurnToFight(now) or now < self.HaltUntil or now < self.YieldUntil or now < self.RecoverUntil or self.Overwatch then try:Hold(SLOW_DT) end
 		local st = try:Step(now)
 		if st == "done" then
-			self.Reach = nil
+			self.Reach, self.Hopeless = nil, 0
 		elseif st ~= "running" then
 			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
 			self.ReachExclude[try.Key] = true
+			self:Despair(try)
 			if Units.StallLogs < 300 then
 				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
 					try.Key, st, now - try.Started, try.Chance, try.Random and ", random" or ""))
@@ -806,7 +817,7 @@ function Unit:DeathLog(now)
 	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
 end
 
---- Upside down (up z < 0.25): a small flank lift every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
+--- Upside down (up z < 0.25): turned back onto its wheels (Unit:Right) every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
 --- flipped unseen, or FLIP_SEEN_GIVEUP s flipped in all, and the unit dies "flipped". Seen seconds spend neither lifts nor
 --- the unseen clock (live ws55: a vehicle flipped in view died before any unseen moment to right it). The clocks clear
 --- only after FLIP_SETTLED s upright, so a vehicle righted onto a slope it cannot hold, rolling straight back over, is not
@@ -827,9 +838,9 @@ function Unit:FlipStep(now)
 			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
 			if self.FlipUnseen > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
 				self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-				self:Nudge(true)
-				print(string.format("[PB-flip] unit %s %s lift %d up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
-					self.Entry and self.Entry.Name or "?", self.Nudges, self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
+				local ok = self:Right(now)
+				print(string.format("[PB-flip] unit %s %s righting %d %s up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
+					self.Entry and self.Entry.Name or "?", self.Nudges, ok and "done" or "failed (no ground)", self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
 			end
 		end
 		if (self.FlipUnseen or 0) > FLIP_GIVEUP or self.FlipTime > FLIP_SEEN_GIVEUP then self:Die("flipped") return true end

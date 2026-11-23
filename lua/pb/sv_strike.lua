@@ -1,7 +1,10 @@
--- Strikes: off-map fire a side buys with supply. When a general launches an assault (sv_general_think.lua t.Strike),
--- the commander buys what pays for itself: a smoke screen on the objective's side of the approach whenever enemies are
--- there (their guns cannot see the wave cross), and an HE barrage on the objective when a share of the enemy's worth
--- there (HE_SHARE) beats its price and no friend stands in the impact area. Every blast in PB goes through PB.Blast
+-- Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for
+-- up to TASK_GUNS of its gun vehicles within TASK_REACH of the mark (u.Mission: their guns shell the point while they
+-- can see it and have no live target, sv_unit_sense.lua), and a smoke screen is laid by up to TASK_SMOKERS vehicles
+-- with smoke launchers within SMOKE_REACH firing them toward the mark (Unit:PopSmoke). Nobody able to: nothing bought.
+-- When a general launches an assault (sv_general_think.lua t.Strike), the commander buys what pays for itself: a smoke
+-- screen on the objective's side of the approach whenever enemies are there, and a barrage on the objective when a
+-- share of the enemy's worth there (HE_SHARE) beats its price and no friend stands in the impact area. Every blast in PB goes through PB.Blast
 -- (an ACF explosion, so armour, spall and crews are ACF's own; a plain blast without ACF). Screens block every PB sight
 -- line (vehicles: Unit:CanSee; soldiers: Inf.ATVisible) while they stand.
 
@@ -9,11 +12,27 @@ PB.Strike = PB.Strike or {}
 local S = PB.Strike
 S.Screens = S.Screens or {} -- { X, Y, Z, R, Until, Ent }: smoke (Until) and placed cover (Ent, sv_fort.lua)
 S.KINDS = {
-	he = { Cost = 120, Shells = 10, Radius = 600, Spread = 7, Delay = 4, Filler = 6 },
-	smoke = { Cost = 40, Radius = 700, Life = 35, Delay = 3, Back = 0.4, BackMax = 1400 },
+	he = { Cost = 120, Radius = 600, Life = 25, Delay = 0 },
+	smoke = { Cost = 40, Radius = 700, Life = 35, Delay = 0, Back = 0.4, BackMax = 1400 },
 }
+S.TASK_GUNS, S.TASK_REACH, S.TASK_SMOKERS, S.SMOKE_REACH, S.NADE_REACH = 4, 7000, 3, 2500, 600
+
+--- Up to N live vehicles of Base itself in Units within Reach of Pos (2D) for which Want(u) holds, nearest first.
+function S.Pick(base, pos, units, n, reach, want)
+	local out, r2 = {}, reach * reach
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and u.Base == base and not u.Fake and want(u) then
+			local d = (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2
+			if d < r2 then out[#out + 1] = u u.PickD = d end
+		end
+	end
+	table.sort(out, function(a, b) return a.PickD < b.PickD end)
+	for i = #out, n + 1, -1 do out[i] = nil end
+	return out
+end
+local function HasGun(u) return IsValid(u.Gun1) end
+local function HasSmoke(u) return u.Ctrl and u.Ctrl.GunsSmoke and next(u.Ctrl.GunsSmoke) ~= nil end
 local HE_SHARE, FRIEND_PAD = 0.25, 300
-local WHISTLE = "weapons/mortar/mortar_shell_incomming1.wav"
 
 --- One explosion of Filler kg at Pos, credited to Attacker (an entity; the world when gone) through Inflictor.
 function PB.Blast(pos, filler, attacker, inflictor)
@@ -96,12 +115,34 @@ function S.Smoke(pos, k)
 	end
 end
 
---- Buys (Free: fires without paying) strike Kind for Base at Pos (a Vector). False when the base cannot pay.
+--- Buys (Free: without paying) fire support Kind for Base at Pos (a Vector) from its own vehicles. Returns how many
+--- were tasked, or false when the base cannot pay or none can do it.
 function S.Call(base, kind, pos, now, free)
 	local k = S.KINDS[kind]
 	if not (k and IsValid(base) and (free or base:GetPoints() >= k.Cost)) then return false end
-	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
 	now = now or CurTime()
+	local units = PB.Units.List or {}
+	local crew = kind == "smoke" and S.Pick(base, pos, units, S.TASK_SMOKERS, S.SMOKE_REACH, HasSmoke)
+		or S.Pick(base, pos, units, S.TASK_GUNS, S.TASK_REACH, HasGun)
+	if #crew == 0 and kind == "smoke" then -- no launcher vehicle near: squads within a throw of the mark use grenades
+		local thrown, r2 = 0, S.NADE_REACH * S.NADE_REACH
+		for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+			if thrown >= 2 then break end
+			if sq.Base == base and sq.Pos and (sq.Pos.x - pos.x) ^ 2 + (sq.Pos.y - pos.y) ^ 2 < r2 then
+				for _, n in ipairs(sq.Members or {}) do
+					if IsValid(n) and not n.PB_AT then
+						if PB.Infantry.ThrowSmoke(n, pos) then thrown = thrown + 1 end
+						break
+					end
+				end
+			end
+		end
+		if thrown == 0 then return false end
+		if not free then base:SetPoints(base:GetPoints() - k.Cost) end
+		return thrown
+	end
+	if #crew == 0 then return false end
+	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
 	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
 		net.Start(PB.Net.Strike)
 		net.WriteUInt(kind == "he" and 1 or 2, 2)
@@ -110,24 +151,17 @@ function S.Call(base, kind, pos, now, free)
 		net.WriteUInt(math.min(math.ceil(k.Delay + (k.Life or k.Spread)), 255), 8)
 		net.Broadcast()
 	end
-	if kind == "smoke" then
-		S.Screen(pos, k.Radius, k.Delay + k.Life, now) -- blocks from the call: the shells are already in the air
-		timer.Simple(k.Delay, function() S.Smoke(pos, k) end)
-	else
-		timer.Simple(k.Delay - 2, function() sound.Play(WHISTLE, pos, 140, 100, 1) end)
-		for _ = 1, k.Shells do
-			local a, r = math.random() * 6.2832, k.Radius * math.sqrt(math.random())
-			timer.Simple(k.Delay + math.random() * k.Spread, function()
-				local p = Ground(pos.x + math.cos(a) * r, pos.y + math.sin(a) * r, pos.z)
-				local ed = EffectData()
-				ed:SetOrigin(p)
-				util.Effect("Explosion", ed, true, true)
-				PB.Blast(p, k.Filler, base, nil)
-				if PB.Amb and PB.Amb.Event then PB.Amb.Event(p, 0, 3) end -- the distant war hears it (sv_ambience)
-			end)
+	for _, u in ipairs(crew) do
+		if kind == "smoke" then
+			local dx, dy = pos.x - u.Pos.x, pos.y - u.Pos.y
+			local l = math.max(math.sqrt(dx * dx + dy * dy), 1)
+			u.ThreatDir, u.NextSmoke = Vector(dx / l, dy / l, 0), 0 -- its launchers face the mark
+			u:PopSmoke(now)
+		else
+			u.Mission = { Point = Vector(pos.x, pos.y, pos.z + 30), Until = now + k.Life }
 		end
 	end
-	return true
+	return #crew
 end
 
 --- How many live vehicles hostile to Base stand within R of Pos (2D), and their centre.
@@ -188,6 +222,42 @@ function S.Defend(now)
 end
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_defend", 5, S.Defend) end
 
+-- Forward observers: a squad that sees a hostile vehicle worth a barrage (Price >= the HE cost) within OBS_R calls its
+-- own side's guns on it (S.Call, the guns must be in reach), when no friend is inside the blast and the side keeps
+-- OBS_RESERVE supply; at most once per OBS_EVERY s per side.
+S.OBS_R, S.OBS_EVERY, S.OBS_RESERVE = 2500, 45, 150
+local obsAt = setmetatable({}, { __mode = "k" })
+
+--- The most valuable hostile vehicle of Units Squad sees (Sees(from, to)) within OBS_R, or nil.
+function S.ObserveTarget(squad, units, hostile, sees)
+	local best, r2, from = nil, S.OBS_R * S.OBS_R, squad.Pos
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and (u.Price or 0) >= S.KINDS.he.Cost and (not best or u.Price > best.Price) and hostile(squad.Base, u.Base)
+			and (u.Pos.x - from.x) ^ 2 + (u.Pos.y - from.y) ^ 2 < r2 and sees(from, u.Pos) then best = u end
+	end
+	return best
+end
+
+local EYE = Vector(0, 0, 64)
+local function Sees(a, b)
+	return not util.TraceLine({ start = a + EYE, endpos = b + EYE, mask = MASK_SOLID_BRUSHONLY }).Hit and not S.Blocks(a + EYE, b + EYE)
+end
+
+function S.Observe(now)
+	local cost = S.KINDS.he.Cost
+	for _, sq in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
+		local b = sq.Base
+		if sq.Pos and not sq.Bailed and IsValid(b) and now >= (obsAt[b] or 0) and b:GetPoints() >= cost + S.OBS_RESERVE then
+			local t = S.ObserveTarget(sq, PB.Units.List, PB.BasesHostile, Sees)
+			if t and not FriendNear(b, t.Pos.x, t.Pos.y, S.KINDS.he.Radius + FRIEND_PAD) and S.Call(b, "he", Vector(t.Pos.x, t.Pos.y, t.Pos.z), now) then
+				obsAt[b] = now + S.OBS_EVERY
+				if PB.NotifySide then PB.NotifySide(b, "Spotters call our guns on an enemy " .. tostring(t.Role or "vehicle") .. ".", b:GetColorObj()) end
+			end
+		end
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_observe", 10, S.Observe) end
+
 --- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
 --- PLAYER_COOLDOWN s per player. False (and why) when refused.
 S.PLAYER_COOLDOWN = 20
@@ -199,7 +269,10 @@ function S.PlayerCall(ply, kind, pos, now)
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
 	local free = (ply.PB_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
-	if not S.Call(mine, kind, pos, now, free) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if not free and mine:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if not S.Call(mine, kind, pos, now, free) then
+		return false, kind == "smoke" and "No vehicle with smoke launchers, nor a squad within a throw, is near enough to screen it." or "None of your side's guns is in range of that spot."
+	end
 	if free then
 		ply.PB_FreeStrikes = ply.PB_FreeStrikes - 1
 		if ply.SetNW2Int then ply:SetNW2Int("PB_Free", ply.PB_FreeStrikes) end
@@ -215,7 +288,7 @@ if concommand then
 		local kind = args[1]
 		local ok, why = S.PlayerCall(ply, kind, Vector(x, y, z))
 		if PB.NotifyPlayer then
-			PB.NotifyPlayer(ply, ok and ((kind == "he" and "Barrage" or "Smoke") .. " on the way.") or why, ok and Color(130, 230, 140) or nil)
+			PB.NotifyPlayer(ply, ok and (kind == "he" and "Fire mission: your side's guns in range shell it wherever they can see it." or "Nearby vehicles fire their smoke launchers toward it.") or why, ok and Color(130, 230, 140) or nil)
 		end
 	end, nil, "pb_strike <he|smoke> x y z: buy a strike there for your side.")
 end

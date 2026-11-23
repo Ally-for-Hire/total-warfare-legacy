@@ -251,7 +251,7 @@ function Intel.World(base, mine, roles)
 		if u.Alive and u.Pos then
 			obs[#obs + 1] = u.Pos
 			units[#units + 1] = { Id = u.Id, Cost = u.Price or 100, Class = u.Role, Pos = u.Pos, Ref = u,
-				Busy = not u.Activated or u.WingPly ~= nil or (u.Order and u.Order.Type == "retreat") or nil }
+				Busy = not u.Activated or u.WingPly ~= nil or u.Errand ~= nil or (u.Order and u.Order.Type == "retreat") or nil }
 		end
 	end
 	local squadCost = inf and inf.Price and inf.Price() or 45

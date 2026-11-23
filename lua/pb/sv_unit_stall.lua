@@ -236,9 +236,9 @@ function Unit:Unobserved()
 	return true
 end
 
---- Small physical help for a wedged or upside-down vehicle (callers check Unobserved first): an upward impulse, or a lift of
---- the lower flank to roll it back onto its tracks. Bounded: the ladder uses it a handful of times per unit.
-function Unit:Nudge(upright)
+--- Small physical help for a wedged vehicle (callers check Unobserved first): an upward impulse. Bounded: the ladder uses
+--- it once per attempt. (Upside-down vehicles are turned over whole: Unit:Right.)
+function Unit:Nudge()
 	local bp = self.Baseplate
 	local phys = IsValid(bp) and bp:GetPhysicsObject()
 	if not phys or not IsValid(phys) then return end
@@ -247,13 +247,7 @@ function Unit:Nudge(upright)
 	-- and removed. Sized by what actually moves, capped: at most ~250 u/s.
 	local total = math.min(self.InitialMass or phys:GetMass(), phys:GetMass() * 1.6)
 	phys:Wake()
-	if upright then
-		local right = bp:GetRight()
-		local sign = right.z > 0.1 and -1 or (right.z < -0.1 and 1 or ((self.Nudges or 0) % 2 == 0 and 1 or -1))
-		phys:ApplyForceOffset(UP * total * 300, bp:GetPos() + right * sign * 120)
-	else
-		phys:ApplyForceCenter(UP * total * 160 + bp:GetForward() * total * 60)
-	end
+	phys:ApplyForceCenter(UP * total * 160 + bp:GetForward() * total * 60)
 end
 
 local ROLLBACK_MAX, ROLLBACK_SPEED, ROLLBACK_COAST = 12, 110, 1.2 -- per vehicle life; u/s backwards; s of coasting
@@ -351,7 +345,7 @@ function Unit:Unstick(now, why)
 		self:ReportRoute(0)
 		self:ReportSpot(0)
 	end
-	if n == 3 and self:Unobserved() then self:Nudge(false) end
+	if n == 3 and self:Unobserved() then self:Nudge() end
 	-- Rungs 1-3 are reflexes inside an attempt; whether the goal is still reachable this way is the reach attempt's call
 	-- (it stalls, records the failure and switches tool).
 	self.RepathAt = now + back + 0.1

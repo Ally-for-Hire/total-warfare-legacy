@@ -46,6 +46,7 @@ function War.Start(ply, args, fromPending)
 	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
 	if not made then return Say(ply, err, true) end
 
+	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once zones exist
 	local all = PB.ActiveBases()
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
 	local camp = PB.Campaign and PB.Campaign.Load()
@@ -194,9 +195,35 @@ hook.Add("PlayerInitialSpawn", "PB_Welcome", function(ply)
 		if not IsValid(ply) or #PB.ActiveBases() < 2 then return end
 		local stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
 			or "Their units ignore you until you attack them."
-		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it (pb_spot_key).", Color(255, 220, 90))
+		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
+
+-- Field tips: a player on a side gets the next tip every TIP_EVERY s, each once, in order (what to try next).
+War.TIP_EVERY = 240
+War.TIPS = {
+	"Middle mouse at an enemy vehicle spots it for your whole side (pb_spot).",
+	"Ask for an infantry escort (pb_request_escort); they ride on your vehicle when you drive off.",
+	"Call a friendly AI vehicle to fight beside you (pb_request_armor).",
+	"Bury anti-tank mines where you aim (pb_mine); kills by your mines are yours.",
+	"Walk up to a wreck to salvage it for supply; your infantry do it too.",
+	"Park next to friendly infantry: they patch up and rearm your vehicle once a minute.",
+	"Enlist your own ACF vehicle (pb_enlist): bases build copies of your design and you score for its kills.",
+	"Dead? pb_battlecam follows the hottest fight on the map.",
+}
+function War.Tip(i) return War.TIPS[i] end
+
+local function TipTick()
+	if #PB.ActiveBases() < 2 then return end
+	for _, ply in ipairs(player.GetHumans()) do
+		if IsValid(PB.PlayerBase(ply)) then
+			local i = (ply.PB_TipN or 0) + 1
+			local t = War.Tip(i)
+			if t then ply.PB_TipN = i PB.NotifyPlayer(ply, "Tip: " .. t, Color(170, 210, 255)) end
+		end
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("war_tips", War.TIP_EVERY, TipTick) end
 
 if not War.Place and include then include("pb/sv_war_place.lua") end -- hot reload: placement and the problem list load with the war
 if not War.RunFix and include then include("pb/sv_problems.lua") end

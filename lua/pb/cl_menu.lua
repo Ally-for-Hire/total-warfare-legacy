@@ -443,7 +443,7 @@ local function BuildCommand(page, panels)
 		RebuildSides(bases, mine)
 		local cv = s.Campaign
 		local lines = { LT("Day %d. Armies come back map after map; winners field aces.", (cv and cv.Day or 0) + 1) }
-		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s", c.Name, c.Wins, c.Losses, LT(c.Rank)) end
+		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s, %d%% of the map", c.Name, c.Wins, c.Losses, LT(c.Rank), c.Share or 0) end
 		for i, p in ipairs(cv and cv.Players or {}) do
 			if i == 1 then lines[#lines + 1] = LT("Best soldiers:") end
 			lines[#lines + 1] = LT("%s %s: %d vehicles, %d soldiers", LT(p.Title), p.Name, p.VK, p.SK)
@@ -671,7 +671,8 @@ local function BuildGarage(page, panels)
 		Refill(items, s.Vehicles or {}, function(v) return v.ID end, function(v)
 			local typeValue = (v.Type or "?") .. ((v.Role and v.Role ~= "auto") and (" (" .. LT("override") .. ")") or "")
 			local status = v.Error and v.Error or (v.Enabled and (v.Profiled and LT("ready") or LT("ready - not profiled yet")) or LT("disabled"))
-			local pack = v.Bundled and ((v.Pack or "?") .. (v.Author and (" / " .. v.Author) or "")) or LT("custom file")
+			local pack = v.Bundled and ((v.Pack or "?") .. (v.Author and (" / " .. v.Author) or "")) or v.EnlistedBy and LT("enlisted by %s", v.EnlistedBy) or LT("custom file")
+			if v.Kills or v.Losses then status = status .. "  " .. LT("%d kills, %d lost", v.Kills or 0, v.Losses or 0) end
 			return { v.Name or v.ID, typeValue, v.Mobility or "-", pack, v.Price or "", v.Cost and math.Round(v.Cost) or "-", v.Mass and math.Round(v.Mass / 1000, 1) or "-",
 				v.Caliber and math.Round(v.Caliber) or "-", v.PW and math.Round(v.PW, 1) or "-", v.Crew or "-", status }
 		end)
@@ -870,14 +871,17 @@ local function BuildTuning(page, panels)
 	Mine(hud, "pb_hud_intel", "Faction intel", "Generals' banter and who treats you as an enemy")
 	Mine(hud, "pb_hud_rings", "Zone rings on the ground")
 	Mine(hud, "pb_ambience", "Distant battles", "Hear and see fighting far away")
+	Mine(hud, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
 	Mine(hud, "pb_stingers", "Zone stingers", "A radio sting when your side takes or loses a zone")
 	Mine(hud, "pb_radio", "Side radio", "Contact, unit down, displacing")
 
 	local veh = Card(scroll, "Your vehicle")
 	ButtonRow(veh, { { "Give the vehicle I aim at to my side's AI", function() RunConsoleCommand("pb_ai_insert") end },
-		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end } })
+		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end },
+		{ "Enlist my design (bases build copies)", function() RunConsoleCommand("pb_enlist") end } })
 	ButtonRow(veh, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
-		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end } })
+		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end },
+		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end } })
 
 	-- Every other server setting (PB.Convars), so nothing customizable needs the console: a toggle for 0..1, a slider for a
 	-- bounded value, a text field (applied on Enter) otherwise. Debug-only settings stay with Maintenance.

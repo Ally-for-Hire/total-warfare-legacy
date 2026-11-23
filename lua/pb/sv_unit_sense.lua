@@ -328,6 +328,17 @@ function Unit:Sense(now)
 		t.ArmedAt = now + 2
 		if not (PB.Infantry.ConArmed(t.Con) or t.Ply and TargetHostile(self, t.Ply)) then self.Target = nil end
 	end
+	-- A fire mission (PB.Strike.Call): with no live target of its own the vehicle shells the marked point; its guns fire
+	-- only where the muzzle sees it (UpdateFire's line and splash vetoes), and a real enemy always comes first.
+	local m = self.Mission
+	if m then
+		if now >= m.Until then
+			self.Mission = nil
+			if self.Target and self.Target.Mission then self.Target = nil end
+		elseif not self.Target then
+			self.Target = { Mission = true, Point = m.Point, Visible = true, Acquired = now, LastSeen = now, Power = 0, D = self.Pos and self.Pos:Distance(m.Point) or 0 }
+		end
+	end
 end
 
 -- Ballistics: lead, drop and own-motion compensation (skipped where the AIO's FCS already does it).

@@ -3,6 +3,8 @@
 -- weapons/acf_torch uses: direct heal, then ACF_OnRepaired and ACF.RefreshCondition, never fake negative damage).
 -- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight. A zone held
 -- uncontested is a forward depot of its owner inside the zone's radius, for its units and players not hostile to it.
+-- Field repair: an infantry squad (not a bailed crew) is a small depot of its side within FIELD_R, at most once per
+-- FIELD_EVERY s per vehicle: the men patch it up and pass up ammo where it stands.
 PB = PB or {}
 local R = PB.Resupply or {}
 PB.Resupply = R
@@ -11,6 +13,7 @@ local REJOIN = 0.9   -- a returned PB unit with at least this share of its part 
 local QUIET_S = 8    -- seconds after the last hit before a contraption may be resupplied
 local EVERY_S = 10   -- one contraption is resupplied at most once per this many seconds
 local TICK_S = 2
+R.FIELD_R, R.FIELD_EVERY = 300, 60
 
 local Buf = {} -- reused list of a contraption's entities
 
@@ -91,6 +94,10 @@ function R.DepotFor(pos, hostile, r2)
 			if IsValid(owner) and pos:DistToSqr(z:GetPos()) <= rad * rad and not hostile(owner) then return owner, z end
 		end
 	end
+	local fr2 = R.FIELD_R * R.FIELD_R
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
+	end
 end
 --- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
 --- its base holds uncontested; any other to the HQ, where lost parts are recycled. Returns pos, zone (nil = the HQ).
@@ -142,15 +149,15 @@ function R.Step()
 		local con = IsValid(veh) and veh.CFW_GetContraption and veh:CFW_GetContraption()
 		if con and con.ents and now >= (con.PB_SupplyAt or 0) and now - (con.PB_HitAt or -99) >= QUIET_S then
 			Asker = ply
-			local base, zone = R.DepotFor(veh:GetPos(), PlayerHostile, r2)
+			local base, zone, field = R.DepotFor(veh:GetPos(), PlayerHostile, r2)
 			Asker = nil
 			if base then
-				con.PB_SupplyAt = now + EVERY_S
+				con.PB_SupplyAt = now + (field and R.FIELD_EVERY or EVERY_S)
 				local n = R.Contraption(Gather(con.ents))
 				for i = #Buf, 1, -1 do Buf[i] = nil end -- drop the references until the next use
 				if n > 0 then
 					R.Served = (R.Served or 0) + 1
-					local where = zone and zone:GetZoneName() ~= "" and (base:GetFactionName() .. " " .. zone:GetZoneName()) or base:GetFactionName()
+					local where = field and PB.L("note.field_repair", "%s infantry", base:GetFactionName()) or zone and zone:GetZoneName() ~= "" and (base:GetFactionName() .. " " .. zone:GetZoneName()) or base:GetFactionName()
 					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
 				end
 			end
@@ -161,9 +168,9 @@ function R.Step()
 	for _, u in ipairs(units) do
 		if u.Alive and IsValid(u.Base) and u.Pos and now >= (u.SupplyAt or 0) and now - (u.LastHit or -99) >= QUIET_S then
 			AskUnit = u
-			local depot = R.DepotFor(u.Pos, UnitHostile, r2)
+			local depot, _, field = R.DepotFor(u.Pos, UnitHostile, r2)
 			AskUnit = nil
-			u.SupplyAt = now + (depot and EVERY_S or TICK_S * 2)
+			u.SupplyAt = now + (field and R.FIELD_EVERY or depot and EVERY_S or TICK_S * 2)
 			if depot then R.Contraption(u.Ents) end
 		end
 	end

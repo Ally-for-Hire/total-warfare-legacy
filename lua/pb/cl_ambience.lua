@@ -146,3 +146,47 @@ hook.Add("PostDrawTranslucentRenderables", "PB_AmbienceFlash", function(_, skybo
 		end
 	end
 end)
+
+-- Battle cam (sv_ambience.lua ActionTick, Global2 PB_Action / PB_ActionWhat): pb_battlecam toggles a slow orbit around
+-- the war's action, and while dead (pb_battlecam_dead 1) it shows the fight until respawn. Walls pull the camera in;
+-- it eases between targets. Reused vectors: nothing is allocated per frame but the view angle.
+local CAM_DIST, CAM_UP, CAM_SPIN, CAM_EASE = 900, 320, 6, 2.5
+local CamOn, CamLive = false, false
+local CamPos, CamAim, CamWant, CamDir, CamFrom = Vector(), Vector(), Vector(), Vector(), Vector()
+local CamTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local CamView, CAM_GOLD = {}, Color(255, 220, 90)
+concommand.Add("pb_battlecam", function() CamOn = not CamOn end, nil, "Toggle the battle cam: a camera that follows the war's hottest fight.")
+
+local function Ease(v, x, y, z, k) v:SetUnpacked(v.x + (x - v.x) * k, v.y + (y - v.y) * k, v.z + (z - v.z) * k) end
+
+hook.Add("CalcView", "PB_BattleCam", function(lp, _, _, fov)
+	local t = (CamOn or (not lp:Alive() and PB.ClientCV.BattleCamDead:GetBool())) and GetGlobal2Entity("PB_Action", NULL)
+	if not (t and IsValid(t)) then CamLive = false return end
+	local c = t:WorldSpaceCenter()
+	local yaw = math.rad(RealTime() * CAM_SPIN)
+	CamWant:SetUnpacked(c.x + math.cos(yaw) * CAM_DIST, c.y + math.sin(yaw) * CAM_DIST, c.z + CAM_UP)
+	CamFrom:SetUnpacked(c.x, c.y, c.z + 60)
+	CamTr.start, CamTr.endpos = CamFrom, CamWant
+	util.TraceLine(CamTr)
+	local o = CamTr.output
+	if o.Hit then CamWant:SetUnpacked(o.HitPos.x + o.HitNormal.x * 24, o.HitPos.y + o.HitNormal.y * 24, o.HitPos.z + o.HitNormal.z * 24) end
+	if not CamLive then
+		CamLive = true
+		CamPos:SetUnpacked(CamWant.x, CamWant.y, CamWant.z)
+		CamAim:SetUnpacked(c.x, c.y, c.z)
+	else
+		local k = math.min(FrameTime() * CAM_EASE, 1)
+		Ease(CamPos, CamWant.x, CamWant.y, CamWant.z, k)
+		Ease(CamAim, c.x, c.y, c.z, math.min(k * 2, 1))
+	end
+	CamDir:SetUnpacked(CamAim.x - CamPos.x, CamAim.y - CamPos.y, CamAim.z - CamPos.z)
+	CamView.origin, CamView.angles, CamView.fov, CamView.drawviewer = CamPos, CamDir:Angle(), fov, true
+	return CamView
+end)
+
+hook.Add("HUDPaint", "PB_BattleCamLabel", function()
+	if not CamLive then return end
+	local what = GetGlobal2String("PB_ActionWhat", "")
+	draw.SimpleTextOutlined(PB.L("hud.battlecam", "BATTLE CAM  %s", what), "DermaLarge", ScrW() / 2, ScrH() - 120, CAM_GOLD, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, color_black)
+	if CamOn then draw.SimpleText(PB.L("hud.battlecam_exit", "pb_battlecam to leave"), "DermaDefault", ScrW() / 2, ScrH() - 92, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER) end
+end)

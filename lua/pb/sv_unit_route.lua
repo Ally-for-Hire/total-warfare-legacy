@@ -58,7 +58,7 @@ function Unit:SetOrder(order)
 	self.InHold = false
 	self.HdI, self.HdYaw, self.HdNext, self.HullDownSpot = nil, nil, 0, nil
 	if not same then -- the same spot again (a task or tolerance change) keeps them, or re-orders hide a wedged vehicle
-		self.StuckCount = 0
+		self.StuckCount, self.Hopeless = 0, 0
 		self.LadderLoops = 0
 		self.GoalBest, self.GoalBestT = nil, CurTime()
 	end
@@ -111,6 +111,7 @@ local function Avoidances(u)
 		end
 	end
 	Units.ChokeAvoid(u.Footprint, avoid)
+	if PB.Fort and PB.Fort.MineAvoid then PB.Fort.MineAvoid(PB.Fort.Known, u.Base, avoid, CurTime(), PB.BasesHostile) end
 	return avoid
 end
 

@@ -48,7 +48,7 @@ function C.Clean(data)
 		if type(s) == "table" and type(s.Name) == "string" and #s.Name > 0 and #s.Name <= 32 then
 			local c = type(s.Color) == "table" and s.Color or {}
 			out.Sides[#out.Sides + 1] = { Name = s.Name, Days = Count(s.Days), Wins = Count(s.Wins), Losses = Count(s.Losses),
-				Color = { x = Unit01(c.x), y = Unit01(c.y), z = Unit01(c.z) } }
+				Color = { x = Unit01(c.x), y = Unit01(c.y), z = Unit01(c.z) }, Share = type(s.Share) == "number" and Unit01(s.Share) or nil }
 		end
 	end
 	return out
@@ -66,14 +66,44 @@ function C.Find(roster, name)
 	for _, s in ipairs(roster.Sides) do if s.Name == name then return s end end
 end
 
+--- Territory: which zones (Pts, {x, y}) each returning side starts with, as {[zone index] = side index}. Side i
+--- (home Homes[i], Shares[i] of the map last time) takes its nearest free zones, in turns, up to its share; at
+--- least half the map always starts open so every war is still fought for.
+function C.StartZones(pts, homes, shares)
+	local n, give, want, left = #pts, {}, {}, 0
+	for i = 1, #homes do want[i] = math.floor((shares[i] or 0) * n + 0.5) left = left + want[i] end
+	local cap = math.floor(n / 2)
+	while left > cap do -- trim the largest claim first
+		local big = 1
+		for i = 2, #want do if want[i] > want[big] then big = i end end
+		want[big], left = want[big] - 1, left - 1
+	end
+	local more = true
+	while more do
+		more = false
+		for i, h in ipairs(homes) do
+			if want[i] > 0 then
+				local best, bd
+				for z, p in ipairs(pts) do
+					local d = (p.x - h.x) ^ 2 + (p.y - h.y) ^ 2
+					if not give[z] and (not bd or d < bd) then best, bd = z, d end
+				end
+				if best then give[best], want[i], more = i, want[i] - 1, true end
+			end
+		end
+	end
+	return give
+end
+
 --- A side's difficulty from its record.
 function C.Rank(s) return math.Clamp(3 + math.floor(((s.Wins or 0) - (s.Losses or 0)) / 2), 2, 4) end
 
 local function Worth(b) return b:GetZonesHeld() * 100 + b:GetUnitCount() * 20 + b:GetPoints() / 10 end
 
 --- Scores a day among Bases (two or more): every side's record gets the day, the leader (or Winner, a round's) a
---- win, the rest a loss. Returns the winner's name.
-function C.Score(roster, bases, winner)
+--- win, the rest a loss, and its Share of the map's Total zones (blended with the days before: territory). Returns
+--- the winner's name.
+function C.Score(roster, bases, winner, total)
 	if #bases < 2 then return nil end
 	local best, bw = winner, -math.huge
 	if not best then
@@ -83,6 +113,9 @@ function C.Score(roster, bases, winner)
 		end
 	end
 	roster.Day = roster.Day + 1
+	local held = 0
+	for _, b in ipairs(bases) do held = held + b:GetZonesHeld() end
+	total = math.max(total or held, held, 1)
 	for _, b in ipairs(bases) do
 		local name = b:GetFactionName()
 		local s = C.Find(roster, name)
@@ -94,6 +127,8 @@ function C.Score(roster, bases, winner)
 		if s then
 			s.Days = s.Days + 1
 			if b == best then s.Wins = s.Wins + 1 else s.Losses = s.Losses + 1 end
+			local today = b:GetZonesHeld() / total
+			s.Share = s.Share and (s.Share + today) / 2 or today
 		end
 	end
 	return best:GetFactionName()
@@ -191,6 +226,17 @@ function C.Award(ply, kind)
 	return promo
 end
 
+--- Tallies a vehicle death on the library entries (Kills on the killer's design, Losses on the victim's). Returns the
+--- SteamID64 of the player whose enlisted design (sv_insert.lua pb_enlist) made the kill, if any.
+function C.DesignTally(lib, victim, killer)
+	local ve = victim and victim.Entry and lib[victim.Entry.ID]
+	if ve then ve.Losses = (ve.Losses or 0) + 1 end
+	local ke = killer and killer.Entry and lib[killer.Entry.ID]
+	if not ke then return nil end
+	ke.Kills = (ke.Kills or 0) + 1
+	return ke.EnlistedSID
+end
+
 --- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
 function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or C.SOLDIER_BOUNTY end
 
@@ -230,7 +276,7 @@ end
 function C.View(roster)
 	local sides = {}
 	for _, s in ipairs(roster.Sides) do
-		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color }
+		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color, Share = math.floor((s.Share or 0) * 100 + 0.5) }
 	end
 	table.sort(sides, function(a, b) if a.Wins ~= b.Wins then return a.Wins > b.Wins end return a.Losses < b.Losses end)
 	local players = {}
@@ -270,7 +316,7 @@ function C.EndDay(winner)
 	local bases = {}
 	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then bases[#bases + 1] = b end end
 	local roster = C.Load()
-	winner = C.Score(roster, bases, winner)
+	winner = C.Score(roster, bases, winner, #PB.Zones.All())
 	if not winner then return end
 	C.Save()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
@@ -281,6 +327,38 @@ function C.EndDay(winner)
 		if t then PB.NotifyPlayer(p, "Your day: " .. t.Kills .. " kills, +" .. t.Score .. " score.", Color(255, 220, 90)) end
 	end
 	C.Today = {}
+end
+
+--- Territory at war start: once a new war's zones exist (PB_ZonesChanged after War.Place), each returning side
+--- takes the zones nearest its base up to the share of the map it held last time.
+function C.GiveTerritory()
+	C.TerritoryDue = nil
+	local bases, homes, shares, roster = {}, {}, {}, C.Load()
+	for _, b in ipairs(PB.ActiveBases()) do
+		local s = b.GetWarMade and b:GetWarMade() and C.Find(roster, b:GetFactionName())
+		if s and (s.Share or 0) > 0 then
+			local p = b:GetPos()
+			bases[#bases + 1], homes[#homes + 1], shares[#shares + 1] = b, { x = p.x, y = p.y }, s.Share
+		end
+	end
+	local zones, pts = PB.Zones.All(), {}
+	for i, z in ipairs(zones) do local p = z:GetPos() pts[i] = { x = p.x, y = p.y } end
+	local got = {}
+	for zi, si in pairs(C.StartZones(pts, homes, shares)) do
+		local z, b = zones[zi], bases[si]
+		if IsValid(z) and not IsValid(z:GetOwnerBase()) then
+			z:SetOwnerBase(b) z:SetCapBase(b) z:SetProgress(1)
+			got[b] = (got[b] or 0) + 1
+		end
+	end
+	for b, n in pairs(got) do
+		if PB.Notify then PB.Notify(b:GetFactionName() .. " holds on to its territory: it starts the day with " .. n .. " zone" .. (n > 1 and "s" or "") .. ".", b:GetFactionColor():ToColor()) end
+	end
+end
+if hook and hook.Add then
+	hook.Add("PB_ZonesChanged", "PB_Territory", function()
+		if C.TerritoryDue and #PB.Zones.All() > 0 then timer.Simple(0, function() pcall(C.GiveTerritory) end) end
+	end)
 end
 
 -- The round clock (5 s): on a win the day is scored at once, and 20 s later the war starts over around any player.
@@ -337,7 +415,21 @@ if hook and hook.Add then
 	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
 	hook.Add("PlayerInitialSpawn", "PB_Career", function(ply) C.Badge(ply) end)
 	hook.Add("PlayerDeath", "PB_Streak", function(ply) C.EndStreak(ply) end)
-	hook.Add("PB_UnitDied", "PB_Career", function(u)
+	hook.Add("PB_UnitDied", "PB_Career", function(u, killerUnit)
+		local lib = PB.Vehicles and PB.Vehicles.Library
+		local sid = lib and C.DesignTally(lib, u, killerUnit)
+		local designer = sid and player and player.GetBySteamID64(sid)
+		if IsValid(designer) then -- a copy of their design scored: a design assist, unless it killed their own side
+			local side = PB.PlayerBase and PB.PlayerBase(designer)
+			if not (IsValid(side) and IsValid(u.Base) and not PB.BasesHostile(side, u.Base)) then
+				local promo = C.Award(designer, "a")
+				local e = killerUnit.Entry
+				if PB.NotifyPlayer then
+					PB.NotifyPlayer(designer, "Your design " .. tostring(e.Name) .. " scored a kill (" .. (PB.Vehicles.Library[e.ID].Kills or 1) .. " total): +" .. C.ASSIST_SCORE
+						.. (promo and (". Promoted to " .. promo .. "!") or "."), Color(255, 220, 90))
+				end
+			end
+		end
 		local p = u.LastPly
 		local killer = IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil
 		if killer then C.OnKill(p, u.Base, u.Price or 100) end

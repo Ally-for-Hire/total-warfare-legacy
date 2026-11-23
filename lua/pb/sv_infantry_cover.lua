@@ -137,6 +137,50 @@ function Inf.Hunted(squad, t, now)
 	return PB.Intel.For(squad.Base):TollOf(key, now) >= Inf.SoldierCost(squad)
 end
 
+-- Smoke grenades: a squad on open ground (no hidden spot) facing a hostile vehicle has a rifleman throw a real grenade
+-- prop NADE_AHEAD u toward it, at most once per NADE_EVERY s per squad; NADE_FUSE s after the throw the smoke rises
+-- wherever the grenade came to rest (PB.Strike.Smoke, and a PB.Strike.Screen sight blocker there for NADE_LIFE s).
+Inf.NADE_MODEL, Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY, Inf.NADE_AHEAD, Inf.NADE_R, Inf.NADE_LIFE = "models/items/grenadeammo.mdl", 1, 1.8, 45, 280, 260, 18
+local NADE_SMOKE = { Radius = 260, Life = 18 }
+
+--- Launch velocity that carries a throw from From to To in T s under gravity G.
+function Inf.NadeVel(from, to, t, g)
+	return Vector((to.x - from.x) / t, (to.y - from.y) / t, (to.z - from.z) / t + 0.5 * g * t)
+end
+
+--- Whether Squad throws smoke now (Hid: hidden cover spots it has); spends the squad's cooldown when it does.
+function Inf.SmokeDue(squad, now, hid)
+	if hid > 0 or now < (squad.NextNade or 0) then return false end
+	squad.NextNade = now + Inf.NADE_EVERY
+	return true
+end
+
+--- Soldier N throws a smoke grenade at To. True when thrown.
+function Inf.ThrowSmoke(n, to)
+	if not IsValid(n) then return false end
+	local from = n:EyePos()
+	local e = ents.Create("prop_physics")
+	if not IsValid(e) then return false end
+	e:SetModel(Inf.NADE_MODEL)
+	e:SetPos(from + (to - from):GetNormalized() * 20)
+	e:Spawn()
+	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local ph = e:GetPhysicsObject()
+	if IsValid(ph) then ph:SetVelocity(Inf.NadeVel(from, to, Inf.NADE_FLIGHT, -physenv.GetGravity().z)) ph:AddAngleVelocity(Vector(300, 200, 0)) end
+	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
+	timer.Simple(Inf.NADE_FUSE, function()
+		if not IsValid(e) then return end
+		local p = e:GetPos()
+		e:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
+		if PB.Strike then
+			PB.Strike.Smoke(p, NADE_SMOKE)
+			PB.Strike.Screen(p + Vector(0, 0, 50), Inf.NADE_R, Inf.NADE_LIFE, CurTime())
+		end
+		SafeRemoveEntityDelayed(e, Inf.NADE_LIFE)
+	end)
+	return true
+end
+
 -- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
 function Inf.TakeCover(squad, members, center, threat, now)
@@ -147,6 +191,11 @@ function Inf.TakeCover(squad, members, center, threat, now)
 	fwd.z = 0
 	fwd:Normalize()
 	local side = fwd:Cross(UP)
+	if Inf.SmokeDue(squad, now, hid) then -- caught in the open: a rifleman screens the squad from the vehicle
+		for _, n in ipairs(members) do
+			if IsValid(n) and not n.PB_AT then Inf.ThrowSmoke(n, center + fwd * Inf.NADE_AHEAD) break end
+		end
+	end
 	local k, r = 0, 0
 	for _, n in ipairs(members) do
 		if IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) then

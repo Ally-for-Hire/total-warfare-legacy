@@ -35,6 +35,8 @@ client ignored it) and PB's file channel `data/pb_live/cmd.txt`, read every 2 s,
 `-condebug` writes no console.log; `watch` then follows the live report instead (new errors, recycles, give-ups, team
 kills, lag windows).
 
+`pb_live_report features` runs `lua/pb/dev/smoke_features.lua` (first run: starts a war and joins the first human; later runs exercise careers, streaks, strikes, spotting, wingman, escort, contracts, drops, forts, officers, alarm and blast wreck once each in pcall -> `pb_live/features.json`); `pb_live_report buy` (`smoke_buy.lua`) says per library entry which roster filter drops it (Struck, Immobile, error, aircraft) and per base which purchase gate holds. Both files are re-read on every call, so they change without a reload. `lua_run` and `lua_openscript` are blocked through the cmd.txt channel (`game.ConsoleCommand blocked!`); new probes reach a running server through autorefresh of `sv_live.lua`.
+
 `pb_live_report <sub>` probes (write `data/pb_live/<sub>.json`; send through `cmd.txt`, e.g. `pb_live_report gc 90`):
 
 | Sub | What it measures |

@@ -37,6 +37,23 @@ return function(check, root)
 	local view = camp.View(roster)
 	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
 		"campaign: PB Command gets the day and the sides, best record first")
+	-- Territory: the share of the map a side held at day end carries over as its starting zones next war.
+	local tr = camp.Clean(nil)
+	camp.Score(tr, { Base("Wolves", 6, 1, 0), Base("Hawks", 2, 1, 0) }, nil, 10)
+	local tw, th = camp.Find(tr, "Wolves"), camp.Find(tr, "Hawks")
+	check(math.abs(tw.Share - 0.6) < 1e-6 and math.abs(th.Share - 0.2) < 1e-6, "territory: a side's share of the map goes on its record at day end")
+	camp.Score(tr, { Base("Wolves", 0, 1, 0), Base("Hawks", 8, 1, 0) }, nil, 10)
+	check(math.abs(tw.Share - 0.3) < 1e-6 and math.abs(th.Share - 0.5) < 1e-6, "territory: shares blend days, so one bad day loses half the ground")
+	check(camp.Clean({ Sides = { { Name = "Z", Share = 0.4 }, { Name = "Y", Share = 9 } } }).Sides[2].Share == 1
+		and camp.Clean({ Sides = { { Name = "Z", Share = 0.4 } } }).Sides[1].Share == 0.4, "territory: the save keeps sane shares")
+	local zp = {}
+	for i = 1, 10 do zp[i] = { x = i * 100, y = 0 } end
+	local give = camp.StartZones(zp, { { x = 0, y = 0 }, { x = 1100, y = 0 } }, { 0.6, 0.2 })
+	local n1, n2 = 0, 0
+	for i, s in pairs(give) do if s == 1 then n1 = n1 + 1 check(i <= 4, "territory: a side starts with the zones nearest its base") elseif s == 2 then n2 = n2 + 1 end end
+	check(n1 + n2 <= 5 and n1 > n2 and n2 >= 1, "territory: the stronger side starts with more ground but half the map stays open")
+	check(next(camp.StartZones(zp, { { x = 0, y = 0 } }, { 0 })) == nil, "territory: a new side starts with nothing")
+	check(camp.View(tr).Sides[1].Share ~= nil, "territory: the campaign card gets each side's share")
 	-- Player careers: kills build a record that lasts across maps, titles come with score, and the top players show.
 	local r2 = camp.Clean(nil)
 	local rec, promo = camp.Credit(r2, "765", "Ana", "v")

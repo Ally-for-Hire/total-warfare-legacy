@@ -132,6 +132,45 @@ function A.Bark(base, kind)
 	return sent
 end
 
+-- Battle cam (cl_ambience.lua): every 2 s the war's action, the dearest vehicle hit within ACTION_LIFE s (its value
+-- fading with the hit's age), else the hot zone, goes to every client as Global2 PB_Action (its baseplate or the zone)
+-- with a label. A pick is kept ACTION_KEEP s unless it is over, so the camera does not flick between fights.
+A.ACTION_LIFE, A.ACTION_KEEP = 8, 5
+
+--- The unit in Units worth watching at Now, or nil.
+function A.Action(units, now)
+	local best, bs = nil, 0
+	for _, u in ipairs(units) do
+		local age = now - (u.LastHit or 0)
+		if u.Alive and (u.LastHit or 0) > 0 and age < A.ACTION_LIFE then
+			local sc = (u.Price or 100) * (1 - age / A.ACTION_LIFE)
+			if sc > bs then best, bs = u, sc end
+		end
+	end
+	return best
+end
+
+local Watch, WatchAt = nil, 0
+local function ActionTick(now)
+	if not SetGlobal2Entity then return end
+	local live = Watch and Watch.Alive and now - (Watch.LastHit or 0) < A.ACTION_LIFE
+	if not live or now - WatchAt >= A.ACTION_KEEP then
+		local u = A.Action(PB.Units.All(), now)
+		if u ~= Watch then Watch, WatchAt = u, now end
+	end
+	local u, ent, what = Watch, NULL, ""
+	if u and u.Alive and IsValid(u.Baseplate) then
+		ent = u.Baseplate
+		what = tostring(u.Entry and u.Entry.Name or "vehicle") .. (IsValid(u.Base) and (" (" .. u.Base:GetFactionName() .. ")") or "") .. " under fire"
+	else
+		local z = PB.War and PB.War.Hot
+		if IsValid(z) then ent, what = z, (z.GetZoneName and z:GetZoneName() or "Hot zone") .. ": the hot zone" end
+	end
+	SetGlobal2Entity("PB_Action", ent)
+	SetGlobal2String("PB_ActionWhat", what)
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("battle_action", 2, ActionTick) end
+
 if hook then
 	hook.Add("PB_ZoneCaptured", "PB_Stinger", function(z, base) Sting(z, base, false) end)
 	hook.Add("PB_ZoneLost", "PB_Stinger", function(z, owner) Sting(z, owner, true) end)

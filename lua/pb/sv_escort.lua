@@ -18,7 +18,7 @@ end
 function E.Release(s, why)
 	if not s then return end
 	local ply = s.EscortPly
-	s.EscortPly = nil
+	s.EscortPly, s.HoldPos = nil, nil
 	s.Order = nil
 	if IsValid(ply) and PB.NotifyPlayer and why then PB.NotifyPlayer(ply, "Your escort is leaving (" .. why .. ").") end
 end
@@ -52,8 +52,38 @@ function E.Think(s)
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) or PB.BasesHostile(s.Base, mine) then E.Release(s, "you left the side") return false end
 	if not (s.Order and s.Order.Type == "escort_player") then s.Order = { Type = "escort_player" } end
-	s.Order.Pos = E.AttackGoal(s, CurTime()) or ply:GetPos() -- a target its player spotted, else the player
+	s.Order.Pos = E.AttackGoal(s, CurTime()) or s.HoldPos or ply:GetPos() -- a target its player spotted, a spot it holds, else the player
+	E.Ride(s, ply)
 	return true
+end
+
+-- Riding with the player: the escort climbs onto the player's vehicle (the tank riders of sv_infantry_ride.lua, through
+-- a stand-in unit for the vehicle's root entity) once it drives off faster than RIDE_ON, and gets down when it slows
+-- under RIDE_OFF, the player gets out, the squad holds a spot, or a soldier fights.
+E.RIDE_ON, E.RIDE_OFF = 150, 20
+function E.RideWant(inVehicle, speed, fighting, riding)
+	if not inVehicle or fighting then return false end
+	return speed > (riding and E.RIDE_OFF or E.RIDE_ON)
+end
+
+function E.Ride(s, ply)
+	local inf = PB.Infantry
+	local veh = ply.InVehicle and ply:InVehicle() and ply:GetVehicle()
+	local rootEnt = IsValid(veh) and veh
+	while rootEnt and IsValid(rootEnt:GetParent()) do rootEnt = rootEnt:GetParent() end
+	if not (rootEnt or s.Riding) then return end
+	local fighting = false
+	for _, n in ipairs(s.Members) do if IsValid(n) and n.GetEnemy and IsValid(n:GetEnemy()) then fighting = true break end end
+	local carrier = s.Carrier
+	if rootEnt and E.RideWant(true, rootEnt:GetVelocity():Length(), fighting or s.HoldPos ~= nil, s.Riding) then
+		if not (carrier and carrier.Baseplate == rootEnt) then carrier = { Alive = true, Baseplate = rootEnt } s.Carrier = carrier end
+		carrier.Pos = rootEnt:GetPos()
+		inf.Mount(s, carrier)
+	elseif s.Riding then
+		if carrier then carrier.Pos, carrier.Alive = IsValid(carrier.Baseplate) and carrier.Baseplate:GetPos() or carrier.Pos, IsValid(carrier.Baseplate) end
+		inf.Dismount(s, carrier)
+		s.Carrier = nil
+	end
 end
 
 --- Marks the zone nearest Ply's crosshair (or Zone) for Ply's side (Intel.Ping): Kind "push" (default) makes its
@@ -98,7 +128,7 @@ end
 function E.WingPick(here, units, base, hostile)
 	local best, bestD = nil, REACH2
 	for _, u in ipairs(units) do
-		if u.Alive and u.Activated and u.Pos and not u.WingPly and not (u.Order and u.Order.Type == "retreat")
+		if u.Alive and u.Activated and u.Pos and not u.WingPly and not u.Errand and not (u.Order and u.Order.Type == "retreat")
 			and IsValid(u.Base) and not hostile(u.Base, base) then
 			local d = u.Pos:DistToSqr(here)
 			if d < bestD then best, bestD = u, d end
@@ -119,7 +149,7 @@ end
 local function WingOf(ply) for _, u in ipairs(PB.Units.All()) do if u.WingPly == ply then return u end end end
 local function WingRelease(u, why)
 	local ply = u.WingPly
-	u.WingPly = nil
+	u.WingPly, u.HoldPos = nil, nil
 	if u.Alive and u.Order and u.Order.Type == "escort_player" then u:SetOrder(nil) end
 	if IsValid(ply) and why and PB.NotifyPlayer then PB.NotifyPlayer(ply, "Your wingman is leaving (" .. why .. ").") end
 end
@@ -148,6 +178,7 @@ local function WingThink(now)
 			elseif u.Order and u.Order.Type == "retreat" then WingRelease(u, "it is pulling back hurt")
 			else
 				local at, kind = E.AttackGoal(u, now or CurTime()), "attack"
+				at = at or u.HoldPos
 				if at then WingGoalV:SetUnpacked(at.x, at.y, at.z)
 				else WingGoalV:SetUnpacked(E.WingGoal(ply:GetPos(), ply:GetAimVector())) kind = "escort_player" end
 				local o = u.Order
@@ -196,7 +227,14 @@ function E.Spot(ply, now)
 	for i = n + 1, #Candidates do Candidates[i] = nil end
 	local u = E.SpotPick(eye, ply:GetAimVector(), Candidates, mine, PB.BasesHostile)
 	if u and util.TraceLine({ start = eye, endpos = u.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then u = nil end
-	if not u then return false, "No enemy in your sights." end
+	if not u then
+		-- Nothing to spot: at open ground the player's escort holds there; at their feet it falls back in (E.HoldOrder).
+		local tr = util.TraceLine({ start = eye, endpos = eye + ply:GetAimVector() * E.SPOT_RANGE, filter = ply, mask = MASK_SOLID_BRUSHONLY })
+		local r = tr.Hit and E.HoldOrder({ WingOf(ply) or false, E.Of(ply) or false }, tr.HitPos, ply:GetPos())
+		if r == "hold" then return false, "Your escort moves up and holds where you pointed." end
+		if r == "follow" then return false, "Your escort falls back in on you." end
+		return false, "No enemy in your sights."
+	end
 	u.SpotUntil, u.SpotBy = now + E.SPOT_LIFE, ply
 	local what
 	if u.Members then
@@ -216,12 +254,23 @@ function E.Spot(ply, now)
 	return true, u
 end
 
+--- Hold orders for a player's escort Fs (wingman, squad; false skipped): pointing at At farther than HOLD_NEAR from
+--- the player's Here makes them hold there ("hold"); nearer calls them back to follow ("follow"); no escort: nil.
+E.HOLD_NEAR = 400
+function E.HoldOrder(fs, at, here)
+	local follow, any = at:DistToSqr(here) < E.HOLD_NEAR * E.HOLD_NEAR, false
+	for _, f in ipairs(fs) do
+		if f then f.HoldPos, any = not follow and Vector(at.x, at.y, at.z) or nil, true end
+	end
+	return any and (follow and "follow" or "hold") or nil
+end
+
 if concommand then
 	concommand.Add("pb_spot", function(ply)
 		if not IsValid(ply) then return end
 		local ok, why = E.Spot(ply, CurTime())
 		if not ok and why and PB.NotifyPlayer then PB.NotifyPlayer(ply, why) end
-	end, nil, "Spot the enemy vehicle under your crosshair for your side (bind a key to it).")
+	end, nil, "Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it).")
 	concommand.Add("pb_ping", function(ply, _, args)
 		local idx = tonumber(args and args[1])
 		local ignore = args and args[2] == "ignore"

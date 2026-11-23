@@ -32,7 +32,7 @@ function V.Load()
 	local raw = file.Read(LIB_FILE, "DATA")
 	local tbl = raw and util.JSONToTable(raw)
 	V.Library = istable(tbl) and tbl or {}
-	for _, e in pairs(V.Library) do if istable(e) then e.Immobile = nil end end -- old global flag: immobility is per map now (V.Immobile)
+	for _, e in pairs(V.Library) do if istable(e) then e.Immobile, e.NeverMoved, e.Wedged = nil, nil, nil end end -- immobility is per map (V.Immobile), strikes per session (PB.Units.Struck)
 end
 V.Load()
 

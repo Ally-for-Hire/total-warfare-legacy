@@ -3,6 +3,18 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Field tips: once you pick a side, a short tip every few minutes shows you the next thing to try.
+- Your infantry escort climbs onto your vehicle when you drive off and jumps down when you stop or a fight starts.
+- Forward observers: infantry that spot a valuable enemy vehicle call their side's guns onto it.
+- Lay your own anti-tank mines (`pb_mine` or the PB menu) from your side's supply; their kills count on your career.
+- Field repair: park next to a friendly infantry squad and they patch up and rearm your vehicle (once a minute, out of fire).
+- The war map shows minefields in their side's colour and wrecks worth salvaging.
+- Salvage: walk up to a wreck (or have infantry nearby) to strip it for 15 % of the vehicle's price in supply for your side.
+- Crews bail out: when an AI vehicle is knocked out, its surviving ACF crew climb out of the wreck and run for home. A veteran crew that makes it back takes the base's next vehicle, veterancy and all.
+- Minefields: once a held zone is fortified, its engineers bury anti-tank mines on the enemy approach. Hostile vehicles, players' included, set them off; once one blows, enemy vehicles route around that field for 10 minutes. Enemy infantry defuse mines they reach, and a shot mine goes off where it lies.
+- Enlist your own ACF vehicle (`pb_enlist` or the PB menu): bases build copies of your design for the war; every kill a copy makes earns you a design assist, and the Garage shows each design's kills and losses.
+- Vehicles built with ACF's suspension tool roll on round wheels even on servers without the Make Spherical addon (they scraped along on flat plates).
+- Armies field tanks again on maps where earlier sessions had written off every vehicle type: those write-offs now last one session only.
 - Contracts can target an enemy squad's officer when the enemy has no vehicle worth one.
 - Barrages and missiles blow fortification barriers apart, opening the lines of sight they blocked; the zone rebuilds them over time.
 - Officers: every AI squad is led by a gold-tinted officer; kill it and the squad breaks and falls back for 30 seconds, and your side earns a bigger bounty.
