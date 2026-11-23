@@ -34,4 +34,14 @@ return function(check, root)
 	check(#hit == 2 and hit[1] == near1 and hit[2] == near2, "fort: a blast wrecks the barriers within reach, not the rest")
 	local h = io.open(root .. "lua/pb/sv_strike.lua", "rb") local strike = h:read("*a") h:close()
 	check(strike:find("PB.Fort.Wreck(pos", 1, true), "fort: every PB explosion can wreck cover")
+	-- Engineers (BF6): a friendly squad inside a site is its work crew; cover goes up faster and rises out of the ground.
+	local ours, ally, foe = {}, {}, {}
+	local function Hostile(x, y) return x ~= y and not ((x == ours and y == ally) or (x == ally and y == ours)) end
+	local function Sq(x, base) return { Pos = Vector(x, 0, 0), Base = base, Members = { 1 } } end
+	check(PB.Fort.Crew({ Sq(50, foe), Sq(900, ours) }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: no friendly squad on site, no crew")
+	local crew = Sq(100, ally)
+	check(PB.Fort.Crew({ Sq(50, foe), crew }, ours, Vector(0, 0, 0), 300, Hostile) == crew, "engineers: an allied squad on site is the crew")
+	check(PB.Fort.Every(crew) < PB.Fort.Every(nil), "engineers: a crew builds faster")
+	local src = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
+	check(fs:find("RISE", 1, true) and fs:find("util.Effect", 1, true), "engineers: cover rises out of the ground in dust")
 end
