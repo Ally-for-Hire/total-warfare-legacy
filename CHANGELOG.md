@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Minefields: once a held zone is fortified, its engineers bury anti-tank mines on the enemy approach. Hostile vehicles, players' included, set them off.
 - Enlist your own ACF vehicle (`pb_enlist` or the PB menu): bases build copies of your design for the war; every kill a copy makes earns you a design assist, and the Garage shows each design's kills and losses.
 - Vehicles built with ACF's suspension tool roll on round wheels even on servers without the Make Spherical addon (they scraped along on flat plates).
 - Armies field tanks again on maps where earlier sessions had written off every vehicle type: those write-offs now last one session only.

@@ -45,4 +45,13 @@ return function(check, root)
 	check(ftext:find("if not crew then return end", 1, true) and not ftext:find("F.Every", 1, true), "engineers: cover only goes up where a squad is on site to build it")
 	local src = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
 	check(fs:find("RISE", 1, true) and fs:find("util.Effect", 1, true), "engineers: cover rises out of the ground in dust")
+	-- Minefields: crews bury AT mines on the approach once a zone's cover is complete; a hostile vehicle over one sets it off.
+	local mines = { { Base = ours, X = 0, Y = 0, Z = 0 }, { Base = ours, X = 1000, Y = 0, Z = 0 } }
+	check(PB.Fort.Tripped(mines, 1050, 20, 0, foe, PB.Fort.MINE_R, Hostile) == 2, "mines: a hostile vehicle over a mine sets it off")
+	check(PB.Fort.Tripped(mines, 1050, 20, 0, ally, PB.Fort.MINE_R, Hostile) == nil, "mines: friendly and allied vehicles pass safely")
+	check(PB.Fort.Tripped(mines, 500, 0, 0, foe, PB.Fort.MINE_R, Hostile) == nil, "mines: a vehicle between mines is safe")
+	check(PB.Fort.Tripped(mines, 0, 0, 400, foe, PB.Fort.MINE_R, Hostile) == nil, "mines: a vehicle on a bridge above is safe")
+	check(PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE, 100, 0, PB.Fort.MINE_COST)
+		and not PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE - 1, 100, 0, PB.Fort.MINE_COST), "mines: laid only from supply a side can spare")
+	check(ftext:find("PB_Mine", 1, true) and ftext:find("COLLISION_GROUP_DEBRIS", 1, true), "mines: real props vehicles drive over")
 end

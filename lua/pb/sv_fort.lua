@@ -7,6 +7,10 @@
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. Each piece rises out of the ground over RISE s in dust where the
 -- crew digs it in.
+-- Minefields: once a zone's cover is complete its crew buries AT mines (MINES per zone, MINE_COST each) a ring MINE_OUT
+-- beyond the cover, facing the enemy. A mine is a frozen debris-group prop (vehicles roll over it) that belongs to the
+-- side that laid it: a hostile PB vehicle, or a player of a hostile side in a vehicle, within MINE_R of it (and level
+-- with it) sets it off as a PB.Blast of MINE_FILLER kg. A capture does not change sides: the old owner's mines stay live.
 
 PB.Fort = PB.Fort or {}
 local F = PB.Fort
@@ -46,9 +50,76 @@ function F.Slot(i, cx, cy, r, yaw)
 	return cx + math.cos(a) * r, cy + math.sin(a) * r, math.deg(a) + 90
 end
 
---- Whether a site with N of Cap pieces builds one now.
-function F.Want(n, cap, points, now, nextAt)
-	return n < cap and points >= F.COST + F.RESERVE and now >= nextAt
+--- Whether a site with N of Cap pieces builds one now (Cost: F.COST unless given).
+function F.Want(n, cap, points, now, nextAt, cost)
+	return n < cap and points >= (cost or F.COST) + F.RESERVE and now >= nextAt
+end
+
+F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
+F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 4, 40, 450, 110, 150, 8, 10
+F.Mines = F.Mines or {} -- { Ent, Base, Site, X, Y, Z }
+
+--- Index of the first of Mines that a vehicle of Base at X, Y, Z sets off, or nil.
+function F.Tripped(mines, x, y, z, base, r, hostile)
+	local r2 = r * r
+	for i, m in ipairs(mines) do
+		local dx, dy = m.X - x, m.Y - y
+		if dx * dx + dy * dy < r2 and math.abs(m.Z - z) < F.MINE_DZ and hostile(m.Base, base) then return i end
+	end
+end
+
+local function MinesAt(site, owner)
+	local n = 0
+	for _, m in ipairs(F.Mines) do if m.Site == site and m.Base == owner then n = n + 1 end end
+	return n
+end
+
+local function Lay(site, owner, x, y, g)
+	local e = ents.Create("prop_physics")
+	if not IsValid(e) then return end
+	e:SetModel(F.MINE_MODEL)
+	e:SetPos(Vector(x, y, g - 4))
+	e:Spawn()
+	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local ph = e:GetPhysicsObject()
+	if IsValid(ph) then ph:EnableMotion(false) end
+	e:SetNW2Bool("PB_Mine", true)
+	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
+	F.Mines[#F.Mines + 1] = { Ent = e, Base = owner, Site = site, X = x, Y = y, Z = g }
+	local ed = EffectData()
+	ed:SetOrigin(Vector(x, y, g))
+	util.Effect("ThumperDust", ed, true, true)
+end
+
+local function Blow(i)
+	local m = table.remove(F.Mines, i)
+	if not IsValid(m.Ent) then return end
+	local pos = m.Ent:GetPos() + Vector(0, 0, 8)
+	m.Ent:Remove()
+	PB.Blast(pos, F.MINE_FILLER)
+end
+
+--- Sets off every mine a hostile vehicle stands on.
+function F.MineTick()
+	local mines = F.Mines
+	for i = #mines, 1, -1 do if not IsValid(mines[i].Ent) or not IsValid(mines[i].Base) then
+		if IsValid(mines[i].Ent) then mines[i].Ent:Remove() end
+		table.remove(mines, i)
+	end end
+	if #mines == 0 then return end
+	for _, u in ipairs(PB.Units.List or {}) do
+		local p = u.Alive and u.Pos
+		local i = p and F.Tripped(mines, p.x, p.y, p.z, u.Base, F.MINE_R, PB.BasesHostile)
+		if i then Blow(i) if #mines == 0 then return end end
+	end
+	for _, ply in ipairs(player.GetAll()) do
+		local side = ply:InVehicle() and PB.PlayerBase(ply)
+		if IsValid(side) then
+			local p = ply:GetVehicle():GetPos()
+			local i = F.Tripped(mines, p.x, p.y, p.z, side, F.MINE_R, PB.BasesHostile)
+			if i then Blow(i) if #mines == 0 then return end end
+		end
+	end
 end
 
 local function Alive(site)
@@ -101,17 +172,20 @@ local function EnemyYaw(owner, pos)
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
 
-local function Build(site, owner, pos, r, cap, now)
+local function Build(site, owner, pos, r, cap, now, mineCap)
 	local list = Alive(site)
-	if not F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0) then return end
+	local cover, laid = F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0), mineCap and #list >= cap and MinesAt(site, owner)
+	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, owner:GetPoints(), now, F.Next[site] or 0, F.MINE_COST)
+	if not (cover or mine) then return end
 	local crew = PB.Infantry and F.Crew(PB.Infantry.Squads or {}, owner, pos, r + 300, PB.BasesHostile)
 	if not crew then return end
 	F.Next[site] = now + F.EVERY
 	local yaw = EnemyYaw(owner, pos)
 	if not yaw then return end
-	local x, y, pyaw = F.Slot(#list + 1, pos.x, pos.y, r, yaw)
+	local x, y, pyaw = F.Slot(mine and laid + 1 or #list + 1, pos.x, pos.y, mine and r + F.MINE_OUT or r, yaw)
 	local g = PB.Units.GroundAt(x, y, pos.z)
 	if not g or PB.Units.Wet(x, y, g, true) then return end
+	if mine then Lay(site, owner, x, y, g) return end
 	local e = ents.Create("prop_physics")
 	if not IsValid(e) then return end
 	e:SetModel(F.MODEL)
@@ -135,9 +209,12 @@ end
 function F.Think(now)
 	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
 		local o = z:GetOwnerBase()
-		if IsValid(o) and not z:GetContested() then Build(z, o, z:GetPos(), z:GetRadius() * 0.6, F.PER_ZONE, now) end
+		if IsValid(o) and not z:GetContested() then Build(z, o, z:GetPos(), z:GetRadius() * 0.6, F.PER_ZONE, now, F.MINES) end
 	end
 	for _, b in ipairs(PB.ActiveBases()) do Build(b, b, b:GetPos(), F.BASE_R, F.PER_BASE, now) end
 end
 
-if timer and timer.Create then timer.Create("PB_Fort", 5, 0, function() F.Think(CurTime()) end) end
+if timer and timer.Create then
+	timer.Create("PB_Fort", 5, 0, function() F.Think(CurTime()) end)
+	timer.Create("PB_Mines", 0.25, 0, F.MineTick)
+end
