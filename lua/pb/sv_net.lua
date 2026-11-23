@@ -122,6 +122,7 @@ local function BuildShared(now)
 	end
 	table.SortByMember(zs, "Name", true)
 	Section("Zones", zs)
+	if PB.Campaign then Section("Campaign", PB.Campaign.View(PB.Campaign.Load())) end
 
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
 		Shared.Vehicles = now

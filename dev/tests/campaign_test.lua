@@ -29,4 +29,10 @@ return function(check, root)
 	local bad = camp.Clean({ Day = "x", Sides = { { Name = string.rep("a", 99), Wins = 1 }, { Name = "Ok", Wins = -3, Days = 1e99, Color = { x = 0.5, y = 2, z = 0 } }, 5 } })
 	check(bad and #bad.Sides == 1 and bad.Sides[1].Wins == 0 and bad.Sides[1].Days <= camp.MAX_COUNT and bad.Day == 0, "campaign: a damaged save keeps only sane records")
 	check(camp.Summary(roster):find("day 6", 1, true) and camp.Summary(roster):find("Wolves", 1, true), "campaign: the war start names the day and the sides' records")
+	local view = camp.View(roster)
+	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
+		"campaign: PB Command gets the day and the sides, best record first")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
+		"campaign: the Command page shows the campaign card")
 end

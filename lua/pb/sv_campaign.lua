@@ -87,6 +87,16 @@ function C.Summary(roster)
 	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(t, ", ")
 end
 
+--- What PB Command shows: { Day, Sides = { { Name, Wins, Losses, Rank (word), Color }, ... } }, best record first.
+function C.View(roster)
+	local sides = {}
+	for _, s in ipairs(roster.Sides) do
+		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color }
+	end
+	table.sort(sides, function(a, b) if a.Wins ~= b.Wins then return a.Wins > b.Wins end return a.Losses < b.Losses end)
+	return { Day = roster.Day, Sides = sides }
+end
+
 -- Game side ----------------------------------------------------------------------------------------------------------
 
 function C.Load()

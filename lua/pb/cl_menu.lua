@@ -263,6 +263,14 @@ local function BuildCommand(page, panels)
 	local hud = vgui.Create("PBUI_Toggle")
 	hud:SetConVar("pb_hud")
 	UI.Row(controls, LT("War HUD"), LT("Zones, vehicles, scores and the radio on screen"), hud)
+	-- The war across maps (sv_campaign.lua): the day and every side's record and rank, best first.
+	local camp = Card(side, "Campaign")
+	local campText = camp:Add("DLabel")
+	campText:Dock(TOP)
+	campText:SetFont("PBUI.Body")
+	campText:SetTextColor(C.Dim)
+	campText:SetWrap(true)
+	campText:SetAutoStretchVertical(true)
 
 	local probSig, sideSig, sideRows = nil, nil, {}
 
@@ -433,6 +441,10 @@ local function BuildCommand(page, panels)
 
 		RebuildAlerts(s.Problems or {})
 		RebuildSides(bases, mine)
+		local cv = s.Campaign
+		local lines = { LT("Day %d. Armies come back map after map; winners field aces.", (cv and cv.Day or 0) + 1) }
+		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s", c.Name, c.Wins, c.Losses, LT(c.Rank)) end
+		campText:SetText(table.concat(lines, "\n"))
 		warBtns[1]:SetVisible(edit and #bases >= 1 and #bases < 8)
 		warBtns[2]:SetVisible(edit and #bases >= 1)
 		controls:InvalidateLayout()

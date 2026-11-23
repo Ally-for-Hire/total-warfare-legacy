@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- PB Command shows the campaign: the day and every army's wins, losses and rank.
 - Defensive fire: a side shells enemy vehicles taking one of its zones when none of its own are near; every barrage and smoke screen now shows on the war map until it ends.
 - Campaign: armies come back map after map with their names, colours and win/loss record; winners field aces, beaten sides regulars, and each war's end scores the day (pb_campaign_reset starts over).
 - Fortifications: held zones and bases slowly grow concrete barriers facing the enemy, from spare supply; tanks go hull-down behind them and soldiers take cover there.
