@@ -30,11 +30,12 @@ function E.Request(ply)
 	if cur then E.Release(cur, "dismissed") return false, "Escort dismissed." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then call for an escort." end
-	local here, best, bestD = ply:GetPos(), nil, REACH2
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if not s.EscortPly and IsValid(s.Base) and not PB.BasesHostile(s.Base, mine) and s.Pos and #s.Members > 0 then
+	local here, best, bestD = ply:GetPos(), nil, math.huge
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do -- the best squad in reach: each veterancy tier counts as half the way
+		if not (s.EscortPly or s.Bailed) and IsValid(s.Base) and not PB.BasesHostile(s.Base, mine) and s.Pos and #s.Members > 0 then
 			local d = s.Pos:DistToSqr(here)
-			if d < bestD then best, bestD = s, d end
+			local score = d / (1 + (s.Vet or 0)) ^ 2
+			if d < REACH2 and score < bestD then best, bestD = s, score end
 		end
 	end
 	if not best then return false, "No friendly squad is near enough to come." end
@@ -291,9 +292,10 @@ if concommand then
 	concommand.Add("pb_request_escort", function(ply)
 		local ok, r = E.Request(ply)
 		if PB.NotifyPlayer then
-			PB.NotifyPlayer(ply, ok and "A squad is on its way to escort you. Ask again to dismiss it." or r, ok and Color(130, 230, 140) or nil)
+			local vet = ok and ({ "veteran ", "elite " })[r.Vet or 0] or ""
+			PB.NotifyPlayer(ply, ok and ("A " .. vet .. "squad is on its way to escort you. Ask again to dismiss it.") or r, ok and Color(130, 230, 140) or nil)
 		end
-	end, nil, "Call the nearest friendly infantry squad to escort you (again to dismiss).")
+	end, nil, "Call your side's best nearby infantry squad to escort you (again to dismiss).")
 end
 if hook then
 	hook.Add("PlayerDisconnected", "PB_EscortRelease", function(ply) E.Release(E.Of(ply)) end)

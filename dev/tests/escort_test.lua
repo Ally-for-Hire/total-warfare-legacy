@@ -23,6 +23,16 @@ return function(check, root)
 	e.Request(ply)
 	alive = false
 	check(e.Think(near) == false and near.EscortPly == nil, "escort: ends when the player falls")
+	-- The side sends its best: an elite squad a bit further off beats a green one close by; a bailed crew going home is
+	-- left to go.
+	alive, pos = true, Vector(0, 0, 0)
+	local elite, crew = { Base = mine, Pos = Vector(2500, 0, 0), Members = { 1 }, Vet = 2 }, { Base = mine, Pos = Vector(200, 0, 0), Members = { 1 }, Bailed = true }
+	local squads = PB.Infantry.Squads
+	squads[#squads + 1], squads[#squads + 2] = elite, crew
+	local _, got = e.Request(ply)
+	check(got == elite, "escort: a veteran squad comes before a green one close by, never a crew heading home")
+	e.Request(ply)
+	squads[#squads], squads[#squads - 1] = nil, nil
 	-- Ping: the zone nearest the crosshair becomes the side's objective for a while.
 	local savedZones, savedIntel = PB.Zones, PB.Intel
 	local za = { Valid = true, GetPos = function() return Vector(500, 0, 0) end, GetZoneName = function() return "A" end }

@@ -1,6 +1,6 @@
 -- Bail-out (sv_infantry_ride.lua): a dead PB vehicle's standing ACF crew climb out as a hurt squad worth nothing that
 -- falls back to its base; no crew seats, no soldiers.
-return function(check)
+return function(check, root)
 	local inf = PB.Infantry
 	local function E(cls, valid) return { Valid = valid ~= false, GetClass = function() return cls end } end
 	check(inf.CrewLeft({ E("acf_crew"), E("prop_physics"), E("acf_crew", false), E("acf_crew") }) == 2, "bail: only standing crew seats climb out")
@@ -40,5 +40,7 @@ return function(check)
 	check(inf.CreditKill(sq) == 2 and aims[2] == 3, "veteran squad: five kills, elite")
 	check(inf.CreditKill(sq) == nil and told == 2, "veteran squad: told once per tier")
 	PB.NotifySide = savedNotify
+	local h = io.open(root .. "lua/pb/sv_net.lua", "rb") local net = h:read("*a") h:close()
+	check(net:find("Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false", 1, true), "veteran squad: the HUD marker reads Veteran / Elite Infantry")
 	inf.SpawnSquad, timer.Simple, inf.SetOrder = savedSpawn, savedSimple, savedOrder
 end

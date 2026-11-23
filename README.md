@@ -155,7 +155,7 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
 - **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
-  the nearest friendly squad to follow you.
+  your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Mines:** "Bury a mine where I aim" (or `pb_mine`): an anti-tank mine for your side, 10 supply, 4 each.
