@@ -5,7 +5,7 @@ return function(check, root)
 	check(type(war.TIPS) == "table" and #war.TIPS >= 6, "tips: a handful of field tips")
 	check(war.Tip(1) == war.TIPS[1] and war.Tip(#war.TIPS + 1) == nil, "tips: one at a time, then none")
 	local src = ""
-	for _, f in ipairs({ "sv_insert.lua", "sv_fort.lua", "sv_escort.lua", "sv_strike.lua", "cl_ambience.lua" }) do
+	for _, f in ipairs({ "sv_insert.lua", "sv_fort.lua", "sv_escort.lua", "sv_strike.lua", "sv_infantry_cover.lua", "cl_ambience.lua" }) do
 		local h = io.open(root .. "lua/pb/" .. f, "rb") src = src .. h:read("*a") h:close()
 	end
 	local ok, missing = true, nil

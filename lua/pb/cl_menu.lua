@@ -881,7 +881,8 @@ local function BuildTuning(page, panels)
 		{ "Enlist my design (bases build copies)", function() RunConsoleCommand("pb_enlist") end } })
 	ButtonRow(veh, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
 		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end },
-		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end } })
+		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end },
+		{ "Plant a charge on the enemy vehicle I touch", function() RunConsoleCommand("pb_satchel") end } })
 
 	-- Every other server setting (PB.Convars), so nothing customizable needs the console: a toggle for 0..1, a slider for a
 	-- bounded value, a text field (applied on Enter) otherwise. Debug-only settings stay with Maintenance.

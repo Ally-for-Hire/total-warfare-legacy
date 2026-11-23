@@ -253,9 +253,36 @@ end
 -- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
 -- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
 -- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone. A player who uses a planted charge
--- tears it off (Inf.TearOff).
+-- tears it off (Inf.TearOff). Players plant them too (pb_satchel): on foot, within PLAYER_SATCHEL_R of a hostile vehicle
+-- (a hostile PB unit, or one owned by a hostile player), SATCHEL_COST side supply, one per PLAYER_SATCHEL_EVERY s.
 Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
 Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
+Inf.PLAYER_SATCHEL_R, Inf.SATCHEL_COST, Inf.PLAYER_SATCHEL_EVERY = 120, 15, 30
+--- Whether a player can plant a charge: Dist to the vehicle, whether it is hostile, side Points, Now, ReadyAt.
+function Inf.CanSatchel(dist, hostile, points, now, readyAt)
+	if now < readyAt then return false, "You are still rigging the last charge." end
+	if dist > Inf.PLAYER_SATCHEL_R or not hostile then return false, "Get right up against an enemy vehicle." end
+	if points < Inf.SATCHEL_COST then return false, "Your side needs " .. Inf.SATCHEL_COST .. " supply for a charge." end
+	return true
+end
+--- Ply plants a charge on the hostile vehicle they aim at. Returns true, or false and why.
+function Inf.PlayerSatchel(ply)
+	local side = IsValid(ply) and PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(side) then return false, "Join a side first (PB menu)." end
+	if ply:InVehicle() then return false, "Get out to plant a charge." end
+	local tr = ply:GetEyeTrace()
+	local ent = tr.Entity
+	if not IsValid(ent) or ent:IsWorld() then return false, "Get right up against an enemy vehicle." end
+	local u, owner = ent.PB_Unit, ent.CPPIGetOwner and ent:CPPIGetOwner()
+	local hostile = (u and u.Alive and IsValid(u.Base) and PB.BasesHostile(side, u.Base)) or (not u and IsValid(owner) and owner ~= ply and PB.PlayerHostileTo(owner, side)) or false
+	local now = CurTime()
+	local ok, why = Inf.CanSatchel(tr.HitPos:Distance(ply:GetShootPos()), hostile, side:GetPoints(), now, ply.PB_SatchelAt or 0)
+	if not ok then return false, why end
+	if not Inf.Plant(ply, ent) then return false, "The charge would not stick." end
+	side:SetPoints(side:GetPoints() - Inf.SATCHEL_COST)
+	ply.PB_SatchelAt = now + Inf.PLAYER_SATCHEL_EVERY
+	return true
+end
 --- Sapper and target ({ Ent, Pos, Speed, Base | Ply }) for Squad now, or nil (spends the cooldown when one goes).
 function Inf.SatchelTarget(squad, targets, now, hostile)
 	if now < (squad.NextSatchel or 0) or not squad.Pos or squad.Bailed or squad.Captive or squad.Riding then return end
@@ -333,6 +360,12 @@ local function SatchelHostile(base, t)
 end
 
 if hook and hook.Add then
+	if concommand and concommand.Add then
+		concommand.Add("pb_satchel", function(ply)
+			local ok, why = Inf.PlayerSatchel(ply)
+			if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Charge planted: it goes in " .. Inf.SATCHEL_FUSE .. " s. Get clear." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
+		end, nil, "Plant a satchel charge on the enemy vehicle you are touching (costs your side supply).")
+	end
 	hook.Add("PlayerUse", "PB_Satchel", function(ply, ent)
 		if not Inf.TearOff(ent) then return end
 		if PB.NotifyPlayer then PB.NotifyPlayer(ply, "You tore the charge off.", Color(130, 230, 140)) end

@@ -135,6 +135,7 @@ when it is out of date).
 | `pb_ping` | Mark the capture zone you are aiming at (or zone index [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
 | `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
+| `pb_satchel` | Plant a satchel charge on the enemy vehicle you are touching (costs your side supply). | lua/pb/sv_infantry_cover.lua |
 | `pb_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/pb/sv_escort.lua |
 | `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |
 | `pb_strike` | pb_strike <he\|smoke> x y z: buy a strike there for your side. | lua/pb/sv_strike.lua |

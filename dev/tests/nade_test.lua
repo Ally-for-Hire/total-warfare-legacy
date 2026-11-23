@@ -76,6 +76,10 @@ return function(check, root)
 	local removed = 0
 	local charge = { PB_Satchel = true, IsValid = function() return true end, Remove = function() removed = removed + 1 end }
 	check(inf.TearOff and inf.TearOff(charge) == true and removed == 1 and inf.TearOff({ IsValid = function() return true end }) == false, "satchel: a player can tear a planted charge off (nothing else)")
+	-- Players plant charges too (pb_satchel): on foot, right at a hostile vehicle, for side supply, one every while.
+	check(inf.CanSatchel and inf.CanSatchel(80, true, 100, 50, 0) == true, "satchel: a player can plant one at a hostile vehicle")
+	check(not inf.CanSatchel(400, true, 100, 50, 0) and not inf.CanSatchel(80, false, 100, 50, 0) and not inf.CanSatchel(80, true, 5, 50, 0)
+		and not inf.CanSatchel(80, true, 100, 50, 60), "satchel: not from afar, not on a friend, not without supply, not again at once")
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
