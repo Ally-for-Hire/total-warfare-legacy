@@ -231,6 +231,7 @@ function Unit:Fast(now)
 	self:ReadPose(bp, now)
 
 	local t = self.T
+	local sp = Units.Spent
 	local w, t0 = Units.Worst, SysTime()
 	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
@@ -247,12 +248,19 @@ function Unit:Fast(now)
 		self.NextIdleAim = now + IDLE_AIM_DT
 		local aim = self:ComputeAim(now)
 		t.HitPos = aim
+		local ta = SysTime()
 		self:AIO("ProcessTurrets", now, t, aim)
+		local tb = SysTime()
+		sp.AimPb, sp.AimAcf = sp.AimPb + (ta - t0) * 1000, sp.AimAcf + (tb - ta) * 1000
+	else
+		sp.AimPb = sp.AimPb + (SysTime() - t0) * 1000
 	end
 	local t1 = SysTime()
 	if (t1 - t0) * 1000 > w.Aim then w.Aim, w.AimWho = (t1 - t0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(now)
+	local tf = SysTime()
+	sp.FirePb = sp.FirePb + (tf - t1) * 1000
 	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
 	-- stops its fire timers); otherwise it is two tables a call for nothing.
 	local a = self.Actions
@@ -279,6 +287,7 @@ function Unit:Fast(now)
 	end
 	if IsValid(PB.ACFLink(t, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, t) end
 	local t2 = SysTime()
+	sp.FireAcf = sp.FireAcf + (t2 - tf) * 1000
 	if (t2 - t1) * 1000 > w.Fire then w.Fire, w.FireWho = (t2 - t1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if now >= (self.NextShift or 0) then
@@ -875,8 +884,9 @@ end
 --- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
 --- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
 -- Units.Spent: running ms of the unit pump by part (Lap: each Slow sub-step by name; Fast; the drive step's Pose,
--- Steer and Train phases), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
+-- Steer and Train phases; Fast's aim and fire split into PB's own work and the ACF calls), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
 Units.Spent = Units.Spent or { Fast = 0, Pose = 0, Steer = 0, Train = 0, Lap = {} }
+for _, K in ipairs({ "AimPb", "AimAcf", "FirePb", "FireAcf" }) do Units.Spent[K] = Units.Spent[K] or 0 end
 local Spent = Units.Spent
 local LapSpent = Spent.Lap
 local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0

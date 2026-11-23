@@ -105,7 +105,10 @@ local function AimPointFor(u, tgt)
 			end
 			if IsValid(part) then return part:WorldSpaceCenter() end
 		end
-		return IsValid(o.Baseplate) and o.Baseplate:WorldSpaceCenter() + UP * 30 or o.Pos
+		if not IsValid(o.Baseplate) then return o.Pos end
+		local c = o.Baseplate:WorldSpaceCenter() -- a new Vector per call: callers may keep it as a seen point
+		c.z = c.z + 30
+		return c
 	end
 	if tgt.Npc then
 		-- A soldier is aimed at near the knees: a shot a little high still hits the body, a low one bursts at his feet.
@@ -334,10 +337,14 @@ function Unit:ComputeAim(now)
 	if not tgt then
 		self.AimValid = false
 		local tp = Units.ThreatAt(self)
-		if tp then return tp + UP * 60 end
-		local w = self:WatchPoint(now)
+		local w = not tp and self:WatchPoint(now)
 		if w then return w end
-		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60
+		local rest = self.RestAimV
+		if not rest then rest = Vector() self.RestAimV = rest end -- one Vector per unit, rewritten each call
+		if tp then rest:SetUnpacked(tp.x, tp.y, tp.z + 60) return rest end
+		local p, f = self.Pos, self.Baseplate:GetForward()
+		rest:SetUnpacked(p.x + f.x * 3000, p.y + f.y * 3000, p.z + f.z * 3000 + 60)
+		return rest
 	end
 
 	local point = tgt.Point or AimPointFor(self, tgt)

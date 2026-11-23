@@ -296,6 +296,18 @@ return function(check, root)
 		check(math.abs(got.x - pred.x) < 1e-6 and math.abs(got.y - pred.y) < 1e-6 and math.abs(got.z - pred.z) < 1e-6,
 			"aim: the allocation-free ComputeAim gives the vector formula's point")
 		check(a:ComputeAim(6) == got, "aim: the aim point is one Vector per unit, rewritten each call")
+		-- With no target the turret rests on the threat point, or forward; either is one Vector per unit, rewritten.
+		local bp = { Valid = true, IsValid = function() return true end, GetForward = function() return Vector(0, 1, 0) end,
+			WorldSpaceCenter = function() return Vector(5, 6, 7) end }
+		local r = setmetatable({ Pos = Vector(10, 20, 30), Baseplate = bp, WatchAt = math.huge }, PB.Units.Meta)
+		local fwd = r:ComputeAim(5)
+		check(fwd.x == 10 and fwd.y == 3020 and fwd.z == 90, "aim: with nothing to aim at the turret rests 3000 u forward, 60 u up")
+		r.ThreatPt, r.ThreatSpot = Vector(500, 0, 0), Vector(10, 20, 30)
+		local thr = r:ComputeAim(6)
+		check(thr.x == 500 and thr.z == 60 and r.ThreatPt.z == 0, "aim: a standing threat is aimed 60 u above its point, the point untouched")
+		check(thr == fwd, "aim: the resting aim is one Vector per unit, rewritten each call")
+		local c = PB.Units.AimPointFor({ Diff = {} }, { Unit = { KeyParts = {}, Baseplate = bp } })
+		check(c.x == 5 and c.y == 6 and c.z == 37, "aim: a vehicle is aimed 30 u above its hull centre")
 		ACF = savedACF
 	end
 

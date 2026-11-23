@@ -488,6 +488,11 @@ do
 	PB.Sched.UnitPump(Now)
 	Check(PB.Units.Spent and PB.Units.Spent.Fast - before >= 1.5 and PB.Units.Spent.Lap ~= nil, "the unit pump totals Fast and each Slow sub-step's ms")
 	PB.Units.List = savedList
+	-- Fast splits further into PB's own aim and fire decisions and the ACF calls they drive (turrets, guns).
+	local sp = PB.Units.Spent
+	Check(sp.AimPb and sp.AimAcf and sp.FirePb and sp.FireAcf, "Units.Spent splits Fast into PB and ACF aim and fire")
+	local src = io.open(Root .. "lua/pb/sv_unit.lua", "rb"):read("*a")
+	Check(src:find("sp.AimPb", 1, true) and src:find("sp.FireAcf", 1, true), "Unit:Fast adds to the PB and ACF aim and fire totals")
 end
 
 -- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
