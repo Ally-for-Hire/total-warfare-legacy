@@ -356,7 +356,17 @@ local WANDER_S = 180
 -- and orders do not reset it (ws82 fuel: a vehicle spent 10 minutes in a pit 1000 u wide, each new reach tool's route
 -- and each capture/defend flip counting as progress). 240 s for 1200 u is under 0.5 km/h.
 local TRAP_S, TRAP_R2, TRAP_GOAL = 240, 1200 * 1200, 1500
+-- Hopeless: every route tool has failed toward this goal and HOPE_TRIES random retries in a row failed at under
+-- HOPE_CHANCE: the brain itself expects nothing more here, so the watchdog takes it now (rescue, else recycle) rather
+-- than letting reverse-and-turn wiggles hold off the stall and trap rules for minutes.
+Unit.HOPE_TRIES, Unit.HOPE_CHANCE = 4, 0.12
+function Unit:Despair(try)
+	if try.Random and (try.Chance or 1) < Unit.HOPE_CHANCE then self.Hopeless = (self.Hopeless or 0) + 1 else self.Hopeless = 0 end
+	return self.Hopeless >= Unit.HOPE_TRIES
+end
+
 function Unit:NoProgress(now)
+	if (self.Hopeless or 0) >= Unit.HOPE_TRIES then self.NoProgWhy = "hopeless" return true end
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
 	local tp = self.TrapPos
 	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
@@ -612,10 +622,11 @@ function Unit:SlowReach(now)
 		if self.InHold or self:TurnToFight(now) or now < self.HaltUntil or now < self.YieldUntil or now < self.RecoverUntil or self.Overwatch then try:Hold(SLOW_DT) end
 		local st = try:Step(now)
 		if st == "done" then
-			self.Reach = nil
+			self.Reach, self.Hopeless = nil, 0
 		elseif st ~= "running" then
 			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
 			self.ReachExclude[try.Key] = true
+			self:Despair(try)
 			if Units.StallLogs < 300 then
 				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
 					try.Key, st, now - try.Started, try.Chance, try.Random and ", random" or ""))
