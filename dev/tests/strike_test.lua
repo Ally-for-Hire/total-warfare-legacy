@@ -46,6 +46,9 @@ return function(check, root)
 	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1005) == false, "commander strike: one call per cooldown")
 	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1000 + sValue.PLAYER_COOLDOWN) == true, "commander strike: again after the cooldown")
 	check(sValue.PlayerCall(caller, "nuke", Vector(0, 0, 0), 5000) == false, "commander strike: unknown kinds are refused")
+	points, caller.PB_FreeStrikes = 0, 1
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 6000) == true and points == 0 and caller.PB_FreeStrikes == 0, "kill streak: a free strike fires without supply, once")
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 7000) == false, "kill streak: then strikes cost supply again")
 	PB.PlayerBase = savedPB
 	sValue.Screens = {}
 	-- Defensive fire: enemy vehicles on a held zone with no friend near draw a barrage on them.
@@ -60,6 +63,12 @@ return function(check, root)
 	list[4] = nil
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, { { Base = own, Pos = Vector(250, 0, 0) } }) == nil, "defend: never on the side's own soldiers")
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, { list[3] }, {}) == nil, "defend: nothing to shell on an empty zone")
+	list[5] = { Alive = false, Base = foe, Pos = Vector(50, 0, 0) }
+	local rn = sValue.Raiders(own, Vector(0, 0, 0), 650, list)
+	check(rn == 2, "base alarm: counts the live enemy vehicles near the base")
+	list[5] = nil
+	local hSrc = io.open(root .. "lua/pb/cl_hud.lua", "rb") local hud = hSrc:read("*a") hSrc:close()
+	check(hud:find('GetNW2Float("PB_Alarm"', 1, true), "base alarm: the side's players see it on the HUD")
 	PB.BasesHostile = savedHostile
 	-- A vehicle's own smoke launchers lay a real screen in front of it toward the threat; one without launchers only
 	-- gets the cooldown.

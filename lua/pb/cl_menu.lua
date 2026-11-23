@@ -444,6 +444,14 @@ local function BuildCommand(page, panels)
 		local cv = s.Campaign
 		local lines = { LT("Day %d. Armies come back map after map; winners field aces.", (cv and cv.Day or 0) + 1) }
 		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s", c.Name, c.Wins, c.Losses, LT(c.Rank)) end
+		for i, p in ipairs(cv and cv.Players or {}) do
+			if i == 1 then lines[#lines + 1] = LT("Best soldiers:") end
+			lines[#lines + 1] = LT("%s %s: %d vehicles, %d soldiers", LT(p.Title), p.Name, p.VK, p.SK)
+		end
+		for i, e in ipairs(cv and cv.Contracts or {}) do
+			if i == 1 then lines[#lines + 1] = LT("Recent contracts:") end
+			lines[#lines + 1] = LT("Day %d: %s took out a %s for %s (+%d)", e.Day, e.By, e.Target, e.Side, e.Reward)
+		end
 		campText:SetText(table.concat(lines, "\n"))
 		warBtns[1]:SetVisible(edit and #bases >= 1 and #bases < 8)
 		warBtns[2]:SetVisible(edit and #bases >= 1)

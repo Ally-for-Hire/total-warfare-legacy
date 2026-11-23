@@ -444,10 +444,23 @@ function Unit:SlowHealth(now)
 	self.LastHealth = self.Health
 end
 
---- Spawn protection and the 3 s weapon / part / camera refresh.
---- Fights at its base's difficulty now (Diff is read every Fast step, so it is a field refreshed here, not a call).
+--- Veteran crews: tiers above the base's difficulty a crew has earned with Kills (2: one, 5: two).
+function Units.Veterancy(kills) return kills >= 5 and 2 or kills >= 2 and 1 or 0 end
+local VET_WORD = { "veteran", "elite" }
+
+--- Fights at its base's difficulty raised by its veterancy, never past Ace (Diff is read every Fast step, so it is a
+--- field refreshed here, not a call). A new veterancy tier is told to the side's players once.
 function Unit:FollowBase()
-	if IsValid(self.Base) then self.Diff = PB.DiffOf(self.Base) end
+	local b = self.Base
+	if not IsValid(b) then return end
+	local vet = Units.Veterancy(self.Kills or 0)
+	self.Diff = PB.Difficulty[math.Clamp(b:GetDifficulty() + vet, 1, 4)]
+	if vet > (self.VetLevel or 0) then
+		self.VetLevel = vet
+		if PB.NotifySide then
+			PB.NotifySide(b, "Your " .. tostring(self.Entry and self.Entry.Name or "vehicle") .. " crew is now " .. VET_WORD[vet] .. " (" .. self.Kills .. " kills).", Color(130, 230, 140))
+		end
+	end
 end
 
 function Unit:SlowRefresh(now)

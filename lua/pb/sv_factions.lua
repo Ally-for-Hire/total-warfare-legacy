@@ -36,6 +36,18 @@ function PB.PlayerBase(ply)
 	return PB.FindBaseByID(id)
 end
 
+--- The players fighting for Base (PB.PlayerBase).
+function PB.SidePlayers(base)
+	local out = {}
+	for _, p in ipairs(player.GetHumans()) do if PB.PlayerBase(p) == base then out[#out + 1] = p end end
+	return out
+end
+
+--- Tells every player fighting for Base (PB.NotifyPlayer, sv_net.lua).
+function PB.NotifySide(base, text, col)
+	for _, p in ipairs(PB.SidePlayers(base)) do PB.NotifyPlayer(p, text, col) end
+end
+
 -- Allied bases share one "side": provoking one provokes its allies.
 function PB.SideKey(base)
 	local a = base:GetAlliance()

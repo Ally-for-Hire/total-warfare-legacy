@@ -62,9 +62,11 @@ when it is out of date).
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
 | `pb_squad_size` | 3 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 2 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
+| `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
+| `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |
 | `pb_wreck_time` | 25 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
 | `pb_zone_count` | 7 | 0 - 26 | Auto-generated capture zones per map; a war whose bases stand more than 11000 u apart gets more, up to twice this. | lua/pb/sh_config.lua |
 | `pb_zone_radius` | 650 | 150 - 4000 | Default capture radius of a zone. | lua/pb/sh_config.lua |
@@ -84,6 +86,7 @@ when it is out of date).
 | `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/sh_config.lua |
 | `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/sh_config.lua |
 | `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/sh_config.lua |
+| `pb_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/pb/sh_config.lua |
 | `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/pb/sh_config.lua |
 
 ## Console commands
@@ -126,7 +129,9 @@ when it is out of date).
 | `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at (or zone index [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
+| `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call the nearest friendly infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
+| `pb_spot` | Spot the enemy vehicle under your crosshair for your side (bind a key to it). | lua/pb/sv_escort.lua |
 | `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |
 | `pb_strike` | pb_strike <he\|smoke> x y z: buy a strike there for your side. | lua/pb/sv_strike.lua |
 | `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
@@ -148,6 +153,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
 | `PB_BaseRemoved` | lua/entities/pb_base/init.lua |
+| `PB_HotZone` | lua/pb/sv_war.lua |
 | `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |
@@ -196,9 +202,11 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, the unseen ghost and rescue, fake drive). |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
+| `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
 | `lua/pb/sv_debug.lua` | PB flight recorder (server). |
 | `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
+| `lua/pb/sv_drop.lua` | Supply drops: every new hot zone (sv_war.lua NewHot, hook PB_HotZone) gets a supply crate dropped into it under a smoke column. |
 | `lua/pb/sv_dupecodec.lua` | Pure-Lua reader for AdvDupe2 revision-5 dupe files. |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |

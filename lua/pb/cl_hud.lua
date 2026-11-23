@@ -75,7 +75,7 @@ for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0,
-	Role = {}, Tac = {}, Count = {}, Word = {} }
+	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {}, Spot = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
@@ -146,13 +146,16 @@ net.Receive(PB.Net.Units, function()
 		Us.Eng[i] = net.ReadBool()
 		local w = Words[net.ReadUInt(4)] or ""
 		local count = net.ReadUInt(4)
+		local vet = net.ReadUInt(2)
+		local spotted = net.ReadBool()
 		local t = tac and PB.Tactics[net.ReadUInt(5)]
 		if t then t = PB.L("tactic." .. t:gsub(" ", "_"), t) end
 		local name = role == 0 and PB.L("hud.infantry", "Infantry x%d", count) or (RoleName[role] or "?")
+		if vet > 0 then name = (vet == 1 and PB.L("hud.veteran", "Veteran %s", name) or PB.L("hud.elite", "Elite %s", name)) end
 		if t then name = name .. " [" .. t .. "]" end
 		local label = w ~= "" and (name .. " - " .. w) or name
 		Us.Label[i] = label
-		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i] = role, t or false, count, w
+		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i], Us.Vet[i], Us.Spot[i] = role, t or false, count, w, vet, spotted
 		Us.LabelW[i] = Measure("PB_Small", label)
 		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
 		Order[i] = i
@@ -433,6 +436,15 @@ local function DrawUnits()
 				surface.DrawRect(x - 8, y - 8, 16, 16)
 				surface.SetDrawColor(c.r, c.g, c.b, 255)
 				surface.DrawRect(x - 6, y - 6, 12, 12)
+				local vet = Us.Vet[i] or 0
+				if vet > 0 then -- veteran crew: a gold bar per tier above the marker
+					surface.SetDrawColor(255, 200, 60, 255)
+					for v = 1, vet do surface.DrawRect(x - 6, y - 10 - v * 4, 12, 2) end
+				end
+				if Us.Spot[i] then -- spotted by a player: an orange frame around the marker
+					surface.SetDrawColor(255, 150, 60, 255)
+					surface.DrawOutlinedRect(x - 11, y - 11, 22, 22, 2)
+				end
 				surface.SetDrawColor(0, 0, 0, 160)
 				surface.DrawRect(x - 10, y + 10, 20, 3)
 				local hp = Us.HP[i]
@@ -525,6 +537,113 @@ local function DrawRadio(now)
 	end
 end
 
+-- Gold marks with their distance: the side's contract target (sv_contract.lua, NW2 PB_Contract) and the supply drop
+-- (sv_drop.lua, Global2 PB_Drop); zero = none.
+local function DrawMark(v, lift, label)
+	if v.x == 0 and v.y == 0 and v.z == 0 then return end
+	ScreenPos:SetUnpacked(v.x, v.y, v.z + lift)
+	local s = ScreenPos:ToScreen()
+	if not s.visible then return end
+	local x, y = s.x, s.y
+	surface.SetDrawColor(0, 0, 0, 200)
+	surface.DrawRect(x - 9, y - 9, 18, 18)
+	surface.SetDrawColor(255, 200, 60, 255)
+	surface.DrawOutlinedRect(x - 7, y - 7, 14, 14, 2)
+	local tw = Measure("PB_Small", label)
+	Text(label, x - tw / 2, y + 12, 255, 200, 60, 255)
+end
+
+local ContractLabel, DropLabel, MarkAt = "", "", 0
+local function DrawContract(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	local cv, dv = lp:GetNW2Vector("PB_Contract", vector_origin), GetGlobal2Vector("PB_Drop", vector_origin)
+	if now >= MarkAt then
+		MarkAt = now + 0.5
+		local here = lp:GetPos()
+		ContractLabel = PB.L("hud.contract", "CONTRACT  %d m", floor(here:Distance(cv) * 0.01905))
+		DropLabel = PB.L("hud.drop", "SUPPLY DROP  %d m", floor(here:Distance(dv) * 0.01905))
+	end
+	DrawMark(cv, 220, ContractLabel)
+	DrawMark(dv, 60, DropLabel)
+end
+
+-- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.
+local RoundLabel, RoundLabelAt = "", 0
+local function DrawRound(now)
+	local at = GetGlobal2Float("PB_RoundAt", 0)
+	if at <= 0 then return end
+	local b = GetGlobal2Entity("PB_RoundSide", NULL)
+	if not IsValid(b) then return end
+	if now >= RoundLabelAt then
+		RoundLabelAt = now + 0.25
+		local left = max(0, at - now)
+		RoundLabel = PB.L("hud.round", "%s wins the day in %d:%02d", b.GetFactionName and b:GetFactionName() or "?", floor(left / 60), floor(left % 60))
+	end
+	local c = FactionColor(b)
+	local tw = Measure("PB_Score", RoundLabel)
+	local x, y = floor((ScrW() - tw) / 2), 12
+	surface.SetDrawColor(0, 0, 0, 170)
+	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	Text(RoundLabel, x, y, c.r, c.g, c.b, 255)
+end
+
+-- The player's career (sv_campaign.lua C.Badge, NW2 PB_Title/PB_Score/PB_NextAt): title, score and progress to the next.
+local CareerLabel, CareerFill, CareerAt = "", 0, 0
+local function DrawCareer(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	if now >= CareerAt then
+		CareerAt = now + 1
+		local t = lp:GetNW2String("PB_Title", "")
+		local score, nextAt = lp:GetNW2Int("PB_Score", 0), lp:GetNW2Int("PB_NextAt", 0)
+		CareerLabel = t ~= "" and (nextAt > 0 and PB.L("hud.career", "%s  %d / %d", t, score, nextAt) or PB.L("hud.career_top", "%s  %d", t, score)) or ""
+		local streak, free = lp:GetNW2Int("PB_Streak", 0), lp:GetNW2Int("PB_Free", 0)
+		if streak > 0 then CareerLabel = CareerLabel .. PB.L("hud.streak", "   streak %d", streak) end
+		if free > 0 then CareerLabel = CareerLabel .. PB.L("hud.free_strike", "   FREE STRIKE x%d", free) end
+		CareerFill = nextAt > 0 and score / nextAt or 1
+	end
+	if CareerLabel == "" then return end
+	local tw = Measure("PB_Small", CareerLabel)
+	local x, y = floor((ScrW() - tw) / 2), ScrH() - 30
+	surface.SetDrawColor(0, 0, 0, 150)
+	surface.DrawRect(x - 8, y - 3, tw + 16, 22)
+	surface.SetDrawColor(255, 200, 60, 200)
+	surface.DrawRect(x - 8, y + 17, floor((tw + 16) * CareerFill), 2)
+	Text(CareerLabel, x, y, 255, 220, 140, 255)
+end
+
+-- Chat lines from players with a career carry their title, as the default line would read otherwise.
+local GOLD, DEAD_RED, TEAM_GREEN = Color(255, 200, 60), Color(255, 30, 40), Color(30, 160, 40)
+hook.Add("OnPlayerChat", "PB_Title", function(ply, text, isTeam, dead)
+	if not (HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
+	local t = ply:GetNW2String("PB_Title", "")
+	if t == "" then return end
+	local parts = {}
+	if dead then parts[#parts + 1] = DEAD_RED parts[#parts + 1] = "*DEAD* " end
+	if isTeam then parts[#parts + 1] = TEAM_GREEN parts[#parts + 1] = "(TEAM) " end
+	parts[#parts + 1] = GOLD
+	parts[#parts + 1] = "[" .. t .. "] "
+	parts[#parts + 1] = team.GetColor(ply:Team())
+	parts[#parts + 1] = ply:Nick()
+	parts[#parts + 1] = color_white
+	parts[#parts + 1] = ": " .. text
+	chat.AddText(unpack(parts))
+	return true
+end)
+
+-- The base alarm (sv_strike.lua S.Defend, NW2 PB_Alarm = until): a blinking red banner under the round clock.
+local function DrawAlarm(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) or now >= lp:GetNW2Float("PB_Alarm", 0) or now * 2 % 1 > 0.65 then return end
+	local label = PB.L("hud.alarm", "BASE UNDER ATTACK")
+	local tw = Measure("PB_Score", label)
+	local x, y = floor((ScrW() - tw) / 2), 48
+	surface.SetDrawColor(0, 0, 0, 190)
+	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	Text(label, x, y, 255, 80, 60, 255)
+end
+
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -533,6 +652,10 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	local scores = HudScores:GetBool() and Bs.N > 0
 	if scores then DrawScores() end
 	DrawZones()
+	DrawContract(now)
+	DrawRound(now)
+	DrawCareer(now)
+	DrawAlarm(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudIntel:GetBool() then

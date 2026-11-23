@@ -48,6 +48,45 @@ return function(check, root)
 		"commander: one zone written off while another is pushed")
 	check(PB.Intel.MarkValue(theirs, za, CurTime()) == 1 and PB.Intel.MarkValue(mine, za, CurTime() + 200) == 1, "commander: marks are per side and lapse")
 	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed zone is still the side's objective")
+	-- Spotting: the hostile vehicle closest to the player's crosshair, inside the cone and in range.
+	local hostile = function(x, y) return x ~= y end
+	local eye, dir = { x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 }
+	local ahead = { Alive = true, Base = theirs, Pos = { x = 3000, y = 150, z = 0 } }
+	local centre = { Alive = true, Base = theirs, Pos = { x = 5000, y = 20, z = 0 } }
+	local friend = { Alive = true, Base = mine, Pos = { x = 2000, y = 0, z = 0 } }
+	local behind = { Alive = true, Base = theirs, Pos = { x = -2000, y = 0, z = 0 } }
+	local dead = { Alive = false, Base = theirs, Pos = { x = 1000, y = 0, z = 0 } }
+	local farOff = { Alive = true, Base = theirs, Pos = { x = 90000, y = 0, z = 0 } }
+	check(e.SpotPick(eye, dir, { ahead, centre, friend, behind, dead, farOff }, mine, hostile) == centre, "spot: the enemy nearest the crosshair is spotted")
+	check(e.SpotPick(eye, dir, { friend, behind, dead, farOff }, mine, hostile) == nil, "spot: never a friend, a wreck, one behind or out of range")
+	local squad = { Base = theirs, Pos = { x = 4000, y = 0, z = 0 }, Members = { 1 } }
+	check(e.SpotPick(eye, dir, { ahead, squad }, mine, hostile) == squad, "spot: an enemy squad can be spotted too")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_net.lua"):find("Mk.Spot[n]", 1, true) and Src("lua/pb/cl_hud.lua"):find("local spotted = net.ReadBool()", 1, true)
+		and Src("lua/pb/sv_escort.lua"):find('concommand.Add("pb_spot"', 1, true), "spot: pb_spot marks it for every HUD")
+	check(Src("lua/pb/sv_escort.lua"):find('"PlayerButtonDown"', 1, true) and Src("lua/pb/sh_config.lua"):find('ClientVar("spot_key"', 1, true), "spot: a key (middle mouse by default) spots without binding")
+	-- Wingman: the nearest free friendly vehicle follows the player.
+	local here = Vector(0, 0, 0)
+	local w1 = { Alive = true, Activated = true, Base = mine, Pos = Vector(3000, 0, 0) }
+	local w2 = { Alive = true, Activated = true, Base = mine, Pos = Vector(1500, 0, 0), Order = { Type = "retreat" } }
+	local w3 = { Alive = true, Activated = true, Base = theirs, Pos = Vector(500, 0, 0) }
+	local w4 = { Alive = true, Activated = false, Base = mine, Pos = Vector(400, 0, 0) }
+	local w5 = { Alive = true, Activated = true, Base = mine, Pos = Vector(200, 0, 0), WingPly = {} }
+	check(e.WingPick(here, { w1, w2, w3, w4, w5 }, mine, hostile) == w1, "wingman: the nearest free, active, unhurt friendly vehicle comes")
+	check(e.WingPick(here, { w2, w3, w4, w5 }, mine, hostile) == nil, "wingman: none when every vehicle is busy, hostile or retreating")
+	local gx, gy = e.WingGoal({ x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 })
+	check(gx < 0 and math.abs(gy) > 100, "wingman: it keeps behind and beside the player")
+	check(Src("lua/pb/sv_intel.lua"):find("u.WingPly", 1, true) and Src("lua/pb/sv_commander.lua"):find("u.WingPly", 1, true)
+		and Src("lua/pb/cl_warmap.lua"):find('"pb_request_armor"', 1, true), "wingman: the general leaves it alone and the war map asks for it")
+	-- A spotted enemy is the escort's target for ATTACK_LIFE s while it lives; then it follows again.
+	local tgt = { Alive = true, Pos = Vector(900, 0, 0) }
+	local wing = { SpotTarget = tgt, SpotTargetUntil = 130 }
+	check(e.AttackGoal(wing, 100) == tgt.Pos, "spot orders: the wingman goes for the spotted enemy")
+	check(e.AttackGoal(wing, 131) == nil and wing.SpotTarget == nil, "spot orders: after a while it comes back to the player")
+	wing.SpotTarget, wing.SpotTargetUntil, tgt.Alive = tgt, 130, false
+	check(e.AttackGoal(wing, 100) == nil, "spot orders: a dead target ends the attack")
+	local sq = { SpotTarget = { Members = { 1 }, Pos = Vector(5, 5, 0) }, SpotTargetUntil = 50 }
+	check(e.AttackGoal(sq, 10) == sq.SpotTarget.Pos, "spot orders: a squad target counts while it has soldiers")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end

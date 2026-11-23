@@ -2,7 +2,12 @@
 -- outlives the map: a new war brings the most-played sides back, their record sets their rank, and every war's end
 -- (or the map's) scores the day for the side that was ahead.
 return function(check, root)
+	-- Only the pure parts are tested here: the module's game tasks stay unscheduled (the test world has no players or
+	-- sides for them).
+	local savedEvery = PB.Sched.Every
+	PB.Sched.Every = function() end
 	dofile(root .. "lua/pb/sv_campaign.lua")
+	PB.Sched.Every = savedEvery
 	local camp = PB.Campaign
 	local function Base(name, zones, units, points)
 		return { Valid = true, GetFactionName = function() return name end, GetFactionColor = function() return Vector(1, 0, 0) end,
@@ -32,7 +37,74 @@ return function(check, root)
 	local view = camp.View(roster)
 	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
 		"campaign: PB Command gets the day and the sides, best record first")
+	-- Player careers: kills build a record that lasts across maps, titles come with score, and the top players show.
+	local r2 = camp.Clean(nil)
+	local rec, promo = camp.Credit(r2, "765", "Ana", "v")
+	check(rec.VK == 1 and rec.Score == camp.VEHICLE_SCORE and promo == nil, "career: a vehicle kill goes on the player's record")
+	for _ = 1, 9 do camp.Credit(r2, "765", "Ana", "v") end
+	check(camp.Title(rec.Score) ~= camp.Title(0), "career: score earns a title")
+	local _, p2 = camp.Credit(r2, "999", "Bo", "s")
+	for _ = 1, camp.TITLES[2][1] - 2 do camp.Credit(r2, "999", "Bo", "s") end
+	local _, p3 = camp.Credit(r2, "999", "Bo", "s")
+	check(p2 == nil and p3 == camp.TITLES[2][2], "career: reaching the next title is a promotion")
+	check(camp.Bounty(400) == 100 and camp.Bounty(nil) == camp.SOLDIER_BOUNTY, "career: a vehicle kill pays a quarter of its price, a soldier a little")
+	local v2 = camp.View(r2)
+	check(v2.Players[1].Name == "Ana" and v2.Players[1].Title == camp.Title(rec.Score) and #v2.Players == 2, "career: the campaign card lists the best players first")
+	local cl = camp.Clean({ Players = { ["1"] = { Name = "X", VK = 2, SK = -1 }, bad = 5, ["2"] = { Name = 7 } } })
+	check(cl.Players["1"] and cl.Players["1"].SK == 0 and cl.Players["1"].Score == 2 * camp.VEHICLE_SCORE and not cl.Players["2"], "career: a damaged save keeps only sane player records")
+	-- Rounds: a side holding most of the map for ROUND_HOLD s wins the day; the clock resets when it loses its grip.
+	local wa, wb = { Valid = true }, { Valid = true }
+	check(camp.Dominant({ wa, wa, wa, wb }) == wa, "round: three of four zones is dominance")
+	check(camp.Dominant({ wa, wa, wb, wb }) == nil and camp.Dominant({ wa }) == nil, "round: half the map, or a single zone, is not")
+	check(camp.Dominant({ wa, wa, wa, false }) == wa, "round: neutral zones count against nobody but the share")
+	local st = {}
+	check(camp.RoundStep(st, wa, 10) == nil and st.Hold == 10, "round: holding starts the clock")
+	check(camp.RoundStep(st, wa, camp.ROUND_HOLD - 70) == "warn" and camp.RoundStep(st, wa, 1) == nil, "round: the map hears when a win is near, once")
+	check(camp.RoundStep(st, nil, 5) == nil and st.Hold == 0, "round: losing the grip resets the clock")
+	camp.RoundStep(st, wb, camp.ROUND_HOLD - 1)
+	check(camp.RoundStep(st, wb, 2) == "win" and st.Winner == wb, "round: holding long enough wins the day")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_campaign.lua"):find('SetGlobal2Float("PB_RoundAt"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Float("PB_RoundAt"', 1, true),
+		"round: the HUD shows who is about to win the day and when")
 	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
+	-- Career badge: every credited kill puts the player's title, score and next title's score on them (NW2), which
+	-- the HUD shows and chat prefixes.
+	local nw = {}
+	local ply = { IsValid = function() return true end, IsPlayer = function() return true end, SteamID64 = function() return "4242" end,
+		Nick = function() return "Cy" end, SetNW2String = function(_, k, v) nw[k] = v end, SetNW2Int = function(_, k, v) nw[k] = v end }
+	camp.Roster = camp.Clean(nil)
+	local savedLoad = camp.Load
+	camp.Load = function() return camp.Roster end
+	local promo = nil
+	for _ = 1, 2 do promo = camp.Award(ply, "v") end
+	check(nw.PB_Title == "Corporal" and nw.PB_Score == 10 and nw.PB_NextAt == camp.TITLES[3][1] and promo == "Corporal",
+		"career: a kill puts the title, score and next title's score on the player")
+	camp.Roster.Players["4242"].Score = 10000
+	camp.Badge(ply)
+	check(nw.PB_Title == camp.TITLES[#camp.TITLES][2] and nw.PB_NextAt == 0, "career: the top title has no next one")
+	check(camp.Today["4242"] and camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE, "day report: the day keeps each player's kills and score")
+	camp.Award(ply, "c")
+	check(camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "day report: a contract adds score, not a kill")
+	local best = camp.Report({ a = { Name = "A", Kills = 3, Score = 9 }, b = { Name = "B", Kills = 1, Score = 25 } })
+	check(best and best.Name == "B" and camp.Report({}) == nil, "day report: the best soldier of the day is the one who scored most")
+	local before = camp.ScoreOf(camp.Roster.Players["4242"])
+	camp.Award(ply, "a")
+	local rec = camp.Roster.Players["4242"]
+	check(rec.AK == 1 and rec.Score == before + camp.ASSIST_SCORE and camp.Today["4242"].Kills == 2, "spot assist: a spotted kill pays the spotter score, not a kill")
+	check(camp.Clean({ Players = { x = { Name = "Z", VK = 1, SK = 0, CK = 0, AK = 3 } } }).Players.x.AK == 3, "spot assist: assists are saved with the career")
+	-- Contract history: the last MAX_CONTRACTS completed contracts, newest first, kept across maps and on the card.
+	local hist = camp.Clean(nil)
+	for d = 1, camp.MAX_CONTRACTS + 2 do camp.LogContract(hist, { Day = d, Side = "Wolves", Target = "MBT", By = "Cy", Reward = 50 }) end
+	check(#hist.Contracts == camp.MAX_CONTRACTS and hist.Contracts[1].Day == camp.MAX_CONTRACTS + 2, "contracts: the newest few are kept, newest first")
+	local back = camp.Clean({ Contracts = { { Day = 3, Side = "Hawks", Target = "LT", By = "Bo", Reward = 40 }, { Day = "x" }, "junk" } })
+	check(#back.Contracts == 1 and back.Contracts[1].By == "Bo" and #camp.View(back).Contracts == 1, "contracts: saved history is checked on load and shown on the card")
+	check(Src("lua/pb/sv_contract.lua"):find("PB.Campaign.LogContract", 1, true) and Src("lua/pb/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
+	camp.Load = savedLoad
+	local ace = {}
+	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")
+	camp.EndStreak(ace)
+	check(ace.PB_Streak == 0 and ace.PB_FreeStrikes == 1, "kill streak: dying resets the streak, not the banked strike")
+	check(Src("lua/pb/cl_hud.lua"):find('GetNW2String("PB_Title"', 1, true) and Src("lua/pb/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
+		"career: the HUD shows the player's title and chat prefixes it")
 end

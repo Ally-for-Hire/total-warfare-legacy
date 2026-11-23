@@ -3,6 +3,27 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Contracts can target an enemy squad's officer when the enemy has no vehicle worth one.
+- Barrages and missiles blow fortification barriers apart, opening the lines of sight they blocked; the zone rebuilds them over time.
+- Officers: every AI squad is led by a gold-tinted officer; kill it and the squad breaks and falls back for 30 seconds, and your side earns a bigger bounty.
+- The Campaign card lists the last five completed contracts: who took out what, for which side, and the reward.
+- Spot assists: when a vehicle you spotted is destroyed by someone else while still marked, you earn career score.
+- Spotting an enemy sends your wingman vehicle and escort squad after it for 30 seconds, then they come back to you.
+- Wingman: on a side, ask for armour (war map right-click, or pb_request_armor) and the nearest free friendly vehicle follows and fights beside you until you dismiss it.
+- Spotting works on middle mouse with no setup (change it with pb_spot_key, 0 = off), and enemy infantry squads can be spotted too.
+- Spotting: bind a key to pb_spot and press it at an enemy vehicle; your side hears about it, its AI general learns of it, and it is framed in orange on every HUD for 15 s.
+- The war map shows fortification barriers, and its right-click menu can request (or dismiss) an infantry escort.
+- Base alarm: when enemy vehicles get inside your side's base perimeter you hear about it and the HUD flashes BASE UNDER ATTACK.
+- When a day is won, everyone hears the best soldier of the day, and each player gets their own kills and score for the day.
+- Kill streaks: every third vehicle you kill without dying banks a free strike for the war map (no supply needed); the HUD shows your streak and banked strikes.
+- Supply drops: every new hot zone gets a supply crate under a smoke column; the first side to reach it uncontested gets 250 supply (pb_supply_drop), marked on the HUD and the war map.
+- Your career title shows on your HUD with your score and progress to the next title, and in front of your name in chat.
+- Veteran and elite crews show gold bars above their HUD marker and say so in their label.
+- Veteran crews: an AI vehicle that keeps scoring kills fights a tier better at 2 kills and two at 5, and its side hears about it.
+- The HUD shows which side is about to win the day and how long it has left.
+- Victory: a side that holds three quarters of the zones for 3 minutes wins the day (with a 1-minute warning), and the war starts over with the campaign's armies (pb_war_rounds 0 turns it off).
+- Contracts: your side is offered the enemy's most valuable vehicle as a target, marked in gold on your HUD and war map; destroying it pays your side half its price and counts on your career.
+- Player careers: your kills build a record and a title (Private to Colonel) that last across maps, and each kill on an enemy of your side earns your side supply.
 - A side buys a rifle squad for every transport or IFV that has none, so carriers drive loaded.
 - A vehicle's smoke launchers now blind the AI too: enemies lose sight of it behind its smoke.
 - Soldiers prefer to escort (and ride) transports and IFVs over tanks.

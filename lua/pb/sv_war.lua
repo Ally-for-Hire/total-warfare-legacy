@@ -143,6 +143,7 @@ local function NewHot(now, last, bases)
 	MarkHot(War.Hot, false)
 	War.Hot, War.HotUntil = i and zones[i] or nil, now + last
 	MarkHot(War.Hot, true)
+	hook.Run("PB_HotZone", War.Hot)
 	if War.Hot then
 		local name = War.Hot.GetZoneName and War.Hot:GetZoneName() or "A zone"
 		print(string.format("[PB] hot zone: %s for %d s", name, last))
@@ -155,6 +156,7 @@ PB.Sched.Every("war_director", 30, function(now)
 	local hotFor = PB.CV.HotZone and PB.CV.HotZone:GetFloat() or 0
 	if #bases < 2 or hotFor <= 0 then
 		MarkHot(War.Hot, false)
+		if War.Hot then hook.Run("PB_HotZone", nil) end
 		War.Hot = nil
 	elseif not IsValid(War.Hot) or now >= (War.HotUntil or 0) then NewHot(now, hotFor, bases) end
 	if #bases < 2 then
@@ -192,7 +194,7 @@ hook.Add("PlayerInitialSpawn", "PB_Welcome", function(ply)
 		if not IsValid(ply) or #PB.ActiveBases() < 2 then return end
 		local stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
 			or "Their units ignore you until you attack them."
-		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch.", Color(255, 220, 90))
+		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it (pb_spot_key).", Color(255, 220, 90))
 	end)
 end)
 

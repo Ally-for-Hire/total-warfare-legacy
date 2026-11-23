@@ -24,4 +24,7 @@ return function(check, root)
 	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"pb_strike", "he"', 1, true) and src:find('"pb_strike", "smoke"', 1, true),
 		"commander: right-click on the war map buys a barrage or smoke there")
 	check(menu:find('"pb_ping", tostring(map.Sel), "ignore"', 1, true) and menu:find('"Push here"', 1, true), "commander: the zone card pushes or writes off a zone")
+	fh = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fort = fh:read("*a") fh:close()
+	check(fort:find('SetNW2Bool("PB_Fort", true)', 1, true) and src:find('GetNW2Bool("PB_Fort"', 1, true), "war map: fortifications show where they stand")
+	check(src:find('"pb_request_escort"', 1, true), "war map: right-click asks for (or dismisses) an infantry escort")
 end

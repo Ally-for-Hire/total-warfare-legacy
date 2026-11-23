@@ -98,6 +98,8 @@ Server("sv_ambience.lua")
 Server("sv_war.lua")
 Server("sv_war_place.lua") -- after sv_war.lua: where a war goes
 Server("sv_campaign.lua") -- the war across map sessions
+Server("sv_contract.lua") -- after sv_campaign.lua: contract targets for players
+Server("sv_drop.lua") -- after sv_strike.lua and sv_campaign.lua: a supply crate in each hot zone
 Server("sv_problems.lua") -- after sv_war.lua: the problem list and its fixes
 Server("sv_resupply.lua")
 Server("sv_strike.lua")

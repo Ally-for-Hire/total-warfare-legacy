@@ -1,0 +1,41 @@
+-- Contracts (sv_contract.lua): each side with players is offered the enemy's most valuable vehicle as a target. Its
+-- death pays the side half its price, and a player who kills it gets a contract on their career.
+return function(check, root)
+	-- Only the pure parts are tested here: the module's game tasks stay unscheduled (the test world has no players or
+	-- sides for them).
+	local savedEvery = PB.Sched.Every
+	PB.Sched.Every = function() end
+	dofile(root .. "lua/pb/sv_campaign.lua")
+	dofile(root .. "lua/pb/sv_contract.lua")
+	PB.Sched.Every = savedEvery
+	local ct, camp = PB.Contract, PB.Campaign
+	local mine, foe, ally = { Valid = true }, { Valid = true }, { Valid = true }
+	local savedHostile = PB.BasesHostile
+	PB.BasesHostile = function(a, b) return a ~= b and not (a == mine and b == ally) and not (a == ally and b == mine) end
+	local cheap = { Alive = true, Activated = true, Base = foe, Price = 100 }
+	local rich = { Alive = true, Activated = true, Base = foe, Price = 900 }
+	local friend = { Alive = true, Activated = true, Base = ally, Price = 2000 }
+	local dead = { Alive = false, Activated = true, Base = foe, Price = 5000 }
+	check(ct.Pick(mine, { cheap, rich, friend, dead }) == rich, "contract: the enemy's most valuable live vehicle is the target")
+	check(ct.Pick(mine, { friend }) == nil, "contract: never an ally")
+	check(ct.Reward(rich) == 450, "contract: the reward is half the target's price")
+	local r = camp.Clean(nil)
+	camp.Credit(r, "1", "Ana", "v")
+	local rec = camp.Credit(r, "1", "Ana", "c")
+	check(rec.CK == 1 and rec.Score == camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "contract: a contract kill counts on the career on top of the vehicle")
+	check(camp.Clean({ Players = { ["1"] = { Name = "A", CK = 2 } } }).Players["1"].Score == 2 * camp.CONTRACT_SCORE, "contract: contract kills survive the save")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/cl_hud.lua"):find('GetNW2Vector("PB_Contract"', 1, true) and Src("lua/pb/cl_warmap.lua"):find('GetNW2Vector("PB_Contract"', 1, true),
+		"contract: the target is marked on the HUD and the war map")
+	-- No vehicle worth it: the officer of the enemy's biggest squad is the contract.
+	local function Officer() return { Valid = true, PB_Officer = true, GetPos = function() return Vector(1, 2, 3) end, Health = function() return 50 end } end
+	local small = { Base = foe, Members = { 1, 2 }, Officer = Officer() }
+	local big = { Base = foe, Members = { 1, 2, 3, 4 }, Officer = Officer() }
+	local allied = { Base = ally, Members = { 1, 2, 3, 4, 5 }, Officer = Officer() }
+	local headless = { Base = foe, Members = { 1, 2, 3, 4, 5, 6 } }
+	local t = ct.PickOfficer(mine, { small, big, allied, headless })
+	check(t and t.Npc == big.Officer and t.Base == foe and t.Role == "officer" and t.Alive and t.Pos.z == 3, "contract: an enemy officer is the target when no vehicle is")
+	check(ct.Reward(t) == math.floor(ct.OFFICER_PRICE * ct.SHARE), "contract: an officer pays a smaller reward")
+	check(ct.PickOfficer(mine, { allied, headless }) == nil, "contract: never an ally's officer or a squad that lost its own")
+	PB.BasesHostile = savedHostile
+end

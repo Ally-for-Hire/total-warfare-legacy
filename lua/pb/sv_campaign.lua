@@ -3,19 +3,46 @@
 -- with their name, colour and rank (Rank: 3 + half the win margin, Regular..Ace). A war's end, a map change or a
 -- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
 -- tested; the save is untrusted input (Clean).
+-- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, CK, Score } from kills on PB vehicles
+-- (VK), soldiers (SK), contract targets (CK, sv_contract.lua) and spot assists (AK: a vehicle they spotted died to someone else, sv_escort.lua); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
+-- (Bounty: a quarter of a vehicle's price, SOLDIER_BOUNTY a soldier).
 
 PB.Campaign = PB.Campaign or {}
 local C = PB.Campaign
-C.FILE, C.MAX_SIDES, C.MAX_COUNT = "pb_bases/campaign.json", 16, 100000
+C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "pb_bases/campaign.json", 16, 100000, 256
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE, C.OFFICER_BOUNTY = 5, 5, 0.25, 20, 2, 25
+C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
+
+--- A career's score from its kills.
+function C.ScoreOf(p) return p.VK * C.VEHICLE_SCORE + p.SK + p.CK * C.CONTRACT_SCORE + (p.AK or 0) * C.ASSIST_SCORE end
 
 local function Count(x) return type(x) == "number" and x == x and math.Clamp(math.floor(x), 0, C.MAX_COUNT) or 0 end
 local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
 
 --- A sane roster from Data (a decoded save, or nil for a new one).
+C.MAX_CONTRACTS = 5
+local function Str(v, n) return type(v) == "string" and #v > 0 and #v <= n and v or nil end
+
 function C.Clean(data)
-	local out = { Day = 0, Sides = {} }
+	local out = { Day = 0, Sides = {}, Players = {}, Contracts = {} }
 	if type(data) ~= "table" then return out end
 	out.Day = Count(data.Day)
+	for _, e in ipairs(type(data.Contracts) == "table" and data.Contracts or {}) do
+		if #out.Contracts >= C.MAX_CONTRACTS then break end
+		if type(e) == "table" and type(e.Day) == "number" and Str(e.Side, 32) and Str(e.Target, 16) and Str(e.By, 32) then
+			out.Contracts[#out.Contracts + 1] = { Day = Count(e.Day), Side = e.Side, Target = e.Target, By = e.By, Reward = Count(e.Reward) }
+		end
+	end
+	local np = 0
+	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
+		if np >= C.MAX_PLAYERS then break end
+		if type(sid) == "string" and #sid <= 24 and type(p) == "table" and type(p.Name) == "string" and #p.Name <= 32 then
+			local rec = { Name = p.Name, VK = Count(p.VK), SK = Count(p.SK), CK = Count(p.CK), AK = Count(p.AK) }
+			rec.Score = C.ScoreOf(rec)
+			out.Players[sid] = rec
+			np = np + 1
+		end
+	end
 	for _, s in ipairs(type(data.Sides) == "table" and data.Sides or {}) do
 		if #out.Sides >= C.MAX_SIDES then break end
 		if type(s) == "table" and type(s.Name) == "string" and #s.Name > 0 and #s.Name <= 32 then
@@ -27,6 +54,14 @@ function C.Clean(data)
 	return out
 end
 
+--- Puts a completed contract ({Day, Side, Target, By, Reward}) first in Roster's history, keeping MAX_CONTRACTS.
+function C.LogContract(roster, e)
+	local list = roster.Contracts or {}
+	roster.Contracts = list
+	table.insert(list, 1, e)
+	for i = #list, C.MAX_CONTRACTS + 1, -1 do list[i] = nil end
+end
+
 function C.Find(roster, name)
 	for _, s in ipairs(roster.Sides) do if s.Name == name then return s end end
 end
@@ -36,14 +71,16 @@ function C.Rank(s) return math.Clamp(3 + math.floor(((s.Wins or 0) - (s.Losses o
 
 local function Worth(b) return b:GetZonesHeld() * 100 + b:GetUnitCount() * 20 + b:GetPoints() / 10 end
 
---- Scores a day among Bases (two or more): every side's record gets the day, the leader a win, the rest a loss.
---- Returns the winner's name.
-function C.Score(roster, bases)
+--- Scores a day among Bases (two or more): every side's record gets the day, the leader (or Winner, a round's) a
+--- win, the rest a loss. Returns the winner's name.
+function C.Score(roster, bases, winner)
 	if #bases < 2 then return nil end
-	local best, bw = nil, -math.huge
-	for _, b in ipairs(bases) do
-		local w = Worth(b)
-		if w > bw then best, bw = b, w end
+	local best, bw = winner, -math.huge
+	if not best then
+		for _, b in ipairs(bases) do
+			local w = Worth(b)
+			if w > bw then best, bw = b, w end
+		end
 	end
 	roster.Day = roster.Day + 1
 	for _, b in ipairs(bases) do
@@ -79,12 +116,114 @@ function C.Cfg(s, cfg)
 	return cfg
 end
 
+function C.Title(score)
+	local t = C.TITLES[1][2]
+	for _, e in ipairs(C.TITLES) do if score >= e[1] then t = e[2] end end
+	return t
+end
+
+--- Puts a kill (Kind "v" vehicle, "s" soldier, "c" contract target) on player Sid's record. Returns the record and the new title when
+--- this kill earned one.
+function C.Credit(roster, sid, name, kind)
+	local p = roster.Players[sid]
+	if not p then p = { Name = name, VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = p end
+	p.Name = string.sub(tostring(name), 1, 32)
+	local before = C.Title(p.Score)
+	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 elseif kind == "a" then p.AK = (p.AK or 0) + 1 else p.SK = p.SK + 1 end
+	p.Score = C.ScoreOf(p)
+	local after = C.Title(p.Score)
+	return p, after ~= before and after or nil
+end
+
+--- Score the next title needs above Score (0 at the top title).
+function C.NextAt(score)
+	for _, e in ipairs(C.TITLES) do if score < e[1] then return e[1] end end
+	return 0
+end
+
+--- Shows Ply's career (NW2 PB_Title, PB_Score, PB_NextAt) to every client; Rec defaults to their roster record.
+function C.Badge(ply, rec)
+	rec = rec or C.Load().Players[ply:SteamID64()]
+	local score = rec and rec.Score or 0
+	ply:SetNW2String("PB_Title", C.Title(score))
+	ply:SetNW2Int("PB_Score", score)
+	ply:SetNW2Int("PB_NextAt", C.NextAt(score))
+end
+
+C.STREAK = 3
+--- Counts a vehicle kill in Ply's current life; every STREAK-th banks a free strike (sv_strike.lua PlayerCall). Returns
+--- true when this kill banked one.
+function C.Streak(ply)
+	ply.PB_Streak = (ply.PB_Streak or 0) + 1
+	local earned = ply.PB_Streak % C.STREAK == 0
+	if earned then ply.PB_FreeStrikes = (ply.PB_FreeStrikes or 0) + 1 end
+	if ply.SetNW2Int then ply:SetNW2Int("PB_Streak", ply.PB_Streak) ply:SetNW2Int("PB_Free", ply.PB_FreeStrikes or 0) end
+	return earned
+end
+
+--- Ends Ply's streak (on death); banked strikes stay.
+function C.EndStreak(ply)
+	ply.PB_Streak = 0
+	if ply.SetNW2Int then ply:SetNW2Int("PB_Streak", 0) end
+end
+
+-- This map day's record per SteamID64 ({Name, Kills, Score}), reported and cleared when the day is scored.
+C.Today = C.Today or {}
+
+--- The player who scored most in Today, or nil.
+function C.Report(today)
+	local best
+	for _, t in pairs(today) do if not best or t.Score > best.Score then best = t end end
+	return best
+end
+
+--- Puts a kill of Kind on Ply's career, badge and day. Returns the new title when this kill earned one.
+function C.Award(ply, kind)
+	local sid = ply:SteamID64()
+	local rec, promo = C.Credit(C.Load(), sid, ply:Nick(), kind)
+	C.Dirty = true
+	local t = C.Today[sid]
+	if not t then t = { Kills = 0, Score = 0 } C.Today[sid] = t end
+	t.Name = rec.Name
+	if kind == "v" or kind == "s" then t.Kills = t.Kills + 1 end
+	t.Score = t.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or kind == "a" and C.ASSIST_SCORE or 1)
+	C.Badge(ply, rec)
+	return promo
+end
+
+--- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
+function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or C.SOLDIER_BOUNTY end
+
 local RANK = { [2] = "Regulars", [3] = "Veterans", [4] = "Aces" }
 --- "Campaign day N: Name (W-L, Aces), ..." for the sides on Roster.
 function C.Summary(roster)
 	local t = {}
 	for _, s in ipairs(roster.Sides) do t[#t + 1] = s.Name .. " (" .. s.Wins .. "-" .. s.Losses .. ", " .. RANK[C.Rank(s)] .. ")" end
 	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(t, ", ")
+end
+
+-- Rounds: a side holding DOMINANCE of the zones (and at least 2) for ROUND_HOLD s wins the day (RoundStep "win");
+-- ROUND_WARN s before, the map is told once ("warn"). Another side taking the grip, or nobody holding it, resets it.
+C.DOMINANCE, C.ROUND_HOLD, C.ROUND_WARN = 0.75, 180, 60
+
+--- The base holding DOMINANCE of Owners (each zone's owner base, or false for neutral), or nil.
+function C.Dominant(owners)
+	local n, count, best, bc = #owners, {}, nil, 0
+	for _, o in ipairs(owners) do
+		if o then
+			count[o] = (count[o] or 0) + 1
+			if count[o] > bc then best, bc = o, count[o] end
+		end
+	end
+	if bc >= 2 and bc >= n * C.DOMINANCE then return best end
+end
+
+function C.RoundStep(st, dom, dt)
+	if dom ~= st.Dom then st.Dom, st.Hold, st.Warned = dom, 0, nil end
+	if not dom then st.Hold = 0 return nil end
+	st.Hold = st.Hold + dt
+	if st.Hold >= C.ROUND_HOLD then st.Winner = dom return "win" end
+	if not st.Warned and st.Hold >= C.ROUND_HOLD - C.ROUND_WARN then st.Warned = true return "warn" end
 end
 
 --- What PB Command shows: { Day, Sides = { { Name, Wins, Losses, Rank (word), Color }, ... } }, best record first.
@@ -94,7 +233,11 @@ function C.View(roster)
 		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color }
 	end
 	table.sort(sides, function(a, b) if a.Wins ~= b.Wins then return a.Wins > b.Wins end return a.Losses < b.Losses end)
-	return { Day = roster.Day, Sides = sides }
+	local players = {}
+	for _, p in pairs(roster.Players or {}) do players[#players + 1] = { Name = p.Name, Score = p.Score, VK = p.VK, SK = p.SK, Title = C.Title(p.Score) } end
+	table.sort(players, function(a, b) return a.Score > b.Score end)
+	for i = #players, 6, -1 do players[i] = nil end
+	return { Day = roster.Day, Sides = sides, Players = players, Contracts = roster.Contracts or {} }
 end
 
 -- Game side ----------------------------------------------------------------------------------------------------------
@@ -121,18 +264,98 @@ function C.NextCfg(cfg)
 	return s and C.Cfg(s, cfg) or cfg
 end
 
---- Scores the running war's day once (War.End, map change, shutdown) and saves.
-function C.EndDay()
+--- Scores the running war's day once (War.End, map change, shutdown; Winner: a round's) and saves.
+function C.EndDay(winner)
+	if C.Scored then C.Scored = nil return end -- a round already scored this war
 	local bases = {}
 	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then bases[#bases + 1] = b end end
 	local roster = C.Load()
-	local winner = C.Score(roster, bases)
+	winner = C.Score(roster, bases, winner)
 	if not winner then return end
 	C.Save()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
+	local best = C.Report(C.Today)
+	if best and PB.Notify then PB.Notify("Best soldier of the day: " .. best.Name .. " (" .. best.Kills .. " kills, +" .. best.Score .. ").", Color(255, 220, 90)) end
+	for _, p in ipairs(PB.NotifyPlayer and player.GetHumans() or {}) do
+		local t = C.Today[p:SteamID64()]
+		if t then PB.NotifyPlayer(p, "Your day: " .. t.Kills .. " kills, +" .. t.Score .. " score.", Color(255, 220, 90)) end
+	end
+	C.Today = {}
 end
 
-if hook and hook.Add then hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) end) end
+-- The round clock (5 s): on a win the day is scored at once, and 20 s later the war starts over around any player.
+C.Round = C.Round or {}
+local function RoundTick()
+	local st = C.Round
+	if st.Over or not (PB.CV.WarRounds and PB.CV.WarRounds:GetBool()) then return end
+	local war = 0
+	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then war = war + 1 end end
+	if war < 2 then C.Round = {} return end
+	local owners = {}
+	for _, z in ipairs(PB.Zones.All()) do local o = z:GetOwnerBase() owners[#owners + 1] = IsValid(o) and o or false end
+	local ev = C.RoundStep(st, C.Dominant(owners), 5)
+	if SetGlobal2Float then -- the HUD's round clock (cl_hud.lua): when the holder wins, and who; 0 when nobody holds
+		SetGlobal2Float("PB_RoundAt", st.Dom and CurTime() + C.ROUND_HOLD - st.Hold or 0)
+		SetGlobal2Entity("PB_RoundSide", st.Dom or NULL)
+	end
+	if ev == "warn" and PB.Notify then
+		PB.Notify(st.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
+	elseif ev == "win" then
+		st.Over = true
+		if SetGlobal2Float then SetGlobal2Float("PB_RoundAt", 0) end
+		C.EndDay(st.Winner)
+		C.Scored = true
+		if PB.Notify then PB.Notify(st.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end
+		timer.Simple(20, function()
+			local host = player.GetHumans()[1]
+			if PB.War and PB.War.End then PB.War.End(host) end
+			C.Round = {}
+			if IsValid(host) and PB.War.Start then PB.War.Start(host, { sides = war }) end
+		end)
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTick) end
+
+--- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier; Officer: a squad's officer).
+function C.OnKill(ply, victim, price, officer)
+	if not (IsValid(ply) and ply:IsPlayer()) then return end
+	local promo = C.Award(ply, price and "v" or "s")
+	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	local note
+	if IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim) then
+		local b = officer and C.OFFICER_BOUNTY or C.Bounty(price)
+		mine:SetPoints(mine:GetPoints() + b)
+		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "."
+		elseif officer then note = "Officer down: the squad falls back. +" .. b .. " supply for " .. mine:GetFactionName() .. "." end
+	end
+	if price and C.Streak(ply) then note = (note and note .. " " or "") .. "Kill streak " .. ply.PB_Streak .. ": your next strike is free." end
+	if promo then note = (note and note .. " " or "") .. "Promoted to " .. promo .. "!" end
+	if note and PB.NotifyPlayer then PB.NotifyPlayer(ply, note, Color(255, 220, 90)) end
+end
+
+if hook and hook.Add then
+	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
+	hook.Add("PlayerInitialSpawn", "PB_Career", function(ply) C.Badge(ply) end)
+	hook.Add("PlayerDeath", "PB_Streak", function(ply) C.EndStreak(ply) end)
+	hook.Add("PB_UnitDied", "PB_Career", function(u)
+		local p = u.LastPly
+		local killer = IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil
+		if killer then C.OnKill(p, u.Base, u.Price or 100) end
+		local spotter = u.SpotBy -- spotted (sv_escort.lua pb_spot) and still marked: an assist unless the spotter killed it
+		if IsValid(spotter) and spotter ~= killer and (u.SpotUntil or 0) > CurTime() then
+			local mine = PB.PlayerBase and PB.PlayerBase(spotter)
+			if IsValid(mine) and IsValid(u.Base) and PB.BasesHostile(mine, u.Base) then
+				local promo = C.Award(spotter, "a")
+				if PB.NotifyPlayer then PB.NotifyPlayer(spotter, "Spot assist: +" .. C.ASSIST_SCORE .. (promo and (". Promoted to " .. promo .. "!") or "."), Color(255, 220, 90)) end
+			end
+		end
+	end)
+	hook.Add("PB_NPCKilled", "PB_Career", function(npc, attacker, inflictor)
+		local ply = PB.DamageCredit and PB.DamageCredit(attacker, inflictor)
+		if ply then C.OnKill(ply, PB.PBOwner and PB.PBOwner(npc), nil, npc.PB_Officer) end
+	end)
+end
+if timer and timer.Create then timer.Create("PB_CampaignSave", 120, 0, function() if C.Dirty then C.Dirty = nil C.Save() end end) end
 if concommand and concommand.Add then
 	concommand.Add("pb_campaign_reset", function(ply)
 		if not PB.Allowed(ply, "destructive") then return end

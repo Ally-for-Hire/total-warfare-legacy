@@ -22,6 +22,7 @@ function PB.Blast(pos, filler, attacker, inflictor)
 		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(attacker, inflictor or attacker))
 	end)
 	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
+	if PB.Fort and PB.Fort.Wreck then PB.Fort.Wreck(pos, PB.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
 end
 
 --- A screen of radius R at Pos for Life s from Now.
@@ -75,7 +76,7 @@ local function Ground(x, y, z)
 	return tr.Hit and tr.HitPos or Vector(x, y, z)
 end
 
-local function Smoke(pos, k)
+function S.Smoke(pos, k)
 	-- Three stacks across the screen: the cloud players see is the one the AI cannot see through.
 	for i = -1, 1 do
 		local e = ents.Create("env_smokestack")
@@ -95,11 +96,11 @@ local function Smoke(pos, k)
 	end
 end
 
---- Buys and fires strike Kind for Base at Pos (a Vector). False when the base cannot pay.
-function S.Call(base, kind, pos, now)
+--- Buys (Free: fires without paying) strike Kind for Base at Pos (a Vector). False when the base cannot pay.
+function S.Call(base, kind, pos, now, free)
 	local k = S.KINDS[kind]
-	if not (k and IsValid(base) and base:GetPoints() >= k.Cost) then return false end
-	base:SetPoints(base:GetPoints() - k.Cost)
+	if not (k and IsValid(base) and (free or base:GetPoints() >= k.Cost)) then return false end
+	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
 	now = now or CurTime()
 	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
 		net.Start(PB.Net.Strike)
@@ -111,7 +112,7 @@ function S.Call(base, kind, pos, now)
 	end
 	if kind == "smoke" then
 		S.Screen(pos, k.Radius, k.Delay + k.Life, now) -- blocks from the call: the shells are already in the air
-		timer.Simple(k.Delay, function() Smoke(pos, k) end)
+		timer.Simple(k.Delay, function() S.Smoke(pos, k) end)
 	else
 		timer.Simple(k.Delay - 2, function() sound.Play(WHISTLE, pos, 140, 100, 1) end)
 		for _ = 1, k.Shells do
@@ -129,17 +130,23 @@ function S.Call(base, kind, pos, now)
 	return true
 end
 
---- Defensive fire for a side's zone at Pos (radius R): the centre of the enemy vehicles inside it, or nil when there
---- are none or any of the side's own vehicles (Units) or squads stand within the barrage's reach of them.
-function S.DefendAt(base, pos, r, units, squads)
+--- How many live vehicles hostile to Base stand within R of Pos (2D), and their centre.
+function S.Raiders(base, pos, r, units)
 	local r2, sx, sy, sz, n = r * r, 0, 0, 0, 0
 	for _, u in ipairs(units) do
 		if u.Alive and u.Pos and u.Base ~= base and PB.BasesHostile(base, u.Base) and (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2 < r2 then
 			sx, sy, sz, n = sx + u.Pos.x, sy + u.Pos.y, sz + u.Pos.z, n + 1
 		end
 	end
+	if n == 0 then return 0 end
+	return n, sx / n, sy / n, sz / n
+end
+
+--- Defensive fire for a side's zone at Pos (radius R): the centre of the enemy vehicles inside it, or nil when there
+--- are none or any of the side's own vehicles (Units) or squads stand within the barrage's reach of them.
+function S.DefendAt(base, pos, r, units, squads)
+	local n, sx, sy, sz = S.Raiders(base, pos, r, units)
 	if n == 0 then return nil end
-	sx, sy, sz = sx / n, sy / n, sz / n
 	local pad = S.KINDS.he.Radius + FRIEND_PAD
 	local p2 = pad * pad
 	for _, u in ipairs(units) do
@@ -151,10 +158,22 @@ function S.DefendAt(base, pos, r, units, squads)
 	return sx, sy, sz
 end
 
--- A held zone under attack draws a barrage at most once per DEFEND_EVERY s.
-S.DEFEND_EVERY = 60
+-- A held zone under attack draws a barrage at most once per DEFEND_EVERY s; enemy vehicles within ALARM_R of a base
+-- warn its side's players (chat and a HUD banner, NW2 PB_Alarm = until) at most once per ALARM_EVERY s.
+S.DEFEND_EVERY, S.ALARM_R, S.ALARM_EVERY = 60, 3000, 90
 local defendAt = setmetatable({}, { __mode = "k" })
+local alarmAt = setmetatable({}, { __mode = "k" })
 function S.Defend(now)
+	for _, b in ipairs(PB.NotifySide and PB.ActiveBases and PB.ActiveBases() or {}) do
+		if IsValid(b) and now >= (alarmAt[b] or 0) then
+			local n = S.Raiders(b, b:GetPos(), S.ALARM_R, PB.Units.List)
+			if n > 0 then
+				alarmAt[b] = now + S.ALARM_EVERY
+				PB.NotifySide(b, "Our base is under attack: " .. n .. " enemy vehicle" .. (n > 1 and "s" or "") .. " inside the perimeter!", Color(255, 80, 60))
+				for _, p in ipairs(PB.SidePlayers(b)) do p:SetNW2Float("PB_Alarm", now + 15) end
+			end
+		end
+	end
 	local squads = PB.Infantry and PB.Infantry.All() or {}
 	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
 		local o = z:GetOwnerBase()
@@ -179,7 +198,12 @@ function S.PlayerCall(ply, kind, pos, now)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
-	if not S.Call(mine, kind, pos, now) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	local free = (ply.PB_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
+	if not S.Call(mine, kind, pos, now, free) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if free then
+		ply.PB_FreeStrikes = ply.PB_FreeStrikes - 1
+		if ply.SetNW2Int then ply:SetNW2Int("PB_Free", ply.PB_FreeStrikes) end
+	end
 	lastCall[ply] = now
 	return true
 end
