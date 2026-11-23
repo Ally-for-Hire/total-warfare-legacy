@@ -9,6 +9,8 @@
 -- base. A player's own vehicle (pb_ai_insert) keeps its crew. The crew carry their vehicle's kills: a veteran crew
 -- (PB.Units.Veterancy >= 1) that reaches home (CREW_HOME_R) leaves the field and waits at the base, and the next vehicle
 -- the base readies takes the best waiting crew, kills and veterancy included. A green crew stays on as infantry.
+-- Veteran squads: every squad counts Kills (enemy soldiers and players its men kill; a bailed crew starts with its
+-- vehicle's), and each PB.Units.Veterancy tier raises its men's weapon proficiency one step above the base's difficulty.
 
 PB.Infantry = PB.Infantry or {}
 local Inf = PB.Infantry
@@ -57,8 +59,8 @@ function Inf.CrewHome(pool, squad, home)
 	local dx, dy = squad.Pos.x - home.x, squad.Pos.y - home.y
 	if dx * dx + dy * dy > Inf.CREW_HOME_R * Inf.CREW_HOME_R then return false end
 	squad.Bailed = nil
-	if PB.Units.Veterancy(squad.CrewKills or 0) < 1 then return false end
-	pool[#pool + 1] = squad.CrewKills
+	if PB.Units.Veterancy(squad.Kills or 0) < 1 then return false end
+	pool[#pool + 1] = squad.Kills
 	return true
 end
 
@@ -70,6 +72,24 @@ function Inf.TakeCrew(pool)
 end
 
 --- Standing ACF crew seats among Ents, capped at BAIL_MAX.
+--- Weapon proficiency (0 poor .. 4 perfect) for a base difficulty and a squad's kills.
+function Inf.Proficiency(diff, kills) return math.min(4, math.Clamp(diff, 1, 4) - 1 + PB.Units.Veterancy(kills or 0)) end
+local function Train(squad)
+	local p = Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)
+	for _, n in ipairs(squad.Members) do if IsValid(n) then n:SetCurrentWeaponProficiency(p) end end
+end
+local VET_WORD = { "veteran", "elite" }
+--- A kill by one of Squad's men. Returns the new veterancy tier when this kill earned one (its men aim better).
+function Inf.CreditKill(squad)
+	squad.Kills = (squad.Kills or 0) + 1
+	local tier = PB.Units.Veterancy(squad.Kills)
+	if tier <= (squad.Vet or 0) then return end
+	squad.Vet = tier
+	Train(squad)
+	if PB.NotifySide then PB.NotifySide(squad.Base, "A squad of yours is now " .. VET_WORD[tier] .. " (" .. squad.Kills .. " kills): its men shoot straighter.", Color(130, 230, 140)) end
+	return tier
+end
+
 function Inf.CrewLeft(ents)
 	local n = 0
 	for _, e in ipairs(ents or {}) do if IsValid(e) and e:GetClass() == "acf_crew" then n = n + 1 end end
@@ -89,13 +109,20 @@ function Inf.BailOut(u)
 		if not IsValid(base) then return end
 		local s = Inf.SpawnSquad(base, at, "rifle", n)
 		if not s then return end
-		s.Price, s.Bailed, s.CrewKills = 0, true, kills
+		s.Price, s.Bailed, s.Kills, s.Vet = 0, true, kills, PB.Units.Veterancy(kills)
+		if s.Vet > 0 then Train(s) end
 		for _, m in ipairs(s.Members) do m:SetHealth(math.max(1, m:Health() - BAIL_DAMAGE)) end
 		Inf.SetOrder(s, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) })
 	end)
 end
 if hook and hook.Add then
 	hook.Add("PB_UnitDied", "PB_BailOut", function(u) Inf.BailOut(u) end)
+	local function Credit(attacker, victimBase)
+		local sq = IsValid(attacker) and attacker.PB_Squad
+		if sq and IsValid(sq.Base) and victimBase ~= sq.Base then Inf.CreditKill(sq) end
+	end
+	hook.Add("PB_NPCKilled", "PB_SquadVet", function(npc, attacker) Credit(attacker, npc.PB_Squad and npc.PB_Squad.Base) end)
+	hook.Add("PlayerDeath", "PB_SquadVet", function(ply, _, attacker) Credit(attacker, PB.PlayerBase and PB.PlayerBase(ply)) end)
 	hook.Add("PB_UnitReady", "PB_VetCrew", function(u)
 		local k = IsValid(u.Base) and not u.Inserted and Inf.TakeCrew(u.Base.PB_Crews)
 		if not k then return end

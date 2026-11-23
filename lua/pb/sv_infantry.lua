@@ -38,7 +38,6 @@ hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
 	end
 end)
 
-local PROFICIENCY = { WEAPON_PROFICIENCY_POOR, WEAPON_PROFICIENCY_AVERAGE, WEAPON_PROFICIENCY_GOOD, WEAPON_PROFICIENCY_VERY_GOOD }
 local SQUAD_PRICE = 45
 Inf.SlotSpacing = 140
 
@@ -236,7 +235,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	if atValue then Inf.ArmAT(npc, 2) end
 	npc:SetHealth(def.Health)
 	npc:SetMaxHealth(def.Health)
-	npc:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
+	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
 	npc.PB_ShieldUntil = CurTime() + PB.CV.SafeZoneTime:GetFloat() -- spawn protection (PB.SoldierShielded)

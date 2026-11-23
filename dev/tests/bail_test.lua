@@ -7,11 +7,11 @@ return function(check)
 	check(inf.CrewLeft({ E("acf_crew"), E("acf_crew"), E("acf_crew"), E("acf_crew"), E("acf_crew") }) == inf.BAIL_MAX, "bail: at most BAIL_MAX soldiers")
 	local savedSpawn, savedSimple, savedOrder = inf.SpawnSquad, timer.Simple, inf.SetOrder
 	local made, ordered, asked
-	local member = { Health = function() return 50 end, SetHealth = function(s, h) s.H = h end }
-	inf.SpawnSquad = function(base, at, role, n) asked = n made = { Members = { member } } return made end
+	local member = { Health = function() return 50 end, SetHealth = function(s, h) s.H = h end, SetCurrentWeaponProficiency = function() end }
+	inf.SpawnSquad = function(base, at, role, n) asked = n made = { Members = { member }, Base = base } return made end
 	inf.SetOrder = function(s, o) ordered = o end
 	timer.Simple = function(_, fn) fn() end
-	local base = { Valid = true, GetPos = function() return Vector(1000, 0, 0) end }
+	local base = { Valid = true, GetPos = function() return Vector(1000, 0, 0) end, GetDifficulty = function() return 3 end }
 	inf.BailOut({ Pos = Vector(0, 0, 0), Base = base, Ents = { E("acf_crew"), E("acf_crew") } })
 	check(asked == 2 and made.Bailed and made.Price == 0 and member.H < 50 and ordered and ordered.Type == "retreat", "bail: the crew climb out hurt, worth nothing, and fall back")
 	asked = nil
@@ -20,11 +20,25 @@ return function(check)
 	check(asked == nil, "bail: no crew seats, or a player's own vehicle, no soldiers")
 	-- Veteran crews come home: a bailed crew with kills reaching its base takes the next vehicle there.
 	inf.BailOut({ Pos = Vector(0, 0, 0), Base = base, Kills = 4, Entry = { Name = "T" }, Ents = { E("acf_crew") } })
-	check(made.CrewKills == 4, "bail: the crew carry their vehicle's kills")
+	check(made.Kills == 4, "bail: the crew carry their vehicle's kills")
 	local pool = {}
-	check(not inf.CrewHome(pool, { Bailed = true, CrewKills = 4, Pos = Vector(2000, 0, 0) }, Vector(0, 0, 0)), "bail: a crew still on the way is not home")
-	check(not inf.CrewHome(pool, { Bailed = true, CrewKills = 1, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)) and #pool == 0, "bail: a green crew stays infantry")
-	check(inf.CrewHome(pool, { Bailed = true, CrewKills = 4, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)) and inf.CrewHome(pool, { Bailed = true, CrewKills = 7, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)), "bail: a veteran crew at home joins the base's crew pool")
+	check(not inf.CrewHome(pool, { Bailed = true, Kills = 4, Pos = Vector(2000, 0, 0) }, Vector(0, 0, 0)), "bail: a crew still on the way is not home")
+	check(not inf.CrewHome(pool, { Bailed = true, Kills = 1, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)) and #pool == 0, "bail: a green crew stays infantry")
+	check(inf.CrewHome(pool, { Bailed = true, Kills = 4, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)) and inf.CrewHome(pool, { Bailed = true, Kills = 7, Pos = Vector(100, 0, 0) }, Vector(0, 0, 0)), "bail: a veteran crew at home joins the base's crew pool")
 	check(inf.TakeCrew(pool) == 7 and inf.TakeCrew(pool) == 4 and inf.TakeCrew(pool) == nil, "bail: the next vehicle gets the best waiting crew")
+	-- Veteran squads: a squad's kills (a bailed crew starts with its vehicle's) raise its men's aim by the vehicle
+	-- veterancy tiers, on top of the base's difficulty (GMod proficiency 0 poor .. 4 perfect).
+	check(inf.Proficiency and inf.Proficiency(3, 0) == 2 and inf.Proficiency(3, 2) == 3 and inf.Proficiency(3, 9) == 4 and inf.Proficiency(9, 0) == 3, "veteran squad: aim by difficulty plus veterancy, never past perfect")
+	local aims, savedNotify, told = {}, PB.NotifySide, 0
+	PB.NotifySide = function() told = told + 1 end
+	Color = Color or function() end
+	local man = { SetCurrentWeaponProficiency = function(_, p) aims[#aims + 1] = p end }
+	local sq = { Members = { man }, Base = { GetDifficulty = function() return 2 end } }
+	check(inf.CreditKill(sq) == nil and #aims == 0, "veteran squad: one kill is not yet veteran")
+	check(inf.CreditKill(sq) == 1 and aims[1] == 2 and sq.Kills == 2, "veteran squad: two kills and its men aim better")
+	sq.Kills = 4
+	check(inf.CreditKill(sq) == 2 and aims[2] == 3, "veteran squad: five kills, elite")
+	check(inf.CreditKill(sq) == nil and told == 2, "veteran squad: told once per tier")
+	PB.NotifySide = savedNotify
 	inf.SpawnSquad, timer.Simple, inf.SetOrder = savedSpawn, savedSimple, savedOrder
 end

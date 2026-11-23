@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Veteran squads: PB infantry squads that kill 2 (veteran) and 5 (elite) enemies shoot straighter, and a bailed tank crew keeps its kills on foot.
 - Frag grenades: PB riflemen in a firefight lob a real frag at the soldier or player they are fighting (never at point blank or onto their own men).
 - Medics: standing near friendly infantry, a held zone or your HQ on foot slowly heals you and hands you a magazine for your gun once a minute.
 - Field tips: once you pick a side, a short tip every few minutes shows you the next thing to try.
