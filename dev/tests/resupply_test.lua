@@ -60,6 +60,7 @@ return function(check, root)
 	local fb, fz, fs = r.DepotFor(Vector(50100, 0, 0), HostileToBlue, 600 * 600)
 	check(fb == blue and fz == nil and fs == crew, "resupply: a friendly squad close by patches a vehicle up in the field")
 	check(r.DepotFor(Vector(50000 + r.FIELD_R + 50, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: only within the squad's reach")
+	check(r.DepotFor(Vector(50000, 0, 0), HostileToBlue, 600 * 600, crew) == nil, "resupply: a squad is never its own field depot")
 	PB.Infantry = savedInf
 	-- A unit out of ammo but still whole retreats to its side's nearest depot (a held zone near the front, not the HQ
 	-- across the map) and rejoins from there; a badly hurt one still goes home to be recycled.
@@ -92,6 +93,24 @@ return function(check, root)
 	check(given == 30, "medic: one magazine per FIELD_EVERY s")
 	man.HP = 99
 	check(r.Medic(man, 104) == 1 and man.HP == 100 and r.Medic(man, 106) == 0, "medic: never past full health")
+	-- Squads at a depot: hurt men are patched up a bit each tick, a soldier whose launcher ran dry gets missiles back;
+	-- not while the squad is still taking losses.
+	local savedArm = PB.Infantry.ArmAT
+	PB.Infantry.ArmAT = function(n) n.PB_AT = true end
+	local function Soldier(hp)
+		local s = { HP = hp }
+		function s:Health() return self.HP end
+		function s:GetMaxHealth() return 100 end
+		function s:SetHealth(v) self.HP = v end
+		return s
+	end
+	local hurt2, fine, dry = Soldier(50), Soldier(100), Soldier(100)
+	dry.PB_WasAT = true
+	local sq = { Members = { hurt2, fine, dry }, LastLoss = 95 }
+	check(r.Squad and r.Squad(sq, 100) == 0 and hurt2.HP == 50, "squad resupply: not while it is still taking losses")
+	check(r.Squad(sq, 200) == 2 and hurt2.HP == 50 + r.MEDIC_HP and fine.HP == 100 and dry.PB_AT and not dry.PB_WasAT, "squad resupply: the hurt patched up, the launcher refilled")
+	check(r.Squad(sq, 202) == 1, "squad resupply: only who still needs it")
+	PB.Infantry.ArmAT = savedArm
 	PB.Bases, PB.Zones = savedBases, savedZones
 	ACF = savedACF
 end

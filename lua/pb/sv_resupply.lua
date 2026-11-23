@@ -6,7 +6,8 @@
 -- Field repair: an infantry squad (not a bailed crew) is a small depot of its side within FIELD_R, at most once per
 -- FIELD_EVERY s per vehicle: the men patch it up and pass up ammo where it stands. Medics: a player on foot at any
 -- depot of a friendly side (a squad included) is patched up MEDIC_HP per tick once quiet for QUIET_S s and handed a
--- magazine for the gun in hand once per FIELD_EVERY s.
+-- magazine for the gun in hand once per FIELD_EVERY s. PB squads at a depot (never their own) are patched up the same
+-- way once quiet (no loss for QUIET_S s), and a soldier whose launcher ran dry gets missiles back (R.Squad).
 PB = PB or {}
 local R = PB.Resupply or {}
 PB.Resupply = R
@@ -84,7 +85,7 @@ end
 
 --- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a zone held uncontested by a base,
 --- within the zone's own radius (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, zone.
-function R.DepotFor(pos, hostile, r2)
+function R.DepotFor(pos, hostile, r2, skip)
 	for base in pairs(PB.Bases) do
 		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= r2 and not hostile(base) then return base end
 	end
@@ -98,7 +99,7 @@ function R.DepotFor(pos, hostile, r2)
 	end
 	local fr2 = R.FIELD_R * R.FIELD_R
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
+		if s ~= skip and s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
 	end
 end
 --- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
@@ -151,6 +152,25 @@ function R.Medic(ply, now)
 	end
 	return healed, rounds
 end
+--- Patches up Squad's men at a depot at Now and refills dry launchers. Returns how many men it helped.
+function R.Squad(squad, now)
+	if now - (squad.LastLoss or -99) < QUIET_S then return 0 end
+	local n = 0
+	for _, m in ipairs(squad.Members) do
+		if IsValid(m) then
+			local hp, max = m:Health(), m:GetMaxHealth()
+			local helped = hp < max
+			if helped then m:SetHealth(math.min(max, hp + R.MEDIC_HP)) end
+			if m.PB_WasAT and not m.PB_AT then
+				m.PB_WasAT = nil
+				PB.Infantry.ArmAT(m)
+				helped = true
+			end
+			if helped then n = n + 1 end
+		end
+	end
+	return n
+end
 local Asker -- the player whose depot is being found (Hostile reads it: no closure per call)
 local function PlayerHostile(base) return PB.PlayerHostileTo(Asker, base) end
 local AskUnit
@@ -190,6 +210,14 @@ function R.Step()
 					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
 				end
 			end
+		end
+	end
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if s.Pos and not s.Captive and IsValid(s.Base) then
+			AskUnit = s
+			local depot = R.DepotFor(s.Pos, UnitHostile, r2, s)
+			AskUnit = nil
+			if depot then R.Squad(s, now) end
 		end
 	end
 	local units = PB.Units and PB.Units.List

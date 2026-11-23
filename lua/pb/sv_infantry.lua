@@ -154,7 +154,7 @@ end
 
 --- An anti-armour soldier out of missiles takes up his squad's first weapon and fights as a rifleman.
 function Inf.DisarmAT(npc)
-	npc.PB_AT, npc.PB_ATAmmo = nil, nil
+	npc.PB_AT, npc.PB_ATAmmo, npc.PB_WasAT = nil, nil, true -- re-armed at a depot (sv_resupply.lua R.Squad)
 	local sq = npc.PB_Squad
 	local def = sq and Inf.Kinds[sq.Kind]
 	local w = def and def.Weapons[1] or "weapon_smg1"
