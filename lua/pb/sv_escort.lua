@@ -53,7 +53,37 @@ function E.Think(s)
 	if not IsValid(mine) or PB.BasesHostile(s.Base, mine) then E.Release(s, "you left the side") return false end
 	if not (s.Order and s.Order.Type == "escort_player") then s.Order = { Type = "escort_player" } end
 	s.Order.Pos = E.AttackGoal(s, CurTime()) or s.HoldPos or ply:GetPos() -- a target its player spotted, a spot it holds, else the player
+	E.Ride(s, ply)
 	return true
+end
+
+-- Riding with the player: the escort climbs onto the player's vehicle (the tank riders of sv_infantry_ride.lua, through
+-- a stand-in unit for the vehicle's root entity) once it drives off faster than RIDE_ON, and gets down when it slows
+-- under RIDE_OFF, the player gets out, the squad holds a spot, or a soldier fights.
+E.RIDE_ON, E.RIDE_OFF = 150, 20
+function E.RideWant(inVehicle, speed, fighting, riding)
+	if not inVehicle or fighting then return false end
+	return speed > (riding and E.RIDE_OFF or E.RIDE_ON)
+end
+
+function E.Ride(s, ply)
+	local inf = PB.Infantry
+	local veh = ply.InVehicle and ply:InVehicle() and ply:GetVehicle()
+	local rootEnt = IsValid(veh) and veh
+	while rootEnt and IsValid(rootEnt:GetParent()) do rootEnt = rootEnt:GetParent() end
+	if not (rootEnt or s.Riding) then return end
+	local fighting = false
+	for _, n in ipairs(s.Members) do if IsValid(n) and n.GetEnemy and IsValid(n:GetEnemy()) then fighting = true break end end
+	local carrier = s.Carrier
+	if rootEnt and E.RideWant(true, rootEnt:GetVelocity():Length(), fighting or s.HoldPos ~= nil, s.Riding) then
+		if not (carrier and carrier.Baseplate == rootEnt) then carrier = { Alive = true, Baseplate = rootEnt } s.Carrier = carrier end
+		carrier.Pos = rootEnt:GetPos()
+		inf.Mount(s, carrier)
+	elseif s.Riding then
+		if carrier then carrier.Pos, carrier.Alive = IsValid(carrier.Baseplate) and carrier.Baseplate:GetPos() or carrier.Pos, IsValid(carrier.Baseplate) end
+		inf.Dismount(s, carrier)
+		s.Carrier = nil
+	end
 end
 
 --- Marks the zone nearest Ply's crosshair (or Zone) for Ply's side (Intel.Ping): Kind "push" (default) makes its

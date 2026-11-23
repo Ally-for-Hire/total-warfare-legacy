@@ -49,7 +49,6 @@ function Inf.Mount(squad, u)
 	end
 end
 
---- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead).
 Inf.BAIL_MAX, Inf.BAIL_DELAY, Inf.CREW_HOME_R = 3, 1.5, 700
 
 --- Whether bailed Squad is home at Home; a veteran crew joins Pool (its kills) and the caller retires the squad.
@@ -116,6 +115,7 @@ if timer and timer.Create then
 	end)
 end
 
+--- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead).
 function Inf.Dismount(squad, u)
 	local side = (u and u.Footprint or 150) * 0.6 + 80
 	local c = u and u.Pos or squad.Pos

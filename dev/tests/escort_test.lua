@@ -96,4 +96,12 @@ return function(check, root)
 	check(Src("lua/pb/sv_escort.lua"):find("s.HoldPos or ply:GetPos()", 1, true) and Src("lua/pb/sv_escort.lua"):find("u.HoldPos", 1, true), "hold orders: wingman and squad drive to the hold spot")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
+	-- Riding with the player: the escort climbs onto the player's vehicle when it drives off, gets down when it stops,
+	-- the player gets out, or the squad fights.
+	local r = PB.Escort.RideWant
+	check(r(true, 200, false, false) and not r(true, 100, false, false), "escort ride: they climb on once the player drives off")
+	check(r(true, 60, false, true) and not r(true, 10, false, true), "escort ride: riders stay on through slow driving, get down when it stops")
+	check(not r(false, 300, false, true) and not r(true, 300, true, true), "escort ride: off when the player gets out or the squad is in a fight")
+	local esc = Src("lua/pb/sv_escort.lua")
+	check(esc:find(".Mount(s,", 1, true) and esc:find(".Dismount(s,", 1, true), "escort ride: uses the tank riders' mount and dismount")
 end
