@@ -3,19 +3,33 @@
 -- with their name, colour and rank (Rank: 3 + half the win margin, Regular..Ace). A war's end, a map change or a
 -- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
 -- tested; the save is untrusted input (Clean).
+-- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, Score } from kills on PB vehicles (VK)
+-- and soldiers (SK); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
+-- (Bounty: a quarter of a vehicle's price, SOLDIER_BOUNTY a soldier).
 
 PB.Campaign = PB.Campaign or {}
 local C = PB.Campaign
-C.FILE, C.MAX_SIDES, C.MAX_COUNT = "pb_bases/campaign.json", 16, 100000
+C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "pb_bases/campaign.json", 16, 100000, 256
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE = 5, 5, 0.25
+C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
 
 local function Count(x) return type(x) == "number" and x == x and math.Clamp(math.floor(x), 0, C.MAX_COUNT) or 0 end
 local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
 
 --- A sane roster from Data (a decoded save, or nil for a new one).
 function C.Clean(data)
-	local out = { Day = 0, Sides = {} }
+	local out = { Day = 0, Sides = {}, Players = {} }
 	if type(data) ~= "table" then return out end
 	out.Day = Count(data.Day)
+	local np = 0
+	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
+		if np >= C.MAX_PLAYERS then break end
+		if type(sid) == "string" and #sid <= 24 and type(p) == "table" and type(p.Name) == "string" and #p.Name <= 32 then
+			local vk, sk = Count(p.VK), Count(p.SK)
+			out.Players[sid] = { Name = p.Name, VK = vk, SK = sk, Score = vk * C.VEHICLE_SCORE + sk }
+			np = np + 1
+		end
+	end
 	for _, s in ipairs(type(data.Sides) == "table" and data.Sides or {}) do
 		if #out.Sides >= C.MAX_SIDES then break end
 		if type(s) == "table" and type(s.Name) == "string" and #s.Name > 0 and #s.Name <= 32 then
@@ -79,6 +93,28 @@ function C.Cfg(s, cfg)
 	return cfg
 end
 
+function C.Title(score)
+	local t = C.TITLES[1][2]
+	for _, e in ipairs(C.TITLES) do if score >= e[1] then t = e[2] end end
+	return t
+end
+
+--- Puts a kill (Kind "v" vehicle, "s" soldier) on player Sid's record. Returns the record and the new title when
+--- this kill earned one.
+function C.Credit(roster, sid, name, kind)
+	local p = roster.Players[sid]
+	if not p then p = { Name = name, VK = 0, SK = 0, Score = 0 } roster.Players[sid] = p end
+	p.Name = string.sub(tostring(name), 1, 32)
+	local before = C.Title(p.Score)
+	if kind == "v" then p.VK = p.VK + 1 else p.SK = p.SK + 1 end
+	p.Score = p.VK * C.VEHICLE_SCORE + p.SK
+	local after = C.Title(p.Score)
+	return p, after ~= before and after or nil
+end
+
+--- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
+function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or C.SOLDIER_BOUNTY end
+
 local RANK = { [2] = "Regulars", [3] = "Veterans", [4] = "Aces" }
 --- "Campaign day N: Name (W-L, Aces), ..." for the sides on Roster.
 function C.Summary(roster)
@@ -94,7 +130,11 @@ function C.View(roster)
 		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color }
 	end
 	table.sort(sides, function(a, b) if a.Wins ~= b.Wins then return a.Wins > b.Wins end return a.Losses < b.Losses end)
-	return { Day = roster.Day, Sides = sides }
+	local players = {}
+	for _, p in pairs(roster.Players or {}) do players[#players + 1] = { Name = p.Name, Score = p.Score, VK = p.VK, SK = p.SK, Title = C.Title(p.Score) } end
+	table.sort(players, function(a, b) return a.Score > b.Score end)
+	for i = #players, 6, -1 do players[i] = nil end
+	return { Day = roster.Day, Sides = sides, Players = players }
 end
 
 -- Game side ----------------------------------------------------------------------------------------------------------
@@ -132,7 +172,34 @@ function C.EndDay()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
 end
 
-if hook and hook.Add then hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) end) end
+--- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier).
+function C.OnKill(ply, victim, price)
+	if not (IsValid(ply) and ply:IsPlayer()) then return end
+	local _, promo = C.Credit(C.Load(), ply:SteamID64(), ply:Nick(), price and "v" or "s")
+	C.Dirty = true
+	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	local note
+	if IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim) then
+		local b = C.Bounty(price)
+		mine:SetPoints(mine:GetPoints() + b)
+		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "." end
+	end
+	if promo then note = (note and note .. " " or "") .. "Promoted to " .. promo .. "!" end
+	if note and PB.NotifyPlayer then PB.NotifyPlayer(ply, note, Color(255, 220, 90)) end
+end
+
+if hook and hook.Add then
+	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
+	hook.Add("PB_UnitDied", "PB_Career", function(u)
+		local p = u.LastPly
+		if IsValid(p) and u.LastBy == "p" .. p:UserID() then C.OnKill(p, u.Base, u.Price or 100) end
+	end)
+	hook.Add("PB_NPCKilled", "PB_Career", function(npc, attacker, inflictor)
+		local ply = PB.DamageCredit and PB.DamageCredit(attacker, inflictor)
+		if ply then C.OnKill(ply, PB.PBOwner and PB.PBOwner(npc), nil) end
+	end)
+end
+if timer and timer.Create then timer.Create("PB_CampaignSave", 120, 0, function() if C.Dirty then C.Dirty = nil C.Save() end end) end
 if concommand and concommand.Add then
 	concommand.Add("pb_campaign_reset", function(ply)
 		if not PB.Allowed(ply, "destructive") then return end

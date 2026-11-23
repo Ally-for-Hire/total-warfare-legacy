@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Player careers: your kills build a record and a title (Private to Colonel) that last across maps, and each kill on an enemy of your side earns your side supply.
 - A side buys a rifle squad for every transport or IFV that has none, so carriers drive loaded.
 - A vehicle's smoke launchers now blind the AI too: enemies lose sight of it behind its smoke.
 - Soldiers prefer to escort (and ride) transports and IFVs over tanks.

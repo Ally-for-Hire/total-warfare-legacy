@@ -336,6 +336,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 320 | Escort squads took the nearest vehicle, so they mostly rode (or chased) tanks while transports and IFVs drove empty | Carriers first (BF3 follow-up): escort choice weighs squared distance by Inf.CARRIER_PULL (Transport 0.25, IFV 0.4), so a squad walks up to 2x (1.6x) as far to a carrier it can ride; reach stays 6000 u real distance | escort_leash_test +2 (1810/0); not seen live |
 | 321 | A vehicle's own smoke (hit below 80%, breaking contact) hid it from players but not from the AI | Unit:PopSmoke (BF4 follow-up) is the one smoke volley (both callers): cooldown 30 s, and with launchers fitted (Ctrl.GunsSmoke) a 320 u, 20 s sight screen 260 u toward the threat (PB.Strike.Screen) that every PB sight check respects | strike_test +4 (1814/0); not seen live |
 | 322 | Transports and IFVs drove with no soldiers when the base's squad cap was already met by tank escorts | Squads bought to fill carriers (BF3 follow-up): each plan counts the base's carriers with no squad (Inf.EmptyCarriers: Transport, IFV) into PBState.EmptyCarriers, and Inf.RifleCap (so Inf.NPCCap too) allows one more rifle squad per empty carrier, within WAR_MAX_SQUADS. BF2 platoon roles need no new code: assault orders already take wedge slots (G:Formation, Cfg.Formations) | inf_war_test +2 (1816/0); not seen live |
+| 323 | Players fighting for a side earned nothing that lasted, and their kills did not help their side | Player careers (BF8, sv_campaign.lua): the campaign roster keeps Players[SteamID64] (name, vehicle and soldier kills; Score = 5 per vehicle + 1 per soldier) across maps, with titles Private..Colonel and a promotion notice; a kill on an enemy of the player's side pays that side a bounty (a quarter of the vehicle's price, 5 per soldier; announced for vehicles), which funds the strikes players call; the campaign card lists the five best players. Saved on war end, shutdown and every 2 min when changed | campaign_test +6 (1822/0; one flaky idle-GC timing run under load, three clean reruns); not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -565,6 +566,7 @@ with the headless tests, the bench and static checks; list what needs a live loo
 | BF5 | Commander mode: a player on a side gives orders on the war map (push or ignore zones, call strikes) | ping (now per-zone marks), strikes (player calls) | built (STATE 315); next: hold orders for single platoons, escort request on the map |
 | BF6 | Fortifications: bases and held zones grow cover (berms, barriers) the AI uses | hull-down spot search and infantry cover (one blocker list with smoke) | built (STATE 316); next: fortifications on the war map, engineers that repair or clear them |
 | BF7 | Campaign: the war carries over map sessions (territory, veterans, side names) | faction setup (names, colours, difficulty from the record) | built (STATE 317, 319: campaign card); next: territory carried as starting zones |
+| BF8 | Player careers: kills build a personal record and title across maps, and pay the player's side a bounty | campaign roster, player kill credit (LastPly, DamageCredit) | built (STATE 323); next: career title on the HUD and in chat |
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
@@ -1062,3 +1064,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 320: escort squads prefer transports and IFVs.
 - 2026-11-22: STATE 321: vehicle smoke launchers lay real sight screens.
 - 2026-11-22: STATE 322: squads bought to fill empty carriers.
+- 2026-11-22: STATE 323: player careers (BF8): records, titles, bounties for the player's side.

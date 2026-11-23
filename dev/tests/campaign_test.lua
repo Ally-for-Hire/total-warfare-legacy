@@ -32,6 +32,21 @@ return function(check, root)
 	local view = camp.View(roster)
 	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
 		"campaign: PB Command gets the day and the sides, best record first")
+	-- Player careers: kills build a record that lasts across maps, titles come with score, and the top players show.
+	local r2 = camp.Clean(nil)
+	local rec, promo = camp.Credit(r2, "765", "Ana", "v")
+	check(rec.VK == 1 and rec.Score == camp.VEHICLE_SCORE and promo == nil, "career: a vehicle kill goes on the player's record")
+	for _ = 1, 9 do camp.Credit(r2, "765", "Ana", "v") end
+	check(camp.Title(rec.Score) ~= camp.Title(0), "career: score earns a title")
+	local _, p2 = camp.Credit(r2, "999", "Bo", "s")
+	for _ = 1, camp.TITLES[2][1] - 2 do camp.Credit(r2, "999", "Bo", "s") end
+	local _, p3 = camp.Credit(r2, "999", "Bo", "s")
+	check(p2 == nil and p3 == camp.TITLES[2][2], "career: reaching the next title is a promotion")
+	check(camp.Bounty(400) == 100 and camp.Bounty(nil) == camp.SOLDIER_BOUNTY, "career: a vehicle kill pays a quarter of its price, a soldier a little")
+	local v2 = camp.View(r2)
+	check(v2.Players[1].Name == "Ana" and v2.Players[1].Title == camp.Title(rec.Score) and #v2.Players == 2, "career: the campaign card lists the best players first")
+	local cl = camp.Clean({ Players = { ["1"] = { Name = "X", VK = 2, SK = -1 }, bad = 5, ["2"] = { Name = 7 } } })
+	check(cl.Players["1"] and cl.Players["1"].SK == 0 and cl.Players["1"].Score == 2 * camp.VEHICLE_SCORE and not cl.Players["2"], "career: a damaged save keeps only sane player records")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
