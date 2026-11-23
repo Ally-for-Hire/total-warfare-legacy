@@ -316,6 +316,7 @@ function PANEL:StrikeMenu()
 	menu:AddOption("Smoke screen here (" .. STRIKE_COST.smoke .. " supply)", function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
 	menu:AddSpacer()
 	menu:AddOption("Request an infantry escort (again: dismiss it)", function() RunConsoleCommand("pb_request_escort") end)
+	menu:AddOption("Request a wingman vehicle (again: dismiss it)", function() RunConsoleCommand("pb_request_armor") end)
 	menu:Open()
 end
 

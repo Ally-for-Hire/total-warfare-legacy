@@ -129,6 +129,7 @@ when it is out of date).
 | `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
 | `pb_ping` | Mark the capture zone you are aiming at (or zone index [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
+| `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call the nearest friendly infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_spot` | Spot the enemy vehicle under your crosshair for your side (bind a key to it). | lua/pb/sv_escort.lua |
 | `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |

@@ -78,6 +78,76 @@ function E.Ping(ply, zone, kind)
 	return true, best
 end
 
+-- Wingman (pb_request_armor): the nearest free friendly vehicle (activated, not retreating) within REACH follows the
+-- player as u.WingPly, a goal behind and beside them refreshed every 3 s; the general counts it busy (sv_intel.lua) and
+-- the commander leaves it alone. It ends when asked again, when the player dies or leaves the side, or when it
+-- pulls back hurt or dies.
+E.WING_BACK, E.WING_SIDE, E.WING_SLACK2 = 350, 250, 400 * 400
+
+--- The nearest vehicle in Units free to fly wing for a player of Base at Here, or nil.
+function E.WingPick(here, units, base, hostile)
+	local best, bestD = nil, REACH2
+	for _, u in ipairs(units) do
+		if u.Alive and u.Activated and u.Pos and not u.WingPly and not (u.Order and u.Order.Type == "retreat")
+			and IsValid(u.Base) and not hostile(u.Base, base) then
+			local d = u.Pos:DistToSqr(here)
+			if d < bestD then best, bestD = u, d end
+		end
+	end
+	return best
+end
+
+--- Where a wingman keeps station: behind and to the right of a player at P facing Fwd.
+function E.WingGoal(p, fwd)
+	local fx, fy = fwd.x, fwd.y
+	local l = math.sqrt(fx * fx + fy * fy)
+	if l < 1e-3 then fx, fy, l = 1, 0, 1 end
+	fx, fy = fx / l, fy / l
+	return p.x - fx * E.WING_BACK + fy * E.WING_SIDE, p.y - fy * E.WING_BACK - fx * E.WING_SIDE, p.z
+end
+
+local function WingOf(ply) for _, u in ipairs(PB.Units.All()) do if u.WingPly == ply then return u end end end
+local function WingRelease(u, why)
+	local ply = u.WingPly
+	u.WingPly = nil
+	if u.Alive and u.Order and u.Order.Type == "escort_player" then u:SetOrder(nil) end
+	if IsValid(ply) and why and PB.NotifyPlayer then PB.NotifyPlayer(ply, "Your wingman is leaving (" .. why .. ").") end
+end
+
+--- Asks for a wingman vehicle (or dismisses the current one). Returns true and the unit, or false and why.
+function E.Wing(ply)
+	if not (IsValid(ply) and ply:IsPlayer() and ply:Alive()) then return false, "Players only." end
+	local cur = WingOf(ply)
+	if cur then WingRelease(cur, nil) return false, "Wingman dismissed." end
+	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then call for armour." end
+	local u = E.WingPick(ply:GetPos(), PB.Units.All(), mine, PB.BasesHostile)
+	if not u then return false, "No free friendly vehicle is near enough to come." end
+	u.WingPly = ply
+	return true, u
+end
+
+local WingGoalV = Vector(0, 0, 0)
+local function WingThink()
+	for _, u in ipairs(PB.Units.All()) do
+		local ply = u.WingPly
+		if ply then
+			local mine = IsValid(ply) and ply:Alive() and PB.PlayerBase(ply)
+			if not u.Alive then u.WingPly = nil if IsValid(ply) and PB.NotifyPlayer then PB.NotifyPlayer(ply, "Your wingman is down.") end
+			elseif not IsValid(mine) or PB.BasesHostile(u.Base, mine) then WingRelease(u, IsValid(ply) and ply:Alive() and "you left the side" or "you fell")
+			elseif u.Order and u.Order.Type == "retreat" then WingRelease(u, "it is pulling back hurt")
+			else
+				WingGoalV:SetUnpacked(E.WingGoal(ply:GetPos(), ply:GetAimVector()))
+				local o = u.Order
+				if not (o and o.Type == "escort_player" and o.Pos and o.Pos:DistToSqr(WingGoalV) < E.WING_SLACK2) then
+					u:SetOrder({ Type = "escort_player", Pos = Vector(WingGoalV.x, WingGoalV.y, WingGoalV.z) })
+				end
+			end
+		end
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("wing_follow", 3, WingThink) end
+
 -- Spotting (pb_spot, or the player's pb_spot_key, middle mouse by default): the enemy vehicle or squad closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
 -- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general
 -- learns of it and its players hear where it is.
@@ -146,6 +216,12 @@ if concommand then
 				ok and Color(130, 230, 140) or nil)
 		end
 	end, nil, "Mark the capture zone you are aiming at (or zone index [push|ignore]) for your side for 2 minutes.")
+	concommand.Add("pb_request_armor", function(ply)
+		local ok, r = E.Wing(ply)
+		if PB.NotifyPlayer then
+			PB.NotifyPlayer(ply, ok and ("A " .. (r.Role or "vehicle") .. " is coming to fly wing for you. Ask again to dismiss it.") or r, ok and Color(130, 230, 140) or nil)
+		end
+	end, nil, "Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss).")
 	concommand.Add("pb_request_escort", function(ply)
 		local ok, r = E.Request(ply)
 		if PB.NotifyPlayer then

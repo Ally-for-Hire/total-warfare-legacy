@@ -433,7 +433,7 @@ function NC.Humanize(err)
 	return "Something went wrong: " .. s
 end
 
-local ORDER_VERB = { capture = "Capturing", defend = "Defending", attack = "Attacking", retreat = "Retreating", hold = "Holding", assault = "Assaulting", flank = "Flanking", escort = "Escorting" }
+local ORDER_VERB = { capture = "Capturing", defend = "Defending", attack = "Attacking", retreat = "Retreating", hold = "Holding", assault = "Assaulting", flank = "Flanking", escort = "Escorting", escort_player = "Escorting a player" }
 
 --- Short label of what a unit is doing right now ("Capturing Bravo").
 function NC.OrderText(kind, zoneName)

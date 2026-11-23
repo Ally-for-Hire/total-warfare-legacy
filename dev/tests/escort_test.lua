@@ -65,6 +65,19 @@ return function(check, root)
 	check(Src("lua/pb/sv_net.lua"):find("Mk.Spot[n]", 1, true) and Src("lua/pb/cl_hud.lua"):find("local spotted = net.ReadBool()", 1, true)
 		and Src("lua/pb/sv_escort.lua"):find('concommand.Add("pb_spot"', 1, true), "spot: pb_spot marks it for every HUD")
 	check(Src("lua/pb/sv_escort.lua"):find('"PlayerButtonDown"', 1, true) and Src("lua/pb/sh_config.lua"):find('ClientVar("spot_key"', 1, true), "spot: a key (middle mouse by default) spots without binding")
+	-- Wingman: the nearest free friendly vehicle follows the player.
+	local here = Vector(0, 0, 0)
+	local w1 = { Alive = true, Activated = true, Base = mine, Pos = Vector(3000, 0, 0) }
+	local w2 = { Alive = true, Activated = true, Base = mine, Pos = Vector(1500, 0, 0), Order = { Type = "retreat" } }
+	local w3 = { Alive = true, Activated = true, Base = theirs, Pos = Vector(500, 0, 0) }
+	local w4 = { Alive = true, Activated = false, Base = mine, Pos = Vector(400, 0, 0) }
+	local w5 = { Alive = true, Activated = true, Base = mine, Pos = Vector(200, 0, 0), WingPly = {} }
+	check(e.WingPick(here, { w1, w2, w3, w4, w5 }, mine, hostile) == w1, "wingman: the nearest free, active, unhurt friendly vehicle comes")
+	check(e.WingPick(here, { w2, w3, w4, w5 }, mine, hostile) == nil, "wingman: none when every vehicle is busy, hostile or retreating")
+	local gx, gy = e.WingGoal({ x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 })
+	check(gx < 0 and math.abs(gy) > 100, "wingman: it keeps behind and beside the player")
+	check(Src("lua/pb/sv_intel.lua"):find("u.WingPly", 1, true) and Src("lua/pb/sv_commander.lua"):find("u.WingPly", 1, true)
+		and Src("lua/pb/cl_warmap.lua"):find('"pb_request_armor"', 1, true), "wingman: the general leaves it alone and the war map asks for it")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end
