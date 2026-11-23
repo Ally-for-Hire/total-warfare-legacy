@@ -1,8 +1,9 @@
 -- No contact is special: what a contact has cost a side (its toll: the cost of ours it killed, fading) is what makes
--- it worth hunting. A deadly contact is hunted even cheap and for TollAge s after it was last seen, worth more the
--- more it took, and one on a rampage (RampageToll) is taken up at once; a player who has killed nothing is just a
+-- it worth hunting. A deadly contact is hunted even cheap, worth more the more it took, and one on a rampage (RampageToll) is taken up at once; a player who has killed nothing is just a
 -- contact of his cost. Intel books the toll on the killer's key whoever killed (a PB vehicle, a squad, a player).
-return function(check)
+-- No hunt clock: a contact stays a hunt while what Intel believes of it (its cost fading unseen, its toll fading) is
+-- worth one, and Intel:Sweep forgets it once we look where it was and it is gone.
+return function(check, root)
 	local gen, intel = PB.General, PB.Intel
 	local function World(threat)
 		local units = {}
@@ -25,6 +26,14 @@ return function(check)
 		"toll hunt: the same player after killing 500 of ours is hunted (cheap and not fresh)")
 	check(Objective({ Key = "u9", Cls = "light", Cost = 40, Pos = Vector(3000, 0, 0), Age = 20, Toll = 500 }),
 		"toll hunt: so is an AI contact with the same toll: nothing is special about players")
+	local stale = { W = World({ Key = "u5", Cls = "armor", Cost = 200, Pos = Vector(3000, 0, 0), Age = 20 }), Cfg = gen.New({ Name = "hunt test" }).Cfg, ZById = {} }
+	gen.New({ Name = "hunt test" }):PhaseHunts(stale)
+	check(#stale.Hunts == 1, "toll hunt: a contact unseen 20 s that is still believed worth a hunt is a hunt candidate (no age gate)")
+	stale = { W = World({ Key = "u5", Cls = "armor", Cost = 60, Pos = Vector(3000, 0, 0), Age = 20 }), Cfg = stale.Cfg, ZById = {} }
+	gen.New({ Name = "hunt test" }):PhaseHunts(stale)
+	check(#stale.Hunts == 0, "toll hunt: one whose belief has faded under HuntMin is not")
+	local src = io.open(root .. "lua/pb/sv_general_think.lua"):read("*a") .. io.open(root .. "lua/pb/sv_general.lua"):read("*a")
+	check(not src:find("HuntAge", 1, true) and not src:find("TollAge", 1, true), "toll hunt: no hunt age clocks")
 	-- A fresh contact worth a hunt is a candidate on its cost and competes on utility (no toll: a free zone may win).
 	local g = gen.New({ Name = "hunt test" })
 	local tt = { W = World({ Key = "p8", Cls = "armor", Cost = 300, Pos = Vector(5000, 0, 0), Age = 2, Player = true }), Cfg = g.Cfg, ZById = {} }
