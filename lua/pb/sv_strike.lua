@@ -222,6 +222,42 @@ function S.Defend(now)
 end
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_defend", 5, S.Defend) end
 
+-- Forward observers: a squad that sees a hostile vehicle worth a barrage (Price >= the HE cost) within OBS_R calls its
+-- own side's guns on it (S.Call, the guns must be in reach), when no friend is inside the blast and the side keeps
+-- OBS_RESERVE supply; at most once per OBS_EVERY s per side.
+S.OBS_R, S.OBS_EVERY, S.OBS_RESERVE = 2500, 45, 150
+local obsAt = setmetatable({}, { __mode = "k" })
+
+--- The most valuable hostile vehicle of Units Squad sees (Sees(from, to)) within OBS_R, or nil.
+function S.ObserveTarget(squad, units, hostile, sees)
+	local best, r2, from = nil, S.OBS_R * S.OBS_R, squad.Pos
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and (u.Price or 0) >= S.KINDS.he.Cost and (not best or u.Price > best.Price) and hostile(squad.Base, u.Base)
+			and (u.Pos.x - from.x) ^ 2 + (u.Pos.y - from.y) ^ 2 < r2 and sees(from, u.Pos) then best = u end
+	end
+	return best
+end
+
+local EYE = Vector(0, 0, 64)
+local function Sees(a, b)
+	return not util.TraceLine({ start = a + EYE, endpos = b + EYE, mask = MASK_SOLID_BRUSHONLY }).Hit and not S.Blocks(a + EYE, b + EYE)
+end
+
+function S.Observe(now)
+	local cost = S.KINDS.he.Cost
+	for _, sq in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
+		local b = sq.Base
+		if sq.Pos and not sq.Bailed and IsValid(b) and now >= (obsAt[b] or 0) and b:GetPoints() >= cost + S.OBS_RESERVE then
+			local t = S.ObserveTarget(sq, PB.Units.List, PB.BasesHostile, Sees)
+			if t and not FriendNear(b, t.Pos.x, t.Pos.y, S.KINDS.he.Radius + FRIEND_PAD) and S.Call(b, "he", Vector(t.Pos.x, t.Pos.y, t.Pos.z), now) then
+				obsAt[b] = now + S.OBS_EVERY
+				if PB.NotifySide then PB.NotifySide(b, "Spotters call our guns on an enemy " .. tostring(t.Role or "vehicle") .. ".", b:GetColorObj()) end
+			end
+		end
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_observe", 10, S.Observe) end
+
 --- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
 --- PLAYER_COOLDOWN s per player. False (and why) when refused.
 S.PLAYER_COOLDOWN = 20

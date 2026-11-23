@@ -113,4 +113,16 @@ return function(check, root)
 	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")
 	check(Src("sv_general_think.lua"):find("t.Strike", 1, true) ~= nil and Src("sv_commander.lua"):find("PB.Strike.Decide", 1, true) ~= nil,
 		"strike: the general reports an assault launch and the commander buys the strikes")
+	-- Forward observers: a squad calls its side's guns on the most valuable hostile vehicle it can see within OBS_R.
+	local blueS, redS = {}, {}
+	local function HostileS(a, b) return a ~= b end
+	local cheap = { Alive = true, Base = redS, Price = 80, Pos = Vector(1000, 0, 0) }
+	local big = { Alive = true, Base = redS, Price = 300, Pos = Vector(1500, 0, 0) }
+	local hidden = { Alive = true, Base = redS, Price = 900, Pos = Vector(0, 1200, 0) }
+	local far = { Alive = true, Base = redS, Price = 900, Pos = Vector(9000, 0, 0) }
+	local ours = { Alive = true, Base = blueS, Price = 900, Pos = Vector(500, 0, 0) }
+	local sq = { Base = blueS, Pos = Vector(0, 0, 0) }
+	local function Sees(a, b) return b.y == 0 end
+	check(PB.Strike.ObserveTarget(sq, { cheap, big, hidden, far, ours }, HostileS, Sees) == big, "observers: the squad marks the most valuable hostile vehicle it can see in range")
+	check(PB.Strike.ObserveTarget(sq, { cheap, hidden, far, ours }, HostileS, Sees) == nil, "observers: nothing worth a barrage in sight, no call")
 end

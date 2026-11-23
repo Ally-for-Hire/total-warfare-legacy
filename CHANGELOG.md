@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Forward observers: infantry that spot a valuable enemy vehicle call their side's guns onto it.
 - Lay your own anti-tank mines (`pb_mine` or the PB menu) from your side's supply; their kills count on your career.
 - Field repair: park next to a friendly infantry squad and they patch up and rearm your vehicle (once a minute, out of fire).
 - The war map shows minefields in their side's colour and wrecks worth salvaging.
