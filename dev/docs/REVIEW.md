@@ -33,7 +33,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   `PB.Allowed(ply, tier)` with tiers info | edit | destructive | debug; admin_only relaxes only edit; destructive and
   debug are always admin/CAMI; used by every concommand and net command.
 - **P0-7 Small fixes.** sv_commander.lua:239 unclamped `PB.Difficulty[...]` (fold into Base:Income); sv_unit.lua:108
-  vs 2644 `LOD_FAR2` declared twice (rename DRIVE_LOD_FAR2 / DETAIL_FAR2); sv_unit.lua:1111 + 865-880 `Overwatching()`
+  vs 2644 `LOD_FAR2` declared twice (rename DRIVE_LOD_FAR2 / DETAIL_FAR2); sv_unit.lua:1111 + 865-880 `Overwatching()` (now `Unit:Platoon`, STATE 312)
   with side effects in a short-circuit (compute once per slow step); sv_paste.lua:155-158 hook.Run original kept in
   module field `P.HookRun`, re-entry can lose it (keep in a local or Patch.With).
 

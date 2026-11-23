@@ -24,7 +24,7 @@ return function(check, root)
 	-- The worst slow step names its sub-step (ws79: Slow 96 ms on a recycled SPG, with nothing saying where).
 	local units = PB.Units
 	local busy = setmetatable({ Activated = true, Alive = true, NextSlow = 0, NextFast = math.huge, NextDrive = math.huge, Entry = { Name = "busy" } }, { __index = meta })
-	for _, n in ipairs({ "SlowHealth", "SlowRefresh", "Sense", "SlowRetreat", "SlowStuck", "SlowWatchdog", "SlowProbe", "Overwatching", "Classify", "RestartEngines", "RecycleIfNoDrive", "SlowCalm" }) do
+	for _, n in ipairs({ "SlowHealth", "SlowRefresh", "Sense", "SlowRetreat", "SlowStuck", "SlowWatchdog", "SlowProbe", "Platoon", "Classify", "RestartEngines", "RecycleIfNoDrive", "SlowCalm" }) do
 		busy[n] = function() return false end
 	end
 	busy.SlowReach = function() local t0 = os.clock() while os.clock() - t0 < 0.03 do end end

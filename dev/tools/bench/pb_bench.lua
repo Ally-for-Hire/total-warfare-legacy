@@ -201,7 +201,7 @@ local function Run(name, sc, n)
 	local prof = {}
 	if Opt.allocprof then
 		for _, name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact",
-			"CanSleep", "CanGhost", "CanSee", "Muzzle", "AIO", "WatchPoint", "Overwatching", "HullDown", "TurnToFight", "ReadPose" }) do
+			"CanSleep", "CanGhost", "CanSee", "Muzzle", "AIO", "WatchPoint", "Platoon", "HullDown", "TurnToFight", "ReadPose" }) do
 			local orig = PB.Units.Meta[name]
 			if orig then
 				local p = { Name = name, N = 0, KB = 0, S = 0 } -- S: inclusive seconds (QPC), mock engine calls included

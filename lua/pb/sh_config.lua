@@ -217,7 +217,7 @@ end
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
 -- order of entries is the wire format; at most 31.
 PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
-	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving" }
+	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column" }
 PB.TacticIdx = {}
 for I, W in ipairs(PB.Tactics) do PB.TacticIdx[W] = I end
 

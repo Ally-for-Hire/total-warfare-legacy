@@ -12,6 +12,7 @@ local STEER_LEAD = 0.3   -- s of turning momentum to anticipate (yaw rate * lead
 -- Inputs hold for a minimum time before they may change: flipping every tick made hulls twitch, wheeled ones worst.
 local TURN_HOLD, TURN_HOLD_WHEELS, THROTTLE_HOLD = 0.3, 0.5, 0.25
 local CAP_RESUME = 0.85 -- the brake lets go below this fraction of a speed cap
+local COLUMN_KMH = 14 -- a platoon leader closing up (Unit:Platoon) drives at this pace until its friends catch up
 
 --- Minimal-input steering (owner: the fewest different presses for the goal; holding W/S is good, A/D is bad). Pred is
 --- where the nose will point once its current turning momentum runs out. A turn is pressed only when Pred is off by
@@ -257,6 +258,7 @@ function Unit:Drive(now)
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
 				if tipped and absErr > 10 then cap = math_min(cap, turnCap) end
+				if self.Closing then cap = math_min(cap, COLUMN_KMH) end
 			end
 			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
 			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Platoons: vehicles sent to the same objective now travel together on one road, the ones in front easing off so the group arrives as one, and leapfrog once they meet the enemy. The HUD and war map show them as "column".
 - New war map: PB Command's Battlefield area now shows the whole war from above, with every base, zone and unit live, what each unit is doing, and where the fighting is. Click a zone to make it your side's objective. Scroll to zoom, drag to pan. Bind it with `bind m "pb_menu battlefield"`.
 - A side no longer scraps a healthy, freshly bought vehicle to free a slot for a rival whose replacement is already on its way.
 - Generals keep chasing an enemy they lost sight of while it is still believed worth it, and drop the chase once they look and it is gone, instead of forgetting it after a few seconds.
