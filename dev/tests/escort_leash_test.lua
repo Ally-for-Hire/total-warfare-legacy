@@ -33,5 +33,16 @@ return function(check, root)
 	inf.Attach(t, close)
 	inf.AssignEscorts(base, { t }, {}, nil, 100)
 	check(t.Escort == close, "escort leash: a squad keeping up stays on")
+	-- Carriers first: a squad walks a little further to a Transport or IFV it can ride (sv_infantry_ride.lua).
+	local tank = { Alive = true, Activated = true, Role = "MBT", Pos = Vector(1000, 0, 0) }
+	local apc = { Alive = true, Activated = true, Role = "Transport", Pos = Vector(1800, 0, 0) }
+	local c = { Pos = Vector(0, 0, 0) }
+	inf.AssignEscorts(base, { c }, { tank, apc }, nil, 200)
+	check(c.Escort == apc, "carriers: a squad picks a nearby carrier over a closer tank")
+	inf.Attach(c, nil)
+	apc.Pos = Vector(3000, 0, 0)
+	inf.AssignEscorts(base, { c }, { tank, apc }, nil, 201)
+	check(c.Escort == tank, "carriers: but not one far beyond the tank")
+	inf.Attach(c, nil)
 	inf.Hunt, inf.AssignSpare, PB.CV = savedHunt, savedSpare, savedCV
 end

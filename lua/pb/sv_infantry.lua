@@ -444,6 +444,8 @@ end
 --- wants an escort (within 6000 u; Needy is used up), else a spare squad's zone order. An escort ESCORT_LEASH u behind
 --- its vehicle lets go (LostEscort) and does not take that vehicle back while it is still out of the leash.
 Inf.ESCORT_LEASH = 4000
+-- Carriers pull escorts from further away (squared-distance factor): soldiers ride them (sv_infantry_ride.lua).
+Inf.CARRIER_PULL = { Transport = 0.25, IFV = 0.4 }
 local LEASH2 = Inf.ESCORT_LEASH * Inf.ESCORT_LEASH
 function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
@@ -463,9 +465,10 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 			if lost and not lost.Alive then s.LostEscort, lost = nil, nil end
 			for i, u in ipairs(needy) do
 				local d = u.Pos:DistToSqr(pos)
-				if d < bestD and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, d end
+				local w = d * (Inf.CARRIER_PULL[u.Role] or 1)
+				if w < bestD and d < 6000 * 6000 and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, w end
 			end
-			if best and bestD < 6000 * 6000 then
+			if best then
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
 			else
