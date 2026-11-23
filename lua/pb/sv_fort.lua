@@ -58,6 +58,16 @@ end
 F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
 F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 4, 40, 450, 110, 150, 8, 10
 F.Mines = F.Mines or {} -- { Ent, Base, Site, X, Y, Z }
+-- A blown mine gives its field away: for KNOWN_LIFE s routes of sides hostile to the layer avoid KNOWN_R around it.
+F.KNOWN_LIFE, F.KNOWN_R, F.KNOWN_W, F.KNOWN_MAX = 600, 650, 15, 12
+F.Known = F.Known or {} -- { X, Y, Base, Until }
+
+--- Appends flat A* avoidances (sv_nav.lua NodePenalty) for the live known fields hostile to Base.
+function F.MineAvoid(known, base, avoid, now, hostile)
+	for _, k in ipairs(known) do
+		if k.Until > now and hostile(k.Base, base) then avoid[#avoid + 1] = { Vector(k.X, k.Y, 0), F.KNOWN_R * F.KNOWN_R, F.KNOWN_W, true } end
+	end
+end
 
 --- Index of the first of Mines that a vehicle of Base at X, Y, Z sets off, or nil.
 function F.Tripped(mines, x, y, z, base, r, hostile)
@@ -96,6 +106,10 @@ local function Blow(i)
 	if not IsValid(m.Ent) then return end
 	local pos = m.Ent:GetPos() + Vector(0, 0, 8)
 	m.Ent:Remove()
+	local now, known = CurTime(), F.Known
+	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
+	if #known >= F.KNOWN_MAX then table.remove(known, 1) end
+	known[#known + 1] = { X = m.X, Y = m.Y, Base = m.Base, Until = now + F.KNOWN_LIFE }
 	PB.Blast(pos, F.MINE_FILLER)
 end
 

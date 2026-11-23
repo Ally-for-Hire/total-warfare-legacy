@@ -54,4 +54,13 @@ return function(check, root)
 	check(PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE, 100, 0, PB.Fort.MINE_COST)
 		and not PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE - 1, 100, 0, PB.Fort.MINE_COST), "mines: laid only from supply a side can spare")
 	check(ftext:find("PB_Mine", 1, true) and ftext:find("COLLISION_GROUP_DEBRIS", 1, true), "mines: real props vehicles drive over")
+	-- A blown mine marks its field: hostile routes steer around the spot for KNOWN_LIFE s; the layer's own side does not care.
+	local known = { { X = 100, Y = 0, Base = ours, Until = 50 }, { X = 900, Y = 0, Base = ours, Until = 5 } }
+	local av = {}
+	PB.Fort.MineAvoid(known, foe, av, 10, Hostile)
+	check(#av == 1 and av[1][1].x == 100 and av[1][4] == true and av[1][2] == PB.Fort.KNOWN_R ^ 2, "mines: a hostile route avoids a fresh blast spot, not an old one")
+	av = {}
+	PB.Fort.MineAvoid(known, ally, av, 10, Hostile)
+	check(#av == 0, "mines: the laying side's routes ignore its own fields")
+	check(io.open(root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Fort.MineAvoid", 1, true), "mines: vehicle routes use known minefields")
 end

@@ -111,6 +111,7 @@ local function Avoidances(u)
 		end
 	end
 	Units.ChokeAvoid(u.Footprint, avoid)
+	if PB.Fort and PB.Fort.MineAvoid then PB.Fort.MineAvoid(PB.Fort.Known, u.Base, avoid, CurTime(), PB.BasesHostile) end
 	return avoid
 end
 
