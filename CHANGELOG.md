@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Contracts can target an enemy squad's officer when the enemy has no vehicle worth one.
 - Barrages and missiles blow fortification barriers apart, opening the lines of sight they blocked; the zone rebuilds them over time.
 - Officers: every AI squad is led by a gold-tinted officer; kill it and the squad breaks and falls back for 30 seconds, and your side earns a bigger bounty.
 - The Campaign card lists the last five completed contracts: who took out what, for which side, and the reward.

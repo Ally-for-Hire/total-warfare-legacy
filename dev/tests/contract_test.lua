@@ -27,5 +27,15 @@ return function(check, root)
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/cl_hud.lua"):find('GetNW2Vector("PB_Contract"', 1, true) and Src("lua/pb/cl_warmap.lua"):find('GetNW2Vector("PB_Contract"', 1, true),
 		"contract: the target is marked on the HUD and the war map")
+	-- No vehicle worth it: the officer of the enemy's biggest squad is the contract.
+	local function Officer() return { Valid = true, PB_Officer = true, GetPos = function() return Vector(1, 2, 3) end, Health = function() return 50 end } end
+	local small = { Base = foe, Members = { 1, 2 }, Officer = Officer() }
+	local big = { Base = foe, Members = { 1, 2, 3, 4 }, Officer = Officer() }
+	local allied = { Base = ally, Members = { 1, 2, 3, 4, 5 }, Officer = Officer() }
+	local headless = { Base = foe, Members = { 1, 2, 3, 4, 5, 6 } }
+	local t = ct.PickOfficer(mine, { small, big, allied, headless })
+	check(t and t.Npc == big.Officer and t.Base == foe and t.Role == "officer" and t.Alive and t.Pos.z == 3, "contract: an enemy officer is the target when no vehicle is")
+	check(ct.Reward(t) == math.floor(ct.OFFICER_PRICE * ct.SHARE), "contract: an officer pays a smaller reward")
+	check(ct.PickOfficer(mine, { allied, headless }) == nil, "contract: never an ally's officer or a squad that lost its own")
 	PB.BasesHostile = savedHostile
 end
