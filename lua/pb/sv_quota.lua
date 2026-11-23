@@ -15,10 +15,11 @@ function Q.GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:Get
 function Q.Used() return #PB.Units.All() + #PB.Vehicles.Queue end
 function Q.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
 --- Another active base below min(Share, its own cap), or nil. Slots a base turned into rifle squads (Inf.WarSlots,
---- PBState.FreeSlots) are its share in use, not missing.
+--- PBState.FreeSlots) and purchases it is already pasting (PBState.Pending) are its share in use, not missing.
 function Q.Starved(base, share)
 	for _, b in ipairs(PB.ActiveBases()) do
-		local used = b:GetUnitCount() + (b.PBState and b.PBState.FreeSlots or 0)
+		local st = b.PBState
+		local used = b:GetUnitCount() + (st and (st.FreeSlots or 0) + (st.Pending or 0) or 0)
 		if b ~= base and b:GetBaseActive() and used < math.min(share, b:GetMaxUnits()) then return b end
 	end
 end

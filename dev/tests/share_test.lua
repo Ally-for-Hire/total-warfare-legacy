@@ -32,6 +32,12 @@ return function(check, root)
 	check("share: a rival using its missing slots for squads is not starved", q.Starved(a, 2) == nil and q.OverShare(a, 4) == false)
 	b.PBState.FreeSlots = nil
 	check("share: one vehicle short with no squads in its place is starved", q.Starved(a, 2) == b)
+	-- So is one whose replacement is already bought and being pasted (live ws106 gm_construct: Crimson spawned a WPV-12
+	-- and recycled it at once, a slot handed to a rival that was already refilling it).
+	b.N, b.PBState.Pending = 1, 1
+	check("share: a rival refilling its slot (a purchase pending) is not starved", q.Starved(a, 2) == nil)
+	b.PBState.Pending = nil
+	b.N = 1
 	b.N = 2
 	b.GetMaxUnits = function() return 0 end
 	b.N = 0

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side no longer scraps a healthy, freshly bought vehicle to free a slot for a rival whose replacement is already on its way.
 - Generals keep chasing an enemy they lost sight of while it is still believed worth it, and drop the chase once they look and it is gone, instead of forgetting it after a few seconds.
 - Vehicles learn the spots where they got hung up on the ground, not only where they hit a wall, so later vehicles spawn and route around them.
 - Vehicles leapfrogging toward the enemy now cover by position: the one a bound ahead waits for its friends while they close, then moves on, and never waits on a friend that is stuck.
