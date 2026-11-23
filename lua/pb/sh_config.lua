@@ -184,6 +184,7 @@ PB.Net = {
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
+	Strike = "pb_strike_fx", -- server -> client a strike landing (sv_strike.lua): kind, x, y, radius, seconds (war map)
 }
 
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties

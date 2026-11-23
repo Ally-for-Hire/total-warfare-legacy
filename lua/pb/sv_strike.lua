@@ -101,6 +101,14 @@ function S.Call(base, kind, pos, now)
 	if not (k and IsValid(base) and base:GetPoints() >= k.Cost) then return false end
 	base:SetPoints(base:GetPoints() - k.Cost)
 	now = now or CurTime()
+	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
+		net.Start(PB.Net.Strike)
+		net.WriteUInt(kind == "he" and 1 or 2, 2)
+		net.WriteFloat(pos.x) net.WriteFloat(pos.y)
+		net.WriteUInt(math.min(k.Radius, 4095), 12)
+		net.WriteUInt(math.min(math.ceil(k.Delay + (k.Life or k.Spread)), 255), 8)
+		net.Broadcast()
+	end
 	if kind == "smoke" then
 		S.Screen(pos, k.Radius, k.Delay + k.Life, now) -- blocks from the call: the shells are already in the air
 		timer.Simple(k.Delay, function() Smoke(pos, k) end)
@@ -120,6 +128,46 @@ function S.Call(base, kind, pos, now)
 	end
 	return true
 end
+
+--- Defensive fire for a side's zone at Pos (radius R): the centre of the enemy vehicles inside it, or nil when there
+--- are none or any of the side's own vehicles (Units) or squads stand within the barrage's reach of them.
+function S.DefendAt(base, pos, r, units, squads)
+	local r2, sx, sy, sz, n = r * r, 0, 0, 0, 0
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and u.Base ~= base and PB.BasesHostile(base, u.Base) and (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2 < r2 then
+			sx, sy, sz, n = sx + u.Pos.x, sy + u.Pos.y, sz + u.Pos.z, n + 1
+		end
+	end
+	if n == 0 then return nil end
+	sx, sy, sz = sx / n, sy / n, sz / n
+	local pad = S.KINDS.he.Radius + FRIEND_PAD
+	local p2 = pad * pad
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and u.Base == base and (u.Pos.x - sx) ^ 2 + (u.Pos.y - sy) ^ 2 < p2 then return nil end
+	end
+	for _, sq in ipairs(squads) do
+		if sq.Base == base and sq.Pos and (sq.Pos.x - sx) ^ 2 + (sq.Pos.y - sy) ^ 2 < p2 then return nil end
+	end
+	return sx, sy, sz
+end
+
+-- A held zone under attack draws a barrage at most once per DEFEND_EVERY s.
+S.DEFEND_EVERY = 60
+local defendAt = setmetatable({}, { __mode = "k" })
+function S.Defend(now)
+	local squads = PB.Infantry and PB.Infantry.All() or {}
+	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		local o = z:GetOwnerBase()
+		if IsValid(o) and now >= (defendAt[z] or 0) and o:GetPoints() >= S.KINDS.he.Cost then
+			local x, y, zz = S.DefendAt(o, z:GetPos(), z:GetRadius(), PB.Units.List, squads)
+			if x and S.Call(o, "he", Vector(x, y, zz), now) then
+				defendAt[z] = now + S.DEFEND_EVERY
+				if PB.Notify then PB.Notify(o:GetFactionName() .. " shells the attackers at " .. z:GetZoneName() .. ".", o:GetColorObj()) end
+			end
+		end
+	end
+end
+if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_defend", 5, S.Defend) end
 
 --- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
 --- PLAYER_COOLDOWN s per player. False (and why) when refused.

@@ -17,6 +17,8 @@ return function(check, root)
 	local ea, eb = {}, {}
 	local n = wm.Engagements({ 0, 100, 5000, 200 }, { 0, 0, 0, 0 }, { 1, 2, 2, 1 }, { true, false, false, true }, 4, 6000, ea, eb)
 	check(n == 2 and ea[1] == 1 and eb[1] == 2 and ea[2] == 4 and eb[2] == 2, "warmap: each engaged unit is paired with its nearest enemy")
+	local fx = { { X = 0, Y = 0, R = 600, Until = 10, Kind = 1 }, { X = 5, Y = 5, R = 700, Until = 50, Kind = 2 } }
+	check(PB.WarMap.Live(fx, 20) == 1 and fx[1].Until == 50, "warmap: strikes show until they end")
 	local fh = io.open(root .. "lua/pb/cl_warmap.lua", "rb") local src = fh:read("*a") fh:close()
 	fh = io.open(root .. "lua/pb/cl_menu.lua", "rb") local menu = fh:read("*a") fh:close()
 	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"pb_strike", "he"', 1, true) and src:find('"pb_strike", "smoke"', 1, true),

@@ -48,6 +48,19 @@ return function(check, root)
 	check(sValue.PlayerCall(caller, "nuke", Vector(0, 0, 0), 5000) == false, "commander strike: unknown kinds are refused")
 	PB.PlayerBase = savedPB
 	sValue.Screens = {}
+	-- Defensive fire: enemy vehicles on a held zone with no friend near draw a barrage on them.
+	local own, foe = { Valid = true }, { Valid = true }
+	local savedHostile = PB.BasesHostile
+	PB.BasesHostile = function(x, y) return x ~= y end
+	local list = { { Alive = true, Base = foe, Pos = Vector(100, 0, 0) }, { Alive = true, Base = foe, Pos = Vector(300, 0, 0) }, { Alive = true, Base = foe, Pos = Vector(5000, 0, 0) } }
+	local dx, dy = sValue.DefendAt(own, Vector(0, 0, 0), 650, list, {})
+	check(dx == 200 and dy == 0, "defend: a barrage falls on the enemy vehicles taking the zone")
+	list[4] = { Alive = true, Base = own, Pos = Vector(400, 0, 0) }
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, {}) == nil, "defend: never on the side's own vehicles")
+	list[4] = nil
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, { { Base = own, Pos = Vector(250, 0, 0) } }) == nil, "defend: never on the side's own soldiers")
+	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, { list[3] }, {}) == nil, "defend: nothing to shell on an empty zone")
+	PB.BasesHostile = savedHostile
 	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
 	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
 	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")

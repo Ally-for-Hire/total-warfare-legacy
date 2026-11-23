@@ -47,6 +47,22 @@ function WM.Zoom(cx, cy, half, size, px, py, factor, minHalf, maxHalf)
 	return wx + nh - px * k, wy - nh + py * k, nh
 end
 
+--- Drops the strikes in List ({ X, Y, R, Until, Kind }) that are over by Now; returns how many are left.
+function WM.Live(list, now)
+	for i = #list, 1, -1 do if now >= list[i].Until then table.remove(list, i) end end
+	return #list
+end
+WM.Strikes = WM.Strikes or {}
+if net and net.Receive then
+	net.Receive(PB.Net.Strike, function()
+		local kind = net.ReadUInt(2)
+		local x, y = net.ReadFloat(), net.ReadFloat()
+		local r, life = net.ReadUInt(12), net.ReadUInt(8)
+		local list = WM.Strikes
+		if #list < 32 then list[#list + 1] = { X = x, Y = y, R = r, Until = RealTime() + life, Kind = kind } end
+	end)
+end
+
 --- Engagement pairs: each engaged unit to its nearest unit of another side within RANGE. Fills ea/eb (unit indices) and
 --- returns the count. Inputs are the HUD's received arrays (x, y, side, engaged), n units.
 function WM.Engagements(x, y, side, eng, n, range, ea, eb)
@@ -366,8 +382,18 @@ function PANEL:Paint(w, h)
 		UI.Text(tostring(i), "PBUI.Caps", ox + 6, oy + p, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 
-	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.
+	-- Strikes: a pulsing red ring for a barrage, a grey disc ring for smoke, until they end.
 	local pulse = 0.5 + 0.5 * math.sin(now * 6)
+	local fx = WM.Strikes
+	for i = 1, WM.Live(fx, now) do
+		local s = fx[i]
+		local x, y = WM.ToView(cx, cy, half, size, s.X, s.Y)
+		local r = math.max(s.R * k, 5)
+		if s.Kind == 1 then Ring(ox + x, oy + y, r, 24, 0, 6.2832, 255, 80, 60, 120 + 120 * pulse)
+		else Ring(ox + x, oy + y, r, 24, 0, 6.2832, 200, 200, 195, 170) end
+	end
+
+	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.
 	for i = 1, self.Nz do
 		local x, y = WM.ToView(cx, cy, half, size, self.Zx[i], self.Zy[i])
 		x, y = ox + x, oy + y
