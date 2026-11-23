@@ -4,6 +4,9 @@
 -- contact (a visible target, the vehicle under fire, a rider fighting), near the goal, when the vehicle stops,
 -- retreats or dies: off a dead vehicle they bail out hurt. Soldiers board only within BOARD_R; the rest keep running
 -- to their escort slots and board when they catch up.
+-- Bail-out: when a PB vehicle dies, its ACF crew seats still standing (Inf.CrewLeft, at most BAIL_MAX) climb out
+-- BAIL_DELAY s later beside the wreck, on the side toward home, as a hurt squad worth nothing that falls back to its
+-- base. A player's own vehicle (pb_ai_insert) keeps its crew.
 
 PB.Infantry = PB.Infantry or {}
 local Inf = PB.Infantry
@@ -45,6 +48,35 @@ function Inf.Mount(squad, u)
 end
 
 --- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead).
+Inf.BAIL_MAX, Inf.BAIL_DELAY = 3, 1.5
+
+--- Standing ACF crew seats among Ents, capped at BAIL_MAX.
+function Inf.CrewLeft(ents)
+	local n = 0
+	for _, e in ipairs(ents or {}) do if IsValid(e) and e:GetClass() == "acf_crew" then n = n + 1 end end
+	return math.min(n, Inf.BAIL_MAX)
+end
+
+function Inf.BailOut(u)
+	local n = not u.Inserted and Inf.CrewLeft(u.Ents) or 0
+	if n == 0 or not (u.Pos and IsValid(u.Base)) then return end
+	local base, home = u.Base, u.Base:GetPos()
+	local d = home - u.Pos
+	d.z = 0
+	local len = math.max(d:Length(), 1)
+	local side = (u.Footprint or 150) * 0.6 + 80
+	local at = u.Pos + d * (side / len) + Vector(0, 0, 10)
+	timer.Simple(Inf.BAIL_DELAY, function()
+		if not IsValid(base) then return end
+		local s = Inf.SpawnSquad(base, at, "rifle", n)
+		if not s then return end
+		s.Price, s.Bailed = 0, true
+		for _, m in ipairs(s.Members) do m:SetHealth(math.max(1, m:Health() - BAIL_DAMAGE)) end
+		Inf.SetOrder(s, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) })
+	end)
+end
+if hook and hook.Add then hook.Add("PB_UnitDied", "PB_BailOut", function(u) Inf.BailOut(u) end) end
+
 function Inf.Dismount(squad, u)
 	local side = (u and u.Footprint or 150) * 0.6 + 80
 	local c = u and u.Pos or squad.Pos

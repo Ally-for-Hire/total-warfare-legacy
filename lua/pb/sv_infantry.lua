@@ -253,12 +253,12 @@ end
 -- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
 
 
---- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At). Returns the squad
---- or nil.
-function Inf.SpawnSquad(base, at, role)
+--- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
+--- (default: the role's squad size). Returns the squad or nil.
+function Inf.SpawnSquad(base, at, role, count)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
-	local size = role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt()
+	local size = count or (role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt())
 	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
 
 	Inf.NextId = Inf.NextId + 1
