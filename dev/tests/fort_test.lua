@@ -63,4 +63,11 @@ return function(check, root)
 	PB.Fort.MineAvoid(known, ally, av, 10, Hostile)
 	check(#av == 0, "mines: the laying side's routes ignore its own fields")
 	check(io.open(root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Fort.MineAvoid", 1, true), "mines: vehicle routes use known minefields")
+	-- Counterplay: a hostile squad on a mine defuses it; shooting one sets it off where it lies.
+	local mine = { Base = ours, X = 0, Y = 0, Z = 0 }
+	local sapper = Sq(150, foe)
+	check(PB.Fort.Sapper({ Sq(100, ally), sapper }, mine, Hostile) == sapper, "mines: a hostile squad on a mine is its sapper")
+	check(PB.Fort.Sapper({ Sq(100, ally), Sq(900, foe) }, mine, Hostile) == nil, "mines: friendly squads and distant foes do not defuse")
+	local f2 = io.open(root .. "lua/pb/sv_fort.lua", "rb") local ft2 = f2:read("*a") f2:close()
+	check(ft2:find('"EntityTakeDamage", "PB_Mines"', 1, true), "mines: shooting a mine sets it off")
 end

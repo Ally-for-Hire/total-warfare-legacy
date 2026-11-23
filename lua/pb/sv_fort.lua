@@ -11,6 +11,8 @@
 -- beyond the cover, facing the enemy. A mine is a frozen debris-group prop (vehicles roll over it) that belongs to the
 -- side that laid it: a hostile PB vehicle, or a player of a hostile side in a vehicle, within MINE_R of it (and level
 -- with it) sets it off as a PB.Blast of MINE_FILLER kg. A capture does not change sides: the old owner's mines stay live.
+-- Counterplay: a hostile squad within SAP_R of a mine defuses it (one per squad per fort pass), and any damage to a mine
+-- (a shot, a blast) sets it off where it lies. Either way the field is known (F.Known).
 
 PB.Fort = PB.Fort or {}
 local F = PB.Fort
@@ -94,6 +96,7 @@ local function Lay(site, owner, x, y, g)
 	local ph = e:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
 	e:SetNW2Bool("PB_Mine", true)
+	e.PB_Mine = true
 	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
 	F.Mines[#F.Mines + 1] = { Ent = e, Base = owner, Site = site, X = x, Y = y, Z = g }
 	local ed = EffectData()
@@ -101,16 +104,29 @@ local function Lay(site, owner, x, y, g)
 	util.Effect("ThumperDust", ed, true, true)
 end
 
-local function Blow(i)
+F.SAP_R = 220
+
+--- The first squad hostile to Mine's side within SAP_R of it, or nil.
+function F.Sapper(squads, mine, hostile)
+	return F.Crew(squads, mine.Base, Vector(mine.X, mine.Y, mine.Z), F.SAP_R, function(a, b) return not hostile(a, b) end)
+end
+
+local function Blow(i, defused)
 	local m = table.remove(F.Mines, i)
 	if not IsValid(m.Ent) then return end
 	local pos = m.Ent:GetPos() + Vector(0, 0, 8)
 	m.Ent:Remove()
+	if defused then
+		local ed = EffectData()
+		ed:SetOrigin(pos)
+		util.Effect("ThumperDust", ed, true, true)
+	else
+		PB.Blast(pos, F.MINE_FILLER)
+	end
 	local now, known = CurTime(), F.Known
 	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
 	if #known >= F.KNOWN_MAX then table.remove(known, 1) end
 	known[#known + 1] = { X = m.X, Y = m.Y, Base = m.Base, Until = now + F.KNOWN_LIFE }
-	PB.Blast(pos, F.MINE_FILLER)
 end
 
 --- Sets off every mine a hostile vehicle stands on.
@@ -226,9 +242,20 @@ function F.Think(now)
 		if IsValid(o) and not z:GetContested() then Build(z, o, z:GetPos(), z:GetRadius() * 0.6, F.PER_ZONE, now, F.MINES) end
 	end
 	for _, b in ipairs(PB.ActiveBases()) do Build(b, b, b:GetPos(), F.BASE_R, F.PER_BASE, now) end
+	local busy, squads = {}, PB.Infantry and PB.Infantry.Squads or {}
+	for i = #F.Mines, 1, -1 do
+		local s = F.Sapper(squads, F.Mines[i], PB.BasesHostile)
+		if s and not busy[s] then busy[s] = true Blow(i, true) end
+	end
 end
 
 if timer and timer.Create then
 	timer.Create("PB_Fort", 5, 0, function() F.Think(CurTime()) end)
 	timer.Create("PB_Mines", 0.25, 0, F.MineTick)
+end
+if hook and hook.Add then
+	hook.Add("EntityTakeDamage", "PB_Mines", function(e)
+		if not e.PB_Mine then return end
+		for i, m in ipairs(F.Mines) do if m.Ent == e then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == e then Blow(i) end end) return end end
+	end)
 end
