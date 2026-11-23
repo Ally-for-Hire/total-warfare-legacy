@@ -15,7 +15,7 @@ S.KINDS = {
 	he = { Cost = 120, Radius = 600, Life = 25, Delay = 0 },
 	smoke = { Cost = 40, Radius = 700, Life = 35, Delay = 0, Back = 0.4, BackMax = 1400 },
 }
-S.TASK_GUNS, S.TASK_REACH, S.TASK_SMOKERS, S.SMOKE_REACH = 4, 7000, 3, 2500
+S.TASK_GUNS, S.TASK_REACH, S.TASK_SMOKERS, S.SMOKE_REACH, S.NADE_REACH = 4, 7000, 3, 2500, 600
 
 --- Up to N live vehicles of Base itself in Units within Reach of Pos (2D) for which Want(u) holds, nearest first.
 function S.Pick(base, pos, units, n, reach, want)
@@ -124,6 +124,23 @@ function S.Call(base, kind, pos, now, free)
 	local units = PB.Units.List or {}
 	local crew = kind == "smoke" and S.Pick(base, pos, units, S.TASK_SMOKERS, S.SMOKE_REACH, HasSmoke)
 		or S.Pick(base, pos, units, S.TASK_GUNS, S.TASK_REACH, HasGun)
+	if #crew == 0 and kind == "smoke" then -- no launcher vehicle near: squads within a throw of the mark use grenades
+		local thrown, r2 = 0, S.NADE_REACH * S.NADE_REACH
+		for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+			if thrown >= 2 then break end
+			if sq.Base == base and sq.Pos and (sq.Pos.x - pos.x) ^ 2 + (sq.Pos.y - pos.y) ^ 2 < r2 then
+				for _, n in ipairs(sq.Members or {}) do
+					if IsValid(n) and not n.PB_AT then
+						if PB.Infantry.ThrowSmoke(n, pos) then thrown = thrown + 1 end
+						break
+					end
+				end
+			end
+		end
+		if thrown == 0 then return false end
+		if not free then base:SetPoints(base:GetPoints() - k.Cost) end
+		return thrown
+	end
 	if #crew == 0 then return false end
 	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
 	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
@@ -218,7 +235,7 @@ function S.PlayerCall(ply, kind, pos, now)
 	local free = (ply.PB_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
 	if not free and mine:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
 	if not S.Call(mine, kind, pos, now, free) then
-		return false, kind == "smoke" and "No vehicle with smoke launchers is near enough to screen it." or "None of your side's guns is in range of that spot."
+		return false, kind == "smoke" and "No vehicle with smoke launchers, nor a squad within a throw, is near enough to screen it." or "None of your side's guns is in range of that spot."
 	end
 	if free then
 		ply.PB_FreeStrikes = ply.PB_FreeStrikes - 1
