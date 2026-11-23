@@ -80,6 +80,18 @@ return function(check, root)
 	check(inf.CanSatchel and inf.CanSatchel(80, true, 100, 50, 0) == true, "satchel: a player can plant one at a hostile vehicle")
 	check(not inf.CanSatchel(400, true, 100, 50, 0) and not inf.CanSatchel(80, false, 100, 50, 0) and not inf.CanSatchel(80, true, 5, 50, 0)
 		and not inf.CanSatchel(80, true, 100, 50, 60), "satchel: not from afar, not on a friend, not without supply, not again at once")
+	-- Friendly infantry clear charges: the nearest soldier of the vehicle's side runs to a charge and tears it off.
+	local chg = { Pos = Vector(0, 0, 0), Side = "blue" }
+	local mates = { Base = "blue", Members = { Runner(500), Runner(300) } }
+	local foes = { Base = "red", Members = { Runner(50) } }
+	local caged = { Base = "blue", Captive = true, Members = { Runner(20) } }
+	local hostileB = function(a, b) return a ~= b end
+	local cl, close = inf.ChargeClearer(chg, { foes, caged, mates }, hostileB)
+	check(cl == mates.Members[2] and close == false, "charge: the nearest friendly soldier goes for it (never an enemy or a prisoner)")
+	mates.Members[2].P = Vector(60, 0, 0)
+	cl, close = inf.ChargeClearer(chg, { mates }, hostileB)
+	check(cl == mates.Members[2] and close == true, "charge: close enough, he tears it off")
+	check(inf.ChargeClearer(chg, { { Base = "blue", Members = { Runner(3000) } } }, hostileB) == nil, "charge: nobody near, nobody goes")
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")

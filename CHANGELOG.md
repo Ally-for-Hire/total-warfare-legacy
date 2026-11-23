@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Friendly infantry near a vehicle with a charge on it run over and tear it off.
 - `pb_satchel` (PB menu: "Plant a charge on the enemy vehicle I touch"): sneak up on an enemy vehicle on foot and stick a charge on it, 15 supply.
 - A satchel charge on your vehicle can be torn off: get out and press Use on it before it goes.
 - Satchel charges: park near enemy infantry and a rifleman runs up and plants a charge on your vehicle; keep moving or shoot him first.

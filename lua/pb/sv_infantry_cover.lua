@@ -253,11 +253,30 @@ end
 -- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
 -- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
 -- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone. A player who uses a planted charge
--- tears it off (Inf.TearOff). Players plant them too (pb_satchel): on foot, within PLAYER_SATCHEL_R of a hostile vehicle
+-- tears it off (Inf.TearOff), and so does the nearest soldier of the vehicle's side within CLEAR_REACH (he runs to it and
+-- pulls it off within CLEAR_R; Inf.ChargeClearer). Players plant them too (pb_satchel): on foot, within PLAYER_SATCHEL_R of a hostile vehicle
 -- (a hostile PB unit, or one owned by a hostile player), SATCHEL_COST side supply, one per PLAYER_SATCHEL_EVERY s.
 Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
 Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
 Inf.PLAYER_SATCHEL_R, Inf.SATCHEL_COST, Inf.PLAYER_SATCHEL_EVERY = 120, 15, 30
+Inf.CLEAR_REACH, Inf.CLEAR_R = 600, 120
+Inf.Charges = Inf.Charges or {} -- { Ent, Side, Pos } planted charges
+--- The soldier who clears charge C ({ Pos, Side }) and whether he is close enough to pull it off now; nil: nobody near.
+function Inf.ChargeClearer(c, squads, hostile)
+	if not c.Side then return end
+	local best, bestD = nil, Inf.CLEAR_REACH * Inf.CLEAR_REACH
+	for _, s in ipairs(squads) do
+		if not s.Captive and s.Base and (s.Base == c.Side or not hostile(s.Base, c.Side)) then
+			for _, n in ipairs(s.Members) do
+				if IsValid(n) then
+					local d = n:GetPos():DistToSqr(c.Pos)
+					if d < bestD then best, bestD = n, d end
+				end
+			end
+		end
+	end
+	if best then return best, bestD <= Inf.CLEAR_R * Inf.CLEAR_R end
+end
 --- Whether a player can plant a charge: Dist to the vehicle, whether it is hostile, side Points, Now, ReadyAt.
 function Inf.CanSatchel(dist, hostile, points, now, readyAt)
 	if now < readyAt then return false, "You are still rigging the last charge." end
@@ -274,11 +293,12 @@ function Inf.PlayerSatchel(ply)
 	local ent = tr.Entity
 	if not IsValid(ent) or ent:IsWorld() then return false, "Get right up against an enemy vehicle." end
 	local u, owner = ent.PB_Unit, ent.CPPIGetOwner and ent:CPPIGetOwner()
+	local victim = u and u.Base or IsValid(owner) and PB.PlayerBase(owner) or nil
 	local hostile = (u and u.Alive and IsValid(u.Base) and PB.BasesHostile(side, u.Base)) or (not u and IsValid(owner) and owner ~= ply and PB.PlayerHostileTo(owner, side)) or false
 	local now = CurTime()
 	local ok, why = Inf.CanSatchel(tr.HitPos:Distance(ply:GetShootPos()), hostile, side:GetPoints(), now, ply.PB_SatchelAt or 0)
 	if not ok then return false, why end
-	if not Inf.Plant(ply, ent) then return false, "The charge would not stick." end
+	if not Inf.Plant(ply, ent, victim) then return false, "The charge would not stick." end
 	side:SetPoints(side:GetPoints() - Inf.SATCHEL_COST)
 	ply.PB_SatchelAt = now + Inf.PLAYER_SATCHEL_EVERY
 	return true
@@ -301,8 +321,8 @@ function Inf.SatchelTarget(squad, targets, now, hostile)
 		end
 	end
 end
---- Soldier N plants a charge on Ent.
-function Inf.Plant(n, ent)
+--- Soldier (or player) N plants a charge on Ent, a vehicle of side Side (nil: nobody clears it).
+function Inf.Plant(n, ent, side)
 	local e = ents.Create("prop_physics")
 	if not IsValid(e) then return false end
 	e:SetModel(Inf.SATCHEL_MODEL)
@@ -312,6 +332,7 @@ function Inf.Plant(n, ent)
 	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
 	e:SetParent(ent)
 	e.PB_Satchel = true
+	Inf.Charges[#Inf.Charges + 1] = { Ent = e, Side = side, Pos = e:GetPos() }
 	e:EmitSound("weapons/slam/mine_mode.wav", 75)
 	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
 	timer.Simple(Inf.SATCHEL_FUSE, function()
@@ -340,7 +361,7 @@ function Inf.SatchelStep(squad, now)
 	local p = ent:GetPos()
 	if n:GetPos():DistToSqr(p) <= Inf.SATCHEL_PLANT_R * Inf.SATCHEL_PLANT_R then
 		squad.Satchel = nil
-		if Inf.Plant(n, ent) and squad.Pos then Run(n, squad.Pos) n.PB_ScootUntil = now + Inf.SATCHEL_FUSE end -- and away before it goes
+		if Inf.Plant(n, ent, job.Side) and squad.Pos then Run(n, squad.Pos) n.PB_ScootUntil = now + Inf.SATCHEL_FUSE end -- and away before it goes
 		return
 	end
 	if not (n.PB_Goal and n.PB_Goal:DistToSqr(p) < 100 * 100) then Run(n, p) end
@@ -399,7 +420,24 @@ if PB.Sched and PB.Sched.Every then
 			if s.Satchel then Inf.SatchelStep(s, now)
 			elseif IsValid(s.Base) then
 				local n, t = Inf.SatchelTarget(s, Targets, now, SatchelHostile)
-				if n then s.Satchel = { Sapper = n, Target = { Ent = t.Ent }, Until = now + Inf.SATCHEL_LIFE } end
+				if n then s.Satchel = { Sapper = n, Target = { Ent = t.Ent }, Side = t.Base or (t.Ply and PB.PlayerBase(t.Ply)) or nil, Until = now + Inf.SATCHEL_LIFE } end
+			end
+		end
+		local charges = Inf.Charges
+		for i = #charges, 1, -1 do
+			local c = charges[i]
+			if not (IsValid(c.Ent) and c.Ent.PB_Satchel) then table.remove(charges, i)
+			else
+				c.Pos = c.Ent:GetPos()
+				local n, close = Inf.ChargeClearer(c, squads, PB.BasesHostile)
+				if close then
+					Inf.TearOff(c.Ent)
+					table.remove(charges, i)
+					if PB.NotifySide and IsValid(c.Side) then PB.NotifySide(c.Side, "Your infantry tore an enemy charge off one of our vehicles.", Color(130, 230, 140)) end
+				elseif n and not (n.PB_Goal and n.PB_Goal:DistToSqr(c.Pos) < 60 * 60) then
+					Run(n, c.Pos)
+					n.PB_ScootUntil = now + 2
+				end
 			end
 		end
 	end)
