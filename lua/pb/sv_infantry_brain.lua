@@ -238,7 +238,9 @@ local function ThinkSquad(squad, now)
 	end
 
 	local fighting = false
-	for _, n in ipairs(members) do if IsValid(n) and Engaged(n) then fighting = true Inf.MarkPinner(squad.Base, n:GetEnemy(), now) break end end
+	if not squad.Captive then -- prisoners walk in unarmed: they never close in on anyone
+		for _, n in ipairs(members) do if IsValid(n) and Engaged(n) then fighting = true Inf.MarkPinner(squad.Base, n:GetEnemy(), now) break end end
+	end
 
 	if u and u.Activated and u.Pos and IsValid(u.Baseplate) then -- baseplate can be gone before the unit notices it died
 		local moving = u.Vel and u.Vel:Length() > 60

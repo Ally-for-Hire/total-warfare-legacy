@@ -1,6 +1,6 @@
 -- Squad merge (sv_infantry_ride.lua): two friendly squads both down to half strength or less, close together and free,
 -- join into one; the emptied squad leaves the list without counting as wiped.
-return function(check)
+return function(check, root)
 	local inf = PB.Infantry
 	local function Man() return { SetSquad = function(s, n) s.Sq = n end, SetCurrentWeaponProficiency = function() end, GetActiveWeapon = function() end, SetColor = function() end } end
 	local blue, red = { GetDifficulty = function() return 2 end }, { GetDifficulty = function() return 2 end }
@@ -65,4 +65,7 @@ return function(check)
 	inf.Surrender(byAi, nil, blue)
 	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a PB squad are still prisoners (cashed in at the HQ, not kept as infantry)")
 	inf.RelateAll, inf.SetOrder, PB.NotifySide = savedRelate, savedOrder2, savedNote
+	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
+	check(Src("sv_infantry_ride.lua"):find("CapabilitiesRemove(CAP_USE_WEAPONS)", 1, true) and Src("sv_infantry_brain.lua"):find("if not squad.Captive then -- prisoners", 1, true),
+		"surrender: prisoners pick up no guns and do not fight on the way in")
 end

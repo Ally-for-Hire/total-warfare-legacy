@@ -78,7 +78,6 @@ function Inf.TakeCrew(pool)
 	return best and table.remove(pool, best)
 end
 
---- Standing ACF crew seats among Ents, capped at BAIL_MAX.
 --- Weapon proficiency (0 poor .. 4 perfect) for a base difficulty and a squad's kills.
 function Inf.Proficiency(diff, kills) return math.min(4, math.Clamp(diff, 1, 4) - 1 + PB.Units.Veterancy(kills or 0)) end
 local function Train(squad)
@@ -129,6 +128,7 @@ function Inf.Surrender(squad, ply, captor)
 		if IsValid(n) then
 			local w = n:GetActiveWeapon()
 			if IsValid(w) then w:Remove() end
+			if n.CapabilitiesRemove then n:CapabilitiesRemove(CAP_USE_WEAPONS) end -- and none picked up off the ground
 			n.PB_AT, n.PB_Officer = nil, nil
 			n:SetColor(Color(235, 235, 235))
 			Inf.RelateAll(n, captor)
@@ -186,6 +186,7 @@ function Inf.Merge(from, to)
 	Train(to)
 end
 
+--- Standing ACF crew seats among Ents, capped at BAIL_MAX.
 function Inf.CrewLeft(ents)
 	local n = 0
 	for _, e in ipairs(ents or {}) do if IsValid(e) and e:GetClass() == "acf_crew" then n = n + 1 end end

@@ -155,7 +155,7 @@ end
 
 --- Who of Members throws a frag now and where: thrower, mark; nil when none (spends the cooldown when one does).
 function Inf.FragTarget(squad, members, now)
-	if now < (squad.NextNade or 0) then return end
+	if squad.Captive or now < (squad.NextNade or 0) then return end
 	local lo, hi, safe = Inf.FRAG_MIN * Inf.FRAG_MIN, Inf.FRAG_MAX * Inf.FRAG_MAX, Inf.FRAG_SAFE * Inf.FRAG_SAFE
 	for _, n in ipairs(members) do
 		local e = IsValid(n) and not n.PB_AT and n:GetEnemy()

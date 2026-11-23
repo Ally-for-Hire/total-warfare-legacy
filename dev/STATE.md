@@ -404,6 +404,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 388 | Frag and satchel each built their own prop and explosion effect; mines blew with no effect at all | Condense: `PB.Boom(pos, filler, attacker)` (sv_strike.lua: Explosion effect + PB.Blast) used by frags, satchels and mines; one local `Prop(model, pos, ang)` builds grenade and charge props | fort_test, nade_test source checks; not seen live |
 | 389 | Prisoners, bailed crews and broken squads all read as an ordinary order on the HUD | sv_net.lua squad markers say "Prisoners", "Crew going home" or "Broken" (BrokenUntil > now) before the order text, so players see who may surrender and who is walking in | bail_test.lua source check, net_smoke; not seen live |
 | 390 | Only players took prisoners; AI-vs-AI fights never ended in surrender | `Inf.SquadCaptor` (sv_infantry_ride.lua): a broken remnant (shared `Ripe` check) gives up to a hostile PB squad of CAPTOR_MIN=3+ men within SURRENDER_R; the surrender tick tries players first, then squads, and runs without humans online; squad.Captive is the player or true (a PB squad), so AI-taken prisoners are still cashed in at the HQ (caught in test: nil would have turned them into the captor's infantry) | merge_test.lua (4 checks); not seen live |
+| 391 | Review of 374-390 (owner: no new features, condense/perf/correct): disarmed prisoners still counted as fighting (CloseIn ran them at their old side, FragTarget could make one throw) and could pick guns back up; CrewLeft's doc comment had drifted onto Proficiency | sv_infantry_brain.lua skips the fighting branch for squad.Captive; Inf.FragTarget refuses prisoners; Inf.Surrender removes CAP_USE_WEAPONS; comment moved back | nade_test.lua, merge_test.lua; not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1172,6 +1173,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 391 owner switches the loop to condense/perf/smooth/correct (no new features); review fixes prisoners fighting and re-arming.
 - 2026-11-23: STATE 390 AI squads take prisoners too.
 - 2026-11-23: STATE 389 HUD markers name prisoners, bailed crews and broken squads.
 - 2026-11-23: STATE 388 condense: one PB.Boom for grenades, charges and mines (mines now visibly explode).

@@ -34,6 +34,9 @@ return function(check, root)
 	foe.P = Vector(150, 0, 0)
 	check(inf.FragTarget({}, { rifle }, 100) == nil, "frag grenade: never point blank")
 	foe.P = Vector(600, 0, 0)
+	check(inf.FragTarget({ Captive = true }, { rifle }, 100) == nil, "frag grenade: prisoners throw nothing")
+	foe.P = Vector(150, 0, 0)
+	foe.P = Vector(600, 0, 0)
 	check(inf.FragTarget({}, { rifle, Ent(550, 0) }, 100) == nil, "frag grenade: never onto one of our own")
 	foe.InVehicle = function() return true end
 	foe.IsPlayer = function() return true end
