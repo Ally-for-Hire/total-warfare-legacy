@@ -252,7 +252,8 @@ end
 -- Satchel charges: a squad (not a crew going home, not prisoners, not riding) within SATCHEL_REACH of a hostile vehicle
 -- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
 -- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
--- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone.
+-- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone. A player who uses a planted charge
+-- tears it off (Inf.TearOff).
 Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
 Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
 --- Sapper and target ({ Ent, Pos, Speed, Base | Ply }) for Squad now, or nil (spends the cooldown when one goes).
@@ -283,6 +284,7 @@ function Inf.Plant(n, ent)
 	e:Spawn()
 	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
 	e:SetParent(ent)
+	e.PB_Satchel = true
 	e:EmitSound("weapons/slam/mine_mode.wav", 75)
 	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
 	timer.Simple(Inf.SATCHEL_FUSE, function()
@@ -294,6 +296,13 @@ function Inf.Plant(n, ent)
 		util.Effect("Explosion", fx, true, true)
 		PB.Blast(p, Inf.SATCHEL_FILLER, IsValid(n) and n or nil, nil)
 	end)
+	return true
+end
+--- A player used Ent: a planted charge is torn off (true); anything else is left alone (false).
+function Inf.TearOff(ent)
+	if not (IsValid(ent) and ent.PB_Satchel) then return false end
+	ent.PB_Satchel = nil
+	ent:Remove()
 	return true
 end
 --- One step of Squad's charge run at Now.
@@ -324,6 +333,11 @@ local function SatchelHostile(base, t)
 end
 
 if hook and hook.Add then
+	hook.Add("PlayerUse", "PB_Satchel", function(ply, ent)
+		if not Inf.TearOff(ent) then return end
+		if PB.NotifyPlayer then PB.NotifyPlayer(ply, "You tore the charge off.", Color(130, 230, 140)) end
+		return false
+	end)
 	hook.Add("PB_NPCKilled", "PB_ATPickup", function(npc)
 		local sq = npc.PB_AT and npc.PB_Squad
 		if sq and #sq.Members > 1 then sq.Launcher = { Pos = npc:GetPos(), Ammo = npc.PB_ATAmmo, Until = CurTime() + Inf.PICKUP_LIFE } end

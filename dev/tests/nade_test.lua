@@ -72,8 +72,13 @@ return function(check, root)
 	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0) } }, { moving, friend }, 100, hostileTo) == nil, "satchel: never a moving or friendly vehicle")
 	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(5000, 0, 0), Members = { Runner(5000) } }, { still }, 100, hostileTo) == nil, "satchel: only within reach")
 	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0) }, Bailed = true }, { still }, 100, hostileTo) == nil, "satchel: not crews going home or prisoners")
+	-- Tearing a charge off: a player who uses a planted charge pulls it off before it goes.
+	local removed = 0
+	local charge = { PB_Satchel = true, IsValid = function() return true end, Remove = function() removed = removed + 1 end }
+	check(inf.TearOff and inf.TearOff(charge) == true and removed == 1 and inf.TearOff({ IsValid = function() return true end }) == false, "satchel: a player can tear a planted charge off (nothing else)")
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
+	check(Src("sv_infantry_cover.lua"):find('"PlayerUse", "PB_Satchel"', 1, true) and Src("sv_infantry_cover.lua"):find("e.PB_Satchel = true", 1, true), "satchel: planted charges can be used")
 	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("PB.Blast(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
 end
