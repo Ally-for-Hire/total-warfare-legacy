@@ -207,7 +207,7 @@ War.TIPS = {
 	"Call a friendly AI vehicle to fight beside you (pb_request_armor).",
 	"Bury anti-tank mines where you aim (pb_mine); kills by your mines are yours.",
 	"Walk up to a wreck to salvage it for supply; your infantry do it too.",
-	"Park next to friendly infantry: they patch up and rearm your vehicle once a minute.",
+	"Stay near friendly infantry: they patch up and rearm your vehicle once a minute, and you on foot.",
 	"Enlist your own ACF vehicle (pb_enlist): bases build copies of your design and you score for its kills.",
 	"Dead? pb_battlecam follows the hottest fight on the map.",
 }

@@ -387,6 +387,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 371 | A player's infantry escort ran after their vehicle on foot and fell behind | Escort riders (sv_escort E.Ride, from E.Think): the escort climbs onto the player's vehicle (Inf.Mount on a stand-in unit {Alive, Baseplate = the seat's root parent, Pos}) once it drives faster than 150 u/s and gets down (Inf.Dismount) under 20 u/s, when the player gets out, holds a spot, or a soldier fights; the brain skips a riding squad's movement. Also moved the misplaced Dismount doc comment back | escort_test +4 (1983/0); not seen live (queue: riders parented to a player contraption's root; removal of that root takes them) |
 | 372 | Two contender builders in sv_drop; fort, mine and crew-home ticks on raw timers outside the budgeted scheduler | Condense: one Gather(onFoot) builds crate and salvage contenders; PB_Fort, PB_Mines and PB_CrewHome timers became PB.Sched tasks (fort 5 s, mines 0.25 s, crew_home 3 s) so they are budgeted and profiled with the rest | 1983/0 unchanged |
 | 373 | The new player features (mines, salvage, field repair, enlist, escort rides, wingman) were only in the README | Field tips (sv_war): War.TIPS, one per 4 min to each player on a side (ply.PB_TipN), each once in order, while a war runs; tips_test fails if a tip names a pb_ command that no longer exists | tips_test +3 (1986/0); not seen live |
+| 374 | A player on foot had no way to heal or get ammo in the field; field repair only served vehicles | Medics: `R.Medic` in sv_resupply.lua heals a player on foot at any friendly depot (HQ, held zone, friendly squad) by MEDIC_HP=10 per 2 s tick once 8 s quiet (EntityTakeDamage `PB_MedicHurt`), hands a magazine for the gun in hand once per 60 s, one notice per minute; field tip updated | resupply_test.lua (4 checks); not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1155,6 +1156,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 374 medics: friendly infantry and depots heal and rearm players on foot.
 - 2026-11-23: STATE 373 field tips: players on a side learn one feature every 4 min.
 - 2026-11-23: STATE 372 condense: one contender builder in sv_drop; fort, mine and crew-home ticks moved onto PB.Sched.
 - 2026-11-23: STATE 371 escort riders: a player's infantry escort rides on their vehicle while it drives.
