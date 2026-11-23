@@ -142,6 +142,37 @@ end
 -- wherever the grenade came to rest (PB.Strike.Smoke, and a PB.Strike.Screen sight blocker there for NADE_LIFE s).
 Inf.NADE_MODEL, Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY, Inf.NADE_AHEAD, Inf.NADE_R, Inf.NADE_LIFE = "models/items/grenadeammo.mdl", 1, 1.8, 45, 280, 260, 18
 local NADE_SMOKE = { Radius = 260, Life = 18 }
+-- Frag grenades: in a firefight on foot a rifleman lobs a frag (same throw, same squad cooldown) at the soldier or player
+-- he fights FRAG_MIN..FRAG_MAX u away, never with one of ours within FRAG_SAFE u of the mark; it goes off as a real
+-- blast of FRAG_FILLER kg credited to the thrower.
+Inf.FRAG_MODEL, Inf.FRAG_MIN, Inf.FRAG_MAX, Inf.FRAG_SAFE, Inf.FRAG_FILLER = "models/weapons/w_grenade.mdl", 300, 900, 250, 0.4
+
+--- A soldier, NPC or player not in a vehicle.
+function Inf.OnFoot(e)
+	if e:IsPlayer() then return not e:InVehicle() end
+	return e:IsNPC() or e:IsNextBot()
+end
+
+--- Who of Members throws a frag now and where: thrower, mark; nil when none (spends the cooldown when one does).
+function Inf.FragTarget(squad, members, now)
+	if now < (squad.NextNade or 0) then return end
+	local lo, hi, safe = Inf.FRAG_MIN * Inf.FRAG_MIN, Inf.FRAG_MAX * Inf.FRAG_MAX, Inf.FRAG_SAFE * Inf.FRAG_SAFE
+	for _, n in ipairs(members) do
+		local e = IsValid(n) and not n.PB_AT and n:GetEnemy()
+		if e and IsValid(e) and Inf.OnFoot(e) then
+			local mark = e:GetPos()
+			local d = n:GetPos():DistToSqr(mark)
+			local clear = d >= lo and d <= hi
+			for _, m in ipairs(members) do
+				if clear and m ~= n and IsValid(m) and m:GetPos():DistToSqr(mark) < safe then clear = false end
+			end
+			if clear then
+				squad.NextNade = now + Inf.NADE_EVERY
+				return n, mark
+			end
+		end
+	end
+end
 
 --- Launch velocity that carries a throw from From to To in T s under gravity G.
 function Inf.NadeVel(from, to, t, g)
@@ -155,13 +186,13 @@ function Inf.SmokeDue(squad, now, hid)
 	return true
 end
 
---- Soldier N throws a smoke grenade at To. True when thrown.
-function Inf.ThrowSmoke(n, to)
+--- Soldier N throws a grenade at To (Frag: a frag, else smoke). True when thrown.
+function Inf.Throw(n, to, frag)
 	if not IsValid(n) then return false end
 	local from = n:EyePos()
 	local e = ents.Create("prop_physics")
 	if not IsValid(e) then return false end
-	e:SetModel(Inf.NADE_MODEL)
+	e:SetModel(frag and Inf.FRAG_MODEL or Inf.NADE_MODEL)
 	e:SetPos(from + (to - from):GetNormalized() * 20)
 	e:Spawn()
 	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
@@ -171,6 +202,14 @@ function Inf.ThrowSmoke(n, to)
 	timer.Simple(Inf.NADE_FUSE, function()
 		if not IsValid(e) then return end
 		local p = e:GetPos()
+		if frag then
+			local fx = EffectData()
+			fx:SetOrigin(p)
+			util.Effect("Explosion", fx, true, true)
+			e:Remove()
+			PB.Blast(p, Inf.FRAG_FILLER, IsValid(n) and n or nil, nil)
+			return
+		end
 		e:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
 		if PB.Strike then
 			PB.Strike.Smoke(p, NADE_SMOKE)
@@ -180,6 +219,7 @@ function Inf.ThrowSmoke(n, to)
 	end)
 	return true
 end
+function Inf.ThrowSmoke(n, to) return Inf.Throw(n, to, false) end
 
 -- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.

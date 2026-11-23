@@ -202,14 +202,10 @@ end
 -- Engaged riflemen fighting infantry close to CLOSE_FRAC of their weapon's sight range (PB_Range) before they settle:
 -- spread at full range wasted most rounds. Anti-armour soldiers and fights against vehicles keep their distance.
 local CLOSE_FRAC = 0.55
-local function OnFoot(e)
-	if e:IsPlayer() then return not e:InVehicle() end
-	return e:IsNPC() or e:IsNextBot()
-end
 local function CloseIn(members, now)
 	for _, n in ipairs(members) do
 		local e = IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) and n:GetEnemy()
-		if IsValid(e) and OnFoot(e) then
+		if IsValid(e) and Inf.OnFoot(e) then
 			local keep, p, ep = (n.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, n:GetPos(), e:GetPos()
 			if p:DistToSqr(ep) > keep * keep then
 				local away = p - ep
@@ -276,6 +272,8 @@ local function ThinkSquad(squad, now)
 	PB.Field.Walk(squad, squad.Pos.x, squad.Pos.y, now, (squad.LastLoss or -1e9) < (squad.FieldIn or 0), PB.Field.LossOf(squad.Base))
 
 	if fighting then
+		local thrower, mark = Inf.FragTarget(squad, members, now) -- sv_infantry_cover.lua
+		if thrower then Inf.Throw(thrower, mark, true) end
 		CloseIn(members, now)
 		SquadReach(squad, goal, now, true)
 		return
