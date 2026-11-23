@@ -214,6 +214,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_infantry_brain.lua` | Squad brains: escort slots, movement and the 4 Hz think task (split from sv_infantry.lua). |
 | `lua/pb/sv_infantry_cover.lua` | Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots. |
 | `lua/pb/sv_infantry_missile.lua` | The infantry's guided missile (fired by sv_infantry_at.lua): a pb_missile body with an ACF warhead, guided at 10 Hz until it fuses, hits or burns... |
+| `lua/pb/sv_infantry_ride.lua` | Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than DISMOUNT_R away, so soldiers... |
 | `lua/pb/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by PB. |
 | `lua/pb/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: PB vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |

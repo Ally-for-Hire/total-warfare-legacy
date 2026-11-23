@@ -510,7 +510,7 @@ local function Collect()
 				local o = sq.Order
 				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
-				Mk.Tac[n] = 0
+				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0
 			end
 		end
 	end

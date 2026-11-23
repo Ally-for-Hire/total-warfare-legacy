@@ -317,6 +317,7 @@ end
 
 function Inf.Attach(squad, unit)
 	if squad.Escort == unit then return end
+	if squad.Riding and Inf.Dismount then Inf.Dismount(squad, squad.Escort) end -- riders get off before the escort ends
 	if squad.Escort then squad.Escort.Squad = nil end
 	squad.Escort = unit
 	if unit then unit.Squad = squad end
