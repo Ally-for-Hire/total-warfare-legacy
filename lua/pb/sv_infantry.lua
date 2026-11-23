@@ -278,6 +278,9 @@ function Inf.SpawnSquad(base, at, role)
 		end
 	end
 	if #squad.Members == 0 then return end
+	squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
+	squad.Officer.PB_Officer = true
+	if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
 	squad.Size, squad.Price = #squad.Members, role == "at" and PB.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
@@ -310,9 +313,28 @@ end
 
 -- Orders & movement ----------------------------------------------------------------------------
 
-function Inf.SetOrder(squad, order)
+-- A squad whose officer fell is broken: it falls back to its base and takes no other order for BROKEN_FOR s.
+Inf.BROKEN_FOR = 30
+function Inf.SetOrder(squad, order, now)
+	if (squad.BrokenUntil or 0) > (now or CurTime()) and not (order and order.Type == "retreat") then return end
 	squad.Order = order
 	squad.Arrived = false
+end
+
+--- Breaks Squad at Now (its officer was killed): it lets go of its vehicle or player and falls back to its base.
+function Inf.Break(squad, now)
+	if squad.EscortPly and PB.Escort then PB.Escort.Release(squad, "its officer fell") end
+	if squad.Escort then Inf.Attach(squad, nil) end
+	local home = IsValid(squad.Base) and squad.Base:GetPos() or squad.Pos
+	squad.BrokenUntil = nil
+	if home then Inf.SetOrder(squad, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) }) end
+	squad.BrokenUntil = now + Inf.BROKEN_FOR
+end
+if hook and hook.Add then
+	hook.Add("PB_NPCKilled", "PB_Officer", function(npc)
+		local squad = npc.PB_Officer and npc.PB_Squad
+		if squad and #squad.Members > 1 then Inf.Break(squad, CurTime()) end
+	end)
 end
 
 function Inf.Attach(squad, unit)

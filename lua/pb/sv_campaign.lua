@@ -10,7 +10,7 @@
 PB.Campaign = PB.Campaign or {}
 local C = PB.Campaign
 C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "pb_bases/campaign.json", 16, 100000, 256
-C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE = 5, 5, 0.25, 20, 2
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE, C.OFFICER_BOUNTY = 5, 5, 0.25, 20, 2, 25
 C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
 
 --- A career's score from its kills.
@@ -316,16 +316,17 @@ local function RoundTick()
 end
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTick) end
 
---- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier).
-function C.OnKill(ply, victim, price)
+--- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier; Officer: a squad's officer).
+function C.OnKill(ply, victim, price, officer)
 	if not (IsValid(ply) and ply:IsPlayer()) then return end
 	local promo = C.Award(ply, price and "v" or "s")
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	local note
 	if IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim) then
-		local b = C.Bounty(price)
+		local b = officer and C.OFFICER_BOUNTY or C.Bounty(price)
 		mine:SetPoints(mine:GetPoints() + b)
-		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "." end
+		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "."
+		elseif officer then note = "Officer down: the squad falls back. +" .. b .. " supply for " .. mine:GetFactionName() .. "." end
 	end
 	if price and C.Streak(ply) then note = (note and note .. " " or "") .. "Kill streak " .. ply.PB_Streak .. ": your next strike is free." end
 	if promo then note = (note and note .. " " or "") .. "Promoted to " .. promo .. "!" end
@@ -351,7 +352,7 @@ if hook and hook.Add then
 	end)
 	hook.Add("PB_NPCKilled", "PB_Career", function(npc, attacker, inflictor)
 		local ply = PB.DamageCredit and PB.DamageCredit(attacker, inflictor)
-		if ply then C.OnKill(ply, PB.PBOwner and PB.PBOwner(npc), nil) end
+		if ply then C.OnKill(ply, PB.PBOwner and PB.PBOwner(npc), nil, npc.PB_Officer) end
 	end)
 end
 if timer and timer.Create then timer.Create("PB_CampaignSave", 120, 0, function() if C.Dirty then C.Dirty = nil C.Save() end end) end

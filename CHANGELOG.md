@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Officers: every AI squad is led by a gold-tinted officer; kill it and the squad breaks and falls back for 30 seconds, and your side earns a bigger bounty.
 - The Campaign card lists the last five completed contracts: who took out what, for which side, and the reward.
 - Spot assists: when a vehicle you spotted is destroyed by someone else while still marked, you earn career score.
 - Spotting an enemy sends your wingman vehicle and escort squad after it for 30 seconds, then they come back to you.
