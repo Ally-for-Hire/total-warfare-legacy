@@ -1822,6 +1822,7 @@ dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/design_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/bail_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/tips_test.lua")(Check, Root)
 
 -- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------
 do

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Field tips: once you pick a side, a short tip every few minutes shows you the next thing to try.
 - Your infantry escort climbs onto your vehicle when you drive off and jumps down when you stop or a fight starts.
 - Forward observers: infantry that spot a valuable enemy vehicle call their side's guns onto it.
 - Lay your own anti-tank mines (`pb_mine` or the PB menu) from your side's supply; their kills count on your career.
