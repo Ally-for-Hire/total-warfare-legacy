@@ -301,6 +301,7 @@ function PANEL:OnMouseReleased(code)
 end
 
 local STRIKE_COST = { he = 120, smoke = 40 } -- sv_strike.lua S.KINDS costs
+local FORT_MODEL = "models/props_c17/concrete_barrier001a.mdl" -- sv_fort.lua F.MODEL
 -- Right-click: buy a strike (sv_strike.lua pb_strike) on the ground under the cursor.
 function PANEL:StrikeMenu()
 	local mx, my = self:CursorPos()
@@ -313,6 +314,8 @@ function PANEL:StrikeMenu()
 	local menu = DermaMenu()
 	menu:AddOption("Barrage here (" .. STRIKE_COST.he .. " supply)", function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
 	menu:AddOption("Smoke screen here (" .. STRIKE_COST.smoke .. " supply)", function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
+	menu:AddSpacer()
+	menu:AddOption("Request an infantry escort (again: dismiss it)", function() RunConsoleCommand("pb_request_escort") end)
 	menu:Open()
 end
 
@@ -406,6 +409,24 @@ function PANEL:Paint(w, h)
 		local x, y = WM.ToView(cx, cy, half, size, dv.x, dv.y)
 		Ring(ox + x, oy + y, 7, 16, 0, 6.2832, 255, 230, 140, 255)
 		Ring(ox + x, oy + y, 12 + 2 * pulse, 16, 0, 6.2832, 255, 230, 140, 160)
+	end
+	-- Fortifications (sv_fort.lua, NW2 PB_Fort): a grey bar along each barrier; the list is refreshed every 2 s.
+	if RealTime() >= (WM.FortAt or 0) and ents.FindByModel then
+		WM.FortAt = RealTime() + 2
+		local list, n = WM.Forts or {}, 0
+		for _, e in ipairs(ents.FindByModel(FORT_MODEL)) do if e:GetNW2Bool("PB_Fort", false) then n = n + 1 list[n] = e end end
+		for i = n + 1, #list do list[i] = nil end
+		WM.Forts = list
+	end
+	surface.SetDrawColor(150, 150, 140, 255)
+	for _, e in ipairs(WM.Forts or {}) do
+		if IsValid(e) then
+			local p, rt = e:GetPos(), e:GetRight()
+			local x1, y1 = WM.ToView(cx, cy, half, size, p.x - rt.x * 50, p.y - rt.y * 50)
+			local x2, y2 = WM.ToView(cx, cy, half, size, p.x + rt.x * 50, p.y + rt.y * 50)
+			surface.DrawLine(ox + x1, oy + y1, ox + x2, oy + y2)
+			surface.DrawLine(ox + x1, oy + y1 + 1, ox + x2, oy + y2 + 1)
+		end
 	end
 
 	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.

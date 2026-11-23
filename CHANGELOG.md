@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- The war map shows fortification barriers, and its right-click menu can request (or dismiss) an infantry escort.
 - Base alarm: when enemy vehicles get inside your side's base perimeter you hear about it and the HUD flashes BASE UNDER ATTACK.
 - When a day is won, everyone hears the best soldier of the day, and each player gets their own kills and score for the day.
 - Kill streaks: every third vehicle you kill without dying banks a free strike for the war map (no supply needed); the HUD shows your streak and banked strikes.

@@ -58,6 +58,7 @@ local function Build(site, owner, pos, r, cap, now)
 	e:SetPos(Vector(x, y, g))
 	e:SetAngles(Angle(0, pyaw, 0))
 	e:Spawn()
+	e:SetNW2Bool("PB_Fort", true) -- the war map draws it (cl_warmap.lua)
 	local ph = e:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
 	e.PB_Fort = site
