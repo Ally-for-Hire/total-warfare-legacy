@@ -82,6 +82,7 @@ end
 
 function Unit:CanSee(point, targetCheck, arg)
 	local from = self:Muzzle()
+	if PB.Strike and PB.Strike.Blocks(from, point) then return false, nil end -- nobody sees through a smoke screen
 	TrData.start = from
 	TrData.endpos = point
 	TrData.filter = self.T.Filter

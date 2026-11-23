@@ -348,6 +348,8 @@ function G:PhaseMain(t)
 				main.State, main.LaunchCost, main.Wave, main.GoSince = "go", got, {}, now
 				main.K0, main.L0 = stats.KilledCost, stats.LostCost
 				for uId, u in pairs(main.Members) do if open or uId == scout or D2(u.Pos, rally) < cfg.GatherR ^ 2 then main.Wave[uId] = true end end
+				-- The launch, for the commander's strikes (sv_strike.lua): where, what the enemy there is worth, and from where.
+				if not open and cur.Pos then t.Strike = { X = cur.Pos.x, Y = cur.Pos.y, Z = cur.Pos.z or 0, Value = e, RX = rally and rally.x, RY = rally and rally.y } end
 				main.Scout, main.LastGo, main.Forced = nil, now, force or nil
 				stats.Assaults = stats.Assaults + 1
 				if force then
@@ -538,5 +540,5 @@ function G:PhasePlan(t)
 		or off < bestNeed and "build-up" or "stage"
 	stats.Plans[plan] = (stats.Plans[plan] or 0) + 1
 	self.Plan, self.Want, self.WantCls, self.Army, self.ResCost = plan, want, wantCls, army, res.Cost
-	return { Orders = out, Want = want, WantCls = wantCls, Plan = plan, Target = cur, Rally = main.RallyZone, Army = army, Reserve = res.Cost, Defending = defending }
+	return { Orders = out, Want = want, WantCls = wantCls, Plan = plan, Target = cur, Rally = main.RallyZone, Army = army, Reserve = res.Cost, Defending = defending, Strike = t.Strike }
 end

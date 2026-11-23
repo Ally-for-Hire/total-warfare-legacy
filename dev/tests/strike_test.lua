@@ -1,0 +1,43 @@
+-- Strikes (sv_strike.lua): off-map fire a side buys with supply when its general launches an assault. Smoke screens
+-- block PB sight lines while they stand; a barrage is bought only when the enemy there is worth it and no friend is in
+-- the impact area. Every blast goes through one helper (PB.Blast), the infantry missile's too.
+return function(check, root)
+	dofile(root .. "lua/pb/sv_strike.lua")
+	local sValue = PB.Strike
+	sValue.Screens = {}
+	sValue.Screen(Vector(0, 0, 0), 500, 30, 100)
+	check(sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 110), "strike: a sight line through a smoke screen is blocked")
+	check(not sValue.Blocks(Vector(-1000, 800, 0), Vector(1000, 800, 0), 110), "strike: a line past the screen is clear")
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(-600, 0, 0), 110), "strike: a line that stops short of the screen is clear")
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 131) and #sValue.Screens == 0, "strike: a screen lifts after its life and is forgotten")
+
+	local points = 1000
+	local base = { Valid = true, GetPoints = function() return points end, SetPoints = function(_, v) points = v end, GetFactionName = function() return "A" end }
+	local savedList, savedInf = PB.Units.List, PB.Infantry
+	PB.Units.List, PB.Infantry = {}, nil
+	local s = { X = 5000, Y = 0, Z = 0, Value = 1000, RX = 0, RY = 0 }
+	local got = sValue.Decide(base, s, 100)
+	check(got.he and got.smoke and points == 1000 - sValue.KINDS.he.Cost - sValue.KINDS.smoke.Cost, "strike: a valuable defended objective gets a barrage and a screen, paid from supply")
+	local sx = sValue.Screens[#sValue.Screens]
+	check(sx and sx.X < 5000 and sx.X > 3000, "strike: the screen stands on the objective's side of the approach")
+	points = 1000
+	got = sValue.Decide(base, { X = 5000, Y = 0, Z = 0, Value = 100, RX = 0, RY = 0 }, 200)
+	check(not got.he and got.smoke, "strike: an enemy worth less than the barrage gets only smoke")
+	points = 1000
+	PB.Units.List = { { Alive = true, Base = base, Pos = Vector(5100, 0, 0) } }
+	got = sValue.Decide(base, s, 300)
+	check(not got.he, "strike: no barrage with a friend in the impact area")
+	PB.Units.List = {}
+	points = 10
+	got = sValue.Decide(base, s, 400)
+	check(not got.he and not got.smoke and points == 10, "strike: nothing bought without the supply for it")
+	got = sValue.Decide(base, { X = 5000, Y = 0, Z = 0, Value = 0, RX = 0, RY = 0 }, 500)
+	check(not got.he and not got.smoke, "strike: an empty objective gets nothing")
+	PB.Units.List, PB.Infantry = savedList, savedInf
+
+	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
+	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
+	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")
+	check(Src("sv_general_think.lua"):find("t.Strike", 1, true) ~= nil and Src("sv_commander.lua"):find("PB.Strike.Decide", 1, true) ~= nil,
+		"strike: the general reports an assault launch and the commander buys the strikes")
+end

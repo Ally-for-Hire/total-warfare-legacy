@@ -1,0 +1,136 @@
+-- Strikes: off-map fire a side buys with supply. When a general launches an assault (sv_general_think.lua t.Strike),
+-- the commander buys what pays for itself: a smoke screen on the objective's side of the approach whenever enemies are
+-- there (their guns cannot see the wave cross), and an HE barrage on the objective when a share of the enemy's worth
+-- there (HE_SHARE) beats its price and no friend stands in the impact area. Every blast in PB goes through PB.Blast
+-- (an ACF explosion, so armour, spall and crews are ACF's own; a plain blast without ACF). Screens block every PB sight
+-- line (vehicles: Unit:CanSee; soldiers: Inf.ATVisible) while they stand.
+
+PB.Strike = PB.Strike or {}
+local S = PB.Strike
+S.Screens = S.Screens or {} -- { X, Y, Z, R, Until }
+S.KINDS = {
+	he = { Cost = 120, Shells = 10, Radius = 600, Spread = 7, Delay = 4, Filler = 6 },
+	smoke = { Cost = 40, Radius = 700, Life = 35, Delay = 3, Back = 0.4, BackMax = 1400 },
+}
+local HE_SHARE, FRIEND_PAD = 0.25, 300
+local WHISTLE = "weapons/mortar/mortar_shell_incomming1.wav"
+
+--- One explosion of Filler kg at Pos, credited to Attacker (an entity; the world when gone) through Inflictor.
+function PB.Blast(pos, filler, attacker, inflictor)
+	attacker = IsValid(attacker) and attacker or game.GetWorld()
+	local ok = ACF and ACF.Damage and ACF.Damage.createExplosion and ACF.Damage.Objects and pcall(function()
+		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(attacker, inflictor or attacker))
+	end)
+	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
+end
+
+--- A screen of radius R at Pos for Life s from Now.
+function S.Screen(pos, r, life, now)
+	S.Screens[#S.Screens + 1] = { X = pos.x, Y = pos.y, Z = pos.z, R = r, Until = now + life }
+end
+
+--- Whether the segment A-B passes through a standing screen (expired screens are dropped here).
+function S.Blocks(a, b, now)
+	local list = S.Screens
+	local n = #list
+	if n == 0 then return false end
+	now = now or CurTime()
+	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+	local l2 = dx * dx + dy * dy + dz * dz
+	for i = n, 1, -1 do
+		local s = list[i]
+		if now >= s.Until then
+			table.remove(list, i)
+		else
+			local px, py, pz = s.X - a.x, s.Y - a.y, s.Z - a.z
+			local t = l2 > 0 and math.min(1, math.max(0, (px * dx + py * dy + pz * dz) / l2)) or 0
+			local ex, ey, ez = px - dx * t, py - dy * t, pz - dz * t
+			if ex * ex + ey * ey + ez * ez < s.R * s.R then return true end
+		end
+	end
+	return false
+end
+
+local function FriendNear(base, x, y, r)
+	local r2 = r * r
+	for _, u in ipairs(PB.Units.List) do
+		if u.Alive and u.Pos and u.Base == base and (u.Pos.x - x) ^ 2 + (u.Pos.y - y) ^ 2 < r2 then return true end
+	end
+	for _, sq in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
+		if sq.Base == base and sq.Pos and (sq.Pos.x - x) ^ 2 + (sq.Pos.y - y) ^ 2 < r2 then return true end
+	end
+	return false
+end
+
+local function Ground(x, y, z)
+	local tr = util.TraceLine({ start = Vector(x, y, z + 600), endpos = Vector(x, y, z - 1200), mask = MASK_SOLID_BRUSHONLY })
+	return tr.Hit and tr.HitPos or Vector(x, y, z)
+end
+
+local function Smoke(pos, k)
+	-- Three stacks across the screen: the cloud players see is the one the AI cannot see through.
+	for i = -1, 1 do
+		local e = ents.Create("env_smokestack")
+		if IsValid(e) then
+			e:SetPos(Ground(pos.x + i * k.Radius * 0.45, pos.y, pos.z))
+			e:SetKeyValue("InitialState", "1")
+			e:SetKeyValue("SmokeMaterial", "particle/SmokeStack.vmt")
+			e:SetKeyValue("rendercolor", "190 190 185")
+			e:SetKeyValue("renderamt", "255")
+			e:SetKeyValue("BaseSpread", "220") e:SetKeyValue("SpreadSpeed", "40") e:SetKeyValue("Speed", "40")
+			e:SetKeyValue("StartSize", "250") e:SetKeyValue("EndSize", "420") e:SetKeyValue("Rate", "28") e:SetKeyValue("JetLength", "500")
+			e:Spawn()
+			e:Activate()
+			e:Fire("TurnOff", "", k.Life - 4)
+			SafeRemoveEntityDelayed(e, k.Life + 6)
+		end
+	end
+end
+
+--- Buys and fires strike Kind for Base at Pos (a Vector). False when the base cannot pay.
+function S.Call(base, kind, pos, now)
+	local k = S.KINDS[kind]
+	if not (k and IsValid(base) and base:GetPoints() >= k.Cost) then return false end
+	base:SetPoints(base:GetPoints() - k.Cost)
+	now = now or CurTime()
+	if kind == "smoke" then
+		S.Screen(pos, k.Radius, k.Delay + k.Life, now) -- blocks from the call: the shells are already in the air
+		timer.Simple(k.Delay, function() Smoke(pos, k) end)
+	else
+		timer.Simple(k.Delay - 2, function() sound.Play(WHISTLE, pos, 140, 100, 1) end)
+		for _ = 1, k.Shells do
+			local a, r = math.random() * 6.2832, k.Radius * math.sqrt(math.random())
+			timer.Simple(k.Delay + math.random() * k.Spread, function()
+				local p = Ground(pos.x + math.cos(a) * r, pos.y + math.sin(a) * r, pos.z)
+				local ed = EffectData()
+				ed:SetOrigin(p)
+				util.Effect("Explosion", ed, true, true)
+				PB.Blast(p, k.Filler, base, nil)
+				if PB.Amb and PB.Amb.Event then PB.Amb.Event(p, 0, 3) end -- the distant war hears it (sv_ambience)
+			end)
+		end
+	end
+	return true
+end
+
+--- The commander's purchase for a launched assault: Strike = { X, Y, Z (objective), Value (enemy worth there), RX, RY
+--- (where the wave comes from) }. Returns { he = bool, smoke = bool } for what was bought.
+function S.Decide(base, s, now)
+	local got = {}
+	if not (s and (s.Value or 0) > 0) then return got end
+	local dx, dy = (s.RX or s.X) - s.X, (s.RY or s.Y) - s.Y
+	local d = math.sqrt(dx * dx + dy * dy)
+	local sk = S.KINDS.smoke
+	if d > 1 then
+		local back = math.min(sk.BackMax, d * sk.Back)
+		got.smoke = S.Call(base, "smoke", Vector(s.X + dx / d * back, s.Y + dy / d * back, s.Z), now)
+	end
+	local hk = S.KINDS.he
+	if s.Value * HE_SHARE >= hk.Cost and not FriendNear(base, s.X, s.Y, hk.Radius + FRIEND_PAD) then
+		got.he = S.Call(base, "he", Vector(s.X, s.Y, s.Z), now)
+	end
+	if (got.he or got.smoke) and PB.Notify and base.GetFactionName then
+		MsgN("[PB] " .. base:GetFactionName() .. ": " .. (got.he and "barrage" or "") .. (got.he and got.smoke and " and " or "") .. (got.smoke and "smoke screen" or "") .. " on the assault")
+	end
+	return got
+end
