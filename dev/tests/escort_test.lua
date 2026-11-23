@@ -48,6 +48,20 @@ return function(check, root)
 		"commander: one zone written off while another is pushed")
 	check(PB.Intel.MarkValue(theirs, za, CurTime()) == 1 and PB.Intel.MarkValue(mine, za, CurTime() + 200) == 1, "commander: marks are per side and lapse")
 	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed zone is still the side's objective")
+	-- Spotting: the hostile vehicle closest to the player's crosshair, inside the cone and in range.
+	local hostile = function(x, y) return x ~= y end
+	local eye, dir = { x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 }
+	local ahead = { Alive = true, Base = theirs, Pos = { x = 3000, y = 150, z = 0 } }
+	local centre = { Alive = true, Base = theirs, Pos = { x = 5000, y = 20, z = 0 } }
+	local friend = { Alive = true, Base = mine, Pos = { x = 2000, y = 0, z = 0 } }
+	local behind = { Alive = true, Base = theirs, Pos = { x = -2000, y = 0, z = 0 } }
+	local dead = { Alive = false, Base = theirs, Pos = { x = 1000, y = 0, z = 0 } }
+	local farOff = { Alive = true, Base = theirs, Pos = { x = 90000, y = 0, z = 0 } }
+	check(e.SpotPick(eye, dir, { ahead, centre, friend, behind, dead, farOff }, mine, hostile) == centre, "spot: the enemy nearest the crosshair is spotted")
+	check(e.SpotPick(eye, dir, { friend, behind, dead, farOff }, mine, hostile) == nil, "spot: never a friend, a wreck, one behind or out of range")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_net.lua"):find("Mk.Spot[n]", 1, true) and Src("lua/pb/cl_hud.lua"):find("local spotted = net.ReadBool()", 1, true)
+		and Src("lua/pb/sv_escort.lua"):find('concommand.Add("pb_spot"', 1, true), "spot: pb_spot marks it for every HUD")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end

@@ -75,7 +75,7 @@ for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0,
-	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {} }
+	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {}, Spot = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
@@ -147,6 +147,7 @@ net.Receive(PB.Net.Units, function()
 		local w = Words[net.ReadUInt(4)] or ""
 		local count = net.ReadUInt(4)
 		local vet = net.ReadUInt(2)
+		local spotted = net.ReadBool()
 		local t = tac and PB.Tactics[net.ReadUInt(5)]
 		if t then t = PB.L("tactic." .. t:gsub(" ", "_"), t) end
 		local name = role == 0 and PB.L("hud.infantry", "Infantry x%d", count) or (RoleName[role] or "?")
@@ -154,7 +155,7 @@ net.Receive(PB.Net.Units, function()
 		if t then name = name .. " [" .. t .. "]" end
 		local label = w ~= "" and (name .. " - " .. w) or name
 		Us.Label[i] = label
-		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i], Us.Vet[i] = role, t or false, count, w, vet
+		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i], Us.Vet[i], Us.Spot[i] = role, t or false, count, w, vet, spotted
 		Us.LabelW[i] = Measure("PB_Small", label)
 		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
 		Order[i] = i
@@ -439,6 +440,10 @@ local function DrawUnits()
 				if vet > 0 then -- veteran crew: a gold bar per tier above the marker
 					surface.SetDrawColor(255, 200, 60, 255)
 					for v = 1, vet do surface.DrawRect(x - 6, y - 10 - v * 4, 12, 2) end
+				end
+				if Us.Spot[i] then -- spotted by a player: an orange frame around the marker
+					surface.SetDrawColor(255, 150, 60, 255)
+					surface.DrawOutlinedRect(x - 11, y - 11, 22, 22, 2)
 				end
 				surface.SetDrawColor(0, 0, 0, 160)
 				surface.DrawRect(x - 10, y + 10, 20, 3)

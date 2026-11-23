@@ -78,7 +78,51 @@ function E.Ping(ply, zone, kind)
 	return true, best
 end
 
+-- Spotting (pb_spot): the enemy vehicle closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
+-- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general
+-- learns of it and its players hear where it is.
+E.SPOT_RANGE, E.SPOT_COS, E.SPOT_LIFE, E.SPOT_COOLDOWN = 12000, 0.985, 15, 3
+
+--- The live unit hostile to Base nearest the line from Eye along Dir (unit vector), or nil.
+function E.SpotPick(eye, dir, units, base, hostile)
+	local best, bestCos, r2 = nil, E.SPOT_COS, E.SPOT_RANGE * E.SPOT_RANGE
+	for _, u in ipairs(units) do
+		if u.Alive and u.Pos and u.Base ~= base and hostile(base, u.Base) then
+			local dx, dy, dz = u.Pos.x - eye.x, u.Pos.y - eye.y, u.Pos.z - eye.z
+			local d2 = dx * dx + dy * dy + dz * dz
+			if d2 > 1 and d2 < r2 then
+				local c = (dx * dir.x + dy * dir.y + dz * dir.z) / math.sqrt(d2)
+				if c > bestCos then best, bestCos = u, c end
+			end
+		end
+	end
+	return best
+end
+
+local spotAt = setmetatable({}, { __mode = "k" })
+--- Ply spots what they aim at. Returns true and the unit, or false and why (nil: still on cooldown, say nothing).
+function E.Spot(ply, now)
+	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
+	if now < (spotAt[ply] or 0) then return false, nil end
+	spotAt[ply] = now + E.SPOT_COOLDOWN
+	local eye = ply:GetShootPos()
+	local u = E.SpotPick(eye, ply:GetAimVector(), PB.Units.All(), mine, PB.BasesHostile)
+	if u and util.TraceLine({ start = eye, endpos = u.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then u = nil end
+	if not u then return false, "No enemy vehicle in your sights." end
+	u.SpotUntil = now + E.SPOT_LIFE
+	PB.Intel.For(mine):See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+	local m = math.floor(eye:Distance(u.Pos) * 0.01905)
+	PB.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. (u.Role or "vehicle") .. " " .. m .. " m away.", Color(255, 150, 60))
+	return true, u
+end
+
 if concommand then
+	concommand.Add("pb_spot", function(ply)
+		if not IsValid(ply) then return end
+		local ok, why = E.Spot(ply, CurTime())
+		if not ok and why and PB.NotifyPlayer then PB.NotifyPlayer(ply, why) end
+	end, nil, "Spot the enemy vehicle under your crosshair for your side (bind a key to it).")
 	concommand.Add("pb_ping", function(ply, _, args)
 		local idx = tonumber(args and args[1])
 		local ignore = args and args[2] == "ignore"
