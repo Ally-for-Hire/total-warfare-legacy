@@ -226,6 +226,17 @@ function C.Award(ply, kind)
 	return promo
 end
 
+--- Tallies a vehicle death on the library entries (Kills on the killer's design, Losses on the victim's). Returns the
+--- SteamID64 of the player whose enlisted design (sv_insert.lua pb_enlist) made the kill, if any.
+function C.DesignTally(lib, victim, killer)
+	local ve = victim and victim.Entry and lib[victim.Entry.ID]
+	if ve then ve.Losses = (ve.Losses or 0) + 1 end
+	local ke = killer and killer.Entry and lib[killer.Entry.ID]
+	if not ke then return nil end
+	ke.Kills = (ke.Kills or 0) + 1
+	return ke.EnlistedSID
+end
+
 --- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
 function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or C.SOLDIER_BOUNTY end
 
@@ -404,7 +415,21 @@ if hook and hook.Add then
 	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
 	hook.Add("PlayerInitialSpawn", "PB_Career", function(ply) C.Badge(ply) end)
 	hook.Add("PlayerDeath", "PB_Streak", function(ply) C.EndStreak(ply) end)
-	hook.Add("PB_UnitDied", "PB_Career", function(u)
+	hook.Add("PB_UnitDied", "PB_Career", function(u, killerUnit)
+		local lib = PB.Vehicles and PB.Vehicles.Library
+		local sid = lib and C.DesignTally(lib, u, killerUnit)
+		local designer = sid and player and player.GetBySteamID64(sid)
+		if IsValid(designer) then -- a copy of their design scored: a design assist, unless it killed their own side
+			local side = PB.PlayerBase and PB.PlayerBase(designer)
+			if not (IsValid(side) and IsValid(u.Base) and not PB.BasesHostile(side, u.Base)) then
+				local promo = C.Award(designer, "a")
+				local e = killerUnit.Entry
+				if PB.NotifyPlayer then
+					PB.NotifyPlayer(designer, "Your design " .. tostring(e.Name) .. " scored a kill (" .. (PB.Vehicles.Library[e.ID].Kills or 1) .. " total): +" .. C.ASSIST_SCORE
+						.. (promo and (". Promoted to " .. promo .. "!") or "."), Color(255, 220, 90))
+				end
+			end
+		end
 		local p = u.LastPly
 		local killer = IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil
 		if killer then C.OnKill(p, u.Base, u.Price or 100) end

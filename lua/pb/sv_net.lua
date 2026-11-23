@@ -131,7 +131,7 @@ local function BuildShared(now)
 			local p = e.Profile or {}
 			vs[#vs + 1] = {
 				ID = id, Name = e.Name, Role = e.Role, Type = V.Role(e), AcfType = e.RawType, Mobility = e.Mobility,
-				Pack = e.PackName, Author = e.Author, Bundled = e.Bundled, Description = e.Description,
+				Pack = e.PackName, Author = e.Author, Bundled = e.Bundled, Description = e.Description, EnlistedBy = e.EnlistedBy, Kills = e.Kills, Losses = e.Losses,
 				Enabled = e.Enabled, Price = V.Price(e), Cost = p.Cost or e.MetaCost, Profiled = p.Cost ~= nil,
 				Mass = p.Mass or (e.WeightT and e.WeightT * 1000), Caliber = p.Caliber, PW = p.PW, Crew = p.Crew,
 				CostOverride = e.CostOverride, Error = (e.Error or e.Unsupported) and NC.Humanize(e.Error or e.Unsupported) or nil,

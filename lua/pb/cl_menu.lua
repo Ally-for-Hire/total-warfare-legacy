@@ -671,7 +671,8 @@ local function BuildGarage(page, panels)
 		Refill(items, s.Vehicles or {}, function(v) return v.ID end, function(v)
 			local typeValue = (v.Type or "?") .. ((v.Role and v.Role ~= "auto") and (" (" .. LT("override") .. ")") or "")
 			local status = v.Error and v.Error or (v.Enabled and (v.Profiled and LT("ready") or LT("ready - not profiled yet")) or LT("disabled"))
-			local pack = v.Bundled and ((v.Pack or "?") .. (v.Author and (" / " .. v.Author) or "")) or LT("custom file")
+			local pack = v.Bundled and ((v.Pack or "?") .. (v.Author and (" / " .. v.Author) or "")) or v.EnlistedBy and LT("enlisted by %s", v.EnlistedBy) or LT("custom file")
+			if v.Kills or v.Losses then status = status .. "  " .. LT("%d kills, %d lost", v.Kills or 0, v.Losses or 0) end
 			return { v.Name or v.ID, typeValue, v.Mobility or "-", pack, v.Price or "", v.Cost and math.Round(v.Cost) or "-", v.Mass and math.Round(v.Mass / 1000, 1) or "-",
 				v.Caliber and math.Round(v.Caliber) or "-", v.PW and math.Round(v.PW, 1) or "-", v.Crew or "-", status }
 		end)
