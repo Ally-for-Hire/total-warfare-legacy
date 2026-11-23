@@ -55,5 +55,40 @@ return function(check, root)
 	local m2 = setmetatable({ Inserted = true, Owner = me, Alive = true, Ents = {}, Shutdown = function(u) u.Alive = false end }, PB.Units.Meta)
 	m2:Recycle()
 	check(removed == 0 and m2.Alive == false, "insert: a stuck inserted vehicle is released, not recycled")
+	-- Enlist: a copy of your vehicle joins the library (bases buy it); the insert cap does not apply; slots recycle oldest.
+	local wasPlate = ctrl.ACF_LiveData.Baseplate
+	plate.EntIndex, plate.GetPos = function() return 9 end, function() return Vector(0, 0, 50) end
+	ins.MaxCV = { GetInt = function() return 0 end }
+	check(ins.Check(me, hull) == false and ins.Check(me, hull, true) == true, "enlist: the insert cap does not block enlisting")
+	check(ins.EnlistSlot({}, "1", 3) == 1, "enlist: first design takes slot 1")
+	local lib = { [ins.EnlistPath("1", 1)] = { EnlistedAt = 5 }, [ins.EnlistPath("1", 2)] = { EnlistedAt = 2 }, [ins.EnlistPath("1", 3)] = { EnlistedAt = 9 } }
+	check(ins.EnlistSlot(lib, "1", 3) == 2, "enlist: with every slot used the oldest design is replaced")
+	local savedAD, savedFile, savedTrace, wrote, added = AdvDupe2, file, util.TraceLine, nil, nil
+	AdvDupe2 = nil
+	ok, why = ins.Enlist(me)
+	check(ok == false and why:find("Duplicator"), "enlist: refused without AdvDupe2 on the server")
+	local copied
+	AdvDupe2 = { GenerateDupeStamp = function() return {} end, duplicator = { Copy = function(p, head, ents) copied = head ents[9] = { Class = "acf_controller" } end },
+		Encode = function(tab, info, cb) cb("AD2F-data") end }
+	file = { CreateDir = function() end, Write = function(p, d) wrote = { p, d } end, Exists = function() return true end }
+	util.TraceLine = function() return { Hit = true, HitPos = Vector(0, 0, 0) } end
+	local savedV = { Add = PB.Vehicles.Add, Library = PB.Vehicles.Library, Save = PB.Vehicles.Save, Decode = PB.Vehicles.Decode }
+	PB.Vehicles.Library, PB.Vehicles.Save = {}, function() end
+	PB.Vehicles.Add = function(path, name) added = name PB.Vehicles.Library[path] = { ID = path } return true end
+	PB.Vehicles.Decode = function() return {} end
+	ok, why = ins.Enlist(me)
+	local e = PB.Vehicles.Library[ins.EnlistPath("1", 1)]
+	check(ok == true and copied == plate and wrote and wrote[1] == ins.EnlistPath("1", 1) and wrote[2] == "AD2F-data", "enlist: copies from the baseplate and writes the dupe to the player's slot (" .. tostring(why) .. ")")
+	check(e and e.EnlistedBy == "me" and e.EnlistedSID == "1" and added and added:find("me"), "enlist: the library entry names who enlisted it")
+	PB.Vehicles.Decode = function() return nil, "decode failed" end
+	local removedId
+	local savedRemove = PB.Vehicles.Remove
+	PB.Vehicles.Remove = function(id) removedId = id end
+	ok, why = ins.Enlist(me)
+	check(ok == false and removedId and why:find("decode"), "enlist: a copy PB cannot read is dropped again")
+	PB.Vehicles.Remove = savedRemove
+	AdvDupe2, file, util.TraceLine = savedAD, savedFile, savedTrace
+	PB.Vehicles.Add, PB.Vehicles.Library, PB.Vehicles.Save, PB.Vehicles.Decode = savedV.Add, savedV.Library, savedV.Save, savedV.Decode
+	ctrl.ACF_LiveData.Baseplate = wasPlate
 	PB.Units.Create, PB.PlayerBase, PB.NotifyPlayer, PB.Vehicles.RemoveEnts, Color = saved.Create, saved.PlayerBase, saved.Notify, saved.Remove, savedColor
 end

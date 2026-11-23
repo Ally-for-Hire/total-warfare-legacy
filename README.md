@@ -158,6 +158,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   the nearest friendly squad to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
+- **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
+  builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
   `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,

@@ -876,7 +876,8 @@ local function BuildTuning(page, panels)
 
 	local veh = Card(scroll, "Your vehicle")
 	ButtonRow(veh, { { "Give the vehicle I aim at to my side's AI", function() RunConsoleCommand("pb_ai_insert") end },
-		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end } })
+		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end },
+		{ "Enlist my design (bases build copies)", function() RunConsoleCommand("pb_enlist") end } })
 	ButtonRow(veh, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
 		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end } })
 

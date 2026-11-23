@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Enlist your own ACF vehicle (`pb_enlist` or the PB menu): bases build copies of your design for the war.
 - Vehicles built with ACF's suspension tool roll on round wheels even on servers without the Make Spherical addon (they scraped along on flat plates).
 - Armies field tanks again on maps where earlier sessions had written off every vehicle type: those write-offs now last one session only.
 - Contracts can target an enemy squad's officer when the enemy has no vehicle worth one.

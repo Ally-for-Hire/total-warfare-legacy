@@ -4,6 +4,8 @@
 --                  its baseplate, be empty, not already driven by PB; you must have joined a side; at most
 --                  pb_ai_insert_max at once.
 --   pb_ai_recall   every vehicle you gave to the AI is yours again, as it is.
+--   pb_enlist      aim at your vehicle (same rules, no cap): an AdvDupe2 copy joins the vehicle library, so bases buy and
+--                  field your design. Each player keeps I.ENLIST_MAX designs; a new one replaces the oldest.
 -- PB never removes an inserted vehicle: recycling, despawning or its death only release it (no supply refund). Its parts
 -- stay owned by the player; ACF legality and crew rules apply as to every vehicle.
 
@@ -26,7 +28,8 @@ local function Seated(ent)
 end
 
 --- Can Ply give the vehicle Ent belongs to to the AI? Returns true, contraption, controller, parts; or false, reason.
-function I.Check(ply, ent)
+--- AnyCount skips the insert cap (enlisting copies the vehicle, the player keeps it).
+function I.Check(ply, ent, anyCount)
 	if not IsValid(ent) then return false, "Aim at your ACF vehicle." end
 	local con = ent.CFW_GetContraption and ent:CFW_GetContraption()
 	if not (con and istable(con.ents)) then return false, "That is not part of a vehicle." end
@@ -45,7 +48,7 @@ function I.Check(ply, ent)
 			entList[#entList + 1] = e
 		end
 	end
-	if I.Count(ply) >= I.MaxCV:GetInt() then return false, "You already have " .. I.Count(ply) .. " vehicles with the AI (pb_ai_insert_max)." end
+	if not anyCount and I.Count(ply) >= I.MaxCV:GetInt() then return false, "You already have " .. I.Count(ply) .. " vehicles with the AI (pb_ai_insert_max)." end
 	return true, con, ctrl, entList
 end
 
@@ -61,6 +64,59 @@ function I.Insert(ply, base)
 	local u = PB.Units.Create(base, entry, entList, { ctrl })
 	u.Inserted, u.Owner, u.ActivateAt, u.Price = true, ply, CurTime(), 0
 	return true, u
+end
+
+I.ENLIST_MAX, I.ENLIST_DIR = 3, "pb_vehicles/enlisted"
+
+function I.EnlistPath(sid, slot) return I.ENLIST_DIR .. "/" .. sid .. "_" .. slot .. ".txt" end
+
+--- Slot for Sid's next design: the first free one, else the oldest.
+function I.EnlistSlot(lib, sid, max)
+	local oldest, at
+	for slot = 1, max do
+		local e = lib[I.EnlistPath(sid, slot)]
+		if not e then return slot end
+		if not at or (e.EnlistedAt or 0) < at then oldest, at = slot, e.EnlistedAt or 0 end
+	end
+	return oldest
+end
+
+--- Copies the vehicle under Ply's crosshair into the library through AdvDupe2's own copier and encoder (the same file its
+--- tool saves), so every base can buy it. Returns true, library id; or false, reason.
+function I.Enlist(ply)
+	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
+	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Copy and AdvDupe2.Encode) then
+		return false, "Enlisting needs Advanced Duplicator 2 on the server."
+	end
+	local tr = ply:GetEyeTrace()
+	local ok, ctrlOrWhy, ctrl = I.Check(ply, tr and tr.Entity, true)
+	if not ok then return false, ctrlOrWhy end
+	local plate = PB.ACFLink(ctrl:GetTable(), "Baseplate")
+	local at = plate:GetPos()
+	local tab = { Entities = {}, Constraints = {}, HeadEnt = { Index = plate:EntIndex(), Pos = at }, Description = "Enlisted by " .. ply:Nick() }
+	local g = util.TraceLine({ start = at + Vector(0, 0, 1), endpos = at - Vector(0, 0, 50000), mask = MASK_NPCWORLDSTATIC })
+	tab.HeadEnt.Z = g.Hit and math.abs(at.z - g.HitPos.z) or 0
+	AdvDupe2.duplicator.Copy(ply, plate, tab.Entities, tab.Constraints, at)
+	local keys, sorted = {}, {}
+	for k in pairs(tab.Constraints) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	for i2, k in ipairs(keys) do sorted[i2] = tab.Constraints[k] end
+	tab.Constraints = sorted
+	local v, sid, data = PB.Vehicles, tostring(ply:SteamID64()), nil
+	AdvDupe2.Encode(tab, AdvDupe2.GenerateDupeStamp(ply), function(s) data = s end)
+	if not data then return false, "AdvDupe2 could not encode it." end
+	local slot = I.EnlistSlot(v.Library, sid, I.ENLIST_MAX)
+	local path = I.EnlistPath(sid, slot)
+	file.CreateDir(I.ENLIST_DIR)
+	file.Write(path, data)
+	local added, why = v.Add(path, ply:Nick() .. "'s build " .. slot)
+	if not added then return false, why end
+	local e = v.Library[path]
+	e.EnlistedBy, e.EnlistedSID, e.EnlistedAt, e.Enabled = ply:Nick(), sid, os.time(), true
+	local readable, decodeErr = v.Decode(e)
+	if not readable then v.Remove(path) return false, "PB cannot field it: " .. tostring(decodeErr) end
+	v.Save()
+	return true, path
 end
 
 --- Hands an inserted vehicle back: PB stops driving it and forgets it; nothing is removed.
@@ -95,6 +151,13 @@ if concommand then
 		local n = I.Recall(ply)
 		if PB.NotifyPlayer and n == 0 then PB.NotifyPlayer(ply, "The AI is not driving any of your vehicles.") end
 	end, nil, "Take back every vehicle you gave to the PB AI.")
+	concommand.Add("pb_enlist", function(ply)
+		local ok, r = I.Enlist(ply)
+		if PB.NotifyPlayer then
+			PB.NotifyPlayer(ply, ok and "Your design is enlisted: bases now build copies of it for the war. Keep your original." or r,
+				ok and Color(130, 230, 140) or Color(255, 110, 90))
+		end
+	end, nil, "Enlist the ACF vehicle you are aiming at: bases build copies of your design.")
 end
 if hook then
 	hook.Add("PlayerDisconnected", "PB_InsertRelease", function(ply) I.Recall(ply) end)
