@@ -186,16 +186,24 @@ function Inf.SmokeDue(squad, now, hid)
 	return true
 end
 
+--- A small debris prop of Model at Pos (grenades, charges); nil when the entity limit refuses it.
+local function Prop(model, pos, ang)
+	local e = ents.Create("prop_physics")
+	if not IsValid(e) then return end
+	e:SetModel(model)
+	e:SetPos(pos)
+	if ang then e:SetAngles(ang) end
+	e:Spawn()
+	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	return e
+end
+
 --- Soldier N throws a grenade at To (Frag: a frag, else smoke). True when thrown.
 function Inf.Throw(n, to, frag)
 	if not IsValid(n) then return false end
 	local from = n:EyePos()
-	local e = ents.Create("prop_physics")
-	if not IsValid(e) then return false end
-	e:SetModel(frag and Inf.FRAG_MODEL or Inf.NADE_MODEL)
-	e:SetPos(from + (to - from):GetNormalized() * 20)
-	e:Spawn()
-	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local e = Prop(frag and Inf.FRAG_MODEL or Inf.NADE_MODEL, from + (to - from):GetNormalized() * 20)
+	if not e then return false end
 	local ph = e:GetPhysicsObject()
 	if IsValid(ph) then ph:SetVelocity(Inf.NadeVel(from, to, Inf.NADE_FLIGHT, -physenv.GetGravity().z)) ph:AddAngleVelocity(Vector(300, 200, 0)) end
 	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
@@ -203,11 +211,8 @@ function Inf.Throw(n, to, frag)
 		if not IsValid(e) then return end
 		local p = e:GetPos()
 		if frag then
-			local fx = EffectData()
-			fx:SetOrigin(p)
-			util.Effect("Explosion", fx, true, true)
 			e:Remove()
-			PB.Blast(p, Inf.FRAG_FILLER, IsValid(n) and n or nil, nil)
+			PB.Boom(p, Inf.FRAG_FILLER, IsValid(n) and n or nil)
 			return
 		end
 		e:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
@@ -323,13 +328,8 @@ function Inf.SatchelTarget(squad, targets, now, hostile)
 end
 --- Soldier (or player) N plants a charge on Ent, a vehicle of side Side (nil: nobody clears it).
 function Inf.Plant(n, ent, side)
-	local e = ents.Create("prop_physics")
-	if not IsValid(e) then return false end
-	e:SetModel(Inf.SATCHEL_MODEL)
-	e:SetPos(ent:NearestPoint(n:EyePos()))
-	e:SetAngles(n:GetAngles())
-	e:Spawn()
-	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local e = Prop(Inf.SATCHEL_MODEL, ent:NearestPoint(n:EyePos()), n:GetAngles())
+	if not e then return false end
 	e:SetParent(ent)
 	e.PB_Satchel = true
 	Inf.Charges[#Inf.Charges + 1] = { Ent = e, Side = side, Pos = e:GetPos() }
@@ -339,10 +339,7 @@ function Inf.Plant(n, ent, side)
 		if not IsValid(e) then return end
 		local p = e:GetPos()
 		e:Remove()
-		local fx = EffectData()
-		fx:SetOrigin(p)
-		util.Effect("Explosion", fx, true, true)
-		PB.Blast(p, Inf.SATCHEL_FILLER, IsValid(n) and n or nil, nil)
+		PB.Boom(p, Inf.SATCHEL_FILLER, IsValid(n) and n or nil)
 	end)
 	return true
 end

@@ -96,5 +96,5 @@ return function(check, root)
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
 	check(Src("sv_infantry_cover.lua"):find('"PlayerUse", "PB_Satchel"', 1, true) and Src("sv_infantry_cover.lua"):find("e.PB_Satchel = true", 1, true), "satchel: planted charges can be used")
-	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("PB.Blast(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
+	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("PB.Boom(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
 end

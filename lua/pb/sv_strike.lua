@@ -44,6 +44,14 @@ function PB.Blast(pos, filler, attacker, inflictor)
 	if PB.Fort and PB.Fort.Wreck then PB.Fort.Wreck(pos, PB.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
 end
 
+--- PB.Blast seen and heard: an explosion effect at Pos, then the blast (grenades, satchel charges, mines).
+function PB.Boom(pos, filler, attacker)
+	local fx = EffectData()
+	fx:SetOrigin(pos)
+	util.Effect("Explosion", fx, true, true)
+	PB.Blast(pos, filler, attacker)
+end
+
 --- A screen of radius R at Pos for Life s from Now.
 function S.Screen(pos, r, life, now)
 	S.Screens[#S.Screens + 1] = { X = pos.x, Y = pos.y, Z = pos.z, R = r, Until = now + life }

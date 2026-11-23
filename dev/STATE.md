@@ -401,6 +401,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 385 | A planted satchel (384) had no counter once it was on the hull | Tear-off: planted charges carry e.PB_Satchel; `PlayerUse "PB_Satchel"` calls `Inf.TearOff`, which removes the charge (its fuse timer then finds nothing to blow) and tells the player; tip says how | nade_test.lua (2 checks); not seen live |
 | 386 | Players had mines but no way to do what PB riflemen now do to a parked tank | `pb_satchel` (sv_infantry_cover.lua `Inf.PlayerSatchel`, check `Inf.CanSatchel`): on foot, eye trace within PLAYER_SATCHEL_R=120 of a hostile PB unit part (ent.PB_Unit) or a hostile player's prop (CPPIGetOwner), SATCHEL_COST=15 side supply, one per PLAYER_SATCHEL_EVERY=30 s; reuses `Inf.Plant` (blast credited to the player); cl_menu button, README, tip | nade_test.lua (2 checks); not seen live |
 | 387 | Only a player could clear a planted charge; tips_test searched a hand-kept file list and let a new command slip (386 first commit) | Charges remember their vehicle's side (`Inf.Plant(n, ent, side)`, `Inf.Charges`); the satchel tick has the nearest friendly soldier within CLEAR_REACH=600 (`Inf.ChargeClearer`, never prisoners or enemies) run to it and tear it off within CLEAR_R=120, telling the side; tips_test now scans every lua/pb source | nade_test.lua (3 checks), tips_test.lua; not seen live |
+| 388 | Frag and satchel each built their own prop and explosion effect; mines blew with no effect at all | Condense: `PB.Boom(pos, filler, attacker)` (sv_strike.lua: Explosion effect + PB.Blast) used by frags, satchels and mines; one local `Prop(model, pos, ang)` builds grenade and charge props | fort_test, nade_test source checks; not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1169,6 +1170,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 388 condense: one PB.Boom for grenades, charges and mines (mines now visibly explode).
 - 2026-11-23: STATE 387 friendly infantry tear charges off their side's vehicles; tips test scans all sources.
 - 2026-11-23: STATE 386 pb_satchel: players plant charges on enemy vehicles.
 - 2026-11-23: STATE 385 satchel tear-off: players pull planted charges off with Use.

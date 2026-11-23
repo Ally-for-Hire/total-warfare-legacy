@@ -125,7 +125,7 @@ local function Blow(i, defused)
 		ed:SetOrigin(pos)
 		util.Effect("ThumperDust", ed, true, true)
 	else
-		PB.Blast(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)
+		PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)
 	end
 	local now, known = CurTime(), F.Known
 	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
