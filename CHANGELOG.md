@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Salvage: walk up to a wreck (or have infantry nearby) to strip it for 15 % of the vehicle's price in supply for your side.
 - Crews bail out: when an AI vehicle is knocked out, its surviving ACF crew climb out of the wreck and run for home. A veteran crew that makes it back takes the base's next vehicle, veterancy and all.
 - Minefields: once a held zone is fortified, its engineers bury anti-tank mines on the enemy approach. Hostile vehicles, players' included, set them off; once one blows, enemy vehicles route around that field for 10 minutes. Enemy infantry defuse mines they reach, and a shot mine goes off where it lies.
 - Enlist your own ACF vehicle (`pb_enlist` or the PB menu): bases build copies of your design for the war; every kill a copy makes earns you a design assist, and the Garage shows each design's kills and losses.

@@ -3,6 +3,9 @@
 -- for pb_supply_drop supply; a player among the claimers gets a contract kill on their career. Every client sees it
 -- (Global2 vector PB_Drop; zero = none) on the HUD and the war map. It goes when the hot zone moves on.
 -- Each side sends its nearest free vehicle (u.Errand, which generals leave alone) to grab it.
+-- Salvage: a dead PB vehicle's wreck, while it lies there (pb_wreck_time), can be stripped by men on foot: the first side
+-- with a squad (not a bailed crew running home) or a player out of a vehicle within SALVAGE_R of it and no hostile one there gets SALVAGE_SHARE of the
+-- vehicle's price (a player among them an assist on their career), and the wreck is cleared away.
 
 PB = PB or {}
 PB.Drop = PB.Drop or {}
@@ -22,6 +25,26 @@ function D.Claimer(pos, r, list, hostile)
 		end
 	end
 	return side, ply
+end
+
+D.SALVAGE_R, D.SALVAGE_SHARE, D.WRECKS_MAX = 350, 0.15, 16
+D.Wrecks = D.Wrecks or {} -- { Pos, Price, Name, Ents, Until }
+
+--- Strips every wreck of Wrecks a side alone claims from List (contenders on foot) and drops the cleared-away ones.
+--- Returns { {Wreck, Side, Ply, Supply}, ... }.
+function D.Salvage(wrecks, list, now, hostile)
+	local out = {}
+	for i = #wrecks, 1, -1 do
+		local w = wrecks[i]
+		if w.Until <= now then table.remove(wrecks, i) else
+			local side, ply = D.Claimer(w.Pos, D.SALVAGE_R, list, hostile)
+			if side then
+				table.remove(wrecks, i)
+				out[#out + 1] = { Wreck = w, Side = side, Ply = ply, Supply = math.floor((w.Price or 100) * D.SALVAGE_SHARE) }
+			end
+		end
+	end
+	return out
 end
 
 --- How far from the centre of a zone of radius R a crate lands: inside a unit's claim reach while it takes the zone.
@@ -111,5 +134,36 @@ local function Claim()
 	Clear()
 end
 
-if hook and hook.Add then hook.Add("PB_HotZone", "PB_Drop", D.Spawn) end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("drop_claim", 2, Claim) end
+local Foot = {}
+local function SalvageTick()
+	if #D.Wrecks == 0 then return end
+	local n = 0
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if s.Pos and IsValid(s.Base) and not s.Bailed then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = s.Pos, s.Base, nil end
+	end
+	for _, p in ipairs(player.GetHumans()) do
+		local b = p:Alive() and not p:InVehicle() and PB.PlayerBase(p)
+		if IsValid(b) then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = p:GetPos(), b, p end
+	end
+	for i = n + 1, #Foot do Foot[i] = nil end
+	for _, r in ipairs(D.Salvage(D.Wrecks, Foot, CurTime(), PB.BasesHostile)) do
+		r.Side:SetPoints(r.Side:GetPoints() + r.Supply)
+		PB.Vehicles.RemoveEnts(r.Wreck.Ents)
+		if IsValid(r.Ply) and PB.Campaign then PB.Campaign.Award(r.Ply, "a") end
+		if PB.NotifySide then PB.NotifySide(r.Side, (IsValid(r.Ply) and r.Ply:Nick() or "Your infantry") .. " salvaged the " .. tostring(r.Wreck.Name) .. " wreck: +" .. r.Supply .. " supply.", Color(255, 200, 60)) end
+	end
+end
+
+if hook and hook.Add then
+	hook.Add("PB_HotZone", "PB_Drop", D.Spawn)
+	hook.Add("PB_UnitDied", "PB_Salvage", function(u)
+		if u.Inserted or not u.Pos then return end
+		if #D.Wrecks >= D.WRECKS_MAX then table.remove(D.Wrecks, 1) end
+		D.Wrecks[#D.Wrecks + 1] = { Pos = Vector(u.Pos.x, u.Pos.y, u.Pos.z), Price = u.Price or 100, Name = u.Entry and u.Entry.Name or "vehicle",
+			Ents = u.Ents, Until = CurTime() + PB.CV.WreckTime:GetFloat() - 1 }
+	end)
+end
+if PB.Sched and PB.Sched.Every then
+	PB.Sched.Every("drop_claim", 2, Claim)
+	PB.Sched.Every("salvage", 2, SalvageTick)
+end

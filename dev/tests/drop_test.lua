@@ -27,4 +27,11 @@ return function(check, root)
 	check(Src("lua/pb/sv_drop.lua"):find("u:SetOrder", 1, true) and Src("lua/pb/sv_drop.lua"):find("Errand", 1, true), "drop: each side sends a vehicle for the crate")
 	check(Src("lua/pb/sv_commander.lua"):find("u.Errand", 1, true) and Src("lua/pb/sv_intel.lua"):find("u.Errand", 1, true), "drop: generals leave a crate runner to its errand")
 	check(not Src("lua/pb/sv_drop.lua"):find("PB_DropAt", 1, true) and not Src("lua/pb/cl_hud.lua"):find("ClientsideModel(HELI", 1, true), "drop: no drawn-only helicopter; the crate is a real prop on the ground")
+	-- Salvage: infantry or a player on foot strip a wreck for a share of its price; vehicles do not, rivals block it.
+	local s1, s2 = {}, {}
+	local function H(x, y) return x ~= y end
+	local wrecks = { { Pos = Vector(0, 0, 0), Price = 200, Until = 100 }, { Pos = Vector(5000, 0, 0), Price = 100, Until = 100 }, { Pos = Vector(9000, 0, 0), Price = 100, Until = 5 } }
+	local got = PB.Drop.Salvage(wrecks, { { Pos = Vector(100, 0, 0), Side = s1 }, { Pos = Vector(5100, 0, 0), Side = s1 }, { Pos = Vector(5050, 0, 0), Side = s2 } }, 10, H)
+	check(#got == 1 and got[1].Side == s1 and got[1].Supply == math.floor(200 * PB.Drop.SALVAGE_SHARE), "salvage: a side alone at a wreck strips it for a share of its price")
+	check(#wrecks == 1 and wrecks[1].Pos.x == 5000, "salvage: stripped and cleared-away wrecks leave the list; a contested one stays")
 end
