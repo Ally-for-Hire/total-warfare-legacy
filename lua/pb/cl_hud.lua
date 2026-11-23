@@ -548,6 +548,26 @@ local function DrawContract(now)
 	Text(ContractLabel, x - tw / 2, y + 12, 255, 200, 60, 255)
 end
 
+-- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.
+local RoundLabel, RoundLabelAt = "", 0
+local function DrawRound(now)
+	local at = GetGlobal2Float("PB_RoundAt", 0)
+	if at <= 0 then return end
+	local b = GetGlobal2Entity("PB_RoundSide", NULL)
+	if not IsValid(b) then return end
+	if now >= RoundLabelAt then
+		RoundLabelAt = now + 0.25
+		local left = max(0, at - now)
+		RoundLabel = PB.L("hud.round", "%s wins the day in %d:%02d", b.GetFactionName and b:GetFactionName() or "?", floor(left / 60), floor(left % 60))
+	end
+	local c = FactionColor(b)
+	local tw = Measure("PB_Score", RoundLabel)
+	local x, y = floor((ScrW() - tw) / 2), 12
+	surface.SetDrawColor(0, 0, 0, 170)
+	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	Text(RoundLabel, x, y, c.r, c.g, c.b, 255)
+end
+
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -557,6 +577,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	if scores then DrawScores() end
 	DrawZones()
 	DrawContract(now)
+	DrawRound(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudIntel:GetBool() then

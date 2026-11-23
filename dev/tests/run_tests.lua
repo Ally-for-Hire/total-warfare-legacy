@@ -1507,9 +1507,9 @@ do
 		if (St.GcCycles or 0) > C0 then break end
 	end
 	Check((St.GcCycles or 0) > C0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)") -- os.clock may read 0 ms
-	-- A tick the OS preempts mid-step reads long on a millisecond clock (the gate runs five suites at once): a rare
-	-- outlier is tolerated, a budget the collector ignores is not.
-	Check(Over <= math.max(1, Ticks * 0.02), string.format("idle GC: ticks spend about GcMs at most (%d of %d over 3x, worst %.2f ms)", Over, Ticks, Worst))
+	-- The cycle's atomic phase is one uninterruptible step, and a tick the OS preempts mid-step reads long on a
+	-- millisecond clock (the gate runs five suites at once): two such ticks are tolerated, a budget ignored is not.
+	Check(Over <= math.max(2, Ticks * 0.02), string.format("idle GC: ticks spend about GcMs at most (%d of %d over 3x, worst %.2f ms)", Over, Ticks, Worst))
 	Sched.GcMs = SavedGcMs
 end
 

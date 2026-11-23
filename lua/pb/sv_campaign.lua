@@ -214,10 +214,15 @@ local function RoundTick()
 	local owners = {}
 	for _, z in ipairs(PB.Zones.All()) do local o = z:GetOwnerBase() owners[#owners + 1] = IsValid(o) and o or false end
 	local ev = C.RoundStep(st, C.Dominant(owners), 5)
+	if SetGlobal2Float then -- the HUD's round clock (cl_hud.lua): when the holder wins, and who; 0 when nobody holds
+		SetGlobal2Float("PB_RoundAt", st.Dom and CurTime() + C.ROUND_HOLD - st.Hold or 0)
+		SetGlobal2Entity("PB_RoundSide", st.Dom or NULL)
+	end
 	if ev == "warn" and PB.Notify then
 		PB.Notify(st.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
 	elseif ev == "win" then
 		st.Over = true
+		if SetGlobal2Float then SetGlobal2Float("PB_RoundAt", 0) end
 		C.EndDay(st.Winner)
 		C.Scored = true
 		if PB.Notify then PB.Notify(st.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end

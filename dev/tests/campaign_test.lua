@@ -59,6 +59,8 @@ return function(check, root)
 	camp.RoundStep(st, wb, camp.ROUND_HOLD - 1)
 	check(camp.RoundStep(st, wb, 2) == "win" and st.Winner == wb, "round: holding long enough wins the day")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_campaign.lua"):find('SetGlobal2Float("PB_RoundAt"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Float("PB_RoundAt"', 1, true),
+		"round: the HUD shows who is about to win the day and when")
 	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
 end
