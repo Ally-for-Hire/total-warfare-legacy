@@ -196,6 +196,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, the unseen ghost and rescue, fake drive). |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
+| `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
 | `lua/pb/sv_debug.lua` | PB flight recorder (server). |
 | `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |

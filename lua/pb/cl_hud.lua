@@ -525,6 +525,29 @@ local function DrawRadio(now)
 	end
 end
 
+-- The side's contract target (sv_contract.lua, NW2 "PB_Contract"; zero = none): a gold diamond and its distance.
+local ContractLabel, ContractAt = "", 0
+local function DrawContract(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	local v = lp:GetNW2Vector("PB_Contract", vector_origin)
+	if v.x == 0 and v.y == 0 and v.z == 0 then return end
+	if now >= ContractAt then
+		ContractAt = now + 0.5
+		ContractLabel = PB.L("hud.contract", "CONTRACT  %d m", floor(lp:GetPos():Distance(v) * 0.01905))
+	end
+	ScreenPos:SetUnpacked(v.x, v.y, v.z + 220)
+	local s = ScreenPos:ToScreen()
+	if not s.visible then return end
+	local x, y = s.x, s.y
+	surface.SetDrawColor(0, 0, 0, 200)
+	surface.DrawRect(x - 9, y - 9, 18, 18)
+	surface.SetDrawColor(255, 200, 60, 255)
+	surface.DrawOutlinedRect(x - 7, y - 7, 14, 14, 2)
+	local tw = Measure("PB_Small", ContractLabel)
+	Text(ContractLabel, x - tw / 2, y + 12, 255, 200, 60, 255)
+end
+
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -533,6 +556,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	local scores = HudScores:GetBool() and Bs.N > 0
 	if scores then DrawScores() end
 	DrawZones()
+	DrawContract(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudIntel:GetBool() then

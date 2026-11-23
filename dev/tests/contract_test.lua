@@ -1,0 +1,26 @@
+-- Contracts (sv_contract.lua): each side with players is offered the enemy's most valuable vehicle as a target. Its
+-- death pays the side half its price, and a player who kills it gets a contract on their career.
+return function(check, root)
+	dofile(root .. "lua/pb/sv_campaign.lua")
+	dofile(root .. "lua/pb/sv_contract.lua")
+	local ct, camp = PB.Contract, PB.Campaign
+	local mine, foe, ally = { Valid = true }, { Valid = true }, { Valid = true }
+	local savedHostile = PB.BasesHostile
+	PB.BasesHostile = function(a, b) return a ~= b and not (a == mine and b == ally) and not (a == ally and b == mine) end
+	local cheap = { Alive = true, Activated = true, Base = foe, Price = 100 }
+	local rich = { Alive = true, Activated = true, Base = foe, Price = 900 }
+	local friend = { Alive = true, Activated = true, Base = ally, Price = 2000 }
+	local dead = { Alive = false, Activated = true, Base = foe, Price = 5000 }
+	check(ct.Pick(mine, { cheap, rich, friend, dead }) == rich, "contract: the enemy's most valuable live vehicle is the target")
+	check(ct.Pick(mine, { friend }) == nil, "contract: never an ally")
+	check(ct.Reward(rich) == 450, "contract: the reward is half the target's price")
+	local r = camp.Clean(nil)
+	camp.Credit(r, "1", "Ana", "v")
+	local rec = camp.Credit(r, "1", "Ana", "c")
+	check(rec.CK == 1 and rec.Score == camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "contract: a contract kill counts on the career on top of the vehicle")
+	check(camp.Clean({ Players = { ["1"] = { Name = "A", CK = 2 } } }).Players["1"].Score == 2 * camp.CONTRACT_SCORE, "contract: contract kills survive the save")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/cl_hud.lua"):find('GetNW2Vector("PB_Contract"', 1, true) and Src("lua/pb/cl_warmap.lua"):find('GetNW2Vector("PB_Contract"', 1, true),
+		"contract: the target is marked on the HUD and the war map")
+	PB.BasesHostile = savedHostile
+end

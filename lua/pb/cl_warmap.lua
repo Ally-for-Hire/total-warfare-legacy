@@ -393,6 +393,14 @@ function PANEL:Paint(w, h)
 		else Ring(ox + x, oy + y, r, 24, 0, 6.2832, 200, 200, 195, 170) end
 	end
 
+	-- The side's contract target (sv_contract.lua): a pulsing gold ring.
+	local lp = LocalPlayer()
+	local cv = IsValid(lp) and lp:GetNW2Vector("PB_Contract", vector_origin)
+	if cv and (cv.x ~= 0 or cv.y ~= 0) then
+		local x, y = WM.ToView(cx, cy, half, size, cv.x, cv.y)
+		Ring(ox + x, oy + y, 9 + 3 * pulse, 16, 0, 6.2832, 255, 200, 60, 255)
+	end
+
 	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.
 	for i = 1, self.Nz do
 		local x, y = WM.ToView(cx, cy, half, size, self.Zx[i], self.Zy[i])

@@ -3,15 +3,18 @@
 -- with their name, colour and rank (Rank: 3 + half the win margin, Regular..Ace). A war's end, a map change or a
 -- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
 -- tested; the save is untrusted input (Clean).
--- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, Score } from kills on PB vehicles (VK)
--- and soldiers (SK); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
+-- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, CK, Score } from kills on PB vehicles
+-- (VK), soldiers (SK) and contract targets (CK, sv_contract.lua); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
 -- (Bounty: a quarter of a vehicle's price, SOLDIER_BOUNTY a soldier).
 
 PB.Campaign = PB.Campaign or {}
 local C = PB.Campaign
 C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "pb_bases/campaign.json", 16, 100000, 256
-C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE = 5, 5, 0.25
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE = 5, 5, 0.25, 20
 C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
+
+--- A career's score from its kills.
+function C.ScoreOf(p) return p.VK * C.VEHICLE_SCORE + p.SK + p.CK * C.CONTRACT_SCORE end
 
 local function Count(x) return type(x) == "number" and x == x and math.Clamp(math.floor(x), 0, C.MAX_COUNT) or 0 end
 local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
@@ -25,8 +28,9 @@ function C.Clean(data)
 	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
 		if np >= C.MAX_PLAYERS then break end
 		if type(sid) == "string" and #sid <= 24 and type(p) == "table" and type(p.Name) == "string" and #p.Name <= 32 then
-			local vk, sk = Count(p.VK), Count(p.SK)
-			out.Players[sid] = { Name = p.Name, VK = vk, SK = sk, Score = vk * C.VEHICLE_SCORE + sk }
+			local rec = { Name = p.Name, VK = Count(p.VK), SK = Count(p.SK), CK = Count(p.CK) }
+			rec.Score = C.ScoreOf(rec)
+			out.Players[sid] = rec
 			np = np + 1
 		end
 	end
@@ -99,15 +103,15 @@ function C.Title(score)
 	return t
 end
 
---- Puts a kill (Kind "v" vehicle, "s" soldier) on player Sid's record. Returns the record and the new title when
+--- Puts a kill (Kind "v" vehicle, "s" soldier, "c" contract target) on player Sid's record. Returns the record and the new title when
 --- this kill earned one.
 function C.Credit(roster, sid, name, kind)
 	local p = roster.Players[sid]
-	if not p then p = { Name = name, VK = 0, SK = 0, Score = 0 } roster.Players[sid] = p end
+	if not p then p = { Name = name, VK = 0, SK = 0, CK = 0, Score = 0 } roster.Players[sid] = p end
 	p.Name = string.sub(tostring(name), 1, 32)
 	local before = C.Title(p.Score)
-	if kind == "v" then p.VK = p.VK + 1 else p.SK = p.SK + 1 end
-	p.Score = p.VK * C.VEHICLE_SCORE + p.SK
+	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 else p.SK = p.SK + 1 end
+	p.Score = C.ScoreOf(p)
 	local after = C.Title(p.Score)
 	return p, after ~= before and after or nil
 end

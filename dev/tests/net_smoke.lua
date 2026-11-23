@@ -67,7 +67,7 @@ RunConsoleCommand = function(...) RunConsoleCommand_Log = RunConsoleCommand_Log 
 Derma_Query = function() end
 Derma_StringRequest = function() end
 FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER, CLIENT = 1, 2, 4, false, true
-LocalPlayer = function() return { Valid = true } end
+LocalPlayer = function() return { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetNW2Vector = function(_, _, d) return d end } end
 function unpack_safe(t) return unpack(t) end
 
 -- Catch-all Derma/surface proxy: any method call returns another proxy; any field read returns a proxy function.
