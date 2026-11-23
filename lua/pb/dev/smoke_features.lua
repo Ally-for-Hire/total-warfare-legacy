@@ -75,6 +75,25 @@ else
 		end
 		return "no fort"
 	end)
+	Step("medic", function() ply:SetHealth(50) return PB.Resupply.Medic(ply, now + 100) end)
+	Step("frag", function()
+		local s = PB.Infantry.Squads[1]
+		local n = s and s.Members[1]
+		if not IsValid(n) then return false, "no squad" end
+		return PB.Infantry.Throw(n, n:GetPos() + n:GetForward() * 400, true), tostring(n:GetPos())
+	end)
+	Step("vet_squad", function()
+		local s = PB.Infantry.Squads[1]
+		if not s then return false, "no squad" end
+		PB.Infantry.CreditKill(s) PB.Infantry.CreditKill(s)
+		return "vet " .. tostring(s.Vet), s.Kills .. " kills"
+	end)
+	Step("merge", function() return #PB.Infantry.MergePlan(PB.Infantry.Squads) .. " pairs to merge" end)
+	Step("orders", function()
+		local e = EnemyOf(mine)
+		if not e then return false, "no enemy unit" end
+		return #PB.Escort.OrdersReveal(PB.Units.All(), e.Base, e.Pos) .. " forces an officer there would give away"
+	end)
 	Step("report", function() local b = PB.Campaign.Report(PB.Campaign.Today) return b and b.Name, b and b.Score end)
 end
 file.CreateDir("pb_live")
