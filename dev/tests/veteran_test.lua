@@ -14,4 +14,7 @@ return function(check, root)
 	tier, u.Kills = 3, 9
 	u:FollowBase()
 	check(u.Diff == PB.Difficulty[4], "veteran: never past Ace")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_net.lua"):find("Mk.Vet[n] = u.VetLevel", 1, true) and Src("lua/pb/cl_hud.lua"):find("local vet = net.ReadUInt(2)", 1, true),
+		"veteran: the HUD marks veteran crews")
 end

@@ -75,7 +75,7 @@ for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0,
-	Role = {}, Tac = {}, Count = {}, Word = {} }
+	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
@@ -146,13 +146,15 @@ net.Receive(PB.Net.Units, function()
 		Us.Eng[i] = net.ReadBool()
 		local w = Words[net.ReadUInt(4)] or ""
 		local count = net.ReadUInt(4)
+		local vet = net.ReadUInt(2)
 		local t = tac and PB.Tactics[net.ReadUInt(5)]
 		if t then t = PB.L("tactic." .. t:gsub(" ", "_"), t) end
 		local name = role == 0 and PB.L("hud.infantry", "Infantry x%d", count) or (RoleName[role] or "?")
+		if vet > 0 then name = (vet == 1 and PB.L("hud.veteran", "Veteran %s", name) or PB.L("hud.elite", "Elite %s", name)) end
 		if t then name = name .. " [" .. t .. "]" end
 		local label = w ~= "" and (name .. " - " .. w) or name
 		Us.Label[i] = label
-		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i] = role, t or false, count, w
+		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i], Us.Vet[i] = role, t or false, count, w, vet
 		Us.LabelW[i] = Measure("PB_Small", label)
 		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
 		Order[i] = i
@@ -433,6 +435,11 @@ local function DrawUnits()
 				surface.DrawRect(x - 8, y - 8, 16, 16)
 				surface.SetDrawColor(c.r, c.g, c.b, 255)
 				surface.DrawRect(x - 6, y - 6, 12, 12)
+				local vet = Us.Vet[i] or 0
+				if vet > 0 then -- veteran crew: a gold bar per tier above the marker
+					surface.SetDrawColor(255, 200, 60, 255)
+					for v = 1, vet do surface.DrawRect(x - 6, y - 10 - v * 4, 12, 2) end
+				end
 				surface.SetDrawColor(0, 0, 0, 160)
 				surface.DrawRect(x - 10, y + 10, 20, 3)
 				local hp = Us.HP[i]

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Veteran and elite crews show gold bars above their HUD marker and say so in their label.
 - Veteran crews: an AI vehicle that keeps scoring kills fights a tier better at 2 kills and two at 5, and its side hears about it.
 - The HUD shows which side is about to win the day and how long it has left.
 - Victory: a side that holds three quarters of the zones for 3 minutes wins the day (with a 1-minute warning), and the war starts over with the campaign's armies (pb_war_rounds 0 turns it off).

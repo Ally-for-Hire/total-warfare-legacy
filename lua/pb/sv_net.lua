@@ -455,7 +455,7 @@ for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end
 local MAX_VEH, MAX_SQUAD, MAX_WORDS = 96, 24, 15
 -- Ent: the entity a marker follows on the client while it is in the client's PVS (baseplate, a squad's first soldier;
 -- 0 none); X, Y, Z: where it is, for a client that cannot see the entity.
-local Mk = { N = 0, X = {}, Y = {}, Z = {}, Ent = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {} }
+local Mk = { N = 0, X = {}, Y = {}, Z = {}, Ent = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {}, Vet = {} }
 local Words, WordIdx = {}, {}
 local BaseIdx = {}
 
@@ -491,6 +491,7 @@ local function Collect()
 			local o = u.Order
 			Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 			Mk.Count[n] = 0
+			Mk.Vet[n] = u.VetLevel or 0 -- veteran crews (Unit:FollowBase)
 			Mk.Tac[n] = u.Tactic and u:Tactic(now) or 0
 		end
 	end
@@ -511,6 +512,7 @@ local function Collect()
 				local o = sq.Order
 				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
+				Mk.Vet[n] = 0
 				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0
 			end
 		end
@@ -559,6 +561,7 @@ PB.Sched.Every("hud_units", 0.5, function()
 			net.WriteBool(Mk.Eng[i])
 			net.WriteUInt(Mk.Word[i], 4)
 			net.WriteUInt(Mk.Count[i], 4)
+			net.WriteUInt(Mk.Vet[i], 2)
 			if tac then net.WriteUInt(Mk.Tac[i], 5) end
 		end
 		net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
