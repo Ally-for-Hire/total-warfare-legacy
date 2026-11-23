@@ -53,6 +53,14 @@ return function(check, root)
 	check(r.DepotFor(Vector(30200, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: a contested zone is not")
 	check(r.DepotFor(Vector(20500, 0, 0), function(x) return x == blue end, 600 * 600) == nil, "resupply: nor is a zone held by the enemy")
 	check(r.DepotFor(Vector(21500, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: outside the zone's radius there is none")
+	-- Field repair: a friendly squad in the open is a small depot (not a bailed crew, not an enemy squad).
+	local savedInf = PB.Infantry
+	local crew = { Pos = Vector(50000, 0, 0), Base = blue, Members = { 1 } }
+	PB.Infantry = { Squads = { { Pos = Vector(50000, 100, 0), Base = red, Members = { 1 } }, { Pos = Vector(50000, 50, 0), Base = blue, Members = { 1 }, Bailed = true }, crew } }
+	local fb, fz, fs = r.DepotFor(Vector(50100, 0, 0), HostileToBlue, 600 * 600)
+	check(fb == blue and fz == nil and fs == crew, "resupply: a friendly squad close by patches a vehicle up in the field")
+	check(r.DepotFor(Vector(50000 + r.FIELD_R + 50, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: only within the squad's reach")
+	PB.Infantry = savedInf
 	-- A unit out of ammo but still whole retreats to its side's nearest depot (a held zone near the front, not the HQ
 	-- across the map) and rejoins from there; a badly hurt one still goes home to be recycled.
 	local near = Zone(blue, Vector(15000, 0, 0), false)
