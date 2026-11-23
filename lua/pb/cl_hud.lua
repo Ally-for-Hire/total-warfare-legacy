@@ -568,36 +568,6 @@ local function DrawContract(now)
 	DrawMark(dv, 60, DropLabel)
 end
 
--- The supply helicopter (sv_drop.lua): flies over the release point PB_DropFrom on heading PB_DropYaw, passing it at
--- PB_DropAt (when the crate falls), from HELI_SPAN s before to HELI_SPAN s after. Client-only: no server entity.
-local HELI_MODEL, HELI_SOUND, HELI_SPEED, HELI_SPAN, HELI_LIFT = "models/combine_helicopter.mdl", "npc/attack_helicopter/aheli_rotor_loop1.wav", 1200, 8, 250
-local Heli, HeliSnd, HeliPos, HeliAng = nil, nil, Vector(), Angle()
-local function HeliGone()
-	if HeliSnd then HeliSnd:Stop() HeliSnd = nil end
-	if IsValid(Heli) then Heli:Remove() end
-	Heli = nil
-end
-hook.Add("Think", "PB_DropHeli", function()
-	local at = GetGlobal2Float("PB_DropAt", 0)
-	local dt = CurTime() - at
-	if at <= 0 or dt < -HELI_SPAN or dt > HELI_SPAN then if Heli then HeliGone() end return end
-	if not IsValid(Heli) then
-		Heli = ClientsideModel(HELI_MODEL, RENDERGROUP_OPAQUE)
-		if not IsValid(Heli) then Heli = nil return end
-		local seq = Heli:LookupSequence("idle")
-		if seq and seq >= 0 then Heli:ResetSequence(seq) end
-		HeliSnd = CreateSound(Heli, HELI_SOUND)
-		if HeliSnd then HeliSnd:SetSoundLevel(140) HeliSnd:Play() end
-	end
-	local from, yaw = GetGlobal2Vector("PB_DropFrom", vector_origin), GetGlobal2Float("PB_DropYaw", 0)
-	local r = math.rad(yaw)
-	HeliPos:SetUnpacked(from.x + math.cos(r) * dt * HELI_SPEED, from.y + math.sin(r) * dt * HELI_SPEED, from.z + HELI_LIFT + max(0, dt) * 40)
-	HeliAng:SetUnpacked(8, yaw, 0)
-	Heli:SetPos(HeliPos)
-	Heli:SetAngles(HeliAng)
-	Heli:SetCycle((CurTime() * 1.5) % 1)
-end)
-
 -- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.
 local RoundLabel, RoundLabelAt = "", 0
 local function DrawRound(now)

@@ -4,17 +4,18 @@
 -- belong to the site, not the side: a captured zone's cover serves its new owner. Each piece is two low sight blockers
 -- (PB.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
 -- prop stands (ACF damages props like any other).
--- Engineers: a squad of the owner's side (or an ally's) inside a site is its work crew (F.Crew): pieces go up every
--- CREW_EVERY s instead of EVERY, and every piece rises out of the ground over RISE s in dust, so players see who digs in.
+-- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
+-- (F.Crew), and without one the site builds nothing. Each piece rises out of the ground over RISE s in dust where the
+-- crew digs it in.
 
 PB.Fort = PB.Fort or {}
 local F = PB.Fort
 F.MODEL = "models/props_c17/concrete_barrier001a.mdl"
-F.COST, F.RESERVE, F.EVERY, F.PER_ZONE, F.PER_BASE = 15, 150, 20, 6, 8
+F.COST, F.RESERVE, F.EVERY, F.PER_ZONE, F.PER_BASE = 15, 150, 8, 6, 8
 F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
 F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
 F.Next = F.Next or setmetatable({}, { __mode = "k" })
-F.CREW_EVERY, F.RISE, F.SINK = 5, 2, 60
+F.RISE, F.SINK = 2, 60
 
 --- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil.
 function F.Crew(squads, owner, pos, r, hostile)
@@ -23,9 +24,6 @@ function F.Crew(squads, owner, pos, r, hostile)
 		if s.Pos and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end
 	end
 end
-
---- Seconds until a site's next piece, with or without a crew.
-function F.Every(crew) return crew and F.CREW_EVERY or F.EVERY end
 
 -- Raises E from F.SINK under ground G to G over F.RISE s.
 local function Rise(e, x, y, g)
@@ -107,7 +105,8 @@ local function Build(site, owner, pos, r, cap, now)
 	local list = Alive(site)
 	if not F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0) then return end
 	local crew = PB.Infantry and F.Crew(PB.Infantry.Squads or {}, owner, pos, r + 300, PB.BasesHostile)
-	F.Next[site] = now + F.Every(crew)
+	if not crew then return end
+	F.Next[site] = now + F.EVERY
 	local yaw = EnemyYaw(owner, pos)
 	if not yaw then return end
 	local x, y, pyaw = F.Slot(#list + 1, pos.x, pos.y, r, yaw)

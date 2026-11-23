@@ -47,7 +47,7 @@ else
 		PB.Drop.Spawn(z)
 		local n = 0
 		for _, u in pairs(PB.Drop.Runners) do if u.Errand then n = n + 1 end end
-		return tostring(PB.Drop.Ground) .. " heli at " .. GetGlobal2Float("PB_DropAt"), n .. " runner(s)"
+		return tostring(PB.Drop.Ground) .. " crate " .. tostring(IsValid(PB.Drop.Crate)), n .. " runner(s)"
 	end)
 	Step("forts", function()
 		local n = 0
