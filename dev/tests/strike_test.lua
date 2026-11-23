@@ -35,6 +35,19 @@ return function(check, root)
 	check(not got.he and not got.smoke, "strike: an empty objective gets nothing")
 	PB.Units.List, PB.Infantry = savedList, savedInf
 
+	-- A player on a side calls a strike on the war map: paid from that side's supply, once per cooldown, never unaligned.
+	points = 1000
+	local savedPB = PB.PlayerBase
+	local caller = { Valid = true, IsPlayer = function() return true end }
+	PB.PlayerBase = function() return nil end
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 1000) == false and points == 1000, "commander strike: needs a side")
+	PB.PlayerBase = function() return base end
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 1000) == true and points == 1000 - sValue.KINDS.he.Cost, "commander strike: paid from the side's supply")
+	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1005) == false, "commander strike: one call per cooldown")
+	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1000 + sValue.PLAYER_COOLDOWN) == true, "commander strike: again after the cooldown")
+	check(sValue.PlayerCall(caller, "nuke", Vector(0, 0, 0), 5000) == false, "commander strike: unknown kinds are refused")
+	PB.PlayerBase = savedPB
+	sValue.Screens = {}
 	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
 	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
 	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")

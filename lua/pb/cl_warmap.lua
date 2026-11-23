@@ -277,9 +277,27 @@ function PANEL:OnMouseReleased(code)
 	self:MouseCapture(false)
 	local dragged = self.Dragged
 	self.Drag, self.Dragged = nil, false
-	if dragged or code ~= MOUSE_LEFT then return end
+	if dragged then return end
+	if code == MOUSE_RIGHT then self:StrikeMenu() return end
+	if code ~= MOUSE_LEFT then return end
 	local k, i = self:HoverAt(self:CursorPos())
 	if k == "z" then self:Select(self.Zent[i]) else self:Select(nil) end
+end
+
+local STRIKE_COST = { he = 120, smoke = 40 } -- sv_strike.lua S.KINDS costs
+-- Right-click: buy a strike (sv_strike.lua pb_strike) on the ground under the cursor.
+function PANEL:StrikeMenu()
+	local mx, my = self:CursorPos()
+	local wx, wy = WM.FromView(self.Cx, self.Cy, self.Half, self.Size or 1, mx - (self.Ox or 0), my - (self.Oy or 0))
+	local lp = LocalPlayer()
+	local z = IsValid(lp) and lp:GetPos().z or 0
+	local tr = util.TraceLine({ start = Vector(wx, wy, z + 16000), endpos = Vector(wx, wy, z - 16000), mask = MASK_SOLID_BRUSHONLY })
+	if tr.Hit then z = tr.HitPos.z end
+	local at = string.format("%d %d %d", wx, wy, z)
+	local menu = DermaMenu()
+	menu:AddOption("Barrage here (" .. STRIKE_COST.he .. " supply)", function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
+	menu:AddOption("Smoke screen here (" .. STRIKE_COST.smoke .. " supply)", function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
+	menu:Open()
 end
 
 function PANEL:DoDoubleClick() self.Manual, self.FitAt = false, 0 end

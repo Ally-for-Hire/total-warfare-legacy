@@ -41,6 +41,13 @@ return function(check, root)
 	local okm, zm = e.Ping(ply, zb)
 	check(okm and zm == zb and PB.Intel.PingedZone(mine, CurTime()) == zb, "ping: a zone clicked on the war map is pinged without aiming")
 	check(e.Ping(ply, { Valid = true }) == false, "ping: something that is not a zone falls back to the crosshair")
+	-- Commander marks: push and ignore stand per zone, side by side; the general's value of each zone follows them.
+	za.PB_IsZone = true
+	local okI = e.Ping(ply, za, "ignore")
+	check(okI and PB.Intel.MarkValue(mine, za, CurTime()) < 1 and PB.Intel.MarkValue(mine, zb, CurTime()) > 1,
+		"commander: one zone written off while another is pushed")
+	check(PB.Intel.MarkValue(theirs, za, CurTime()) == 1 and PB.Intel.MarkValue(mine, za, CurTime() + 200) == 1, "commander: marks are per side and lapse")
+	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed zone is still the side's objective")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end

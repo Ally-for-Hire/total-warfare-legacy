@@ -113,6 +113,33 @@ function S.Call(base, kind, pos, now)
 	return true
 end
 
+--- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
+--- PLAYER_COOLDOWN s per player. False (and why) when refused.
+S.PLAYER_COOLDOWN = 20
+local lastCall = setmetatable({}, { __mode = "k" })
+function S.PlayerCall(ply, kind, pos, now)
+	if not S.KINDS[kind] then return false, "Unknown strike." end
+	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
+	now = now or CurTime()
+	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
+	if not S.Call(mine, kind, pos, now) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	lastCall[ply] = now
+	return true
+end
+
+if concommand then
+	concommand.Add("pb_strike", function(ply, _, args)
+		local x, y, z = tonumber(args and args[2]), tonumber(args and args[3]), tonumber(args and args[4])
+		if not (IsValid(ply) and x and y and z and math.abs(x) < 1e5 and math.abs(y) < 1e5 and math.abs(z) < 1e5) then return end
+		local kind = args[1]
+		local ok, why = S.PlayerCall(ply, kind, Vector(x, y, z))
+		if PB.NotifyPlayer then
+			PB.NotifyPlayer(ply, ok and ((kind == "he" and "Barrage" or "Smoke") .. " on the way.") or why, ok and Color(130, 230, 140) or nil)
+		end
+	end, nil, "pb_strike <he|smoke> x y z: buy a strike there for your side.")
+end
+
 --- The commander's purchase for a launched assault: Strike = { X, Y, Z (objective), Value (enemy worth there), RX, RY
 --- (where the wave comes from) }. Returns { he = bool, smoke = bool } for what was bought.
 function S.Decide(base, s, now)

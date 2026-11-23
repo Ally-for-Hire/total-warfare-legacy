@@ -17,4 +17,9 @@ return function(check, root)
 	local ea, eb = {}, {}
 	local n = wm.Engagements({ 0, 100, 5000, 200 }, { 0, 0, 0, 0 }, { 1, 2, 2, 1 }, { true, false, false, true }, 4, 6000, ea, eb)
 	check(n == 2 and ea[1] == 1 and eb[1] == 2 and ea[2] == 4 and eb[2] == 2, "warmap: each engaged unit is paired with its nearest enemy")
+	local fh = io.open(root .. "lua/pb/cl_warmap.lua", "rb") local src = fh:read("*a") fh:close()
+	fh = io.open(root .. "lua/pb/cl_menu.lua", "rb") local menu = fh:read("*a") fh:close()
+	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"pb_strike", "he"', 1, true) and src:find('"pb_strike", "smoke"', 1, true),
+		"commander: right-click on the war map buys a barrage or smoke there")
+	check(menu:find('"pb_ping", tostring(map.Sel), "ignore"', 1, true) and menu:find('"Push here"', 1, true), "commander: the zone card pushes or writes off a zone")
 end
