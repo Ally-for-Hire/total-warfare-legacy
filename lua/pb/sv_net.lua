@@ -511,7 +511,8 @@ local function Collect()
 				Mk.Ent[n] = lead and lead:EntIndex() or 0
 				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
 				local o = sq.Order
-				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
+				Mk.Word[n] = Word(sq.Captive and "Prisoners" or sq.Bailed and "Crew going home" or (sq.BrokenUntil or 0) > now and "Broken"
+					or NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
 				Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false -- veteran squads (sv_infantry_ride.lua Inf.CreditKill)
 				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0

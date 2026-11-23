@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Infantry markers say when a squad is broken (ripe for surrender), walking in as prisoners, or a crew heading home.
 - Mines now go off with a visible explosion.
 - Friendly infantry near a vehicle with a charge on it run over and tear it off.
 - `pb_satchel` (PB menu: "Plant a charge on the enemy vehicle I touch"): sneak up on an enemy vehicle on foot and stick a charge on it, 15 supply.
