@@ -468,6 +468,16 @@ PB.Sched.Stats.Slow = nil
 Tick()
 Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
 
+-- Where PB's time goes on average, not only in slow ticks: every task, the unit pump and each job keep a running
+-- total of their ms (Stats.Spent), so a live run can split pb_avg by system ----------------------------------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("spent_test_task", 1, function() local t0 = os.clock() while os.clock() - t0 < 0.01 do end end)
+PB.Sched.Tasks.spent_test_task.Next = 0
+Tick()
+local Spent = PB.Sched.Stats.Spent
+Check(Spent and (Spent.spent_test_task or 0) >= 8 and Spent.units ~= nil, "the scheduler totals each task's and the unit pump's ms")
+PB.Sched.Tasks.spent_test_task = nil
+
 -- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
 PB.Sched.Every("span_test_task", 1, function()

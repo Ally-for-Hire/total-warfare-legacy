@@ -144,6 +144,10 @@ local function RunTick()
 	if not PB.CV.Enabled:GetBool() then return end
 
 	local now = CurTime()
+	-- Running ms per task, the unit pump and each job (Stats.Spent): pb_avg split by system, one add per thing that ran.
+	local stats = Sched.Stats
+	local spent = stats.Spent
+	if not spent then spent = {} stats.Spent = spent end
 
 	local heavyTask, heavyMs = nil, 0
 	for name, task in pairs(Sched.Tasks) do
@@ -157,6 +161,7 @@ local function RunTick()
 				Sched.TaskFailed(name, task, err, now)
 			end
 			local d = (SysTime() - t0) * 1000
+			spent[name] = (spent[name] or 0) + d
 			if d > heavyMs then heavyTask, heavyMs = name, d end
 		end
 	end
@@ -165,17 +170,20 @@ local function RunTick()
 	local u0 = SysTime()
 	Sched.UnitPump(now)
 	local unitsMs = (SysTime() - u0) * 1000
+	spent.units = (spent.units or 0) + unitsMs
 
 	local job, jobMs = Sched.Jobs[1], 0
 	if job then
 		local j0 = SysTime()
 		local ok, err = coroutine.resume(job.Co)
 		jobMs = (SysTime() - j0) * 1000
+		local key = job.SpentKey
+		if not key then key = "job:" .. tostring(job.Name) job.SpentKey = key end
+		spent[key] = (spent[key] or 0) + jobMs
 		if not ok then ErrorNoHaltWithStack("[PB] job " .. job.Name .. ": " .. tostring(err) .. "\n") end
 		if coroutine.status(job.Co) == "dead" then table.remove(Sched.Jobs, 1) end
 	end
 
-	local stats = Sched.Stats
 	if Sched.GcMs > 0 then GcIdle(stats) end
 	local ms = (SysTime() - TickStart) * 1000
 	stats.Ticks = stats.Ticks + 1

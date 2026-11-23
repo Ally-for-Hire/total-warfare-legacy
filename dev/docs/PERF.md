@@ -91,6 +91,9 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
 `Ghost`. Tick health and `PB.AvgMs` should drop when vehicles are parked. `pb_unit_sleep 0` / `1` is the A/B switch;
 `pb_ghost_travel 1` turns ghosts on.
 
+- Where the average goes: `PB.Sched.Stats.Spent` keeps running ms per scheduler task, `units` (the unit pump) and
+  `job:<name>`; swarm and selftest runs write it to result.json as `sched_spent` with `sched_ticks`, so ms per tick of
+  each system is spent / ticks.
 - Judge single unit-step spikes on single-map runs. Swarm runs with two or three maps run that many servers at once:
   ws79-ws81 showed one-off 70-100 ms unit steps in cheap phases (pose reads, Sense, Fast, ACF's drivetrain) with no GC
   that tick, while the single-map runs ws75-ws78 never went over 4.7 ms. That is the host scheduling, not PB code.
