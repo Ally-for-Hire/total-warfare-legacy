@@ -15,16 +15,35 @@ return function(check, root)
 	local base = { Valid = true, GetPoints = function() return points end, SetPoints = function(_, v) points = v end, GetFactionName = function() return "A" end }
 	local savedList, savedInf = PB.Units.List, PB.Infantry
 	PB.Units.List, PB.Infantry = {}, nil
+	-- Fire support is physical: the side's own vehicles shoot it. A gun vehicle in reach gets a fire mission on the mark;
+	-- a vehicle with smoke launchers near the screen point fires them toward it.
+	local function Shooters() 
+		local gunner = { Alive = true, Base = base, Pos = Vector(2500, 0, 0), Gun1 = { Valid = true } }
+		local smoker = { Alive = true, Base = base, Pos = Vector(3000, 0, 0), Ctrl = { GunsSmoke = { 1 } }, NextSmoke = 99, PopSmoke = function(u) u.Popped = true end }
+		return gunner, smoker
+	end
+	local gunner, smoker = Shooters()
+	PB.Units.List = { gunner, smoker }
 	local s = { X = 5000, Y = 0, Z = 0, Value = 1000, RX = 0, RY = 0 }
 	local got = sValue.Decide(base, s, 100)
 	check(got.he and got.smoke and points == 1000 - sValue.KINDS.he.Cost - sValue.KINDS.smoke.Cost, "strike: a valuable defended objective gets a barrage and a screen, paid from supply")
-	local sx = sValue.Screens[#sValue.Screens]
-	check(sx and sx.X < 5000 and sx.X > 3000, "strike: the screen stands on the objective's side of the approach")
+	check(gunner.Mission and gunner.Mission.Point.x == 5000 and gunner.Mission.Until > 100, "fire support: the barrage is a fire mission for a real gun vehicle in reach")
+	check(smoker.Popped and smoker.ThreatDir and smoker.ThreatDir.x > 0, "fire support: the screen is laid by a vehicle's own smoke launchers toward the mark")
+	check(#sValue.Pick(base, Vector(0, 0, 0), { gunner, { Alive = true, Base = {}, Pos = Vector(10, 0, 0), Gun1 = { Valid = true } } }, 4, 7000, function(u) return true end) == 1,
+		"fire support: only the side's own vehicles are tasked")
+	points = 1000
+	PB.Units.List = {}
+	got = sValue.Decide(base, s, 150)
+	check(not got.he and not got.smoke and points == 1000, "fire support: nothing to fire it, nothing bought")
+	local function Src2(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
+	check(not Src2("sv_strike.lua"):find("Shells", 1, true) and Src2("sv_unit_sense.lua"):find("self.Mission", 1, true), "fire support: no off-map shells; a mission is a point target for the unit's guns")
+	gunner, smoker = Shooters()
+	PB.Units.List = { gunner, smoker }
 	points = 1000
 	got = sValue.Decide(base, { X = 5000, Y = 0, Z = 0, Value = 100, RX = 0, RY = 0 }, 200)
 	check(not got.he and got.smoke, "strike: an enemy worth less than the barrage gets only smoke")
 	points = 1000
-	PB.Units.List = { { Alive = true, Base = base, Pos = Vector(5100, 0, 0) } }
+	PB.Units.List = { gunner, { Alive = true, Base = base, Pos = Vector(5100, 0, 0) } }
 	got = sValue.Decide(base, s, 300)
 	check(not got.he, "strike: no barrage with a friend in the impact area")
 	PB.Units.List = {}
@@ -39,6 +58,9 @@ return function(check, root)
 	points = 1000
 	local savedPB = PB.PlayerBase
 	local caller = { Valid = true, IsPlayer = function() return true end }
+	local g0, s0 = Shooters()
+	g0.Pos, s0.Pos = Vector(1500, 0, 0), Vector(800, 0, 0)
+	PB.Units.List = { g0, s0 }
 	PB.PlayerBase = function() return nil end
 	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 1000) == false and points == 1000, "commander strike: needs a side")
 	PB.PlayerBase = function() return base end
@@ -50,6 +72,7 @@ return function(check, root)
 	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 6000) == true and points == 0 and caller.PB_FreeStrikes == 0, "kill streak: a free strike fires without supply, once")
 	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 7000) == false, "kill streak: then strikes cost supply again")
 	PB.PlayerBase = savedPB
+	PB.Units.List = savedList
 	sValue.Screens = {}
 	-- Defensive fire: enemy vehicles on a held zone with no friend near draw a barrage on them.
 	local own, foe = { Valid = true }, { Valid = true }

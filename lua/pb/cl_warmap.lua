@@ -312,7 +312,7 @@ function PANEL:StrikeMenu()
 	if tr.Hit then z = tr.HitPos.z end
 	local at = string.format("%d %d %d", wx, wy, z)
 	local menu = DermaMenu()
-	menu:AddOption("Barrage here (" .. STRIKE_COST.he .. " supply)", function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
+	menu:AddOption("Fire mission here (" .. STRIKE_COST.he .. " supply)", function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
 	menu:AddOption("Smoke screen here (" .. STRIKE_COST.smoke .. " supply)", function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
 	menu:AddSpacer()
 	menu:AddOption("Request an infantry escort (again: dismiss it)", function() RunConsoleCommand("pb_request_escort") end)
