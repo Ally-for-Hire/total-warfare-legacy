@@ -78,16 +78,16 @@ function E.Ping(ply, zone, kind)
 	return true, best
 end
 
--- Spotting (pb_spot): the enemy vehicle closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
+-- Spotting (pb_spot, or the player's pb_spot_key, middle mouse by default): the enemy vehicle or squad closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
 -- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general
 -- learns of it and its players hear where it is.
 E.SPOT_RANGE, E.SPOT_COS, E.SPOT_LIFE, E.SPOT_COOLDOWN = 12000, 0.985, 15, 3
 
---- The live unit hostile to Base nearest the line from Eye along Dir (unit vector), or nil.
+--- The live unit or squad (no Alive field) hostile to Base nearest the line from Eye along Dir (unit vector), or nil.
 function E.SpotPick(eye, dir, units, base, hostile)
 	local best, bestCos, r2 = nil, E.SPOT_COS, E.SPOT_RANGE * E.SPOT_RANGE
 	for _, u in ipairs(units) do
-		if u.Alive and u.Pos and u.Base ~= base and hostile(base, u.Base) then
+		if u.Alive ~= false and u.Pos and u.Base ~= base and hostile(base, u.Base) then
 			local dx, dy, dz = u.Pos.x - eye.x, u.Pos.y - eye.y, u.Pos.z - eye.z
 			local d2 = dx * dx + dy * dy + dz * dz
 			if d2 > 1 and d2 < r2 then
@@ -100,6 +100,7 @@ function E.SpotPick(eye, dir, units, base, hostile)
 end
 
 local spotAt = setmetatable({}, { __mode = "k" })
+local Candidates = {}
 --- Ply spots what they aim at. Returns true and the unit, or false and why (nil: still on cooldown, say nothing).
 function E.Spot(ply, now)
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
@@ -107,13 +108,24 @@ function E.Spot(ply, now)
 	if now < (spotAt[ply] or 0) then return false, nil end
 	spotAt[ply] = now + E.SPOT_COOLDOWN
 	local eye = ply:GetShootPos()
-	local u = E.SpotPick(eye, ply:GetAimVector(), PB.Units.All(), mine, PB.BasesHostile)
+	local n = 0
+	for _, u in ipairs(PB.Units.All()) do n = n + 1 Candidates[n] = u end
+	for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do n = n + 1 Candidates[n] = sq end
+	for i = n + 1, #Candidates do Candidates[i] = nil end
+	local u = E.SpotPick(eye, ply:GetAimVector(), Candidates, mine, PB.BasesHostile)
 	if u and util.TraceLine({ start = eye, endpos = u.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then u = nil end
-	if not u then return false, "No enemy vehicle in your sights." end
+	if not u then return false, "No enemy in your sights." end
 	u.SpotUntil = now + E.SPOT_LIFE
-	PB.Intel.For(mine):See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+	local what
+	if u.Members then
+		PB.Intel.For(mine):See("s" .. u.Id, "inf", (PB.Infantry.Price and PB.Infantry.Price() or 45) * #u.Members / math.max(PB.CV.SquadSize:GetInt(), 1), u.Pos, now)
+		what = "infantry squad"
+	else
+		PB.Intel.For(mine):See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+		what = u.Role or "vehicle"
+	end
 	local m = math.floor(eye:Distance(u.Pos) * 0.01905)
-	PB.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. (u.Role or "vehicle") .. " " .. m .. " m away.", Color(255, 150, 60))
+	PB.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. what .. " " .. m .. " m away.", Color(255, 150, 60))
 	return true, u
 end
 
@@ -143,4 +155,9 @@ if concommand then
 end
 if hook then
 	hook.Add("PlayerDisconnected", "PB_EscortRelease", function(ply) E.Release(E.Of(ply)) end)
+	hook.Add("PlayerButtonDown", "PB_Spot", function(ply, button)
+		if button ~= ply:GetInfoNum("pb_spot_key", MOUSE_MIDDLE or 109) then return end
+		local ok, why = E.Spot(ply, CurTime())
+		if not ok and why and PB.NotifyPlayer and IsValid(PB.PlayerBase(ply)) then PB.NotifyPlayer(ply, why) end
+	end)
 end

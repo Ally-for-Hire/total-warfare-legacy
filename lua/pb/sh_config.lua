@@ -123,6 +123,7 @@ PB.ClientCV = {
 	HudUnits      = ClientVar("hud_units", 0, "Show PB unit markers and labels.", true),
 	HudTactics    = ClientVar("hud_tactics", 0, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
 	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),
+	SpotKey       = ClientVar("spot_key", 109, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
 	HudFeed       = ClientVar("hud_feed", 0, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).", true),
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.", true),
 	HudRings      = ClientVar("hud_rings", 0, "Draw capture-zone rings on the ground.", false),

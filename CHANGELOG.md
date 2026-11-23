@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Spotting works on middle mouse with no setup (change it with pb_spot_key, 0 = off), and enemy infantry squads can be spotted too.
 - Spotting: bind a key to pb_spot and press it at an enemy vehicle; your side hears about it, its AI general learns of it, and it is framed in orange on every HUD for 15 s.
 - The war map shows fortification barriers, and its right-click menu can request (or dismiss) an infantry escort.
 - Base alarm: when enemy vehicles get inside your side's base perimeter you hear about it and the HUD flashes BASE UNDER ATTACK.

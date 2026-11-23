@@ -59,9 +59,12 @@ return function(check, root)
 	local farOff = { Alive = true, Base = theirs, Pos = { x = 90000, y = 0, z = 0 } }
 	check(e.SpotPick(eye, dir, { ahead, centre, friend, behind, dead, farOff }, mine, hostile) == centre, "spot: the enemy nearest the crosshair is spotted")
 	check(e.SpotPick(eye, dir, { friend, behind, dead, farOff }, mine, hostile) == nil, "spot: never a friend, a wreck, one behind or out of range")
+	local squad = { Base = theirs, Pos = { x = 4000, y = 0, z = 0 }, Members = { 1 } }
+	check(e.SpotPick(eye, dir, { ahead, squad }, mine, hostile) == squad, "spot: an enemy squad can be spotted too")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_net.lua"):find("Mk.Spot[n]", 1, true) and Src("lua/pb/cl_hud.lua"):find("local spotted = net.ReadBool()", 1, true)
 		and Src("lua/pb/sv_escort.lua"):find('concommand.Add("pb_spot"', 1, true), "spot: pb_spot marks it for every HUD")
+	check(Src("lua/pb/sv_escort.lua"):find('"PlayerButtonDown"', 1, true) and Src("lua/pb/sh_config.lua"):find('ClientVar("spot_key"', 1, true), "spot: a key (middle mouse by default) spots without binding")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end

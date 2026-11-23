@@ -86,6 +86,7 @@ when it is out of date).
 | `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/sh_config.lua |
 | `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/sh_config.lua |
 | `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/sh_config.lua |
+| `pb_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/pb/sh_config.lua |
 | `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/pb/sh_config.lua |
 
 ## Console commands

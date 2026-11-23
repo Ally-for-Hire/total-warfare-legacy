@@ -349,6 +349,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 333 | Players on a side never learned their base was being raided until it fell | Base alarm (S.Defend, every 5 s): S.Raiders (now also the core of S.DefendAt) counts live hostile vehicles within ALARM_R 3000 of each active base; when any are there the side's players hear 'Our base is under attack: n enemy vehicles inside the perimeter!' at most once per 90 s and get NW2 PB_Alarm (15 s), a blinking red 'BASE UNDER ATTACK' banner under the round clock | strike_test +2 (1859/0); net smoke 55/0 (mock GetNW2Float); not seen live |
 | 334 | Fortifications stood only in the world, and an escort could only be asked for by console | War map (BF6 + BF5 follow-ups): barriers carry NW2 PB_Fort and the war map draws each as a grey bar along its length (ents.FindByModel refreshed every 2 s, assumes the model's long axis is its right vector); right-click adds 'Request an infantry escort (again: dismiss it)' (pb_request_escort) under the strikes | warmap_test +2 (1861/0); net smoke 55/0; not seen live (bar orientation) |
 | 335 | Players could see enemies their own side's AI did not know about, and had no way to share them | Spotting (BF13, sv_escort.lua pb_spot): E.SpotPick takes the live hostile vehicle nearest a player's crosshair (within ~10 deg, 12000 u) in terrain line of sight; it is fed to the side's general (Intel See, as a sighting) and its players hear 'Name spotted an enemy MBT n m away'; for 15 s the unit feed's new Spot bool draws an orange frame round its HUD marker for everyone; 3 s cooldown; the welcome line tells players to bind pb_spot | escort_test +3 (1864/0); net smoke 55/0 (writer and reader agree); not seen live |
+| 336 | Spotting needed a console bind nobody knew about, and enemy soldiers could not be spotted | Spot key and squads (BF13 follow-up): a PlayerButtonDown hook spots on the player's pb_spot_key (client setting in PB.ClientCV, userinfo; default 109 = middle mouse, 0 = off), refusals only shown to players on a side; E.SpotPick also takes enemy squads (fed to the general as an 'inf' sighting, framed on the HUD via the feed's Spot); welcome line names middle mouse | escort_test +2 (1866/0); net smoke 55/0; not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -583,7 +584,7 @@ with the headless tests, the bench and static checks; list what needs a live loo
 | BF10 | Victory rounds: holding most of the map wins the day and the war starts over with the campaign's sides | campaign day scoring, war start/end | built (STATE 325, 326: round clock on the HUD) |
 | BF11 | Veteran crews: AI vehicles that keep killing fight a tier or two better | per-unit difficulty (FollowBase), kill counts | built (STATE 327, 328: HUD marks) |
 | BF12 | Supply drops: each hot zone gets a crate the first uncontested side claims for supply | hot zone, smoke (S.Smoke), careers (C.Award), HUD/war map marks | built (STATE 330); next: AI sends its nearest platoon at the crate, drops by air (visible plane) |
-| BF13 | Spotting: a player marks the enemy vehicle in their sights for their side's HUD and its general | Intel sightings, unit feed, side notices | built (STATE 335); next: spotting soldiers, a spot key in the PB menu |
+| BF13 | Spotting: a player marks the enemy vehicle in their sights for their side's HUD and its general | Intel sightings, unit feed, side notices | built (STATE 335, 336: middle-mouse key, squads) |
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
@@ -1094,3 +1095,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 333 base alarm: enemy vehicles near a base warn its side's players (chat + HUD banner).
 - 2026-11-22: STATE 334 war map: fortifications drawn; right-click requests an infantry escort.
 - 2026-11-22: STATE 335 spotting (BF13): pb_spot marks the enemy vehicle in a player's sights for their side's HUD and general.
+- 2026-11-22: STATE 336 spotting on middle mouse by default (pb_spot_key), enemy squads spottable.
