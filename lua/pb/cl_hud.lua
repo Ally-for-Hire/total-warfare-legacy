@@ -74,10 +74,13 @@ for I, T in ipairs(PB.TypeOrder or {}) do RoleName[I] = ROLE_SHORT[T] or T end
 
 local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
-local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0 }
+local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0,
+	Role = {}, Tac = {}, Count = {}, Word = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
+-- The war map (cl_warmap.lua) reads the same received arrays; nothing is copied.
+PB.HudData = { Us = Us, Bs = Bs }
 
 local function BaseName(entIdx)
 	return NameByEnt[entIdx] or "?"
@@ -149,6 +152,7 @@ net.Receive(PB.Net.Units, function()
 		if t then name = name .. " [" .. t .. "]" end
 		local label = w ~= "" and (name .. " - " .. w) or name
 		Us.Label[i] = label
+		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i] = role, t or false, count, w
 		Us.LabelW[i] = Measure("PB_Small", label)
 		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
 		Order[i] = i

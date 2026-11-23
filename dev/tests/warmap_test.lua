@@ -1,0 +1,20 @@
+-- War map maths (cl_warmap.lua, PB.WarMap): framing the war, world <-> view, zoom about the cursor, engagement pairs.
+return function(check, root)
+	dofile(root .. "lua/pb/cl_warmap.lua")
+	local wm = PB.WarMap
+	local cx, cy, half = wm.Frame({ 0, 1000 }, { 0, 400 }, 2, 0.25, 100)
+	check(cx == 500 and cy == 200 and half == 625, "warmap: the frame is square around every point, padded")
+	local _, _, h2 = wm.Frame({ 5 }, { 5 }, 1, 0.25, 1500)
+	check(h2 == 1500, "warmap: a lone point is framed at the minimum size")
+	local x, y = wm.ToView(0, 0, 1000, 500, 1000, 1000)
+	check(x == 500 and y == 0, "warmap: north-east corner of the frame is the view's top right")
+	local wx, wy = wm.FromView(0, 0, 1000, 500, wm.ToView(0, 0, 1000, 500, 123, -456))
+	check(math.abs(wx - 123) < 1e-9 and math.abs(wy + 456) < 1e-9, "warmap: view to world inverts world to view")
+	local zx, zy, zh = wm.Zoom(0, 0, 1000, 500, 400, 100, 0.5, 10, 1e6)
+	local ax, ay = wm.FromView(0, 0, 1000, 500, 400, 100)
+	local bx, by = wm.FromView(zx, zy, zh, 500, 400, 100)
+	check(zh == 500 and math.abs(ax - bx) < 1e-9 and math.abs(ay - by) < 1e-9, "warmap: zooming keeps the world point under the cursor")
+	local ea, eb = {}, {}
+	local n = wm.Engagements({ 0, 100, 5000, 200 }, { 0, 0, 0, 0 }, { 1, 2, 2, 1 }, { true, false, false, true }, 4, 6000, ea, eb)
+	check(n == 2 and ea[1] == 1 and eb[1] == 2 and ea[2] == 4 and eb[2] == 2, "warmap: each engaged unit is paired with its nearest enemy")
+end

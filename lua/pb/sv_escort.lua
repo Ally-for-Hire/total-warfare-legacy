@@ -58,10 +58,12 @@ end
 
 --- Pings the zone nearest Ply's crosshair for Ply's side (Intel.Ping): its general values it more for a while.
 local PING_REACH2 = 3000 * 3000
-function E.Ping(ply)
+function E.Ping(ply, zone)
 	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then ping an objective." end
+	-- A zone named outright (the war map's click) needs no aim.
+	if IsValid(zone) and zone.PB_IsZone then PB.Intel.Ping(mine, zone, CurTime()) return true, zone end
 	local tr = ply:GetEyeTrace()
 	local at = tr and tr.Hit and tr.HitPos or ply:GetPos()
 	local best, bestD = nil, PING_REACH2
@@ -75,8 +77,9 @@ function E.Ping(ply)
 end
 
 if concommand then
-	concommand.Add("pb_ping", function(ply)
-		local ok, r = E.Ping(ply)
+	concommand.Add("pb_ping", function(ply, _, args)
+		local idx = tonumber(args and args[1])
+		local ok, r = E.Ping(ply, idx and Entity(idx) or nil)
 		if PB.NotifyPlayer then
 			PB.NotifyPlayer(ply, ok and ("Your side will push for " .. (r.GetZoneName and r:GetZoneName() or "that zone") .. " for 2 minutes, when it can win it.") or r,
 				ok and Color(130, 230, 140) or nil)

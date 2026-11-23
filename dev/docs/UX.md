@@ -20,7 +20,7 @@ The player never decides something the server can infer. Count decisions removed
 
 PB Command (2026-11-20 redesign) is one dark instrument-panel window (`lua/pb/cl_style.lua`: palette, PBLux Derma skin,
 cards, toggles, telemetry read-outs) with a rail of six areas: **Command** (this first screen), **Forces** (bases),
-**Garage** (vehicle library), **Battlefield** (zones), **Tuning** (every setting in labelled cards: War rules, Production,
+**Garage** (vehicle library), **War map** (the war from above, zones on it; area key `battlefield`), **Tuning** (every setting in labelled cards: War rules, Production,
 Battlefield, Infantry, Performance with the opt-in shortcuts, HUD and sound, Your vehicle, Maintenance) and **Systems**
 (cost and dependency read-outs). The header carries live telemetry (AI cost, vehicles, infantry, zones); the footer the
 alert count and access level. Nothing outside Command is ever required.

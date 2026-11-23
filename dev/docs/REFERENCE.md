@@ -175,6 +175,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit markers (pointed-at card),... |
 | `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
 | `lua/pb/cl_style.lua` | PB style kit (client). |
+| `lua/pb/cl_warmap.lua` | War map (client): the whole war from above, as PB Command's Battlefield area. |
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
 | `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
 | `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |

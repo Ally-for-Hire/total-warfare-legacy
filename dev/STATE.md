@@ -324,6 +324,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 308 | ws105 (insurrection 300 s, single map, code at STATE 307) sched_spent: 1.16 ms a tick over the whole run, of which start-up jobs inf_warmup 35 %, veh_warmup 21 %, vnav_build 9 %, nav_build/zones 2 %; steady parts units 0.137 ms (12 %, ~27 us a vehicle a tick vs ~10 predicted by the calibrated bench), paste_step 0.123 (11 %), nav_solve 0.064, vnav_solve 0.020, infantry_think 0.011, commander 0.007 | Units.Spent: running ms of Slow's sub-steps (Lap), Fast, and the drive step's Pose / Steer / Train phases, one add per part; the probe writes units_spent | run_tests +1; suite 1720/0 |
 | 309 | ws106 (gm_construct 300 s, code at STATE 308): paste_step is the largest steady cost (0.24 ms a tick, 24 pastes, ~200 ms of mostly engine/ACF entity creation each); 6 of the 24 were recycles of healthy vehicles, 3 of them slot hand-backs, one right after its own spawn (ready WPV-12, hands back, recycled WPV-12): Quota.Starved counted a rival one vehicle short as starved while its replacement was already pending, so the global cap read full and the other base scrapped a vehicle for a slot already being refilled | Q.Starved counts a base's pending purchases (PBState.Pending) as its share in use, like its squad slots (STATE 299) | share_test +1; suite 1721/0 |
 | 310 | ws106 put Fast at 32 % of the units' 0.149 ms a tick, but Fast wraps both PB's aim and fire decisions and ACF's ProcessTurrets / ProcessGuns, so which side to cut was unknown; the bench fight showed ComputeAim's resting aim (threat point or forward) building 2-4 Vector temporaries a call and AimPointFor's vehicle aim 3 | Units.Spent adds AimPb / AimAcf / FirePb / FireAcf (Fast split at the existing aim and fire timestamps; the probe's units_spent carries them); the resting aim is one Vector per unit (RestAimV, rewritten like AimPointV) and a vehicle's aim point raises z on the engine's own WorldSpaceCenter Vector | run_tests +2, playtest_fixes +4 (1727/0); bench fight N=16 A/B: userdata 48.4 -> 42.9 a tick, Lua time unchanged within noise (173 vs 163 us, plain mode) |
+| 311 | Owner (2026-11-22): big player-visible features first, each condensing what it overlaps; PB had no view of the whole war (zones only as a list in PB Command, units only as nearby markers) | War map (BF1, cl_warmap.lua): PB Command's Battlefield area is now an overhead map: an orthographic render of the war area (on show, after pan/zoom settles, every 10 s), zones with owner, capture ring, contested pulse and hot tag, bases, every unit (diamond per vehicle, dot per squad, faction colour, engaged ring), engagement lines, players; click selects a zone and the one selected-zone card holds the ping (pb_ping <zone> now names a zone outright) and the admin edits. The zone DListView is gone; sv_net sends the unit feed while pb_warmap_open is set | warmap_test 6, escort_test +2 (1735/0); client files compile; not yet seen in game (orientation of the picture vs. markers is computed, not observed) |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -532,10 +533,25 @@ uns\.staging.json` printed at start; mid-run the
   Usage: `python tools/swarm.py --maps a,b[,c,d] --duration N --tag T [--keep-going] [--units N] [--seed N]`; up to 4 at once (the seed used is stored in result.json; runs snapshot the addon, so editing during a run is safe).
   The old single-run `selftest.py` (swaps the main DS) stays for now; prefer swarm.
 
-### Standing priority (owner, 2026-11-19)
+### Standing priority (owner, 2026-11-22; replaces the 2026-11-19 perf-first order)
 
-Loop continuously. Always take the top-most open task of the highest class: **performance first, then bugs, then
-features.** Within a class keep list order. A task that finds new work writes it into the list in its class.
+Loop continuously. **Big player-visible features first** ("i'd rather have a HUGE buggy mess and work down than a small
+perfect system that we keep having to remake"), then the bugs they bring, then performance only where a feature or the
+server visibly needs it. **Every big feature condenses:** it absorbs or replaces the existing code and UI it overlaps
+(one system where there were several) so the codebase shrinks in concepts as it grows in reach. Keep wars stable; small
+regressions are acceptable for a better experience, crashes and stalled wars are not.
+
+### Big features queue (2026-11-22; top first; each lists what it should absorb)
+
+| # | Feature | Absorbs | Status |
+| --- | --- | --- | --- |
+| BF1 | War map: the war from above in PB Command (zones, bases, units with tactics, engagement lines, players; click a zone) | Battlefield zone list, objective ping (pb_ping) | built (STATE 311); needs an in-game look |
+| BF2 | Platoons: the general commands groups of 2-4 with roles (point, wing, overwatch) instead of single vehicles | bounding overwatch, escort, staging/assault per-unit orders | open |
+| BF3 | Mounted infantry: transports and IFVs carry squads to the zone and dismount under fire | infantry travel orders, Transport role | open |
+| BF4 | Off-map support: generals spend supply on artillery barrages and smoke screens on a zone | SPG fire support, smoke-to-break-contact as a side resource | open |
+| BF5 | Commander mode: a player on a side gives orders on the war map (attack, defend, hold) | escort request, ping, join | open |
+| BF6 | Fortifications: bases and held zones grow cover (berms, barriers) the AI uses | hull-down spot search, base defence | open |
+| BF7 | Campaign: the war carries over map sessions (territory, veterans, side names) | per-map learning saves, faction setup | open |
 
 ### Research (read-only; do in order of payoff, results become tasks)
 
@@ -1020,3 +1036,5 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: ws106 (gm_construct, 300 s, single map, code at STATE 308): all gates and mobility pass, no PB errors; 643 shots, 1493 hits, 13 kills, 24 pastes, 6 recycles (3 hand-backs, 1 trade, 2 water stalls). units_spent: Fast 32 %, drivetrain AIO 24 %, Sense 18 %, Steer 7 %, Slow stuck 4.5 %, probe 4 % of 0.149 ms a tick.
 - 2026-11-22: STATE 309: a rival refilling its slot is not starved (pending purchases count).
 - 2026-11-22: STATE 310: Fast split into PB / ACF aim and fire totals; resting aim and vehicle aim point allocate less (bench fight userdata -11 %).
+- 2026-11-22: ws107 (gm_construct 300 s, code at STATE 310): all gates and mobility pass; 2 recycles (ws106: 6), so STATE 309 holds. Fast split: FirePb 22 us/tick (LOS trace + splash check), AimAcf 11, FireAcf 6, AimPb 4; units 0.164 ms/tick.
+- 2026-11-22: owner reset the priority to big features that condense old ones (Standing priority, Big features queue). STATE 311: war map (BF1).

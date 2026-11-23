@@ -2,7 +2,7 @@
 --   Command      the war on one screen: start or join with one button, alerts with a fix each, the sides
 --   Forces       bases: identity, doctrine, production, roster
 --   Garage       the vehicle library
---   Battlefield  capture zones
+--   Battlefield  the war map: the war from above, capture zones on it (cl_warmap.lua)
 --   Tuning       every setting, in labelled cards (server rules, performance shortcuts, your HUD and sound)
 --   Systems      health and cost read-outs
 -- Opened from the context menu (hold C: the PB Command icon; right-click a PB base or zone to open it there), the
@@ -696,42 +696,55 @@ end
 -- Battlefield (zones) ----------------------------------------------------------------------------------------------
 
 local function BuildBattlefield(page, panels)
-	page:Add("PBUI_Head"):Set(LT("Battlefield"), LT("Capture zones"), LT("Zones are what the sides fight over. Auto zones are placed for you; manual ones stay where you put them."))
+	page:Add("PBUI_Head"):Set(LT("War map"), LT("The whole war from above"), LT("Bases, capture zones and every unit, live. Click a zone to select it; scroll to zoom, drag to pan."))
 	local fill, side = Split(page, RIGHT, 360)
-	local listCard = Card(fill, "Zones")
-	listCard.AutoTall = false
-	listCard:Dock(FILL)
-	local items = List(listCard, { { "Zone" }, { "Owner", 140 }, { "Progress", 80 }, { "Radius", 70 }, { "Type", 80 } })
-	items:Dock(FILL)
+	local map = fill:Add("PBUI_WarMap")
+	map:Dock(FILL)
 
 	local scroll = UI.Scroll(side)
+	local selCard = Card(scroll, "Selected zone")
+	local selInfo = selCard:Add("DLabel")
+	selInfo:Dock(TOP)
+	selInfo:SetFont("PBUI.Body")
+	selInfo:SetTextColor(C.Dim)
+	selInfo:SetWrap(true)
+	selInfo:SetAutoStretchVertical(true)
+	selInfo:DockMargin(0, 0, 0, Px(8))
+	local pingRow = ButtonRow(selCard, { { "Make it our objective", function() if map.Sel then RunConsoleCommand("pb_ping", tostring(map.Sel)) end end, "primary" } })
+	local radius = Slider(150, 4000)
+	radius:SetValue(GetConVar("pb_zone_radius") and GetConVar("pb_zone_radius"):GetFloat() or 650)
+	UI.Row(selCard, LT("Radius"), nil, radius, Px(190))
+	local selRow1 = ButtonRow(selCard, { { "Apply radius", function() if map.Sel then PB.Cmd("zone_update", { ent = map.Sel, radius = radius:GetValue() }) end end },
+		{ "Keep (manual)", function() if map.Sel then PB.Cmd("zone_update", { ent = map.Sel, manual = true }) end end } })
+	local selRow2 = ButtonRow(selCard, { { "Remove zone", function() if map.Sel then PB.Cmd("zone_remove", { ent = map.Sel }) end end, "danger" } })
+
 	local newCard = Card(scroll, "New zone")
 	local zName = Entry()
 	zName:SetPlaceholderText(LT("blank = automatic name"))
 	UI.Row(newCard, LT("Name"), nil, zName, Px(190))
-	local radius = Slider(150, 4000)
-	radius:SetValue(GetConVar("pb_zone_radius") and GetConVar("pb_zone_radius"):GetFloat() or 650)
-	UI.Row(newCard, LT("Radius"), nil, radius, Px(190))
 	local addRow = ButtonRow(newCard, { { "Add zone where I'm aiming", function() PB.Cmd("zone_add", { name = zName:GetValue(), radius = radius:GetValue() }) end, "primary" } })
-
-	local selCard = Card(scroll, "Selected zone")
-	local selRow1 = ButtonRow(selCard, { { "Apply radius", function() local e = Selected(items) if e then PB.Cmd("zone_update", { ent = e, radius = radius:GetValue() }) end end },
-		{ "Keep (manual)", function() local e = Selected(items) if e then PB.Cmd("zone_update", { ent = e, manual = true }) end end } })
-	local selRow2 = ButtonRow(selCard, { { "Remove zone", function() local e = Selected(items) if e then PB.Cmd("zone_remove", { ent = e }) end end, "danger" } })
 
 	local autoCard = Card(scroll, "Auto zones")
 	local autoRow = ButtonRow(autoCard, { { "Regenerate", function() PB.Cmd("zone_regen", {}) end }, { "Clear", function() PB.Cmd("zone_clear_auto", {}) end, "danger" } })
 
-	page.Focus = function(ent) page.Pending = ent if SelectKey(items, ent) then page.Pending = nil end end
+	local last
+	local function Describe()
+		local z = map.Sel and last and FindRow(last.Zones, "Ent", map.Sel)
+		selCard:SetTitle(LT("Selected zone"), z and z.Name or LT("none"))
+		selInfo:SetText(z and LT("Held by %s. Capture %d%%. Radius %d, %s.", z.Owner or "?", math.Round((z.Progress or 0) * 100), math.Round(z.Radius or 0),
+			z.Manual and LT("manual") or LT("auto")) or LT("Click a zone on the map."))
+		local edit = last and last.CanEdit == true
+		pingRow:SetEnabled(z ~= nil and last.MyFaction ~= nil and last.MyFaction ~= "")
+		for _, c in ipairs({ selRow1, selRow2 }) do c:SetEnabled(edit and z ~= nil) end
+		for _, c in ipairs({ zName, radius, addRow, autoRow }) do c:SetEnabled(edit) end
+	end
+	map.OnSelect = function() Describe() end
+	page.Focus = function(ent) map:Select(tonumber(ent)) end
 
 	panels.Battlefield = function(s)
-		Refill(items, s.Zones or {}, function(z) return z.Ent end, function(z)
-			return { z.Name, z.Owner, math.Round((z.Progress or 0) * 100) .. "%", math.Round(z.Radius or 0), z.Manual and LT("manual") or LT("auto") }
-		end)
-		if page.Pending and SelectKey(items, page.Pending) then page.Pending = nil end
-		listCard:SetTitle(LT("Zones"), LT("%d on this map", #(s.Zones or {})))
-		local edit = s.CanEdit == true
-		for _, c in ipairs({ zName, radius, addRow, selRow1, selRow2, autoRow }) do c:SetEnabled(edit) end
+		last = s
+		if map.Sel and not FindRow(s.Zones or {}, "Ent", map.Sel) then map.Sel = nil end
+		Describe()
 	end
 end
 
@@ -963,7 +976,7 @@ end
 
 local AREAS = {
 	{ "command", "Command", BuildCommand }, { "forces", "Forces", BuildForces }, { "garage", "Garage", BuildGarage },
-	{ "battlefield", "Battlefield", BuildBattlefield }, { "tuning", "Tuning", BuildTuning }, { "systems", "Systems", BuildSystems },
+	{ "battlefield", "War map", BuildBattlefield }, { "tuning", "Tuning", BuildTuning }, { "systems", "Systems", BuildSystems },
 }
 
 local function Open(area, focus)
