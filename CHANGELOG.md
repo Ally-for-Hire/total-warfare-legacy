@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Armies field tanks again on maps where earlier sessions had written off every vehicle type: those write-offs now last one session only.
 - Contracts can target an enemy squad's officer when the enemy has no vehicle worth one.
 - Barrages and missiles blow fortification barriers apart, opening the lines of sight they blocked; the zone rebuilds them over time.
 - Officers: every AI squad is led by a gold-tinted officer; kill it and the squad breaks and falls back for 30 seconds, and your side earns a bigger bounty.

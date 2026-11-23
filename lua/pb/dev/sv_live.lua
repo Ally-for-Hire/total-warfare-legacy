@@ -1460,3 +1460,6 @@ hook.Add("Tick", "PB_LiveHitch", function()
 	end
 	TC, TR, TD = 0, 0, 0
 end)
+
+Probes.features = function() include("pb/dev/smoke_features.lua") end
+Probes.buy = function() include("pb/dev/smoke_buy.lua") end
