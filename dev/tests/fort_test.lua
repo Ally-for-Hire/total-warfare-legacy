@@ -77,5 +77,6 @@ return function(check, root)
 	check(select(2, F.CanPlace(100, false, 999, 0)):find("ground"), "mines: only on the ground")
 	check(select(2, F.CanPlace(100, true, F.MINE_COST - 1, 0)):find("supply"), "mines: paid from the side's supply")
 	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
+	check(Src("lua/pb/sv_fort.lua"):find("PB.Blast(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
 	check(ft2:find('"pb_mine"', 1, true) and Src("lua/pb/cl_menu.lua"):find('"pb_mine"', 1, true), "mines: pb_mine and a menu button")
 end
