@@ -97,6 +97,7 @@ Server("sv_banter.lua")
 Server("sv_ambience.lua")
 Server("sv_war.lua")
 Server("sv_war_place.lua") -- after sv_war.lua: where a war goes
+Server("sv_campaign.lua") -- the war across map sessions
 Server("sv_problems.lua") -- after sv_war.lua: the problem list and its fixes
 Server("sv_resupply.lua")
 Server("sv_strike.lua")

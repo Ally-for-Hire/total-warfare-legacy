@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Campaign: armies come back map after map with their names, colours and win/loss record; winners field aces, beaten sides regulars, and each war's end scores the day (pb_campaign_reset starts over).
 - Fortifications: held zones and bases slowly grow concrete barriers facing the enemy, from spare supply; tanks go hull-down behind them and soldiers take cover there.
 - Commander mode: on the war map, tell your side to push or ignore a zone, and right-click to call a barrage or smoke screen from your side's supply.
 - Mounted infantry: soldiers escorting a vehicle now ride on its hull while it travels, so they keep up with the armour, and jump off when the shooting starts, when they arrive, or when their ride is hit.

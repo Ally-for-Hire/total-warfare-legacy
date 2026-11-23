@@ -1,0 +1,133 @@
+-- Campaign: the war carries over map sessions. data/pb_bases/campaign.json keeps a roster of sides (Name, Color, Days,
+-- Wins, Losses) and the day count. A new war (sv_war_place.lua) brings back the most-played sides not already fighting,
+-- with their name, colour and rank (Rank: 3 + half the win margin, Regular..Ace). A war's end, a map change or a
+-- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
+-- tested; the save is untrusted input (Clean).
+
+PB.Campaign = PB.Campaign or {}
+local C = PB.Campaign
+C.FILE, C.MAX_SIDES, C.MAX_COUNT = "pb_bases/campaign.json", 16, 100000
+
+local function Count(x) return type(x) == "number" and x == x and math.Clamp(math.floor(x), 0, C.MAX_COUNT) or 0 end
+local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
+
+--- A sane roster from Data (a decoded save, or nil for a new one).
+function C.Clean(data)
+	local out = { Day = 0, Sides = {} }
+	if type(data) ~= "table" then return out end
+	out.Day = Count(data.Day)
+	for _, s in ipairs(type(data.Sides) == "table" and data.Sides or {}) do
+		if #out.Sides >= C.MAX_SIDES then break end
+		if type(s) == "table" and type(s.Name) == "string" and #s.Name > 0 and #s.Name <= 32 then
+			local c = type(s.Color) == "table" and s.Color or {}
+			out.Sides[#out.Sides + 1] = { Name = s.Name, Days = Count(s.Days), Wins = Count(s.Wins), Losses = Count(s.Losses),
+				Color = { x = Unit01(c.x), y = Unit01(c.y), z = Unit01(c.z) } }
+		end
+	end
+	return out
+end
+
+function C.Find(roster, name)
+	for _, s in ipairs(roster.Sides) do if s.Name == name then return s end end
+end
+
+--- A side's difficulty from its record.
+function C.Rank(s) return math.Clamp(3 + math.floor(((s.Wins or 0) - (s.Losses or 0)) / 2), 2, 4) end
+
+local function Worth(b) return b:GetZonesHeld() * 100 + b:GetUnitCount() * 20 + b:GetPoints() / 10 end
+
+--- Scores a day among Bases (two or more): every side's record gets the day, the leader a win, the rest a loss.
+--- Returns the winner's name.
+function C.Score(roster, bases)
+	if #bases < 2 then return nil end
+	local best, bw = nil, -math.huge
+	for _, b in ipairs(bases) do
+		local w = Worth(b)
+		if w > bw then best, bw = b, w end
+	end
+	roster.Day = roster.Day + 1
+	for _, b in ipairs(bases) do
+		local name = b:GetFactionName()
+		local s = C.Find(roster, name)
+		if not s and #roster.Sides < C.MAX_SIDES then
+			local c = b:GetFactionColor()
+			s = { Name = name, Days = 0, Wins = 0, Losses = 0, Color = { x = c.x, y = c.y, z = c.z } }
+			roster.Sides[#roster.Sides + 1] = s
+		end
+		if s then
+			s.Days = s.Days + 1
+			if b == best then s.Wins = s.Wins + 1 else s.Losses = s.Losses + 1 end
+		end
+	end
+	return best:GetFactionName()
+end
+
+--- The most-played side not in Active (a set of names), or nil.
+function C.NextSide(roster, active)
+	local best
+	for _, s in ipairs(roster.Sides) do
+		if not active[s.Name] and (not best or s.Days > best.Days) then best = s end
+	end
+	return best
+end
+
+--- Base config Cfg with returning side S's name, colour and rank.
+function C.Cfg(s, cfg)
+	cfg = cfg or {}
+	cfg.Name, cfg.Difficulty = s.Name, C.Rank(s)
+	cfg.Color = Vector(s.Color.x, s.Color.y, s.Color.z)
+	return cfg
+end
+
+local RANK = { [2] = "Regulars", [3] = "Veterans", [4] = "Aces" }
+--- "Campaign day N: Name (W-L, Aces), ..." for the sides on Roster.
+function C.Summary(roster)
+	local t = {}
+	for _, s in ipairs(roster.Sides) do t[#t + 1] = s.Name .. " (" .. s.Wins .. "-" .. s.Losses .. ", " .. RANK[C.Rank(s)] .. ")" end
+	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(t, ", ")
+end
+
+-- Game side ----------------------------------------------------------------------------------------------------------
+
+function C.Load()
+	if C.Roster then return C.Roster end
+	local raw = file and file.Read and file.Read(C.FILE, "DATA")
+	local ok, data = pcall(function() return raw and #raw < 1e6 and util.JSONToTable(raw) or nil end)
+	C.Roster = C.Clean(ok and data or nil)
+	return C.Roster
+end
+
+function C.Save()
+	if not C.Roster then return end
+	file.CreateDir("pb_bases")
+	file.Write(C.FILE, util.TableToJSON(C.Roster, true))
+end
+
+--- Config for the next war-made base: a returning side when one is free.
+function C.NextCfg(cfg)
+	local active = {}
+	for _, b in ipairs(PB.ActiveBases()) do active[b:GetFactionName()] = true end
+	local s = C.NextSide(C.Load(), active)
+	return s and C.Cfg(s, cfg) or cfg
+end
+
+--- Scores the running war's day once (War.End, map change, shutdown) and saves.
+function C.EndDay()
+	local bases = {}
+	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then bases[#bases + 1] = b end end
+	local roster = C.Load()
+	local winner = C.Score(roster, bases)
+	if not winner then return end
+	C.Save()
+	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
+end
+
+if hook and hook.Add then hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) end) end
+if concommand and concommand.Add then
+	concommand.Add("pb_campaign_reset", function(ply)
+		if not PB.Allowed(ply, "destructive") then return end
+		C.Roster = C.Clean(nil)
+		C.Save()
+		if PB.Notify then PB.Notify("The campaign starts over at day 1.", Color(255, 220, 90)) end
+	end, nil, "Forget the campaign: sides, records and the day count start over.")
+end
