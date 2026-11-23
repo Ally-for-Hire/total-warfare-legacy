@@ -61,6 +61,21 @@ return function(check, root)
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, { { Base = own, Pos = Vector(250, 0, 0) } }) == nil, "defend: never on the side's own soldiers")
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, { list[3] }, {}) == nil, "defend: nothing to shell on an empty zone")
 	PB.BasesHostile = savedHostile
+	-- A vehicle's own smoke launchers lay a real screen in front of it toward the threat; one without launchers only
+	-- gets the cooldown.
+	sValue.Screens = {}
+	local meta = PB.Units.Meta
+	local gun = { Valid = true }
+	local car = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, ThreatDir = Vector(1, 0, 0), Ctrl = { GunsSmoke = { [gun] = true } } }, { __index = meta })
+	car:PopSmoke(10)
+	check(car.SmokeUntil > 10 and #sValue.Screens == 1 and sValue.Screens[1].X > 0, "smoke: a vehicle's launchers lay a screen toward the threat")
+	check(sValue.Blocks(Vector(-200, 0, 60), Vector(3000, 0, 60), 11), "smoke: the enemy cannot see the vehicle through it")
+	car:PopSmoke(12)
+	check(#sValue.Screens == 1, "smoke: one volley per cooldown")
+	local bare = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, Ctrl = {} }, { __index = meta })
+	bare:PopSmoke(10)
+	check(#sValue.Screens == 1 and bare.NextSmoke > 10, "smoke: no launchers, no screen")
+	sValue.Screens = {}
 	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
 	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
 	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")

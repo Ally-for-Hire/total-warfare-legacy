@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A vehicle's smoke launchers now blind the AI too: enemies lose sight of it behind its smoke.
 - Soldiers prefer to escort (and ride) transports and IFVs over tanks.
 - PB Command shows the campaign: the day and every army's wins, losses and rank.
 - Defensive fire: a side shells enemy vehicles taking one of its zones when none of its own are near; every barrage and smoke screen now shows on the war map until it ends.

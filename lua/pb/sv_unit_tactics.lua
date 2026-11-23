@@ -81,6 +81,22 @@ function Unit:HullDown(now)
 	self.Arrived, self.InHold = false, false
 end
 
+-- Smoke: a volley from the vehicle's launchers (AIO FireSmoke) at most every SMOKE_EVERY s. With launchers fitted
+-- (Ctrl.GunsSmoke) it also stands as a sight screen (PB.Strike.Screen) SMOKE_AHEAD u toward the threat, so the AI
+-- cannot see through the smoke players see.
+local SMOKE_EVERY, SMOKE_AHEAD, SMOKE_R, SMOKE_LIFE = 30, 260, 320, 20
+function Unit:PopSmoke(now)
+	if now < self.NextSmoke then return end
+	self.SmokeUntil, self.NextSmoke = now + 0.4, now + SMOKE_EVERY
+	local c = self.Ctrl
+	if not (c and c.GunsSmoke and next(c.GunsSmoke) and PB.Strike and self.Pos) then return end
+	local d = self.ThreatDir
+	local p = self.Pos
+	local dx, dy = 0, 0
+	if d then dx, dy = d.x, d.y elseif IsValid(self.Baseplate) then local f = self.Baseplate:GetForward() dx, dy = f.x, f.y end
+	PB.Strike.Screen(Vector(p.x + dx * SMOKE_AHEAD, p.y + dy * SMOKE_AHEAD, p.z + 60), SMOKE_R, SMOKE_LIFE, now)
+end
+
 -- Break contact --------------------------------------------------------------------------------------
 -- Never stand and die: hit UNSEEN_HITS times at one spot by something it cannot see (a hidden gun, a peeker behind
 -- cover; Units.UnseenHit), a vehicle pops smoke and moves RELOCATE_DIST sideways to the threat (out of that gun's lane,
@@ -91,7 +107,7 @@ function Unit:BreakContact(now)
 	if (self.UnseenHits or 0) < UNSEEN_HITS or (self.Order and self.Order.Type == "retreat") then return false end
 	if self.Target and self.Target.Visible then return false end
 	self.UnseenHits = 0
-	if now >= self.NextSmoke then self.SmokeUntil, self.NextSmoke = now + 0.4, now + 30 end
+	self:PopSmoke(now)
 	local dir = self.ThreatDir
 	if not dir then local a = math_random() * 6.2832 dir = Vector(math.cos(a), math.sin(a), 0) end
 	if self:Sidestep(dir.x, dir.y, now) then
