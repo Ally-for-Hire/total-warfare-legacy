@@ -195,7 +195,7 @@ hook.Add("PlayerInitialSpawn", "PB_Welcome", function(ply)
 		if not IsValid(ply) or #PB.ActiveBases() < 2 then return end
 		local stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
 			or "Their units ignore you until you attack them."
-		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key).", Color(255, 220, 90))
+		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 

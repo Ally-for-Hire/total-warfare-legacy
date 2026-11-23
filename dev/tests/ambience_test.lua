@@ -53,5 +53,12 @@ return function(check, root)
 	sent = {}
 	check(a.Bark(ba, 1) == false and sent[mine] == nil, "radio: the same bark is not repeated within 20 s")
 	check(a.Bark(ba, 2) == true and sent[mine] == 2, "radio: a different kind still goes out")
+	-- Battle cam: the war's action is the most valuable vehicle hit lately (fading over ACTION_LIFE s), else none.
+	local cheap, dear, old = { Alive = true, LastHit = 99, Price = 60 }, { Alive = true, LastHit = 97, Price = 300 }, { Alive = true, LastHit = 50, Price = 900 }
+	check(a.Action({ cheap, dear, old }, 100) == dear, "battle cam: the dearest vehicle under fire now is the action")
+	check(a.Action({ old, { Alive = false, LastHit = 100, Price = 999 } }, 100) == nil, "battle cam: old hits and wrecks are not")
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_ambience.lua"):find('SetGlobal2Entity("PB_Action"', 1, true) and Src("lua/pb/cl_ambience.lua"):find('hook.Add("CalcView"', 1, true)
+		and Src("lua/pb/cl_ambience.lua"):find('"pb_battlecam"', 1, true), "battle cam: clients orbit the action on pb_battlecam (and while dead)")
 	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
 end

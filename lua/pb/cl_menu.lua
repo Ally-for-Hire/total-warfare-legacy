@@ -870,6 +870,7 @@ local function BuildTuning(page, panels)
 	Mine(hud, "pb_hud_intel", "Faction intel", "Generals' banter and who treats you as an enemy")
 	Mine(hud, "pb_hud_rings", "Zone rings on the ground")
 	Mine(hud, "pb_ambience", "Distant battles", "Hear and see fighting far away")
+	Mine(hud, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
 	Mine(hud, "pb_stingers", "Zone stingers", "A radio sting when your side takes or loses a zone")
 	Mine(hud, "pb_radio", "Side radio", "Contact, unit down, displacing")
 

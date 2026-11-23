@@ -76,6 +76,7 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/sh_config.lua |
+| `pb_battlecam_dead` | 1 | While you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). | lua/pb/sh_config.lua |
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/sh_config.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |
@@ -95,6 +96,7 @@ when it is out of date).
 |---|---|---|
 | `pb_ai_insert` | Give the ACF vehicle you are aiming at to the PB AI of your side. | lua/pb/sv_insert.lua |
 | `pb_ai_recall` | Take back every vehicle you gave to the PB AI. | lua/pb/sv_insert.lua |
+| `pb_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/pb/cl_ambience.lua |
 | `pb_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/pb/sv_campaign.lua |
 | `pb_clear_units` | Remove every live PB vehicle (admins). | lua/pb/sv_unit.lua |
 | `pb_debug` | PB debug status (same as pb_debug_status) | lua/pb/sv_debug_cmd.lua |
