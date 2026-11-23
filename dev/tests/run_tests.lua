@@ -477,6 +477,18 @@ Tick()
 local Spent = PB.Sched.Stats.Spent
 Check(Spent and (Spent.spent_test_task or 0) >= 8 and Spent.units ~= nil, "the scheduler totals each task's and the unit pump's ms")
 PB.Sched.Tasks.spent_test_task = nil
+-- ... and inside the unit pump: each Slow sub-step (Lap), Fast, and the drive step's pose / steer / drivetrain phases
+-- (Units.Spent), so the units share splits further.
+do
+	local savedList = PB.Units.List
+	local stub = { Activated = true, Alive = true, NextSlow = math.huge, NextFast = 0, NextDrive = math.huge, Id = 991,
+		Fast = function() local t0 = os.clock() while os.clock() - t0 < 0.002 do end end }
+	PB.Units.List = { stub }
+	local before = PB.Units.Spent and PB.Units.Spent.Fast or 0
+	PB.Sched.UnitPump(Now)
+	Check(PB.Units.Spent and PB.Units.Spent.Fast - before >= 1.5 and PB.Units.Spent.Lap ~= nil, "the unit pump totals Fast and each Slow sub-step's ms")
+	PB.Units.List = savedList
+end
 
 -- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }

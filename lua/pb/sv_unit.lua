@@ -214,6 +214,8 @@ function Unit:DriveStep(now)
 	end
 	local t3 = SysTime()
 	local ms = (t3 - t0) * 1000
+	local sp = Units.Spent
+	sp.Pose, sp.Steer, sp.Train = sp.Pose + (t1 - t0) * 1000, sp.Steer + (t2 - t1) * 1000, sp.Train + (t3 - t2) * 1000
 	local w = Units.Worst
 	if ms > w.Drive then
 		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
@@ -872,10 +874,19 @@ end
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
 --- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
 --- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
+-- Units.Spent: running ms of the unit pump by part (Lap: each Slow sub-step by name; Fast; the drive step's Pose,
+-- Steer and Train phases), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
+Units.Spent = Units.Spent or { Fast = 0, Pose = 0, Steer = 0, Train = 0, Lap = {} }
+local Spent = Units.Spent
+local LapSpent = Spent.Lap
 local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
 local function Lap(name)
 	local t = SysTime()
-	if LapName and t - LapT > LapMax then LapMax, LapWorst = t - LapT, LapName end
+	if LapName then
+		local d = t - LapT
+		LapSpent[LapName] = (LapSpent[LapName] or 0) + d * 1000
+		if d > LapMax then LapMax, LapWorst = d, LapName end
+	end
 	LapT, LapName = t, name
 end
 
@@ -1011,6 +1022,7 @@ local function Pump(u, now) -- a named function: a closure per unit per tick was
 		local t0 = SysTime()
 		u:Fast(now)
 		local ms = (SysTime() - t0) * 1000
+		Spent.Fast = Spent.Fast + ms
 		if ms > w.Fast then w.Fast, w.FastWho = ms, u.Entry and u.Entry.Name or "?" end
 		if not u.Alive then return end
 	end
