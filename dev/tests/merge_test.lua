@@ -45,6 +45,12 @@ return function(check)
 	check(inf.SurrenderTo(Sq(red, 0, 3, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: not while it has men to fight")
 	check(inf.SurrenderTo(Sq(red, 0, 2, 4), { near }, 100, hostile) == nil, "surrender: not with its officer alive")
 	check(inf.SurrenderTo(Sq(blue, 0, 2, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: never to a friend")
+	-- AI squads take prisoners too: a hostile squad of SquadCaptor's strength close by.
+	local hb = function(a, b) return a ~= b end
+	local strong, weak2, friendSq = Sq(blue, 300, 3, 4), Sq(blue, 100, 2, 4), Sq(red, 50, 4, 4)
+	check(inf.SquadCaptor and inf.SquadCaptor(broke, { broke, friendSq, weak2, strong }, 100, hb) == strong, "surrender: a broken squad gives up to a strong hostile squad close by")
+	check(inf.SquadCaptor(broke, { Sq(blue, 2000, 4, 4) }, 100, hb) == nil and inf.SquadCaptor(broke, { strong }, 200, hb) == nil, "surrender: not to one far off, not once rallied")
+	check(inf.SquadCaptor(broke, { Sq(blue, 300, 4, 4, { Captive = true }) }, 100, hb) == nil, "surrender: never to prisoners")
 	local savedRelate, savedOrder2, savedNote = inf.RelateAll, inf.SetOrder, PB.NotifySide
 	PB.NotifySide = nil
 	Color = Color or function() end
@@ -55,5 +61,8 @@ return function(check)
 	inf.Surrender(broke, near, blue)
 	check(broke.Base == blue and broke.Captive == near and broke.Bailed and broke.Price == 0 and related == 2 and broke.Order.Type == "retreat" and broke.Order.Pos.x == 5000,
 		"surrender: the prisoners change sides, disarmed, and walk to the captor's base")
+	local byAi = Sq(red, 0, 1, 4, { BrokenUntil = 150 })
+	inf.Surrender(byAi, nil, blue)
+	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a PB squad are still prisoners (cashed in at the HQ, not kept as infantry)")
 	inf.RelateAll, inf.SetOrder, PB.NotifySide = savedRelate, savedOrder2, savedNote
 end
