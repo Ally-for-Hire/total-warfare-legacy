@@ -20,4 +20,11 @@ return function(check, root)
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_war.lua"):find('hook.Run("PB_HotZone"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true)
 		and Src("lua/pb/cl_warmap.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true), "drop: every hot zone drops one, marked on the HUD and the war map")
+	-- BF12 follow-up: each side sends its nearest free vehicle for the crate, which a helicopter brings in first.
+	if not (PB.Escort and PB.Escort.WingPick) then dofile(root .. "lua/pb/sv_escort.lua") end
+	local near, far = { Alive = true, Activated = true, Pos = Vector(100, 0, 0), Base = a, Errand = true }, { Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Base = a }
+	check(PB.Escort.WingPick(Vector(0, 0, 0), { near, far }, a, Hostile) == far, "drop: a vehicle already on an errand is not picked again")
+	check(d.LEAD > 0 and Src("lua/pb/sv_drop.lua"):find("u:SetOrder", 1, true) and Src("lua/pb/sv_drop.lua"):find("Errand", 1, true), "drop: each side sends a vehicle for the crate")
+	check(Src("lua/pb/sv_commander.lua"):find("u.Errand", 1, true) and Src("lua/pb/sv_intel.lua"):find("u.Errand", 1, true), "drop: generals leave a crate runner to its errand")
+	check(Src("lua/pb/sv_drop.lua"):find('SetGlobal2Float("PB_DropAt"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Float("PB_DropAt"', 1, true), "drop: every client sees the helicopter bring the crate in")
 end

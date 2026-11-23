@@ -98,7 +98,7 @@ end
 function E.WingPick(here, units, base, hostile)
 	local best, bestD = nil, REACH2
 	for _, u in ipairs(units) do
-		if u.Alive and u.Activated and u.Pos and not u.WingPly and not (u.Order and u.Order.Type == "retreat")
+		if u.Alive and u.Activated and u.Pos and not u.WingPly and not u.Errand and not (u.Order and u.Order.Type == "retreat")
 			and IsValid(u.Base) and not hostile(u.Base, base) then
 			local d = u.Pos:DistToSqr(here)
 			if d < bestD then best, bestD = u, d end

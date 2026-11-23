@@ -45,7 +45,9 @@ else
 		local z = PB.War.Hot or ents.FindByClass("pb_zone")[1]
 		if not IsValid(z) then return false, "no zone" end
 		PB.Drop.Spawn(z)
-		return IsValid(PB.Drop.Crate) and PB.Drop.Crate:GetPos(), GetGlobal2Vector("PB_Drop")
+		local n = 0
+		for _, u in pairs(PB.Drop.Runners) do if u.Errand then n = n + 1 end end
+		return tostring(PB.Drop.Ground) .. " heli at " .. GetGlobal2Float("PB_DropAt"), n .. " runner(s)"
 	end)
 	Step("forts", function()
 		local n = 0
