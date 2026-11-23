@@ -225,6 +225,17 @@ function Inf.Throw(n, to, frag)
 	return true
 end
 function Inf.ThrowSmoke(n, to) return Inf.Throw(n, to, false) end
+--- The member of Members nearest Pos inside squared distance BestD (riflemen only when Rifle), and its squared distance;
+--- Best is the running pick when scanning several squads.
+local function Nearest(members, pos, bestD, rifle, best)
+	for _, n in ipairs(members) do
+		if IsValid(n) and not (rifle and n.PB_AT) then
+			local d = n:GetPos():DistToSqr(pos)
+			if d < bestD then best, bestD = n, d end
+		end
+	end
+	return best, bestD
+end
 
 -- Launcher pickup: when an anti-armour soldier with missiles left falls, his launcher lies where he fell
 -- (squad.Launcher) for PICKUP_LIFE s; the squad's nearest rifleman within PICKUP_REACH runs there and, within PICKUP_R,
@@ -234,15 +245,8 @@ Inf.PICKUP_R, Inf.PICKUP_REACH, Inf.PICKUP_LIFE = 80, 1500, 60
 function Inf.Pickup(squad, now)
 	local l = squad.Launcher
 	if not l then return end
-	local best, bestD = nil, Inf.PICKUP_REACH * Inf.PICKUP_REACH
-	if now <= l.Until then
-		for _, n in ipairs(squad.Members) do
-			if IsValid(n) and not n.PB_AT then
-				local d = n:GetPos():DistToSqr(l.Pos)
-				if d < bestD then best, bestD = n, d end
-			end
-		end
-	end
+	local best, bestD
+	if now <= l.Until then best, bestD = Nearest(squad.Members, l.Pos, Inf.PICKUP_REACH * Inf.PICKUP_REACH, true) end
 	if not best then squad.Launcher = nil return end
 	if bestD <= Inf.PICKUP_R * Inf.PICKUP_R then
 		squad.Launcher = nil
@@ -272,12 +276,7 @@ function Inf.ChargeClearer(c, squads, hostile)
 	local best, bestD = nil, Inf.CLEAR_REACH * Inf.CLEAR_REACH
 	for _, s in ipairs(squads) do
 		if not s.Captive and s.Base and (s.Base == c.Side or not hostile(s.Base, c.Side)) then
-			for _, n in ipairs(s.Members) do
-				if IsValid(n) then
-					local d = n:GetPos():DistToSqr(c.Pos)
-					if d < bestD then best, bestD = n, d end
-				end
-			end
+			best, bestD = Nearest(s.Members, c.Pos, bestD, false, best)
 		end
 	end
 	if best then return best, bestD <= Inf.CLEAR_R * Inf.CLEAR_R end
