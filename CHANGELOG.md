@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side buys a rifle squad for every transport or IFV that has none, so carriers drive loaded.
 - A vehicle's smoke launchers now blind the AI too: enemies lose sight of it behind its smoke.
 - Soldiers prefer to escort (and ride) transports and IFVs over tanks.
 - PB Command shows the campaign: the day and every army's wins, losses and rank.

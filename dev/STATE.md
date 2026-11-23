@@ -335,6 +335,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 319 | The campaign existed only as chat lines at war start and end | Campaign card in PB Command (BF7 follow-up): the menu state carries a Campaign section (C.View: day, sides with wins, losses and rank word, best record first); the Command page's side column shows the day and every side's record | campaign_test +2 (1808/0); not seen live |
 | 320 | Escort squads took the nearest vehicle, so they mostly rode (or chased) tanks while transports and IFVs drove empty | Carriers first (BF3 follow-up): escort choice weighs squared distance by Inf.CARRIER_PULL (Transport 0.25, IFV 0.4), so a squad walks up to 2x (1.6x) as far to a carrier it can ride; reach stays 6000 u real distance | escort_leash_test +2 (1810/0); not seen live |
 | 321 | A vehicle's own smoke (hit below 80%, breaking contact) hid it from players but not from the AI | Unit:PopSmoke (BF4 follow-up) is the one smoke volley (both callers): cooldown 30 s, and with launchers fitted (Ctrl.GunsSmoke) a 320 u, 20 s sight screen 260 u toward the threat (PB.Strike.Screen) that every PB sight check respects | strike_test +4 (1814/0); not seen live |
+| 322 | Transports and IFVs drove with no soldiers when the base's squad cap was already met by tank escorts | Squads bought to fill carriers (BF3 follow-up): each plan counts the base's carriers with no squad (Inf.EmptyCarriers: Transport, IFV) into PBState.EmptyCarriers, and Inf.RifleCap (so Inf.NPCCap too) allows one more rifle squad per empty carrier, within WAR_MAX_SQUADS. BF2 platoon roles need no new code: assault orders already take wedge slots (G:Formation, Cfg.Formations) | inf_war_test +2 (1816/0); not seen live |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -558,8 +559,8 @@ with the headless tests, the bench and static checks; list what needs a live loo
 | # | Feature | Absorbs | Status |
 | --- | --- | --- | --- |
 | BF1 | War map: the war from above in PB Command (zones, bases, units with tactics, engagement lines, players; click a zone) | Battlefield zone list, objective ping (pb_ping) | built (STATE 311); needs an in-game look |
-| BF2 | Platoons: vehicles on one objective move as one (closing up, one shared road, bounding in contact, "column" on the HUD) | bounding overwatch (Unit:Overwatching), per-vehicle route search | built (STATE 312); next: platoon roles (point/wing), escort folded in |
-| BF3 | Mounted infantry: escort squads ride on their vehicle's hull while it travels and get off on contact, near the goal, or when it stops or dies | escort leash losses, on-foot pathing across the map | built (STATE 314, 320: carriers preferred); next: squads bought to fill carriers |
+| BF2 | Platoons: vehicles on one objective move as one (closing up, one shared road, bounding in contact, "column" on the HUD) | bounding overwatch (Unit:Overwatching), per-vehicle route search | built (STATE 312; roles: wedge slots already in G:Formation, STATE 322) |
+| BF3 | Mounted infantry: escort squads ride on their vehicle's hull while it travels and get off on contact, near the goal, or when it stops or dies | escort leash losses, on-foot pathing across the map | built (STATE 314, 320: carriers preferred, 322: squads bought to fill them) |
 | BF4 | Off-map support: the commander buys an HE barrage and a smoke screen when its general launches an assault | the missile's blast (now PB.Blast, every PB explosion), sight checks (smoke blocks vehicle and soldier sight) | built (STATE 313, 318: defensive barrages, strikes on the war map; 321: vehicle smoke as screens) |
 | BF5 | Commander mode: a player on a side gives orders on the war map (push or ignore zones, call strikes) | ping (now per-zone marks), strikes (player calls) | built (STATE 315); next: hold orders for single platoons, escort request on the map |
 | BF6 | Fortifications: bases and held zones grow cover (berms, barriers) the AI uses | hull-down spot search and infantry cover (one blocker list with smoke) | built (STATE 316); next: fortifications on the war map, engineers that repair or clear them |
@@ -1060,3 +1061,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-22: STATE 319: campaign card on the PB Command page.
 - 2026-11-22: STATE 320: escort squads prefer transports and IFVs.
 - 2026-11-22: STATE 321: vehicle smoke launchers lay real sight screens.
+- 2026-11-22: STATE 322: squads bought to fill empty carriers.

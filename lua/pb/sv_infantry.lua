@@ -366,12 +366,23 @@ function Inf.WarSlots(starved, own, global, nb, baseMax)
 	return math.max(0, share - own)
 end
 
---- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads (0 stays 0).
+--- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads plus one per carrier with no squad
+--- (PBState.EmptyCarriers, counted each plan), never past WAR_MAX_SQUADS (0 stays 0).
 function Inf.RifleCap(base)
 	local cap = PB.CV.SquadsPerBase:GetInt()
 	if cap <= 0 then return 0 end
-	local free = base.PBState and base.PBState.FreeSlots or 0
-	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT))
+	local st = base.PBState
+	local free, empty = st and st.FreeSlots or 0, st and st.EmptyCarriers or 0
+	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT + empty))
+end
+
+--- How many of Units are carriers (Inf.CARRIER_PULL roles) fielded with no squad.
+function Inf.EmptyCarriers(units)
+	local n = 0
+	for _, u in ipairs(units) do
+		if u.Alive and u.Activated and not u.Squad and Inf.CARRIER_PULL[u.Role] then n = n + 1 end
+	end
+	return n
 end
 
 --- Live soldier cap: the governor-scaled pb_max_npcs plus every base's war squads at the same scale.
@@ -482,6 +493,7 @@ end
 function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
+	base.PBState.EmptyCarriers = Inf.EmptyCarriers(units)
 	local done = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
 	done()
