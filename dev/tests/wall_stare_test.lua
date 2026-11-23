@@ -73,6 +73,19 @@ return function(check)
 	local h = L({ NoReverse = true, ForceWhy = "blocked_unit" })
 	for n = 1, 3 do h:Unstick(n * 10) end
 	check(h.Phys.Pushed == nil, "wall stare: no roll back into a unit (only against the world)")
+	-- A stall is evidence the hull wedged in that cell whatever Classify named it: a vehicle hung on a lip or its belly
+	-- reads "moving" (throttle, a crawl, no wall in the probe) and still teaches the choke map. A unit or water is no wedge.
+	local marks = {}
+	units.Choke = { Report = function(_, _, _, outcome) marks[#marks + 1] = outcome end }
+	for _, why in ipairs({ "moving", "stuck_driving", "blocked_world" }) do
+		marks = {}
+		L({ ForceWhy = why }):Unstick(10)
+		check(#marks == 1 and marks[1] == 0, "wall stare: a " .. why .. " stall marks its cell as a wedge for this width")
+	end
+	marks = {}
+	L({ ForceWhy = "blocked_unit" }):Unstick(10)
+	L({}):Unstick(10, "water")
+	check(#marks == 0, "wall stare: a stall against a unit or in water marks no wedge")
 	PB.Nav.MarkBad, units.List, PB.VNav = savedMark, savedList, savedVNav
 	units.Choke, units.ChokeKey, units.ChokeCtx = savedChoke, savedKey, savedCtx
 end

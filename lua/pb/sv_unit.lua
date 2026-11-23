@@ -41,9 +41,9 @@ Units.MOVE_TOOLS = {
 Units.StallLogs = Units.StallLogs or 0
 local WET_GIVEUP = 6 -- water escapes in a row (3 s apart) before a drowning vehicle is refunded
 Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -- every stall by cause (never capped; pb_live report)
--- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
--- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
--- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
+-- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged on the
+-- ground (any stall but one against a unit or in water). Each stuck event is a failure, a unit that gets away at the
+-- first wiggle is a (half) success; the estimate fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
 -- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
 Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
 PB.Adapt.PersistSelector("Choke", function() return Units.Choke end) -- wedge cells per hull width (mobility-3)

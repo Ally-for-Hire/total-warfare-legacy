@@ -289,6 +289,8 @@ local function StallLog(u, rung)
 	end
 end
 
+local NOT_A_WEDGE = { water = true, blocked_unit = true }
+
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
 ---  1 reverse and turn away   2 remember the spot as bad, give this route up and try another mode   3 a hop if unobserved
 ---  4 pick a different goal point and start again. The liveness watchdog in Slow stays the last resort.
@@ -312,7 +314,10 @@ function Unit:Unstick(now, why)
 	end
 	StallLog(self, n)
 
-	if self.Why == "blocked_world" then -- remember where this width wedged against the world (Units.Choke)
+	-- Remember where this width wedged (Units.Choke), whatever Classify named the stall: hung on a lip or its belly reads
+	-- "moving" (live ws81-103: one LT2 wedged in the same insurrection yard cell every run and taught nothing). Another
+	-- vehicle or water is not the ground's fault.
+	if not NOT_A_WEDGE[self.Why] then
 		self.ChokeKey = Units.ChokeKey(self.Pos + self.Baseplate:GetForward() * 100)
 		Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 0, "unit:" .. self.Id)
 	end
