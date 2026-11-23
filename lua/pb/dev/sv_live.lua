@@ -1463,3 +1463,6 @@ end)
 
 Probes.features = function() include("pb/dev/smoke_features.lua") end
 Probes.buy = function() include("pb/dev/smoke_buy.lua") end
+Probes.lib = function() include("pb/dev/use_testbeds.lua") end
+Probes.veh = function() include("pb/dev/smoke_veh.lua") end
+Probes.tb23 = function() include("pb/dev/only_tb23.lua") end

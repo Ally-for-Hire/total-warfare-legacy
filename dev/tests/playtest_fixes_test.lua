@@ -69,6 +69,18 @@ return function(check, root)
 	PB.Paste.ApplyMod({}, {}, "mass", { Mass = 50 })
 	PB.Paste.ApplyMod({}, { IsACFEntity = true }, "mass", { Mass = 50 }) -- no ACF table: ACF does not replace the mass
 	check(massCalls == 4, "paste: the mass modifier runs for ACF parts with a mass or no ACF table, user-weighable parts and props")
+	-- Wheels made spherical by ACF's suspension tool store MakeSphericalCollisions; without the Make Spherical addon no one
+	-- registers it, and a PB paste left the wheels flat plates (owner test beds: 63 t crawling at 2 u/s).
+	duplicator.EntityModifiers = {}
+	local phys = { M = 23, Mass = 23, GetMass = function(o) return o.M end, SetMass = function(o, m) o.M = m end, GetMaterial = function() return "rubber" end,
+		IsMoveable = function() return true end, EnableMotion = function() end, Wake = function() end, IsValid = function() return true end }
+	local wheel = { GetPhysicsObject = function() return phys end, PhysicsInitSphere = function(o, r, mat) o.R, o.Mat = r, mat end,
+		SetCollisionBounds = function(o, a) o.Min = a end }
+	PB.Paste.ApplyMod({}, wheel, "MakeSphericalCollisions", { radius = 18, mass = 40, enabled = true, noradius = 18 })
+	check(wheel.R == 18 and wheel.Mat == "rubber" and phys.M == 40, "paste: spherical wheels stay spherical without the Make Spherical addon")
+	local flat = { GetPhysicsObject = function() return phys end, PhysicsInitSphere = function(o) o.R = 1 end, SetCollisionBounds = function() end }
+	PB.Paste.ApplyMod({}, flat, "MakeSphericalCollisions", { radius = 18, enabled = false })
+	check(flat.R == nil, "paste: a disabled MakeSphericalCollisions leaves the part as it is")
 	duplicator.EntityModifiers, hook.Run = savedMods, savedRun
 
 	-- Reach attempts (sv_unit.lua + sv_brain.lua): a stalled attempt switches tool; a replaced order aborts without a lesson.

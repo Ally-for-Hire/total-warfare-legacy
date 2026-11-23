@@ -146,8 +146,24 @@ local ClipOwner = setmetatable({ ChatPrint = Nop, PrintMessage = Nop, SendLua = 
 	GetUserGroup = function() return "" end, CheckLimit = function() return true end, AddCount = Nop, AddCleanup = Nop },
 	{ __index = function() return Nop end })
 local ModWorst, ModWorstMs, DupedMs = nil, 0, 0 -- this part's slowest modifier and its OnDuplicated (P.Spikes)
+-- Modifiers PB applies itself when no addon registered them. MakeSphericalCollisions: ACF's suspension tool (and the
+-- Make Spherical addon) store it on wheels; only the addon registers it, so without it pasted wheels stayed flat plates
+-- and the vehicle scraped along. Same physics as the tool: a sphere of the stored radius (1..200), stored mass.
+local FALLBACK_MODS = {
+	MakeSphericalCollisions = function(_, ent, data)
+		if type(data) ~= "table" or data.enabled == false then return end
+		local phys = ent:GetPhysicsObject()
+		if not (phys and phys:IsValid()) then return end
+		local r, mass, move = math.Clamp(tonumber(data.radius) or 0, 1, 200), tonumber(data.mass) or phys:GetMass(), phys:IsMoveable()
+		ent:PhysicsInitSphere(r, phys:GetMaterial())
+		ent:SetCollisionBounds(Vector(-r, -r, -r), Vector(r, r, r))
+		phys = ent:GetPhysicsObject()
+		if phys and phys:IsValid() then phys:SetMass(mass) phys:EnableMotion(move) phys:Wake() end
+		ent.noradius, ent.obbcenter = data.noradius, data.obbcenter
+	end,
+}
 local function ApplyMod(job, ent, kind, data)
-	local fn = duplicator.EntityModifiers[kind]
+	local fn = duplicator.EntityModifiers[kind] or FALLBACK_MODS[kind]
 	if not fn then return end
 	-- Some bundled parts store a mass modifier without a mass; handlers then call SetMass(nil) and throw.
 	if kind == "mass" and not (type(data) == "table" and tonumber(data.Mass)) then return end
