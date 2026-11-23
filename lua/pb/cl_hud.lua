@@ -627,6 +627,18 @@ hook.Add("OnPlayerChat", "PB_Title", function(ply, text, isTeam, dead)
 	return true
 end)
 
+-- The base alarm (sv_strike.lua S.Defend, NW2 PB_Alarm = until): a blinking red banner under the round clock.
+local function DrawAlarm(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) or now >= lp:GetNW2Float("PB_Alarm", 0) or now * 2 % 1 > 0.65 then return end
+	local label = PB.L("hud.alarm", "BASE UNDER ATTACK")
+	local tw = Measure("PB_Score", label)
+	local x, y = floor((ScrW() - tw) / 2), 48
+	surface.SetDrawColor(0, 0, 0, 190)
+	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	Text(label, x, y, 255, 80, 60, 255)
+end
+
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -638,6 +650,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	DrawContract(now)
 	DrawRound(now)
 	DrawCareer(now)
+	DrawAlarm(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudIntel:GetBool() then

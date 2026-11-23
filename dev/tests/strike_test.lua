@@ -63,6 +63,12 @@ return function(check, root)
 	list[4] = nil
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, list, { { Base = own, Pos = Vector(250, 0, 0) } }) == nil, "defend: never on the side's own soldiers")
 	check(sValue.DefendAt(own, Vector(0, 0, 0), 650, { list[3] }, {}) == nil, "defend: nothing to shell on an empty zone")
+	list[5] = { Alive = false, Base = foe, Pos = Vector(50, 0, 0) }
+	local rn = sValue.Raiders(own, Vector(0, 0, 0), 650, list)
+	check(rn == 2, "base alarm: counts the live enemy vehicles near the base")
+	list[5] = nil
+	local hSrc = io.open(root .. "lua/pb/cl_hud.lua", "rb") local hud = hSrc:read("*a") hSrc:close()
+	check(hud:find('GetNW2Float("PB_Alarm"', 1, true), "base alarm: the side's players see it on the HUD")
 	PB.BasesHostile = savedHostile
 	-- A vehicle's own smoke launchers lay a real screen in front of it toward the threat; one without launchers only
 	-- gets the cooldown.

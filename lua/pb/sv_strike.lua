@@ -129,17 +129,23 @@ function S.Call(base, kind, pos, now, free)
 	return true
 end
 
---- Defensive fire for a side's zone at Pos (radius R): the centre of the enemy vehicles inside it, or nil when there
---- are none or any of the side's own vehicles (Units) or squads stand within the barrage's reach of them.
-function S.DefendAt(base, pos, r, units, squads)
+--- How many live vehicles hostile to Base stand within R of Pos (2D), and their centre.
+function S.Raiders(base, pos, r, units)
 	local r2, sx, sy, sz, n = r * r, 0, 0, 0, 0
 	for _, u in ipairs(units) do
 		if u.Alive and u.Pos and u.Base ~= base and PB.BasesHostile(base, u.Base) and (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2 < r2 then
 			sx, sy, sz, n = sx + u.Pos.x, sy + u.Pos.y, sz + u.Pos.z, n + 1
 		end
 	end
+	if n == 0 then return 0 end
+	return n, sx / n, sy / n, sz / n
+end
+
+--- Defensive fire for a side's zone at Pos (radius R): the centre of the enemy vehicles inside it, or nil when there
+--- are none or any of the side's own vehicles (Units) or squads stand within the barrage's reach of them.
+function S.DefendAt(base, pos, r, units, squads)
+	local n, sx, sy, sz = S.Raiders(base, pos, r, units)
 	if n == 0 then return nil end
-	sx, sy, sz = sx / n, sy / n, sz / n
 	local pad = S.KINDS.he.Radius + FRIEND_PAD
 	local p2 = pad * pad
 	for _, u in ipairs(units) do
@@ -151,10 +157,22 @@ function S.DefendAt(base, pos, r, units, squads)
 	return sx, sy, sz
 end
 
--- A held zone under attack draws a barrage at most once per DEFEND_EVERY s.
-S.DEFEND_EVERY = 60
+-- A held zone under attack draws a barrage at most once per DEFEND_EVERY s; enemy vehicles within ALARM_R of a base
+-- warn its side's players (chat and a HUD banner, NW2 PB_Alarm = until) at most once per ALARM_EVERY s.
+S.DEFEND_EVERY, S.ALARM_R, S.ALARM_EVERY = 60, 3000, 90
 local defendAt = setmetatable({}, { __mode = "k" })
+local alarmAt = setmetatable({}, { __mode = "k" })
 function S.Defend(now)
+	for _, b in ipairs(PB.NotifySide and PB.ActiveBases and PB.ActiveBases() or {}) do
+		if IsValid(b) and now >= (alarmAt[b] or 0) then
+			local n = S.Raiders(b, b:GetPos(), S.ALARM_R, PB.Units.List)
+			if n > 0 then
+				alarmAt[b] = now + S.ALARM_EVERY
+				PB.NotifySide(b, "Our base is under attack: " .. n .. " enemy vehicle" .. (n > 1 and "s" or "") .. " inside the perimeter!", Color(255, 80, 60))
+				for _, p in ipairs(PB.SidePlayers(b)) do p:SetNW2Float("PB_Alarm", now + 15) end
+			end
+		end
+	end
 	local squads = PB.Infantry and PB.Infantry.All() or {}
 	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
 		local o = z:GetOwnerBase()
