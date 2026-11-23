@@ -128,7 +128,7 @@ function Unit:Drive(now)
 		-- never comes, after coasting through its roll back (Unit:RollBack) on full lock.
 		if self.RecoverBack ~= false then s = true elseif now >= (self.CoastUntil or 0) then w = true end
 		a, d = self.RecoverTurn > 0, self.RecoverTurn < 0
-	elseif self.PeekUntil and now < self.PeekUntil then
+	elseif self.PeekFrom then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
 		w = true
 	elseif self:TurnToFight(now) then

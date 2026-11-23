@@ -30,7 +30,7 @@ return function(check, root)
 	local before = rs.KilledCost
 	intel.SoldierDied(Soldier(), { PB_Unit = { Role = "IFV", Price = 200, Base = red, Id = 3 } }, nil)
 	check(rs.KilledCost == before, "combined arms: friendly fire books no kill")
-	local victim = { Role = "MBT", Price = 300, Base = blue, Id = 9, LastSquad = sq, LastSquadAt = CurTime(), LastBy = "s" .. tostring(sq.Id) }
+	local victim = { Role = "MBT", Price = 300, Base = blue, Id = 9, LastSquad = sq, LastBy = "s" .. tostring(sq.Id) }
 	intel.UnitDied(victim, nil)
 	l = learned[#learned]
 	check(rs.KilledCost == 300 and bs.LostCost == 300, "combined arms: a tank killed by a squad books its cost to the squad's side")

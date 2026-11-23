@@ -62,6 +62,22 @@ function Nav.WaterNear(p, r)
 end
 --- True when water lies within SHORE_R of P.
 function Nav.Shore(p) return Nav.WaterNear(p, Nav.SHORE_R) end
+-- Open sky above dry ground: wars and zones belong on the surface. A generated navmesh can cover large areas under or
+-- inside the map (gm_desertdriving_2017: the whole war was placed underground on the "largest" piece).
+local SkyTr, SkyA, SkyB, SkyP = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(), Vector(), Vector()
+SkyTr.start, SkyTr.endpos = SkyA, SkyB
+--- True when P is dry, not inside solid, and a trace up from it hits the skybox. A lake surface is open sky too, and
+--- most vehicles drown there; a trace that hits nothing has left the world (the void above a point under the map).
+function Nav.Outdoors(p)
+	SkyP:SetUnpacked(p.x, p.y, p.z + 24)
+	local cont = util.PointContents and util.PointContents(SkyP) or 0
+	if bit.band(cont, CONTENTS_WATER) ~= 0 or bit.band(cont, CONTENTS_SOLID) ~= 0 then return false end
+	SkyA:SetUnpacked(p.x, p.y, p.z + 40)
+	SkyB:SetUnpacked(p.x, p.y, p.z + 32768)
+	util.TraceLine(SkyTr)
+	local o = SkyTr.output
+	return o.HitSky == true and not o.StartSolid
+end
 local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
 Nav.LINK_K = LINK_K
 local LINK_DIP = 200 -- a creek bed this far under the straight line between two node floors still counts
@@ -719,6 +735,7 @@ local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater, loss)
 	Gen = Gen + 1
 	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, PB.Field.Chan("stuck"), PB.Field.Read
+	local trap = PB.Field.Chan("trap")
 	local lossC, lossK = loss and PB.Field.Ch[loss], PB.Field.LOSS_K
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
@@ -778,7 +795,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if nRough[nb] then mul = mul + rk end
 					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
-					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now)
+					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
 					if lossC then mul = mul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
 					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local d = curPos:Distance(nbPos)
@@ -802,12 +819,6 @@ end
 -- Hull-aware smoothing (task mobility-2: wide hulls scraped walls on bigcity street corners). Traces are world-only
 -- (props move, units are handled by the drive probe) and time-sliced with the search.
 local WallTr = { mask = MASK_PLAYERSOLID_BRUSHONLY, output = {} }
-local WetQ = Vector()
-local function Wet(p)
-	if not Nav.HasWater then return false end
-	WetQ:SetUnpacked(p.x, p.y, p.z + 24)
-	return bit.band(util.PointContents(WetQ) or 0, CONTENTS_WATER) ~= 0
-end
 -- A straight leg's water: hull traces do not see it, so a corner cut over a lake shore looked clear (live: gm_construct).
 --- True when the straight leg A -> B is dry at its ground (WetUnder) every 64 u (at most 16, the ends excluded): a line
 --- out of a wet basin runs above the water in its dip (live ws44 emp_insurrection_rc4).

@@ -33,13 +33,13 @@ Gen.Cfg = {
 	-- for over an hour). Forced launches teach the assault threshold nothing (Stats.Forced).
 	ForceProgress = true, NoProgress = 300,
 	Support = true, SupportD = 2200,                  -- an SPG in a wave with direct-fire vehicles holds this far back from the objective
-	HuntAge = 8, HuntMin = 90, HuntTol = 2000, -- contacts seen in the last 8 s worth 90+ are hunt objectives; re-order a chase per 2000 moved
+	HuntMin = 90, HuntTol = 2000, -- contacts believed worth 90+ (cost fading unseen) are hunt objectives; re-order a chase per 2000 moved
 	-- Toll (Intel: the cost of ours a contact killed, fading): a contact with a toll of HuntMin or more is a hunt even
-	-- cheap and for TollAge s after last seen; a kill is worth 0.75 + TollWorth x toll / its cost (at most
+	-- cheap; a kill is worth 0.75 + TollWorth x toll / its cost (at most
 	-- TollWorthMax more); one with RampageToll or more is taken up at once, even mid-assault (RampageFirst: before
 	-- every zone while the main body can win it). A player's chase re-orders per HuntPlayerTol (players move fast).
 	WantHold = 90, -- a drawn purchase want is held this long while the threat it answers stays the main one
-	TollAge = 30, TollWorth = 0.1, TollWorthMax = 1.25, RampageToll = 400, RampageFirst = true, HuntPlayerTol = 1000,
+	TollWorth = 0.1, TollWorthMax = 1.25, RampageToll = 400, RampageFirst = true, HuntPlayerTol = 1000,
 	Frontier = true, FrontierBonus = 0.3, -- a zone whose nearest other zone we hold (the front) is worth more
 	Doctrines = true, -- a live general draws a doctrine (Gen.Doctrines) per match; off: every general is standard
 }
@@ -50,7 +50,7 @@ Gen.Cfg = {
 Gen.Doctrines = {
 	standard = {},
 	raider = { PressureFrac = 0.35, ProbeCost = 100, HuntMin = 60 }, -- more cheap units out taking and probing zones
-	hunter = { HuntMin = 45, HuntAge = 12, HuntTol = 1500 },         -- chases smaller and staler contacts
+	hunter = { HuntMin = 45, HuntTol = 1500 },                       -- chases smaller and staler contacts (a fading belief stays over 45 longer)
 	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }

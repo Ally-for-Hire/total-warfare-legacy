@@ -25,6 +25,20 @@ return function(check, root)
 	check("share: the full base is held back", q.OverShare(a, 4) == true)
 	b.N = 2
 	check("share: no rival starved, no hold", q.OverShare(a, 4) == false)
+	-- A rival whose missing vehicles are slots it turned into rifle squads (Inf.WarSlots: FreeSlots) uses its share
+	-- (live ws101 emp_alpinerush_b3: Crimson traded a vehicle for squads, Azure bought the slot, then handed it back
+	-- to a base that did not want it).
+	b.N, b.PBState.FreeSlots = 1, 1
+	check("share: a rival using its missing slots for squads is not starved", q.Starved(a, 2) == nil and q.OverShare(a, 4) == false)
+	b.PBState.FreeSlots = nil
+	check("share: one vehicle short with no squads in its place is starved", q.Starved(a, 2) == b)
+	-- So is one whose replacement is already bought and being pasted (live ws106 gm_construct: Crimson spawned a WPV-12
+	-- and recycled it at once, a slot handed to a rival that was already refilling it).
+	b.N, b.PBState.Pending = 1, 1
+	check("share: a rival refilling its slot (a purchase pending) is not starved", q.Starved(a, 2) == nil)
+	b.PBState.Pending = nil
+	b.N = 1
+	b.N = 2
 	b.GetMaxUnits = function() return 0 end
 	b.N = 0
 	check("share: a rival with no cap of its own is not starved", q.OverShare(a, 4) == false)
@@ -82,10 +96,21 @@ return function(check, root)
 	for _, u in ipairs(all) do u.Target = {} end
 	cmd.Reassign(a, s, Mine(), 600)
 	check("yield: never a unit in a fight", recycled == 3)
-	for _, u in ipairs(all) do u.Target, u.ThreatTime = nil, 598 end
-	all[2].ThreatTime, all[2].LastHit = nil, 595
+	for _, u in ipairs(all) do u.Target, u.ThreatTime, u.ThreatPt, u.ThreatSpot, u.ThreatBy = nil, 605, Vector(900, 0, 0), u.Pos, false end
+	all[2].ThreatTime = 608 -- just hit
 	cmd.Reassign(a, s, Mine(), 610)
 	check("yield: never one just hit or threatened", recycled == 3)
+	-- The hot zone holder's extra slot is its own (live ws99 emp_caverats_rv1a: Azure, 3 of a share of 2 with the hot zone,
+	-- handed a slot back and bought it again itself, seven times in 600 s): it never yields that slot, and holds no more.
+	local savedHot = q.HotBonus
+	q.HotBonus = function(base) return base == a and 1 or 0 end
+	Fresh(false)
+	all[4].Alive, rival, b.N = false, { { Alive = true } }, 1
+	local before = recycled
+	cmd.Reassign(a, s, Mine(), 700)
+	check("yield: the hot zone holder keeps its extra slot", recycled == before)
+	check("yield: the hot zone holder at its share plus the hot slot buys no more", q.AtCap(a, 3) == true)
+	q.HotBonus = savedHot
 	-- What the HUD shows as "Vehicles n/cap": the cap a base may field now, not its paper cap.
 	cap, bases = 4, { a, b }
 	a.GetMaxUnits, b.GetMaxUnits = function() return 8 end, function() return 8 end

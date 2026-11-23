@@ -171,19 +171,7 @@ hook.Add("EntityTakeDamage", "PB_Aggro", function(target, dmg)
 	local ply = DamageCredit(dmg:GetAttacker(), inflictor)
 	if ply and not (target.PB_Unit and target.PB_Unit.InSafe) then
 		PB.Provoke(ply, base, false)
-		if target.PB_Unit then target.PB_Unit.LastPlayerHit, target.PB_Unit.LastPlayerHitT = ply, CurTime() end
-	end
-end)
-
-hook.Add("ACF_OnDamageEntity", "PB_Aggro", function(ent, _, dmgInfo)
-	local unit = ent.PB_Unit
-	if not unit or not dmgInfo or not dmgInfo.GetAttacker then return end
-	local inf = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
-	if IsValid(inf) and inf.PB_Unit then return end -- NPC vs NPC (attribution player is irrelevant)
-	local ply = DamageCredit(dmgInfo:GetAttacker(), inf)
-	if ply then
-		PB.Provoke(ply, unit.Base, false)
-		unit.LastPlayerHit, unit.LastPlayerHitT = ply, CurTime()
+		if target.PB_Unit then target.PB_Unit.LastPly, target.PB_Unit.LastBy, target.PB_Unit.LastByBase = ply, "p" .. ply:UserID(), nil end
 	end
 end)
 
@@ -202,10 +190,10 @@ hook.Add("PB_NPCKilled", "PB_Aggro", function(npc, attacker, inflictor)
 	if ply then PB.Provoke(ply, base, true) end
 end)
 
+-- A vehicle's death provokes its base against the player who hit it last (ACF hits are named in PB_Attribution).
 hook.Add("PB_UnitDied", "PB_Aggro", function(u)
-	if IsValid(u.LastPlayerHit) and CurTime() - (u.LastPlayerHitT or 0) < 15 and IsValid(u.Base) then
-		PB.Provoke(u.LastPlayerHit, u.Base, true)
-	end
+	local p = u.LastPly
+	if IsValid(p) and u.LastBy == "p" .. p:UserID() and IsValid(u.Base) then PB.Provoke(p, u.Base, true) end
 end)
 -- Aggro deliberately persists through the player's death.
 

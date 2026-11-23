@@ -60,6 +60,7 @@ return function(check, root)
 		end } },
 		DoGeneric = function() end,
 	}
+	local savedHook = { Add = hook.Add, Remove = hook.Remove, Call = hook.Call, GetTable = hook.GetTable, Hooks = hook.Hooks }
 	hook.Hooks = hook.Hooks or {}
 	local oldAdd = hook.Add
 	hook.Add = function(name, id, fn) hook.Hooks[name] = hook.Hooks[name] or {} hook.Hooks[name][id] = fn if oldAdd then oldAdd(name, id, fn) end end
@@ -233,4 +234,5 @@ return function(check, root)
 	ms, ok = p.Profiled(targets, function() error("factory failed") end)
 	check(not ok and fakeAcf.Activate == origAct and fakeMeta.PhysicsInitMultiConvex == origMulti,
 		"paste prof: a throwing factory still restores every original")
+	for k, v in pairs(savedHook) do hook[k] = v end
 end

@@ -20,11 +20,11 @@ return function(check, root)
 	-- Kill credit with no PB killer: whoever hit it last (LastBy), however long ago; no credit window.
 	local sq = { Id = 4, Base = { PBState = {} } }
 	local ply = { UserID = function() return 3 end, IsValid = function() return true end }
-	local v2 = { Id = 10, Base = base, Price = 200, Role = "MBT", LastSquad = sq, LastSquadAt = -1e6, PB_LastPly = ply, PB_LastPlyAt = -1e6, LastBy = "p3" }
+	local v2 = { Id = 10, Base = base, Price = 200, Role = "MBT", LastSquad = sq, LastPly = ply, LastBy = "p3" }
 	intelM.UnitDied(v2, nil)
 	check(math.abs(intel:TollOf("p3", CurTime()) - 200) < 1e-6 and intel:TollOf("s4", CurTime()) == 0,
 		"damage toll: the player who hit last is credited, not the squad that hit before, however long ago")
-	v2 = { Id = 11, Base = base, Price = 100, Role = "MBT", LastSquad = sq, LastSquadAt = -1e6, PB_LastPly = ply, LastBy = "s4" }
+	v2 = { Id = 11, Base = base, Price = 100, Role = "MBT", LastSquad = sq, LastPly = ply, LastBy = "s4" }
 	intelM.UnitDied(v2, nil)
 	check(math.abs(intel:TollOf("s4", CurTime()) - 100) < 1e-6, "damage toll: a squad that hit last is credited")
 	local isrc = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")

@@ -91,6 +91,9 @@ Steps (each lands with the code it deletes):
    AT nest or a kill zone is one rule. A vehicle leaving a cell unhit and unwedged is a safe passage
    (`Field.Walk`, `Field.Pass`): the cell keeps 80% of its stuck and loss weight. A squad that crosses a cell losing
    nobody books the same passage on its side's loss channel (not on stuck: soldiers getting through proves nothing for tracks).
+   A watchdog recycle of a vehicle that had driven marks "trap" (half-life 1800 s of play, saved per map): both
+   planners pay it like stuck, clean passages lighten it, and `War.TrapNear` keeps a war's base yards off it on the
+   first placement pass. The map's traps are learned once, not once per session.
 3. DONE (STATE 275): the general reads the field: `G:Utility` adds the side's loss weight at the objective (x
    `Field.COST`) to the expected loss, and travel pays 1 + its stuck weight; `FailWeight`, `Cfg.Stalemate` and
    `Units.GoalFails` are gone (a failed goal is a stuck deposit, `Units.GoalFailed`).
@@ -102,9 +105,10 @@ Steps (each lands with the code it deletes):
    trade-off: in the sim every hold rule (timed, until bought, until its evidence moves or falls, while its threat
    stands) lies on one exchange-versus-ground curve, and 90 s is its best point (GENERAL.md tuning log, 2026-11-22).
    A learned hold (`PB.Adapt` over 45 / 90 / 180 s, each cycle reported as gain / (gain + loss) with a zone at
-   ZoneWorth once) was rejected: it bought exchange with ground (GENERAL.md, 2026-11-22). Next try: count ground as
-   zone-time (what holding a zone earns over the cycle), so the outcome values what the war is won by. `TollHalf` and
-   the like follow.
+   ZoneWorth once) was rejected: it bought exchange with ground (GENERAL.md, 2026-11-22). Counting ground as zone-time
+   (what held zones pay over the cycle) was rejected too (GENERAL.md, 2026-11-22): a per-cycle outcome sees the exchange
+   a long hold wins but not the ground it costs over the game. 90 s stays until an outcome spans the game. `TollHalf`
+   and the like follow.
 
 Open queue (2026-11-22, owner direction: every behaviour an outcome of cost and intelligence):
 - Learned hunts: a hunt as a brain attempt ("hunt:<contact>"), resolved by whether the side's losses fell after it, so

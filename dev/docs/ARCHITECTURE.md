@@ -44,7 +44,9 @@ Classify, SlowCalm); each that can end the vehicle's turn returns true. Constant
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`). "What happened where" lives in one field of decaying weights on 256 u map cells, one
 channel per kind of event (`sv_field.lua`, `PB.Field`: `Deposit` writes, `At`/`Read` read by position, so both route
-planners and any other ground choice share it).
+planners and any other ground choice share it). The "trap" kind (a vehicle that drove somewhere and wedged for good)
+is saved per map with the learners (`Adapt.Persist("Field")`), so routes and war placement avoid a known trap from
+the first minute of the next session.
 
 ## Strategy
 

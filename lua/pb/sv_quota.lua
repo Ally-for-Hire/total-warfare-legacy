@@ -14,10 +14,13 @@ function Q.GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:Get
 --- Vehicles holding a slot of the global cap: live ones and queued pastes.
 function Q.Used() return #PB.Units.All() + #PB.Vehicles.Queue end
 function Q.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
---- Another active base below min(Share, its own cap), or nil.
+--- Another active base below min(Share, its own cap), or nil. Slots a base turned into rifle squads (Inf.WarSlots,
+--- PBState.FreeSlots) and purchases it is already pasting (PBState.Pending) are its share in use, not missing.
 function Q.Starved(base, share)
 	for _, b in ipairs(PB.ActiveBases()) do
-		if b ~= base and b:GetBaseActive() and b:GetUnitCount() < math.min(share, b:GetMaxUnits()) then return b end
+		local st = b.PBState
+		local used = b:GetUnitCount() + (st and (st.FreeSlots or 0) + (st.Pending or 0) or 0)
+		if b ~= base and b:GetBaseActive() and used < math.min(share, b:GetMaxUnits()) then return b end
 	end
 end
 -- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap, its fair share and the global cap
@@ -44,12 +47,12 @@ function Q.AtCap(base, own)
 end
 
 -- Giving a slot up (the commander's Reassign): the vehicle that goes is the least useful one, asleep first, else the
--- cheapest calm one (asleep, or no target and neither threatened nor hit for UPGRADE_CALM s: live, war units are
+-- cheapest calm one (asleep, or no target and no standing threat, Units.Threatened: live, war units are
 -- rarely asleep). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
 -- 2500 ceiling, where income is lost) trades one for the best it can afford when that costs UPGRADE_GAIN times more.
-Q.UPGRADE_RICH, Q.UPGRADE_GAIN, Q.UPGRADE_CALM = 1500, 1.5, 20
+Q.UPGRADE_RICH, Q.UPGRADE_GAIN = 1500, 1.5
 function Q.Calm(u, now)
-	return u.Dormant or not u.Target and now - (u.ThreatTime or -1e9) > Q.UPGRADE_CALM and now - (u.LastHit or -1e9) > Q.UPGRADE_CALM
+	return u.Dormant or not u.Target and not PB.Units.Threatened(u, now)
 end
 --- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
 --- squared distance), priced at most MaxP (PriceOf(entry); nil: any), asleep before awake, then cheapest; with Keep,

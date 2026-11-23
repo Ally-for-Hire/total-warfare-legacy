@@ -3,6 +3,18 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A side no longer scraps a healthy, freshly bought vehicle to free a slot for a rival whose replacement is already on its way.
+- Generals keep chasing an enemy they lost sight of while it is still believed worth it, and drop the chase once they look and it is gone, instead of forgetting it after a few seconds.
+- Vehicles learn the spots where they got hung up on the ground, not only where they hit a wall, so later vehicles spawn and route around them.
+- Vehicles leapfrogging toward the enemy now cover by position: the one a bound ahead waits for its friends while they close, then moves on, and never waits on a friend that is stuck.
+- A holding vehicle whose gun is blocked by cover edges forward until its gun clears, and gives up after a hull length instead of nudging on a timer.
+- A side stops singling out a shooter once it has made that shooter pay back what it cost, instead of carrying the grudge on a timer.
+- A side holding the hot zone no longer scraps a healthy vehicle and buys it straight back again and again.
+- Vehicles stay alert as long as whoever shot them is still out there, and relax as soon as the shooter dies or leaves, instead of on fixed timers.
+- A player's unmanned turret or drone no longer runs up a toll on its owner, and a base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
+- A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
+- PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.
+- Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.
 - A tank finished off by a player or squad is credited to whoever hit it last, so the side hunts the real killer even after a long fight.
 - Squads take cover from a vehicle that is hunting them (aiming at them or killing their side) and keep moving past one that is busy elsewhere.
 - Vehicles keep their front armour and guns on the spot a hidden gun fired from while it is still there, even as they move, and escorts keep the side away from it.

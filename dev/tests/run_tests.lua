@@ -39,6 +39,7 @@ local Hooks, Now = {}, 0
 hook = {
 	Add = function(name, id, fn) Hooks[name] = Hooks[name] or {} Hooks[name][id] = fn end,
 	Run = function(name, ...) for _, fn in pairs(Hooks[name] or {}) do local r = fn(...) if r ~= nil then return r end end end,
+	GetTable = function() return Hooks end,
 }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 concommand = { Add = function() end }
@@ -46,8 +47,16 @@ CurTime = function() return Now end
 SysTime = os.clock
 IsValid = function(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) end
 NULL = setmetatable({ Valid = false }, {})
-ErrorNoHalt = print
-ErrorNoHaltWithStack = print
+-- A scheduled job or task that throws is reported, never silent: an unexpected one fails the run (tests expecting one
+-- swap these out).
+JobErrors = 0
+local JOB_ERRORS = { "[PB] job ", "[PB] task ", "[PB] tick: " }
+local function Reported(m)
+	print(m)
+	m = tostring(m)
+	for _, pre in ipairs(JOB_ERRORS) do if m:sub(1, #pre) == pre then JobErrors = JobErrors + 1 end end
+end
+ErrorNoHalt, ErrorNoHaltWithStack = Reported, Reported
 navmesh = nil
 file = { Exists = function() return false end }
 game = { GetMap = function() return "test" end, SinglePlayer = function() return false end }
@@ -67,7 +76,7 @@ player = { GetAll = function() return {} end }
 math.Rand = function(a, b) return a + (b - a) * math.random() end
 math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
-MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER = 0, 0, 0
+MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER, CONTENTS_SOLID = 0, 0, 0, 1
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end
@@ -458,6 +467,33 @@ PB.Sched.Tasks.slow_test_task = nil
 PB.Sched.Stats.Slow = nil
 Tick()
 Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
+
+-- Where PB's time goes on average, not only in slow ticks: every task, the unit pump and each job keep a running
+-- total of their ms (Stats.Spent), so a live run can split pb_avg by system ----------------------------------
+PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
+PB.Sched.Every("spent_test_task", 1, function() local t0 = os.clock() while os.clock() - t0 < 0.01 do end end)
+PB.Sched.Tasks.spent_test_task.Next = 0
+Tick()
+local Spent = PB.Sched.Stats.Spent
+Check(Spent and (Spent.spent_test_task or 0) >= 8 and Spent.units ~= nil, "the scheduler totals each task's and the unit pump's ms")
+PB.Sched.Tasks.spent_test_task = nil
+-- ... and inside the unit pump: each Slow sub-step (Lap), Fast, and the drive step's pose / steer / drivetrain phases
+-- (Units.Spent), so the units share splits further.
+do
+	local savedList = PB.Units.List
+	local stub = { Activated = true, Alive = true, NextSlow = math.huge, NextFast = 0, NextDrive = math.huge, Id = 991,
+		Fast = function() local t0 = os.clock() while os.clock() - t0 < 0.002 do end end }
+	PB.Units.List = { stub }
+	local before = PB.Units.Spent and PB.Units.Spent.Fast or 0
+	PB.Sched.UnitPump(Now)
+	Check(PB.Units.Spent and PB.Units.Spent.Fast - before >= 1.5 and PB.Units.Spent.Lap ~= nil, "the unit pump totals Fast and each Slow sub-step's ms")
+	PB.Units.List = savedList
+	-- Fast splits further into PB's own aim and fire decisions and the ACF calls they drive (turrets, guns).
+	local sp = PB.Units.Spent
+	Check(sp.AimPb and sp.AimAcf and sp.FirePb and sp.FireAcf, "Units.Spent splits Fast into PB and ACF aim and fire")
+	local src = io.open(Root .. "lua/pb/sv_unit.lua", "rb"):read("*a")
+	Check(src:find("sp.AimPb", 1, true) and src:find("sp.FireAcf", 1, true), "Unit:Fast adds to the PB and ACF aim and fire totals")
+end
 
 -- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
 PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
@@ -1575,6 +1611,12 @@ dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/loss_field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/target_toll_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/damage_toll_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/attribution_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/threat_fade_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/toll_paid_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/at_kill_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/peek_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/trap_field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
 dofile(Root .. "lua/pb/sv_infantry_aim.lua")
@@ -1805,5 +1847,6 @@ do
 	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
 end
 
+Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

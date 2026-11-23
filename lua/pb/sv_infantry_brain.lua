@@ -90,16 +90,20 @@ function Inf.Pinning(base, key, now)
 	return t ~= nil and now - t < PIN_FRESH
 end
 
--- Close terrain around a vehicle (streets, woods): 3 or more of 4 world lines CLOSE_LEN long at hull height, diagonal
--- to its heading, hit brushes. Cached CLOSE_DT s per vehicle: at most 4 traces per escorted vehicle per 2 s.
-local CLOSE_LEN, CLOSE_DT, SCREEN_LEAD = 900, 2, 300
+-- Close terrain around a spot (streets, woods): 3 or more of 4 world diagonals CLOSE_LEN long at hull height hit
+-- brushes. Map brushes never move, so the answer belongs to the spot: kept per 128 u cell and 256 u layer for every
+-- vehicle (bounded: the table is dropped at 4096), at most 4 traces per cell.
+local CLOSE_LEN, SCREEN_LEAD = 900, 300
 local CloseTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local CFrom, CTo = Vector(), Vector()
 local CLOSE_DIRS = { { 0.7071, 0.7071 }, { 0.7071, -0.7071 }, { -0.7071, 0.7071 }, { -0.7071, -0.7071 } }
+local CloseCache, CloseN = {}, 0
+function Inf.CloseReset() CloseCache, CloseN = {}, 0 end
 function Inf.CloseTerrain(u, now)
-	if now < (u.CloseAt or 0) then return u.Close end
-	u.CloseAt = now + CLOSE_DT
 	local p = u.Pos
+	local k = (math.floor(p.x / 128) * 1024 + math.floor(p.y / 128)) * 64 + math.floor(p.z / 256)
+	local c = CloseCache[k]
+	if c ~= nil then return c end
 	local hits = 0
 	for i = 1, 4 do
 		local d = CLOSE_DIRS[i]
@@ -110,14 +114,16 @@ function Inf.CloseTerrain(u, now)
 		if CloseTr.output.Hit then hits = hits + 1 end
 		if hits >= 3 or hits + (4 - i) < 3 then break end -- decided
 	end
-	u.Close = hits >= 3
-	return u.Close
+	c = hits >= 3
+	if CloseN >= 4096 then CloseCache, CloseN = {}, 0 end
+	CloseCache[k], CloseN = c, CloseN + 1
+	return c
 end
 
 --- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
 --- ambush before the tank drives into it); in contact, they drop back behind the hull.
 function Inf.Screening(u, now, moving)
-	return moving and not u.Target and now - (u.ThreatTime or -99) > 10 and Inf.CloseTerrain(u, now)
+	return moving and not u.Target and not PB.Units.Threatened(u, now) and Inf.CloseTerrain(u, now)
 end
 
 -- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.

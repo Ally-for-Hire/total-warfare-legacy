@@ -26,4 +26,21 @@ return function(check, root)
 	util.PointContents, CONTENTS_WATER, nav.HasWater = spc, scw, hw
 	local f = io.open(root .. "lua/pb/sv_nav.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("not Nav.LegDry(a, c)", 1, true) ~= nil, "path water: Simplify keeps a corner whose cut is wet")
+	check(not s:find("local function Wet(", 1, true), "path water: the planner has no second point-water test")
+	-- A settle spot is wet exactly when Units.Wet says so, the answer the drive probe brakes on.
+	local units = PB.Units
+	if units and units.Meta and units.Meta.ClearAt and units.Wet then
+		local sw, stl2, sth, siw = units.Wet, util.TraceLine, util.TraceHull, util.IsInWorld
+		util.PointContents = function() return 0 end
+		util.TraceLine = function(t) local o = t.output or {} o.Hit, o.StartSolid, o.HitPos, o.HitNormal = true, false, Vector(t.start.x, t.start.y, 0), Vector(0, 0, 1) return o end
+		util.TraceHull = function(t) local o = t.output o.Hit, o.StartSolid = false, false return o end
+		util.IsInWorld = function() return true end
+		local u = setmetatable({ HalfW = 50, Ents = {} }, { __index = units.Meta })
+		units.Wet = function() return true end
+		local wet = u:ClearAt(100, 100, 0)
+		units.Wet = function() return false end
+		local dry = u:ClearAt(100, 100, 0)
+		check(wet == nil and dry == 0, "path water: a settle spot is wet by Units.Wet")
+		units.Wet, util.TraceLine, util.TraceHull, util.IsInWorld, util.PointContents = sw, stl2, sth, siw, spc
+	end
 end

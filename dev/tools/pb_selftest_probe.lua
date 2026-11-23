@@ -268,7 +268,7 @@ local function Sample()
 			safe = U.InSafe or false, err = U.Errors,
 			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
 			-- Drive state, for "drove the wrong way" questions: heading, commands, steering error, the waypoint, reflexes.
-			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn,
+			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn, dorm = U.Dormant and (U.Ghost and 2 or 1) or nil,
 			derr = U.DriveErr and math.Round(U.DriveErr) or nil, rec = (U.RecoverUntil or 0) > CurTime() or nil,
 			avoid = (U.AvoidUntil or 0) > CurTime() and U.AvoidBias or nil,
 			wp = U.Path and U.Path[U.PathIdx or 1] and { math.Round(U.Path[U.PathIdx or 1].x), math.Round(U.Path[U.PathIdx or 1].y) } or nil,
@@ -283,6 +283,21 @@ local function Sample()
 	for _, B in ipairs(PB.ActiveBases()) do
 		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetZonesHeld(), err = B.PBState.LastError }
 	end
+	-- Nearest hostile PB soldier to a squad's first live member (u, rounded): whether squads ever meet.
+	local function FoeD(S)
+		local me
+		for _, N in ipairs(S.Members) do if IsValid(N) then me = N:GetPos() break end end
+		if not me then return nil end
+		local best
+		for _, O in ipairs(PB.Infantry.All()) do
+			if O ~= S and PB.BasesHostile(S.Base, O.Base) then
+				for _, N in ipairs(O.Members) do
+					if IsValid(N) then local d = me:Distance(N:GetPos()) if not best or d < best then best = d end end
+				end
+			end
+		end
+		return best and math.Round(best) or nil
+	end
 	local Squads = {}
 	for _, S in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
 		local Alive, Gap, Engaged = 0, 0, 0
@@ -295,7 +310,7 @@ local function Sample()
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
 			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
-			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role }
+			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]
@@ -431,7 +446,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = PB.Units.EngineRestarts, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = PB.Units.EngineRestarts, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount, sleeps = PB.Units.Sleeps, wakes = PB.Units.Wakes, sched_spent = PB.Sched.Stats.Spent, units_spent = PB.Units.Spent, sched_ticks = PB.Sched.Stats.Ticks }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end

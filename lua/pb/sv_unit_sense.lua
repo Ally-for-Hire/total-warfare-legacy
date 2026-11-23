@@ -59,6 +59,21 @@ function Units.ThreatAt(u)
 	local s = u.ThreatSpot
 	return (s ~= nil and u.Pos ~= nil and u.Pos:DistToSqr(s) < SPOT2) and p or nil
 end
+local THREAT_FADE = Units.K.THREAT_FADE
+--- Does a threat stand against U: a hit placed one (ThreatTime) under THREAT_FADE s ago, and it is still where it was
+--- (Units.ThreatAt). Every calm or contact decision asks this, so none keeps a clock of its own.
+function Units.Threatened(u, now)
+	local t = u.ThreatTime
+	return t ~= nil and now - t < THREAT_FADE and Units.ThreatAt(u) ~= nil
+end
+
+--- Whether target record T is lost: gone, or more than HEARD_R from the point it was last seen at (where the guns aim),
+--- so that point no longer finds it.
+function Units.Lost(t)
+	local u, e = t.Unit, t.Npc or t.Ply or t.Ent
+	local p = u and u.Pos or (not u and IsValid(e) and e:GetPos()) or nil
+	return not (p and t.Point and p:DistToSqr(t.Point) < HEARD_R2)
+end
 
 --- Whether a candidate may become a new target: one in sight, or one it hears.
 function Units.MayAcquire(u, c, visible)
@@ -90,7 +105,10 @@ local function AimPointFor(u, tgt)
 			end
 			if IsValid(part) then return part:WorldSpaceCenter() end
 		end
-		return IsValid(o.Baseplate) and o.Baseplate:WorldSpaceCenter() + UP * 30 or o.Pos
+		if not IsValid(o.Baseplate) then return o.Pos end
+		local c = o.Baseplate:WorldSpaceCenter() -- a new Vector per call: callers may keep it as a seen point
+		c.z = c.z + 30
+		return c
 	end
 	if tgt.Npc then
 		-- A soldier is aimed at near the knees: a shot a little high still hits the body, a low one bursts at his feet.
@@ -269,13 +287,11 @@ function Unit:Sense(now)
 		while j >= 1 and cands[j].Pre < c.Pre do cands[j + 1] = cands[j] j = j - 1 end
 		cands[j + 1] = c
 	end
-	local traced = 0
 	for i = 1, nc do
 		local c = cands[i]
 		if bestScore >= c.Pre * 3 then break end
 		local point = AimPointFor(self, c)
 		local vis = self:CanSee(point, IsTarget, c)
-		traced = traced + 1
 		local score = c.Pre * (vis and 3 or 0.25)
 		if not (cur and SameTarget(c, cur)) and not Units.MayAcquire(self, c, vis) then score = 0 end
 		if score > bestScore then
@@ -283,20 +299,20 @@ function Unit:Sense(now)
 			best.Visible, best.Point = vis, point
 		end
 	end
-	Units.SenseTraced, Units.SenseCands = (Units.SenseTraced or 0) + traced, (Units.SenseCands or 0) + nc
 
 	if best then
 		local same = cur and SameTarget(best, cur)
 		if same then
 			Units.Refresh(cur, best, now)
+			if not cur.Visible and Units.Lost(cur) then self.Target = nil end -- unseen and moved off where the guns aim
 		else
 			-- A new target: its own record (the candidate is a pooled one, reused by the next Sense).
 			if not cur and best.Visible and PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 1) end -- "contact" on our radio
 			self.Target = { Unit = best.Unit, Npc = best.Npc, Ply = best.Ply, Con = best.Con, Ent = best.Ent, D = best.D, Power = best.Power, Visible = best.Visible,
 				Point = best.Point, Acquired = now, LastSeen = best.Visible and now or 0 }
 		end
-	elseif cur and now - (cur.LastSeen or 0) > 5 then
-		self.Target = nil
+	elseif cur then
+		self.Target = nil -- no longer a candidate: out of reach, in a safe zone, or no longer hostile
 	end
 
 	-- Drop dead / invalid targets.
@@ -321,10 +337,14 @@ function Unit:ComputeAim(now)
 	if not tgt then
 		self.AimValid = false
 		local tp = Units.ThreatAt(self)
-		if tp then return tp + UP * 60 end
-		local w = self:WatchPoint(now)
+		local w = not tp and self:WatchPoint(now)
 		if w then return w end
-		return self.Pos + self.Baseplate:GetForward() * 3000 + UP * 60
+		local rest = self.RestAimV
+		if not rest then rest = Vector() self.RestAimV = rest end -- one Vector per unit, rewritten each call
+		if tp then rest:SetUnpacked(tp.x, tp.y, tp.z + 60) return rest end
+		local p, f = self.Pos, self.Baseplate:GetForward()
+		rest:SetUnpacked(p.x + f.x * 3000, p.y + f.y * 3000, p.z + f.z * 3000 + 60)
+		return rest
 	end
 
 	local point = tgt.Point or AimPointFor(self, tgt)
@@ -411,32 +431,33 @@ function Unit:WatchPoint(now)
 	return w
 end
 
--- Bounding overwatch: advancing on an objective near the enemy with at least one friend on the same objective, a vehicle
--- alternates BOUND_DT s of driving with BOUND_DT s halted, hull to the threat (Unit:Drive's hold branch), and the two
--- halves of a group are out of step (by unit id), so one half covers while the other moves. Near contact only (a
--- target, a threat in the last 10 s, or a watched contact); plain travel is never slowed. Friends counted once a second.
--- A vehicle with no progress for two halves (ProgT, Unit:NoProgress) is wedged or crawling: it drives, it does not cover.
-local BOUND_DT, BOUND_NEAR2 = 9, 2500 * 2500
+-- Bounding overwatch: advancing on an objective near the enemy (a target, a standing threat, or a watched contact), a
+-- vehicle a bound (BOUND_LEN) ahead of its friends on the same objective halts, hull to the threat (Unit:Drive's hold
+-- branch), and covers them while they close; it moves on once one draws level, and the friend that gets a bound ahead
+-- covers next. Friends that are not getting closer (wedged, crawling, holding) are not covered, so nobody waits on them,
+-- and plain travel is never slowed. Friends are counted once a second; their closing is read between two counts.
+local BOUND_LEN, BOUND_CLOSE, BOUND_NEAR2 = 750, 32, 2500 * 2500
 function Unit:Overwatching(now)
 	local o = self.Order
-	if not o or o.Type ~= "capture" or self.Arrived or self.InHold or not self.Pos then self.Overwatch = false return false end
-	local contact = (self.Target and self.Target.Visible) or now - (self.ThreatTime or -99) < 10 or self.Watch ~= nil
-	if not contact or now - (self.ProgT or now) > 2 * BOUND_DT then self.Overwatch = false return false end
+	local contact = o and o.Type == "capture" and o.Pos and not self.Arrived and not self.InHold and self.Pos
+		and ((self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil)
+	if not contact then self.Overwatch, self.BoundHalt, self.BoundFd = false, false, nil return false end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
-		local friends, rank = 0, 0
+		local goal, friends, fd = o.Pos, 0, math.huge
 		for _, f in ipairs(Units.List) do
 			if f ~= self and f.Alive and f.Pos and f.Base == self.Base and f.Order and f.Order.Zone == o.Zone and f.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
 				friends = friends + 1
-				if (f.Id or 0) < (self.Id or 0) then rank = rank + 1 end
+				local d = f.Pos:Distance(goal)
+				if d < fd then fd = d end
 			end
 		end
-		self.BoundFriends, self.BoundRank = friends, rank
+		local lead, closing = fd - self.Pos:Distance(goal), self.BoundFd ~= nil and self.BoundFd - fd >= BOUND_CLOSE
+		self.BoundFriends, self.BoundFd = friends, friends > 0 and fd or nil
+		self.BoundHalt = closing and lead >= (self.BoundHalt and 0 or BOUND_LEN)
 	end
-	-- Turns by rank among the bounding friends (ids of one parity would halt together and cover nobody).
-	local halt = (self.BoundFriends or 0) > 0 and (math.floor(now / BOUND_DT) + (self.BoundRank or 0)) % 2 == 1
-	self.Overwatch = halt
-	return halt
+	self.Overwatch = self.BoundHalt == true
+	return self.Overwatch
 end
 
 -- Tactic label (the HUD's pb_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is
@@ -509,13 +530,28 @@ function Unit:FriendNear(point, tgt)
 	return false
 end
 
+--- Peeking: a holding vehicle whose muzzle is blocked by cover its eye sees past creeps forward (PeekFrom: where the
+--- creep began) until the gun clears. A creep of one hull length (Footprint) that did not clear it ends the peek, and no
+--- new peek starts within a hull length of that spot (PeekFailed); a clear line or no target ends it at once.
+function Unit:PeekStep(blocked)
+	local p, from = self.Pos, self.PeekFrom
+	if not (blocked and self.InHold and p) then self.PeekFrom = nil return end
+	local r2 = (self.Footprint or 150) ^ 2
+	if from then
+		if p:DistToSqr(from) > r2 then self.PeekFailed, self.PeekFrom = from, nil end
+		return
+	end
+	local failed = self.PeekFailed
+	if not (failed and p:DistToSqr(failed) < r2) then self.PeekFrom = Vector(p.x, p.y, p.z) end
+end
+
 function Unit:UpdateFire(now)
 	local tgt = self.Target
 	local can = tgt and tgt.Visible and self.AimValid and not (self.InSafe and PB.CV.SafeZone:GetBool())
 		and now - (tgt.Acquired or now) >= self.Diff.Reaction
 
 	-- Friendly-fire veto: the last LOS trace hit a non-hostile PB vehicle, soldier or player.
-	local shield = false
+	local shield, blocked = false, false
 	if can then
 		TrData.start = self:Muzzle()
 		TrData.endpos = self.AimPoint
@@ -526,7 +562,7 @@ function Unit:UpdateFire(now)
 		if TrOut.HitWorld and TrOut.Fraction < 0.92 then
 			can = false
 			self.MuzzleBlocked = (self.MuzzleBlocked or 0) + 1
-			if self.InHold and now - (self.LastPeek or -99) > 5 then self.LastPeek, self.PeekUntil = now, now + 1.5 end
+			blocked = true
 		end
 		if IsValid(hit) and not (hit.PB_Unit and hit.PB_Unit == tgt.Unit) and hit ~= tgt.Npc and hit ~= tgt.Ply and PB.Friendly(hit, self.Base) then
 			can = false
@@ -539,13 +575,14 @@ function Unit:UpdateFire(now)
 			self.FFHeld = (self.FFHeld or 0) + 1
 		end
 	end
+	self:PeekStep(blocked)
 
 	-- Body-shielding: a friendly player in the line of fire delays the shot, never forever. After SHIELD_MAX s of
 	-- continuous blocking the vehicle sidesteps for a new angle (it never shoots through the friendly).
 	if shield then
 		self.ShieldSince = self.ShieldSince or now
 		if now - self.ShieldSince >= SHIELD_MAX and self.AimPoint then
-			if self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now) then Units.Shielded = (Units.Shielded or 0) + 1 end
+			self:Sidestep(self.AimPoint.x - self.Pos.x, self.AimPoint.y - self.Pos.y, now)
 			self.ShieldSince = nil -- tried: another SHIELD_MAX of blocking before the next try
 		end
 	else

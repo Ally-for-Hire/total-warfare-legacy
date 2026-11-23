@@ -41,9 +41,9 @@ Units.MOVE_TOOLS = {
 Units.StallLogs = Units.StallLogs or 0
 local WET_GIVEUP = 6 -- water escapes in a row (3 s apart) before a drowning vehicle is refunded
 Units.StallWhy, Units.StallLogT0 = Units.StallWhy or {}, Units.StallLogT0 or 0 -- every stall by cause (never capped; pb_live report)
--- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged against the world
--- (blocked_world). Each stuck event is a failure, a unit that gets away at the first wiggle is a (half) success; the estimate
--- fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
+-- Chokes: 256 u map cells where a hull of this width class (footprint / 60, like the route context) got wedged on the
+-- ground (any stall but one against a unit or in water). Each stuck event is a failure, a unit that gets away at the
+-- first wiggle is a (half) success; the estimate fades as reports arrive (PB.Adapt decay) and is saved per map. A* adds cost around bad cells for that width class
 -- (Units.ChokeAvoid), and spawn spots near them lose prior (Units.ChokePenalty). Nothing is listed by hand.
 Units.Choke = Units.Choke or PB.Adapt.New({ Name = "choke", Decay = 0.9 })
 PB.Adapt.PersistSelector("Choke", function() return Units.Choke end) -- wedge cells per hull width (mobility-3)
@@ -121,6 +121,7 @@ local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
 Units.K.RELOCATE_DIST = 700 -- u: a break-contact move; unseen hits count per spot this wide (BreakContact)
+Units.K.THREAT_FADE = 10 -- s: a placed threat is believed this long without fresh evidence (Units.Threatened)
 
 function Units.All() return Units.List end
 function Units.Count() return #Units.List end
@@ -213,6 +214,8 @@ function Unit:DriveStep(now)
 	end
 	local t3 = SysTime()
 	local ms = (t3 - t0) * 1000
+	local sp = Units.Spent
+	sp.Pose, sp.Steer, sp.Train = sp.Pose + (t1 - t0) * 1000, sp.Steer + (t2 - t1) * 1000, sp.Train + (t3 - t2) * 1000
 	local w = Units.Worst
 	if ms > w.Drive then
 		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
@@ -228,11 +231,12 @@ function Unit:Fast(now)
 	self:ReadPose(bp, now)
 
 	local t = self.T
+	local sp = Units.Spent
 	local w, t0 = Units.Worst, SysTime()
-	-- Calm (no target, no threat for a few seconds): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
+	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
-	local calm = not self.Target and now - (self.ThreatTime or -99) > 3 and not self:WatchPoint(now)
+	local calm = not self.Target and not Units.Threatened(self, now) and not self:WatchPoint(now)
 	if calm then
 		self.RestAt = self.RestAt or now + TURRET_REST
 		if self.TurretsOn and now >= self.RestAt then self:SetTurrets(false) end
@@ -244,12 +248,19 @@ function Unit:Fast(now)
 		self.NextIdleAim = now + IDLE_AIM_DT
 		local aim = self:ComputeAim(now)
 		t.HitPos = aim
+		local ta = SysTime()
 		self:AIO("ProcessTurrets", now, t, aim)
+		local tb = SysTime()
+		sp.AimPb, sp.AimAcf = sp.AimPb + (ta - t0) * 1000, sp.AimAcf + (tb - ta) * 1000
+	else
+		sp.AimPb = sp.AimPb + (SysTime() - t0) * 1000
 	end
 	local t1 = SysTime()
 	if (t1 - t0) * 1000 > w.Aim then w.Aim, w.AimWho = (t1 - t0) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(now)
+	local tf = SysTime()
+	sp.FirePb = sp.FirePb + (tf - t1) * 1000
 	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
 	-- stops its fire timers); otherwise it is two tables a call for nothing.
 	local a = self.Actions
@@ -276,6 +287,7 @@ function Unit:Fast(now)
 	end
 	if IsValid(PB.ACFLink(t, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, t) end
 	local t2 = SysTime()
+	sp.FireAcf = sp.FireAcf + (t2 - tf) * 1000
 	if (t2 - t1) * 1000 > w.Fire then w.Fire, w.FireWho = (t2 - t1) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if now >= (self.NextShift or 0) then
@@ -358,8 +370,8 @@ function Unit:NoProgress(now)
 	local away = self.ProgPos ~= nil and self.Pos:DistToSqr(self.ProgPos) > 300 * 300
 	local advanced = away and path ~= nil and path == self.ProgPath and (self.PathIdx or 1) > (self.ProgIdx or 1)
 	if path ~= self.ProgPath then self.ProgPath, self.ProgIdx = path, self.PathIdx or 1 end
-	-- Parked on purpose counts as alive, except an overwatch halt: it lasts only while the vehicle makes progress
-	-- (Unit:Overwatching), so counting it would keep a stuck vehicle covering forever.
+	-- Parked on purpose counts as alive, except an overwatch halt (Unit:Overwatching): the vehicle still means to move
+	-- on, so a halt is no evidence that it can.
 	if not self.ProgPos or not self.WantsMove and not self.Overwatch or closer or advanced or not goalD then
 		self.GoalT = now
 		if goalD and (not self.GoalBest or goalD < self.GoalBest) then self.GoalBest = goalD end
@@ -593,7 +605,6 @@ function Unit:SlowReach(now)
 		elseif st ~= "running" then
 			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
 			self.ReachExclude[try.Key] = true
-			Units.ReachFails = (Units.ReachFails or 0) + 1
 			if Units.StallLogs < 300 then
 				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
 					try.Key, st, now - try.Started, try.Chance, try.Random and ", random" or ""))
@@ -631,6 +642,7 @@ function Unit:SlowWatchdog(now)
 		self:ReportRoute(0)
 		self:ReportSpot(0)
 		if self.Order and self.Order.Pos then Units.GoalFailed(self.Order.Pos) end
+		if self.EverMoved and self.Pos then Units.Trapped(self.Pos) end -- drove here and wedged: the ground, not the dupe
 		MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (PB.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
@@ -853,7 +865,7 @@ function Unit:SlowCalm(now)
 	self:HullDown(now)
 
 	self:BreakContact(now)
-	self.DriveFar = not self.Target and now - (self.ThreatTime or -99) > 5 and now >= self.RecoverUntil
+	self.DriveFar = not self.Target and not Units.Threatened(self, now) and now >= self.RecoverUntil
 		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
 
 	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
@@ -871,10 +883,20 @@ end
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
 --- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
 --- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
+-- Units.Spent: running ms of the unit pump by part (Lap: each Slow sub-step by name; Fast; the drive step's Pose,
+-- Steer and Train phases; Fast's aim and fire split into PB's own work and the ACF calls), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
+Units.Spent = Units.Spent or { Fast = 0, Pose = 0, Steer = 0, Train = 0, Lap = {} }
+for _, K in ipairs({ "AimPb", "AimAcf", "FirePb", "FireAcf" }) do Units.Spent[K] = Units.Spent[K] or 0 end
+local Spent = Units.Spent
+local LapSpent = Spent.Lap
 local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
 local function Lap(name)
 	local t = SysTime()
-	if LapName and t - LapT > LapMax then LapMax, LapWorst = t - LapT, LapName end
+	if LapName then
+		local d = t - LapT
+		LapSpent[LapName] = (LapSpent[LapName] or 0) + d * 1000
+		if d > LapMax then LapMax, LapWorst = d, LapName end
+	end
 	LapT, LapName = t, name
 end
 
@@ -903,7 +925,7 @@ function Unit:SlowField(now)
 	if not p then return end
 	local fValue = PB.Field
 	local clean = (self.LastHit or -1e9) < (self.FieldIn or 0) and self.StuckTotal == self.FieldStuck
-	if fValue.Walk(self, p.x, p.y, now, clean, "stuck", fValue.LossOf(self.Base)) then self.FieldStuck = self.StuckTotal end
+	if fValue.Walk(self, p.x, p.y, now, clean, "stuck", fValue.LossOf(self.Base), "trap") then self.FieldStuck = self.StuckTotal end
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------
@@ -1010,6 +1032,7 @@ local function Pump(u, now) -- a named function: a closure per unit per tick was
 		local t0 = SysTime()
 		u:Fast(now)
 		local ms = (SysTime() - t0) * 1000
+		Spent.Fast = Spent.Fast + ms
 		if ms > w.Fast then w.Fast, w.FastWho = ms, u.Entry and u.Entry.Name or "?" end
 		if not u.Alive then return end
 	end

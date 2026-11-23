@@ -45,12 +45,13 @@ end
 function G:PhaseHunts(t)
 	local w, cfg, zById = t.W, t.Cfg, t.ZById
 	-- Hunts: every fresh contact is also a candidate objective, sized by all the enemy that could join that fight, so an
-	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time.
+	-- isolated unit (a straggler, a lone big tank, a player who drove ahead) is worth the main body's time. A contact
+	-- stays a hunt while what we believe of it is worth one: its cost fades unseen and its toll fades (Intel:Threats),
+	-- and Intel:Sweep forgets it once we look where it was and it is gone. No hunt clock.
 	local hunts = {}
 	for _, t in ipairs(w.Threats or {}) do
 		local toll = t.Toll or 0
-		local fresh = t.Age <= cfg.HuntAge and t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin and t.Age <= cfg.TollAge
-		if fresh and not Gen.InFoeBase(w, t.Pos) then
+		if (t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin) and not Gen.InFoeBase(w, t.Pos) then
 			local l = self:ThreatAt(w, t.Pos)
 			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
 				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player, Toll = toll,
