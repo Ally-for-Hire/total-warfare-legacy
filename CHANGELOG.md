@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Worn-down PB squads close together join into one full squad instead of fighting on as stragglers.
 - Veteran and elite squads are named on their HUD markers, and an escort call brings your side's best squad nearby, not just the closest.
 - Veteran squads: PB infantry squads that kill 2 (veteran) and 5 (elite) enemies shoot straighter, and a bailed tank crew keeps its kills on foot.
 - Frag grenades: PB riflemen in a firefight lob a real frag at the soldier or player they are fighting (never at point blank or onto their own men).

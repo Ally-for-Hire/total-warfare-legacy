@@ -11,6 +11,9 @@
 -- the base readies takes the best waiting crew, kills and veterancy included. A green crew stays on as infantry.
 -- Veteran squads: every squad counts Kills (enemy soldiers and players its men kill; a bailed crew starts with its
 -- vehicle's), and each PB.Units.Veterancy tier raises its men's weapon proficiency one step above the base's difficulty.
+-- Squad merge: two squads of a side both at half strength or less, within MERGE_R of each other and free (no player
+-- escort, not riding, not a crew going home), join into one of at most the larger spawn size: value adds up, the better
+-- kill record and veterancy stay, a lost officer is replaced. Checked every MERGE_EVERY s.
 
 PB.Infantry = PB.Infantry or {}
 local Inf = PB.Infantry
@@ -90,6 +93,53 @@ function Inf.CreditKill(squad)
 	return tier
 end
 
+Inf.MERGE_R, Inf.MERGE_EVERY = 600, 5
+local function Weak(s)
+	local n = #s.Members
+	return n > 0 and n * 2 <= (s.Size or n) and s.Pos and not (s.EscortPly or s.Riding or s.Bailed) and IsValid(s.Base)
+end
+--- Pairs { from, to } of Squads to merge this pass; each squad in at most one pair.
+function Inf.MergePlan(squads)
+	local plan, used, r2 = {}, {}, Inf.MERGE_R * Inf.MERGE_R
+	for i, a in ipairs(squads) do
+		if not used[a] and Weak(a) then
+			for j = i + 1, #squads do
+				local b = squads[j]
+				if not used[b] and b.Base == a.Base and Weak(b) and a.Pos:DistToSqr(b.Pos) <= r2
+					and #a.Members + #b.Members <= math.max(a.Size or 0, b.Size or 0) then
+					used[a], used[b] = true, true
+					plan[#plan + 1] = { a, b }
+					break
+				end
+			end
+		end
+	end
+	return plan
+end
+--- Moves every man of From into To; From leaves the squad list (not wiped: no PB_SquadWiped).
+function Inf.Merge(from, to)
+	for _, n in ipairs(from.Members) do
+		if IsValid(n) then
+			n.PB_Squad = to
+			if n.SetSquad then n:SetSquad(to.Name) end
+			to.Members[#to.Members + 1] = n
+		end
+	end
+	from.Members = {}
+	to.Price = (to.Price or 0) + (from.Price or 0)
+	if (from.Kills or 0) > (to.Kills or 0) then to.Kills = from.Kills end
+	to.Vet = math.max(to.Vet or 0, from.Vet or 0)
+	local o = from.Officer
+	if not IsValid(to.Officer) then to.Officer = IsValid(o) and o or nil
+	elseif IsValid(o) then -- one officer leads: the other is a soldier now, his death breaks nobody
+		o.PB_Officer = nil
+		if o.SetColor and to.Base.GetColorObj then o:SetColor(to.Base:GetColorObj()) end
+	end
+	if from.Escort then Inf.Attach(from, nil) end
+	for i = #Inf.Squads, 1, -1 do if Inf.Squads[i] == from then table.remove(Inf.Squads, i) end end
+	Train(to)
+end
+
 function Inf.CrewLeft(ents)
 	local n = 0
 	for _, e in ipairs(ents or {}) do if IsValid(e) and e:GetClass() == "acf_crew" then n = n + 1 end end
@@ -131,6 +181,9 @@ if hook and hook.Add then
 	end)
 end
 if PB.Sched and PB.Sched.Every then
+	PB.Sched.Every("squad_merge", Inf.MERGE_EVERY, function()
+		for _, p in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(p[1], p[2]) end
+	end)
 	PB.Sched.Every("crew_home", 3, function()
 		for i = #(Inf.Squads or {}), 1, -1 do
 			local s = Inf.Squads[i]
