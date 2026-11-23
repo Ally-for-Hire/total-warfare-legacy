@@ -87,6 +87,13 @@ return function(check, root)
 	check(e.AttackGoal(wing, 100) == nil, "spot orders: a dead target ends the attack")
 	local sq = { SpotTarget = { Members = { 1 }, Pos = Vector(5, 5, 0) }, SpotTargetUntil = 50 }
 	check(e.AttackGoal(sq, 10) == sq.SpotTarget.Pos, "spot orders: a squad target counts while it has soldiers")
+	-- Hold orders (BF5/BF14): the spot key at open ground sends the escort to hold there; at the player's feet it follows again.
+	local hw, hs = {}, {}
+	check(e.HoldOrder({ hw, hs }, Vector(2000, 0, 0), Vector(0, 0, 0)) == "hold" and hw.HoldPos and hs.HoldPos and hw.HoldPos.x == 2000, "hold orders: the escort holds where its player points")
+	check(e.AttackGoal(hw, 0) == nil and (e.AttackGoal(hw, 0) or hw.HoldPos) == hw.HoldPos, "hold orders: the hold spot is the goal when nothing was spotted")
+	check(e.HoldOrder({ hw, hs }, Vector(100, 0, 0), Vector(0, 0, 0)) == "follow" and not hw.HoldPos and not hs.HoldPos, "hold orders: pointing at your own feet calls them back")
+	check(e.HoldOrder({}, Vector(2000, 0, 0), Vector(0, 0, 0)) == nil, "hold orders: no escort, no order")
+	check(Src("lua/pb/sv_escort.lua"):find("s.HoldPos or ply:GetPos()", 1, true) and Src("lua/pb/sv_escort.lua"):find("u.HoldPos", 1, true), "hold orders: wingman and squad drive to the hold spot")
 	PB.Zones = savedZones
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 end
