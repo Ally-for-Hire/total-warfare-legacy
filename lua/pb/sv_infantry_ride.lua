@@ -103,8 +103,8 @@ if hook and hook.Add then
 		if PB.NotifySide then PB.NotifySide(u.Base, "A veteran crew (" .. k .. " kills) takes the new " .. tostring(u.Entry and u.Entry.Name or "vehicle") .. ".", Color(130, 230, 140)) end
 	end)
 end
-if timer and timer.Create then
-	timer.Create("PB_CrewHome", 3, 0, function()
+if PB.Sched and PB.Sched.Every then
+	PB.Sched.Every("crew_home", 3, function()
 		for i = #(Inf.Squads or {}), 1, -1 do
 			local s = Inf.Squads[i]
 			if s and s.Bailed and IsValid(s.Base) then

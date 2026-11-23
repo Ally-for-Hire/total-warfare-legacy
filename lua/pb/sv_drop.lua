@@ -130,19 +130,27 @@ local function Add(pos, side, ply)
 	c.Pos, c.Side, c.Ply = pos, side, ply
 end
 
+--- Fills Contenders with every live vehicle, squad and side player; OnFoot (salvage) leaves out vehicles, players in
+--- one, and bailed crews running home.
+local function Gather(onFoot)
+	N = 0
+	if not onFoot then for _, u in ipairs(PB.Units.All()) do if u.Alive and u.Pos and IsValid(u.Base) then Add(u.Pos, u.Base, nil) end end end
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if s.Pos and IsValid(s.Base) and not (onFoot and s.Bailed) then Add(s.Pos, s.Base, nil) end
+	end
+	for _, p in ipairs(player.GetHumans()) do
+		local b = p:Alive() and not (onFoot and p:InVehicle()) and PB.PlayerBase(p)
+		if IsValid(b) then Add(p:GetPos(), b, p) end
+	end
+	for i = N + 1, #Contenders do Contenders[i] = nil end
+	return Contenders
+end
+
 local function Claim()
 	if D.Ground then SendRunners(D.Ground) end
 	local e = D.Crate
 	if not IsValid(e) then return end
-	N = 0
-	for _, u in ipairs(PB.Units.All()) do if u.Alive and u.Pos and IsValid(u.Base) then Add(u.Pos, u.Base, nil) end end
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do if s.Pos and IsValid(s.Base) then Add(s.Pos, s.Base, nil) end end
-	for _, p in ipairs(player.GetHumans()) do
-		local b = p:Alive() and PB.PlayerBase(p)
-		if IsValid(b) then Add(p:GetPos(), b, p) end
-	end
-	for i = N + 1, #Contenders do Contenders[i] = nil end
-	local side, ply = D.Claimer(e:GetPos(), D.CLAIM_R, Contenders, PB.BasesHostile)
+	local side, ply = D.Claimer(e:GetPos(), D.CLAIM_R, Gather(false), PB.BasesHostile)
 	if not side then return end
 	local supply = PB.CV.SupplyDrop:GetInt()
 	side:SetPoints(side:GetPoints() + supply)
@@ -156,19 +164,10 @@ local function Claim()
 	Clear()
 end
 
-local Foot = {}
 local function SalvageTick()
 	if #D.Wrecks == 0 then if D.Shown then Publish() end return end
-	local n, before = 0, #D.Wrecks
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and IsValid(s.Base) and not s.Bailed then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = s.Pos, s.Base, nil end
-	end
-	for _, p in ipairs(player.GetHumans()) do
-		local b = p:Alive() and not p:InVehicle() and PB.PlayerBase(p)
-		if IsValid(b) then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = p:GetPos(), b, p end
-	end
-	for i = n + 1, #Foot do Foot[i] = nil end
-	local got = D.Salvage(D.Wrecks, Foot, CurTime(), PB.BasesHostile)
+	local before = #D.Wrecks
+	local got = D.Salvage(D.Wrecks, Gather(true), CurTime(), PB.BasesHostile)
 	if #D.Wrecks ~= before then Publish() end
 	for _, r in ipairs(got) do
 		r.Side:SetPoints(r.Side:GetPoints() + r.Supply)
