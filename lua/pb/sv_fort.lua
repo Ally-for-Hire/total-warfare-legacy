@@ -1,0 +1,81 @@
+-- Fortifications: a side's held zones and its bases grow concrete cover. Every EVERY s each site whose owner can spare
+-- COST (keeping RESERVE for vehicles) gets one piece, up to PER_ZONE (PER_BASE), on an arc of the site's radius facing
+-- the nearest hostile base, filling outward from the middle with GAP between pieces so vehicles drive through. Pieces
+-- belong to the site, not the side: a captured zone's cover serves its new owner. Each piece is two low sight blockers
+-- (PB.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
+-- prop stands (ACF damages props like any other).
+
+PB.Fort = PB.Fort or {}
+local F = PB.Fort
+F.MODEL = "models/props_c17/concrete_barrier001a.mdl"
+F.COST, F.RESERVE, F.EVERY, F.PER_ZONE, F.PER_BASE = 15, 150, 20, 6, 8
+F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
+F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
+F.Next = F.Next or setmetatable({}, { __mode = "k" })
+
+--- Slot I of a site's arc around Cx, Cy at radius R facing Yaw (degrees): X, Y and the piece's yaw.
+function F.Slot(i, cx, cy, r, yaw)
+	local k = math.floor(i / 2) * (i % 2 == 0 and 1 or -1)
+	local a = math.rad(yaw) + k * (F.LEN + F.GAP) / r
+	return cx + math.cos(a) * r, cy + math.sin(a) * r, math.deg(a) + 90
+end
+
+--- Whether a site with N of Cap pieces builds one now.
+function F.Want(n, cap, points, now, nextAt)
+	return n < cap and points >= F.COST + F.RESERVE and now >= nextAt
+end
+
+local function Alive(site)
+	local list = F.Pieces[site]
+	if not list then list = {} F.Pieces[site] = list end
+	for i = #list, 1, -1 do if not IsValid(list[i]) then table.remove(list, i) end end
+	return list
+end
+
+local function EnemyYaw(owner, pos)
+	local best, bd = nil, math.huge
+	for _, b in ipairs(PB.ActiveBases()) do
+		if PB.BasesHostile(owner, b) then
+			local d = b:GetPos():DistToSqr(pos)
+			if d < bd then best, bd = b:GetPos(), d end
+		end
+	end
+	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
+end
+
+local function Build(site, owner, pos, r, cap, now)
+	local list = Alive(site)
+	if not F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0) then return end
+	F.Next[site] = now + F.EVERY
+	local yaw = EnemyYaw(owner, pos)
+	if not yaw then return end
+	local x, y, pyaw = F.Slot(#list + 1, pos.x, pos.y, r, yaw)
+	local g = PB.Units.GroundAt(x, y, pos.z)
+	if not g or PB.Units.Wet(x, y, g, true) then return end
+	local e = ents.Create("prop_physics")
+	if not IsValid(e) then return end
+	e:SetModel(F.MODEL)
+	e:SetPos(Vector(x, y, g))
+	e:SetAngles(Angle(0, pyaw, 0))
+	e:Spawn()
+	local ph = e:GetPhysicsObject()
+	if IsValid(ph) then ph:EnableMotion(false) end
+	e.PB_Fort = site
+	owner:SetPoints(owner:GetPoints() - F.COST)
+	list[#list + 1] = e
+	local ta = math.rad(pyaw)
+	local tx, ty = math.cos(ta) * F.LEN * 0.3, math.sin(ta) * F.LEN * 0.3
+	PB.Strike.Block(x + tx, y + ty, g + 20, F.BLOCK_R, e)
+	PB.Strike.Block(x - tx, y - ty, g + 20, F.BLOCK_R, e)
+end
+
+--- One pass over every held zone and active base.
+function F.Think(now)
+	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		local o = z:GetOwnerBase()
+		if IsValid(o) and not z:GetContested() then Build(z, o, z:GetPos(), z:GetRadius() * 0.6, F.PER_ZONE, now) end
+	end
+	for _, b in ipairs(PB.ActiveBases()) do Build(b, b, b:GetPos(), F.BASE_R, F.PER_BASE, now) end
+end
+
+if timer and timer.Create then timer.Create("PB_Fort", 5, 0, function() F.Think(CurTime()) end) end

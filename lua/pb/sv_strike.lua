@@ -7,7 +7,7 @@
 
 PB.Strike = PB.Strike or {}
 local S = PB.Strike
-S.Screens = S.Screens or {} -- { X, Y, Z, R, Until }
+S.Screens = S.Screens or {} -- { X, Y, Z, R, Until, Ent }: smoke (Until) and placed cover (Ent, sv_fort.lua)
 S.KINDS = {
 	he = { Cost = 120, Shells = 10, Radius = 600, Spread = 7, Delay = 4, Filler = 6 },
 	smoke = { Cost = 40, Radius = 700, Life = 35, Delay = 3, Back = 0.4, BackMax = 1400 },
@@ -29,7 +29,12 @@ function S.Screen(pos, r, life, now)
 	S.Screens[#S.Screens + 1] = { X = pos.x, Y = pos.y, Z = pos.z, R = r, Until = now + life }
 end
 
---- Whether the segment A-B passes through a standing screen (expired screens are dropped here).
+--- A sight blocker of radius R at X, Y, Z that stands while Ent is valid.
+function S.Block(x, y, z, r, ent)
+	S.Screens[#S.Screens + 1] = { X = x, Y = y, Z = z, R = r, Until = math.huge, Ent = ent }
+end
+
+--- Whether the segment A-B passes through a standing screen (expired screens and lost cover are dropped here).
 function S.Blocks(a, b, now)
 	local list = S.Screens
 	local n = #list
@@ -45,7 +50,10 @@ function S.Blocks(a, b, now)
 			local px, py, pz = s.X - a.x, s.Y - a.y, s.Z - a.z
 			local t = l2 > 0 and math.min(1, math.max(0, (px * dx + py * dy + pz * dz) / l2)) or 0
 			local ex, ey, ez = px - dx * t, py - dy * t, pz - dz * t
-			if ex * ex + ey * ey + ez * ez < s.R * s.R then return true end
+			if ex * ex + ey * ey + ez * ez < s.R * s.R then
+				if not s.Ent or IsValid(s.Ent) then return true end
+				table.remove(list, i) -- lost cover is checked only where it would block
+			end
 		end
 	end
 	return false

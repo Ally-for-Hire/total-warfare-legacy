@@ -23,7 +23,7 @@ local function HdClear(x, y, z, tx, ty, tz)
 	HdTo:SetUnpacked(tx, ty, tz)
 	HdTr.start, HdTr.endpos = HdFrom, HdTo
 	util.TraceLine(HdTr)
-	return not HdTr.output.Hit
+	return not HdTr.output.Hit and not (PB.Strike and PB.Strike.Blocks(HdFrom, HdTo)) -- smoke and placed cover (sv_fort.lua)
 end
 
 --- The point a holding vehicle should face: a visible target, where the last hit came from (Units.ThreatAt), or a

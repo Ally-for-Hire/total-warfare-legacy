@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Fortifications: held zones and bases slowly grow concrete barriers facing the enemy, from spare supply; tanks go hull-down behind them and soldiers take cover there.
 - Commander mode: on the war map, tell your side to push or ignore a zone, and right-click to call a barrage or smoke screen from your side's supply.
 - Mounted infantry: soldiers escorting a vehicle now ride on its hull while it travels, so they keep up with the armour, and jump off when the shooting starts, when they arrive, or when their ride is hit.
 - Off-map support: when a general sends its army in, it can spend supply on a smoke screen that hides the attack from the defenders (the AI really cannot see through it) and, against a strong defence with no friends nearby, an artillery barrage on the objective.

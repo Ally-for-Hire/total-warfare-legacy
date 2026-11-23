@@ -1,0 +1,30 @@
+-- Fortifications (sv_fort.lua): a side's held zones and its bases grow concrete cover, one piece at a time from spare
+-- supply, on an arc facing the nearest enemy base with gaps to drive through. Each piece is a low sight blocker
+-- (PB.Strike.Block), so hull-down search, infantry cover and vehicle sight all use it.
+return function(check, root)
+	dofile(root .. "lua/pb/sv_strike.lua")
+	dofile(root .. "lua/pb/sv_fort.lua")
+	local fValue, sValue = PB.Fort, PB.Strike
+	local x1, y1 = fValue.Slot(1, 0, 0, 500, 0)
+	check(math.abs(x1 - 500) < 1e-6 and math.abs(y1) < 1e-6, "fort: the first piece stands in the middle of the arc, toward the enemy")
+	local x2, y2 = fValue.Slot(2, 0, 0, 500, 0)
+	local x3, y3 = fValue.Slot(3, 0, 0, 500, 0)
+	check(y2 > 0 and y3 < 0 and math.abs(y2 + y3) < 1e-6, "fort: later pieces alternate either side")
+	check(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) > fValue.GAP, "fort: pieces leave a gap to drive through")
+	check(fValue.Want(0, fValue.PER_ZONE, fValue.COST + fValue.RESERVE, 100, 0) and not fValue.Want(0, fValue.PER_ZONE, fValue.COST + fValue.RESERVE - 1, 100, 0),
+		"fort: a side builds only from supply it can spare")
+	check(not fValue.Want(fValue.PER_ZONE, fValue.PER_ZONE, 9999, 100, 0) and not fValue.Want(0, fValue.PER_ZONE, 9999, 100, 200), "fort: up to its cap, one piece per interval")
+
+	sValue.Screens = {}
+	local piece = { Valid = true }
+	sValue.Block(0, 0, 20, fValue.BLOCK_R, piece)
+	check(sValue.Blocks(Vector(-80, 0, 40), Vector(3000, 0, 40), 1), "fort: a hull behind a piece is hidden from the enemy")
+	check(not sValue.Blocks(Vector(-80, 0, 100), Vector(3000, 0, 100), 1), "fort: a gun above it still sees over")
+	piece.Valid = false
+	check(not sValue.Blocks(Vector(-80, 0, 40), Vector(3000, 0, 40), 1) and #sValue.Screens == 0, "fort: a destroyed piece stops covering")
+
+	local function Src(f) local h = io.open(root .. f, "rb") local s = h:read("*a") h:close() return s end
+	check(Src("lua/pb/sv_unit_tactics.lua"):find("Strike.Blocks", 1, true) and Src("lua/pb/sv_infantry_cover.lua"):find("Strike.Blocks", 1, true),
+		"fort: hull-down search and infantry cover count placed cover")
+	sValue.Screens = {}
+end
