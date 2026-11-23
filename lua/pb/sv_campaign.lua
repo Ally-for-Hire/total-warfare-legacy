@@ -118,6 +118,29 @@ function C.Credit(roster, sid, name, kind)
 	return p, after ~= before and after or nil
 end
 
+--- Score the next title needs above Score (0 at the top title).
+function C.NextAt(score)
+	for _, e in ipairs(C.TITLES) do if score < e[1] then return e[1] end end
+	return 0
+end
+
+--- Shows Ply's career (NW2 PB_Title, PB_Score, PB_NextAt) to every client; Rec defaults to their roster record.
+function C.Badge(ply, rec)
+	rec = rec or C.Load().Players[ply:SteamID64()]
+	local score = rec and rec.Score or 0
+	ply:SetNW2String("PB_Title", C.Title(score))
+	ply:SetNW2Int("PB_Score", score)
+	ply:SetNW2Int("PB_NextAt", C.NextAt(score))
+end
+
+--- Puts a kill of Kind on Ply's career and badge. Returns the new title when this kill earned one.
+function C.Award(ply, kind)
+	local rec, promo = C.Credit(C.Load(), ply:SteamID64(), ply:Nick(), kind)
+	C.Dirty = true
+	C.Badge(ply, rec)
+	return promo
+end
+
 --- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
 function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or C.SOLDIER_BOUNTY end
 
@@ -239,8 +262,7 @@ if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTic
 --- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier).
 function C.OnKill(ply, victim, price)
 	if not (IsValid(ply) and ply:IsPlayer()) then return end
-	local _, promo = C.Credit(C.Load(), ply:SteamID64(), ply:Nick(), price and "v" or "s")
-	C.Dirty = true
+	local promo = C.Award(ply, price and "v" or "s")
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	local note
 	if IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim) then
@@ -254,6 +276,7 @@ end
 
 if hook and hook.Add then
 	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
+	hook.Add("PlayerInitialSpawn", "PB_Career", function(ply) C.Badge(ply) end)
 	hook.Add("PB_UnitDied", "PB_Career", function(u)
 		local p = u.LastPly
 		if IsValid(p) and u.LastBy == "p" .. p:UserID() then C.OnKill(p, u.Base, u.Price or 100) end

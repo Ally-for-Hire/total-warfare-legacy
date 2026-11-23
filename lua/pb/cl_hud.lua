@@ -575,6 +575,47 @@ local function DrawRound(now)
 	Text(RoundLabel, x, y, c.r, c.g, c.b, 255)
 end
 
+-- The player's career (sv_campaign.lua C.Badge, NW2 PB_Title/PB_Score/PB_NextAt): title, score and progress to the next.
+local CareerLabel, CareerFill, CareerAt = "", 0, 0
+local function DrawCareer(now)
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	if now >= CareerAt then
+		CareerAt = now + 1
+		local t = lp:GetNW2String("PB_Title", "")
+		local score, nextAt = lp:GetNW2Int("PB_Score", 0), lp:GetNW2Int("PB_NextAt", 0)
+		CareerLabel = t ~= "" and (nextAt > 0 and PB.L("hud.career", "%s  %d / %d", t, score, nextAt) or PB.L("hud.career_top", "%s  %d", t, score)) or ""
+		CareerFill = nextAt > 0 and score / nextAt or 1
+	end
+	if CareerLabel == "" then return end
+	local tw = Measure("PB_Small", CareerLabel)
+	local x, y = floor((ScrW() - tw) / 2), ScrH() - 30
+	surface.SetDrawColor(0, 0, 0, 150)
+	surface.DrawRect(x - 8, y - 3, tw + 16, 22)
+	surface.SetDrawColor(255, 200, 60, 200)
+	surface.DrawRect(x - 8, y + 17, floor((tw + 16) * CareerFill), 2)
+	Text(CareerLabel, x, y, 255, 220, 140, 255)
+end
+
+-- Chat lines from players with a career carry their title, as the default line would read otherwise.
+local GOLD, DEAD_RED, TEAM_GREEN = Color(255, 200, 60), Color(255, 30, 40), Color(30, 160, 40)
+hook.Add("OnPlayerChat", "PB_Title", function(ply, text, isTeam, dead)
+	if not (HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
+	local t = ply:GetNW2String("PB_Title", "")
+	if t == "" then return end
+	local parts = {}
+	if dead then parts[#parts + 1] = DEAD_RED parts[#parts + 1] = "*DEAD* " end
+	if isTeam then parts[#parts + 1] = TEAM_GREEN parts[#parts + 1] = "(TEAM) " end
+	parts[#parts + 1] = GOLD
+	parts[#parts + 1] = "[" .. t .. "] "
+	parts[#parts + 1] = team.GetColor(ply:Team())
+	parts[#parts + 1] = ply:Nick()
+	parts[#parts + 1] = color_white
+	parts[#parts + 1] = ": " .. text
+	chat.AddText(unpack(parts))
+	return true
+end)
+
 hook.Add("HUDPaint", "PB_Hud", function()
 	if not HudVar:GetBool() then return end
 	local now = CurTime()
@@ -585,6 +626,7 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	DrawZones()
 	DrawContract(now)
 	DrawRound(now)
+	DrawCareer(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
 	if HudIntel:GetBool() then

@@ -68,4 +68,22 @@ return function(check, root)
 		"round: the HUD shows who is about to win the day and when")
 	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
+	-- Career badge: every credited kill puts the player's title, score and next title's score on them (NW2), which
+	-- the HUD shows and chat prefixes.
+	local nw = {}
+	local ply = { IsValid = function() return true end, IsPlayer = function() return true end, SteamID64 = function() return "4242" end,
+		Nick = function() return "Cy" end, SetNW2String = function(_, k, v) nw[k] = v end, SetNW2Int = function(_, k, v) nw[k] = v end }
+	camp.Roster = camp.Clean(nil)
+	local savedLoad = camp.Load
+	camp.Load = function() return camp.Roster end
+	local promo = nil
+	for _ = 1, 2 do promo = camp.Award(ply, "v") end
+	check(nw.PB_Title == "Corporal" and nw.PB_Score == 10 and nw.PB_NextAt == camp.TITLES[3][1] and promo == "Corporal",
+		"career: a kill puts the title, score and next title's score on the player")
+	camp.Roster.Players["4242"].Score = 10000
+	camp.Badge(ply)
+	check(nw.PB_Title == camp.TITLES[#camp.TITLES][2] and nw.PB_NextAt == 0, "career: the top title has no next one")
+	camp.Load = savedLoad
+	check(Src("lua/pb/cl_hud.lua"):find('GetNW2String("PB_Title"', 1, true) and Src("lua/pb/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
+		"career: the HUD shows the player's title and chat prefixes it")
 end

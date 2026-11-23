@@ -59,8 +59,8 @@ if hook and hook.Add then
 				local p = u.LastPly
 				local byPly = IsValid(p) and u.LastBy == "p" .. p:UserID() and PB.PlayerBase(p) == b
 				if byPly and PB.Campaign then
-					PB.Campaign.Credit(PB.Campaign.Load(), p:SteamID64(), p:Nick(), "c")
-					PB.Campaign.Dirty = true
+					local promo = PB.Campaign.Award(p, "c")
+					if promo and PB.NotifyPlayer then PB.NotifyPlayer(p, "Promoted to " .. promo .. "!", Color(255, 220, 90)) end
 				end
 				local who = byPly and p:Nick() or b:GetFactionName()
 				PB.NotifySide(b, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60))

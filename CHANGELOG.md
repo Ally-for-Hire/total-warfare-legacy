@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Your career title shows on your HUD with your score and progress to the next title, and in front of your name in chat.
 - Veteran and elite crews show gold bars above their HUD marker and say so in their label.
 - Veteran crews: an AI vehicle that keeps scoring kills fights a tier better at 2 kills and two at 5, and its side hears about it.
 - The HUD shows which side is about to win the day and how long it has left.
