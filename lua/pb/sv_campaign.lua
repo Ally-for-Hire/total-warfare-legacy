@@ -20,10 +20,19 @@ local function Count(x) return type(x) == "number" and x == x and math.Clamp(mat
 local function Unit01(x) return type(x) == "number" and x == x and math.Clamp(x, 0, 1) or 1 end
 
 --- A sane roster from Data (a decoded save, or nil for a new one).
+C.MAX_CONTRACTS = 5
+local function Str(v, n) return type(v) == "string" and #v > 0 and #v <= n and v or nil end
+
 function C.Clean(data)
-	local out = { Day = 0, Sides = {}, Players = {} }
+	local out = { Day = 0, Sides = {}, Players = {}, Contracts = {} }
 	if type(data) ~= "table" then return out end
 	out.Day = Count(data.Day)
+	for _, e in ipairs(type(data.Contracts) == "table" and data.Contracts or {}) do
+		if #out.Contracts >= C.MAX_CONTRACTS then break end
+		if type(e) == "table" and type(e.Day) == "number" and Str(e.Side, 32) and Str(e.Target, 16) and Str(e.By, 32) then
+			out.Contracts[#out.Contracts + 1] = { Day = Count(e.Day), Side = e.Side, Target = e.Target, By = e.By, Reward = Count(e.Reward) }
+		end
+	end
 	local np = 0
 	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
 		if np >= C.MAX_PLAYERS then break end
@@ -43,6 +52,14 @@ function C.Clean(data)
 		end
 	end
 	return out
+end
+
+--- Puts a completed contract ({Day, Side, Target, By, Reward}) first in Roster's history, keeping MAX_CONTRACTS.
+function C.LogContract(roster, e)
+	local list = roster.Contracts or {}
+	roster.Contracts = list
+	table.insert(list, 1, e)
+	for i = #list, C.MAX_CONTRACTS + 1, -1 do list[i] = nil end
 end
 
 function C.Find(roster, name)
@@ -220,7 +237,7 @@ function C.View(roster)
 	for _, p in pairs(roster.Players or {}) do players[#players + 1] = { Name = p.Name, Score = p.Score, VK = p.VK, SK = p.SK, Title = C.Title(p.Score) } end
 	table.sort(players, function(a, b) return a.Score > b.Score end)
 	for i = #players, 6, -1 do players[i] = nil end
-	return { Day = roster.Day, Sides = sides, Players = players }
+	return { Day = roster.Day, Sides = sides, Players = players, Contracts = roster.Contracts or {} }
 end
 
 -- Game side ----------------------------------------------------------------------------------------------------------

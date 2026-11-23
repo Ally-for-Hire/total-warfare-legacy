@@ -93,6 +93,13 @@ return function(check, root)
 	local rec = camp.Roster.Players["4242"]
 	check(rec.AK == 1 and rec.Score == before + camp.ASSIST_SCORE and camp.Today["4242"].Kills == 2, "spot assist: a spotted kill pays the spotter score, not a kill")
 	check(camp.Clean({ Players = { x = { Name = "Z", VK = 1, SK = 0, CK = 0, AK = 3 } } }).Players.x.AK == 3, "spot assist: assists are saved with the career")
+	-- Contract history: the last MAX_CONTRACTS completed contracts, newest first, kept across maps and on the card.
+	local hist = camp.Clean(nil)
+	for d = 1, camp.MAX_CONTRACTS + 2 do camp.LogContract(hist, { Day = d, Side = "Wolves", Target = "MBT", By = "Cy", Reward = 50 }) end
+	check(#hist.Contracts == camp.MAX_CONTRACTS and hist.Contracts[1].Day == camp.MAX_CONTRACTS + 2, "contracts: the newest few are kept, newest first")
+	local back = camp.Clean({ Contracts = { { Day = 3, Side = "Hawks", Target = "LT", By = "Bo", Reward = 40 }, { Day = "x" }, "junk" } })
+	check(#back.Contracts == 1 and back.Contracts[1].By == "Bo" and #camp.View(back).Contracts == 1, "contracts: saved history is checked on load and shown on the card")
+	check(Src("lua/pb/sv_contract.lua"):find("PB.Campaign.LogContract", 1, true) and Src("lua/pb/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
 	camp.Load = savedLoad
 	local ace = {}
 	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")

@@ -63,6 +63,12 @@ if hook and hook.Add then
 					if promo and PB.NotifyPlayer then PB.NotifyPlayer(p, "Promoted to " .. promo .. "!", Color(255, 220, 90)) end
 				end
 				local who = byPly and p:Nick() or b:GetFactionName()
+				if PB.Campaign then
+					local roster = PB.Campaign.Load()
+					PB.Campaign.LogContract(roster, { Day = roster.Day + 1, Side = string.sub(b:GetFactionName(), 1, 32), Target = string.sub(u.Role or "vehicle", 1, 16),
+						By = string.sub(who, 1, 32), Reward = reward })
+					PB.Campaign.Dirty = true
+				end
 				PB.NotifySide(b, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60))
 				Ct.NextAt = math.min(Ct.NextAt or 0, CurTime() + 30) -- the next contract comes soon after
 			end
