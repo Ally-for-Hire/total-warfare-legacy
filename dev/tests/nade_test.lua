@@ -38,6 +38,26 @@ return function(check, root)
 	foe.InVehicle = function() return true end
 	foe.IsPlayer = function() return true end
 	check(inf.FragTarget({}, { rifle }, 100) == nil, "frag grenade: not at a vehicle")
+	-- Launcher pickup: the AT soldier falls, the nearest rifleman runs to his body and takes up the launcher with the
+	-- missiles left in it; nobody in reach or too long: the launcher is lost.
+	local savedArm = inf.ArmAT
+	inf.ArmAT = function(n) n.PB_AT, n.PB_ATAmmo = true, 9 end
+	local function Runner(x)
+		local m = Ent(x, 0)
+		function m:SetLastPosition(p) self.Goal = p end
+		function m:SetSchedule() end
+		return m
+	end
+	local r1, r2 = Runner(400), Runner(900)
+	local team = { Members = { r2, r1 }, Launcher = { Pos = Vector(0, 0, 0), Ammo = 2, Until = 200 } }
+	check(inf.Pickup and inf.Pickup(team, 100) == "going" and r1.Goal == team.Launcher.Pos and r2.Goal == nil, "launcher: the nearest rifleman runs to it")
+	r1.P = Vector(30, 0, 0)
+	check(inf.Pickup(team, 101) == r1 and r1.PB_AT and r1.PB_ATAmmo == 2 and team.Launcher == nil, "launcher: taken up with the missiles left in it")
+	local lone = { Members = { Runner(5000) }, Launcher = { Pos = Vector(0, 0, 0), Until = 200 } }
+	check(inf.Pickup(lone, 100) == nil and lone.Launcher == nil, "launcher: lost when nobody is in reach")
+	local late = { Members = { Runner(400) }, Launcher = { Pos = Vector(0, 0, 0), Until = 200 } }
+	check(inf.Pickup(late, 201) == nil and late.Launcher == nil, "launcher: lost when nobody got to it in time")
+	inf.ArmAT = savedArm
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")

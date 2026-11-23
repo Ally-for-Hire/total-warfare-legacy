@@ -221,6 +221,47 @@ function Inf.Throw(n, to, frag)
 end
 function Inf.ThrowSmoke(n, to) return Inf.Throw(n, to, false) end
 
+-- Launcher pickup: when an anti-armour soldier with missiles left falls, his launcher lies where he fell
+-- (squad.Launcher) for PICKUP_LIFE s; the squad's nearest rifleman within PICKUP_REACH runs there and, within PICKUP_R,
+-- takes it up with the missiles left in it (Inf.ArmAT). Nobody in reach or too late: it is lost.
+Inf.PICKUP_R, Inf.PICKUP_REACH, Inf.PICKUP_LIFE = 80, 1500, 60
+--- One step of Squad's pickup at Now: "going" while a rifleman runs to it, the soldier who took it up, or nil (lost).
+function Inf.Pickup(squad, now)
+	local l = squad.Launcher
+	if not l then return end
+	local best, bestD = nil, Inf.PICKUP_REACH * Inf.PICKUP_REACH
+	if now <= l.Until then
+		for _, n in ipairs(squad.Members) do
+			if IsValid(n) and not n.PB_AT then
+				local d = n:GetPos():DistToSqr(l.Pos)
+				if d < bestD then best, bestD = n, d end
+			end
+		end
+	end
+	if not best then squad.Launcher = nil return end
+	if bestD <= Inf.PICKUP_R * Inf.PICKUP_R then
+		squad.Launcher = nil
+		Inf.ArmAT(best)
+		best.PB_ATAmmo = l.Ammo
+		return best
+	end
+	if best.PB_Goal ~= l.Pos then Run(best, l.Pos) end
+	best.PB_ScootUntil = now + 2 -- the squad brain leaves him to it
+	return "going"
+end
+if hook and hook.Add then
+	hook.Add("PB_NPCKilled", "PB_ATPickup", function(npc)
+		local sq = npc.PB_AT and npc.PB_Squad
+		if sq and #sq.Members > 1 then sq.Launcher = { Pos = npc:GetPos(), Ammo = npc.PB_ATAmmo, Until = CurTime() + Inf.PICKUP_LIFE } end
+	end)
+end
+if PB.Sched and PB.Sched.Every then
+	PB.Sched.Every("at_pickup", 1, function()
+		local now = CurTime()
+		for _, s in ipairs(Inf.Squads or {}) do if s.Launcher then Inf.Pickup(s, now) end end
+	end)
+end
+
 -- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
 function Inf.TakeCover(squad, members, center, threat, now)
