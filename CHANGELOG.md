@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Veteran crews: an AI vehicle that keeps scoring kills fights a tier better at 2 kills and two at 5, and its side hears about it.
 - The HUD shows which side is about to win the day and how long it has left.
 - Victory: a side that holds three quarters of the zones for 3 minutes wins the day (with a 1-minute warning), and the war starts over with the campaign's armies (pb_war_rounds 0 turns it off).
 - Contracts: your side is offered the enemy's most valuable vehicle as a target, marked in gold on your HUD and war map; destroying it pays your side half its price and counts on your career.

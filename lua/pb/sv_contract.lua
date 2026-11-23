@@ -20,15 +20,9 @@ end
 
 function Ct.Reward(u) return math.floor((u.Price or 100) * Ct.SHARE) end
 
-local function SidePlayers(base)
-	local out = {}
-	for _, p in ipairs(player.GetHumans()) do if PB.PlayerBase(p) == base then out[#out + 1] = p end end
-	return out
-end
-
 local function Offer(now)
 	for _, b in ipairs(PB.ActiveBases()) do
-		local ps = SidePlayers(b)
+		local ps = PB.SidePlayers(b)
 		local cur = Ct.Of[b]
 		if #ps > 0 and not (cur and cur.Alive) then
 			local u = Ct.Pick(b, PB.Units.List)
@@ -69,7 +63,7 @@ if hook and hook.Add then
 					PB.Campaign.Dirty = true
 				end
 				local who = byPly and p:Nick() or b:GetFactionName()
-				for _, q in ipairs(SidePlayers(b)) do PB.NotifyPlayer(q, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60)) end
+				PB.NotifySide(b, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60))
 				Ct.NextAt = math.min(Ct.NextAt or 0, CurTime() + 30) -- the next contract comes soon after
 			end
 		end

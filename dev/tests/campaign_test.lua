@@ -2,7 +2,12 @@
 -- outlives the map: a new war brings the most-played sides back, their record sets their rank, and every war's end
 -- (or the map's) scores the day for the side that was ahead.
 return function(check, root)
+	-- Only the pure parts are tested here: the module's game tasks stay unscheduled (the test world has no players or
+	-- sides for them).
+	local savedEvery = PB.Sched.Every
+	PB.Sched.Every = function() end
 	dofile(root .. "lua/pb/sv_campaign.lua")
+	PB.Sched.Every = savedEvery
 	local camp = PB.Campaign
 	local function Base(name, zones, units, points)
 		return { Valid = true, GetFactionName = function() return name end, GetFactionColor = function() return Vector(1, 0, 0) end,

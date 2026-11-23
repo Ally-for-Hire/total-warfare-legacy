@@ -719,6 +719,7 @@ dofile(Root .. "dev/tests/ride_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fort_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/campaign_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/contract_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/veteran_test.lua")(Check, Root)
 Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
 	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
 	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
@@ -1496,7 +1497,7 @@ do
 	local Junk, Need = {}, collectgarbage("count") * (Sched.GcPause + 0.5)
 	while collectgarbage("count") < Need do Junk[#Junk + 1] = { #Junk } end
 	Junk = nil
-	local Worst, Ticks, Over = 0, 0, 0
+	local Worst, Ticks, Over, L0 = 0, 0, 0, St.GcLong or 0
 	for I = 1, 3000 do
 		local G = St.GcMs or 0
 		Tick()
@@ -1507,9 +1508,10 @@ do
 		if (St.GcCycles or 0) > C0 then break end
 	end
 	Check((St.GcCycles or 0) > C0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)") -- os.clock may read 0 ms
-	-- The cycle's atomic phase is one uninterruptible step, and a tick the OS preempts mid-step reads long on a
-	-- millisecond clock (the gate runs five suites at once): two such ticks are tolerated, a budget ignored is not.
-	Check(Over <= math.max(2, Ticks * 0.02), string.format("idle GC: ticks spend about GcMs at most (%d of %d over 3x, worst %.2f ms)", Over, Ticks, Worst))
+	-- A tick over the budget must hold an unsplittable step (the atomic phase; St.GcLong counts steps over 5 ms) or an
+	-- OS preemption (the gate runs five suites at once): the loop starts no step past its budget.
+	local Longs = (St.GcLong or 0) - L0
+	Check(Over <= Longs + math.max(2, Ticks * 0.02), string.format("idle GC: ticks spend about GcMs at most (%d of %d over 3x, %d long steps, worst %.2f ms)", Over, Ticks, Longs, Worst))
 	Sched.GcMs = SavedGcMs
 end
 

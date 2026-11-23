@@ -1,8 +1,13 @@
 -- Contracts (sv_contract.lua): each side with players is offered the enemy's most valuable vehicle as a target. Its
 -- death pays the side half its price, and a player who kills it gets a contract on their career.
 return function(check, root)
+	-- Only the pure parts are tested here: the module's game tasks stay unscheduled (the test world has no players or
+	-- sides for them).
+	local savedEvery = PB.Sched.Every
+	PB.Sched.Every = function() end
 	dofile(root .. "lua/pb/sv_campaign.lua")
 	dofile(root .. "lua/pb/sv_contract.lua")
+	PB.Sched.Every = savedEvery
 	local ct, camp = PB.Contract, PB.Campaign
 	local mine, foe, ally = { Valid = true }, { Valid = true }, { Valid = true }
 	local savedHostile = PB.BasesHostile
