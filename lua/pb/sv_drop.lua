@@ -47,6 +47,16 @@ function D.Salvage(wrecks, list, now, hostile)
 	return out
 end
 
+--- The nearest of Wrecks within R of Pos, or nil (spare squads walk over to strip it: sv_infantry.lua AssignSpare).
+function D.NearWreck(wrecks, pos, r)
+	local best, bd = nil, r * r
+	for _, w in ipairs(wrecks) do
+		local d = (w.Pos.x - pos.x) ^ 2 + (w.Pos.y - pos.y) ^ 2
+		if d < bd then best, bd = w, d end
+	end
+	return best
+end
+
 --- How far from the centre of a zone of radius R a crate lands: inside a unit's claim reach while it takes the zone.
 function D.Spread(r) return math.min(r * 0.4, D.CLAIM_R * 0.6) end
 

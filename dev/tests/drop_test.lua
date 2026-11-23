@@ -34,4 +34,7 @@ return function(check, root)
 	local got = PB.Drop.Salvage(wrecks, { { Pos = Vector(100, 0, 0), Side = s1 }, { Pos = Vector(5100, 0, 0), Side = s1 }, { Pos = Vector(5050, 0, 0), Side = s2 } }, 10, H)
 	check(#got == 1 and got[1].Side == s1 and got[1].Supply == math.floor(200 * PB.Drop.SALVAGE_SHARE), "salvage: a side alone at a wreck strips it for a share of its price")
 	check(#wrecks == 1 and wrecks[1].Pos.x == 5000, "salvage: stripped and cleared-away wrecks leave the list; a contested one stays")
+	check(PB.Drop.NearWreck(wrecks, Vector(4000, 0, 0), 1500) == wrecks[1] and PB.Drop.NearWreck(wrecks, Vector(0, 0, 0), 1500) == nil, "salvage: a spare squad finds a wreck close by, not a far one")
+	local inf = Src("lua/pb/sv_infantry.lua")
+	check(inf:find("NearWreck", 1, true) and inf:find("elseif s.Bailed then", 1, true), "salvage: spare squads walk to a near wreck; a bailed crew keeps running home")
 end

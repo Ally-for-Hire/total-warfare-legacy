@@ -462,7 +462,13 @@ end
 --- position the general hunts (At: a hunt objective has no zone entity; live ws69, an AT team stood idle through every
 --- hunt), re-aimed when the hunt moves SWEEP_MOVE; none while it holds.
 local SWEEP_MOVE2 = 500 * 500
+Inf.SALVAGE_DETOUR = 1500
 function Inf.AssignSpare(s, z, at)
+	local w = s.Pos and PB.Drop and PB.Drop.NearWreck and PB.Drop.NearWreck(PB.Drop.Wrecks, s.Pos, Inf.SALVAGE_DETOUR)
+	if w then -- a wreck close by: strip it first (sv_drop.lua salvage)
+		if not (s.Order and s.Order.Wreck == w) then Inf.SetOrder(s, { Type = "sweep", Pos = Vector(w.Pos.x, w.Pos.y, w.Pos.z), Wreck = w }) end
+		return
+	end
 	if not IsValid(z) then
 		if not at then return end
 		local o = s.Order
@@ -489,6 +495,7 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 			s.LostEscort = e
 		end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
+		elseif s.Bailed then -- a crew out of its wreck runs home (sv_infantry_ride.lua bail-out)
 		elseif Inf.Hunt(s, now, s.Role == "at" and PB.CV.ATRange:GetFloat() or 3000) then -- anti-tank teams look as far as they launch
 			Inf.Attach(s, nil)
 		elseif not s.Escort then
