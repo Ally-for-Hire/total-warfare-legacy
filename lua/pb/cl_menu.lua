@@ -443,7 +443,7 @@ local function BuildCommand(page, panels)
 		RebuildSides(bases, mine)
 		local cv = s.Campaign
 		local lines = { LT("Day %d. Armies come back map after map; winners field aces.", (cv and cv.Day or 0) + 1) }
-		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s", c.Name, c.Wins, c.Losses, LT(c.Rank)) end
+		for _, c in ipairs(cv and cv.Sides or {}) do lines[#lines + 1] = LT("%s: %d won, %d lost, %s, %d%% of the map", c.Name, c.Wins, c.Losses, LT(c.Rank), c.Share or 0) end
 		for i, p in ipairs(cv and cv.Players or {}) do
 			if i == 1 then lines[#lines + 1] = LT("Best soldiers:") end
 			lines[#lines + 1] = LT("%s %s: %d vehicles, %d soldiers", LT(p.Title), p.Name, p.VK, p.SK)

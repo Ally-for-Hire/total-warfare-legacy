@@ -46,6 +46,7 @@ function War.Start(ply, args, fromPending)
 	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
 	if not made then return Say(ply, err, true) end
 
+	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once zones exist
 	local all = PB.ActiveBases()
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
 	local camp = PB.Campaign and PB.Campaign.Load()
