@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Spotting an enemy sends your wingman vehicle and escort squad after it for 30 seconds, then they come back to you.
 - Wingman: on a side, ask for armour (war map right-click, or pb_request_armor) and the nearest free friendly vehicle follows and fights beside you until you dismiss it.
 - Spotting works on middle mouse with no setup (change it with pb_spot_key, 0 = off), and enemy infantry squads can be spotted too.
 - Spotting: bind a key to pb_spot and press it at an enemy vehicle; your side hears about it, its AI general learns of it, and it is framed in orange on every HUD for 15 s.

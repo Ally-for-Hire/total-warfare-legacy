@@ -52,7 +52,7 @@ function E.Think(s)
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) or PB.BasesHostile(s.Base, mine) then E.Release(s, "you left the side") return false end
 	if not (s.Order and s.Order.Type == "escort_player") then s.Order = { Type = "escort_player" } end
-	s.Order.Pos = ply:GetPos()
+	s.Order.Pos = E.AttackGoal(s, CurTime()) or ply:GetPos() -- a target its player spotted, else the player
 	return true
 end
 
@@ -82,7 +82,17 @@ end
 -- player as u.WingPly, a goal behind and beside them refreshed every 3 s; the general counts it busy (sv_intel.lua) and
 -- the commander leaves it alone. It ends when asked again, when the player dies or leaves the side, or when it
 -- pulls back hurt or dies.
-E.WING_BACK, E.WING_SIDE, E.WING_SLACK2 = 350, 250, 400 * 400
+E.WING_BACK, E.WING_SIDE, E.WING_SLACK2, E.ATTACK_LIFE = 350, 250, 400 * 400, 30
+
+--- A player's escort (wingman F or squad F) goes for the enemy its player last spotted (F.SpotTarget, a unit or squad)
+--- for ATTACK_LIFE s while it lives: its position, or nil (and the target forgotten) when that is over.
+function E.AttackGoal(f, now)
+	local t = f.SpotTarget
+	if not t then return nil end
+	local live = t.Members and #t.Members > 0 or t.Alive
+	if not live or not t.Pos or now >= (f.SpotTargetUntil or 0) then f.SpotTarget = nil return nil end
+	return t.Pos
+end
 
 --- The nearest vehicle in Units free to fly wing for a player of Base at Here, or nil.
 function E.WingPick(here, units, base, hostile)
@@ -128,7 +138,7 @@ function E.Wing(ply)
 end
 
 local WingGoalV = Vector(0, 0, 0)
-local function WingThink()
+local function WingThink(now)
 	for _, u in ipairs(PB.Units.All()) do
 		local ply = u.WingPly
 		if ply then
@@ -137,10 +147,12 @@ local function WingThink()
 			elseif not IsValid(mine) or PB.BasesHostile(u.Base, mine) then WingRelease(u, IsValid(ply) and ply:Alive() and "you left the side" or "you fell")
 			elseif u.Order and u.Order.Type == "retreat" then WingRelease(u, "it is pulling back hurt")
 			else
-				WingGoalV:SetUnpacked(E.WingGoal(ply:GetPos(), ply:GetAimVector()))
+				local at, kind = E.AttackGoal(u, now or CurTime()), "attack"
+				if at then WingGoalV:SetUnpacked(at.x, at.y, at.z)
+				else WingGoalV:SetUnpacked(E.WingGoal(ply:GetPos(), ply:GetAimVector())) kind = "escort_player" end
 				local o = u.Order
-				if not (o and o.Type == "escort_player" and o.Pos and o.Pos:DistToSqr(WingGoalV) < E.WING_SLACK2) then
-					u:SetOrder({ Type = "escort_player", Pos = Vector(WingGoalV.x, WingGoalV.y, WingGoalV.z) })
+				if not (o and o.Type == kind and o.Pos and o.Pos:DistToSqr(WingGoalV) < E.WING_SLACK2) then
+					u:SetOrder({ Type = kind, Pos = Vector(WingGoalV.x, WingGoalV.y, WingGoalV.z) })
 				end
 			end
 		end
@@ -196,6 +208,11 @@ function E.Spot(ply, now)
 	end
 	local m = math.floor(eye:Distance(u.Pos) * 0.01905)
 	PB.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. what .. " " .. m .. " m away.", Color(255, 150, 60))
+	local wing, squad, sent = WingOf(ply), E.Of(ply), nil
+	for _, f in ipairs({ wing or false, squad or false }) do
+		if f then f.SpotTarget, f.SpotTargetUntil, sent = u, now + E.ATTACK_LIFE, true end
+	end
+	if sent and PB.NotifyPlayer then PB.NotifyPlayer(ply, "Your escort engages it.", Color(130, 230, 140)) end
 	return true, u
 end
 
