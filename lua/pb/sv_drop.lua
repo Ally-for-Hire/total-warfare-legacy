@@ -22,6 +22,9 @@ function D.Claimer(pos, r, list, hostile)
 	return side, ply
 end
 
+--- How far from the centre of a zone of radius R a crate lands: inside a unit's claim reach while it takes the zone.
+function D.Spread(r) return math.min(r * 0.4, D.CLAIM_R * 0.6) end
+
 local function Clear()
 	if IsValid(D.Crate) then D.Crate:Remove() end
 	D.Crate = nil
@@ -34,7 +37,7 @@ function D.Spawn(zone)
 	local supply = PB.CV.SupplyDrop and PB.CV.SupplyDrop:GetInt() or 0
 	if supply <= 0 or not IsValid(zone) then return end
 	local c, a = zone:GetPos(), math.random() * 6.2832
-	local r = zone:GetRadius() * 0.4
+	local r = D.Spread(zone:GetRadius())
 	local x, y = c.x + math.cos(a) * r, c.y + math.sin(a) * r
 	local down = util.TraceLine({ start = Vector(x, y, c.z + 600), endpos = Vector(x, y, c.z - 1200), mask = MASK_SOLID_BRUSHONLY })
 	local ground = down.Hit and down.HitPos or Vector(x, y, c.z)

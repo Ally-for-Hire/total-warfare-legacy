@@ -16,6 +16,7 @@ return function(check, root)
 	local ply = {}
 	local side, who = d.Claimer(at, 300, { P(100, a), P(150, c, ply) }, Hostile)
 	check(side == a and who == ply, "drop: allies share a claim, and a player among them is named")
+	check(d.Spread(2000) <= d.CLAIM_R * 0.7 and d.Spread(300) <= 120, "drop: the crate lands where a unit taking the zone reaches it")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_war.lua"):find('hook.Run("PB_HotZone"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true)
 		and Src("lua/pb/cl_warmap.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true), "drop: every hot zone drops one, marked on the HUD and the war map")

@@ -84,6 +84,10 @@ return function(check, root)
 	camp.Badge(ply)
 	check(nw.PB_Title == camp.TITLES[#camp.TITLES][2] and nw.PB_NextAt == 0, "career: the top title has no next one")
 	camp.Load = savedLoad
+	local ace = {}
+	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")
+	camp.EndStreak(ace)
+	check(ace.PB_Streak == 0 and ace.PB_FreeStrikes == 1, "kill streak: dying resets the streak, not the banked strike")
 	check(Src("lua/pb/cl_hud.lua"):find('GetNW2String("PB_Title"', 1, true) and Src("lua/pb/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
 		"career: the HUD shows the player's title and chat prefixes it")
 end

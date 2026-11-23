@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Kill streaks: every third vehicle you kill without dying banks a free strike for the war map (no supply needed); the HUD shows your streak and banked strikes.
 - Supply drops: every new hot zone gets a supply crate under a smoke column; the first side to reach it uncontested gets 250 supply (pb_supply_drop), marked on the HUD and the war map.
 - Your career title shows on your HUD with your score and progress to the next title, and in front of your name in chat.
 - Veteran and elite crews show gold bars above their HUD marker and say so in their label.

@@ -95,11 +95,11 @@ function S.Smoke(pos, k)
 	end
 end
 
---- Buys and fires strike Kind for Base at Pos (a Vector). False when the base cannot pay.
-function S.Call(base, kind, pos, now)
+--- Buys (Free: fires without paying) strike Kind for Base at Pos (a Vector). False when the base cannot pay.
+function S.Call(base, kind, pos, now, free)
 	local k = S.KINDS[kind]
-	if not (k and IsValid(base) and base:GetPoints() >= k.Cost) then return false end
-	base:SetPoints(base:GetPoints() - k.Cost)
+	if not (k and IsValid(base) and (free or base:GetPoints() >= k.Cost)) then return false end
+	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
 	now = now or CurTime()
 	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
 		net.Start(PB.Net.Strike)
@@ -179,7 +179,12 @@ function S.PlayerCall(ply, kind, pos, now)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
-	if not S.Call(mine, kind, pos, now) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	local free = (ply.PB_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
+	if not S.Call(mine, kind, pos, now, free) then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if free then
+		ply.PB_FreeStrikes = ply.PB_FreeStrikes - 1
+		if ply.SetNW2Int then ply:SetNW2Int("PB_Free", ply.PB_FreeStrikes) end
+	end
 	lastCall[ply] = now
 	return true
 end

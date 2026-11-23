@@ -593,6 +593,9 @@ local function DrawCareer(now)
 		local t = lp:GetNW2String("PB_Title", "")
 		local score, nextAt = lp:GetNW2Int("PB_Score", 0), lp:GetNW2Int("PB_NextAt", 0)
 		CareerLabel = t ~= "" and (nextAt > 0 and PB.L("hud.career", "%s  %d / %d", t, score, nextAt) or PB.L("hud.career_top", "%s  %d", t, score)) or ""
+		local streak, free = lp:GetNW2Int("PB_Streak", 0), lp:GetNW2Int("PB_Free", 0)
+		if streak > 0 then CareerLabel = CareerLabel .. PB.L("hud.streak", "   streak %d", streak) end
+		if free > 0 then CareerLabel = CareerLabel .. PB.L("hud.free_strike", "   FREE STRIKE x%d", free) end
 		CareerFill = nextAt > 0 and score / nextAt or 1
 	end
 	if CareerLabel == "" then return end

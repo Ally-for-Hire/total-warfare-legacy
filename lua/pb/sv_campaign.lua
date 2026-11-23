@@ -133,6 +133,23 @@ function C.Badge(ply, rec)
 	ply:SetNW2Int("PB_NextAt", C.NextAt(score))
 end
 
+C.STREAK = 3
+--- Counts a vehicle kill in Ply's current life; every STREAK-th banks a free strike (sv_strike.lua PlayerCall). Returns
+--- true when this kill banked one.
+function C.Streak(ply)
+	ply.PB_Streak = (ply.PB_Streak or 0) + 1
+	local earned = ply.PB_Streak % C.STREAK == 0
+	if earned then ply.PB_FreeStrikes = (ply.PB_FreeStrikes or 0) + 1 end
+	if ply.SetNW2Int then ply:SetNW2Int("PB_Streak", ply.PB_Streak) ply:SetNW2Int("PB_Free", ply.PB_FreeStrikes or 0) end
+	return earned
+end
+
+--- Ends Ply's streak (on death); banked strikes stay.
+function C.EndStreak(ply)
+	ply.PB_Streak = 0
+	if ply.SetNW2Int then ply:SetNW2Int("PB_Streak", 0) end
+end
+
 --- Puts a kill of Kind on Ply's career and badge. Returns the new title when this kill earned one.
 function C.Award(ply, kind)
 	local rec, promo = C.Credit(C.Load(), ply:SteamID64(), ply:Nick(), kind)
@@ -270,6 +287,7 @@ function C.OnKill(ply, victim, price)
 		mine:SetPoints(mine:GetPoints() + b)
 		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "." end
 	end
+	if price and C.Streak(ply) then note = (note and note .. " " or "") .. "Kill streak " .. ply.PB_Streak .. ": your next strike is free." end
 	if promo then note = (note and note .. " " or "") .. "Promoted to " .. promo .. "!" end
 	if note and PB.NotifyPlayer then PB.NotifyPlayer(ply, note, Color(255, 220, 90)) end
 end
@@ -277,6 +295,7 @@ end
 if hook and hook.Add then
 	hook.Add("ShutDown", "PB_Campaign", function() pcall(C.EndDay) if C.Dirty then pcall(C.Save) end end)
 	hook.Add("PlayerInitialSpawn", "PB_Career", function(ply) C.Badge(ply) end)
+	hook.Add("PlayerDeath", "PB_Streak", function(ply) C.EndStreak(ply) end)
 	hook.Add("PB_UnitDied", "PB_Career", function(u)
 		local p = u.LastPly
 		if IsValid(p) and u.LastBy == "p" .. p:UserID() then C.OnKill(p, u.Base, u.Price or 100) end

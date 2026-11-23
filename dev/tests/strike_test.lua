@@ -46,6 +46,9 @@ return function(check, root)
 	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1005) == false, "commander strike: one call per cooldown")
 	check(sValue.PlayerCall(caller, "smoke", Vector(0, 0, 0), 1000 + sValue.PLAYER_COOLDOWN) == true, "commander strike: again after the cooldown")
 	check(sValue.PlayerCall(caller, "nuke", Vector(0, 0, 0), 5000) == false, "commander strike: unknown kinds are refused")
+	points, caller.PB_FreeStrikes = 0, 1
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 6000) == true and points == 0 and caller.PB_FreeStrikes == 0, "kill streak: a free strike fires without supply, once")
+	check(sValue.PlayerCall(caller, "he", Vector(0, 0, 0), 7000) == false, "kill streak: then strikes cost supply again")
 	PB.PlayerBase = savedPB
 	sValue.Screens = {}
 	-- Defensive fire: enemy vehicles on a held zone with no friend near draw a barrage on them.
