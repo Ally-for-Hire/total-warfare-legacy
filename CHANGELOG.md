@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Satchel charges: park near enemy infantry and a rifleman runs up and plants a charge on your vehicle; keep moving or shoot him first.
 - PB squads resting at a friendly HQ, held zone or beside another squad heal their wounded and refill launchers that ran dry.
 - Prisoners: walk up on foot to the last one or two men of a broken enemy squad and they surrender, drop their guns and walk to your HQ, worth 25 supply each.
 - Launcher pickup: kill a squad's anti-tank soldier and a rifleman runs to his body and takes up the launcher; finish the squad or the launcher keeps coming.

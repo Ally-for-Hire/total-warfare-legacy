@@ -249,6 +249,80 @@ function Inf.Pickup(squad, now)
 	best.PB_ScootUntil = now + 2 -- the squad brain leaves him to it
 	return "going"
 end
+-- Satchel charges: a squad (not a crew going home, not prisoners, not riding) within SATCHEL_REACH of a hostile vehicle
+-- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
+-- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
+-- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone.
+Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
+Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
+--- Sapper and target ({ Ent, Pos, Speed, Base | Ply }) for Squad now, or nil (spends the cooldown when one goes).
+function Inf.SatchelTarget(squad, targets, now, hostile)
+	if now < (squad.NextSatchel or 0) or not squad.Pos or squad.Bailed or squad.Captive or squad.Riding then return end
+	local best, bestD = nil, Inf.SATCHEL_REACH * Inf.SATCHEL_REACH
+	for _, t in ipairs(targets) do
+		if t.Speed < Inf.SATCHEL_STILL and hostile(squad.Base, t) then
+			local d = t.Pos:DistToSqr(squad.Pos)
+			if d < bestD then best, bestD = t, d end
+		end
+	end
+	if not best then return end
+	for _, n in ipairs(squad.Members) do
+		if IsValid(n) and not n.PB_AT then
+			squad.NextSatchel = now + Inf.SATCHEL_EVERY
+			return n, best
+		end
+	end
+end
+--- Soldier N plants a charge on Ent.
+function Inf.Plant(n, ent)
+	local e = ents.Create("prop_physics")
+	if not IsValid(e) then return false end
+	e:SetModel(Inf.SATCHEL_MODEL)
+	e:SetPos(ent:NearestPoint(n:EyePos()))
+	e:SetAngles(n:GetAngles())
+	e:Spawn()
+	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	e:SetParent(ent)
+	e:EmitSound("weapons/slam/mine_mode.wav", 75)
+	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
+	timer.Simple(Inf.SATCHEL_FUSE, function()
+		if not IsValid(e) then return end
+		local p = e:GetPos()
+		e:Remove()
+		local fx = EffectData()
+		fx:SetOrigin(p)
+		util.Effect("Explosion", fx, true, true)
+		PB.Blast(p, Inf.SATCHEL_FILLER, IsValid(n) and n or nil, nil)
+	end)
+	return true
+end
+--- One step of Squad's charge run at Now.
+function Inf.SatchelStep(squad, now)
+	local job = squad.Satchel
+	local n, ent = job.Sapper, job.Target.Ent
+	if not (IsValid(n) and IsValid(ent)) or now > job.Until then squad.Satchel = nil return end
+	local p = ent:GetPos()
+	if n:GetPos():DistToSqr(p) <= Inf.SATCHEL_PLANT_R * Inf.SATCHEL_PLANT_R then
+		squad.Satchel = nil
+		if Inf.Plant(n, ent) and squad.Pos then Run(n, squad.Pos) n.PB_ScootUntil = now + Inf.SATCHEL_FUSE end -- and away before it goes
+		return
+	end
+	if not (n.PB_Goal and n.PB_Goal:DistToSqr(p) < 100 * 100) then Run(n, p) end
+	n.PB_ScootUntil = now + 2
+end
+
+local Targets, TargetN = {}, 0
+local function AddTarget(ent, speed, base, ply)
+	TargetN = TargetN + 1
+	local t = Targets[TargetN] or {}
+	Targets[TargetN] = t
+	t.Ent, t.Pos, t.Speed, t.Base, t.Ply = ent, ent:GetPos(), speed, base, ply
+end
+local function SatchelHostile(base, t)
+	if t.Ply then return PB.PlayerHostileTo(t.Ply, base) end
+	return IsValid(t.Base) and PB.BasesHostile(base, t.Base)
+end
+
 if hook and hook.Add then
 	hook.Add("PB_NPCKilled", "PB_ATPickup", function(npc)
 		local sq = npc.PB_AT and npc.PB_Squad
@@ -259,6 +333,28 @@ if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("at_pickup", 1, function()
 		local now = CurTime()
 		for _, s in ipairs(Inf.Squads or {}) do if s.Launcher then Inf.Pickup(s, now) end end
+	end)
+	PB.Sched.Every("satchel", 1, function()
+		local squads = Inf.Squads or {}
+		if #squads == 0 then return end
+		TargetN = 0
+		for _, u in ipairs(PB.Units and PB.Units.List or {}) do
+			if u.Alive and IsValid(u.Baseplate) and IsValid(u.Base) then AddTarget(u.Baseplate, u.Vel and u.Vel:Length() or 0, u.Base, nil) end
+		end
+		for _, p in ipairs(player.GetHumans()) do
+			local root = p:InVehicle() and p:GetVehicle()
+			while IsValid(root) and IsValid(root:GetParent()) do root = root:GetParent() end
+			if IsValid(root) then AddTarget(root, root:GetVelocity():Length(), nil, p) end
+		end
+		for i = TargetN + 1, #Targets do Targets[i] = nil end
+		local now = CurTime()
+		for _, s in ipairs(squads) do
+			if s.Satchel then Inf.SatchelStep(s, now)
+			elseif IsValid(s.Base) then
+				local n, t = Inf.SatchelTarget(s, Targets, now, SatchelHostile)
+				if n then s.Satchel = { Sapper = n, Target = { Ent = t.Ent }, Until = now + Inf.SATCHEL_LIFE } end
+			end
+		end
 	end)
 end
 

@@ -58,6 +58,20 @@ return function(check, root)
 	local late = { Members = { Runner(400) }, Launcher = { Pos = Vector(0, 0, 0), Until = 200 } }
 	check(inf.Pickup(late, 201) == nil and late.Launcher == nil, "launcher: lost when nobody got to it in time")
 	inf.ArmAT = savedArm
+	-- Satchel charges: a squad close to a hostile vehicle standing still sends one rifleman to plant a charge on it.
+	local tankEnt = { IsValid = function() return true end }
+	local still = { Ent = tankEnt, Pos = Vector(800, 0, 0), Base = "red", Speed = 5 }
+	local moving = { Ent = tankEnt, Pos = Vector(300, 0, 0), Base = "red", Speed = 200 }
+	local friend = { Ent = tankEnt, Pos = Vector(200, 0, 0), Base = "blue", Speed = 0 }
+	local hostileTo = function(base, e) return e.Base ~= base end
+	local sapperSquad = { Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0), Runner(20) } }
+	sapperSquad.Members[1].PB_AT = true
+	local who2, tgt = inf.SatchelTarget(sapperSquad, { moving, friend, still }, 100, hostileTo)
+	check(who2 == sapperSquad.Members[2] and tgt == still, "satchel: a rifleman goes for the enemy vehicle standing still")
+	check(inf.SatchelTarget(sapperSquad, { still }, 110, hostileTo) == nil, "satchel: one charge per squad per cooldown")
+	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0) } }, { moving, friend }, 100, hostileTo) == nil, "satchel: never a moving or friendly vehicle")
+	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(5000, 0, 0), Members = { Runner(5000) } }, { still }, 100, hostileTo) == nil, "satchel: only within reach")
+	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0) }, Bailed = true }, { still }, 100, hostileTo) == nil, "satchel: not crews going home or prisoners")
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
 		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
