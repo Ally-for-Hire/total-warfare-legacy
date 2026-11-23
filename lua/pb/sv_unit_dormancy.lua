@@ -265,6 +265,38 @@ function Unit:Settle()
 	self.GhostPlaced, self.GhostSet = false, nil
 end
 
+-- Righting ----------------------------------------------------------------------------------------
+-- A vehicle on its back where nobody sees it (Unit:FlipStep checks) is frozen, every free part is turned with the plate
+-- onto an upright plate (same heading) RIGHT_LIFT u above the ground under it, and let go to drop onto its wheels.
+-- Parented parts follow their parents. A single flank impulse cannot roll a hull off its roof: the wheels and
+-- suspension on top resist it, so the whole contraption is turned instead.
+local RIGHT_LIFT, RIGHT_RIDE = 40, 30
+function Unit:Right(now)
+	local bp = self.Baseplate
+	if not IsValid(bp) then return false end
+	local pv, pa = bp:GetPos(), bp:GetAngles()
+	local g = GroundAt(pv.x, pv.y, pv.z + 150)
+	if not g then return false end
+	local f = bp:GetForward()
+	if math.abs(f.z) > 0.9 then f = bp:GetUp() * (f.z < 0 and 1 or -1) end -- on its nose or tail: the belly faced along the heading
+	local to = Vector(pv.x, pv.y, g + math_Clamp(self.RideH or RIGHT_RIDE, 10, 120) + RIGHT_LIFT)
+	local ta = Angle(0, math.deg(math.atan2(f.y, f.x)), 0)
+	local wasDormant = self.Dormant
+	if not wasDormant then self:Sleep(now) end
+	for _, e in ipairs(self.Ents) do
+		if IsValid(e) and not IsValid(e:GetParent()) then
+			local lp, la = WorldToLocal(e:GetPos(), e:GetAngles(), pv, pa)
+			local np, na = LocalToWorld(lp, la, to, ta)
+			e:SetPos(np)
+			e:SetAngles(na)
+		end
+	end
+	self.Pos, self.SleepPos = to, to
+	if not wasDormant then self:WakeUp("righted") end
+	Units.Righted = (Units.Righted or 0) + 1
+	return true
+end
+
 -- Rescue -------------------------------------------------------------------------------------------
 -- A vehicle the watchdog gives up on used to be recycled: despawned and a new one pasted (up to ~100 ms of paste,
 -- hundreds of entities created and removed). Where no human can see it, one that has driven before is instead carried

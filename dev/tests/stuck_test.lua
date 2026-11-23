@@ -1,6 +1,6 @@
 -- Liveness watchdog (Unit:NoProgress): a vehicle driving its route is never "stuck", even when the route first leads
 -- away from the goal (out of a walled spawn, round a block); a wedged one still times out, and a repath is no progress.
-return function(check)
+return function(check, root)
 	local meta = PB.Units.Meta
 	local function P(x, y) return Vector(x, y, 0) end
 	local path = { P(0, -2000), P(2000, -2000), P(4000, -2000), P(6000, -2000), P(8000, 0) }
@@ -158,7 +158,7 @@ return function(check)
 	local up, died = -0.6, nil
 	local fv = setmetatable({ FlipTime = 0, Baseplate = { GetUp = function() return { z = up } end } }, { __index = meta })
 	local seen, lifts = false, 0
-	fv.Unobserved, fv.Nudge, fv.Die = function() return not seen end, function() lifts = lifts + 1 end, function(_, w) died = w end
+	fv.Unobserved, fv.Right, fv.Die = function() return not seen end, function() lifts = lifts + 1 return false end, function(_, w) died = w end
 	local function run(t0, t1, z) up = z for i = t0 * 2, t1 * 2 - 1 do if not died then fv:FlipStep(i / 2) end end end
 	run(0, 10, -0.6) run(10, 14, 1) run(14, 21, -0.6)
 	check(died == "flipped", "flip: rolling back over after a short righting keeps the clock (" .. tostring(died) .. ", " .. fv.FlipTime .. ")")
@@ -176,6 +176,12 @@ return function(check)
 	died, fv.FlipTime, fv.FlipUnseen, fv.Nudges, fv.NextNudge, seen = nil, 0, 0, 0, nil, true
 	run(200, 262, -0.6)
 	check(died == "flipped", "flip: watched flipped for over a minute is given up (" .. tostring(died) .. ")")
+	-- Righting: a one-impulse flank lift cannot roll a hull off its roof; unseen, the whole contraption is turned back
+	-- onto its wheels instead.
+	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
+	check(Src("lua/pb/sv_unit.lua"):find("self:Right(now)", 1, true) and Src("lua/pb/sv_unit_dormancy.lua"):find("function Unit:Right", 1, true)
+		and Src("lua/pb/sv_unit_dormancy.lua"):find("LocalToWorld(", 1, true), "flip: an unseen flipped vehicle is turned back onto its wheels whole")
+	check(not Src("lua/pb/sv_unit_stall.lua"):find("Nudge(upright)", 1, true), "flip: the flank lift that never righted anything is gone")
 
 	-- stuck_driving (drivetrain fine, nothing ahead, not moving) logs the drive state: gear, engine rpm and throttle,
 	-- gearbox brakes, and wheels the controller latched (welded to the plate as a parking lock).

@@ -806,7 +806,7 @@ function Unit:DeathLog(now)
 	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
 end
 
---- Upside down (up z < 0.25): a small flank lift every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
+--- Upside down (up z < 0.25): turned back onto its wheels (Unit:Right) every 4 s while no player sees it (at most 6 per life); FLIP_GIVEUP s
 --- flipped unseen, or FLIP_SEEN_GIVEUP s flipped in all, and the unit dies "flipped". Seen seconds spend neither lifts nor
 --- the unseen clock (live ws55: a vehicle flipped in view died before any unseen moment to right it). The clocks clear
 --- only after FLIP_SETTLED s upright, so a vehicle righted onto a slope it cannot hold, rolling straight back over, is not
@@ -827,9 +827,9 @@ function Unit:FlipStep(now)
 			self.FlipUnseen = (self.FlipUnseen or 0) + SLOW_DT
 			if self.FlipUnseen > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
 				self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
-				self:Nudge(true)
-				print(string.format("[PB-flip] unit %s %s lift %d up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
-					self.Entry and self.Entry.Name or "?", self.Nudges, self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
+				local ok = self:Right(now)
+				print(string.format("[PB-flip] unit %s %s righting %d %s up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
+					self.Entry and self.Entry.Name or "?", self.Nudges, ok and "done" or "failed (no ground)", self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
 			end
 		end
 		if (self.FlipUnseen or 0) > FLIP_GIVEUP or self.FlipTime > FLIP_SEEN_GIVEUP then self:Die("flipped") return true end
