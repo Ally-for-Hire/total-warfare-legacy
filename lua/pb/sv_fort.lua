@@ -97,6 +97,7 @@ local function Lay(site, owner, x, y, g)
 	if IsValid(ph) then ph:EnableMotion(false) end
 	e:SetNW2Bool("PB_Mine", true)
 	e.PB_Mine = true
+	e:SetNW2Entity("PB_MineBase", owner) -- the war map tints it (cl_warmap.lua)
 	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
 	F.Mines[#F.Mines + 1] = { Ent = e, Base = owner, Site = site, X = x, Y = y, Z = g }
 	local ed = EffectData()

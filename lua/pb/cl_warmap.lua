@@ -83,6 +83,13 @@ function WM.Engagements(x, y, side, eng, n, range, ea, eb)
 	return m
 end
 
+--- Wreck positions from the server's "x,y;x,y" (sv_drop.lua D.WreckString): xs, ys.
+function WM.Wrecks(s)
+	local xs, ys = {}, {}
+	for x, y in string.gmatch(s or "", "(-?%d+),(-?%d+)") do xs[#xs + 1], ys[#ys + 1] = tonumber(x), tonumber(y) end
+	return xs, ys
+end
+
 if not (CLIENT and vgui and render) then return end
 
 -- Panel ------------------------------------------------------------------------------------------------------------------
@@ -302,6 +309,7 @@ end
 
 local STRIKE_COST = { he = 120, smoke = 40 } -- sv_strike.lua S.KINDS costs
 local FORT_MODEL = "models/props_c17/concrete_barrier001a.mdl" -- sv_fort.lua F.MODEL
+local MINE_MODEL = "models/props_combine/combine_mine01.mdl" -- sv_fort.lua F.MINE_MODEL
 -- Right-click: buy a strike (sv_strike.lua pb_strike) on the ground under the cursor.
 function PANEL:StrikeMenu()
 	local mx, my = self:CursorPos()
@@ -418,6 +426,29 @@ function PANEL:Paint(w, h)
 		for _, e in ipairs(ents.FindByModel(FORT_MODEL)) do if e:GetNW2Bool("PB_Fort", false) then n = n + 1 list[n] = e end end
 		for i = n + 1, #list do list[i] = nil end
 		WM.Forts = list
+		local mines, m = WM.MineList or {}, 0
+		for _, e in ipairs(ents.FindByModel(MINE_MODEL)) do if e:GetNW2Bool("PB_Mine", false) then m = m + 1 mines[m] = e end end
+		for i = m + 1, #mines do mines[i] = nil end
+		WM.MineList = mines
+	end
+	-- Mines (sv_fort.lua): a small square in the colour of the side that laid it. Wrecks (sv_drop.lua salvage): a cross.
+	for _, e in ipairs(WM.MineList or {}) do
+		if IsValid(e) then
+			local b, p = e:GetNW2Entity("PB_MineBase"), e:GetPos()
+			local c = IsValid(b) and b.GetColorObj and b:GetColorObj()
+			surface.SetDrawColor(c and c.r or 200, c and c.g or 200, c and c.b or 200, 220)
+			local x, y = WM.ToView(cx, cy, half, size, p.x, p.y)
+			surface.DrawRect(ox + x - 1.5, oy + y - 1.5, 3, 3)
+		end
+	end
+	local ws = GetGlobal2String("PB_Wrecks", "")
+	if ws ~= WM.WreckSrc then WM.WreckSrc, WM.Wx, WM.Wy = ws, WM.Wrecks(ws) end
+	surface.SetDrawColor(210, 130, 60, 230)
+	for i = 1, #(WM.Wx or {}) do
+		local x, y = WM.ToView(cx, cy, half, size, WM.Wx[i], WM.Wy[i])
+		x, y = ox + x, oy + y
+		surface.DrawLine(x - 4, y - 4, x + 4, y + 4)
+		surface.DrawLine(x - 4, y + 4, x + 4, y - 4)
 	end
 	surface.SetDrawColor(150, 150, 140, 255)
 	for _, e in ipairs(WM.Forts or {}) do

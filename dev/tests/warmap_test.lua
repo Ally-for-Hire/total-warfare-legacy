@@ -27,4 +27,11 @@ return function(check, root)
 	fh = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fort = fh:read("*a") fh:close()
 	check(fort:find('SetNW2Bool("PB_Fort", true)', 1, true) and src:find('GetNW2Bool("PB_Fort"', 1, true), "war map: fortifications show where they stand")
 	check(src:find('"pb_request_escort"', 1, true), "war map: right-click asks for (or dismisses) an infantry escort")
+	-- Minefields and wrecks: mines tinted by the side that laid them, wrecks worth salvaging as crosses.
+	dofile(root .. "lua/pb/sv_drop.lua")
+	local packed = PB.Drop.WreckString({ { Pos = Vector(100.4, -20.6, 5) }, { Pos = Vector(-3000, 7000, 0) } })
+	local xs, ys = wm.Wrecks(packed)
+	check(#xs == 2 and xs[1] == 100 and ys[1] == -21 and xs[2] == -3000 and ys[2] == 7000, "war map: wreck positions round-trip through one short string")
+	check(#wm.Wrecks("") == 0, "war map: no wrecks, nothing drawn")
+	check(fort:find('SetNW2Entity("PB_MineBase"', 1, true) and src:find("MINE_MODEL", 1, true), "war map: mines show, tinted by the side that laid them")
 end

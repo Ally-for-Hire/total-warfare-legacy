@@ -47,6 +47,18 @@ function D.Salvage(wrecks, list, now, hostile)
 	return out
 end
 
+--- "x,y;x,y" (whole units) for the war map (Global2 PB_Wrecks; cl_warmap.lua WM.Wrecks).
+function D.WreckString(wrecks)
+	local t = {}
+	for i, w in ipairs(wrecks) do t[i] = math.floor(w.Pos.x + 0.5) .. "," .. math.floor(w.Pos.y + 0.5) end
+	return table.concat(t, ";")
+end
+
+local function Publish()
+	D.Shown = #D.Wrecks > 0
+	if SetGlobal2String then SetGlobal2String("PB_Wrecks", D.WreckString(D.Wrecks)) end
+end
+
 --- The nearest of Wrecks within R of Pos, or nil (spare squads walk over to strip it: sv_infantry.lua AssignSpare).
 function D.NearWreck(wrecks, pos, r)
 	local best, bd = nil, r * r
@@ -146,8 +158,8 @@ end
 
 local Foot = {}
 local function SalvageTick()
-	if #D.Wrecks == 0 then return end
-	local n = 0
+	if #D.Wrecks == 0 then if D.Shown then Publish() end return end
+	local n, before = 0, #D.Wrecks
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
 		if s.Pos and IsValid(s.Base) and not s.Bailed then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = s.Pos, s.Base, nil end
 	end
@@ -156,7 +168,9 @@ local function SalvageTick()
 		if IsValid(b) then n = n + 1 Foot[n] = Foot[n] or {} Foot[n].Pos, Foot[n].Side, Foot[n].Ply = p:GetPos(), b, p end
 	end
 	for i = n + 1, #Foot do Foot[i] = nil end
-	for _, r in ipairs(D.Salvage(D.Wrecks, Foot, CurTime(), PB.BasesHostile)) do
+	local got = D.Salvage(D.Wrecks, Foot, CurTime(), PB.BasesHostile)
+	if #D.Wrecks ~= before then Publish() end
+	for _, r in ipairs(got) do
 		r.Side:SetPoints(r.Side:GetPoints() + r.Supply)
 		PB.Vehicles.RemoveEnts(r.Wreck.Ents)
 		if IsValid(r.Ply) and PB.Campaign then PB.Campaign.Award(r.Ply, "a") end
@@ -171,6 +185,7 @@ if hook and hook.Add then
 		if #D.Wrecks >= D.WRECKS_MAX then table.remove(D.Wrecks, 1) end
 		D.Wrecks[#D.Wrecks + 1] = { Pos = Vector(u.Pos.x, u.Pos.y, u.Pos.z), Price = u.Price or 100, Name = u.Entry and u.Entry.Name or "vehicle",
 			Ents = u.Ents, Until = CurTime() + PB.CV.WreckTime:GetFloat() - 1 }
+		Publish()
 	end)
 end
 if PB.Sched and PB.Sched.Every then
