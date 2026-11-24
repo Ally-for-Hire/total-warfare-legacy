@@ -452,7 +452,7 @@ hook.Add("PlayerDisconnected", "PB_Net", function(ply) Subs[ply] = nil CmdGate:F
 PB.TypeIndex = {}
 for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end
 
-local MAX_VEH, MAX_SQUAD, MAX_WORDS = 96, 24, 15
+local MAX_VEH, MAX_SQUAD, MAX_WORDS, WORD_BITS = 96, 24, 63, 6 -- every verb + zone pair is a word: big maps need dozens
 -- Ent: the entity a marker follows on the client while it is in the client's PVS (baseplate, a squad's first soldier;
 -- 0 none); X, Y, Z: where it is, for a client that cannot see the entity.
 local Mk = { N = 0, X = {}, Y = {}, Z = {}, Ent = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {}, Vet = {}, Spot = {} }
@@ -557,7 +557,7 @@ PB.Sched.Every("hud_units", 0.5, function()
 				net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
 				net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
 			end
-			net.WriteUInt(#Words, 4)
+			net.WriteUInt(#Words, WORD_BITS)
 			for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
 			local nMk = k > 1 and Mk.N or 0 -- markers only for players who show them
 			net.WriteUInt(nMk, 7)
@@ -570,7 +570,7 @@ PB.Sched.Every("hud_units", 0.5, function()
 				net.WriteUInt(Mk.Health[i], 4)
 				net.WriteUInt(Mk.Role[i], 3)
 				net.WriteBool(Mk.Eng[i])
-				net.WriteUInt(Mk.Word[i], 4)
+				net.WriteUInt(Mk.Word[i], WORD_BITS)
 				net.WriteUInt(Mk.Count[i], 4)
 				net.WriteUInt(Mk.Vet[i], 2)
 				net.WriteBool(Mk.Spot[i])

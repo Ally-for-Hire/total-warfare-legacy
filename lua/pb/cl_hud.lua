@@ -131,7 +131,7 @@ net.Receive(PB.Net.Units, function()
 		NameByEnt[idx] = Bs.Name[i]
 	end
 
-	for i = 1, net.ReadUInt(4) do Words[i] = net.ReadString() end
+	for i = 1, net.ReadUInt(6) do Words[i] = net.ReadString() end -- WORD_BITS in sv_net.lua
 
 	local n = net.ReadUInt(7)
 	local tac = net.ReadBool()
@@ -144,7 +144,7 @@ net.Receive(PB.Net.Units, function()
 		Us.HP[i] = net.ReadUInt(4) / 15
 		local role = net.ReadUInt(3)
 		Us.Eng[i] = net.ReadBool()
-		local w = Words[net.ReadUInt(4)] or ""
+		local w = Words[net.ReadUInt(6)] or ""
 		local count = net.ReadUInt(4)
 		local vet = net.ReadUInt(2)
 		local spotted = net.ReadBool()

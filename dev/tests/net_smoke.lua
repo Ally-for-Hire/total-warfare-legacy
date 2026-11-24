@@ -382,6 +382,28 @@ local unitsMsgs, unitsTo = 0, 0
 for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
 Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
 Check(Deliver("pb_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+-- a big map: orders on 40 different zones are 40 different words; every marker still carries its order
+local savedOrders = {}
+for I = 1, 120 do
+	local zi = (I % 40) + 1
+	local zone = setmetatable({ GetZoneName = function() return "Zone" .. zi end }, { __index = Z })
+	savedOrders[I] = FakeUnits[I].Order
+	FakeUnits[I].Order = { Type = "capture", Zone = zone }
+end
+PB.Sched.Tasks.hud_units(Now + 1)
+local um
+for _, m in ipairs(Queue) do if m.name == "pb_units" then um = m end end
+local o, blank = 1, 0
+local nb = um.ops[o][2] o = o + 1 + nb * 5
+local nw = um.ops[o][2] o = o + 1 + nw
+local nm, tacOn = um.ops[o][2], um.ops[o + 1][2] o = o + 2
+for _ = 1, nm do
+	if um.ops[o + 8][2] == 0 and um.ops[o + 9][2] == 0 then blank = blank + 1 end -- a vehicle (no count) with no order word
+	o = o + 12 + (tacOn and 1 or 0)
+end
+Check(nw >= 40 and blank == 0, "wire: 40 different zone orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
+Check(Deliver("pb_units") == 1, "wire: a units message with 40 order words is read back by cl_hud without a format mismatch")
+for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
 
 -- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
 PB.CV = PB.CV or {}
