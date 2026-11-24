@@ -438,6 +438,14 @@ local function Finish(Reason)
 	local VS = PB.VNav and PB.VNav.Stats or {}
 	C.vnav_ready, C.vnav_searches, C.vnav_fallbacks, C.vnav_build_s = PB.VNav and PB.VNav.Ready and 1 or 0, VS.Searches or 0, VS.Fallbacks or 0, VS.BuildS and math.floor(VS.BuildS) or -1
 	C.pp_rejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0 -- owner-less parts a prop protection addon rejected (kept world-owned)
+	-- Map size and what the war fielded on it (war size follows map size: sv_war_place.lua War.MeasureMap).
+	C.map_extent, C.map_scale, C.map_vehicles = math.floor(PB.MapExtent or -1), PB.MapScale or -1, PB.MapVehicles == false and 0 or 1
+	C.cap_units, C.cap_npcs, C.cap_squads = PB.Gov.MaxUnits(), PB.Gov.MaxNPCs(), PB.Gov.SquadsPerBase()
+	C.end_bases, C.end_zones, C.end_units = #PB.ActiveBases(), #PB.Zones.All(), PB.Units.Count()
+	C.end_squads, C.end_npcs = PB.Infantry and #PB.Infantry.All() or 0, PB.Infantry and PB.Infantry.NPCCount() or 0
+	C.nav_nodes, C.nav_source = PB.Nav.Count or 0, tostring(PB.Nav.Source)
+	local Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or {}
+	if #Missing > 0 then Notes[#Notes + 1] = "missing part classes: " .. table.concat(Missing, ", ") end
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
@@ -466,7 +474,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and PB.MapVehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))

@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Maps without a navmesh whose sky is low (many small maps) had no navigation at all, so no war could start on them; PB's own driving grid now finds their ground.
 - War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times as many on a big one, and an infantry-only war on a map too small to drive on.
 - Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
 - If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.

@@ -15,6 +15,12 @@ def cstr(b, pos):
 
 def extract(gma, out):
     b = pathlib.Path(gma).read_bytes()
+    if b[:4] != b"GMAD":  # Workshop "_legacy.bin" packages are the same archive, LZMA-compressed
+        import lzma
+        try:  # a decompressor object: lzma.decompress rejects the few bytes these packages carry after the stream
+            b = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(b)
+        except lzma.LZMAError:
+            b = b""
     if b[:4] != b"GMAD":
         raise ValueError("not a GMA file")
     ver = b[4]

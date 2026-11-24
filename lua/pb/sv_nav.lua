@@ -424,13 +424,16 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		GgData.start, GgData.endpos = GgA, GgB
 		trace(GgData)
 		if not GgOut.Hit then return nil, "miss" end
-		if GgOut.HitSky then return nil, "sky" end
 		local hz = GgOut.HitPos.z
 		GgUp:SetUnpacked(x, y, hz + 8)
 		local c = util.PointContents(GgUp)
+		-- Met from the void (solid just above the hit): the shell's roof, a sky ceiling included. On a map whose sky is
+		-- lower than Top every column starts above it, and refusing "sky" first left such maps with no ground at all.
 		if GgOut.StartSolid or bit.band(c, CONTENTS_SOLID) ~= 0 then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
 			if z <= bottom then return nil, "roof" end
+		elseif GgOut.HitSky then
+			return nil, "sky" -- sky met from inside the map: a pit, not ground
 		else
 			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
 			if bit.band(c, CONTENTS_WATER) ~= 0 then return nil, "wet" end
@@ -466,6 +469,18 @@ function Nav.GridLink(a, b, spacing, clear, ground)
 	return false, "hull"
 end
 
+--- A finer second grid for small ground. HalfExtent: half the longest side of the ground the first grid found; Spacing:
+--- that grid's. Returns the reach and spacing to lay it again with (one coarse cell of margin, at least
+--- GRID_FINE_SPACING, a hull's width), or nil when the ground is big (over GRID_FINE_MAX_HALF) or the gain is under 2x.
+Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
+function Nav.GridRefine(halfExtent, spacing)
+	if not halfExtent or halfExtent <= 0 or halfExtent > Nav.GRID_FINE_MAX_HALF then return nil end
+	local reach = halfExtent + spacing
+	local fine = math.max(Nav.GRID_FINE_SPACING, math.ceil(reach / GRID_HALF_MAX))
+	if fine > spacing * 0.5 then return nil end
+	return reach, fine
+end
+
 local function BuildFromGrid()
 	local centers, src = GridCenters()
 	print(string.format("[PB] Nav: grid centered on %d %s", #centers, src))
@@ -477,11 +492,13 @@ local function BuildFromGrid()
 	local mid = Vector((minX + maxX) / 2, (minY + maxY) / 2, 0)
 	local reach = math.max(GRID_MIN_REACH, math.max(maxX - minX, maxY - minY) / 2 + GRID_MARGIN)
 	local spacing = math.max(GRID_SPACING, math.ceil(reach / GRID_HALF_MAX))
-	local half = math.ceil(reach / spacing)
-
-	local g, index = NewGraph(), {}
 	local top, bottom = maxZ + 2500, minZ - 4000
-	local fails = { miss = 0, sky = 0, roof = 0, steep = 0, wet = 0 }
+	local fails
+
+	-- One grid: samples every Spacing over Half cells each way from Mid, linked. Returns the graph.
+	local function Lay(mid, half, spacing)
+	local g, index = NewGraph(), {}
+	fails = { miss = 0, sky = 0, roof = 0, steep = 0, wet = 0 }
 
 	for gx = -half, half do
 		for gy = -half, half do
@@ -535,7 +552,24 @@ local function BuildFromGrid()
 	local cuts = {}
 	for k, v in pairs(cut) do cuts[#cuts + 1] = k .. " " .. v end
 	table.sort(cuts)
-	print(string.format("[PB] Nav: grid links bent over %d crests; cut: %s", Nav.GridBent, table.concat(cuts, ", ")))
+	print(string.format("[PB] Nav: grid of %d nodes at %d u; links bent over %d crests; cut: %s", g.Count, spacing, Nav.GridBent, table.concat(cuts, ", ")))
+	return g
+	end
+
+	local g = Lay(mid, math.ceil(reach / spacing), spacing)
+	-- Small ground (Nav.GridRefine): lay the grid again over the ground just found, finer.
+	if g.Count > 0 then
+		local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
+		for n = 1, g.Count do
+			local q = g.Pos[n]
+			x0, x1, y0, y1 = math.min(x0, q.x), math.max(x1, q.x), math.min(y0, q.y), math.max(y1, q.y)
+		end
+		local fineReach, fineSpacing = Nav.GridRefine(math.max(x1 - x0, y1 - y0) / 2, spacing)
+		if fineReach then
+			local fine = Lay(Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing), fineSpacing)
+			if fine.Count > g.Count then g, spacing = fine, fineSpacing end
+		end
+	end
 	if g.Count == 0 then
 		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
 			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))

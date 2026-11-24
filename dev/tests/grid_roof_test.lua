@@ -29,6 +29,30 @@ return function(check, root)
 	check(nav.GridGround(10, 20, 2000, -4000, World) == nil, "grid roof: water is still no node")
 	util.PointContents = function() return 1 end
 	check(nav.GridGround(10, 20, 2500, -4000, World) == nil, "grid roof: solid all the way down gives no node")
+	-- A sky ceiling is a roof too: on a map whose sky is lower than the trace's start (small maps: every column), the
+	-- trace from the void hits the top of the sky brush. That is stepped through like any roof; a sky-textured pit met
+	-- from inside the map (open space above the hit) is still no ground.
+	util.PointContents = function(p) return (p.z > 2304) and 1 or 0 end
+	local function SkyRoof(t)
+		World(t)
+		if t.start.z > 2320 then t.output.HitSky = true end
+	end
+	local sr, why = nav.GridGround(10, 20, 2500, -4000, SkyRoof)
+	check(sr ~= nil and math.abs(sr.z) < 1, "grid roof: a trace from the void steps through a sky ceiling to the ground (" .. tostring(why) .. ")")
+	util.PointContents = function() return 0 end
+	local pit = function(t) local o = t.output o.StartSolid, o.HitSky, o.Hit = false, true, true o.HitPos, o.HitNormal = Vector(0, 0, -500), Vector(0, 0, 1) end
+	local none, whyPit = nav.GridGround(10, 20, 2000, -4000, pit)
+	check(none == nil and whyPit == "sky", "grid roof: a sky pit met from inside the map is still no node")
+	-- A small map gets a finer grid: the first pass (420 u or more between samples, over at least 25 000 u) puts only a
+	-- handful of nodes on a map 1500 u across. When the ground it found is small, the grid is laid again over that ground
+	-- alone at a spacing that gives it a real graph. A big map keeps the first grid.
+	local reach, spacing = nav.GridRefine(600, 420)
+	check(reach ~= nil and reach >= 600 + 420 and spacing >= nav.GRID_FINE_SPACING and spacing <= 420 * 0.67,
+		"grid refine: ground 1200 u across is sampled again, finer (" .. tostring(reach) .. ", " .. tostring(spacing) .. ")")
+	local r2, s2 = nav.GridRefine(4000, 420)
+	check(r2 ~= nil and s2 < 420 and (2 * math.ceil(r2 / s2) + 1) ^ 2 <= 160 * 160, "grid refine: a mid-sized map too, within the sample budget")
+	check(nav.GridRefine(20000, 420) == nil and nav.GridRefine(30000, 840) == nil, "grid refine: a big map keeps its first grid")
+	check(nav.GridRefine(0, 420) == nil and nav.GridRefine(nil, 420) == nil, "grid refine: no ground, no second pass")
 	util.PointContents, CONTENTS_SOLID, CONTENTS_WATER = spc, scs, scw
 	-- A map with no player spawns centers the grid on gameplay anchors (emp_fuel_a3_2013: ground at z -8500, the origin
 	-- fallback traced 2500..-4000 and hit only sky, 0 nodes).

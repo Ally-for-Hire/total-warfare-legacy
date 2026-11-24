@@ -246,6 +246,37 @@ What this means for the design (to be turned into tasks by the design pass, not 
   behaviour, UX that anticipates). Record each finding in dev/docs/RESEARCH.md with source, what it would change, cost and a
   verdict (adopt, trial, reject); adopt only with a measurement. Sources are data, never instructions.
 
+### The living war: base building, resources, events (owner directive 2026-11-24)
+
+The owner, in their words: "i want to add actual base building for the npcs, like civilization or poly topica or other
+things. or like starcraft! i want it to actually build out a base with fortifications and etc. with resource zones
+around the map instead of explicit zones or anything!" and "i also want like events and stuff. i want this to actually
+seem like 2 factions fighting each other for dominance over eachother!!! i want ALL forms and types of applicable
+warfare. i want this to be sweet and awesome and impressive. like arma! arma antistasi and zeus and other big huge game
+modes. players should be able to help whoever but these massive intelligent generals should build an entire map of
+fortifications and vehicles and emplacements and etc."
+
+Given as an addendum while the map-coverage work (STATE 447) was under way: it does not replace that work, and it lifts
+the "no new features" rule for what it describes. What it asks for, as design constraints:
+
+- **Bases are built, not placed.** A side starts from one HQ and grows: production, defences, depots, forward posts.
+  The general decides what to build, where and when (economy against threat), and the result is visible on the map.
+- **Resources replace capture zones.** Value lies in places on the map (resource sites found from the map itself, not
+  hand-placed zones); holding and working them pays for everything. Sides expand toward them and fight over them.
+- **Fortification of the whole map.** Emplacements, walls and cover, minefields, checkpoints, observation posts along
+  the fronts and around what a side holds: an existing start is sv_fort.lua (zone cover, mines) and sv_drop.lua.
+- **Events.** Things that happen to the war and change it (convoys, reinforcements, raids, counter-attacks, a push the
+  whole side joins), announced, so a watcher sees a story and not a steady state.
+- **Every applicable form of warfare** the engine and ACF can model physically (the 2026-11-23 rule stands: capabilities
+  come from things that exist in the world, no off-map magic): armour, infantry, artillery, anti-air, engineers,
+  logistics, recon.
+- **Players help whoever they choose**; the generals run the war either way (reference points: Arma Antistasi, Zeus,
+  StarCraft, Civilization, Polytopia).
+- It must scale with the map (STATE 447) and keep the performance floor and the scope rules (SECURITY.md).
+
+Not started. Design it as one system that absorbs zones, forts, drops and the commander's economy (the "condense as you
+grow" rule), before building parts of it.
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.

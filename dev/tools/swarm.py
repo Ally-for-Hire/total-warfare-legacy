@@ -32,6 +32,21 @@ SHARED_GMAS = {"3409406786": "gmpublisher.gma"}
 for _m in ("emp_alpinerush_b3", "emp_insurrection_rc4", "emp_plunge_ob2", "emp_silo_rc5", "emp_fuel_a3_2013", "emp_blackmountain", "emp_caverats_rv1a"):
     MAP_GMAS[_m] = "3409406786/gmpublisher.gma"
 MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
+# Every other installed Workshop map: dev/tools/map_index.py scans the packages' file lists once and writes
+# MAPCACHE/map_index.json ({map: {"src": package path, "mb": size}}); each package is extracted once, by its item id.
+MAP_INDEX = MAPCACHE / "map_index.json"
+
+
+def indexed_map(map_name):
+    """(package path, cache folder) of an installed Workshop map from the index, or None."""
+    if not MAP_INDEX.exists():
+        return None
+    import json
+    e = json.loads(MAP_INDEX.read_text(encoding="utf-8")).get(map_name)
+    if not e:
+        return None
+    src = pathlib.Path(e["src"])
+    return src, MAPCACHE / ("item_" + src.parent.name)
 # Staged add-ons outside the main server (name -> folder): the required ACF SWEP pack (newest upstream, ACF-Team/ACF-3-SWEPs).
 EXTRA = {"acf3_sweps": "C:/Users/owner/Dev/gmodds/addons_stage/acf3_sweps"}
 # Optional Workshop add-ons from the main game's cache (--nadmod): extracted once into MAPCACHE like the maps.
@@ -124,6 +139,14 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
             import gma_extract
             gma_extract.extract(src, cache)
         S.make_junction(gm / "addons" / map_name, cache)
+    elif indexed_map(map_name):
+        src, cache = indexed_map(map_name)
+        if not (cache / "maps").is_dir():
+            if not src.exists():
+                sys.exit(f"map {map_name}: {src} not found (re-run dev/tools/map_index.py)")
+            import gma_extract
+            gma_extract.extract(src, cache)
+        S.make_junction(gm / "addons" / ("map_" + cache.name), cache)
     for name in optional:
         src, cache = GMCACHE / OPTIONAL_GMAS[name], MAPCACHE / ("addon_" + name)
         if not (cache / "lua").is_dir():
@@ -216,7 +239,11 @@ def main():
         for n, m in enumerate(maps, args.slot * 4):
             tag = f"{args.tag}-{m}" + (f"-{n % 4 + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
-            reset_instance(root, job_text, m, not args.no_sweps, ("nadmod",) if args.nadmod else ())
+            try:
+                reset_instance(root, job_text, m, not args.no_sweps, ("nadmod",) if args.nadmod else ())
+            except (ValueError, OSError) as e:  # one map that cannot be prepared (a package gma_extract cannot read) must not end a sweep
+                print(f"[{tag}] SKIPPED: could not prepare the map ({e})")
+                continue
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
             print(f"started {tag} on port {BASE_PORT + n}")
         while any(r["state"] == "running" for r in runs):
