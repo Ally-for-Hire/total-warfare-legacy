@@ -48,11 +48,8 @@ local FAKE_WALK_DT, WALK_SPEED, RUN_SPEED, FACE_AHEAD = 0.2, 110, 230, 60 -- fak
 -- Animation and the engine's NextBot movement are server-side: a soldier nobody can see is neither animated nor moved
 -- by the engine (it walks a faked path, ENT:FakeWalk). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
 -- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
--- between (one trace).
+-- between (one trace; PB.HumanSees in sv_fakedrive.lua).
 local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
-local WatchTr = {}
-local WatchData = { output = WatchTr, mask = MASK_SOLID_BRUSHONLY }
-local WatchEnd = Vector()
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread. How far
@@ -70,25 +67,8 @@ local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WE
 
 --- True when some living human could see Pos (near, or far but in front of them).
 local function Watched(pos)
-	if PB.WatchAll then return true end -- test runs with no human (selftest --watch-all): judge every soldier's animation
-	local px, py, pz = pos.x, pos.y, pos.z
-	for _, p in ipairs(player.GetHumans()) do
-		if p:Alive() then
-			local eye = p:EyePos()
-			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
-			local d2 = dx * dx + dy * dy + dz * dz
-			if d2 < WATCH_NEAR2 then return true end
-			if d2 < ANIM_VIEW2 then
-				local a = p:GetAimVector()
-				if d2 < ANIM_NEAR2 or (a.x * dx + a.y * dy + a.z * dz) > ANIM_VIEW_COS * math.sqrt(d2) then
-					WatchEnd:SetUnpacked(px, py, pz + 48)
-					WatchData.start, WatchData.endpos = eye, WatchEnd
-					if not util.TraceLine(WatchData).Hit then return true end
-				end
-			end
-		end
-	end
-	return false
+	-- PB.WatchAll: test runs with no human (selftest --watch-all) judge every soldier's animation
+	return PB.WatchAll or PB.HumanSees(pos.x, pos.y, pos.z + 48, WATCH_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS, ANIM_NEAR2)
 end
 PB.SoldierWatched = Watched
 

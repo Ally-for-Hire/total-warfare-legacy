@@ -47,7 +47,8 @@ return function(check, root)
 	local wall = false
 	local savedPlayer, savedUtil = player, util
 	local eye, aim = V3(0, 0, 64), V3(1, 0, 0)
-	local human = { EyePos = function() return eye end, GetAimVector = function() return aim end }
+	local alive = true
+	local human = { Alive = function() return alive end, EyePos = function() return eye end, GetAimVector = function() return aim end }
 	player = { GetHumans = function() return { human } end }
 	util = { TraceLine = function(d) d.output.Hit = wall return d.output end }
 	check(fd.Seen(V3(2000, 2000, 0)) == true, "fake drive LOD: a vehicle near a human is seen wherever they look")
@@ -55,6 +56,9 @@ return function(check, root)
 	check(fd.Seen(V3(12000, 500, 0)) == true, "fake drive LOD: a far vehicle in front with nothing in between is seen")
 	wall = true
 	check(fd.Seen(V3(12000, 500, 0)) == false, "fake drive LOD: a far vehicle behind a building is not seen")
+	wall, alive = false, false
+	check(fd.Seen(V3(2000, 2000, 0)) == false, "fake drive LOD: a dead human sees nothing (one PB.HumanSees with the soldier LOD)")
+	alive = true
 	player = { GetHumans = function() return {} end }
 	check(fd.Seen(V3(0, 0, 0)) == false, "fake drive LOD: with no humans nothing is seen")
 	player, util = savedPlayer, savedUtil

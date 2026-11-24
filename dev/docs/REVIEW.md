@@ -46,7 +46,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - **P1-2 One carry mechanism.** *(verified done: PB.Carry (sv_carry.lua), one SetEngines/EngageGear1; STATE 409 one SetTurrets)* ghost (2328-2367), rescue (2504-2535), fakedrive (sv_fakedrive.lua:138-204) and the
   freeze loops (256-261, 2179-2200) → `PB.Carry` Begin/Place/End. Also `Unit:SetEngines(on)` (pasted 5x: 271, 1878,
   2113, 2202, 2218) and `Unit:EngageGear1()` (272-274, 1879; SelfTest copy lacks GearboxEnds/Intermediates).
-- **P1-3 Dev telemetry out of the shipped runtime** (~2,900 lines: sv_live, sv_debug, sv_debug_cmd, sv_debug_overlay,
+- **P1-3 Dev telemetry out of the shipped runtime** *(verified done 2026-11-23: live/AD2/smoke code lives in lua/pb/dev/)* (~2,900 lines: sv_live, sv_debug, sv_debug_cmd, sv_debug_overlay,
   cl_debug, sh_debuglog, cl_hud.lua:514-778). `lua/pb/dev/` loaded only with boot convar pb_dev 1 or
   data/pb_bases/dev.txt. sv_live → live_report.lua plus one file per probe (`Probes[name] = fn` replacing the
   ~810-line if-chain); sv_debug_cmd → inspect/actions/course; pb_live_cl_* → dev/cl_live.lua; AdvDupe2 test paths
@@ -54,12 +54,12 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   short status, pb_debug_unit look (README promises it), the overlay decoder only if the overlay stays user-facing.
   Probes read-only: soldierdmg's PhysicsInitShadow fix (sv_live.lua:674-685) moves to pb_soldier if still needed;
   acfdmg must not mutate soldiers. Live hooks (PB_LiveSpawner, hitch counters) registered in a change callback.
-- **P1-4 One patch registry** `lua/pb/core/patches.lua`: entries { Name, Get, Set, Make, Verify }; Install,
+- **P1-4 One patch registry** *(verified done: sv_patches.lua; sv_acf_compat (link readers) stays apart from the guards on purpose)* `lua/pb/core/patches.lua`: entries { Name, Get, Set, Make, Verify }; Install,
   RestoreAll (ShutDown, before refresh), one watch timer re-verifying all, `Patch.With(tbl, key, value, fn)`. Migrate
   CPPISetOwner, GetImpactType, seat guard, PenetrateMapEntity, Entity.Remove (dev), hook.Run and
   DisablePropCreateEffect (sv_paste.lua:155, 417-482), duplicator owner stub (dev), five profiling wrappers. Merge
   sv_acf_compat into sv_acf_guards as drivers/acf.lua.
-- **P1-5 One strategy layer.** Delete commander Assess/WantedRole/EnemyHeaviness (sv_commander.lua:42-104, 135-155,
+- **P1-5 One strategy layer.** *(verified done: commander assessment gone; sv_general_think, sv_quota, sv_war_place, sv_problems exist)* Delete commander Assess/WantedRole/EnemyHeaviness (sv_commander.lua:42-104, 135-155,
   317-321); pass the general's r.Target.Ent or r.Rally.Ent to Infantry.Plan and take spawn yaw from it; keep AFFINITY.
   Split G:Think (sv_general.lua:276-701) into phases (SyncGroups, Hunts, LocalDefence, Reserve, ChooseObjective,
   Pressure, MainState, IssueOrders, Purchase, PlanLabel) in sv_general_think.lua. New sv_quota.lua (one
