@@ -288,7 +288,16 @@ if concommand and concommand.Add then
 		if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
 	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
+--- A removed base or zone (war end, zones regenerated) takes its cover with it, not left standing into the next war.
+function F.SiteRemoved(site)
+	local list = F.Pieces[site]
+	if not list then return end
+	F.Pieces[site], F.Next[site] = nil, nil
+	for _, e in ipairs(list) do if IsValid(e) then e:Remove() end end
+end
+
 if hook and hook.Add then
+	hook.Add("EntityRemoved", "PB_Fort", function(e) if F.Pieces[e] then F.SiteRemoved(e) end end)
 	hook.Add("EntityTakeDamage", "PB_Mines", function(e)
 		if not e.PB_Mine then return end
 		for i, m in ipairs(F.Mines) do if m.Ent == e then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == e then Blow(i) end end) return end end

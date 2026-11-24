@@ -46,4 +46,13 @@ return function(check, root)
 	check(PB.Drop.NearWreck(wrecks, Vector(4000, 0, 0), 1500) == wrecks[1] and PB.Drop.NearWreck(wrecks, Vector(0, 0, 0), 1500) == nil, "salvage: a spare squad finds a wreck close by, not a far one")
 	local inf = Src("lua/pb/sv_infantry.lua")
 	check(inf:find("NearWreck", 1, true) and inf:find("elseif s.Bailed then", 1, true), "salvage: spare squads walk to a near wreck; a bailed crew keeps running home")
+	-- A war that ends with a crate unclaimed takes the crate (and its HUD mark) with it.
+	do
+		local sAB, removed = PB.ActiveBases, 0
+		PB.ActiveBases = function() return {} end
+		d.Crate, d.Ground = { Valid = true, Remove = function() removed = removed + 1 end }, Vector(0, 0, 0)
+		if d.Claim then d.Claim() end
+		check(removed == 1 and d.Crate == nil, "drop: with no war on, an unclaimed crate is cleared")
+		PB.ActiveBases = sAB
+	end
 end

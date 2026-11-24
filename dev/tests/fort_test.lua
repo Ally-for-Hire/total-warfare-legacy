@@ -82,4 +82,12 @@ return function(check, root)
 	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
 	check(Src("lua/pb/sv_fort.lua"):find("PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
 	check(ft2:find('"pb_mine"', 1, true) and Src("lua/pb/cl_menu.lua"):find('"pb_mine"', 1, true), "mines: pb_mine and a menu button")
+	-- A war's cover goes with it: when a base or zone is removed (war end, a zone regenerated), its pieces are removed
+	-- too instead of standing on the map into the next war.
+	local gone = 0
+	local site, piece = { Valid = true }, { Valid = true, Remove = function() gone = gone + 1 end }
+	fValue.Pieces[site] = { piece }
+	check(fValue.SiteRemoved ~= nil, "fort: a removed site is handled")
+	if fValue.SiteRemoved then fValue.SiteRemoved(site) end
+	check(gone == 1 and fValue.Pieces[site] == nil, "fort: a removed base or zone takes its cover with it")
 end

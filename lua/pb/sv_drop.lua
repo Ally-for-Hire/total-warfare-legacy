@@ -149,6 +149,7 @@ end
 D.Gather = Gather
 
 local function Claim()
+	if D.Crate and #PB.ActiveBases() == 0 then Clear() return end -- the war ended with it unclaimed
 	if D.Ground then SendRunners(D.Ground) end
 	local e = D.Crate
 	if not IsValid(e) then return end
@@ -165,6 +166,7 @@ local function Claim()
 	if PB.Notify then PB.Notify(who .. " claimed the supply drop: +" .. supply .. " supply.", Color(255, 200, 60)) end
 	Clear()
 end
+D.Claim = Claim
 
 local function SalvageTick()
 	if #D.Wrecks == 0 then if D.Shown then Publish() end return end
