@@ -10,12 +10,13 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
-- ACF-3-SWEPs (ACF-Team): infantry anti-armour. Without it the HL2 RPG fires PB's guided ACF missiles instead.
+- Optional: ACF-3-SWEPs (ACF-Team) gives infantry ACF anti-armour launchers. Without it the HL2 RPG fires PB's guided
+  ACF missiles instead.
 - Wiremod (ACF dependency); Primitive, prop2mesh and Tank Track Tool (the bundled vehicles are built of their parts:
   `primitive_*`, `sent_prop2mesh`, `sent_tanktracks_auto`). A part the server cannot make is skipped and the Alerts list
   names it.
-- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself and falls back to AdvDupe2 only if its own
-  paster fails. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
+- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself. Only `pb_enlist` ("Enlist my design") uses
+  AdvDupe2, to copy your vehicle. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
 
 ## Quick start
 
@@ -119,8 +120,9 @@ while the host is tabbed out; the server reads the host's value only).
   anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
   shoot at an enemy still inside its own base while that enemy is fighting, and generals never send a hunt into an
   enemy base.
-- Pastes are attributed to the base's placer (or an online admin) for ACF/AD2 permission checks,
-  but never land in their undo list, cleanup list or entity limits. With nobody online, bases pause.
+- PB's vehicles belong to no player (world-owned): they never land in anyone's undo list, cleanup list or entity
+  limits, and PB keeps no record of who placed a base. Bases build vehicles only while `pb_min_players` players
+  (default 1) are connected.
 - Players cannot enter PB vehicle seats.
 
 ## Console
@@ -154,8 +156,9 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 ### Known gaps / next steps
 
-- Live in-game validation with real AIO dupes (steering gains, reach radius, and aim tolerances are
-  first-pass values).
+- Everything added or changed since 2026-11-22 is verified by the offline suite only, not yet in the game
+  (`dev/docs/RELEASE.md` has the status and the live checklist).
+- Steering gains, reach radius and aim tolerances are first-pass values.
 - `.ain` parsing follows the Source SDK 2013 v37 layout from memory of the format; verified only by
   bounds checks. Navmesh and grid sources do not depend on it.
 - Ammo type selection (AP vs HE) is left to whatever the crates feed.

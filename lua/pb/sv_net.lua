@@ -237,7 +237,6 @@ Commands.base_spawn = function(ply)
 	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
 	base:Spawn()
 	base:Activate()
-	base.PBState.OwnerSID = ply:SteamID64() -- configured afterwards in the menu (base_update)
 	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
 end
 

@@ -1232,6 +1232,9 @@ do
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/pb/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
 		Check(not Src("lua/pb/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
+		-- The AdvDupe2 paste path (V.PasteAD2) is a dev tool: the shipped mod has no fallback to it, and the README must not promise one.
+		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("pb_enlist", 1, true) ~= nil
+			and not Src("lua/pb/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
 		Check(Src("lua/pb/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
 		Check(Src("lua/pb/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
 	end
@@ -1243,6 +1246,16 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- PB's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
+		-- places and read nowhere: a stored player identifier with no use)
+		local n = 0
+		for _, f in ipairs({ "sv_net.lua", "sv_vehicles.lua", "sv_war_place.lua", "sv_paste.lua", "sv_persist.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("OwnerSID") do n = n + 1 end
+		end
+		local h = io.open(Root .. "README.md", "rb") local readme = h:read("*a") h:close()
+		Check(n == 0 and not readme:find("attributed to the base's placer", 1, true), "bases: no unused record of the placing player (" .. n .. ")")
+	end
 	do -- what a player with no side is told: true for the server's settings (pb_armed_hostile 1, the default, makes a
 		-- neutral player's armed ACF vehicle a target, so "nobody shoots you unless you attack" is only true on foot)
 		local foot, armed, all = NC.NeutralStance(false, false), NC.NeutralStance(false, true), NC.NeutralStance(true, true)

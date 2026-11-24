@@ -192,6 +192,20 @@ translation under pcall). That closes the menu state item.
 No finding. The scans of passes 9, 12 and 13 are now `dev/tools/static_scan.py`, a step of `check.py --internal`: it
 seeds six faults in memory on every run and fails if it does not report each one.
 
+## Pass 14 (STATE 445-446): what PB tells people, checked against the code
+
+The Workshop draft and the README were read claim by claim against the source (defaults, constants, behaviour).
+Correct as written: pb_budget_ms 2, the difficulty table's reaction times, the type table (MBT 25 deg, SPG 2500 u),
+squad and safe-zone defaults, the depot radius.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| "Nobody shoots you unless you attack them" (four in-game messages, README, Workshop draft) while pb_armed_hostile defaults to 1 | A neutral player in an armed ACF vehicle is shot after being told otherwise | NC.NeutralStance gives the true sentence for the server's two settings; all texts corrected (STATE 445). |
+| The server console called the optional ACF SWEP pack a REQUIRED component | Wrong instruction to server owners | "Optional" (STATE 445). |
+| README: "falls back to AdvDupe2 only if its own paster fails"; V.PasteAD2 exists only in lua/pb/dev | A promise the shipped mod does not keep | README says only pb_enlist uses AdvDupe2 (STATE 446). |
+| README: "Pastes are attributed to the base's placer"; PBState.OwnerSID (the placer's SteamID64) was written in three places and read nowhere | A stored player identifier with no use, and a stale claim | The writes and the PlayerSpawnedSENT hook are removed; README states the vehicles are world-owned (STATE 446). |
+| Workshop draft pointed server owners at dev/docs/REFERENCE.md "in the addon folder" | The package holds no docs | `find pb_` in the console (STATE 445). |
+
 ## Still to audit
 
 Nothing open offline. What is left needs the game: RELEASE.md, "Live checklist".

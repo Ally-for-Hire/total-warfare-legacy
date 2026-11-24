@@ -221,9 +221,7 @@ end
 
 -- Paste -----------------------------------------------------------------------------------------
 
-hook.Add("PlayerSpawnedSENT", "PB_BaseOwner", function(ply, ent)
-	if ent.PB_IsBase and ent.PBState then ent.PBState.OwnerSID = ply:SteamID64() end
-end)
+hook.Remove("PlayerSpawnedSENT", "PB_BaseOwner") -- an older build recorded who placed a base; nothing ever read it
 
 -- PB pastes with its own paster (sv_paste.lua, no player, no AdvDupe2). The AdvDupe2 path is a dev harness
 -- (lua/pb/dev/sv_ad2.lua: V.PasteAD2, V.AD2Fallback), absent from the shipped mod.
@@ -444,7 +442,8 @@ local function Collect(e, items, err)
 end
 
 --- Pastes a library entry in this call (admin test spawns, the bench) with PB's paster. With the dev harness loaded,
---- mode "ad2" forces the AdvDupe2 path and a failed PB paste falls back to it. Returns entity list, controllers (or nil, nil, error).
+--- With the dev tools loaded (V.PasteAD2, lua/pb/dev/sv_ad2.lua; not shipped), mode "ad2" forces the AdvDupe2 path and
+--- a failed PB paste falls back to it; the shipped mod has PB's paster only. Returns entity list, controllers (or nil, nil, error).
 function V.Spawn(e, pos, yaw, mode)
 	local c, err = V.Decode(e)
 	if not c then e.Error = err return nil, nil, err end
