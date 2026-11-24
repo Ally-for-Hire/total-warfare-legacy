@@ -382,6 +382,7 @@ local unitsMsgs, unitsTo = 0, 0
 for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
 Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
 Check(Deliver("pb_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+Check(#PB.TypeOrder <= 7 and PB.NetCheck.MaxBases <= 8, "wire: vehicle types fit the 3-bit role field (0 = infantry) and armies the 3-bit base index")
 -- a big map: orders on 40 different zones are 40 different words; every marker still carries its order
 local savedOrders = {}
 for I = 1, 120 do
