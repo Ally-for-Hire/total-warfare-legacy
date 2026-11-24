@@ -101,6 +101,16 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
   ws79-ws81 showed one-off 70-100 ms unit steps in cheap phases (pose reads, Sense, Fast, ACF's drivetrain) with no GC
   that tick, while the single-map runs ws75-ws78 never went over 4.7 ms. That is the host scheduling, not PB code.
 
+## Offline baseline (bench, 2026-11-23, after STATE 396)
+
+`luajit dev/tools/bench/pb_bench.lua --sizes 16 --allocprof --seconds 15` and `--only soldiers_fight --soldiers 48`:
+PB Lua per 66 Hz tick at 16 vehicles: park 2.6 us (all asleep), park_awake 34.9 us, travel 20.6 us, travel_ghost
+3.7 us; 48 soldiers fighting 18-22 us. tblKB/s is mostly the mock's table Vectors (about 90 B per userdata: travel
+12.9 UD/tick is ~77 of its 98 KB/s; soldiers_fight 48.6 UD/tick is ~290 of ~300 KB/s), so PB's own Lua garbage is
+~20 KB/s for 16 travelling vehicles. The largest inclusive costs are UnitPump -> Slow (route/tactics, 0.5 calls/tick)
+and DriveStep (engine pose Vectors). Offline, the remaining work is below the noise; further wins need live numbers
+(pb_debug_alloc, frame time with prop2mesh on, see "Checking it live").
+
 ## Next candidates
 
 - `Entity:SetPreventTransmit` for parts hidden by the render trim (never drawn, still networked): fewer client

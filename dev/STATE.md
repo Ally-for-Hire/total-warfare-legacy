@@ -1178,6 +1178,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: bench baseline after STATE 396 recorded in dev/docs/PERF.md "Offline baseline": 16 vehicles 2.6-35 us/tick, 48 soldiers ~20 us; tblKB/s mostly mock Vectors. Offline perf is at the noise floor; next perf wins need the queued live checks.
 - 2026-11-23: review only (no change): hud_feed already sends one message to a player list; menu_snapshots sends only changed sections to menu subscribers; cl_hud DrawUnits is string-free per frame (in-PVS markers follow their entity; out-of-PVS ones step at 2 Hz, far and small); a cross-file duplicate-line scan finds only idioms (local caches, guards). Not folded: sv_infantry.lua Give/Select/SetMaxLookDistance x3 (saves ~2 lines in a file the luajit suite does not load).
 - 2026-11-23: STATE 396 perf: the HUD units message is built once per view, not once per player.
 - 2026-11-23: STATE 395 prisoners no longer finish a charge run or take up a dropped launcher.
