@@ -161,7 +161,7 @@ end
 --- this kill earned one.
 function C.Credit(roster, sid, name, kind)
 	local p = roster.Players[sid]
-	if not p then p = { Name = name, VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = p end
+	if not p then p = { VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = p end
 	p.Name = string.sub(tostring(name), 1, 32)
 	local before = C.Title(p.Score)
 	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 elseif kind == "a" then p.AK = (p.AK or 0) + 1 else p.SK = p.SK + 1 end
@@ -395,12 +395,15 @@ end
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTick) end
 
 --- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier; Officer: a squad's officer).
+--- A side's player killing their own side or an ally earns nothing; an unaligned player's kills all count.
 function C.OnKill(ply, victim, price, officer)
 	if not (IsValid(ply) and ply:IsPlayer()) then return end
-	local promo = C.Award(ply, price and "v" or "s")
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
+	local hostile = IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim)
+	if IsValid(mine) and IsValid(victim) and not hostile then return end
+	local promo = C.Award(ply, price and "v" or "s")
 	local note
-	if IsValid(mine) and IsValid(victim) and PB.BasesHostile(mine, victim) then
+	if hostile then
 		local b = officer and C.OFFICER_BOUNTY or C.Bounty(price)
 		mine:SetPoints(mine:GetPoints() + b)
 		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "."
