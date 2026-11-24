@@ -924,6 +924,9 @@ do
 		language = { GetPhrase = function(n) Asked = Asked + 1 return Phrases[n] or n end }
 		PB.LT("Fire mission") PB.LT("Fire mission") PB.LT("Fire mission")
 		Check(Asked == 1, "text: a menu phrase is looked up once per language (" .. Asked .. " lookups)")
+		Asked = 0
+		PB.L("hud.card_dist", "%d m away", 5) PB.L("hud.card_dist", "%d m away", 9)
+		Check(Asked == 1 and PB.L("hud.card_dist", "%d m away", 7) == "7 m away", "text: a HUD phrase drawn every frame is looked up once per language (" .. Asked .. ")")
 		Phrases["pb.menu.fire_mission"], Lang = "Feuerauftrag", "de"
 		Check(PB.LT("Fire mission") == "Feuerauftrag" and PB.LT("Leave %s", "Blue") == "Verlassen: Blue", "text: a language change looks phrases up again")
 		GetConVar, language = SavedGCV, { GetPhrase = function(n) return Phrases[n] or n end }

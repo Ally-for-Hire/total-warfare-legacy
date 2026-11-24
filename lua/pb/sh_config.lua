@@ -196,14 +196,24 @@ PB.Net = {
 }
 
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties
---- on the client, else Default (English); extra arguments are formatted into it. Text is built when HUD data arrives,
---- not per frame, so the lookup costs nothing that matters.
+--- on the client, else Default (English); extra arguments are formatted into it. The client looks each key up once per
+--- language (gmod_language) and keeps it: the HUD card, battle cam and war map draw their text every frame. Capped:
+--- keys come from PB's own tables, so the cap only guards against a leak.
+local Phrase, PhraseLang, PhraseN, CACHE_MAX = {}, nil, 0, 1024
 function PB.L(key, default, ...)
 	local s = default
 	if CLIENT and language and language.GetPhrase then
-		local name = "pb." .. key
-		local p = language.GetPhrase(name)
-		if p and p ~= name and p ~= "" then s = p end
+		local cv = GetConVar and GetConVar("gmod_language")
+		local lang = cv and cv:GetString() or ""
+		if lang ~= PhraseLang or PhraseN >= CACHE_MAX then Phrase, PhraseLang, PhraseN = {}, lang, 0 end
+		local p = Phrase[key]
+		if p == nil then
+			local name = "pb." .. key
+			p = language.GetPhrase(name)
+			if not p or p == name or p == "" then p = false end
+			Phrase[key], PhraseN = p, PhraseN + 1
+		end
+		if p then s = p end
 	end
 	if select("#", ...) > 0 then
 		local ok, out = pcall(string.format, s, ...)
@@ -219,23 +229,15 @@ end
 function PB.LSlug(text)
 	return (text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
 end
--- Client: each English text's phrase is looked up once per language (gmod_language) and kept; the war map and menus
--- paint their labels every frame. Capped: labels come from PB's own tables, so the cap only guards against a leak.
-local LtCache, LtLang, LtN, LT_MAX = {}, nil, 0, 1024
+local Slug, SlugN = {}, 0 -- [English text] = its phrase key (the slug is the same in every language)
 function PB.LT(text, ...)
-	if not CLIENT then return PB.L("menu." .. PB.LSlug(text), text, ...) end
-	local cv = GetConVar and GetConVar("gmod_language")
-	local lang = cv and cv:GetString() or ""
-	if lang ~= LtLang or LtN >= LT_MAX then LtCache, LtLang, LtN = {}, lang, 0 end
-	local s = LtCache[text]
-	if not s then
-		s = PB.L("menu." .. PB.LSlug(text), text)
-		LtCache[text], LtN = s, LtN + 1
+	local key = Slug[text]
+	if not key then
+		if SlugN >= CACHE_MAX then Slug, SlugN = {}, 0 end
+		key = "menu." .. PB.LSlug(text)
+		Slug[text], SlugN = key, SlugN + 1
 	end
-	if select("#", ...) == 0 then return s end
-	local ok, out = pcall(string.format, s, ...)
-	if ok then return out end
-	return string.format(text, ...) -- a translation with the wrong placeholders falls back to English
+	return PB.L(key, text, ...)
 end
 
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the

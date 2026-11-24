@@ -92,7 +92,7 @@ cam = setmetatable({}, { __index = function() return function() end end })
 draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = function() return function() end end })
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
 TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, TEXT_ALIGN_TOP = 1, 4, 3
-function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end } end
+function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end, GetString = function() return "" end } end
 function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end, GetFloat = function() return 1 end } end
 function EyePos() return Vector(0, 0, 0) end
 function EyeAngles() return Angle(0, 0, 0) end
@@ -140,7 +140,7 @@ do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_conf
 	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
 	PB.BaseLimits = assert(loadstring("return " .. Src:match("PB%.BaseLimits = (%b{})")))() -- the Bases form's slider ranges
 	-- PB.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
-	assert(loadstring(Src:match("(function PB%.L%(.-\nend)\n")))()
+	assert(loadstring(Src:match("(local Phrase, .-function PB%.L%(.-\nend)\n")))() -- with its phrase cache
 	language = language or { GetPhrase = function(name) return name end } -- no translations loaded: every phrase falls back
 end
 
