@@ -453,6 +453,7 @@ $') misreads; Python byte counts confirm every edited file kept its LF endings. 
 | 436 | Release audit pass 9 (SECURITY.md): second sweep of the shipped tree (player and server actions, obfuscation, globals). Clean on every pattern; the only global written is PB (bytecode listing). Removed from the shipped code: pb_debug_timescale (to lua/pb/dev), the scheduler's set-and-restore of the collector's pause (constant 2), and the PB_EarlyRemove stack-trace diagnostic. Test: run_tests scope checks. | done |
 | 437 | Release audit pass 10 (SECURITY.md). The debug recorder is clean (off by default, admin to enable, nicknames only, bounded and pruned files). No shipped file reads a dependency at load (bytecode listing), so PB loads on a bare server. Fixed: War.Start did not check for ACF-3, so without it bases were placed, the war announced and no vehicle came; War.Blocked now refuses the start with the problem list's sentence (no_acf, old_acf). Live check queued: Start war on a server without ACF-3. Test: war_test. | done |
 | 438 | Release audit pass 11 (SECURITY.md): optional dependencies missing at run time. Fixed: a vehicle part whose class the server cannot make (Primitive, prop2mesh, Tank Track Tool, Wiremod not installed) was skipped silently and the engine was asked once per part; the paster now records each such class once (P.Missing, P.MissingClasses), stops asking, and the problem list's missing_parts row names the classes and their addons (NC.AddonOf). README requirements gain Tank Track Tool. The dead AdvDupe2 ErrorText row is removed. Live check queued: a war on a server without Primitive shows the row. Tests: paste_test, run_tests problems. | done |
+| 439 | Release readiness page: dev/docs/RELEASE.md gathers the status (gate, package, audit, licence; in-game verification not done since 2026-11-22), the steps before upload, and every queued live check as one ordered checklist (a war works at all; features 352-405 never run in the game; the audit's changes; missing dependencies; multiplayer; performance). Linked from CLAUDE.md and the no-live-runs note. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -670,6 +671,7 @@ server visibly needs it. **Every big feature condenses:** it absorbs or replaces
 regressions are acceptable for a better experience, crashes and stalled wars are not.
 **No live runs (owner, 2026-11-22): code only; no game client and no srcds/swarm until the owner says to test.** Validate
 with the headless tests, the bench and static checks; list what needs a live look in the BF table's status.
+Every queued live check is gathered, in the order to run it, in dev/docs/RELEASE.md ("Live checklist").
 
 ### Big features queue (2026-11-22; top first; each lists what it should absorb)
 
@@ -1221,6 +1223,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 439 dev/docs/RELEASE.md: release status and the ordered live checklist.
 - 2026-11-23: STATE 438 release audit pass 11: missing part classes are recorded and named in the problem list.
 - 2026-11-23: STATE 437 release audit pass 10: a war does not start without ACF-3; recorder and load-time dependencies clean.
 - 2026-11-23: STATE 436 release audit pass 9: timescale command to dev, no GC parameter writes, traceback leftover removed.

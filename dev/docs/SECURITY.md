@@ -1,7 +1,8 @@
 # Release audit: scope, safety, exploitability
 
 Standing rule (owner, 2026-11-23): the addon's scope is purely itself in use. Anything invasive, suspicious or
-exploitable is a release blocker. This file is the audit record; add a row per pass, never delete findings.
+exploitable is a release blocker. This file is the audit record; add a row per pass, never delete findings. What is
+left before release, and the live checks each pass queued, are in RELEASE.md.
 
 ## Pass 1 (STATE 427): risky-API sweep of the shipped tree (lua/ minus lua/pb/dev, lua/tests, lua/gluatest)
 

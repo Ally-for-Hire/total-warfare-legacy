@@ -1,0 +1,85 @@
+# Release readiness
+
+Where the release stands and what is left, in the order to do it. Update this page when an item closes; the audit record
+is SECURITY.md, the page text is WORKSHOP.md, the tools are LIVE.md.
+
+## Status (2026-11-23)
+
+| Area | State |
+| --- | --- |
+| Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, Workshop package build). |
+| Package | Workshop package: 90 files, 1.2 MB (88 Lua, the menu icon, the English text file). `dist/` rebuilt by `python dev/tools/package.py`. |
+| Scope and safety audit | Eleven passes recorded in SECURITY.md; every finding fixed and tested offline. One item left there (menu state handling, low priority). |
+| Licence | MIT (`LICENSE`). ACF-3's MIT notice and AdvDupe2's Apache 2.0 text ship in `lua/pb/licenses.lua`; credits in `NOTICE.md`. |
+| In-game verification | **Not done.** Nothing built or changed since 2026-11-22 has run in the game (owner rule: code only until told to test). |
+
+The last row is the release blocker. Everything below it exists to close it.
+
+## Before upload
+
+1. Run the live checklist below and fix what it finds.
+2. Measure the performance floor (66 tick, 60 fps, prop2mesh rendering on) in a full war on a small and a large map; put the numbers in BENCH.md and the Workshop text.
+3. Confirm the Workshop names and links of the required items (ACF-3, Wiremod, Primitive, prop2mesh, Tank Track Tool). "Tank Track Tool" was named here from the class `sent_tanktracks_auto` and is unconfirmed.
+4. Confirm which ACF-3 the Workshop serves has the All-In-One controller (`acf_controller`). PB was built against the 2026 `dev` branch layout; without the controller PB refuses to start a war and says why.
+5. Decide the copyright line in `LICENSE` (it reads "PB NPC Bases contributors").
+6. Screenshots, trailer link, and the Workshop page text (WORKSHOP.md).
+7. Re-run the gate with `--gma`, rebuild `dist/`, upload.
+
+## Live checklist
+
+Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (LIVE.md); the dev smoke script
+`lua/pb/dev/smoke_features.lua` (needs `pb_dev 1`) steps through most of section 2 by itself and writes
+`data/pb_live/features.json`.
+
+### 1. A war works at all (singleplayer, small map)
+
+- [ ] The addon loads with no Lua error; `pb_status` answers.
+- [ ] Hold C, PB Command, Start war: two bases, zones, vehicles spawn complete (hull, shell, tracks), drive, fight, capture.
+- [ ] Vehicles take damage from the player and from each other (the ACF impact patch) and die.
+- [ ] Infantry spawn, fight, fire the guided missile at armour.
+- [ ] End war removes the war's bases, zones, cover and crates. Start again works.
+- [ ] Map change and return: persistent bases and manual zones come back; the campaign day counts.
+
+### 2. Features never run in the game (STATE 352-405)
+
+- [ ] Battle cam (`pb_battlecam`; opt-in while dead).
+- [ ] Physical fire support and smoke: `pb_strike he|smoke`, infantry smoke and frag grenades.
+- [ ] Enlist (`pb_enlist`, 10 s cooldown), the design's kill record, AI insert and recall.
+- [ ] Minefields, known fields, sappers, shootable mines, player mines (`pb_mine`) and mine credit.
+- [ ] Bail-out, veteran crews coming home, salvage and the salvage detour, field repair.
+- [ ] Escort and wingman requests, escort riders, forward observers, spotting (`pb_spot`, middle mouse).
+- [ ] Medics, squad resupply, squad merge, veteran squads and their HUD marker.
+- [ ] Officers and captured orders, launcher pickup, surrender and prisoners (player and AI captors).
+- [ ] Satchel charges, tear-off, `pb_satchel`.
+- [ ] Supply drops, forts, contracts, kill streak and free strike, career titles (chat titles are opt-in: `pb_chat_titles`).
+- [ ] War map: mines, wrecks, right-click orders. Field tips appear one at a time.
+
+### 3. Changes from the audit (STATE 419-438)
+
+- [ ] Killing your own side or an ally gives no career score or streak.
+- [ ] Menu: lists do not rebuild under the cursor; switching areas mid-war shows current data in each.
+- [ ] `pb_compat_patches 0`, wait 15 s, then 1: the five patches come off and go back (console lines; vehicles take damage again).
+- [ ] With Nadmod (or another prop protection) installed: vehicles spawn complete and are world-owned.
+- [ ] Paste a dupe holding a `pb_base`, as admin and as a plain player, with AdvDupe2 and with the sandbox duplicator: only the admin gets a base.
+- [ ] With `pb_menu_admin_only 0`, a plain player can edit armies and war rules, not performance, debug or maintenance settings.
+- [ ] `pb_hud 0`: no war news in chat; your own action messages still show.
+- [ ] `pb_dev 1` at boot loads the dev tools (profiler, `pb_debug_timescale`); without it they do not exist.
+
+### 4. Missing dependencies (a second, bare server)
+
+- [ ] No ACF-3: PB loads without errors; Start war refuses with the ACF-3 sentence; the Alerts list shows it with the link.
+- [ ] ACF-3 without `acf_controller`: Start war refuses with the controller sentence.
+- [ ] No Primitive (or no prop2mesh): a war starts, and the Alerts list names the missing classes and their addons; the console is not flooded.
+- [ ] No AdvDupe2: wars work; Systems shows it as optional; `pb_enlist` says it needs AdvDupe2.
+
+### 5. Multiplayer (two or more real clients, dedicated server)
+
+- [ ] Both clients see the HUD, zones, markers; joining sides; side chat lines reach the right players.
+- [ ] A plain player cannot open admin-only actions; `pb_live_focus` is not reported by dedicated-server clients.
+- [ ] One client alt-tabbed does not change the lag governor.
+
+### 6. Performance
+
+- [ ] 10-second windows (not 60): server tick and client frame in a full war, small map and large map (gm_bigcity, an EMP map).
+- [ ] Menu open during a war: no hitch each second.
+- [ ] Missile-heavy fight: no hitch on launch.
