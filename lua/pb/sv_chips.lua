@@ -9,7 +9,7 @@ PB = PB or {}
 PB.Chips = PB.Chips or {}
 local Chips = PB.Chips
 
-Chips.Classes = { gmod_wire_expression2 = true, starfall_processor = true }
+Chips.Classes = PB.Packs.CHIPS
 Chips.ByCtrl = setmetatable({}, { __mode = "k" }) -- controller entity -> resolved bindings of its vehicle
 -- A chip is kept when every wire it drives goes into one of these.
 Chips.Suspension = { gmod_wire_hydraulic = true, gmod_wire_winch = true, gmod_wire_elastic = true, gmod_wire_muscle = true }

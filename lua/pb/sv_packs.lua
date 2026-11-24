@@ -7,6 +7,9 @@
 
 PB.Packs = PB.Packs or {}
 local Packs = PB.Packs
+-- The classes that are code chips (E2, Starfall): the one place they are named. The paster builds them last
+-- (sv_paste.lua) and the chip stripper removes them (sv_chips.lua).
+Packs.CHIPS = { gmod_wire_expression2 = true, starfall_processor = true }
 
 Packs.Root = "data_static/acf_public_dupes"
 

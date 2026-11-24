@@ -1243,6 +1243,16 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- review P3 "one chip class set": which classes are code chips is said once (Packs.CHIPS); the paster and the chip stripper share it
+		local n, all = 0, {}
+		for _, f in ipairs({ "sv_packs.lua", "sv_paste.lua", "sv_chips.lua", "sv_vehicles.lua", "sv_paste_constraints.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			all[f] = s
+			for _ in s:gmatch("gmod_wire_expression2 = true") do n = n + 1 end
+		end
+		Check(n == 1 and PB.Packs.CHIPS and PB.Packs.CHIPS.starfall_processor == true and all["sv_paste.lua"]:find("local CHIPS = PB.Packs.CHIPS", 1, true) ~= nil
+			and all["sv_chips.lua"]:find("Chips.Classes = PB.Packs.CHIPS", 1, true) ~= nil, "chips: one class set, shared (" .. n .. " definitions)")
+	end
 	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
 		local n, where = 0, ""
 		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua", "sv_fakedrive.lua" }) do

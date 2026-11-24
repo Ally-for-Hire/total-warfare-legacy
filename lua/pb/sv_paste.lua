@@ -35,7 +35,7 @@ end
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
-local CHIPS = { gmod_wire_expression2 = true, starfall_processor = true }
+local CHIPS = PB.Packs.CHIPS
 local POS = { pos = true, Pos = true, position = true, Position = true }
 local ANG = { ang = true, Ang = true, angle = true, Angle = true }
 local MODEL = { model = true, Model = true }
