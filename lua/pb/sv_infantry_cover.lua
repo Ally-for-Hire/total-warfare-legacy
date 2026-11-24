@@ -353,7 +353,7 @@ end
 function Inf.SatchelStep(squad, now)
 	local job = squad.Satchel
 	local n, ent = job.Sapper, job.Target.Ent
-	if not (IsValid(n) and IsValid(ent)) or now > job.Until then squad.Satchel = nil return end
+	if not (IsValid(n) and IsValid(ent)) or now > job.Until or squad.Captive or squad.Riding then squad.Satchel = nil return end
 	local p = ent:GetPos()
 	if n:GetPos():DistToSqr(p) <= Inf.SATCHEL_PLANT_R * Inf.SATCHEL_PLANT_R then
 		squad.Satchel = nil

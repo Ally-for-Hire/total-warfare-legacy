@@ -65,9 +65,10 @@ return function(check, root)
 	inf.Surrender(broke, near, blue)
 	check(broke.Base == blue and broke.Captive == near and broke.Bailed and broke.Price == 0 and related == 2 and broke.Order.Type == "retreat" and broke.Order.Pos.x == 5000,
 		"surrender: the prisoners change sides, disarmed, and walk to the captor's base")
-	local byAi = Sq(red, 0, 1, 4, { BrokenUntil = 150 })
+	local byAi = Sq(red, 0, 1, 4, { BrokenUntil = 150, Satchel = {}, Launcher = {} })
 	inf.Surrender(byAi, nil, blue)
 	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a PB squad are still prisoners (cashed in at the HQ, not kept as infantry)")
+	check(byAi.Satchel == nil and byAi.Launcher == nil, "surrender: a charge run or a launcher pickup under way is dropped (no prisoner plants or re-arms)")
 	inf.RelateAll, inf.SetOrder, PB.NotifySide = savedRelate, savedOrder2, savedNote
 	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_ride.lua"):find("CapabilitiesRemove(CAP_USE_WEAPONS)", 1, true) and Src("sv_infantry_brain.lua"):find("if not squad.Captive then -- prisoners", 1, true),

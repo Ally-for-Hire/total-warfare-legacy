@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Soldiers who surrender mid charge run no longer plant the satchel, and prisoners never take up a dropped launcher.
 - When two battered squads merge, a launcher either one dropped is still picked up, and the merged squad is not patched up at a depot while either half is still under fire.
 - Squads only look for a depot when someone is hurt or a launcher is dry, and the satchel check reuses its target tables (less server work each tick).
 - Launcher pickup and charge clearing share one nearest-soldier search (smaller code, same behaviour).

@@ -124,6 +124,7 @@ function Inf.Surrender(squad, ply, captor)
 	local old = squad.Base
 	if squad.Escort then Inf.Attach(squad, nil) end
 	squad.Base, squad.Captive, squad.Bailed, squad.Price, squad.EscortPly = captor, ply or true, true, 0, nil -- true: taken by a PB squad
+	squad.Satchel, squad.Launcher = nil, nil -- no prisoner plants a charge or takes up a launcher
 	for _, n in ipairs(squad.Members) do
 		if IsValid(n) then
 			local w = n:GetActiveWeapon()
