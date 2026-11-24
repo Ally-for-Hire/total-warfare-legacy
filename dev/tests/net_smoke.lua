@@ -495,6 +495,28 @@ State({ Mine = { CanEdit = false, MyFaction = "b", MyAggro = {}, Problems = {} }
 State({ Bases = {} })
 Check(PB.MenuState.Nav and PB.MenuState.Nav.Source == "grid" and PB.MenuState.CanEdit == false and PB.MenuState.MyFaction == "b", "client: partial snapshots merge, Mine and Live fields are lifted to the top level")
 
+-- Lists (PB.MenuRefill): a state tick with the same cells leaves the list's rows alone (no rebuild under the cursor)
+-- and only hands each line its fresh row; changed cells rebuild it.
+do
+	local Refill = PB.MenuRefill
+	Check(Refill ~= nil, "client: the list filler is reachable (PB.MenuRefill)")
+	if Refill then
+		local list = { Lines = {}, Clears = 0 }
+		function list:GetSelectedLine() return nil, nil end
+		function list:Clear() self.Lines, self.Clears = {}, self.Clears + 1 end
+		function list:AddLine(...) local l = { Cells = { ... }, SetSelected = function() end } self.Lines[#self.Lines + 1] = l return l end
+		function list:GetLines() return self.Lines end
+		local function Key(r) return r.ID end
+		local function Cols(r) return { r.Name, r.N } end
+		Refill(list, { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }, Key, Cols)
+		local fresh = { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }
+		Refill(list, fresh, Key, Cols)
+		Check(list.Clears == 1 and list.Lines[2].PB_Row == fresh[2], "client: an unchanged list is not rebuilt, and its lines hold the fresh rows")
+		Refill(list, { { ID = "a", Name = "A", N = 5 } }, Key, Cols)
+		Check(list.Clears == 2 and #list.Lines == 1 and list.Lines[1].Cells[2] == 5, "client: a changed list is rebuilt")
+	end
+end
+
 -- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value
 -- each state tick, never while the player drags it or right after the player changed it, and a refresh sends nothing.
 local Sync = PB.MenuSync

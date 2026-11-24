@@ -147,7 +147,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   → dev; stale comments (sv_unit.lua:52,69,542,2257, sv_vehicles.lua:15,224, sv_war.lua:199 vs 310). Misplaced: zone
   ping → intel/zones; "player takes the wheel" release → sv_insert; HUNTED text (sv_general) → sv_banter.
 - Hot-path allocations: ~~pb_zone/shared.lua:25 new Color per frame~~ (STATE 420: one neutral colour); ~~missile TState 3x per step~~ (STATE 421: one TPos per step); ~~per-frame
-  Measure/GetFontHeight (cl_hud.lua:352,451)~~ (STATE 423: remembered per font and string); Status tab RichText rebuilt at 1 Hz (rebuild on CRC change).
+  Measure/GetFontHeight (cl_hud.lua:352,451)~~ (STATE 423: remembered per font and string); ~~Status tab RichText rebuilt at 1 Hz~~ (the rewritten menu has no RichText; alerts and sides rebuild on a signature change, and STATE 424 gave the lists the same rule).
 - Style: camelCase locals in sv_fakedrive → repo rule. Archive completed STATE sections into dev/docs/history/.
 
 ## Preserve

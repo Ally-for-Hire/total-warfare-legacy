@@ -173,20 +173,40 @@ local function Selected(items)
 	return line and line.PB_Key
 end
 
--- Fills a DListView in PB's fonts, keeping the selected key selected.
+-- Fills a DListView in PB's fonts, keeping the selected key selected. A state tick whose keys and cells are the same
+-- as the last fill rebuilds nothing (no rows swapped under the cursor): each line only gets its fresh row.
 local function Refill(items, rows, keyOf, cols)
+	local cells, sig = {}, {}
+	for i, r in ipairs(rows) do
+		local c = cols(r)
+		cells[i] = c
+		local n = #sig
+		sig[n + 1] = tostring(keyOf(r))
+		for j = 1, #c do sig[n + 1 + j] = tostring(c[j]) end
+		sig[#sig + 1] = "\n"
+	end
+	sig = table.concat(sig, "\t")
+	local lines = items.PB_Lines
+	if items.PB_Sig == sig and lines then
+		for i, r in ipairs(rows) do lines[i].PB_Row = r end
+		return
+	end
+	lines = {}
+	items.PB_Sig, items.PB_Lines = sig, lines
 	local keep = Selected(items)
 	local scroll = items.VBar and items.VBar:GetScroll() or 0
 	items:Clear()
-	for _, r in ipairs(rows) do
-		local line = items:AddLine(unpack(cols(r)))
+	for i, r in ipairs(rows) do
+		local line = items:AddLine(unpack(cells[i]))
 		for _, lab in pairs(line.Columns or {}) do lab:SetFont("PBUI.Small") end
 		line.PB_Key = keyOf(r)
 		line.PB_Row = r
+		lines[i] = line
 		if line.PB_Key == keep then line:SetSelected(true) end
 	end
 	if items.VBar then items.VBar:SetScroll(scroll) end
 end
+PB.MenuRefill = Refill
 
 --- Selects the line whose key is Key; true when found.
 local function SelectKey(items, key)
