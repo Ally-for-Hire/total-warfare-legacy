@@ -439,6 +439,7 @@ $') misreads; Python byte counts confirm every edited file kept its LF endings. 
 | 422 | Fixed: an ACF-3 build without the All-In-One controller entity (older or mismatched install) only showed a generic "could not build a vehicle". The problems list now has a blocking old_acf row naming the cause with the ACF link (fact HasController from scripted_ents.GetStored). Live check queued: confirm the row on a server with a controller-less ACF. Test: run_tests problems. | done |
 | 423 | Perf (client frame): the HUD measured the same labels every frame (about ten Measure sites plus four draw.GetFontHeight). Measure now remembers widths per font and string (512 cap, emptied on font rebuild) and Height remembers line heights; Measure still selects the font for the draw that follows. Test: net_smoke repeat paint makes 0 GetTextSize calls (was 3 in the mock scene). | done |
 | 424 | Smooth: the menu's Armies and Vehicles lists (Refill) were cleared and rebuilt on every state tick while the menu was open: every row panel destroyed and recreated, rows swapped under the cursor. Refill now compares a signature of keys and cells and, when unchanged, only hands each line its fresh row. REVIEW P3 Status-tab item closed (no RichText left). Test: net_smoke PB.MenuRefill. | done |
+| 425 | Perf (client, menu open): every state tick ran all six menu areas' handlers, five of them hidden (the Garage alone formats 11 cells per library vehicle). Now only the area on screen follows the state stream, and Menu:Show brings an area up to date from PB.MenuState before focusing a row. Header chips and the alert badge still update every tick. Live check queued: switch areas mid-war, confirm each is current. Test: net_smoke hidden area. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1207,6 +1208,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 425 only the visible menu area follows state.
 - 2026-11-23: STATE 424 menu lists rebuild only when their cells change.
 - 2026-11-23: STATE 423 HUD text sizes remembered.
 - 2026-11-23: STATE 422 problems list names an ACF without the controller.

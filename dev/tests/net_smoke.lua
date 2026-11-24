@@ -517,6 +517,19 @@ do
 	end
 end
 
+-- Only the area on screen follows the state stream; an area is brought up to date when it is shown.
+do
+	local n, real = 0, PB.LT
+	PB.LT = function(text, ...) if text == "disabled" then n = n + 1 end if real then return real(text, ...) end return text end
+	pcall(Concmds.pb_menu, nil, nil, { "command" })
+	State({ Vehicles = { { ID = "v1", Name = "T-1", Enabled = false } } })
+	Check(n == 0, "client: a hidden menu area does no work on a state tick (" .. n .. ")")
+	pcall(Concmds.pb_menu, nil, nil, { "garage" })
+	Check(n > 0, "client: an area is filled from the latest state when it is shown")
+	pcall(Concmds.pb_menu, nil, nil, { "command" })
+	PB.LT = real
+end
+
 -- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value
 -- each state tick, never while the player drags it or right after the player changed it, and a refresh sends nothing.
 local Sync = PB.MenuSync

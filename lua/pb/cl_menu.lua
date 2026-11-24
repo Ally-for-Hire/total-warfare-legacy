@@ -1134,7 +1134,15 @@ local function Open(area, focus)
 	content:DockPadding(Px(28), Px(22), Px(28), Px(18))
 	content:SetPaintBackground(false)
 
-	local panels, pages, navs = {}, {}, {}
+	-- updates[key]: the area's own state handler. Only the area on screen follows the state stream (Update); an area
+	-- is brought up to date when it is shown.
+	local updates, pages, navs = {}, {}, {}
+	local function Update(key, s)
+		local fn = updates[key]
+		if not (fn and next(s)) then return end
+		local ok, err = pcall(fn, s) -- one broken area must not blank the rest of the menu
+		if not ok then ErrorNoHalt("[PB] menu area " .. key .. ": " .. tostring(err) .. "\n") end
+	end
 	for i, a in ipairs(AREAS) do
 		local key = a[1]
 		local page = content:Add("DPanel")
@@ -1142,7 +1150,9 @@ local function Open(area, focus)
 		page:SetPaintBackground(false)
 		page:SetVisible(false)
 		pages[key] = page
-		a[3](page, panels)
+		local own = {}
+		a[3](page, own)
+		updates[key] = select(2, next(own))
 		local nav = rail:Add("PBUI_Nav")
 		nav:Setup(string.format("%02d", i), LT(a[2]))
 		nav:Dock(TOP)
@@ -1161,7 +1171,8 @@ local function Open(area, focus)
 			p:SetVisible(on)
 			navs[k].Sel = on
 		end
-		self.Area = key
+		self.Area = pages[key] and key or "command"
+		Update(self.Area, PB.MenuState)
 		if focus ~= nil and page.Focus then page.Focus(focus) end
 	end
 
@@ -1170,11 +1181,7 @@ local function Open(area, focus)
 	end
 
 	function Menu:OnState(s)
-		-- One broken area must not blank the rest of the menu.
-		for name, fn in pairs(panels) do
-			local ok, err = pcall(fn, s)
-			if not ok then ErrorNoHalt("[PB] menu area " .. name .. ": " .. tostring(err) .. "\n") end
-		end
+		Update(self.Area, s)
 		local n = #(s.Problems or {})
 		info.Alerts, info.Edit = n, s.CanEdit == true
 		info.AlertText = n > 0 and UI.Upper(LT("%d alerts on the Command screen", n)) or UI.Upper(LT("All systems go"))
