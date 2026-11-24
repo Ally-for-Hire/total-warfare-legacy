@@ -66,11 +66,11 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   Share/Starved/OverShare/CapNow/Yield/AtCap/GlobalCap; fixes sv_intel.lua:217-223 AtCap disagreeing with Produce),
   sv_war.lua (start/end/pending/director), sv_war_place.lua (Ground/Outdoors/NavCandidates with Thin(nodes, 700)),
   sv_problems.lua.
-- **P1-6 Base-owned state and events.** `ENT:Income()` replaces 4 copies of `(5 + 2.5*zones)*diff.Income*mult`
+- **P1-6 Base-owned state and events.** *(verified done 2026-11-23: one PB.BaseIncome, PB_BaseRemoved hooks per module, one NewState; per-base tables added since are weak-keyed.)* `ENT:Income()` replaces 4 copies of `(5 + 2.5*zones)*diff.Income*mult`
   (sv_commander.lua:239,355, sv_intel.lua:154-157, sv_net.lua:473). OnRemove fires PB_BaseRemoved; modules clear their
   own state (replaces Commander.OnBaseRemoved, sv_commander.lua:375-388). Units read difficulty through self.Base, not
   the spawn-time copy (sv_unit.lua:141). One NewState() for PBState (3x at pb_base/init.lua:65,126,131); drop Saving.
-- **P1-7 Infantry: one AT composition, one target list.** Squads get ATCount (teams fixed, rifles 0, Adapt 0/1/2 with
+- **P1-7 Infantry: one AT composition, one target list.** *(range part verified done 2026-11-23: Inf.WEAPON_RANGE is the one table, pb_soldier reads Inf.WeaponRange; one PB.Friendly.)* Squads get ATCount (teams fixed, rifles 0, Adapt 0/1/2 with
   squad_mixed_at); SpawnSoldier arms the first N; contact reruns the same function (replaces team Role + slot%4 +
   ComposeAT; spawn-time ComposeAT loops over an empty list). `Inf.BuildSoldier(kind, weapon, pos, squadName)` shared
   with warm-up (sv_infantry_warmup.lua:51-63); name the spawn-flags constant. Split sv_infantry_at.lua into doctrine,
@@ -80,7 +80,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - **P1-8 One Score learner, one route learner.** sv_brain.lua:53-90 re-implements sv_adapt.lua:67-100; Brain uses
   Adapt's estimate and keeps only attempts/deadlines. Units.Route Choose/RouteTried (sv_unit.lua:27-38, 414-507)
   barely consulted: feed it as the Brain prior or delete. Adapt.Registry so sv_persist.lua:152-165 stops hand-listing.
-- **P1-9 Navigation front door.** nav/route.lua with one Request choosing lanes or graph (moves the choice out of
+- **P1-9 Navigation front door.** *(flood copies and Nav.PathCache verified done 2026-11-23: Graph.Label/Graph.Heap in sv_graph.lua.)* nav/route.lua with one Request choosing lanes or graph (moves the choice out of
   sv_unit.lua:490); util/heap.lua and one Flood(g, start, pass, mark) (3x at sv_nav.lua:48-69, 92-110, 333-354;
   sv_nav.lua:486-514 and sv_vnav.lua:438-465 are verbatim copies); split VN.Build into Seed/Nodes/Edges/Pack; delete
   dead Nav.PathCache and reporters (sv_nav.lua:118, sv_debug.lua:364).
