@@ -364,11 +364,11 @@ function Inf.SatchelStep(squad, now)
 	n.PB_ScootUntil = now + 2
 end
 
-local Targets, TargetN = {}, 0
+local Targets, TargetPool, TargetN = {}, {}, 0 -- this tick's targets; the pool keeps their tables across ticks
 local function AddTarget(ent, speed, base, ply)
 	TargetN = TargetN + 1
-	local t = Targets[TargetN] or {}
-	Targets[TargetN] = t
+	local t = TargetPool[TargetN] or {}
+	TargetPool[TargetN], Targets[TargetN] = t, t
 	t.Ent, t.Pos, t.Speed, t.Base, t.Ply = ent, ent:GetPos(), speed, base, ply
 end
 local function SatchelHostile(base, t)

@@ -152,6 +152,14 @@ function R.Medic(ply, now)
 	end
 	return healed, rounds
 end
+--- Whether Squad, quiet at Now, has a man hurt or a dry launcher (checked before any depot search).
+function R.SquadNeeds(squad, now)
+	if now - (squad.LastLoss or -99) < QUIET_S then return false end
+	for _, m in ipairs(squad.Members) do
+		if IsValid(m) and (m:Health() < m:GetMaxHealth() or m.PB_WasAT and not m.PB_AT) then return true end
+	end
+	return false
+end
 --- Patches up Squad's men at a depot at Now and refills dry launchers. Returns how many men it helped.
 function R.Squad(squad, now)
 	if now - (squad.LastLoss or -99) < QUIET_S then return 0 end
@@ -213,7 +221,7 @@ function R.Step()
 		end
 	end
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and not s.Captive and IsValid(s.Base) then
+		if s.Pos and not s.Captive and IsValid(s.Base) and R.SquadNeeds(s, now) then
 			AskUnit = s
 			local depot = R.DepotFor(s.Pos, UnitHostile, r2, s)
 			AskUnit = nil

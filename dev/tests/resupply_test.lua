@@ -110,6 +110,9 @@ return function(check, root)
 	check(r.Squad and r.Squad(sq, 100) == 0 and hurt2.HP == 50, "squad resupply: not while it is still taking losses")
 	check(r.Squad(sq, 200) == 2 and hurt2.HP == 50 + r.MEDIC_HP and fine.HP == 100 and dry.PB_AT and not dry.PB_WasAT, "squad resupply: the hurt patched up, the launcher refilled")
 	check(r.Squad(sq, 202) == 1, "squad resupply: only who still needs it")
+	check(r.SquadNeeds and not r.SquadNeeds(sq, 100) and r.SquadNeeds(sq, 202), "squad resupply: only a quiet squad with someone hurt looks for a depot")
+	hurt2.HP = 100
+	check(not r.SquadNeeds(sq, 202), "squad resupply: a squad that needs nothing never searches for a depot")
 	PB.Infantry.ArmAT = savedArm
 	PB.Bases, PB.Zones = savedBases, savedZones
 	ACF = savedACF

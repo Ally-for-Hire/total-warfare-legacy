@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Squads only look for a depot when someone is hurt or a launcher is dry, and the satchel check reuses its target tables (less server work each tick).
 - Launcher pickup and charge clearing share one nearest-soldier search (smaller code, same behaviour).
 - PB squads take prisoners too: broken remnants near a strong enemy squad give up and are marched to that side's HQ.
 - Infantry markers say when a squad is broken (ripe for surrender), walking in as prisoners, or a crew heading home.
