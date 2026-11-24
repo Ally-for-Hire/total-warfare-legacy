@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Prisoners no longer count as their captor's squads: taking prisoners no longer stops a side from recruiting, and prisoners no longer throw smoke or claim supply crates for their captors.
 - Contracts never target a squad officer who has surrendered, and shooting a prisoner pays no bounty.
 - The HUD, battle cam, war map and menus no longer look up their translated text every frame; phrases are looked up once per language.
 - `pb_debug_draw` only draws now; it no longer starts the flight recorder and its disk autosave. The no-SWEP boot message now says AT soldiers fire PB's guided missile. Per-base exclusion radius minimum is 500, matching `pb_spawn_exclusion`.

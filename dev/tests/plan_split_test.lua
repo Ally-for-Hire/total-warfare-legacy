@@ -23,6 +23,11 @@ return function(check, root)
 	check(#squads == 1, "plan: one squad at a time (8 s apart)")
 	inf.Produce(base, squads, 19)
 	check(#squads == 2 and squads[2].Role == "rifle", "plan: then rifle squads once the team cap is met")
+	-- Prisoners take their captor's base (Inf.Surrender) but are no squad of it: a captured anti-tank team blocks no slot.
+	local held = { { Role = "at", Captive = true }, { Role = "rifle", Captive = true }, { Role = "rifle", Captive = true } }
+	local captor = { PBState = {}, GetPoints = function() return points end, SetPoints = function(_, p) points = p end }
+	inf.Produce(captor, held, 30)
+	check(#held == 4 and held[4].Role == "at", "plan: prisoners held by a side take none of its squad slots")
 
 	local mbt = { Activated = true, Alive = true, Role = "MBT", Power = 1 }
 	local strong = { Activated = true, Alive = true, Role = "IFV", Power = 5 }

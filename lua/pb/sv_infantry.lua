@@ -418,7 +418,9 @@ end
 function Inf.Produce(base, squads, now)
 	if now < (base.PBState.NextSquad or 0) then return end
 	local rifles, teams = 0, 0
-	for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
+	for _, s in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
+		if s.Captive then elseif s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end
+	end
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
