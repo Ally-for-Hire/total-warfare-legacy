@@ -524,11 +524,19 @@ end
 
 
 PB.Sched.Every("hud_units", 0.5, function()
-	local to = {}
+	-- One message per distinct view, built once and sent to every player who has it: 1 no markers, 2 markers,
+	-- 3 markers and tactic words (the war map shows both).
+	local groups, any = {}, false
 	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 or p:GetInfoNum("pb_warmap_open", 0) ~= 0 then to[#to + 1] = p end
+		local map = p:GetInfoNum("pb_warmap_open", 0) ~= 0
+		if map or p:GetInfoNum("pb_hud", 1) ~= 0 then
+			local k = (map or p:GetInfoNum("pb_hud_units", 0) ~= 0) and ((map or p:GetInfoNum("pb_hud_tactics", 0) ~= 0) and 3 or 2) or 1
+			local g = groups[k] or {}
+			groups[k], any = g, true
+			g[#g + 1] = p
+		end
 	end
-	if #to == 0 then return end
+	if not any then return end
 
 	local bases = PB.ActiveBases()
 	table.Empty(BaseIdx)
@@ -536,39 +544,41 @@ PB.Sched.Every("hud_units", 0.5, function()
 	for i = 1, math.min(#bases, NC.MaxBases) do BaseIdx[bases[i]] = i - 1 hb[i] = bases[i] end
 	Collect()
 
-	for _, p in ipairs(to) do
-		net.Start(PB.Net.Units)
-		net.WriteUInt(#hb, 4)
-		for _, b in ipairs(hb) do
-			local st = b.PBState.Stats
-			net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
-			net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(st.Lost or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
-			net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
+	for k = 1, 3 do
+		local g = groups[k]
+		if g then
+			net.Start(PB.Net.Units)
+			net.WriteUInt(#hb, 4)
+			for _, b in ipairs(hb) do
+				local st = b.PBState.Stats
+				net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
+				net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
+				net.WriteUInt(math.Clamp(st.Lost or 0, 0, 4095), 12)
+				net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
+				net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
+			end
+			net.WriteUInt(#Words, 4)
+			for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
+			local nMk = k > 1 and Mk.N or 0 -- markers only for players who show them
+			net.WriteUInt(nMk, 7)
+			local tac = nMk > 0 and k == 3 -- tactic words only for players who asked for them
+			net.WriteBool(tac)
+			for i = 1, nMk do
+				net.WriteUInt(Mk.Base[i], 3)
+				net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
+				net.WriteUInt(Mk.Ent[i], MAX_EDICT_BITS)
+				net.WriteUInt(Mk.Health[i], 4)
+				net.WriteUInt(Mk.Role[i], 3)
+				net.WriteBool(Mk.Eng[i])
+				net.WriteUInt(Mk.Word[i], 4)
+				net.WriteUInt(Mk.Count[i], 4)
+				net.WriteUInt(Mk.Vet[i], 2)
+				net.WriteBool(Mk.Spot[i])
+				if tac then net.WriteUInt(Mk.Tac[i], 5) end
+			end
+			net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
+			net.Send(g)
 		end
-		net.WriteUInt(#Words, 4)
-		for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
-		local map = p:GetInfoNum("pb_warmap_open", 0) ~= 0 -- the war map shows every unit and its tactic
-		local nMk = (map or p:GetInfoNum("pb_hud_units", 0) ~= 0) and Mk.N or 0 -- markers only for players who show them
-		net.WriteUInt(nMk, 7)
-		local tac = nMk > 0 and (map or p:GetInfoNum("pb_hud_tactics", 0) ~= 0) -- tactic words only for players who asked for them
-		net.WriteBool(tac)
-		for i = 1, nMk do
-			net.WriteUInt(Mk.Base[i], 3)
-			net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
-			net.WriteUInt(Mk.Ent[i], MAX_EDICT_BITS)
-			net.WriteUInt(Mk.Health[i], 4)
-			net.WriteUInt(Mk.Role[i], 3)
-			net.WriteBool(Mk.Eng[i])
-			net.WriteUInt(Mk.Word[i], 4)
-			net.WriteUInt(Mk.Count[i], 4)
-			net.WriteUInt(Mk.Vet[i], 2)
-			net.WriteBool(Mk.Spot[i])
-			if tac then net.WriteUInt(Mk.Tac[i], 5) end
-		end
-		net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
-		net.Send(p)
 	end
 end)
 

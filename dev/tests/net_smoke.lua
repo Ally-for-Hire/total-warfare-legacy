@@ -115,7 +115,7 @@ net = {
 	WriteBool = function(v) assert(type(v) == "boolean", "WriteBool needs a boolean") Op("b", v) end,
 	WriteColor = function(v) Op("c", v) end,
 	WriteData = function(v) Op("d", v) end,
-	Send = function() Queue[#Queue + 1] = Cur Cur = nil end,
+	Send = function(to) Cur.to = to Queue[#Queue + 1] = Cur Cur = nil end,
 	Broadcast = function() Queue[#Queue + 1] = Cur Cur = nil end,
 	Receive = function(name, fn) Recv[name] = fn end,
 	SendToServer = function() end,
@@ -378,7 +378,10 @@ for I = 4, 8 do Used[I] = Bases[I] end    -- all eight armies: the largest messa
 Z.GetZoneName = function() return "Bravo" end
 Now = 5000
 PB.Sched.Tasks.hud_units(Now)
-Check(Deliver("pb_units") == 2, "wire: units message sent to both HUD players and read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+local unitsMsgs, unitsTo = 0, 0
+for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
+Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
+Check(Deliver("pb_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
 
 -- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
 PB.CV = PB.CV or {}
