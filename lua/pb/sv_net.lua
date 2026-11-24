@@ -6,13 +6,18 @@
 local V, Units = PB.Vehicles, PB.Units
 local NC = PB.NetCheck
 
---- A chat line for everyone (or every editor). The last bit marks it a broadcast: a client with the PB HUD off does
---- not print those (cl_hud.lua), so a player who opted out is not sent the war's news; personal lines always show.
-function PB.Notify(text, col, adminOnly)
+--- The chat note every PB message to a player is (cl_hud.lua prints it). Broadcast marks the war's news: a client with
+--- the PB HUD off does not print those, so a player who opted out is not sent them; lines for one player always show.
+local function StartNote(text, col, broadcast)
 	net.Start(PB.Net.Note)
 	net.WriteString(string.sub(text, 1, 400))
 	net.WriteColor(col or color_white, false)
-	net.WriteBool(not adminOnly)
+	net.WriteBool(broadcast)
+end
+
+--- A chat line for everyone, or for every editor (AdminOnly).
+function PB.Notify(text, col, adminOnly)
+	StartNote(text, col, not adminOnly)
 	if adminOnly then
 		local to = {}
 		for _, p in ipairs(player.GetHumans()) do if PB.CanEdit(p) then to[#to + 1] = p end end
@@ -24,21 +29,13 @@ end
 
 function PB.NotifyPlayer(ply, text, col)
 	if not IsValid(ply) then return end
-	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(text, 1, 400))
-	net.WriteColor(col or color_white, false)
-	net.WriteBool(false)
+	StartNote(text, col, false)
 	net.Send(ply)
 end
 
-local function Reply(ply, text, bad)
-	if not IsValid(ply) then return end
-	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(text, 1, 400))
-	net.WriteColor(bad and Color(255, 110, 90) or Color(130, 230, 140), false)
-	net.WriteBool(false)
-	net.Send(ply)
-end
+--- The menu's answer to the player who clicked: green, or red when Bad.
+local REPLY_OK, REPLY_BAD = Color(130, 230, 140), Color(255, 110, 90)
+local function Reply(ply, text, bad) PB.NotifyPlayer(ply, text, bad and REPLY_BAD or REPLY_OK) end
 PB.Reply = Reply
 
 -- Where the player means to place something: under the crosshair when that is usable ground, otherwise open ground

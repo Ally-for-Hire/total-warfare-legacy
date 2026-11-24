@@ -1243,6 +1243,14 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
+		local n, where = 0, ""
+		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua", "sv_fakedrive.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("0%.09144") do n, where = n + 1, where .. " " .. f end
+		end
+		Check(n == 1 and where == " sv_unit.lua", "units: the km/h factor is written once, in sv_unit.lua (" .. n .. ":" .. where .. ")")
+	end
 	do -- the controller methods PB drives vehicles with: an ACF-3 whose controller lacks one is named, and blocks a war
 		local Full = {}
 		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Full[Name] = function() end end

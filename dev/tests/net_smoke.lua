@@ -462,6 +462,12 @@ Check(PB.UI and PB.UI.C and type(PB.UI.Row) == "function", "client: style kit lo
 dofile(Rel("lua/pb/cl_menu.lua"))
 Check(type(Concmds.pb_menu) == "function", "client: pb_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat), "client: the old !pb chat command is retired")
+do -- One writer for the chat note (review P3 "one WriteNote"): Notify, NotifyPlayer and the menu's replies share it.
+	local h = io.open(Rel("lua/pb/sv_net.lua"), "rb") local s = h:read("*a") h:close()
+	local n = 0
+	for _ in s:gmatch("net%.Start%(PB%.Net%.Note%)") do n = n + 1 end
+	Check(n == 1, "wire: the chat note is written in one place (" .. n .. ")")
+end
 do -- A player who turned the PB HUD off gets no war broadcasts in chat; messages meant for them alone still arrive.
 	local hudOn = false
 	rawset(PB.ClientCV, "Hud", { GetBool = function() return hudOn end })

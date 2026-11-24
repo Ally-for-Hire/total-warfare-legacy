@@ -124,7 +124,6 @@ function Chips.Attach(bindings, created, ctrls)
 	return live
 end
 
-local KMH = 0.09144 -- source units/s to km/h (ACF convention)
 local Idle = {}
 
 --- Drives one unit's bindings; writes an input only when its value changes.
@@ -132,7 +131,7 @@ function Chips.Drive(u)
 	local live = u.Ctrl and Chips.ByCtrl[u.Ctrl]
 	if not live then return end
 	local a = (u.Alive and u.Actions) or Idle
-	local speed = u.Vel and u.Vel:Length() * KMH or 0
+	local speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0
 	for _, b in ipairs(live) do
 		if IsValid(b.Ent) then
 			local ok, v = pcall(b.Fn, a, speed, b.Ent)

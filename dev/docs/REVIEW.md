@@ -138,7 +138,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - Write-only counters: deleted (STATE 291); Trimmed is render state and MuzzleBlocked feeds the probe. Drop load-order
   guards in hot paths once loader order holds.
 - Duplicates: ~~water test → Units.Wet~~ (done: ClearAt asks Units.Wet; the planner's dip-aware WetUnder is a different question); ~~outdoors probe → PB.Nav.Outdoors~~ (done); ~~player damage attribution → one handler~~ (done: PB_Attribution names every hitter)
-  field; one WriteNote; one Btn helper; one chip class set; one paste stats object; PB.KMH (0.09144); Units.Clock(lane,
+  field; ~~one WriteNote~~ (STATE 442: StartNote in sv_net.lua); one Btn helper; one chip class set; one paste stats object; ~~PB.KMH (0.09144)~~ (STATE 442: written once as Units.K.KMH in sv_unit.lua; a config-level PB.KMH would need every test harness's bare PB patched); Units.Clock(lane,
   ms, u); Sched.Stop(name).
 - Half-finished: ~~FD.Learned read but never written~~ (re-checked STATE 420: FD.Learned is Units.Hull, the learned hull
   table sv_unit_spawn seeds and updates). sv_general.lua:29 FormLine=false experiment → general_sim; drop always-on toggles;

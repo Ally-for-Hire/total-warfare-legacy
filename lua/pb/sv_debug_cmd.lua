@@ -74,7 +74,7 @@ end
 
 local function UnitCtx(u)
 	local g = u.Gun1
-	return { Speed = u.Vel and u.Vel:Length() * 0.09144 or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
+	return { Speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
 		HasGun = IsValid(g), NoAmmo = u.OutOfAmmo and Safe(u.OutOfAmmo, u) or false, SafeZone = PB.CV.SafeZone:GetBool() }
 end
 
