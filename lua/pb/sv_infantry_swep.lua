@@ -12,7 +12,6 @@
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector
 local Inf, Aim = PB.Infantry, PB.ATAim
 
-Inf.AT_SWEP = "weapon_acf_bazooka"
 -- The pack's shoulder launchers, fastest rocket first: SMAW 83 mm 208 m/s, panzerschreck 88 mm 110 m/s, bazooka 60 mm
 -- 82 m/s (pack 3f90fc5). AT soldiers carry every one that is installed; PB picks one per shot by target speed.
 Inf.AT_LAUNCHERS = { "weapon_acf3r_smaw", "weapon_acf_panzerschreck", "weapon_acf_bazooka" }

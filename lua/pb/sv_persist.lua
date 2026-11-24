@@ -44,7 +44,6 @@ local function Quarantine(path, why)
 	if file.Rename then file.Rename(path, path .. ".bad") end
 	print("[PB] save file " .. path .. " is unreadable (" .. why .. "): moved to " .. path .. ".bad, starting without it")
 end
-P.Quarantine = Quarantine
 
 -- Nothing is written before the map's save has been read once (P.Loaded, set by P.Load): a base spawned or changed in
 -- the first seconds (a perma-prop addon restoring its copy, an admin, a test) would otherwise save only the bases alive

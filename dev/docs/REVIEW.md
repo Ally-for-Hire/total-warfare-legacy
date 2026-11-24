@@ -129,8 +129,9 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 
 ## P3: cleanup
 
-- Dead exports: War.Say, Cmd.Yield, Sched.Elapsed, A.Pending, P.Quarantine, G.SpawnR, Inf.Price, Inf.AT_SWEP,
-  G.Count (sv_grid), Chips.Moving. Missile: MISSILE_MODEL, w_missile precache, unreachable rpg_missile fallback
+- Dead exports: ~~Sched.Elapsed, P.Quarantine, G.SpawnR, Inf.AT_SWEP, pb_soldier HoldWhenEngaged~~ (removed, STATE 401).
+  Re-checked 2026-11-23 and kept: War.Say (sv_problems), A.Pending (ambience_test), Inf.Price (sv_escort); Cmd.Yield,
+  Chips.Moving, PB_WeaponClass, Hunt.TextW no longer exist; missile precaches kept (cheap, the engine rpg_missile). Missile: MISSILE_MODEL, w_missile precache, unreachable rpg_missile fallback
   (sv_infantry_at.lua:215-224). pb_soldier: PB_WeaponClass, HoldWhenEngaged, Disposition, self.Weapons. HUD:
   Hunt.TextW/DetailW. base_spawn cfg path (sv_net.lua:238-242), RebuildSides' unused canEdit, orphan "Warm-up" header.
 - Write-only counters: deleted (STATE 291); Trimmed is render state and MuzzleBlocked feeds the probe. Drop load-order

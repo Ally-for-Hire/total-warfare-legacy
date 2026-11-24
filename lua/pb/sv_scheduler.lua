@@ -52,10 +52,6 @@ end
 --- This tick's budget in seconds (pb_budget_ms, scaled by the load governor).
 function Sched.Budget() return TickBudget end
 
-function Sched.Elapsed()
-	return SysTime() - TickStart
-end
-
 --- Registers (or replaces) a periodic task. Interval in seconds.
 function Sched.Every(name, interval, fn)
 	Sched.Tasks[name] = { Interval = interval, Next = CurTime() + math.Rand(0, interval), Fn = fn }

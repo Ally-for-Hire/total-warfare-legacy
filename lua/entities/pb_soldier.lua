@@ -437,7 +437,7 @@ function ENT:BehaveUpdate()
 	local now = CurTime()
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
 	local goal = self.Goal
-	if not goal or (NavLoaded and self.Enemy and self.HoldWhenEngaged) then
+	if not goal then
 		-- Idle or angry stance follows the enemy state every IDLE_EVERY s; a held goal is routed afresh when resumed.
 		if self.PB_Moving or now >= (self.IdleAt or 0) then self.IdleAt = now + IDLE_EVERY Act(self, false) end
 		self.SteerAt = nil
