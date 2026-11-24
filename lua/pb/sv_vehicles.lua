@@ -31,8 +31,7 @@ end
 
 function V.Load()
 	local raw = file.Read(LIB_FILE, "DATA")
-	local tbl = raw and util.JSONToTable(raw)
-	V.Library = istable(tbl) and tbl or {}
+	V.Library = PB.Packs.CleanLibrary(raw and #raw < 8e6 and util.JSONToTable(raw) or nil, SEARCH_ROOTS) -- untrusted file
 	for _, e in pairs(V.Library) do if istable(e) then e.Immobile, e.NeverMoved, e.Wedged = nil, nil, nil end end -- immobility is per map (V.Immobile), strikes per session (PB.Units.Struck)
 end
 V.Load()

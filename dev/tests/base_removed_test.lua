@@ -13,7 +13,7 @@ return function(check, root)
 	if vok then -- strikes are per session (PB.Units.Struck): a saved library forgets them on load
 		util = util or {}
 		local lib, read, json = PB.Vehicles.Library, file.Read, util.JSONToTable
-		util.JSONToTable = function() return { x = { ID = "x", Enabled = true, NeverMoved = 2, Wedged = 2 } } end
+		util.JSONToTable = function() return { x = { ID = "x", File = "advdupe2/x.txt", Root = "DATA", Enabled = true, NeverMoved = 2, Wedged = 2 } } end
 		file.Read = function() return '{"x":{"ID":"x","Enabled":true,"NeverMoved":2,"Wedged":2}}' end
 		PB.Vehicles.Load()
 		local e = PB.Vehicles.Library.x

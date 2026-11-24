@@ -100,6 +100,19 @@ oracle test failed on all 16 bundled dupes: real ACF dupes hold cycles (each par
 PB walks dupe data only through table.Copy, which tracks visited tables, so a cycle is one pointer. Do not refuse
 cycles; anything new that walks a dupe recursively must track visited tables.
 
+## Pass 7 (STATE 434): every file PB reads back from the data folder
+
+Read: sv_persist.lua (map save, learned choices), sv_brain.lua Brain.Load, sv_adapt.lua ImportAll, sv_vehicles.lua
+V.Load, sv_campaign.lua C.Clean. The map save, brains and campaign validate every field; learned choices import under
+a pcall per learner.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| V.Load took vehicles.json as it came: no size cap, entries of any type, fields of any type, and each entry's File and Root (what PB then reads) straight from the file | A damaged or edited library made code that expects tables of plain fields throw every second (state snapshot, problems list), and could point PB at any file under the game folder | Packs.CleanLibrary: string id, table entry, a .txt inside ACF's packs (GAME, data_static/) or the dupe folders (DATA), plain fields plus one level (the profile), 2000 entries, file under 8 MB. The owner's real library passes whole (21 of 21). |
+| P.Load rebuilt a saved base's colour as Vector(x or 0, ...) before ApplyConfig | A save without a colour painted the base black; a non-numeric component threw after the base had spawned | The colour goes to ApplyConfig as saved (typed and bounded there); none keeps the default. |
+| A zone named twice in a save was created twice | Duplicate zones | P.Clean keeps the first of each name. |
+| Quarantine renamed a bad save to .bad without removing an older .bad | file.Rename does not overwrite: the bad save stayed and was re-read at every map load | The older .bad is deleted first. |
+
 ## Still to audit
 
-- sv_persist.lua (saved JSON from data/) and cl_menu.lua state handling: a slower read for logic errors rather than patterns.
+- cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).

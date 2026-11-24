@@ -30,17 +30,21 @@ function P.Clean(data)
 			out.Bases[#out.Bases + 1] = { Pos = rec.Pos, Yaw = rec.Yaw or 0, Cfg = cfg }
 		end
 	end
+	local named = {} -- a zone named twice in the file is restored once (the first)
 	for _, rec in ipairs(type(data.Zones) == "table" and data.Zones or {}) do
 		if #out.Zones >= MAX_ZONES then break end
-		if type(rec) == "table" and Pos(rec.Pos) and type(rec.Name) == "string" and #rec.Name <= 32 and (rec.Radius == nil or Num(rec.Radius)) then
+		if type(rec) == "table" and Pos(rec.Pos) and type(rec.Name) == "string" and #rec.Name <= 32 and not named[rec.Name] and (rec.Radius == nil or Num(rec.Radius)) then
+			named[rec.Name] = true
 			out.Zones[#out.Zones + 1] = { Pos = rec.Pos, Name = rec.Name, Radius = rec.Radius and math.Clamp(rec.Radius, 150, 4000) or nil }
 		end
 	end
 	return out
 end
 
---- An unreadable save is moved aside (<file>.bad) so it is reported once and never retried at every map load.
+--- An unreadable save is moved aside (<file>.bad) so it is reported once and never retried at every map load. An older
+--- .bad file is replaced: file.Rename does not overwrite, and a failed rename would leave the bad save in place.
 local function Quarantine(path, why)
+	if file.Delete then file.Delete(path .. ".bad") end
 	if file.Rename then file.Rename(path, path .. ".bad") end
 	print("[PB] save file " .. path .. " is unreadable (" .. why .. "): moved to " .. path .. ".bad, starting without it")
 end
@@ -102,8 +106,7 @@ function P.Load()
 				if cfg.ID then base:SetPersistID(cfg.ID) end -- before Spawn so defaults are skipped
 				base:Spawn()
 				base:Activate()
-				cfg.Color = TVec(cfg.Color or {})
-				base:ApplyConfig(cfg)
+				base:ApplyConfig(cfg) -- types and bounds every field; a save without a colour keeps the base's default
 			end)
 			if not ok then print("[PB] a saved base could not be restored: " .. tostring(err)) end
 		end
