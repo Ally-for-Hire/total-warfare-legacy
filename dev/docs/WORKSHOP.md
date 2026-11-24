@@ -1,5 +1,10 @@
 # Workshop page (draft for the owner to publish)
 
+Before every upload: `python dev/tools/check.py --internal --gma` must end in ALL PASS. `--gma` runs the game's own
+packer (gmad) on the repo; it is the only step that catches a file gmad's whitelist refuses (2026-11-23: the new
+`LICENSE` file failed the build until addon.json ignored it). The package it builds holds 90 files: 88 Lua, the menu
+icon and the English text file. `python dev/tools/package.py` builds the drop-in folder and zip in dist/.
+
 Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
 sent anywhere. Numbers come from dev/docs/BENCH.md (measured in the owner's own game on gm_construct, 2026-11-20); update
 them there first, then here. Still to add before publishing: the trailer link, 6 captioned screenshots, and the

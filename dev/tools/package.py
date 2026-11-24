@@ -19,7 +19,8 @@ DEV = ("dev", "dist", "CLAUDE.md", ".gitignore", ".git", ".codegraph")
 # Inside shipped folders: GLuaTest specs and its extension must sit under lua/ to be found, but are dev-only.
 DEV_INSIDE = ("lua/tests", "lua/gluatest", "lua/pb/dev")
 # addon.json "ignore" must contain these so a Workshop upload matches the package.
-GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*", ".gitignore")
+# "*.md" and "LICENSE": gmad's whitelist refuses them (the licence texts ship in lua/pb/licenses.lua instead).
+GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*", ".gitignore", "*.md", "LICENSE")
 
 
 def ship_files(root=ROOT):

@@ -113,6 +113,16 @@ a pcall per learner.
 | A zone named twice in a save was created twice | Duplicate zones | P.Clean keeps the first of each name. |
 | Quarantine renamed a bad save to .bad without removing an older .bad | file.Rename does not overwrite: the bad save stayed and was re-read at every map load | The older .bad is deleted first. |
 
+## Pass 8 (STATE 435): what ships
+
+Rebuilt dist/ (package.py: 95 files, 1253 KB) and built the Workshop package with gmad (check.py --gma: 90 files, 1.2 MB;
+88 Lua, materials/pb/menu.png, resource/localization/en/pb_npc_bases.properties). Neither holds anything from dev/,
+lua/pb/dev, lua/tests or lua/gluatest; the only non-Lua files are the icon and the text file.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| The LICENSE file added in STATE 432 has no extension; gmad's whitelist refused it and the Workshop build failed. The default gate does not run gmad | The release could not have been built | addon.json ignores LICENSE; package.py requires that ignore (and *.md), so the default gate now fails without it. The licence texts reach Workshop users in lua/pb/licenses.lua. |
+
 ## Still to audit
 
 - cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).
