@@ -11,12 +11,12 @@ Inf.Missiles = Inf.Missiles or {}
 Inf.ATPending = Inf.ATPending or {}   -- ended missiles waiting for their damage/kill outcome
 Inf.ATIncoming = Inf.ATIncoming or {} -- [target key] = missiles in flight
 
-local SPEED, FUSE, LIFE, MAX_LIVE, STEP = 1900, 220, 32, 16, 0.1
+local FUSE, LIFE, MAX_LIVE, STEP = 220, 32, 16, 0.1
 Inf.ATMaxLive = MAX_LIVE
 -- Anti-armour and anti-air soldiers launch at anything they can see: the guided missile reaches pb_at_speed x
 -- (LIFE - 2) s. Past the adaptive launch range (pb_at_range x near/mid/far) only the guided missile flies far enough,
 -- so it is used there. Anti-tank missiles take speed, turn rate, aim error and penetration from the pb_at_* settings.
-function Inf.ATReach() return PB.CV.ATSpeed:GetFloat() * (LIFE - 2) end
+function Inf.ATReach() return Inf.ATSpec(Inf.ATKinds.at, "Speed") * (LIFE - 2) end
 local UP = Vector(0, 0, 1)
 local Sweep = { mask = MASK_SHOT, output = {}, filter = {} }
 local SweepOut = Sweep.output
@@ -29,13 +29,14 @@ local TEnt, TAlive, TState, Hostile, Visible = Inf.ATEnt, Inf.ATAlive, Inf.ATSta
 -- cached on first use; without one the missile ends in a plain blast (pb_at_filler).
 local KINDS = {
 	-- Law: "clos" (command to line of sight) or "pn" (proportional navigation, Nav = gain, Cone = seeker half-angle in
-	-- degrees). Turn: degrees per second the airframe can turn. Proximity: fuse on proximity (else contact only).
-	at = { Speed = SPEED, Law = "clos", Turn = 35, Model = "models/missiles/rs82.mdl", TargetPen = 400,
+	-- degrees). Turn: degrees per second the airframe can turn. AimError: the gunner's sight-line error in degrees.
+	-- Proximity: fuse on proximity (else contact only). CV: numbers read from a server setting at launch (Inf.ATSpec).
+	at = { CV = { Speed = "ATSpeed", Turn = "ATTurn", AimError = "ATAimError" }, Law = "clos", Model = "models/missiles/rs82.mdl", TargetPen = 400,
 		Warheads = { { "ACF.Missiles.UnguidedRocket.RS82", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.FoldingFinRocket.80mm", "ACF.Ammunition.HEAT" },
 			{ "ACF.Missiles.UnguidedRocket.SPG-9", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.Artillery.Type63", "ACF.Ammunition.HEAT" },
 			{ "ACF.Missiles.AntiTankGuided.AT-3", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.AntiTankGuided.Ataka", "ACF.Ammunition.HEAT" },
 			{ "ACF.Missiles.AntiTankGuided.AT-2", "ACF.Ammunition.HEAT" }, { "ACF.Missiles.AntiTankGuided.BGM-71E", "ACF.Ammunition.HEAT" } } },
-	aa = { Speed = 4500, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
+	aa = { Speed = 4500, AimError = 0, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
 		Warheads = { { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HE" }, { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HEAT" } } },
 }
 -- What the infantry warm-up pays at map start (sv_infantry_warmup.lua): live, the first guided launch cost 82 ms.
@@ -46,6 +47,11 @@ function Inf.MissileModels()
 	return out
 end
 Inf.ATKinds = KINDS
+--- A kind's number Key: its server setting when the kind names one (KINDS.at.CV), else its own.
+function Inf.ATSpec(kind, key)
+	local cv = kind.CV and kind.CV[key]
+	return cv and PB.CV[cv]:GetFloat() or kind[key]
+end
 local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
 local STANDOFFS, NO_TUNING = { 0, 0.1, 0.2, 0.3, 0.45 }, { false } -- HEAT StandoffRatio values tried for TargetPen
 local function WarheadOf(kind)
@@ -133,8 +139,7 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	if not IsValid(ent) then return false end
 	local kindKey = KindKey(ctx)
 	local kind = KINDS[kindKey]
-	local isAT = kindKey == "at"
-	local speed = isAT and PB.CV.ATSpeed:GetFloat() or kind.Speed
+	local speed = Inf.ATSpec(kind, "Speed")
 	local tp, tv = TState(t)
 	local lead = kind.Law == "pn" and Aim.LeadPoint(start, tp, tv, speed, 4) or tp
 	local dir = (Aim.Waypoint(start, lead, profile) - start):GetNormalized()
@@ -149,9 +154,9 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
 	npc:EmitSound(Inf.LAUNCH_SOUND)
 	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
-		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = isAT and PB.CV.ATTurn:GetFloat() or kind.Turn }
+		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = Inf.ATSpec(kind, "Turn") }
 	-- The gunner's error: a fixed offset of his sight line, up to pb_at_aim_error degrees, so a miss grows with range.
-	local err = isAT and PB.CV.ATAimError:GetFloat() or 0
+	local err = Inf.ATSpec(kind, "AimError")
 	if err > 0 then
 		local e = VectorRand()
 		e:Normalize()
@@ -259,7 +264,7 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 			end
 			local why, dir
 			local kind = KINDS[m.KindKey] or KINDS.at -- by name: a Lua reload replaces KINDS
-			local speed = m.Speed or SPEED
+			local speed = m.Speed
 			if now - m.Born > LIFE then
 				why = "life"
 			elseif kind.Proximity and t and pos:DistToSqr((TState(t))) < FUSE * FUSE then
@@ -267,7 +272,7 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 			else
 				-- No target (lost, dead) or no guidance: the missile flies on as it points until it hits or burns out.
 				local f = ent:GetForward()
-				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), (m.Turn or kind.Turn) * STEP)
+				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), m.Turn * STEP)
 				Sweep.start, Sweep.endpos = pos, pos + dir * (speed * STEP * 1.2)
 				Sweep.filter[1], Sweep.filter[2] = ent, m.Owner
 				util.TraceLine(Sweep)

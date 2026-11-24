@@ -113,7 +113,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   "Remove from library", "Try again", "Keep this zone (don't regenerate)", "Most vehicles for this army (global cap
   still applies)"). Every visible string through LT/PB.L (*2026-11-23: RowBtn gone; war map orders and the war map's LT text now localized, STATE 405*; RowBtn never calls LT; cl_menu.lua:338-847,
   cl_hud.lua:191,475); regenerate with dev/tools/l10n.py.
-- **P2-4 True help text.** (STATE 406: all texts checked; boot message, debug_draw decoupling and the 500 exclusion min done; the KINDS/convar fold stays open.) engage_range caps only MG-only vehicles (sv_unit.lua:583-598): apply to all or say so.
+- **P2-4 True help text.** (STATE 406: all texts checked; boot message, debug_draw decoupling and the 500 exclusion min done; STATE 408 folded the convars into KINDS (Inf.ATSpec); at_filler stays a blast-only setting.) Done. engage_range caps only MG-only vehicles (sv_unit.lua:583-598): apply to all or say so.
   at_range is base x adaptive 0.55-1.0 (1.5 light) and hunt standoff, launches limited by sight and reach (speed x 30
   s); fix sh_config.lua:38 comment. at_cooldown real range ~0.38-2.4x. debug_draw also turns on the recorder
   (sv_debug.lua:406,425): decouple; fix header "pb_debug 1". governor also scales spawn interval and budget_ms;
