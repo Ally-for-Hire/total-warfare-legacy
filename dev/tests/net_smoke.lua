@@ -186,6 +186,8 @@ PB.Units = { All = function() return FakeUnits end, Count = function() return #F
 PB.Infantry = nil
 PB.Commander = { Replan = function() end }
 PB.Convars = { max_units = { GetMin = function() return 0 end, GetMax = function() return 64 end } }
+PB.CV = PB.CV or {} -- the two rules for a player with no side (sv_netcheck.lua NC.Stance); defaults: 0 and 1
+PB.CV.PlayersHostile, PB.CV.ArmedHostile = { GetBool = function() return false end }, { GetBool = function() return true end }
 PB.War = { Calls = {}, Problems = function() return {} end, WeakestBase = function() return Bases[1] end }
 function PB.War.Start(ply, a) PB.War.Calls[#PB.War.Calls + 1] = { "start", a } if PB.War.Boom then error("boom") end end
 function PB.War.End() PB.War.Calls[#PB.War.Calls + 1] = { "end" } end

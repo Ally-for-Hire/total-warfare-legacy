@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
 - If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
 - Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.
 - A saved base with no colour is no longer restored black, and a damaged vehicle library or map save can no longer break loading.

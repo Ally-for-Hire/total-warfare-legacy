@@ -440,7 +440,15 @@ local function BuildCommand(page, panels)
 			elseif #(s.MyAggro or {}) > 0 and GetConVar("pb_hud_intel"):GetBool() then
 				sub = LT("%s treats you as an enemy for %d more seconds. Join a side and it stops.", s.MyAggro[1].Name, s.MyAggro[1].Left)
 			else
-				sub = LT("You are on nobody's side: nobody shoots you unless you attack them. Join a side to fight, or just watch.")
+				-- the server's two rules for a player with no side (replicated settings; sv_netcheck.lua NC.NeutralStance)
+				local everyone, armed = GetConVar("pb_players_hostile"), GetConVar("pb_armed_hostile")
+				if everyone and everyone:GetBool() then
+					sub = LT("You are on nobody's side: every army treats you as an enemy. Join a side to fight.")
+				elseif armed and armed:GetBool() then
+					sub = LT("You are on nobody's side: nobody shoots you on foot unless you attack, but an armed ACF vehicle of yours is a target. Join a side to fight, or just watch.")
+				else
+					sub = LT("You are on nobody's side: nobody shoots you unless you attack. Join a side to fight, or just watch.")
+				end
 			end
 		end
 		head:Set(LT("Command"), title, sub)

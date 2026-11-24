@@ -475,6 +475,16 @@ end
 local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
 local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
 
+--- What a player with no side is told about being shot at, true for the settings: everyone is a target
+--- (pb_players_hostile), or only an attacker and, with pb_armed_hostile (the default), their armed ACF vehicle.
+function NC.NeutralStance(playersHostile, armedHostile)
+	if playersHostile then return "Every army treats everyone without a side as an enemy." end
+	if armedHostile then return "Nobody shoots you on foot unless you attack; an armed ACF vehicle of yours is a target until you join a side." end
+	return "Nobody shoots you unless you attack."
+end
+--- NC.NeutralStance for this server's settings.
+function NC.Stance() return NC.NeutralStance(PB.CV.PlayersHostile:GetBool(), PB.CV.ArmedHostile:GetBool()) end
+
 --- The methods of ACF-3's All-In-One controller (acf_controller) that PB drives every vehicle with. NC.ControllerLacks
 --- names the first one a controller's entity table does not have, or nil (also for no table: no controller at all is
 --- another problem row). An ACF-3 of another version would otherwise fail on every vehicle, every tick. Not listed:

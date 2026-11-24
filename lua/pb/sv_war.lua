@@ -62,7 +62,7 @@ function War.Start(ply, args, fromPending)
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
 	local camp = PB.Campaign and PB.Campaign.Load()
 	if camp and #camp.Sides > 0 and PB.Notify then PB.Notify(PB.Campaign.Summary(camp), Color(255, 220, 90)) end
-	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Hold C and open PB Command to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". " .. NC.Stance() .. " Hold C and open PB Command to join a side.", false)
 	return made
 end
 
@@ -204,9 +204,7 @@ end)
 hook.Add("PlayerInitialSpawn", "PB_Welcome", function(ply)
 	timer.Simple(12, function()
 		if not IsValid(ply) or #PB.ActiveBases() < 2 then return end
-		local stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
-			or "Their units ignore you until you attack them."
-		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Hold C and open PB Command to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
+		PB.NotifyPlayer(ply, "A war is running on this map. " .. NC.Stance() .. " Hold C and open PB Command to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 

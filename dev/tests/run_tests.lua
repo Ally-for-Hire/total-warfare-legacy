@@ -1243,6 +1243,20 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- what a player with no side is told: true for the server's settings (pb_armed_hostile 1, the default, makes a
+		-- neutral player's armed ACF vehicle a target, so "nobody shoots you unless you attack" is only true on foot)
+		local foot, armed, all = NC.NeutralStance(false, false), NC.NeutralStance(false, true), NC.NeutralStance(true, true)
+		Check(foot:find("unless you attack", 1, true) ~= nil and not foot:find("vehicle", 1, true), "stance: with armed vehicles left alone, only attacking provokes")
+		Check(armed:find("on foot", 1, true) ~= nil and armed:find("armed ACF vehicle", 1, true) ~= nil, "stance: by default an armed ACF vehicle is a target and the player is told")
+		Check(all:find("everyone without a side", 1, true) ~= nil and NC.NeutralStance(true, false) == all, "stance: pb_players_hostile 1 says everyone is a target")
+		local n = 0
+		for _, f in ipairs({ "sv_war.lua", "sv_net.lua", "cl_menu.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("[Nn]obody shoots you unless you attack them") do n = n + 1 end
+			for _ in s:gmatch("ignore you until you attack them") do n = n + 1 end
+		end
+		Check(n == 0, "stance: no message promises safety without the armed-vehicle rule (" .. n .. " left)")
+	end
 	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		local hud, sol = Src("lua/pb/cl_hud.lua"), Src("lua/entities/pb_soldier.lua")
