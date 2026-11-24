@@ -140,11 +140,12 @@ function NC.CleanConfig(cfg, isInfantryKind)
 			x = NC.Num(c.x or c[1], 0, 1, 1), y = NC.Num(c.y or c[2], 0, 1, 1), z = NC.Num(c.z or c[3], 0, 1, 1),
 		}
 	end
-	out.Alliance = NC.Int(cfg.Alliance, 0, 99)
-	out.Difficulty = NC.Int(cfg.Difficulty, 1, 4)
-	out.MaxUnits = NC.Int(cfg.MaxUnits, 0, 32)
-	out.Exclusion = NC.Num(cfg.Exclusion, 300, 20000)
-	out.Income = NC.Num(cfg.Income, 0, 10)
+	local lValue = PB.BaseLimits
+	out.Alliance = NC.Int(cfg.Alliance, lValue.Alliance[1], lValue.Alliance[2])
+	out.Difficulty = NC.Int(cfg.Difficulty, lValue.Difficulty[1], lValue.Difficulty[2])
+	out.MaxUnits = NC.Int(cfg.MaxUnits, lValue.MaxUnits[1], lValue.MaxUnits[2])
+	out.Exclusion = NC.Num(cfg.Exclusion, lValue.Exclusion[1], lValue.Exclusion[2])
+	out.Income = NC.Num(cfg.Income, lValue.Income[1], lValue.Income[2])
 	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
 	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
 	if type(cfg.AutoDiff) == "boolean" then out.AutoDiff = cfg.AutoDiff end

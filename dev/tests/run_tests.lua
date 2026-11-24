@@ -108,7 +108,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
 	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
-	SavedPB.CVInfo, SavedPB.InfantryKinds = PB.CVInfo, PB.InfantryKinds
+	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = PB.CVInfo, PB.InfantryKinds, PB.BaseLimits
 	setmetatable(SavedPB.CV, { __index = PB.CV })
 	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
 	local Allowed = PB.Allowed
@@ -1093,6 +1093,15 @@ do
 	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
 	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
 	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+	do -- the base form's sliders and the server clamp read one table, so Apply never silently cuts a saved value
+		local L = PB.BaseLimits or {}
+		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
+		local ok = L.Exclusion ~= nil
+		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
+		local H = io.open(Root .. "lua/pb/cl_menu.lua", "rb") local Src = H:read("*a") H:close()
+		Check(ok and Src:find("PB.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
+			"net: base form sliders and CleanConfig share PB.BaseLimits")
+	end
 
 	-- convars
 	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }

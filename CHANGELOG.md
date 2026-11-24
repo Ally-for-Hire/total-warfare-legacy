@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Applying a base's settings in the menu no longer cuts a safe radius, income or alliance number that was set outside the old slider range.
 - A broken squad riding a vehicle no longer surrenders while still sitting on it.
 - Prisoners and crews walking home no longer defuse mines or build forts on the way.
 - Kill feed wording ("Blue soldier", "Red MBT") can be translated like the rest of the HUD.

@@ -97,7 +97,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   vars. Live-apply callbacks: pb_vnav gates each VN.Request; pb_nav_source validated with a warning; pb_infantry 0
   recalls/despawns or says "stops new squads". Hide pb_live_focus from docs. New names may use pb_perf_*, pb_inf_*,
   pb_debug_* with old names as aliases.
-- **P2-2 Data-driven menu.** One PB.MenuSpec drives Rules, My HUD and the Bases form (Fields iterated by Cfg, Fill
+- **P2-2 Data-driven menu.** *(ranges verified 2026-11-23: rule sliders read cv:GetMin/GetMax; the Bases form and NC.CleanConfig share PB.BaseLimits, STATE 404.)* One PB.MenuSpec drives Rules, My HUD and the Bases form (Fields iterated by Cfg, Fill
   and the enable list; three hand-synced lists today at cl_menu.lua:499-575); infantry combo from PB.Infantry.Kinds;
   ranges from the registry or GetMin/GetMax; refresh each state tick. Fixes slider/cvar range mismatches (max_units
   64/128, capture_time 180/600, engage_range 40000/60000, spawn_exclusion 12000/20000, wreck_time 300/600, budget_ms

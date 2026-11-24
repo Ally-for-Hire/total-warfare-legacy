@@ -138,6 +138,7 @@ for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
 do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
 	local F = assert(io.open("lua/pb/sh_config.lua")) local Src = F:read("*a") F:close()
 	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
+	PB.BaseLimits = assert(loadstring("return " .. Src:match("PB%.BaseLimits = (%b{})")))() -- the Bases form's slider ranges
 	-- PB.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
 	assert(loadstring(Src:match("(function PB%.L%(.-\nend)\n")))()
 	language = language or { GetPhrase = function(name) return name end } -- no translations loaded: every phrase falls back

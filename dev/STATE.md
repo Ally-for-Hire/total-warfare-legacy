@@ -417,6 +417,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 401 | Condense: dead code from REVIEW.md P3 removed after an exact definition/use scan (lua + dev tests): Sched.Elapsed, the P.Quarantine and G.SpawnR exports, Inf.AT_SWEP, and pb_soldier's HoldWhenEngaged clause (read, never set: the condition was always false). sv_nav vs sv_vnav checked: different jobs (people-sized graph vs vehicle lane lattice that falls back to it), shared helpers already in sv_graph; no merge. Remaining unused-by-lua exports are test hooks (F.Reset, G.Invalidate, Sched.Paused, ...). | done |
 | 402 | Condense: the rest of REVIEW.md P3. base_spawn's config branch was dead (the menu sends {} and configures through base_update), removed; sv_infantry.lua's orphan Warm-up header (the code moved to sv_infantry_warmup.lua) is now a one-line pointer. Kept with reasons: pb_soldier Disposition/Give stubs (NPC API for other addons), the rpg_missile fallback (pb_missile absent). REVIEW P3 dead-exports list is now closed. | done |
 | 403 | Condense/one source of truth: PB.Types.*.Capturer ("preferred for fast, uncontested captures") was documented but read nowhere, while PhasePressure hard-coded the same three classes (LT, Transport, IFV get a 0.7 cost factor); it now reads the flag, so editing the type table changes the probes (behaviour unchanged today). REVIEW P1-9 items checked: Nav.PathCache gone, flood copies already Graph.Label. | done |
+| 404 | Works as intended: the Bases form's sliders were narrower than the server clamp (Alliance 0-20 vs 0-99, Safe radius 500-12000 vs 300-20000, Income 0-5 vs 0-10), so a base saved outside them was shown clamped and Apply silently cut it. One PB.BaseLimits table (sh_config.lua) now drives both NC.CleanConfig and the form; run_tests and net_smoke load it from sh_config itself. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1185,6 +1186,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 404 the Bases form and the server clamp share PB.BaseLimits (no silent cut on Apply).
 - 2026-11-23: STATE 403 pressure probes read PB.Types Capturer instead of a hard-coded class list.
 - 2026-11-23: STATE 402 condense: REVIEW P3 finished (dead base_spawn cfg branch, orphan header).
 - 2026-11-23: STATE 401 condense: dead exports removed; nav vs vnav are distinct, not merged.
