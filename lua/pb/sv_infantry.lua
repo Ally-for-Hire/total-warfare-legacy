@@ -248,10 +248,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	return npc
 end
 
--- Warm-up ---------------------------------------------------------------------------------------------
--- The engine loads models, weapons and AI data the first time an NPC of a kind spawns: 0.4-1.8 s per kind, and
--- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
-
+-- Warm-up (the engine's first-spawn cost per NPC kind, paid once at map start) lives in sv_infantry_warmup.lua.
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
 --- (default: the role's squad size). Returns the squad or nil.

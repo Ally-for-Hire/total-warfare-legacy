@@ -221,7 +221,7 @@ Commands.sub = function(ply, args)
 	end
 end
 
-Commands.base_spawn = function(ply, args)
+Commands.base_spawn = function(ply)
 	if #PB.ActiveBases() >= NC.MaxBases then return Reply(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
 	local pos, tr = AimPos(ply)
 	if not tr.Hit then return Reply(ply, "There is no ground in front of you. Face open ground and try again.", true) end
@@ -235,12 +235,7 @@ Commands.base_spawn = function(ply, args)
 	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
 	base:Spawn()
 	base:Activate()
-	base.PBState.OwnerSID = ply:SteamID64()
-	local cfg = NC.CleanConfig(args.cfg, InfantryKind)
-	if cfg then
-		if cfg.Color then cfg.Color = Vector(cfg.Color.x, cfg.Color.y, cfg.Color.z) end
-		base:ApplyConfig(cfg)
-	end
+	base.PBState.OwnerSID = ply:SteamID64() -- configured afterwards in the menu (base_update)
 	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
 end
 
