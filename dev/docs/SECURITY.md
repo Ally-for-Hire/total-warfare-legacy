@@ -79,8 +79,11 @@ pb_missile are not spawnable. pb_base Use opens PB's own menu for the user.
 | The ACF lethal-check hook wrapper was installed by its own timer, outside the patch registry | Not restored on ShutDown; ignored pb_compat_patches | Registry entry acf_lethal: watched, restored, switched off with the rest. |
 | PB.Notify broadcasts (round, campaign, territory news) were printed to every player's chat, also with the PB HUD off | Chat noise for players who opted out | The note carries a broadcast bit; a client with pb_hud 0 does not print broadcasts. Personal lines always show. |
 
-For the owner: PB itself has no licence file yet (dev/docs/WORKSHOP.md lists it as still to pick). AdvDupe2's own
-licence was not read (not installed here): confirm that a credited reimplementation needs nothing more.
+Follow-up (STATE 432, owner: "give it MITs license"): PB is MIT (LICENSE; holder written as "PB NPC Bases
+contributors", the owner may put a name there). AdvDupe2's licence was read on GitHub (wiremod/advdupe2 LICENSE): Apache
+License 2.0, no NOTICE file. Whether following its paste procedure makes PB's paster a derivative work is a legal
+question; PB complies as if it were: the three files name the licence, say they were changed, and the full Apache 2.0
+text ships in lua/pb/licenses.lua (comments only) with PB's and ACF-3's MIT texts.
 
 ## Still to audit
 

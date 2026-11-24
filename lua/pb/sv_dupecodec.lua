@@ -1,4 +1,6 @@
--- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2) defines this file format; the reader is PB's own code.
+-- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0
+-- (text: lua/pb/licenses.lua, or http://www.apache.org/licenses/LICENSE-2.0). This file is PB's code written following
+-- AdvDupe2's decoder and file format, and is treated as derived from it in part; it was changed for PB as described below.
 -- Pure-Lua reader for AdvDupe2 revision-5 dupe files. Format: dev/docs/PASTE.md section 1.
 --
 -- Replaces AdvDupe2.Decode for PB: AD2 writes the decompressed bytes to data/ad2temp.txt and reads them back one

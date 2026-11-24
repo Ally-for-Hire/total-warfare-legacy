@@ -186,3 +186,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
+
+## Licence
+
+PB NPC Bases is released under the MIT License (`LICENSE`). Third-party credits (ACF-3, MIT; AdvDupe2, Apache 2.0) are
+in `NOTICE.md`; the full licence texts ship with the code in `lua/pb/licenses.lua`.

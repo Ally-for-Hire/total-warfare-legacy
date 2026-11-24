@@ -2,8 +2,8 @@
 
 Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
 sent anywhere. Numbers come from dev/docs/BENCH.md (measured in the owner's own game on gm_construct, 2026-11-20); update
-them there first, then here. Still to add before publishing: the trailer link, 6 captioned screenshots, the licence the
-owner picks, and the required-items links on the Workshop page itself.
+them there first, then here. Still to add before publishing: the trailer link, 6 captioned screenshots, and the
+required-items links on the Workshop page itself. Licence: MIT (owner, 2026-11-23; LICENSE, NOTICE.md); say so on the page.
 
 ```
 [h1]PB NPC Bases: armies of ACF tanks that fight each other, and you[/h1]
