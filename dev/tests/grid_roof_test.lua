@@ -53,6 +53,21 @@ return function(check, root)
 	check(r2 ~= nil and s2 < 420 and (2 * math.ceil(r2 / s2) + 1) ^ 2 <= 160 * 160, "grid refine: a mid-sized map too, within the sample budget")
 	check(nav.GridRefine(20000, 420) == nil and nav.GridRefine(30000, 840) == nil, "grid refine: a big map keeps its first grid")
 	check(nav.GridRefine(0, 420) == nil and nav.GridRefine(nil, 420) == nil, "grid refine: no ground, no second pass")
+	-- Ground too small to drive on is walked: its links are tested with a soldier's box, not a vehicle's.
+	-- Decided by what the grid shows, not by size: a vehicle-hull grid in pieces (largest under 0.4 of it) that a
+	-- soldier's box at least doubles (ttt_roy_the_ship: 117 nodes in 53 pieces, the largest 18).
+	check(nav.GridFootOnly(18, 117, 60) == true and nav.GridFootOnly(100, 117, 110) == false and nav.GridFootOnly(18, 117, 25) == false
+		and nav.GridFootOnly(0, 0, 0) == false, "grid refine: ground a vehicle hull leaves in pieces links with a soldier's hull")
+	local wsrc = io.open(root .. "lua/pb/sv_war_place.lua", "rb"):read("*a")
+	check(wsrc:find("Nav.FootOnly", 1, true) ~= nil, "grid refine: a map linked on foot fields no vehicles")
+	-- A stairway (rise 0.7 of the run) links on foot and not for a vehicle.
+	local flat = function() return true end
+	local stairGround = function(x, y) return Vector(x, y, 49) end
+	local lo, hi = Vector(0, 0, 0), Vector(140, 0, 98)
+	check(nav.GridLink(lo, hi, 140, flat, stairGround, nav.FOOT_GRADE) == true and nav.GridLink(lo, hi, 140, flat, stairGround) == false,
+		"grid refine: a stairway links for soldiers, not for vehicles")
+	local s2src = io.open(root .. "lua/pb/sv_nav.lua", "rb"):read("*a")
+	check(s2src:find("FOOT_MINS", 1, true) ~= nil and s2src:find("Nav.GridFootOnly(", 1, true) ~= nil and s2src:find("Nav.FootOnly = ", 1, true) ~= nil, "grid refine: the build uses it")
 	util.PointContents, CONTENTS_SOLID, CONTENTS_WATER = spc, scs, scw
 	-- A map with no player spawns centers the grid on gameplay anchors (emp_fuel_a3_2013: ground at z -8500, the origin
 	-- fallback traced 2500..-4000 and hit only sky, 0 nodes).

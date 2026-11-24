@@ -173,6 +173,9 @@ hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
 		local Key = "tk_" .. (IsValid(Att) and Att:GetClass() or "none") .. "_" .. (IsValid(Inf) and Inf:GetClass() or "none")
 		C[Key] = (C[Key] or 0) + 1
 	end
+	-- Soldiers lost to the other side (an infantry-only war fires no ACF gun: this is its sign of a fight).
+	C.inf_lost = (C.inf_lost or 0) + 1
+	if S and PB.BasesHostile(S, Sq.Base) then C.inf_lost_enemy = (C.inf_lost_enemy or 0) + 1 end
 end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	-- kills_all: vehicle kills plus deaths whose last damage came from infantry rockets/missiles (credited to no unit).

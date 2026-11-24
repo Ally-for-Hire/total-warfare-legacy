@@ -224,7 +224,7 @@ end
 function War.MeasureMap()
 	local cands = NavCandidates(nil, nil)
 	local extent = cands and #cands > 0 and NC.Extent(cands) or nil
-	PB.MapExtent, PB.MapScale, PB.MapVehicles = extent, NC.WarScale(extent), NC.WarVehicles(extent)
+	PB.MapExtent, PB.MapScale, PB.MapVehicles = extent, NC.WarScale(extent), NC.WarVehicles(extent) and not PB.Nav.FootOnly
 	print(string.format("[PB] map size: %s u of open ground, war scale %.2f%s", extent and math.floor(extent) or "unmeasured", PB.MapScale,
 		PB.MapVehicles and "" or " (too small to drive on: infantry only)"))
 	return extent

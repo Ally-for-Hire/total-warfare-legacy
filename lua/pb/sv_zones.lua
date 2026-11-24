@@ -121,11 +121,13 @@ function Generate()
 	for _, b in ipairs(bases) do centroid:Add(b:GetPos()) end
 	centroid:Div(#bases)
 
-	local radius = PB.CV.ZoneRadius:GetFloat()
+	local exclusion = 0
+	for _, b in ipairs(bases) do exclusion = math.max(exclusion, b:GetExclusion()) end
+	local radius, pad, minSpacing = PB.NetCheck.ZoneFit(PB.CV.ZoneRadius:GetFloat(), longest > 0 and longest or math.huge, exclusion)
 	local candidates = {}
 	local stride = math.max(1, math.floor(nav.Count / 4000))
 	for n = 1, nav.Count, stride do
-		if compOf[n] == comp and OutsideExclusions(nav.Pos[n], radius) then
+		if compOf[n] == comp and OutsideExclusions(nav.Pos[n], pad) then
 			candidates[#candidates + 1] = nav.Pos[n]
 		end
 	end
@@ -145,7 +147,6 @@ function Generate()
 	-- Spread scale: farther-apart bases => more spread allowed.
 	local spread = 4000
 	for _, b in ipairs(bases) do spread = math.max(spread, b:GetPos():Distance(centroid)) end
-	local minSpacing = math.max(radius * 2.4, 1400)
 	-- Lanes: each pair of bases spans a band; a candidate pays for its offset from the nearest band beyond LaneW.
 	local lanes = {}
 	for i = 1, #bases do

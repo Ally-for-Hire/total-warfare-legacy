@@ -92,6 +92,7 @@ dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_field.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_route.lua")
+dofile(Root .. "lua/pb/sv_netcheck.lua") -- zone sizes (NC.ZoneFit)
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
@@ -1168,8 +1169,23 @@ do
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
 	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
-	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
+	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(2000, 2500) == 600, "war: safe radius shrinks on small maps")
+	-- On a tiny map (bases a few hundred units apart) a 600 u radius covered the whole map: no zone fitted between the
+	-- bases and, with nobody ever outside their own base, nobody fired. The radius stays under half the gap.
+	Check(NC.ExclusionFor(400, 2500) <= 400 * 0.45 and NC.ExclusionFor(400, 2500) >= 100 and NC.ExclusionFor(1000, 2500) <= 450
+		and NC.ExclusionFor(1500, 2500) == 600, "war: on a tiny map the safe radius leaves ground between the bases (" .. NC.ExclusionFor(400, 2500) .. ")")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
+	-- Zones fit the gap: the capture radius, the margin outside a base's safe radius and the spacing between zones all
+	-- shrink with it, so the midpoint between two bases is always a candidate (bases 420 u apart got no zone at all).
+	do
+		local R, Pad, Gap = NC.ZoneFit(650, 20000, 2500)
+		Check(R == 650 and Pad == 650 and Gap == 1560, "zones: a big map keeps the configured sizes")
+		local Excl = NC.ExclusionFor(420, 2500)
+		R, Pad, Gap = NC.ZoneFit(650, 420, Excl)
+		Check(R >= 100 and R <= 420 * 0.4 and Excl + Pad < 210 and Gap < 210 and Pad >= 0, "zones: sizes fit a 420 u gap (" .. R .. ", " .. Pad .. ", " .. Gap .. ")")
+		R, Pad, Gap = NC.ZoneFit(650, 3000, NC.ExclusionFor(3000, 2500))
+		Check(R == 650 and 900 + Pad < 1500 and Gap < 1500, "zones: the midpoint of a 3000 u gap is a candidate")
+	end
 
 	local Cands, Comps = {}, {}
 	for X = 0, 9 do for Y = 0, 9 do Cands[#Cands + 1] = { x = X * 1000, y = Y * 1000 } Comps[#Cands] = (X < 5) and 1 or 2 end end

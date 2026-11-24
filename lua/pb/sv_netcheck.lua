@@ -285,9 +285,20 @@ function NC.WarAxis(cands, cx, cy, half, rnd)
 	return good[(rnd or math.random)(#good)] or 0
 end
 
---- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
+--- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between
+--- (0.3 of the gap, at least 600 u), and under half the gap on a tiny one: there a 600 u radius covered the whole map,
+--- so no zone fitted and nobody ever stood outside their own base to be shot at.
 function NC.ExclusionFor(dist, default)
-	return min(default, max(600, dist * 0.3))
+	return min(default, max(min(600, dist * 0.4), dist * 0.3))
+end
+
+--- Zone sizes that fit between bases Longest apart whose safe radius is Exclusion. Returns the capture radius (Radius,
+--- no more than 0.35 of the gap), the margin a zone keeps outside a safe radius (half of what is left before the
+--- midpoint, so the midpoint always qualifies) and the least distance between a zone and any base or other zone.
+function NC.ZoneFit(radius, longest, exclusion)
+	local r = min(radius, max(100, longest * 0.35))
+	local pad = min(r, max(0, longest * 0.5 - exclusion) * 0.5)
+	return r, pad, min(max(r * 2.4, 1400), longest * 0.45)
 end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).

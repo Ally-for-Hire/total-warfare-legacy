@@ -30,7 +30,7 @@ def row(folder, tag):
     out.update(extent=c.get("map_extent", -1), scale=c.get("map_scale", -1), vehicles=c.get("map_vehicles", 1), nav=c.get("nav_source", "?"),
                nodes=c.get("nav_nodes", 0), cap_units=c.get("cap_units", -1), cap_squads=c.get("cap_squads", -1), bases=c.get("end_bases", 0),
                zones=c.get("end_zones", 0), units=c.get("end_units", 0), squads=c.get("end_squads", 0), npcs=c.get("end_npcs", 0),
-               errors=len(errors), reason=d.get("reason"), shots=c.get("shots", 0), caps=c.get("caps", 0))
+               errors=len(errors), reason=d.get("reason"), shots=c.get("shots", 0), caps=c.get("caps", 0), inf_lost=c.get("inf_lost_enemy", 0))
     m = re.search(r"war_start: (\w+)", text)
     started = m and m.group(1) == "placed"
     why = []
@@ -58,13 +58,13 @@ def main(argv):
     if "--json" in argv:
         print(json.dumps(rows, indent=1))
         return 0
-    print(f"{'map':32} {'ok':3} {'extent':>7} {'scale':>5} {'nav':8} {'capU':>4} {'capSq':>5} {'bases':>5} {'zones':>5} {'units':>5} {'squads':>6} {'shots':>6}  why")
+    print(f"{'map':32} {'ok':3} {'extent':>7} {'scale':>5} {'nav':8} {'capU':>4} {'capSq':>5} {'bases':>5} {'zones':>5} {'units':>5} {'squads':>6} {'shots':>6} {'caps':>4} {'infK':>4}  why")
     for r in sorted(rows, key=lambda r: (r.get("extent") or -1)):
         if "extent" not in r:
-            print(f"{r['map']:32} {'NO':3} {'':>7} {'':>5} {'':8} {'':>4} {'':>5} {'':>5} {'':>5} {'':>5} {'':>6} {'':>6}  {r['why']}")
+            print(f"{r['map']:32} {'NO':3} {'':>7} {'':>5} {'':8} {'':>4} {'':>5} {'':>5} {'':>5} {'':>5} {'':>6} {'':>6} {'':>4} {'':>4}  {r['why']}")
             continue
         print(f"{r['map']:32} {'ok' if r['ok'] else 'NO':3} {r['extent']:>7} {r['scale']:>5.2f} {str(r['nav'])[:8]:8} {r['cap_units']:>4} {r['cap_squads']:>5} "
-              f"{r['bases']:>5} {r['zones']:>5} {r['units']:>5} {r['squads']:>6} {r['shots']:>6}  {r['why']}")
+              f"{r['bases']:>5} {r['zones']:>5} {r['units']:>5} {r['squads']:>6} {r['shots']:>6} {r['caps']:>4} {r['inf_lost']:>4}  {r['why']}")
     good = sum(1 for r in rows if r["ok"])
     print(f"{good} of {len(rows)} maps ok")
     return 0

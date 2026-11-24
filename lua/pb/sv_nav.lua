@@ -147,6 +147,7 @@ function Nav.WetLinks(g, water)
 end
 
 local function Finalize(g, source)
+	if source ~= "grid" then Nav.FootOnly = false end
 	-- Connected components (so zones/goals are only chosen where a base can actually drive).
 	local comp, nextComp, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
 	local largest = 0
@@ -449,8 +450,8 @@ end
 --- 29 degree ridge faces flipped light vehicles; ws48: capping each half's own rise cut every even slope). A crest between
 --- two nodes is no wall.
 Nav.GRID_BEND_GRADE = 0.3
-function Nav.GridLink(a, b, spacing, clear, ground)
-	local lim = spacing * 0.55
+function Nav.GridLink(a, b, spacing, clear, ground, grade)
+	local lim = spacing * (grade or 0.55) -- Grade: the steepest link (rise over Spacing); a stairway needs FOOT_GRADE
 	if math.abs(a.z - b.z) >= lim then return false, "dz" end
 	-- The ground between: a clear trace above both nodes says nothing about a gorge under it (live ws57 emp_blackmountain:
 	-- vehicles off mountain roads, 300-600 u down). Water there is left to the wet links (Nav.WetLinks).
@@ -473,6 +474,22 @@ end
 --- that grid's. Returns the reach and spacing to lay it again with (one coarse cell of margin, at least
 --- GRID_FINE_SPACING, a hull's width), or nil when the ground is big (over GRID_FINE_MAX_HALF) or the gain is under 2x.
 Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
+-- Small ground a vehicle hull leaves in pieces is fought over on foot: its links are tested with a soldier's box
+-- (FOOT_MINS, FOOT_MAXS), so corridors, decks and stairways connect, and the war fields no vehicles (Nav.FootOnly).
+Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN = 0.4, 2
+Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
+local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
+--- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the same grid
+--- linked on foot.
+function Nav.GridFootOnly(hullLargest, hullCount, footLargest)
+	return hullCount > 0 and hullLargest < hullCount * Nav.FOOT_MAIN_SHARE and footLargest >= hullLargest * Nav.FOOT_GAIN
+end
+local function Largest(g)
+	local _, n, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
+	local best = 0
+	for i = 1, n do if sizes[i] > best then best = sizes[i] end end
+	return best
+end
 function Nav.GridRefine(halfExtent, spacing)
 	if not halfExtent or halfExtent <= 0 or halfExtent > Nav.GRID_FINE_MAX_HALF then return nil end
 	local reach = halfExtent + spacing
@@ -483,6 +500,7 @@ end
 
 local function BuildFromGrid()
 	local centers, src = GridCenters()
+	Nav.FootOnly = false
 	print(string.format("[PB] Nav: grid centered on %d %s", #centers, src))
 	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
 	for _, c in ipairs(centers) do
@@ -495,8 +513,9 @@ local function BuildFromGrid()
 	local top, bottom = maxZ + 2500, minZ - 4000
 	local fails
 
-	-- One grid: samples every Spacing over Half cells each way from Mid, linked. Returns the graph.
-	local function Lay(mid, half, spacing)
+	-- One grid: samples every Spacing over Half cells each way from Mid, linked (Foot: with a soldier's box). Returns
+	-- the graph.
+	local function Lay(mid, half, spacing, foot)
 	local g, index = NewGraph(), {}
 	fails = { miss = 0, sky = 0, roof = 0, steep = 0, wet = 0 }
 
@@ -515,8 +534,8 @@ local function BuildFromGrid()
 	end
 
 	local hullTr = {}
-	local hullData = { mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
-	local up = Vector(0, 0, 40)
+	local hullData = { mins = foot and FOOT_MINS or HULL_MINS, maxs = foot and FOOT_MAXS or HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
+	local up = Vector(0, 0, foot and 20 or 40)
 	local function Clear(p, q)
 		hullData.start, hullData.endpos = p + up, q + up
 		util_TraceHull(hullData)
@@ -533,7 +552,7 @@ local function BuildFromGrid()
 						if dxValue == 1 or dyValue == 1 then
 							local b = index[(gx + dxValue) * 1024 + gy + dyValue]
 							if b then
-								local ok, why = Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround)
+								local ok, why = Nav.GridLink(g.Pos[a], g.Pos[b], spacing, Clear, Nav.GridGround, foot and Nav.FOOT_GRADE or nil)
 								if ok then
 									Link(g, a, b)
 									Link(g, b, a)
@@ -566,8 +585,21 @@ local function BuildFromGrid()
 		end
 		local fineReach, fineSpacing = Nav.GridRefine(math.max(x1 - x0, y1 - y0) / 2, spacing)
 		if fineReach then
-			local fine = Lay(Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing), fineSpacing)
-			if fine.Count > g.Count then g, spacing = fine, fineSpacing end
+			local fineMid, fineHalf = Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing)
+			local fine = Lay(fineMid, fineHalf, fineSpacing)
+			if fine.Count > g.Count then
+				g, spacing = fine, fineSpacing
+				local hullLargest = Largest(fine)
+				if hullLargest < fine.Count * Nav.FOOT_MAIN_SHARE then
+					local foot = Lay(fineMid, fineHalf, fineSpacing, true)
+					local footLargest = Largest(foot)
+					if Nav.GridFootOnly(hullLargest, fine.Count, footLargest) then
+						g, Nav.FootOnly = foot, true
+						print(string.format("[PB] Nav: a vehicle cannot cross this ground (largest piece %d of %d nodes); linked on foot (largest piece %d)",
+							hullLargest, fine.Count, footLargest))
+					end
+				end
+			end
 		end
 	end
 	if g.Count == 0 then
