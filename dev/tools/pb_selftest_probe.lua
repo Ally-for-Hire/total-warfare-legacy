@@ -157,8 +157,9 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 			table.concat(Parts, " "), (debug.traceback("", 2) or ""):gsub("\n", " <"))
 	end
 end)
--- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side.
-hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
+-- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side. PB_NPCKilled, not
+-- OnNPCKilled: PB's own listener there returns a value (no kill feed for soldiers), which ends the hook call.
+hook.Add("PB_NPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
 	local Sq = NPC.PB_Squad
 	if not Sq then return end
 	local function SideOf(E)

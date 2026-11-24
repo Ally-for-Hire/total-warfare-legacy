@@ -407,7 +407,7 @@ local function GridCenters()
 end
 
 -- A grid column's ground. A down-trace that starts above the map (in the void) stops on the world shell's outer face,
--- where the point just above is CONTENTS_SOLID: step GRID_ROOF_SKIP through that roof and trace again, at most
+-- where the point just above is CONTENTS_SOLID: step GRID_ROOF_SKIP into that roof and trace again, at most
 -- GRID_ROOF_STEPS times.
 Nav.GRID_ROOF_STEPS, Nav.GRID_ROOF_SKIP = 8, 64
 local GgOut = {}
@@ -430,7 +430,10 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		local c = util.PointContents(GgUp)
 		-- Met from the void (solid just above the hit): the shell's roof, a sky ceiling included. On a map whose sky is
 		-- lower than Top every column starts above it, and refusing "sky" first left such maps with no ground at all.
-		if GgOut.StartSolid or bit.band(c, CONTENTS_SOLID) ~= 0 then
+		-- A trace that starts inside a brush and leaves it (FractionLeftSolid) has already landed on what is under it:
+		-- a sky brush hundreds of units thick is passed in one trace, not GRID_ROOF_SKIP at a time.
+		local solidAbove = bit.band(c, CONTENTS_SOLID) ~= 0
+		if solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
 			if z <= bottom then return nil, "roof" end
 		elseif GgOut.HitSky then
@@ -605,6 +608,17 @@ local function BuildFromGrid()
 	if g.Count == 0 then
 		print(string.format("[PB] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
 			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))
+		-- What the column over the first center met on its way down, for whoever reads the console.
+		local c, z, steps = centers[1], top, {}
+		local out = {}
+		for _ = 1, 6 do
+			util_TraceLine({ start = Vector(c.x, c.y, z), endpos = Vector(c.x, c.y, bottom), mask = MASK_SOLID_BRUSHONLY, output = out })
+			steps[#steps + 1] = string.format("from %d: %s z %d%s%s, left solid at %.3f, above %d", z, out.Hit and "hit" or "no hit", out.HitPos.z,
+				out.StartSolid and " startsolid" or "", out.HitSky and " sky" or "", out.FractionLeftSolid or -1, util.PointContents(out.HitPos + Vector(0, 0, 8)))
+			if not out.Hit then break end
+			z = (out.StartSolid and z or out.HitPos.z) - Nav.GRID_ROOF_SKIP
+		end
+		print(string.format("[PB] Nav: column over the first center (%d %d %d): %s", c.x, c.y, c.z, table.concat(steps, "; ")))
 	end
 	return g
 end

@@ -43,6 +43,19 @@ return function(check, root)
 	local pit = function(t) local o = t.output o.StartSolid, o.HitSky, o.Hit = false, true, true o.HitPos, o.HitNormal = Vector(0, 0, -500), Vector(0, 0, 1) end
 	local none, whyPit = nav.GridGround(10, 20, 2000, -4000, pit)
 	check(none == nil and whyPit == "sky", "grid roof: a sky pit met from inside the map is still no node")
+	-- A thick sky brush (ttt_island_2013: 2176 down to 1660): the step into it starts solid, and that trace already
+	-- leaves the brush and lands on the ground. Eight 64 u steps never got through 500 u of it.
+	util.PointContents = function(p) return (p.z > 1660) and 1 or 0 end
+	local function ThickSky(t)
+		local o, sz = t.output, t.start.z
+		o.StartSolid, o.HitSky, o.Hit, o.FractionLeftSolid = false, false, true, 0
+		o.HitNormal = Vector(0, 0, 1)
+		if sz > 2176 then o.HitPos, o.HitSky = Vector(t.start.x, t.start.y, 2176), true
+		elseif sz > 1660 then o.StartSolid, o.FractionLeftSolid, o.HitPos = true, (sz - 1660) / (sz - t.endpos.z), Vector(t.start.x, t.start.y, -528)
+		else o.HitPos = Vector(t.start.x, t.start.y, -528) end
+	end
+	local thick, whyThick = nav.GridGround(10, 20, 3437, -4481, ThickSky)
+	check(thick ~= nil and math.abs(thick.z + 528) < 1, "grid roof: a trace that starts inside a thick sky brush lands on the ground under it (" .. tostring(whyThick) .. ")")
 	-- A small map gets a finer grid: the first pass (420 u or more between samples, over at least 25 000 u) puts only a
 	-- handful of nodes on a map 1500 u across. When the ground it found is small, the grid is laid again over that ground
 	-- alone at a spacing that gives it a real graph. A big map keeps the first grid.
