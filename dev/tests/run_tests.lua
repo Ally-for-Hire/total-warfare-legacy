@@ -1220,6 +1220,12 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	P = Find(With("HasController", false), "old_acf") -- an ACF build without the All-In-One controller: nothing could drive
+	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
+	do
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(s:find('HasController = scripted_ents.GetStored("acf_controller") ~= nil', 1, true) ~= nil, "problems: the controller fact is read from the entity list")
+	end
 	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
 	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")
 	local Order = NC.Diagnose({ Enabled = false, HasACF = false, Bases = 1, NavReady = true, NavSource = "grid" })

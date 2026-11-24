@@ -469,6 +469,9 @@ function NC.Diagnose(f)
 	if not f.HasACF then
 		Add({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. PB needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
+	if f.HasACF and f.HasController == false then
+		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
+	end
 	if f.HasACF and not f.HasPaste then
 		Add({ Id = "no_paste", Sev = 3, Text = "Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map.", Link = AD2_LINK, LinkLabel = "Copy Workshop link" })
 	end
