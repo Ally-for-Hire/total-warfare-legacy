@@ -918,6 +918,15 @@ do
 			"text: menu keys are the English text's slug, the same rule as dev/tools/l10n.py")
 		Phrases["pb.menu.leave_s"] = "Verlassen: %s"
 		Check(PB.LT("Leave %s", "Red") == "Verlassen: Red", "text: a menu phrase is found by its English wording")
+		-- The war map paints its labels every frame: a phrase is looked up once per language, not slugged and fetched each time.
+		local SavedGCV, Lang, Asked = GetConVar, "en", 0
+		GetConVar = function(n) return n == "gmod_language" and { GetString = function() return Lang end } or nil end
+		language = { GetPhrase = function(n) Asked = Asked + 1 return Phrases[n] or n end }
+		PB.LT("Fire mission") PB.LT("Fire mission") PB.LT("Fire mission")
+		Check(Asked == 1, "text: a menu phrase is looked up once per language (" .. Asked .. " lookups)")
+		Phrases["pb.menu.fire_mission"], Lang = "Feuerauftrag", "de"
+		Check(PB.LT("Fire mission") == "Feuerauftrag" and PB.LT("Leave %s", "Blue") == "Verlassen: Blue", "text: a language change looks phrases up again")
+		GetConVar, language = SavedGCV, { GetPhrase = function(n) return Phrases[n] or n end }
 		CLIENT = false
 		Check(PB.L("hud.zones", "Zones") == "Zones", "text: the server always uses the English default")
 		language, CLIENT = SavedLang, SavedClient

@@ -80,7 +80,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - **P1-8 One Score learner, one route learner.** *(verified done: Brain uses PB.Adapt's estimate, Units.Route is the reach prior, Adapt.PersistSelector registers saves)* sv_brain.lua:53-90 re-implements sv_adapt.lua:67-100; Brain uses
   Adapt's estimate and keeps only attempts/deadlines. Units.Route Choose/RouteTried (sv_unit.lua:27-38, 414-507)
   barely consulted: feed it as the Brain prior or delete. Adapt.Registry so sv_persist.lua:152-165 stops hand-listing.
-- **P1-9 Navigation front door.** *(flood copies and Nav.PathCache verified done 2026-11-23: Graph.Label/Graph.Heap in sv_graph.lua.)* nav/route.lua with one Request choosing lanes or graph (moves the choice out of
+- **P1-9 Navigation front door.** *(verified done 2026-11-23: Graph.Label/Graph.Heap in sv_graph.lua, PB.Route.Request is the one front door, VN.Build is staged.)* nav/route.lua with one Request choosing lanes or graph (moves the choice out of
   sv_unit.lua:490); util/heap.lua and one Flood(g, start, pass, mark) (3x at sv_nav.lua:48-69, 92-110, 333-354;
   sv_nav.lua:486-514 and sv_vnav.lua:438-465 are verbatim copies); split VN.Build into Seed/Nodes/Edges/Pack; delete
   dead Nav.PathCache and reporters (sv_nav.lua:118, sv_debug.lua:364).

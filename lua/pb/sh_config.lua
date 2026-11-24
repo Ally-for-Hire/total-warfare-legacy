@@ -219,8 +219,23 @@ end
 function PB.LSlug(text)
 	return (text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
 end
+-- Client: each English text's phrase is looked up once per language (gmod_language) and kept; the war map and menus
+-- paint their labels every frame. Capped: labels come from PB's own tables, so the cap only guards against a leak.
+local LtCache, LtLang, LtN, LT_MAX = {}, nil, 0, 1024
 function PB.LT(text, ...)
-	return PB.L("menu." .. PB.LSlug(text), text, ...)
+	if not CLIENT then return PB.L("menu." .. PB.LSlug(text), text, ...) end
+	local cv = GetConVar and GetConVar("gmod_language")
+	local lang = cv and cv:GetString() or ""
+	if lang ~= LtLang or LtN >= LT_MAX then LtCache, LtLang, LtN = {}, lang, 0 end
+	local s = LtCache[text]
+	if not s then
+		s = PB.L("menu." .. PB.LSlug(text), text)
+		LtCache[text], LtN = s, LtN + 1
+	end
+	if select("#", ...) == 0 then return s end
+	local ok, out = pcall(string.format, s, ...)
+	if ok then return out end
+	return string.format(text, ...) -- a translation with the wrong placeholders falls back to English
 end
 
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
