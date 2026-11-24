@@ -19,7 +19,7 @@ for group, names in pairs({
 	perf = { "fake_drive", "render_trim", "detail_lod", "fake_drive_unseen", "soldier_fake_walk", "unseen_rescue", "unit_sleep",
 		"ghost_travel", "budget_ms", "governor", "vnav" },
 	debug = { "debug_draw", "debug_record" },
-	maintenance = { "nav_source" },
+	maintenance = { "nav_source", "compat_patches" },
 }) do for _, n in ipairs(names) do GROUP_OF[n] = group end end
 for _, n in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine" }) do APPLY_OF[n] = "new" end
@@ -89,6 +89,7 @@ PB.CV = {
 	MixedAT        = Var("squad_mixed_at", 0, "1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams.", 0, 1),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
+	CompatPatches  = Var("compat_patches", 1, "1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
 	Governor       = Var("governor", 1, "1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers.", 0, 1),
 	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),
@@ -119,7 +120,7 @@ local function ClientVar(name, default, help, userInfo, min, max, opts)
 end
 
 PB.ClientCV = {
-	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers).", true),
+	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show.", true),
 	HudUnits      = ClientVar("hud_units", 0, "Show PB unit markers and labels.", true),
 	HudTactics    = ClientVar("hud_tactics", 0, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
 	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),
@@ -131,7 +132,8 @@ PB.ClientCV = {
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).", false),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant PB battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	Stingers      = ClientVar("stingers", 1, "Radio stinger when your side takes or loses a zone, or a zone near you changes hands.", true, nil, nil, { Group = "sound" }),
-	BattleCamDead = ClientVar("battlecam_dead", 1, "While you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time).", false),
+	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false),
+	ChatTitles    = ClientVar("chat_titles", 0, "1 = chat lines show each player's PB career title. Off by default: PB then leaves every chat line to the gamemode and other addons.", false),
 	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 }
 
@@ -142,6 +144,10 @@ PB.ClientCV = {
 --   Standoff     hold and shoot once a visible target is farther than this (units); 0 = never
 --   Flank        weight of the "avoid known enemies" path penalty (higher = wider flanks)
 --   Capturer     preferred for fast, uncontested captures
+-- A base's own settings (the menu's Bases form, pb_base ApplyConfig): { min, max } for the form's sliders and the
+-- server's clamp (sv_netcheck.lua NC.CleanConfig), so applying the form never cuts a value saved outside it.
+PB.BaseLimits = { Alliance = { 0, 99 }, Difficulty = { 1, 4 }, MaxUnits = { 0, 32 }, Exclusion = { 500, 20000 }, Income = { 0, 10 } }
+
 PB.Types = {
 	MBT       = { Label = "Main Battle Tank", StopToShoot = true,  Angle = 25, Standoff = 0,    Flank = 1.2, Capturer = false },
 	LT        = { Label = "Light Tank",       StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 3.0, Capturer = true },
@@ -192,14 +198,24 @@ PB.Net = {
 }
 
 --- Player-facing text (localization): the phrase "pb.<Key>" from resource/localization/<language>/pb_npc_bases.properties
---- on the client, else Default (English); extra arguments are formatted into it. Text is built when HUD data arrives,
---- not per frame, so the lookup costs nothing that matters.
+--- on the client, else Default (English); extra arguments are formatted into it. The client looks each key up once per
+--- language (gmod_language) and keeps it: the HUD card, battle cam and war map draw their text every frame. Capped:
+--- keys come from PB's own tables, so the cap only guards against a leak.
+local Phrase, PhraseLang, PhraseN, CACHE_MAX = {}, nil, 0, 1024
 function PB.L(key, default, ...)
 	local s = default
 	if CLIENT and language and language.GetPhrase then
-		local name = "pb." .. key
-		local p = language.GetPhrase(name)
-		if p and p ~= name and p ~= "" then s = p end
+		local cv = GetConVar and GetConVar("gmod_language")
+		local lang = cv and cv:GetString() or ""
+		if lang ~= PhraseLang or PhraseN >= CACHE_MAX then Phrase, PhraseLang, PhraseN = {}, lang, 0 end
+		local p = Phrase[key]
+		if p == nil then
+			local name = "pb." .. key
+			p = language.GetPhrase(name)
+			if not p or p == name or p == "" then p = false end
+			Phrase[key], PhraseN = p, PhraseN + 1
+		end
+		if p then s = p end
 	end
 	if select("#", ...) > 0 then
 		local ok, out = pcall(string.format, s, ...)
@@ -215,8 +231,15 @@ end
 function PB.LSlug(text)
 	return (text:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60))
 end
+local Slug, SlugN = {}, 0 -- [English text] = its phrase key (the slug is the same in every language)
 function PB.LT(text, ...)
-	return PB.L("menu." .. PB.LSlug(text), text, ...)
+	local key = Slug[text]
+	if not key then
+		if SlugN >= CACHE_MAX then Slug, SlugN = {}, 0 end
+		key = "menu." .. PB.LSlug(text)
+		Slug[text], SlugN = key, SlugN + 1
+	end
+	return PB.L(key, text, ...)
 end
 
 -- Tactic words for the HUD's tactics labels (pb_hud_tactics): sent as a 5-bit index into this list (0 = none), so the

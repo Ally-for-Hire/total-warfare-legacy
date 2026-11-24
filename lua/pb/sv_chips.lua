@@ -9,7 +9,7 @@ PB = PB or {}
 PB.Chips = PB.Chips or {}
 local Chips = PB.Chips
 
-Chips.Classes = { gmod_wire_expression2 = true, starfall_processor = true }
+Chips.Classes = PB.Packs.CHIPS
 Chips.ByCtrl = setmetatable({}, { __mode = "k" }) -- controller entity -> resolved bindings of its vehicle
 -- A chip is kept when every wire it drives goes into one of these.
 Chips.Suspension = { gmod_wire_hydraulic = true, gmod_wire_winch = true, gmod_wire_elastic = true, gmod_wire_muscle = true }
@@ -124,7 +124,6 @@ function Chips.Attach(bindings, created, ctrls)
 	return live
 end
 
-local KMH = 0.09144 -- source units/s to km/h (ACF convention)
 local Idle = {}
 
 --- Drives one unit's bindings; writes an input only when its value changes.
@@ -132,7 +131,7 @@ function Chips.Drive(u)
 	local live = u.Ctrl and Chips.ByCtrl[u.Ctrl]
 	if not live then return end
 	local a = (u.Alive and u.Actions) or Idle
-	local speed = u.Vel and u.Vel:Length() * KMH or 0
+	local speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0
 	for _, b in ipairs(live) do
 		if IsValid(b.Ent) then
 			local ok, v = pcall(b.Fn, a, speed, b.Ent)

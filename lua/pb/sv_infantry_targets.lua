@@ -173,10 +173,11 @@ local function TAlive(t)
 	if t.Unit then return t.Unit.Alive and IsValid(t.Unit.Baseplate) end
 	return IsValid(t.Ent) and (not t.Ply or IsValid(t.Ply))
 end
+local function TPos(t) return TEnt(t):WorldSpaceCenter() + UP * 24 end -- the aim point; TState adds velocity
 local function TState(t)
 	local e = TEnt(t)
 	local ph = e:GetPhysicsObject()
-	return e:WorldSpaceCenter() + UP * 24, IsValid(ph) and ph:GetVelocity() or e:GetVelocity()
+	return TPos(t), IsValid(ph) and ph:GetVelocity() or e:GetVelocity()
 end
 local function Hostile(squad, t)
 	local base = squad.Base
@@ -207,7 +208,7 @@ local function BuildCands(now)
 end
 --- Shared target list, rebuilt at most once a second. Inf.ATHostile(Squad, T) says whether a squad may shoot it.
 function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.ATCands end return BuildCands(now) end
-Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState = Hostile, TEnt, TAlive, TState
+Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState, Inf.ATPos = Hostile, TEnt, TAlive, TState, TPos
 
 -- Sight and air checks shared by the soldiers and their missiles (world only: brushes block, props do not).
 local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }

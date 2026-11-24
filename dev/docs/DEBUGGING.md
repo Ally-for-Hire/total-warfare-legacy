@@ -8,7 +8,7 @@ dedicated-server console. When it is off it costs nothing: the observer hooks te
 | How | Effect |
 | --- | --- |
 | `pb_debug_record 1` | Flight recorder, invariant checks, black-box dumps. Archived. |
-| `pb_debug_draw 1` | Same, plus the old `debugoverlay` path/aim lines (listen server, `developer 1`). |
+| `pb_debug_draw 1` | Only the `debugoverlay` path/aim lines (listen server, `developer 1`); the recorder stays off. |
 | `data/pb_bases/debug/autostart.txt` exists | Sets `pb_debug_record 1` at boot (dedicated servers, test runs). |
 | `pb_debug_overlay <layers>` | Superadmin overlay in your own client (needs no recorder). |
 
@@ -49,7 +49,7 @@ error), fault (another addon's error, recorded once per message), invariant, act
 | `pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone\|here]` | Gives one order; the commander may reassign at its next plan. |
 | `pb_debug_pause <base> [0\|1]` | Toggles the base's production/planning (`BaseActive`). |
 | `pb_debug_spawn <base> <library id or name words>` | Queues a free paste of that dupe for the base. |
-| `pb_debug_timescale <0.1-4>` | `game.SetTimeScale`; set 1 to restore. |
+| `pb_debug_timescale <0.1-4>` | Dev only (`pb_dev 1`, lua/pb/dev/sv_debug_dev.lua; not shipped): `game.SetTimeScale`; set 1 to restore. |
 
 `look` = the PB vehicle under your crosshair, else the nearest one within 800 u of where you aim.
 

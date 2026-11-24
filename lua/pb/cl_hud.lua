@@ -15,13 +15,16 @@ local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScore
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
 local HudIntel, HudRings = CCV.HudIntel, CCV.HudRings
--- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
--- singleplayer client throttles its frames and the server ticks inside them).
-local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
-timer.Create("PB_LiveFocus", 1, 0, function()
-	local f = system.HasFocus() and "1" or "0"
-	if FocusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
-end)
+-- Whether the game window has focus, for the lag governor (sv_governor.lua): a tabbed-out singleplayer or listen host
+-- throttles its frames and the server ticks inside them, so its slow ticks are not load. The server reads the host's
+-- value only, and on a dedicated server nothing is reported at all.
+if not game.IsDedicated() then
+	local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
+	timer.Create("PB_LiveFocus", 1, 0, function()
+		local f = system.HasFocus() and "1" or "0"
+		if FocusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
+	end)
+end
 
 PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}
@@ -39,8 +42,12 @@ local UNIT_RANGE_SQR = 14000 * 14000
 -- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
 local HudScale = CCV.HudScale
 local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
+-- Text sizes are remembered (the HUD measures the same labels every frame): TextW[font][string] = width and
+-- TextH[font] = height, emptied when the fonts are rebuilt and when TEXT_MAX widths are held (countdowns churn).
+local TextW, TextH, TextN, TEXT_MAX = {}, {}, 0, 512
 local function MakeFonts()
 	local h, k = ScrH(), Scale()
+	TextW, TextH, TextN = {}, {}, 0
 	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(h / 80)) * k), weight = 600, extended = true })
 	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(h / 62)) * k), weight = 800, extended = true })
 	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(h / 36)) * k), weight = 900, extended = true })
@@ -61,9 +68,26 @@ end
 local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
 local HotWord = PB.L("hud.hot", "HOT")
 
+--- Width of Str in Font; leaves Font selected (callers draw in it next).
 local function Measure(font, str)
 	surface.SetFont(font)
-	return (surface.GetTextSize(str))
+	local byFont = TextW[font]
+	local w = byFont and byFont[str]
+	if w then return w end
+	if not byFont or TextN >= TEXT_MAX then
+		if TextN >= TEXT_MAX then TextW, TextN = {}, 0 end
+		byFont = {}
+		TextW[font] = byFont
+	end
+	w = surface.GetTextSize(str)
+	byFont[str], TextN = w, TextN + 1
+	return w
+end
+--- Line height of Font.
+local function Height(font)
+	local h = TextH[font]
+	if not h then h = draw.GetFontHeight(font) TextH[font] = h end
+	return h
 end
 
 -- Received data (arrays reused between messages) ---------------------------------------------------------------
@@ -131,7 +155,7 @@ net.Receive(PB.Net.Units, function()
 		NameByEnt[idx] = Bs.Name[i]
 	end
 
-	for i = 1, net.ReadUInt(4) do Words[i] = net.ReadString() end
+	for i = 1, net.ReadUInt(6) do Words[i] = net.ReadString() end -- WORD_BITS in sv_net.lua
 
 	local n = net.ReadUInt(7)
 	local tac = net.ReadBool()
@@ -144,7 +168,7 @@ net.Receive(PB.Net.Units, function()
 		Us.HP[i] = net.ReadUInt(4) / 15
 		local role = net.ReadUInt(3)
 		Us.Eng[i] = net.ReadBool()
-		local w = Words[net.ReadUInt(4)] or ""
+		local w = Words[net.ReadUInt(6)] or ""
 		local count = net.ReadUInt(4)
 		local vet = net.ReadUInt(2)
 		local spotted = net.ReadBool()
@@ -182,9 +206,9 @@ local function Side(kind, baseIdx, role, name, soldier, vehicle)
 	-- Kind: 0 none/soldier(victim) etc., resolved by the caller's tables.
 	local col = baseIdx ~= 0 and BaseColorByEnt(baseIdx) or WHITE
 	if name ~= "" then return name, WHITE end
-	if kind == soldier then return BaseName(baseIdx) .. " soldier", col end
-	if kind == vehicle then return BaseName(baseIdx) .. " " .. (RoleName[role] or "vehicle"), col end
-	return "something", WHITE
+	if kind == soldier then return PB.L("hud.feed_soldier", "%s soldier", BaseName(baseIdx)), col end
+	if kind == vehicle then return PB.L("hud.feed_vehicle", "%s %s", BaseName(baseIdx), RoleName[role] or PB.L("hud.feed_any_vehicle", "vehicle")), col end
+	return PB.L("hud.feed_unknown", "something"), WHITE
 end
 
 net.Receive(PB.Net.Feed, function()
@@ -219,7 +243,8 @@ net.Receive(PB.Net.Say, function()
 end)
 
 net.Receive(PB.Net.Note, function()
-	local str, col = net.ReadString(), net.ReadColor(false)
+	local str, col, broadcast = net.ReadString(), net.ReadColor(false), net.ReadBool()
+	if broadcast and not CCV.Hud:GetBool() then return end -- PB HUD off: no war news; lines for this player alone still show
 	chat.AddText(col, "[PB] ", WHITE, str)
 end)
 
@@ -360,7 +385,7 @@ local function DrawZones()
 			surface.DrawRect(s.x - size / 2, s.y - size / 2, size, size)
 			if c then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 			surface.DrawRect(s.x - size / 2 + 2, s.y - size / 2 + 2, size - 4, size - 4)
-			local iw, ih = Measure("PB_Score", Zs.Init[i]), draw.GetFontHeight("PB_Score")
+			local iw, ih = Measure("PB_Score", Zs.Init[i]), Height("PB_Score")
 			Text(Zs.Init[i], s.x - iw / 2, s.y - ih / 2, 0, 0, 0, 255)
 			local p = Zs.Prog[i]
 			if p > 0 and p < 1 then
@@ -398,9 +423,8 @@ local function DrawCard(i, x, y, d2)
 	local l2 = Us.Label[i]
 	local l3 = PB.L("hud.card_state", "Health %d%%  -  %s", hp, Us.Eng[i] and PB.L("hud.card_engaging", "engaging") or PB.L("hud.card_calm", "no contact"))
 	local l4 = PB.L("hud.card_dist", "%d m away", floor(math.sqrt(d2) * 0.0254))
-	surface.SetFont("PB_Small")
 	local w = max(Measure("PB_Small", l1), Us.LabelW[i], Measure("PB_Small", l3), Measure("PB_Small", l4)) + 20
-	local _, lh = surface.GetTextSize("M")
+	local lh = Height("PB_Small")
 	local h = lh * 4 + 18
 	local cx, cy = x + 18, y - h * 0.5
 	surface.SetDrawColor(CARD_BG.r, CARD_BG.g, CARD_BG.b, CARD_BG.a)
@@ -519,7 +543,7 @@ local function DrawRadio(now)
 	local n = #Radio
 	if n == 0 then return end
 	local w, h = ScrW(), ScrH()
-	local lh = draw.GetFontHeight("PB_Small") + 6
+	local lh = Height("PB_Small") + 6
 	local y = floor(h * 0.80)
 	for i = 1, n do
 		local e = Radio[i]
@@ -584,7 +608,7 @@ local function DrawRound(now)
 	local tw = Measure("PB_Score", RoundLabel)
 	local x, y = floor((ScrW() - tw) / 2), 12
 	surface.SetDrawColor(0, 0, 0, 170)
-	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	surface.DrawRect(x - 10, y - 4, tw + 20, Height("PB_Score") + 8)
 	Text(RoundLabel, x, y, c.r, c.g, c.b, 255)
 end
 
@@ -613,10 +637,11 @@ local function DrawCareer(now)
 	Text(CareerLabel, x, y, 255, 220, 140, 255)
 end
 
--- Chat lines from players with a career carry their title, as the default line would read otherwise.
+-- Opt-in (pb_chat_titles 1): chat lines from players with a career carry their title, as the default line would read
+-- otherwise. This replaces the line, so it is off unless the player asks: other chat addons then see every message.
 local GOLD, DEAD_RED, TEAM_GREEN = Color(255, 200, 60), Color(255, 30, 40), Color(30, 160, 40)
 hook.Add("OnPlayerChat", "PB_Title", function(ply, text, isTeam, dead)
-	if not (HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
+	if not (CCV.ChatTitles:GetBool() and HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
 	local t = ply:GetNW2String("PB_Title", "")
 	if t == "" then return end
 	local parts = {}
@@ -640,7 +665,7 @@ local function DrawAlarm(now)
 	local tw = Measure("PB_Score", label)
 	local x, y = floor((ScrW() - tw) / 2), 48
 	surface.SetDrawColor(0, 0, 0, 190)
-	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	surface.DrawRect(x - 10, y - 4, tw + 20, Height("PB_Score") + 8)
 	Text(label, x, y, 255, 80, 60, 255)
 end
 
@@ -662,19 +687,4 @@ hook.Add("HUDPaint", "PB_Hud", function()
 		DrawRadio(now)
 		DrawAggro(now)
 	end
-end)
-
-
--- Client-side corpses of PB soldiers (servers without server ragdolls): same rule as the server's, 8 s and at most 6,
--- so a long war does not pile up ragdolls that cost every client frames.
-local Corpses = {}
-hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
-	if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("PB_Inf", false)) then return end
-	for i = #Corpses, 1, -1 do if not IsValid(Corpses[i]) then table.remove(Corpses, i) end end
-	Corpses[#Corpses + 1] = rag
-	while #Corpses > 6 do
-		local old = table.remove(Corpses, 1)
-		if IsValid(old) then old:Remove() end
-	end
-	timer.Simple(8, function() if IsValid(rag) then rag:Remove() end end)
 end)

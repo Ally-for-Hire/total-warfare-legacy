@@ -153,17 +153,6 @@ function Unit:Activate(now)
 	end
 
 	self.Ctrl = ctrl
-	local ctrlPlate = PB.ACFLink(ctrl, "Baseplate")
-	if IsValid(ctrlPlate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
-		local u = self
-		ctrlPlate:CallOnRemove("PB_EarlyRemove", function()
-			if u.Alive and CurTime() - u.Spawned < 12 and not u.RemovalLogged then
-				u.RemovalLogged = true
-				local where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
-				MsgN("[PB-stall] baseplate of " .. tostring(u.Entry.Name) .. " removed " .. math.floor((CurTime() - u.Spawned) * 10) / 10 .. " s after spawn by " .. where:sub(1, 400))
-			end
-		end)
-	end
 	local t = ctrl:GetTable()
 	self.T = t
 	self.Baseplate = PB.ACFLink(t, "Baseplate")
@@ -181,8 +170,7 @@ function Unit:Activate(now)
 	t.CamParent, t.CamOffset = ctrl, vector_origin
 	ctrl:AnalyzeCams()
 
-	PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", true) end)
-	self.TurretsOn = true
+	self:SetTurrets(true)
 	self:SetEngines(true)
 	self:EngageGear1()
 
@@ -230,10 +218,10 @@ function Unit:ReadPose(bp, now)
 	self.Vel = self.Fake and self.FakeVel or bp:GetVelocity() -- a faked drive's parts are frozen: its speed is PB's
 end
 
---- Turrets on or off (an off turret is not slewed by ACF).
-function Unit:SetTurrets(on)
-	self.TurretsOn = on
-	if self.T then PB.ACFEach(self.T, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
+--- Turrets on or off (an off turret is not slewed by ACF); t: the controller table when self.T is not it (removal).
+function Unit:SetTurrets(on, t)
+	self.TurretsOn, t = on, t or self.T
+	if t then PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
 end
 
 --- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call

@@ -66,7 +66,7 @@ function I.Insert(ply, base)
 	return true, u
 end
 
-I.ENLIST_MAX, I.ENLIST_DIR = 3, "pb_vehicles/enlisted"
+I.ENLIST_MAX, I.ENLIST_DIR, I.ENLIST_COOL = 3, "pb_vehicles/enlisted", 10
 
 function I.EnlistPath(sid, slot) return I.ENLIST_DIR .. "/" .. sid .. "_" .. slot .. ".txt" end
 
@@ -88,9 +88,12 @@ function I.Enlist(ply)
 	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Copy and AdvDupe2.Encode) then
 		return false, "Enlisting needs Advanced Duplicator 2 on the server."
 	end
+	local now = CurTime()
+	if now < (ply.PB_EnlistAt or 0) then return false, "Wait a few seconds before enlisting another design." end
 	local tr = ply:GetEyeTrace()
 	local ok, ctrlOrWhy, ctrl = I.Check(ply, tr and tr.Entity, true)
 	if not ok then return false, ctrlOrWhy end
+	ply.PB_EnlistAt = now + I.ENLIST_COOL -- the copy, encode, file write and decode below are the costly part
 	local plate = PB.ACFLink(ctrl:GetTable(), "Baseplate")
 	local at = plate:GetPos()
 	local tab = { Entities = {}, Constraints = {}, HeadEnt = { Index = plate:EntIndex(), Pos = at }, Description = "Enlisted by " .. ply:Nick() }

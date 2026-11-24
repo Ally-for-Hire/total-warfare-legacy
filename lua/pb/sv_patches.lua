@@ -2,7 +2,7 @@
 -- globals. Invariants: PB's replacement is never wrapped twice; an original comes back only while PB's replacement is
 -- still the one in the slot; a PB Lua refresh wraps the addon's original again, never the old PB wrapper. Watched
 -- entries are re-verified every WATCH_S seconds (an addon's Lua refresh puts its own function back). Every original is
--- restored on ShutDown.
+-- restored on ShutDown. pb_compat_patches 0 takes every one off (the watch restores the originals) and refuses new ones.
 PB = PB or {}
 PB.Patches = PB.Patches or { ByName = {}, Order = {} }
 local Patch = PB.Patches
@@ -26,11 +26,18 @@ end
 
 local function Refuse(e, why) e.Why = why return false, why end
 
+--- False while the server owner switched PB's outside patches off (pb_compat_patches 0).
+function Patch.Allowed()
+	local cv = PB.CV and PB.CV.CompatPatches
+	return not cv or cv:GetBool()
+end
+
 --- Installs entry Name. Returns true (installed, or already ours), or false and why (kept in entry.Why).
 function Patch.Install(name)
 	local e = Patch.ByName[name]
 	if not e then return false, "no patch " .. tostring(name) end
 	e.Why = nil
+	if not Patch.Allowed() then return Refuse(e, "switched off (pb_compat_patches 0)") end
 	local cur = e.Get()
 	if type(cur) ~= "function" then return Refuse(e, "not loaded") end
 	if cur == e.Installed then return true end
@@ -71,6 +78,7 @@ end
 
 --- Installs every watched entry that is not in its slot (first load of the addon, or its own Lua refresh).
 function Patch.Verify()
+	if not Patch.Allowed() then return Patch.RestoreAll() end
 	for _, name in ipairs(Patch.Order) do
 		if Patch.ByName[name].Watch then Patch.Install(name) end
 	end

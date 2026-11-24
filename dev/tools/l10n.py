@@ -54,6 +54,7 @@ def build():
         r'\b(?:Btn|Label|Slider|Check)\(\s*[\w.]+\s*,\s*' + STR,
         r'\b(?:CB|CV)\(\s*"[^"]*"\s*,\s*' + STR,
     ]
+    src += chr(10) + read("lua/pb/cl_warmap.lua")  # the war map's LT text (its legend, hints and right-click orders)
     for pat in patterns:
         for m in re.finditer(pat, src):
             text = unescape(m.group(1))

@@ -23,6 +23,16 @@ return function(check, root)
 	e.Request(ply)
 	alive = false
 	check(e.Think(near) == false and near.EscortPly == nil, "escort: ends when the player falls")
+	-- The side sends its best: an elite squad a bit further off beats a green one close by; a bailed crew going home is
+	-- left to go.
+	alive, pos = true, Vector(0, 0, 0)
+	local elite, crew = { Base = mine, Pos = Vector(2500, 0, 0), Members = { 1 }, Vet = 2 }, { Base = mine, Pos = Vector(200, 0, 0), Members = { 1 }, Bailed = true }
+	local squads = PB.Infantry.Squads
+	squads[#squads + 1], squads[#squads + 2] = elite, crew
+	local _, got = e.Request(ply)
+	check(got == elite, "escort: a veteran squad comes before a green one close by, never a crew heading home")
+	e.Request(ply)
+	squads[#squads], squads[#squads - 1] = nil, nil
 	-- Ping: the zone nearest the crosshair becomes the side's objective for a while.
 	local savedZones, savedIntel = PB.Zones, PB.Intel
 	local za = { Valid = true, GetPos = function() return Vector(500, 0, 0) end, GetZoneName = function() return "A" end }
@@ -104,4 +114,20 @@ return function(check, root)
 	check(not r(false, 300, false, true) and not r(true, 300, true, true), "escort ride: off when the player gets out or the squad is in a fight")
 	local esc = Src("lua/pb/sv_escort.lua")
 	check(esc:find(".Mount(s,", 1, true) and esc:find(".Dismount(s,", 1, true), "escort ride: uses the tank riders' mount and dismount")
+	-- Captured orders: a player who kills an enemy officer learns where that side's vehicles and squads near him are.
+	local foeBase, otherBase = { Valid = true }, { Valid = true }
+	local tank, squadNear, far2, other, wreck = { Base = foeBase, Pos = Vector(1000, 0, 0) }, { Base = foeBase, Pos = Vector(0, 2000, 0), Members = { 1 } },
+		{ Base = foeBase, Pos = Vector(9000, 0, 0) }, { Base = otherBase, Pos = Vector(500, 0, 0) }, { Base = foeBase, Pos = Vector(100, 0, 0), Alive = false }
+	local got2 = e.OrdersReveal and e.OrdersReveal({ tank, squadNear, far2, other, wreck, { Base = foeBase, Pos = Vector(50, 0, 0), Members = {} } }, foeBase, Vector(0, 0, 0)) or {}
+	check(#got2 == 2 and got2[1] == tank and got2[2] == squadNear, "orders: the officer's side's forces near him are revealed (not far ones, other sides, wrecks or empty squads)")
+	check(esc:find('"PB_Orders"', 1, true) and esc:find("PB_Officer", 1, true), "orders: taken off a dead officer")
+	-- Spotting is a living soldier's call: a dead player's death camera reveals nothing.
+	do
+		local sPB = PB.PlayerBase
+		PB.PlayerBase = function() return mine end
+		local dead = { Valid = true, IsPlayer = function() return true end, Alive = function() return false end }
+		local ok, why = e.Spot(dead, 1e6)
+		check(ok == false and type(why) == "string", "spot: a dead player cannot spot (" .. tostring(why) .. ")")
+		PB.PlayerBase = sPB
+	end
 end

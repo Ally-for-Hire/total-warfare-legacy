@@ -304,7 +304,8 @@ function G:PhasePressure(t)
 			local pick, pickS = nil, huge
 			for _, u in ipairs(free) do
 				if not self.Of[u.Id] then
-					local s = u.Cost * ((u.Class == "LT" or u.Class == "Transport" or u.Class == "IFV") and 0.7 or 1) + sqrt(D2(u.Pos, z.Pos)) / 20
+					local ty = PB.Types[u.Class] -- fast capturers (sh_config Capturer) go first
+					local s = u.Cost * (ty and ty.Capturer and 0.7 or 1) + sqrt(D2(u.Pos, z.Pos)) / 20
 					if s < pickS then pick, pickS = u, s end
 				end
 			end

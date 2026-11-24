@@ -117,12 +117,16 @@ function ENT:GetConfig()
 	}
 end
 
+-- Cfg may come from a dupe file (PB_BaseConfig below), which a player wrote: every field is typed and bounded here.
+local ROSTER_MAX, ROSTER_ID_MAX = 64, 160
+local function Unit01(x) return isnumber(x) and x == x and math.Clamp(x, 0, 1) or 1 end
 function ENT:ApplyConfig(cfg)
 	if not istable(cfg) then return end
-	if isstring(cfg.ID) and cfg.ID ~= "" then self:SetPersistID(cfg.ID) end
+	if isstring(cfg.ID) and cfg.ID ~= "" and #cfg.ID <= 40 then self:SetPersistID(cfg.ID) end
 	if isstring(cfg.Name) then self:SetFactionName(string.sub(cfg.Name, 1, 32)) end
-	if isvector(cfg.Color) then self:SetFactionColor(cfg.Color)
-	elseif istable(cfg.Color) then self:SetFactionColor(Vector(cfg.Color.x or cfg.Color[1] or 1, cfg.Color.y or cfg.Color[2] or 1, cfg.Color.z or cfg.Color[3] or 1)) end
+	local c = cfg.Color
+	if isvector(c) then self:SetFactionColor(Vector(Unit01(c.x), Unit01(c.y), Unit01(c.z)))
+	elseif istable(c) then self:SetFactionColor(Vector(Unit01(c.x or c[1]), Unit01(c.y or c[2]), Unit01(c.z or c[3]))) end
 	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
 	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
 	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end
@@ -134,7 +138,10 @@ function ENT:ApplyConfig(cfg)
 	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (PB.Infantry and PB.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
 	if istable(cfg.Roster) then
 		local roster = {}
-		for _, id in ipairs(cfg.Roster) do if isstring(id) then roster[id] = true end end
+		for i = 1, math.min(#cfg.Roster, ROSTER_MAX) do
+			local id = cfg.Roster[i]
+			if isstring(id) and #id <= ROSTER_ID_MAX then roster[id] = true end
+		end
 		self.PBState = self.PBState or NewState()
 		self.PBState.Roster = roster
 	end

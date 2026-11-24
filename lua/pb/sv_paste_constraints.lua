@@ -1,3 +1,6 @@
+-- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0
+-- (text: lua/pb/licenses.lua, or http://www.apache.org/licenses/LICENSE-2.0). This file is PB's code written following
+-- AdvDupe2's constraint procedure, and is treated as derived from it in part; it was changed for PB as described below.
 -- Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526)
 -- with Player == nil and DontEnable == nil. Each part is moved to its build pose, constrained, and moved back.
 

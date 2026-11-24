@@ -28,7 +28,7 @@ alert count and access level. Nothing outside Command is ever required.
 ## 2. First screen (`lua/pb/cl_menu.lua`)
 
 Top to bottom: headline ("NO WAR YET" / "RED LIONS VS BLUE WOLVES"), one sentence about what happens to *me*
-("Nobody shoots you unless you attack them", "You are fighting for X", "X is hunting you for 40 more seconds"), the big
+("Nobody shoots you on foot unless you attack; an armed ACF vehicle of yours is a target until you join a side", "You are fighting for X", "X is hunting you for 40 more seconds"), the big
 button; below it the Sides card (one row per side: colour, vehicles bar, supply, zones, kills, a Join button) and on the
 right the Alerts card (each problem with its fix) and War controls (Add another side, End the war, War HUD).
 
@@ -66,7 +66,8 @@ fix only if that problem exists right now.
 | --- | --- | --- |
 | paused | PB is paused | Resume |
 | no_acf | ACF-3 is not installed | Copy ACF-3 link |
-| no_paste | Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet (Workshop ID 773402917) | Copy Workshop link |
+| old_acf | This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive | Copy ACF-3 link |
+| missing_parts | Vehicles are being built without some of their parts, because this server cannot make: class (addon), ... | (none: install the addons) |
 | no_vehicles | No vehicles available | Reload ACF's vehicles |
 | nav_building | Preparing the map | none (information) |
 | nav_missing | Navigation is not ready | Build it now |
@@ -77,7 +78,7 @@ fix only if that problem exists right now.
 | spawn_N | A base could not build a vehicle + plain reason (`NC.Humanize`) | Try again |
 
 Severity 3 blocks the war, 2 hurts it, 1 is information. Severity 2+ problems are also announced once in chat to admins
-(`!pb` hint). Non-admins see the same sentences with "Ask an admin to fix it." instead of a button. Raw errors that reach the
+(with where to open PB Command). Non-admins see the same sentences with "Ask an admin to fix it." instead of a button. Raw errors that reach the
 UI go through `NC.Humanize` (known causes become instructions; unknown ones are shortened and prefixed "Something went wrong").
 
 ## 4. HUD (`lua/pb/cl_hud.lua`, `lua/entities/pb_base/cl_init.lua`)

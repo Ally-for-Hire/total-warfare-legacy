@@ -1,3 +1,6 @@
+-- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0
+-- (text: lua/pb/licenses.lua, or http://www.apache.org/licenses/LICENSE-2.0). This file is PB's code written following
+-- AdvDupe2's decoder and file format, and is treated as derived from it in part; it was changed for PB as described below.
 -- Pure-Lua reader for AdvDupe2 revision-5 dupe files. Format: dev/docs/PASTE.md section 1.
 --
 -- Replaces AdvDupe2.Decode for PB: AD2 writes the decompressed bytes to data/ad2temp.txt and reads them back one
@@ -11,7 +14,7 @@ local Codec = PB.Codec
 
 Codec.MaxSize = 32e6   -- decompressed bytes (the cap AD2 uses)
 Codec.MaxDepth = 64
-Codec.MaxValues = 4e6  -- values read from one dupe
+Codec.MaxValues = 4e6  -- values read from one dupe, and values it expands to when shared tables are followed
 
 local byte, sub, find = string.byte, string.sub, string.find
 local ldexp, huge = math.ldexp, math.huge
@@ -33,6 +36,14 @@ function Codec.Read(body)
 	if type(body) ~= "string" then return nil, "data is not a string" end
 	local len, pos, tables, nt, values = #body, 1, {}, 0, 0
 	local maxDepth, maxValues = Codec.MaxDepth, Codec.MaxValues
+	-- size[t]: how many values a finished table of this dupe holds with every table inside it followed. A dupe is
+	-- measured as it expands, not as it is stored: a back-reference (tag 247) to a finished table costs that table's
+	-- whole size again, so a few bytes naming one table ten times per level cannot describe 10^8 values. Anything
+	-- without a size weighs 1: a string, a number, a Vector, and a table still being read. That last one is a cycle,
+	-- which real dupes have (every ACF part's _contraption.CostObj.Contraption points back at its contraption); it is
+	-- one pointer, not an expansion, and whoever walks a dupe must already expect it.
+	local size = {}
+	local function Weigh(v) return size[v] or 1 end
 
 	local function Need(n)
 		if pos + n - 1 > len then error("unexpected end of data at byte " .. pos, 0) end
@@ -67,6 +78,7 @@ function Codec.Read(body)
 			local t = {}
 			nt = nt + 1
 			tables[nt] = t -- tables are numbered by the order they start; tag 247 refers back to them
+			local total = 1
 			if tag == 254 then
 				local n = 0
 				while true do
@@ -74,6 +86,7 @@ function Codec.Read(body)
 					if v == END then break end
 					n = n + 1
 					t[n] = v
+					total = total + Weigh(v)
 				end
 			else
 				while true do
@@ -82,8 +95,11 @@ function Codec.Read(body)
 					if k ~= k then error("NaN table key", 0) end
 					local v = read(depth + 1)
 					if v ~= END then t[k] = v end
+					total = total + Weigh(k) + Weigh(v)
 				end
 			end
+			if total > maxValues then error("dupe expands to too many values", 0) end
+			size[t] = total
 			return t
 		end
 		if tag == 250 or tag == 249 then

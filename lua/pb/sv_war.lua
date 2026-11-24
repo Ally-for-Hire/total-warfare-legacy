@@ -21,9 +21,20 @@ local function Names(items)
 	return table.concat(t, " vs ")
 end
 
+--- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
+--- no ACF-3, or one without the All-In-One controller. Bases could still be placed, and no vehicle would ever come.
+local BLOCKING = { no_acf = true, old_acf = true }
+function War.Blocked(facts)
+	for _, p in ipairs(PB.NetCheck.Diagnose(facts)) do
+		if BLOCKING[p.Id] then return p.Text end
+	end
+end
+
 --- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
 function War.Start(ply, args, fromPending)
 	if not IsValid(ply) then return end
+	local blocked = War.Facts and War.Blocked(War.Facts())
+	if blocked then return Say(ply, blocked, true) end
 	local add = args.add == true
 	local have = #PB.ActiveBases()
 	local sides = NC.Int(args.sides, 2, 4, 2)
@@ -51,7 +62,7 @@ function War.Start(ply, args, fromPending)
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
 	local camp = PB.Campaign and PB.Campaign.Load()
 	if camp and #camp.Sides > 0 and PB.Notify then PB.Notify(PB.Campaign.Summary(camp), Color(255, 220, 90)) end
-	Say(ply, "War started: " .. Names(all) .. ". Nobody shoots you unless you attack them. Hold C and open PB Command to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". " .. NC.Stance() .. " Hold C and open PB Command to join a side.", false)
 	return made
 end
 
@@ -193,9 +204,7 @@ end)
 hook.Add("PlayerInitialSpawn", "PB_Welcome", function(ply)
 	timer.Simple(12, function()
 		if not IsValid(ply) or #PB.ActiveBases() < 2 then return end
-		local stance = PB.CV.PlayersHostile:GetBool() and "Their units treat everyone without a side as an enemy."
-			or "Their units ignore you until you attack them."
-		PB.NotifyPlayer(ply, "A war is running on this map. " .. stance .. " Say !pb to pick a side or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
+		PB.NotifyPlayer(ply, "A war is running on this map. " .. NC.Stance() .. " Hold C and open PB Command to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (pb_spot_key). pb_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 
@@ -207,9 +216,11 @@ War.TIPS = {
 	"Call a friendly AI vehicle to fight beside you (pb_request_armor).",
 	"Bury anti-tank mines where you aim (pb_mine); kills by your mines are yours.",
 	"Walk up to a wreck to salvage it for supply; your infantry do it too.",
-	"Park next to friendly infantry: they patch up and rearm your vehicle once a minute.",
+	"Stay near friendly infantry: they patch up and rearm your vehicle once a minute, and you on foot.",
 	"Enlist your own ACF vehicle (pb_enlist): bases build copies of your design and you score for its kills.",
 	"Dead? pb_battlecam follows the hottest fight on the map.",
+	"Keep moving near enemy infantry: a vehicle standing still gets a satchel charge planted on it (get out and press Use on it to tear it off); plant your own with pb_satchel.",
+	"Enemy officers wear a warm tint: kill one to break his squad and mark his side's forces nearby; walk up to the last men to take them prisoner.",
 }
 function War.Tip(i) return War.TIPS[i] end
 

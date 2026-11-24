@@ -44,6 +44,14 @@ function PB.Blast(pos, filler, attacker, inflictor)
 	if PB.Fort and PB.Fort.Wreck then PB.Fort.Wreck(pos, PB.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
 end
 
+--- PB.Blast seen and heard: an explosion effect at Pos, then the blast (grenades, satchel charges, mines).
+function PB.Boom(pos, filler, attacker)
+	local fx = EffectData()
+	fx:SetOrigin(pos)
+	util.Effect("Explosion", fx, true, true)
+	PB.Blast(pos, filler, attacker)
+end
+
 --- A screen of radius R at Pos for Life s from Now.
 function S.Screen(pos, r, life, now)
 	S.Screens[#S.Screens + 1] = { X = pos.x, Y = pos.y, Z = pos.z, R = r, Until = now + life }
@@ -128,7 +136,7 @@ function S.Call(base, kind, pos, now, free)
 		local thrown, r2 = 0, S.NADE_REACH * S.NADE_REACH
 		for _, sq in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
 			if thrown >= 2 then break end
-			if sq.Base == base and sq.Pos and (sq.Pos.x - pos.x) ^ 2 + (sq.Pos.y - pos.y) ^ 2 < r2 then
+			if sq.Base == base and not sq.Bailed and sq.Pos and (sq.Pos.x - pos.x) ^ 2 + (sq.Pos.y - pos.y) ^ 2 < r2 then
 				for _, n in ipairs(sq.Members or {}) do
 					if IsValid(n) and not n.PB_AT then
 						if PB.Infantry.ThrowSmoke(n, pos) then thrown = thrown + 1 end

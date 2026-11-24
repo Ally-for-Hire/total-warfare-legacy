@@ -7,6 +7,9 @@
 
 PB.Packs = PB.Packs or {}
 local Packs = PB.Packs
+-- The classes that are code chips (E2, Starfall): the one place they are named. The paster builds them last
+-- (sv_paste.lua) and the chip stripper removes them (sv_chips.lua).
+Packs.CHIPS = { gmod_wire_expression2 = true, starfall_processor = true }
 
 Packs.Root = "data_static/acf_public_dupes"
 
@@ -138,4 +141,50 @@ function Packs.PartsMobility(entities)
 	if air > 0 and wheels < 2 then return "Air" end
 	if wheels >= 2 then return "Wheeled" end
 	return nil
+end
+
+-- The vehicle library file (data/pb_bases/vehicles.json, sv_vehicles.lua V.Load) is untrusted like every save: a hand
+-- edit, another tool or a crash mid-write. Every entry is used by code that expects a table of plain fields, and its
+-- File and Root say what PB reads. Packs.CleanLibrary keeps an entry only when it is a table under a string id whose
+-- file is a .txt inside ACF's packs (Root GAME, data_static/) or one of Roots in the data folder (no "..", drive or
+-- absolute path), and keeps of it only strings, finite numbers and booleans, plus one level of tables of those (the
+-- profile). Pure (tested).
+local LIB_MAX, LIB_ID_MAX, LIB_FIELDS, LIB_KEY_MAX, LIB_STR_MAX, LIB_PATH_MAX = 2000, 200, 64, 32, 2048, 260
+local BAD_PATH = "[:" .. string.char(92) .. "]"
+local function Plain(v)
+	local t = type(v)
+	if t == "number" then return v == v and v > -math.huge and v < math.huge end
+	return t == "boolean" or (t == "string" and #v <= LIB_STR_MAX)
+end
+local function Fields(src, deep)
+	local out, n = {}, 0
+	for k, v in pairs(src) do
+		if n >= LIB_FIELDS then break end
+		if type(k) == "string" and #k <= LIB_KEY_MAX then
+			if Plain(v) then out[k], n = v, n + 1
+			elseif deep and type(v) == "table" then out[k], n = Fields(v, false), n + 1 end
+		end
+	end
+	return out
+end
+local function LibFile(path, root, roots)
+	if type(path) ~= "string" or #path > LIB_PATH_MAX or path:find("..", 1, true) or path:find(BAD_PATH) or path:sub(1, 1) == "/"
+		or path:sub(-4):lower() ~= ".txt" then return false end
+	if root == "GAME" then return path:sub(1, 12) == "data_static/" end
+	if root ~= "DATA" then return false end
+	for _, r in ipairs(roots) do if path:sub(1, #r + 1) == r .. "/" then return true end end
+	return false
+end
+function Packs.CleanLibrary(tbl, roots)
+	local out, n = {}, 0
+	if type(tbl) ~= "table" then return out end
+	for id, e in pairs(tbl) do
+		if n >= LIB_MAX then break end
+		if type(id) == "string" and #id > 0 and #id <= LIB_ID_MAX and type(e) == "table" and LibFile(e.File, e.Root, roots) then
+			local c = Fields(e, true)
+			c.ID, c.File, c.Root = id, e.File, e.Root
+			out[id], n = c, n + 1
+		end
+	end
+	return out
 end

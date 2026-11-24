@@ -29,7 +29,7 @@ F.RISE, F.SINK = 2, 60
 function F.Crew(squads, owner, pos, r, hostile)
 	local r2 = r * r
 	for _, s in ipairs(squads) do
-		if s.Pos and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end
+		if s.Pos and not s.Bailed and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end -- Bailed: prisoners, crews going home
 	end
 end
 
@@ -125,7 +125,7 @@ local function Blow(i, defused)
 		ed:SetOrigin(pos)
 		util.Effect("ThumperDust", ed, true, true)
 	else
-		PB.Blast(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)
+		PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)
 	end
 	local now, known = CurTime(), F.Known
 	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
@@ -148,6 +148,7 @@ end
 function F.PlayerMine(ply)
 	local side = IsValid(ply) and PB.PlayerBase(ply)
 	if not IsValid(side) then return false, "Join a side first (PB menu)." end
+	if not ply:Alive() then return false, "You cannot dig a mine while you are down." end
 	if ply:InVehicle() then return false, "Get out of the vehicle to dig a mine in." end
 	if #F.Mines >= F.MINE_MAX then return false, "The map holds as many mines as it can." end
 	local tr = ply:GetEyeTrace()
@@ -288,7 +289,16 @@ if concommand and concommand.Add then
 		if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
 	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
+--- A removed base or zone (war end, zones regenerated) takes its cover with it, not left standing into the next war.
+function F.SiteRemoved(site)
+	local list = F.Pieces[site]
+	if not list then return end
+	F.Pieces[site], F.Next[site] = nil, nil
+	for _, e in ipairs(list) do if IsValid(e) then e:Remove() end end
+end
+
 if hook and hook.Add then
+	hook.Add("EntityRemoved", "PB_Fort", function(e) if F.Pieces[e] then F.SiteRemoved(e) end end)
 	hook.Add("EntityTakeDamage", "PB_Mines", function(e)
 		if not e.PB_Mine then return end
 		for i, m in ipairs(F.Mines) do if m.Ent == e then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == e then Blow(i) end end) return end end

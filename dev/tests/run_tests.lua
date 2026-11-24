@@ -108,7 +108,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
 	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
-	SavedPB.CVInfo, SavedPB.InfantryKinds = PB.CVInfo, PB.InfantryKinds
+	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = PB.CVInfo, PB.InfantryKinds, PB.BaseLimits
 	setmetatable(SavedPB.CV, { __index = PB.CV })
 	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
 	local Allowed = PB.Allowed
@@ -573,6 +573,24 @@ else
 		Check(Ok and Val == nil and type(Err) == "string", "decoder rejects " .. Label .. " without throwing")
 	end
 
+	-- Back-references (tag 247): a table may be shared, and may point back at a table it sits in (real dupes do: an ACF
+	-- part's _contraption.CostObj.Contraption). The dupe is measured as it expands, not as it is stored: a few bytes can
+	-- name the same table ten times per level (100 values read, 10^8 to walk).
+	do
+		local C = string.char
+		local shared = Codec.Read(C(254) .. C(254) .. C(253) .. C(246) .. C(247, 2, 0) .. C(246))
+		Check(type(shared) == "table" and shared[1] == shared[2] and shared[1][1] == true, "decoder keeps a table that is shared, not nested in itself")
+		local okC, valC, errC = pcall(Codec.Read, C(255) .. C(1) .. "a" .. C(247, 1, 0) .. C(246))
+		Check(okC and type(valC) == "table" and valC.a == valC, "decoder reads a table that points back at itself as one pointer (" .. tostring(errC) .. ")")
+		local bomb = C(254) .. C(254) .. C(253):rep(10) .. C(246)
+		for k = 3, 9 do bomb = bomb .. C(254) .. C(247, k - 1, 0):rep(10) .. C(246) end
+		bomb = bomb .. C(246)
+		local t0 = os.clock()
+		local okB, valB, errB = pcall(Codec.Read, bomb)
+		Check(okB and valB == nil and tostring(errB):find("expands", 1, true) ~= nil and os.clock() - t0 < 1,
+			"decoder rejects " .. #bomb .. " bytes that expand to 10^8 values (" .. tostring(errB) .. ")")
+	end
+
 	-- Container: magic, revision, info block, payload handed to util.Decompress with a size cap.
 	local Raw = ReadFile(Root .. "dev/tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".raw.bin")
 	local Asked
@@ -713,6 +731,7 @@ dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/zone_color_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/platoon_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/strike_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ride_test.lua")(Check, Root)
@@ -918,6 +937,18 @@ do
 			"text: menu keys are the English text's slug, the same rule as dev/tools/l10n.py")
 		Phrases["pb.menu.leave_s"] = "Verlassen: %s"
 		Check(PB.LT("Leave %s", "Red") == "Verlassen: Red", "text: a menu phrase is found by its English wording")
+		-- The war map paints its labels every frame: a phrase is looked up once per language, not slugged and fetched each time.
+		local SavedGCV, Lang, Asked = GetConVar, "en", 0
+		GetConVar = function(n) return n == "gmod_language" and { GetString = function() return Lang end } or nil end
+		language = { GetPhrase = function(n) Asked = Asked + 1 return Phrases[n] or n end }
+		PB.LT("Fire mission") PB.LT("Fire mission") PB.LT("Fire mission")
+		Check(Asked == 1, "text: a menu phrase is looked up once per language (" .. Asked .. " lookups)")
+		Asked = 0
+		PB.L("hud.card_dist", "%d m away", 5) PB.L("hud.card_dist", "%d m away", 9)
+		Check(Asked == 1 and PB.L("hud.card_dist", "%d m away", 7) == "7 m away", "text: a HUD phrase drawn every frame is looked up once per language (" .. Asked .. ")")
+		Phrases["pb.menu.fire_mission"], Lang = "Feuerauftrag", "de"
+		Check(PB.LT("Fire mission") == "Feuerauftrag" and PB.LT("Leave %s", "Blue") == "Verlassen: Blue", "text: a language change looks phrases up again")
+		GetConVar, language = SavedGCV, { GetPhrase = function(n) return Phrases[n] or n end }
 		CLIENT = false
 		Check(PB.L("hud.zones", "Zones") == "Zones", "text: the server always uses the English default")
 		language, CLIENT = SavedLang, SavedClient
@@ -1087,12 +1118,21 @@ do
 	local Cfg = NC.CleanConfig({ Name = "  Foo\0  ", Color = { x = 5, y = -1, z = nan }, Difficulty = 99, MaxUnits = -4, Exclusion = 1, Income = inf,
 		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(k) return k == "combine" end)
 	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
-	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 300 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
+	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 500 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
 	Check(Cfg.Active == nil and Cfg.AutoDiff == false and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
 	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
 	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
 	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
 	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+	do -- the base form's sliders and the server clamp read one table, so Apply never silently cuts a saved value
+		local L = PB.BaseLimits or {}
+		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
+		local ok = L.Exclusion ~= nil
+		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
+		local H = io.open(Root .. "lua/pb/cl_menu.lua", "rb") local Src = H:read("*a") H:close()
+		Check(ok and Src:find("PB.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
+			"net: base form sliders and CleanConfig share PB.BaseLimits")
+	end
 
 	-- convars
 	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }
@@ -1160,7 +1200,7 @@ do
 	Check(NC.Lead(1e9, 0, 99, 1, 1) <= 1 and NC.Lead(0, 1e9, 0, 1, 1) >= -1, "diff: lead stays within -1..1")
 
 	-- plain-language text
-	Check(NC.Humanize(nil) == "" and NC.Humanize("Advanced Duplicator 2 is not installed"):find("Workshop") ~= nil, "text: known errors become instructions")
+	Check(NC.Humanize(nil) == "" and NC.Humanize("spawn: no controller in the dupe"):find("All-In-One", 1, true) ~= nil, "text: known errors become instructions")
 	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
 	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
 	Check(NC.OrderText(nil) == "Idle" and NC.OrderText("capture", "Bravo") == "Capturing Bravo" and NC.OrderText("retreat", "Bravo") == "Retreating", "text: order labels")
@@ -1175,9 +1215,29 @@ do
 	end
 	local function With(key, val) local t = {} for k, v in pairs(Healthy) do t[k] = v end t[key] = val return t end
 	local P = Find(With("HasSweps", false), "no_sweps")
+	do -- review P1-2: one turret switch (Unit:SetTurrets), like SetEngines
+		local n = 0
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_dormancy.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch('"Turrets", function%(turret%) turret:TriggerInput%("Active"') do n = n + 1 end
+		end
+		Check(n == 1, "units: turrets are switched in one place (" .. n .. ")")
+	end
+	do -- review P2-4: pb_debug_draw only draws; the recorder (poller, invariants, 30 s disk autosave) is pb_debug_record alone
+		local h = io.open(Root .. "lua/pb/sv_debug.lua", "rb") local s = h:read("*a") h:close()
+		Check(not s:find('AddChangeCallback("pb_debug_draw"', 1, true) and not s:find("CV%.Debug[%s:%)]"), "debug: drawing does not start the flight recorder")
+	end
 	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
-	P = Find(With("HasPaste", false), "no_paste")
-	Check(P and P.Text:find("Advanced Duplicator 2") and P.Link and P.Sev == 3, "problems: no AdvDupe2 names exactly what is missing")
+	do -- AdvDupe2 is optional (PB pastes vehicles itself; only pb_enlist copies with it): never a problem, and the menu says so
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/pb/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
+		Check(not Src("lua/pb/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
+		-- The AdvDupe2 paste path (V.PasteAD2) is a dev tool: the shipped mod has no fallback to it, and the README must not promise one.
+		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("pb_enlist", 1, true) ~= nil
+			and not Src("lua/pb/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
+		Check(Src("lua/pb/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
+		Check(Src("lua/pb/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
+	end
 	P = Find(With("NavReady", false), "nav_missing")
 	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
 	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")
@@ -1186,6 +1246,123 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- PB's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
+		-- places and read nowhere: a stored player identifier with no use)
+		local n = 0
+		for _, f in ipairs({ "sv_net.lua", "sv_vehicles.lua", "sv_war_place.lua", "sv_paste.lua", "sv_persist.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("OwnerSID") do n = n + 1 end
+		end
+		local h = io.open(Root .. "README.md", "rb") local readme = h:read("*a") h:close()
+		Check(n == 0 and not readme:find("attributed to the base's placer", 1, true), "bases: no unused record of the placing player (" .. n .. ")")
+	end
+	do -- what a player with no side is told: true for the server's settings (pb_armed_hostile 1, the default, makes a
+		-- neutral player's armed ACF vehicle a target, so "nobody shoots you unless you attack" is only true on foot)
+		local foot, armed, all = NC.NeutralStance(false, false), NC.NeutralStance(false, true), NC.NeutralStance(true, true)
+		Check(foot:find("unless you attack", 1, true) ~= nil and not foot:find("vehicle", 1, true), "stance: with armed vehicles left alone, only attacking provokes")
+		Check(armed:find("on foot", 1, true) ~= nil and armed:find("armed ACF vehicle", 1, true) ~= nil, "stance: by default an armed ACF vehicle is a target and the player is told")
+		Check(all:find("everyone without a side", 1, true) ~= nil and NC.NeutralStance(true, false) == all, "stance: pb_players_hostile 1 says everyone is a target")
+		local n = 0
+		for _, f in ipairs({ "sv_war.lua", "sv_net.lua", "cl_menu.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("[Nn]obody shoots you unless you attack them") do n = n + 1 end
+			for _ in s:gmatch("ignore you until you attack them") do n = n + 1 end
+		end
+		Check(n == 0, "stance: no message promises safety without the armed-vehicle rule (" .. n .. " left)")
+	end
+	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		local hud, sol = Src("lua/pb/cl_hud.lua"), Src("lua/entities/pb_soldier.lua")
+		Check(not hud:find("CreateClientsideRagdoll", 1, true) and not hud:find("Corpses", 1, true), "hud: no corpse cleanup in the HUD file")
+		Check(sol:find('hook.Add("CreateClientsideRagdoll", "PB_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
+			"soldier: the client corpse cleanup is in the soldier entity, with its limits named")
+	end
+	do -- review P3 "one chip class set": which classes are code chips is said once (Packs.CHIPS); the paster and the chip stripper share it
+		local n, all = 0, {}
+		for _, f in ipairs({ "sv_packs.lua", "sv_paste.lua", "sv_chips.lua", "sv_vehicles.lua", "sv_paste_constraints.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			all[f] = s
+			for _ in s:gmatch("gmod_wire_expression2 = true") do n = n + 1 end
+		end
+		Check(n == 1 and PB.Packs.CHIPS and PB.Packs.CHIPS.starfall_processor == true and all["sv_paste.lua"]:find("local CHIPS = PB.Packs.CHIPS", 1, true) ~= nil
+			and all["sv_chips.lua"]:find("Chips.Classes = PB.Packs.CHIPS", 1, true) ~= nil, "chips: one class set, shared (" .. n .. " definitions)")
+	end
+	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
+		local n, where = 0, ""
+		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua", "sv_fakedrive.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch("0%.09144") do n, where = n + 1, where .. " " .. f end
+		end
+		Check(n == 1 and where == " sv_unit.lua", "units: the km/h factor is written once, in sv_unit.lua (" .. n .. ":" .. where .. ")")
+	end
+	do -- the controller methods PB drives vehicles with: an ACF-3 whose controller lacks one is named, and blocks a war
+		local Full = {}
+		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Full[Name] = function() end end
+		Check(#NC.CONTROLLER_METHODS >= 6 and NC.ControllerLacks(Full) == nil, "problems: a controller with every method PB needs is fine (missile guidance is optional)")
+		Full.LaseTarget = nil
+		Check(NC.ControllerLacks(Full) == "LaseTarget" and NC.ControllerLacks({}) == NC.CONTROLLER_METHODS[1] and NC.ControllerLacks(nil) == nil,
+			"problems: the first missing controller method is named (no controller at all is the other row)")
+		local L = Find(With("ControllerLacks", "LaseTarget"), "old_acf")
+		Check(L and L.Sev == 3 and L.Link and L.Text:find("LaseTarget", 1, true) ~= nil, "problems: a controller of another ACF-3 version blocks with the method's name")
+		Check(Find(With("HasController", false), "old_acf").Text:find("LaseTarget", 1, true) == nil, "problems: a missing controller keeps its own sentence")
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
+		local unit = ""
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_dormancy.lua", "sv_unit_tactics.lua", "sv_fakedrive.lua" }) do
+			h = io.open(Root .. "lua/pb/" .. f, "rb") unit = unit .. h:read("*a") h:close()
+		end
+		local Listed, Unlisted = {}, nil
+		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Listed[Name] = true end
+		for Name in pairs(NC.CONTROLLER_OPTIONAL) do Listed[Name] = true end
+		for Name in unit:gmatch('AIO%("(%a+)"') do if not Listed[Name] then Unlisted = Name end end
+		for Name in unit:gmatch("[Cc]trl:(%u%a+)%(") do
+			-- entity methods and the controller's own settings accessors (made per entity by NetworkVar) are not listed
+			if not Listed[Name] and not Name:find("^Get") and not Name:find("^Set") and Name ~= "EntIndex" and Name ~= "CFW_GetContraption" then Unlisted = Name end
+		end
+		Check(Unlisted == nil, "problems: every controller method the unit code calls is on the list (" .. tostring(Unlisted) .. ")")
+	end
+	do -- parts the server cannot make: the paster skips them, and the problem list says which and from which addon
+		Check(NC.AddonOf("primitive_shape") == "Primitive" and NC.AddonOf("primitive_convex_hull") == "Primitive" and NC.AddonOf("sent_prop2mesh") == "prop2mesh"
+			and NC.AddonOf("sent_tanktracks_auto") == "Tank Track Tool" and NC.AddonOf("gmod_wire_hydraulic") == "Wiremod" and NC.AddonOf("acf_gun") == "ACF-3"
+			and NC.AddonOf("some_other_thing") == nil, "problems: a missing part's class names its addon")
+		Check(Find(With("Missing", {}), "missing_parts") == nil, "problems: nothing missing, nothing said")
+		local M = Find(With("Missing", { "primitive_shape", "sent_prop2mesh", "mystery_ent" }), "missing_parts")
+		Check(M and M.Sev == 2 and M.Text:find("primitive_shape (Primitive)", 1, true) and M.Text:find("sent_prop2mesh (prop2mesh)", 1, true) and M.Text:find("mystery_ent", 1, true)
+			and not M.Fix, "problems: vehicles built without parts name each missing class and its addon")
+		local Many = {}
+		for I = 1, 30 do Many[I] = "class_" .. I end
+		Check(#Find(With("Missing", Many), "missing_parts").Text < 400, "problems: a long list of missing classes stays one readable sentence")
+	end
+	do -- release audit pass 9: nothing in the shipped Lua reaches for server-wide state that is not PB's own
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		Check(not Src("lua/pb/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/pb/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,
+			"scope: the time-scale debug command is a dev tool, not shipped")
+		Check(not Src("lua/pb/sv_scheduler.lua"):find('collectgarbage("setpause"', 1, true), "scope: PB never sets the garbage collector's pause")
+		Check(not Src("lua/pb/sv_unit_spawn.lua"):find("debug.traceback", 1, true) and not Src("lua/pb/sv_unit_spawn.lua"):find("PB_EarlyRemove", 1, true),
+			"scope: no leftover stack-trace diagnostic on vehicle removal")
+	end
+	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
+		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("capture_time") == "edit", "net: war rules stay with whoever may edit")
+		Check(NC.CvarTier("budget_ms") == "destructive" and NC.CvarTier("governor") == "destructive" and NC.CvarTier("debug_record") == "destructive"
+			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
+			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
+		local roots = { "pb_vehicles", "advdupe2" }
+		Check(NC.DupePath("advdupe2/tanks/t72.txt", roots) == "advdupe2/tanks/t72.txt" and NC.DupePath("pb_vehicles/enlisted/1_2.txt", roots) ~= nil, "net: a dupe file inside the dupe folders is accepted")
+		Check(NC.DupePath("ulx/bans.txt", roots) == nil and NC.DupePath("advdupe2x/a.txt", roots) == nil and NC.DupePath("advdupe2/../ulx/a.txt", roots) == nil
+			and NC.DupePath("advdupe2/a.json", roots) == nil and NC.DupePath("/advdupe2/a.txt", roots) == nil and NC.DupePath("C:" .. string.char(92) .. "a.txt", roots) == nil and NC.DupePath(5, roots) == nil,
+			"net: any other file of the server's data folder is refused")
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(not s:find("nav_generate", 1, true), "problems: PB runs no engine command of its own accord (the unreachable navmesh fix is gone)")
+		h = io.open(Root .. "lua/pb/sv_net.lua", "rb") s = h:read("*a") h:close()
+		Check(s:find("PB.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
+	end
+	P = Find(With("HasController", false), "old_acf") -- an ACF build without the All-In-One controller: nothing could drive
+	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
+	do
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("HasController = controller ~= nil", 1, true) ~= nil,
+			"problems: the controller fact is read from the entity list")
+	end
 	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
 	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")
 	local Order = NC.Diagnose({ Enabled = false, HasACF = false, Bases = 1, NavReady = true, NavSource = "grid" })
@@ -1546,6 +1723,7 @@ dofile(Root .. "dev/tests/quota_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/cv_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/missile_spec_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)
@@ -1822,6 +2000,7 @@ dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/design_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/bail_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/merge_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/tips_test.lua")(Check, Root)
 
 -- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------

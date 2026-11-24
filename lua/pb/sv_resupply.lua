@@ -4,7 +4,10 @@
 -- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight. A zone held
 -- uncontested is a forward depot of its owner inside the zone's radius, for its units and players not hostile to it.
 -- Field repair: an infantry squad (not a bailed crew) is a small depot of its side within FIELD_R, at most once per
--- FIELD_EVERY s per vehicle: the men patch it up and pass up ammo where it stands.
+-- FIELD_EVERY s per vehicle: the men patch it up and pass up ammo where it stands. Medics: a player on foot at any
+-- depot of a friendly side (a squad included) is patched up MEDIC_HP per tick once quiet for QUIET_S s and handed a
+-- magazine for the gun in hand once per FIELD_EVERY s. PB squads at a depot (never their own) are patched up the same
+-- way once quiet (no loss for QUIET_S s), and a soldier whose launcher ran dry gets missiles back (R.Squad).
 PB = PB or {}
 local R = PB.Resupply or {}
 PB.Resupply = R
@@ -13,7 +16,7 @@ local REJOIN = 0.9   -- a returned PB unit with at least this share of its part 
 local QUIET_S = 8    -- seconds after the last hit before a contraption may be resupplied
 local EVERY_S = 10   -- one contraption is resupplied at most once per this many seconds
 local TICK_S = 2
-R.FIELD_R, R.FIELD_EVERY = 300, 60
+R.FIELD_R, R.FIELD_EVERY, R.MEDIC_HP = 300, 60, 10
 
 local Buf = {} -- reused list of a contraption's entities
 
@@ -82,7 +85,7 @@ end
 
 --- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a zone held uncontested by a base,
 --- within the zone's own radius (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, zone.
-function R.DepotFor(pos, hostile, r2)
+function R.DepotFor(pos, hostile, r2, skip)
 	for base in pairs(PB.Bases) do
 		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= r2 and not hostile(base) then return base end
 	end
@@ -96,7 +99,7 @@ function R.DepotFor(pos, hostile, r2)
 	end
 	local fr2 = R.FIELD_R * R.FIELD_R
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
+		if s ~= skip and s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
 	end
 end
 --- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
@@ -133,6 +136,49 @@ function R.AtDepot(u, z)
 	local r = z:GetRadius() * 0.6
 	return u.Pos ~= nil and u.Pos:DistToSqr(z:GetPos()) <= r * r
 end
+--- Patches up a player on foot at a depot at time Now. Returns HP healed, rounds handed over.
+function R.Medic(ply, now)
+	if now - (ply.PB_HurtAt or -99) < QUIET_S then return 0, 0 end
+	local hp, max = ply:Health(), ply:GetMaxHealth()
+	local healed = math.max(0, math.min(R.MEDIC_HP, max - hp))
+	if healed > 0 then ply:SetHealth(hp + healed) end
+	local wep, rounds = ply:GetActiveWeapon(), 0
+	if now >= (ply.PB_MagAt or 0) and IsValid(wep) and wep.GetPrimaryAmmoType then
+		local kind, clip = wep:GetPrimaryAmmoType(), wep:GetMaxClip1()
+		if kind and kind >= 0 and clip and clip > 0 then
+			ply:GiveAmmo(clip, kind, true)
+			rounds, ply.PB_MagAt = clip, now + R.FIELD_EVERY
+		end
+	end
+	return healed, rounds
+end
+--- Whether Squad, quiet at Now, has a man hurt or a dry launcher (checked before any depot search).
+function R.SquadNeeds(squad, now)
+	if now - (squad.LastLoss or -99) < QUIET_S then return false end
+	for _, m in ipairs(squad.Members) do
+		if IsValid(m) and (m:Health() < m:GetMaxHealth() or m.PB_WasAT and not m.PB_AT) then return true end
+	end
+	return false
+end
+--- Patches up Squad's men at a depot at Now and refills dry launchers. Returns how many men it helped.
+function R.Squad(squad, now)
+	if now - (squad.LastLoss or -99) < QUIET_S then return 0 end
+	local n = 0
+	for _, m in ipairs(squad.Members) do
+		if IsValid(m) then
+			local hp, max = m:Health(), m:GetMaxHealth()
+			local helped = hp < max
+			if helped then m:SetHealth(math.min(max, hp + R.MEDIC_HP)) end
+			if m.PB_WasAT and not m.PB_AT then
+				m.PB_WasAT = nil
+				PB.Infantry.ArmAT(m)
+				helped = true
+			end
+			if helped then n = n + 1 end
+		end
+	end
+	return n
+end
 local Asker -- the player whose depot is being found (Hostile reads it: no closure per call)
 local function PlayerHostile(base) return PB.PlayerHostileTo(Asker, base) end
 local AskUnit
@@ -147,7 +193,18 @@ function R.Step()
 	for _, ply in ipairs(player.GetHumans()) do
 		local veh = ply:InVehicle() and ply:GetVehicle()
 		local con = IsValid(veh) and veh.CFW_GetContraption and veh:CFW_GetContraption()
-		if con and con.ents and now >= (con.PB_SupplyAt or 0) and now - (con.PB_HitAt or -99) >= QUIET_S then
+		if not IsValid(veh) and ply:Alive() then
+			Asker = ply
+			local base = R.DepotFor(ply:GetPos(), PlayerHostile, r2)
+			Asker = nil
+			if base then
+				local healed, rounds = R.Medic(ply, now)
+				if (healed > 0 or rounds > 0) and now >= (ply.PB_MedicNote or 0) then
+					ply.PB_MedicNote = now + R.FIELD_EVERY
+					PB.NotifyPlayer(ply, PB.L("note.medic", "%s medics are patching you up.", base:GetFactionName()), Color(0, 208, 255))
+				end
+			end
+		elseif con and con.ents and now >= (con.PB_SupplyAt or 0) and now - (con.PB_HitAt or -99) >= QUIET_S then
 			Asker = ply
 			local base, zone, field = R.DepotFor(veh:GetPos(), PlayerHostile, r2)
 			Asker = nil
@@ -161,6 +218,14 @@ function R.Step()
 					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
 				end
 			end
+		end
+	end
+	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if s.Pos and not s.Captive and IsValid(s.Base) and R.SquadNeeds(s, now) then
+			AskUnit = s
+			local depot = R.DepotFor(s.Pos, UnitHostile, r2, s)
+			AskUnit = nil
+			if depot then R.Squad(s, now) end
 		end
 	end
 	local units = PB.Units and PB.Units.List
@@ -181,5 +246,7 @@ hook.Add("ACF_OnDamageEntity", "PB_ResupplyHit", function(ent)
 	local con = IsValid(ent) and ent.CFW_GetContraption and ent:CFW_GetContraption()
 	if con then con.PB_HitAt = CurTime() end
 end)
+
+hook.Add("EntityTakeDamage", "PB_MedicHurt", function(ent) if IsValid(ent) and ent:IsPlayer() then ent.PB_HurtAt = CurTime() end end)
 
 if timer and timer.Create then timer.Create("PB_Resupply", TICK_S, 0, R.Step) end

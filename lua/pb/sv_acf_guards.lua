@@ -8,6 +8,33 @@
 -- no error (seen on gm_bigcity_improved, run m4, watchdog traceback at world_pen_sh.lua:185). The copy below is
 -- identical except that the loop gives up (no penetration) after MaxTries.
 
+--
+-- GuardedPenetrateMapEntity below is a modified copy of ACF-3's Ballistics.PenetrateMapEntity
+-- (https://github.com/ACF-Team/ACF-3, lua/acf/ballistics/world_pen_sh.lua); the change is the MaxTries limit. ACF-3 is
+-- used under its licence, reproduced here as it requires:
+--
+-- MIT License
+--
+-- Copyright (c) 2019 Stooberton
+--
+-- Permission is hereby granted, free of charge, to any person obtaining a copy
+-- of this software and associated documentation files (the "Software"), to deal
+-- in the Software without restriction, including without limitation the rights
+-- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+-- copies of the Software, and to permit persons to whom the Software is
+-- furnished to do so, subject to the following conditions:
+--
+-- The above copyright notice and this permission notice shall be included in all
+-- copies or substantial portions of the Software.
+--
+-- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+-- SOFTWARE.
+
 PB = PB or {}
 PB.ACFGuards = PB.ACFGuards or {}
 local G = PB.ACFGuards

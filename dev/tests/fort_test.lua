@@ -41,6 +41,9 @@ return function(check, root)
 	check(PB.Fort.Crew({ Sq(50, foe), Sq(900, ours) }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: no friendly squad on site, no crew")
 	local crew = Sq(100, ally)
 	check(PB.Fort.Crew({ Sq(50, foe), crew }, ours, Vector(0, 0, 0), 300, Hostile) == crew, "engineers: an allied squad on site is the crew")
+	local walking = Sq(100, ally)
+	walking.Bailed = true
+	check(PB.Fort.Crew({ walking }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: prisoners and crews walking home build nothing and defuse nothing")
 	local fsrc = io.open(root .. "lua/pb/sv_fort.lua", "rb") local ftext = fsrc:read("*a") fsrc:close()
 	check(ftext:find("if not crew then return end", 1, true) and not ftext:find("F.Every", 1, true), "engineers: cover only goes up where a squad is on site to build it")
 	local src = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
@@ -77,6 +80,23 @@ return function(check, root)
 	check(select(2, F.CanPlace(100, false, 999, 0)):find("ground"), "mines: only on the ground")
 	check(select(2, F.CanPlace(100, true, F.MINE_COST - 1, 0)):find("supply"), "mines: paid from the side's supply")
 	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
-	check(Src("lua/pb/sv_fort.lua"):find("PB.Blast(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
+	check(Src("lua/pb/sv_fort.lua"):find("PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
 	check(ft2:find('"pb_mine"', 1, true) and Src("lua/pb/cl_menu.lua"):find('"pb_mine"', 1, true), "mines: pb_mine and a menu button")
+	-- A war's cover goes with it: when a base or zone is removed (war end, a zone regenerated), its pieces are removed
+	-- too instead of standing on the map into the next war.
+	local gone = 0
+	local site, piece = { Valid = true }, { Valid = true, Remove = function() gone = gone + 1 end }
+	fValue.Pieces[site] = { piece }
+	check(fValue.SiteRemoved ~= nil, "fort: a removed site is handled")
+	if fValue.SiteRemoved then fValue.SiteRemoved(site) end
+	check(gone == 1 and fValue.Pieces[site] == nil, "fort: a removed base or zone takes its cover with it")
+	-- A dead player digs no mine (the trace and the distance check would run from the death camera).
+	do
+		local sPB = PB.PlayerBase
+		PB.PlayerBase = function() return { Valid = true, GetPoints = function() return 1e6 end } end
+		local dead = { Valid = true, Alive = function() return false end, InVehicle = function() return false end }
+		local ok, why = fValue.PlayerMine(dead)
+		check(ok == false and type(why) == "string", "mines: a dead player cannot bury one (" .. tostring(why) .. ")")
+		PB.PlayerBase = sPB
+	end
 end

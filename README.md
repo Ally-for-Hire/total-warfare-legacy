@@ -10,18 +10,21 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
-- ACF-3-SWEPs (ACF-Team): infantry anti-armour. Without it the HL2 RPG fires PB's guided ACF missiles instead.
-- Wiremod (ACF dependency); Primitive and prop2mesh (parts of the bundled vehicles).
-- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself and falls back to AdvDupe2 only if its own
-  paster fails. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
+- Optional: ACF-3-SWEPs (ACF-Team) gives infantry ACF anti-armour launchers. Without it the HL2 RPG fires PB's guided
+  ACF missiles instead.
+- Wiremod (ACF dependency); Primitive, prop2mesh and Tank Track Tool (the bundled vehicles are built of their parts:
+  `primitive_*`, `sent_prop2mesh`, `sent_tanktracks_auto`). A part the server cannot make is skipped and the Alerts list
+  names it.
+- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself. Only `pb_enlist` ("Enlist my design") uses
+  AdvDupe2, to copy your vehicle. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
 
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
 3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
-   difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
-   soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
+   difficulty close by itself. On foot nobody shoots you until you attack them; an armed ACF vehicle of yours is a target until you join a side (`pb_armed_hostile`). Attacking makes that army hostile (a minute per kill, more each time you attack again
+   soon after it ends, up to `pb_aggro_max_minutes`); the same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
@@ -86,6 +89,26 @@ AdvDupe2 copies keep their settings; duplicate identities are detected and dedup
 The vehicle library (per-entry enable, type/price overrides, live profiles) is `data/pb_bases/vehicles.json`;
 bundled entries refresh from ACF's packs on every map load.
 
+## What PB changes outside itself
+
+PB edits no other addon's files and sends nothing off the server (no HTTP, no code run from strings, no Lua pushed to
+clients). At run time it replaces five functions it does not own, each only as far as its own owner-less AI vehicles
+need, each restored when the server shuts down. `pb_compat_patches 0` removes all five within 15 seconds and
+keeps them off (PB vehicles may then fail to spawn under prop protection, take no damage, or hold their fire).
+
+| What | Why | Scope |
+| --- | --- | --- |
+| `ACF.Ballistics.PenetrateMapEntity` | An endless loop in ACF-3 froze the server when a shell's back trace hit the world. | Same code with a 32-try limit; installed only when ACF's function is the exact known version. |
+| `Entity:CPPISetOwner` | Prop protection threw on ACF parts spawned with no owner, deleting the part. | Calls with a valid player pass straight through; an owner-less call that throws is retried with the world as owner. |
+| `ACF.Ballistics.GetImpactType` | ACF treats owner-less props as map geometry, so PB vehicles took no damage. | Changes the answer only for PB's own vehicle parts. |
+| `ACF.GenerateLuaSeat` | ACF asks the owner for a seat limit; an owner that is not a player threw an error. | Returns no seat when the owner is not a player; a real player's call is ACF's own. |
+| ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities PB pasted, only with `pb_bypass_player_check 1`. |
+
+PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/pb/`
+(navigation cache, learned choices) and `data/pb_vehicles/enlisted/` (designs players enlist). Clients tell the server two things: whether their war map is open (so it is sent the map's data) and,
+on a listen server or in singleplayer only, whether the game window has focus (the lag governor ignores slow ticks
+while the host is tabbed out; the server reads the host's value only).
+
 ## Important behavior notes
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
@@ -97,8 +120,9 @@ bundled entries refresh from ACF's packs on every map load.
   anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
   shoot at an enemy still inside its own base while that enemy is fighting, and generals never send a hunt into an
   enemy base.
-- Pastes are attributed to the base's placer (or an online admin) for ACF/AD2 permission checks,
-  but never land in their undo list, cleanup list or entity limits. With nobody online, bases pause.
+- PB's vehicles belong to no player (world-owned): they never land in anyone's undo list, cleanup list or entity
+  limits, and PB keeps no record of who placed a base. Bases build vehicles only while `pb_min_players` players
+  (default 1) are connected.
 - Players cannot enter PB vehicle seats.
 
 ## Console
@@ -109,12 +133,13 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-
-Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
-despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
-"PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
+| everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
+
+Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and the war's rules. Removing or
+despawning things, ending a war, rebuilding navigation and changing performance, debug or maintenance settings (and
+`pb_menu_admin_only` itself) always need an admin or the listen host (CAMI privilege "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,
 `PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.
@@ -131,12 +156,11 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 
 ### Known gaps / next steps
 
-- Live in-game validation with real AIO dupes (steering gains, reach radius, and aim tolerances are
-  first-pass values).
+- Everything added or changed since 2026-11-22 is verified by the offline suite only, not yet in the game
+  (`dev/docs/RELEASE.md` has the status and the live checklist).
+- Steering gains, reach radius and aim tolerances are first-pass values.
 - `.ain` parsing follows the Source SDK 2013 v37 layout from memory of the format; verified only by
   bounds checks. Navmesh and grid sources do not depend on it.
-- Pasting is synchronous (one vehicle per `pb_spawn_interval`); very large dupes still cause a short
-  hitch at spawn time.
 - Ammo type selection (AP vs HE) is left to whatever the crates feed.
 
 ## Notes for this build
@@ -155,13 +179,20 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
   `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
 - **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
-  the nearest friendly squad to follow you.
+  your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
 - **Mines:** "Bury a mine where I aim" (or `pb_mine`): an anti-tank mine for your side, 10 supply, 4 each.
+- **Satchel charges:** "Plant a charge on the enemy vehicle I touch" (or `pb_satchel`): on foot against a hostile vehicle,
+  15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
   `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
+
+## Licence
+
+PB NPC Bases is released under the MIT License (`LICENSE`). Third-party credits (ACF-3, MIT; AdvDupe2, Apache 2.0) are
+in `NOTICE.md`; the full licence texts ship with the code in `lua/pb/licenses.lua`.

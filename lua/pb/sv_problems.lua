@@ -14,6 +14,7 @@ local FactsCache, FactsAt = nil, -1
 function War.Facts()
 	local now = CurTime()
 	if FactsCache and now - FactsAt < 1 then return FactsCache end
+	local controller = scripted_ents.GetStored("acf_controller")
 	local nav = PB.Nav or {}
 	local bases = PB.ActiveBases()
 	local errors = {}
@@ -28,7 +29,9 @@ function War.Facts()
 	end
 	local inf = PB.Infantry
 	FactsCache = {
-		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil, HasPaste = PB.Paste ~= nil or AdvDupe2 ~= nil,
+		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil,
+		HasController = controller ~= nil, ControllerLacks = controller and NC.ControllerLacks(controller.t) or nil,
+		Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or nil,
 		HasSweps = inf and inf.HasSweps and inf.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
 		Bases = #bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),
@@ -82,15 +85,6 @@ Fixes.retry = function()
 	FactsAt = -1
 	return true, "Trying again."
 end
--- nav_generate is the engine's own command: it freezes the server for minutes, so it only runs when the admin is alone.
-Fixes.nav_generate = function(ply)
-	if #player.GetHumans() > 1 then
-		return false, "Other players are connected and generating a navmesh freezes the server for minutes. Do it when you are alone."
-	end
-	RunConsoleCommand("nav_generate")
-	return true, "Navmesh generation started; the server may freeze for a few minutes. When the console says it is done, press Build navigation. If nothing happens the server console needs sv_cheats 1 for this command (PB never changes that for you)."
-end
-
 --- Runs the fix of a problem that exists right now. The client only sends a problem id; it can never pick an arbitrary function.
 function War.RunFix(ply, id)
 	if type(id) ~= "string" then return end
@@ -122,7 +116,7 @@ PB.Sched.Every("war_problems", 5, function()
 			now[p.Id] = true
 			if not Announced[p.Id] then
 				Announced[p.Id] = true
-				if PB.Notify then PB.Notify(p.Text .. " (open the PB menu: !pb)", Color(255, 170, 70), true) end
+				if PB.Notify then PB.Notify(p.Text .. " (hold C and open PB Command)", Color(255, 170, 70), true) end
 			end
 		end
 	end

@@ -29,6 +29,48 @@ return function(check, root)
 	patch.Verify()
 	check(slot.F(3) == "wrapped new 3", "patches: Verify reinstalls a watched entry over the addon's new function")
 
+	-- Third-party notices ship inside the Lua (addon.json leaves every .md out of the package): the modified copy of an
+	-- ACF-3 function carries ACF-3's MIT notice, and the files that follow AdvDupe2's paste and file format credit it.
+	do
+		local function Src(p) local h = io.open(root .. p, "rb") local s = h:read("*a") h:close() return s end
+		local g = Src("lua/pb/sv_acf_guards.lua")
+		check(g:find("Copyright (c) 2019 Stooberton", 1, true) ~= nil and g:find("Permission is hereby granted, free of charge", 1, true) ~= nil
+			and g:find("The above copyright notice and this permission notice shall be included", 1, true) ~= nil and g:find('THE SOFTWARE IS PROVIDED "AS IS"', 1, true) ~= nil,
+			"notices: the ACF-3 copy carries ACF-3's MIT notice")
+		local okAll = true
+		for _, f in ipairs({ "lua/pb/sv_paste.lua", "lua/pb/sv_dupecodec.lua", "lua/pb/sv_paste_constraints.lua" }) do
+			local s = Src(f)
+			-- Apache 2.0 section 4: name the licence, say the file was changed, and point at the shipped copy
+			if not (s:find("Credit: AdvDupe2", 1, true) and s:find("Apache License, Version 2.0", 1, true) and s:find("changed", 1, true) and s:find("lua/pb/licenses.lua", 1, true)) then okAll = false end
+		end
+		check(okAll, "notices: the paster and decoder credit AdvDupe2, name its licence and say they were changed")
+		-- PB's own licence (MIT) and every third-party licence text ship with the code.
+		local lic, shipped = Src("LICENSE"), Src("lua/pb/licenses.lua")
+		check(lic:find("^MIT License") ~= nil and lic:find("Permission is hereby granted, free of charge", 1, true) ~= nil and lic:find("PB NPC Bases", 1, true) ~= nil,
+			"licence: PB is MIT licensed")
+		check(shipped:find("MIT License", 1, true) ~= nil and shipped:find("Copyright (c) 2019 Stooberton", 1, true) ~= nil and shipped:find("Version 2.0, January 2004", 1, true) ~= nil
+			and shipped:find("END OF TERMS AND CONDITIONS", 1, true) ~= nil and shipped:find("9. Accepting Warranty or Additional Liability", 1, true) ~= nil,
+			"licence: PB's, ACF-3's and the Apache 2.0 text ship inside the Lua")
+		local code = false
+		for line in shipped:gmatch("[^\r\n]+") do if not line:find("^%-%-") then code = true end end
+		check(not code, "licence: that file is comments only (it runs nothing)")
+	end
+
+	-- pb_compat_patches 0: every outside patch comes off (originals back) and none goes on until it is 1 again.
+	do
+		local savedCV, on = PB.CV.CompatPatches, false
+		PB.CV.CompatPatches = { GetBool = function() return on end }
+		patch.Verify()
+		check(slot.F == newer and not patch.Installed("test_slot"), "patches: switched off, the watch puts the addon's own function back")
+		local ok, why = patch.Install("test_slot")
+		check(ok == false and tostring(why):find("pb_compat_patches", 1, true) ~= nil, "patches: switched off, an install is refused and says why")
+		on = true
+		patch.Verify()
+		check(slot.F(3) == "wrapped new 3", "patches: switched on again, the watch reinstalls")
+		PB.CV.CompatPatches = savedCV
+		check(PB.CV.CompatPatches ~= nil, "patches: the switch is a registered setting (pb_compat_patches)")
+	end
+
 	-- Someone else wrapped over ours: restoring must not throw their wrapper away.
 	local theirs = function(x) return "theirs " .. tostring(x) end
 	slot.F = theirs

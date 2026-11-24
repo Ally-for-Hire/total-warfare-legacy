@@ -136,7 +136,8 @@ local function Gather(onFoot)
 	N = 0
 	if not onFoot then for _, u in ipairs(PB.Units.All()) do if u.Alive and u.Pos and IsValid(u.Base) then Add(u.Pos, u.Base, nil) end end end
 	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and IsValid(s.Base) and not (onFoot and s.Bailed) then Add(s.Pos, s.Base, nil) end
+		-- prisoners walk with their captor's base but claim nothing; crews running home claim crates, not salvage
+		if s.Pos and IsValid(s.Base) and not (s.Captive or (onFoot and s.Bailed)) then Add(s.Pos, s.Base, nil) end
 	end
 	for _, p in ipairs(player.GetHumans()) do
 		local b = p:Alive() and not (onFoot and p:InVehicle()) and PB.PlayerBase(p)
@@ -145,8 +146,10 @@ local function Gather(onFoot)
 	for i = N + 1, #Contenders do Contenders[i] = nil end
 	return Contenders
 end
+D.Gather = Gather
 
 local function Claim()
+	if D.Crate and #PB.ActiveBases() == 0 then Clear() return end -- the war ended with it unclaimed
 	if D.Ground then SendRunners(D.Ground) end
 	local e = D.Crate
 	if not IsValid(e) then return end
@@ -163,6 +166,7 @@ local function Claim()
 	if PB.Notify then PB.Notify(who .. " claimed the supply drop: +" .. supply .. " supply.", Color(255, 200, 60)) end
 	Clear()
 end
+D.Claim = Claim
 
 local function SalvageTick()
 	if #D.Wrecks == 0 then if D.Shown then Publish() end return end

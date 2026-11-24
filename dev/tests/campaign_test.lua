@@ -117,6 +117,20 @@ return function(check, root)
 	local back = camp.Clean({ Contracts = { { Day = 3, Side = "Hawks", Target = "LT", By = "Bo", Reward = 40 }, { Day = "x" }, "junk" } })
 	check(#back.Contracts == 1 and back.Contracts[1].By == "Bo" and #camp.View(back).Contracts == 1, "contracts: saved history is checked on load and shown on the card")
 	check(Src("lua/pb/sv_contract.lua"):find("PB.Campaign.LogContract", 1, true) and Src("lua/pb/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
+	-- Friendly fire: a kill on the player's own side or an ally earns no career, streak or supply; an enemy kill does.
+	local function Side(a) return { IsValid = function() return true end, GetAlliance = function() return a end, GetPoints = function() return 0 end,
+		SetPoints = function() end, GetFactionName = function() return "S" end } end
+	local mine, ally, foe = Side(1), Side(1), Side(0)
+	local savedPB, savedHostile = PB.PlayerBase, PB.BasesHostile
+	PB.PlayerBase = function() return mine end
+	PB.BasesHostile = function(a, b) return a ~= b and (a:GetAlliance() == 0 or a:GetAlliance() ~= b:GetAlliance()) end
+	local sc = camp.Roster.Players["4242"].Score
+	ply.PB_Streak = 0
+	camp.OnKill(ply, ally, 500) camp.OnKill(ply, mine, nil)
+	check(camp.Roster.Players["4242"].Score == sc and ply.PB_Streak == 0, "friendly fire: killing your own side or an ally earns nothing")
+	camp.OnKill(ply, foe, 500)
+	check(camp.Roster.Players["4242"].Score == sc + camp.VEHICLE_SCORE and ply.PB_Streak == 1, "friendly fire: an enemy kill still counts")
+	PB.PlayerBase, PB.BasesHostile = savedPB, savedHostile
 	camp.Load = savedLoad
 	local ace = {}
 	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")

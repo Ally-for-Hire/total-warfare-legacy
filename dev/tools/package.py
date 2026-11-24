@@ -14,12 +14,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 NAME = "pb_npc_bases"
 
 # Top-level entries that ship, and the ones that never do. Every top-level entry must be in one of them (check.py).
-SHIP = ("addon.json", "lua", "materials", "resource", "README.md", "CHANGELOG.md")
+SHIP = ("addon.json", "lua", "materials", "resource", "README.md", "CHANGELOG.md", "NOTICE.md", "LICENSE")
 DEV = ("dev", "dist", "CLAUDE.md", ".gitignore", ".git", ".codegraph")
 # Inside shipped folders: GLuaTest specs and its extension must sit under lua/ to be found, but are dev-only.
 DEV_INSIDE = ("lua/tests", "lua/gluatest", "lua/pb/dev")
 # addon.json "ignore" must contain these so a Workshop upload matches the package.
-GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*", ".gitignore")
+# "*.md" and "LICENSE": gmad's whitelist refuses them (the licence texts ship in lua/pb/licenses.lua instead).
+GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*", ".gitignore", "*.md", "LICENSE")
 
 
 def ship_files(root=ROOT):

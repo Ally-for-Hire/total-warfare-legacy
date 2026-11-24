@@ -4,10 +4,14 @@ return function(check, root)
 	local war = PB.War
 	check(type(war.TIPS) == "table" and #war.TIPS >= 6, "tips: a handful of field tips")
 	check(war.Tip(1) == war.TIPS[1] and war.Tip(#war.TIPS + 1) == nil, "tips: one at a time, then none")
-	local src = ""
-	for _, f in ipairs({ "sv_insert.lua", "sv_fort.lua", "sv_escort.lua", "sv_strike.lua", "cl_ambience.lua" }) do
-		local h = io.open(root .. "lua/pb/" .. f, "rb") src = src .. h:read("*a") h:close()
+	local src, files = "", 0
+	local list = io.popen('dir /b "' .. (root .. "lua/pb"):gsub("/", "\\") .. '\\*.lua" 2>nul')
+	for f in list:lines() do
+		local h = io.open(root .. "lua/pb/" .. f, "rb")
+		if h then src, files = src .. h:read("*a"), files + 1 h:close() end
 	end
+	list:close()
+	check(files > 20, "tips: every PB source is searched for the commands")
 	local ok, missing = true, nil
 	for _, t in ipairs(war.TIPS) do
 		for cmd in t:gmatch("(pb_[a-z_]+)") do

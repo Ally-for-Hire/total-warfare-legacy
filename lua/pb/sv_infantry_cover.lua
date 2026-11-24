@@ -142,6 +142,37 @@ end
 -- wherever the grenade came to rest (PB.Strike.Smoke, and a PB.Strike.Screen sight blocker there for NADE_LIFE s).
 Inf.NADE_MODEL, Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY, Inf.NADE_AHEAD, Inf.NADE_R, Inf.NADE_LIFE = "models/items/grenadeammo.mdl", 1, 1.8, 45, 280, 260, 18
 local NADE_SMOKE = { Radius = 260, Life = 18 }
+-- Frag grenades: in a firefight on foot a rifleman lobs a frag (same throw, same squad cooldown) at the soldier or player
+-- he fights FRAG_MIN..FRAG_MAX u away, never with one of ours within FRAG_SAFE u of the mark; it goes off as a real
+-- blast of FRAG_FILLER kg credited to the thrower.
+Inf.FRAG_MODEL, Inf.FRAG_MIN, Inf.FRAG_MAX, Inf.FRAG_SAFE, Inf.FRAG_FILLER = "models/weapons/w_grenade.mdl", 300, 900, 250, 0.4
+
+--- A soldier, NPC or player not in a vehicle.
+function Inf.OnFoot(e)
+	if e:IsPlayer() then return not e:InVehicle() end
+	return e:IsNPC() or e:IsNextBot()
+end
+
+--- Who of Members throws a frag now and where: thrower, mark; nil when none (spends the cooldown when one does).
+function Inf.FragTarget(squad, members, now)
+	if squad.Captive or now < (squad.NextNade or 0) then return end
+	local lo, hi, safe = Inf.FRAG_MIN * Inf.FRAG_MIN, Inf.FRAG_MAX * Inf.FRAG_MAX, Inf.FRAG_SAFE * Inf.FRAG_SAFE
+	for _, n in ipairs(members) do
+		local e = IsValid(n) and not n.PB_AT and n:GetEnemy()
+		if e and IsValid(e) and Inf.OnFoot(e) then
+			local mark = e:GetPos()
+			local d = n:GetPos():DistToSqr(mark)
+			local clear = d >= lo and d <= hi
+			for _, m in ipairs(members) do
+				if clear and m ~= n and IsValid(m) and m:GetPos():DistToSqr(mark) < safe then clear = false end
+			end
+			if clear then
+				squad.NextNade = now + Inf.NADE_EVERY
+				return n, mark
+			end
+		end
+	end
+end
 
 --- Launch velocity that carries a throw from From to To in T s under gravity G.
 function Inf.NadeVel(from, to, t, g)
@@ -155,22 +186,35 @@ function Inf.SmokeDue(squad, now, hid)
 	return true
 end
 
---- Soldier N throws a smoke grenade at To. True when thrown.
-function Inf.ThrowSmoke(n, to)
-	if not IsValid(n) then return false end
-	local from = n:EyePos()
+--- A small debris prop of Model at Pos (grenades, charges); nil when the entity limit refuses it.
+local function Prop(model, pos, ang)
 	local e = ents.Create("prop_physics")
-	if not IsValid(e) then return false end
-	e:SetModel(Inf.NADE_MODEL)
-	e:SetPos(from + (to - from):GetNormalized() * 20)
+	if not IsValid(e) then return end
+	e:SetModel(model)
+	e:SetPos(pos)
+	if ang then e:SetAngles(ang) end
 	e:Spawn()
 	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	return e
+end
+
+--- Soldier N throws a grenade at To (Frag: a frag, else smoke). True when thrown.
+function Inf.Throw(n, to, frag)
+	if not IsValid(n) then return false end
+	local from = n:EyePos()
+	local e = Prop(frag and Inf.FRAG_MODEL or Inf.NADE_MODEL, from + (to - from):GetNormalized() * 20)
+	if not e then return false end
 	local ph = e:GetPhysicsObject()
 	if IsValid(ph) then ph:SetVelocity(Inf.NadeVel(from, to, Inf.NADE_FLIGHT, -physenv.GetGravity().z)) ph:AddAngleVelocity(Vector(300, 200, 0)) end
 	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
 	timer.Simple(Inf.NADE_FUSE, function()
 		if not IsValid(e) then return end
 		local p = e:GetPos()
+		if frag then
+			e:Remove()
+			PB.Boom(p, Inf.FRAG_FILLER, IsValid(n) and n or nil)
+			return
+		end
 		e:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
 		if PB.Strike then
 			PB.Strike.Smoke(p, NADE_SMOKE)
@@ -179,6 +223,220 @@ function Inf.ThrowSmoke(n, to)
 		SafeRemoveEntityDelayed(e, Inf.NADE_LIFE)
 	end)
 	return true
+end
+function Inf.ThrowSmoke(n, to) return Inf.Throw(n, to, false) end
+--- The member of Members nearest Pos inside squared distance BestD (riflemen only when Rifle), and its squared distance;
+--- Best is the running pick when scanning several squads.
+local function Nearest(members, pos, bestD, rifle, best)
+	for _, n in ipairs(members) do
+		if IsValid(n) and not (rifle and n.PB_AT) then
+			local d = n:GetPos():DistToSqr(pos)
+			if d < bestD then best, bestD = n, d end
+		end
+	end
+	return best, bestD
+end
+
+-- Launcher pickup: when an anti-armour soldier with missiles left falls, his launcher lies where he fell
+-- (squad.Launcher) for PICKUP_LIFE s; the squad's nearest rifleman within PICKUP_REACH runs there and, within PICKUP_R,
+-- takes it up with the missiles left in it (Inf.ArmAT). Nobody in reach or too late: it is lost.
+Inf.PICKUP_R, Inf.PICKUP_REACH, Inf.PICKUP_LIFE = 80, 1500, 60
+--- One step of Squad's pickup at Now: "going" while a rifleman runs to it, the soldier who took it up, or nil (lost).
+function Inf.Pickup(squad, now)
+	local l = squad.Launcher
+	if not l then return end
+	local best, bestD
+	if now <= l.Until then best, bestD = Nearest(squad.Members, l.Pos, Inf.PICKUP_REACH * Inf.PICKUP_REACH, true) end
+	if not best then squad.Launcher = nil return end
+	if bestD <= Inf.PICKUP_R * Inf.PICKUP_R then
+		squad.Launcher = nil
+		Inf.ArmAT(best)
+		best.PB_ATAmmo = l.Ammo
+		return best
+	end
+	if best.PB_Goal ~= l.Pos then Run(best, l.Pos) end
+	best.PB_ScootUntil = now + 2 -- the squad brain leaves him to it
+	return "going"
+end
+-- Satchel charges: a squad (not a crew going home, not prisoners, not riding) within SATCHEL_REACH of a hostile vehicle
+-- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
+-- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
+-- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone. A player who uses a planted charge
+-- tears it off (Inf.TearOff), and so does the nearest soldier of the vehicle's side within CLEAR_REACH (he runs to it and
+-- pulls it off within CLEAR_R; Inf.ChargeClearer). Players plant them too (pb_satchel): on foot, within PLAYER_SATCHEL_R of a hostile vehicle
+-- (a hostile PB unit, or one owned by a hostile player), SATCHEL_COST side supply, one per PLAYER_SATCHEL_EVERY s.
+Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
+Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
+Inf.PLAYER_SATCHEL_R, Inf.SATCHEL_COST, Inf.PLAYER_SATCHEL_EVERY = 120, 15, 30
+Inf.CLEAR_REACH, Inf.CLEAR_R = 600, 120
+Inf.Charges = Inf.Charges or {} -- { Ent, Side, Pos } planted charges
+--- The soldier who clears charge C ({ Pos, Side }) and whether he is close enough to pull it off now; nil: nobody near.
+function Inf.ChargeClearer(c, squads, hostile)
+	if not c.Side then return end
+	local best, bestD = nil, Inf.CLEAR_REACH * Inf.CLEAR_REACH
+	for _, s in ipairs(squads) do
+		if not s.Captive and s.Base and (s.Base == c.Side or not hostile(s.Base, c.Side)) then
+			best, bestD = Nearest(s.Members, c.Pos, bestD, false, best)
+		end
+	end
+	if best then return best, bestD <= Inf.CLEAR_R * Inf.CLEAR_R end
+end
+--- Whether a player can plant a charge: Dist to the vehicle, whether it is hostile, side Points, Now, ReadyAt.
+function Inf.CanSatchel(dist, hostile, points, now, readyAt)
+	if now < readyAt then return false, "You are still rigging the last charge." end
+	if dist > Inf.PLAYER_SATCHEL_R or not hostile then return false, "Get right up against an enemy vehicle." end
+	if points < Inf.SATCHEL_COST then return false, "Your side needs " .. Inf.SATCHEL_COST .. " supply for a charge." end
+	return true
+end
+--- Ply plants a charge on the hostile vehicle they aim at. Returns true, or false and why.
+function Inf.PlayerSatchel(ply)
+	local side = IsValid(ply) and PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(side) then return false, "Join a side first (PB menu)." end
+	if ply:InVehicle() then return false, "Get out to plant a charge." end
+	local tr = ply:GetEyeTrace()
+	local ent = tr.Entity
+	if not IsValid(ent) or ent:IsWorld() then return false, "Get right up against an enemy vehicle." end
+	local u, owner = ent.PB_Unit, ent.CPPIGetOwner and ent:CPPIGetOwner()
+	local victim = u and u.Base or IsValid(owner) and PB.PlayerBase(owner) or nil
+	local hostile = (u and u.Alive and IsValid(u.Base) and PB.BasesHostile(side, u.Base)) or (not u and IsValid(owner) and owner ~= ply and PB.PlayerHostileTo(owner, side)) or false
+	local now = CurTime()
+	local ok, why = Inf.CanSatchel(tr.HitPos:Distance(ply:GetShootPos()), hostile, side:GetPoints(), now, ply.PB_SatchelAt or 0)
+	if not ok then return false, why end
+	if not Inf.Plant(ply, ent, victim) then return false, "The charge would not stick." end
+	side:SetPoints(side:GetPoints() - Inf.SATCHEL_COST)
+	ply.PB_SatchelAt = now + Inf.PLAYER_SATCHEL_EVERY
+	return true
+end
+--- Sapper and target ({ Ent, Pos, Speed, Base | Ply }) for Squad now, or nil (spends the cooldown when one goes).
+function Inf.SatchelTarget(squad, targets, now, hostile)
+	if now < (squad.NextSatchel or 0) or not squad.Pos or squad.Bailed or squad.Captive or squad.Riding then return end
+	local best, bestD = nil, Inf.SATCHEL_REACH * Inf.SATCHEL_REACH
+	for _, t in ipairs(targets) do
+		if t.Speed < Inf.SATCHEL_STILL and hostile(squad.Base, t) then
+			local d = t.Pos:DistToSqr(squad.Pos)
+			if d < bestD then best, bestD = t, d end
+		end
+	end
+	if not best then return end
+	for _, n in ipairs(squad.Members) do
+		if IsValid(n) and not n.PB_AT then
+			squad.NextSatchel = now + Inf.SATCHEL_EVERY
+			return n, best
+		end
+	end
+end
+--- Soldier (or player) N plants a charge on Ent, a vehicle of side Side (nil: nobody clears it).
+function Inf.Plant(n, ent, side)
+	local e = Prop(Inf.SATCHEL_MODEL, ent:NearestPoint(n:EyePos()), n:GetAngles())
+	if not e then return false end
+	e:SetParent(ent)
+	e.PB_Satchel = true
+	Inf.Charges[#Inf.Charges + 1] = { Ent = e, Side = side, Pos = e:GetPos() }
+	e:EmitSound("weapons/slam/mine_mode.wav", 75)
+	if n.RestartGesture then pcall(n.RestartGesture, n, ACT_GESTURE_RANGE_ATTACK_THROW) end
+	timer.Simple(Inf.SATCHEL_FUSE, function()
+		if not IsValid(e) then return end
+		local p = e:GetPos()
+		e:Remove()
+		PB.Boom(p, Inf.SATCHEL_FILLER, IsValid(n) and n or nil)
+	end)
+	return true
+end
+--- A player used Ent: a planted charge is torn off (true); anything else is left alone (false).
+function Inf.TearOff(ent)
+	if not (IsValid(ent) and ent.PB_Satchel) then return false end
+	ent.PB_Satchel = nil
+	ent:Remove()
+	return true
+end
+--- One step of Squad's charge run at Now.
+function Inf.SatchelStep(squad, now)
+	local job = squad.Satchel
+	local n, ent = job.Sapper, job.Target.Ent
+	if not (IsValid(n) and IsValid(ent)) or now > job.Until or squad.Captive or squad.Riding then squad.Satchel = nil return end
+	local p = ent:GetPos()
+	if n:GetPos():DistToSqr(p) <= Inf.SATCHEL_PLANT_R * Inf.SATCHEL_PLANT_R then
+		squad.Satchel = nil
+		if Inf.Plant(n, ent, job.Side) and squad.Pos then Run(n, squad.Pos) n.PB_ScootUntil = now + Inf.SATCHEL_FUSE end -- and away before it goes
+		return
+	end
+	if not (n.PB_Goal and n.PB_Goal:DistToSqr(p) < 100 * 100) then Run(n, p) end
+	n.PB_ScootUntil = now + 2
+end
+
+local Targets, TargetPool, TargetN = {}, {}, 0 -- this tick's targets; the pool keeps their tables across ticks
+local function AddTarget(ent, speed, base, ply)
+	TargetN = TargetN + 1
+	local t = TargetPool[TargetN] or {}
+	TargetPool[TargetN], Targets[TargetN] = t, t
+	t.Ent, t.Pos, t.Speed, t.Base, t.Ply = ent, ent:GetPos(), speed, base, ply
+end
+local function SatchelHostile(base, t)
+	if t.Ply then return PB.PlayerHostileTo(t.Ply, base) end
+	return IsValid(t.Base) and PB.BasesHostile(base, t.Base)
+end
+
+if hook and hook.Add then
+	if concommand and concommand.Add then
+		concommand.Add("pb_satchel", function(ply)
+			local ok, why = Inf.PlayerSatchel(ply)
+			if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Charge planted: it goes in " .. Inf.SATCHEL_FUSE .. " s. Get clear." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
+		end, nil, "Plant a satchel charge on the enemy vehicle you are touching (costs your side supply).")
+	end
+	hook.Add("PlayerUse", "PB_Satchel", function(ply, ent)
+		if not Inf.TearOff(ent) then return end
+		if PB.NotifyPlayer then PB.NotifyPlayer(ply, "You tore the charge off.", Color(130, 230, 140)) end
+		return false
+	end)
+	hook.Add("PB_NPCKilled", "PB_ATPickup", function(npc)
+		local sq = npc.PB_AT and npc.PB_Squad
+		if sq and #sq.Members > 1 then sq.Launcher = { Pos = npc:GetPos(), Ammo = npc.PB_ATAmmo, Until = CurTime() + Inf.PICKUP_LIFE } end
+	end)
+end
+if PB.Sched and PB.Sched.Every then
+	PB.Sched.Every("at_pickup", 1, function()
+		local now = CurTime()
+		for _, s in ipairs(Inf.Squads or {}) do if s.Launcher then Inf.Pickup(s, now) end end
+	end)
+	PB.Sched.Every("satchel", 1, function()
+		local squads = Inf.Squads or {}
+		if #squads == 0 then return end
+		TargetN = 0
+		for _, u in ipairs(PB.Units and PB.Units.List or {}) do
+			if u.Alive and IsValid(u.Baseplate) and IsValid(u.Base) then AddTarget(u.Baseplate, u.Vel and u.Vel:Length() or 0, u.Base, nil) end
+		end
+		for _, p in ipairs(player.GetHumans()) do
+			local root = p:InVehicle() and p:GetVehicle()
+			while IsValid(root) and IsValid(root:GetParent()) do root = root:GetParent() end
+			if IsValid(root) then AddTarget(root, root:GetVelocity():Length(), nil, p) end
+		end
+		for i = TargetN + 1, #Targets do Targets[i] = nil end
+		local now = CurTime()
+		for _, s in ipairs(squads) do
+			if s.Satchel then Inf.SatchelStep(s, now)
+			elseif IsValid(s.Base) then
+				local n, t = Inf.SatchelTarget(s, Targets, now, SatchelHostile)
+				if n then s.Satchel = { Sapper = n, Target = { Ent = t.Ent }, Side = t.Base or (t.Ply and PB.PlayerBase(t.Ply)) or nil, Until = now + Inf.SATCHEL_LIFE } end
+			end
+		end
+		local charges = Inf.Charges
+		for i = #charges, 1, -1 do
+			local c = charges[i]
+			if not (IsValid(c.Ent) and c.Ent.PB_Satchel) then table.remove(charges, i)
+			else
+				c.Pos = c.Ent:GetPos()
+				local n, close = Inf.ChargeClearer(c, squads, PB.BasesHostile)
+				if close then
+					Inf.TearOff(c.Ent)
+					table.remove(charges, i)
+					if PB.NotifySide and IsValid(c.Side) then PB.NotifySide(c.Side, "Your infantry tore an enemy charge off one of our vehicles.", Color(130, 230, 140)) end
+				elseif n and not (n.PB_Goal and n.PB_Goal:DistToSqr(c.Pos) < 60 * 60) then
+					Run(n, c.Pos)
+					n.PB_ScootUntil = now + 2
+				end
+			end
+		end
+	end)
 end
 
 -- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT

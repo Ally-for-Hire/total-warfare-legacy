@@ -320,11 +320,11 @@ function PANEL:StrikeMenu()
 	if tr.Hit then z = tr.HitPos.z end
 	local at = string.format("%d %d %d", wx, wy, z)
 	local menu = DermaMenu()
-	menu:AddOption("Fire mission here (" .. STRIKE_COST.he .. " supply)", function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
-	menu:AddOption("Smoke screen here (" .. STRIKE_COST.smoke .. " supply)", function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
+	menu:AddOption(LT("Fire mission here (%d supply)", STRIKE_COST.he), function() RunConsoleCommand("pb_strike", "he", unpack(string.Explode(" ", at))) end)
+	menu:AddOption(LT("Smoke screen here (%d supply)", STRIKE_COST.smoke), function() RunConsoleCommand("pb_strike", "smoke", unpack(string.Explode(" ", at))) end)
 	menu:AddSpacer()
-	menu:AddOption("Request an infantry escort (again: dismiss it)", function() RunConsoleCommand("pb_request_escort") end)
-	menu:AddOption("Request a wingman vehicle (again: dismiss it)", function() RunConsoleCommand("pb_request_armor") end)
+	menu:AddOption(LT("Request an infantry escort (again: dismiss it)"), function() RunConsoleCommand("pb_request_escort") end)
+	menu:AddOption(LT("Request a wingman vehicle (again: dismiss it)"), function() RunConsoleCommand("pb_request_armor") end)
 	menu:Open()
 end
 

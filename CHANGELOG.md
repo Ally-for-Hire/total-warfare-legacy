@@ -3,6 +3,55 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
+- If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
+- Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.
+- A saved base with no colour is no longer restored black, and a damaged vehicle library or map save can no longer break loading.
+- With the PB HUD off (`pb_hud 0`) the war's news no longer appears in your chat; messages about your own actions still do.
+- A PB base or zone saved in a dupe can only be pasted by someone allowed to create one from the menu.
+- Career titles in chat and the battle cam while dead are now off until you turn them on (My HUD), so PB no longer overrides the gamemode's chat lines or death camera by default.
+- With `pb_menu_admin_only 0`, players can still manage armies and war rules, but performance, debug and maintenance settings now always need an admin.
+- Enlisting a design has a 10 second cooldown per player.
+- New setting `pb_compat_patches`: 0 removes PB's compatibility patches over ACF and prop protection. The README now lists everything PB changes outside itself.
+- A player can no longer weaken the lag governor by changing a client setting; only a listen-server host's window focus is considered.
+- The Systems page no longer says Advanced Duplicator 2 is ready when it is not installed; it says it is optional and what needs it.
+- The menu's army and vehicle lists no longer rebuild every second while open, so rows stay put under the cursor.
+- The problems list now says so when the installed ACF-3 has no All-In-One controller, with the link to update it.
+- Killing your own side or an ally no longer raises your career score or kill streak.
+- You can no longer bury mines or spot enemies while dead; war-map pings and strike calls still work.
+- Ending a war now also removes its sandbag cover and any unclaimed supply crate; they no longer pile up across wars.
+- A vehicle sent for a supply crate that pulls back hurt or empty is replaced at once, and rejoins its general after rearming instead of idling.
+- Prisoners no longer count as their captor's squads: taking prisoners no longer stops a side from recruiting, and prisoners no longer throw smoke or claim supply crates for their captors.
+- Contracts never target a squad officer who has surrendered, and shooting a prisoner pays no bounty.
+- The HUD, battle cam, war map and menus no longer look up their translated text every frame; phrases are looked up once per language.
+- `pb_debug_draw` only draws now; it no longer starts the flight recorder and its disk autosave. The no-SWEP boot message now says AT soldiers fire PB's guided missile. Per-base exclusion radius minimum is 500, matching `pb_spawn_exclusion`.
+- The war map's right-click orders, legend and hints can be translated like the rest of the menu.
+- Applying a base's settings in the menu no longer cuts a safe radius, income or alliance number that was set outside the old slider range.
+- A broken squad riding a vehicle no longer surrenders while still sitting on it.
+- Prisoners and crews walking home no longer defuse mines or build forts on the way.
+- Kill feed wording ("Blue soldier", "Red MBT") can be translated like the rest of the HUD.
+- On maps with many zones every HUD marker keeps its order text (it used to go blank after the 15th different order).
+- The HUD unit markers are built once per kind of view and sent to every player who has it, not rebuilt for each player (much less server work on a full server).
+- Soldiers who surrender mid charge run no longer plant the satchel, and prisoners never take up a dropped launcher.
+- When two battered squads merge, a launcher either one dropped is still picked up, and the merged squad is not patched up at a depot while either half is still under fire.
+- Squads only look for a depot when someone is hurt or a launcher is dry, and the satchel check reuses its target tables (less server work each tick).
+- Launcher pickup and charge clearing share one nearest-soldier search (smaller code, same behaviour).
+- PB squads take prisoners too: broken remnants near a strong enemy squad give up and are marched to that side's HQ.
+- Infantry markers say when a squad is broken (ripe for surrender), walking in as prisoners, or a crew heading home.
+- Mines now go off with a visible explosion.
+- Friendly infantry near a vehicle with a charge on it run over and tear it off.
+- `pb_satchel` (PB menu: "Plant a charge on the enemy vehicle I touch"): sneak up on an enemy vehicle on foot and stick a charge on it, 15 supply.
+- A satchel charge on your vehicle can be torn off: get out and press Use on it before it goes.
+- Satchel charges: park near enemy infantry and a rifleman runs up and plants a charge on your vehicle; keep moving or shoot him first.
+- PB squads resting at a friendly HQ, held zone or beside another squad heal their wounded and refill launchers that ran dry.
+- Prisoners: walk up on foot to the last one or two men of a broken enemy squad and they surrender, drop their guns and walk to your HQ, worth 25 supply each.
+- Launcher pickup: kill a squad's anti-tank soldier and a rifleman runs to his body and takes up the launcher; finish the squad or the launcher keeps coming.
+- Captured orders: kill an enemy officer (the warm-tinted soldier) and his side's vehicles and squads near him are marked for your side for 45 s.
+- Worn-down PB squads close together join into one full squad instead of fighting on as stragglers.
+- Veteran and elite squads are named on their HUD markers, and an escort call brings your side's best squad nearby, not just the closest.
+- Veteran squads: PB infantry squads that kill 2 (veteran) and 5 (elite) enemies shoot straighter, and a bailed tank crew keeps its kills on foot.
+- Frag grenades: PB riflemen in a firefight lob a real frag at the soldier or player they are fighting (never at point blank or onto their own men).
+- Medics: standing near friendly infantry, a held zone or your HQ on foot slowly heals you and hands you a magazine for your gun once a minute.
 - Field tips: once you pick a side, a short tip every few minutes shows you the next thing to try.
 - Your infantry escort climbs onto your vehicle when you drive off and jumps down when you stop or a fight starts.
 - Forward observers: infantry that spot a valuable enemy vehicle call their side's guns onto it.

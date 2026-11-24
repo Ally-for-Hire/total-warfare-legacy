@@ -1,5 +1,5 @@
 -- PB flight recorder (server). Off by default and near-free when off: the observer hooks return on one boolean and
--- the poller / invariant / autosave tasks are not registered at all. On with pb_debug_record 1 (or pb_debug 1).
+-- the poller / invariant / autosave tasks are not registered at all. On with pb_debug_record 1 (pb_debug_draw only draws).
 -- Records a fixed-size ring of structured events, per-unit position tracks, and writes black-box dumps to
 -- data/pb_bases/debug/<map>_<time>_<reason>.json on PB errors, on unit death (that unit's events) and on demand.
 -- Every read of another PB file goes through Safe(): fields may be renamed by later merges; this file never throws.
@@ -402,7 +402,7 @@ end
 -- On / off --------------------------------------------------------------------------------------------------------------
 
 function Dbg.Apply()
-	local on = CVRecord:GetBool() or (PB.CV.Debug and PB.CV.Debug:GetBool()) or false
+	local on = CVRecord:GetBool()
 	if on == Dbg.On then return end
 	Dbg.On = on
 	local tasks = PB.Sched.Tasks
@@ -421,7 +421,6 @@ function Dbg.Apply()
 end
 
 cvars.AddChangeCallback("pb_debug_record", function() Dbg.Apply() end, "PB_Debug")
-cvars.AddChangeCallback("pb_debug_draw", function() Dbg.Apply() end, "PB_Debug")
 -- data/pb_bases/debug/autostart.txt turns recording on from boot (dedicated servers, dev/tools/debugrun.py test runs).
 timer.Simple(0, function()
 	if file.Exists(DIR .. "/autostart.txt", "DATA") and not CVRecord:GetBool() then RunConsoleCommand("pb_debug_record", "1") end

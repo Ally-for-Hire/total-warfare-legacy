@@ -16,6 +16,15 @@ return function(check, root)
 	local ply = {}
 	local side, who = d.Claimer(at, 300, { P(100, a), P(150, c, ply) }, Hostile)
 	check(side == a and who == ply, "drop: allies share a claim, and a player among them is named")
+	-- Prisoners walk with their captor's base (Inf.Surrender) but claim nothing for it.
+	do
+		local sU, sI, sGH = PB.Units, PB.Infantry, player.GetHumans
+		local function Squad(captive) return { Pos = Vector(10, 0, 0), Base = { Valid = true }, Captive = captive, Bailed = captive } end
+		PB.Units, PB.Infantry, player.GetHumans = { All = function() return {} end }, { Squads = { Squad(true), Squad(nil) } }, function() return {} end
+		local list = d.Gather and d.Gather(false) or {}
+		check(#list == 1, "drop: a captured squad claims no crate for its captor (" .. #list .. " contenders)")
+		PB.Units, PB.Infantry, player.GetHumans = sU, sI, sGH
+	end
 	check(d.Spread(2000) <= d.CLAIM_R * 0.7 and d.Spread(300) <= 120, "drop: the crate lands where a unit taking the zone reaches it")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/pb/sv_war.lua"):find('hook.Run("PB_HotZone"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true)
@@ -37,4 +46,13 @@ return function(check, root)
 	check(PB.Drop.NearWreck(wrecks, Vector(4000, 0, 0), 1500) == wrecks[1] and PB.Drop.NearWreck(wrecks, Vector(0, 0, 0), 1500) == nil, "salvage: a spare squad finds a wreck close by, not a far one")
 	local inf = Src("lua/pb/sv_infantry.lua")
 	check(inf:find("NearWreck", 1, true) and inf:find("elseif s.Bailed then", 1, true), "salvage: spare squads walk to a near wreck; a bailed crew keeps running home")
+	-- A war that ends with a crate unclaimed takes the crate (and its HUD mark) with it.
+	do
+		local sAB, removed = PB.ActiveBases, 0
+		PB.ActiveBases = function() return {} end
+		d.Crate, d.Ground = { Valid = true, Remove = function() removed = removed + 1 end }, Vector(0, 0, 0)
+		if d.Claim then d.Claim() end
+		check(removed == 1 and d.Crate == nil, "drop: with no war on, an unclaimed crate is cleared")
+		PB.ActiveBases = sAB
+	end
 end

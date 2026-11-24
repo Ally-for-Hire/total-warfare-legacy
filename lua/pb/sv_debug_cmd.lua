@@ -74,7 +74,7 @@ end
 
 local function UnitCtx(u)
 	local g = u.Gun1
-	return { Speed = u.Vel and u.Vel:Length() * 0.09144 or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
+	return { Speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
 		HasGun = IsValid(g), NoAmmo = u.OutOfAmmo and Safe(u.OutOfAmmo, u) or false, SafeZone = PB.CV.SafeZone:GetBool() }
 end
 
@@ -410,14 +410,6 @@ Command("pb_debug_spawn", "<base> <library id|name words>", function(ply, args)
 		end,
 		OnFail = function(e) Log("spawn", nil, b, "debug spawn of " .. tostring(pick.Name) .. " failed: " .. tostring(e)) MsgN("[PB-debug] spawn failed: " .. tostring(e)) end })
 	Reply(ply, fmt("[PB-debug] queued '%s' for base '%s' (pastes respect pb_spawn_interval; free of charge)", tostring(pick.Name), tostring(Dbg.BaseName(b))))
-	return true
-end, true)
-
-Command("pb_debug_timescale", "<0.1-4>", function(ply, args)
-	local s, err = D.ParseNumber(args[1], 0.1, 4)
-	if not s then Reply(ply, "[PB-debug] timescale " .. err) return end
-	game.SetTimeScale(s)
-	Reply(ply, fmt("[PB-debug] timescale %.2f (pb_debug_timescale 1 to restore)", s))
 	return true
 end, true)
 

@@ -116,7 +116,7 @@ local FAST_DT_FAR = 0.4
 local STALL_TRAVEL_SQR, STALL_TURN = 40 * 40, 20 -- net u of travel / degrees of turn that end a stall window
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
-local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion)
+local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion); the one place it is written: Units.K.KMH
 -- Constants the unit's other files (sv_unit_*.lua) share.
 Units.K = Units.K or {}
 Units.K.KMH, Units.K.TIGHT_FOR = KMH, TIGHT_FOR
@@ -962,7 +962,7 @@ function Unit:Shutdown()
 		local t = self.Ctrl:GetTable()
 		t.Active = false
 		self:SetEngines(false, t)
-		PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", false) end)
+		self:SetTurrets(false, t)
 		pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
 	end
 	Remove(self)

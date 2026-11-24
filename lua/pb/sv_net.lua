@@ -6,10 +6,18 @@
 local V, Units = PB.Vehicles, PB.Units
 local NC = PB.NetCheck
 
-function PB.Notify(text, col, adminOnly)
+--- The chat note every PB message to a player is (cl_hud.lua prints it). Broadcast marks the war's news: a client with
+--- the PB HUD off does not print those, so a player who opted out is not sent them; lines for one player always show.
+local function StartNote(text, col, broadcast)
 	net.Start(PB.Net.Note)
 	net.WriteString(string.sub(text, 1, 400))
 	net.WriteColor(col or color_white, false)
+	net.WriteBool(broadcast)
+end
+
+--- A chat line for everyone, or for every editor (AdminOnly).
+function PB.Notify(text, col, adminOnly)
+	StartNote(text, col, not adminOnly)
 	if adminOnly then
 		local to = {}
 		for _, p in ipairs(player.GetHumans()) do if PB.CanEdit(p) then to[#to + 1] = p end end
@@ -21,19 +29,13 @@ end
 
 function PB.NotifyPlayer(ply, text, col)
 	if not IsValid(ply) then return end
-	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(text, 1, 400))
-	net.WriteColor(col or color_white, false)
+	StartNote(text, col, false)
 	net.Send(ply)
 end
 
-local function Reply(ply, text, bad)
-	if not IsValid(ply) then return end
-	net.Start(PB.Net.Note)
-	net.WriteString(string.sub(text, 1, 400))
-	net.WriteColor(bad and Color(255, 110, 90) or Color(130, 230, 140), false)
-	net.Send(ply)
-end
+--- The menu's answer to the player who clicked: green, or red when Bad.
+local REPLY_OK, REPLY_BAD = Color(130, 230, 140), Color(255, 110, 90)
+local function Reply(ply, text, bad) PB.NotifyPlayer(ply, text, bad and REPLY_BAD or REPLY_OK) end
 PB.Reply = Reply
 
 -- Where the player means to place something: under the crosshair when that is usable ground, otherwise open ground
@@ -92,7 +94,7 @@ local function BuildShared(now)
 	Section("Live", {
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
-		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil, HasACF = ACF ~= nil,
+		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
 		HasSweps = inf and inf.HasSweps() or false, NPCs = inf and inf.NPCCount() or 0, Squads = inf and #inf.All() or 0,
 	})
 
@@ -221,7 +223,7 @@ Commands.sub = function(ply, args)
 	end
 end
 
-Commands.base_spawn = function(ply, args)
+Commands.base_spawn = function(ply)
 	if #PB.ActiveBases() >= NC.MaxBases then return Reply(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
 	local pos, tr = AimPos(ply)
 	if not tr.Hit then return Reply(ply, "There is no ground in front of you. Face open ground and try again.", true) end
@@ -235,12 +237,6 @@ Commands.base_spawn = function(ply, args)
 	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
 	base:Spawn()
 	base:Activate()
-	base.PBState.OwnerSID = ply:SteamID64()
-	local cfg = NC.CleanConfig(args.cfg, InfantryKind)
-	if cfg then
-		if cfg.Color then cfg.Color = Vector(cfg.Color.x, cfg.Color.y, cfg.Color.z) end
-		base:ApplyConfig(cfg)
-	end
 	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
 end
 
@@ -273,7 +269,7 @@ Commands.base_join = function(ply, args)
 	if args.id == "auto" then base = PB.War.WeakestBase() else base = FindBase(args) end
 	if args.id ~= "" and not base then return Reply(ply, "That side no longer exists.", true) end
 	ply.PB_FactionID = base and base:GetPersistID() or nil
-	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side. Nobody shoots you unless you attack them.")
+	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or ("You left your side. " .. NC.Stance()))
 end
 
 Commands.war_start = function(ply, args)
@@ -294,11 +290,8 @@ Commands.veh_files = function(ply)
 end
 
 Commands.veh_add = function(ply, args)
-	local path = NC.Str(args.path, 200)
-	if not path or string.find(path, "..", 1, true) or string.find(path, "[:\\]") or string.sub(path, 1, 1) == "/"
-		or string.lower(string.sub(path, -4)) ~= ".txt" then
-		return Reply(ply, "That is not a dupe file PB can use. Pick one from the list.", true)
-	end
+	local path = NC.DupePath(args.path, V.SEARCH_ROOTS)
+	if not path then return Reply(ply, "That is not a dupe file PB can use. Pick one from the list.", true) end
 	local role = NC.Str(args.role, 12)
 	if role and role ~= "auto" and not PB.Types[role] then role = nil end
 	local ok, err = V.Add(path, NC.Str(args.name, 48), role)
@@ -400,6 +393,7 @@ Commands.cvar = function(ply, args)
 	local name = NC.Str(args.name, 40)
 	local cv = name and PB.Convars[name]
 	if not cv then return end
+	if not PB.Allowed(ply, NC.CvarTier(name)) then return Reply(ply, "Only admins can change that setting.", true) end
 	local val = NC.CvarValue(name, cv, args.value)
 	if val == nil then return Reply(ply, "That value is not allowed for this setting.", true) end
 	RunConsoleCommand("pb_" .. name, val)
@@ -452,7 +446,7 @@ hook.Add("PlayerDisconnected", "PB_Net", function(ply) Subs[ply] = nil CmdGate:F
 PB.TypeIndex = {}
 for I, T in ipairs(PB.TypeOrder) do PB.TypeIndex[T] = I end
 
-local MAX_VEH, MAX_SQUAD, MAX_WORDS = 96, 24, 15
+local MAX_VEH, MAX_SQUAD, MAX_WORDS, WORD_BITS = 96, 24, 63, 6 -- every verb + zone pair is a word: big maps need dozens
 -- Ent: the entity a marker follows on the client while it is in the client's PVS (baseplate, a squad's first soldier;
 -- 0 none); X, Y, Z: where it is, for a client that cannot see the entity.
 local Mk = { N = 0, X = {}, Y = {}, Z = {}, Ent = {}, Base = {}, Role = {}, Health = {}, Eng = {}, Word = {}, Count = {}, Tac = {}, Vet = {}, Spot = {} }
@@ -511,9 +505,10 @@ local function Collect()
 				Mk.Ent[n] = lead and lead:EntIndex() or 0
 				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
 				local o = sq.Order
-				Mk.Word[n] = Word(NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
+				Mk.Word[n] = Word(sq.Captive and "Prisoners" or sq.Bailed and "Crew going home" or (sq.BrokenUntil or 0) > now and "Broken"
+					or NC.OrderText(o and o.Type, o and IsValid(o.Zone) and o.Zone:GetZoneName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
-				Mk.Vet[n], Mk.Spot[n] = 0, false
+				Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false -- veteran squads (sv_infantry_ride.lua Inf.CreditKill)
 				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0
 			end
 		end
@@ -523,11 +518,19 @@ end
 
 
 PB.Sched.Every("hud_units", 0.5, function()
-	local to = {}
+	-- One message per distinct view, built once and sent to every player who has it: 1 no markers, 2 markers,
+	-- 3 markers and tactic words (the war map shows both).
+	local groups, any = {}, false
 	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 or p:GetInfoNum("pb_warmap_open", 0) ~= 0 then to[#to + 1] = p end
+		local map = p:GetInfoNum("pb_warmap_open", 0) ~= 0
+		if map or p:GetInfoNum("pb_hud", 1) ~= 0 then
+			local k = (map or p:GetInfoNum("pb_hud_units", 0) ~= 0) and ((map or p:GetInfoNum("pb_hud_tactics", 0) ~= 0) and 3 or 2) or 1
+			local g = groups[k] or {}
+			groups[k], any = g, true
+			g[#g + 1] = p
+		end
 	end
-	if #to == 0 then return end
+	if not any then return end
 
 	local bases = PB.ActiveBases()
 	table.Empty(BaseIdx)
@@ -535,39 +538,41 @@ PB.Sched.Every("hud_units", 0.5, function()
 	for i = 1, math.min(#bases, NC.MaxBases) do BaseIdx[bases[i]] = i - 1 hb[i] = bases[i] end
 	Collect()
 
-	for _, p in ipairs(to) do
-		net.Start(PB.Net.Units)
-		net.WriteUInt(#hb, 4)
-		for _, b in ipairs(hb) do
-			local st = b.PBState.Stats
-			net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
-			net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(st.Lost or 0, 0, 4095), 12)
-			net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
-			net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
+	for k = 1, 3 do
+		local g = groups[k]
+		if g then
+			net.Start(PB.Net.Units)
+			net.WriteUInt(#hb, 4)
+			for _, b in ipairs(hb) do
+				local st = b.PBState.Stats
+				net.WriteUInt(b:EntIndex(), MAX_EDICT_BITS)
+				net.WriteUInt(math.Clamp(st.Kills or 0, 0, 4095), 12)
+				net.WriteUInt(math.Clamp(st.Lost or 0, 0, 4095), 12)
+				net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
+				net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
+			end
+			net.WriteUInt(#Words, WORD_BITS)
+			for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
+			local nMk = k > 1 and Mk.N or 0 -- markers only for players who show them
+			net.WriteUInt(nMk, 7)
+			local tac = nMk > 0 and k == 3 -- tactic words only for players who asked for them
+			net.WriteBool(tac)
+			for i = 1, nMk do
+				net.WriteUInt(Mk.Base[i], 3)
+				net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
+				net.WriteUInt(Mk.Ent[i], MAX_EDICT_BITS)
+				net.WriteUInt(Mk.Health[i], 4)
+				net.WriteUInt(Mk.Role[i], 3)
+				net.WriteBool(Mk.Eng[i])
+				net.WriteUInt(Mk.Word[i], WORD_BITS)
+				net.WriteUInt(Mk.Count[i], 4)
+				net.WriteUInt(Mk.Vet[i], 2)
+				net.WriteBool(Mk.Spot[i])
+				if tac then net.WriteUInt(Mk.Tac[i], 5) end
+			end
+			net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
+			net.Send(g)
 		end
-		net.WriteUInt(#Words, 4)
-		for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
-		local map = p:GetInfoNum("pb_warmap_open", 0) ~= 0 -- the war map shows every unit and its tactic
-		local nMk = (map or p:GetInfoNum("pb_hud_units", 0) ~= 0) and Mk.N or 0 -- markers only for players who show them
-		net.WriteUInt(nMk, 7)
-		local tac = nMk > 0 and (map or p:GetInfoNum("pb_hud_tactics", 0) ~= 0) -- tactic words only for players who asked for them
-		net.WriteBool(tac)
-		for i = 1, nMk do
-			net.WriteUInt(Mk.Base[i], 3)
-			net.WriteInt(Mk.X[i], 16) net.WriteInt(Mk.Y[i], 16) net.WriteInt(Mk.Z[i], 16)
-			net.WriteUInt(Mk.Ent[i], MAX_EDICT_BITS)
-			net.WriteUInt(Mk.Health[i], 4)
-			net.WriteUInt(Mk.Role[i], 3)
-			net.WriteBool(Mk.Eng[i])
-			net.WriteUInt(Mk.Word[i], 4)
-			net.WriteUInt(Mk.Count[i], 4)
-			net.WriteUInt(Mk.Vet[i], 2)
-			net.WriteBool(Mk.Spot[i])
-			if tac then net.WriteUInt(Mk.Tac[i], 5) end
-		end
-		net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
-		net.Send(p)
 	end
 end)
 

@@ -140,11 +140,12 @@ function NC.CleanConfig(cfg, isInfantryKind)
 			x = NC.Num(c.x or c[1], 0, 1, 1), y = NC.Num(c.y or c[2], 0, 1, 1), z = NC.Num(c.z or c[3], 0, 1, 1),
 		}
 	end
-	out.Alliance = NC.Int(cfg.Alliance, 0, 99)
-	out.Difficulty = NC.Int(cfg.Difficulty, 1, 4)
-	out.MaxUnits = NC.Int(cfg.MaxUnits, 0, 32)
-	out.Exclusion = NC.Num(cfg.Exclusion, 300, 20000)
-	out.Income = NC.Num(cfg.Income, 0, 10)
+	local lValue = PB.BaseLimits
+	out.Alliance = NC.Int(cfg.Alliance, lValue.Alliance[1], lValue.Alliance[2])
+	out.Difficulty = NC.Int(cfg.Difficulty, lValue.Difficulty[1], lValue.Difficulty[2])
+	out.MaxUnits = NC.Int(cfg.MaxUnits, lValue.MaxUnits[1], lValue.MaxUnits[2])
+	out.Exclusion = NC.Num(cfg.Exclusion, lValue.Exclusion[1], lValue.Exclusion[2])
+	out.Income = NC.Num(cfg.Income, lValue.Income[1], lValue.Income[2])
 	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
 	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
 	if type(cfg.AutoDiff) == "boolean" then out.AutoDiff = cfg.AutoDiff end
@@ -163,6 +164,27 @@ end
 
 --- Strings the nav_source convar may take; every other string convar is refused.
 NC.StringCvars = { nav_source = { auto = true, navmesh = true, ain = true, grid = true } }
+
+--- Who may change setting Name from the menu: war rules follow "edit" (everyone when pb_menu_admin_only is 0);
+--- performance, debug and maintenance settings, and the admin switch itself, always need an admin ("destructive").
+local ADMIN_GROUP = { perf = true, debug = true, maintenance = true }
+function NC.CvarTier(name)
+	local info = PB.CVInfo and PB.CVInfo[name]
+	if name == "menu_admin_only" or not info or ADMIN_GROUP[info.Group] then return "destructive" end
+	return "edit"
+end
+
+--- Path when it names a .txt file inside one of Roots (data folders PB lists dupes from), else nil: no "..", drive,
+--- backslash or absolute path, so a client can never point PB at another addon's data.
+function NC.DupePath(path, roots)
+	path = NC.Str(path, 200)
+	if not path or string.find(path, "..", 1, true) or string.find(path, "[:" .. string.char(92) .. "]") or string.sub(path, 1, 1) == "/"
+		or string.lower(string.sub(path, -4)) ~= ".txt" then return nil end
+	for _, root in ipairs(roots) do
+		if string.sub(path, 1, #root + 1) == root .. "/" then return path end
+	end
+	return nil
+end
 
 --- The value to hand to RunConsoleCommand for pb_<Name>, or nil when the input is not acceptable.
 --- Cv needs :GetDefault() (string) and optional :GetMin() / :GetMax().
@@ -407,7 +429,6 @@ end
 -- Plain-language text -----------------------------------------------------------------------------------------------
 
 local ErrorText = {
-	{ "advanced duplicator 2 is not installed", "Advanced Duplicator 2 is not installed on this server, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map." },
 	{ "no baseplate", "A vehicle's driving controller is not attached to its baseplate, so that vehicle cannot move. PB skipped it." },
 	{ "no acf all-in-one controller", "That dupe has no ACF All-In-One controller, so PB cannot drive it. Pick a dupe that has one." },
 	{ "no controller", "A vehicle was built but has no ACF All-In-One controller, so PB cannot drive it." },
@@ -452,8 +473,37 @@ end
 -- Problems with a fix button ------------------------------------------------------------------------------------------
 
 local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
-local AD2_LINK = "https://steamcommunity.com/sharedfiles/filedetails/?id=773402917"
 local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
+
+--- What a player with no side is told about being shot at, true for the settings: everyone is a target
+--- (pb_players_hostile), or only an attacker and, with pb_armed_hostile (the default), their armed ACF vehicle.
+function NC.NeutralStance(playersHostile, armedHostile)
+	if playersHostile then return "Every army treats everyone without a side as an enemy." end
+	if armedHostile then return "Nobody shoots you on foot unless you attack; an armed ACF vehicle of yours is a target until you join a side." end
+	return "Nobody shoots you unless you attack."
+end
+--- NC.NeutralStance for this server's settings.
+function NC.Stance() return NC.NeutralStance(PB.CV.PlayersHostile:GetBool(), PB.CV.ArmedHostile:GetBool()) end
+
+--- The methods of ACF-3's All-In-One controller (acf_controller) that PB drives every vehicle with. NC.ControllerLacks
+--- names the first one a controller's entity table does not have, or nil (also for no table: no controller at all is
+--- another problem row). An ACF-3 of another version would otherwise fail on every vehicle, every tick. Not listed:
+--- CONTROLLER_OPTIONAL, which a vehicle fights without (Unit:AIO backs off a call that fails).
+NC.CONTROLLER_METHODS = { "ProcessDrivetrain", "ProcessDrivetrainLowFreq", "ProcessTurrets", "RegroupWeapons", "LaseTarget", "AnalyzeCams" }
+NC.CONTROLLER_OPTIONAL = { ProcessGuidance = true }
+function NC.ControllerLacks(t)
+	if type(t) ~= "table" then return nil end
+	for _, name in ipairs(NC.CONTROLLER_METHODS) do
+		if type(t[name]) ~= "function" then return name end
+	end
+end
+
+--- The addon an entity class comes from, for the classes ACF's bundled vehicles are built of; nil when unknown.
+local ADDON_OF = { { "^primitive_", "Primitive" }, { "prop2mesh", "prop2mesh" }, { "tanktracks", "Tank Track Tool" }, { "^gmod_wire_", "Wiremod" }, { "^acf_", "ACF-3" } }
+function NC.AddonOf(class)
+	if type(class) ~= "string" then return nil end
+	for _, row in ipairs(ADDON_OF) do if find(class, row[1]) then return row[2] end end
+end
 
 --- What is wrong, in order of importance. Facts is a plain table (see War.Facts in sv_war.lua).
 --- Each problem: Id, Sev (3 blocks the war, 2 hurts it, 1 is information), Text, and optionally Fix (server fix id),
@@ -468,11 +518,25 @@ function NC.Diagnose(f)
 	if not f.HasACF then
 		Add({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. PB needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
-	if f.HasACF and not f.HasPaste then
-		Add({ Id = "no_paste", Sev = 3, Text = "Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map.", Link = AD2_LINK, LinkLabel = "Copy Workshop link" })
+	if f.HasACF and f.HasController == false then
+		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
+	elseif f.HasACF and f.ControllerLacks then
+		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3's All-In-One controller is not the version PB drives vehicles with (it has no " .. (NC.Str(f.ControllerLacks, 40) or "?")
+			.. "). Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
 	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
 		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
+	end
+	if f.Missing and #f.Missing > 0 then -- parts the paster had to skip (sv_paste.lua P.Missing): the vehicles are incomplete
+		local names = {}
+		for i = 1, math.min(#f.Missing, 4) do
+			local class = NC.Str(f.Missing[i], 40) or "?"
+			local addon = NC.AddonOf(class)
+			names[i] = addon and (class .. " (" .. addon .. ")") or class
+		end
+		if #f.Missing > 4 then names[#names + 1] = "and " .. (#f.Missing - 4) .. " more" end
+		Add({ Id = "missing_parts", Sev = 2, Text = "Vehicles are being built without some of their parts, because this server cannot make: " .. table.concat(names, ", ")
+			.. ". Install the addons they come from and change the map." })
 	end
 	if f.NavBuilding then
 		Add({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })

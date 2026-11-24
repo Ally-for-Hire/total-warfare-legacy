@@ -46,7 +46,7 @@ table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.Round = function(v, d) local m = 10 ^ (d or 0) return math.floor(v * m + 0.5) / m end
 table.SortByMember = function() end
-game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
+game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end, IsDedicated = function() return false end }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 Hooks = {}
 hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end,
@@ -92,7 +92,7 @@ cam = setmetatable({}, { __index = function() return function() end end })
 draw = setmetatable({ GetFontHeight = function() return 16 end }, { __index = function() return function() end end })
 for _, Name in ipairs({ "TOP", "FILL", "LEFT", "RIGHT", "BOTTOM" }) do _G[Name] = Name end
 TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, TEXT_ALIGN_TOP = 1, 4, 3
-function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end } end
+function GetConVar() return { GetFloat = function() return 1 end, GetBool = function() return true end, GetString = function() return "" end } end
 function CreateClientConVar() return { GetBool = function() return true end, GetInt = function() return 1 end, GetFloat = function() return 1 end } end
 function EyePos() return Vector(0, 0, 0) end
 function EyeAngles() return Angle(0, 0, 0) end
@@ -115,7 +115,7 @@ net = {
 	WriteBool = function(v) assert(type(v) == "boolean", "WriteBool needs a boolean") Op("b", v) end,
 	WriteColor = function(v) Op("c", v) end,
 	WriteData = function(v) Op("d", v) end,
-	Send = function() Queue[#Queue + 1] = Cur Cur = nil end,
+	Send = function(to) Cur.to = to Queue[#Queue + 1] = Cur Cur = nil end,
 	Broadcast = function() Queue[#Queue + 1] = Cur Cur = nil end,
 	Receive = function(name, fn) Recv[name] = fn end,
 	SendToServer = function() end,
@@ -138,8 +138,9 @@ for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
 do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
 	local F = assert(io.open("lua/pb/sh_config.lua")) local Src = F:read("*a") F:close()
 	PB.Tactics = assert(loadstring("return " .. Src:match("PB%.Tactics = (%b{})")))()
+	PB.BaseLimits = assert(loadstring("return " .. Src:match("PB%.BaseLimits = (%b{})")))() -- the Bases form's slider ranges
 	-- PB.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
-	assert(loadstring(Src:match("(function PB%.L%(.-\nend)\n")))()
+	assert(loadstring(Src:match("(local Phrase, .-function PB%.L%(.-\nend)\n")))() -- with its phrase cache
 	language = language or { GetPhrase = function(name) return name end } -- no translations loaded: every phrase falls back
 end
 
@@ -177,7 +178,7 @@ PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }
 PB.Nav = { Source = "grid", Count = 10, Ready = true }
 PB.Sched = { Stats = { AvgMs = 0.1, PeakMs = 0.5 }, Tasks = {}, Every = function(name, interval, fn) PB.Sched.Tasks[name] = fn end }
-PB.Vehicles = { Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
+PB.Vehicles = { SEARCH_ROOTS = { "pb_vehicles", "advdupe2" }, Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
 	Decode = function() return {} end, Save = function() end, ListFiles = function() return {} end }
 PB.AddCalls = {}
 local FakeUnits = {}
@@ -185,6 +186,8 @@ PB.Units = { All = function() return FakeUnits end, Count = function() return #F
 PB.Infantry = nil
 PB.Commander = { Replan = function() end }
 PB.Convars = { max_units = { GetMin = function() return 0 end, GetMax = function() return 64 end } }
+PB.CV = PB.CV or {} -- the two rules for a player with no side (sv_netcheck.lua NC.Stance); defaults: 0 and 1
+PB.CV.PlayersHostile, PB.CV.ArmedHostile = { GetBool = function() return false end }, { GetBool = function() return true end }
 PB.War = { Calls = {}, Problems = function() return {} end, WeakestBase = function() return Bases[1] end }
 function PB.War.Start(ply, a) PB.War.Calls[#PB.War.Calls + 1] = { "start", a } if PB.War.Boom then error("boom") end end
 function PB.War.End() PB.War.Calls[#PB.War.Calls + 1] = { "end" } end
@@ -319,6 +322,8 @@ Check(true, "receiver: flooding cheap commands does not throw")
 PB.AddCalls = {}
 Now = 3000
 local Bad = { "../etc/passwd.txt", "a/../b.txt", "C:\\x.txt", "/abs.txt", "run.lua", "x.TXT.exe", "", string.rep("a", 400) .. ".txt" }
+-- and files outside the dupe folders: another addon's data, a look-alike folder, PB's own saves
+for _, P in ipairs({ "ulx/bans.txt", "pb_vehiclesx/a.txt", "pb_bases/vehicles.txt" }) do Bad[#Bad + 1] = P end
 for _, P in ipairs(Bad) do Now = Now + 2 Packet(Admin, "veh_add", { path = P }) end
 Check(#PB.AddCalls == 0, "receiver: traversal, drive, absolute, wrong-extension and over-long dupe paths are refused")
 Now = Now + 2
@@ -378,7 +383,33 @@ for I = 4, 8 do Used[I] = Bases[I] end    -- all eight armies: the largest messa
 Z.GetZoneName = function() return "Bravo" end
 Now = 5000
 PB.Sched.Tasks.hud_units(Now)
-Check(Deliver("pb_units") == 2, "wire: units message sent to both HUD players and read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+local unitsMsgs, unitsTo = 0, 0
+for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
+Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
+Check(Deliver("pb_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
+Check(#PB.TypeOrder <= 7 and PB.NetCheck.MaxBases <= 8, "wire: vehicle types fit the 3-bit role field (0 = infantry) and armies the 3-bit base index")
+-- a big map: orders on 40 different zones are 40 different words; every marker still carries its order
+local savedOrders = {}
+for I = 1, 120 do
+	local zi = (I % 40) + 1
+	local zone = setmetatable({ GetZoneName = function() return "Zone" .. zi end }, { __index = Z })
+	savedOrders[I] = FakeUnits[I].Order
+	FakeUnits[I].Order = { Type = "capture", Zone = zone }
+end
+PB.Sched.Tasks.hud_units(Now + 1)
+local um
+for _, m in ipairs(Queue) do if m.name == "pb_units" then um = m end end
+local o, blank = 1, 0
+local nb = um.ops[o][2] o = o + 1 + nb * 5
+local nw = um.ops[o][2] o = o + 1 + nw
+local nm, tacOn = um.ops[o][2], um.ops[o + 1][2] o = o + 2
+for _ = 1, nm do
+	if um.ops[o + 8][2] == 0 and um.ops[o + 9][2] == 0 then blank = blank + 1 end -- a vehicle (no count) with no order word
+	o = o + 12 + (tacOn and 1 or 0)
+end
+Check(nw >= 40 and blank == 0, "wire: 40 different zone orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
+Check(Deliver("pb_units") == 1, "wire: a units message with 40 order words is read back by cl_hud without a format mismatch")
+for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
 
 -- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
 PB.CV = PB.CV or {}
@@ -399,6 +430,15 @@ Hooks.PB_NPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
 Hooks.PlayerDeath.PB_Feed(Pleb, nil, { PB_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
 PB.Sched.Tasks.hud_feed(Now + 1)
 Check(Deliver("pb_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")
+do
+	local h = io.open(Rel("lua/pb/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
+	Check(not src:find('" soldier"', 1, true) and not src:find('return "something"', 1, true) and src:find('PB.L("hud.feed_soldier"', 1, true),
+		"hud: kill feed words go through PB.L like every other HUD label")
+	local p = io.open(Rel("resource/localization/en/pb_npc_bases.properties"), "rb") local props = p:read("*a") p:close()
+	local w = io.open(Rel("lua/pb/cl_warmap.lua"), "rb") local wm = w:read("*a") w:close()
+	Check(props:find("pb.menu.fire_mission_here_d_supply=", 1, true) and not wm:find('AddOption("', 1, true),
+		"warmap: its right-click orders go through LT and its text is in the English file")
+end
 PB.Sched.Tasks.hud_feed(Now + 2)
 Check(Count("pb_feed") == 0, "wire: the feed list is emptied after sending")
 
@@ -407,6 +447,13 @@ for _, T in ipairs({ 5001, 5001.1, 5002 }) do
 	Now = T
 	local Ok, Err = pcall(Hooks.HUDPaint.PB_Hud)
 	Check(Ok, "client: HUDPaint ran at " .. T .. " (" .. tostring(Err) .. ")")
+end
+do -- a repeat paint of unchanged text measures nothing: widths are remembered per font and string (Measure)
+	local n, real = 0, surface.GetTextSize
+	rawset(surface, "GetTextSize", function(...) n = n + 1 return real(...) end)
+	pcall(Hooks.HUDPaint.PB_Hud)
+	rawset(surface, "GetTextSize", nil)
+	Check(n == 0, "client: a repeat HUD paint measures no text (" .. n .. " GetTextSize calls)")
 end
 local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.PB_ZoneRings, false, false, false)
 Check(Ok2, "client: zone rings drew (" .. tostring(Err2) .. ")")
@@ -417,6 +464,48 @@ Check(PB.UI and PB.UI.C and type(PB.UI.Row) == "function", "client: style kit lo
 dofile(Rel("lua/pb/cl_menu.lua"))
 Check(type(Concmds.pb_menu) == "function", "client: pb_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat), "client: the old !pb chat command is retired")
+do -- One writer for the chat note (review P3 "one WriteNote"): Notify, NotifyPlayer and the menu's replies share it.
+	local h = io.open(Rel("lua/pb/sv_net.lua"), "rb") local s = h:read("*a") h:close()
+	local n = 0
+	for _ in s:gmatch("net%.Start%(PB%.Net%.Note%)") do n = n + 1 end
+	Check(n == 1, "wire: the chat note is written in one place (" .. n .. ")")
+end
+do -- A player who turned the PB HUD off gets no war broadcasts in chat; messages meant for them alone still arrive.
+	local hudOn = false
+	rawset(PB.ClientCV, "Hud", { GetBool = function() return hudOn end })
+	for i = #Queue, 1, -1 do if Queue[i].name == "pb_note" then table.remove(Queue, i) end end -- notes of earlier sections
+	local n = #Chat
+	PB.Notify("Red holds the map.")
+	Deliver("pb_note")
+	Check(#Chat == n, "client: with pb_hud 0 a war broadcast is not printed to chat")
+	PB.NotifyPlayer(Admin, "Mine buried.")
+	Deliver("pb_note")
+	Check(#Chat == n + 1, "client: a message for the player alone still is")
+	hudOn = true
+	PB.Notify("Red holds the map.")
+	Deliver("pb_note")
+	Check(#Chat == n + 2, "client: with the HUD on, broadcasts show")
+	rawset(PB.ClientCV, "Hud", nil)
+end
+do -- Chat titles are opt-in (pb_chat_titles): by default PB leaves every chat line to the gamemode and other addons.
+	local on = false
+	rawset(PB.ClientCV, "ChatTitles", { GetBool = function() return on end })
+	local savedTeam = team
+	team = team or { GetColor = function() return {} end }
+	local who = { Valid = true, GetNW2String = function() return "Private" end, Team = function() return 1 end, Nick = function() return "Cy" end }
+	local n = #Chat
+	Check(Hooks.OnPlayerChat.PB_Title(who, "hi", false, false) == nil and #Chat == n, "client: by default a chat line is not replaced or suppressed")
+	on = true
+	Check(Hooks.OnPlayerChat.PB_Title(who, "hi", false, false) == true and #Chat == n + 1, "client: with pb_chat_titles 1 the line carries the title")
+	rawset(PB.ClientCV, "ChatTitles", nil)
+	team = savedTeam
+	local h = io.open(Rel("lua/pb/sh_config.lua"), "rb") local cfg = h:read("*a") h:close()
+	Check(cfg:find('ClientVar("chat_titles", 0,', 1, true) ~= nil and cfg:find('ClientVar("battlecam_dead", 0,', 1, true) ~= nil,
+		"client: chat titles and the battle cam while dead are off until the player turns them on")
+	h = io.open(Rel("lua/pb/sv_war.lua"), "rb") local war = h:read("*a") h:close()
+	h = io.open(Rel("lua/pb/sv_problems.lua"), "rb") local prob = h:read("*a") h:close()
+	Check(not war:find("!pb", 1, true) and not prob:find("!pb", 1, true), "welcome: no mention of the retired !pb chat command")
+end
 Check(Listed["DesktopWindows/PBMenu"] and Listed["DesktopWindows/PBMenu"].icon == "pb/menu.png", "client: PB Command sits in the context menu")
 local Prop = Props.pb_command
 Check(Prop and Prop.Filter(nil, { Valid = true, GetClass = function() return "pb_base" end })
@@ -451,6 +540,41 @@ State({ Mine = { CanEdit = true, MyFaction = "", MyAggro = { { Name = "Alpha", L
 State({ Mine = { CanEdit = false, MyFaction = "b", MyAggro = {}, Problems = {} } })
 State({ Bases = {} })
 Check(PB.MenuState.Nav and PB.MenuState.Nav.Source == "grid" and PB.MenuState.CanEdit == false and PB.MenuState.MyFaction == "b", "client: partial snapshots merge, Mine and Live fields are lifted to the top level")
+
+-- Lists (PB.MenuRefill): a state tick with the same cells leaves the list's rows alone (no rebuild under the cursor)
+-- and only hands each line its fresh row; changed cells rebuild it.
+do
+	local Refill = PB.MenuRefill
+	Check(Refill ~= nil, "client: the list filler is reachable (PB.MenuRefill)")
+	if Refill then
+		local list = { Lines = {}, Clears = 0 }
+		function list:GetSelectedLine() return nil, nil end
+		function list:Clear() self.Lines, self.Clears = {}, self.Clears + 1 end
+		function list:AddLine(...) local l = { Cells = { ... }, SetSelected = function() end } self.Lines[#self.Lines + 1] = l return l end
+		function list:GetLines() return self.Lines end
+		local function Key(r) return r.ID end
+		local function Cols(r) return { r.Name, r.N } end
+		Refill(list, { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }, Key, Cols)
+		local fresh = { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }
+		Refill(list, fresh, Key, Cols)
+		Check(list.Clears == 1 and list.Lines[2].PB_Row == fresh[2], "client: an unchanged list is not rebuilt, and its lines hold the fresh rows")
+		Refill(list, { { ID = "a", Name = "A", N = 5 } }, Key, Cols)
+		Check(list.Clears == 2 and #list.Lines == 1 and list.Lines[1].Cells[2] == 5, "client: a changed list is rebuilt")
+	end
+end
+
+-- Only the area on screen follows the state stream; an area is brought up to date when it is shown.
+do
+	local n, real = 0, PB.LT
+	PB.LT = function(text, ...) if text == "disabled" then n = n + 1 end if real then return real(text, ...) end return text end
+	pcall(Concmds.pb_menu, nil, nil, { "command" })
+	State({ Vehicles = { { ID = "v1", Name = "T-1", Enabled = false } } })
+	Check(n == 0, "client: a hidden menu area does no work on a state tick (" .. n .. ")")
+	pcall(Concmds.pb_menu, nil, nil, { "garage" })
+	Check(n > 0, "client: an area is filled from the latest state when it is shown")
+	pcall(Concmds.pb_menu, nil, nil, { "command" })
+	PB.LT = real
+end
 
 -- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value
 -- each state tick, never while the player drags it or right after the player changed it, and a refresh sends nothing.

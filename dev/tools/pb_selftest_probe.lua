@@ -228,7 +228,7 @@ timer.Simple = function(Delay, Fn)
 	SimplePending = SimplePending + 1
 	return OrigSimple(Delay, function() SimplePending = SimplePending - 1 return Fn() end)
 end
-local PBTimers = { "PB_WrapLethalWatch", "PB_PersistSave", "PB_ZonesAutoDebounce" }
+local PBTimers = { "PB_PatchWatch", "PB_PersistSave", "PB_ZonesAutoDebounce" }
 
 local function LeakCounters()
 	local Named, Hooks, Units, Squads = 0, 0, 0, 0

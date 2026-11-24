@@ -133,29 +133,34 @@ local Unit = Units and Units.Meta
 -- can see it. Seen = a human within SEEN_NEAR, or within SEEN_FAR inside their view cone (half-angle acos(SEEN_COS))
 -- with no world brush in between (one trace). Unseen for HIDE_AFTER s: PB drives it; seen again: back on physics.
 local SEEN_NEAR2, SEEN_FAR2, SEEN_COS, HIDE_AFTER = 3000 * 3000, 30000 * 30000, 0.45, 3
-local SeenTr = {}
-local SeenData = { output = SeenTr, mask = MASK_SOLID_BRUSHONLY, start = nil, endpos = nil }
+local SeenData = { output = {}, mask = MASK_SOLID_BRUSHONLY }
 local SeenEnd = Vector and Vector() or {}
 
---- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
-function FD.Seen(pos)
-	local px, py, pz = pos.x, pos.y, pos.z + 60
+--- True when a living human could see the point (px, py, pz): within near2 of their eye always; within far2 when closer
+--- than open2 or inside their view cone (cos: of its half-angle), with no world brush in between (one trace). The one
+--- sight test of PB's LODs: vehicle physics (FD.Seen) and soldier animation (pb_soldier.lua).
+function PB.HumanSees(px, py, pz, near2, far2, cos, open2)
 	for _, p in ipairs(player.GetHumans()) do
-		local eye = p:EyePos()
-		local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
-		local d2 = dx * dx + dy * dy + dz * dz
-		if d2 < SEEN_NEAR2 then return true end
-		if d2 < SEEN_FAR2 then
-			local a = p:GetAimVector()
-			if (a.x * dx + a.y * dy + a.z * dz) > SEEN_COS * math.sqrt(d2) then
-				if SeenEnd.SetUnpacked then SeenEnd:SetUnpacked(px, py, pz) else SeenEnd.x, SeenEnd.y, SeenEnd.z = px, py, pz end
-				SeenData.start, SeenData.endpos = eye, SeenEnd
-				if not util.TraceLine(SeenData).Hit then return true end
+		if p:Alive() then
+			local eye = p:EyePos()
+			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+			local d2 = dx * dx + dy * dy + dz * dz
+			if d2 < near2 then return true end
+			if d2 < far2 then
+				local a = p:GetAimVector()
+				if d2 < open2 or (a.x * dx + a.y * dy + a.z * dz) > cos * math.sqrt(d2) then
+					if SeenEnd.SetUnpacked then SeenEnd:SetUnpacked(px, py, pz) else SeenEnd.x, SeenEnd.y, SeenEnd.z = px, py, pz end
+					SeenData.start, SeenData.endpos = eye, SeenEnd
+					if not util.TraceLine(SeenData).Hit then return true end
+				end
 			end
 		end
 	end
 	return false
 end
+
+--- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
+function FD.Seen(pos) return PB.HumanSees(pos.x, pos.y, pos.z + 60, SEEN_NEAR2, SEEN_FAR2, SEEN_COS, 0) end
 
 --- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (pb_fake_drive), 2 PB while unseen
 --- (pb_fake_drive_unseen); lastSeen: when a human last could see it, nil before the

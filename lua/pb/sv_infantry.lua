@@ -26,19 +26,19 @@ Inf.Kinds = {
 Inf.KindOrder = {}
 for i, k in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = k.Id end
 
--- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is a required component: infantry anti-armour weapons come from it.
--- Without it PB still runs on plain HL2 weapons (a safe fallback), but infantry cannot hurt armour and PB says so.
+-- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is optional: with it, anti-armour soldiers of the HL2 NPC engine carry its
+-- launchers. Without it infantry carry plain HL2 weapons and AT soldiers fire PB's own guided missile from the HL2 RPG;
+-- PB says so once at start.
 function Inf.HasSweps()
 	return weapons.Get("weapon_acf_bazooka") ~= nil
 end
 
 hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
 	if not Inf.HasSweps() then
-		MsgN("[PB] REQUIRED component missing: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs). Infantry will use HL2 weapons and cannot hurt armour.")
+		MsgN("[PB] Optional: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs) are not installed. Infantry use HL2 weapons; anti-armour soldiers fire PB's guided missile instead of ACF launchers.")
 	end
 end)
 
-local PROFICIENCY = { WEAPON_PROFICIENCY_POOR, WEAPON_PROFICIENCY_AVERAGE, WEAPON_PROFICIENCY_GOOD, WEAPON_PROFICIENCY_VERY_GOOD }
 local SQUAD_PRICE = 45
 Inf.SlotSpacing = 140
 
@@ -85,6 +85,7 @@ local function RelateAll(npc, base)
 	end)
 	for _, p in ipairs(player.GetAll()) do Relate(npc, p, PB.PlayerHostileTo(p, base)) end
 end
+Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
 -- Player dispositions change over time (aggro timers, faction joins): refresh cheaply.
 PB.Sched.Every("infantry_relations", 1, function()
@@ -154,7 +155,7 @@ end
 
 --- An anti-armour soldier out of missiles takes up his squad's first weapon and fights as a rifleman.
 function Inf.DisarmAT(npc)
-	npc.PB_AT, npc.PB_ATAmmo = nil, nil
+	npc.PB_AT, npc.PB_ATAmmo, npc.PB_WasAT = nil, nil, true -- re-armed at a depot (sv_resupply.lua R.Squad)
 	local sq = npc.PB_Squad
 	local def = sq and Inf.Kinds[sq.Kind]
 	local w = def and def.Weapons[1] or "weapon_smg1"
@@ -236,22 +237,19 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	if atValue then Inf.ArmAT(npc, 2) end
 	npc:SetHealth(def.Health)
 	npc:SetMaxHealth(def.Health)
-	npc:SetCurrentWeaponProficiency(PROFICIENCY[math.Clamp(squad.Base:GetDifficulty(), 1, 4)] or WEAPON_PROFICIENCY_GOOD)
+	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
 	npc.PB_ShieldUntil = CurTime() + PB.CV.SafeZoneTime:GetFloat() -- spawn protection (PB.SoldierShielded)
 	npc.PB_Base = squad.Base
 	npc.PB_Range = Inf.WeaponRange(npc.PB_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
-	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
+	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (pb_soldier.lua, client block)
 	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
 	return npc
 end
 
--- Warm-up ---------------------------------------------------------------------------------------------
--- The engine loads models, weapons and AI data the first time an NPC of a kind spawns: 0.4-1.8 s per kind, and
--- rebels pick a random model each time (task 1.8, run n18). Pay that once at map start, before anyone plays.
-
+-- Warm-up (the engine's first-spawn cost per NPC kind, paid once at map start) lives in sv_infantry_warmup.lua.
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
 --- (default: the role's squad size). Returns the squad or nil.
@@ -421,7 +419,9 @@ end
 function Inf.Produce(base, squads, now)
 	if now < (base.PBState.NextSquad or 0) then return end
 	local rifles, teams = 0, 0
-	for _, s in ipairs(squads) do if s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end end
+	for _, s in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
+		if s.Captive then elseif s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end
+	end
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)

@@ -77,4 +77,25 @@ return function(check, root)
 	PB.War.End(nil, true)
 	check(manual.Removed, "war: 'end all' removes every base")
 	PB.ActiveBases, PB.Zones = savedAB, savedZones
+
+	-- No ACF-3 (or one without the All-In-One controller): a war could place its bases and announce itself, and no
+	-- vehicle would ever come. Start refuses with the sentence the problems list shows, and places nothing.
+	if PB.NetCheck.Diagnose then
+		local w = PB.War
+		check(w.Blocked({ HasACF = true, HasController = true }) == nil and w.Blocked({ HasACF = true }) == nil, "war: with ACF-3 present nothing blocks a start")
+		local noAcf, old = w.Blocked({ HasACF = false }), w.Blocked({ HasACF = true, HasController = false })
+		check(type(noAcf) == "string" and noAcf:find("ACF-3", 1, true) ~= nil and type(old) == "string" and old:find("controller", 1, true) ~= nil,
+			"war: a missing ACF-3 or a controller-less one blocks the start, in the problem list's words")
+		local sFacts, sPlace, sNote, placed, said = w.Facts, w.Place, PB.NotifyPlayer, 0, nil
+		local sColor = Color
+		Color = Color or function(r, g, b) return { r = r, g = g, b = b } end
+		w.Facts = function() return { HasACF = false } end
+		w.Place = function() placed = placed + 1 return {} end
+		PB.NotifyPlayer = function(_, text) said = text end
+		local okS, errS = pcall(w.Start, { Valid = true, IsValid = function() return true end }, { sides = 2 })
+		check(okS and placed == 0 and said == noAcf, "war: Start places nothing without ACF-3 and tells the player why (" .. tostring(errS) .. " / " .. tostring(said) .. ")")
+		w.Facts, w.Place, PB.NotifyPlayer, Color = sFacts, sPlace, sNote, sColor
+	else
+		check(false, "war: the diagnosis is loaded for the start check")
+	end
 end

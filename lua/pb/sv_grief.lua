@@ -7,7 +7,6 @@ PB.Grief = PB.Grief or {}
 local G = PB.Grief
 
 local SCAN_DT, SPAWN_R, MAX_NAMES = 10, 1600, 3
-G.SpawnR = SPAWN_R
 G.ByBase = G.ByBase or {} -- [base] = { Name, N, Owners = { nick, ... }, Props = { ent, ... } }
 
 --- Player-owned props that sit where this base pastes and drives out. Pure in its inputs, so it is testable.

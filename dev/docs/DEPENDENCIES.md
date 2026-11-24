@@ -25,7 +25,7 @@ Guard legend: **exists** = checks the function/table exists first; **pcall** = w
 
 | Where | What | Guard | If missing or renamed |
 | --- | --- | --- | --- |
-| `sv_factions.lua:223-245` | wraps `ACF_PreFireWeapon` id `ACF_CheckPlayerContraptionLethals`, re-checked every 15 s (`PB_WrapLethalWatch`) | exists (`Tbl and Tbl[id]`); the wrapper body has **none** | not found: no wrap, ACF blocks all PB fire (fails safe: no shooting). Wrapper error would break ACF's own hook chain: needs a pcall in Phase 2 |
+| `sv_factions.lua:223-245` | wraps `ACF_PreFireWeapon` id `ACF_CheckPlayerContraptionLethals`, as patch-registry entry `acf_lethal` (re-verified every 15 s by `PB_PatchWatch`, restored on ShutDown, off with `pb_compat_patches 0`) | exists (`Tbl and Tbl[id]`); the wrapper body has **none** | not found: no wrap, ACF blocks all PB fire (fails safe: no shooting). Wrapper error would break ACF's own hook chain: needs a pcall in Phase 2 |
 | `sv_unit_health.lua:122` | `ACF_OnDamageEntity` `PB_Attribution`: names the hitter (`LastBy`: PB vehicle, squad, or player by `PB.DamageCredit`) and provokes | none | no toll, kill credit, aggro or unseen-hit reaction from ACF hits |
 | `sv_infantry_targets.lua:103`, `sv_resupply.lua:173`, `sv_factions.lua:268` | `ACF_OnDamageEntity`: AT damage score, depot pause, soldier damage scaling mark | none | AT squads unscored; depots repair under fire; ACF hits on soldiers unscaled |
 | `sv_factions.lua:250` | `ACF_PreDamageEntity` (safe zones) | none | safe zones stop working |
@@ -67,7 +67,7 @@ paster (`sv_paste.lua`); neither needs AdvDupe2 or a player. AdvDupe2's player-l
 | --- | --- | --- | --- |
 | `sv_vehicles.lua` `V.Decode` | `PB.Codec.Decode(Raw)`, then shape check (an `acf_controller` must exist) | nil + message | dupe rejected with a message |
 | `sv_vehicles.lua` `V.Spawn` mode `ad2`, and the fallback when `V.AllowAD2Fallback` | `AdvDupe2.duplicator.Paste` presence, then `pcall(AdvDupe2.duplicator.Paste, nil, ...)` player-less | exists + pcall | "Advanced Duplicator 2 is not installed": only that path is lost; PB's own paste still spawns |
-| `sv_net.lua` (menu snapshot) | `HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil` | exists | menu shows the paster missing only if both are |
+| `sv_net.lua` (menu snapshot) | `HasAD2 = AdvDupe2 ~= nil` | exists | the Systems page shows AdvDupe2 as optional when absent (only pb_enlist needs it; PB pastes vehicles itself) |
 
 ## GMod duplicator (engine library, always present)
 

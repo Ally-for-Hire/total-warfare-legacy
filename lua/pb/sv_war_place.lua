@@ -207,7 +207,6 @@ local function BaseAt(ground, face, ply, cfg)
 	base:Spawn()
 	base:Activate()
 	if not IsValid(base) then return end
-	if IsValid(ply) then base.PBState.OwnerSID = ply:SteamID64() end
 	if cfg then base:ApplyConfig(cfg) end
 	War.Tag(base)
 	return base

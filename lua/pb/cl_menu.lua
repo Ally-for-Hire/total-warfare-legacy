@@ -173,20 +173,40 @@ local function Selected(items)
 	return line and line.PB_Key
 end
 
--- Fills a DListView in PB's fonts, keeping the selected key selected.
+-- Fills a DListView in PB's fonts, keeping the selected key selected. A state tick whose keys and cells are the same
+-- as the last fill rebuilds nothing (no rows swapped under the cursor): each line only gets its fresh row.
 local function Refill(items, rows, keyOf, cols)
+	local cells, sig = {}, {}
+	for i, r in ipairs(rows) do
+		local c = cols(r)
+		cells[i] = c
+		local n = #sig
+		sig[n + 1] = tostring(keyOf(r))
+		for j = 1, #c do sig[n + 1 + j] = tostring(c[j]) end
+		sig[#sig + 1] = "\n"
+	end
+	sig = table.concat(sig, "\t")
+	local lines = items.PB_Lines
+	if items.PB_Sig == sig and lines then
+		for i, r in ipairs(rows) do lines[i].PB_Row = r end
+		return
+	end
+	lines = {}
+	items.PB_Sig, items.PB_Lines = sig, lines
 	local keep = Selected(items)
 	local scroll = items.VBar and items.VBar:GetScroll() or 0
 	items:Clear()
-	for _, r in ipairs(rows) do
-		local line = items:AddLine(unpack(cols(r)))
+	for i, r in ipairs(rows) do
+		local line = items:AddLine(unpack(cells[i]))
 		for _, lab in pairs(line.Columns or {}) do lab:SetFont("PBUI.Small") end
 		line.PB_Key = keyOf(r)
 		line.PB_Row = r
+		lines[i] = line
 		if line.PB_Key == keep then line:SetSelected(true) end
 	end
 	if items.VBar then items.VBar:SetScroll(scroll) end
 end
+PB.MenuRefill = Refill
 
 --- Selects the line whose key is Key; true when found.
 local function SelectKey(items, key)
@@ -420,7 +440,15 @@ local function BuildCommand(page, panels)
 			elseif #(s.MyAggro or {}) > 0 and GetConVar("pb_hud_intel"):GetBool() then
 				sub = LT("%s treats you as an enemy for %d more seconds. Join a side and it stops.", s.MyAggro[1].Name, s.MyAggro[1].Left)
 			else
-				sub = LT("You are on nobody's side: nobody shoots you unless you attack them. Join a side to fight, or just watch.")
+				-- the server's two rules for a player with no side (replicated settings; sv_netcheck.lua NC.NeutralStance)
+				local everyone, armed = GetConVar("pb_players_hostile"), GetConVar("pb_armed_hostile")
+				if everyone and everyone:GetBool() then
+					sub = LT("You are on nobody's side: every army treats you as an enemy. Join a side to fight.")
+				elseif armed and armed:GetBool() then
+					sub = LT("You are on nobody's side: nobody shoots you on foot unless you attack, but an armed ACF vehicle of yours is a target. Join a side to fight, or just watch.")
+				else
+					sub = LT("You are on nobody's side: nobody shoots you unless you attack. Join a side to fight, or just watch.")
+				end
 			end
 		end
 		head:Set(LT("Command"), title, sub)
@@ -486,11 +514,12 @@ local function BuildForces(page, panels)
 	mixer:SetPalette(false)
 
 	local docCard = Card(right, "Doctrine")
-	local alliance = Slider(0, 20)
+	local bl = PB.BaseLimits -- the server's clamp (sv_netcheck.lua NC.CleanConfig)
+	local alliance = Slider(bl.Alliance[1], bl.Alliance[2])
 	UI.Row(docCard, LT("Alliance"), LT("0 fights everyone; bases with the same number are allies"), alliance, Px(300))
 	local autoDiff = vgui.Create("PBUI_Toggle")
 	UI.Row(docCard, LT("Adaptive difficulty"), LT("Adjusts itself to keep the war close (recommended)"), autoDiff)
-	local diff = Slider(1, 4)
+	local diff = Slider(bl.Difficulty[1], bl.Difficulty[2])
 	UI.Row(docCard, LT("Difficulty"), LT("1 Recruit .. 4 Ace; used while adaptive difficulty is off"), diff, Px(300))
 	autoDiff.OnChange = function(_, on) diff:SetEnabled(not on) end
 	local infBox = Combo()
@@ -503,11 +532,11 @@ local function BuildForces(page, panels)
 	UI.Row(docCard, LT("Infantry"), LT("Who fights on foot for this base"), infBox, Px(300))
 
 	local prodCard = Card(right, "Production")
-	local maxU = Slider(0, 32)
+	local maxU = Slider(bl.MaxUnits[1], bl.MaxUnits[2])
 	UI.Row(prodCard, LT("Max vehicles alive"), nil, maxU, Px(300))
-	local excl = Slider(500, 12000)
+	local excl = Slider(bl.Exclusion[1], bl.Exclusion[2])
 	UI.Row(prodCard, LT("Safe radius"), LT("No fighting inside it; enemies are kept out"), excl, Px(300))
-	local income = Slider(0, 5, 2)
+	local income = Slider(bl.Income[1], bl.Income[2], 2)
 	UI.Row(prodCard, LT("Income multiplier"), nil, income, Px(300))
 	local active = vgui.Create("PBUI_Toggle")
 	UI.Row(prodCard, LT("Active"), LT("Produces and commands vehicles"), active)
@@ -872,6 +901,7 @@ local function BuildTuning(page, panels)
 	Mine(hud, "pb_hud_rings", "Zone rings on the ground")
 	Mine(hud, "pb_ambience", "Distant battles", "Hear and see fighting far away")
 	Mine(hud, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
+	Mine(hud, "pb_chat_titles", "Career titles in chat", "Replaces the chat line; leave off with other chat addons")
 	Mine(hud, "pb_stingers", "Zone stingers", "A radio sting when your side takes or loses a zone")
 	Mine(hud, "pb_radio", "Side radio", "Contact, unit down, displacing")
 
@@ -881,7 +911,8 @@ local function BuildTuning(page, panels)
 		{ "Enlist my design (bases build copies)", function() RunConsoleCommand("pb_enlist") end } })
 	ButtonRow(veh, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
 		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end },
-		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end } })
+		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end },
+		{ "Plant a charge on the enemy vehicle I touch", function() RunConsoleCommand("pb_satchel") end } })
 
 	-- Every other server setting (PB.Convars), so nothing customizable needs the console: a toggle for 0..1, a slider for a
 	-- bounded value, a text field (applied on Enter) otherwise. Debug-only settings stay with Maintenance.
@@ -962,7 +993,7 @@ local function BuildSystems(page, panels)
 		local d = { Label = LT(label), Ok = false, Text = "" }
 		depRows[i] = d
 		row.Paint = function(_, w, h)
-			local c = d.Ok and C.Good or (i == 3 and C.Warn or C.Bad)
+			local c = d.Ok and C.Good or (i == 1 and C.Bad or C.Warn) -- only ACF-3 is required
 			draw.RoundedBox(Px(5), Px(8), h / 2 - Px(5), Px(10), Px(10), c)
 			UI.Text(d.Label, "PBUI.Body", Px(30), h / 2, C.Text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			UI.Text(d.Text, "PBUI.Small", w - Px(8), h / 2, c, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
@@ -986,7 +1017,7 @@ local function BuildSystems(page, panels)
 		world[3]:Set(#(s.Zones or {}), LT("zones"))
 		world[4]:Set(#(s.Vehicles or {}), LT("vehicles"))
 		depRows[1].Ok, depRows[1].Text = s.HasACF == true, s.HasACF and LT("ready") or LT("missing")
-		depRows[2].Ok, depRows[2].Text = s.HasAD2 == true, s.HasAD2 and LT("ready") or LT("missing")
+		depRows[2].Ok, depRows[2].Text = s.HasAD2 == true, s.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
 		depRows[3].Ok, depRows[3].Text = s.HasSweps == true, s.HasSweps and LT("ready") or LT("HL2 RPG fallback")
 		local lines = {}
 		if GetConVar("pb_hud_intel"):GetBool() then
@@ -1112,7 +1143,15 @@ local function Open(area, focus)
 	content:DockPadding(Px(28), Px(22), Px(28), Px(18))
 	content:SetPaintBackground(false)
 
-	local panels, pages, navs = {}, {}, {}
+	-- updates[key]: the area's own state handler. Only the area on screen follows the state stream (Update); an area
+	-- is brought up to date when it is shown.
+	local updates, pages, navs = {}, {}, {}
+	local function Update(key, s)
+		local fn = updates[key]
+		if not (fn and next(s)) then return end
+		local ok, err = pcall(fn, s) -- one broken area must not blank the rest of the menu
+		if not ok then ErrorNoHalt("[PB] menu area " .. key .. ": " .. tostring(err) .. "\n") end
+	end
 	for i, a in ipairs(AREAS) do
 		local key = a[1]
 		local page = content:Add("DPanel")
@@ -1120,7 +1159,9 @@ local function Open(area, focus)
 		page:SetPaintBackground(false)
 		page:SetVisible(false)
 		pages[key] = page
-		a[3](page, panels)
+		local own = {}
+		a[3](page, own)
+		updates[key] = select(2, next(own))
 		local nav = rail:Add("PBUI_Nav")
 		nav:Setup(string.format("%02d", i), LT(a[2]))
 		nav:Dock(TOP)
@@ -1139,7 +1180,8 @@ local function Open(area, focus)
 			p:SetVisible(on)
 			navs[k].Sel = on
 		end
-		self.Area = key
+		self.Area = pages[key] and key or "command"
+		Update(self.Area, PB.MenuState)
 		if focus ~= nil and page.Focus then page.Focus(focus) end
 	end
 
@@ -1148,11 +1190,7 @@ local function Open(area, focus)
 	end
 
 	function Menu:OnState(s)
-		-- One broken area must not blank the rest of the menu.
-		for name, fn in pairs(panels) do
-			local ok, err = pcall(fn, s)
-			if not ok then ErrorNoHalt("[PB] menu area " .. name .. ": " .. tostring(err) .. "\n") end
-		end
+		Update(self.Area, s)
 		local n = #(s.Problems or {})
 		info.Alerts, info.Edit = n, s.CanEdit == true
 		info.AlertText = n > 0 and UI.Upper(LT("%d alerts on the Command screen", n)) or UI.Upper(LT("All systems go"))

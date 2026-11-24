@@ -32,6 +32,8 @@ return function(check, root)
 	PB.WatchAll = true
 	check(w(Vector(-20000, 0, 0)) == true, "soldier anim: a test run that watches everything (PB.WatchAll) animates every soldier")
 	PB.WatchAll = nil
+	local src = io.open(root .. "lua/entities/pb_soldier.lua", "rb") local s = src:read("*a") src:close()
+	check(s:find("PB.HumanSees(", 1, true) and not s:find("util.TraceLine(WatchData)", 1, true), "soldier lod: one human-sight test shared with the vehicle LOD")
 	-- The body follows what the legs do: a soldier with a goal that stands still (blocked, arrived, waiting on its path)
 	-- plays its stance, not a run on the spot (selftest --watch-all: soldiers treadmilled up to 35 s).
 	local acts = {}

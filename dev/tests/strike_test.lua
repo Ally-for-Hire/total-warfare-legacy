@@ -109,6 +109,7 @@ return function(check, root)
 	check(#sValue.Screens == 1 and bare.NextSmoke > 10, "smoke: no launchers, no screen")
 	sValue.Screens = {}
 	local function Src(f) return io.open(root .. "lua/pb/" .. f, "rb"):read("*a") end
+	check(Src("sv_strike.lua"):find("if sq.Base == base and not sq.Bailed and sq.Pos", 1, true) ~= nil, "strike: prisoners and crews running home throw no smoke for a mission")
 	check(Src("sv_infantry_missile.lua"):find("PB.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared PB.Blast")
 	check(Src("sv_unit_sense.lua"):find("PB.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")
 	check(Src("sv_general_think.lua"):find("t.Strike", 1, true) ~= nil and Src("sv_commander.lua"):find("PB.Strike.Decide", 1, true) ~= nil,

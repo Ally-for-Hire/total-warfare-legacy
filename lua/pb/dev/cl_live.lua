@@ -2,6 +2,14 @@
 -- Client lag profile (dev/tools/live.py, dev/docs/LIVE.md): in singleplayer the server ticks inside the client's frame, so slow
 -- frames show up as server lag. `pb_live_cl_prof` times every client render/think hook by name for 5 s, plus real frame
 -- times, and writes data/pb_live/cl_prof.json.
+-- On a dedicated test server the release client reports no window focus (cl_hud.lua); the live reports still want it.
+if game.IsDedicated() then
+	local focusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
+	timer.Create("PB_LiveFocus", 1, 0, function()
+		local f = system.HasFocus() and "1" or "0"
+		if focusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
+	end)
+end
 local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreRender", "PostRender",
 	"RenderScene", "RenderScreenspaceEffects", "PreDrawOpaqueRenderables", "PostDrawOpaqueRenderables", "PreDrawTranslucentRenderables",
 	"PostDrawTranslucentRenderables", "CalcView", "CreateMove", "PreDrawHalos", "PostDrawEffects", "NeedsDepthPass", "PreDrawViewModel" }
