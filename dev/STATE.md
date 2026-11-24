@@ -1230,6 +1230,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-24: field tips (War.TIPS) read against the code: all ten correct, no change (SECURITY.md pass 14).
 - 2026-11-24: STATE 446 README checked against the code; unused OwnerSID record removed.
 - 2026-11-24: STATE 445 truthful text: neutral-player stance, SWEP pack optional, Workshop draft checked against the code.
 - 2026-11-24: the audit's reusable lessons are in the GMod wiki (wiki/workflows/gmod-addon-release-audit.md, wiki commit 9d40182d); its pb page points here.
