@@ -22,21 +22,23 @@ end
 function Ct.Reward(u) return math.floor((u.Price or 100) * Ct.SHARE) end
 
 Ct.OFFICER_PRICE = 100
---- Refreshes an officer target's Alive and Pos from its NPC.
+--- Refreshes an officer target's Alive and Pos from its NPC (a prisoner, whose squad surrendered, is no target).
 local function Live(t)
 	if t.Npc then
-		t.Alive = IsValid(t.Npc) and t.Npc:Health() > 0
+		local sq = IsValid(t.Npc) and t.Npc.PB_Squad
+		t.Alive = IsValid(t.Npc) and t.Npc:Health() > 0 and not (sq and sq.Captive)
 		if t.Alive then t.Pos = t.Npc:GetPos() end
 	end
 	return t
 end
+Ct.Live = Live
 
 --- An officer target for Base: the officer of the biggest live hostile squad, wrapped as {Npc, Base, Price, Role}, or nil.
 function Ct.PickOfficer(base, squads)
 	local best
 	for _, sq in ipairs(squads) do
 		local o = sq.Officer
-		if IsValid(o) and o.PB_Officer and sq.Base ~= base and IsValid(sq.Base) and PB.BasesHostile(base, sq.Base)
+		if IsValid(o) and o.PB_Officer and not sq.Captive and sq.Base ~= base and IsValid(sq.Base) and PB.BasesHostile(base, sq.Base)
 			and (not best or #sq.Members > #best.Members) then best = sq end
 	end
 	return best and Live({ Npc = best.Officer, Base = best.Base, Price = Ct.OFFICER_PRICE, Role = "officer" })
@@ -92,6 +94,15 @@ local function Complete(b, t, p)
 	Ct.NextAt = math.min(Ct.NextAt or 0, CurTime() + 30) -- the next contract comes soon after
 end
 
+--- An officer target's death pays its contract, unless it died a prisoner (its squad had surrendered).
+function Ct.NPCKilled(npc, attacker, inflictor)
+	local sq = npc.PB_Squad
+	if sq and sq.Captive then return end
+	for b, t in pairs(Ct.Of) do
+		if t.Npc == npc and IsValid(b) then Complete(b, t, PB.DamageCredit and PB.DamageCredit(attacker, inflictor)) end
+	end
+end
+
 if hook and hook.Add then
 	hook.Add("PB_UnitDied", "PB_Contract", function(u)
 		for b, t in pairs(Ct.Of) do
@@ -101,9 +112,5 @@ if hook and hook.Add then
 			end
 		end
 	end)
-	hook.Add("PB_NPCKilled", "PB_Contract", function(npc, attacker, inflictor)
-		for b, t in pairs(Ct.Of) do
-			if t.Npc == npc and IsValid(b) then Complete(b, t, PB.DamageCredit and PB.DamageCredit(attacker, inflictor)) end
-		end
-	end)
+	hook.Add("PB_NPCKilled", "PB_Contract", function(...) Ct.NPCKilled(...) end)
 end

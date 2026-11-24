@@ -37,5 +37,19 @@ return function(check, root)
 	check(t and t.Npc == big.Officer and t.Base == foe and t.Role == "officer" and t.Alive and t.Pos.z == 3, "contract: an enemy officer is the target when no vehicle is")
 	check(ct.Reward(t) == math.floor(ct.OFFICER_PRICE * ct.SHARE), "contract: an officer pays a smaller reward")
 	check(ct.PickOfficer(mine, { allied, headless }) == nil, "contract: never an ally's officer or a squad that lost its own")
+	-- A squad that surrendered is prisoners (sv_infantry_ride.lua Inf.Surrender): its officer is no bounty.
+	local caught = { Base = foe, Members = { 1, 2, 3, 4, 5, 6, 7 }, Officer = Officer(), Captive = true }
+	caught.Officer.PB_Squad = caught
+	check(ct.PickOfficer(mine, { small, caught }).Npc == small.Officer, "contract: never the officer of a squad that surrendered")
+	big.Officer.PB_Squad = big
+	big.Captive = true
+	check(ct.Live and ct.Live(t).Alive == false, "contract: an officer whose squad surrenders stops being the target")
+	local pts = 0
+	mine.GetPoints, mine.SetPoints = function() return pts end, function(_, v) pts = v end
+	ct.Of[mine] = t
+	ct.NPCKilled(big.Officer)
+	check(pts == 0, "contract: shooting a prisoner pays no bounty")
+	ct.Of[mine], mine.GetPoints, mine.SetPoints = nil, nil, nil
+	big.Captive = nil
 	PB.BasesHostile = savedHostile
 end

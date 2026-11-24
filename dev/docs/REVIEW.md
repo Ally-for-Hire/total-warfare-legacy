@@ -91,7 +91,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 
 ## P2: settings and menu
 
-- **P2-1 One settings registry.** All convars via Var()/ClientVar() in sh_config.lua (move pb_governor, pb_vnav,
+- **P2-1 One settings registry.** *(verified done 2026-11-23, STATE 413: only pb_dev (boot) and two undocumented internal userinfo flags are outside sh_config.lua)* All convars via Var()/ClientVar() in sh_config.lua (move pb_governor, pb_vnav,
   pb_banter*, pb_debug_record, pb_live, pb_ai_insert_max, all pb_hud_*, pb_ambience, pb_stingers, pb_radio). Entries
   carry { Group, MenuMin, MenuMax, Apply = live|new|rebuild, Tier, Notify }. FCVAR_NOTIFY only for gameplay-visible
   vars. Live-apply callbacks: pb_vnav gates each VN.Request; pb_nav_source validated with a warning; pb_infantry 0
