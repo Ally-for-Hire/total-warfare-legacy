@@ -475,6 +475,19 @@ end
 local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
 local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
 
+--- The methods of ACF-3's All-In-One controller (acf_controller) that PB drives every vehicle with. NC.ControllerLacks
+--- names the first one a controller's entity table does not have, or nil (also for no table: no controller at all is
+--- another problem row). An ACF-3 of another version would otherwise fail on every vehicle, every tick. Not listed:
+--- CONTROLLER_OPTIONAL, which a vehicle fights without (Unit:AIO backs off a call that fails).
+NC.CONTROLLER_METHODS = { "ProcessDrivetrain", "ProcessDrivetrainLowFreq", "ProcessTurrets", "RegroupWeapons", "LaseTarget", "AnalyzeCams" }
+NC.CONTROLLER_OPTIONAL = { ProcessGuidance = true }
+function NC.ControllerLacks(t)
+	if type(t) ~= "table" then return nil end
+	for _, name in ipairs(NC.CONTROLLER_METHODS) do
+		if type(t[name]) ~= "function" then return name end
+	end
+end
+
 --- The addon an entity class comes from, for the classes ACF's bundled vehicles are built of; nil when unknown.
 local ADDON_OF = { { "^primitive_", "Primitive" }, { "prop2mesh", "prop2mesh" }, { "tanktracks", "Tank Track Tool" }, { "^gmod_wire_", "Wiremod" }, { "^acf_", "ACF-3" } }
 function NC.AddonOf(class)
@@ -497,6 +510,9 @@ function NC.Diagnose(f)
 	end
 	if f.HasACF and f.HasController == false then
 		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
+	elseif f.HasACF and f.ControllerLacks then
+		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3's All-In-One controller is not the version PB drives vehicles with (it has no " .. (NC.Str(f.ControllerLacks, 40) or "?")
+			.. "). Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
 	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
 		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })

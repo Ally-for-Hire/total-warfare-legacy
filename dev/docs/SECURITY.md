@@ -164,6 +164,22 @@ factory goes through the paster's generic path.
 | A part whose class the server cannot make was skipped silently (the reason was kept only by the warm-up), and ents.Create was called for every such part | Without Primitive or prop2mesh vehicles came out without their hull or shell and nothing said why; one engine console error per part (hundreds per vehicle) | P.Missing records each class once (not for a scripted class, not when the server is out of edicts) and skips later parts without asking the engine; the problem list's missing_parts row names up to four classes with their addon (NC.AddonOf). README lists Tank Track Tool. |
 | ErrorText still held "Advanced Duplicator 2 is not installed ... PB cannot build vehicles yet"; only a dev file emits that error | Dead text with a false claim | Removed. |
 
+## Pass 12 (STATE 440): static checks on code that has never run in the game
+
+Three scans of the shipped tree, none needing the game:
+
+- Global reads (LuaJIT bytecode listing, GGET): 190 names, every one a real GMod global, enum or library. Client-only
+  names read in server or shared files (render, Material, ClientsideModel, CreateClientConVar, language) all sit in
+  `if CLIENT` blocks or behind a guard; CFW is guarded.
+- Calls into PB's own modules (564 distinct `Module.Function(` calls, module aliases resolved per file): every one has
+  a definition. The scan was proved by removing two definitions in memory (both reported).
+- Method names called once and defined nowhere in PB (147): engine, Derma, NextBot and NetworkVar methods, plus five ACF
+  methods; the unguarded ones (RegroupWeapons, LaseTarget, GetShiftTime) exist in the installed ACF-3 controller.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| PB calls six methods of ACF-3's controller directly (ProcessDrivetrain, ProcessDrivetrainLowFreq, ProcessTurrets, RegroupWeapons, LaseTarget, AnalyzeCams). The old_acf row only covered a missing controller class | An ACF-3 of another version with the class but without a method: errors on every vehicle every tick, no explanation | NC.CONTROLLER_METHODS and NC.ControllerLacks: War.Facts checks the installed controller's entity table, the old_acf row names the missing method and War.Blocked refuses the start. ProcessGuidance is optional (Unit:AIO backs off). A test keeps the list in step with the unit code. |
+
 ## Still to audit
 
 - cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).

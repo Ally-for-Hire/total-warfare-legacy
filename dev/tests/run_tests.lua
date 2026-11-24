@@ -1243,6 +1243,32 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- the controller methods PB drives vehicles with: an ACF-3 whose controller lacks one is named, and blocks a war
+		local Full = {}
+		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Full[Name] = function() end end
+		Check(#NC.CONTROLLER_METHODS >= 6 and NC.ControllerLacks(Full) == nil, "problems: a controller with every method PB needs is fine (missile guidance is optional)")
+		Full.LaseTarget = nil
+		Check(NC.ControllerLacks(Full) == "LaseTarget" and NC.ControllerLacks({}) == NC.CONTROLLER_METHODS[1] and NC.ControllerLacks(nil) == nil,
+			"problems: the first missing controller method is named (no controller at all is the other row)")
+		local L = Find(With("ControllerLacks", "LaseTarget"), "old_acf")
+		Check(L and L.Sev == 3 and L.Link and L.Text:find("LaseTarget", 1, true) ~= nil, "problems: a controller of another ACF-3 version blocks with the method's name")
+		Check(Find(With("HasController", false), "old_acf").Text:find("LaseTarget", 1, true) == nil, "problems: a missing controller keeps its own sentence")
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
+		local unit = ""
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_dormancy.lua", "sv_unit_tactics.lua", "sv_fakedrive.lua" }) do
+			h = io.open(Root .. "lua/pb/" .. f, "rb") unit = unit .. h:read("*a") h:close()
+		end
+		local Listed, Unlisted = {}, nil
+		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Listed[Name] = true end
+		for Name in pairs(NC.CONTROLLER_OPTIONAL) do Listed[Name] = true end
+		for Name in unit:gmatch('AIO%("(%a+)"') do if not Listed[Name] then Unlisted = Name end end
+		for Name in unit:gmatch("[Cc]trl:(%u%a+)%(") do
+			-- entity methods and the controller's own settings accessors (made per entity by NetworkVar) are not listed
+			if not Listed[Name] and not Name:find("^Get") and not Name:find("^Set") and Name ~= "EntIndex" and Name ~= "CFW_GetContraption" then Unlisted = Name end
+		end
+		Check(Unlisted == nil, "problems: every controller method the unit code calls is on the list (" .. tostring(Unlisted) .. ")")
+	end
 	do -- parts the server cannot make: the paster skips them, and the problem list says which and from which addon
 		Check(NC.AddonOf("primitive_shape") == "Primitive" and NC.AddonOf("primitive_convex_hull") == "Primitive" and NC.AddonOf("sent_prop2mesh") == "prop2mesh"
 			and NC.AddonOf("sent_tanktracks_auto") == "Tank Track Tool" and NC.AddonOf("gmod_wire_hydraulic") == "Wiremod" and NC.AddonOf("acf_gun") == "ACF-3"
@@ -1282,7 +1308,8 @@ do
 	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
 	do
 		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
-		Check(s:find('HasController = scripted_ents.GetStored("acf_controller") ~= nil', 1, true) ~= nil, "problems: the controller fact is read from the entity list")
+		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("HasController = controller ~= nil", 1, true) ~= nil,
+			"problems: the controller fact is read from the entity list")
 	end
 	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
 	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")

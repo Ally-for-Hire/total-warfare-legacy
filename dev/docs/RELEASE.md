@@ -68,7 +68,7 @@ Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (
 ### 4. Missing dependencies (a second, bare server)
 
 - [ ] No ACF-3: PB loads without errors; Start war refuses with the ACF-3 sentence; the Alerts list shows it with the link.
-- [ ] ACF-3 without `acf_controller`: Start war refuses with the controller sentence.
+- [ ] ACF-3 without `acf_controller`, or whose controller lacks a method PB needs (NC.CONTROLLER_METHODS): Start war refuses with the controller sentence.
 - [ ] No Primitive (or no prop2mesh): a war starts, and the Alerts list names the missing classes and their addons; the console is not flooded.
 - [ ] No AdvDupe2: wars work; Systems shows it as optional; `pb_enlist` says it needs AdvDupe2.
 

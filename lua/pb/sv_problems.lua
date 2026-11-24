@@ -14,6 +14,7 @@ local FactsCache, FactsAt = nil, -1
 function War.Facts()
 	local now = CurTime()
 	if FactsCache and now - FactsAt < 1 then return FactsCache end
+	local controller = scripted_ents.GetStored("acf_controller")
 	local nav = PB.Nav or {}
 	local bases = PB.ActiveBases()
 	local errors = {}
@@ -29,7 +30,7 @@ function War.Facts()
 	local inf = PB.Infantry
 	FactsCache = {
 		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil,
-		HasController = scripted_ents.GetStored("acf_controller") ~= nil,
+		HasController = controller ~= nil, ControllerLacks = controller and NC.ControllerLacks(controller.t) or nil,
 		Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or nil,
 		HasSweps = inf and inf.HasSweps and inf.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
