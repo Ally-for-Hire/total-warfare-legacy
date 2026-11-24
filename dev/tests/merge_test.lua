@@ -25,6 +25,10 @@ return function(check, root)
 	inf.Merge(a, b)
 	check(#b.Members == 4 and #squads == 1 and squads[1] == b and b.Members[3].Sq == b.Name and b.Members[4].Sq == b.Name, "merge: the men join the other squad")
 	check(b.Price == 90 and b.Kills == 3 and b.Vet == 1 and #a.Members == 0, "merge: value adds up, the better record stays")
+	local l1, l2 = Sq(blue, 0, 2, 4, { Launcher = { Pos = true }, LastLoss = 50 }), Sq(blue, 300, 2, 4, { LastLoss = 10 })
+	inf.Squads = { l1, l2 }
+	inf.Merge(l1, l2)
+	check(l2.Launcher == l1.Launcher and l2.LastLoss == 50, "merge: a dropped launcher is still picked up, and the squad is not quiet while either half was hit")
 	local c, d = Sq(blue, 0, 2, 4), Sq(blue, 300, 2, 4)
 	c.Officer, d.Officer = c.Members[1], d.Members[1]
 	c.Officer.PB_Officer, d.Officer.PB_Officer = true, true

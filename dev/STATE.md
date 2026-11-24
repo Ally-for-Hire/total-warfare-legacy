@@ -407,6 +407,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 391 | Review of 374-390 (owner: no new features, condense/perf/correct): disarmed prisoners still counted as fighting (CloseIn ran them at their old side, FragTarget could make one throw) and could pick guns back up; CrewLeft's doc comment had drifted onto Proficiency | sv_infantry_brain.lua skips the fighting branch for squad.Captive; Inf.FragTarget refuses prisoners; Inf.Surrender removes CAP_USE_WEAPONS; comment moved back | nade_test.lua, merge_test.lua; not seen live |
 | 392 | Condense: one local `Nearest(members, pos, bestD, rifle, best)` in sv_infantry_cover.lua replaces the duplicated nearest-soldier loops of Inf.Pickup and Inf.ChargeClearer (behaviour unchanged, pickup/clearer tests guard it). | done |
 | 393 | Perf: R.Step ran R.DepotFor (every base, zone and squad) for every squad each step; `R.SquadNeeds(squad, now)` (quiet and someone hurt or a dry launcher) now gates it, so whole squads cost a few Health reads (~30 squads: ~900 distance checks per step gone). The satchel tick keeps its target tables in a pool (TargetPool) instead of dropping them when the count shrinks. | done |
+| 394 | Works as intended: Inf.Merge dropped the absorbed squad's pending launcher pickup (merges follow losses, exactly when launchers lie on the ground) and kept only the survivor's LastLoss (a merged squad could count as quiet and be patched up at a depot while its other half was under fire); both carried over. Perf review of the fast ticks (mines 0.25 s, chip_bindings 0.1 s, soldiers bench): all lean; the soldiers_fight tblKB/s figure is the mock's table Vectors (~48 UD/tick), not PB garbage. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1175,6 +1176,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 394 merge keeps the dropped launcher and the latest loss time; fast ticks reviewed lean.
 - 2026-11-23: STATE 393 perf: squads only look for a depot when someone needs it; satchel targets pooled.
 - 2026-11-23: STATE 392 condense: shared Nearest helper for launcher pickup and charge clearing.
 - 2026-11-23: STATE 391 owner switches the loop to condense/perf/smooth/correct (no new features); review fixes prisoners fighting and re-arming.

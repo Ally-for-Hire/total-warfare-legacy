@@ -175,6 +175,8 @@ function Inf.Merge(from, to)
 	to.Price = (to.Price or 0) + (from.Price or 0)
 	if (from.Kills or 0) > (to.Kills or 0) then to.Kills = from.Kills end
 	to.Vet = math.max(to.Vet or 0, from.Vet or 0)
+	to.Launcher = to.Launcher or from.Launcher -- a launcher one half dropped is still picked up
+	to.LastLoss = math.max(to.LastLoss or -99, from.LastLoss or -99) -- quiet only when both halves are
 	local o = from.Officer
 	if not IsValid(to.Officer) then to.Officer = IsValid(o) and o or nil
 	elseif IsValid(o) then -- one officer leads: the other is a soldier now, his death breaks nobody
