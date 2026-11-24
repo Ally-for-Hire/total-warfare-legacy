@@ -11,7 +11,9 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
 - ACF-3-SWEPs (ACF-Team): infantry anti-armour. Without it the HL2 RPG fires PB's guided ACF missiles instead.
-- Wiremod (ACF dependency); Primitive and prop2mesh (parts of the bundled vehicles).
+- Wiremod (ACF dependency); Primitive, prop2mesh and Tank Track Tool (the bundled vehicles are built of their parts:
+  `primitive_*`, `sent_prop2mesh`, `sent_tanktracks_auto`). A part the server cannot make is skipped and the Alerts list
+  names it.
 - Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself and falls back to AdvDupe2 only if its own
   paster fails. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
 

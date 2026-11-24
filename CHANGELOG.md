@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
 - Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.
 - A saved base with no colour is no longer restored black, and a damaged vehicle library or map save can no longer break loading.
 - With the PB HUD off (`pb_hud 0`) the war's news no longer appears in your chat; messages about your own actions still do.

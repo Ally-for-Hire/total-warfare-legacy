@@ -207,6 +207,21 @@ return function(check, root)
 	for i = n0 + 1, #all do if all[i].Valid ~= false then left = left + 1 end end
 	check(bad == false and left == 0, "paste: WarmPart with a throwing factory leaves nothing behind")
 	check(p.WarmPart(nil) == false, "paste: WarmPart rejects a non-table")
+	-- A class the server cannot make (its addon is not installed): the part is skipped, the class is remembered for the
+	-- problem list, and the engine is asked once, not once per part (383 primitive_shape parts would be 383 console errors).
+	do
+		local savedCreate, asked = ents.Create, 0
+		ents.Create = function(class) if class == "primitive_shape" then asked = asked + 1 return nil end return savedCreate(class) end
+		local part = { Class = "primitive_shape", Model = "models/x.mdl", PhysicsObjects = Bone(5) } -- no factory: the generic path
+		local ok1, why1 = p.WarmPart(part, Vector(), Angle(0, 0, 0))
+		local ok2 = p.WarmPart(part, Vector(), Angle(0, 0, 0))
+		ents.Create = savedCreate
+		check(ok1 == false and ok2 == false and tostring(why1):find("primitive_shape", 1, true) ~= nil, "paste: a part of a class the server lacks is skipped and says which class (" .. tostring(why1) .. ")")
+		check(asked == 1, "paste: the engine is asked for an unknown class once (" .. asked .. ")")
+		local list = p.MissingClasses()
+		check(#list == 1 and list[1] == "primitive_shape", "paste: the missing class is listed for the problem list")
+		p.Missing = {}
+	end
 
 	-- Spawn spreading: a tick that overran the slice is paid back with rest ticks, so heavy parts never stack.
 	p.SliceMs = 2.5

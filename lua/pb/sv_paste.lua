@@ -68,10 +68,41 @@ local function DoGenericPhysics(ent, data)
 	end
 end
 
+-- Classes this server cannot make (P.Missing[class] = parts skipped): a bundled vehicle's part from an addon that is
+-- not installed (Primitive, prop2mesh, Tank Track Tool, Wiremod). The part is skipped as AdvDupe2 skips it; the class
+-- is kept for the problem list (sv_problems.lua) and the engine is not asked again, which would print one console error
+-- per part. Only a class with no scripted entity behind it is recorded, and never while the server is out of edicts
+-- (then every class fails to create).
+P.Missing = P.Missing or {}
+local MISSING_MAX, EDICT_NEAR_FULL = 32, 7900
+local function Unmakeable(class)
+	local n = P.Missing[class]
+	if n then P.Missing[class] = n + 1 end
+	P.LastWhy = "this server has no entity class " .. tostring(class)
+	return nil
+end
+--- The classes skipped so far, sorted.
+function P.MissingClasses()
+	local out = {}
+	for class in pairs(P.Missing) do out[#out + 1] = class end
+	table.sort(out)
+	return out
+end
+
 local function Generic(data)
 	if not util.IsValidModel(data.Model) then return nil end
-	local ent = ents.Create(data.Class)
-	if not IsValid(ent) then return nil end
+	local class = data.Class
+	if P.Missing[class] then return Unmakeable(class) end
+	local ent = ents.Create(class)
+	if not IsValid(ent) then
+		local known = scripted_ents.GetStored and scripted_ents.GetStored(class) ~= nil
+		local full = ents.GetEdictCount and ents.GetEdictCount() >= EDICT_NEAR_FULL
+		if known or full then return nil end
+		local count = 0
+		for _ in pairs(P.Missing) do count = count + 1 end
+		if count < MISSING_MAX then P.Missing[class] = 0 end
+		return Unmakeable(class)
+	end
 	duplicator.DoGeneric(ent, data)
 	ent:Spawn()
 	ent:Activate()

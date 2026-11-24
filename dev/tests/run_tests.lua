@@ -1200,7 +1200,7 @@ do
 	Check(NC.Lead(1e9, 0, 99, 1, 1) <= 1 and NC.Lead(0, 1e9, 0, 1, 1) >= -1, "diff: lead stays within -1..1")
 
 	-- plain-language text
-	Check(NC.Humanize(nil) == "" and NC.Humanize("Advanced Duplicator 2 is not installed"):find("Workshop") ~= nil, "text: known errors become instructions")
+	Check(NC.Humanize(nil) == "" and NC.Humanize("spawn: no controller in the dupe"):find("All-In-One", 1, true) ~= nil, "text: known errors become instructions")
 	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
 	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
 	Check(NC.OrderText(nil) == "Idle" and NC.OrderText("capture", "Bravo") == "Capturing Bravo" and NC.OrderText("retreat", "Bravo") == "Retreating", "text: order labels")
@@ -1231,6 +1231,7 @@ do
 	do -- AdvDupe2 is optional (PB pastes vehicles itself; only pb_enlist copies with it): never a problem, and the menu says so
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/pb/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
+		Check(not Src("lua/pb/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
 		Check(Src("lua/pb/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
 		Check(Src("lua/pb/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
 	end
@@ -1242,6 +1243,18 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- parts the server cannot make: the paster skips them, and the problem list says which and from which addon
+		Check(NC.AddonOf("primitive_shape") == "Primitive" and NC.AddonOf("primitive_convex_hull") == "Primitive" and NC.AddonOf("sent_prop2mesh") == "prop2mesh"
+			and NC.AddonOf("sent_tanktracks_auto") == "Tank Track Tool" and NC.AddonOf("gmod_wire_hydraulic") == "Wiremod" and NC.AddonOf("acf_gun") == "ACF-3"
+			and NC.AddonOf("some_other_thing") == nil, "problems: a missing part's class names its addon")
+		Check(Find(With("Missing", {}), "missing_parts") == nil, "problems: nothing missing, nothing said")
+		local M = Find(With("Missing", { "primitive_shape", "sent_prop2mesh", "mystery_ent" }), "missing_parts")
+		Check(M and M.Sev == 2 and M.Text:find("primitive_shape (Primitive)", 1, true) and M.Text:find("sent_prop2mesh (prop2mesh)", 1, true) and M.Text:find("mystery_ent", 1, true)
+			and not M.Fix, "problems: vehicles built without parts name each missing class and its addon")
+		local Many = {}
+		for I = 1, 30 do Many[I] = "class_" .. I end
+		Check(#Find(With("Missing", Many), "missing_parts").Text < 400, "problems: a long list of missing classes stays one readable sentence")
+	end
 	do -- release audit pass 9: nothing in the shipped Lua reaches for server-wide state that is not PB's own
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		Check(not Src("lua/pb/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/pb/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,

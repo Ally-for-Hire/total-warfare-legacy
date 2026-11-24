@@ -30,6 +30,7 @@ function War.Facts()
 	FactsCache = {
 		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil,
 		HasController = scripted_ents.GetStored("acf_controller") ~= nil,
+		Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or nil,
 		HasSweps = inf and inf.HasSweps and inf.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
 		Bases = #bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),

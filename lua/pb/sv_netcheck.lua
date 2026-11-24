@@ -429,7 +429,6 @@ end
 -- Plain-language text -----------------------------------------------------------------------------------------------
 
 local ErrorText = {
-	{ "advanced duplicator 2 is not installed", "Advanced Duplicator 2 is not installed on this server, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map." },
 	{ "no baseplate", "A vehicle's driving controller is not attached to its baseplate, so that vehicle cannot move. PB skipped it." },
 	{ "no acf all-in-one controller", "That dupe has no ACF All-In-One controller, so PB cannot drive it. Pick a dupe that has one." },
 	{ "no controller", "A vehicle was built but has no ACF All-In-One controller, so PB cannot drive it." },
@@ -476,6 +475,13 @@ end
 local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
 local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
 
+--- The addon an entity class comes from, for the classes ACF's bundled vehicles are built of; nil when unknown.
+local ADDON_OF = { { "^primitive_", "Primitive" }, { "prop2mesh", "prop2mesh" }, { "tanktracks", "Tank Track Tool" }, { "^gmod_wire_", "Wiremod" }, { "^acf_", "ACF-3" } }
+function NC.AddonOf(class)
+	if type(class) ~= "string" then return nil end
+	for _, row in ipairs(ADDON_OF) do if find(class, row[1]) then return row[2] end end
+end
+
 --- What is wrong, in order of importance. Facts is a plain table (see War.Facts in sv_war.lua).
 --- Each problem: Id, Sev (3 blocks the war, 2 hurts it, 1 is information), Text, and optionally Fix (server fix id),
 --- FixLabel, Admin (the fix needs admin rights), Link + LinkLabel (the client copies the link).
@@ -494,6 +500,17 @@ function NC.Diagnose(f)
 	end
 	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
 		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
+	end
+	if f.Missing and #f.Missing > 0 then -- parts the paster had to skip (sv_paste.lua P.Missing): the vehicles are incomplete
+		local names = {}
+		for i = 1, math.min(#f.Missing, 4) do
+			local class = NC.Str(f.Missing[i], 40) or "?"
+			local addon = NC.AddonOf(class)
+			names[i] = addon and (class .. " (" .. addon .. ")") or class
+		end
+		if #f.Missing > 4 then names[#names + 1] = "and " .. (#f.Missing - 4) .. " more" end
+		Add({ Id = "missing_parts", Sev = 2, Text = "Vehicles are being built without some of their parts, because this server cannot make: " .. table.concat(names, ", ")
+			.. ". Install the addons they come from and change the map." })
 	end
 	if f.NavBuilding then
 		Add({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })

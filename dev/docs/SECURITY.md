@@ -152,6 +152,17 @@ clean on a server with nothing else installed.
 | --- | --- | --- |
 | War.Start did not check for ACF-3: without it (or with a controller-less ACF) the bases were placed and "War started" announced, and no vehicle ever came | Works-as-intended failure on the most likely install mistake; the reason sat only in the Alerts list | War.Blocked: Start refuses with the problem list's own sentence and places nothing (menu button, pb_war_start and a start waiting for navigation all pass through it). |
 
+## Pass 11 (STATE 438): missing optional dependencies at run time
+
+The bundled ACF vehicles (16 fixtures) are built of primitive_shape (383 parts), prop_physics (271), sent_prop2mesh
+(82), ACF parts, primitive_convex_hull (36), sent_tanktracks_auto (13) and Wiremod parts. A class with no duplicator
+factory goes through the paster's generic path.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| A part whose class the server cannot make was skipped silently (the reason was kept only by the warm-up), and ents.Create was called for every such part | Without Primitive or prop2mesh vehicles came out without their hull or shell and nothing said why; one engine console error per part (hundreds per vehicle) | P.Missing records each class once (not for a scripted class, not when the server is out of edicts) and skips later parts without asking the engine; the problem list's missing_parts row names up to four classes with their addon (NC.AddonOf). README lists Tank Track Tool. |
+| ErrorText still held "Advanced Duplicator 2 is not installed ... PB cannot build vehicles yet"; only a dev file emits that error | Dead text with a false claim | Removed. |
+
 ## Still to audit
 
 - cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).
