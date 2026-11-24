@@ -21,7 +21,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
 3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them (a minute per kill, more each time you attack again
-   soon after it ends, up to `pb_aggro_max`); the same menu has a one-click
+   soon after it ends, up to `pb_aggro_max_minutes`); the same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
@@ -109,12 +109,13 @@ bundled entries refresh from ACF's packs on every map load.
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
+| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
+| everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
 despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
 "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
-| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,
 `PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.
@@ -135,8 +136,6 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   first-pass values).
 - `.ain` parsing follows the Source SDK 2013 v37 layout from memory of the format; verified only by
   bounds checks. Navmesh and grid sources do not depend on it.
-- Pasting is synchronous (one vehicle per `pb_spawn_interval`); very large dupes still cause a short
-  hitch at spawn time.
 - Ammo type selection (AP vs HE) is left to whatever the crates feed.
 
 ## Notes for this build

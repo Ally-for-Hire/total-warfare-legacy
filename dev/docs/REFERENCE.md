@@ -112,6 +112,7 @@ when it is out of date).
 | `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_overlay` | Debug (superadmins): pb_debug_overlay <units,paths,nav,zones,spawn,missiles,plan \| all \| off> | lua/pb/sv_debug_overlay.lua |
 | `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_perf` | Debug (superadmins): pb_debug_perf | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_recycle` | Debug (superadmins): pb_debug_recycle <id\|look> | lua/pb/sv_debug_cmd.lua |

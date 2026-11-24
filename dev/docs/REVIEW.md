@@ -122,7 +122,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   message and sv_infantry.lua:28-37 wrongly say infantry cannot hurt armour without SWEPs; sv_infantry_at.lua header
   ("guided SMAW", "1 Hz job per soldier") wrong. Fold at_speed/at_turn/at_aim_error/at_filler into the KINDS row as
   defaults with convars as overrides read once at launch. ~~PB.Types.*.Capturer is dead~~ (STATE 403: the general's pressure probes read it).
-- **P2-5 Docs drift.** README pb_aggro_max → pb_aggro_max_minutes; "Known gaps" (synchronous paste, not live-tested)
+- **P2-5 Docs drift.** (STATE 407: README name, paste gap, table split, REFERENCE link, Dbg.Command and the README name gate done.) README pb_aggro_max → pb_aggro_max_minutes; "Known gaps" (synchronous paste, not live-tested)
   false; console table misses ~28 convars and pb_war_*, pb_ping, pb_ai_*, pb_vnav_* (essentials + link to REFERENCE);
   type/difficulty tables omit gates (stop-to-shoot and angling Veteran+, flank Regular+; add Income and Retreat).
   docs_ref.py:94-95 misses Dbg.Command( outside sv_debug_cmd. check.py fails on registry/README/REFERENCE drift.

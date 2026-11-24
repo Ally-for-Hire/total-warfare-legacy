@@ -95,8 +95,8 @@ def build():
             cmds.setdefault(name, (helptext, rel))
         for m in HOOK.finditer(text):
             hooks.setdefault(m.group(1), set()).add(rel)
-        # sv_debug_cmd.lua registers its commands through Command("name", "usage", fn): superadmin debug commands.
-        for m in re.finditer(r'^Command\(\s*' + STR + r'\s*,\s*' + STR, text, re.M):
+        # Superadmin debug commands register through Command("name", "usage", fn) (sv_debug_cmd.lua) or Dbg.Command (elsewhere).
+        for m in re.finditer(r'^(?:Dbg\.)?Command\(\s*' + STR + r'\s*,\s*' + STR, text, re.M):
             usage = m.group(2).strip()
             cmds.setdefault(m.group(1), ("Debug (superadmins): " + m.group(1) + (" " + usage if usage else ""), rel))
 
@@ -124,12 +124,33 @@ def build():
             "| File | What it is |", "|---|---|"]
     for rel, d in modules():
         out.append(f"| `{rel}` | {esc(d)} |")
+    KNOWN.update(server); KNOWN.update(client); KNOWN.update(cmds)
     return "\n".join(out) + "\n"
+
+
+KNOWN = {}
+
+
+def readme_drift():
+    """`pb_...` names README.md uses that are no convar or command (a `pb_war_*` family is fine when one exists)."""
+    text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    ents = {f.split(".")[0] for f in os.listdir(os.path.join(ROOT, "lua", "entities"))}  # entity classes
+    bad = []
+    for m in re.finditer(r'`(pb_[a-z0-9_]+)(\*?)', text):
+        name, star = m.group(1), m.group(2)
+        ok = any(k.startswith(name) for k in KNOWN) if star else name in KNOWN
+        if not ok and name not in ents and name not in bad:
+            bad.append(name)
+    return bad
 
 
 def main():
     text = build()
     if "--check" in sys.argv:
+        bad = readme_drift()
+        if bad:
+            print("README.md names unknown settings/commands: " + ", ".join(bad))
+            return 1
         cur = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
         if cur.replace("\r\n", "\n") != text:
             print("dev/docs/REFERENCE.md is out of date: run python dev/tools/docs_ref.py")
