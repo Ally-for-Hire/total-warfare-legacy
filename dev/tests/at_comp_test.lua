@@ -37,4 +37,7 @@ return function(check, root)
 	check(team.Comp == nil and not team.Members[1].PB_AT, "at comp: an anti-tank team is not recomposed")
 	inf.CompSelect.Choose = savedChoose
 	PB.CV = savedCV
+	-- Review P2-4: without the SWEP pack AT soldiers fire PB's guided missile, so the boot message must not say otherwise.
+	local h = io.open(root .. "lua/pb/sv_infantry.lua", "rb") local src = h:read("*a") h:close()
+	check(not src:find("cannot hurt armour", 1, true) and src:find("guided missile", 1, true), "at comp: the no-SWEP boot message tells the truth")
 end

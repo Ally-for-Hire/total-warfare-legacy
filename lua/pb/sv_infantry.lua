@@ -27,14 +27,14 @@ Inf.KindOrder = {}
 for i, k in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = k.Id end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is a required component: infantry anti-armour weapons come from it.
--- Without it PB still runs on plain HL2 weapons (a safe fallback), but infantry cannot hurt armour and PB says so.
+-- Without it infantry carry plain HL2 weapons and AT soldiers fire PB's own guided missile from the HL2 RPG; PB says so.
 function Inf.HasSweps()
 	return weapons.Get("weapon_acf_bazooka") ~= nil
 end
 
 hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
 	if not Inf.HasSweps() then
-		MsgN("[PB] REQUIRED component missing: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs). Infantry will use HL2 weapons and cannot hurt armour.")
+		MsgN("[PB] REQUIRED component missing: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs). Infantry use HL2 weapons; anti-armour soldiers fire PB's guided missile instead of ACF launchers.")
 	end
 end)
 

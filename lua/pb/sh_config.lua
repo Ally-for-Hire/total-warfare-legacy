@@ -144,7 +144,7 @@ PB.ClientCV = {
 --   Capturer     preferred for fast, uncontested captures
 -- A base's own settings (the menu's Bases form, pb_base ApplyConfig): { min, max } for the form's sliders and the
 -- server's clamp (sv_netcheck.lua NC.CleanConfig), so applying the form never cuts a value saved outside it.
-PB.BaseLimits = { Alliance = { 0, 99 }, Difficulty = { 1, 4 }, MaxUnits = { 0, 32 }, Exclusion = { 300, 20000 }, Income = { 0, 10 } }
+PB.BaseLimits = { Alliance = { 0, 99 }, Difficulty = { 1, 4 }, MaxUnits = { 0, 32 }, Exclusion = { 500, 20000 }, Income = { 0, 10 } }
 
 PB.Types = {
 	MBT       = { Label = "Main Battle Tank", StopToShoot = true,  Angle = 25, Standoff = 0,    Flank = 1.2, Capturer = false },

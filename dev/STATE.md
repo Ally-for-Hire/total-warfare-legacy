@@ -419,6 +419,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 403 | Condense/one source of truth: PB.Types.*.Capturer ("preferred for fast, uncontested captures") was documented but read nowhere, while PhasePressure hard-coded the same three classes (LT, Transport, IFV get a 0.7 cost factor); it now reads the flag, so editing the type table changes the probes (behaviour unchanged today). REVIEW P1-9 items checked: Nav.PathCache gone, flood copies already Graph.Label. | done |
 | 404 | Works as intended: the Bases form's sliders were narrower than the server clamp (Alliance 0-20 vs 0-99, Safe radius 500-12000 vs 300-20000, Income 0-5 vs 0-10), so a base saved outside them was shown clamped and Apply silently cut it. One PB.BaseLimits table (sh_config.lua) now drives both NC.CleanConfig and the form; run_tests and net_smoke load it from sh_config itself. | done |
 | 405 | Polish: the war map's right-click orders (fire mission, smoke, escort, wingman) were raw English, and dev/tools/l10n.py only scanned cl_menu.lua for LT text, so none of the war map's strings (legend, hints) reached the English properties file translators work from. The orders go through LT and l10n.py also scans cl_warmap.lua (+9 phrases). net_smoke checks both. | done |
+| 406 | Truth: help text vs code (review P2-4). The no-SWEP boot message said infantry cannot hurt armour, but AT soldiers fire PB's guided missile from the HL2 RPG; it now says so. pb_debug_draw silently started the flight recorder (0.5 s poller, invariants, 30 s disk autosave); now it only draws (pb_debug_record is the recorder). Per-base exclusion minimum 300 aligned to the convar's 500. Tests: at_comp source check, run_tests debug check, CleanConfig clamp. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1187,6 +1188,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 406 help text made true: boot message, debug_draw decoupled, exclusion min.
 - 2026-11-23: STATE 405 war map text localized and in the English phrase file.
 - 2026-11-23: STATE 404 the Bases form and the server clamp share PB.BaseLimits (no silent cut on Apply).
 - 2026-11-23: STATE 403 pressure probes read PB.Types Capturer instead of a hard-coded class list.

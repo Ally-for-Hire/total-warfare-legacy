@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- `pb_debug_draw` only draws now; it no longer starts the flight recorder and its disk autosave. The no-SWEP boot message now says AT soldiers fire PB's guided missile. Per-base exclusion radius minimum is 500, matching `pb_spawn_exclusion`.
 - The war map's right-click orders, legend and hints can be translated like the rest of the menu.
 - Applying a base's settings in the menu no longer cuts a safe radius, income or alliance number that was set outside the old slider range.
 - A broken squad riding a vehicle no longer surrenders while still sitting on it.
