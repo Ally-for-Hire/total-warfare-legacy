@@ -430,6 +430,10 @@ do
 	local h = io.open(Rel("lua/pb/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
 	Check(not src:find('" soldier"', 1, true) and not src:find('return "something"', 1, true) and src:find('PB.L("hud.feed_soldier"', 1, true),
 		"hud: kill feed words go through PB.L like every other HUD label")
+	local p = io.open(Rel("resource/localization/en/pb_npc_bases.properties"), "rb") local props = p:read("*a") p:close()
+	local w = io.open(Rel("lua/pb/cl_warmap.lua"), "rb") local wm = w:read("*a") w:close()
+	Check(props:find("pb.menu.fire_mission_here_d_supply=", 1, true) and not wm:find('AddOption("', 1, true),
+		"warmap: its right-click orders go through LT and its text is in the English file")
 end
 PB.Sched.Tasks.hud_feed(Now + 2)
 Check(Count("pb_feed") == 0, "wire: the feed list is emptied after sending")
