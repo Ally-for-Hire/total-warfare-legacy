@@ -1243,6 +1243,13 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		local hud, sol = Src("lua/pb/cl_hud.lua"), Src("lua/entities/pb_soldier.lua")
+		Check(not hud:find("CreateClientsideRagdoll", 1, true) and not hud:find("Corpses", 1, true), "hud: no corpse cleanup in the HUD file")
+		Check(sol:find('hook.Add("CreateClientsideRagdoll", "PB_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
+			"soldier: the client corpse cleanup is in the soldier entity, with its limits named")
+	end
 	do -- review P3 "one chip class set": which classes are code chips is said once (Packs.CHIPS); the paster and the chip stripper share it
 		local n, all = 0, {}
 		for _, f in ipairs({ "sv_packs.lua", "sv_paste.lua", "sv_chips.lua", "sv_vehicles.lua", "sv_paste_constraints.lua" }) do

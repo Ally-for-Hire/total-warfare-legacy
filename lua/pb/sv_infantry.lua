@@ -243,7 +243,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc.PB_Base = squad.Base
 	npc.PB_Range = Inf.WeaponRange(npc.PB_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
-	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (cl_hud.lua)
+	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (pb_soldier.lua, client block)
 	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
 	return npc
 end

@@ -458,6 +458,7 @@ $') misreads; Python byte counts confirm every edited file kept its LF endings. 
 | 441 | Release audit pass 13 (SECURITY.md): settings, net names, hooks and networked names cross-checked (all clean), player-chosen text never a pattern or a format (clean); the offline audit list is empty. The scans of passes 9, 12 and 13 are now dev/tools/static_scan.py, a step of check.py --internal: calls into PB modules have definitions, used settings / net names / hooks / networked names exist, no global but PB is written; it seeds six faults on every run and fails if one goes unreported. | done |
 | 442 | Condense (REVIEW P3 duplicates): the chat note was written in three places in sv_net.lua (Notify, NotifyPlayer, Reply); one StartNote now, Reply is NotifyPlayer with two colour constants (no Color built per reply). The km/h factor 0.09144 was spelled out in sv_chips.lua and sv_debug_cmd.lua beside the shared Units.K.KMH; both read the shared one. Tests: net_smoke wire, run_tests units. | done |
 | 443 | Condense (REVIEW P3 duplicates): which classes are code chips was defined twice (sv_paste.lua CHIPS, sv_chips.lua Chips.Classes). One Packs.CHIPS in sv_packs.lua, which loads before both in the game and in the test run; both read it. Test: run_tests chips. | done |
+| 444 | Structure (REVIEW P1-10): cl_hud.lua is the HUD only. The client-side soldier corpse cleanup (CreateClientsideRagdoll) moved to pb_soldier.lua's client block with its limits named (CLIENT_CORPSE_TIME, CLIENT_MAX_CORPSES; they were bare 8 and 6 in the HUD file). Same behaviour. Live check: on a server without server ragdolls, soldier corpses still vanish after 8 s and never exceed 6. Test: run_tests hud/soldier. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1227,6 +1228,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-24: STATE 444 structure: client corpse cleanup out of cl_hud.lua, into pb_soldier.lua.
 - 2026-11-24: STATE 443 condense: one chip class set (Packs.CHIPS).
 - 2026-11-24: STATE 442 condense: one chat-note writer, one km/h factor.
 - 2026-11-23: STATE 441 release audit pass 13: clean; dev/tools/static_scan.py joins the internal gate.

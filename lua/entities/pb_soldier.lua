@@ -39,6 +39,21 @@ if CLIENT then
 	function ENT:OnRemove()
 		if IsValid(self.PB_Wep) then self.PB_Wep:Remove() end
 	end
+	-- Client-side corpses of PB soldiers (servers without server ragdolls; both infantry engines mark theirs with NWBool
+	-- PB_Inf): the server's rule (sv_infantry.lua CORPSE_TIME, MAX_CORPSES), so a long war does not pile up ragdolls
+	-- that cost every client frames.
+	local CLIENT_CORPSE_TIME, CLIENT_MAX_CORPSES = 8, 6
+	local Corpses = {}
+	hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
+		if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("PB_Inf", false)) then return end
+		for i = #Corpses, 1, -1 do if not IsValid(Corpses[i]) then table.remove(Corpses, i) end end
+		Corpses[#Corpses + 1] = rag
+		while #Corpses > CLIENT_MAX_CORPSES do
+			local old = table.remove(Corpses, 1)
+			if IsValid(old) then old:Remove() end
+		end
+		timer.Simple(CLIENT_CORPSE_TIME, function() if IsValid(rag) then rag:Remove() end end)
+	end)
 	return
 end
 

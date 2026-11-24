@@ -688,18 +688,3 @@ hook.Add("HUDPaint", "PB_Hud", function()
 		DrawAggro(now)
 	end
 end)
-
-
--- Client-side corpses of PB soldiers (servers without server ragdolls): same rule as the server's, 8 s and at most 6,
--- so a long war does not pile up ragdolls that cost every client frames.
-local Corpses = {}
-hook.Add("CreateClientsideRagdoll", "PB_Corpses", function(owner, rag)
-	if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("PB_Inf", false)) then return end
-	for i = #Corpses, 1, -1 do if not IsValid(Corpses[i]) then table.remove(Corpses, i) end end
-	Corpses[#Corpses + 1] = rag
-	while #Corpses > 6 do
-		local old = table.remove(Corpses, 1)
-		if IsValid(old) then old:Remove() end
-	end
-	timer.Simple(8, function() if IsValid(rag) then rag:Remove() end end)
-end)

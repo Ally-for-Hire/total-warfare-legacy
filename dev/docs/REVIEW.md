@@ -84,7 +84,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   sv_unit.lua:490); util/heap.lua and one Flood(g, start, pass, mark) (3x at sv_nav.lua:48-69, 92-110, 333-354;
   sv_nav.lua:486-514 and sv_vnav.lua:438-465 are verbatim copies); split VN.Build into Seed/Nodes/Edges/Pack; delete
   dead Nav.PathCache and reporters (sv_nav.lua:118, sv_debug.lua:364).
-- **P1-10 Remaining oversize files.** cl_menu → cl_menu_war/adv/widgets (from the P2-2 spec); cl_hud HUD only (corpse
+- **P1-10 Remaining oversize files.** cl_menu → cl_menu_war/adv/widgets (from the P2-2 spec); ~~cl_hud HUD only~~ (STATE 444: the corpse cleanup moved to pb_soldier.lua) (corpse
   cleanup to soldier code); sv_net.lua:449-658 → sv_hud_net.lua; sv_netcheck → sh_validate (merged with D.Finite /
   D.NewLimiter), sv_placement, sv_war_text; sv_vehicles → sv_vehicle_library, sv_spawnspot, sv_paste_queue + warm-up
   (PlayerSpawnedSENT hook to pb_base); sv_zones Generate → Candidates/Lanes/PlaceNext and one Add(base, power).

@@ -36,7 +36,7 @@ Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (
 - [ ] The addon loads with no Lua error; `pb_status` answers.
 - [ ] Hold C, PB Command, Start war: two bases, zones, vehicles spawn complete (hull, shell, tracks), drive, fight, capture.
 - [ ] Vehicles take damage from the player and from each other (the ACF impact patch) and die.
-- [ ] Infantry spawn, fight, fire the guided missile at armour.
+- [ ] Infantry spawn, fight, fire the guided missile at armour; their corpses vanish after 8 s and never pile past 6.
 - [ ] End war removes the war's bases, zones, cover and crates. Start again works.
 - [ ] Map change and return: persistent bases and manual zones come back; the campaign day counts.
 
