@@ -248,6 +248,7 @@ end
 function E.Spot(ply, now)
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
+	if not ply:Alive() then return false, "You cannot spot while you are down." end
 	if now < (spotAt[ply] or 0) then return false, nil end
 	spotAt[ply] = now + E.SPOT_COOLDOWN
 	local eye = ply:GetShootPos()

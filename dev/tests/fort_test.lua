@@ -90,4 +90,13 @@ return function(check, root)
 	check(fValue.SiteRemoved ~= nil, "fort: a removed site is handled")
 	if fValue.SiteRemoved then fValue.SiteRemoved(site) end
 	check(gone == 1 and fValue.Pieces[site] == nil, "fort: a removed base or zone takes its cover with it")
+	-- A dead player digs no mine (the trace and the distance check would run from the death camera).
+	do
+		local sPB = PB.PlayerBase
+		PB.PlayerBase = function() return { Valid = true, GetPoints = function() return 1e6 end } end
+		local dead = { Valid = true, Alive = function() return false end, InVehicle = function() return false end }
+		local ok, why = fValue.PlayerMine(dead)
+		check(ok == false and type(why) == "string", "mines: a dead player cannot bury one (" .. tostring(why) .. ")")
+		PB.PlayerBase = sPB
+	end
 end

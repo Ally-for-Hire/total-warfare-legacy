@@ -148,6 +148,7 @@ end
 function F.PlayerMine(ply)
 	local side = IsValid(ply) and PB.PlayerBase(ply)
 	if not IsValid(side) then return false, "Join a side first (PB menu)." end
+	if not ply:Alive() then return false, "You cannot dig a mine while you are down." end
 	if ply:InVehicle() then return false, "Get out of the vehicle to dig a mine in." end
 	if #F.Mines >= F.MINE_MAX then return false, "The map holds as many mines as it can." end
 	local tr = ply:GetEyeTrace()

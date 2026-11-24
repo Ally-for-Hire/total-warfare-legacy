@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- You can no longer bury mines or spot enemies while dead; war-map pings and strike calls still work.
 - Ending a war now also removes its sandbag cover and any unclaimed supply crate; they no longer pile up across wars.
 - A vehicle sent for a supply crate that pulls back hurt or empty is replaced at once, and rejoins its general after rearming instead of idling.
 - Prisoners no longer count as their captor's squads: taking prisoners no longer stops a side from recruiting, and prisoners no longer throw smoke or claim supply crates for their captors.

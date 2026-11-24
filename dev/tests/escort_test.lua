@@ -121,4 +121,13 @@ return function(check, root)
 	local got2 = e.OrdersReveal and e.OrdersReveal({ tank, squadNear, far2, other, wreck, { Base = foeBase, Pos = Vector(50, 0, 0), Members = {} } }, foeBase, Vector(0, 0, 0)) or {}
 	check(#got2 == 2 and got2[1] == tank and got2[2] == squadNear, "orders: the officer's side's forces near him are revealed (not far ones, other sides, wrecks or empty squads)")
 	check(esc:find('"PB_Orders"', 1, true) and esc:find("PB_Officer", 1, true), "orders: taken off a dead officer")
+	-- Spotting is a living soldier's call: a dead player's death camera reveals nothing.
+	do
+		local sPB = PB.PlayerBase
+		PB.PlayerBase = function() return mine end
+		local dead = { Valid = true, IsPlayer = function() return true end, Alive = function() return false end }
+		local ok, why = e.Spot(dead, 1e6)
+		check(ok == false and type(why) == "string", "spot: a dead player cannot spot (" .. tostring(why) .. ")")
+		PB.PlayerBase = sPB
+	end
 end
