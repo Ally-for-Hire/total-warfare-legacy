@@ -636,10 +636,11 @@ local function DrawCareer(now)
 	Text(CareerLabel, x, y, 255, 220, 140, 255)
 end
 
--- Chat lines from players with a career carry their title, as the default line would read otherwise.
+-- Opt-in (pb_chat_titles 1): chat lines from players with a career carry their title, as the default line would read
+-- otherwise. This replaces the line, so it is off unless the player asks: other chat addons then see every message.
 local GOLD, DEAD_RED, TEAM_GREEN = Color(255, 200, 60), Color(255, 30, 40), Color(30, 160, 40)
 hook.Add("OnPlayerChat", "PB_Title", function(ply, text, isTeam, dead)
-	if not (HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
+	if not (CCV.ChatTitles:GetBool() and HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
 	local t = ply:GetNW2String("PB_Title", "")
 	if t == "" then return end
 	local parts = {}

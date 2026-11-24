@@ -77,7 +77,7 @@ fix only if that problem exists right now.
 | spawn_N | A base could not build a vehicle + plain reason (`NC.Humanize`) | Try again |
 
 Severity 3 blocks the war, 2 hurts it, 1 is information. Severity 2+ problems are also announced once in chat to admins
-(`!pb` hint). Non-admins see the same sentences with "Ask an admin to fix it." instead of a button. Raw errors that reach the
+(with where to open PB Command). Non-admins see the same sentences with "Ask an admin to fix it." instead of a button. Raw errors that reach the
 UI go through `NC.Humanize` (known causes become instructions; unknown ones are shortened and prefixed "Something went wrong").
 
 ## 4. HUD (`lua/pb/cl_hud.lua`, `lua/entities/pb_base/cl_init.lua`)

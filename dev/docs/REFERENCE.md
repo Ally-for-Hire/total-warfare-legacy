@@ -77,7 +77,8 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/sh_config.lua |
-| `pb_battlecam_dead` | 1 | While you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). | lua/pb/sh_config.lua |
+| `pb_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/pb/sh_config.lua |
+| `pb_chat_titles` | 0 | 1 = chat lines show each player's PB career title. Off by default: PB then leaves every chat line to the gamemode and other addons. | lua/pb/sh_config.lua |
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/sh_config.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |

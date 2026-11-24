@@ -114,7 +114,7 @@ PB.Sched.Every("war_problems", 5, function()
 			now[p.Id] = true
 			if not Announced[p.Id] then
 				Announced[p.Id] = true
-				if PB.Notify then PB.Notify(p.Text .. " (open the PB menu: !pb)", Color(255, 170, 70), true) end
+				if PB.Notify then PB.Notify(p.Text .. " (hold C and open PB Command)", Color(255, 170, 70), true) end
 			end
 		end
 	end

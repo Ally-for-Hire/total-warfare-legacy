@@ -462,6 +462,25 @@ Check(PB.UI and PB.UI.C and type(PB.UI.Row) == "function", "client: style kit lo
 dofile(Rel("lua/pb/cl_menu.lua"))
 Check(type(Concmds.pb_menu) == "function", "client: pb_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat), "client: the old !pb chat command is retired")
+do -- Chat titles are opt-in (pb_chat_titles): by default PB leaves every chat line to the gamemode and other addons.
+	local on = false
+	rawset(PB.ClientCV, "ChatTitles", { GetBool = function() return on end })
+	local savedTeam = team
+	team = team or { GetColor = function() return {} end }
+	local who = { Valid = true, GetNW2String = function() return "Private" end, Team = function() return 1 end, Nick = function() return "Cy" end }
+	local n = #Chat
+	Check(Hooks.OnPlayerChat.PB_Title(who, "hi", false, false) == nil and #Chat == n, "client: by default a chat line is not replaced or suppressed")
+	on = true
+	Check(Hooks.OnPlayerChat.PB_Title(who, "hi", false, false) == true and #Chat == n + 1, "client: with pb_chat_titles 1 the line carries the title")
+	rawset(PB.ClientCV, "ChatTitles", nil)
+	team = savedTeam
+	local h = io.open(Rel("lua/pb/sh_config.lua"), "rb") local cfg = h:read("*a") h:close()
+	Check(cfg:find('ClientVar("chat_titles", 0,', 1, true) ~= nil and cfg:find('ClientVar("battlecam_dead", 0,', 1, true) ~= nil,
+		"client: chat titles and the battle cam while dead are off until the player turns them on")
+	h = io.open(Rel("lua/pb/sv_war.lua"), "rb") local war = h:read("*a") h:close()
+	h = io.open(Rel("lua/pb/sv_problems.lua"), "rb") local prob = h:read("*a") h:close()
+	Check(not war:find("!pb", 1, true) and not prob:find("!pb", 1, true), "welcome: no mention of the retired !pb chat command")
+end
 Check(Listed["DesktopWindows/PBMenu"] and Listed["DesktopWindows/PBMenu"].icon == "pb/menu.png", "client: PB Command sits in the context menu")
 local Prop = Props.pb_command
 Check(Prop and Prop.Filter(nil, { Valid = true, GetClass = function() return "pb_base" end })

@@ -41,9 +41,25 @@ validate the caller and cost supply or toggle cheap state.
 | `Fixes.nav_generate` ran the engine's nav_generate (minutes-long freeze); no problem row offered it any more | Dead code holding the only engine command PB could run | Removed. |
 | `pb_enlist` had no cooldown: each call copies, encodes, writes and decodes a whole vehicle | Any player could bind it and lag the server | 10 s per player (I.ENLIST_COOL), checked before anything is copied. |
 
+## Pass 3 (STATE 429): client code and pb_dev
+
+Clean: the client reads no files, no SteamIDs and no convars but PB's own and gmod_language; it plays only stock
+sounds; no HTML panels or URLs. CreateClientsideRagdoll acts on PB soldiers' corpses only (NWBool PB_Inf); the fog
+hooks act only while PB renders its own war-map picture; the spot key (middle mouse) does and says nothing for a
+player without a side. pb_dev is a server convar (console only) and the loader also needs lua/pb/dev/sv_live.lua,
+which addon.json excludes: in a release install it does nothing (dist/pb_npc_bases has no lua/pb/dev, lua/tests or
+lua/gluatest).
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| OnPlayerChat "PB_Title" replaced the chat line of every player with a PB title (everyone: "Private" at score 0) and returned true | Suppressed the gamemode's and other addons' chat formatting for all chat while pb_hud was on (the default) | Opt-in client setting pb_chat_titles (default 0), with a My HUD toggle that says what it does. |
+| pb_battlecam_dead defaulted to 1: CalcView took every dead player's camera whenever a war had action | Overrode the gamemode's death and spectator cameras by default | Default 0 (opt-in). |
+| The welcome message told players to "Say !pb" (retired chat command) | Wrong instruction | Points at the context menu (hold C, PB Command). |
+
 ## Still to audit
 
-- pb_dev: what a server owner enabling it exposes; confirm lua/pb/dev is absent from the built package (dist).
-- Client code: anything reading local files, other addons' data or player identity beyond the HUD's needs.
+- Server hooks on shared events (EntityTakeDamage, PlayerSpawnedSENT, PlayerUse, OnEntityCreated, PhysgunPickup...): each must act on PB's own entities only and return nothing for others.
+- Entities (lua/entities): Use, Touch, spawn menu exposure (Spawnable + AdminOnly), duplicator and property permissions.
+- Welcome and tip messages sent to every player: frequency, and whether pb_hud 0 silences them.
 - The lethal-check wrapper is not restored on ShutDown (harmless; make it a registry entry).
 - Licensing: GuardedPenetrateMapEntity is a modified copy of an ACF-3 function; confirm ACF-3's licence allows it and credit it.

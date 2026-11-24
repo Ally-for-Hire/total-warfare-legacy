@@ -132,7 +132,8 @@ PB.ClientCV = {
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).", false),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant PB battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	Stingers      = ClientVar("stingers", 1, "Radio stinger when your side takes or loses a zone, or a zone near you changes hands.", true, nil, nil, { Group = "sound" }),
-	BattleCamDead = ClientVar("battlecam_dead", 1, "While you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time).", false),
+	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false),
+	ChatTitles    = ClientVar("chat_titles", 0, "1 = chat lines show each player's PB career title. Off by default: PB then leaves every chat line to the gamemode and other addons.", false),
 	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 }
 
