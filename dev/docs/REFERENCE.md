@@ -45,6 +45,7 @@ when it is out of date).
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 0 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
 | `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |
+| `pb_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the vehicle, soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). 0 = exactly as set. | lua/pb/sh_config.lua |
 | `pb_max_npcs` | 12 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
 | `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |

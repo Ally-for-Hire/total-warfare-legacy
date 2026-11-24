@@ -388,8 +388,9 @@ end
 
 --- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads plus one per carrier with no squad
 --- (PBState.EmptyCarriers, counted each plan), never past WAR_MAX_SQUADS (0 stays 0).
+local function SquadsPerBase() return PB.Gov and PB.Gov.SquadsPerBase and PB.Gov.SquadsPerBase() or PB.CV.SquadsPerBase:GetInt() end
 function Inf.RifleCap(base)
-	local cap = PB.CV.SquadsPerBase:GetInt()
+	local cap = SquadsPerBase()
 	if cap <= 0 then return 0 end
 	local st = base.PBState
 	local free, empty = st and st.FreeSlots or 0, st and st.EmptyCarriers or 0
@@ -409,7 +410,7 @@ end
 function Inf.NPCCap()
 	local gov = PB.Gov
 	local cap = gov and gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()
-	local per, size, extra = math.max(PB.CV.SquadsPerBase:GetInt(), 0), PB.CV.SquadSize:GetInt(), 0
+	local per, size, extra = math.max(SquadsPerBase(), 0), PB.CV.SquadSize:GetInt(), 0
 	for _, b in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(b) - per) * size end
 	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
 end
@@ -425,7 +426,7 @@ function Inf.Produce(base, squads, now)
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
-	local warAT = base.PBState.WarAT and rifleCap - math.max(PB.CV.SquadsPerBase:GetInt(), 0) or 0
+	local warAT = base.PBState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
 	local role, price
 	if teams < PB.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice

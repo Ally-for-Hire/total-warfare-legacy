@@ -32,6 +32,24 @@ return function(check, root)
 	check(g.MaxUnits() == 4 and g.MaxNPCs() == 12 and g.SpawnInterval() == 20, "governor: healthy, the configured caps")
 	PB.CV.MaxUnits = { GetInt = function() return 0 end }
 	check(g.MaxUnits() == 0, "governor: pb_max_units 0 means no vehicles (the floor of 1 is for scaled caps only)")
+	-- Map size (PB.MapScale, PB.MapVehicles; measured once navigation is ready): the caps follow it, pb_map_scale 0
+	-- turns that off, and the lag scale still applies on top.
+	local auto = true
+	PB.CV.MaxUnits, PB.CV.MapScale = { GetInt = function() return 4 end }, { GetBool = function() return auto end }
+	PB.CV.SquadsPerBase = { GetInt = function() return 2 end }
+	local savedScale, savedVeh = PB.MapScale, PB.MapVehicles
+	PB.MapScale, PB.MapVehicles = 3, true
+	check(g.MaxUnits() == 12 and g.MaxNPCs() == 36 and g.SquadsPerBase() == 6, "governor: a big map fields a big war (3x)")
+	g.Scale = 0.5
+	check(g.MaxUnits() == 6, "governor: a lagging server still shrinks a big map's war")
+	g.Scale = 1
+	PB.MapScale = 0.25
+	check(g.MaxUnits() == 2 and g.SquadsPerBase() == 1 and g.MaxNPCs() == 3, "governor: a small map fields a small war: one vehicle a side, one squad a base")
+	PB.MapVehicles = false
+	check(g.MaxUnits() == 0 and g.SquadsPerBase() == 1, "governor: a map too small to drive on fields infantry only")
+	auto = false
+	check(g.MaxUnits() == 4 and g.SquadsPerBase() == 2 and g.MaxNPCs() == 12, "governor: pb_map_scale 0 uses the caps exactly as set")
+	PB.MapScale, PB.MapVehicles = savedScale, savedVeh
 	PB.CV = savedCV
 	-- The scheduler's per-tick budget follows the scale (sv_scheduler.lua RunTick computes it before anything runs).
 	local savedBudget, savedEnabled = PB.CV.BudgetMs, PB.CV.Enabled

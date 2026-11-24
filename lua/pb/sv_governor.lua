@@ -43,11 +43,35 @@ function Gov.LagMs() return Gov.LAG_MS end
 
 --- Caps under the current scale (at least 1 vehicle and one squad's worth of soldiers). The floor keeps a small cap
 --- from scaling to nothing; an explicit pb_max_units 0 means no vehicles and stays 0.
+--- The map's size factor (PB.MapScale, sv_netcheck.lua NC.WarScale; 1 until the map is measured or with pb_map_scale 0).
+function Gov.MapScale()
+	local cv = PB.CV.MapScale
+	return (not cv or cv:GetBool()) and PB.MapScale or 1
+end
+--- Vehicles: the setting, times the map's size (never under one a side, none on a map too small to drive on), times
+--- the lag scale.
 function Gov.MaxUnits()
 	local cap = PB.CV.MaxUnits:GetInt()
-	return cap <= 0 and 0 or math.max(1, math.floor(cap * Gov.Scale + 0.5))
+	if cap <= 0 then return 0 end
+	local map = Gov.MapScale()
+	if map ~= 1 then
+		if PB.MapVehicles == false then return 0 end
+		cap = math.max(math.min(cap, 2), math.floor(cap * map + 0.5))
+	end
+	return math.max(1, math.floor(cap * Gov.Scale + 0.5))
 end
-function Gov.MaxNPCs() return math.max(math.min(PB.CV.MaxNPCs:GetInt(), PB.CV.SquadSize:GetInt()), math.floor(PB.CV.MaxNPCs:GetInt() * Gov.Scale + 0.5)) end
+function Gov.MaxNPCs()
+	local size = PB.CV.SquadSize:GetInt()
+	local cap = PB.CV.MaxNPCs:GetInt()
+	cap = math.max(math.min(cap, size), math.floor(cap * Gov.MapScale() + 0.5))
+	return math.max(math.min(cap, size), math.floor(cap * Gov.Scale + 0.5))
+end
+--- Rifle squads a base keeps (pb_squads_per_base) under the map's size: at least one, 0 stays 0.
+function Gov.SquadsPerBase()
+	local cap = PB.CV.SquadsPerBase:GetInt()
+	if cap <= 0 then return 0 end
+	return math.max(1, math.floor(cap * Gov.MapScale() + 0.5))
+end
 function Gov.SpawnInterval() return PB.CV.SpawnInterval:GetFloat() / Gov.Scale end
 
 local Win = { Ticks = 0, Slow = 0, SumMs = 0, Interval = 15, Unfocused = false }

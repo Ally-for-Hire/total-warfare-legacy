@@ -66,11 +66,13 @@ end
 
 -- A war's bases stand up to most of the drivable area apart (sv_netcheck.lua WarSeparation): the auto zone count grows
 -- with the longest base-to-base distance past ZONE_REF_U, up to ZONE_SCALE_MAX times pb_zone_count (at most ZONE_MAX).
-local ZONE_REF_U, ZONE_SCALE_MAX, ZONE_MAX = 11000, 2, 26
+-- A small war (bases under ZONE_SMALL_U apart) has fewer zones in proportion, never none.
+local ZONE_REF_U, ZONE_SCALE_MAX, ZONE_MAX, ZONE_SMALL_U = 11000, 2, 26, 5000
 function Zones.WantCount(count, longest)
 	if count <= 0 then return 0 end
-	local scale = math.Clamp((longest or 0) / ZONE_REF_U, 1, ZONE_SCALE_MAX)
-	return math.min(ZONE_MAX, math.floor(count * scale + 0.5))
+	local scale = math.Clamp((longest or ZONE_REF_U) / ZONE_REF_U, 1, ZONE_SCALE_MAX)
+	if longest and longest < ZONE_SMALL_U then scale = longest / ZONE_SMALL_U end
+	return math.max(1, math.min(ZONE_MAX, math.floor(count * scale + 0.5)))
 end
 
 local function OutsideExclusions(pos, pad)

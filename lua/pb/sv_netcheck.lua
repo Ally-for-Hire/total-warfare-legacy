@@ -219,7 +219,29 @@ end
 --- Distance wanted between two opposing bases, from the size of the playable area (units): most of it (owner: wars
 --- are map-wide; capped at 8000 u, a war on a 30 000 u city stayed in one district). Small maps keep 3500..85 %.
 function NC.WarSeparation(extent)
-	return min(max(extent * 0.75, 3500), max(extent * 0.85, 1500))
+	return min(max(extent * 0.75, 3500), max(extent * 0.85, 400))
+end
+
+--- The least gap PickSpots keeps between two bases that should stand Sep apart: over half of it, at least 1200 u, and
+--- less on a map too small for that (both bases must still fit).
+function NC.MinBaseGap(sep) return max(sep * 0.55, min(1200, sep * 0.8)) end
+
+-- War size follows map size: the playable extent (NC.Extent of the navigation's open ground, measured
+-- once navigation is ready: sv_war_place.lua War.MeasureMap) becomes the factor every cap is multiplied by (the
+-- governor's vehicle, soldier and squad caps; the zone count has its own curve in sv_zones.lua). A map of SCALE_REF
+-- units fights the war the settings describe; pb_map_scale 0 switches the factor off.
+NC.SCALE_REF, NC.SCALE_MIN, NC.SCALE_MAX = 10000, 0.25, 3
+NC.VEHICLE_MIN_EXTENT = 2500 -- below this there is no room to drive: the war is fought by infantry
+function NC.WarScale(extent)
+	if not NC.Finite(extent) or extent <= 0 then return 1 end
+	return min(max(extent / NC.SCALE_REF, NC.SCALE_MIN), NC.SCALE_MAX)
+end
+--- Whether a map of this extent has room for vehicles (an unmeasured map: yes).
+function NC.WarVehicles(extent) return not NC.Finite(extent) or extent <= 0 or extent >= NC.VEHICLE_MIN_EXTENT end
+--- Cap N under Scale, rounded, never under Floor (default 1); a cap of 0 stays 0.
+function NC.Scaled(n, scale, floor)
+	if n <= 0 then return 0 end
+	return max(floor or 1, math.floor(n * scale + 0.5))
 end
 
 --- Middle of the area covered by Cands (array of tables with x,y): where a new war is centred.
