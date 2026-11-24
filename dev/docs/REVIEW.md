@@ -140,13 +140,13 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - Duplicates: ~~water test → Units.Wet~~ (done: ClearAt asks Units.Wet; the planner's dip-aware WetUnder is a different question); ~~outdoors probe → PB.Nav.Outdoors~~ (done); ~~player damage attribution → one handler~~ (done: PB_Attribution names every hitter)
   field; one WriteNote; one Btn helper; one chip class set; one paste stats object; PB.KMH (0.09144); Units.Clock(lane,
   ms, u); Sched.Stop(name).
-- Half-finished: FD.Learned read but never written (fake drive's calibration claim false): record Vmax and yaw rate
-  in DriveStep or drop the claim. sv_general.lua:29 FormLine=false experiment → general_sim; drop always-on toggles;
+- Half-finished: ~~FD.Learned read but never written~~ (re-checked STATE 420: FD.Learned is Units.Hull, the learned hull
+  table sv_unit_spawn seeds and updates). sv_general.lua:29 FormLine=false experiment → general_sim; drop always-on toggles;
   FrontLean into Cfg.
 - Leftovers: PB_EarlyRemove traceback (sv_unit.lua:237-246); idle-GC stepping off by default (sv_scheduler.lua:92-130)
   → dev; stale comments (sv_unit.lua:52,69,542,2257, sv_vehicles.lua:15,224, sv_war.lua:199 vs 310). Misplaced: zone
   ping → intel/zones; "player takes the wheel" release → sv_insert; HUNTED text (sv_general) → sv_banter.
-- Hot-path allocations: pb_zone/shared.lua:25 new Color per frame; missile TState 3x per step; per-frame
+- Hot-path allocations: ~~pb_zone/shared.lua:25 new Color per frame~~ (STATE 420: one neutral colour); missile TState 3x per step; per-frame
   Measure/GetFontHeight (cl_hud.lua:352,451); Status tab RichText rebuilt at 1 Hz (rebuild on CRC change).
 - Style: camelCase locals in sv_fakedrive → repo rule. Archive completed STATE sections into dev/docs/history/.
 

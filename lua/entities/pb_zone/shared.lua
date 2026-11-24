@@ -20,8 +20,10 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Bool",   2, "Hot") -- the war's hot zone (sv_war.lua, pb_hot_zone)
 end
 
+local NEUTRAL = Color(200, 200, 200) -- drawn every frame (cl_init.lua Draw): one shared colour, read-only
+
 function ENT:OwnerColor()
 	local owner = self:GetOwnerBase()
 	if IsValid(owner) and owner.GetColorObj then return owner:GetColorObj() end
-	return Color(200, 200, 200)
+	return NEUTRAL
 end
