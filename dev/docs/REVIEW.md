@@ -11,28 +11,28 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 
 ## P0: bugs and unsafe behaviour
 
-- **P0-1 "End war" deletes hand-placed persistent bases (data loss).** sv_war.lua:388-394 `War.End` removes every
+- **P0-1 "End war" deletes hand-placed persistent bases (data loss).** *(verified done 2026-11-23 (STATE 409): war bases carry WarMade and End removes only those)* sv_war.lua:388-394 `War.End` removes every
   `PB.ActiveBases()`; pb_base OnRemove fires PB_BaseChanged and sv_persist SaveSoon rewrites the map file without them.
   War bases are persistent too, so a war returns after restart. Fix: tag war-made bases (`PBState.War`, mirrored in a
   NetworkVar or dupe modifier), make them non-persistent, remove only tagged bases; a "remove every base" action is a
   separate confirmed admin action. Test: manual persistent base + war; after End the manual base exists and is saved.
-- **P0-2 Command-file poller ungated, allowlist bypassable.** sv_live.lua:1061-1083 `PB_LiveCmd` reads
+- **P0-2 Command-file poller ungated, allowlist bypassable.** *(verified done: sv_live.lua no longer ships)* sv_live.lua:1061-1083 `PB_LiveCmd` reads
   data/pb_live/cmd.txt every 2 s even with pb_live 0; only the first token is checked but the whole line runs
   (`pb_status; sv_cheats 1`); `cl pb_*` lines likewise. Fix: timer only while pb_live 1 and singleplayer/listen; reject
   lines with `;`, `"` or newline; match the full command name against an explicit set.
-- **P0-3 Permanent global Entity:Remove patch.** sv_live.lua:1129-1142 replaces the Entity metatable Remove at load,
+- **P0-3 Permanent global Entity:Remove patch.** *(verified done: went with sv_live.lua)* sv_live.lua:1129-1142 replaces the Entity metatable Remove at load,
   never restored. Fix: install only while paste-watch is active (pb_live 1) via the patch registry, or use the
   EntityRemoved hook plus debug.traceback.
-- **P0-4 GC can be left stopped.** sv_live.lua:607-611 `collectgarbage("stop")` then fn() without pcall. Fix: pcall,
+- **P0-4 GC can be left stopped.** *(verified done: no collectgarbage("stop") left)* sv_live.lua:607-611 `collectgarbage("stop")` then fn() without pcall. Fix: pcall,
   always restart, then rethrow/log.
-- **P0-5 Classify has side effects.** sv_unit.lua:1825-1858 can return `self:Recycle()`; callers (Unstick ~1968,
+- **P0-5 Classify has side effects.** *(verified done: Classify only sets self.Why; Unit:RecycleIfNoDrive returns whether it removed the unit)* sv_unit.lua:1825-1858 can return `self:Recycle()`; callers (Unstick ~1968,
   Slow ~1802) continue on a despawned unit. Fix: pure Classify; nodrive recycle in the watchdog; check `self.Alive`
   after any step that can remove the unit.
-- **P0-6 pb_menu_admin_only 0 opens destructive commands to everyone.** PB.CanEdit gates pb_clear_units,
+- **P0-6 pb_menu_admin_only 0 opens destructive commands to everyone.** *(verified done: PB.Allowed(ply, tier) in sh_config.lua)* PB.CanEdit gates pb_clear_units,
   pb_war_start/end, pb_nav_rebuild, pb_status; pb_vnav_* and pb_live_report use IsAdmin/host, not CAMI. Fix: one
   `PB.Allowed(ply, tier)` with tiers info | edit | destructive | debug; admin_only relaxes only edit; destructive and
   debug are always admin/CAMI; used by every concommand and net command.
-- **P0-7 Small fixes.** sv_commander.lua:239 unclamped `PB.Difficulty[...]` (fold into Base:Income); sv_unit.lua:108
+- **P0-7 Small fixes.** *(verified done: PB.DiffOf clamps, DRIVE_LOD_FAR2, Platoon, no P.HookRun)* sv_commander.lua:239 unclamped `PB.Difficulty[...]` (fold into Base:Income); sv_unit.lua:108
   vs 2644 `LOD_FAR2` declared twice (rename DRIVE_LOD_FAR2 / DETAIL_FAR2); sv_unit.lua:1111 + 865-880 `Overwatching()` (now `Unit:Platoon`, STATE 312)
   with side effects in a short-circuit (compute once per slow step); sv_paste.lua:155-158 hook.Run original kept in
   module field `P.HookRun`, re-entry can lose it (keep in a local or Patch.With).
@@ -43,7 +43,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   sv_world (not Unit), render; methods on Units.Meta; shared constants in Units.K; each Slow sub-step returns true when
   the unit was removed; load right after sv_unit.lua; then drop the include-on-refresh hack (sv_unit.lua:20) and the
   load-order guards in hot paths.
-- **P1-2 One carry mechanism.** ghost (2328-2367), rescue (2504-2535), fakedrive (sv_fakedrive.lua:138-204) and the
+- **P1-2 One carry mechanism.** *(verified done: PB.Carry (sv_carry.lua), one SetEngines/EngageGear1; STATE 409 one SetTurrets)* ghost (2328-2367), rescue (2504-2535), fakedrive (sv_fakedrive.lua:138-204) and the
   freeze loops (256-261, 2179-2200) → `PB.Carry` Begin/Place/End. Also `Unit:SetEngines(on)` (pasted 5x: 271, 1878,
   2113, 2202, 2218) and `Unit:EngageGear1()` (272-274, 1879; SelfTest copy lacks GearboxEnds/Intermediates).
 - **P1-3 Dev telemetry out of the shipped runtime** (~2,900 lines: sv_live, sv_debug, sv_debug_cmd, sv_debug_overlay,
@@ -77,7 +77,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   sv_infantry_missile.lua, sv_infantry_targets.lua (BuildCands/TState/Hostile), sv_infantry_plan.lua (Hunt, Plan split
   Produce/AssignEscorts/AssignSpare). One weapon-range table (pb_soldier.lua:25-31 duplicates sv_infantry.lua:129-132,
   ignores PB_Range). One `Units.Friendly(ent, base)` (sv_unit.lua:960-963, 922-939, 615-622).
-- **P1-8 One Score learner, one route learner.** sv_brain.lua:53-90 re-implements sv_adapt.lua:67-100; Brain uses
+- **P1-8 One Score learner, one route learner.** *(verified done: Brain uses PB.Adapt's estimate, Units.Route is the reach prior, Adapt.PersistSelector registers saves)* sv_brain.lua:53-90 re-implements sv_adapt.lua:67-100; Brain uses
   Adapt's estimate and keeps only attempts/deadlines. Units.Route Choose/RouteTried (sv_unit.lua:27-38, 414-507)
   barely consulted: feed it as the Brain prior or delete. Adapt.Registry so sv_persist.lua:152-165 stops hand-listing.
 - **P1-9 Navigation front door.** *(flood copies and Nav.PathCache verified done 2026-11-23: Graph.Label/Graph.Heap in sv_graph.lua.)* nav/route.lua with one Request choosing lanes or graph (moves the choice out of

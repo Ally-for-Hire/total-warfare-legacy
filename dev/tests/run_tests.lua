@@ -1184,6 +1184,14 @@ do
 	end
 	local function With(key, val) local t = {} for k, v in pairs(Healthy) do t[k] = v end t[key] = val return t end
 	local P = Find(With("HasSweps", false), "no_sweps")
+	do -- review P1-2: one turret switch (Unit:SetTurrets), like SetEngines
+		local n = 0
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_dormancy.lua" }) do
+			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			for _ in s:gmatch('"Turrets", function%(turret%) turret:TriggerInput%("Active"') do n = n + 1 end
+		end
+		Check(n == 1, "units: turrets are switched in one place (" .. n .. ")")
+	end
 	do -- review P2-4: pb_debug_draw only draws; the recorder (poller, invariants, 30 s disk autosave) is pb_debug_record alone
 		local h = io.open(Root .. "lua/pb/sv_debug.lua", "rb") local s = h:read("*a") h:close()
 		Check(not s:find('AddChangeCallback("pb_debug_draw"', 1, true) and not s:find("CV%.Debug[%s:%)]"), "debug: drawing does not start the flight recorder")

@@ -422,6 +422,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 406 | Truth: help text vs code (review P2-4). The no-SWEP boot message said infantry cannot hurt armour, but AT soldiers fire PB's guided missile from the HL2 RPG; it now says so. pb_debug_draw silently started the flight recorder (0.5 s poller, invariants, 30 s disk autosave); now it only draws (pb_debug_record is the recorder). Per-base exclusion minimum 300 aligned to the convar's 500. Tests: at_comp source check, run_tests debug check, CleanConfig clamp. | done |
 | 407 | Docs drift (review P2-5): README named `pb_aggro_max` (it is `pb_aggro_max_minutes`), listed synchronous pasting as a known gap (sv_paste.lua spreads pastes over ticks), and a paragraph split its Console table so the HUD and infantry rows fell out; the table now ends with a link to REFERENCE.md. docs_ref.py now lists Dbg.Command debug commands (pb_debug_overlay was missing) and its --check (run by check.py) fails when README names a pb_ setting or command that does not exist. | done |
 | 408 | Condense (review P2-4 close): the anti-tank missile's speed and turn rate were written twice (KINDS.at copies of the pb_at_speed/pb_at_turn defaults plus `isAT and convar or kind` branches at launch). KINDS.at now names its convars (CV = { Speed, Turn, AimError }), the Stinger carries its own AimError 0, and one Inf.ATSpec(kind, key) reads either at launch; the SPEED constant and the m.Speed/m.Turn fallbacks are gone. Test: missile_spec_test.lua (first test to load sv_infantry_missile.lua). | done |
+| 409 | Condense (review P1-2): the turret on/off switch was written out three times (spawn, removal, Unit:SetTurrets); SetTurrets(on, t) now takes the controller table like SetEngines and is the only one. REVIEW.md audit against the code: P0-1..P0-7, P1-2 and P1-8 were already done and are now marked so. Test: run_tests turret-switch count. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1190,6 +1191,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 409 one turret switch; REVIEW P0 and P1-2/P1-8 marked verified.
 - 2026-11-23: STATE 408 missile numbers: one source per kind (Inf.ATSpec).
 - 2026-11-23: STATE 407 README drift fixed and gated; pb_debug_overlay in REFERENCE.
 - 2026-11-23: STATE 406 help text made true: boot message, debug_draw decoupled, exclusion min.

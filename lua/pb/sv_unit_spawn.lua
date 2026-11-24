@@ -181,8 +181,7 @@ function Unit:Activate(now)
 	t.CamParent, t.CamOffset = ctrl, vector_origin
 	ctrl:AnalyzeCams()
 
-	PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", true) end)
-	self.TurretsOn = true
+	self:SetTurrets(true)
 	self:SetEngines(true)
 	self:EngageGear1()
 
@@ -230,10 +229,10 @@ function Unit:ReadPose(bp, now)
 	self.Vel = self.Fake and self.FakeVel or bp:GetVelocity() -- a faked drive's parts are frozen: its speed is PB's
 end
 
---- Turrets on or off (an off turret is not slewed by ACF).
-function Unit:SetTurrets(on)
-	self.TurretsOn = on
-	if self.T then PB.ACFEach(self.T, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
+--- Turrets on or off (an off turret is not slewed by ACF); t: the controller table when self.T is not it (removal).
+function Unit:SetTurrets(on, t)
+	self.TurretsOn, t = on, t or self.T
+	if t then PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
 end
 
 --- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call

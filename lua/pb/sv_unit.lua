@@ -962,7 +962,7 @@ function Unit:Shutdown()
 		local t = self.Ctrl:GetTable()
 		t.Active = false
 		self:SetEngines(false, t)
-		PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", false) end)
+		self:SetTurrets(false, t)
 		pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
 	end
 	Remove(self)
