@@ -111,6 +111,18 @@ PB Lua per 66 Hz tick at 16 vehicles: park 2.6 us (all asleep), park_awake 34.9 
 and DriveStep (engine pose Vectors). Offline, the remaining work is below the noise; further wins need live numbers
 (pb_debug_alloc, frame time with prop2mesh on, see "Checking it live").
 
+### Re-check after the release audit (2026-11-24, STATE 419-446)
+
+Same bench, baseline commit b4ed4c8 (STATE 396) against the audited tree, run back to back from a temporary worktree.
+The deterministic columns are identical in all six vehicle scenarios at 16 vehicles (calls, userdata, traces and AIO
+calls per tick: park 0.5 / 0.3 / 0 / 0, park_awake 14.4 / 9.5 / 0 / 1.14, travel 13.7 / 13.1 / 0.52 / 1.14,
+travel_ghost 17.7 / 6.2 / 1.14 / 0, travel_fake 37.4 / 54.3 / 6.39 / 0, fight 31.9 / 43.3 / 2.77 / 5.71): the audit
+added no work to a vehicle's tick. Soldiers: 48 fighting 18.4 us (baseline 18-22).
+
+Method note: "Lua us" was not usable that night. Five interleaved runs of park_awake gave 26-67 us for the old commit
+and 46-66 us for the new one, on a machine doing other work; a single run against a number from another day (34.9)
+looked like a 23 % regression and was noise. Compare the count columns, or interleave old and new several times.
+
 ## Next candidates
 
 - `Entity:SetPreventTransmit` for parts hidden by the render trim (never drawn, still networked): fewer client
