@@ -425,6 +425,11 @@ Hooks.PB_NPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
 Hooks.PlayerDeath.PB_Feed(Pleb, nil, { PB_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
 PB.Sched.Tasks.hud_feed(Now + 1)
 Check(Deliver("pb_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")
+do
+	local h = io.open(Rel("lua/pb/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
+	Check(not src:find('" soldier"', 1, true) and not src:find('return "something"', 1, true) and src:find('PB.L("hud.feed_soldier"', 1, true),
+		"hud: kill feed words go through PB.L like every other HUD label")
+end
 PB.Sched.Tasks.hud_feed(Now + 2)
 Check(Count("pb_feed") == 0, "wire: the feed list is emptied after sending")
 

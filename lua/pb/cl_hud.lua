@@ -182,9 +182,9 @@ local function Side(kind, baseIdx, role, name, soldier, vehicle)
 	-- Kind: 0 none/soldier(victim) etc., resolved by the caller's tables.
 	local col = baseIdx ~= 0 and BaseColorByEnt(baseIdx) or WHITE
 	if name ~= "" then return name, WHITE end
-	if kind == soldier then return BaseName(baseIdx) .. " soldier", col end
-	if kind == vehicle then return BaseName(baseIdx) .. " " .. (RoleName[role] or "vehicle"), col end
-	return "something", WHITE
+	if kind == soldier then return PB.L("hud.feed_soldier", "%s soldier", BaseName(baseIdx)), col end
+	if kind == vehicle then return PB.L("hud.feed_vehicle", "%s %s", BaseName(baseIdx), RoleName[role] or PB.L("hud.feed_any_vehicle", "vehicle")), col end
+	return PB.L("hud.feed_unknown", "something"), WHITE
 end
 
 net.Receive(PB.Net.Feed, function()

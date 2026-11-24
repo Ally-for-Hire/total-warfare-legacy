@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Kill feed wording ("Blue soldier", "Red MBT") can be translated like the rest of the HUD.
 - On maps with many zones every HUD marker keeps its order text (it used to go blank after the 15th different order).
 - The HUD unit markers are built once per kind of view and sent to every player who has it, not rebuilt for each player (much less server work on a full server).
 - Soldiers who surrender mid charge run no longer plant the satchel, and prisoners never take up a dropped launcher.
