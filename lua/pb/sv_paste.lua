@@ -1,3 +1,5 @@
+-- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2). This file is PB's own code, written to follow AdvDupe2's paste
+-- procedure so vehicles saved with AdvDupe2 come out the same; no AdvDupe2 source is included.
 -- PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so
 -- spawning a vehicle never hitches the server, with no player and without AdvDupe2. It follows AdvDupe2's player-less
 -- Paste step for step (advdupe2 sv_clipboard.lua: CreateEntityFromTable :951, Paste :1165, CreateConstraintFromTable

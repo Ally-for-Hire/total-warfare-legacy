@@ -243,7 +243,8 @@ net.Receive(PB.Net.Say, function()
 end)
 
 net.Receive(PB.Net.Note, function()
-	local str, col = net.ReadString(), net.ReadColor(false)
+	local str, col, broadcast = net.ReadString(), net.ReadColor(false), net.ReadBool()
+	if broadcast and not CCV.Hud:GetBool() then return end -- PB HUD off: no war news; lines for this player alone still show
 	chat.AddText(col, "[PB] ", WHITE, str)
 end)
 

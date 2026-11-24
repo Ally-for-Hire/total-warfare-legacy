@@ -462,6 +462,23 @@ Check(PB.UI and PB.UI.C and type(PB.UI.Row) == "function", "client: style kit lo
 dofile(Rel("lua/pb/cl_menu.lua"))
 Check(type(Concmds.pb_menu) == "function", "client: pb_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.PB_MenuChat), "client: the old !pb chat command is retired")
+do -- A player who turned the PB HUD off gets no war broadcasts in chat; messages meant for them alone still arrive.
+	local hudOn = false
+	rawset(PB.ClientCV, "Hud", { GetBool = function() return hudOn end })
+	for i = #Queue, 1, -1 do if Queue[i].name == "pb_note" then table.remove(Queue, i) end end -- notes of earlier sections
+	local n = #Chat
+	PB.Notify("Red holds the map.")
+	Deliver("pb_note")
+	Check(#Chat == n, "client: with pb_hud 0 a war broadcast is not printed to chat")
+	PB.NotifyPlayer(Admin, "Mine buried.")
+	Deliver("pb_note")
+	Check(#Chat == n + 1, "client: a message for the player alone still is")
+	hudOn = true
+	PB.Notify("Red holds the map.")
+	Deliver("pb_note")
+	Check(#Chat == n + 2, "client: with the HUD on, broadcasts show")
+	rawset(PB.ClientCV, "Hud", nil)
+end
 do -- Chat titles are opt-in (pb_chat_titles): by default PB leaves every chat line to the gamemode and other addons.
 	local on = false
 	rawset(PB.ClientCV, "ChatTitles", { GetBool = function() return on end })

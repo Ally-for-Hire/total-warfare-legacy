@@ -6,10 +6,13 @@
 local V, Units = PB.Vehicles, PB.Units
 local NC = PB.NetCheck
 
+--- A chat line for everyone (or every editor). The last bit marks it a broadcast: a client with the PB HUD off does
+--- not print those (cl_hud.lua), so a player who opted out is not sent the war's news; personal lines always show.
 function PB.Notify(text, col, adminOnly)
 	net.Start(PB.Net.Note)
 	net.WriteString(string.sub(text, 1, 400))
 	net.WriteColor(col or color_white, false)
+	net.WriteBool(not adminOnly)
 	if adminOnly then
 		local to = {}
 		for _, p in ipairs(player.GetHumans()) do if PB.CanEdit(p) then to[#to + 1] = p end end
@@ -24,6 +27,7 @@ function PB.NotifyPlayer(ply, text, col)
 	net.Start(PB.Net.Note)
 	net.WriteString(string.sub(text, 1, 400))
 	net.WriteColor(col or color_white, false)
+	net.WriteBool(false)
 	net.Send(ply)
 end
 
@@ -32,6 +36,7 @@ local function Reply(ply, text, bad)
 	net.Start(PB.Net.Note)
 	net.WriteString(string.sub(text, 1, 400))
 	net.WriteColor(bad and Color(255, 110, 90) or Color(130, 230, 140), false)
+	net.WriteBool(false)
 	net.Send(ply)
 end
 PB.Reply = Reply

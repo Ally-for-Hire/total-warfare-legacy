@@ -79,7 +79,7 @@ when it is out of date).
 | `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/sh_config.lua |
 | `pb_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/pb/sh_config.lua |
 | `pb_chat_titles` | 0 | 1 = chat lines show each player's PB career title. Off by default: PB then leaves every chat line to the gamemode and other addons. | lua/pb/sh_config.lua |
-| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). | lua/pb/sh_config.lua |
+| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/pb/sh_config.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |
 | `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long. | lua/pb/sh_config.lua |
@@ -221,7 +221,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
 | `lua/pb/sv_drop.lua` | Supply drops: every new hot zone (sv_war.lua NewHot, hook PB_HotZone) gets a supply crate dropped into it under a smoke column. |
-| `lua/pb/sv_dupecodec.lua` | Pure-Lua reader for AdvDupe2 revision-5 dupe files. |
+| `lua/pb/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2) defines this file format; the reader is PB's own code. |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
 | `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge, flip, sink or high-centre, and... |
@@ -250,8 +250,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
 | `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring, plain-language error text,... |
 | `lua/pb/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
-| `lua/pb/sv_paste.lua` | PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so spawning a vehicle never... |
-| `lua/pb/sv_paste_constraints.lua` | Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526) with Player == nil and... |
+| `lua/pb/sv_paste.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2). |
+| `lua/pb/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2): PB's own code following AdvDupe2's constraint procedure. |
 | `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
 | `lua/pb/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |

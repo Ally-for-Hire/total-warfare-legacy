@@ -22,6 +22,29 @@ return function(check, root)
 	check(prop2(playerValue, "remover", part) == false and grav(playerValue, part) == false and unf(playerValue, part) == false,
 		"hands: no properties, gravity gun or unfreeze on PB parts for players")
 
+	-- ACF's lethal check (a player must be seated): PB's wrapper is a patch-registry entry like the other outside
+	-- patches, so it comes off on ShutDown and with pb_compat_patches 0, and only PB's own entities skip ACF's check.
+	do
+		local asked = 0
+		local acfCheck = function() asked = asked + 1 return false end
+		local tbl = { ACF_PreFireWeapon = { ACF_CheckPlayerContraptionLethals = acfCheck } }
+		local sGT, sAdd, sCV = hook.GetTable, hook.Add, PB.CV
+		hook.GetTable = function() return tbl end
+		hook.Add = function(ev, id, fn) tbl[ev] = tbl[ev] or {} tbl[ev][id] = fn end
+		PB.CV = setmetatable({ BypassPlayer = { GetBool = function() return true end } }, { __index = sCV })
+		local patch = PB.Patches
+		check(patch.ByName.acf_lethal ~= nil and patch.Install("acf_lethal") == true and tbl.ACF_PreFireWeapon.ACF_CheckPlayerContraptionLethals ~= acfCheck,
+			"lethal: the wrapper is a registry patch over ACF's hook")
+		local w = tbl.ACF_PreFireWeapon.ACF_CheckPlayerContraptionLethals
+		check(w({}) == false and asked == 1, "lethal: another addon's or player's weapon gets ACF's own answer")
+		local con = {}
+		check(w({ PB_Unit = {}, CFW_GetContraption = function() return con end }) == nil and asked == 1, "lethal: a PB vehicle with living crew may fire unseated")
+		con.ACF_AllCrewKilled = true
+		check(w({ PB_Unit = {}, CFW_GetContraption = function() return con end }) == false, "lethal: ACF's crew rule still stops it")
+		check(patch.Restore("acf_lethal") == true and tbl.ACF_PreFireWeapon.ACF_CheckPlayerContraptionLethals == acfCheck, "lethal: taking the patch off puts ACF's own hook back")
+		hook.GetTable, hook.Add, PB.CV = sGT, sAdd, sCV
+	end
+
 	-- Dupes: a base or zone in a player's dupe is created only for someone who may create one from the menu; soldiers
 	-- and missiles never. PB does not rely on the duplicator addon's own admin check.
 	do

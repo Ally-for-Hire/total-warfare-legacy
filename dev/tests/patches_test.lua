@@ -29,6 +29,18 @@ return function(check, root)
 	patch.Verify()
 	check(slot.F(3) == "wrapped new 3", "patches: Verify reinstalls a watched entry over the addon's new function")
 
+	-- Third-party notices ship inside the Lua (addon.json leaves every .md out of the package): the modified copy of an
+	-- ACF-3 function carries ACF-3's MIT notice, and the files that follow AdvDupe2's paste and file format credit it.
+	do
+		local function Src(p) local h = io.open(root .. p, "rb") local s = h:read("*a") h:close() return s end
+		local g = Src("lua/pb/sv_acf_guards.lua")
+		check(g:find("Copyright (c) 2019 Stooberton", 1, true) ~= nil and g:find("Permission is hereby granted, free of charge", 1, true) ~= nil
+			and g:find("The above copyright notice and this permission notice shall be included", 1, true) ~= nil and g:find('THE SOFTWARE IS PROVIDED "AS IS"', 1, true) ~= nil,
+			"notices: the ACF-3 copy carries ACF-3's MIT notice")
+		check(Src("lua/pb/sv_paste.lua"):find("Credit: AdvDupe2", 1, true) ~= nil and Src("lua/pb/sv_dupecodec.lua"):find("Credit: AdvDupe2", 1, true) ~= nil
+			and Src("lua/pb/sv_paste_constraints.lua"):find("Credit: AdvDupe2", 1, true) ~= nil, "notices: the paster and decoder credit AdvDupe2")
+	end
+
 	-- pb_compat_patches 0: every outside patch comes off (originals back) and none goes on until it is 1 again.
 	do
 		local savedCV, on = PB.CV.CompatPatches, false

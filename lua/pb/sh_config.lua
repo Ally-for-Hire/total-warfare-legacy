@@ -120,7 +120,7 @@ local function ClientVar(name, default, help, userInfo, min, max, opts)
 end
 
 PB.ClientCV = {
-	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers).", true),
+	Hud           = ClientVar("hud", 1, "Show the PB HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show.", true),
 	HudUnits      = ClientVar("hud_units", 0, "Show PB unit markers and labels.", true),
 	HudTactics    = ClientVar("hud_tactics", 0, "Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
 	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),

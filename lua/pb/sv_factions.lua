@@ -234,28 +234,29 @@ end
 -- lethals, parent-chain checks) are left fully intact so NPC vehicles obey the same legality as players.
 local LETHAL_HOOK = "ACF_CheckPlayerContraptionLethals"
 
-local function WrapLethalCheck()
-	local tbl = hook.GetTable().ACF_PreFireWeapon
-	local orig = tbl and tbl[LETHAL_HOOK]
-	if not orig or orig == PB.LethalWrapper then return end
-
-	PB.LethalOriginal = orig
-	PB.LethalWrapper = function(ent, ...)
-		if ent.PB_Unit and PB.CV.BypassPlayer:GetBool() then
-			local con = ent.CFW_GetContraption and ent:CFW_GetContraption()
-			if not con then return false end
-			if con.ACF_AllCrewKilled then return false end
-			return -- fall through to the remaining ACF hooks / gamemode default
-		end
-		return PB.LethalOriginal(ent, ...)
-	end
-
-	hook.Add("ACF_PreFireWeapon", LETHAL_HOOK, PB.LethalWrapper)
+-- A patch-registry entry (sv_patches.lua) like PB's other outside patches: re-verified by the registry's watch (an ACF
+-- Lua refresh puts ACF's hook back), taken off on ShutDown and by pb_compat_patches 0.
+if PB.Patches then
+	PB.Patches.Register({ Name = "acf_lethal", Watch = true,
+		-- a server refreshed from a build before the registry still has that build's wrapper in the slot
+		Stale = function(f) if f == PB.LethalWrapper then return PB.LethalOriginal end end,
+		Get = function() local tbl = hook.GetTable().ACF_PreFireWeapon return tbl and tbl[LETHAL_HOOK] end,
+		Set = function(f) hook.Add("ACF_PreFireWeapon", LETHAL_HOOK, f) end,
+		Make = function(orig)
+			return function(ent, ...)
+				if ent.PB_Unit and PB.CV.BypassPlayer:GetBool() then
+					local con = ent.CFW_GetContraption and ent:CFW_GetContraption()
+					if not con then return false end
+					if con.ACF_AllCrewKilled then return false end
+					return -- fall through to the remaining ACF hooks / gamemode default
+				end
+				return orig(ent, ...)
+			end
+		end })
+	hook.Add("InitPostEntity", "PB_WrapLethal", function() PB.Patches.Install("acf_lethal") end)
+	if GAMEMODE then PB.Patches.Install("acf_lethal") end -- Lua refresh mid-game
 end
-
-hook.Add("InitPostEntity", "PB_WrapLethal", WrapLethalCheck)
-timer.Create("PB_WrapLethalWatch", 15, 0, WrapLethalCheck) -- survives ACF Lua refreshes
-WrapLethalCheck()
+if timer and timer.Remove then timer.Remove("PB_WrapLethalWatch") end -- replaced by the registry's watch
 
 -- Spawn protection: a PB vehicle or soldier just spawned inside its own base radius takes no ACF damage (unit.InSafe,
 -- PB.SoldierShielded). Bases themselves are always immune.

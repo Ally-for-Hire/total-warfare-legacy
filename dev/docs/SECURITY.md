@@ -70,8 +70,18 @@ pb_missile are not spawnable. pb_base Use opens PB's own menu for the user.
 | A pb_base or pb_zone inside a player's dupe was created or refused by the duplicator addon's own rules; PB checked nothing | A non-admin might paste a base (a war's worth of AI vehicles) where the duplicator does not honour AdminOnly | PB.PasteWarEntity is the registered duplicator factory for all four PB classes: bases and zones need the "edit" tier, soldiers and missiles are never pasted. |
 | ENT:ApplyConfig took a dupe's PB_BaseConfig with an unbounded ID string, unchecked colour components (NaN, non-numbers) and an unbounded roster | Malformed dupe data: oversized networked string, errors, memory | ID at most 40 chars, colour components finite and 0..1, roster 64 entries of at most 160 chars. |
 
+## Pass 5 (STATE 431): licences, the last outside patch, chat broadcasts
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| GuardedPenetrateMapEntity is a modified copy of an ACF-3 function; ACF-3 is MIT (local install's LICENSE, Copyright (c) 2019 Stooberton) and the shipped file carried no notice | Licence breach on release | The MIT notice is reproduced in sv_acf_guards.lua (comments ship; .md files do not). NOTICE.md added for the repository. |
+| The paster and dupe reader follow AdvDupe2's procedure and file format with no credit | Attribution | "Credit: AdvDupe2" headers in sv_paste.lua, sv_paste_constraints.lua, sv_dupecodec.lua. They are PB's own code; no AdvDupe2 source is included. |
+| The ACF lethal-check hook wrapper was installed by its own timer, outside the patch registry | Not restored on ShutDown; ignored pb_compat_patches | Registry entry acf_lethal: watched, restored, switched off with the rest. |
+| PB.Notify broadcasts (round, campaign, territory news) were printed to every player's chat, also with the PB HUD off | Chat noise for players who opted out | The note carries a broadcast bit; a client with pb_hud 0 does not print broadcasts. Personal lines always show. |
+
+For the owner: PB itself has no licence file yet (dev/docs/WORKSHOP.md lists it as still to pick). AdvDupe2's own
+licence was not read (not installed here): confirm that a credited reimplementation needs nothing more.
+
 ## Still to audit
 
-- Welcome and tip messages sent to every player: frequency, and whether pb_hud 0 silences them.
-- The lethal-check wrapper is not restored on ShutDown (harmless; make it a registry entry).
-- Licensing: GuardedPenetrateMapEntity is a modified copy of an ACF-3 function; confirm ACF-3's licence allows it and credit it.
+- A second, slower read of the three largest input surfaces for logic errors rather than patterns: sv_dupecodec.lua (hostile dupe files), sv_persist.lua (saved JSON), cl_menu.lua state handling.

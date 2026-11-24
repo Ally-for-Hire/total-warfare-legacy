@@ -1,3 +1,4 @@
+-- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2): PB's own code following AdvDupe2's constraint procedure.
 -- Constraint half of PB's paster (sv_paste.lua): AdvDupe2's CreateConstraintFromTable (advdupe2 sv_clipboard.lua:526)
 -- with Player == nil and DontEnable == nil. Each part is moved to its build pose, constrained, and moved back.
 

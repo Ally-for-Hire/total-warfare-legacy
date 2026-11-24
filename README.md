@@ -90,8 +90,8 @@ bundled entries refresh from ACF's packs on every map load.
 
 PB edits no other addon's files and sends nothing off the server (no HTTP, no code run from strings, no Lua pushed to
 clients). At run time it replaces five functions it does not own, each only as far as its own owner-less AI vehicles
-need, each restored when the server shuts down. `pb_compat_patches 0` removes the first four within 15 seconds and
-keeps them off (PB vehicles may then fail to spawn under prop protection, or take no damage).
+need, each restored when the server shuts down. `pb_compat_patches 0` removes all five within 15 seconds and
+keeps them off (PB vehicles may then fail to spawn under prop protection, take no damage, or hold their fire).
 
 | What | Why | Scope |
 | --- | --- | --- |

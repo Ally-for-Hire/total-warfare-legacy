@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- With the PB HUD off (`pb_hud 0`) the war's news no longer appears in your chat; messages about your own actions still do.
 - A PB base or zone saved in a dupe can only be pasted by someone allowed to create one from the menu.
 - Career titles in chat and the battle cam while dead are now off until you turn them on (My HUD), so PB no longer overrides the gamemode's chat lines or death camera by default.
 - With `pb_menu_admin_only 0`, players can still manage armies and war rules, but performance, debug and maintenance settings now always need an admin.
