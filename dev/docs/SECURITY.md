@@ -56,10 +56,22 @@ lua/gluatest).
 | pb_battlecam_dead defaulted to 1: CalcView took every dead player's camera whenever a war had action | Overrode the gamemode's death and spectator cameras by default | Default 0 (opt-in). |
 | The welcome message told players to "Say !pb" (retired chat command) | Wrong instruction | Points at the context menu (hold C, PB Command). |
 
+## Pass 4 (STATE 430): server hooks on shared events, and the entities
+
+Every server hook on a non-PB event was read (56). Those that return a value (CanTool, CanProperty, PhysgunPickup,
+GravGun*, CanPlayerUnfreeze, CanPlayerEnterVehicle, EntityTakeDamage, ACF_PreDamageEntity, ACF_OnPushEntity,
+OnNPCKilled, PlayerUse) test for a PB entity first (PB_Unit, PB_Squad, a pb_ class, a PB charge) and return nothing
+otherwise. Two set a PB-named marker on non-PB things (contraption PB_HitAt, player PB_HurtAt); harmless. OnLuaError
+only records while an admin has the recorder on. pb_base and pb_zone are Spawnable + AdminOnly; pb_soldier and
+pb_missile are not spawnable. pb_base Use opens PB's own menu for the user.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| A pb_base or pb_zone inside a player's dupe was created or refused by the duplicator addon's own rules; PB checked nothing | A non-admin might paste a base (a war's worth of AI vehicles) where the duplicator does not honour AdminOnly | PB.PasteWarEntity is the registered duplicator factory for all four PB classes: bases and zones need the "edit" tier, soldiers and missiles are never pasted. |
+| ENT:ApplyConfig took a dupe's PB_BaseConfig with an unbounded ID string, unchecked colour components (NaN, non-numbers) and an unbounded roster | Malformed dupe data: oversized networked string, errors, memory | ID at most 40 chars, colour components finite and 0..1, roster 64 entries of at most 160 chars. |
+
 ## Still to audit
 
-- Server hooks on shared events (EntityTakeDamage, PlayerSpawnedSENT, PlayerUse, OnEntityCreated, PhysgunPickup...): each must act on PB's own entities only and return nothing for others.
-- Entities (lua/entities): Use, Touch, spawn menu exposure (Spawnable + AdminOnly), duplicator and property permissions.
 - Welcome and tip messages sent to every player: frequency, and whether pb_hud 0 silences them.
 - The lethal-check wrapper is not restored on ShutDown (harmless; make it a registry entry).
 - Licensing: GuardedPenetrateMapEntity is a modified copy of an ACF-3 function; confirm ACF-3's licence allows it and credit it.

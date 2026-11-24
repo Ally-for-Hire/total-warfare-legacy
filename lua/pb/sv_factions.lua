@@ -333,3 +333,16 @@ hook.Add("CanProperty", "PB_NoProperty", function(ply, _, ent) return Hands(ply,
 hook.Add("GravGunPickupAllowed", "PB_NoGravGun", Hands)
 hook.Add("GravGunPunt", "PB_NoGravPunt", Hands)
 hook.Add("CanPlayerUnfreeze", "PB_NoUnfreeze", Hands)
+
+--- The duplicator's factory for PB's entity classes (GMod's duplicator and AdvDupe2 both call a registered class's
+--- factory). A dupe file is player-supplied data: a base or zone in one is created only for a player who may create one
+--- from the menu ("edit"), and soldiers and missiles (made by PB alone) never. PB does not rely on the duplicator's own
+--- AdminOnly check.
+local PASTABLE = { pb_base = true, pb_zone = true }
+function PB.PasteWarEntity(ply, data)
+	if not PASTABLE[data.Class] or (IsValid(ply) and not PB.Allowed(ply, "edit")) then return nil end
+	return duplicator.GenericDuplicatorFunction(ply, data)
+end
+if duplicator and duplicator.RegisterEntityClass then
+	for class in pairs(PB_CLASSES) do duplicator.RegisterEntityClass(class, PB.PasteWarEntity, "Data") end
+end

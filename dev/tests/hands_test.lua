@@ -22,6 +22,28 @@ return function(check, root)
 	check(prop2(playerValue, "remover", part) == false and grav(playerValue, part) == false and unf(playerValue, part) == false,
 		"hands: no properties, gravity gun or unfreeze on PB parts for players")
 
+	-- Dupes: a base or zone in a player's dupe is created only for someone who may create one from the menu; soldiers
+	-- and missiles never. PB does not rely on the duplicator addon's own admin check.
+	do
+		local savedDup, savedAllowed, made = duplicator, PB.Allowed, 0
+		duplicator = { GenericDuplicatorFunction = function(_, data) made = made + 1 return { Class = data.Class } end }
+		local may = false
+		PB.Allowed = function(_, tier) return tier == "edit" and may end
+		check(PB.PasteWarEntity and PB.PasteWarEntity(playerValue, { Class = "pb_base" }) == nil and made == 0, "dupes: a base in a dupe is not created for a player who may not edit")
+		may = true
+		check(PB.PasteWarEntity and PB.PasteWarEntity(playerValue, { Class = "pb_zone" }) ~= nil and made == 1, "dupes: it is for one who may")
+		check(PB.PasteWarEntity and PB.PasteWarEntity(admin, { Class = "pb_soldier" }) == nil and PB.PasteWarEntity(admin, { Class = "pb_missile" }) == nil and made == 1,
+			"dupes: soldiers and missiles are never pasted by a player")
+		duplicator, PB.Allowed = savedDup, savedAllowed
+		local h = io.open(root .. "lua/pb/sv_factions.lua", "rb") local s = h:read("*a") h:close()
+		local n = 0
+		for _ in s:gmatch("duplicator%.RegisterEntityClass%(") do n = n + 1 end
+		check(n == 1 and s:find('for class in pairs(PB_CLASSES) do', 1, true) ~= nil, "dupes: every PB entity class has PB's factory")
+		h = io.open(root .. "lua/entities/pb_base/init.lua", "rb") s = h:read("*a") h:close()
+		check(s:find("#cfg.ID <= 40", 1, true) ~= nil and s:find("ROSTER_MAX", 1, true) ~= nil and s:find("Unit01(", 1, true) ~= nil,
+			"dupes: a pasted base's id, colour and roster are bounded")
+	end
+
 	-- Aggro countdown: provoking a faction sends the player their hostile factions and until when.
 	local savedNet, savedNames, savedCV, savedNotify, savedMEB = net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS
 	local message
