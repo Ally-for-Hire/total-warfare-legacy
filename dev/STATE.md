@@ -1228,6 +1228,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-24: the audit's reusable lessons are in the GMod wiki (wiki/workflows/gmod-addon-release-audit.md, wiki commit 9d40182d); its pb page points here.
 - 2026-11-24: STATE 444 structure: client corpse cleanup out of cl_hud.lua, into pb_soldier.lua.
 - 2026-11-24: STATE 443 condense: one chip class set (Packs.CHIPS).
 - 2026-11-24: STATE 442 condense: one chat-note writer, one km/h factor.
