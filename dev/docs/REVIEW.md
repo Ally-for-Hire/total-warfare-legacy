@@ -121,7 +121,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
   applies to new bases only, align min (300 vs 500). stingers also play for unaligned players near a zone. Boot
   message and sv_infantry.lua:28-37 wrongly say infantry cannot hurt armour without SWEPs; sv_infantry_at.lua header
   ("guided SMAW", "1 Hz job per soldier") wrong. Fold at_speed/at_turn/at_aim_error/at_filler into the KINDS row as
-  defaults with convars as overrides read once at launch. PB.Types.*.Capturer is dead: commander should read it.
+  defaults with convars as overrides read once at launch. ~~PB.Types.*.Capturer is dead~~ (STATE 403: the general's pressure probes read it).
 - **P2-5 Docs drift.** README pb_aggro_max → pb_aggro_max_minutes; "Known gaps" (synchronous paste, not live-tested)
   false; console table misses ~28 convars and pb_war_*, pb_ping, pb_ai_*, pb_vnav_* (essentials + link to REFERENCE);
   type/difficulty tables omit gates (stop-to-shoot and angling Veteran+, flank Regular+; add Income and Retreat).
