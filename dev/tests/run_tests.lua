@@ -573,6 +573,24 @@ else
 		Check(Ok and Val == nil and type(Err) == "string", "decoder rejects " .. Label .. " without throwing")
 	end
 
+	-- Back-references (tag 247): a table may be shared, and may point back at a table it sits in (real dupes do: an ACF
+	-- part's _contraption.CostObj.Contraption). The dupe is measured as it expands, not as it is stored: a few bytes can
+	-- name the same table ten times per level (100 values read, 10^8 to walk).
+	do
+		local C = string.char
+		local shared = Codec.Read(C(254) .. C(254) .. C(253) .. C(246) .. C(247, 2, 0) .. C(246))
+		Check(type(shared) == "table" and shared[1] == shared[2] and shared[1][1] == true, "decoder keeps a table that is shared, not nested in itself")
+		local okC, valC, errC = pcall(Codec.Read, C(255) .. C(1) .. "a" .. C(247, 1, 0) .. C(246))
+		Check(okC and type(valC) == "table" and valC.a == valC, "decoder reads a table that points back at itself as one pointer (" .. tostring(errC) .. ")")
+		local bomb = C(254) .. C(254) .. C(253):rep(10) .. C(246)
+		for k = 3, 9 do bomb = bomb .. C(254) .. C(247, k - 1, 0):rep(10) .. C(246) end
+		bomb = bomb .. C(246)
+		local t0 = os.clock()
+		local okB, valB, errB = pcall(Codec.Read, bomb)
+		Check(okB and valB == nil and tostring(errB):find("expands", 1, true) ~= nil and os.clock() - t0 < 1,
+			"decoder rejects " .. #bomb .. " bytes that expand to 10^8 values (" .. tostring(errB) .. ")")
+	end
+
 	-- Container: magic, revision, info block, payload handed to util.Decompress with a size cap.
 	local Raw = ReadFile(Root .. "dev/tests/fixtures/" .. IndexText:match("[^\r\n]+") .. ".raw.bin")
 	local Asked

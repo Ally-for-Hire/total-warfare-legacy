@@ -85,6 +85,21 @@ License 2.0, no NOTICE file. Whether following its paste procedure makes PB's pa
 question; PB complies as if it were: the three files name the licence, say they were changed, and the full Apache 2.0
 text ships in lua/pb/licenses.lua (comments only) with PB's and ACF-3's MIT texts.
 
+## Pass 6 (STATE 433): the dupe decoder, read line by line
+
+sv_dupecodec.lua: every read is bounds-checked (Need), depth and value counts are capped, NaN keys are refused, the
+container asks util.Decompress for a capped size, and nothing throws. Who can feed it a file: bundled ACF packs, an
+admin's veh_add (files under pb_vehicles or advdupe2 only) and pb_enlist (encoded by AdvDupe2 from live entities).
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| Back-references (tag 247) let a small file expand without limit: MaxValues counted values read, not values reachable. Ten references per level over eight levels is 238 bytes naming 10^8 values | Memory and CPU exhaustion by one crafted dupe file | Each finished table records its expanded size; a table over MaxValues is refused ("dupe expands to too many values"). |
+
+Not a finding: back-references to a table still being read (cycles). A first version of this fix refused them and the
+oracle test failed on all 16 bundled dupes: real ACF dupes hold cycles (each part's _contraption.CostObj.Contraption).
+PB walks dupe data only through table.Copy, which tracks visited tables, so a cycle is one pointer. Do not refuse
+cycles; anything new that walks a dupe recursively must track visited tables.
+
 ## Still to audit
 
-- A second, slower read of the three largest input surfaces for logic errors rather than patterns: sv_dupecodec.lua (hostile dupe files), sv_persist.lua (saved JSON), cl_menu.lua state handling.
+- sv_persist.lua (saved JSON from data/) and cl_menu.lua state handling: a slower read for logic errors rather than patterns.
