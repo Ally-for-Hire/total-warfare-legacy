@@ -88,14 +88,12 @@ end
 -- Idle GC: LuaJIT collects in steps paid by whoever allocates, so a busy tick (a paste) can pay 20-25 MB of sweep at
 -- once (dev/docs/PARALLELISM.md 6). PB spends the budget it did not use, capped at GcMs, on small steps so a cycle finishes
 -- in quiet ticks. It helps only once the heap has grown GcPause times past the lowest heap seen since the last cycle
--- (the collector's own pause, read once and restored at once): starting cycles earlier would add atomic phases, which
+-- (the collector's default pause): starting cycles earlier would add atomic phases, which
 -- LuaJIT cannot split (30-100 ms each at this heap size, run perf3-b). A cycle the collector finishes by itself drops
 -- the heap, which lowers the floor and stops PB helping. GC parameters are left as found; GcMs = 0 turns it off.
 -- Default OFF: A/B soak (2x2 runs, 10 min flatgrass war) had fewer >100 ms seconds without it (40-57 vs 71-75) and
 -- lower PB cost (0.78-0.88 vs 1.05-1.12 ms/tick); with it the worst single tick was lower (148 vs 260-335 ms).
-local NativePause = collectgarbage("setpause", 200)
-collectgarbage("setpause", NativePause)
-Sched.GcMs, Sched.GcPause = 0, (tonumber(NativePause) or 200) / 100
+Sched.GcMs, Sched.GcPause = 0, 2 -- 2: LuaJIT's default pause (200 %); PB reads and sets no collector parameter
 local GcLow = math.huge
 
 local function GcIdle(stats)

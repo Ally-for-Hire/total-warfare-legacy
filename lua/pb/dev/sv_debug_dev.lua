@@ -219,3 +219,12 @@ Command("pb_debug_course_stop", "", function(ply)
 	CourseEnd(Dbg.Course, "stopped")
 	return true
 end, true)
+
+-- Changes the whole server's time scale, so it is a developer tool and lives here, not in the shipped commands.
+Command("pb_debug_timescale", "<0.1-4>", function(ply, args)
+	local s, err = D.ParseNumber(args[1], 0.1, 4)
+	if not s then Reply(ply, "[PB-debug] timescale " .. err) return end
+	game.SetTimeScale(s)
+	Reply(ply, fmt("[PB-debug] timescale %.2f (pb_debug_timescale 1 to restore)", s))
+	return true
+end, true)

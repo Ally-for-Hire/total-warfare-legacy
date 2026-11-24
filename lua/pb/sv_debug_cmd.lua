@@ -413,14 +413,6 @@ Command("pb_debug_spawn", "<base> <library id|name words>", function(ply, args)
 	return true
 end, true)
 
-Command("pb_debug_timescale", "<0.1-4>", function(ply, args)
-	local s, err = D.ParseNumber(args[1], 0.1, 4)
-	if not s then Reply(ply, "[PB-debug] timescale " .. err) return end
-	game.SetTimeScale(s)
-	Reply(ply, fmt("[PB-debug] timescale %.2f (pb_debug_timescale 1 to restore)", s))
-	return true
-end, true)
-
 Dbg.Command, Dbg.Reply, Dbg.FindUnit, Dbg.FindBase = Command, Reply, FindUnit, FindBase -- for lua/pb/dev/sv_debug_dev.lua
 
 -- `pb_debug` is the short name for the status command (the old pb_debug draw convar is now pb_debug_draw).

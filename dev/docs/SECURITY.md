@@ -123,6 +123,20 @@ lua/pb/dev, lua/tests or lua/gluatest; the only non-Lua files are the icon and t
 | --- | --- | --- |
 | The LICENSE file added in STATE 432 has no extension; gmad's whitelist refused it and the Workshop build failed. The default gate does not run gmad | The release could not have been built | addon.json ignores LICENSE; package.py requires that ignore (and *.md), so the default gate now fails without it. The licence texts reach Workshop users in lua/pb/licenses.lua. |
 
+## Pass 9 (STATE 436): second sweep of the shipped tree, different patterns
+
+Clean (grep of dist/pb_npc_bases/lua, zero real hits): Kick, Ban, KickID, SetUserGroup, ULib/ulx calls, IPAddress,
+StripWeapons, GodEnable, Freeze, Spectate, SetTeam, SetFrags, ScreenFade, SetEyeAngles, SetViewEntity, loadstring,
+escaped-byte strings, jit.*, game.CleanUpMap, changelevel, sv_cheats, rcon. Global writes (LuaJIT bytecode listing,
+GSET, every shipped file): only `PB`. Player state PB sets: health at a depot (R.Medic, up to the player's own maximum)
+and PB-named fields.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| pb_debug_timescale (superadmin) called game.SetTimeScale | A shipped command changing the whole server's time scale | Moved to lua/pb/dev/sv_debug_dev.lua (not shipped). The other shipped debug commands act on PB's own units only. |
+| sv_scheduler.lua read the collector's pause by setting it to 200 and back at load | A global collector parameter written, for an idle-GC feature that is off by default | Uses LuaJIT's default (2) as a constant; PB sets no collector parameter. |
+| sv_unit_spawn.lua printed a debug.traceback when a vehicle's baseplate was removed in its first 12 s | Leftover diagnostic: stack traces naming other addons' files in the server console | Removed. |
+
 ## Still to audit
 
 - cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).

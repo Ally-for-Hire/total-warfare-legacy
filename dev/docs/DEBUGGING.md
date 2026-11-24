@@ -49,7 +49,7 @@ error), fault (another addon's error, recorded once per message), invariant, act
 | `pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone\|here]` | Gives one order; the commander may reassign at its next plan. |
 | `pb_debug_pause <base> [0\|1]` | Toggles the base's production/planning (`BaseActive`). |
 | `pb_debug_spawn <base> <library id or name words>` | Queues a free paste of that dupe for the base. |
-| `pb_debug_timescale <0.1-4>` | `game.SetTimeScale`; set 1 to restore. |
+| `pb_debug_timescale <0.1-4>` | Dev only (`pb_dev 1`, lua/pb/dev/sv_debug_dev.lua; not shipped): `game.SetTimeScale`; set 1 to restore. |
 
 `look` = the PB vehicle under your crosshair, else the nearest one within 800 u of where you aim.
 

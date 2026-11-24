@@ -1242,6 +1242,14 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- release audit pass 9: nothing in the shipped Lua reaches for server-wide state that is not PB's own
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		Check(not Src("lua/pb/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/pb/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,
+			"scope: the time-scale debug command is a dev tool, not shipped")
+		Check(not Src("lua/pb/sv_scheduler.lua"):find('collectgarbage("setpause"', 1, true), "scope: PB never sets the garbage collector's pause")
+		Check(not Src("lua/pb/sv_unit_spawn.lua"):find("debug.traceback", 1, true) and not Src("lua/pb/sv_unit_spawn.lua"):find("PB_EarlyRemove", 1, true),
+			"scope: no leftover stack-trace diagnostic on vehicle removal")
+	end
 	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
 		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("capture_time") == "edit", "net: war rules stay with whoever may edit")
 		Check(NC.CvarTier("budget_ms") == "destructive" and NC.CvarTier("governor") == "destructive" and NC.CvarTier("debug_record") == "destructive"

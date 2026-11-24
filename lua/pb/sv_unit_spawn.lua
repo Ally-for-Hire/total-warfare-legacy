@@ -153,17 +153,6 @@ function Unit:Activate(now)
 	end
 
 	self.Ctrl = ctrl
-	local ctrlPlate = PB.ACFLink(ctrl, "Baseplate")
-	if IsValid(ctrlPlate) then -- who removes a vehicle in its first seconds? (the didikrup LT2 loses all its parts at ~4.5 s)
-		local u = self
-		ctrlPlate:CallOnRemove("PB_EarlyRemove", function()
-			if u.Alive and CurTime() - u.Spawned < 12 and not u.RemovalLogged then
-				u.RemovalLogged = true
-				local where = string.gsub(debug.traceback("", 2), "[\r\n]+%s*", " < ")
-				MsgN("[PB-stall] baseplate of " .. tostring(u.Entry.Name) .. " removed " .. math.floor((CurTime() - u.Spawned) * 10) / 10 .. " s after spawn by " .. where:sub(1, 400))
-			end
-		end)
-	end
 	local t = ctrl:GetTable()
 	self.T = t
 	self.Baseplate = PB.ACFLink(t, "Baseplate")

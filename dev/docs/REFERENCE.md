@@ -121,7 +121,7 @@ when it is out of date).
 | `pb_debug_spawn` | Debug (superadmins): pb_debug_spawn <base> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_status` | Debug (superadmins): pb_debug_status | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_teleport` | Debug (superadmins): pb_debug_teleport <id\|look> [x y z] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/sv_debug_cmd.lua |
+| `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/dev/sv_debug_dev.lua |
 | `pb_debug_unit` | Debug (superadmins): pb_debug_unit <id\|look> | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
 | `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |

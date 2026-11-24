@@ -143,7 +143,7 @@ Target when done: no runtime file over ~400 lines, no dev code in end-user loads
 - Half-finished: ~~FD.Learned read but never written~~ (re-checked STATE 420: FD.Learned is Units.Hull, the learned hull
   table sv_unit_spawn seeds and updates). sv_general.lua:29 FormLine=false experiment → general_sim; drop always-on toggles;
   FrontLean into Cfg.
-- Leftovers: PB_EarlyRemove traceback (sv_unit.lua:237-246); idle-GC stepping off by default (sv_scheduler.lua:92-130)
+- Leftovers: ~~PB_EarlyRemove traceback (sv_unit.lua:237-246)~~ (removed, STATE 436); idle-GC stepping off by default (sv_scheduler.lua:92-130; STATE 436: it no longer reads the collector's pause by setting it)
   → dev; stale comments (sv_unit.lua:52,69,542,2257, sv_vehicles.lua:15,224, sv_war.lua:199 vs 310). Misplaced: zone
   ping → intel/zones; "player takes the wheel" release → sv_insert; HUNTED text (sv_general) → sv_banter.
 - Hot-path allocations: ~~pb_zone/shared.lua:25 new Color per frame~~ (STATE 420: one neutral colour); ~~missile TState 3x per step~~ (STATE 421: one TPos per step); ~~per-frame
