@@ -444,6 +444,13 @@ for _, T in ipairs({ 5001, 5001.1, 5002 }) do
 	local Ok, Err = pcall(Hooks.HUDPaint.PB_Hud)
 	Check(Ok, "client: HUDPaint ran at " .. T .. " (" .. tostring(Err) .. ")")
 end
+do -- a repeat paint of unchanged text measures nothing: widths are remembered per font and string (Measure)
+	local n, real = 0, surface.GetTextSize
+	rawset(surface, "GetTextSize", function(...) n = n + 1 return real(...) end)
+	pcall(Hooks.HUDPaint.PB_Hud)
+	rawset(surface, "GetTextSize", nil)
+	Check(n == 0, "client: a repeat HUD paint measures no text (" .. n .. " GetTextSize calls)")
+end
 local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.PB_ZoneRings, false, false, false)
 Check(Ok2, "client: zone rings drew (" .. tostring(Err2) .. ")")
 

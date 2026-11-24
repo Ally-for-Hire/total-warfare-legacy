@@ -39,8 +39,12 @@ local UNIT_RANGE_SQR = 14000 * 14000
 -- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
 local HudScale = CCV.HudScale
 local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
+-- Text sizes are remembered (the HUD measures the same labels every frame): TextW[font][string] = width and
+-- TextH[font] = height, emptied when the fonts are rebuilt and when TEXT_MAX widths are held (countdowns churn).
+local TextW, TextH, TextN, TEXT_MAX = {}, {}, 0, 512
 local function MakeFonts()
 	local h, k = ScrH(), Scale()
+	TextW, TextH, TextN = {}, {}, 0
 	surface.CreateFont("PB_Small", { font = "Tahoma", size = floor(max(12, floor(h / 80)) * k), weight = 600, extended = true })
 	surface.CreateFont("PB_Score", { font = "Tahoma", size = floor(max(14, floor(h / 62)) * k), weight = 800, extended = true })
 	surface.CreateFont("PB_Big", { font = "Tahoma", size = floor(max(22, floor(h / 36)) * k), weight = 900, extended = true })
@@ -61,9 +65,26 @@ end
 local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
 local HotWord = PB.L("hud.hot", "HOT")
 
+--- Width of Str in Font; leaves Font selected (callers draw in it next).
 local function Measure(font, str)
 	surface.SetFont(font)
-	return (surface.GetTextSize(str))
+	local byFont = TextW[font]
+	local w = byFont and byFont[str]
+	if w then return w end
+	if not byFont or TextN >= TEXT_MAX then
+		if TextN >= TEXT_MAX then TextW, TextN = {}, 0 end
+		byFont = {}
+		TextW[font] = byFont
+	end
+	w = surface.GetTextSize(str)
+	byFont[str], TextN = w, TextN + 1
+	return w
+end
+--- Line height of Font.
+local function Height(font)
+	local h = TextH[font]
+	if not h then h = draw.GetFontHeight(font) TextH[font] = h end
+	return h
 end
 
 -- Received data (arrays reused between messages) ---------------------------------------------------------------
@@ -360,7 +381,7 @@ local function DrawZones()
 			surface.DrawRect(s.x - size / 2, s.y - size / 2, size, size)
 			if c then surface.SetDrawColor(c.r, c.g, c.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
 			surface.DrawRect(s.x - size / 2 + 2, s.y - size / 2 + 2, size - 4, size - 4)
-			local iw, ih = Measure("PB_Score", Zs.Init[i]), draw.GetFontHeight("PB_Score")
+			local iw, ih = Measure("PB_Score", Zs.Init[i]), Height("PB_Score")
 			Text(Zs.Init[i], s.x - iw / 2, s.y - ih / 2, 0, 0, 0, 255)
 			local p = Zs.Prog[i]
 			if p > 0 and p < 1 then
@@ -398,9 +419,8 @@ local function DrawCard(i, x, y, d2)
 	local l2 = Us.Label[i]
 	local l3 = PB.L("hud.card_state", "Health %d%%  -  %s", hp, Us.Eng[i] and PB.L("hud.card_engaging", "engaging") or PB.L("hud.card_calm", "no contact"))
 	local l4 = PB.L("hud.card_dist", "%d m away", floor(math.sqrt(d2) * 0.0254))
-	surface.SetFont("PB_Small")
 	local w = max(Measure("PB_Small", l1), Us.LabelW[i], Measure("PB_Small", l3), Measure("PB_Small", l4)) + 20
-	local _, lh = surface.GetTextSize("M")
+	local lh = Height("PB_Small")
 	local h = lh * 4 + 18
 	local cx, cy = x + 18, y - h * 0.5
 	surface.SetDrawColor(CARD_BG.r, CARD_BG.g, CARD_BG.b, CARD_BG.a)
@@ -519,7 +539,7 @@ local function DrawRadio(now)
 	local n = #Radio
 	if n == 0 then return end
 	local w, h = ScrW(), ScrH()
-	local lh = draw.GetFontHeight("PB_Small") + 6
+	local lh = Height("PB_Small") + 6
 	local y = floor(h * 0.80)
 	for i = 1, n do
 		local e = Radio[i]
@@ -584,7 +604,7 @@ local function DrawRound(now)
 	local tw = Measure("PB_Score", RoundLabel)
 	local x, y = floor((ScrW() - tw) / 2), 12
 	surface.SetDrawColor(0, 0, 0, 170)
-	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	surface.DrawRect(x - 10, y - 4, tw + 20, Height("PB_Score") + 8)
 	Text(RoundLabel, x, y, c.r, c.g, c.b, 255)
 end
 
@@ -640,7 +660,7 @@ local function DrawAlarm(now)
 	local tw = Measure("PB_Score", label)
 	local x, y = floor((ScrW() - tw) / 2), 48
 	surface.SetDrawColor(0, 0, 0, 190)
-	surface.DrawRect(x - 10, y - 4, tw + 20, draw.GetFontHeight("PB_Score") + 8)
+	surface.DrawRect(x - 10, y - 4, tw + 20, Height("PB_Score") + 8)
 	Text(label, x, y, 255, 80, 60, 255)
 end
 

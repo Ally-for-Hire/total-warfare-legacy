@@ -437,6 +437,7 @@ $') misreads; Python byte counts confirm every edited file kept its LF endings. 
 | 420 | Perf: a neutral capture zone built a new Color every frame in its Draw (pb_zone OwnerColor); it now returns one shared colour (owned zones already used the base's cached GetColorObj). REVIEW P3 FD.Learned re-checked: it is Units.Hull, so not half-finished. Test: zone_color_test. | done |
 | 421 | Perf: each guided-missile step read the target's position and velocity (physics object lookup) up to three times: fuse check, fuse direction and Guide. Now one position-only Inf.ATPos per step, passed to Guide; velocity is read only at launch, where the lead needs it. Test: missile_spec_test flight step. | done |
 | 422 | Fixed: an ACF-3 build without the All-In-One controller entity (older or mismatched install) only showed a generic "could not build a vehicle". The problems list now has a blocking old_acf row naming the cause with the ACF link (fact HasController from scripted_ents.GetStored). Live check queued: confirm the row on a server with a controller-less ACF. Test: run_tests problems. | done |
+| 423 | Perf (client frame): the HUD measured the same labels every frame (about ten Measure sites plus four draw.GetFontHeight). Measure now remembers widths per font and string (512 cap, emptied on font rebuild) and Height remembers line heights; Measure still selects the font for the draw that follows. Test: net_smoke repeat paint makes 0 GetTextSize calls (was 3 in the mock scene). | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1205,6 +1206,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 423 HUD text sizes remembered.
 - 2026-11-23: STATE 422 problems list names an ACF without the controller.
 - 2026-11-23: STATE 421 missile step reads the target once.
 - 2026-11-23: STATE 420 neutral zone colour allocation-free.
