@@ -20,7 +20,7 @@ function Inf.ATReach() return Inf.ATSpec(Inf.ATKinds.at, "Speed") * (LIFE - 2) e
 local UP = Vector(0, 0, 1)
 local Sweep = { mask = MASK_SHOT, output = {}, filter = {} }
 local SweepOut = Sweep.output
-local TEnt, TAlive, TState, Hostile, Visible = Inf.ATEnt, Inf.ATAlive, Inf.ATState, Inf.ATHostile, Inf.ATVisible
+local TEnt, TAlive, TState, TPos, Hostile, Visible = Inf.ATEnt, Inf.ATAlive, Inf.ATState, Inf.ATPos, Inf.ATHostile, Inf.ATVisible
 
 -- Warhead ------------------------------------------------------------------------------------------------------
 -- Missile kinds: a guided anti-tank rocket against ground targets and a Stinger against aircraft (ACF's FIM-92
@@ -208,10 +208,9 @@ local function TurnToward(f, w, maxDeg)
 	local k = lim / a
 	return (f * (1 - k) + w * k):GetNormalized()
 end
---- The heading a missile wants this step; F (its heading) when it has no guidance.
-local function Guide(m, kind, pos, f, t, speed)
-	if not t then return f end
-	local tp = TState(t)
+--- The heading a missile wants this step toward target position Tp; F (its heading) when it has no guidance.
+local function Guide(m, kind, pos, f, tp, speed)
+	if not tp then return f end
 	if kind.Law == "pn" then
 		-- Infrared seeker: the target must be inside the cone and not behind terrain; heading change = Nav x LOS change.
 		local ld = (tp - pos):GetNormalized()
@@ -264,15 +263,15 @@ PB.Sched.Every("infantry_missiles", STEP, function(now)
 			end
 			local why, dir
 			local kind = KINDS[m.KindKey] or KINDS.at -- by name: a Lua reload replaces KINDS
-			local speed = m.Speed
+			local speed, tp = m.Speed, t and TPos(t)
 			if now - m.Born > LIFE then
 				why = "life"
-			elseif kind.Proximity and t and pos:DistToSqr((TState(t))) < FUSE * FUSE then
-				why, dir = "fuse", ((TState(t)) - pos):GetNormalized()
+			elseif kind.Proximity and tp and pos:DistToSqr(tp) < FUSE * FUSE then
+				why, dir = "fuse", (tp - pos):GetNormalized()
 			else
 				-- No target (lost, dead) or no guidance: the missile flies on as it points until it hits or burns out.
 				local f = ent:GetForward()
-				dir = TurnToward(f, Guide(m, kind, pos, f, t, speed), m.Turn * STEP)
+				dir = TurnToward(f, Guide(m, kind, pos, f, tp, speed), m.Turn * STEP)
 				Sweep.start, Sweep.endpos = pos, pos + dir * (speed * STEP * 1.2)
 				Sweep.filter[1], Sweep.filter[2] = ent, m.Owner
 				util.TraceLine(Sweep)

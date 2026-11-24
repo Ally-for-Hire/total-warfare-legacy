@@ -14,4 +14,10 @@ return function(check, root)
 		"missile spec: the Stinger keeps its own numbers and aims true")
 	check(at.Speed == nil and at.Turn == nil and inf.ATReach() == 1234 * 30, "missile spec: no copied anti-tank default; reach follows the speed")
 	PB.CV, PB.Sched.Every, util.PrecacheModel = savedCV, savedEvery, savedPre
+	-- Flight step: the target's position is read once per step (no velocity: only the launch leads), and Guide takes it.
+	local f = io.open(root .. "lua/pb/sv_infantry_missile.lua", "rb") local src = f:read("*a") f:close()
+	local _, nState = src:gsub("TState%(t%)", "")
+	local _, nPos = src:gsub("TPos%(t%)", "")
+	check(nState == 1 and nPos == 1 and src:find("Guide(m, kind, pos, f, tp, speed)", 1, true) ~= nil,
+		"missile step: one target position per step, no velocity lookups")
 end

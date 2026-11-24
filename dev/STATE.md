@@ -435,6 +435,7 @@ $') misreads; Python byte counts confirm every edited file kept its LF endings. 
 | 418 | Audit, no change needed: a player switching sides mid-action. The infantry escort (E.Think) and the wingman (WingThink) let go once their player is dead or on a hostile side, contract marks follow PB.PlayerBase every 2 s, and an allied switch keeps both (intended). The menu's net commands type-check every client field (NC.* or explicit type/literal tests in sv_net.lua). The fort rise timer is safe under entity-index reuse (its closure checks the piece). | done |
 | 419 | Fixed: friendly fire paid. C.OnKill credited career score and the kill streak (free strikes) before checking the victim was hostile, so a side's player killing their own side or an ally ranked up and banked strikes. Now such kills earn nothing; unaligned players' kills all count. C.Credit no longer sets Name twice. Test: campaign_test friendly fire. | done |
 | 420 | Perf: a neutral capture zone built a new Color every frame in its Draw (pb_zone OwnerColor); it now returns one shared colour (owned zones already used the base's cached GetColorObj). REVIEW P3 FD.Learned re-checked: it is Units.Hull, so not half-finished. Test: zone_color_test. | done |
+| 421 | Perf: each guided-missile step read the target's position and velocity (physics object lookup) up to three times: fuse check, fuse direction and Guide. Now one position-only Inf.ATPos per step, passed to Guide; velocity is read only at launch, where the lead needs it. Test: missile_spec_test flight step. | done |
 - **Status (2026-11-19):** playable. "Start a war here" (one click) passes all 8 gates on gm_construct,
   gm_bigcity_improved and gm_flatgrass (runs ws8, ws9, ws10; seeds 22, 33, 44); 20-minute soak passes with no errors
   or hangs. A real client connected (cl1): zero PB client errors; menu/HUD look not yet seen by a person.
@@ -1203,6 +1204,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: owner: keep in-game capabilities physical (player builds, infantry). STATE 354: drop helicopter removed, forts need an infantry crew; BF15 queued (strikes from real artillery).
 - 2026-11-23: STATE 355 physical fire support (BF15): barrages are fire missions for the side's own gun vehicles, smoke from their launchers.
 - 2026-11-23: STATE 356 smoke grenades: infantry caught in the open throw real smoke grenades; smoke calls fall back to them.
+- 2026-11-23: STATE 421 missile step reads the target once.
 - 2026-11-23: STATE 420 neutral zone colour allocation-free.
 - 2026-11-23: STATE 419 friendly-fire kills earn no career or streak.
 - 2026-11-23: STATE 418 side-switch and net-command audit: clean.
