@@ -98,9 +98,9 @@ end
 
 Inf.MERGE_R, Inf.MERGE_EVERY = 600, 5
 Inf.SURRENDER_R, Inf.SURRENDER_MAX, Inf.PRISONER_SUPPLY, Inf.CAPTOR_MIN = 400, 2, 25, 3
-local function Ripe(squad, now) -- broken, down to its last men, not already walking somewhere
+local function Ripe(squad, now) -- broken, down to its last men, on foot, not already walking somewhere
 	local n = #squad.Members
-	return (squad.BrokenUntil or 0) > now and not squad.Bailed and n > 0 and n <= Inf.SURRENDER_MAX and squad.Pos ~= nil
+	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and n > 0 and n <= Inf.SURRENDER_MAX and squad.Pos ~= nil
 end
 --- The hostile PB squad Squad gives up to now, or nil. Hostile(a, b) says bases a and b are at war.
 function Inf.SquadCaptor(squad, squads, now, hostile)

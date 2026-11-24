@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- A broken squad riding a vehicle no longer surrenders while still sitting on it.
 - Prisoners and crews walking home no longer defuse mines or build forts on the way.
 - Kill feed wording ("Blue soldier", "Red MBT") can be translated like the rest of the HUD.
 - On maps with many zones every HUD marker keeps its order text (it used to go blank after the 15th different order).
