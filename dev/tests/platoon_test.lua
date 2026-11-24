@@ -29,5 +29,13 @@ return function(check, root)
 	far.Pos = Vector(-5000, 0, 0)
 	far:SetOrder({ Type = "capture", Zone = zone, Pos = goal })
 	check(asked == 3, "platoon: a mate far from the start is not followed")
+	-- A crate runner (sv_drop.lua, u.Errand: generals leave it alone) that pulls back hurt or dry drops the errand, so its
+	-- side sends another and its general takes it back once it is rearmed; the runner's own drive keeps the errand.
+	local runner = New(150)
+	runner.Errand = true
+	runner:SetOrder({ Type = "attack", Pos = goal })
+	check(runner.Errand == true, "errand: the crate run's own order keeps the errand")
+	runner:SetOrder({ Type = "retreat", Pos = Vector(0, 0, 0) })
+	check(runner.Errand == nil, "errand: a retreat ends the crate run")
 	uValue.List, PB.Route = savedList, savedRoute
 end
