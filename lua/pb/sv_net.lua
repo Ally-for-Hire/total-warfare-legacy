@@ -92,7 +92,7 @@ local function BuildShared(now)
 	Section("Live", {
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
-		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil, HasACF = ACF ~= nil,
+		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
 		HasSweps = inf and inf.HasSweps() or false, NPCs = inf and inf.NPCCount() or 0, Squads = inf and #inf.All() or 0,
 	})
 

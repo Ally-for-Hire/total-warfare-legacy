@@ -1210,8 +1210,12 @@ do
 		Check(not s:find('AddChangeCallback("pb_debug_draw"', 1, true) and not s:find("CV%.Debug[%s:%)]"), "debug: drawing does not start the flight recorder")
 	end
 	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
-	P = Find(With("HasPaste", false), "no_paste")
-	Check(P and P.Text:find("Advanced Duplicator 2") and P.Link and P.Sev == 3, "problems: no AdvDupe2 names exactly what is missing")
+	do -- AdvDupe2 is optional (PB pastes vehicles itself; only pb_enlist copies with it): never a problem, and the menu says so
+		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
+		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/pb/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
+		Check(Src("lua/pb/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
+		Check(Src("lua/pb/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
+	end
 	P = Find(With("NavReady", false), "nav_missing")
 	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
 	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")

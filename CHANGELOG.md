@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- The Systems page no longer says Advanced Duplicator 2 is ready when it is not installed; it says it is optional and what needs it.
 - The menu's army and vehicle lists no longer rebuild every second while open, so rows stay put under the cursor.
 - The problems list now says so when the installed ACF-3 has no All-In-One controller, with the link to update it.
 - Killing your own side or an ally no longer raises your career score or kill streak.

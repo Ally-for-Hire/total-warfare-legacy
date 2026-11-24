@@ -67,7 +67,7 @@ paster (`sv_paste.lua`); neither needs AdvDupe2 or a player. AdvDupe2's player-l
 | --- | --- | --- | --- |
 | `sv_vehicles.lua` `V.Decode` | `PB.Codec.Decode(Raw)`, then shape check (an `acf_controller` must exist) | nil + message | dupe rejected with a message |
 | `sv_vehicles.lua` `V.Spawn` mode `ad2`, and the fallback when `V.AllowAD2Fallback` | `AdvDupe2.duplicator.Paste` presence, then `pcall(AdvDupe2.duplicator.Paste, nil, ...)` player-less | exists + pcall | "Advanced Duplicator 2 is not installed": only that path is lost; PB's own paste still spawns |
-| `sv_net.lua` (menu snapshot) | `HasAD2 = AdvDupe2 ~= nil or PB.Paste ~= nil` | exists | menu shows the paster missing only if both are |
+| `sv_net.lua` (menu snapshot) | `HasAD2 = AdvDupe2 ~= nil` | exists | the Systems page shows AdvDupe2 as optional when absent (only pb_enlist needs it; PB pastes vehicles itself) |
 
 ## GMod duplicator (engine library, always present)
 

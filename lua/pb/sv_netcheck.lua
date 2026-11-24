@@ -453,7 +453,6 @@ end
 -- Problems with a fix button ------------------------------------------------------------------------------------------
 
 local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
-local AD2_LINK = "https://steamcommunity.com/sharedfiles/filedetails/?id=773402917"
 local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
 
 --- What is wrong, in order of importance. Facts is a plain table (see War.Facts in sv_war.lua).
@@ -471,9 +470,6 @@ function NC.Diagnose(f)
 	end
 	if f.HasACF and f.HasController == false then
 		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
-	end
-	if f.HasACF and not f.HasPaste then
-		Add({ Id = "no_paste", Sev = 3, Text = "Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet. Install it from the Steam Workshop (ID 773402917) and change the map.", Link = AD2_LINK, LinkLabel = "Copy Workshop link" })
 	end
 	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
 		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })

@@ -984,7 +984,7 @@ local function BuildSystems(page, panels)
 		local d = { Label = LT(label), Ok = false, Text = "" }
 		depRows[i] = d
 		row.Paint = function(_, w, h)
-			local c = d.Ok and C.Good or (i == 3 and C.Warn or C.Bad)
+			local c = d.Ok and C.Good or (i == 1 and C.Bad or C.Warn) -- only ACF-3 is required
 			draw.RoundedBox(Px(5), Px(8), h / 2 - Px(5), Px(10), Px(10), c)
 			UI.Text(d.Label, "PBUI.Body", Px(30), h / 2, C.Text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			UI.Text(d.Text, "PBUI.Small", w - Px(8), h / 2, c, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
@@ -1008,7 +1008,7 @@ local function BuildSystems(page, panels)
 		world[3]:Set(#(s.Zones or {}), LT("zones"))
 		world[4]:Set(#(s.Vehicles or {}), LT("vehicles"))
 		depRows[1].Ok, depRows[1].Text = s.HasACF == true, s.HasACF and LT("ready") or LT("missing")
-		depRows[2].Ok, depRows[2].Text = s.HasAD2 == true, s.HasAD2 and LT("ready") or LT("missing")
+		depRows[2].Ok, depRows[2].Text = s.HasAD2 == true, s.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
 		depRows[3].Ok, depRows[3].Text = s.HasSweps == true, s.HasSweps and LT("ready") or LT("HL2 RPG fallback")
 		local lines = {}
 		if GetConVar("pb_hud_intel"):GetBool() then

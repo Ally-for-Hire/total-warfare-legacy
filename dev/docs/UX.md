@@ -66,7 +66,7 @@ fix only if that problem exists right now.
 | --- | --- | --- |
 | paused | PB is paused | Resume |
 | no_acf | ACF-3 is not installed | Copy ACF-3 link |
-| no_paste | Advanced Duplicator 2 is not installed, so PB cannot build vehicles yet (Workshop ID 773402917) | Copy Workshop link |
+| old_acf | This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive | Copy ACF-3 link |
 | no_vehicles | No vehicles available | Reload ACF's vehicles |
 | nav_building | Preparing the map | none (information) |
 | nav_missing | Navigation is not ready | Build it now |
