@@ -86,6 +86,26 @@ AdvDupe2 copies keep their settings; duplicate identities are detected and dedup
 The vehicle library (per-entry enable, type/price overrides, live profiles) is `data/pb_bases/vehicles.json`;
 bundled entries refresh from ACF's packs on every map load.
 
+## What PB changes outside itself
+
+PB edits no other addon's files and sends nothing off the server (no HTTP, no code run from strings, no Lua pushed to
+clients). At run time it replaces five functions it does not own, each only as far as its own owner-less AI vehicles
+need, each restored when the server shuts down. `pb_compat_patches 0` removes the first four within 15 seconds and
+keeps them off (PB vehicles may then fail to spawn under prop protection, or take no damage).
+
+| What | Why | Scope |
+| --- | --- | --- |
+| `ACF.Ballistics.PenetrateMapEntity` | An endless loop in ACF-3 froze the server when a shell's back trace hit the world. | Same code with a 32-try limit; installed only when ACF's function is the exact known version. |
+| `Entity:CPPISetOwner` | Prop protection threw on ACF parts spawned with no owner, deleting the part. | Calls with a valid player pass straight through; an owner-less call that throws is retried with the world as owner. |
+| `ACF.Ballistics.GetImpactType` | ACF treats owner-less props as map geometry, so PB vehicles took no damage. | Changes the answer only for PB's own vehicle parts. |
+| `ACF.GenerateLuaSeat` | ACF asks the owner for a seat limit; an owner that is not a player threw an error. | Returns no seat when the owner is not a player; a real player's call is ACF's own. |
+| ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities PB pasted, only with `pb_bypass_player_check 1`. |
+
+PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/pb/`
+(navigation cache, learned choices) and `data/pb_vehicles/enlisted/` (designs players enlist). Clients tell the server two things: whether their war map is open (so it is sent the map's data) and,
+on a listen server or in singleplayer only, whether the game window has focus (the lag governor ignores slow ticks
+while the host is tabbed out; the server reads the host's value only).
+
 ## Important behavior notes
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the

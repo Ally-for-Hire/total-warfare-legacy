@@ -215,6 +215,16 @@ return function(check, root)
 	check(p.RestTicks(500) == 66, "paste spread: rest is capped at about a second")
 	p.SliceMs = 5
 
+	-- Release paster: the factory profiler and line sampler are dev tools (lua/pb/dev/sv_paste_prof.lua, never shipped),
+	-- so the shipped file swaps no engine or ACF function and sets no debug hook.
+	do
+		local h = io.open(root .. "lua/pb/sv_paste.lua", "rb") local s = h:read("*a") h:close()
+		check(p.Profiled == nil and p.Sampled == nil and p.DevCreate == nil, "paste: the release paster has no profiler")
+		check(not s:find("sethook", 1, true) and not s:find("jit.off", 1, true) and not s:find("FindMetaTable", 1, true),
+			"paste: the release paster touches no debug hook, JIT switch or engine metatable")
+	end
+	dofile(root .. "lua/pb/dev/sv_paste_prof.lua")
+	check(type(p.DevCreate) == "function" and type(p.Profiled) == "function", "paste: the dev profiler plugs into the paster")
 	-- Factory profiler: every target is timed by its name while fn runs (nested calls counted in each), and every
 	-- original is back afterwards, also when fn throws; a target whose function is missing is skipped.
 	local fakeMeta, fakeAcf = {}, {}

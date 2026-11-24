@@ -67,6 +67,16 @@ local function Close(now)
 	Win.Ticks, Win.Slow, Win.SumMs, Win.Unfocused = 0, 0, 0, false
 end
 
+--- True while the listen-server host's game window is unfocused (cl_hud.lua pb_live_focus): their throttled frames
+--- carry the server's ticks, so slow ticks then say nothing about load. Only the host counts: the value is a client
+--- setting, and a remote player must not be able to switch a lag signal off.
+function Gov.HostUnfocused(players)
+	for _, p in ipairs(players) do
+		if p:IsListenServerHost() and p:GetInfoNum("pb_live_focus", 1) == 0 then return true end
+	end
+	return false
+end
+
 if hook and SysTime then
 	hook.Add("Tick", "PB_Governor", function()
 		local t = SysTime()
@@ -82,7 +92,7 @@ if hook and SysTime then
 		if t - WinStart >= Gov.WINDOW then
 			WinStart = t
 			Win.Interval = (engine and engine.TickInterval and engine.TickInterval() or 1 / 66) * 1000
-			for _, p in ipairs(player.GetHumans()) do if p:GetInfoNum("pb_live_focus", 1) == 0 then Win.Unfocused = true end end
+			Win.Unfocused = Gov.HostUnfocused(player.GetHumans())
 			Close(CurTime())
 		end
 	end)

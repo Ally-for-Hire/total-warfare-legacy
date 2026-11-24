@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- New setting `pb_compat_patches`: 0 removes PB's compatibility patches over ACF and prop protection. The README now lists everything PB changes outside itself.
+- A player can no longer weaken the lag governor by changing a client setting; only a listen-server host's window focus is considered.
 - The Systems page no longer says Advanced Duplicator 2 is ready when it is not installed; it says it is optional and what needs it.
 - The menu's army and vehicle lists no longer rebuild every second while open, so rows stay put under the cursor.
 - The problems list now says so when the installed ACF-3 has no All-In-One controller, with the link to update it.

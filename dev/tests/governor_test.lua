@@ -44,4 +44,11 @@ return function(check, root)
 	check(math.abs(PB.Sched.Budget() - 0.00025) < 1e-9, "governor: PB's budget never drops below 0.25 ms")
 	g.Scale = 1
 	PB.CV.BudgetMs, PB.CV.Enabled = savedBudget, savedEnabled
+	-- Window focus: only the listen-server host's tabbed-out window excuses slow ticks (their frames carry the server's
+	-- ticks). A remote player's client setting must not switch a lag signal off, and dedicated-server clients send none.
+	local function Ply(host, focus) return { IsListenServerHost = function() return host end, GetInfoNum = function() return focus end } end
+	check(g.HostUnfocused({ Ply(false, 0), Ply(false, 0) }) == false, "governor: a remote player claiming an unfocused window changes nothing")
+	check(g.HostUnfocused({ Ply(false, 1), Ply(true, 0) }) == true and g.HostUnfocused({ Ply(true, 1) }) == false, "governor: the listen host's focus is the one that counts")
+	local h = io.open(root .. "lua/pb/cl_hud.lua", "rb") local s = h:read("*a") h:close()
+	check(s:find("if not game.IsDedicated() then", 1, true) ~= nil, "governor: clients of a dedicated server report no window focus")
 end

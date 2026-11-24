@@ -15,13 +15,16 @@ local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScore
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
 local HudIntel, HudRings = CCV.HudIntel, CCV.HudRings
--- Whether the game window has focus (live reports flag lag measured while the owner was tabbed out: an unfocused
--- singleplayer client throttles its frames and the server ticks inside them).
-local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
-timer.Create("PB_LiveFocus", 1, 0, function()
-	local f = system.HasFocus() and "1" or "0"
-	if FocusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
-end)
+-- Whether the game window has focus, for the lag governor (sv_governor.lua): a tabbed-out singleplayer or listen host
+-- throttles its frames and the server ticks inside them, so its slow ticks are not load. The server reads the host's
+-- value only, and on a dedicated server nothing is reported at all.
+if not game.IsDedicated() then
+	local FocusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
+	timer.Create("PB_LiveFocus", 1, 0, function()
+		local f = system.HasFocus() and "1" or "0"
+		if FocusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
+	end)
+end
 
 PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}

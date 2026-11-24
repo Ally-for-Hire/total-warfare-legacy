@@ -29,6 +29,21 @@ return function(check, root)
 	patch.Verify()
 	check(slot.F(3) == "wrapped new 3", "patches: Verify reinstalls a watched entry over the addon's new function")
 
+	-- pb_compat_patches 0: every outside patch comes off (originals back) and none goes on until it is 1 again.
+	do
+		local savedCV, on = PB.CV.CompatPatches, false
+		PB.CV.CompatPatches = { GetBool = function() return on end }
+		patch.Verify()
+		check(slot.F == newer and not patch.Installed("test_slot"), "patches: switched off, the watch puts the addon's own function back")
+		local ok, why = patch.Install("test_slot")
+		check(ok == false and tostring(why):find("pb_compat_patches", 1, true) ~= nil, "patches: switched off, an install is refused and says why")
+		on = true
+		patch.Verify()
+		check(slot.F(3) == "wrapped new 3", "patches: switched on again, the watch reinstalls")
+		PB.CV.CompatPatches = savedCV
+		check(PB.CV.CompatPatches ~= nil, "patches: the switch is a registered setting (pb_compat_patches)")
+	end
+
 	-- Someone else wrapped over ours: restoring must not throw their wrapper away.
 	local theirs = function(x) return "theirs " .. tostring(x) end
 	slot.F = theirs

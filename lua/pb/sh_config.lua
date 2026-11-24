@@ -19,7 +19,7 @@ for group, names in pairs({
 	perf = { "fake_drive", "render_trim", "detail_lod", "fake_drive_unseen", "soldier_fake_walk", "unseen_rescue", "unit_sleep",
 		"ghost_travel", "budget_ms", "governor", "vnav" },
 	debug = { "debug_draw", "debug_record" },
-	maintenance = { "nav_source" },
+	maintenance = { "nav_source", "compat_patches" },
 }) do for _, n in ipairs(names) do GROUP_OF[n] = group end end
 for _, n in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine" }) do APPLY_OF[n] = "new" end
@@ -89,6 +89,7 @@ PB.CV = {
 	MixedAT        = Var("squad_mixed_at", 0, "1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams.", 0, 1),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
+	CompatPatches  = Var("compat_patches", 1, "1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
 	Governor       = Var("governor", 1, "1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers.", 0, 1),
 	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),

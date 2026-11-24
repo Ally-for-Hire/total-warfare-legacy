@@ -46,7 +46,7 @@ table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.Round = function(v, d) local m = 10 ^ (d or 0) return math.floor(v * m + 0.5) / m end
 table.SortByMember = function() end
-game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
+game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end, IsDedicated = function() return false end }
 timer = { Simple = function() end, Create = function() end, Remove = function() end }
 Hooks = {}
 hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end,
