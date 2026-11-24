@@ -7,9 +7,9 @@ is SECURITY.md, the page text is WORKSHOP.md, the tools are LIVE.md.
 
 | Area | State |
 | --- | --- |
-| Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, Workshop package build). |
+| Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, static name cross-checks, Workshop package build). |
 | Package | Workshop package: 90 files, 1.2 MB (88 Lua, the menu icon, the English text file). `dist/` rebuilt by `python dev/tools/package.py`. |
-| Scope and safety audit | Eleven passes recorded in SECURITY.md; every finding fixed and tested offline. One item left there (menu state handling, low priority). |
+| Scope and safety audit | Thirteen passes recorded in SECURITY.md; every finding fixed and tested offline. Nothing open offline. |
 | Licence | MIT (`LICENSE`). ACF-3's MIT notice and AdvDupe2's Apache 2.0 text ship in `lua/pb/licenses.lua`; credits in `NOTICE.md`. |
 | In-game verification | **Not done.** Nothing built or changed since 2026-11-22 has run in the game (owner rule: code only until told to test). |
 

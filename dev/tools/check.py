@@ -124,6 +124,13 @@ def main():
         results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
                             + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
 
+        # 3e. Static cross-checks (dev/tools/static_scan.py): every call into a PB module has a definition, every setting,
+        # net message, hook and networked name that is used exists, and no shipped file writes a global but PB.
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "static_scan.py")] + (["--luajit", luajit] if luajit else []),
+                           cwd=ROOT, capture_output=True, text=True)
+        out = r.stdout.strip().splitlines() or ["?"]
+        results.append(step("static scan", r.returncode == 0, out[-1].replace("static scan: ", "", 1) if r.returncode == 0 else "; ".join(l.strip() for l in out[:4])[:300]))
+
     # 4. addon.json.
     try:
         with open(os.path.join(ROOT, "addon.json"), encoding="utf-8") as f:

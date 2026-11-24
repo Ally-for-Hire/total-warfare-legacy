@@ -180,6 +180,18 @@ Three scans of the shipped tree, none needing the game:
 | --- | --- | --- |
 | PB calls six methods of ACF-3's controller directly (ProcessDrivetrain, ProcessDrivetrainLowFreq, ProcessTurrets, RegroupWeapons, LaseTarget, AnalyzeCams). The old_acf row only covered a missing controller class | An ACF-3 of another version with the class but without a method: errors on every vehicle every tick, no explanation | NC.CONTROLLER_METHODS and NC.ControllerLacks: War.Facts checks the installed controller's entity table, the old_acf row names the missing method and War.Blocked refuses the start. ProcessGuidance is optional (Unit:AIO backs off). A test keeps the list in step with the unit code. |
 
+## Pass 13 (STATE 441): more name cross-checks, player text, and the scans made permanent
+
+Clean: every PB.CV / PB.ClientCV reference (130) names a registered setting and every PB.Net name is registered; every
+PB_ hook that is listened for (15) is fired (five are fired with no shipped listener: the extension points of
+EXTENDING.md); every PB_ networked name (17) is both set and read, with one type. Player-chosen text (faction, vehicle
+and player names; server-built sentences): no string.find / match / gsub takes a variable pattern, and no name is ever
+a format string (the menu's LT(text) with non-literal text passes no arguments, so nothing is formatted; PB.L formats a
+translation under pcall). That closes the menu state item.
+
+No finding. The scans of passes 9, 12 and 13 are now `dev/tools/static_scan.py`, a step of `check.py --internal`: it
+seeds six faults in memory on every run and fails if it does not report each one.
+
 ## Still to audit
 
-- cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).
+Nothing open offline. What is left needs the game: RELEASE.md, "Live checklist".
