@@ -137,6 +137,21 @@ and PB-named fields.
 | sv_scheduler.lua read the collector's pause by setting it to 200 and back at load | A global collector parameter written, for an idle-GC feature that is off by default | Uses LuaJIT's default (2) as a constant; PB sets no collector parameter. |
 | sv_unit_spawn.lua printed a debug.traceback when a vehicle's baseplate was removed in its first 12 s | Leftover diagnostic: stack traces naming other addons' files in the server console | Removed. |
 
+## Pass 10 (STATE 437): the debug recorder, and PB on a server without its dependencies
+
+Recorder (sv_debug.lua): off by default; pb_debug_record is an admin-tier setting (pass 2); it records player
+nicknames only (no SteamID, no address); dump file names are the map, a reason stripped to [A-Za-z0-9_] and a numeric
+unit id; the folder is pruned to 300 files each time the recorder turns on (Safe(PruneDir)), with at most 20 error and
+60 death dumps a session. No finding.
+
+Load without dependencies (LuaJIT bytecode listing of every shipped file's main chunk): no file reads ACF, AdvDupe2,
+WireLib, CFW, CPPI, Primitive or prop2mesh at load; the one top-level dependency read is CAMI, guarded. PB loads
+clean on a server with nothing else installed.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| War.Start did not check for ACF-3: without it (or with a controller-less ACF) the bases were placed and "War started" announced, and no vehicle ever came | Works-as-intended failure on the most likely install mistake; the reason sat only in the Alerts list | War.Blocked: Start refuses with the problem list's own sentence and places nothing (menu button, pb_war_start and a start waiting for navigation all pass through it). |
+
 ## Still to audit
 
 - cl_menu.lua state handling: a slower read for logic errors rather than patterns (the server is trusted, so low priority).

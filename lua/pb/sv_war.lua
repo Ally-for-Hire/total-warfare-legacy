@@ -21,9 +21,20 @@ local function Names(items)
 	return table.concat(t, " vs ")
 end
 
+--- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
+--- no ACF-3, or one without the All-In-One controller. Bases could still be placed, and no vehicle would ever come.
+local BLOCKING = { no_acf = true, old_acf = true }
+function War.Blocked(facts)
+	for _, p in ipairs(PB.NetCheck.Diagnose(facts)) do
+		if BLOCKING[p.Id] then return p.Text end
+	end
+end
+
 --- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
 function War.Start(ply, args, fromPending)
 	if not IsValid(ply) then return end
+	local blocked = War.Facts and War.Blocked(War.Facts())
+	if blocked then return Say(ply, blocked, true) end
 	local add = args.add == true
 	local have = #PB.ActiveBases()
 	local sides = NC.Int(args.sides, 2, 4, 2)
