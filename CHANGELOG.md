@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- With `pb_menu_admin_only 0`, players can still manage armies and war rules, but performance, debug and maintenance settings now always need an admin.
+- Enlisting a design has a 10 second cooldown per player.
 - New setting `pb_compat_patches`: 0 removes PB's compatibility patches over ACF and prop protection. The README now lists everything PB changes outside itself.
 - A player can no longer weaken the lag governor by changing a client setting; only a listen-server host's window focus is considered.
 - The Systems page no longer says Advanced Duplicator 2 is ready when it is not installed; it says it is optional and what needs it.

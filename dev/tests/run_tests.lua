@@ -1224,6 +1224,21 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
+		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("capture_time") == "edit", "net: war rules stay with whoever may edit")
+		Check(NC.CvarTier("budget_ms") == "destructive" and NC.CvarTier("governor") == "destructive" and NC.CvarTier("debug_record") == "destructive"
+			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
+			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
+		local roots = { "pb_vehicles", "advdupe2" }
+		Check(NC.DupePath("advdupe2/tanks/t72.txt", roots) == "advdupe2/tanks/t72.txt" and NC.DupePath("pb_vehicles/enlisted/1_2.txt", roots) ~= nil, "net: a dupe file inside the dupe folders is accepted")
+		Check(NC.DupePath("ulx/bans.txt", roots) == nil and NC.DupePath("advdupe2x/a.txt", roots) == nil and NC.DupePath("advdupe2/../ulx/a.txt", roots) == nil
+			and NC.DupePath("advdupe2/a.json", roots) == nil and NC.DupePath("/advdupe2/a.txt", roots) == nil and NC.DupePath("C:" .. string.char(92) .. "a.txt", roots) == nil and NC.DupePath(5, roots) == nil,
+			"net: any other file of the server's data folder is refused")
+		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(not s:find("nav_generate", 1, true), "problems: PB runs no engine command of its own accord (the unreachable navmesh fix is gone)")
+		h = io.open(Root .. "lua/pb/sv_net.lua", "rb") s = h:read("*a") h:close()
+		Check(s:find("PB.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
+	end
 	P = Find(With("HasController", false), "old_acf") -- an ACF build without the All-In-One controller: nothing could drive
 	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
 	do

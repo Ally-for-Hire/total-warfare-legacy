@@ -26,10 +26,23 @@ creates entities for PB vehicles after the paste (missiles, regenerated seats) t
 entity or by "PB is pasting" would break them and cannot be verified offline. Both only change calls that would
 otherwise throw. Revisit with a live test.
 
+## Pass 2 (STATE 428): every server net receiver and console command
+
+One server receiver (sv_net.lua PB.Net.Cmd): bit-length bounds, per-player cost/cooldown gate (NC.NewGate), tier check
+before the payload is read, bounded decompress and JSON, NC.Bounded argument table, pcall around the handler. Sound.
+Admin console commands are tier-gated (destructive or debug); sv_debug_cmd.lua commands are superadmin-only and rate
+limited. Player gameplay commands (pb_spot, pb_ping, pb_request_*, pb_mine, pb_satchel, pb_strike, pb_ai_insert)
+validate the caller and cost supply or toggle cheap state.
+
+| Finding | Risk | Outcome |
+| --- | --- | --- |
+| The `cvar` command was edit-tier: with pb_menu_admin_only 0 any player could change every PB setting (budget, governor, debug recorder, compat patches, the admin switch itself) | Privilege: griefing and lag by a non-admin on servers that opened editing | NC.CvarTier: perf, debug, maintenance settings and menu_admin_only always need an admin; war rules stay edit-tier. |
+| `veh_add` blocked traversal but accepted any .txt under data/ | A non-PB data file could be named: existence probe of other addons' data, and its path stored in the shared library | NC.DupePath: only files inside V.SEARCH_ROOTS (pb_vehicles, advdupe2). |
+| `Fixes.nav_generate` ran the engine's nav_generate (minutes-long freeze); no problem row offered it any more | Dead code holding the only engine command PB could run | Removed. |
+| `pb_enlist` had no cooldown: each call copies, encodes, writes and decodes a whole vehicle | Any player could bind it and lag the server | 10 s per player (I.ENLIST_COOL), checked before anything is copied. |
+
 ## Still to audit
 
-- Every net.Receive and concommand: admin gating, rate limits, input bounds (sv_net.lua, sv_netcheck.lua, sv_debug_cmd.lua).
-- `Fixes.nav_generate` (runs the engine's nav_generate): who can reach it.
 - pb_dev: what a server owner enabling it exposes; confirm lua/pb/dev is absent from the built package (dist).
 - Client code: anything reading local files, other addons' data or player identity beyond the HUD's needs.
 - The lethal-check wrapper is not restored on ShutDown (harmless; make it a registry entry).

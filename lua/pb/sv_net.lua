@@ -289,11 +289,8 @@ Commands.veh_files = function(ply)
 end
 
 Commands.veh_add = function(ply, args)
-	local path = NC.Str(args.path, 200)
-	if not path or string.find(path, "..", 1, true) or string.find(path, "[:\\]") or string.sub(path, 1, 1) == "/"
-		or string.lower(string.sub(path, -4)) ~= ".txt" then
-		return Reply(ply, "That is not a dupe file PB can use. Pick one from the list.", true)
-	end
+	local path = NC.DupePath(args.path, V.SEARCH_ROOTS)
+	if not path then return Reply(ply, "That is not a dupe file PB can use. Pick one from the list.", true) end
 	local role = NC.Str(args.role, 12)
 	if role and role ~= "auto" and not PB.Types[role] then role = nil end
 	local ok, err = V.Add(path, NC.Str(args.name, 48), role)
@@ -395,6 +392,7 @@ Commands.cvar = function(ply, args)
 	local name = NC.Str(args.name, 40)
 	local cv = name and PB.Convars[name]
 	if not cv then return end
+	if not PB.Allowed(ply, NC.CvarTier(name)) then return Reply(ply, "Only admins can change that setting.", true) end
 	local val = NC.CvarValue(name, cv, args.value)
 	if val == nil then return Reply(ply, "That value is not allowed for this setting.", true) end
 	RunConsoleCommand("pb_" .. name, val)

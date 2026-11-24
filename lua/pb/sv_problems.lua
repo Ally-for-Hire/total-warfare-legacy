@@ -83,15 +83,6 @@ Fixes.retry = function()
 	FactsAt = -1
 	return true, "Trying again."
 end
--- nav_generate is the engine's own command: it freezes the server for minutes, so it only runs when the admin is alone.
-Fixes.nav_generate = function(ply)
-	if #player.GetHumans() > 1 then
-		return false, "Other players are connected and generating a navmesh freezes the server for minutes. Do it when you are alone."
-	end
-	RunConsoleCommand("nav_generate")
-	return true, "Navmesh generation started; the server may freeze for a few minutes. When the console says it is done, press Build navigation. If nothing happens the server console needs sv_cheats 1 for this command (PB never changes that for you)."
-end
-
 --- Runs the fix of a problem that exists right now. The client only sends a problem id; it can never pick an arbitrary function.
 function War.RunFix(ply, id)
 	if type(id) ~= "string" then return end

@@ -10,6 +10,7 @@ local V = PB.Vehicles
 
 local LIB_FILE = "pb_bases/vehicles.json"
 local SEARCH_ROOTS = { "pb_vehicles", "advdupe2" }
+V.SEARCH_ROOTS = SEARCH_ROOTS -- the only data folders a menu command may name a dupe in (NC.DupePath)
 
 V.Library    = V.Library or {}   -- [id] = entry
 V.Cache      = V.Cache or {}     -- [path] = { Dupe, YawOffset, Footprint, HeadZ }

@@ -178,7 +178,7 @@ PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }
 PB.Nav = { Source = "grid", Count = 10, Ready = true }
 PB.Sched = { Stats = { AvgMs = 0.1, PeakMs = 0.5 }, Tasks = {}, Every = function(name, interval, fn) PB.Sched.Tasks[name] = fn end }
-PB.Vehicles = { Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
+PB.Vehicles = { SEARCH_ROOTS = { "pb_vehicles", "advdupe2" }, Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
 	Decode = function() return {} end, Save = function() end, ListFiles = function() return {} end }
 PB.AddCalls = {}
 local FakeUnits = {}
@@ -320,6 +320,8 @@ Check(true, "receiver: flooding cheap commands does not throw")
 PB.AddCalls = {}
 Now = 3000
 local Bad = { "../etc/passwd.txt", "a/../b.txt", "C:\\x.txt", "/abs.txt", "run.lua", "x.TXT.exe", "", string.rep("a", 400) .. ".txt" }
+-- and files outside the dupe folders: another addon's data, a look-alike folder, PB's own saves
+for _, P in ipairs({ "ulx/bans.txt", "pb_vehiclesx/a.txt", "pb_bases/vehicles.txt" }) do Bad[#Bad + 1] = P end
 for _, P in ipairs(Bad) do Now = Now + 2 Packet(Admin, "veh_add", { path = P }) end
 Check(#PB.AddCalls == 0, "receiver: traversal, drive, absolute, wrong-extension and over-long dupe paths are refused")
 Now = Now + 2

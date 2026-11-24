@@ -80,6 +80,12 @@ return function(check, root)
 	local e = PB.Vehicles.Library[ins.EnlistPath("1", 1)]
 	check(ok == true and copied == plate and wrote and wrote[1] == ins.EnlistPath("1", 1) and wrote[2] == "AD2F-data", "enlist: copies from the baseplate and writes the dupe to the player's slot (" .. tostring(why) .. ")")
 	check(e and e.EnlistedBy == "me" and e.EnlistedSID == "1" and added and added:find("me"), "enlist: the library entry names who enlisted it")
+	-- Enlisting copies, encodes, writes and decodes a whole vehicle: one per player every ENLIST_COOL s, so a bound key
+	-- cannot be used to lag the server.
+	copied = nil
+	ok, why = ins.Enlist(me)
+	check(ok == false and copied == nil and tostring(why):find("Wait", 1, true) ~= nil, "enlist: a second enlist right away is refused before anything is copied")
+	me.PB_EnlistAt = nil
 	PB.Vehicles.Decode = function() return nil, "decode failed" end
 	local removedId
 	local savedRemove = PB.Vehicles.Remove

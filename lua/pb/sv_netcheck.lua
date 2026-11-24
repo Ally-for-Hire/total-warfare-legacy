@@ -165,6 +165,27 @@ end
 --- Strings the nav_source convar may take; every other string convar is refused.
 NC.StringCvars = { nav_source = { auto = true, navmesh = true, ain = true, grid = true } }
 
+--- Who may change setting Name from the menu: war rules follow "edit" (everyone when pb_menu_admin_only is 0);
+--- performance, debug and maintenance settings, and the admin switch itself, always need an admin ("destructive").
+local ADMIN_GROUP = { perf = true, debug = true, maintenance = true }
+function NC.CvarTier(name)
+	local info = PB.CVInfo and PB.CVInfo[name]
+	if name == "menu_admin_only" or not info or ADMIN_GROUP[info.Group] then return "destructive" end
+	return "edit"
+end
+
+--- Path when it names a .txt file inside one of Roots (data folders PB lists dupes from), else nil: no "..", drive,
+--- backslash or absolute path, so a client can never point PB at another addon's data.
+function NC.DupePath(path, roots)
+	path = NC.Str(path, 200)
+	if not path or string.find(path, "..", 1, true) or string.find(path, "[:" .. string.char(92) .. "]") or string.sub(path, 1, 1) == "/"
+		or string.lower(string.sub(path, -4)) ~= ".txt" then return nil end
+	for _, root in ipairs(roots) do
+		if string.sub(path, 1, #root + 1) == root .. "/" then return path end
+	end
+	return nil
+end
+
 --- The value to hand to RunConsoleCommand for pb_<Name>, or nil when the input is not acceptable.
 --- Cv needs :GetDefault() (string) and optional :GetMin() / :GetMax().
 function NC.CvarValue(name, cv, raw)

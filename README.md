@@ -133,9 +133,9 @@ while the host is tabbed out; the server reads the host's value only).
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
-Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and settings. Removing or
-despawning things, ending a war and rebuilding navigation always need an admin or the listen host (CAMI privilege
-"PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
+Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and the war's rules. Removing or
+despawning things, ending a war, rebuilding navigation and changing performance, debug or maintenance settings (and
+`pb_menu_admin_only` itself) always need an admin or the listen host (CAMI privilege "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 
 Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,
 `PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.
