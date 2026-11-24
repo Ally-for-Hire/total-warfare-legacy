@@ -29,7 +29,7 @@ F.RISE, F.SINK = 2, 60
 function F.Crew(squads, owner, pos, r, hostile)
 	local r2 = r * r
 	for _, s in ipairs(squads) do
-		if s.Pos and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end
+		if s.Pos and not s.Bailed and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end -- Bailed: prisoners, crews going home
 	end
 end
 
