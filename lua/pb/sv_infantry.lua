@@ -24,7 +24,7 @@ Inf.Kinds = {
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
 Inf.KindOrder = {}
-for i, k in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = k.Id end
+for i, kind in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = kind.Id end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is optional: with it, anti-armour soldiers of the HL2 NPC engine carry its
 -- launchers. Without it infantry carry plain HL2 weapons and AT soldiers fire PB's own guided missile from the HL2 RPG;
@@ -46,44 +46,44 @@ function Inf.All() return Inf.Squads end
 
 function Inf.ForBase(base)
 	local out = {}
-	for _, s in ipairs(Inf.Squads) do if s.Base == base then out[#out + 1] = s end end
+	for _, squad in ipairs(Inf.Squads) do if squad.Base == base then out[#out + 1] = squad end end
 	return out
 end
 
 function Inf.NPCCount()
-	local n = 0
-	for _, s in ipairs(Inf.Squads) do n = n + #s.Members end
-	return n
+	local count = 0
+	for _, squad in ipairs(Inf.Squads) do count = count + #squad.Members end
+	return count
 end
 
 --- Every live PB soldier, for targeting/capture: calls Fn(npc, squad).
 function Inf.EachMember(fn)
-	for _, s in ipairs(Inf.Squads) do
-		for _, n in ipairs(s.Members) do fn(n, s) end
+	for _, squad in ipairs(Inf.Squads) do
+		for _, member in ipairs(squad.Members) do fn(member, squad) end
 	end
 end
 
 -- Relationships --------------------------------------------------------------------------------
 
-local function Relate(a, b, hostile)
-	if not (IsValid(a) and IsValid(b)) then return end
+local function Relate(from, to, hostile)
+	if not (IsValid(from) and IsValid(to)) then return end
 	local want = hostile and D_HT or D_LI
-	a.PB_Rel = a.PB_Rel or {}
-	if a.PB_Rel[b] == want then return end
-	a.PB_Rel[b] = want
-	a:AddEntityRelationship(b, want, 99)
+	from.PB_Rel = from.PB_Rel or {}
+	if from.PB_Rel[to] == want then return end
+	from.PB_Rel[to] = want
+	from:AddEntityRelationship(to, want, 99)
 end
 
 -- Sets one soldier's disposition toward every other PB soldier and every player.
 local function RelateAll(npc, base)
-	Inf.EachMember(function(other, osName)
+	Inf.EachMember(function(other, otherSquad)
 		if other ~= npc then
-			local h = PB.BasesHostile(base, osName.Base)
-			Relate(npc, other, h)
-			Relate(other, npc, h)
+			local hostile = PB.BasesHostile(base, otherSquad.Base)
+			Relate(npc, other, hostile)
+			Relate(other, npc, hostile)
 		end
 	end)
-	for _, p in ipairs(player.GetAll()) do Relate(npc, p, PB.PlayerHostileTo(p, base)) end
+	for _, ply in ipairs(player.GetAll()) do Relate(npc, ply, PB.PlayerHostileTo(ply, base)) end
 end
 Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
@@ -91,10 +91,10 @@ Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Su
 PB.Sched.Every("infantry_relations", 1, function()
 	local players = player.GetAll()
 	if #players == 0 then return end
-	for _, s in ipairs(Inf.Squads) do
-		for _, p in ipairs(players) do
-			local h = PB.PlayerHostileTo(p, s.Base)
-			for _, n in ipairs(s.Members) do Relate(n, p, h) end
+	for _, squad in ipairs(Inf.Squads) do
+		for _, ply in ipairs(players) do
+			local hostile = PB.PlayerHostileTo(ply, squad.Base)
+			for _, member in ipairs(squad.Members) do Relate(member, ply, hostile) end
 		end
 	end
 end)
@@ -102,10 +102,10 @@ end)
 -- Spawning -------------------------------------------------------------------------------------
 
 function Inf.KindFor(base)
-	local k = base.GetInfantryKind and base:GetInfantryKind() or ""
-	if Inf.Kinds[k] then return k end
+	local kind = base.GetInfantryKind and base:GetInfantryKind() or ""
+	if Inf.Kinds[kind] then return kind end
 	local idx = 0
-	for i, b in ipairs(PB.ActiveBases()) do if b == base then idx = i end end
+	for i, activeBase in ipairs(PB.ActiveBases()) do if activeBase == base then idx = i end end
 	return Inf.KindOrder[(idx - 1) % #Inf.KindOrder + 1]
 end
 
@@ -136,8 +136,8 @@ function Inf.WeaponRange(class) return Inf.WEAPON_RANGE[class] or DEFAULT_RANGE 
 --- the guided missile). Warm-up spawns each once.
 function Inf.ATWeapons()
 	if Inf.UseBots() then return { "weapon_rpg" } end -- a NextBot cannot hold a SWEP: PB fires the guided missile
-	local l = Inf.HasSweps() and Inf.Launchers and Inf.Launchers()
-	return l and #l > 0 and l or { "weapon_rpg" }
+	local launchers = Inf.HasSweps() and Inf.Launchers and Inf.Launchers()
+	return launchers and #launchers > 0 and launchers or { "weapon_rpg" }
 end
 function Inf.ATWeapon() return Inf.ATWeapons()[1] end
 
@@ -146,9 +146,9 @@ function Inf.ATWeapon() return Inf.ATWeapons()[1] end
 function Inf.ArmAT(npc, from)
 	local ammo = PB.CV.ATAmmo:GetInt()
 	npc.PB_AT, npc.PB_ATAmmo = true, ammo > 0 and ammo or nil
-	local l = Inf.ATWeapons()
-	for i = from or 1, #l do pcall(npc.Give, npc, l[i]) end
-	pcall(npc.SelectWeapon, npc, l[1])
+	local launchers = Inf.ATWeapons()
+	for i = from or 1, #launchers do pcall(npc.Give, npc, launchers[i]) end
+	pcall(npc.SelectWeapon, npc, launchers[1])
 	npc.PB_Range = Inf.WeaponRange("at")
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 end
@@ -156,12 +156,12 @@ end
 --- An anti-armour soldier out of missiles takes up his squad's first weapon and fights as a rifleman.
 function Inf.DisarmAT(npc)
 	npc.PB_AT, npc.PB_ATAmmo, npc.PB_WasAT = nil, nil, true -- re-armed at a depot (sv_resupply.lua R.Squad)
-	local sq = npc.PB_Squad
-	local def = sq and Inf.Kinds[sq.Kind]
-	local w = def and def.Weapons[1] or "weapon_smg1"
-	pcall(npc.Give, npc, w)
-	pcall(npc.SelectWeapon, npc, w)
-	npc.PB_Range = Inf.WeaponRange(w)
+	local squad = npc.PB_Squad
+	local kindDef = squad and Inf.Kinds[squad.Kind]
+	local weapon = kindDef and kindDef.Weapons[1] or "weapon_smg1"
+	pcall(npc.Give, npc, weapon)
+	pcall(npc.SelectWeapon, npc, weapon)
+	npc.PB_Range = Inf.WeaponRange(weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 end
 
@@ -184,13 +184,13 @@ function Inf.ComposeAT(squad, mix)
 	if squad.Comp or not COMP[mix] or squad.Role == "at" or not PB.CV.MixedAT:GetBool() then return end
 	squad.Comp, squad.CompCtx, squad.ATDmg, squad.ATKills = Inf.CompSelect:Choose("comp:" .. mix, COMP[mix]) or "1at", mix, 0, 0
 	local need = Inf.ATCount(squad)
-	for _, n in ipairs(squad.Members) do
+	for _, member in ipairs(squad.Members) do
 		if need <= 0 then break end
-		if IsValid(n) and n.PB_AT then need = need - 1 end
+		if IsValid(member) and member.PB_AT then need = need - 1 end
 	end
-	for _, n in ipairs(squad.Members) do
+	for _, member in ipairs(squad.Members) do
 		if need <= 0 then return end
-		if IsValid(n) and not n.PB_AT then Inf.ArmAT(n, 1) need = need - 1 end
+		if IsValid(member) and not member.PB_AT then Inf.ArmAT(member, 1) need = need - 1 end
 	end
 end
 hook.Add("PB_SquadWiped", "PB_InfantryComp", function(squad)
@@ -204,39 +204,39 @@ Inf.SOLDIER_FLAGS = bit.bor(256, 512, 8192) -- long visibility, fade corpse, no 
 
 --- A soldier of Kind with Weapon at Pos in squad SquadName, created but not spawned (squad spawns and the warm-up).
 function Inf.BuildSoldier(kind, weapon, pos, squadName)
-	local def = Inf.Kinds[kind]
+	local kindDef = Inf.Kinds[kind]
 	local bot = Inf.UseBots()
-	local npc = ents.Create(bot and "pb_soldier" or def.Class)
+	local npc = ents.Create(bot and "pb_soldier" or kindDef.Class)
 	if not IsValid(npc) then return end
 	npc:SetPos(pos)
 	npc:SetKeyValue("squadname", squadName)
 	npc:SetKeyValue("spawnflags", tostring(Inf.SOLDIER_FLAGS))
-	for k, val in pairs(def.KeyValues or {}) do npc:SetKeyValue(k, val) end
+	for key, value in pairs(kindDef.KeyValues or {}) do npc:SetKeyValue(key, value) end
 	npc:SetKeyValue("additionalequipment", weapon)
-	if bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), def.Health, weapon end
+	if bot then npc.PBModel, npc.PBHealth, npc.PBWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), kindDef.Health, weapon end
 	Inf.ShimOwner(npc)
 	return npc
 end
 
 local function SpawnSoldier(squad, kind, pos, slot)
-	local def = Inf.Kinds[kind]
-	local weapon = def.Weapons[(slot - 1) % #def.Weapons + 1]
+	local kindDef = Inf.Kinds[kind]
+	local weapon = kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1]
 	local atValue = slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
-	local done = PB.Sched.Span("inf.create")
+	local endSpan = PB.Sched.Span("inf.create")
 	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)
-	done()
+	endSpan()
 	if not npc then return end
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
-	done = PB.Sched.Span("inf.spawn")
+	endSpan = PB.Sched.Span("inf.spawn")
 	npc:Spawn()
 	npc:Activate()
-	done()
+	endSpan()
 	if atValue then Inf.ArmAT(npc, 2) end
-	npc:SetHealth(def.Health)
-	npc:SetMaxHealth(def.Health)
+	npc:SetHealth(kindDef.Health)
+	npc:SetMaxHealth(kindDef.Health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.PB_Squad = squad
@@ -245,7 +245,7 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc.PB_Range = Inf.WeaponRange(npc.PB_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.PB_Range) end
 	npc:SetNWBool("PB_Inf", true) -- clients cap this soldier's client-side corpse (pb_soldier.lua, client block)
-	npc:CallOnRemove("PB_Squad", function(e) Inf.OnMemberGone(e) end)
+	npc:CallOnRemove("PB_Squad", function(ent) Inf.OnMemberGone(ent) end)
 	return npc
 end
 
@@ -254,7 +254,7 @@ end
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
 --- (default: the role's squad size). Returns the squad or nil.
 local SQUAD_RINGS = { 90, 40 }
-function Inf.SpawnSquad(base, at, role, count)
+function Inf.SpawnSquad(base, atPos, role, count)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt())
@@ -267,17 +267,17 @@ function Inf.SpawnSquad(base, at, role, count)
 	Inf.ComposeAT(squad, intel and PB.ATAim.ThreatMix(intel:Threats(CurTime()))) -- nil mix: compose on first contact
 
 	-- In front of the base; where that is walled in (a room), around the walkable node nearest the base.
-	local centers = { at or base:GetPos() + base:GetForward() * 220 }
-	local near = not at and PB.Nav.Ready and PB.Nav.Nearest(base:GetPos())
+	local centers = { atPos or base:GetPos() + base:GetForward() * 220 }
+	local near = not atPos and PB.Nav.Ready and PB.Nav.Nearest(base:GetPos())
 	if near then centers[2] = PB.Nav.Pos[near] end
 	local hull = { mins = Vector(-16, -16, 0), maxs = Vector(16, 16, 72), mask = MASK_NPCSOLID }
 	local spots = PB.NetCheck.SquadSpots(centers, size, SQUAD_RINGS, function(x, y, z)
 		hull.start, hull.endpos = Vector(x, y, z + 40), Vector(x, y, z - 200)
-		local tr = util.TraceHull(hull)
-		return tr.Hit and not tr.StartSolid and tr.HitPos or nil
+		local trace = util.TraceHull(hull)
+		return trace.Hit and not trace.StartSolid and trace.HitPos or nil
 	end)
-	for i, p in ipairs(spots) do
-		local npc = SpawnSoldier(squad, squad.Kind, p + Vector(0, 0, 2), i)
+	for i, spot in ipairs(spots) do
+		local npc = SpawnSoldier(squad, squad.Kind, spot + Vector(0, 0, 2), i)
 		if npc then squad.Members[#squad.Members + 1] = npc end
 	end
 	if #squad.Members == 0 then return end
@@ -287,9 +287,9 @@ function Inf.SpawnSquad(base, at, role, count)
 	squad.Size, squad.Price = #squad.Members, role == "at" and PB.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
-	local done = PB.Sched.Span("inf.relate")
-	for _, n in ipairs(squad.Members) do RelateAll(n, base) end
-	done()
+	local endSpan = PB.Sched.Span("inf.relate")
+	for _, member in ipairs(squad.Members) do RelateAll(member, base) end
+	endSpan()
 	hook.Run("PB_SquadSpawned", squad)
 	return squad
 end
@@ -309,8 +309,8 @@ end
 
 function Inf.RemoveSquad(squad)
 	for i = #squad.Members, 1, -1 do
-		local n = squad.Members[i]
-		if IsValid(n) then n:Remove() end
+		local member = squad.Members[i]
+		if IsValid(member) then member:Remove() end
 	end
 end
 
@@ -373,7 +373,7 @@ function Inf.ArmorKnown(base, now)
 	if intel and PB.ATAim.ThreatMix(intel:Threats(now)) then return true end
 	if not (Inf.ATTargets and Inf.ATHostile) then return false end
 	ArmorProbe.Base = base
-	for _, t in ipairs(Inf.ATTargets(now)) do if Inf.ATHostile(ArmorProbe, t) then return true end end
+	for _, threat in ipairs(Inf.ATTargets(now)) do if Inf.ATHostile(ArmorProbe, threat) then return true end end
 	return false
 end
 
@@ -384,10 +384,10 @@ Inf.WAR_SQUADS_PER_SLOT, Inf.WAR_MAX_SQUADS, Inf.WAR_DEFAULT_UNITS = 2, 8, 4
 
 --- Vehicle slots a base cannot fill: its fair share of the global cap (pb_max_units 0: of WAR_DEFAULT_UNITS), bounded
 --- by its own cap, minus what it fields; 0 while it has a usable roster.
-function Inf.WarSlots(starved, own, global, nb, baseMax)
+function Inf.WarSlots(starved, own, global, baseCount, baseMax)
 	if not starved then return 0 end
 	if global <= 0 then global = Inf.WAR_DEFAULT_UNITS end
-	local share = math.min(math.max(1, math.ceil(global / math.max(nb or 1, 1))), baseMax or math.huge)
+	local share = math.min(math.max(1, math.ceil(global / math.max(baseCount or 1, 1))), baseMax or math.huge)
 	return math.max(0, share - own)
 end
 
@@ -397,26 +397,26 @@ local function SquadsPerBase() return PB.Gov and PB.Gov.SquadsPerBase and PB.Gov
 function Inf.RifleCap(base)
 	local cap = SquadsPerBase()
 	if cap <= 0 then return 0 end
-	local st = base.PBState
-	local free, empty = st and st.FreeSlots or 0, st and st.EmptyCarriers or 0
+	local state = base.PBState
+	local free, empty = state and state.FreeSlots or 0, state and state.EmptyCarriers or 0
 	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT + empty))
 end
 
 --- How many of Units are carriers (Inf.CARRIER_PULL roles) fielded with no squad.
 function Inf.EmptyCarriers(units)
-	local n = 0
-	for _, u in ipairs(units) do
-		if u.Alive and u.Activated and not u.Squad and Inf.CARRIER_PULL[u.Role] then n = n + 1 end
+	local count = 0
+	for _, unit in ipairs(units) do
+		if unit.Alive and unit.Activated and not unit.Squad and Inf.CARRIER_PULL[unit.Role] then count = count + 1 end
 	end
-	return n
+	return count
 end
 
 --- Live soldier cap: the governor-scaled pb_max_npcs plus every base's war squads at the same scale.
 function Inf.NPCCap()
 	local gov = PB.Gov
 	local cap = gov and gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()
-	local per, size, extra = math.max(SquadsPerBase(), 0), PB.CV.SquadSize:GetInt(), 0
-	for _, b in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(b) - per) * size end
+	local perBase, size, extra = math.max(SquadsPerBase(), 0), PB.CV.SquadSize:GetInt(), 0
+	for _, base in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(base) - perBase) * size end
 	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
 end
 
@@ -425,8 +425,8 @@ end
 function Inf.Produce(base, squads, now)
 	if now < (base.PBState.NextSquad or 0) then return end
 	local rifles, teams = 0, 0
-	for _, s in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
-		if s.Captive then elseif s.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end
+	for _, squad in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
+		if squad.Captive then elseif squad.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end
 	end
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
@@ -439,26 +439,26 @@ function Inf.Produce(base, squads, now)
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end
-	local s = Inf.SpawnSquad(base, nil, role)
+	local squad = Inf.SpawnSquad(base, nil, role)
 	base.PBState.NextSquad = now + 8
-	if s then
+	if squad then
 		base:SetPoints(base:GetPoints() - price)
-		squads[#squads + 1] = s
+		squads[#squads + 1] = squad
 	end
 end
 
 -- Escort priority: MBTs first, then the most powerful. One reused list (the commander plans every few seconds).
 local Needy = {}
-local function EscortFirst(a, b)
-	local am, bm = a.Role == "MBT" and 1 or 0, b.Role == "MBT" and 1 or 0
-	if am ~= bm then return am > bm end
-	return (a.Power or 1) > (b.Power or 1)
+local function EscortFirst(first, second)
+	local firstMbt, secondMbt = first.Role == "MBT" and 1 or 0, second.Role == "MBT" and 1 or 0
+	if firstMbt ~= secondMbt then return firstMbt > secondMbt end
+	return (first.Power or 1) > (second.Power or 1)
 end
 --- The base's vehicles that want an escort and have none, best first. The list is reused: read it before the next call.
 function Inf.EscortNeeds(units)
 	for i = #Needy, 1, -1 do Needy[i] = nil end
-	for _, u in ipairs(units) do
-		if u.Activated and u.Alive and not u.Squad and not (u.Order and u.Order.Type == "retreat") then Needy[#Needy + 1] = u end
+	for _, unit in ipairs(units) do
+		if unit.Activated and unit.Alive and not unit.Squad and not (unit.Order and unit.Order.Type == "retreat") then Needy[#Needy + 1] = unit end
 	end
 	table.sort(Needy, EscortFirst)
 	return Needy
@@ -469,20 +469,20 @@ end
 --- hunt), re-aimed when the hunt moves SWEEP_MOVE; none while it holds.
 local SWEEP_MOVE2 = 500 * 500
 Inf.SALVAGE_DETOUR = 1500
-function Inf.AssignSpare(s, z, at)
-	local w = s.Pos and PB.Drop and PB.Drop.NearWreck and PB.Drop.NearWreck(PB.Drop.Wrecks, s.Pos, Inf.SALVAGE_DETOUR)
-	if w then -- a wreck close by: strip it first (sv_drop.lua salvage)
-		if not (s.Order and s.Order.Wreck == w) then Inf.SetOrder(s, { Type = "sweep", Pos = Vector(w.Pos.x, w.Pos.y, w.Pos.z), Wreck = w }) end
+function Inf.AssignSpare(squad, zone, huntPos)
+	local wreck = squad.Pos and PB.Drop and PB.Drop.NearWreck and PB.Drop.NearWreck(PB.Drop.Wrecks, squad.Pos, Inf.SALVAGE_DETOUR)
+	if wreck then -- a wreck close by: strip it first (sv_drop.lua salvage)
+		if not (squad.Order and squad.Order.Wreck == wreck) then Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(wreck.Pos.x, wreck.Pos.y, wreck.Pos.z), Wreck = wreck }) end
 		return
 	end
-	if not IsValid(z) then
-		if not at then return end
-		local o = s.Order
-		if o and o.Type == "sweep" and (o.Pos.x - at.x) ^ 2 + (o.Pos.y - at.y) ^ 2 < SWEEP_MOVE2 then return end
-		Inf.SetOrder(s, { Type = "sweep", Pos = Vector(at.x, at.y, at.z) })
+	if not IsValid(zone) then
+		if not huntPos then return end
+		local order = squad.Order
+		if order and order.Type == "sweep" and (order.Pos.x - huntPos.x) ^ 2 + (order.Pos.y - huntPos.y) ^ 2 < SWEEP_MOVE2 then return end
+		Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(huntPos.x, huntPos.y, huntPos.z) })
 		return
 	end
-	if not (s.Order and s.Order.Zone == z) then Inf.SetOrder(s, { Type = "capture", Zone = z, Pos = z:GetPos() }) end
+	if not (squad.Order and squad.Order.Zone == zone) then Inf.SetOrder(squad, { Type = "capture", Zone = zone, Pos = zone:GetPos() }) end
 end
 
 --- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that
@@ -495,10 +495,10 @@ local LEASH2 = Inf.ESCORT_LEASH * Inf.ESCORT_LEASH
 function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
-		local e = s.Escort
-		if e and s.Pos and e.Pos and s.Pos:DistToSqr(e.Pos) > LEASH2 then
+		local escort = s.Escort
+		if escort and s.Pos and escort.Pos and s.Pos:DistToSqr(escort.Pos) > LEASH2 then
 			Inf.Attach(s, nil)
-			s.LostEscort = e
+			s.LostEscort = escort
 		end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
 		elseif s.Bailed then -- a crew out of its wreck runs home (sv_infantry_ride.lua bail-out)
@@ -509,10 +509,10 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 			local best, bestI, bestD = nil, nil, math.huge
 			local lost = s.LostEscort
 			if lost and not lost.Alive then s.LostEscort, lost = nil, nil end
-			for i, u in ipairs(needy) do
-				local d = u.Pos:DistToSqr(pos)
-				local w = d * (Inf.CARRIER_PULL[u.Role] or 1)
-				if w < bestD and d < 6000 * 6000 and not (u == lost and d > LEASH2) then best, bestI, bestD = u, i, w end
+			for i, unit in ipairs(needy) do
+				local dist = unit.Pos:DistToSqr(pos)
+				local weight = dist * (Inf.CARRIER_PULL[unit.Role] or 1)
+				if weight < bestD and dist < 6000 * 6000 and not (unit == lost and dist > LEASH2) then best, bestI, bestD = unit, i, weight end
 			end
 			if best then
 				table.remove(needy, bestI)
@@ -529,19 +529,19 @@ function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
 	base.PBState.EmptyCarriers = Inf.EmptyCarriers(units)
-	local done = PB.Sched.Span("inf.produce")
+	local endSpan = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
-	done()
-	done = PB.Sched.Span("inf.assign")
+	endSpan()
+	endSpan = PB.Sched.Span("inf.assign")
 	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now, huntAt)
-	done()
+	endSpan()
 end
 
 -- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed
 -- entity that other tables still name, and a dead base's pinner table held whole dead vehicles (pb_debug_mem: 2 MB,
 -- 953 dead-entity keys after wars).
 hook.Add("PB_BaseRemoved", "PB_Infantry", function(base)
-	for _, s in ipairs(Inf.ForBase(base)) do Inf.RemoveSquad(s) end
+	for _, squad in ipairs(Inf.ForBase(base)) do Inf.RemoveSquad(squad) end
 	if Inf.Pinners then Inf.Pinners[base] = nil end
 end)
 
@@ -551,15 +551,15 @@ end)
 -- with vehicles, props or players), lasts CORPSE_TIME s, and at most MAX_CORPSES exist (oldest go first).
 local CORPSE_TIME, MAX_CORPSES = 8, 6
 Inf.Corpses = Inf.Corpses or {}
-hook.Add("CreateEntityRagdoll", "PB_Corpses", function(owner, rag)
-	if not (IsValid(owner) and owner.PB_Squad and IsValid(rag)) then return end
-	rag:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+hook.Add("CreateEntityRagdoll", "PB_Corpses", function(owner, ragdoll)
+	if not (IsValid(owner) and owner.PB_Squad and IsValid(ragdoll)) then return end
+	ragdoll:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
 	local items = Inf.Corpses
 	for i = #items, 1, -1 do if not IsValid(items[i]) then table.remove(items, i) end end
-	items[#items + 1] = rag
+	items[#items + 1] = ragdoll
 	while #items > MAX_CORPSES do
 		local old = table.remove(items, 1)
 		if IsValid(old) then old:Remove() end
 	end
-	SafeRemoveEntityDelayed(rag, CORPSE_TIME)
+	SafeRemoveEntityDelayed(ragdoll, CORPSE_TIME)
 end)
