@@ -477,7 +477,8 @@ end
 
 --- A finer second grid for small ground. HalfExtent: half the longest side of the ground the first grid found; Spacing:
 --- that grid's. Returns the reach and spacing to lay it again with (one coarse cell of margin, at least
---- GRID_FINE_SPACING, a hull's width), or nil when the ground is big (over GRID_FINE_MAX_HALF) or the gain is under 2x.
+--- GRID_FINE_SPACING, a hull's width), or nil when the ground is big (over GRID_FINE_MAX_HALF) and whole (not
+--- InPieces: the first grid's largest piece is most of it), or the gain is under 2x.
 Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
 -- Small ground a vehicle hull leaves in pieces, or a grid that is not where players spawn (a top-down grid sees one
 -- surface a column: roofs, on an indoor map), is fought over on foot: links are tested with a soldier's box (FOOT_MINS,
@@ -568,8 +569,8 @@ local function Largest(g)
 	for i = 1, n do if sizes[i] > best then best = sizes[i] end end
 	return best
 end
-function Nav.GridRefine(halfExtent, spacing)
-	if not halfExtent or halfExtent <= 0 or halfExtent > Nav.GRID_FINE_MAX_HALF then return nil end
+function Nav.GridRefine(halfExtent, spacing, inPieces)
+	if not halfExtent or halfExtent <= 0 or (halfExtent > Nav.GRID_FINE_MAX_HALF and not inPieces) then return nil end
 	local reach = halfExtent + spacing
 	local fine = math.max(Nav.GRID_FINE_SPACING, math.ceil(reach / GRID_HALF_MAX))
 	if fine > spacing * 0.5 then return nil end
@@ -686,7 +687,7 @@ local function BuildFromGrid()
 			local q = g.Pos[n]
 			x0, x1, y0, y1 = math.min(x0, q.x), math.max(x1, q.x), math.min(y0, q.y), math.max(y1, q.y)
 		end
-		local fineReach, fineSpacing = Nav.GridRefine(math.max(x1 - x0, y1 - y0) / 2, spacing)
+		local fineReach, fineSpacing = Nav.GridRefine(math.max(x1 - x0, y1 - y0) / 2, spacing, Largest(g) < g.Count * Nav.FOOT_MAIN_SHARE)
 		if fineReach then
 			fineMid, fineHalf = Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing)
 			local fine = Lay(fineMid, fineHalf, fineSpacing)

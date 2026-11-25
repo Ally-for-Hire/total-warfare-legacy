@@ -86,6 +86,11 @@ return function(check, root)
 	check(r2 ~= nil and s2 < 420 and (2 * math.ceil(r2 / s2) + 1) ^ 2 <= 160 * 160, "grid refine: a mid-sized map too, within the sample budget")
 	check(nav.GridRefine(20000, 420) == nil and nav.GridRefine(30000, 840) == nil, "grid refine: a big map keeps its first grid")
 	check(nav.GridRefine(0, 420) == nil and nav.GridRefine(nil, 420) == nil, "grid refine: no ground, no second pass")
+	-- Wider ground earns the finer grid when the first one is in pieces (dm_paincity2_v2: 150 nodes in 74 pieces,
+	-- gm_bunker_escape: 245 in 78), as long as the finer grid is still at least twice as fine.
+	local r3, s3 = nav.GridRefine(8000, 420, true)
+	check(nav.GridRefine(8000, 420) == nil and r3 ~= nil and s3 <= 210 and nav.GridRefine(20000, 420, true) == nil,
+		"grid refine: mid-sized ground in pieces is sampled again; whole, or too big to gain, it is not")
 	-- Ground too small to drive on is walked: its links are tested with a soldier's box, not a vehicle's.
 	-- Decided by what the grid shows, not by size: a vehicle-hull grid in pieces (largest under 0.4 of it) that a
 	-- soldier's box at least doubles (ttt_roy_the_ship: 117 nodes in 53 pieces, the largest 18).

@@ -89,6 +89,25 @@ local function Fire(npc, squad, t, now, cool)
 	done()
 end
 
+-- A launch is held while the shooter or a soldier of a side his is not at war with stands where the warhead lands.
+local BLAST_HOLD = 250
+local Friends = {}
+local function BlastClear(npc, squad, at)
+	local n = 0
+	for _, s in ipairs(Inf.Squads) do
+		if not PB.BasesHostile(s.Base, squad.Base) then
+			for _, o in ipairs(s.Members) do
+				if o ~= npc and IsValid(o) then
+					n = n + 1
+					Friends[n] = o:GetPos()
+				end
+			end
+		end
+	end
+	for i = #Friends, n + 1, -1 do Friends[i] = nil end
+	return PB.NetCheck.BlastClear(at, npc:GetPos(), Friends, BLAST_HOLD)
+end
+
 local Buf, Q = {}, {}
 PB.Sched.Every("infantry_at", 1, function(now)
 	local cands
@@ -119,14 +138,15 @@ PB.Sched.Every("infantry_at", 1, function(now)
 			if not c then break end
 			c.S = -1
 			local t = c.T
-			if Visible(eye, t.P) then
+			local seen = Visible(eye, t.P)
+			if seen and BlastClear(npc, squad, t.P) then
 				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(t.Role) and "light" or "armor") end -- no intel at spawn
 				local done = PB.Sched.Span("at.fire") -- spans: slow-tick records name the costly step (rare events only)
 				Fire(npc, squad, t, now, cool)
 				done()
 				return
 			end
-			first = first or t.P
+			if not seen then first = first or t.P end
 		end
 		if first then local done = PB.Sched.Span("at.seek") Inf.SeekShot(npc, squad, first, now) done() end
 	end)

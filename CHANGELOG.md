@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Anti-tank soldiers no longer fire when the warhead would land on themselves or their own side.
+- Dense city and bunker maps get a finer driving network, so vehicles find more routes and more zones fit.
 - Indoor and multi-level maps (offices, ships, bunkers) now get a connected walking network built outward from the player spawns, so both armies field infantry, zones appear inside, and soldiers stop walking into the floor above.
 - Maps with a very thick sky ceiling had no navigation, so no war could start; PB's driving grid now finds the ground under it.
 - Very small maps now get capture zones (zone size and spacing follow the distance between the bases), and a small map too cramped for vehicles is fought by infantry that can use its corridors and stairs.

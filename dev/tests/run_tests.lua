@@ -1203,6 +1203,12 @@ do
 		Check(#Spots == 4 and math.abs(Spots[1].x - 1000) <= 40, "infantry: a squad forms at the next center, on a tighter ring, when the first is walled in (" .. #Spots .. ")")
 		Check(#NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function(x, y, z) return { x = x, y = y, z = z } end) == 4
 			and #NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function() return nil end) == 0, "infantry: open ground uses the first ring; nowhere gives none")
+		-- An anti-tank soldier holds his launch when the warhead would land on him or his own side (cramped maps:
+		-- gm_bunker_escape lost 12 of 26 soldiers to their own missiles).
+		local T, Me = { x = 1000, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }
+		Check(NC.BlastClear(T, Me, { { x = 0, y = 50, z = 0 } }, 250) == true and NC.BlastClear(T, Me, { { x = 900, y = 0, z = 0 } }, 250) == false
+			and NC.BlastClear({ x = 200, y = 0, z = 0 }, Me, {}, 250) == false and NC.BlastClear(T, Me, {}, 250) == true,
+			"infantry: no launch onto a friend or from inside the blast")
 		Top, Bottom = NC.LegProbe(225, nil)
 		Check(Top == 225 + 200 and Bottom == 225 - 400, "infantry: open sky or a slope keeps the tall probe, about the leg's own height")
 	end

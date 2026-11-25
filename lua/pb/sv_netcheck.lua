@@ -317,6 +317,18 @@ function NC.SquadSpots(centers, size, rings, fit)
 	return spots
 end
 
+--- Whether a warhead landing on Target is safe to launch: neither Shooter nor any of Friends (positions) within Radius.
+function NC.BlastClear(target, shooter, friends, radius)
+	local r2 = radius * radius
+	local function Near(p)
+		local dx, dy, dz = p.x - target.x, p.y - target.y, p.z - target.z
+		return dx * dx + dy * dy + dz * dz < r2
+	end
+	if Near(shooter) then return false end
+	for i = 1, #friends do if Near(friends[i]) then return false end end
+	return true
+end
+
 --- The down-probe for a leg point's ground: its top and bottom. LegZ: the leg's height on the line to the goal;
 --- CeilingZ: what is over the leg at chest height, nil for nothing within reach (or the chest point is in the ground:
 --- a slope).
