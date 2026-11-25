@@ -6,111 +6,111 @@
 
 PB = PB or {}
 PB.Live = PB.Live or {}
-local L = PB.Live
-L.Errors = L.Errors or {}
-local CV = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 10 s for dev/tools/live.py.", 0, 1)
+local Live = PB.Live
+Live.Errors = Live.Errors or {}
+local LiveCvar = CreateConVar("pb_live", "0", FCVAR_ARCHIVE, "1 = write data/pb_live/report.json every 10 s for dev/tools/live.py.", 0, 1)
 local REPORT_EVERY, MAX_ERRORS, MAX_SEATS = 10, 40, 8 -- 10 s windows: a 60 s mean hid the bursts a player feels
 local SysTime, max, floor = SysTime, math.max, math.floor
 
-local function Reset() L.Ticks, L.TickSum, L.TickMax, L.Over50, L.Over100, L.TeamKills, L.Since = 0, 0, 0, 0, 0, 0, CurTime() end
-if not L.Since then Reset() end
+local function Reset() Live.Ticks, Live.TickSum, Live.TickMax, Live.Over50, Live.Over100, Live.TeamKills, Live.Since = 0, 0, 0, 0, 0, 0, CurTime() end
+if not Live.Since then Reset() end
 
 -- Server frame health between reports (wall time between ticks: what the player feels as lag).
-local LastT
+local LastTickAt
 hook.Add("Tick", "PB_LiveTick", function()
-	if not CV:GetBool() then LastT = nil return end
+	if not LiveCvar:GetBool() then LastTickAt = nil return end
 	local now = SysTime()
-	if LastT then
-		local ms = (now - LastT) * 1000
-		L.Ticks, L.TickSum, L.TickMax = L.Ticks + 1, L.TickSum + ms, max(L.TickMax, ms)
-		if ms > 50 then L.Over50 = L.Over50 + 1 end
-		if ms > 100 then L.Over100 = L.Over100 + 1 end
+	if LastTickAt then
+		local ms = (now - LastTickAt) * 1000
+		Live.Ticks, Live.TickSum, Live.TickMax = Live.Ticks + 1, Live.TickSum + ms, max(Live.TickMax, ms)
+		if ms > 50 then Live.Over50 = Live.Over50 + 1 end
+		if ms > 100 then Live.Over100 = Live.Over100 + 1 end
 	end
-	LastT = now
+	LastTickAt = now
 end)
 
 -- Lua errors, deduplicated by their first line; PB's own are flagged.
 hook.Add("OnLuaError", "PB_Live", function(err, realm, stack, name)
-	if not CV:GetBool() then return end
+	if not LiveCvar:GetBool() then return end
 	local text = tostring(err)
 	local key = text:sub(1, 140)
-	local e = L.Errors[key]
-	if not e then
-		if table.Count(L.Errors) >= MAX_ERRORS then return end
-		local top = type(stack) == "table" and type(stack[1]) == "table" and (stack[1].File or stack[1].short_src) or ""
-		local low = string.lower(text .. " " .. tostring(top) .. " " .. tostring(name))
-		e = { Text = text:sub(1, 300), Addon = tostring(name or ""), Realm = tostring(realm or ""), N = 0, PB = low:find("pb_npc_bases", 1, true) ~= nil or low:find("lua/pb/", 1, true) ~= nil, First = floor(CurTime()) }
-		L.Errors[key] = e
+	local entry = Live.Errors[key]
+	if not entry then
+		if table.Count(Live.Errors) >= MAX_ERRORS then return end
+		local topFile = type(stack) == "table" and type(stack[1]) == "table" and (stack[1].File or stack[1].short_src) or ""
+		local lowerText = string.lower(text .. " " .. tostring(topFile) .. " " .. tostring(name))
+		entry = { Text = text:sub(1, 300), Addon = tostring(name or ""), Realm = tostring(realm or ""), N = 0, PB = lowerText:find("pb_npc_bases", 1, true) ~= nil or lowerText:find("lua/pb/", 1, true) ~= nil, First = floor(CurTime()) }
+		Live.Errors[key] = entry
 	end
-	e.N, e.Last = e.N + 1, floor(CurTime())
+	entry.N, entry.Last = entry.N + 1, floor(CurTime())
 end)
 
 -- Team kills: a soldier or vehicle killed by its own side.
-local function SideOf(e)
-	if not IsValid(e) then return end
-	if e.PB_Squad then return e.PB_Squad.Base end
-	if e.PB_Unit then return e.PB_Unit.Base end
-	if e.PB_ATM then return e.PB_ATM.Squad and e.PB_ATM.Squad.Base end
+local function SideOf(ent)
+	if not IsValid(ent) then return end
+	if ent.PB_Squad then return ent.PB_Squad.Base end
+	if ent.PB_Unit then return ent.PB_Unit.Base end
+	if ent.PB_ATM then return ent.PB_ATM.Squad and ent.PB_ATM.Squad.Base end
 end
 hook.Remove("OnNPCKilled", "PB_LiveTK")
-hook.Add("PB_NPCKilled", "PB_LiveTK", function(npc, att, inf)
-	if not (CV:GetBool() and npc.PB_Squad) then return end
-	local s = SideOf(att) or SideOf(inf)
-	if s and not PB.BasesHostile(s, npc.PB_Squad.Base) then L.TeamKills = L.TeamKills + 1 end
+hook.Add("PB_NPCKilled", "PB_LiveTK", function(npc, attacker, inflictor)
+	if not (LiveCvar:GetBool() and npc.PB_Squad) then return end
+	local side = SideOf(attacker) or SideOf(inflictor)
+	if side and not PB.BasesHostile(side, npc.PB_Squad.Base) then Live.TeamKills = Live.TeamKills + 1 end
 end)
-hook.Add("PB_UnitDied", "PB_LiveTK", function(u, k)
-	if CV:GetBool() and k and k ~= u and not PB.BasesHostile(k.Base, u.Base) then L.TeamKills = L.TeamKills + 1 end
+hook.Add("PB_UnitDied", "PB_LiveTK", function(unit, killer)
+	if LiveCvar:GetBool() and killer and killer ~= unit and not PB.BasesHostile(killer.Base, unit.Base) then Live.TeamKills = Live.TeamKills + 1 end
 end)
 
 --- Why a player's own seat would refuse them, without asking hooks (no side effects): ACF crew and legality state.
 local function SeatState(ply, seat)
-	local s = { Class = seat:GetClass(), Model = seat:GetModel(), PB = seat.PB_Unit ~= nil }
-	local con = seat.CFW_GetContraption and seat:CFW_GetContraption()
-	if con then
-		s.AllCrewKilled = con.ACF_AllCrewKilled or false
+	local state = { Class = seat:GetClass(), Model = seat:GetModel(), PB = seat.PB_Unit ~= nil }
+	local contraption = seat.CFW_GetContraption and seat:CFW_GetContraption()
+	if contraption then
+		state.AllCrewKilled = contraption.ACF_AllCrewKilled or false
 		local crews, unlinked = 0, 0
-		for e in pairs(con.ents or {}) do
-			if IsValid(e) and e:GetClass() == "acf_crew" then
+		for ent in pairs(contraption.ents or {}) do
+			if IsValid(ent) and ent:GetClass() == "acf_crew" then
 				crews = crews + 1
-				if not next(e.Targets or {}) then unlinked = unlinked + 1 end
+				if not next(ent.Targets or {}) then unlinked = unlinked + 1 end
 			end
 		end
-		s.Crews, s.UnlinkedCrews = crews, unlinked
+		state.Crews, state.UnlinkedCrews = crews, unlinked
 	end
-	s.SeatRestricted = seat:GetTable().ACF_Restricted or false
-	if seat.ACF then s.LegalSeat = seat.ACF.LegalSeat end
-	return s
+	state.SeatRestricted = seat:GetTable().ACF_Restricted or false
+	if seat.ACF then state.LegalSeat = seat.ACF.LegalSeat end
+	return state
 end
 
 --- Asks each CanPlayerEnterVehicle hook on its own which one refuses (explicit command only: hooks may notify).
 local function AskHooks(ply, seat)
 	local out = {}
 	for name, fn in pairs(hook.GetTable().CanPlayerEnterVehicle or {}) do
-		local ok, r = pcall(fn, ply, seat, 0)
-		if not ok then out[tostring(name)] = "error: " .. tostring(r):sub(1, 120)
-		elseif r == false then out[tostring(name)] = "REFUSES" end
+		local ok, verdict = pcall(fn, ply, seat, 0)
+		if not ok then out[tostring(name)] = "error: " .. tostring(verdict):sub(1, 120)
+		elseif verdict == false then out[tostring(name)] = "REFUSES" end
 	end
-	local ok, gm = pcall(function() return GAMEMODE.CanPlayerEnterVehicle and GAMEMODE:CanPlayerEnterVehicle(ply, seat, 0) end)
-	out["(gamemode)"] = ok and tostring(gm) or "error"
+	local ok, gmVerdict = pcall(function() return GAMEMODE.CanPlayerEnterVehicle and GAMEMODE:CanPlayerEnterVehicle(ply, seat, 0) end)
+	out["(gamemode)"] = ok and tostring(gmVerdict) or "error"
 	return out
 end
 
-function L.Build(withHooks)
-	local sched = PB.Sched and PB.Sched.Stats or {}
+function Live.Build(withHooks)
+	local schedStats = PB.Sched and PB.Sched.Stats or {}
 	local function PatchState() -- patch registry: entry name -> true while our replacement is in its slot, else why not
-		local t = {}
-		for _, n in ipairs(PB.Patches and PB.Patches.Order or {}) do
-			t[n] = PB.Patches.Installed(n) or PB.Patches.ByName[n].Why or false
+		local states = {}
+		for _, patchName in ipairs(PB.Patches and PB.Patches.Order or {}) do
+			states[patchName] = PB.Patches.Installed(patchName) or PB.Patches.ByName[patchName].Why or false
 		end
-		return t
+		return states
 	end
-	local r = {
-		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - L.Since),
-		Tick = { N = L.Ticks, AvgMs = L.Ticks > 0 and L.TickSum / L.Ticks or 0, MaxMs = L.TickMax, Over50 = L.Over50, Over100 = L.Over100 },
-		PB = { AvgMs = sched.AvgMs, PeakMs = sched.PeakMs, HeapKB = floor(collectgarbage("count")),
+	local report = {
+		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - Live.Since),
+		Tick = { N = Live.Ticks, AvgMs = Live.Ticks > 0 and Live.TickSum / Live.Ticks or 0, MaxMs = Live.TickMax, Over50 = Live.Over50, Over100 = Live.Over100 },
+		PB = { AvgMs = schedStats.AvgMs, PeakMs = schedStats.PeakMs, HeapKB = floor(collectgarbage("count")),
 			-- what the slow PB ticks (over 30 ms) spent their time on, and the GC steps that could not be split
-			Slow = sched.Slow, GcLong = sched.GcLong or 0, GcLongMaxMs = sched.GcLongMaxMs or 0, GcLongLast = sched.GcLongLast, GcCycles = sched.GcCycles or 0 },
-		TeamKills = L.TeamKills, Errors = {}, Units = {}, Players = {},
+			Slow = schedStats.Slow, GcLong = schedStats.GcLong or 0, GcLongMaxMs = schedStats.GcLongMaxMs or 0, GcLongLast = schedStats.GcLongLast, GcCycles = schedStats.GcCycles or 0 },
+		TeamKills = Live.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
 			TurnChanges = PB.Units and PB.Units.TurnChanges or 0, ThrottleChanges = PB.Units and PB.Units.ThrottleChanges or 0, WallReplans = PB.Units and PB.Units.WallReplans or 0, Rearmed = PB.Units and PB.Units.Rearmed or 0, RearmedForward = PB.Units and PB.Units.RearmedForward or 0, Resupplied = PB.Resupply and PB.Resupply.Served or 0,
@@ -121,65 +121,65 @@ function L.Build(withHooks)
 			PPRejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0, PPWorld = PB.ACFGuards and PB.ACFGuards.CPPIWorld or 0,
 			NPCs = PB.Infantry and PB.Infantry.NPCCount and PB.Infantry.NPCCount() or 0,
 			InfantryEngine = PB.CV.InfantryEngine and PB.CV.InfantryEngine:GetInt() or 0, Soldiers = #ents.FindByClass("pb_soldier"),
-			SoldiersFaked = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.WalkD then n = n + 1 end end return n end)(),
-			SoldiersUnseen = (function() local n = 0 for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.PB_Far then n = n + 1 end end return n end)(),
+			SoldiersFaked = (function() local count = 0 for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do if soldier.WalkD then count = count + 1 end end return count end)(),
+			SoldiersUnseen = (function() local count = 0 for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do if soldier.PB_Far then count = count + 1 end end return count end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
 			Anim = PB.LiveAnim and PB.LiveAnim.Last or nil, -- broken animation a human could see (sv_live_anim.lua)
 			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
-			Hooks = (function() local n = 0 for _, t in pairs(hook.GetTable()) do n = n + table.Count(t) end return n end)(),
+			Hooks = (function() local count = 0 for _, hookTable in pairs(hook.GetTable()) do count = count + table.Count(hookTable) end return count end)(),
 		},
 		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks,
 			Last = PB.Paste and PB.Paste.Last, Worst = PB.Paste and PB.Paste.Stats, Spikes = PB.Paste and PB.Paste.Spikes } or nil,
 	}
-	r.GiveUps = PB.Units and PB.Units.GiveUps or {}
-	r.Recycles = PB.Units and PB.Units.Recycles or {}
-	r.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
-	r.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
-	r.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
-	r.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
-	for _, e in pairs(L.Errors) do r.Errors[#r.Errors + 1] = e end
-	table.sort(r.Errors, function(a, b) return a.N > b.N end)
-	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
-		if u.Alive then
-			r.Units[#r.Units + 1] = { Name = u.Entry and u.Entry.Name, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Why = u.Why,
-				Stuck = u.StuckTotal, FF = u.FFHeld, Hold = u.InHold or false, Casemate = u.Casemate, Dormant = u.Dormant or false, Fake = u.Fake or false, UnseenS = u.LastSeen and math.floor(CurTime() - u.LastSeen) or -1, Ghost = u.Ghost or false, GhostDist = math.floor(u.GhostDist or 0),
-				SleptS = math.floor((u.SleptTotal or 0) + (u.Dormant and CurTime() - (u.SleptAt or CurTime()) or 0)) }
+	report.GiveUps = PB.Units and PB.Units.GiveUps or {}
+	report.Recycles = PB.Units and PB.Units.Recycles or {}
+	report.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
+	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
+	report.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
+	report.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
+	for _, errEntry in pairs(Live.Errors) do report.Errors[#report.Errors + 1] = errEntry end
+	table.sort(report.Errors, function(first, second) return first.N > second.N end)
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		if unit.Alive then
+			report.Units[#report.Units + 1] = { Name = unit.Entry and unit.Entry.Name, Base = IsValid(unit.Base) and unit.Base:GetFactionName() or "?", Why = unit.Why,
+				Stuck = unit.StuckTotal, FF = unit.FFHeld, Hold = unit.InHold or false, Casemate = unit.Casemate, Dormant = unit.Dormant or false, Fake = unit.Fake or false, UnseenS = unit.LastSeen and math.floor(CurTime() - unit.LastSeen) or -1, Ghost = unit.Ghost or false, GhostDist = math.floor(unit.GhostDist or 0),
+				SleptS = math.floor((unit.SleptTotal or 0) + (unit.Dormant and CurTime() - (unit.SleptAt or CurTime()) or 0)) }
 		end
 	end
-	r.Focused = true
-	for _, ply in ipairs(player.GetHumans()) do if ply:GetInfoNum("pb_live_focus", 1) == 0 then r.Focused = false end end
+	report.Focused = true
+	for _, ply in ipairs(player.GetHumans()) do if ply:GetInfoNum("pb_live_focus", 1) == 0 then report.Focused = false end end
 	for _, ply in ipairs(player.GetHumans()) do
-		local p = { Name = ply:Nick(), InVehicle = ply:InVehicle(), Seats = {} }
-		for _, e in ipairs(ents.GetAll()) do
-			if #p.Seats >= MAX_SEATS then break end
-			if e:IsVehicle() and e.CPPIGetOwner and e:CPPIGetOwner() == ply then
-				local s = SeatState(ply, e)
-				if withHooks then s.Hooks = AskHooks(ply, e) end
-				p.Seats[#p.Seats + 1] = s
+		local humanInfo = { Name = ply:Nick(), InVehicle = ply:InVehicle(), Seats = {} }
+		for _, ent in ipairs(ents.GetAll()) do
+			if #humanInfo.Seats >= MAX_SEATS then break end
+			if ent:IsVehicle() and ent.CPPIGetOwner and ent:CPPIGetOwner() == ply then
+				local seatState = SeatState(ply, ent)
+				if withHooks then seatState.Hooks = AskHooks(ply, ent) end
+				humanInfo.Seats[#humanInfo.Seats + 1] = seatState
 			end
 		end
-		r.Players[#r.Players + 1] = p
+		report.Players[#report.Players + 1] = humanInfo
 	end
-	return r
+	return report
 end
 
-function L.Write(withHooks)
+function Live.Write(withHooks)
 	file.CreateDir("pb_live")
-	file.Write("pb_live/report.json", util.TableToJSON(L.Build(withHooks), true))
+	file.Write("pb_live/report.json", util.TableToJSON(Live.Build(withHooks), true))
 	Reset()
 end
 
-timer.Create("PB_LiveReport", REPORT_EVERY, 0, function() if CV:GetBool() then L.Write(false) end end)
+timer.Create("PB_LiveReport", REPORT_EVERY, 0, function() if LiveCvar:GetBool() then Live.Write(false) end end)
 
 --- Every seat and crew entity with its prop-protection owner (who owns what decides links, armour and entry).
 local function Owners()
 	local out = {}
-	for _, e in ipairs(ents.GetAll()) do
-		if e:IsVehicle() or e:GetClass() == "acf_crew" then
-			local o = e.CPPIGetOwner and e:CPPIGetOwner()
-			local np = NADMOD and NADMOD.Props and NADMOD.Props[e:EntIndex()]
-			out[#out + 1] = { Ent = tostring(e), Owner = tostring(o), Nadmod = np and tostring(np.Name) or "none", PB = e.PB_Unit ~= nil,
-				Links = e:GetClass() == "acf_crew" and table.Count(e.Targets or {}) or nil, Spawner = tostring(e.PB_LiveSpawner) }
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent:IsVehicle() or ent:GetClass() == "acf_crew" then
+			local owner = ent.CPPIGetOwner and ent:CPPIGetOwner()
+			local nadmodProp = NADMOD and NADMOD.Props and NADMOD.Props[ent:EntIndex()]
+			out[#out + 1] = { Ent = tostring(ent), Owner = tostring(owner), Nadmod = nadmodProp and tostring(nadmodProp.Name) or "none", PB = ent.PB_Unit ~= nil,
+				Links = ent:GetClass() == "acf_crew" and table.Count(ent.Targets or {}) or nil, Spawner = tostring(ent.PB_LiveSpawner) }
 			if #out >= 60 then break end
 		end
 	end
@@ -190,85 +190,85 @@ end
 -- awake physics objects: what the physics solver is actually simulating) and the engine's own server frame time.
 local PROF_EVENTS = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
 	"EntityTakeDamage", "OnEntityCreated", "PlayerThink", "PhysicsCollide", "Tick" }
-local function FrameMs() if engine.ServerFrameTime then local a, b = engine.ServerFrameTime() return a * 1000, (b or 0) * 1000 end return -1, -1 end
-function L.Profile(seconds, done)
-	for _, s in ipairs(L.ProfSaved or {}) do hook.Add(s[1], s[2], s[3]) end -- a run that died left its wrappers
+local function FrameMs() if engine.ServerFrameTime then local avgSec, stdSec = engine.ServerFrameTime() return avgSec * 1000, (stdSec or 0) * 1000 end return -1, -1 end
+function Live.Profile(seconds, done)
+	for _, savedHook in ipairs(Live.ProfSaved or {}) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end -- a run that died left its wrappers
 	local saved, cost, calls = {}, {}, {}
-	L.ProfSaved = saved
+	Live.ProfSaved = saved
 	local seen = {}
-	for _, ev in ipairs(PROF_EVENTS) do
-		if not seen[ev] then
-			seen[ev] = true
-			for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
+	for _, eventName in ipairs(PROF_EVENTS) do
+		if not seen[eventName] then
+			seen[eventName] = true
+			for name, fn in pairs(table.Copy(hook.GetTable()[eventName] or {})) do
 				-- Only hooks named by a string: a hook keyed by an object (an entity) is called with that object as self,
 				-- and re-adding a wrapper under such a key broke ACF crew live (every crew Think errored until a map
 				-- reload, with DLib's hook library). Object-keyed hooks are left alone and not profiled.
 				if isfunction(fn) and isstring(name) and name ~= "PB_LiveTick" then
-					local key = ev .. " / " .. tostring(name)
-					saved[#saved + 1] = { ev, name, fn }
-					hook.Add(ev, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
-						local t = SysTime()
+					local key = eventName .. " / " .. tostring(name)
+					saved[#saved + 1] = { eventName, name, fn }
+					hook.Add(eventName, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
+						local callStart = SysTime()
 						local a, b, c, d, e, f = fn(...)
-						cost[key], calls[key] = (cost[key] or 0) + (SysTime() - t), (calls[key] or 0) + 1
+						cost[key], calls[key] = (cost[key] or 0) + (SysTime() - callStart), (calls[key] or 0) + 1
 						return a, b, c, d, e, f
 					end)
 				end
 			end
 		end
 	end
-	local f0 = FrameMs()
-	local t0, ticks = SysTime(), 0
+	local frameMsBefore = FrameMs()
+	local windowStart, ticks = SysTime(), 0
 	hook.Add("Tick", "PB_LiveProfTicks", function() ticks = ticks + 1 end)
 	timer.Simple(seconds, function()
-		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
-		L.ProfSaved = nil
+		for _, savedHook in ipairs(saved) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end
+		Live.ProfSaved = nil
 		hook.Remove("Tick", "PB_LiveProfTicks")
-		local wall = SysTime() - t0
+		local wall = SysTime() - windowStart
 		local hooks = {}
-		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / seconds, Calls = calls[k] } end
-		table.sort(hooks, function(a, b) return a.MsPerSec > b.MsPerSec end)
+		for hookKey, totalSec in pairs(cost) do hooks[#hooks + 1] = { Hook = hookKey, MsPerSec = totalSec * 1000 / seconds, Calls = calls[hookKey] } end
+		table.sort(hooks, function(first, second) return first.MsPerSec > second.MsPerSec end)
 		local hookSum = 0
-		for _, h in ipairs(hooks) do hookSum = hookSum + h.MsPerSec end
+		for _, hookRow in ipairs(hooks) do hookSum = hookSum + hookRow.MsPerSec end
 		while #hooks > 25 do table.remove(hooks) end
 		local classes, awake, awakeBy, total = {}, 0, {}, 0
-		for _, e in ipairs(ents.GetAll()) do
+		for _, ent in ipairs(ents.GetAll()) do
 			total = total + 1
-			local c = e:GetClass()
-			classes[c] = (classes[c] or 0) + 1
-			local p = e:GetPhysicsObject()
-			if IsValid(p) and p:IsMotionEnabled() and not p:IsAsleep() then
+			local className = ent:GetClass()
+			classes[className] = (classes[className] or 0) + 1
+			local phys = ent:GetPhysicsObject()
+			if IsValid(phys) and phys:IsMotionEnabled() and not phys:IsAsleep() then
 				awake = awake + 1
-				awakeBy[c] = (awakeBy[c] or 0) + 1
+				awakeBy[className] = (awakeBy[className] or 0) + 1
 			end
 		end
-		local function Top(t, n)
-			local l2 = {}
-			for k, v in pairs(t) do l2[#l2 + 1] = { k, v } end
-			table.sort(l2, function(a, b) return a[2] > b[2] end)
-			while #l2 > n do table.remove(l2) end
-			return l2
+		local function Top(counts, limit)
+			local sortedRows = {}
+			for countKey, countValue in pairs(counts) do sortedRows[#sortedRows + 1] = { countKey, countValue } end
+			table.sort(sortedRows, function(first, second) return first[2] > second[2] end)
+			while #sortedRows > limit do table.remove(sortedRows) end
+			return sortedRows
 		end
-		local f1, f1s = FrameMs()
+		local frameMsAfter, frameStdAfter = FrameMs()
 		done({ Seconds = seconds, Hooks = hooks, Entities = total, Classes = Top(classes, 20), Awake = awake, AwakeBy = Top(awakeBy, 15),
-			ServerFrameMs = f1, ServerFrameStdMs = f1s, ServerFrameMsBefore = f0, TicksPerSec = ticks / wall, TickRate = 1 / engine.TickInterval(),
+			ServerFrameMs = frameMsAfter, ServerFrameStdMs = frameStdAfter, ServerFrameMsBefore = frameMsBefore, TicksPerSec = ticks / wall, TickRate = 1 / engine.TickInterval(),
 			HooksMsPerSec = hookSum,
 			NPCs = #ents.FindByClass("npc_*"), Ragdolls = #ents.FindByClass("prop_ragdoll") })
 	end)
 end
 
 -- Who spawned what (sandbox's own record, independent of prop protection).
-hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(ply, e) e.PB_LiveSpawner = ply end)
+hook.Add("PlayerSpawnedVehicle", "PB_LiveSpawner", function(ply, vehicle) vehicle.PB_LiveSpawner = ply end)
 
 -- Probes (pb_live_report <name> [args]): each writes its own data/pb_live/<name>.json or console lines. Read-only unless
 -- its note says otherwise.
 local Probes = {}
-L.Probes = Probes
+Live.Probes = Probes
 
 Probes.prof = function(ply, args)
 	MsgN("[PB-live] profiling 5 s ...")
-	L.Profile(5, function(r)
+	Live.Profile(5, function(profile)
 		file.CreateDir("pb_live")
-		file.Write("pb_live/prof.json", util.TableToJSON(r, true))
+		file.Write("pb_live/prof.json", util.TableToJSON(profile, true))
 		MsgN("[PB-live] profile written: data/pb_live/prof.json")
 	end)
 end
@@ -281,77 +281,77 @@ Probes.pastetest = function(ply, args)
 	if not (IsValid(host) and AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then MsgN("[PB-live] pastetest: no player or AdvDupe2") return end
 	local pick
 	if args[2] == "file" then -- a player's own dupe file under data/: pastetest file advdupe2/<path>.txt
-		local rel = table.concat(args, " ", 3)
-		pick = { Name = rel, File = rel, Root = "DATA" }
+		local relPath = table.concat(args, " ", 3)
+		pick = { Name = relPath, File = relPath, Root = "DATA" }
 	end
-	for _, e in pairs(PB.Vehicles.Library or {}) do if not pick and e.Name == "T-85M" then pick = e end end
-	for _, e in pairs(PB.Vehicles.Library or {}) do if not pick and e.Role == "MBT" then pick = e end end
+	for _, libEntry in pairs(PB.Vehicles.Library or {}) do if not pick and libEntry.Name == "T-85M" then pick = libEntry end end
+	for _, libEntry in pairs(PB.Vehicles.Library or {}) do if not pick and libEntry.Role == "MBT" then pick = libEntry end end
 	local raw = pick and file.Read(pick.File or pick.ID, pick.Root or "DATA")
 	local dupe = raw and PB.Codec.Decode(raw)
 	if not dupe then MsgN("[PB-live] pastetest: no dupe") return end
 	local bare = args[2] == "bare"
-	local meta, g = FindMetaTable("Entity"), PB.ACFGuards
-	local wrapped = bare and g and g.CPPIOriginal and meta.CPPISetOwner == g.CPPIGuarded
-	if wrapped then meta.CPPISetOwner = g.CPPIOriginal end
+	local entityMeta, guards = FindMetaTable("Entity"), PB.ACFGuards
+	local wrapped = bare and guards and guards.CPPIOriginal and entityMeta.CPPISetOwner == guards.CPPIGuarded
+	if wrapped then entityMeta.CPPISetOwner = guards.CPPIOriginal end
 	local where = host:GetPos() + host:GetForward() * 700 + Vector(0, 0, 80)
 	local ok, created = pcall(AdvDupe2.duplicator.Paste, host, dupe.Entities, dupe.Constraints or {}, where, Angle(0, host:EyeAngles().y, 0), nil, true)
-	if wrapped then meta.CPPISetOwner = g.CPPIGuarded end
+	if wrapped then entityMeta.CPPISetOwner = guards.CPPIGuarded end
 	if not ok then MsgN("[PB-live] pastetest: paste error " .. tostring(created)) return end
 	timer.Simple(3, function()
-		local r = { Dupe = pick.Name, Bare = bare, Ents = 0, Crews = 0, CrewsUnlinked = 0, Guns = 0, GunsNoAmmo = 0, Convexes = 0,
+		local report = { Dupe = pick.Name, Bare = bare, Ents = 0, Crews = 0, CrewsUnlinked = 0, Guns = 0, GunsNoAmmo = 0, Convexes = 0,
 			DefaultConvexes = 0, NoEntityMods = 0, NotOwned = 0, ArmorMeshMods = 0 }
-		for _, e in pairs(created or {}) do
-			if IsValid(e) then
-				r.Ents = r.Ents + 1
-				local c = e:GetClass()
-				if c == "acf_crew" then r.Crews = r.Crews + 1 if not next(e.Targets or {}) then r.CrewsUnlinked = r.CrewsUnlinked + 1 end end
-				if c == "acf_gun" then r.Guns = r.Guns + 1 if not next(e.Crates or {}) then r.GunsNoAmmo = r.GunsNoAmmo + 1 end end
-				local m = e.ACF_Volumetric_Mesh
-				for _, cv in ipairs(m and m.Convexes or {}) do
-					r.Convexes = r.Convexes + 1
-					if cv.Material == nil or cv.Material == "Default" then r.DefaultConvexes = r.DefaultConvexes + 1 end
+		for _, ent in pairs(created or {}) do
+			if IsValid(ent) then
+				report.Ents = report.Ents + 1
+				local className = ent:GetClass()
+				if className == "acf_crew" then report.Crews = report.Crews + 1 if not next(ent.Targets or {}) then report.CrewsUnlinked = report.CrewsUnlinked + 1 end end
+				if className == "acf_gun" then report.Guns = report.Guns + 1 if not next(ent.Crates or {}) then report.GunsNoAmmo = report.GunsNoAmmo + 1 end end
+				local volMesh = ent.ACF_Volumetric_Mesh
+				for _, convex in ipairs(volMesh and volMesh.Convexes or {}) do
+					report.Convexes = report.Convexes + 1
+					if convex.Material == nil or convex.Material == "Default" then report.DefaultConvexes = report.DefaultConvexes + 1 end
 				end
-				if not e.EntityMods or not next(e.EntityMods) then r.NoEntityMods = r.NoEntityMods + 1 end
-				if e.EntityMods and e.EntityMods.ACF_ArmorMesh then r.ArmorMeshMods = r.ArmorMeshMods + 1 end
-				if e.CPPIGetOwner and e:CPPIGetOwner() ~= host then r.NotOwned = r.NotOwned + 1 end
+				if not ent.EntityMods or not next(ent.EntityMods) then report.NoEntityMods = report.NoEntityMods + 1 end
+				if ent.EntityMods and ent.EntityMods.ACF_ArmorMesh then report.ArmorMeshMods = report.ArmorMeshMods + 1 end
+				if ent.CPPIGetOwner and ent:CPPIGetOwner() ~= host then report.NotOwned = report.NotOwned + 1 end
 			end
 		end
 		file.CreateDir("pb_live")
-		file.Write("pb_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(r, true))
+		file.Write("pb_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(report, true))
 		MsgN("[PB-live] pastetest written")
 		-- Dupe entities that did not come out, with the factory's reason (ACF returns nil + why instead of throwing).
-		r.Missing = {}
-		for idx, v in pairs(dupe.Entities) do
-			if not IsValid(created and created[idx]) and #r.Missing < 15 then
+		report.Missing = {}
+		for idx, dupeEnt in pairs(dupe.Entities) do
+			if not IsValid(created and created[idx]) and #report.Missing < 15 then
 				local why = "?"
-				local ec = duplicator.FindEntityClass(v.Class)
-				if ec and ec.Func then
-					local args = {}
-					for i, key in ipairs(ec.Args or {}) do
-						if key == "Pos" or key == "pos" then args[i] = where elseif key == "Angle" or key == "Ang" or key == "ang" then args[i] = Angle()
-						elseif key == "Data" then args[i] = v else args[i] = v[key] end
+				local entClass = duplicator.FindEntityClass(dupeEnt.Class)
+				if entClass and entClass.Func then
+					local ctorArgs = {}
+					for i, key in ipairs(entClass.Args or {}) do
+						if key == "Pos" or key == "pos" then ctorArgs[i] = where elseif key == "Angle" or key == "Ang" or key == "ang" then ctorArgs[i] = Angle()
+						elseif key == "Data" then ctorArgs[i] = dupeEnt else ctorArgs[i] = dupeEnt[key] end
 					end
-					local ok3, ent3, why3 = pcall(ec.Func, host, unpack(args, 1, #(ec.Args or {})))
-					why = ok3 and (IsValid(ent3) and "spawns fine on its own" or tostring(why3)) or ("error: " .. tostring(ent3))
-					if ok3 and IsValid(ent3) then ent3:Remove() end
+					local spawnOk, spawned, spawnWhy = pcall(entClass.Func, host, unpack(ctorArgs, 1, #(entClass.Args or {})))
+					why = spawnOk and (IsValid(spawned) and "spawns fine on its own" or tostring(spawnWhy)) or ("error: " .. tostring(spawned))
+					if spawnOk and IsValid(spawned) then spawned:Remove() end
 				else why = "no duplicator class" end
-				r.Missing[#r.Missing + 1] = { Index = idx, Class = v.Class, Why = why:sub(1, 200) }
+				report.Missing[#report.Missing + 1] = { Index = idx, Class = dupeEnt.Class, Why = why:sub(1, 200) }
 			end
 		end
 		-- Links the dupe asks for that did not take: ask Link() itself why (engine -> gearboxes, gun -> crates).
-		r.LinkRefusals = {}
-		for idx, v in pairs(dupe.Entities) do
-			local e, u = created and created[idx], v.ACF_UserData
-			if IsValid(e) and type(u) == "table" and e.Link and #r.LinkRefusals < 12 then
+		report.LinkRefusals = {}
+		for idx, dupeEnt in pairs(dupe.Entities) do
+			local ent, userData = created and created[idx], dupeEnt.ACF_UserData
+			if IsValid(ent) and type(userData) == "table" and ent.Link and #report.LinkRefusals < 12 then
 				for _, field in ipairs({ "Gearboxes", "Crates", "FuelTanks", "Engines" }) do
-					for _, tIdx in ipairs(type(u[field]) == "table" and u[field] or {}) do
-						local t = created[tIdx]
-						if not IsValid(t) then
-							r.LinkRefusals[#r.LinkRefusals + 1] = { From = v.Class, Field = field, Target = tIdx, Why = "target was not created" }
+					for _, tIdx in ipairs(type(userData[field]) == "table" and userData[field] or {}) do
+						local target = created[tIdx]
+						if not IsValid(target) then
+							report.LinkRefusals[#report.LinkRefusals + 1] = { From = dupeEnt.Class, Field = field, Target = tIdx, Why = "target was not created" }
 						else
-							local ok4, res, message = pcall(e.Link, e, t)
-							if not (ok4 and res) then
-								r.LinkRefusals[#r.LinkRefusals + 1] = { From = v.Class, To = t:GetClass(), Field = field, Why = ok4 and tostring(message) or ("error: " .. tostring(res)) }
+							local linkOk, linkResult, linkMessage = pcall(ent.Link, ent, target)
+							if not (linkOk and linkResult) then
+								report.LinkRefusals[#report.LinkRefusals + 1] = { From = dupeEnt.Class, To = target:GetClass(), Field = field, Why = linkOk and tostring(linkMessage) or ("error: " .. tostring(linkResult)) }
 							end
 						end
 					end
@@ -359,15 +359,15 @@ Probes.pastetest = function(ply, args)
 			end
 		end
 		-- ACF's own verdict on the direct paste, to compare with the tool paste (pastes.json)
-		for _, e in pairs(created or {}) do
-			if IsValid(e) and e:GetClass() == "acf_baseplate" and ACF and ACF.RunAllBaseplateAutotests then
-				local ok2, res, faults = pcall(ACF.RunAllBaseplateAutotests, e)
-				r.AutotestFaults, r.AutotestFailed = ok2 and faults or -1, {}
-				for _, t in ipairs(ok2 and res or {}) do if not t.OK then r.AutotestFailed[t.Test.ID] = istable(t.Results) and #t.Results or 1 end end
+		for _, ent in pairs(created or {}) do
+			if IsValid(ent) and ent:GetClass() == "acf_baseplate" and ACF and ACF.RunAllBaseplateAutotests then
+				local autoOk, autoResults, autoFaults = pcall(ACF.RunAllBaseplateAutotests, ent)
+				report.AutotestFaults, report.AutotestFailed = autoOk and autoFaults or -1, {}
+				for _, test in ipairs(autoOk and autoResults or {}) do if not test.OK then report.AutotestFailed[test.Test.ID] = istable(test.Results) and #test.Results or 1 end end
 			end
 		end
-		file.Write("pb_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(r, true))
-		timer.Simple(30, function() for _, e in pairs(created or {}) do if IsValid(e) then e:Remove() end end end)
+		file.Write("pb_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(report, true))
+		timer.Simple(30, function() for _, ent in pairs(created or {}) do if IsValid(ent) then ent:Remove() end end end)
 	end)
 end
 
@@ -376,28 +376,28 @@ Probes.armor = function(ply, args)
 	-- entities whose saved materials (ACF_ArmorMesh) name armour but whose live convexes are all Default: a restore
 	-- that failed, as opposed to a dupe that never had armour data.
 	local out = {}
-	local function Audit(key, e)
-		local m = e.ACF_Volumetric_Mesh
-		if not m then return end
-		local r = out[key] or { Ents = 0, Convexes = 0, Default = 0, NoData = 0, Lost = 0 }
-		out[key] = r
-		r.Ents = r.Ents + 1
-		local def = 0
-		for _, c in ipairs(m.Convexes or {}) do
-			r.Convexes = r.Convexes + 1
-			if c.Material == nil or c.Material == "Default" then r.Default, def = r.Default + 1, def + 1 end
+	local function Audit(key, ent)
+		local volMesh = ent.ACF_Volumetric_Mesh
+		if not volMesh then return end
+		local stats = out[key] or { Ents = 0, Convexes = 0, Default = 0, NoData = 0, Lost = 0 }
+		out[key] = stats
+		stats.Ents = stats.Ents + 1
+		local defCount = 0
+		for _, convex in ipairs(volMesh.Convexes or {}) do
+			stats.Convexes = stats.Convexes + 1
+			if convex.Material == nil or convex.Material == "Default" then stats.Default, defCount = stats.Default + 1, defCount + 1 end
 		end
-		local saved = e.EntityMods and e.EntityMods.ACF_ArmorMesh
-		if not saved and not (e.EntityMods and e.EntityMods.ACF_Armor) then r.NoData = r.NoData + 1 end
-		if saved and saved.Materials and def == #(m.Convexes or {}) and def > 0 then
-			for _, mat in pairs(saved.Materials) do if mat ~= "Default" then r.Lost = r.Lost + 1 break end end
+		local savedMesh = ent.EntityMods and ent.EntityMods.ACF_ArmorMesh
+		if not savedMesh and not (ent.EntityMods and ent.EntityMods.ACF_Armor) then stats.NoData = stats.NoData + 1 end
+		if savedMesh and savedMesh.Materials and defCount == #(volMesh.Convexes or {}) and defCount > 0 then
+			for _, mat in pairs(savedMesh.Materials) do if mat ~= "Default" then stats.Lost = stats.Lost + 1 break end end
 		end
 	end
-	for _, e in ipairs(ents.GetAll()) do
-		if e.PB_Unit then Audit("pb", e)
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent.PB_Unit then Audit("pb", ent)
 		else
-			local o = e.CPPIGetOwner and e:CPPIGetOwner()
-			if IsValid(o) and o:IsPlayer() then Audit("player " .. o:Nick(), e) end
+			local owner = ent.CPPIGetOwner and ent:CPPIGetOwner()
+			if IsValid(owner) and owner:IsPlayer() then Audit("player " .. owner:Nick(), ent) end
 		end
 	end
 	file.CreateDir("pb_live")
@@ -408,21 +408,21 @@ end
 Probes.alloc = function(ply, args)
 	-- Garbage per hook: every per-tick hook of every addon, KB allocated per second (a GC step inside a call can
 	-- make one call negative; only growth is summed). Plus the whole heap's growth rate over the window.
-	local saved, kb, calls, seen = {}, {}, {}, {}
+	local saved, kbByHook, calls, seen = {}, {}, {}, {}
 	local events = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
 		"EntityTakeDamage", "OnEntityCreated", "PhysicsCollide", "PlayerThink", "ACF_OnDamageEntity", "EntityRemoved", "ACF_OnTick" }
-	for _, ev in ipairs(events) do
-		if not seen[ev] then
-			seen[ev] = true
-			for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
+	for _, eventName in ipairs(events) do
+		if not seen[eventName] then
+			seen[eventName] = true
+			for name, fn in pairs(table.Copy(hook.GetTable()[eventName] or {})) do
 				if isfunction(fn) and isstring(name) then -- object-keyed hooks are left alone (see the prof probe)
-					local key = ev .. " / " .. tostring(name)
-					saved[#saved + 1] = { ev, name, fn }
-					hook.Add(ev, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
-						local m = collectgarbage("count")
+					local key = eventName .. " / " .. tostring(name)
+					saved[#saved + 1] = { eventName, name, fn }
+					hook.Add(eventName, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
+						local heapBefore = collectgarbage("count")
 						local a, b, c, d, e, f = fn(...)
-						local g = collectgarbage("count") - m
-						if g > 0 then kb[key] = (kb[key] or 0) + g end
+						local heapDelta = collectgarbage("count") - heapBefore
+						if heapDelta > 0 then kbByHook[key] = (kbByHook[key] or 0) + heapDelta end
 						calls[key] = (calls[key] or 0) + 1
 						return a, b, c, d, e, f
 					end)
@@ -430,22 +430,22 @@ Probes.alloc = function(ply, args)
 			end
 		end
 	end
-	local t0, h0, grown, hLastA = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
+	local windowStart, heapStart, grown, heapLast = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
 	hook.Add("Tick", "PB_LiveAllocHeap", function()
-		local h = collectgarbage("count")
-		if h > hLastA then grown = grown + (h - hLastA) end
-		hLastA = h
+		local heapNow = collectgarbage("count")
+		if heapNow > heapLast then grown = grown + (heapNow - heapLast) end
+		heapLast = heapNow
 	end)
 	timer.Simple(10, function()
-		for _, s2 in ipairs(saved) do hook.Add(s2[1], s2[2], s2[3]) end
+		for _, savedHook in ipairs(saved) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end
 		hook.Remove("Tick", "PB_LiveAllocHeap")
-		local wall = SysTime() - t0
+		local wall = SysTime() - windowStart
 		local out = {}
-		for k, v in pairs(kb) do out[#out + 1] = { Hook = k, KBps = v / wall, Calls = calls[k] } end
-		table.sort(out, function(a, b) return a.KBps > b.KBps end)
+		for hookKey, totalKb in pairs(kbByHook) do out[#out + 1] = { Hook = hookKey, KBps = totalKb / wall, Calls = calls[hookKey] } end
+		table.sort(out, function(first, second) return first.KBps > second.KBps end)
 		while #out > 30 do table.remove(out) end
 		local sum = 0
-		for _, o in ipairs(out) do sum = sum + o.KBps end
+		for _, row in ipairs(out) do sum = sum + row.KBps end
 		file.CreateDir("pb_live")
 		file.Write("pb_live/alloc.json", util.TableToJSON({ HeapGrowthKBps = grown / wall, HooksKBps = sum, Top = out }, true))
 		MsgN("[PB-live] alloc profile written")
@@ -455,34 +455,34 @@ end
 Probes.gc = function(ply, args)
 	-- GC probe: do Vector/Angle userdata carry finalizers, what one full collect costs, and a hitch A/B of the
 	-- collector's step multiplier (default for W s, then 400 for W s; restored after). -> data/pb_live/gc.json
-	local w = tonumber(args[2]) or 90
-	local function HasGC(n) local m = FindMetaTable(n) return m and m.__gc ~= nil or false end
+	local windowSec = tonumber(args[2]) or 90
+	local function HasGC(metaName) local meta = FindMetaTable(metaName) return meta and meta.__gc ~= nil or false end
 	local out = { VectorGC = HasGC("Vector"), AngleGC = HasGC("Angle"), EntityGC = HasGC("Entity"), HeapBeforeMB = math.floor(collectgarbage("count") / 1024) }
-	local t0 = SysTime()
+	local collectStart = SysTime()
 	collectgarbage("collect")
-	out.FullCollectMs = math.floor((SysTime() - t0) * 1000)
+	out.FullCollectMs = math.floor((SysTime() - collectStart) * 1000)
 	out.HeapAfterMB = math.floor(collectgarbage("count") / 1024)
-	local prev = collectgarbage("setstepmul", 200) collectgarbage("setstepmul", prev)
-	out.StepMulDefault = prev
-	local phase, last, res = 1, nil, { { Mul = prev, Over = 0, Worst = 0, Ticks = 0 }, { Mul = 400, Over = 0, Worst = 0, Ticks = 0 } }
+	local prevStepMul = collectgarbage("setstepmul", 200) collectgarbage("setstepmul", prevStepMul)
+	out.StepMulDefault = prevStepMul
+	local phase, lastStamp, abResults = 1, nil, { { Mul = prevStepMul, Over = 0, Worst = 0, Ticks = 0 }, { Mul = 400, Over = 0, Worst = 0, Ticks = 0 } }
 	hook.Add("Tick", "PB_LiveGC", function()
 		local now = SysTime()
-		if last then
-			local r, d = res[phase], (now - last) * 1000
-			r.Ticks = r.Ticks + 1
-			if d > 100 then r.Over = r.Over + 1 end
-			if d > r.Worst then r.Worst = math.floor(d) end
+		if lastStamp then
+			local bucket, ms = abResults[phase], (now - lastStamp) * 1000
+			bucket.Ticks = bucket.Ticks + 1
+			if ms > 100 then bucket.Over = bucket.Over + 1 end
+			if ms > bucket.Worst then bucket.Worst = math.floor(ms) end
 		end
-		last = now
+		lastStamp = now
 	end)
-	MsgN("[PB-live] gc probe: full collect " .. out.FullCollectMs .. " ms; A/B running " .. (w * 2) .. " s")
-	timer.Simple(w, function()
+	MsgN("[PB-live] gc probe: full collect " .. out.FullCollectMs .. " ms; A/B running " .. (windowSec * 2) .. " s")
+	timer.Simple(windowSec, function()
 		phase = 2
 		collectgarbage("setstepmul", 400)
-		timer.Simple(w, function()
+		timer.Simple(windowSec, function()
 			hook.Remove("Tick", "PB_LiveGC")
-			collectgarbage("setstepmul", prev)
-			out.AB = res
+			collectgarbage("setstepmul", prevStepMul)
+			out.AB = abResults
 			file.CreateDir("pb_live")
 			file.Write("pb_live/gc.json", util.TableToJSON(out, true))
 			MsgN("[PB-live] gc probe written")
@@ -493,41 +493,41 @@ end
 Probes.gcspy = function(ply, args)
 	-- Who calls collectgarbage (anything but "count"/no-op reads), how long it takes, and whether the slow ticks
 	-- contained such a call or a heap drop. Wraps the global for W s (default 120). -> data/pb_live/gcspy.json
-	local w = tonumber(args[2]) or 120
+	local windowSec = tonumber(args[2]) or 120
 	if PB.Patches.Installed("live_gcspy") then MsgN("[PB-live] gcspy already running") return end
 	local orig = collectgarbage
-	local calls, inTick, slow, last, lastHeap = {}, false, {}, nil, orig("count")
+	local calls, inTick, slow, lastStamp, lastHeap = {}, false, {}, nil, orig("count")
 	local function Spy(opt, ...)
 		if opt == "count" then return orig(opt, ...) end
-		local t0 = SysTime()
+		local callStart = SysTime()
 		local a, b = orig(opt, ...)
-		local ms = (SysTime() - t0) * 1000
+		local ms = (SysTime() - callStart) * 1000
 		local info = debug.getinfo(2, "Sl")
-		local k = tostring(opt) .. " @ " .. (info and (info.short_src .. ":" .. (info.currentline or 0)) or "?")
-		local c = calls[k] or { N = 0, Ms = 0, Worst = 0 }
-		calls[k] = c
-		c.N, c.Ms = c.N + 1, c.Ms + ms
-		if ms > c.Worst then c.Worst = math.floor(ms) end
-		inTick = inTick or ms > 20 and k
+		local callKey = tostring(opt) .. " @ " .. (info and (info.short_src .. ":" .. (info.currentline or 0)) or "?")
+		local callStats = calls[callKey] or { N = 0, Ms = 0, Worst = 0 }
+		calls[callKey] = callStats
+		callStats.N, callStats.Ms = callStats.N + 1, callStats.Ms + ms
+		if ms > callStats.Worst then callStats.Worst = math.floor(ms) end
+		inTick = inTick or ms > 20 and callKey
 		return a, b
 	end
 	PB.Patches.Register({ Name = "live_gcspy", Get = function() return collectgarbage end,
-		Set = function(f) collectgarbage = f end, Make = function() return Spy end })
+		Set = function(replacement) collectgarbage = replacement end, Make = function() return Spy end })
 	PB.Patches.Install("live_gcspy")
 	hook.Add("Tick", "PB_LiveGCSpy", function()
 		local now, heap = SysTime(), orig("count")
-		if last and (now - last) > 0.1 then
-			slow[#slow + 1] = { Ms = math.floor((now - last) * 1000), HeapMB = math.floor(heap / 1024), DropMB = math.floor((lastHeap - heap) / 1024), Call = inTick or nil }
+		if lastStamp and (now - lastStamp) > 0.1 then
+			slow[#slow + 1] = { Ms = math.floor((now - lastStamp) * 1000), HeapMB = math.floor(heap / 1024), DropMB = math.floor((lastHeap - heap) / 1024), Call = inTick or nil }
 		end
-		last, lastHeap, inTick = now, heap, false
+		lastStamp, lastHeap, inTick = now, heap, false
 	end)
-	MsgN("[PB-live] gcspy running " .. w .. " s")
-	timer.Simple(w, function()
+	MsgN("[PB-live] gcspy running " .. windowSec .. " s")
+	timer.Simple(windowSec, function()
 		hook.Remove("Tick", "PB_LiveGCSpy")
 		PB.Patches.Restore("live_gcspy")
 		local out = {}
-		for k, c in pairs(calls) do out[#out + 1] = { Where = k, N = c.N, TotalMs = math.floor(c.Ms), Worst = c.Worst } end
-		table.sort(out, function(a, b) return a.TotalMs > b.TotalMs end)
+		for callKey, callStats in pairs(calls) do out[#out + 1] = { Where = callKey, N = callStats.N, TotalMs = math.floor(callStats.Ms), Worst = callStats.Worst } end
+		table.sort(out, function(first, second) return first.TotalMs > second.TotalMs end)
 		file.CreateDir("pb_live")
 		file.Write("pb_live/gcspy.json", util.TableToJSON({ Calls = out, Slow = slow }, true))
 		MsgN("[PB-live] gcspy written")
@@ -537,93 +537,93 @@ end
 Probes.baseplates = function(ply, args)
 	-- Selection diagnosis (read only): every ACF baseplate with its solidity and the seat pods on it, and what each
 	-- human's crosshair hits first and behind that. -> data/pb_live/baseplates.json
-	local function Info(e)
-		if not IsValid(e) then return nil end
-		local owner = e.CPPIGetOwner and e:CPPIGetOwner()
-		local phys = e:GetPhysicsObject()
-		return { Class = e:GetClass(), Idx = e:EntIndex(), Model = e:GetModel(), PB = e.PB_Unit ~= nil, War = PB.IsWarEntity and PB.IsWarEntity(e),
-			Owner = IsValid(owner) and (owner.Nick and owner:Nick() or owner:GetClass()) or tostring(owner), NotSolid = e:IsSolid() == false,
-			Solid = e:GetSolid(), SolidFlags = e:GetSolidFlags(), Group = e:GetCollisionGroup(), NoDraw = e:GetNoDraw(),
-			Parent = IsValid(e:GetParent()) and e:GetParent():EntIndex() or nil, Frozen = IsValid(phys) and not phys:IsMotionEnabled() or nil,
-			InvisTrace = e.ACF_InvisibleToTrace, SolidMod = e.SolidMod }
+	local function Info(ent)
+		if not IsValid(ent) then return nil end
+		local owner = ent.CPPIGetOwner and ent:CPPIGetOwner()
+		local phys = ent:GetPhysicsObject()
+		return { Class = ent:GetClass(), Idx = ent:EntIndex(), Model = ent:GetModel(), PB = ent.PB_Unit ~= nil, War = PB.IsWarEntity and PB.IsWarEntity(ent),
+			Owner = IsValid(owner) and (owner.Nick and owner:Nick() or owner:GetClass()) or tostring(owner), NotSolid = ent:IsSolid() == false,
+			Solid = ent:GetSolid(), SolidFlags = ent:GetSolidFlags(), Group = ent:GetCollisionGroup(), NoDraw = ent:GetNoDraw(),
+			Parent = IsValid(ent:GetParent()) and ent:GetParent():EntIndex() or nil, Frozen = IsValid(phys) and not phys:IsMotionEnabled() or nil,
+			InvisTrace = ent.ACF_InvisibleToTrace, SolidMod = ent.SolidMod }
 	end
 	local out = { Plates = {}, Humans = {} }
 	local pods = ents.FindByClass("prop_vehicle_prisoner_pod")
-	for _, bp in ipairs(ents.FindByClass("acf_baseplate")) do
-		local p = Info(bp)
-		local seat = bp.ACF_GetUserVar and bp:ACF_GetUserVar("Seat")
-		p.Seat = IsValid(seat) and seat:EntIndex() or tostring(seat)
-		local phys = bp:GetPhysicsObject()
-		local c = bp:WorldSpaceCenter()
-		p.Size = bp.GetSize and tostring(bp:GetSize()) or nil
-		p.OBB = tostring(bp:OBBMins()) .. " .. " .. tostring(bp:OBBMaxs())
-		if IsValid(phys) then local a, b = phys:GetAABB() p.PhysAABB = tostring(a) .. " .. " .. tostring(b) p.PhysPos = tostring(phys:GetPos() - bp:GetPos()) end
-		p.Custom = bp:GetSolidFlags()
-		p.Rays = {}
+	for _, baseplate in ipairs(ents.FindByClass("acf_baseplate")) do
+		local plateInfo = Info(baseplate)
+		local seat = baseplate.ACF_GetUserVar and baseplate:ACF_GetUserVar("Seat")
+		plateInfo.Seat = IsValid(seat) and seat:EntIndex() or tostring(seat)
+		local phys = baseplate:GetPhysicsObject()
+		local center = baseplate:WorldSpaceCenter()
+		plateInfo.Size = baseplate.GetSize and tostring(baseplate:GetSize()) or nil
+		plateInfo.OBB = tostring(baseplate:OBBMins()) .. " .. " .. tostring(baseplate:OBBMaxs())
+		if IsValid(phys) then local aabbMin, aabbMax = phys:GetAABB() plateInfo.PhysAABB = tostring(aabbMin) .. " .. " .. tostring(aabbMax) plateInfo.PhysPos = tostring(phys:GetPos() - baseplate:GetPos()) end
+		plateInfo.Custom = baseplate:GetSolidFlags()
+		plateInfo.Rays = {}
 		for _, dir in ipairs({ Vector(0, 0, 1), Vector(0, 0, -1), Vector(1, 0, 0), Vector(0, 1, 0) }) do
-			local t = util.TraceLine({ start = c + dir * 300, endpos = c - dir * 300, filter = function(x) return x == bp end }) -- the plate alone
-			p.Rays[#p.Rays + 1] = (t.Entity == bp and "plate") or (IsValid(t.Entity) and t.Entity:GetClass() .. "#" .. t.Entity:EntIndex()) or (t.HitWorld and "world") or "miss"
+			local trace = util.TraceLine({ start = center + dir * 300, endpos = center - dir * 300, filter = function(candidate) return candidate == baseplate end }) -- the plate alone
+			plateInfo.Rays[#plateInfo.Rays + 1] = (trace.Entity == baseplate and "plate") or (IsValid(trace.Entity) and trace.Entity:GetClass() .. "#" .. trace.Entity:EntIndex()) or (trace.HitWorld and "world") or "miss"
 		end
-		p.Pods = {}
+		plateInfo.Pods = {}
 		for _, pod in ipairs(pods) do
-			if pod:GetParent() == bp or pod:GetPos():DistToSqr(bp:GetPos()) < 4 then p.Pods[#p.Pods + 1] = Info(pod) end
+			if pod:GetParent() == baseplate or pod:GetPos():DistToSqr(baseplate:GetPos()) < 4 then plateInfo.Pods[#plateInfo.Pods + 1] = Info(pod) end
 		end
-		out.Plates[#out.Plates + 1] = p
+		out.Plates[#out.Plates + 1] = plateInfo
 	end
 	-- Every scalable ACF entity: its size, the box ACF's own mesh for that scale spans, and its real physics box.
 	local function Box(meshes)
-		local lo, hi = Vector(math.huge, math.huge, math.huge), Vector(-math.huge, -math.huge, -math.huge)
-		for _, m in ipairs(meshes or {}) do
-			for _, v in ipairs(m) do
-				local p = isvector(v) and v or v.pos
-				if p then lo.x, lo.y, lo.z = math.min(lo.x, p.x), math.min(lo.y, p.y), math.min(lo.z, p.z) hi.x, hi.y, hi.z = math.max(hi.x, p.x), math.max(hi.y, p.y), math.max(hi.z, p.z) end
+		local lowest, highest = Vector(math.huge, math.huge, math.huge), Vector(-math.huge, -math.huge, -math.huge)
+		for _, mesh in ipairs(meshes or {}) do
+			for _, vertex in ipairs(mesh) do
+				local point = isvector(vertex) and vertex or vertex.pos
+				if point then lowest.x, lowest.y, lowest.z = math.min(lowest.x, point.x), math.min(lowest.y, point.y), math.min(lowest.z, point.z) highest.x, highest.y, highest.z = math.max(highest.x, point.x), math.max(highest.y, point.y), math.max(highest.z, point.z) end
 			end
 		end
-		return lo.x < math.huge and (tostring(lo) .. " .. " .. tostring(hi)) or nil
+		return lowest.x < math.huge and (tostring(lowest) .. " .. " .. tostring(highest)) or nil
 	end
 	out.Scalables = {}
-	for _, e in ipairs(ents.GetAll()) do
-		if e.IsScalable and e.ScaleData and #out.Scalables < 40 then
-			local d, phys = e.ScaleData, e:GetPhysicsObject()
-			local s = { Class = e:GetClass(), Idx = e:EntIndex(), Size = tostring(e:GetSize()), Scale = tostring(e:GetScale()), Path = d.Path, Type = d.Type }
-			local ok, mesh = pcall(function() return d:GetMesh(e:GetScale()) end)
-			s.Expected = ok and Box(mesh) or ("error " .. tostring(mesh))
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent.IsScalable and ent.ScaleData and #out.Scalables < 40 then
+			local scaleData, phys = ent.ScaleData, ent:GetPhysicsObject()
+			local scalableRow = { Class = ent:GetClass(), Idx = ent:EntIndex(), Size = tostring(ent:GetSize()), Scale = tostring(ent:GetScale()), Path = scaleData.Path, Type = scaleData.Type }
+			local meshOk, mesh = pcall(function() return scaleData:GetMesh(ent:GetScale()) end)
+			scalableRow.Expected = meshOk and Box(mesh) or ("error " .. tostring(mesh))
 			if IsValid(phys) then
-				local a, b = phys:GetAABB()
-				s.Phys = tostring(a) .. " .. " .. tostring(b)
-				local conv = phys.GetMeshConvexes and phys:GetMeshConvexes()
-				s.Convexes = conv and #conv
-				s.Real = conv and Box(conv)
-				if conv and e:GetClass() == "acf_baseplate" then
-					s.Each = {}
-					for i, c in ipairs(conv) do s.Each[i] = #c .. " verts " .. tostring(Box({ c })) end
-					s.Mass = phys:GetMass()
+				local aabbMin, aabbMax = phys:GetAABB()
+				scalableRow.Phys = tostring(aabbMin) .. " .. " .. tostring(aabbMax)
+				local convexes = phys.GetMeshConvexes and phys:GetMeshConvexes()
+				scalableRow.Convexes = convexes and #convexes
+				scalableRow.Real = convexes and Box(convexes)
+				if convexes and ent:GetClass() == "acf_baseplate" then
+					scalableRow.Each = {}
+					for i, convex in ipairs(convexes) do scalableRow.Each[i] = #convex .. " verts " .. tostring(Box({ convex })) end
+					scalableRow.Mass = phys:GetMass()
 				end
 			end
-			s.MassCenterOverride = e.ACF_MassCenterOverride and tostring(e.ACF_MassCenterOverride) or nil
-			s.Mods = {}
-			for k in pairs(e.EntityMods or {}) do s.Mods[#s.Mods + 1] = tostring(k) end
-			s.Clips = e.ClipData and #e.ClipData or (e.physclips and #e.physclips) or nil
-			s.Created = e:GetCreationTime()
-			s.Volumetric = e.ACF_VolumetricMesh ~= nil or (e.ACF and e.ACF.VolumetricMesh ~= nil) or nil
-			out.Scalables[#out.Scalables + 1] = s
+			scalableRow.MassCenterOverride = ent.ACF_MassCenterOverride and tostring(ent.ACF_MassCenterOverride) or nil
+			scalableRow.Mods = {}
+			for modName in pairs(ent.EntityMods or {}) do scalableRow.Mods[#scalableRow.Mods + 1] = tostring(modName) end
+			scalableRow.Clips = ent.ClipData and #ent.ClipData or (ent.physclips and #ent.physclips) or nil
+			scalableRow.Created = ent:GetCreationTime()
+			scalableRow.Volumetric = ent.ACF_VolumetricMesh ~= nil or (ent.ACF and ent.ACF.VolumetricMesh ~= nil) or nil
+			out.Scalables[#out.Scalables + 1] = scalableRow
 		end
 	end
 	for _, ply in ipairs(player.GetHumans()) do
-		local tr = ply:GetEyeTrace()
-		local h = { Admin = ply:IsAdmin(), First = Info(tr.Entity), HitWorld = tr.HitWorld, Behind = {} }
+		local eyeTrace = ply:GetEyeTrace()
+		local human = { Admin = ply:IsAdmin(), First = Info(eyeTrace.Entity), HitWorld = eyeTrace.HitWorld, Behind = {} }
 		local filter = { ply }
 		for _ = 1, 4 do
-			local t = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + ply:GetAimVector() * 32768, filter = filter })
-			if not IsValid(t.Entity) then break end
-			h.Behind[#h.Behind + 1] = Info(t.Entity)
-			filter[#filter + 1] = t.Entity
+			local sightTrace = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + ply:GetAimVector() * 32768, filter = filter })
+			if not IsValid(sightTrace.Entity) then break end
+			human.Behind[#human.Behind + 1] = Info(sightTrace.Entity)
+			filter[#filter + 1] = sightTrace.Entity
 		end
-		if IsValid(tr.Entity) then
-			h.CanTool = hook.Run("CanTool", ply, tr, "weld")
-			h.CanPhysgun = hook.Run("PhysgunPickup", ply, tr.Entity)
+		if IsValid(eyeTrace.Entity) then
+			human.CanTool = hook.Run("CanTool", ply, eyeTrace, "weld")
+			human.CanPhysgun = hook.Run("PhysgunPickup", ply, eyeTrace.Entity)
 		end
-		out.Humans[#out.Humans + 1] = h
+		out.Humans[#out.Humans + 1] = human
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/baseplates.json", util.TableToJSON(out, true))
@@ -634,41 +634,41 @@ Probes.war = function(ply, args)
 	-- War placement diagnosis: bases and each human's aim point with their sky trace, contents, outdoors verdict and
 	-- nearest nav node / piece; per nav piece: nodes, nodes under real sky, height range. -> data/pb_live/war.json
 	local nav = PB.Nav
-	local function SkyAt(p)
-		local t = util.TraceLine({ start = p + Vector(0, 0, 40), endpos = p + Vector(0, 0, 32768), mask = MASK_SOLID_BRUSHONLY })
-		return { Hit = t.Hit, HitSky = t.HitSky, StartSolid = t.StartSolid, HitZ = math.floor(t.HitPos.z), Tex = t.HitTexture,
-			Contents = util.PointContents(p + Vector(0, 0, 24)), Outdoors = PB.Nav.Outdoors and PB.Nav.Outdoors(p) or "n/a" }
+	local function SkyAt(atPos)
+		local trace = util.TraceLine({ start = atPos + Vector(0, 0, 40), endpos = atPos + Vector(0, 0, 32768), mask = MASK_SOLID_BRUSHONLY })
+		return { Hit = trace.Hit, HitSky = trace.HitSky, StartSolid = trace.StartSolid, HitZ = math.floor(trace.HitPos.z), Tex = trace.HitTexture,
+			Contents = util.PointContents(atPos + Vector(0, 0, 24)), Outdoors = PB.Nav.Outdoors and PB.Nav.Outdoors(atPos) or "n/a" }
 	end
-	local function NavAt(p)
-		local n = nav and nav.Ready and nav.Nearest(p)
-		if not n then return nil end
-		return { Comp = nav.Comp[n], Dry = nav.DryComp and nav.DryComp[n], NodeZ = math.floor(nav.Pos[n].z), Dist = math.floor(nav.Pos[n]:Distance(p)) }
+	local function NavAt(atPos)
+		local nearest = nav and nav.Ready and nav.Nearest(atPos)
+		if not nearest then return nil end
+		return { Comp = nav.Comp[nearest], Dry = nav.DryComp and nav.DryComp[nearest], NodeZ = math.floor(nav.Pos[nearest].z), Dist = math.floor(nav.Pos[nearest]:Distance(atPos)) }
 	end
-	local function Where(p) return { X = math.floor(p.x), Y = math.floor(p.y), Z = math.floor(p.z), Sky = SkyAt(p), Nav = NavAt(p) } end
+	local function Where(atPos) return { X = math.floor(atPos.x), Y = math.floor(atPos.y), Z = math.floor(atPos.z), Sky = SkyAt(atPos), Nav = NavAt(atPos) } end
 	local out = { Map = game.GetMap(), NavSource = nav and nav.Source, NavCount = nav and nav.Count, Bases = {}, Humans = {}, Comps = {} }
-	for _, b in ipairs(PB.ActiveBases()) do
-		local w = Where(b:GetPos())
-		w.Name = b:GetFactionName()
-		out.Bases[#out.Bases + 1] = w
+	for _, base in ipairs(PB.ActiveBases()) do
+		local baseRow = Where(base:GetPos())
+		baseRow.Name = base:GetFactionName()
+		out.Bases[#out.Bases + 1] = baseRow
 	end
 	for _, ply in ipairs(player.GetHumans()) do
-		local tr = ply:GetEyeTrace()
-		out.Humans[#out.Humans + 1] = { Feet = Where(ply:GetPos()), Aim = tr and tr.Hit and Where(tr.HitPos) or nil, AimSky = tr and tr.HitSky }
+		local eyeTrace = ply:GetEyeTrace()
+		out.Humans[#out.Humans + 1] = { Feet = Where(ply:GetPos()), Aim = eyeTrace and eyeTrace.Hit and Where(eyeTrace.HitPos) or nil, AimSky = eyeTrace and eyeTrace.HitSky }
 	end
 	if nav and nav.Ready then
 		local comps, stride = {}, math.max(1, math.floor(nav.Count / 3000))
-		for n = 1, nav.Count, stride do
-			local c = nav.Comp[n]
-			if c then
-				local e = comps[c]
-				if not e then e = { Comp = c, N = 0, Sky = 0, MinZ = math.huge, MaxZ = -math.huge } comps[c] = e end
-				local p = nav.Pos[n]
-				e.N, e.MinZ, e.MaxZ = e.N + 1, math.min(e.MinZ, math.floor(p.z)), math.max(e.MaxZ, math.floor(p.z))
-				if PB.Nav.Outdoors and PB.Nav.Outdoors(p) then e.Sky = e.Sky + 1 end
+		for nodeIndex = 1, nav.Count, stride do
+			local comp = nav.Comp[nodeIndex]
+			if comp then
+				local compStats = comps[comp]
+				if not compStats then compStats = { Comp = comp, N = 0, Sky = 0, MinZ = math.huge, MaxZ = -math.huge } comps[comp] = compStats end
+				local nodePos = nav.Pos[nodeIndex]
+				compStats.N, compStats.MinZ, compStats.MaxZ = compStats.N + 1, math.min(compStats.MinZ, math.floor(nodePos.z)), math.max(compStats.MaxZ, math.floor(nodePos.z))
+				if PB.Nav.Outdoors and PB.Nav.Outdoors(nodePos) then compStats.Sky = compStats.Sky + 1 end
 			end
 		end
-		for _, e in pairs(comps) do out.Comps[#out.Comps + 1] = e end
-		table.sort(out.Comps, function(a, b) return a.N > b.N end)
+		for _, compStats in pairs(comps) do out.Comps[#out.Comps + 1] = compStats end
+		table.sort(out.Comps, function(first, second) return first.N > second.N end)
 		while #out.Comps > 12 do table.remove(out.Comps) end
 	end
 	file.CreateDir("pb_live")
@@ -680,56 +680,56 @@ Probes.calib = function(ply, args)
 	-- Engine call costs in this game (dev/docs/BENCH.md): microseconds and KB of garbage per call for the calls PB makes,
 	-- on a live PB vehicle when there is one (else any prop), plus the repeatable AIO controller calls. The bench
 	-- (dev/tools/bench/pb_bench.lua --calib) turns its call counts into milliseconds with these. One burst of ~30-80 ms.
-	local n = tonumber(args[2]) or 2000
-	local u
-	for _, x in ipairs(PB.Units and PB.Units.All() or {}) do if x.Alive and x.Activated and IsValid(x.Baseplate) then u = x break end end
-	local e = u and u.Baseplate
-	if not IsValid(e) then for _, x in ipairs(ents.FindByClass("prop_physics")) do e = x break end end
-	if not IsValid(e) then MsgN("[PB-live] calib: no PB vehicle or prop to measure on") return end
-	local phys = e:GetPhysicsObject()
-	local p0 = e:GetPos()
-	local lTr = { start = p0 + Vector(0, 0, 60), endpos = p0 + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
-	local hTr = { start = p0 + Vector(0, 0, 60), endpos = p0 + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
-	local off = Vector(10, 0, 0)
+	local iterations = tonumber(args[2]) or 2000
+	local unit
+	for _, candidate in ipairs(PB.Units and PB.Units.All() or {}) do if candidate.Alive and candidate.Activated and IsValid(candidate.Baseplate) then unit = candidate break end end
+	local target = unit and unit.Baseplate
+	if not IsValid(target) then for _, candidate in ipairs(ents.FindByClass("prop_physics")) do target = candidate break end end
+	if not IsValid(target) then MsgN("[PB-live] calib: no PB vehicle or prop to measure on") return end
+	local phys = target:GetPhysicsObject()
+	local origin = target:GetPos()
+	local lineTrace = { start = origin + Vector(0, 0, 60), endpos = origin + Vector(600, 0, 60), mask = MASK_SOLID, output = {} }
+	local hullTrace = { start = origin + Vector(0, 0, 60), endpos = origin + Vector(600, 0, 60), mins = Vector(-60, -60, 0), maxs = Vector(60, 60, 60), mask = MASK_SOLID, output = {} }
+	local offset = Vector(10, 0, 0)
 	local cases = {
-		{ "GetPos", function() return e:GetPos() end },
-		{ "GetVelocity", function() return e:GetVelocity() end },
-		{ "GetAngles", function() return e:GetAngles() end },
-		{ "GetForward", function() return e:GetForward() end },
-		{ "LocalToWorld", function() return e:LocalToWorld(off) end },
-		{ "GetClass", function() return e:GetClass() end },
-		{ "GetPhysicsObject", function() return e:GetPhysicsObject() end },
+		{ "GetPos", function() return target:GetPos() end },
+		{ "GetVelocity", function() return target:GetVelocity() end },
+		{ "GetAngles", function() return target:GetAngles() end },
+		{ "GetForward", function() return target:GetForward() end },
+		{ "LocalToWorld", function() return target:LocalToWorld(offset) end },
+		{ "GetClass", function() return target:GetClass() end },
+		{ "GetPhysicsObject", function() return target:GetPhysicsObject() end },
 		{ "Phys.GetMass", function() return phys:GetMass() end },
 		{ "Phys.IsMotionEnabled", function() return phys:IsMotionEnabled() end },
-		{ "util.TraceLine", function() return util.TraceLine(lTr) end },
-		{ "util.TraceHull", function() return util.TraceHull(hTr) end },
-		{ "util.PointContents", function() return util.PointContents(p0) end },
+		{ "util.TraceLine", function() return util.TraceLine(lineTrace) end },
+		{ "util.TraceHull", function() return util.TraceHull(hullTrace) end },
+		{ "util.PointContents", function() return util.PointContents(origin) end },
 		{ "Vector", function() return Vector(1, 2, 3) end },
 		{ "Angle", function() return Angle(1, 2, 3) end },
 		{ "player.GetAll", function() return player.GetAll() end },
 	}
-	if u and IsValid(u.Ctrl) and u.T then
-		local c, t = u.Ctrl, u.T
-		cases[#cases + 1] = { "ProcessTurrets", function() return c:ProcessTurrets(t, t.HitPos or p0) end, 40 }
-		cases[#cases + 1] = { "ProcessDrivetrain", function() return c:ProcessDrivetrain(t) end, 40 }
+	if unit and IsValid(unit.Ctrl) and unit.T then
+		local ctrl, unitState = unit.Ctrl, unit.T
+		cases[#cases + 1] = { "ProcessTurrets", function() return ctrl:ProcessTurrets(unitState, unitState.HitPos or origin) end, 40 }
+		cases[#cases + 1] = { "ProcessDrivetrain", function() return ctrl:ProcessDrivetrain(unitState) end, 40 }
 	end
-	local out = { On = u and "PB vehicle" or "prop", N = n, Costs = {} }
+	local out = { On = unit and "PB vehicle" or "prop", N = iterations, Costs = {} }
 	local empty = function() end
-	local t0 = SysTime()
-	for _ = 1, n do empty() end
-	local base = (SysTime() - t0) / n
-	for _, cs in ipairs(cases) do
-		local name, fn, reps = cs[1], cs[2], cs[3] or n
+	local loopStart = SysTime()
+	for _ = 1, iterations do empty() end
+	local loopOverhead = (SysTime() - loopStart) / iterations
+	for _, caseDef in ipairs(cases) do
+		local name, fn, reps = caseDef[1], caseDef[2], caseDef[3] or iterations
 		collectgarbage("stop") -- restarted on every path: a throwing case must not leave the server's GC off
-		local k0, s0 = collectgarbage("count"), SysTime()
+		local heapStart, timeStart = collectgarbage("count"), SysTime()
 		local ok, err = pcall(function() for _ = 1, reps do fn() end end)
-		local dt, dk = SysTime() - s0, collectgarbage("count") - k0
+		local elapsed, grownKb = SysTime() - timeStart, collectgarbage("count") - heapStart
 		collectgarbage("restart")
-		out.Costs[name] = ok and { Us = math.max(dt / reps - base, 0) * 1e6, KB = dk / reps } or { Error = tostring(err):sub(1, 200) }
+		out.Costs[name] = ok and { Us = math.max(elapsed / reps - loopOverhead, 0) * 1e6, KB = grownKb / reps } or { Error = tostring(err):sub(1, 200) }
 	end
 	-- The bench reads this as a Lua table (no JSON parser there).
 	local lines = { "return {" }
-	for name, c in pairs(out.Costs) do lines[#lines + 1] = string.format("[%q] = { Us = %.4f, KB = %.5f },", name, c.Us, c.KB) end
+	for name, costRow in pairs(out.Costs) do lines[#lines + 1] = string.format("[%q] = { Us = %.4f, KB = %.5f },", name, costRow.Us, costRow.KB) end
 	lines[#lines + 1] = "}"
 	file.CreateDir("pb_live")
 	file.Write("pb_live/calib.txt", table.concat(lines, "\n"))
@@ -740,23 +740,23 @@ end
 -- soldierdmg: on the soldier nearest a human, which EntityTakeDamage hooks block 1 point of world damage (asked by
 -- name), whether a real 1-point hit lowers its health, and what a shot from the human's eyes at its chest hits.
 Probes.soldierdmg = function(ply, args)
-	local ply = player.GetHumans()[1]
-	local best, bestD
-	for _, e in ipairs(ents.FindByClass("pb_soldier")) do
-		local d = IsValid(ply) and e:GetPos():DistToSqr(ply:GetPos()) or 0
-		if not bestD or d < bestD then best, bestD = e, d end
+	local host = player.GetHumans()[1]
+	local best, bestDistSq
+	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+		local distSq = IsValid(host) and soldier:GetPos():DistToSqr(host:GetPos()) or 0
+		if not bestDistSq or distSq < bestDistSq then best, bestDistSq = soldier, distSq end
 	end
-	local out = { Soldier = IsValid(best) and tostring(best) or nil, Dist = bestD and math.floor(math.sqrt(bestD)) or nil, Blocks = {} }
+	local out = { Soldier = IsValid(best) and tostring(best) or nil, Dist = bestDistSq and math.floor(math.sqrt(bestDistSq)) or nil, Blocks = {} }
 	if IsValid(best) then
 		local function Dmg()
-			local d = DamageInfo()
-			d:SetDamage(1) d:SetDamageType(DMG_BULLET) d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
-			d:SetDamagePosition(best:WorldSpaceCenter())
-			return d
+			local damageInfo = DamageInfo()
+			damageInfo:SetDamage(1) damageInfo:SetDamageType(DMG_BULLET) damageInfo:SetAttacker(game.GetWorld()) damageInfo:SetInflictor(game.GetWorld())
+			damageInfo:SetDamagePosition(best:WorldSpaceCenter())
+			return damageInfo
 		end
 		for name, fn in pairs(hook.GetTable().EntityTakeDamage or {}) do
-			local ok, r = pcall(fn, best, Dmg())
-			if not ok or r ~= nil then out.Blocks[#out.Blocks + 1] = tostring(name) .. " -> " .. tostring(ok and r or "error") end
+			local ok, verdict = pcall(fn, best, Dmg())
+			if not ok or verdict ~= nil then out.Blocks[#out.Blocks + 1] = tostring(name) .. " -> " .. tostring(ok and verdict or "error") end
 		end
 		out.HealthBefore = best:Health()
 		best:TakeDamageInfo(Dmg())
@@ -764,26 +764,26 @@ Probes.soldierdmg = function(ply, args)
 		out.Squad = best.PB_Squad ~= nil
 		out.InOwnSafe = best.PB_Squad and PB.InSafeZone(best.PB_Squad.Base, best:GetPos()) or false
 		out.Solid, out.Group, out.Far = best:GetSolid(), best:GetCollisionGroup(), best.PB_Far
-		if IsValid(ply) then
-			local tr = util.TraceLine({ start = ply:EyePos(), endpos = best:WorldSpaceCenter(), filter = ply, mask = MASK_SHOT })
-			out.Shot = { Hit = tostring(tr.Entity), HitGroup = tr.HitGroup, Fraction = tr.Fraction }
-			local trh = util.TraceHull({ start = ply:EyePos(), endpos = best:WorldSpaceCenter(), filter = ply, mask = MASK_SHOT_HULL,
+		if IsValid(host) then
+			local shotTrace = util.TraceLine({ start = host:EyePos(), endpos = best:WorldSpaceCenter(), filter = host, mask = MASK_SHOT })
+			out.Shot = { Hit = tostring(shotTrace.Entity), HitGroup = shotTrace.HitGroup, Fraction = shotTrace.Fraction }
+			local hullTrace = util.TraceHull({ start = host:EyePos(), endpos = best:WorldSpaceCenter(), filter = host, mask = MASK_SHOT_HULL,
 				mins = Vector(-2, -2, -2), maxs = Vector(2, 2, 2) })
-			out.HullShot = tostring(trh.Entity)
+			out.HullShot = tostring(hullTrace.Entity)
 		end
 		-- A shot from 150 u beside it at chest height: what a trace hits, and whether a real engine bullet lowers health.
 		local chest = best:GetPos() + Vector(0, 0, 45)
 		local from = chest + best:GetRight() * 150
-		local tr2 = util.TraceLine({ start = from, endpos = chest, mask = MASK_SHOT })
-		out.NearShot = { Hit = tostring(tr2.Entity), HitGroup = tr2.HitGroup, Fraction = tr2.Fraction }
+		local nearTrace = util.TraceLine({ start = from, endpos = chest, mask = MASK_SHOT })
+		out.NearShot = { Hit = tostring(nearTrace.Entity), HitGroup = nearTrace.HitGroup, Fraction = nearTrace.Fraction }
 		local gun = ents.Create("prop_physics")
 		gun:SetModel("models/hunter/blocks/cube025x025x025.mdl")
 		gun:SetPos(from) gun:Spawn() gun:SetNoDraw(true) gun:SetNotSolid(true)
-		local h0 = best:Health()
+		local healthBefore = best:Health()
 		gun:FireBullets({ Src = from, Dir = (chest - from):GetNormalized(), Num = 1, Damage = 5, Spread = Vector(0, 0, 0),
 			Attacker = game.GetWorld(), IgnoreEntity = gun, Tracer = 0 })
 		gun:Remove()
-		out.BulletHealth = { Before = h0, After = IsValid(best) and best:Health() or "removed" }
+		out.BulletHealth = { Before = healthBefore, After = IsValid(best) and best:Health() or "removed" }
 		-- ACF damages only entities with a physics object (ACF.Check): report it, and ACF's own answer.
 		out.Phys = IsValid(best:GetPhysicsObject())
 		out.ACFCheck = ACF and ACF.Check and tostring(ACF.Check(best)) or "no ACF"
@@ -795,8 +795,8 @@ Probes.soldierdmg = function(ply, args)
 		end
 		if args[2] == "shadow" then -- soldiers spawned before pb_soldier gave itself a shadow
 			out.Shadowed = 0
-			for _, e in ipairs(ents.FindByClass("pb_soldier")) do
-				if not IsValid(e:GetPhysicsObject()) then e:PhysicsInitShadow(false, false) out.Shadowed = out.Shadowed + 1 end
+			for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+				if not IsValid(soldier:GetPhysicsObject()) then soldier:PhysicsInitShadow(false, false) out.Shadowed = out.Shadowed + 1 end
 			end
 		end
 	end
@@ -812,23 +812,23 @@ Probes.entthink = function(ply, args)
 	-- GMod copies a class's methods into each entity's own table at spawn, so each live entity is wrapped.
 	local methods = { "Think", "BehaveUpdate", "BodyUpdate", "PhysicsSimulate", "PhysicsUpdate" }
 	local stats, saved = {}, {}
-	local wall0, tick0 = SysTime(), engine.TickCount()
-	for _, e in ipairs(ents.GetAll()) do
-		local et = e:GetTable()
-		if et then
-			local class = e:GetClass()
-			for _, m in ipairs(methods) do
-				local fn = et[m]
+	local wallStart, tickStart = SysTime(), engine.TickCount()
+	for _, ent in ipairs(ents.GetAll()) do
+		local entTable = ent:GetTable()
+		if entTable then
+			local className = ent:GetClass()
+			for _, methodName in ipairs(methods) do
+				local fn = entTable[methodName]
 				if isfunction(fn) then
-					local key = class .. ":" .. m
-					local st = stats[key]
-					if not st then st = { Class = class, Method = m, N = 0, Calls = 0, Sec = 0 } stats[key] = st end
-					st.N = st.N + 1
-					saved[#saved + 1] = { et, m, rawget(et, m) }
-					et[m] = function(...)
-						local s0 = SysTime()
+					local key = className .. ":" .. methodName
+					local stat = stats[key]
+					if not stat then stat = { Class = className, Method = methodName, N = 0, Calls = 0, Sec = 0 } stats[key] = stat end
+					stat.N = stat.N + 1
+					saved[#saved + 1] = { entTable, methodName, rawget(entTable, methodName) }
+					entTable[methodName] = function(...)
+						local callStart = SysTime()
 						local a, b, c = fn(...)
-						st.Sec, st.Calls = st.Sec + SysTime() - s0, st.Calls + 1
+						stat.Sec, stat.Calls = stat.Sec + SysTime() - callStart, stat.Calls + 1
 						return a, b, c
 					end
 				end
@@ -836,18 +836,18 @@ Probes.entthink = function(ply, args)
 		end
 	end
 	timer.Simple(5, function()
-		for _, sv in ipairs(saved) do sv[1][sv[2]] = sv[3] end
-		local wall, rows, total = SysTime() - wall0, {}, 0
-		local ticks = engine.TickCount() - tick0
+		for _, savedEntry in ipairs(saved) do savedEntry[1][savedEntry[2]] = savedEntry[3] end
+		local wall, rows, total = SysTime() - wallStart, {}, 0
+		local ticks = engine.TickCount() - tickStart
 		local simSec = ticks * engine.TickInterval() -- game seconds: a paused game runs no ticks
-		for _, st in pairs(stats) do
-			if st.Calls > 0 then
-				local ms = st.Sec / simSec * 1000
+		for _, stat in pairs(stats) do
+			if stat.Calls > 0 then
+				local ms = stat.Sec / simSec * 1000
 				total = total + ms
-				rows[#rows + 1] = { Class = st.Class, Method = st.Method, Ents = st.N, MsPerSimSec = ms, CallsPerSimSec = st.Calls / simSec }
+				rows[#rows + 1] = { Class = stat.Class, Method = stat.Method, Ents = stat.N, MsPerSimSec = ms, CallsPerSimSec = stat.Calls / simSec }
 			end
 		end
-		table.sort(rows, function(a, b) return a.MsPerSimSec > b.MsPerSimSec end)
+		table.sort(rows, function(first, second) return first.MsPerSimSec > second.MsPerSimSec end)
 		file.CreateDir("pb_live")
 		file.Write("pb_live/entthink.json", util.TableToJSON({ WallSeconds = wall, Ticks = ticks, TotalMsPerSimSec = total, Rows = rows }, true))
 		MsgN("[PB-live] entthink written")
@@ -858,43 +858,43 @@ end
 -- (200 calls each, in one tick; its goal and speed are left as they were).
 Probes.botcost = function(ply, args)
 	local bot
-	for _, e in ipairs(ents.FindByClass("pb_soldier")) do if e.Goal then bot = e break end end
+	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do if soldier.Goal then bot = soldier break end end
 	bot = bot or ents.FindByClass("pb_soldier")[1]
 	local out = {}
 	if IsValid(bot) then
-		local goal, loco, nValue = bot.Goal or bot:GetPos() + bot:GetForward() * 500, bot.loco, 200
-		local function T(name, fn)
-			local s0 = SysTime()
-			for _ = 1, nValue do fn() end
-			out[name] = (SysTime() - s0) / nValue * 1e6
+		local goal, loco, callCount = bot.Goal or bot:GetPos() + bot:GetForward() * 500, bot.loco, 200
+		local function TimeCall(name, fn)
+			local startTime = SysTime()
+			for _ = 1, callCount do fn() end
+			out[name] = (SysTime() - startTime) / callCount * 1e6
 		end
-		T("GetPos+DistToSqr", function() return bot:GetPos():DistToSqr(goal) end)
-		T("CurTime", function() return CurTime() end)
-		T("loco:Approach", function() loco:Approach(goal, 1) end)
-		T("loco:FaceTowards", function() loco:FaceTowards(goal) end)
-		T("loco:IsStuck", function() return loco:IsStuck() end)
+		TimeCall("GetPos+DistToSqr", function() return bot:GetPos():DistToSqr(goal) end)
+		TimeCall("CurTime", function() return CurTime() end)
+		TimeCall("loco:Approach", function() loco:Approach(goal, 1) end)
+		TimeCall("loco:FaceTowards", function() loco:FaceTowards(goal) end)
+		TimeCall("loco:IsStuck", function() return loco:IsStuck() end)
 		local path = bot.PBPath
 		if path and path:IsValid() then
-			T("path:Update", function() path:Update(bot) end)
-			T("path:GetCurrentGoal", function() return path:GetCurrentGoal() end)
-			T("path:GetCursorPosition", function() return path:GetCursorPosition() end)
+			TimeCall("path:Update", function() path:Update(bot) end)
+			TimeCall("path:GetCurrentGoal", function() return path:GetCurrentGoal() end)
+			TimeCall("path:GetCursorPosition", function() return path:GetCursorPosition() end)
 		end
-		T("coroutine.resume(empty)", function() local co = coroutine.create(function() coroutine.yield() end) coroutine.resume(co) end)
-		nValue = 50
-		T("BehaveUpdate (one resume)", function() bot:BehaveUpdate(engine.TickInterval()) end)
-		local hs = bot.HandleStuck
+		TimeCall("coroutine.resume(empty)", function() local thread = coroutine.create(function() coroutine.yield() end) coroutine.resume(thread) end)
+		callCount = 50
+		TimeCall("BehaveUpdate (one resume)", function() bot:BehaveUpdate(engine.TickInterval()) end)
+		local origHandleStuck = bot.HandleStuck
 		local stuckCalls = 0
-		bot.HandleStuck = function(me) stuckCalls = stuckCalls + 1 return hs(me) end
-		T("BehaveUpdate, stuck counted", function() bot:BehaveUpdate(engine.TickInterval()) end)
-		bot.HandleStuck = hs
+		bot.HandleStuck = function(me) stuckCalls = stuckCalls + 1 return origHandleStuck(me) end
+		TimeCall("BehaveUpdate, stuck counted", function() bot:BehaveUpdate(engine.TickInterval()) end)
+		bot.HandleStuck = origHandleStuck
 		out.HandleStuckPer50 = stuckCalls
 		local stuck, moving, speedSum, speedMin = 0, 0, 0, math.huge
-		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
-			if e.loco:IsStuck() then stuck = stuck + 1 end
-			if e.Goal then
+		for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+			if soldier.loco:IsStuck() then stuck = stuck + 1 end
+			if soldier.Goal then
 				moving = moving + 1
-				local v = e.loco:GetVelocity():Length2D()
-				speedSum, speedMin = speedSum + v, math.min(speedMin, v)
+				local speed = soldier.loco:GetVelocity():Length2D()
+				speedSum, speedMin = speedSum + speed, math.min(speedMin, speed)
 			end
 		end
 		out.StuckNow, out.WithGoal = stuck, moving
@@ -913,45 +913,45 @@ Probes.acfdmg = function(ply, args)
 	local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat(), ArmedHostile = PB.CV.ArmedHostile:GetInt() }
 	local dValue = ACF and ACF.Damage
 	local best
-	for _, e in ipairs(ents.FindByClass("pb_soldier")) do
-		local sq = e.PB_Squad
-		if sq and not PB.InSafeZone(sq.Base, e:GetPos()) then best = e break end
+	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+		local squad = soldier.PB_Squad
+		if squad and not PB.InSafeZone(squad.Base, soldier:GetPos()) then best = soldier break end
 	end
 	if not (dValue and dValue.dealDamage and dValue.Objects) then out.Error = "no ACF damage API"
 	elseif not IsValid(best) then out.Error = "no soldier outside its safe zone"
 	else
-		local h0, sq = best:Health(), best.PB_Squad
+		local healthBefore, squad = best:Health(), best.PB_Squad
 		local function Hit()
 			best:SetHealth(10000)
 			local hit = best:WorldSpaceCenter()
-			local info = dValue.Objects.DamageInfo(game.GetWorld(), game.GetWorld(), DMG_BULLET, hit + best:GetRight() * 200, hit, 0)
-			local res = dValue.Objects.DamageResult(math.pi, 40, 1, 0, 1, 1)
-			local ok, err = pcall(dValue.dealDamage, best, res, info)
-			return ok and 10000 - best:Health() or tostring(err)
+			local acfInfo = dValue.Objects.DamageInfo(game.GetWorld(), game.GetWorld(), DMG_BULLET, hit + best:GetRight() * 200, hit, 0)
+			local damageResult = dValue.Objects.DamageResult(math.pi, 40, 1, 0, 1, 1)
+			local hitOk, hitErr = pcall(dValue.dealDamage, best, damageResult, acfInfo)
+			return hitOk and 10000 - best:Health() or tostring(hitErr)
 		end
 		out.Scaled = Hit()
 		best.PB_Squad = nil
 		out.Unscaled = Hit()
-		best.PB_Squad = sq
+		best.PB_Squad = squad
 		if isnumber(out.Scaled) and isnumber(out.Unscaled) and out.Unscaled > 0 then out.Ratio = out.Scaled / out.Unscaled end
 		-- The infantry missile warheads (sv_infantry_missile.lua) as ACF built them.
 		out.Warheads = {}
-		for name, k in pairs(PB.Infantry.ATKinds or {}) do
-			if k.Tried then out.Tried = k.Tried end
-			local w = PB.Infantry.ATWarheadOf(k)
-			out.Warheads[name] = w and string.format("%s %.0f mm from %s%s", tostring(w.Type or w.AmmoType), w.Caliber * 10, tostring(k.From),
-				k.Pen and string.format(", pen %.0f mm", k.Pen) or "") or "plain blast"
+		for name, kind in pairs(PB.Infantry.ATKinds or {}) do
+			if kind.Tried then out.Tried = kind.Tried end
+			local warhead = PB.Infantry.ATWarheadOf(kind)
+			out.Warheads[name] = warhead and string.format("%s %.0f mm from %s%s", tostring(warhead.Type or warhead.AmmoType), warhead.Caliber * 10, tostring(kind.From),
+				kind.Pen and string.format(", pen %.0f mm", kind.Pen) or "") or "plain blast"
 		end
 		-- A non-lethal blast with a huge push: the soldier's speed 0.3 s later (was launched before).
 		best:SetHealth(10000)
-		local d = DamageInfo()
-		d:SetDamage(10) d:SetDamageType(DMG_BLAST) d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
-		d:SetDamageForce(Vector(0, 0, 1e6)) d:SetDamagePosition(best:GetPos())
-		best:TakeDamageInfo(d)
-		local who = best
+		local blastInfo = DamageInfo()
+		blastInfo:SetDamage(10) blastInfo:SetDamageType(DMG_BLAST) blastInfo:SetAttacker(game.GetWorld()) blastInfo:SetInflictor(game.GetWorld())
+		blastInfo:SetDamageForce(Vector(0, 0, 1e6)) blastInfo:SetDamagePosition(best:GetPos())
+		best:TakeDamageInfo(blastInfo)
+		local victim = best
 		timer.Simple(0.3, function()
-			out.SpeedAfterBlast = IsValid(who) and math.floor(who:GetVelocity():Length()) or "removed"
-			if IsValid(who) then who:SetHealth(h0) end
+			out.SpeedAfterBlast = IsValid(victim) and math.floor(victim:GetVelocity():Length()) or "removed"
+			if IsValid(victim) then victim:SetHealth(healthBefore) end
 			file.Write("pb_live/acfdmg.json", util.TableToJSON(out, true))
 		end)
 	end
@@ -964,12 +964,12 @@ end
 -- its intent callback is hooked up (sv_banter.lua).
 Probes.banter = function(ply, args)
 	local out = { Loaded = PB.Banter ~= nil, Said = PB.Banter and PB.Banter.Said or 0, Generals = {} }
-	for _, b in ipairs(PB.ActiveBases()) do
-		local g = b.PBState and b.PBState.General
-		local st = g and g.Stats or {}
-		out.Generals[#out.Generals + 1] = { Base = b:GetFactionName(), General = g ~= nil, Hooked = g ~= nil and rawget(g, "Intent") ~= nil and g.IntentBase == b,
-			Assaults = st.Assaults, Switches = st.Switches, Abandons = st.Abandons, Fallbacks = st.Fallbacks, Thinks = st.Thinks,
-			Target = g and g.Main and g.Main.Target and tostring(g.Main.Target) or nil, State = g and g.Main and g.Main.State or nil }
+	for _, base in ipairs(PB.ActiveBases()) do
+		local general = base.PBState and base.PBState.General
+		local stats = general and general.Stats or {}
+		out.Generals[#out.Generals + 1] = { Base = base:GetFactionName(), General = general ~= nil, Hooked = general ~= nil and rawget(general, "Intent") ~= nil and general.IntentBase == base,
+			Assaults = stats.Assaults, Switches = stats.Switches, Abandons = stats.Abandons, Fallbacks = stats.Fallbacks, Thinks = stats.Thinks,
+			Target = general and general.Main and general.Main.Target and tostring(general.Main.Target) or nil, State = general and general.Main and general.Main.State or nil }
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/banter.json", util.TableToJSON(out, true))
@@ -984,27 +984,27 @@ Probes.dmgcheck = function(ply, args)
 	local fake = { GetAttacker = function() return host end, GetInflictor = function() return host end, GetType = function() return 0 end }
 	local out = { Host = IsValid(host) and host:Nick() or "none", SafeZoneOn = PB.CV.SafeZone:GetBool(), ACFCheck = ACF and ACF.Check ~= nil, Units = {} }
 	local hooks = hook.GetTable().ACF_PreDamageEntity or {}
-	for id, u in ipairs(PB.Units.List or {}) do
+	for id, unit in ipairs(PB.Units.List or {}) do
 		if #out.Units >= 12 then break end
-		local r = { Id = id, InSafe = u.InSafe, Base = IsValid(u.Base) and u.Base:GetFactionName() or "?", Refused = {} }
-		if IsValid(u.Base) and u.Pos then r.DistToBase, r.Exclusion = math.floor(u.Base:GetPos():Distance(u.Pos)), u.Base:GetExclusion() end
+		local row = { Id = id, InSafe = unit.InSafe, Base = IsValid(unit.Base) and unit.Base:GetFactionName() or "?", Refused = {} }
+		if IsValid(unit.Base) and unit.Pos then row.DistToBase, row.Exclusion = math.floor(unit.Base:GetPos():Distance(unit.Pos)), unit.Base:GetExclusion() end
 		local part
-		for _, e in ipairs(u.Ents or {}) do if IsValid(e) and e.ACF then part = e break end end
-		part = part or (IsValid(u.Baseplate) and u.Baseplate) or nil
+		for _, ent in ipairs(unit.Ents or {}) do if IsValid(ent) and ent.ACF then part = ent break end end
+		part = part or (IsValid(unit.Baseplate) and unit.Baseplate) or nil
 		if IsValid(part) then
-			r.Part = part:GetClass()
-			r.Owner = tostring(part.CPPIGetOwner and part:CPPIGetOwner() or "?")
-			r.HasACF = part.ACF ~= nil
-			if ACF and ACF.Check then r.ACFCheck = tostring(ACF.Check(part)) end
+			row.Part = part:GetClass()
+			row.Owner = tostring(part.CPPIGetOwner and part:CPPIGetOwner() or "?")
+			row.HasACF = part.ACF ~= nil
+			if ACF and ACF.Check then row.ACFCheck = tostring(ACF.Check(part)) end
 			for name, fn in pairs(hooks) do
-				local ok, res = pcall(fn, part, nil, fake)
-				if not ok or res == false then
+				local hookOk, hookRes = pcall(fn, part, nil, fake)
+				if not hookOk or hookRes == false then
 					local info = debug.getinfo(fn, "S")
-					r.Refused[#r.Refused + 1] = tostring(name) .. " -> " .. (ok and "false" or ("error: " .. tostring(res):sub(1, 80))) .. " (" .. info.short_src .. ":" .. info.linedefined .. ")"
+					row.Refused[#row.Refused + 1] = tostring(name) .. " -> " .. (hookOk and "false" or ("error: " .. tostring(hookRes):sub(1, 80))) .. " (" .. info.short_src .. ":" .. info.linedefined .. ")"
 				end
 			end
 		end
-		out.Units[#out.Units + 1] = r
+		out.Units[#out.Units + 1] = row
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/dmgcheck.json", util.TableToJSON(out, true))
@@ -1013,8 +1013,8 @@ end
 -- bases: each base entity's faction, collision group and solid type (bases collide with nothing: pb_base/init.lua).
 Probes.bases = function(ply, args)
 	local out = {}
-	for _, b in ipairs(ents.FindByClass("pb_base")) do
-		out[#out + 1] = { Faction = b:GetFactionName(), CollisionGroup = b:GetCollisionGroup(), Solid = b:GetSolid(), WorldGroup = COLLISION_GROUP_WORLD }
+	for _, base in ipairs(ents.FindByClass("pb_base")) do
+		out[#out + 1] = { Faction = base:GetFactionName(), CollisionGroup = base:GetCollisionGroup(), Solid = base:GetSolid(), WorldGroup = COLLISION_GROUP_WORLD }
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/bases.json", util.TableToJSON(out, true))
@@ -1023,20 +1023,20 @@ end
 -- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
 Probes.squads = function(ply, args)
 	local out = {}
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		local q = { Role = s.Role, Kind = tostring(s.Kind), Base = IsValid(s.Base) and s.Base:GetFactionName() or "?", Escort = s.Escort and s.Escort.Id or nil,
-			OrderDist = s.Order and s.Pos and math.floor(s.Pos:Distance(s.Order.Pos)) or nil, Reach = s.Reach and s.Reach.Key or nil,
-			Path = s.Path and #s.Path or nil, Members = {} }
-		for _, n in ipairs(s.Members or {}) do
-			if IsValid(n) then
-				local p = n:GetPos()
-				q.Members[#q.Members + 1] = { Id = n:EntIndex(), Phys = IsValid(n:GetPhysicsObject()), X = math.floor(p.x), Y = math.floor(p.y), Speed = math.floor(n:GetVelocity():Length2D()),
-					Goal = n.Goal and math.floor(p:Distance(n.Goal)) or nil, Leg = n.PB_Leg and math.floor(p:Distance(n.PB_Leg)) or nil,
-					Enemy = IsValid(n.Enemy) and n.Enemy:GetClass() or nil, AT = n.PB_AT or nil, ATAmmo = n.PB_ATAmmo,
-					Fake = n.WalkD ~= nil, Unseen = n.PB_Far or false }
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		local squadRow = { Role = squad.Role, Kind = tostring(squad.Kind), Base = IsValid(squad.Base) and squad.Base:GetFactionName() or "?", Escort = squad.Escort and squad.Escort.Id or nil,
+			OrderDist = squad.Order and squad.Pos and math.floor(squad.Pos:Distance(squad.Order.Pos)) or nil, Reach = squad.Reach and squad.Reach.Key or nil,
+			Path = squad.Path and #squad.Path or nil, Members = {} }
+		for _, member in ipairs(squad.Members or {}) do
+			if IsValid(member) then
+				local memberPos = member:GetPos()
+				squadRow.Members[#squadRow.Members + 1] = { Id = member:EntIndex(), Phys = IsValid(member:GetPhysicsObject()), X = math.floor(memberPos.x), Y = math.floor(memberPos.y), Speed = math.floor(member:GetVelocity():Length2D()),
+					Goal = member.Goal and math.floor(memberPos:Distance(member.Goal)) or nil, Leg = member.PB_Leg and math.floor(memberPos:Distance(member.PB_Leg)) or nil,
+					Enemy = IsValid(member.Enemy) and member.Enemy:GetClass() or nil, AT = member.PB_AT or nil, ATAmmo = member.PB_ATAmmo,
+					Fake = member.WalkD ~= nil, Unseen = member.PB_Far or false }
 			end
 		end
-		out[#out + 1] = q
+		out[#out + 1] = squadRow
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/squads.json", util.TableToJSON({ Legged = PB.Infantry and PB.Infantry.Legged and PB.Infantry.Legged() or false,
@@ -1055,19 +1055,19 @@ Probes.anims = function(ply, args)
 		"ACT_WALK_AIM_SHOTGUN", "ACT_WALK_RIFLE_RELAXED", "ACT_GESTURE_RANGE_ATTACK_SMG1", "ACT_GESTURE_RANGE_ATTACK_AR2",
 		"ACT_GESTURE_RANGE_ATTACK_PISTOL", "ACT_GESTURE_RANGE_ATTACK_SHOTGUN", "ACT_RANGE_ATTACK_SMG1", "ACT_RANGE_ATTACK_AR2" }
 	local models, soldiers = {}, {}
-	local function SeqOf(n, act) local q = act and n:SelectWeightedSequence(act) or -1 return q >= 0 and n:GetSequenceName(q) or false end
-	PB.Infantry.EachMember(function(n)
-		local m = n:GetModel()
-		if not models[m] then
-			local has = {}
-			for _, a in ipairs(acts) do has[a] = SeqOf(n, _G[a]) end
-			models[m] = has
+	local function SeqOf(npc, activity) local seqIndex = activity and npc:SelectWeightedSequence(activity) or -1 return seqIndex >= 0 and npc:GetSequenceName(seqIndex) or false end
+	PB.Infantry.EachMember(function(member)
+		local model = member:GetModel()
+		if not models[model] then
+			local seqByAct = {}
+			for _, actName in ipairs(acts) do seqByAct[actName] = SeqOf(member, _G[actName]) end
+			models[model] = seqByAct
 		end
-		local set = n.AnimSet or {}
+		local animSet = member.AnimSet or {}
 		local chosen = {}
-		for role, act in pairs(set) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(act) or act, Seq = SeqOf(n, act) } end
-		soldiers[#soldiers + 1] = { Id = n:EntIndex(), Model = m, Weapon = n.WeaponClass, Seq = n:GetSequenceName(n:GetSequence()), Chosen = chosen,
-			WepModel = n:GetNW2String("PBWep", ""), OldProp = IsValid(n.WeaponEnt) } -- the weapon is drawn client-side
+		for role, activity in pairs(animSet) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(activity) or activity, Seq = SeqOf(member, activity) } end
+		soldiers[#soldiers + 1] = { Id = member:EntIndex(), Model = model, Weapon = member.WeaponClass, Seq = member:GetSequenceName(member:GetSequence()), Chosen = chosen,
+			WepModel = member:GetNW2String("PBWep", ""), OldProp = IsValid(member.WeaponEnt) } -- the weapon is drawn client-side
 	end)
 	file.CreateDir("pb_live")
 	file.Write("pb_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))
@@ -1082,56 +1082,56 @@ end
 
 Probes.hitches = function(ply, args)
 	file.CreateDir("pb_live")
-	file.Write("pb_live/hitches.json", util.TableToJSON(L.Hitches, true))
+	file.Write("pb_live/hitches.json", util.TableToJSON(Live.Hitches, true))
 	MsgN("[PB-live] hitches written")
 end
 
 Probes.trim = function(ply, args) -- render trim for every live PB vehicle now (new ones get it when ready)
-	local n = 0
-	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do n = n + (PB.Units.Trim and PB.Units.Trim(u) or 0) end
-	MsgN("[PB-live] trimmed " .. n .. " hidden parts")
+	local trimmed = 0
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do trimmed = trimmed + (PB.Units.Trim and PB.Units.Trim(unit) or 0) end
+	MsgN("[PB-live] trimmed " .. trimmed .. " hidden parts")
 end
 
 Probes.renderab = function(ply, args)
 	-- Render A/B: 5 s windows of client frame times and server ticks with everything drawn, with PB vehicles hidden,
 	-- and with PB vehicles and soldiers hidden; then everything is drawn again. -> data/pb_live/renderab.json
 	local humans = player.GetHumans()
-	local function Hide(kind, on)
-		for _, e in ipairs(ents.GetAll()) do
-			if (kind == "veh" and e.PB_Unit) or (kind == "inf" and (e.PB_Squad or (IsValid(e:GetParent()) and e:GetParent().PB_Squad))) then
-				if on then if not e:GetNoDraw() then e.PB_LiveHidden = true e:SetNoDraw(true) end
-				elseif e.PB_LiveHidden then e.PB_LiveHidden = nil e:SetNoDraw(false) end
+	local function Hide(kind, hide)
+		for _, ent in ipairs(ents.GetAll()) do
+			if (kind == "veh" and ent.PB_Unit) or (kind == "inf" and (ent.PB_Squad or (IsValid(ent:GetParent()) and ent:GetParent().PB_Squad))) then
+				if hide then if not ent:GetNoDraw() then ent.PB_LiveHidden = true ent:SetNoDraw(true) end
+				elseif ent.PB_LiveHidden then ent.PB_LiveHidden = nil ent:SetNoDraw(false) end
 			end
 		end
 	end
-	local ticks, last, win = {}, SysTime(), nil
+	local ticks, lastStamp, currentWindow = {}, SysTime(), nil
 	hook.Add("Tick", "PB_LiveRenderAB", function()
 		local now = SysTime()
-		if win then local w = ticks[win] or {} ticks[win] = w w[#w + 1] = now - last end
-		last = now
+		if currentWindow then local samples = ticks[currentWindow] or {} ticks[currentWindow] = samples samples[#samples + 1] = now - lastStamp end
+		lastStamp = now
 	end)
 	local function Window(tag, after)
-		win = tag
-		for _, p in ipairs(humans) do p:ConCommand("pb_live_cl_fps " .. tag) end
+		currentWindow = tag
+		for _, human in ipairs(humans) do human:ConCommand("pb_live_cl_fps " .. tag) end
 		timer.Simple(5.5, after)
 	end
 	local function TickStats(tag)
-		local w, sum, maximum = ticks[tag] or {}, 0, 0
-		for _, d in ipairs(w) do sum, maximum = sum + d, math.max(maximum, d) end
-		return { Ticks = #w, PerSec = sum > 0 and #w / sum or 0, WorstMs = maximum * 1000 }
+		local samples, sum, maximum = ticks[tag] or {}, 0, 0
+		for _, delta in ipairs(samples) do sum, maximum = sum + delta, math.max(maximum, delta) end
+		return { Ticks = #samples, PerSec = sum > 0 and #samples / sum or 0, WorstMs = maximum * 1000 }
 	end
 	Window("all", function()
 		Hide("veh", true)
 		Window("noveh", function()
 			Hide("inf", true)
 			Window("nopb", function()
-				win = nil
+				currentWindow = nil
 				hook.Remove("Tick", "PB_LiveRenderAB")
 				Hide("veh", false) Hide("inf", false)
 				timer.Simple(1, function()
 					local out = { Server = { all = TickStats("all"), noveh = TickStats("noveh"), nopb = TickStats("nopb") }, Client = {} }
-					for _, t in ipairs({ "all", "noveh", "nopb" }) do
-						out.Client[t] = util.JSONToTable(file.Read("pb_live/fps_" .. t .. ".json", "DATA") or "") or {}
+					for _, tag in ipairs({ "all", "noveh", "nopb" }) do
+						out.Client[tag] = util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {}
 					end
 					file.Write("pb_live/renderab.json", util.TableToJSON(out, true))
 					MsgN("[PB-live] render A/B written")
@@ -1145,24 +1145,24 @@ Probes.infab = function(ply, args)
 	-- A/B of PB soldiers' whole cost (their Lua and the engine's NextBot work, which only runs from their think): 5 s of
 	-- client frames as they are, 5 s with every soldier's Think and BehaveUpdate skipped, then restored.
 	-- -> data/pb_live/infab.json
-	local cls = scripted_ents.GetStored("pb_soldier")
-	local t = cls and cls.t
-	if not t then MsgN("[PB-live] infab: no pb_soldier class") return end
-	local think, behave = t.Think, t.BehaveUpdate
+	local soldierClass = scripted_ents.GetStored("pb_soldier")
+	local classTable = soldierClass and soldierClass.t
+	if not classTable then MsgN("[PB-live] infab: no pb_soldier class") return end
+	local think, behave = classTable.Think, classTable.BehaveUpdate
 	local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
 	Fps("inf_live")
 	timer.Simple(5.5, function()
-		t.Think = function(me) me:NextThink(CurTime() + 0.5) return true end
-		t.BehaveUpdate = function() end
+		classTable.Think = function(me) me:NextThink(CurTime() + 0.5) return true end
+		classTable.BehaveUpdate = function() end
 		Fps("inf_paused")
 		timer.Simple(5.5, function()
-			if t.Think ~= think then t.Think = think end
-			if t.BehaveUpdate ~= behave then t.BehaveUpdate = behave end
-			for _, e in ipairs(ents.FindByClass("pb_soldier")) do e:NextThink(CurTime()) end
+			if classTable.Think ~= think then classTable.Think = think end
+			if classTable.BehaveUpdate ~= behave then classTable.BehaveUpdate = behave end
+			for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do soldier:NextThink(CurTime()) end
 			timer.Simple(1, function()
-				local function Cl(tag) return util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {} end
+				local function ReadFps(tag) return util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {} end
 				file.Write("pb_live/infab.json", util.TableToJSON({ Soldiers = #ents.FindByClass("pb_soldier"),
-					ClientLive = Cl("inf_live"), ClientPaused = Cl("inf_paused") }, true))
+					ClientLive = ReadFps("inf_live"), ClientPaused = ReadFps("inf_paused") }, true))
 				MsgN("[PB-live] soldier A/B written")
 			end)
 		end)
@@ -1174,40 +1174,40 @@ Probes.physab = function(ply, args)
 	-- frozen, then restored. The client windows matter on a listen server, where ticks keep up and frames pay.
 	-- -> data/pb_live/physab.json
 	local parts = {}
-	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
-		for _, e in ipairs(u.Ents or {}) do
-			local p = IsValid(e) and e:GetPhysicsObject()
-			if IsValid(p) and p:IsMotionEnabled() then parts[#parts + 1] = p end
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		for _, ent in ipairs(unit.Ents or {}) do
+			local phys = IsValid(ent) and ent:GetPhysicsObject()
+			if IsValid(phys) and phys:IsMotionEnabled() then parts[#parts + 1] = phys end
 		end
 	end
-	local win = { {}, {} }
-	local phase, last = 1, SysTime()
+	local windows = { {}, {} }
+	local phase, lastStamp = 1, SysTime()
 	hook.Add("Tick", "PB_LivePhysAB", function()
 		local now = SysTime()
-		local w = win[phase]
-		if w then w[#w + 1] = (now - last) * 1000 end
-		last = now
+		local window = windows[phase]
+		if window then window[#window + 1] = (now - lastStamp) * 1000 end
+		lastStamp = now
 	end)
-	local function Stats(w)
+	local function Stats(samples)
 		local sum, maximum, over = 0, 0, 0
-		for _, ms in ipairs(w) do sum, maximum = sum + ms, math.max(maximum, ms) if ms > 50 then over = over + 1 end end
-		return { Ticks = #w, AvgMs = #w > 0 and sum / #w or 0, MaxMs = maximum, Over50 = over }
+		for _, ms in ipairs(samples) do sum, maximum = sum + ms, math.max(maximum, ms) if ms > 50 then over = over + 1 end end
+		return { Ticks = #samples, AvgMs = #samples > 0 and sum / #samples or 0, MaxMs = maximum, Over50 = over }
 	end
 	local function Fps(tag) for _, ply in ipairs(player.GetHumans()) do ply:ConCommand("pb_live_cl_fps " .. tag) end end
 	Fps("phys_live")
 	timer.Simple(5.5, function()
 		phase = 2
-		for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(false) end end
+		for _, phys in ipairs(parts) do if IsValid(phys) then phys:EnableMotion(false) end end
 		Fps("phys_frozen")
 		timer.Simple(5.5, function()
 			phase = 3
 			hook.Remove("Tick", "PB_LivePhysAB")
-			for _, p in ipairs(parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
+			for _, phys in ipairs(parts) do if IsValid(phys) then phys:EnableMotion(true) phys:Wake() end end
 			timer.Simple(1, function()
-				local function Cl(t) return util.JSONToTable(file.Read("pb_live/fps_" .. t .. ".json", "DATA") or "") or {} end
+				local function ReadFps(tag) return util.JSONToTable(file.Read("pb_live/fps_" .. tag .. ".json", "DATA") or "") or {} end
 				file.CreateDir("pb_live")
-				file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(win[1]), Frozen = Stats(win[2]),
-					ClientLive = Cl("phys_live"), ClientFrozen = Cl("phys_frozen") }, true))
+				file.Write("pb_live/physab.json", util.TableToJSON({ Parts = #parts, Live = Stats(windows[1]), Frozen = Stats(windows[2]),
+					ClientLive = ReadFps("phys_live"), ClientFrozen = ReadFps("phys_frozen") }, true))
 				MsgN("[PB-live] physics A/B written")
 			end)
 		end)
@@ -1219,38 +1219,38 @@ Probes.physunit = function(ply, args)
 	-- restored; client FPS (pb_live_cl_fps) and server tick cost per window, with the unit's state.
 	-- -> data/pb_live/physunit.json
 	local units = {}
-	for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
 		local parts, classes = {}, {}
-		for _, e in ipairs(u.Ents or {}) do
-			local p = IsValid(e) and e:GetPhysicsObject()
-			if IsValid(p) and p:IsMotionEnabled() then parts[#parts + 1] = p classes[e:GetClass()] = (classes[e:GetClass()] or 0) + 1 end
+		for _, ent in ipairs(unit.Ents or {}) do
+			local phys = IsValid(ent) and ent:GetPhysicsObject()
+			if IsValid(phys) and phys:IsMotionEnabled() then parts[#parts + 1] = phys classes[ent:GetClass()] = (classes[ent:GetClass()] or 0) + 1 end
 		end
 		if #parts > 0 and #units < 6 then
-			units[#units + 1] = { U = u, Parts = parts, Info = { Id = u.Id, Name = u.Entry and u.Entry.Name, Why = tostring(u.Why),
-				Kmh = u.Vel and math.floor(u.Vel:Length() * 0.09144) or -1, Stuck = u.StuckTotal, Moving = parts and #parts, Classes = classes,
-				Wheeled = u.Wheeled, NoReverse = u.NoReverse, Ghost = u.Ghost, Dormant = u.Dormant } }
+			units[#units + 1] = { U = unit, Parts = parts, Info = { Id = unit.Id, Name = unit.Entry and unit.Entry.Name, Why = tostring(unit.Why),
+				Kmh = unit.Vel and math.floor(unit.Vel:Length() * 0.09144) or -1, Stuck = unit.StuckTotal, Moving = parts and #parts, Classes = classes,
+				Wheeled = unit.Wheeled, NoReverse = unit.NoReverse, Ghost = unit.Ghost, Dormant = unit.Dormant } }
 		end
 	end
-	local rows, cur, last = {}, nil, SysTime()
+	local rows, currentRow, lastStamp = {}, nil, SysTime()
 	hook.Add("Tick", "PB_LivePhysUnit", function()
 		local now = SysTime()
-		if cur then cur.Ticks, cur.Sum = cur.Ticks + 1, cur.Sum + (now - last) * 1000 end
-		last = now
+		if currentRow then currentRow.Ticks, currentRow.Sum = currentRow.Ticks + 1, currentRow.Sum + (now - lastStamp) * 1000 end
+		lastStamp = now
 	end)
-	local function Window(i, tag, done)
-		cur = { Tag = tag, Ticks = 0, Sum = 0 }
-		rows[i] = cur
-		for _, p in ipairs(player.GetHumans()) do p:ConCommand("pb_live_cl_fps " .. tag) end
+	local function Window(index, tag, done)
+		currentRow = { Tag = tag, Ticks = 0, Sum = 0 }
+		rows[index] = currentRow
+		for _, human in ipairs(player.GetHumans()) do human:ConCommand("pb_live_cl_fps " .. tag) end
 		timer.Simple(4.5, done)
 	end
-	local function Step(k)
-		if k > #units then
+	local function Step(unitIndex)
+		if unitIndex > #units then
 			hook.Remove("Tick", "PB_LivePhysUnit")
 			timer.Simple(1, function()
 				local out = {}
-				for i, r in ipairs(rows) do
-					local c = util.JSONToTable(file.Read("pb_live/fps_" .. r.Tag .. ".json", "DATA") or "") or {}
-					out[i] = { Tag = r.Tag, TickMs = r.Ticks > 0 and r.Sum / r.Ticks or 0, FPS = c.FPS, FrameMs = c.AvgMs, Focused = c.Focused,
+				for i, row in ipairs(rows) do
+					local fpsData = util.JSONToTable(file.Read("pb_live/fps_" .. row.Tag .. ".json", "DATA") or "") or {}
+					out[i] = { Tag = row.Tag, TickMs = row.Ticks > 0 and row.Sum / row.Ticks or 0, FPS = fpsData.FPS, FrameMs = fpsData.AvgMs, Focused = fpsData.Focused,
 						Unit = i > 1 and units[i - 1].Info or nil }
 				end
 				file.CreateDir("pb_live")
@@ -1259,11 +1259,11 @@ Probes.physunit = function(ply, args)
 			end)
 			return
 		end
-		local u = units[k]
-		for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(false) end end
-		Window(k + 1, "pu" .. k, function()
-			for _, p in ipairs(u.Parts) do if IsValid(p) then p:EnableMotion(true) p:Wake() end end
-			Step(k + 1)
+		local unit = units[unitIndex]
+		for _, phys in ipairs(unit.Parts) do if IsValid(phys) then phys:EnableMotion(false) end end
+		Window(unitIndex + 1, "pu" .. unitIndex, function()
+			for _, phys in ipairs(unit.Parts) do if IsValid(phys) then phys:EnableMotion(true) phys:Wake() end end
+			Step(unitIndex + 1)
 		end)
 	end
 	Window(1, "pu0", function() Step(1) end)
@@ -1272,9 +1272,9 @@ end
 Probes.addons = function(ply, args)
 	-- Every Workshop addon the game knows (title, id, mounted, tags, models, size): read only -> data/pb_live/addons.json
 	local out = {}
-	for _, a in ipairs(engine.GetAddons and engine.GetAddons() or {}) do
-		out[#out + 1] = { Title = a.title, Wsid = tostring(a.wsid), Mounted = a.mounted, Downloaded = a.downloaded, Tags = a.tags,
-			Models = a.models, Size = a.size, File = a.file }
+	for _, addon in ipairs(engine.GetAddons and engine.GetAddons() or {}) do
+		out[#out + 1] = { Title = addon.title, Wsid = tostring(addon.wsid), Mounted = addon.mounted, Downloaded = addon.downloaded, Tags = addon.tags,
+			Models = addon.models, Size = addon.size, File = addon.file }
 	end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/addons.json", util.TableToJSON(out, true))
@@ -1284,27 +1284,27 @@ end
 Probes.autotest = function(ply, args)
 	-- ACF's own autotester on every baseplate: which tests fail, with their first messages.
 	local out = {}
-	for _, bp in ipairs(ents.FindByClass("acf_baseplate")) do
+	for _, baseplate in ipairs(ents.FindByClass("acf_baseplate")) do
 		if ACF and ACF.RunAllBaseplateAutotests then
-			local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, bp)
-			local o = bp.CPPIGetOwner and bp:CPPIGetOwner()
-			local r = { Index = bp:EntIndex(), Owner = IsValid(o) and o:IsPlayer() and o:Nick() or tostring(o), PB = bp.PB_Unit ~= nil,
+			local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, baseplate)
+			local owner = baseplate.CPPIGetOwner and baseplate:CPPIGetOwner()
+			local report = { Index = baseplate:EntIndex(), Owner = IsValid(owner) and owner:IsPlayer() and owner:Nick() or tostring(owner), PB = baseplate.PB_Unit ~= nil,
 				Faults = ok and faults or -1, Failed = {} }
 			if ok then
-				for _, t in ipairs(results) do
-					if not t.OK then
+				for _, test in ipairs(results) do
+					if not test.OK then
 						local msgs = {}
-						if istable(t.Results) then
-							for i = 1, math.min(#t.Results, 3) do
-								local f = t.Results[i]
-								msgs[#msgs + 1] = (IsValid(f.Ent) and f.Ent:GetClass() .. "#" .. f.Ent:EntIndex() .. ": " or "") .. tostring(f.Msg)
+						if istable(test.Results) then
+							for i = 1, math.min(#test.Results, 3) do
+								local fault = test.Results[i]
+								msgs[#msgs + 1] = (IsValid(fault.Ent) and fault.Ent:GetClass() .. "#" .. fault.Ent:EntIndex() .. ": " or "") .. tostring(fault.Msg)
 							end
-						else msgs[1] = tostring(t.Results) end
-						r.Failed[t.Test.ID] = { N = istable(t.Results) and #t.Results or 1, First = msgs }
+						else msgs[1] = tostring(test.Results) end
+						report.Failed[test.Test.ID] = { N = istable(test.Results) and #test.Results or 1, First = msgs }
 					end
 				end
-			else r.Error = tostring(results) end
-			out[#out + 1] = r
+			else report.Error = tostring(results) end
+			out[#out + 1] = report
 		end
 	end
 	file.CreateDir("pb_live")
@@ -1314,35 +1314,35 @@ end
 
 Probes.ents = function(ply, args)
 	-- Everything spawned after map load (not map entities), grouped by prop-protection owner and PB tag.
-	local g = {}
-	for _, e in ipairs(ents.GetAll()) do
-		if e:MapCreationID() == -1 and not e:IsWeapon() and not e:IsPlayer() then
-			local o = e.CPPIGetOwner and e:CPPIGetOwner()
-			local key = (IsValid(o) and o:IsPlayer() and ("player " .. o:Nick()) or tostring(o)) .. (e.PB_Unit and " [PB unit]" or (e.PB_Squad and " [PB soldier]" or ""))
-			local r = g[key] or { N = 0, Seats = 0, Crews = 0, Baseplates = 0, Controllers = 0, Classes = {} }
-			g[key] = r
-			r.N = r.N + 1
-			local c = e:GetClass()
-			if e:IsVehicle() then r.Seats = r.Seats + 1 end
-			if c == "acf_crew" then r.Crews = r.Crews + 1 end
-			if c == "acf_baseplate" then r.Baseplates = r.Baseplates + 1 end
-			if c == "acf_controller" then r.Controllers = r.Controllers + 1 end
-			r.Classes[c] = (r.Classes[c] or 0) + 1
+	local groups = {}
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent:MapCreationID() == -1 and not ent:IsWeapon() and not ent:IsPlayer() then
+			local owner = ent.CPPIGetOwner and ent:CPPIGetOwner()
+			local key = (IsValid(owner) and owner:IsPlayer() and ("player " .. owner:Nick()) or tostring(owner)) .. (ent.PB_Unit and " [PB unit]" or (ent.PB_Squad and " [PB soldier]" or ""))
+			local group = groups[key] or { N = 0, Seats = 0, Crews = 0, Baseplates = 0, Controllers = 0, Classes = {} }
+			groups[key] = group
+			group.N = group.N + 1
+			local className = ent:GetClass()
+			if ent:IsVehicle() then group.Seats = group.Seats + 1 end
+			if className == "acf_crew" then group.Crews = group.Crews + 1 end
+			if className == "acf_baseplate" then group.Baseplates = group.Baseplates + 1 end
+			if className == "acf_controller" then group.Controllers = group.Controllers + 1 end
+			group.Classes[className] = (group.Classes[className] or 0) + 1
 		end
 	end
-	for _, r in pairs(g) do
-		local l2 = {}
-		for c, n in pairs(r.Classes) do l2[#l2 + 1] = c .. "=" .. n end
-		table.sort(l2)
-		r.Classes = table.concat(l2, " ", 1, math.min(#l2, 12))
+	for _, group in pairs(groups) do
+		local classList = {}
+		for className, count in pairs(group.Classes) do classList[#classList + 1] = className .. "=" .. count end
+		table.sort(classList)
+		group.Classes = table.concat(classList, " ", 1, math.min(#classList, 12))
 	end
 	file.CreateDir("pb_live")
-	file.Write("pb_live/ents.json", util.TableToJSON(g, true))
+	file.Write("pb_live/ents.json", util.TableToJSON(groups, true))
 end
 
 Probes.clinfo = function(ply, args) -- what the clients report back (userinfo convars), to check the client command path
 	local out = {}
-	for _, p in ipairs(player.GetHumans()) do out[p:Nick()] = { pb_hud_units = p:GetInfoNum("pb_hud_units", -1), pb_hud = p:GetInfoNum("pb_hud", -1) } end
+	for _, human in ipairs(player.GetHumans()) do out[human:Nick()] = { pb_hud_units = human:GetInfoNum("pb_hud_units", -1), pb_hud = human:GetInfoNum("pb_hud", -1) } end
 	file.CreateDir("pb_live")
 	file.Write("pb_live/clinfo.json", util.TableToJSON(out, true))
 end
@@ -1357,7 +1357,7 @@ concommand.Add("pb_live_report", function(ply, _, args)
 	if not PB.Allowed(ply, "debug") then return end
 	local probe = Probes[args[1] or ""]
 	if probe then return probe(ply, args) end
-	L.Write(args[1] == "seats")
+	Live.Write(args[1] == "seats")
 	MsgN("[PB-live] report written: data/pb_live/report.json" .. (args[1] == "seats" and " (with seat hooks)" or ""))
 end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md).")
 
@@ -1366,44 +1366,44 @@ end, nil, "Live testing: write data/pb_live/report.json, or a probe: seats, prof
 -- Player paste watch (owner: "my AdvDupe2 tank comes out unlinked / cannot be entered"): when a player's AdvDupe2 paste
 -- finishes, record its size and run ACF's autotester 3 s later; any player part removed within 2 minutes of spawning is
 -- logged with whoever called Remove(). Results go into data/pb_live/pastes.json (newest first).
-L.Pastes = L.Pastes or {}
+Live.Pastes = Live.Pastes or {}
 local function SavePastes()
 	file.CreateDir("pb_live")
-	file.Write("pb_live/pastes.json", util.TableToJSON(L.Pastes, true))
+	file.Write("pb_live/pastes.json", util.TableToJSON(Live.Pastes, true))
 end
 hook.Add("AdvDupe_FinishPasting", "PB_LivePasteWatch", function(data)
-	if not CV:GetBool() then return end
+	if not LiveCvar:GetBool() then return end
 	local info = data and data[1]
 	local ply = info and info.Player
 	local created = info and info.CreatedEntities
 	if not (IsValid(ply) and type(created) == "table") then return end
-	local rec = { Player = ply:Nick(), At = math.floor(CurTime()), Parts = 0, Baseplates = {}, Removed = {} }
-	for _, e in pairs(created) do
-		if IsValid(e) then
-			rec.Parts = rec.Parts + 1
-			e.PB_LivePaste, e.PB_LiveBorn = rec, CurTime()
-			if e:GetClass() == "acf_baseplate" then rec.Baseplates[#rec.Baseplates + 1] = e end
+	local record = { Player = ply:Nick(), At = math.floor(CurTime()), Parts = 0, Baseplates = {}, Removed = {} }
+	for _, ent in pairs(created) do
+		if IsValid(ent) then
+			record.Parts = record.Parts + 1
+			ent.PB_LivePaste, ent.PB_LiveBorn = record, CurTime()
+			if ent:GetClass() == "acf_baseplate" then record.Baseplates[#record.Baseplates + 1] = ent end
 		end
 	end
-	table.insert(L.Pastes, 1, rec)
-	L.Pastes[6] = nil
+	table.insert(Live.Pastes, 1, record)
+	Live.Pastes[6] = nil
 	timer.Simple(3, function()
-		rec.Autotest = {}
-		for _, bp in ipairs(rec.Baseplates) do
-			if IsValid(bp) and ACF and ACF.RunAllBaseplateAutotests then
-				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, bp)
-				local sum = { Faults = ok and faults or -1, Failed = {} }
-				for _, t in ipairs(ok and results or {}) do
-					if not t.OK then
-						local first = istable(t.Results) and t.Results[1]
-						sum.Failed[t.Test.ID] = { N = istable(t.Results) and #t.Results or 1,
-							First = first and ((IsValid(first.Ent) and first.Ent:GetClass() .. ": " or "") .. tostring(first.Msg)) or tostring(t.Results) }
+		record.Autotest = {}
+		for _, baseplate in ipairs(record.Baseplates) do
+			if IsValid(baseplate) and ACF and ACF.RunAllBaseplateAutotests then
+				local ok, results, faults = pcall(ACF.RunAllBaseplateAutotests, baseplate)
+				local summary = { Faults = ok and faults or -1, Failed = {} }
+				for _, test in ipairs(ok and results or {}) do
+					if not test.OK then
+						local first = istable(test.Results) and test.Results[1]
+						summary.Failed[test.Test.ID] = { N = istable(test.Results) and #test.Results or 1,
+							First = first and ((IsValid(first.Ent) and first.Ent:GetClass() .. ": " or "") .. tostring(first.Msg)) or tostring(test.Results) }
 					end
 				end
-				rec.Autotest[#rec.Autotest + 1] = sum
+				record.Autotest[#record.Autotest + 1] = summary
 			end
 		end
-		for i, bp in ipairs(rec.Baseplates) do rec.Baseplates[i] = IsValid(bp) and bp:EntIndex() or -1 end
+		for i, baseplate in ipairs(record.Baseplates) do record.Baseplates[i] = IsValid(baseplate) and baseplate:EntIndex() or -1 end
 		SavePastes()
 	end)
 end)
@@ -1411,12 +1411,12 @@ end)
 -- installed and taken off by the convar).
 PB.Patches.Register({ Name = "live_remove",
 	Get = function() return FindMetaTable("Entity").Remove end,
-	Set = function(f) FindMetaTable("Entity").Remove = f end,
+	Set = function(replacement) FindMetaTable("Entity").Remove = replacement end,
 	Make = function(orig)
 		return function(me, ...)
-			local rec = me.PB_LivePaste
-			if rec and CurTime() - (me.PB_LiveBorn or 0) < 120 and #rec.Removed < 10 then
-				rec.Removed[#rec.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
+			local record = me.PB_LivePaste
+			if record and CurTime() - (me.PB_LiveBorn or 0) < 120 and #record.Removed < 10 then
+				record.Removed[#record.Removed + 1] = { Class = me:GetClass(), After = math.floor(CurTime() - me.PB_LiveBorn),
 					By = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 400) }
 				SavePastes()
 			end
@@ -1424,41 +1424,41 @@ PB.Patches.Register({ Name = "live_remove",
 		end
 	end })
 do -- a server still running the wrapper from before the registry: its original comes back first
-	local m = FindMetaTable("Entity")
-	if m.PBLiveOrigRemove and m.Remove == m.PBLiveRemoveWrapper then m.Remove = m.PBLiveOrigRemove end
-	m.PBLiveOrigRemove, m.PBLiveRemoveWrapper = nil, nil
+	local entityMeta = FindMetaTable("Entity")
+	if entityMeta.PBLiveOrigRemove and entityMeta.Remove == entityMeta.PBLiveRemoveWrapper then entityMeta.Remove = entityMeta.PBLiveOrigRemove end
+	entityMeta.PBLiveOrigRemove, entityMeta.PBLiveRemoveWrapper = nil, nil
 end
-local function RemoveWatch(on)
-	if on then PB.Patches.Install("live_remove") else PB.Patches.Restore("live_remove") end
+local function RemoveWatch(enabled)
+	if enabled then PB.Patches.Install("live_remove") else PB.Patches.Restore("live_remove") end
 end
-L.RemoveWatch = RemoveWatch
-RemoveWatch(CV:GetBool())
-cvars.AddChangeCallback("pb_live", function(_, _, new) RemoveWatch(new ~= "0") end, "PB_LiveRemoveWatch")
+Live.RemoveWatch = RemoveWatch
+RemoveWatch(LiveCvar:GetBool())
+cvars.AddChangeCallback("pb_live", function(_, _, newValue) RemoveWatch(newValue ~= "0") end, "PB_LiveRemoveWatch")
 
 -- Hitch catcher: in singleplayer a slow server tick freezes the client frame. Every tick counts what happened in it
 -- (entities created and removed, ACF damage events, PB paste active, PB scheduler ms); a tick over HITCH_MS is kept
 -- (last 40) with those counts and its gap from the previous tick. `pb_live_report hitches` writes them.
 local HITCH_MS = 100
-L.Hitches = L.Hitches or {}
-local TC, TR, TD = 0, 0, 0
-hook.Add("OnEntityCreated", "PB_LiveHitchC", function() TC = TC + 1 end)
-hook.Add("EntityRemoved", "PB_LiveHitchR", function() TR = TR + 1 end)
-hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() TD = TD + 1 end)
-local HLast, HHeap
+Live.Hitches = Live.Hitches or {}
+local HitchCreated, HitchRemoved, HitchAcfDamage = 0, 0, 0
+hook.Add("OnEntityCreated", "PB_LiveHitchC", function() HitchCreated = HitchCreated + 1 end)
+hook.Add("EntityRemoved", "PB_LiveHitchR", function() HitchRemoved = HitchRemoved + 1 end)
+hook.Add("ACF_OnDamageEntity", "PB_LiveHitchD", function() HitchAcfDamage = HitchAcfDamage + 1 end)
+local HitchLastAt, HitchLastHeap
 hook.Add("Tick", "PB_LiveHitch", function()
-	if not CV:GetBool() then HLast = nil return end -- off: one convar read a tick, nothing else
+	if not LiveCvar:GetBool() then HitchLastAt = nil return end -- off: one convar read a tick, nothing else
 	local now, heap = SysTime(), collectgarbage("count")
-	local ms = HLast and (now - HLast) * 1000 or 0
-	local heapDrop = HHeap and HHeap - heap or 0 -- a big drop inside one slow tick is the garbage collector's pause
-	HLast, HHeap = now, heap
+	local ms = HitchLastAt and (now - HitchLastAt) * 1000 or 0
+	local heapDrop = HitchLastHeap and HitchLastHeap - heap or 0 -- a big drop inside one slow tick is the garbage collector's pause
+	HitchLastAt, HitchLastHeap = now, heap
 	if ms > HITCH_MS and ms < 20000 then
-		local s = PB.Sched and PB.Sched.Stats or {}
-		table.insert(L.Hitches, 1, { Ms = math.floor(ms), At = math.floor(CurTime()), Created = TC, Removed = TR, AcfDamage = TD,
-			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = s.LastMs and math.floor(s.LastMs * 10) / 10 or nil,
+		local schedStats = PB.Sched and PB.Sched.Stats or {}
+		table.insert(Live.Hitches, 1, { Ms = math.floor(ms), At = math.floor(CurTime()), Created = HitchCreated, Removed = HitchRemoved, AcfDamage = HitchAcfDamage,
+			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = schedStats.LastMs and math.floor(schedStats.LastMs * 10) / 10 or nil,
 			Units = PB.Units and #PB.Units.List or 0, Ents = #ents.GetAll(), HeapMB = math.floor(heap / 1024), HeapDropMB = math.floor(heapDrop / 1024) })
-		L.Hitches[41] = nil
+		Live.Hitches[41] = nil
 	end
-	TC, TR, TD = 0, 0, 0
+	HitchCreated, HitchRemoved, HitchAcfDamage = 0, 0, 0
 end)
 
 Probes.features = function() include("pb/dev/smoke_features.lua") end
