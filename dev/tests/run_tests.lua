@@ -2554,6 +2554,86 @@ do
 	Check(v1.tW == v2.tW and v1.zc == v2.zc and v1.class == "spg", "class: the same seed gives the same vehicle")
 end
 
+-- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
+-- the volume its cross-sections say.
+dofile(Root .. "lua/pb/sv_plates.lua")
+do
+	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
+	local abs = math.abs
+	local function OutlineArea(outline)
+		local area = 0
+		for i, a in ipairs(outline) do
+			local b = outline[i % #outline + 1]
+			area = area + (a[1] * b[2] - b[1] * a[2]) / 2
+		end
+		return area
+	end
+	local function Blend(ringA, ringB, t)
+		local outline = {}
+		for i, a in ipairs(ringA.outline) do
+			local b = ringB.outline[i]
+			outline[i] = { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t }
+		end
+		return outline
+	end
+	-- Volume from cross-sections: Simpson's rule, exact for the curved surface between two rings. A bent quad split in two
+	-- triangles cuts slightly inside or outside that surface, so the mesh may differ by a fraction of a percent.
+	local function SectionVolume(rings)
+		local volume = 0
+		for r = 1, #rings - 1 do
+			local a, b = rings[r], rings[r + 1]
+			local mid = OutlineArea(Blend(a, b, 0.5))
+			volume = volume + (b.z - a.z) * (OutlineArea(a.outline) + 4 * mid + OutlineArea(b.outline)) / 6
+		end
+		return volume
+	end
+	-- Hull volume straight from Style.HullHalf, sampled on a 1-unit grid.
+	local function OutlineVolume(shape)
+		local volume = 0
+		for z = shape.z0 + 0.5, shape.z1 - 0.5 do
+			local section = Style.SectionAt(shape.hull, z)
+			for y = section[2] + 0.25, section[3], 0.5 do
+				volume = volume + 2 * (Style.HullHalf(section, y, shape.lowW, shape.guard) or 0) * 0.5
+			end
+		end
+		return volume
+	end
+
+	local open, inverted, bent, wrongVolume, worstHullError = 0, 0, 0, 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local rings = Plates.Rings(shape)
+				for b, body in ipairs(Plates.Mesh(shape)) do
+					local volume = Plates.Volume(body)
+					if Plates.OpenEdges(body) > 0 then open = open + 1 end
+					if volume <= 0 then inverted = inverted + 1 end
+					if abs(volume - SectionVolume(rings[b].rings)) > 0.005 * abs(volume) then wrongVolume = wrongVolume + 1 end
+					for _, face in ipairs(body.faces) do
+						if Plates.Bend(face.corners, face.normal) > Plates.MAX_BEND then bent = bent + 1 end
+					end
+					if b == 1 and seed <= 8 then
+						worstHullError = math.max(worstHullError, abs(volume / OutlineVolume(shape) - 1))
+					end
+				end
+			end
+		end
+	end
+	Check(open == 0, "plates: every body is sealed, each edge shared with one neighbour (" .. open .. " open)")
+	Check(inverted == 0, "plates: every body's faces point outward (" .. inverted .. " inverted)")
+	Check(bent == 0, "plates: every face is flat within " .. Plates.MAX_BEND .. " (" .. bent .. " bent)")
+	Check(wrongVolume == 0, "plates: each body holds the volume its cross-sections give (" .. wrongVolume .. " off)")
+	Check(worstHullError < 0.03, string.format("plates: the hull matches the outline the fit uses (worst %.1f%%)", worstHullError * 100))
+
+	local shape = Style.Shape(Layout.Fit(Style.Mix(5), 2), 2)
+	local roles = {}
+	for _, face in ipairs(Plates.Mesh(shape)[1].faces) do roles[face.role] = (roles[face.role] or 0) + 1 end
+	Check(roles.front and roles.rear and roles.roof and roles.belly and roles.side,
+		"plates: a hull has front, rear, roof, belly and side plates")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
