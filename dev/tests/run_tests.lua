@@ -1243,6 +1243,10 @@ do
 		local OpenTop = NC.LegProbe(0, nil, 160)
 		Check(Top == 116 and Bottom == -400 and OpenTop == 160 and io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("NC.LegProbe(", 1, true) ~= nil,
 			"war: a base site's ground is probed from under the ceiling")
+		-- And a vehicle spawn spot: from 300 u up the ray began above a mall's ceiling and landed on its roof, outside the
+		-- world, so every vehicle was recycled at once (gm_mall: out_of_world at z 225 by a base at z 2).
+		Check(io.open(Root .. "lua/pb/sv_vehicles.lua", "rb"):read("*a"):find("NetCheck.LegProbe(", 1, true) ~= nil,
+			"vehicles: a spawn spot's ground is probed from under the ceiling")
 	end
 
 	local Cands, Comps = {}, {}

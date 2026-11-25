@@ -35,7 +35,7 @@ local function SpawnSpots(b, now)
 		for i = 0, 11 do
 			local yaw = facing + math.ceil(i / 2) * 30 * (i % 2 == 0 and 1 or -1)
 			local p = center + Angle(0, yaw, 0):Forward() * dist
-			local tr = util.TraceLine({ start = p + Vector(0, 0, 300), endpos = p - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
+			local tr = util.TraceLine({ start = Vector(p.x, p.y, PB.Vehicles.SpotTop(p)), endpos = p - Vector(0, 0, 800), mask = MASK_SOLID_BRUSHONLY })
 			local why
 			if not tr.Hit then why = "no ground" elseif tr.StartSolid then why = "inside solid" elseif tr.HitNormal.z <= 0.8 then why = "too steep"
 			elseif comp then
