@@ -487,9 +487,11 @@ Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN, Nav.FOOT_COVER, Nav.FLOOD_MAX = 0.4, 2, 0.5,
 Nav.FOOT_DRIVE_SIDE = 2500 -- room to drive, as NC.VEHICLE_MIN_EXTENT
 Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
 local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
+Nav.FOOT_MINS, Nav.FOOT_MAXS = FOOT_MINS, FOOT_MAXS -- the soldier's box (squads' waypoint checks use it too)
 --- Brush entities a soldier walks through: doors (he opens them).
 function Nav.FootIgnores(class) return string.sub(class, 1, 9) == "func_door" end
 local function FootFilter(e) return not Nav.FootIgnores(e:GetClass()) end
+Nav.FootFilter = FootFilter
 --- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
 --- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given). Spacing (u):
 --- a largest piece at least Nav.FOOT_DRIVE_SIDE across keeps the vehicles, however much more ground is walked, and

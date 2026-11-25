@@ -243,6 +243,8 @@ function G:Order(out, u, typeValue, zone, p, spread, task, tol)
 	local l, zId = self.Last[u.Id], zone and zone.Id -- zone tables are rebuilt every think: compare ids
 	local real = u.Ref or u -- the general's unit is an intel view; its Ref is the vehicle or soldier that holds the order
 	local held = real.Order and real.Order.Type == typeValue and real.Order.Zone == (zone and zone.Ent) and real.Order.Task == task
+	-- Units on an errand or in a wing are not ordered by the commander (sv_commander.lua): nothing to re-send to them.
+	if real.Errand or real.WingPly then return end
 	if held and l and l.Type == typeValue and l.Zone == zId and l.Task == task and (l.X - x) ^ 2 + (l.Y - y) ^ 2 < (tol or self.Cfg.MoveTol) ^ 2 then return end
 	self.Last[u.Id] = { Type = typeValue, Zone = zId, X = x, Y = y, Task = task }
 	self.Stats.Orders = self.Stats.Orders + 1

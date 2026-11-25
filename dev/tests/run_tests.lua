@@ -1000,7 +1000,7 @@ do
 		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and (St.MinLaunchMargin or 0) >= 1, "general sim: side " .. S .. " assaults only when massed over its learned threshold (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ", margin " .. string.format("%.2f", St.MinLaunchMargin or 0) .. ")")
 		Check((St.AssaultOut or 0) >= 3, "general sim: side " .. S .. " teaches the assault threshold (" .. tostring(St.AssaultOut) .. " outcomes)")
 		Check(St.ResHeld >= 0.8 * St.ResSamples, "general sim: side " .. S .. " keeps its reserve (" .. St.ResHeld .. "/" .. St.ResSamples .. ")")
-	Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
+		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
 	end
 	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
 	Check(W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts > 0, "general sim: a light tank scouts the objective while the main body stages (" .. (W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts) .. " scout orders)")

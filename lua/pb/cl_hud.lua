@@ -142,7 +142,7 @@ end
 local Words, Order, D2 = {}, {}, {}
 local function ByDist(a, b) return D2[a] < D2[b] end
 -- The nearest MAX_DRAWN units are the only ones ever drawn (text only on the one pointed at). Chosen on each message
--- and again once the eye moved RESORT u: the server sends the units only when they change (sv_net.lua hud_units).
+-- and again once the eye moved more than 300 u: the server sends the units only when they change (sv_net.lua hud_units).
 local RESORT2, SortX, SortY, SortZ = 300 * 300, 0, 0, 0
 local function SortNear(eye)
 	SortX, SortY, SortZ = eye.x, eye.y, eye.z

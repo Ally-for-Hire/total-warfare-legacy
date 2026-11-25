@@ -523,9 +523,12 @@ end
 local MK_GRAIN = 16
 local LastSig = setmetatable({}, { __mode = "k" })
 local SigBuf, To = {}, {}
+local SigN = 0
+-- Every value the units message writes goes through here too, in the same order (the writer below): a field added to
+-- the message needs a Put here, or the change never reaches the client (net_smoke checks each marker field).
+local function Put(v) SigN = SigN + 1 SigBuf[SigN] = v end
 local function Signature(hb, nMk, tac)
-	local n = 0
-	local function Put(v) n = n + 1 SigBuf[n] = v end
+	SigN = 0
 	for _, b in ipairs(hb) do
 		local st = b.PBState.Stats
 		Put(b:EntIndex()) Put(st.Kills or 0) Put(st.Lost or 0) Put(math.floor(Income(b) * 60)) Put(tostring(b.PBState.Plan))
@@ -538,7 +541,7 @@ local function Signature(hb, nMk, tac)
 		Put(Mk.Ent[i]) Put(Mk.Health[i]) Put(Mk.Role[i]) Put(Mk.Eng[i] and 1 or 0) Put(Mk.Word[i]) Put(Mk.Count[i]) Put(Mk.Vet[i])
 		Put(Mk.Spot[i] and 1 or 0) Put(tac and Mk.Tac[i] or 0)
 	end
-	return table.concat(SigBuf, ",", 1, n)
+	return table.concat(SigBuf, ",", 1, SigN)
 end
 
 PB.Sched.Every("hud_units", 0.5, function()
@@ -568,8 +571,10 @@ PB.Sched.Every("hud_units", 0.5, function()
 		local tac = nMk > 0 and k == 3 -- tactic words only for players who asked for them
 		local sig = g and Signature(hb, nMk, tac)
 		table.Empty(To)
-		for _, p in ipairs(g or To) do
-			if LastSig[p] ~= sig then LastSig[p], To[#To + 1] = sig, p end
+		if g then
+			for _, p in ipairs(g) do
+				if LastSig[p] ~= sig then LastSig[p], To[#To + 1] = sig, p end
+			end
 		end
 		if To[1] then
 			net.Start(PB.Net.Units)

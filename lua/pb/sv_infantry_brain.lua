@@ -63,9 +63,9 @@ end
 -- A soldier's box walking straight from the squad to a waypoint (doors pass: soldiers open them, Nav.FootIgnores).
 local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 8
 local WpTr, WpFrom, WpTo = {}, Vector(), Vector()
-local WpData = { start = WpFrom, endpos = WpTo, mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_PLAYERSOLID_BRUSHONLY,
-	output = WpTr, filter = function(e) return not PB.Nav.FootIgnores(e:GetClass()) end }
+local WpData = { start = WpFrom, endpos = WpTo, mask = MASK_PLAYERSOLID_BRUSHONLY, output = WpTr }
 local function WalkClear(p, q)
+	WpData.mins, WpData.maxs, WpData.filter = PB.Nav.FOOT_MINS, PB.Nav.FOOT_MAXS, PB.Nav.FootFilter
 	WpFrom:SetUnpacked(p.x, p.y, p.z + 20)
 	WpTo:SetUnpacked(q.x, q.y, q.z + 20)
 	util.TraceHull(WpData)

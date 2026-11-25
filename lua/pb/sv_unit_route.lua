@@ -57,13 +57,14 @@ end
 --- force: repath even an identical order (the debug commands). Hold until change (PLAN.md): an identical order wakes
 --- nothing, resets nothing and repaths nothing.
 function Unit:SetOrder(order, force)
-	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
-	local gp = order and order.Pos
-	if gp and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(gp) or gp end
 	-- Pulling back (hurt or dry) ends a crate run (sv_drop.lua): its side sends another, its general takes it back rearmed.
 	if order and order.Type == "retreat" then self.Errand = nil end
 	local prev = self.Order
+	-- A repeat of the held order (compared before the shore move below, so a water goal never matches: it repaths).
 	if not force and SameOrder(prev, order) then return end
+	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
+	local gp = order and order.Pos
+	if gp and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(gp) or gp end
 	if self.Dormant then self:WakeUp("order") end
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order

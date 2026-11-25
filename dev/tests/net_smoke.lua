@@ -428,6 +428,16 @@ do
 	local moved = Queued()
 	Check(changed == 1 and same == 0 and jitter == 0 and moved == 1, "wire: the units message is sent on a change only (" .. changed .. same .. jitter .. moved .. ")")
 	Check(Deliver("pb_units") == 1, "wire: the changed units message still reads back")
+	-- Each marker field reaches the client: a change to one of them is a change to the picture (sv_net.lua Put).
+	local function Sent(mutate)
+		local before = Queued()
+		mutate()
+		PB.Sched.Tasks.hud_units(Now + 6 + math.random())
+		return Queued() > before
+	end
+	Check(Sent(function() FakeUnits[1].Health = (FakeUnits[1].Health or 0) + 0.4 end), "wire: a health change is sent")
+	Check(Sent(function() FakeUnits[1].VetLevel = 2 end), "wire: a veteran change is sent")
+	Check(Sent(function() FakeUnits[1].SpotUntil = Now + 60 end), "wire: a spotted change is sent")
 	FakeUnits[1].Pos = p0
 end
 
