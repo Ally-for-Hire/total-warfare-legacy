@@ -15,8 +15,8 @@ Chips.ByCtrl = setmetatable({}, { __mode = "k" }) -- controller entity -> resolv
 Chips.Suspension = { gmod_wire_hydraulic = true, gmod_wire_winch = true, gmod_wire_elastic = true, gmod_wire_muscle = true }
 local AIO = "aio" -- marker: this output is the AIO drivetrain's job (link the controller to the gearbox)
 
-local function Moving(a) return a.MoveForward or a.MoveBack or a.TurnLeft or a.TurnRight end
-local function Const(v) return function() return v end end
+local function Moving(actions) return actions.MoveForward or actions.MoveBack or actions.TurnLeft or actions.TurnRight end
+local function Const(value) return function() return value end end
 
 -- Known chips by @name: output -> value function (Actions, Speed km/h, target entity).
 Chips.Known = {
@@ -26,17 +26,17 @@ Chips.Known = {
 	-- AIO drivetrain does once it is linked to the gearbox.
 	["TVMC"] = { Throttle = AIO, Gear = AIO, Clutch = AIO, BrakeLatch = AIO },
 	-- boomba_porjee_lt1 steering mounts: the AIO has no turret-bearing steering, so PB drives these.
-	["WSWSWSWS"] = { Bearing = function(a) return a.MoveForward and 45 or a.MoveBack and -45 or 0 end },
-	["ADADADADAD"] = { Bearing = function(a) return a.TurnLeft and 45 or a.TurnRight and -45 or 0 end },
+	["WSWSWSWS"] = { Bearing = function(actions) return actions.MoveForward and 45 or actions.MoveBack and -45 or 0 end },
+	["ADADADADAD"] = { Bearing = function(actions) return actions.TurnLeft and 45 or actions.TurnRight and -45 or 0 end },
 }
 
-local function ChipName(src)
-	local code = src._original or src.code or ""
+local function ChipName(entData)
+	local code = entData._original or entData.code or ""
 	if not isstring(code) then return "?" end
 	-- Stored E2 sources may separate lines with bytes other than \n, so the name ends at the first non-printable byte.
 	local name = code:match("@name[ \t]+([\32-\126]+)")
 	if name then return (name:gsub("%s+$", "")) end
-	return src.Class == "starfall_processor" and "starfall" or "unnamed"
+	return entData.Class == "starfall_processor" and "starfall" or "unnamed"
 end
 
 --- Removes chips from a decoded dupe (in place). Returns bindings { Ent = index, Input, Chip, Out, Fn } and a report
@@ -44,55 +44,55 @@ end
 function Chips.Strip(dupe)
 	local report, bindings = { Removed = 0, Bound = 0, Dropped = {}, Names = {} }, {}
 	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return bindings, report end
-	local gone, feeds = {}, {}
-	for k, src in pairs(dupe.Entities) do
-		if type(src) == "table" and Chips.Classes[src.Class] then gone[tonumber(k) or k] = ChipName(src) end
+	local goneChips, chipFeeds = {}, {}
+	for id, entData in pairs(dupe.Entities) do
+		if type(entData) == "table" and Chips.Classes[entData.Class] then goneChips[tonumber(id) or id] = ChipName(entData) end
 	end
 	-- What each chip drives: a chip whose every output link goes into a suspension part stays.
-	for _, src in pairs(dupe.Entities) do
-		local info = type(src) == "table" and type(src.EntityMods) == "table" and src.EntityMods.WireDupeInfo
-		for _, w in pairs(type(info) == "table" and type(info.Wires) == "table" and info.Wires or {}) do
-			local from = type(w) == "table" and (tonumber(w.Src) or w.Src)
-			if from and gone[from] then
-				feeds[from] = feeds[from] or { Susp = true }
-				if not Chips.Suspension[src.Class] then feeds[from].Susp = false end
+	for _, entData in pairs(dupe.Entities) do
+		local info = type(entData) == "table" and type(entData.EntityMods) == "table" and entData.EntityMods.WireDupeInfo
+		for _, wire in pairs(type(info) == "table" and type(info.Wires) == "table" and info.Wires or {}) do
+			local from = type(wire) == "table" and (tonumber(wire.Src) or wire.Src)
+			if from and goneChips[from] then
+				chipFeeds[from] = chipFeeds[from] or { Susp = true }
+				if not Chips.Suspension[entData.Class] then chipFeeds[from].Susp = false end
 			end
 		end
 	end
 	report.Kept = {}
-	for k, f in pairs(feeds) do
-		if f.Susp then report.Kept[#report.Kept + 1] = gone[k] gone[k] = nil end
+	for chipId, feed in pairs(chipFeeds) do
+		if feed.Susp then report.Kept[#report.Kept + 1] = goneChips[chipId] goneChips[chipId] = nil end
 	end
-	for k in pairs(gone) do
-		dupe.Entities[k], dupe.Entities[tostring(k)] = nil, nil
+	for chipId in pairs(goneChips) do
+		dupe.Entities[chipId], dupe.Entities[tostring(chipId)] = nil, nil
 		report.Removed = report.Removed + 1
-		report.Names[#report.Names + 1] = gone[k]
+		report.Names[#report.Names + 1] = goneChips[chipId]
 	end
 	if report.Removed == 0 then return bindings, report end
 	local kept = {}
-	for _, c in pairs(dupe.Constraints or {}) do
+	for _, constr in pairs(dupe.Constraints or {}) do
 		local touches = false
-		for _, ce in pairs(type(c) == "table" and type(c.Entity) == "table" and c.Entity or {}) do
-			if type(ce) == "table" and gone[tonumber(ce.Index) or ce.Index] then touches = true end
+		for _, conEnt in pairs(type(constr) == "table" and type(constr.Entity) == "table" and constr.Entity or {}) do
+			if type(conEnt) == "table" and goneChips[tonumber(conEnt.Index) or conEnt.Index] then touches = true end
 		end
-		if not touches then kept[#kept + 1] = c end
+		if not touches then kept[#kept + 1] = constr end
 	end
 	dupe.Constraints = kept
-	for k, src in pairs(dupe.Entities) do
-		local info = type(src) == "table" and type(src.EntityMods) == "table" and src.EntityMods.WireDupeInfo
+	for id, entData in pairs(dupe.Entities) do
+		local info = type(entData) == "table" and type(entData.EntityMods) == "table" and entData.EntityMods.WireDupeInfo
 		local wires = type(info) == "table" and info.Wires
 		if type(wires) == "table" then
-			for inputValue, w in pairs(wires) do
-				local from = type(w) == "table" and gone[tonumber(w.Src) or w.Src]
+			for inputValue, wire in pairs(wires) do
+				local from = type(wire) == "table" and goneChips[tonumber(wire.Src) or wire.Src]
 				if from then
 					wires[inputValue] = nil
-					local fn = Chips.Known[from] and Chips.Known[from][w.SrcId]
+					local fn = Chips.Known[from] and Chips.Known[from][wire.SrcId]
 					if fn then
-						bindings[#bindings + 1] = { Ent = tonumber(k) or k, Class = src.Class, Input = inputValue, Chip = from, Out = w.SrcId,
+						bindings[#bindings + 1] = { Ent = tonumber(id) or id, Class = entData.Class, Input = inputValue, Chip = from, Out = wire.SrcId,
 							Fn = fn ~= AIO and fn or nil, AIO = fn == AIO or nil }
 						report.Bound = report.Bound + 1
 					else
-						report.Dropped[#report.Dropped + 1] = from .. "." .. tostring(w.SrcId) .. " -> " .. tostring(src.Class) .. "." .. tostring(inputValue)
+						report.Dropped[#report.Dropped + 1] = from .. "." .. tostring(wire.SrcId) .. " -> " .. tostring(entData.Class) .. "." .. tostring(inputValue)
 					end
 				end
 			end
@@ -105,39 +105,39 @@ end
 function Chips.Attach(bindings, created, ctrls)
 	if not (bindings and bindings[1] and created) then return nil end
 	local live, gearbox = {}, nil
-	for _, b in ipairs(bindings) do
-		local ent = created[b.Ent] or created[tostring(b.Ent)]
-		if b.AIO and IsValid(ent) then
+	for _, binding in ipairs(bindings) do
+		local ent = created[binding.Ent] or created[tostring(binding.Ent)]
+		if binding.AIO and IsValid(ent) then
 			if ent:GetClass() == "acf_gearbox" then gearbox = gearbox or ent
 			elseif istable(ent.Gearboxes) then gearbox = gearbox or next(ent.Gearboxes) end
-		elseif IsValid(ent) and ent.TriggerInput and b.Fn then live[#live + 1] = { Ent = ent, Input = b.Input, Fn = b.Fn } end
+		elseif IsValid(ent) and ent.TriggerInput and binding.Fn then live[#live + 1] = { Ent = ent, Input = binding.Input, Fn = binding.Fn } end
 	end
 	-- The AIO drives the drivetrain once it has the main gearbox; only link when the controller has none.
-	for _, c in ipairs(ctrls or {}) do
-		if IsValid(c) and IsValid(gearbox) and not IsValid(PB.ACFLink(c, "Gearbox")) and c.Link then
-			local ok, done, why = pcall(c.Link, c, gearbox)
-			if not (ok and done) then print("[PB] chips: AIO could not take the gearbox: " .. tostring(ok and why or done)) end
+	for _, ctrl in ipairs(ctrls or {}) do
+		if IsValid(ctrl) and IsValid(gearbox) and not IsValid(PB.ACFLink(ctrl, "Gearbox")) and ctrl.Link then
+			local ok, linked, reason = pcall(ctrl.Link, ctrl, gearbox)
+			if not (ok and linked) then print("[PB] chips: AIO could not take the gearbox: " .. tostring(ok and reason or linked)) end
 		end
 	end
 	if not live[1] then return nil end
-	for _, c in ipairs(ctrls or {}) do if IsValid(c) then Chips.ByCtrl[c] = live end end
+	for _, ctrl in ipairs(ctrls or {}) do if IsValid(ctrl) then Chips.ByCtrl[ctrl] = live end end
 	return live
 end
 
 local Idle = {}
 
 --- Drives one unit's bindings; writes an input only when its value changes.
-function Chips.Drive(u)
-	local live = u.Ctrl and Chips.ByCtrl[u.Ctrl]
+function Chips.Drive(unit)
+	local live = unit.Ctrl and Chips.ByCtrl[unit.Ctrl]
 	if not live then return end
-	local a = (u.Alive and u.Actions) or Idle
-	local speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0
-	for _, b in ipairs(live) do
-		if IsValid(b.Ent) then
-			local ok, v = pcall(b.Fn, a, speed, b.Ent)
-			if ok and v ~= nil and v ~= b.Last then
-				b.Last = v
-				pcall(b.Ent.TriggerInput, b.Ent, b.Input, v)
+	local actions = (unit.Alive and unit.Actions) or Idle
+	local speed = unit.Vel and unit.Vel:Length() * PB.Units.K.KMH or 0
+	for _, binding in ipairs(live) do
+		if IsValid(binding.Ent) then
+			local ok, value = pcall(binding.Fn, actions, speed, binding.Ent)
+			if ok and value ~= nil and value ~= binding.Last then
+				binding.Last = value
+				pcall(binding.Ent.TriggerInput, binding.Ent, binding.Input, value)
 			end
 		end
 	end
@@ -146,8 +146,8 @@ end
 if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("chip_bindings", 0.1, function()
 		if not next(Chips.ByCtrl) then return end
-		for _, u in ipairs(PB.Units and PB.Units.All() or {}) do
-			if not u.Dormant then Chips.Drive(u) end -- a dormant vehicle's inputs do not change
+		for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+			if not unit.Dormant then Chips.Drive(unit) end -- a dormant vehicle's inputs do not change
 		end
 	end)
 end

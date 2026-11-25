@@ -29,9 +29,9 @@ local function FreeIndex()
 	local bases = PB.ActiveBases()
 	for i = 1, #PALETTE do
 		local used = false
-		for _, b in ipairs(bases) do
-			local c = b:GetFactionColor()
-			if b:GetFactionName() == AutoName(i) or (math.abs(c.x - PALETTE[i].x) < 0.02 and math.abs(c.y - PALETTE[i].y) < 0.02 and math.abs(c.z - PALETTE[i].z) < 0.02) then
+		for _, base in ipairs(bases) do
+			local baseColor = base:GetFactionColor()
+			if base:GetFactionName() == AutoName(i) or (math.abs(baseColor.x - PALETTE[i].x) < 0.02 and math.abs(baseColor.y - PALETTE[i].y) < 0.02 and math.abs(baseColor.z - PALETTE[i].z) < 0.02) then
 				used = true
 				break
 			end
@@ -124,9 +124,9 @@ function ENT:ApplyConfig(cfg)
 	if not istable(cfg) then return end
 	if isstring(cfg.ID) and cfg.ID ~= "" and #cfg.ID <= 40 then self:SetPersistID(cfg.ID) end
 	if isstring(cfg.Name) then self:SetFactionName(string.sub(cfg.Name, 1, 32)) end
-	local c = cfg.Color
-	if isvector(c) then self:SetFactionColor(Vector(Unit01(c.x), Unit01(c.y), Unit01(c.z)))
-	elseif istable(c) then self:SetFactionColor(Vector(Unit01(c.x or c[1]), Unit01(c.y or c[2]), Unit01(c.z or c[3]))) end
+	local factionColor = cfg.Color
+	if isvector(factionColor) then self:SetFactionColor(Vector(Unit01(factionColor.x), Unit01(factionColor.y), Unit01(factionColor.z)))
+	elseif istable(factionColor) then self:SetFactionColor(Vector(Unit01(factionColor.x or factionColor[1]), Unit01(factionColor.y or factionColor[2]), Unit01(factionColor.z or factionColor[3]))) end
 	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
 	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
 	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end
@@ -176,6 +176,6 @@ function ENT:OnRemove()
 end
 
 -- Bases already spawned when this file reloads keep their old collision group otherwise.
-for _, b in ipairs(ents.FindByClass("pb_base")) do
-	if b:GetCollisionGroup() ~= BASE_COLLISION then b:SetCollisionGroup(BASE_COLLISION) end
+for _, base in ipairs(ents.FindByClass("pb_base")) do
+	if base:GetCollisionGroup() ~= BASE_COLLISION then base:SetCollisionGroup(BASE_COLLISION) end
 end
