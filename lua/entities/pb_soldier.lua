@@ -18,23 +18,23 @@ ENT.AutomaticFrameAdvance = true
 if CLIENT then
 	function ENT:Draw()
 		self:DrawModel()
-		local mdl = self:GetNW2String("PBWep", "")
-		local w = self.PB_Wep
-		if mdl == "" then
-			if IsValid(w) then w:Remove() self.PB_Wep = nil end
+		local wepModel = self:GetNW2String("PBWep", "")
+		local wep = self.PB_Wep
+		if wepModel == "" then
+			if IsValid(wep) then wep:Remove() self.PB_Wep = nil end
 			return
 		end
-		if not IsValid(w) or w.PB_Mdl ~= mdl then
-			if IsValid(w) then w:Remove() end
-			w = ClientsideModel(mdl, RENDERGROUP_OPAQUE)
-			if not IsValid(w) then return end
-			w:SetParent(self)
-			w:AddEffects(EF_BONEMERGE)
-			w:SetNoDraw(true)
-			w.PB_Mdl = mdl
-			self.PB_Wep = w
+		if not IsValid(wep) or wep.PB_Mdl ~= wepModel then
+			if IsValid(wep) then wep:Remove() end
+			wep = ClientsideModel(wepModel, RENDERGROUP_OPAQUE)
+			if not IsValid(wep) then return end
+			wep:SetParent(self)
+			wep:AddEffects(EF_BONEMERGE)
+			wep:SetNoDraw(true)
+			wep.PB_Mdl = wepModel
+			self.PB_Wep = wep
 		end
-		w:DrawModel()
+		wep:DrawModel()
 	end
 	function ENT:OnRemove()
 		if IsValid(self.PB_Wep) then self.PB_Wep:Remove() end
@@ -77,7 +77,7 @@ local WEAPONS = {
 	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg" },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
-for _, W in pairs(WEAPONS) do util.PrecacheModel(W.Model) end
+for _, weaponDef in pairs(WEAPONS) do util.PrecacheModel(weaponDef.Model) end
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
 --- True when some living human could see Pos (near, or far but in front of them).
@@ -116,18 +116,18 @@ end
 -- NPC compatibility ---------------------------------------------------------------------------------------------------
 
 function ENT:SetLastPosition(pos) self.PBGoalPos = pos end
-function ENT:SetSchedule(s)
+function ENT:SetSchedule(sched)
 	if not self.PBGoalPos then return end
-	self.Goal, self.GoalRun, self.GoalChanged, self.PBSched = self.PBGoalPos, s == SCHED_FORCED_GO_RUN, true, s
+	self.Goal, self.GoalRun, self.GoalChanged, self.PBSched = self.PBGoalPos, sched == SCHED_FORCED_GO_RUN, true, sched
 end
-function ENT:IsCurrentSchedule(s) return self.Goal ~= nil and self.PBSched == s end
+function ENT:IsCurrentSchedule(sched) return self.Goal ~= nil and self.PBSched == sched end
 function ENT:GetEnemy() return self.Enemy end
-function ENT:SetEnemy(e) self.Enemy = e if e then self:NextThink(CurTime()) end end -- react now, not at the next scan
-function ENT:AddEntityRelationship(e, disp) self.Rel[e] = disp end
-function ENT:Disposition(e) return self.Rel[e] or D_NU end
-function ENT:SetCurrentWeaponProficiency(p) self.SpreadMul = PROF_SPREAD[p] or 1 end
+function ENT:SetEnemy(enemy) self.Enemy = enemy if enemy then self:NextThink(CurTime()) end end -- react now, not at the next scan
+function ENT:AddEntityRelationship(ent, disp) self.Rel[ent] = disp end
+function ENT:Disposition(ent) return self.Rel[ent] or D_NU end
+function ENT:SetCurrentWeaponProficiency(proficiency) self.SpreadMul = PROF_SPREAD[proficiency] or 1 end
 function ENT:GetActiveWeapon() return self.WeaponEnt or NULL end
-function ENT:SetMaxLookDistance(d) self.LookDist = d end
+function ENT:SetMaxLookDistance(distance) self.LookDist = distance end
 --- How far this soldier looks for enemies: what the infantry code set, else Inf.WeaponRange for its weapon.
 function ENT:ViewRange()
 	local inf = PB.Infantry
@@ -135,17 +135,17 @@ function ENT:ViewRange()
 end
 function ENT:Give(class) self.Weapons = self.Weapons or {} self.Weapons[class] = true return NULL end
 function ENT:SelectWeapon(class)
-	local w = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
-	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, w
+	local weaponDef = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]
+	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, weaponDef
 	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
 	if IsValid(self.WeaponEnt) then self.WeaponEnt:Remove() self.WeaponEnt = nil end -- the old server prop (Lua refresh)
-	self:SetNW2String("PBWep", w.Model)
+	self:SetNW2String("PBWep", weaponDef.Model)
 end
 -- A Lua refresh: soldiers already alive drop the old server weapon prop for the client-drawn one.
 if ents and ents.FindByClass then
 	timer.Simple(0, function()
-		for _, e in ipairs(ents.FindByClass("pb_soldier")) do
-			if IsValid(e.WeaponEnt) and e.WeaponClass then e:SelectWeapon(e.WeaponClass) end
+		for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+			if IsValid(soldier.WeaponEnt) and soldier.WeaponClass then soldier:SelectWeapon(soldier.WeaponClass) end
 		end
 	end)
 end
@@ -164,15 +164,15 @@ end
 local Cands, CandD = {}, {}
 local function ByDist(a, b) return CandD[a] < CandD[b] end
 local Here, N, ViewR2 -- Scan's state for Add (no closure per scan: steady garbage)
-local function Add(e, pos)
-	local d = Here:DistToSqr(pos)
-	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
+local function Add(cand, pos)
+	local distSqr = Here:DistToSqr(pos)
+	if distSqr < ViewR2 then N = N + 1 Cands[N], CandD[cand] = cand, distSqr end
 end
 --- Add from coordinates (the grid's stored position of a soldier: no engine call per candidate).
-local function AddXYZ(e, x, y, z)
+local function AddXYZ(cand, x, y, z)
 	local dx, dy, dz = x - Here.x, y - Here.y, z - Here.z
-	local d = dx * dx + dy * dy + dz * dz
-	if d < ViewR2 then N = N + 1 Cands[N], CandD[e] = e, d end
+	local distSqr = dx * dx + dy * dy + dz * dz
+	if distSqr < ViewR2 then N = N + 1 Cands[N], CandD[cand] = cand, distSqr end
 end
 
 local ScanNear, GridPos = {}, Vector()
@@ -192,18 +192,18 @@ function ENT:Scan()
 	ViewR2 = view * view
 	for i = 1, grid.Near(Here.x, Here.y, view, ScanNear) do
 		local slot = ScanNear[i]
-		local k, r = kind[slot], ref[slot]
-		if k == 2 then
+		local kindOf, entry = kind[slot], ref[slot]
+		if kindOf == 2 then
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
 			-- No spawn camping (pb_safe_zone): enemies still at home are targets only while they fight.
-			local sb = aux[slot].Base
-			if PB.BasesHostile(sb, base) and (r.Enemy or not (camp and PB.InSafeZone(sb, SPosOf(grid, slot)))) then AddXYZ(r, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
-		elseif k == 1 then
-			local u = r
-			if u.Alive and u.Activated and u.Pos and PB.BasesHostile(u.Base, base) and IsValid(u.Baseplate) and not u.InSafe
-				and not (camp and u.AtHome and not (u.Target and u.Target.Visible)) then Add(u.Baseplate, u.Pos) end
-		elseif IsValid(r) and r:Alive() and (self.Rel[r] == D_HT and not PB.IgnoresPlayer(r) or PB.PlayerHostileTo(r, base)) then
-			Add(r, r:GetPos())
+			local soldierBase = aux[slot].Base
+			if PB.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and PB.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+		elseif kindOf == 1 then
+			local unit = entry
+			if unit.Alive and unit.Activated and unit.Pos and PB.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
+				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
+		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not PB.IgnoresPlayer(entry) or PB.PlayerHostileTo(entry, base)) then
+			Add(entry, entry:GetPos())
 		end
 	end
 	table.sort(Cands, ByDist)
@@ -243,15 +243,15 @@ ANIMS.shotgun = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle,
 ANIMS.ar2 = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle, runAim = RIFLE.runAim, walkAim = RIFLE.walkAim, angry = RIFLE.angry,
 	fire = { ACT_GESTURE_RANGE_ATTACK_AR2, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
 local function Pick(me, items)
-	for _, a in ipairs(items or {}) do if a and me:SelectWeightedSequence(a) >= 0 then return a end end
+	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
 	return items and items[#items] or ACT_IDLE
 end
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
 	local kind = me.Wep and me.Wep.Act
-	local t = ANIMS[kind] or RIFLE
-	me.AnimSet = { run = Pick(me, t.run), walk = Pick(me, t.walk), runAim = Pick(me, t.runAim), walkAim = Pick(me, t.walkAim),
-		idle = Pick(me, t.idle), angry = Pick(me, t.angry), fire = t.fire[1] and Pick(me, t.fire) or nil }
+	local animTable = ANIMS[kind] or RIFLE
+	me.AnimSet = { run = Pick(me, animTable.run), walk = Pick(me, animTable.walk), runAim = Pick(me, animTable.runAim), walkAim = Pick(me, animTable.walkAim),
+		idle = Pick(me, animTable.idle), angry = Pick(me, animTable.angry), fire = animTable.fire[1] and Pick(me, animTable.fire) or nil }
 	return me.AnimSet
 end
 ENT.PickAnims = AnimSet
@@ -261,31 +261,31 @@ ENT.PickAnims = AnimSet
 local Bullet = { Num = 1, Tracer = 2, TracerName = "Tracer", Force = 2, Spread = Vector() }
 local FFTr = { mask = MASK_SHOT, output = {} }
 function ENT:Shoot(now)
-	local e, w = self.Enemy, self.Wep
-	if not (IsValid(e) and w and w.Num > 0) then return end
+	local enemy, weapon = self.Enemy, self.Wep
+	if not (IsValid(enemy) and weapon and weapon.Num > 0) then return end
 	if now < self.NextShot then return end
 	local src = self:GetPos() + EYE
-	local aim = (e:IsPlayer() and e:EyePos() or e:WorldSpaceCenter()) - src
+	local aim = (enemy:IsPlayer() and enemy:EyePos() or enemy:WorldSpaceCenter()) - src
 	-- Never fire through an ally (soldier, PB vehicle) or a friendly player standing in the line.
 	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
 	util.TraceLine(FFTr)
-	local h = FFTr.output.Entity
-	if h ~= e and PB.Friendly(h, self.PB_Base) then self.NextShot = now + 0.4 return end
-	self.loco:FaceTowards(e:GetPos())
-	local s = w.Spread * self.SpreadMul
-	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), w.Dmg, w.Num, self
-	Bullet.Spread:SetUnpacked(s, s, 0)
+	local hitEnt = FFTr.output.Entity
+	if hitEnt ~= enemy and PB.Friendly(hitEnt, self.PB_Base) then self.NextShot = now + 0.4 return end
+	self.loco:FaceTowards(enemy:GetPos())
+	local spread = weapon.Spread * self.SpreadMul
+	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), weapon.Dmg, weapon.Num, self
+	Bullet.Spread:SetUnpacked(spread, spread, 0)
 	self:FireBullets(Bullet)
 	if now >= (self.PB_AmbAt or 0) and PB.Amb then self.PB_AmbAt = now + 4 PB.Amb.Event(src, 2, 0) end -- distant firefight
 	local fire = AnimSet(self).fire
 	if fire then self:RestartGesture(fire) end
-	self:EmitSound(w.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (w.Act == "ar2" and "Weapon_AR2.NPC_Single" or (w.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
+	self:EmitSound(weapon.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (weapon.Act == "ar2" and "Weapon_AR2.NPC_Single" or (weapon.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
 	self.BurstLeft = self.BurstLeft - 1
 	if self.BurstLeft <= 0 then
-		self.BurstLeft = w.Burst
-		self.NextShot = now + w.Gap * w.Burst * (1.5 + math_random())
+		self.BurstLeft = weapon.Burst
+		self.NextShot = now + weapon.Gap * weapon.Burst * (1.5 + math_random())
 	else
-		self.NextShot = now + w.Gap
+		self.NextShot = now + weapon.Gap
 	end
 end
 
@@ -308,9 +308,9 @@ function ENT:Think()
 	local nextOne = self.Goal and (self.PB_Far and FakeWalkOn() and now + FAKE_WALK_DT or now) or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
-		local s = self.NextShot
-		if s > now then
-			if s < nextOne then nextOne = s end
+		local shotAt = self.NextShot
+		if shotAt > now then
+			if shotAt < nextOne then nextOne = shotAt end
 		elseif now + 0.1 < nextOne then
 			nextOne = now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
 		end
@@ -322,9 +322,9 @@ end
 --- Points the weapon at the enemy through the model's aim pose parameters (the body faces where it walks; without these
 --- the gun pointed straight ahead while the bullets went to the target). Back to neutral once, when the enemy is gone.
 function ENT:AimPose()
-	local e, yawId, pitchId = self.Enemy, self.AimYaw or -1, self.AimPitch or -1
+	local enemy, yawId, pitchId = self.Enemy, self.AimYaw or -1, self.AimPitch or -1
 	if yawId < 0 and pitchId < 0 then return end
-	if not IsValid(e) then
+	if not IsValid(enemy) then
 		if self.Aiming then
 			self.Aiming = false
 			if yawId >= 0 then self:SetPoseParameter("aim_yaw", 0) end
@@ -333,8 +333,8 @@ function ENT:AimPose()
 		return
 	end
 	self.Aiming = true
-	local me, tp = self:GetPos(), e:WorldSpaceCenter()
-	local dx, dy, dz = tp.x - me.x, tp.y - me.y, tp.z - me.z - EYE.z
+	local myPos, targetPos = self:GetPos(), enemy:WorldSpaceCenter()
+	local dx, dy, dz = targetPos.x - myPos.x, targetPos.y - myPos.y, targetPos.z - myPos.z - EYE.z
 	if yawId >= 0 then
 		local yaw = math.NormalizeAngle(math.deg(math.atan2(dy, dx)) - self:GetAngles().y)
 		self:SetPoseParameter("aim_yaw", math.Clamp(yaw, self.AimYawMin or -60, self.AimYawMax or 60))
@@ -348,9 +348,9 @@ end
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(me, moving)
-	local s = AnimSet(me)
-	local e = me.Enemy
-	local want = moving and (e and (me.GoalRun and s.runAim or s.walkAim) or (me.GoalRun and s.run or s.walk)) or (e and s.angry or s.idle)
+	local set = AnimSet(me)
+	local enemy = me.Enemy
+	local want = moving and (enemy and (me.GoalRun and set.runAim or set.walkAim) or (me.GoalRun and set.run or set.walk)) or (enemy and set.angry or set.idle)
 	me.PB_Moving = moving
 	if me.CurAct == want then return end
 	me.CurAct = want
@@ -378,15 +378,15 @@ local AIM_STEPS, AIM_BEND = { 150, 90, 45 }, 20
 --- Steering point on a path (path:GetPositionOnPath(d)): cursor is the soldier's progress, from its position.
 function PB.SoldierAim(path, cursor, from)
 	local fx, fy = from.x, from.y
-	local p
+	local point
 	for _, ahead in ipairs(AIM_STEPS) do
-		p = path:GetPositionOnPath(cursor + ahead)
-		local m = path:GetPositionOnPath(cursor + ahead * 0.5)
-		local dx, dy = p.x - fx, p.y - fy
+		point = path:GetPositionOnPath(cursor + ahead)
+		local mid = path:GetPositionOnPath(cursor + ahead * 0.5)
+		local dx, dy = point.x - fx, point.y - fy
 		local len = math.sqrt(dx * dx + dy * dy)
-		if len < 1 or math.abs(dx * (m.y - fy) - dy * (m.x - fx)) / len <= AIM_BEND then return p end
+		if len < 1 or math.abs(dx * (mid.y - fy) - dy * (mid.x - fx)) / len <= AIM_BEND then return point end
 	end
-	return p
+	return point
 end
 local NavLoaded, NavAt = false, -1
 
@@ -504,14 +504,14 @@ function ENT:FakeWalk(now, path)
 		self.loco:SetVelocity(vector_origin)
 	end
 	local len = path:GetLength()
-	local d = math.min(len, self.WalkD + (self.GoalRun and RUN_SPEED or WALK_SPEED) * dt)
-	self.WalkD = d
-	local here = path:GetPositionOnPath(d)
-	if d >= len then
+	local dist = math.min(len, self.WalkD + (self.GoalRun and RUN_SPEED or WALK_SPEED) * dt)
+	self.WalkD = dist
+	local here = path:GetPositionOnPath(dist)
+	if dist >= len then
 		self:SetPos(here)
 		return self:FakeStop()
 	end
-	local ahead = path:GetPositionOnPath(math.min(len, d + FACE_AHEAD))
+	local ahead = path:GetPositionOnPath(math.min(len, dist + FACE_AHEAD))
 	FaceAng.y = math.deg(math.atan2(ahead.y - here.y, ahead.x - here.x))
 	self:SetPos(here)
 	self:SetAngles(FaceAng)
