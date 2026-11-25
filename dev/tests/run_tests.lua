@@ -1921,6 +1921,11 @@ do
 	u.Order = nil
 	g:Order(out, u, "capture", zone, p, 0, nil)
 	Check(#out == 2, "general order: the same order to a unit whose order was cleared is sent again")
+	u.Order = { Type = "capture", Zone = ent, Pos = p }
+	u.Errand = true
+	g:Order(out, u, "retreat", zone, p, 0, nil)
+	Check(#out == 2, "general order: a unit on an errand is not sent orders (the commander does not take them)")
+	u.Errand = nil
 end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
