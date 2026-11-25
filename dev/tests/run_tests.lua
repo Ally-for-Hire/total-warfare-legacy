@@ -1169,6 +1169,11 @@ do
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
 	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
+	-- Start a battle on a war that is already there (bases restored from a save, or a war begun earlier) turns that
+	-- war into the battle: it used to answer "a war is already running" and do nothing.
+	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
+		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
+	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
 	-- An event battle keeps the map's own separation: the armies start far apart and drive to the fight (the approach
 	-- is part of the battle), so nothing shortens it.
 	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("PB.Battle", 1, true), "battle: armies start as far apart as in any war")

@@ -32,6 +32,16 @@ end
 
 --- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
 War.BATTLE_CHEST = 2500 -- a full treasury (sv_commander.lua MAX_POINTS)
+-- An event battle: both armies in mass (Gov.Mass) and paid for up front, so they deploy at once instead of trickling
+-- in on income.
+local function BeginBattle(ply)
+	PB.Battle = true
+	local all = PB.ActiveBases()
+	for _, b in ipairs(all) do b:SetPoints(War.BATTLE_CHEST) end
+	if PB.Notify then PB.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
+	Say(ply, "The battle is set: both armies deploy in full. " .. NC.Stance() .. " Hold C and open PB Command to join a side; pb_battlecam follows the fight.", false)
+end
+
 function War.Start(ply, args, fromPending)
 	if not IsValid(ply) then return end
 	local blocked = War.Facts and War.Blocked(War.Facts())
@@ -44,7 +54,9 @@ function War.Start(ply, args, fromPending)
 	if have + math.max(need, 0) > NC.MaxBases then
 		return Say(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. "). Use End war to start over.", true)
 	end
+	local battle = NC.BattleStart(args.battle == true, add, need)
 	if need == 0 then
+		if battle then return BeginBattle(ply) end
 		return Say(ply, "A war is already running. Press Join to pick a side, or Add another side.", false)
 	end
 
@@ -55,8 +67,7 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
 	end
 
-	local battle = args.battle == true and not add
-	if battle then PB.Battle = true end
+	if battle then PB.Battle = true end -- before placing, so the armies are sized as a battle's from the first plan
 	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
 	if not made then
 		if battle then PB.Battle = nil end
@@ -65,12 +76,8 @@ function War.Start(ply, args, fromPending)
 
 	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once zones exist
 	local all = PB.ActiveBases()
-	-- An event battle: both armies in mass (Gov.Mass) and paid for up front, so they deploy at once instead of
-	-- trickling in on income.
 	if battle then
-		for _, b in ipairs(all) do b:SetPoints(War.BATTLE_CHEST) end
-		if PB.Notify then PB.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
-		Say(ply, "The battle is set: both armies deploy in full. " .. NC.Stance() .. " Hold C and open PB Command to join a side; pb_battlecam follows the fight.", false)
+		BeginBattle(ply)
 		return made
 	end
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end

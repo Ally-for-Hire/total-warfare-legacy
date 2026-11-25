@@ -222,6 +222,13 @@ function NC.WarSeparation(extent)
 	return min(max(extent * 0.75, 3500), max(extent * 0.85, 400))
 end
 
+--- What Start a battle does: "new" places the armies, "running" turns the war already there into the battle, nil is
+--- no battle (not asked for, or a side is being added). Need: armies still to place.
+function NC.BattleStart(battle, add, need)
+	if not battle or add then return nil end
+	return need == 0 and "running" or "new"
+end
+
 --- The least gap PickSpots keeps between two bases that should stand Sep apart: over half of it, at least 1200 u, and
 --- less on a map too small for that (both bases must still fit).
 function NC.MinBaseGap(sep) return max(sep * 0.55, min(1200, sep * 0.8)) end
