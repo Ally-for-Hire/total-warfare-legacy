@@ -2689,6 +2689,29 @@ do
 		if slab.body == "hull" and slab.role == "side" then sideDepth = math.min(sideDepth, slab.thickness) end
 	end
 	Check(frontDepth > sideDepth, "slabs: the hull front is thicker than its sides")
+
+	-- prop specs for the dupe: GMod's frame, points relative to the prop, one material a convex
+	local specs = Slabs.PropSpecs(Slabs.Pack(slabs))
+	local inRange, materialsMatch, frontX, rearX = true, true, -math.huge, math.huge
+	for _, spec in ipairs(specs) do
+		if #spec.materials ~= #spec.convexes then materialsMatch = false end
+		for _, convex in ipairs(spec.convexes) do
+			for _, p in ipairs(convex) do
+				if math.abs(p[1]) > 2048 or math.abs(p[2]) > 2048 or math.abs(p[3]) > 2048 then inRange = false end
+			end
+		end
+	end
+	for _, slab in ipairs(slabs) do
+		if slab.body == "hull" and slab.role == "front" then frontX = math.max(frontX, slab.outer[1].z) end
+		if slab.body == "hull" and slab.role == "rear" then rearX = math.min(rearX, slab.outer[1].z) end
+	end
+	local hullSpec = specs[1]
+	local first = slabs[1].points[1] -- the first hull slab's first point, back in GMod's frame
+	local placed = hullSpec.convexes[1][1]
+	local back = { placed[1] + hullSpec.origin.x, placed[2] + hullSpec.origin.y, placed[3] + hullSpec.origin.z }
+	Check(inRange and materialsMatch, "slabs: dupe specs keep every point within 2048 of its prop and give each convex a material")
+	Check(math.abs(back[1] - first.z) < 1e-6 and math.abs(back[2] + first.x) < 1e-6 and math.abs(back[3] - first.y) < 1e-6
+		and frontX > rearX, "slabs: specs are in GMod's frame (forward is +x, up is +z), not mirrored")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

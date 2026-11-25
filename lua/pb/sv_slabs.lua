@@ -138,6 +138,56 @@ function Slabs.Pack(slabs)
 	return props
 end
 
+-- The generator's frame (x right, y up, z forward) in GMod's (x forward, y left, z up). The generator's frame is
+-- left-handed, so this swap of handedness keeps the vehicle as it is, not mirrored.
+local function ToGmod(p) return { x = p.z, y = -p.x, z = p.y } end
+
+--- Packed props as plain data for a dupe, in GMod's frame: { part, origin, convexes = { { {x, y, z}, ... } },
+--- materials = { "RHA", ... } }. Each prop's points are relative to its origin (the centre of its points).
+function Slabs.PropSpecs(props)
+	local specs = {}
+	for _, prop in ipairs(props) do
+		local sum, count = { x = 0, y = 0, z = 0 }, 0
+		for _, slab in ipairs(prop.slabs) do
+			for _, p in ipairs(slab.points) do
+				local g = ToGmod(p)
+				sum.x, sum.y, sum.z, count = sum.x + g.x, sum.y + g.y, sum.z + g.z, count + 1
+			end
+		end
+		local origin = { x = sum.x / count, y = sum.y / count, z = sum.z / count }
+		local convexes, materials = {}, {}
+		for i, slab in ipairs(prop.slabs) do
+			local convex = {}
+			for j, p in ipairs(slab.points) do
+				local g = ToGmod(p)
+				convex[j] = { g.x - origin.x, g.y - origin.y, g.z - origin.z }
+			end
+			convexes[i], materials[i] = convex, "RHA"
+		end
+		specs[#specs + 1] = { part = prop.part, origin = origin, convexes = convexes, materials = materials }
+	end
+	return specs
+end
+
+--- A spec as a dupe entity for the paster (game only: builds Vectors). The armour materials ride on ACF's own
+--- ACF_ArmorMesh modifier, which ACF applies per convex in mesh order.
+function Slabs.DupeEntity(spec)
+	local mesh = {}
+	for i, convex in ipairs(spec.convexes) do
+		local points = {}
+		for j, p in ipairs(convex) do points[j] = Vector(p[1], p[2], p[3]) end
+		mesh[i] = points
+	end
+	return {
+		Class = "starfall_prop",
+		Pos = Vector(spec.origin.x, spec.origin.y, spec.origin.z),
+		Angle = Angle(0, 0, 0),
+		sfmeshdata = mesh, -- starfall_prop's factory takes the convex table as well as its compressed string
+		EntityMods = { ACF_ArmorMesh = { Materials = spec.materials } },
+		PB_Part = spec.part,
+	}
+end
+
 --- How far a slab's inner corners sit behind its outer plane, worst against its intended thickness (1 = exact).
 function Slabs.DepthRatio(slab)
 	local origin, worst = slab.outer[1], 1
