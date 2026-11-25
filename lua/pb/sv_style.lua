@@ -49,14 +49,15 @@ local function Gene(g, k)
 	return v
 end
 
--- Each school's body, from the real family's proportions (wide and low, narrow and compact, raised deck, bustle box).
+-- Each school's body, from the real family's proportions (wide and low, narrow and compact, raised deck, bustle box), and
+-- whether it loads by machine (autoload: no loader seat, a carousel under the turret; sv_layout.lua).
 local SCHOOL_BODY = {
 	slab = {},
 	desert = { hW = 63, belly = -58, guard = -36, deck = 3, deckLen = 90, bbox = 24 },
-	arrow = { hW = 55, belly = -58, cheek = 12, bbox = 28 },
+	arrow = { hW = 55, belly = -58, cheek = 12, bbox = 28, autoload = true },
 	heavy = { hW = 61, belly = -63, guard = -38, cheek = 6, deck = 4, deckLen = 80 },
-	dome = { hW = 56, belly = -56, guard = -40, deck = 6, deckLen = 85 },
-	unmanned = { hW = 59, belly = -61, collar = 7, deck = 7, deckLen = 105 },
+	dome = { hW = 56, belly = -56, guard = -40, deck = 6, deckLen = 85, autoload = true },
+	unmanned = { hW = 59, belly = -61, collar = 7, deck = 7, deckLen = 105, autoload = true },
 	front = { hW = 63, belly = -62, deck = 5, deckLen = 95, deckFront = true, bbox = 20 },
 }
 for key, genes in pairs(SCHOOL_BODY) do
@@ -215,7 +216,7 @@ function Style.Shape(g, tier)
 			vols[#vols + 1] = { name = name, z0 = za, z1 = zb, xIn = xIn, xOut = xOut, y0 = ya, y1 = yb }
 		end
 	end
-	if collar > 0 then Vol("collar", zc - rw * 0.75, zc + rw * 0.75, 0, rw * 0.75, hy, y0) end
+	if collar > 0 then Vol("collar", zc - rw * 0.9, zc + rw * 0.9, 0, rw * 0.9, hy, y0) end
 	local deck = tier >= 1 and Gene(g, "deck") or 0
 	if deck > 0 then
 		local len, deckW = Gene(g, "deckLen"), hW - sIn - 4
@@ -386,3 +387,6 @@ function Style.Boxes(shape)
 	end
 	return boxes
 end
+
+-- The loft's outline at a point, for the components-first fit (sv_layout.lua).
+Style.SectionAt, Style.HullHalf, Style.TurretHalf = SectionAt, HullHalf, TurretHalf

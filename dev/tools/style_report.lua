@@ -37,3 +37,19 @@ for i = 1, mixes do
 	end
 end
 print(string.format("%d mixes: mean pairwise %.3f, closest %.3f, pairs under 0.02: %d of %d", mixes, ms / mn, mlow, near, mn))
+
+-- Components-first fit (G5): how many mixes fit their parts, and how far the armour had to grow on average.
+dofile("lua/pb/sv_layout.lua")
+local fits, grow, keys = 0, {}, { "Hy", "hW", "z1", "tR", "tH", "tW" }
+for _, k in ipairs(keys) do grow[k] = 0 end
+for seed = 1, mixes do
+	local g0 = Style.Mix(seed)
+	local g, _, _, why = PB.Layout.Fit(g0, tier)
+	if not why then
+		fits = fits + 1
+		for _, k in ipairs(keys) do grow[k] = grow[k] + (g[k] or Style.BODY[k]) - (g0[k] or Style.BODY[k]) end
+	end
+end
+local parts = {}
+for _, k in ipairs(keys) do parts[#parts + 1] = string.format("%s +%.1f", k, grow[k] / math.max(1, fits)) end
+print(string.format("fit: %d of %d mixes hold their parts; mean growth %s", fits, mixes, table.concat(parts, ", ")))

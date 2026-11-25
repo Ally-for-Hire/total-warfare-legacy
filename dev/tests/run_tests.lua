@@ -2364,6 +2364,59 @@ do
 	Check(deckAhead, "body: a front-engine design carries its raised deck ahead of the turret")
 end
 
+-- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
+dofile(Root .. "lua/pb/sv_layout.lua")
+do
+	local Style, Layout = PB.Style, PB.Layout
+	local function Names(parts)
+		local t = {}
+		for _, p in ipairs(parts) do t[p.name] = (t[p.name] or 0) + 1 end
+		return t
+	end
+	local bad, shrunk = {}, false
+	local function Audit(label, g0)
+		local g, shape, parts, why = Layout.Fit(g0, 2)
+		if why then bad[#bad + 1] = label .. " " .. why return end
+		for i, p in ipairs(parts) do
+			if Layout.Outside(shape, p) > 0 then bad[#bad + 1] = label .. " " .. p.name .. " outside" end
+			for j = i + 1, #parts do
+				if Layout.Clash(p, parts[j]) > 0 then bad[#bad + 1] = label .. " " .. p.name .. " in " .. parts[j].name end
+			end
+		end
+		for _, k in ipairs({ "Hy", "hW", "z1", "tR", "tH", "tW" }) do
+			if (g[k] or Style.BODY[k]) < (g0[k] or Style.BODY[k]) - 1e-9 then shrunk = true end
+		end
+		if g.z0 > g0.z0 + 1e-9 then shrunk = true end
+	end
+	for _, key in ipairs(Style.SCHOOLS) do Audit(key, Style.DATA[key]) end
+	for seed = 1, 1000 do Audit("mix" .. seed, Style.Mix(seed)) end
+	Check(#bad == 0, "fit: every school and 1000 mixes hold every part inside the armour, none in another ("
+		.. table.concat(bad, "; ", 1, math.min(#bad, 5)) .. ")")
+	Check(not shrunk, "fit: the armour only grows around the parts, never shrinks below the design")
+
+	local _, _, manual = Layout.Fit(Style.DATA.slab, 2)
+	local _, _, auto = Layout.Fit(Style.DATA.dome, 2)
+	local _, _, crewless = Layout.Fit(Style.DATA.unmanned, 2)
+	local m, a, u = Names(manual), Names(auto), Names(crewless)
+	Check(m.loader == 1 and m.ammo == 1 and not m.carousel and a.carousel == 1 and not a.loader and not a.ammo,
+		"fit: a manual loader rides in the turret with a bustle rack; an autoloader has a carousel and no loader")
+	Check(u.gunner == 1 and u.commander == 1 and u.driver == 1 and not u.loader, "fit: the unmanned turret's crew sit in the hull")
+	local unmannedShape = Style.Shape(Style.DATA.unmanned, 2)
+	local inHull = true
+	for _, p in ipairs(crewless) do
+		if (p.name == "gunner" or p.name == "commander") and p.max.y > unmannedShape.Hy then inHull = false end
+	end
+	Check(inHull, "fit: no unmanned crew seat rises into the turret")
+	local fg, fs, front = Layout.Fit(Style.DATA.front, 2)
+	local pp
+	for _, p in ipairs(front) do if p.name == "powerpack" then pp = p end end
+	Check(pp and pp.min.z > fs.T.zc and fg.deckFront, "fit: a front-engine design carries its powerpack ahead of the turret")
+	local a1, a2 = Layout.Fit(Style.Mix(77), 2), Layout.Fit(Style.Mix(77), 2)
+	Check(a1.Hy == a2.Hy and a1.tW == a2.tW and a1.z1 == a2.z1, "fit: the same design fits the same way")
+	local grownDome = Layout.Fit(Style.DATA.dome, 2)
+	Check(grownDome.tR == grownDome.tF, "fit: a dome turret grows round")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
