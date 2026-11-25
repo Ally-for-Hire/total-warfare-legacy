@@ -44,20 +44,20 @@ local function FindUnit(ply, arg)
 	if not want then return nil, err end
 	local items = PB.Units and PB.Units.List or {}
 	if want ~= "look" then
-		for _, u in ipairs(items) do if u.Id == want then return u end end
+		for _, unit in ipairs(items) do if unit.Id == want then return unit end end
 		return nil, "no live unit " .. want .. " (pb_debug_units lists them)"
 	end
 	if not IsValid(ply) then return nil, "'look' needs a player; give a unit id" end
 	local tr = ply:GetEyeTrace()
 	if IsValid(tr.Entity) and tr.Entity.PB_Unit then return tr.Entity.PB_Unit end
-	local best, bestD = nil, 800 * 800
-	for _, u in ipairs(items) do
-		if u.Pos then
-			local d2 = u.Pos:DistToSqr(tr.HitPos)
-			if d2 < bestD then best, bestD = u, d2 end
+	local nearest, nearestDistSqr = nil, 800 * 800
+	for _, unit in ipairs(items) do
+		if unit.Pos then
+			local distSqr = unit.Pos:DistToSqr(tr.HitPos)
+			if distSqr < nearestDistSqr then nearest, nearestDistSqr = unit, distSqr end
 		end
 	end
-	return best, best == nil and "no PB unit under or near your crosshair" or nil
+	return nearest, nearest == nil and "no PB unit under or near your crosshair" or nil
 end
 
 local function FindBase(arg)
@@ -65,17 +65,17 @@ local function FindBase(arg)
 	arg = tostring(arg or ""):lower()
 	local idx = tonumber(arg)
 	if idx and bases[idx] then return bases[idx] end
-	for _, b in ipairs(bases) do
-		local n = Dbg.BaseName(b)
-		if n and n:lower():find(arg, 1, true) and arg ~= "" then return b end
+	for _, base in ipairs(bases) do
+		local name = Dbg.BaseName(base)
+		if name and name:lower():find(arg, 1, true) and arg ~= "" then return base end
 	end
 	return nil, "no base matches '" .. arg .. "' (pb_debug_base lists them)"
 end
 
-local function UnitCtx(u)
-	local g = u.Gun1
-	return { Speed = u.Vel and u.Vel:Length() * PB.Units.K.KMH or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
-		HasGun = IsValid(g), NoAmmo = u.OutOfAmmo and Safe(u.OutOfAmmo, u) or false, SafeZone = PB.CV.SafeZone:GetBool() }
+local function UnitCtx(unit)
+	local gun = unit.Gun1
+	return { Speed = unit.Vel and unit.Vel:Length() * PB.Units.K.KMH or 0, NavQueue = PB.Nav and PB.Nav.Queue and #PB.Nav.Queue or 0,
+		HasGun = IsValid(gun), NoAmmo = unit.OutOfAmmo and Safe(unit.OutOfAmmo, unit) or false, SafeZone = PB.CV.SafeZone:GetBool() }
 end
 
 local function Why(u)

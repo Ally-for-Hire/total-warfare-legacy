@@ -15,9 +15,9 @@ Packs.Root = "data_static/acf_public_dupes"
 
 local function SkipSpace(s, i)
 	while true do
-		local c = s:sub(i, i)
-		if c == "" then return i end
-		if c:match("%s") then
+		local ch = s:sub(i, i)
+		if ch == "" then return i end
+		if ch:match("%s") then
 			i = i + 1
 		elseif s:sub(i, i + 1) == "--" then
 			local nl = s:find("\n", i, true)
@@ -32,18 +32,18 @@ end
 -- Reads one SQL value starting at I: 'string' (with '' escapes), number, or NULL.
 local function ReadValue(s, i)
 	i = SkipSpace(s, i)
-	local c = s:sub(i, i)
-	if c == "'" then
+	local ch = s:sub(i, i)
+	if ch == "'" then
 		local parts, j = {}, i + 1
 		while true do
-			local q = s:find("'", j, true)
-			if not q then return nil, #s + 1 end
-			parts[#parts + 1] = s:sub(j, q - 1)
-			if s:sub(q + 1, q + 1) == "'" then
+			local quote = s:find("'", j, true)
+			if not quote then return nil, #s + 1 end
+			parts[#parts + 1] = s:sub(j, quote - 1)
+			if s:sub(quote + 1, quote + 1) == "'" then
 				parts[#parts + 1] = "'"
-				j = q + 2
+				j = quote + 2
 			else
-				return table.concat(parts), q + 1
+				return table.concat(parts), quote + 1
 			end
 		end
 	end
@@ -58,14 +58,14 @@ function Packs.ParseSQL(s)
 	local out = {}
 	local pos = 1
 	while true do
-		local a, b, tbl, cols = s:find("[Ii][Nn][Ss][Ee][Rr][Tt]%s+[Ii][Nn][Tt][Oo]%s+([%w_]+)%s*(%b())", pos)
-		if not a then break end
+		local matchStart, matchEnd, tbl, cols = s:find("[Ii][Nn][Ss][Ee][Rr][Tt]%s+[Ii][Nn][Tt][Oo]%s+([%w_]+)%s*(%b())", pos)
+		if not matchStart then break end
 		local names = {}
 		for col in cols:sub(2, -2):gmatch("[%w_]+") do names[#names + 1] = col:lower() end
 
-		local i = SkipSpace(s, b + 1)
-		local v = s:match("^[Vv][Aa][Ll][Uu][Ee][Ss]", i)
-		if not v then pos = b + 1 else
+		local i = SkipSpace(s, matchEnd + 1)
+		local valuesKw = s:match("^[Vv][Aa][Ll][Uu][Ee][Ss]", i)
+		if not valuesKw then pos = matchEnd + 1 else
 			i = i + 6
 			local rows = out[tbl] or {}
 			out[tbl] = rows
@@ -80,14 +80,14 @@ function Packs.ParseSQL(s)
 					if names[col] then row[names[col]] = val end
 					col = col + 1
 					i = SkipSpace(s, i)
-					local c = s:sub(i, i)
+					local ch = s:sub(i, i)
 					i = i + 1
-					if c ~= "," then break end -- ")" or malformed
+					if ch ~= "," then break end -- ")" or malformed
 				end
 				rows[#rows + 1] = row
 				i = SkipSpace(s, i)
-				local c = s:sub(i, i)
-				if c == "," then i = i + 1 else break end
+				local ch = s:sub(i, i)
+				if ch == "," then i = i + 1 else break end
 			end
 			pos = i
 		end
@@ -103,18 +103,18 @@ function Packs.Scan(readFile, findDirs)
 		if text then
 			local parsed = Packs.ParseSQL(text)
 			local packRow = (parsed.PackData or {})[1] or {}
-			for _, r in ipairs(parsed.DupeData or {}) do
-				if isstring(r.path) and not r.path:find("..", 1, true) then
-					local weight = tonumber(r.weight) or 0
+			for _, row in ipairs(parsed.DupeData or {}) do
+				if isstring(row.path) and not row.path:find("..", 1, true) then
+					local weight = tonumber(row.weight) or 0
 					-- Packs disagree on units: some list tonnes, others kilograms.
 					if weight > 500 then weight = weight / 1000 end
 					items[#items + 1] = {
-						ID = "acf:" .. dir .. "/" .. r.path,
-						File = Packs.Root .. "/" .. dir .. "/" .. r.path .. ".txt",
+						ID = "acf:" .. dir .. "/" .. row.path,
+						File = Packs.Root .. "/" .. dir .. "/" .. row.path .. ".txt",
 						Pack = dir, PackName = packRow.packname or dir, Author = packRow.author,
-						Name = r.name or r.path, RawType = r.type, Type = PB.NormalizeType(r.type),
-						Mobility = r.mobility, Cost = tonumber(r.cost), WeightT = weight,
-						Description = r.description,
+						Name = row.name or row.path, RawType = row.type, Type = PB.NormalizeType(row.type),
+						Mobility = row.mobility, Cost = tonumber(row.cost), WeightT = weight,
+						Description = row.description,
 					}
 				end
 			end
@@ -129,12 +129,12 @@ end
 function Packs.PartsMobility(entities)
 	local air, tracks, wheels = 0, 0, 0
 	for _, ent in pairs(entities or {}) do
-		local c, m = ent.Class, ent.Model
-		if c == "primitive_airfoil" then air = air + 1
-		elseif isstring(c) and c:find("^sent_tanktracks") then tracks = tracks + 1
-		elseif isstring(m) then
-			m = m:lower()
-			if m:find("wheel", 1, true) and not m:find("flywheel", 1, true) then wheels = wheels + 1 end -- not gearbox flywheels
+		local class, model = ent.Class, ent.Model
+		if class == "primitive_airfoil" then air = air + 1
+		elseif isstring(class) and class:find("^sent_tanktracks") then tracks = tracks + 1
+		elseif isstring(model) then
+			model = model:lower()
+			if model:find("wheel", 1, true) and not model:find("flywheel", 1, true) then wheels = wheels + 1 end -- not gearbox flywheels
 		end
 	end
 	if tracks > 0 then return "Tracked" end
@@ -152,9 +152,9 @@ end
 local LIB_MAX, LIB_ID_MAX, LIB_FIELDS, LIB_KEY_MAX, LIB_STR_MAX, LIB_PATH_MAX = 2000, 200, 64, 32, 2048, 260
 local BAD_PATH = "[:" .. string.char(92) .. "]"
 local function Plain(v)
-	local t = type(v)
-	if t == "number" then return v == v and v > -math.huge and v < math.huge end
-	return t == "boolean" or (t == "string" and #v <= LIB_STR_MAX)
+	local kind = type(v)
+	if kind == "number" then return v == v and v > -math.huge and v < math.huge end
+	return kind == "boolean" or (kind == "string" and #v <= LIB_STR_MAX)
 end
 local function Fields(src, deep)
 	local out, n = {}, 0
@@ -172,18 +172,18 @@ local function LibFile(path, root, roots)
 		or path:sub(-4):lower() ~= ".txt" then return false end
 	if root == "GAME" then return path:sub(1, 12) == "data_static/" end
 	if root ~= "DATA" then return false end
-	for _, r in ipairs(roots) do if path:sub(1, #r + 1) == r .. "/" then return true end end
+	for _, allowedRoot in ipairs(roots) do if path:sub(1, #allowedRoot + 1) == allowedRoot .. "/" then return true end end
 	return false
 end
 function Packs.CleanLibrary(tbl, roots)
 	local out, n = {}, 0
 	if type(tbl) ~= "table" then return out end
-	for id, e in pairs(tbl) do
+	for id, entry in pairs(tbl) do
 		if n >= LIB_MAX then break end
-		if type(id) == "string" and #id > 0 and #id <= LIB_ID_MAX and type(e) == "table" and LibFile(e.File, e.Root, roots) then
-			local c = Fields(e, true)
-			c.ID, c.File, c.Root = id, e.File, e.Root
-			out[id], n = c, n + 1
+		if type(id) == "string" and #id > 0 and #id <= LIB_ID_MAX and type(entry) == "table" and LibFile(entry.File, entry.Root, roots) then
+			local clean = Fields(entry, true)
+			clean.ID, clean.File, clean.Root = id, entry.File, entry.Root
+			out[id], n = clean, n + 1
 		end
 	end
 	return out

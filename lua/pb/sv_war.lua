@@ -16,9 +16,9 @@ end
 War.Say = Say
 
 local function Names(items)
-	local t = {}
-	for _, b in ipairs(items) do t[#t + 1] = b:GetFactionName() end
-	return table.concat(t, " vs ")
+	local names = {}
+	for _, base in ipairs(items) do names[#names + 1] = base:GetFactionName() end
+	return table.concat(names, " vs ")
 end
 
 --- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
@@ -37,7 +37,7 @@ War.BATTLE_CHEST = 2500 -- a full treasury (sv_commander.lua MAX_POINTS)
 local function BeginBattle(ply)
 	PB.Battle = true
 	local all = PB.ActiveBases()
-	for _, b in ipairs(all) do b:SetPoints(War.BATTLE_CHEST) end
+	for _, base in ipairs(all) do base:SetPoints(War.BATTLE_CHEST) end
 	if PB.Notify then PB.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
 	Say(ply, "The battle is set: both armies deploy in full. " .. NC.Stance() .. " Hold C and open PB Command to join a side; pb_battlecam follows the fight.", false)
 end
@@ -88,19 +88,19 @@ function War.Start(ply, args, fromPending)
 end
 
 hook.Add("PB_NavReady", "PB_WarPending", function()
-	for ply, p in pairs(Pending) do
+	for ply, pending in pairs(Pending) do
 		Pending[ply] = nil
-		if IsValid(ply) and PB.CanEdit(ply) then War.Start(ply, p.Args, true) end
+		if IsValid(ply) and PB.CanEdit(ply) then War.Start(ply, pending.Args, true) end
 	end
 end)
 
 PB.Sched.Every("war_pending", 3, function(now)
-	for ply, p in pairs(Pending) do
+	for ply, pending in pairs(Pending) do
 		if not IsValid(ply) then Pending[ply] = nil
-		elseif now > p.Until then
+		elseif now > pending.Until then
 			Pending[ply] = nil
 			Say(ply, "Navigation took too long, so the war starts with simpler placement.", true)
-			War.Start(ply, p.Args, true)
+			War.Start(ply, pending.Args, true)
 		end
 	end
 end)
@@ -111,8 +111,8 @@ function War.End(ply, all)
 	local n, kept = 0, 0
 	PB.Battle = nil
 	if PB.Campaign then pcall(PB.Campaign.EndDay) end -- the day goes on the campaign record before the bases go
-	for _, b in ipairs(PB.ActiveBases()) do
-		if all or (b.GetWarMade and b:GetWarMade()) then b:Remove() n = n + 1 else kept = kept + 1 end
+	for _, base in ipairs(PB.ActiveBases()) do
+		if all or (base.GetWarMade and base:GetWarMade()) then base:Remove() n = n + 1 else kept = kept + 1 end
 	end
 	PB.Zones.ClearAuto()
 	if hook and hook.Run then hook.Run("PB_ZonesChanged") end
@@ -136,9 +136,9 @@ end, nil, "End the current war: the bases it placed, their units and the auto zo
 --- The side that needs a hand most: fewest vehicles, then least supply.
 function War.WeakestBase()
 	local best, bestScore
-	for _, b in ipairs(PB.ActiveBases()) do
-		local score = b:GetUnitCount() * 100 + b:GetPoints() / 10 + b:GetZonesHeld() * 50
-		if not best or score < bestScore then best, bestScore = b, score end
+	for _, base in ipairs(PB.ActiveBases()) do
+		local score = base:GetUnitCount() * 100 + base:GetPoints() / 10 + base:GetZonesHeld() * 50
+		if not best or score < bestScore then best, bestScore = base, score end
 	end
 	return best
 end
@@ -147,16 +147,16 @@ end
 
 --- A side's comeback multiplier (NC.Comeback) from its lead over the director's window; announced when it starts or
 --- stops rallying (well behind) or overreaching (far ahead), so players see why it suddenly fields more.
-local function Comeback(b, s, lead)
+local function Comeback(base, pbState, lead)
 	local m = NC.Comeback(lead, PB.CV.Comeback and PB.CV.Comeback:GetFloat() or 1)
-	local state = m > 1.05 and "rally" or (m < 0.97 and "upkeep" or nil)
-	s.Comeback = m
-	if state ~= s.ComebackState then
-		s.ComebackState = state
+	local mood = m > 1.05 and "rally" or (m < 0.97 and "upkeep" or nil)
+	pbState.Comeback = m
+	if mood ~= pbState.ComebackState then
+		pbState.ComebackState = mood
 		if PB.Notify then
-			local name = b:GetFactionName()
-			if state == "rally" then PB.Notify(name .. " is rallying: reinforcements pour in (+" .. math.floor((m - 1) * 100 + 0.5) .. "% income).", Color(255, 200, 90))
-			elseif state == "upkeep" then PB.Notify(name .. " is stretched thin: holding so much costs it supplies.", Color(200, 200, 255)) end
+			local name = base:GetFactionName()
+			if mood == "rally" then PB.Notify(name .. " is rallying: reinforcements pour in (+" .. math.floor((m - 1) * 100 + 0.5) .. "% income).", Color(255, 200, 90))
+			elseif mood == "upkeep" then PB.Notify(name .. " is stretched thin: holding so much costs it supplies.", Color(200, 200, 255)) end
 		end
 	end
 end
@@ -168,11 +168,11 @@ local function MarkHot(z, on) if IsValid(z) and z.SetHot then z:SetHot(on) end e
 local function NewHot(now, last, bases)
 	local zones, pts, homes, prev = PB.Zones.All(), {}, {}, nil
 	for i, z in ipairs(zones) do
-		local p = z:GetPos()
-		pts[i] = { x = p.x, y = p.y }
+		local pos = z:GetPos()
+		pts[i] = { x = pos.x, y = pos.y }
 		if z == War.Hot then prev = i end
 	end
-	for i, b in ipairs(bases) do local p = b:GetPos() homes[i] = { x = p.x, y = p.y } end
+	for i, base in ipairs(bases) do local pos = base:GetPos() homes[i] = { x = pos.x, y = pos.y } end
 	local i = NC.PickHot(pts, homes, prev, math.random)
 	MarkHot(War.Hot, false)
 	War.Hot, War.HotUntil = i and zones[i] or nil, now + last
@@ -194,28 +194,28 @@ PB.Sched.Every("war_director", 30, function(now)
 		War.Hot = nil
 	elseif not IsValid(War.Hot) or now >= (War.HotUntil or 0) then NewHot(now, hotFor, bases) end
 	if #bases < 2 then
-		for _, b in ipairs(bases) do if b.PBState then b.PBState.Comeback, b.PBState.ComebackState = 1, nil end end
+		for _, base in ipairs(bases) do if base.PBState then base.PBState.Comeback, base.PBState.ComebackState = 1, nil end end
 		return
 	end
 	local total = #PB.Zones.All()
-	for _, b in ipairs(bases) do
-		local s = b.PBState
-		if s and b:GetBaseActive() and s.Stats then
-			s.Dir = s.Dir or { K0 = s.Stats.Kills, L0 = s.Stats.Lost }
-			local d = s.Dir
-			local lead = NC.Lead(s.Stats.Kills - d.K0, s.Stats.Lost - d.L0, b:GetZonesHeld(), total, #bases)
-			Comeback(b, s, lead)
+	for _, base in ipairs(bases) do
+		local pbState = base.PBState
+		if pbState and base:GetBaseActive() and pbState.Stats then
+			pbState.Dir = pbState.Dir or { K0 = pbState.Stats.Kills, L0 = pbState.Stats.Lost }
+			local dir = pbState.Dir
+			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, base:GetZonesHeld(), total, #bases)
+			Comeback(base, pbState, lead)
 		end
-		if s and s.AutoDiff ~= false and b:GetBaseActive() and s.Stats then
-			local d = s.Dir
-			local lead = NC.Lead(s.Stats.Kills - d.K0, s.Stats.Lost - d.L0, b:GetZonesHeld(), total, #bases)
-			local cur = b:GetDifficulty()
-			local new = NC.AdaptDifficulty(d, cur, lead, now)
+		if pbState and pbState.AutoDiff ~= false and base:GetBaseActive() and pbState.Stats then
+			local dir = pbState.Dir
+			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, base:GetZonesHeld(), total, #bases)
+			local cur = base:GetDifficulty()
+			local new = NC.AdaptDifficulty(dir, cur, lead, now)
 			if new ~= cur then
-				b:SetDifficulty(new)
-				d.K0, d.L0 = s.Stats.Kills, s.Stats.Lost
-				s.DiffNote = (new > cur) and "sharpened to keep the war close" or "eased to keep the war close"
-				print(string.format("[PB] auto difficulty: %s %d -> %d (lead %.2f)", b:GetFactionName(), cur, new, lead))
+				base:SetDifficulty(new)
+				dir.K0, dir.L0 = pbState.Stats.Kills, pbState.Stats.Lost
+				pbState.DiffNote = (new > cur) and "sharpened to keep the war close" or "eased to keep the war close"
+				print(string.format("[PB] auto difficulty: %s %d -> %d (lead %.2f)", base:GetFactionName(), cur, new, lead))
 			end
 		end
 	end
@@ -251,8 +251,8 @@ local function TipTick()
 	for _, ply in ipairs(player.GetHumans()) do
 		if IsValid(PB.PlayerBase(ply)) then
 			local i = (ply.PB_TipN or 0) + 1
-			local t = War.Tip(i)
-			if t then ply.PB_TipN = i PB.NotifyPlayer(ply, "Tip: " .. t, Color(170, 210, 255)) end
+			local tip = War.Tip(i)
+			if tip then ply.PB_TipN = i PB.NotifyPlayer(ply, "Tip: " .. tip, Color(170, 210, 255)) end
 		end
 	end
 end

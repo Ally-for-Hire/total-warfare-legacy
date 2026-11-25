@@ -97,17 +97,17 @@ end
 -- only the last few seconds' enemies.
 local PIN_FRESH = 5
 Inf.Pinners = Inf.Pinners or setmetatable({}, { __mode = "k" })
-function Inf.MarkPinner(base, e, now)
-	if not (base and IsValid(e)) then return end
-	local p = Inf.Pinners[base]
-	if not p then p = {} Inf.Pinners[base] = p end
-	for k, t in pairs(p) do if now - t >= PIN_FRESH then p[k] = nil end end
-	p[e.PB_Unit or e] = now
+function Inf.MarkPinner(base, enemy, now)
+	if not (base and IsValid(enemy)) then return end
+	local pinned = Inf.Pinners[base]
+	if not pinned then pinned = {} Inf.Pinners[base] = pinned end
+	for key, seenAt in pairs(pinned) do if now - seenAt >= PIN_FRESH then pinned[key] = nil end end
+	pinned[enemy.PB_Unit or enemy] = now
 end
 function Inf.Pinning(base, key, now)
-	local p = key and Inf.Pinners[base]
-	local t = p and p[key]
-	return t ~= nil and now - t < PIN_FRESH
+	local pinned = key and Inf.Pinners[base]
+	local seenAt = pinned and pinned[key]
+	return seenAt ~= nil and now - seenAt < PIN_FRESH
 end
 
 -- Close terrain around a spot (streets, woods): 3 or more of 4 world diagonals CLOSE_LEN long at hull height hit
@@ -119,31 +119,31 @@ local CFrom, CTo = Vector(), Vector()
 local CLOSE_DIRS = { { 0.7071, 0.7071 }, { 0.7071, -0.7071 }, { -0.7071, 0.7071 }, { -0.7071, -0.7071 } }
 local CloseCache, CloseN = {}, 0
 function Inf.CloseReset() CloseCache, CloseN = {}, 0 end
-function Inf.CloseTerrain(u, now)
-	local p = u.Pos
-	local k = (math.floor(p.x / 128) * 1024 + math.floor(p.y / 128)) * 64 + math.floor(p.z / 256)
-	local c = CloseCache[k]
-	if c ~= nil then return c end
+function Inf.CloseTerrain(unit, now)
+	local pos = unit.Pos
+	local key = (math.floor(pos.x / 128) * 1024 + math.floor(pos.y / 128)) * 64 + math.floor(pos.z / 256)
+	local cached = CloseCache[key]
+	if cached ~= nil then return cached end
 	local hits = 0
 	for i = 1, 4 do
-		local d = CLOSE_DIRS[i]
-		CFrom:SetUnpacked(p.x, p.y, p.z + 60)
-		CTo:SetUnpacked(p.x + d[1] * CLOSE_LEN, p.y + d[2] * CLOSE_LEN, p.z + 60)
+		local dir = CLOSE_DIRS[i]
+		CFrom:SetUnpacked(pos.x, pos.y, pos.z + 60)
+		CTo:SetUnpacked(pos.x + dir[1] * CLOSE_LEN, pos.y + dir[2] * CLOSE_LEN, pos.z + 60)
 		CloseTr.start, CloseTr.endpos = CFrom, CTo
 		util.TraceLine(CloseTr)
 		if CloseTr.output.Hit then hits = hits + 1 end
 		if hits >= 3 or hits + (4 - i) < 3 then break end -- decided
 	end
-	c = hits >= 3
+	cached = hits >= 3
 	if CloseN >= 4096 then CloseCache, CloseN = {}, 0 end
-	CloseCache[k], CloseN = c, CloseN + 1
-	return c
+	CloseCache[key], CloseN = cached, CloseN + 1
+	return cached
 end
 
 --- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
 --- ambush before the tank drives into it); in contact, they drop back behind the hull.
-function Inf.Screening(u, now, moving)
-	return moving and not u.Target and not PB.Units.Threatened(u, now) and Inf.CloseTerrain(u, now)
+function Inf.Screening(unit, now, moving)
+	return moving and not unit.Target and not PB.Units.Threatened(unit, now) and Inf.CloseTerrain(unit, now)
 end
 
 -- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.
@@ -223,17 +223,17 @@ end
 -- spread at full range wasted most rounds. Anti-armour soldiers and fights against vehicles keep their distance.
 local CLOSE_FRAC = 0.55
 local function CloseIn(members, now)
-	for _, n in ipairs(members) do
-		local e = IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) and n:GetEnemy()
-		if IsValid(e) and Inf.OnFoot(e) then
-			local keep, p, ep = (n.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, n:GetPos(), e:GetPos()
-			if p:DistToSqr(ep) > keep * keep then
-				local away = p - ep
+	for _, member in ipairs(members) do
+		local enemy = IsValid(member) and not member.PB_AT and now >= (member.PB_ScootUntil or 0) and member:GetEnemy()
+		if IsValid(enemy) and Inf.OnFoot(enemy) then
+			local keepDist, pos, enemyPos = (member.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, member:GetPos(), enemy:GetPos()
+			if pos:DistToSqr(enemyPos) > keepDist * keepDist then
+				local away = pos - enemyPos
 				away.z = 0
 				away:Normalize()
-				away:Mul(keep)
-				away:Add(ep)
-				MoveTo(n, away, true)
+				away:Mul(keepDist)
+				away:Add(enemyPos)
+				MoveTo(member, away, true)
 			end
 		end
 	end
