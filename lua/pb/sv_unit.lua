@@ -53,17 +53,17 @@ function Units.ChokeKey(pos) return math.floor(pos.x / 256) .. "," .. math.floor
 
 --- Calls Fn(centre Vector, badness 0..1) for every bad cell of the width class (at most 48, the worst first is not needed:
 --- unlearned cells are not stored at all).
-local function EachChoke(footprint, fn)
-	local c = Units.Choke.Stats[Units.ChokeCtx(footprint)]
-	if not c then return end
-	local n = 0
-	for key, e in pairs(c) do
-		local bad = 1 - (e.Win + 2 * CHOKE_PRIOR) / (e.Win + e.Lose + 2)
+local function EachChoke(footprint, callback)
+	local cells = Units.Choke.Stats[Units.ChokeCtx(footprint)]
+	if not cells then return end
+	local count = 0
+	for key, cell in pairs(cells) do
+		local bad = 1 - (cell.Win + 2 * CHOKE_PRIOR) / (cell.Win + cell.Lose + 2)
 		local x, y = string.match(key, "^(-?%d+),(-?%d+)$")
 		if bad > 0.2 and x then
-			n = n + 1
-			if n > 48 then return end
-			fn(Vector(tonumber(x) * 256 + 128, tonumber(y) * 256 + 128, 0), bad)
+			count = count + 1
+			if count > 48 then return end
+			callback(Vector(tonumber(x) * 256 + 128, tonumber(y) * 256 + 128, 0), bad)
 		end
 	end
 end
@@ -78,14 +78,14 @@ end
 --- Spawn-spot penalty (0..): bad cells within 350 u of the 700 u leg a vehicle drives first, so the roster leaves the yard
 --- by a way that has not wedged this width before.
 function Units.ChokePenalty(footprint, from, yaw)
-	local dir, pen = Angle(0, yaw, 0):Forward(), 0
+	local dir, penalty = Angle(0, yaw, 0):Forward(), 0
 	EachChoke(footprint, function(pos, bad)
-		local d = pos - from
-		d.z = 0
-		local t = math.Clamp(d:Dot(dir), 0, 700)
-		if (d - dir * t):LengthSqr() < 350 * 350 then pen = pen + bad end
+		local offset = pos - from
+		offset.z = 0
+		local along = math.Clamp(offset:Dot(dir), 0, 700)
+		if (offset - dir * along):LengthSqr() < 350 * 350 then penalty = penalty + bad end
 	end)
-	return pen
+	return penalty
 end
 
 local Unit = Units.Meta or {}
@@ -128,16 +128,16 @@ function Units.Count() return #Units.List end
 
 function Units.ForBase(base)
 	local out = {}
-	for _, u in ipairs(Units.List) do if u.Base == base and u.Alive then out[#out + 1] = u end end
+	for _, unit in ipairs(Units.List) do if unit.Base == base and unit.Alive then out[#out + 1] = unit end end
 	return out
 end
 
-local function Remove(u)
+local function Remove(unit)
 	for i = #Units.List, 1, -1 do
-		if Units.List[i] == u then table.remove(Units.List, i) end
+		if Units.List[i] == unit then table.remove(Units.List, i) end
 	end
 	-- Entity-keyed caches are weak, but a removed entity's Lua object outlives it while anything refers to it: clear them
-	if u.Ctrl and PB.Chips and PB.Chips.ByCtrl then PB.Chips.ByCtrl[u.Ctrl] = nil end
+	if unit.Ctrl and PB.Chips and PB.Chips.ByCtrl then PB.Chips.ByCtrl[unit.Ctrl] = nil end
 end
 
 -- Actions -----------------------------------------------------------------------------------------
@@ -148,20 +148,20 @@ end
 
 function Unit:ReleaseAll()
 	if not self.Actions then return end
-	for k in pairs(self.Actions) do self.Actions[k] = false end
+	for key in pairs(self.Actions) do self.Actions[key] = false end
 end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
 
 --- The drive lane (DRIVE_DT): fresh pose, yaw rate, the drive decision and the AIO drivetrain inputs.
 function Unit:DriveStep(now)
-	local bp, c = self.Baseplate, self.Ctrl
-	if not IsValid(bp) or not IsValid(c) then return end -- Fast/Slow handle a removed vehicle
-	local t0 = SysTime()
-	self:ReadPose(bp, now)
+	local baseplate, ctrl = self.Baseplate, self.Ctrl
+	if not IsValid(baseplate) or not IsValid(ctrl) then return end -- Fast/Slow handle a removed vehicle
+	local tStart = SysTime()
+	self:ReadPose(baseplate, now)
 	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
 	-- forward vector's yaw gives the same rate as the plate's angles).
-	local fwd = bp:GetForward()
+	local fwd = baseplate:GetForward()
 	self.Fwd = fwd
 	local yaw = math_deg(math.atan2(fwd.y, fwd.x))
 	if self.LastYaw and self.LastYawT and now > self.LastYawT then
@@ -169,8 +169,8 @@ function Unit:DriveStep(now)
 	end
 	self.LastYaw, self.LastYawT = yaw, now
 	if self.Wheeled == nil then
-		local ct = c:GetTable()
-		self.Wheeled = (ct.CanSteer or (c.GetForceCarSteering and c:GetForceCarSteering())) and true or false
+		local ctrlTable = ctrl:GetTable()
+		self.Wheeled = (ctrlTable.CanSteer or (ctrl.GetForceCarSteering and ctrl:GetForceCarSteering())) and true or false
 	end
 	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
 	if self.NoReverse then
@@ -189,22 +189,22 @@ function Unit:DriveStep(now)
 		end
 	end
 	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
-	local vn = PB.VNav
-	if vn and vn.Ready then
-		local lp = self.LanePos
-		if not lp then self.LanePos = Vector(self.Pos) elseif lp:DistToSqr(self.Pos) > (vn.Step * 0.9) ^ 2 then
-			vn.Drove(lp, self.Pos)
-			lp:Set(self.Pos)
+	local vnav = PB.VNav
+	if vnav and vnav.Ready then
+		local lastPos = self.LanePos
+		if not lastPos then self.LanePos = Vector(self.Pos) elseif lastPos:DistToSqr(self.Pos) > (vnav.Step * 0.9) ^ 2 then
+			vnav.Drove(lastPos, self.Pos)
+			lastPos:Set(self.Pos)
 		end
 	end
-	local t1 = SysTime()
+	local poseEnd = SysTime()
 	self:Drive(now)
-	local t2 = SysTime()
+	local steerEnd = SysTime()
 	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
 	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
 	-- handed back when that ends.
-	local fd = PB.FakeDrive
-	local fake = fd and fd.Enabled and self.Pos and fd.Enabled(self, now)
+	local fakeDrive = PB.FakeDrive
+	local fake = fakeDrive and fakeDrive.Enabled and self.Pos and fakeDrive.Enabled(self, now)
 	if self.Fake then
 		if fake then self:FakeStep(now) else self:FakeEnd() end
 	elseif fake and self.Wheeled ~= nil and self:FakeBegin(now) then
@@ -212,27 +212,27 @@ function Unit:DriveStep(now)
 	else
 		self:AIO("ProcessDrivetrain", now, self.T)
 	end
-	local t3 = SysTime()
-	local ms = (t3 - t0) * 1000
-	local sp = Units.Spent
-	sp.Pose, sp.Steer, sp.Train = sp.Pose + (t1 - t0) * 1000, sp.Steer + (t2 - t1) * 1000, sp.Train + (t3 - t2) * 1000
-	local w = Units.Worst
-	if ms > w.Drive then
+	local trainEnd = SysTime()
+	local stepMs = (trainEnd - tStart) * 1000
+	local spent = Units.Spent
+	spent.Pose, spent.Steer, spent.Train = spent.Pose + (poseEnd - tStart) * 1000, spent.Steer + (steerEnd - poseEnd) * 1000, spent.Train + (trainEnd - steerEnd) * 1000
+	local worst = Units.Worst
+	if stepMs > worst.Drive then
 		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
-		local pre, steer, train = t1 - t0, t2 - t1, t3 - t2
-		w.Drive, w.DriveWho = ms, self.Entry and self.Entry.Name or "?"
-		w.DriveStep = (train >= steer and train >= pre) and (self.Fake and "fake" or "aio") or (steer >= pre and "steer" or "pose")
+		local poseSec, steerSec, trainSec = poseEnd - tStart, steerEnd - poseEnd, trainEnd - steerEnd
+		worst.Drive, worst.DriveWho = stepMs, self.Entry and self.Entry.Name or "?"
+		worst.DriveStep = (trainSec >= steerSec and trainSec >= poseSec) and (self.Fake and "fake" or "aio") or (steerSec >= poseSec and "steer" or "pose")
 	end
 end
 
 function Unit:Fast(now)
-	local bp, c = self.Baseplate, self.Ctrl
-	if not IsValid(bp) or not IsValid(c) then return self:Die("removed") end -- removed mid-run; Slow checks the same
-	self:ReadPose(bp, now)
+	local baseplate, ctrl = self.Baseplate, self.Ctrl
+	if not IsValid(baseplate) or not IsValid(ctrl) then return self:Die("removed") end -- removed mid-run; Slow checks the same
+	self:ReadPose(baseplate, now)
 
-	local t = self.T
+	local inputs = self.T
 	local sp = Units.Spent
-	local w, t0 = Units.Worst, SysTime()
+	local worst, tStart = Units.Worst, SysTime()
 	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
@@ -247,37 +247,37 @@ function Unit:Fast(now)
 	if self.TurretsOn and (not calm or now >= (self.NextIdleAim or 0)) then
 		self.NextIdleAim = now + IDLE_AIM_DT
 		local aim = self:ComputeAim(now)
-		t.HitPos = aim
-		local ta = SysTime()
-		self:AIO("ProcessTurrets", now, t, aim)
-		local tb = SysTime()
-		sp.AimPb, sp.AimAcf = sp.AimPb + (ta - t0) * 1000, sp.AimAcf + (tb - ta) * 1000
+		inputs.HitPos = aim
+		local turretStart = SysTime()
+		self:AIO("ProcessTurrets", now, inputs, aim)
+		local turretEnd = SysTime()
+		sp.AimPb, sp.AimAcf = sp.AimPb + (turretStart - tStart) * 1000, sp.AimAcf + (turretEnd - turretStart) * 1000
 	else
-		sp.AimPb = sp.AimPb + (SysTime() - t0) * 1000
+		sp.AimPb = sp.AimPb + (SysTime() - tStart) * 1000
 	end
-	local t1 = SysTime()
-	if (t1 - t0) * 1000 > w.Aim then w.Aim, w.AimWho = (t1 - t0) * 1000, self.Entry and self.Entry.Name or "?" end
+	local aimEnd = SysTime()
+	if (aimEnd - tStart) * 1000 > worst.Aim then worst.Aim, worst.AimWho = (aimEnd - tStart) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(now)
-	local tf = SysTime()
-	sp.FirePb = sp.FirePb + (tf - t1) * 1000
+	local fireStart = SysTime()
+	sp.FirePb = sp.FirePb + (fireStart - aimEnd) * 1000
 	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
 	-- stops its fire timers); otherwise it is two tables a call for nothing.
-	local a = self.Actions
-	local firing = a.Fire1 or a.Fire2 or a.Fire3 or a.FireSmoke
+	local acts = self.Actions
+	local firing = acts.Fire1 or acts.Fire2 or acts.Fire3 or acts.FireSmoke
 	local gunsDue = firing or self.WasFiring
 	self.WasFiring = firing
 	-- The main gun went off (Loaded -> anything else while the trigger was held): the distant war hears it (sv_ambience).
-	local g1 = self.Gun1
-	if gunsDue and IsValid(g1) then
-		local st = g1.State
-		if self.Gun1State == "Loaded" and st ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(g1.Caliber)) end
-		self.Gun1State = st
+	local mainGun = self.Gun1
+	if gunsDue and IsValid(mainGun) then
+		local gunState = mainGun.State
+		if self.Gun1State == "Loaded" and gunState ~= "Loaded" and PB.Amb then PB.Amb.Event(self.Pos, 0, PB.Amb.SizeOf(mainGun.Caliber)) end
+		self.Gun1State = gunState
 	end
 	if gunsDue and now >= (self.GunsOffUntil or 0) then
 		-- ACF can throw inside a gun (seen: BulletData.MuzzleVel nil after an ammo crate died, run g1). That is the gun's
 		-- problem, not the unit's: stop pulling the trigger for a growing while and keep driving and turning.
-		local ok, err = pcall(c.ProcessGuns, c, t)
+		local ok, err = pcall(ctrl.ProcessGuns, ctrl, inputs)
 		if not ok then
 			self.GunFaults = (self.GunFaults or 0) + 1
 			self.GunsOffUntil = now + 5 * self.GunFaults
@@ -285,14 +285,14 @@ function Unit:Fast(now)
 			if self.GunFaults == 1 then MsgN("[PB-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(err)) end
 		end
 	end
-	if IsValid(PB.ACFLink(t, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, t) end
-	local t2 = SysTime()
-	sp.FireAcf = sp.FireAcf + (t2 - tf) * 1000
-	if (t2 - t1) * 1000 > w.Fire then w.Fire, w.FireWho = (t2 - t1) * 1000, self.Entry and self.Entry.Name or "?" end
+	if IsValid(PB.ACFLink(inputs, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, inputs) end
+	local fireEnd = SysTime()
+	sp.FireAcf = sp.FireAcf + (fireEnd - fireStart) * 1000
+	if (fireEnd - aimEnd) * 1000 > worst.Fire then worst.Fire, worst.FireWho = (fireEnd - aimEnd) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if now >= (self.NextShift or 0) then
-		self.NextShift = now + math_max(0.25, (c:GetShiftTime() or 500) / 1000)
-		self:AIO("ProcessDrivetrainLowFreq", now, t)
+		self.NextShift = now + math_max(0.25, (ctrl:GetShiftTime() or 500) / 1000)
+		self:AIO("ProcessDrivetrainLowFreq", now, inputs)
 	end
 
 	if PB.CV.Debug:GetBool() and self.Path then
@@ -313,15 +313,15 @@ local SHORT_GROUND_EVERY, SHORT_DROP, SHORT_SLOPE = 400, 200, 0.7
 local GaOut = {}
 local GaData = { output = GaOut, mask = MASK_SOLID_BRUSHONLY }
 local GaFrom, GaTo = Vector(), Vector()
-function Units.GroundAlong(a, b)
-	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
+function Units.GroundAlong(fromPos, toPos)
+	local dx, dy, dz = toPos.x - fromPos.x, toPos.y - fromPos.y, toPos.z - fromPos.z
 	local flat = math.sqrt(dx * dx + dy * dy)
 	if math.abs(dz) > flat * SHORT_SLOPE + 60 then return false end
-	local n = math.max(1, math.min(8, math.ceil(flat / SHORT_GROUND_EVERY)))
+	local steps = math.max(1, math.min(8, math.ceil(flat / SHORT_GROUND_EVERY)))
 	GaData.start, GaData.endpos = GaFrom, GaTo
-	for s = 1, n do
-		local f = s / (n + 1)
-		local x, y, z = a.x + dx * f, a.y + dy * f, a.z + dz * f
+	for step = 1, steps do
+		local frac = step / (steps + 1)
+		local x, y, z = fromPos.x + dx * frac, fromPos.y + dy * frac, fromPos.z + dz * frac
 		GaFrom:SetUnpacked(x, y, z + 60)
 		GaTo:SetUnpacked(x, y, z - SHORT_DROP)
 		util.TraceLine(GaData)
@@ -330,13 +330,13 @@ function Units.GroundAlong(a, b)
 	return true
 end
 -- Water along a straight drive from A to B: a Units.Wet sample every 64 u of the way (at most 16).
-function Units.LegWet(a, b)
+function Units.LegWet(fromPos, toPos)
 	if PB.Nav and PB.Nav.HasWater == false then return false end
-	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
-	local n = math.max(1, math.min(16, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
-	for s = 1, n do
-		local f = s / (n + 1)
-		if Units.Wet(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	local dx, dy, dz = toPos.x - fromPos.x, toPos.y - fromPos.y, toPos.z - fromPos.z
+	local steps = math.max(1, math.min(16, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for step = 1, steps do
+		local frac = step / (steps + 1)
+		if Units.Wet(fromPos.x + dx * frac, fromPos.y + dy * frac, fromPos.z + dz * frac) then return true end
 	end
 	return false
 end
@@ -368,8 +368,8 @@ end
 function Unit:NoProgress(now)
 	if (self.Hopeless or 0) >= Unit.HOPE_TRIES then self.NoProgWhy = "hopeless" return true end
 	local goalD = self.Order and self.Order.Pos and self.Pos:Distance(self.Order.Pos)
-	local tp = self.TrapPos
-	if not tp or self.Pos:DistToSqr(tp) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
+	local trapPos = self.TrapPos
+	if not trapPos or self.Pos:DistToSqr(trapPos) > TRAP_R2 or not goalD or goalD < TRAP_GOAL or not self.WantsMove and not self.Overwatch then
 		self.TrapPos, self.TrapT = self.Pos, now
 	elseif now - self.TrapT > TRAP_S then
 		self.NoProgWhy = "trap"
@@ -403,8 +403,8 @@ end
 function Unit:SlowHealth(now)
 	-- Death / disable checks.
 	if not IsValid(self.Ctrl) or not IsValid(self.Baseplate) then self:Die("removed") return true end
-	local con = self.Ctrl:CFW_GetContraption()
-	if con and con.ACF_AllCrewKilled then self:Die("crew") return true end
+	local contraption = self.Ctrl:CFW_GetContraption()
+	if contraption and contraption.ACF_AllCrewKilled then self:Die("crew") return true end
 
 	-- Health is the surviving part mass. It only changes when a part is removed, so it is kept by events: every re-sum
 	-- records each part's mass and the EntityRemoved hook below subtracts a removed part's (dev/docs/MODEL.md G2). Re-summed
@@ -415,9 +415,9 @@ function Unit:SlowHealth(now)
 		for _, ent in ipairs(self.Ents) do
 			if IsValid(ent) then
 				local phys = ent:GetPhysicsObject()
-				local m = IsValid(phys) and phys:GetMass() or 0
-				ent.PB_Mass = m
-				mass = mass + m
+				local partMass = IsValid(phys) and phys:GetMass() or 0
+				ent.PB_Mass = partMass
+				mass = mass + partMass
 			end
 		end
 		self.MassNow, self.MassAt = mass, now
@@ -461,14 +461,14 @@ local VET_WORD = { "veteran", "elite" }
 --- Fights at its base's difficulty raised by its veterancy, never past Ace (Diff is read every Fast step, so it is a
 --- field refreshed here, not a call). A new veterancy tier is told to the side's players once.
 function Unit:FollowBase()
-	local b = self.Base
-	if not IsValid(b) then return end
-	local vet = Units.Veterancy(self.Kills or 0)
-	self.Diff = PB.Difficulty[math.Clamp(b:GetDifficulty() + vet, 1, 4)]
-	if vet > (self.VetLevel or 0) then
-		self.VetLevel = vet
+	local base = self.Base
+	if not IsValid(base) then return end
+	local tier = Units.Veterancy(self.Kills or 0)
+	self.Diff = PB.Difficulty[math.Clamp(base:GetDifficulty() + tier, 1, 4)]
+	if tier > (self.VetLevel or 0) then
+		self.VetLevel = tier
 		if PB.NotifySide then
-			PB.NotifySide(b, "Your " .. tostring(self.Entry and self.Entry.Name or "vehicle") .. " crew is now " .. VET_WORD[vet] .. " (" .. self.Kills .. " kills).", Color(130, 230, 140))
+			PB.NotifySide(base, "Your " .. tostring(self.Entry and self.Entry.Name or "vehicle") .. " crew is now " .. VET_WORD[tier] .. " (" .. self.Kills .. " kills).", Color(130, 230, 140))
 		end
 	end
 end
@@ -549,9 +549,9 @@ function Unit:SlowStuck(now)
 	-- since the stall began. One fast sample is no progress: a nose grinding on a wall jitters back and forth.
 	local pressing = self.WantsMove or (self.CmdThr or 0) ~= 0
 	if pressing and now >= self.RecoverUntil then
-		local sp, p = self.StuckPos, self.Pos
-		if not self.StuckOn or p:DistToSqr(sp) > STALL_TRAVEL_SQR or math_abs(math_NormalizeAngle((self.LastYaw or 0) - self.StuckYaw)) > STALL_TURN then
-			if sp then sp:SetUnpacked(p.x, p.y, p.z) else self.StuckPos = Vector(p.x, p.y, p.z) end -- the window starts here
+		local stuckPos, pos = self.StuckPos, self.Pos
+		if not self.StuckOn or pos:DistToSqr(stuckPos) > STALL_TRAVEL_SQR or math_abs(math_NormalizeAngle((self.LastYaw or 0) - self.StuckYaw)) > STALL_TURN then
+			if stuckPos then stuckPos:SetUnpacked(pos.x, pos.y, pos.z) else self.StuckPos = Vector(pos.x, pos.y, pos.z) end -- the window starts here
 			self.StuckOn, self.StuckYaw, self.StuckTime = true, self.LastYaw or 0, 0
 		else
 			self.StuckTime = self.StuckTime + SLOW_DT
@@ -573,8 +573,8 @@ function Unit:SlowStuck(now)
 		if wl > 0 then self.WetAt = now end
 		if wl == 0 then -- where it last stood dry: the way out it is known to reach (Unit:DryFirst)
 			self.WetRun = 0
-			local d = self.LastDry
-			if d then d:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
+			local lastDry = self.LastDry
+			if lastDry then lastDry:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z) else self.LastDry = Vector(self.Pos.x, self.Pos.y, self.Pos.z) end
 		end
 		if wl >= 2 and now >= (self.WaterCheckAt or 0) and now >= self.RecoverUntil then
 			self.WaterCheckAt = now + 3
@@ -598,18 +598,18 @@ end
 --- taking it, so a route into trouble can be told from a drive that left the route.
 function Unit:WaterLog(tag)
 	tag = tag or "[PB-water]"
-	local p, i = self.Path, self.PathIdx or 0
-	local w = p and p[i]
-	local prev = p and p[i - 1]
-	local function At(v) return v and string.format("%.0f,%.0f,%.0f wet=%s", v.x, v.y, v.z, tostring(Units.Wet(v.x, v.y, v.z))) or "-" end
+	local path, i = self.Path, self.PathIdx or 0
+	local waypoint = path and path[i]
+	local prev = path and path[i - 1]
+	local function At(point) return point and string.format("%.0f,%.0f,%.0f wet=%s", point.x, point.y, point.z, tostring(Units.Wet(point.x, point.y, point.z))) or "-" end
 	local pts = {}
-	for k = 1, p and math.min(#p, 10) or 0 do pts[k] = string.format("%.0f,%.0f", p[k].x, p[k].y) end
-	local v, now = self.Vel, CurTime()
+	for idx = 1, path and math.min(#path, 10) or 0 do pts[idx] = string.format("%.0f,%.0f", path[idx].x, path[idx].y) end
+	local vel, now = self.Vel, CurTime()
 	print(string.format("%s unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
 		tag, self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
-		tostring(self.PathFallback), i, p and #p or 0, At(w), At(prev), At(self.Order and self.Order.Pos)))
+		tostring(self.PathFallback), i, path and #path or 0, At(waypoint), At(prev), At(self.Order and self.Order.Pos)))
 	print(string.format("%s   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
-		tag, tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), v and v.x or 0, v and v.y or 0, At(self.LastDry),
+		tag, tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), vel and vel.x or 0, vel and vel.y or 0, At(self.LastDry),
 		now < (self.AvoidUntil or 0) and string.format("%.0f", self.AvoidBias or 0) or "-", At(self.SpawnPos), table.concat(pts, " ")))
 end
 
@@ -620,16 +620,16 @@ function Unit:SlowReach(now)
 	local try = self.Reach
 	if try then
 		if self.InHold or self:TurnToFight(now) or now < self.HaltUntil or now < self.YieldUntil or now < self.RecoverUntil or self.Overwatch then try:Hold(SLOW_DT) end
-		local st = try:Step(now)
-		if st == "done" then
+		local status = try:Step(now)
+		if status == "done" then
 			self.Reach, self.Hopeless = nil, 0
-		elseif st ~= "running" then
+		elseif status ~= "running" then
 			-- Failed: exclude this tool for this goal and attempt the next (random tools once all have failed).
 			self.ReachExclude[try.Key] = true
 			self:Despair(try)
 			if Units.StallLogs < 300 then
 				MsgN(string.format("[PB-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
-					try.Key, st, now - try.Started, try.Chance, try.Random and ", random" or ""))
+					try.Key, status, now - try.Started, try.Chance, try.Random and ", random" or ""))
 			end
 			self:BeginReach(now)
 			self.StuckCount, self.StuckAnchor = 0, nil
@@ -646,7 +646,7 @@ end
 --- Struck off this map's roster (Roster, sv_commander.lua) while other types exist: recycled twice for never moving, or
 --- twice for wedging after it drove (once is bad luck; the same type wedged twice on one map is how it handles the map).
 --- Per session, not saved: the per-map drive estimate (PB.Vehicles.Immobile) learns only from dupes that never moved.
-function Units.Struck(e) return (e.NeverMoved or 0) >= 2 or (e.Wedged or 0) >= 2 end
+function Units.Struck(entry) return (entry.NeverMoved or 0) >= 2 or (entry.Wedged or 0) >= 2 end
 
 --- Liveness watchdog, the last rung of the ladder: rescued unseen, else recycled for a refund.
 --- True when the turn ends here (the unit died, was recycled or carried).
@@ -681,15 +681,15 @@ end
 --- The flat direction the vehicle is going, written into Out: its velocity once it moves (a fight halt, a slope or a
 --- reverse is not where the nose points), else its nose, backwards while reversing.
 function Unit:ProbeDir(out)
-	local v = self.Vel
-	local vx, vy = v.x, v.y
-	local sp = math.sqrt(vx * vx + vy * vy)
-	if sp > 60 then out:SetUnpacked(vx / sp, vy / sp, 0) return out end
-	local f = self.Baseplate:GetForward()
-	local k = (self.CmdThr or 0) == -1 and -1 or 1
-	local l = math.sqrt(f.x * f.x + f.y * f.y)
-	if l < 1e-3 then out:SetUnpacked(k, 0, 0) return out end
-	out:SetUnpacked(f.x / l * k, f.y / l * k, 0)
+	local vel = self.Vel
+	local vx, vy = vel.x, vel.y
+	local speed = math.sqrt(vx * vx + vy * vy)
+	if speed > 60 then out:SetUnpacked(vx / speed, vy / speed, 0) return out end
+	local forward = self.Baseplate:GetForward()
+	local sign = (self.CmdThr or 0) == -1 and -1 or 1
+	local flatLen = math.sqrt(forward.x * forward.x + forward.y * forward.y)
+	if flatLen < 1e-3 then out:SetUnpacked(sign, 0, 0) return out end
+	out:SetUnpacked(forward.x / flatLen * sign, forward.y / flatLen * sign, 0)
 	return out
 end
 
@@ -697,33 +697,33 @@ end
 --- water lies ahead of its motion.
 function Unit:WaterCoast(now)
 	if self.Amphibious or self.InWater or self.WantsMove then return end
-	local v = self.Vel
-	if v.x * v.x + v.y * v.y < 60 * 60 then return end
+	local vel = self.Vel
+	if vel.x * vel.x + vel.y * vel.y < 60 * 60 then return end
 	self.ProbeDirV = self.ProbeDirV or Vector()
-	local d = self:ProbeDir(self.ProbeDirV)
-	local len = 220 + math.sqrt(v.x * v.x + v.y * v.y) * 0.8
-	if Units.Wet(self.Pos.x + d.x * len, self.Pos.y + d.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
+	local dir = self:ProbeDir(self.ProbeDirV)
+	local len = 220 + math.sqrt(vel.x * vel.x + vel.y * vel.y) * 0.8
+	if Units.Wet(self.Pos.x + dir.x * len, self.Pos.y + dir.y * len, self.Pos.z) then self.WaterBrakeUntil = now + 1 end
 end
 
 --- Water halfway or LEN u out along yaw A (degrees) from (X, Y, Z): a side is driven through, not jumped to its end.
-local function SideWet(x, y, z, a, len)
-	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
-	return Units.Wet(x + c * len * 0.5, y + s * len * 0.5, z) or Units.Wet(x + c * len, y + s * len, z)
+local function SideWet(x, y, z, yawDeg, len)
+	local cosA, sinA = math_cos(math_rad(yawDeg)), math.sin(math_rad(yawDeg))
+	return Units.Wet(x + cosA * len * 0.5, y + sinA * len * 0.5, z) or Units.Wet(x + cosA * len, y + sinA * len, z)
 end
 --- Whether the commander gives this vehicle orders: not on an errand (a crate run) and not in a player's wing. The one
 --- place this rule lives: the general, the commander and escort candidates all ask it.
-function Units.Commandable(u) return not u.WingPly and not u.Errand end
+function Units.Commandable(unit) return not unit.WingPly and not unit.Errand end
 local SdFrom, SdTo = Vector(), Vector()
 local SdData = { start = SdFrom, endpos = SdTo, mask = MASK_SOLID_BRUSHONLY, output = {} }
 --- Does the ground fall away (none within SHORT_DROP) halfway or at the end of a LEN u steer at A degrees from x, y, z?
 --- Past a bridge deck or a ledge the side probe sees only open air, the clearest way of all.
-function Units.SideDrop(x, y, z, a, len)
-	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
-	for f = 0.5, 1, 0.5 do
-		SdFrom:SetUnpacked(x + c * len * f, y + s * len * f, z + 60)
+function Units.SideDrop(x, y, z, yawDeg, len)
+	local cosA, sinA = math_cos(math_rad(yawDeg)), math.sin(math_rad(yawDeg))
+	for frac = 0.5, 1, 0.5 do
+		SdFrom:SetUnpacked(x + cosA * len * frac, y + sinA * len * frac, z + 60)
 		SdTo:SetUnpacked(SdFrom.x, SdFrom.y, z - SHORT_DROP)
-		local o = util.TraceLine(SdData)
-		if not (o or SdData.output).Hit then return true end
+		local trace = util.TraceLine(SdData)
+		if not (trace or SdData.output).Hit then return true end
 	end
 	return false
 end
@@ -783,26 +783,26 @@ function Unit:SlowProbe(now)
 			self.BlockT, self.BlockKind, self.Blocker = now, "world", nil
 		elseif wall then
 			local ent = ProbeOut.Entity
-			local o = IsValid(ent) and ent.PB_Unit
-			if o == self then o = nil end
-			self.BlockT, self.BlockKind, self.Blocker = now, o and "unit" or "world", o
-			if not o then self.BlockEnt, self.BlockHit, self.BlockNz = ent, ProbeOut.HitPos, ProbeOut.HitNormal.z end
+			local other = IsValid(ent) and ent.PB_Unit
+			if other == self then other = nil end
+			self.BlockT, self.BlockKind, self.Blocker = now, other and "unit" or "world", other
+			if not other then self.BlockEnt, self.BlockHit, self.BlockNz = ent, ProbeOut.HitPos, ProbeOut.HitNormal.z end
 			-- Right of way: the lower id keeps going, but only while it really is going. A blocker that is parked, holding
 			-- or stuck itself is driven around instead of waited for (that wait was the nose-to-nose deadlock), and nobody
 			-- waits more than a few seconds in total.
-			local friendly = o and not PB.BasesHostile(o.Base, self.Base)
-			if friendly and o.Id < self.Id and o.Moving and o.WantsMove and not o.InHold and self.YieldTotal < 8 then
+			local friendly = other and not PB.BasesHostile(other.Base, self.Base)
+			if friendly and other.Id < self.Id and other.Moving and other.WantsMove and not other.InHold and self.YieldTotal < 8 then
 				self.YieldUntil = now + 1.0
 				self.YieldTotal = self.YieldTotal + 1
 			else
 				local best, bestFrac = 40, -1
-				local yaw0 = math_deg(math.atan2(fwd.y, fwd.x))
+				local heading = math_deg(math.atan2(fwd.y, fwd.x))
 				for _, side in ipairs(AVOID_SIDES) do
 					ProbeData.endpos = ProbeData.start + Angle(0, fwd:Angle().y + side, 0):Forward() * len
 					util_TraceHull(ProbeData)
 					local frac = ProbeOut.Fraction
-					if not self.Amphibious and SideWet(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
-					if Units.SideDrop(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- nor off a bridge or a ledge
+					if not self.Amphibious and SideWet(self.Pos.x, self.Pos.y, self.Pos.z, heading + side, len) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
+					if Units.SideDrop(self.Pos.x, self.Pos.y, self.Pos.z, heading + side, len) then frac = frac * WALL_WET_PENALTY end -- nor off a bridge or a ledge
 					if frac > bestFrac then best, bestFrac = side, frac end
 				end
 				self.AvoidBias, self.AvoidUntil = best, now + 1.2
@@ -848,8 +848,8 @@ function Unit:FlipStep(now)
 			-- The ground that rolled it rolls the next one: graph routes avoid it, and the lane edge it was on loses trust.
 			if self.Pos then
 				if PB.Nav and PB.Nav.MarkBad then PB.Nav.MarkBad(self.Pos, FLIP_MARK, FLIP_MARK_R) end
-				local vn = PB.VNav
-				if vn and vn.Ready and vn.Wedged and self.Fwd then vn.Wedged(self.Pos, self.Fwd) end
+				local vnav = PB.VNav
+				if vnav and vnav.Ready and vnav.Wedged and self.Fwd then vnav.Wedged(self.Pos, self.Fwd) end
 			end
 		end
 		self.FlipTime, self.UprightSince = self.FlipTime + SLOW_DT, nil
@@ -884,10 +884,10 @@ function Unit:LearnTip(now)
 	if (self.LastHit or 0) > 0 and now - self.LastHit < TIP_HIT then return end
 	local kmh = (self.PreFlipV or 0) * KMH
 	if kmh <= TIP_MIN then return end
-	local h = Units.HullFor(self.Entry)
-	if not h then return end
-	h.TipKmh = math_max(TIP_FLOOR, math_min(h.TipKmh or math.huge, kmh * TIP_SHARE))
-	MsgN(string.format("[PB-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, h.TipKmh))
+	local hull = Units.HullFor(self.Entry)
+	if not hull then return end
+	hull.TipKmh = math_max(TIP_FLOOR, math_min(hull.TipKmh or math.huge, kmh * TIP_SHARE))
+	MsgN(string.format("[PB-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, hull.TipKmh))
 end
 
 --- One turn speed in km/h; a car's turn radius is its lock, not its speed. A hull that rolled over turns below its
@@ -895,8 +895,8 @@ end
 function Unit:TurnCap(tight)
 	if tight then return 6 end
 	local cap = self.Wheeled and 25 or 18
-	local h = self.Entry and self.Entry.ID ~= nil and Units.Hull[self.Entry.ID]
-	local tip = h and h.TipKmh
+	local hull = self.Entry and self.Entry.ID ~= nil and Units.Hull[self.Entry.ID]
+	local tip = hull and hull.TipKmh
 	return tip and tip < cap and tip or cap
 end
 
@@ -927,18 +927,18 @@ end
 -- Units.Spent: running ms of the unit pump by part (Lap: each Slow sub-step by name; Fast; the drive step's Pose,
 -- Steer and Train phases; Fast's aim and fire split into PB's own work and the ACF calls), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
 Units.Spent = Units.Spent or { Fast = 0, Pose = 0, Steer = 0, Train = 0, Lap = {} }
-for _, K in ipairs({ "AimPb", "AimAcf", "FirePb", "FireAcf" }) do Units.Spent[K] = Units.Spent[K] or 0 end
+for _, statName in ipairs({ "AimPb", "AimAcf", "FirePb", "FireAcf" }) do Units.Spent[statName] = Units.Spent[statName] or 0 end
 local Spent = Units.Spent
 local LapSpent = Spent.Lap
 local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
 local function Lap(name)
-	local t = SysTime()
+	local stamp = SysTime()
 	if LapName then
-		local d = t - LapT
-		LapSpent[LapName] = (LapSpent[LapName] or 0) + d * 1000
-		if d > LapMax then LapMax, LapWorst = d, LapName end
+		local elapsed = stamp - LapT
+		LapSpent[LapName] = (LapSpent[LapName] or 0) + elapsed * 1000
+		if elapsed > LapMax then LapMax, LapWorst = elapsed, LapName end
 	end
-	LapT, LapName = t, name
+	LapT, LapName = stamp, name
 end
 
 function Unit:Slow(now)
@@ -962,11 +962,11 @@ end
 --- The field learns from passage: leaving a cell unhit and unwedged is evidence it is safe (PB.Field.Pass) on the
 --- stuck channel and this side's loss channel.
 function Unit:SlowField(now)
-	local p = self.Pos
-	if not p then return end
-	local fValue = PB.Field
+	local pos = self.Pos
+	if not pos then return end
+	local field = PB.Field
 	local clean = (self.LastHit or -1e9) < (self.FieldIn or 0) and self.StuckTotal == self.FieldStuck
-	if fValue.Walk(self, p.x, p.y, now, clean, "stuck", fValue.LossOf(self.Base), "trap") then self.FieldStuck = self.StuckTotal end
+	if field.Walk(self, pos.x, pos.y, now, clean, "stuck", field.LossOf(self.Base), "trap") then self.FieldStuck = self.StuckTotal end
 end
 
 -- Lifecycle ---------------------------------------------------------------------------------------
@@ -978,11 +978,11 @@ function Unit:Shutdown()
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
 	if IsValid(self.Ctrl) then
-		local t = self.Ctrl:GetTable()
-		t.Active = false
-		self:SetEngines(false, t)
-		self:SetTurrets(false, t)
-		pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
+		local ctrlTable = self.Ctrl:GetTable()
+		ctrlTable.Active = false
+		self:SetEngines(false, ctrlTable)
+		self:SetTurrets(false, ctrlTable)
+		pcall(self.Ctrl.ProcessGuns, self.Ctrl, ctrlTable) -- releases fire timers
 	end
 	Remove(self)
 end
@@ -1030,63 +1030,63 @@ function Unit:Recycle()
 end
 
 --- Drive lane interval for this vehicle now (the drive level of detail: DRIVE_DT_FAR at the top of this file).
-function Units.DriveDt(u)
-	return ((u.DriveFar or u.DriveIdle) and (u.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+function Units.DriveDt(unit)
+	return ((unit.DriveFar or unit.DriveIdle) and (unit.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
 end
 
 --- Fast lane interval for this vehicle now.
-function Units.FastDt(u) return u.DriveFar and FAST_DT_FAR or FAST_DT end
+function Units.FastDt(unit) return unit.DriveFar and FAST_DT_FAR or FAST_DT end
 
 -- Round-robin pump --------------------------------------------------------------------------------
 
 local Cursor = 1
 
-local function Pump(u, now) -- a named function: a closure per unit per tick was steady garbage (task perf)
-	if not u.Activated then
-		if now >= u.ActivateAt then local done = PB.Sched.Span("unit.activate") u:Activate(now) done() end -- rare: one span per unit life
+local function Pump(unit, now) -- a named function: a closure per unit per tick was steady garbage (task perf)
+	if not unit.Activated then
+		if now >= unit.ActivateAt then local done = PB.Sched.Span("unit.activate") unit:Activate(now) done() end -- rare: one span per unit life
 		return
 	end
-	if u.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow); a ghost also travels
-		if u.Ghost and now >= (u.NextGhost or 0) then
-			u.NextGhost = now + GHOST_DT
-			u:GhostStep(now)
+	if unit.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow); a ghost also travels
+		if unit.Ghost and now >= (unit.NextGhost or 0) then
+			unit.NextGhost = now + GHOST_DT
+			unit:GhostStep(now)
 		end
-		if u.Dormant and now >= u.NextSlow then
-			u.NextSlow = now + SLEEP_SENSE
-			u:DormantSlow(now)
+		if unit.Dormant and now >= unit.NextSlow then
+			unit.NextSlow = now + SLEEP_SENSE
+			unit:DormantSlow(now)
 		end
 		return
 	end
-	local w = Units.Worst
-	if now >= u.NextSlow then
-		u.NextSlow = now + SLOW_DT
-		local t0 = SysTime()
+	local worst = Units.Worst
+	if now >= unit.NextSlow then
+		unit.NextSlow = now + SLOW_DT
+		local tStart = SysTime()
 		LapName, LapWorst, LapMax = nil, nil, 0
-		u:Slow(now)
+		unit:Slow(now)
 		Lap(nil)
-		local ms = (SysTime() - t0) * 1000
-		if ms > w.Slow then w.Slow, w.SlowWho, w.SlowStep, w.SlowStepMs = ms, u.Entry and u.Entry.Name or "?", LapWorst, LapMax * 1000 end
-		if not u.Alive then return end
+		local stepMs = (SysTime() - tStart) * 1000
+		if stepMs > worst.Slow then worst.Slow, worst.SlowWho, worst.SlowStep, worst.SlowStepMs = stepMs, unit.Entry and unit.Entry.Name or "?", LapWorst, LapMax * 1000 end
+		if not unit.Alive then return end
 	end
-	if now >= u.NextFast then
-		u.NextFast = now + Units.FastDt(u)
-		local t0 = SysTime()
-		u:Fast(now)
-		local ms = (SysTime() - t0) * 1000
-		Spent.Fast = Spent.Fast + ms
-		if ms > w.Fast then w.Fast, w.FastWho = ms, u.Entry and u.Entry.Name or "?" end
-		if not u.Alive then return end
+	if now >= unit.NextFast then
+		unit.NextFast = now + Units.FastDt(unit)
+		local tStart = SysTime()
+		unit:Fast(now)
+		local stepMs = (SysTime() - tStart) * 1000
+		Spent.Fast = Spent.Fast + stepMs
+		if stepMs > worst.Fast then worst.Fast, worst.FastWho = stepMs, unit.Entry and unit.Entry.Name or "?" end
+		if not unit.Alive then return end
 	end
-	if now >= (u.NextDrive or 0) then
-		u.NextDrive = now + Units.DriveDt(u)
-		u:DriveStep(now)
+	if now >= (unit.NextDrive or 0) then
+		unit.NextDrive = now + Units.DriveDt(unit)
+		unit:DriveStep(now)
 	end
 end
 -- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).
 Units.Worst = Units.Worst or {}
-for _, K in ipairs({ "Slow", "Fast", "Aim", "Fire", "Drive" }) do
-	Units.Worst[K] = Units.Worst[K] or 0
-	Units.Worst[K .. "Who"] = Units.Worst[K .. "Who"] or ""
+for _, statName in ipairs({ "Slow", "Fast", "Aim", "Fire", "Drive" }) do
+	Units.Worst[statName] = Units.Worst[statName] or 0
+	Units.Worst[statName .. "Who"] = Units.Worst[statName .. "Who"] or ""
 end
 
 PB.Sched.UnitPump = function(now)
@@ -1097,17 +1097,17 @@ PB.Sched.UnitPump = function(now)
 	local processed = 0
 	for _ = 1, n do
 		if Cursor > #items then Cursor = 1 end
-		local u = items[Cursor]
+		local unit = items[Cursor]
 		Cursor = Cursor + 1
-		if u then
-			local ok, err = pcall(Pump, u, now)
+		if unit then
+			local ok, err = pcall(Pump, unit, now)
 			if not ok then
 				-- Errors in a window, not a lifetime: one that keeps failing dies, one hit by a rare outside error lives on.
-				if now - (u.ErrorsSince or now) > 30 then u.Errors, u.ErrorsSince = 0, nil end
-				u.ErrorsSince = u.ErrorsSince or now
-				u.Errors = u.Errors + 1
-				ErrorNoHaltWithStack("[PB] unit " .. u.Id .. ": " .. tostring(err) .. "\n")
-				if u.Errors >= 5 then u:Die("errors") end
+				if now - (unit.ErrorsSince or now) > 30 then unit.Errors, unit.ErrorsSince = 0, nil end
+				unit.ErrorsSince = unit.ErrorsSince or now
+				unit.Errors = unit.Errors + 1
+				ErrorNoHaltWithStack("[PB] unit " .. unit.Id .. ": " .. tostring(err) .. "\n")
+				if unit.Errors >= 5 then unit:Die("errors") end
 			end
 		end
 		processed = processed + 1
