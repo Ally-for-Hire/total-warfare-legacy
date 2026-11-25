@@ -2634,6 +2634,63 @@ do
 		"plates: a hull has front, rear, roof, belly and side plates")
 end
 
+-- Slabs (VEHICLE_GEN.md G8, step 2): plates thickened inward with mitred corners, packed into custom props that a
+-- starfall_prop dupe accepts.
+dofile(Root .. "lua/pb/sv_slabs.lua")
+do
+	local Style, Layout, Plates, Slabs = PB.Style, PB.Layout, PB.Plates, PB.Slabs
+	local ratios, backwards, tooClose, outOfRange, tooManyProps, overfullProp, mixedProp = {}, 0, 0, 0, 0, 0, 0
+	local minSpacingSqr = Slabs.MIN_SPACING ^ 2
+	local function TooClose(points)
+		for i = 1, #points do
+			for j = i + 1, #points do
+				local a, b = points[i], points[j]
+				if (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2 < minSpacingSqr then return true end
+			end
+		end
+		return false
+	end
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 30 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local slabs = Slabs.Build(Plates.Mesh(Style.Shape(design, tier)))
+				for _, slab in ipairs(slabs) do
+					local ratio = Slabs.DepthRatio(slab)
+					ratios[#ratios + 1] = ratio
+					if ratio <= 0 then backwards = backwards + 1 end
+					if TooClose(slab.points) then tooClose = tooClose + 1 end
+					if #slab.points < 4 or #slab.points > 300 then outOfRange = outOfRange + 1 end
+				end
+				local props = Slabs.Pack(slabs)
+				if #props > 12 then tooManyProps = tooManyProps + 1 end
+				for _, prop in ipairs(props) do
+					if #prop.slabs > Slabs.MAX_CONVEXES then overfullProp = overfullProp + 1 end
+					for _, slab in ipairs(prop.slabs) do
+						if slab.prop ~= prop.part then mixedProp = mixedProp + 1 end
+					end
+				end
+			end
+		end
+	end
+	table.sort(ratios)
+	local median, low = ratios[math.floor(#ratios / 2)], ratios[math.floor(#ratios * 0.01)]
+	Check(backwards == 0, "slabs: no plate is thickened outward or turned inside out (" .. backwards .. ")")
+	Check(math.abs(median - 1) < 0.02 and low > 0.6,
+		string.format("slabs: plates have their intended depth (median %.3f, 1st percentile %.3f)", median, low))
+	Check(tooClose == 0 and outOfRange == 0, "slabs: every convex has 4-300 points at least 0.2 apart (" .. tooClose .. ", " .. outOfRange .. ")")
+	Check(overfullProp == 0 and mixedProp == 0, "slabs: props hold at most 10 slabs, hull and turret apart")
+	Check(tooManyProps == 0, "slabs: a vehicle's armour is at most 12 props (" .. tooManyProps .. " over)")
+
+	local slabs = Slabs.Build(Plates.Mesh(Style.Shape(Layout.Fit(Style.Mix(5), 2), 2)))
+	local frontDepth, sideDepth = 0, math.huge
+	for _, slab in ipairs(slabs) do
+		if slab.body == "hull" and slab.role == "front" then frontDepth = math.max(frontDepth, slab.thickness) end
+		if slab.body == "hull" and slab.role == "side" then sideDepth = math.min(sideDepth, slab.thickness) end
+	end
+	Check(frontDepth > sideDepth, "slabs: the hull front is thicker than its sides")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

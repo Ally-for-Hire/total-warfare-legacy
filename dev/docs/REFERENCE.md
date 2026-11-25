@@ -265,6 +265,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
+| `lua/pb/sv_slabs.lua` | Slabs (VEHICLE_GEN.md G8, step 2): each plate (a sv_plates.lua face) thickened inward into one convex slab, then packed into custom props of at... |
 | `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/pb/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
