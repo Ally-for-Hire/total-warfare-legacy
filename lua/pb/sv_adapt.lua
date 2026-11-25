@@ -37,7 +37,7 @@ Adapt.Meta = Meta
 Meta.__index = Meta
 
 --- An existing selector (made by an older load of this file) on the current methods.
-function Adapt.Adopt(s) return setmetatable(s, Meta) end
+function Adapt.Adopt(selector) return setmetatable(selector, Meta) end
 
 -- Everything PB learns per map, by its key in data/pb_bases/adapt/<map>.json (sv_persist.lua). Each learner registers
 -- itself where it is made; a file key that nothing registers is ignored, a registered one missing from the file is kept.
@@ -45,20 +45,20 @@ Adapt.Persisted = Adapt.Persisted or {}
 function Adapt.Persist(name, export, import) Adapt.Persisted[name] = { Export = export, Import = import } end
 --- A selector made by Adapt.New, read through Get() at save/load time (survives the module reloading it).
 function Adapt.PersistSelector(name, get)
-	Adapt.Persist(name, function() local s = get() return s and s:Export() end, function(d) local s = get() if s then s:Import(d) end end)
+	Adapt.Persist(name, function() local sel = get() return sel and sel:Export() end, function(data) local sel = get() if sel then sel:Import(data) end end)
 end
 function Adapt.ExportAll()
 	local out = { Version = 1 }
-	for name, p in pairs(Adapt.Persisted) do
-		local ok, data = pcall(p.Export)
+	for name, learner in pairs(Adapt.Persisted) do
+		local ok, data = pcall(learner.Export)
 		if ok then out[name] = data else print("[PB] learned data " .. name .. " not saved: " .. tostring(data)) end
 	end
 	return out
 end
 function Adapt.ImportAll(data)
-	for name, p in pairs(Adapt.Persisted) do
+	for name, learner in pairs(Adapt.Persisted) do
 		if data[name] ~= nil then
-			local ok, err = pcall(p.Import, data[name])
+			local ok, err = pcall(learner.Import, data[name])
 			if not ok then print("[PB] learned data " .. name .. " not read: " .. tostring(err)) end
 		end
 	end
@@ -70,42 +70,42 @@ function Adapt.Beta(wins, tries, prior, strength) return (wins + strength * prio
 function Adapt.Weight(chance, sharp) return max(chance, 0.02) ^ sharp end
 
 function Adapt.New(opts)
-	local s = setmetatable({}, Meta)
-	for k, v in pairs(Defaults) do s[k] = v end
-	for k, v in pairs(opts or {}) do s[k] = v end
-	s.Stats, s.Order, s.Count = {}, {}, 0 -- Stats[context][key] = { Win, Lose, Src = { source = weight } }
-	return s
+	local sel = setmetatable({}, Meta)
+	for k, v in pairs(Defaults) do sel[k] = v end
+	for k, v in pairs(opts or {}) do sel[k] = v end
+	sel.Stats, sel.Order, sel.Count = {}, {}, 0 -- Stats[context][key] = { Win, Lose, Src = { source = weight } }
+	return sel
 end
 
 local function Finite(n) return type(n) == "number" and n == n and n > -huge and n < huge end
 
-local function Slot(s, ctx, key, make)
-	local c = s.Stats[ctx]
-	if not c then
+local function Slot(sel, ctx, key, make)
+	local ctxStats = sel.Stats[ctx]
+	if not ctxStats then
 		if not make then return nil end
-		if s.Count >= s.MaxContexts then
-			local old = table.remove(s.Order, 1)
-			if old then s.Stats[old] = nil s.Count = s.Count - 1 end
+		if sel.Count >= sel.MaxContexts then
+			local old = table.remove(sel.Order, 1)
+			if old then sel.Stats[old] = nil sel.Count = sel.Count - 1 end
 		end
-		c = {}
-		s.Stats[ctx] = c
-		s.Order[#s.Order + 1] = ctx
-		s.Count = s.Count + 1
+		ctxStats = {}
+		sel.Stats[ctx] = ctxStats
+		sel.Order[#sel.Order + 1] = ctx
+		sel.Count = sel.Count + 1
 	end
-	local e = c[key]
-	if not e and make then
-		e = { Win = 0, Lose = 0, Src = {} }
-		c[key] = e
+	local entry = ctxStats[key]
+	if not entry and make then
+		entry = { Win = 0, Lose = 0, Src = {} }
+		ctxStats[key] = entry
 	end
-	return e
+	return entry
 end
 
 --- Estimated success chance of one option in a context (0..1).
 function Meta:Estimate(ctx, key, prior)
-	local e = Slot(self, ctx, key, false)
+	local entry = Slot(self, ctx, key, false)
 	prior = Finite(prior) and min(max(prior, 0), 1) or 0.5
-	if not e then return prior end
-	return Adapt.Beta(e.Win, e.Win + e.Lose, prior, self.PriorStrength)
+	if not entry then return prior end
+	return Adapt.Beta(entry.Win, entry.Win + entry.Lose, prior, self.PriorStrength)
 end
 
 --- True when the evidence says this option fails: it has been reported on and its estimate is below Below. An option
@@ -120,23 +120,23 @@ function Meta:Choose(ctx, options)
 	local n = #options
 	if n == 0 then return nil end
 	if n == 1 then return options[1].Key end
-	local w, sum = {}, 0
+	local weights, sum = {}, 0
 	for i = 1, n do
-		local o = options[i]
-		local v = Adapt.Weight(self:Estimate(ctx, o.Key, o.Prior), self.Sharp) * (o.Mult or 1) -- Mult: the caller's context weight
-		w[i] = v
+		local option = options[i]
+		local v = Adapt.Weight(self:Estimate(ctx, option.Key, option.Prior), self.Sharp) * (option.Mult or 1) -- Mult: the caller's context weight
+		weights[i] = v
 		sum = sum + v
 	end
 	local minimum = self.Floor * sum / n
 	sum = 0
 	for i = 1, n do
-		if w[i] < minimum then w[i] = minimum end
-		sum = sum + w[i]
+		if weights[i] < minimum then weights[i] = minimum end
+		sum = sum + weights[i]
 	end
-	local r = self.Rand() * sum
+	local pick = self.Rand() * sum
 	for i = 1, n do
-		r = r - w[i]
-		if r <= 0 then return options[i].Key end
+		pick = pick - weights[i]
+		if pick <= 0 then return options[i].Key end
 	end
 	return options[n].Key
 end
@@ -146,17 +146,17 @@ function Meta:Report(ctx, key, outcome, source, weight)
 	if ctx == nil or key == nil or not Finite(outcome) then return false end
 	outcome = min(max(outcome, 0), 1)
 	weight = Finite(weight) and min(max(weight, 0), self.MaxWeight) or 1
-	local e = Slot(self, ctx, key, true)
+	local entry = Slot(self, ctx, key, true)
 	local src = source ~= nil and source or "?"
-	local used = e.Src[src] or 0
+	local used = entry.Src[src] or 0
 	weight = min(weight, self.SourceCap - used)
 	if weight < self.MinWeight then return false end
-	e.Src[src] = used + weight
-	local d = self.Decay
-	e.Win, e.Lose = e.Win * d + outcome * weight, e.Lose * d + (1 - outcome) * weight
-	for s2, v in pairs(e.Src) do -- source allowances fade with the evidence, so a source can report again later
+	entry.Src[src] = used + weight
+	local decay = self.Decay
+	entry.Win, entry.Lose = entry.Win * decay + outcome * weight, entry.Lose * decay + (1 - outcome) * weight
+	for srcKey, v in pairs(entry.Src) do -- source allowances fade with the evidence, so a source can report again later
 		v = v * self.SourceDecay
-		e.Src[s2] = v > 0.01 and v or nil
+		entry.Src[srcKey] = v > 0.01 and v or nil
 	end
 	return true
 end
@@ -164,13 +164,13 @@ end
 --- Plain table for saving (numbers only); Import validates everything it reads.
 function Meta:Export()
 	local out = {}
-	for ctx, c in pairs(self.Stats) do
+	for ctx, ctxStats in pairs(self.Stats) do
 		if type(ctx) == "string" then
-			local t = {}
-			for key, e in pairs(c) do
-				if type(key) == "string" then t[key] = { floor(e.Win * 1000) / 1000, floor(e.Lose * 1000) / 1000 } end
+			local tbl = {}
+			for key, entry in pairs(ctxStats) do
+				if type(key) == "string" then tbl[key] = { floor(entry.Win * 1000) / 1000, floor(entry.Lose * 1000) / 1000 } end
 			end
-			out[ctx] = t
+			out[ctx] = tbl
 		end
 	end
 	return out
@@ -179,12 +179,12 @@ end
 function Meta:Import(data)
 	if type(data) ~= "table" then return false end
 	local cap = 1e4
-	for ctx, c in pairs(data) do
-		if type(ctx) == "string" and #ctx <= 64 and type(c) == "table" then
-			for key, v in pairs(c) do
+	for ctx, ctxStats in pairs(data) do
+		if type(ctx) == "string" and #ctx <= 64 and type(ctxStats) == "table" then
+			for key, v in pairs(ctxStats) do
 				if type(key) == "string" and #key <= 64 and type(v) == "table" and Finite(v[1]) and Finite(v[2]) then
-					local e = Slot(self, ctx, key, true)
-					e.Win, e.Lose = min(max(v[1], 0), cap), min(max(v[2], 0), cap)
+					local entry = Slot(self, ctx, key, true)
+					entry.Win, entry.Lose = min(max(v[1], 0), cap), min(max(v[2], 0), cap)
 				end
 			end
 		end

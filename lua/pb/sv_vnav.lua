@@ -48,16 +48,16 @@ local function ColIndex(cx, cy)
 	return cy * VN.W + cx + 1
 end
 local function Center(i)
-	local c = VN.Col[i]
-	local cx, cy = (c - 1) % VN.W, math_floor((c - 1) / VN.W)
+	local column = VN.Col[i]
+	local cx, cy = (column - 1) % VN.W, math_floor((column - 1) / VN.W)
 	return (cx + VN.X0 + 0.5) * VN.Step, (cy + VN.Y0 + 0.5) * VN.Step
 end
 local function EdgeClass(i, d) return string_byte(VN.E, (i - 1) * 8 + d) or 0 end
 local function Neighbor(i, d)
-	local l = string_byte(VN.L, (i - 1) * 8 + d) or 0
-	if l == 0 then return nil end
-	local st = VN.Start[VN.Col[i] + VN.Off[d]]
-	return st and st + l - 1
+	local floorNo = string_byte(VN.L, (i - 1) * 8 + d) or 0
+	if floorNo == 0 then return nil end
+	local firstNode = VN.Start[VN.Col[i] + VN.Off[d]]
+	return firstNode and firstNode + floorNo - 1
 end
 local function EdgeKey(i, d)
 	if d <= 4 then return i * 8 + d end
@@ -65,13 +65,13 @@ local function EdgeKey(i, d)
 	return j and j * 8 + Opp(d)
 end
 --- The floor of column C under height Z: the highest floor at or a little above Z, else the lowest one over it.
-local function Floor(c, z)
-	local st = VN.Start
+local function Floor(c, height)
+	local starts = VN.Start
 	local best, bestS
-	for i = st[c], st[c + 1] - 1 do
-		local dz = z - VN.Z[i]
-		local s = dz >= -64 and dz or 1000 - dz
-		if not bestS or s < bestS then best, bestS = i, s end
+	for i = starts[c], starts[c + 1] - 1 do
+		local dz = height - VN.Z[i]
+		local score = dz >= -64 and dz or 1000 - dz
+		if not bestS or score < bestS then best, bestS = i, score end
 	end
 	return best
 end
@@ -84,17 +84,17 @@ end
 VN.EdgeKey, VN.Neighbor, VN.EdgeClass, VN.NodeAt = EdgeKey, Neighbor, EdgeClass, NodeAt
 
 --- Installs a lattice (from a build, the cache, or a test): Step, X0, Y0, W, H, Start, Z, Cl, E, L.
-function VN.FromArrays(t)
-	VN.Step, VN.X0, VN.Y0, VN.W, VN.H = t.Step, t.X0, t.Y0, t.W, t.H
-	VN.Start, VN.Z, VN.Cl, VN.E, VN.L = t.Start, t.Z, t.Cl, t.E, t.L
+function VN.FromArrays(arrays)
+	VN.Step, VN.X0, VN.Y0, VN.W, VN.H = arrays.Step, arrays.X0, arrays.Y0, arrays.W, arrays.H
+	VN.Start, VN.Z, VN.Cl, VN.E, VN.L = arrays.Start, arrays.Z, arrays.Cl, arrays.E, arrays.L
 	local col = {}
-	for c = 1, t.W * t.H do
-		for i = t.Start[c], t.Start[c + 1] - 1 do col[i] = c end
+	for column = 1, arrays.W * arrays.H do
+		for i = arrays.Start[column], arrays.Start[column + 1] - 1 do col[i] = column end
 	end
-	VN.Col, VN.N, VN.RoomyCache = col, #t.Z, nil
+	VN.Col, VN.N, VN.RoomyCache = col, #arrays.Z, nil
 	VN.Off = {}
-	for d = 1, 8 do VN.Off[d] = DX[d] + DY[d] * t.W end
-	VN.Built, VN.Layout = t.Built, VERSION
+	for d = 1, 8 do VN.Off[d] = DX[d] + DY[d] * arrays.W end
+	VN.Built, VN.Layout = arrays.Built, VERSION
 	VN.Gen = (VN.Gen or 0) + 1
 	VN.Ready = true
 end
@@ -104,19 +104,19 @@ end
 function VN.Nearest(pos, need, rings)
 	if not VN.Ready or not PB.Nav.InWorld(pos) then return nil end
 	local cx, cy = CellXY(pos.x, pos.y)
-	local st, z = VN.Start, VN.Z
-	local best, bestD
-	for r = 0, rings or 3 do
-		for ox = -r, r do
-			for oy = -r, r do
-				if math_max(math_abs(ox), math_abs(oy)) == r then
-					local c = ColIndex(cx + ox, cy + oy)
-					if c then
-						for i = st[c], st[c + 1] - 1 do
-							local dz = pos.z - z[i]
+	local starts, heights = VN.Start, VN.Z
+	local best, bestScore
+	for ring = 0, rings or 3 do
+		for ox = -ring, ring do
+			for oy = -ring, ring do
+				if math_max(math_abs(ox), math_abs(oy)) == ring then
+					local column = ColIndex(cx + ox, cy + oy)
+					if column then
+						for i = starts[column], starts[column + 1] - 1 do
+							local dz = pos.z - heights[i]
 							if math_abs(dz) < 220 and (string_byte(VN.Cl, i) or 0) >= need then
-								local d = (ox * ox + oy * oy) * 1000 + (dz >= -64 and dz or 1000 - dz)
-								if not bestD or d < bestD then best, bestD = i, d end
+								local score = (ox * ox + oy * oy) * 1000 + (dz >= -64 and dz or 1000 - dz)
+								if not bestScore or score < bestScore then best, bestScore = i, score end
 							end
 						end
 					end
@@ -132,7 +132,7 @@ end
 local GTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local HTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local Mins, Maxs = {}, {}
-for K, R in ipairs(RADII) do Mins[K], Maxs[K] = Vector(-R, -R, 0), Vector(R, R, 64) end
+for K, radius in ipairs(RADII) do Mins[K], Maxs[K] = Vector(-radius, -radius, 0), Vector(radius, radius, 64) end
 local TA, TB = Vector(), Vector()
 local Traces = 0
 local function Counted() Traces = Traces + 1 if Traces % 8 == 0 then Yield() end end
@@ -145,14 +145,14 @@ local function Ground(x, y, zHint, up)
 	TA:SetUnpacked(x, y, zHint + (up or 110))
 	util.TraceLine(GTr)
 	Counted()
-	local o = GTr.output
-	if o.StartSolid and (up or 110) > 60 then
+	local out = GTr.output
+	if out.StartSolid and (up or 110) > 60 then
 		TA:SetUnpacked(x, y, zHint + 60)
 		util.TraceLine(GTr)
 		Counted()
 	end
-	if not o.Hit or o.StartSolid or o.HitNormal.z < 0.72 then return nil end
-	return o.HitPos.z
+	if not out.Hit or out.StartSolid or out.HitNormal.z < 0.72 then return nil end
+	return out.HitPos.z
 end
 
 -- A clearance class also needs dry ground under its hull: a lane cell beside a lake let a wide hull hang over the water.
@@ -165,11 +165,11 @@ local RingA, RingB = Vector(), Vector()
 local function WaterAt(p) return bit.band(util.PointContents(p) or 0, CONTENTS_WATER) ~= 0 end
 --- True when the ground R out from (X, Y) in 4 directions is dry for a hull: no water at Z + 24, and none at that
 --- point's own ground + 24 when water lies 72 u down (always on a map with no water near the graph).
-function VN.RingDry(x, y, z, r)
+function VN.RingDry(x, y, z, radius)
 	if PB.Nav and PB.Nav.HasWater == false then return true end
 	for d = 0, 3 do
-		local a = d * math.pi / 2
-		local rx, ry = x + math.cos(a) * r, y + math.sin(a) * r
+		local angle = d * math.pi / 2
+		local rx, ry = x + math.cos(angle) * radius, y + math.sin(angle) * radius
 		RingP:SetUnpacked(rx, ry, z + 24)
 		if WaterAt(RingP) then return false end
 		RingP:SetUnpacked(rx, ry, z - 72)
@@ -177,8 +177,8 @@ function VN.RingDry(x, y, z, r)
 			RingA:SetUnpacked(rx, ry, z + 24)
 			RingB:SetUnpacked(rx, ry, z - 240)
 			RingTr.start, RingTr.endpos = RingA, RingB
-			local o = util.TraceLine(RingTr) or RingTr.output
-			local gz = (o.Hit and not o.StartSolid) and o.HitPos.z or (z - 72)
+			local out = util.TraceLine(RingTr) or RingTr.output
+			local gz = (out.Hit and not out.StartSolid) and out.HitPos.z or (z - 72)
 			RingP:SetUnpacked(rx, ry, gz + 24)
 			if WaterAt(RingP) then return false end
 		end
@@ -214,9 +214,9 @@ end
 local function Bounds(nav)
 	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
 	for n = 1, nav.Count do
-		local p = nav.Pos[n]
-		if nav.InWorld(p) then
-			minX, minY, maxX, maxY = math_min(minX, p.x), math_min(minY, p.y), math_max(maxX, p.x), math_max(maxY, p.y)
+		local pos = nav.Pos[n]
+		if nav.InWorld(pos) then
+			minX, minY, maxX, maxY = math_min(minX, pos.x), math_min(minY, pos.y), math_max(maxX, pos.x), math_max(maxY, pos.y)
 		end
 	end
 	local step = math_max(BASE_STEP, math.ceil(math_sqrt((maxX - minX) * (maxY - minY) / MAX_CELLS)))
@@ -233,51 +233,51 @@ end
 --- floors[c] = heights and classes[c] = the widest hull class that fits on each.
 local function FloodFloors(nav, step, x0, y0, w, h, up)
 	local floors, classes, misses = {}, {}, {} -- per column: floor heights, their classes, hint heights that found none
-	local qc, qz, qh, qt = {}, {}, 1, 0
+	local queueCol, queueZ, queueHead, queueTail = {}, {}, 1, 0
 	local nodes = 0
-	local function Offer(c, z)
-		local f = floors[c]
-		if f and (#f >= MAX_LAYERS or Near(f, z, NEAR_FLOOR)) then return end
-		if misses[c] and Near(misses[c], z, 40) then return end
-		qt = qt + 1
-		qc[qt], qz[qt] = c, z
+	local function Offer(c, height)
+		local floorZs = floors[c]
+		if floorZs and (#floorZs >= MAX_LAYERS or Near(floorZs, height, NEAR_FLOOR)) then return end
+		if misses[c] and Near(misses[c], height, 40) then return end
+		queueTail = queueTail + 1
+		queueCol[queueTail], queueZ[queueTail] = c, height
 	end
 	for node = 1, nav.Count do
-		local p = nav.Pos[node]
-		if nav.InWorld(p) then
-			local cx, cy = math_floor(p.x / step) - x0, math_floor(p.y / step) - y0
-			Offer(cy * w + cx + 1, p.z)
+		local pos = nav.Pos[node]
+		if nav.InWorld(pos) then
+			local cx, cy = math_floor(pos.x / step) - x0, math_floor(pos.y / step) - y0
+			Offer(cy * w + cx + 1, pos.z)
 		end
 	end
 	Yield()
-	while qh <= qt and nodes < MAX_NODES do
-		local c, zh = qc[qh], qz[qh]
-		qc[qh], qz[qh] = nil, nil
-		qh = qh + 1
-		local f = floors[c]
-		if not (f and (#f >= MAX_LAYERS or Near(f, zh, SAME_FLOOR))) then
-			local cx, cy = (c - 1) % w, math_floor((c - 1) / w)
+	while queueHead <= queueTail and nodes < MAX_NODES do
+		local column, hintZ = queueCol[queueHead], queueZ[queueHead]
+		queueCol[queueHead], queueZ[queueHead] = nil, nil
+		queueHead = queueHead + 1
+		local floorZs = floors[column]
+		if not (floorZs and (#floorZs >= MAX_LAYERS or Near(floorZs, hintZ, SAME_FLOOR))) then
+			local cx, cy = (column - 1) % w, math_floor((column - 1) / w)
 			local x, y = (cx + x0 + 0.5) * step, (cy + y0 + 0.5) * step
-			local g = Ground(x, y, zh, up)
+			local g = Ground(x, y, hintZ, up)
 			-- Water deeper than a hull's belly drowns engines and floats tanks off their tracks: not a lane.
 			if g then TA:SetUnpacked(x, y, g + 24) if bit.band(util.PointContents(TA), CONTENTS_WATER) ~= 0 then g = nil end end
 			local k = 0
-			if g and not (f and Near(f, g, SAME_FLOOR)) then
+			if g and not (floorZs and Near(floorZs, g, SAME_FLOOR)) then
 				while k < #RADII and Fits(x, y, g, k + 1) and VN.RingDry(x, y, g, RADII[k + 1]) do k = k + 1 end
 			end
 			if k > 0 then
-				f = f or {}
-				floors[c], classes[c] = f, classes[c] or {}
-				f[#f + 1], classes[c][#f + 1] = g, k
+				floorZs = floorZs or {}
+				floors[column], classes[column] = floorZs, classes[column] or {}
+				floorZs[#floorZs + 1], classes[column][#floorZs + 1] = g, k
 				nodes = nodes + 1
 				for d = 1, 8 do
 					local nx, ny = cx + DX[d], cy + DY[d]
 					if nx >= 0 and ny >= 0 and nx < w and ny < h then Offer(ny * w + nx + 1, g) end
 				end
-			elseif not (g and f and Near(f, g, SAME_FLOOR)) then
-				local m = misses[c] or {}
-				misses[c] = m
-				if #m < 8 then m[#m + 1] = zh end
+			elseif not (g and floorZs and Near(floorZs, g, SAME_FLOOR)) then
+				local missList = misses[column] or {}
+				misses[column] = missList
+				if #missList < 8 then missList[#missList + 1] = hintZ end
 			end
 		end
 	end
@@ -288,35 +288,35 @@ end
 --- Node ids: columns in order, floors lowest first. Start[c] = the column's first id (Start[ncol + 1] closes the list).
 local function OrderNodes(floors, classes, ncol)
 	-- Nodes: columns in order, floors lowest first.
-	local start, z, cl, col = {}, {}, {}, {}
+	local start, nodeZ, nodeClass, nodeCol = {}, {}, {}, {}
 	local n = 0
-	for c = 1, ncol do
-		start[c] = n + 1
-		local f = floors[c]
-		if f then
+	for column = 1, ncol do
+		start[column] = n + 1
+		local floorZs = floors[column]
+		if floorZs then
 			local order = {}
-			for m = 1, #f do order[m] = m end
-			table.sort(order, function(a, b) return f[a] < f[b] end)
-			for _, m in ipairs(order) do
+			for floorIdx = 1, #floorZs do order[floorIdx] = floorIdx end
+			table.sort(order, function(a, b) return floorZs[a] < floorZs[b] end)
+			for _, floorIdx in ipairs(order) do
 				n = n + 1
-				z[n], cl[n], col[n] = f[m], classes[c][m], c
+				nodeZ[n], nodeClass[n], nodeCol[n] = floorZs[floorIdx], classes[column][floorIdx], column
 			end
 		end
 	end
 	start[ncol + 1] = n + 1
-	return start, z, cl, col, n
+	return start, nodeZ, nodeClass, nodeCol, n
 
 end
 
 --- Edges: from each node in directions 1..4 to the neighbouring column's floor nearest in height that the hull sweeps
 --- to; the reverse edge is written too. A floor whose reverse slot is taken by a closer-height floor stays unlinked.
-local function LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
-	local e, l, slotDz = {}, {}, {}
-	for i = 1, n * 8 do e[i], l[i] = 0, 0 end
+local function LinkEdges(start, nodeZ, nodeClass, nodeCol, n, step, x0, y0, w, h)
+	local edgeCls, edgeFloor, slotDz = {}, {}, {}
+	for i = 1, n * 8 do edgeCls[i], edgeFloor[i] = 0, 0 end
 	local edges = 0
 	for i = 1, n do
-		local za, c = z[i], col[i]
-		local cx, cy = (c - 1) % w, math_floor((c - 1) / w)
+		local zFrom, column = nodeZ[i], nodeCol[i]
+		local cx, cy = (column - 1) % w, math_floor((column - 1) / w)
 		local ax, ay = (cx + x0 + 0.5) * step, (cy + y0 + 0.5) * step
 		for d = 1, 4 do
 			local nx, ny = cx + DX[d], cy + DY[d]
@@ -326,28 +326,28 @@ local function LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
 				local bx, by = (nx + x0 + 0.5) * step, (ny + y0 + 0.5) * step
 				local cands = {}
 				for j = start[nc], start[nc + 1] - 1 do
-					if math_abs(z[j] - za) <= len * 0.6 then cands[#cands + 1] = j end
+					if math_abs(nodeZ[j] - zFrom) <= len * 0.6 then cands[#cands + 1] = j end
 				end
-				table.sort(cands, function(a, b) return math_abs(z[a] - za) < math_abs(z[b] - za) end)
+				table.sort(cands, function(a, b) return math_abs(nodeZ[a] - zFrom) < math_abs(nodeZ[b] - zFrom) end)
 				for _, j in ipairs(cands) do
-					local zb, dz = z[j], math_abs(z[j] - za)
+					local zTo, dz = nodeZ[j], math_abs(nodeZ[j] - zFrom)
 					local back = (j - 1) * 8 + Opp(d)
-					if e[back] == 0 or slotDz[back] > dz then
-						local g = Ground((ax + bx) * 0.5, (ay + by) * 0.5, (za + zb) * 0.5)
+					if edgeCls[back] == 0 or slotDz[back] > dz then
+						local ground = Ground((ax + bx) * 0.5, (ay + by) * 0.5, (zFrom + zTo) * 0.5)
 						local k = 0
-						if g and math_abs(g - (za + zb) * 0.5) < SAME_FLOOR then
-							for kk = math_min(cl[i], cl[j]), 1, -1 do
-								if Sweeps(ax, ay, za, bx, by, zb, kk) then k = kk break end
+						if ground and math_abs(ground - (zFrom + zTo) * 0.5) < SAME_FLOOR then
+							for kk = math_min(nodeClass[i], nodeClass[j]), 1, -1 do
+								if Sweeps(ax, ay, zFrom, bx, by, zTo, kk) then k = kk break end
 							end
 						end
 						if k > 0 then
-							if e[back] ~= 0 then -- unlink the farther floor that held this slot
-								local old = start[c] + l[back] - 1
-								e[(old - 1) * 8 + d], l[(old - 1) * 8 + d] = 0, 0
+							if edgeCls[back] ~= 0 then -- unlink the farther floor that held this slot
+								local old = start[column] + edgeFloor[back] - 1
+								edgeCls[(old - 1) * 8 + d], edgeFloor[(old - 1) * 8 + d] = 0, 0
 								edges = edges - 1
 							end
-							e[(i - 1) * 8 + d], l[(i - 1) * 8 + d] = k, j - start[nc] + 1
-							e[back], l[back], slotDz[back] = k, i - start[c] + 1, dz
+							edgeCls[(i - 1) * 8 + d], edgeFloor[(i - 1) * 8 + d] = k, j - start[nc] + 1
+							edgeCls[back], edgeFloor[back], slotDz[back] = k, i - start[column] + 1, dz
 							edges = edges + 1
 							break
 						end
@@ -356,19 +356,19 @@ local function LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
 			end
 		end
 	end
-	return e, l, edges
+	return edgeCls, edgeFloor, edges
 end
 
 --- The lattice as the cache stores it (byte strings for classes and edges) and the number of columns with more than
 --- one floor.
-local function Pack(start, z, cl, e, l, n, step, x0, y0, w, h, ncol)
+local function Pack(start, nodeZ, nodeClass, edgeCls, edgeFloor, n, step, x0, y0, w, h, ncol)
 	local eB, lB, clB = {}, {}, {}
-	for i = 1, n * 8 do eB[i], lB[i] = string.char(e[i]), string.char(l[i]) end
-	for i = 1, n do clB[i] = string.char(cl[i]) end
+	for i = 1, n * 8 do eB[i], lB[i] = string.char(edgeCls[i]), string.char(edgeFloor[i]) end
+	for i = 1, n do clB[i] = string.char(nodeClass[i]) end
 	local layered = 0
 	for c = 1, ncol do if start[c + 1] - start[c] > 1 then layered = layered + 1 end end
 	return { V = VERSION, Map = game.GetMap(), MapSize = file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME"), Step = step,
-		X0 = x0, Y0 = y0, W = w, H = h, Start = start, Z = z, Cl = table.concat(clB), E = table.concat(eB), L = table.concat(lB),
+		X0 = x0, Y0 = y0, W = w, H = h, Start = start, Z = nodeZ, Cl = table.concat(clB), E = table.concat(eB), L = table.concat(lB),
 		Built = os.time() }, layered
 end
 
@@ -380,14 +380,14 @@ function VN.Build()
 	local step, x0, y0, w, h, ncol, up = Bounds(nav)
 	local floors, classes = FloodFloors(nav, step, x0, y0, w, h, up)
 	Yield()
-	local start, z, cl, col, n = OrderNodes(floors, classes, ncol)
+	local start, nodeZ, nodeClass, nodeCol, n = OrderNodes(floors, classes, ncol)
 	floors, classes = nil, nil
 	Yield()
-	local e, l, edges = LinkEdges(start, z, cl, col, n, step, x0, y0, w, h)
-	local t, layered = Pack(start, z, cl, e, l, n, step, x0, y0, w, h, ncol)
+	local edgeCls, edgeFloor, edges = LinkEdges(start, nodeZ, nodeClass, nodeCol, n, step, x0, y0, w, h)
+	local lattice, layered = Pack(start, nodeZ, nodeClass, edgeCls, edgeFloor, n, step, x0, y0, w, h, ncol)
 	VN.Trust = {}
-	VN.FromArrays(t)
-	VN.Save(t)
+	VN.FromArrays(lattice)
+	VN.Save(lattice)
 	VN.Stats.BuildS, VN.Stats.Cells, VN.Stats.Edges, VN.Stats.Layered = SysTime() - t0, n, edges, layered
 	print(string.format("[PB] vehicle lanes: %dx%d columns of %d u, %d floors (%d columns with more than one), %d edges, built in %.1f s (cached)",
 		w, h, step, n, layered, edges, SysTime() - t0))
@@ -398,54 +398,54 @@ end
 local function CachePath() return "pb/vnav/" .. game.GetMap() .. ".dat" end
 local function TrustPath() return "pb/vnav/" .. game.GetMap() .. "_trust.txt" end
 
-function VN.Save(t)
+function VN.Save(lattice)
 	file.CreateDir("pb/vnav")
-	local z = {}
-	for i = 1, #t.Z do z[i] = math_floor(t.Z[i] + 0.5) end
-	local out = { V = t.V, Map = t.Map, MapSize = t.MapSize, NavSource = PB.Nav.Source, NavCount = PB.Nav.Count, Step = t.Step, X0 = t.X0, Y0 = t.Y0, W = t.W, H = t.H,
-		Start = t.Start, Z = z, Built = t.Built,
-		Cl = util.Base64Encode(t.Cl, true), E = util.Base64Encode(t.E, true), L = util.Base64Encode(t.L, true) }
+	local rounded = {}
+	for i = 1, #lattice.Z do rounded[i] = math_floor(lattice.Z[i] + 0.5) end
+	local out = { V = lattice.V, Map = lattice.Map, MapSize = lattice.MapSize, NavSource = PB.Nav.Source, NavCount = PB.Nav.Count, Step = lattice.Step, X0 = lattice.X0, Y0 = lattice.Y0, W = lattice.W, H = lattice.H,
+		Start = lattice.Start, Z = rounded, Built = lattice.Built,
+		Cl = util.Base64Encode(lattice.Cl, true), E = util.Base64Encode(lattice.E, true), L = util.Base64Encode(lattice.L, true) }
 	file.Write(CachePath(), util.Compress(util.TableToJSON(out)))
 end
 
 --- True when a decoded cache has a sane, self-consistent layout (an untrusted file must not drive a huge loop or index
 --- outside the lattice).
-function VN.ValidLayout(t)
+function VN.ValidLayout(cache)
 	local function N(x) return type(x) == "number" and x == x and x > -1e7 and x < 1e7 end
-	if not (N(t.W) and N(t.H) and N(t.Step) and N(t.X0) and N(t.Y0) and t.W >= 1 and t.H >= 1 and t.Step > 0
-		and t.W * t.H <= MAX_CELLS * 4 and type(t.Start) == "table" and type(t.Z) == "table"
-		and type(t.Cl) == "string" and type(t.E) == "string" and type(t.L) == "string") then return false end
-	local ncol, n = t.W * t.H, #t.Z
-	if n > MAX_NODES or #t.Cl ~= n or #t.E ~= n * 8 or #t.L ~= n * 8 or t.Start[1] ~= 1 or t.Start[ncol + 1] ~= n + 1 then return false end
-	for c = 1, ncol do
-		local a, b = t.Start[c], t.Start[c + 1]
-		if not (N(a) and N(b) and b >= a and b - a <= MAX_LAYERS) then return false end
+	if not (N(cache.W) and N(cache.H) and N(cache.Step) and N(cache.X0) and N(cache.Y0) and cache.W >= 1 and cache.H >= 1 and cache.Step > 0
+		and cache.W * cache.H <= MAX_CELLS * 4 and type(cache.Start) == "table" and type(cache.Z) == "table"
+		and type(cache.Cl) == "string" and type(cache.E) == "string" and type(cache.L) == "string") then return false end
+	local ncol, n = cache.W * cache.H, #cache.Z
+	if n > MAX_NODES or #cache.Cl ~= n or #cache.E ~= n * 8 or #cache.L ~= n * 8 or cache.Start[1] ~= 1 or cache.Start[ncol + 1] ~= n + 1 then return false end
+	for column = 1, ncol do
+		local firstIdx, endIdx = cache.Start[column], cache.Start[column + 1]
+		if not (N(firstIdx) and N(endIdx) and endIdx >= firstIdx and endIdx - firstIdx <= MAX_LAYERS) then return false end
 	end
-	for i = 1, n do if not N(t.Z[i]) then return false end end
+	for i = 1, n do if not N(cache.Z[i]) then return false end end
 	return true
 end
 
 function VN.Load()
 	local raw = file.Read(CachePath(), "DATA")
-	local t = raw and util.JSONToTable(util.Decompress(raw) or "")
-	if not t or t.V ~= VERSION or t.MapSize ~= file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME") then return false end
+	local cache = raw and util.JSONToTable(util.Decompress(raw) or "")
+	if not cache or cache.V ~= VERSION or cache.MapSize ~= file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME") then return false end
 	-- Lanes are seeded from the general graph: a new navmesh (or other source) on this map means a better seed, so build
 	-- once more (a few seconds, sliced) and cache that.
-	if t.NavSource and (t.NavSource ~= PB.Nav.Source or math.abs((t.NavCount or 0) - PB.Nav.Count) > PB.Nav.Count * 0.2) then return false end
-	if type(t.Cl) ~= "string" or type(t.E) ~= "string" or type(t.L) ~= "string" then return false end
-	t.Cl, t.E, t.L = util.Base64Decode(t.Cl), util.Base64Decode(t.E), util.Base64Decode(t.L)
-	if not (t.Cl and t.E and t.L and VN.ValidLayout(t)) then return false end
-	VN.FromArrays(t)
+	if cache.NavSource and (cache.NavSource ~= PB.Nav.Source or math.abs((cache.NavCount or 0) - PB.Nav.Count) > PB.Nav.Count * 0.2) then return false end
+	if type(cache.Cl) ~= "string" or type(cache.E) ~= "string" or type(cache.L) ~= "string" then return false end
+	cache.Cl, cache.E, cache.L = util.Base64Decode(cache.Cl), util.Base64Decode(cache.E), util.Base64Decode(cache.L)
+	if not (cache.Cl and cache.E and cache.L and VN.ValidLayout(cache)) then return false end
+	VN.FromArrays(cache)
 	-- Trust is keyed by node: it belongs to the build it was learned on.
-	local tr = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
+	local trustFile = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
 	VN.Trust = {}
-	if type(tr) == "table" and tr.Built == t.Built and type(tr.T) == "table" then
-		for k, v in pairs(tr.T) do
+	if type(trustFile) == "table" and trustFile.Built == cache.Built and type(trustFile.T) == "table" then
+		for k, v in pairs(trustFile.T) do
 			local key, val = tonumber(k), tonumber(v)
 			if key and val then VN.Trust[key] = math.Clamp(val, TRUST_MIN, TRUST_MAX) end
 		end
 	end
-	print(string.format("[PB] vehicle lanes: loaded %dx%d columns of %d u, %d floors, from cache", t.W, t.H, t.Step, VN.N))
+	print(string.format("[PB] vehicle lanes: loaded %dx%d columns of %d u, %d floors, from cache", cache.W, cache.H, cache.Step, VN.N))
 	return true
 end
 
@@ -464,9 +464,9 @@ end
 
 --- A vehicle moved from position A to position B, one node to a neighbouring one along an edge: one more proof that
 --- edge drives.
-function VN.Drove(pa, pb_)
+function VN.Drove(fromPos, toPos)
 	if not VN.Ready then return end
-	local i, j = NodeAt(pa.x, pa.y, pa.z), NodeAt(pb_.x, pb_.y, pb_.z)
+	local i, j = NodeAt(fromPos.x, fromPos.y, fromPos.z), NodeAt(toPos.x, toPos.y, toPos.z)
 	if not (i and j) or i == j then return end
 	local d = DirBetween(i, j)
 	if not d or EdgeClass(i, d) == 0 then return end
@@ -475,19 +475,19 @@ function VN.Drove(pa, pb_)
 	VN.TrustDirty = true
 end
 
---- A vehicle wedged at Pos facing Fwd: the edge it was trying counts against itself.
 --- Share of lane nodes a tank-sized hull (clearance class 3+, RADII[3]) fits: the map's room for armour, 0..1, or nil
 --- before the lanes exist. Counted once per lane set (RoomyCache is cleared when lanes are built or loaded).
 function VN.RoomyFrac()
 	if VN.RoomyCache then return VN.RoomyCache end
-	local cl, n = VN.Cl, VN.N
-	if not (cl and n and n > 0) then return nil end
+	local clsBytes, n = VN.Cl, VN.N
+	if not (clsBytes and n and n > 0) then return nil end
 	local roomy = 0
-	for i = 1, n do if string_byte(cl, i) >= 3 then roomy = roomy + 1 end end
+	for i = 1, n do if string_byte(clsBytes, i) >= 3 then roomy = roomy + 1 end end
 	VN.RoomyCache = roomy / n
 	return VN.RoomyCache
 end
 
+--- A vehicle wedged at Pos facing Fwd: the edge it was trying counts against itself.
 function VN.Wedged(pos, fwd)
 	if not VN.Ready then return end
 	local i = NodeAt(pos.x, pos.y, pos.z)
@@ -512,39 +512,39 @@ local SGen = 0
 local Push, Pop = PB.Graph.Heap()
 
 local function AvoidPenalty(x, y, avoid)
-	local p = 0
+	local penalty = 0
 	for i = 1, #avoid do
-		local a = avoid[i]
-		local d2 = (x - a[1].x) ^ 2 + (y - a[1].y) ^ 2
-		if d2 < a[2] then p = p + a[3] * (1 - d2 / a[2]) end
+		local avoidEntry = avoid[i]
+		local d2 = (x - avoidEntry[1].x) ^ 2 + (y - avoidEntry[1].y) ^ 2
+		if d2 < avoidEntry[2] then penalty = penalty + avoidEntry[3] * (1 - d2 / avoidEntry[2]) end
 	end
-	return p
+	return penalty
 end
 
 --- A* over the lattice for class Need, node S to node G. Returns the node list from start to goal, or nil.
-function VN.Search(s, g, need, avoid, maxIter, loss)
+function VN.Search(startNode, goalNode, need, avoid, maxIter, loss)
 	SGen = SGen + 1
-	local gen, gen0 = SGen, VN.Gen
+	local gen, genAtStart = SGen, VN.Gen
 	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
-	local w, step, z, trust, e, lB, col, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
+	local width, step, heights, trust, edgeCls, edgeFloors, nodeCol, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
 	local fValue, now = PB.Field, CurTime()
 	local stuck, lossC, fRead, lossK = fValue.Ch.stuck, loss and fValue.Ch[loss], fValue.Read, fValue.LOSS_K
 	local trap = fValue.Ch.trap
-	local gc = col[g]
-	local gx, gy = (gc - 1) % w, math_floor((gc - 1) / w)
+	local gc = nodeCol[goalNode]
+	local gx, gy = (gc - 1) % width, math_floor((gc - 1) / width)
 	local function H(i)
-		local c = col[i]
-		local dXc, dYc = math_abs((c - 1) % w - gx), math_abs(math_floor((c - 1) / w) - gy)
-		return (math_max(dXc, dYc) + 0.4142 * math_min(dXc, dYc)) * step + math_abs(z[i] - z[g])
+		local column = nodeCol[i]
+		local dXc, dYc = math_abs((column - 1) % width - gx), math_abs(math_floor((column - 1) / width) - gy)
+		return (math_max(dXc, dYc) + 0.4142 * math_min(dXc, dYc)) * step + math_abs(heights[i] - heights[goalNode])
 	end
-	Stamp[s], GS[s], Came[s] = gen, 0, nil
-	local size = Push(0, s, H(s))
+	Stamp[startNode], GS[startNode], Came[startNode] = gen, 0, nil
+	local size = Push(0, startNode, H(startNode))
 	local iter = 0
 	while size > 0 do
 		local cur
 		cur, size = Pop(size)
-		if cur == g then
-			local out, n = {}, g
+		if cur == goalNode then
+			local out, n = {}, goalNode
 			while n do out[#out + 1] = n n = Came[n] end
 			for i = 1, math_floor(#out / 2) do out[i], out[#out - i + 1] = out[#out - i + 1], out[i] end
 			VN.LastIter = iter
@@ -554,21 +554,21 @@ function VN.Search(s, g, need, avoid, maxIter, loss)
 		if iter > (maxIter or 60000) then break end
 		if iter % 256 == 0 then
 			Yield()
-			if VN.Gen ~= gen0 then return nil end
+			if VN.Gen ~= genAtStart then return nil end
 		end
-		local cg, zc, cc = GS[cur], z[cur], col[cur]
+		local gCost, curZ, curCol = GS[cur], heights[cur], nodeCol[cur]
 		local base = (cur - 1) * 8
 		for d = 1, 8 do
-			local k = string_byte(e, base + d) or 0
-			local lay = k >= need and (string_byte(lB, base + d) or 0) or 0
-			local st = lay > 0 and start[cc + off[d]]
-			local nb = st and st + lay - 1
-			if nb and z[nb] then
-				local t = trust[d <= 4 and cur * 8 + d or nb * 8 + Opp(d)]
-				if not (t and t <= DROP_AT) then
+			local cls = string_byte(edgeCls, base + d) or 0
+			local floorNo = cls >= need and (string_byte(edgeFloors, base + d) or 0) or 0
+			local nbStart = floorNo > 0 and start[curCol + off[d]]
+			local nb = nbStart and nbStart + floorNo - 1
+			if nb and heights[nb] then
+				local trustVal = trust[d <= 4 and cur * 8 + d or nb * 8 + Opp(d)]
+				if not (trustVal and trustVal <= DROP_AT) then
 					local len = step * DLEN[d]
-					local mul = 1 + (t == nil and UNKNOWN_K or (t < 0 and -t * FAIL_K or 0)) + (k == need and TIGHT_K or 0)
-					mul = mul + math_abs(z[nb] - zc) / len * STEEP_K
+					local mul = 1 + (trustVal == nil and UNKNOWN_K or (trustVal < 0 and -trustVal * FAIL_K or 0)) + (cls == need and TIGHT_K or 0)
+					mul = mul + math_abs(heights[nb] - curZ) / len * STEEP_K
 					if (avoid and #avoid > 0) or stuck or trap or lossC then
 						local x, y = Center(nb)
 						if avoid then mul = mul + AvoidPenalty(x, y, avoid) end
@@ -576,10 +576,10 @@ function VN.Search(s, g, need, avoid, maxIter, loss)
 						if trap then mul = mul + fRead(trap, x, y, now) end
 						if lossC then mul = mul + lossK * fRead(lossC, x, y, now) end
 					end
-					local tg = cg + len * mul
-					if Stamp[nb] ~= gen or tg < GS[nb] then
-						Stamp[nb], GS[nb], Came[nb] = gen, tg, cur
-						size = Push(size, nb, tg + H(nb))
+					local newG = gCost + len * mul
+					if Stamp[nb] ~= gen or newG < GS[nb] then
+						Stamp[nb], GS[nb], Came[nb] = gen, newG, cur
+						size = Push(size, nb, newG + H(nb))
 					end
 				end
 			end
@@ -594,25 +594,25 @@ end
 function VN.Straight(a, b, need)
 	local ax, ay = Center(a)
 	local bx, by = Center(b)
-	local l = math_sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
-	local steps = math.ceil(l / (VN.Step * 0.5))
-	local w = VN.W
+	local dist = math_sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+	local steps = math.ceil(dist / (VN.Step * 0.5))
+	local width = VN.W
 	local prev = a
-	for s = 1, steps do
-		local f = s / steps
-		local cx, cy = CellXY(ax + (bx - ax) * f, ay + (by - ay) * f)
-		local c = ColIndex(cx, cy)
-		if not c then return false end
-		local pc = VN.Col[prev]
-		if c ~= pc then
-			local dx, dy = cx - (pc - 1) % w, cy - math_floor((pc - 1) / w)
-			local d
-			for k = 1, 8 do if DX[k] == dx and DY[k] == dy then d = k break end end
-			if not d or EdgeClass(prev, d) < need then return false end
-			local key = EdgeKey(prev, d)
-			local t = key and VN.Trust[key]
-			if t and t < 0 then return false end
-			prev = Neighbor(prev, d)
+	for sample = 1, steps do
+		local frac = sample / steps
+		local cx, cy = CellXY(ax + (bx - ax) * frac, ay + (by - ay) * frac)
+		local column = ColIndex(cx, cy)
+		if not column then return false end
+		local prevCol = VN.Col[prev]
+		if column ~= prevCol then
+			local dx, dy = cx - (prevCol - 1) % width, cy - math_floor((prevCol - 1) / width)
+			local dir
+			for k = 1, 8 do if DX[k] == dx and DY[k] == dy then dir = k break end end
+			if not dir or EdgeClass(prev, dir) < need then return false end
+			local key = EdgeKey(prev, dir)
+			local trustVal = key and VN.Trust[key]
+			if trustVal and trustVal < 0 then return false end
+			prev = Neighbor(prev, dir)
 			if not prev then return false end
 		end
 	end
@@ -621,15 +621,15 @@ end
 
 --- Node list -> few long legs: each leg is as long as the lattice allows a straight drive (at most 24 nodes).
 function VN.Smooth(cells, need, to)
-	local out, a, i = {}, 1, 1
-	while a < #cells do
-		local far = a + 1
-		for k = math_min(#cells, a + 24), a + 2, -1 do
-			if VN.Straight(cells[a], cells[k], need) then far = k break end
+	local out, legStart, i = {}, 1, 1
+	while legStart < #cells do
+		local far = legStart + 1
+		for k = math_min(#cells, legStart + 24), legStart + 2, -1 do
+			if VN.Straight(cells[legStart], cells[k], need) then far = k break end
 		end
 		local x, y = Center(cells[far])
 		out[#out + 1] = Vector(x, y, VN.Z[cells[far]] + 8)
-		a = far
+		legStart = far
 		i = i + 1
 		if i % 8 == 0 then Yield() end
 	end
@@ -650,21 +650,21 @@ function VN.Request(requester, from, to, avoid, callback, opts)
 end
 
 function VN.Drain()
-	local st = VN.Stats
+	local stats = VN.Stats
 	while #VN.Queue > 0 do
 		local req = table.remove(VN.Queue, 1)
 		local need = req.Opts.Need
-		local s, g = VN.Nearest(req.From, need), VN.Nearest(req.To, need, 6)
-		local cells = s and g and (s == g and { s } or VN.Search(s, g, need, req.Avoid, nil, req.Opts.Loss))
-		st.Searches, st.Iter = st.Searches + 1, st.Iter + (VN.LastIter or 0)
+		local startNode, goalNode = VN.Nearest(req.From, need), VN.Nearest(req.To, need, 6)
+		local cells = startNode and goalNode and (startNode == goalNode and { startNode } or VN.Search(startNode, goalNode, need, req.Avoid, nil, req.Opts.Loss))
+		stats.Searches, stats.Iter = stats.Searches + 1, stats.Iter + (VN.LastIter or 0)
 		if cells then
 			req.Callback(VN.Smooth(cells, need, req.To), "lane")
 		else
 			-- Off the lattice or no lane for this hull: the general graph still gives a route rather than none.
-			st.Fails, st.Fallbacks = st.Fails + 1, st.Fallbacks + 1
-			local why = not s and "NoStart" or (not g and "NoGoal" or "NoRoute")
-			st[why] = (st[why] or 0) + 1
-			st["Need" .. tostring(need)] = (st["Need" .. tostring(need)] or 0) + 1
+			stats.Fails, stats.Fallbacks = stats.Fails + 1, stats.Fallbacks + 1
+			local why = not startNode and "NoStart" or (not goalNode and "NoGoal" or "NoRoute")
+			stats[why] = (stats[why] or 0) + 1
+			stats["Need" .. tostring(need)] = (stats["Need" .. tostring(need)] or 0) + 1
 			PB.Nav.Request(req.Requester, req.From, req.To, req.Avoid, req.Callback, req.Opts)
 		end
 		Yield()
@@ -703,8 +703,8 @@ timer.Create("PB_VNavTrust", 60, 0, function() if VN.Ready then VN.SaveTrust() e
 concommand.Add("pb_vnav_draw", function(ply)
 	if not PB.Allowed(ply, "debug") then return end
 	if not VN.Ready then MsgN("[PB] vehicle lanes not ready") return end
-	local p = IsValid(ply) and ply:GetPos() or Vector()
-	local cx, cy = CellXY(p.x, p.y)
+	local origin = IsValid(ply) and ply:GetPos() or Vector()
+	local cx, cy = CellXY(origin.x, origin.y)
 	local cols = { Color(120, 120, 120), Color(80, 140, 255), Color(255, 220, 60), Color(255, 255, 255) }
 	for ox = -25, 25 do
 		for oy = -25, 25 do
@@ -716,9 +716,9 @@ concommand.Add("pb_vnav_draw", function(ply)
 					local j = k > 0 and Neighbor(i, d)
 					if j then
 						local bx, by = Center(j)
-						local t = VN.Trust[EdgeKey(i, d)]
-						local c = t and (t < 0 and Color(255, 40, 40) or Color(40, 255, 80)) or cols[k]
-						debugoverlay.Line(Vector(ax, ay, VN.Z[i] + 12), Vector(bx, by, VN.Z[j] + 12), 15, c, true)
+						local trustVal = VN.Trust[EdgeKey(i, d)]
+						local colour = trustVal and (trustVal < 0 and Color(255, 40, 40) or Color(40, 255, 80)) or cols[k]
+						debugoverlay.Line(Vector(ax, ay, VN.Z[i] + 12), Vector(bx, by, VN.Z[j] + 12), 15, colour, true)
 					end
 				end
 			end
