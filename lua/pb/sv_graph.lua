@@ -9,34 +9,34 @@ local math_floor = math.floor
 --- A new min-heap: returns Push(size, id, f) -> size and Pop(size) -> id, size. The caller keeps the size; each heap
 --- owns its arrays (upvalues, so the A* inner loop pays no table lookups).
 function G.Heap()
-	local ids, fs = {}, {}
+	local heapIds, fScores = {}, {}
 	local function Push(size, id, f)
 		size = size + 1
 		local i = size
 		while i > 1 do
-			local p = math_floor(i / 2)
-			if fs[p] <= f then break end
-			ids[i], fs[i] = ids[p], fs[p]
-			i = p
+			local parent = math_floor(i / 2)
+			if fScores[parent] <= f then break end
+			heapIds[i], fScores[i] = heapIds[parent], fScores[parent]
+			i = parent
 		end
-		ids[i], fs[i] = id, f
+		heapIds[i], fScores[i] = id, f
 		return size
 	end
 	local function Pop(size)
-		local top = ids[1]
-		local lastId, lastF = ids[size], fs[size]
+		local topId = heapIds[1]
+		local lastId, lastF = heapIds[size], fScores[size]
 		size = size - 1
 		local i = 1
 		while true do
-			local c = i * 2
-			if c > size then break end
-			if c < size and fs[c + 1] < fs[c] then c = c + 1 end
-			if fs[c] >= lastF then break end
-			ids[i], fs[i] = ids[c], fs[c]
-			i = c
+			local child = i * 2
+			if child > size then break end
+			if child < size and fScores[child + 1] < fScores[child] then child = child + 1 end
+			if fScores[child] >= lastF then break end
+			heapIds[i], fScores[i] = heapIds[child], fScores[child]
+			i = child
 		end
-		if size > 0 then ids[i], fs[i] = lastId, lastF end
-		return top, size
+		if size > 0 then heapIds[i], fScores[i] = lastId, lastF end
+		return topId, size
 	end
 	return Push, Pop
 end
@@ -57,13 +57,13 @@ function G.Label(adj, count, pass, yield)
 				local node = Stack[top]
 				Stack[top] = nil
 				top, size = top - 1, size + 1
-				local l = adj[node]
-				for i = 1, #l do
-					local m = l[i]
-					if not label[m] and (not pass or pass(m)) then
-						label[m] = n
+				local neighbors = adj[node]
+				for i = 1, #neighbors do
+					local nextNode = neighbors[i]
+					if not label[nextNode] and (not pass or pass(nextNode)) then
+						label[nextNode] = n
 						top = top + 1
-						Stack[top] = m
+						Stack[top] = nextNode
 					end
 				end
 			end

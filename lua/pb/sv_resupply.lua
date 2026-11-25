@@ -32,31 +32,31 @@ function R.Contraption(list)
 	local damage, refresh = acf.Damage, acf.RefreshCondition
 	local fixed = 0
 	for i = 1, #list do
-		local e = list[i]
-		if IsValid(e) and acf.Check(e) then
-			local t = e.ACF
-			local old = t.Health
+		local ent = list[i]
+		if IsValid(ent) and acf.Check(ent) then
+			local acfData = ent.ACF
+			local old = acfData.Health
 			local healed = false
-			if e.IsACFEntity then
-				if (t.Health or 0) < (t.MaxHealth or 0) then t.Health, healed = t.MaxHealth, true end
+			if ent.IsACFEntity then
+				if (acfData.Health or 0) < (acfData.MaxHealth or 0) then acfData.Health, healed = acfData.MaxHealth, true end
 			else
-				local mesh = e.ACF_Volumetric_Mesh
+				local mesh = ent.ACF_Volumetric_Mesh
 				if mesh and damage then
-					for id, c in ipairs(mesh.Convexes) do
-						if c.Health < c.MaxHealth then
-							c.Health, healed = c.MaxHealth, true
-							damage.NetworkConvex(e, id)
+					for id, convex in ipairs(mesh.Convexes) do
+						if convex.Health < convex.MaxHealth then
+							convex.Health, healed = convex.MaxHealth, true
+							damage.NetworkConvex(ent, id)
 						end
 					end
 				end
 			end
-			if healed and e.ACF_OnRepaired then e:ACF_OnRepaired(nil, old, nil, t.Health) end
-			local cap = e.Capacity
-			local filled = e.SetAmount and cap and (e.Amount or 0) < cap
-			if filled then e:SetAmount(cap) end -- ammo crates and fuel tanks (acf_container)
+			if healed and ent.ACF_OnRepaired then ent:ACF_OnRepaired(nil, old, nil, acfData.Health) end
+			local cap = ent.Capacity
+			local filled = ent.SetAmount and cap and (ent.Amount or 0) < cap
+			if filled then ent:SetAmount(cap) end -- ammo crates and fuel tanks (acf_container)
 			if healed or filled then
 				fixed = fixed + 1
-				if refresh then refresh(e) end
+				if refresh then refresh(ent) end
 			end
 		end
 	end
@@ -65,55 +65,55 @@ end
 
 --- A PB unit home from a retreat: rearms and repairs it when it is still mostly whole. True = it rejoins the fight; false =
 --- recycle it as before (parts already destroyed cannot be brought back).
-function R.CanRejoin(u)
-	local retreat = u.Diff and u.Diff.Retreat or 0
-	return (u.Health or 0) >= math.max(REJOIN, retreat + 0.2)
+function R.CanRejoin(unit)
+	local retreat = unit.Diff and unit.Diff.Retreat or 0
+	return (unit.Health or 0) >= math.max(REJOIN, retreat + 0.2)
 end
-function R.Unit(u)
-	if not On() or not R.CanRejoin(u) then return false end
-	R.Contraption(u.Ents)
-	u.SupplyAt = CurTime() + EVERY_S
+function R.Unit(unit)
+	if not On() or not R.CanRejoin(unit) then return false end
+	R.Contraption(unit.Ents)
+	unit.SupplyAt = CurTime() + EVERY_S
 	return true
 end
 
 local function Gather(set)
 	local n = 0
-	for e in pairs(set) do n = n + 1 Buf[n] = e end
+	for ent in pairs(set) do n = n + 1 Buf[n] = ent end
 	for i = n + 1, #Buf do Buf[i] = nil end
 	return Buf
 end
 
 --- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a zone held uncontested by a base,
 --- within the zone's own radius (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, zone.
-function R.DepotFor(pos, hostile, r2, skip)
+function R.DepotFor(pos, hostile, radiusSqr, skip)
 	for base in pairs(PB.Bases) do
-		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= r2 and not hostile(base) then return base end
+		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= radiusSqr and not hostile(base) then return base end
 	end
 	local zones = PB.Zones and PB.Zones.Set
 	if not zones then return end
-	for z in pairs(zones) do
-		if IsValid(z) and not z:GetContested() then
-			local owner, rad = z:GetOwnerBase(), z:GetRadius()
-			if IsValid(owner) and pos:DistToSqr(z:GetPos()) <= rad * rad and not hostile(owner) then return owner, z end
+	for zone in pairs(zones) do
+		if IsValid(zone) and not zone:GetContested() then
+			local owner, rad = zone:GetOwnerBase(), zone:GetRadius()
+			if IsValid(owner) and pos:DistToSqr(zone:GetPos()) <= rad * rad and not hostile(owner) then return owner, zone end
 		end
 	end
 	local fr2 = R.FIELD_R * R.FIELD_R
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s ~= skip and s.Pos and not s.Bailed and IsValid(s.Base) and pos:DistToSqr(s.Pos) <= fr2 and not hostile(s.Base) then return s.Base, nil, s end
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if squad ~= skip and squad.Pos and not squad.Bailed and IsValid(squad.Base) and pos:DistToSqr(squad.Pos) <= fr2 and not hostile(squad.Base) then return squad.Base, nil, squad end
 	end
 end
 --- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
 --- its base holds uncontested; any other to the HQ, where lost parts are recycled. Returns pos, zone (nil = the HQ).
-function R.RetreatTarget(u)
-	local base = u.Base
+function R.RetreatTarget(unit)
+	local base = unit.Base
 	local home = base:GetPos()
 	local zones = PB.Zones and PB.Zones.Set
-	if not (On() and zones and u.Pos and R.CanRejoin(u)) then return home, nil end
-	local best, bestD = nil, u.Pos:DistToSqr(home)
-	for z in pairs(zones) do
-		if IsValid(z) and z:GetOwnerBase() == base and not z:GetContested() then
-			local d = u.Pos:DistToSqr(z:GetPos())
-			if d < bestD then best, bestD = z, d end
+	if not (On() and zones and unit.Pos and R.CanRejoin(unit)) then return home, nil end
+	local best, bestD = nil, unit.Pos:DistToSqr(home)
+	for zone in pairs(zones) do
+		if IsValid(zone) and zone:GetOwnerBase() == base and not zone:GetContested() then
+			local distSqr = unit.Pos:DistToSqr(zone:GetPos())
+			if distSqr < bestD then best, bestD = zone, distSqr end
 		end
 	end
 	if best then return best:GetPos(), best end
@@ -121,20 +121,20 @@ function R.RetreatTarget(u)
 end
 --- A retreated unit was rearmed and rejoins: counted; a rearm at a held zone marks it for every enemy that saw it
 --- (sv_intel.lua Intel.MarkDepot) and is told on the radio, answered only by a rival that saw it.
-function R.Rearmed(u, zone)
+function R.Rearmed(unit, zone)
 	local units = PB.Units
 	if units then
 		units.Rearmed = (units.Rearmed or 0) + 1
 		if zone then units.RearmedForward = (units.RearmedForward or 0) + 1 end
 	end
 	if not (zone and IsValid(zone)) then return end
-	local heard = PB.Intel and PB.Intel.MarkDepot and PB.ActiveBases and PB.Intel.MarkDepot(u, zone, CurTime(), PB.ActiveBases()) or {}
-	if PB.Banter and PB.Banter.Intent then PB.Banter.Intent(u.Base, "rearm", zone:GetZoneName(), function(rival) return heard[rival] == true end) end
+	local heard = PB.Intel and PB.Intel.MarkDepot and PB.ActiveBases and PB.Intel.MarkDepot(unit, zone, CurTime(), PB.ActiveBases()) or {}
+	if PB.Banter and PB.Banter.Intent then PB.Banter.Intent(unit.Base, "rearm", zone:GetZoneName(), function(rival) return heard[rival] == true end) end
 end
 --- Arrived at a zone depot: inside 60 % of its radius.
-function R.AtDepot(u, z)
-	local r = z:GetRadius() * 0.6
-	return u.Pos ~= nil and u.Pos:DistToSqr(z:GetPos()) <= r * r
+function R.AtDepot(unit, zone)
+	local reach = zone:GetRadius() * 0.6
+	return unit.Pos ~= nil and unit.Pos:DistToSqr(zone:GetPos()) <= reach * reach
 end
 --- Patches up a player on foot at a depot at time Now. Returns HP healed, rounds handed over.
 function R.Medic(ply, now)
@@ -142,9 +142,9 @@ function R.Medic(ply, now)
 	local hp, max = ply:Health(), ply:GetMaxHealth()
 	local healed = math.max(0, math.min(R.MEDIC_HP, max - hp))
 	if healed > 0 then ply:SetHealth(hp + healed) end
-	local wep, rounds = ply:GetActiveWeapon(), 0
-	if now >= (ply.PB_MagAt or 0) and IsValid(wep) and wep.GetPrimaryAmmoType then
-		local kind, clip = wep:GetPrimaryAmmoType(), wep:GetMaxClip1()
+	local weapon, rounds = ply:GetActiveWeapon(), 0
+	if now >= (ply.PB_MagAt or 0) and IsValid(weapon) and weapon.GetPrimaryAmmoType then
+		local kind, clip = weapon:GetPrimaryAmmoType(), weapon:GetMaxClip1()
 		if kind and kind >= 0 and clip and clip > 0 then
 			ply:GiveAmmo(clip, kind, true)
 			rounds, ply.PB_MagAt = clip, now + R.FIELD_EVERY
@@ -155,8 +155,8 @@ end
 --- Whether Squad, quiet at Now, has a man hurt or a dry launcher (checked before any depot search).
 function R.SquadNeeds(squad, now)
 	if now - (squad.LastLoss or -99) < QUIET_S then return false end
-	for _, m in ipairs(squad.Members) do
-		if IsValid(m) and (m:Health() < m:GetMaxHealth() or m.PB_WasAT and not m.PB_AT) then return true end
+	for _, man in ipairs(squad.Members) do
+		if IsValid(man) and (man:Health() < man:GetMaxHealth() or man.PB_WasAT and not man.PB_AT) then return true end
 	end
 	return false
 end
@@ -164,14 +164,14 @@ end
 function R.Squad(squad, now)
 	if now - (squad.LastLoss or -99) < QUIET_S then return 0 end
 	local n = 0
-	for _, m in ipairs(squad.Members) do
-		if IsValid(m) then
-			local hp, max = m:Health(), m:GetMaxHealth()
+	for _, man in ipairs(squad.Members) do
+		if IsValid(man) then
+			local hp, max = man:Health(), man:GetMaxHealth()
 			local helped = hp < max
-			if helped then m:SetHealth(math.min(max, hp + R.MEDIC_HP)) end
-			if m.PB_WasAT and not m.PB_AT then
-				m.PB_WasAT = nil
-				PB.Infantry.ArmAT(m)
+			if helped then man:SetHealth(math.min(max, hp + R.MEDIC_HP)) end
+			if man.PB_WasAT and not man.PB_AT then
+				man.PB_WasAT = nil
+				PB.Infantry.ArmAT(man)
 				helped = true
 			end
 			if helped then n = n + 1 end
@@ -188,14 +188,14 @@ local function UnitHostile(base) return base ~= AskUnit.Base and PB.BasesHostile
 function R.Step()
 	if not On() or not next(PB.Bases) then return end
 	local now = CurTime()
-	local r = PB.CV.ResupplyRadius:GetFloat()
-	local r2 = r * r
+	local radius = PB.CV.ResupplyRadius:GetFloat()
+	local radiusSqr = radius * radius
 	for _, ply in ipairs(player.GetHumans()) do
 		local veh = ply:InVehicle() and ply:GetVehicle()
 		local con = IsValid(veh) and veh.CFW_GetContraption and veh:CFW_GetContraption()
 		if not IsValid(veh) and ply:Alive() then
 			Asker = ply
-			local base = R.DepotFor(ply:GetPos(), PlayerHostile, r2)
+			local base = R.DepotFor(ply:GetPos(), PlayerHostile, radiusSqr)
 			Asker = nil
 			if base then
 				local healed, rounds = R.Medic(ply, now)
@@ -206,7 +206,7 @@ function R.Step()
 			end
 		elseif con and con.ents and now >= (con.PB_SupplyAt or 0) and now - (con.PB_HitAt or -99) >= QUIET_S then
 			Asker = ply
-			local base, zone, field = R.DepotFor(veh:GetPos(), PlayerHostile, r2)
+			local base, zone, field = R.DepotFor(veh:GetPos(), PlayerHostile, radiusSqr)
 			Asker = nil
 			if base then
 				con.PB_SupplyAt = now + (field and R.FIELD_EVERY or EVERY_S)
@@ -220,23 +220,23 @@ function R.Step()
 			end
 		end
 	end
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
-		if s.Pos and not s.Captive and IsValid(s.Base) and R.SquadNeeds(s, now) then
-			AskUnit = s
-			local depot = R.DepotFor(s.Pos, UnitHostile, r2, s)
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		if squad.Pos and not squad.Captive and IsValid(squad.Base) and R.SquadNeeds(squad, now) then
+			AskUnit = squad
+			local depot = R.DepotFor(squad.Pos, UnitHostile, radiusSqr, squad)
 			AskUnit = nil
-			if depot then R.Squad(s, now) end
+			if depot then R.Squad(squad, now) end
 		end
 	end
 	local units = PB.Units and PB.Units.List
 	if not units then return end
-	for _, u in ipairs(units) do
-		if u.Alive and IsValid(u.Base) and u.Pos and now >= (u.SupplyAt or 0) and now - (u.LastHit or -99) >= QUIET_S then
-			AskUnit = u
-			local depot, _, field = R.DepotFor(u.Pos, UnitHostile, r2)
+	for _, unit in ipairs(units) do
+		if unit.Alive and IsValid(unit.Base) and unit.Pos and now >= (unit.SupplyAt or 0) and now - (unit.LastHit or -99) >= QUIET_S then
+			AskUnit = unit
+			local depot, _, field = R.DepotFor(unit.Pos, UnitHostile, radiusSqr)
 			AskUnit = nil
-			u.SupplyAt = now + (field and R.FIELD_EVERY or depot and EVERY_S or TICK_S * 2)
-			if depot then R.Contraption(u.Ents) end
+			unit.SupplyAt = now + (field and R.FIELD_EVERY or depot and EVERY_S or TICK_S * 2)
+			if depot then R.Contraption(unit.Ents) end
 		end
 	end
 end
