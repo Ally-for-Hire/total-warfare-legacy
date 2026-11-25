@@ -65,6 +65,7 @@ local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 8
 local WpTr, WpFrom, WpTo = {}, Vector(), Vector()
 local WpData = { start = WpFrom, endpos = WpTo, mask = MASK_PLAYERSOLID_BRUSHONLY, output = WpTr }
 local function WalkClear(p, q)
+	-- Per call, not at load: PB.Nav is built after this file loads, and a rebuilt grid must reach the box and filter.
 	WpData.mins, WpData.maxs, WpData.filter = PB.Nav.FOOT_MINS, PB.Nav.FOOT_MAXS, PB.Nav.FootFilter
 	WpFrom:SetUnpacked(p.x, p.y, p.z + 20)
 	WpTo:SetUnpacked(q.x, q.y, q.z + 20)
