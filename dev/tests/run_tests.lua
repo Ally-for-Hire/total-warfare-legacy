@@ -2189,6 +2189,116 @@ do
 	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
 end
 
+-- Vehicle style genome (VEHICLE_GEN.md G1): the port gives the prototype's control points for every school at every tier
+-- (dev/tests/style_fixture.lua, generated from the prototype), and a mix is a plausible, repeatable design.
+dofile(Root .. "lua/pb/sv_style.lua")
+do
+	local Style = PB.Style
+	local Fixture = dofile(Root .. "dev/tests/style_fixture.lua")
+	local function Near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-9 end
+	local function SameList(a, b)
+		if #a ~= #b then return false end
+		for i = 1, #a do
+			if type(a[i]) == "table" then
+				if not SameList(a[i], b[i]) then return false end
+			elseif not Near(a[i], b[i]) then
+				return false
+			end
+		end
+		return true
+	end
+	local bad = {}
+	for _, key in ipairs(Style.SCHOOLS) do
+		for tier = 0, 3 do
+			local want, got = Fixture[key][tier], Style.Shape(Style.DATA[key], tier)
+			local ok = SameList(got.hull, want.hull) and SameList(got.tur, want.tur) and Near(got.barrel, want.barrel)
+				and Near(got.Hy, want.Hy) and Near(got.roofZ, want.roofZ) and Near(got.noseY, want.noseY)
+				and Near(got.mant, want.mant) and #got.wedges == want.wedges and got.T.dome == want.T.dome
+			for _, f in ipairs({ "h", "zf", "zr", "zc", "rw", "rearW", "smk" }) do ok = ok and Near(got.T[f], want.T[f]) end
+			if not ok then bad[#bad + 1] = key .. tier end
+		end
+	end
+	Check(#bad == 0, "style: every school at every tier matches the prototype's control points (" .. table.concat(bad, " ") .. ")")
+
+	Check(#Style.SCHOOLS == 7 and Style.DATA.dome.tt == "dome", "style: the seven schools are data, the dome is the round turret")
+	local a, b = Style.Mix(7), Style.Mix(7)
+	Check(a.ref == b.ref and a.tW == b.tW and a.gun == b.gun, "style: the same seed gives the same design")
+	Check(Style.Mix(8).ref ~= a.ref, "style: another seed gives another design")
+
+	-- A mix blends two schools (25-75%), jittered about 6%: each gene stays inside the schools' own range.
+	local lo, hi = math.huge, -math.huge
+	local wlo, whi = math.huge, -math.huge
+	for _, key in ipairs(Style.SCHOOLS) do
+		lo, hi = math.min(lo, Style.DATA[key].gun), math.max(hi, Style.DATA[key].gun)
+		wlo, whi = math.min(wlo, Style.DATA[key].tW), math.max(whi, Style.DATA[key].tW)
+	end
+	local inRange, roundDome = true, true
+	for seed = 1, 300 do
+		local g = Style.Mix(seed)
+		if g.gun < lo * 0.94 - 1e-9 or g.gun > hi * 1.06 + 1e-9 then inRange = false end
+		if g.tW < wlo * 0.94 - 1e-9 or g.tW > whi * 1.06 + 1e-9 then inRange = false end
+		if g.tt == "dome" and g.tR ~= g.tF then roundDome = false end
+		if g.unmanned and g.tW > 26 then roundDome = false end
+	end
+	Check(inRange, "style: 300 mixes keep every gene inside the schools' range")
+	Check(roundDome, "style: a dome mix stays round and an unmanned mix keeps its narrow turret")
+
+	-- The shape is finite and ordered for every mix too: nose above the roof of the track, turret inside the hull length.
+	local sane = true
+	for seed = 1, 300 do
+		local g = Style.Mix(seed)
+		for tier = 0, 3 do
+			local s = Style.Shape(g, tier)
+			if s.T.zf <= s.T.zr or s.noseY ~= s.noseY or s.mant < 12 or s.mant > 22 then sane = false end
+		end
+	end
+	Check(sane, "style: 300 mixes at every tier give a turret that runs front to back and a sane mantlet")
+end
+
+-- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
+dofile(Root .. "lua/pb/sv_mount.lua")
+do
+	local Mount = PB.Mount
+	local function V(x, y, z) return { x = x, y = y, z = z } end
+	local hullTop = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = 10, z = 100 } }
+	local lowBox = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = -40, z = 100 } }
+	local small = { name = "part", w = 10, h = 5, d = 10, fx = 2, fz = 2 }
+	local down = { x = 0, y = -1, z = 0 }
+	local function Fresh(surfaces, keep, hull) return Mount.Context(surfaces, keep, hull) end
+
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, down) == nil, "mount: a part on a flat top is mounted")
+
+	local ctx = Fresh({ hullTop })
+	Mount.Place(ctx, small, { V(0, 50, 0) }, down)
+	Check(#ctx.placed == 1 and math.abs(ctx.placed[1].bb.max.y - 15 + 0.4) < 1e-9, "mount: a kept part is recorded with its box")
+	Check(Mount.Place(ctx, { name = "second", w = 10, h = 5, d = 10, fx = 2, fz = 2 }, { V(2, 50, 0) }, down) == "overlaps part",
+		"mount: a part that overlaps a kept one is refused and names it")
+
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0) }, down) == "no surface", "mount: aimed past the edge finds no surface")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, { x = 0.02, y = -1, z = 0 }) == nil,
+		"mount: a ray that comes square to the top still mounts")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(-65, 12, 0) }, { x = 1, y = -0.05, z = 0 }) == "grazing",
+		"mount: a ray that skims the top is refused as grazing")
+	Check(Mount.Place(Fresh({ hullTop }), { name = "wide", w = 10, h = 5, d = 10, fx = 40, fz = 2 }, { V(55, 50, 0) }, down)
+		== "not fully supported", "mount: a footprint hanging off the edge is not fully supported")
+	Check(Mount.Place(Fresh({ hullTop }), { name = "low", w = 10, h = 5, d = 10, fx = 2, fz = 2, minY = 20 }, { V(0, 50, 0) }, down)
+		== "wrong surface", "mount: a part that wants a higher surface is refused")
+
+	Check(Mount.Place(Fresh({ hullTop }, { { min = { x = -3, y = 10, z = -3 }, max = { x = 3, y = 20, z = 3 } } }), small, { V(0, 50, 0) }, down)
+		== "in the gun's way", "mount: a part in the gun's path is refused")
+
+	local H = { zc = 0, Hy = 0, gy = -30, swR = 20 }
+	Check(Mount.Place(Fresh({ hullTop }, nil, H), { name = "far", w = 10, h = 5, d = 10, fx = 2, fz = 2, hull = true },
+		{ V(50, 50, 0) }, down) == "turret or gun would sweep it", "mount: a hull part far from the turret may not rise above the gun pivot")
+	Check(Mount.Place(Fresh({ lowBox }, nil, H), { name = "far", w = 10, h = 3, d = 10, fx = 2, fz = 2, hull = true },
+		{ V(50, 50, 0) }, down) == nil, "mount: a low far part under the pivot is mounted")
+
+	local tries = Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(0, 50, 0) }, down)
+	Check(tries == nil, "mount: a later origin is tried when the first finds no surface")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(90, 50, 0) }, down) == "no surface",
+		"mount: when every origin fails, the last reason is kept")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
