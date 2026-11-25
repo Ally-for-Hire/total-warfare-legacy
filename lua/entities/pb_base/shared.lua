@@ -33,12 +33,12 @@ end
 --- The faction colour as a Color. The same table is returned until the colour changes (no allocation per call
 --- apart from the engine's Vector); callers must not modify it.
 function ENT:GetColorObj()
-	local v = self:GetFactionColor()
-	local r, g, b = math.floor(v.x * 255 + 0.5), math.floor(v.y * 255 + 0.5), math.floor(v.z * 255 + 0.5)
-	local c = self.PB_ColObj
-	if not c or c.r ~= r or c.g ~= g or c.b ~= b then
-		c = Color(r, g, b)
-		self.PB_ColObj = c
+	local factionColor = self:GetFactionColor()
+	local r, g, b = math.floor(factionColor.x * 255 + 0.5), math.floor(factionColor.y * 255 + 0.5), math.floor(factionColor.z * 255 + 0.5)
+	local colorObj = self.PB_ColObj
+	if not colorObj or colorObj.r ~= r or colorObj.g ~= g or colorObj.b ~= b then
+		colorObj = Color(r, g, b)
+		self.PB_ColObj = colorObj
 	end
-	return c
+	return colorObj
 end

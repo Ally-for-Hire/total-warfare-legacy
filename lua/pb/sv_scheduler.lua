@@ -102,17 +102,17 @@ local function GcIdle(stats)
 	local kb = collectgarbage("count")
 	if kb < GcLow then GcLow = kb end
 	if kb < GcLow * Sched.GcPause then return end
-	local g0 = SysTime()
-	local stop = g0 + left
+	local gcStart = SysTime()
+	local stop = gcStart + left
 	repeat
-		local s0, k0 = SysTime(), collectgarbage("count")
+		local stepStart, heapBefore = SysTime(), collectgarbage("count")
 		local finished = collectgarbage("step", 0) -- true: this step finished a cycle
-		local d = (SysTime() - s0) * 1000
-		if d > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
-			stats.GcLong, stats.GcLongMaxMs = (stats.GcLong or 0) + 1, math.max(stats.GcLongMaxMs or 0, d)
-			local l = stats.GcLongLast or {}
-			stats.GcLongLast = l
-			l[(stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(d), FreedKb = math.floor(k0 - collectgarbage("count")) }
+		local stepMs = (SysTime() - stepStart) * 1000
+		if stepMs > 5 then -- one step that long is unsplittable; the heap change says which phase (none: mark/atomic)
+			stats.GcLong, stats.GcLongMaxMs = (stats.GcLong or 0) + 1, math.max(stats.GcLongMaxMs or 0, stepMs)
+			local longSamples = stats.GcLongLast or {}
+			stats.GcLongLast = longSamples
+			longSamples[(stats.GcLong - 1) % 8 + 1] = { Ms = math.floor(stepMs), FreedKb = math.floor(heapBefore - collectgarbage("count")) }
 		end
 		if finished then
 			GcLow = collectgarbage("count")
@@ -120,7 +120,7 @@ local function GcIdle(stats)
 			break
 		end
 	until SysTime() >= stop
-	stats.GcMs = (stats.GcMs or 0) + (SysTime() - g0) * 1000
+	stats.GcMs = (stats.GcMs or 0) + (SysTime() - gcStart) * 1000
 end
 
 -- Units hook in here (set by sv_unit.lua).
@@ -147,16 +147,16 @@ local function RunTick()
 	for name, task in pairs(Sched.Tasks) do
 		if now >= task.Next and now >= (task.OffUntil or 0) then
 			task.Next = now + task.Interval
-			local t0 = SysTime()
+			local taskStart = SysTime()
 			local ok, err = pcall(task.Fn, now)
 			if ok then
 				if task.OffUntil then task.OffUntil, task.Backoff = nil, nil end -- retried and ran: the breaker resets
 			else
 				Sched.TaskFailed(name, task, err, now)
 			end
-			local d = (SysTime() - t0) * 1000
-			spent[name] = (spent[name] or 0) + d
-			if d > heavyMs then heavyTask, heavyMs = name, d end
+			local taskMs = (SysTime() - taskStart) * 1000
+			spent[name] = (spent[name] or 0) + taskMs
+			if taskMs > heavyMs then heavyTask, heavyMs = name, taskMs end
 		end
 	end
 
@@ -253,9 +253,9 @@ end
 
 concommand.Add("pb_status", function(ply)
 	if not PB.Allowed(ply, "info") then return end
-	local s = Sched.Stats
+	local stats = Sched.Stats
 	local message = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
-		s.AvgMs, Sched.Percentile(0.99), s.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
+		stats.AvgMs, Sched.Percentile(0.99), stats.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
 		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
 	if PB.Battle and PB.Gov.Mass then message = message .. string.format(", event battle x%g", PB.Gov.Mass()) end
 	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, message) else print(message) end
