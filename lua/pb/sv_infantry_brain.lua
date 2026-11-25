@@ -22,13 +22,18 @@ Inf.Legged = Legged
 
 local LegTr = {}
 local LegData = { output = LegTr, mask = MASK_SOLID_BRUSHONLY }
+local LEG_CHEST, LEG_HEADROOM = 40, 160
 local function LegPoint(from, to)
 	local dir = to - from
-	dir.z = 0
-	dir:Normalize()
-	local p = from + dir * LEG
-	LegData.start = Vector(p.x, p.y, from.z + 200)
-	LegData.endpos = Vector(p.x, p.y, from.z - 400)
+	local flat = math.sqrt(dir.x * dir.x + dir.y * dir.y)
+	local p = from + dir * math.min(1, LEG / math.max(flat, 1)) -- on the line to the goal, height included (stairs)
+	-- The ceiling over the leg, so the ground found is this floor's and not the next one up.
+	LegData.start = Vector(p.x, p.y, p.z + LEG_CHEST)
+	LegData.endpos = Vector(p.x, p.y, p.z + LEG_CHEST + LEG_HEADROOM)
+	util.TraceLine(LegData)
+	local top, bottom = PB.NetCheck.LegProbe(p.z, LegTr.Hit and not LegTr.StartSolid and LegTr.HitPos.z or nil)
+	LegData.start = Vector(p.x, p.y, top)
+	LegData.endpos = Vector(p.x, p.y, bottom)
 	util.TraceLine(LegData)
 	if LegTr.Hit and not LegTr.StartSolid then return LegTr.HitPos end
 	return p
@@ -55,9 +60,11 @@ end
 -- Legged squads with an order follow PB's own path to its target (hull-checked grid or navmesh links, so walls and
 -- cliffs between legs are routed around), one waypoint at a time; a path is asked again for a new target or after
 -- PATH_AGE s, at most every PATH_ASK s per squad.
-local PATH_AGE, PATH_ASK, WAYPOINT_DONE = 20, 3, 350
+local PATH_AGE, PATH_ASK = 20, 3
 local function Waypoint(squad, target, now)
-	if not Legged() or squad.Pos:DistToSqr(target) < 4 * LEG * LEG then return target end
+	if not Legged() then return target end
+	local done, near = PB.NetCheck.PathStep(PB.Nav.FootOnly, LEG)
+	if squad.Pos:DistToSqr(target) < near * near then return target end
 	local fresh = squad.Path and squad.PathTo:DistToSqr(target) < 300 * 300
 	if (not fresh or now > squad.PathAt + PATH_AGE) and now > (squad.PathAsk or 0) then
 		squad.PathAsk = now + PATH_ASK
@@ -67,7 +74,7 @@ local function Waypoint(squad, target, now)
 	end
 	if not fresh then return target end
 	local path = squad.Path
-	while squad.PathI < #path and squad.Pos:DistToSqr(path[squad.PathI]) < WAYPOINT_DONE * WAYPOINT_DONE do squad.PathI = squad.PathI + 1 end
+	while squad.PathI < #path and squad.Pos:DistToSqr(path[squad.PathI]) < done * done do squad.PathI = squad.PathI + 1 end
 	return path[squad.PathI]
 end
 

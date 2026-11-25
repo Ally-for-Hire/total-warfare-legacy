@@ -305,16 +305,26 @@ local function Sample()
 	local Squads = {}
 	for _, S in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
 		local Alive, Gap, Engaged = 0, 0, 0
+		local Who
 		for _, N in ipairs(S.Members) do
 			if IsValid(N) then
 				Alive = Alive + 1
+				-- The first living member: where it is, whether it stands in something, what it is doing, where it was told to go.
+				if not Who then
+					local P = N:GetPos()
+					local Tr = util.TraceHull({ start = P + Vector(0, 0, 4), endpos = P + Vector(0, 0, 4), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 60), mask = MASK_NPCSOLID, filter = N })
+					Who = string.format("%s %d,%d,%d %s%s sched %s goal %s leg %s", N:GetClass(), P.x, P.y, P.z, N:IsOnGround() and "ground" or "air",
+						Tr.StartSolid and (" IN " .. tostring(Tr.Entity)) or "", tostring(N.GetCurrentSchedule and N:GetCurrentSchedule() or "?"),
+						N.PB_Goal and string.format("%d,%d,%d", N.PB_Goal.x, N.PB_Goal.y, N.PB_Goal.z) or "none",
+						N.PB_Leg and string.format("%d,%d,%d", N.PB_Leg.x, N.PB_Leg.y, N.PB_Leg.z) or "none")
+				end
 				if S.Escort and S.Escort.Pos then Gap = math.max(Gap, N:GetPos():Distance(S.Escort.Pos)) end
 				if IsValid(N:GetEnemy()) then Engaged = Engaged + 1 end
 			end
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
 			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
-			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
+			who = Who, focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]

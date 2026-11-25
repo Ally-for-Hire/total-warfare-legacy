@@ -418,13 +418,13 @@ local GgA, GgB, GgUp = Vector(), Vector(), Vector()
 --- defaults to util.TraceLine (filling Data.output).
 function Nav.GridGround(x, y, top, bottom, trace)
 	trace = trace or util_TraceLine
-	local z = top
+	local z, wet = top, false
 	for _ = 1, Nav.GRID_ROOF_STEPS do
 		GgA:SetUnpacked(x, y, z)
 		GgB:SetUnpacked(x, y, bottom)
 		GgData.start, GgData.endpos = GgA, GgB
 		trace(GgData)
-		if not GgOut.Hit then return nil, "miss" end
+		if not GgOut.Hit then return nil, wet and "wet" or "miss" end
 		local hz = GgOut.HitPos.z
 		GgUp:SetUnpacked(x, y, hz + 8)
 		local c = util.PointContents(GgUp)
@@ -435,16 +435,18 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		local solidAbove = bit.band(c, CONTENTS_SOLID) ~= 0
 		if solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
-			if z <= bottom then return nil, "roof" end
+			if z <= bottom then break end
 		elseif GgOut.HitSky then
 			return nil, "sky" -- sky met from inside the map: a pit, not ground
 		else
 			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
-			if bit.band(c, CONTENTS_WATER) ~= 0 then return nil, "wet" end
-			return Vector(x, y, hz)
+			if bit.band(c, CONTENTS_WATER) == 0 then return Vector(x, y, hz) end
+			-- Water: no node, but a map can stack spaces, and dry ground may lie under this bed.
+			wet, z = true, hz - Nav.GRID_ROOF_SKIP
+			if z <= bottom then break end
 		end
 	end
-	return nil, "roof"
+	return nil, wet and "wet" or "roof"
 end
 
 --- Whether grid nodes A and B (SPACING apart) link: under 0.55 * SPACING of height between them, and Clear(p, q) on the
@@ -477,15 +479,88 @@ end
 --- that grid's. Returns the reach and spacing to lay it again with (one coarse cell of margin, at least
 --- GRID_FINE_SPACING, a hull's width), or nil when the ground is big (over GRID_FINE_MAX_HALF) or the gain is under 2x.
 Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
--- Small ground a vehicle hull leaves in pieces is fought over on foot: its links are tested with a soldier's box
--- (FOOT_MINS, FOOT_MAXS), so corridors, decks and stairways connect, and the war fields no vehicles (Nav.FootOnly).
-Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN = 0.4, 2
+-- Small ground a vehicle hull leaves in pieces, or a grid that is not where players spawn (a top-down grid sees one
+-- surface a column: roofs, on an indoor map), is fought over on foot: links are tested with a soldier's box (FOOT_MINS,
+-- FOOT_MAXS), so corridors, decks and stairways connect, and the war fields no vehicles (Nav.FootOnly).
+Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN, Nav.FOOT_COVER, Nav.FLOOD_MAX = 0.4, 2, 0.5, 6000
 Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
 local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
---- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the same grid
---- linked on foot.
-function Nav.GridFootOnly(hullLargest, hullCount, footLargest)
-	return hullCount > 0 and hullLargest < hullCount * Nav.FOOT_MAIN_SHARE and footLargest >= hullLargest * Nav.FOOT_GAIN
+--- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
+--- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given).
+function Nav.GridFootOnly(hullLargest, hullCount, footLargest, covered)
+	if footLargest < math.max(1, hullLargest) * Nav.FOOT_GAIN then return false end
+	return hullCount == 0 or hullLargest < hullCount * Nav.FOOT_MAIN_SHARE or (covered or 1) < Nav.FOOT_COVER
+end
+
+--- The share of Centers with one of Pos within Dist of it, level and height.
+function Nav.GridCovered(pos, centers, dist)
+	local hit = 0
+	for _, c in ipairs(centers) do
+		for i = 1, #pos do
+			local p = pos[i]
+			if math.abs(p.x - c.x) < dist and math.abs(p.y - c.y) < dist and math.abs(p.z - c.z) < dist then hit = hit + 1 break end
+		end
+	end
+	return #centers > 0 and hit / #centers or 0
+end
+
+--- A grid grown from Centers: from each node, the eight lattice neighbours Spacing away whose ground lies within Rise
+--- of it and that link to it, floor by floor (several nodes a column). Ground(x, y, top, bottom) gives a position or
+--- nil, Link(a, b) whether two positions join. Stops adding near MaxNodes. Returns the positions and the links as a
+--- flat list of index pairs.
+function Nav.GridFlood(centers, spacing, rise, ground, link, maxNodes, yield)
+	local pos, links, cols, tried, qx, qy = {}, {}, {}, {}, {}, {}
+	local function At(gx, gy, z)
+		local col = cols[(gx + 8192) * 16384 + gy + 8192]
+		if not col then return nil end
+		for i = 1, #col do if math.abs(pos[col[i]].z - z) < rise then return col[i] end end
+	end
+	local function Add(gx, gy, p)
+		local n, k = #pos + 1, (gx + 8192) * 16384 + gy + 8192
+		pos[n], qx[n], qy[n] = p, gx, gy
+		cols[k] = cols[k] or {}
+		cols[k][#cols[k] + 1] = n
+		return n
+	end
+	for _, c in ipairs(centers) do
+		for dxValue = 0, 1 do
+			for dyValue = 0, 1 do
+				local gx, gy = math.floor(c.x / spacing) + dxValue, math.floor(c.y / spacing) + dyValue
+				local p = not At(gx, gy, c.z) and ground(gx * spacing, gy * spacing, c.z + rise, c.z - rise)
+				if p and not At(gx, gy, p.z) then Add(gx, gy, p) end
+			end
+		end
+	end
+	local head = 1
+	while head <= #pos do
+		local p, gx, gy = pos[head], qx[head], qy[head]
+		for dxValue = -1, 1 do
+			for dyValue = -1, 1 do
+				if dxValue ~= 0 or dyValue ~= 0 then
+					local nx, ny = gx + dxValue, gy + dyValue
+					local m = At(nx, ny, p.z)
+					if m then
+						local k = head < m and head * 65536 + m or m * 65536 + head
+						if not tried[k] then
+							tried[k] = true
+							if link(p, pos[m]) then links[#links + 1] = head links[#links + 1] = m end
+						end
+					elseif #pos < maxNodes then
+						local q = ground(nx * spacing, ny * spacing, p.z + rise, p.z - rise)
+						if q and not At(nx, ny, q.z) and link(p, q) then
+							m = Add(nx, ny, q)
+							tried[head * 65536 + m] = true
+							links[#links + 1] = head
+							links[#links + 1] = m
+						end
+					end
+				end
+			end
+		end
+		head = head + 1
+		if yield then yield() end
+	end
+	return pos, links
 end
 local function Largest(g)
 	local _, n, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
@@ -578,7 +653,32 @@ local function BuildFromGrid()
 	return g
 	end
 
+	-- A grid grown from the centers on foot (Nav.GridFlood), as a graph.
+	local function Flood(step)
+		local tr = {}
+		local data = { mins = FOOT_MINS, maxs = FOOT_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = tr }
+		local up = Vector(0, 0, 20)
+		local function Clear(p, q)
+			data.start, data.endpos = p + up, q + up
+			util_TraceHull(data)
+			return not tr.Hit
+		end
+		local pos, links = Nav.GridFlood(centers, step, step * Nav.FOOT_GRADE, function(x, y, zTop, zBottom)
+			local p = Nav.GridGround(x, y, zTop, zBottom)
+			if p then p.z = p.z + 4 end
+			return p
+		end, function(a, b) return (Nav.GridLink(a, b, step, Clear, Nav.GridGround, Nav.FOOT_GRADE)) end, Nav.FLOOD_MAX, Yield)
+		local f = NewGraph()
+		for i = 1, #pos do AddNode(f, pos[i]) end
+		for i = 1, #links, 2 do
+			Link(f, links[i], links[i + 1])
+			Link(f, links[i + 1], links[i])
+		end
+		return f
+	end
+
 	local g = Lay(mid, math.ceil(reach / spacing), spacing)
+	local fineLaid, fineMid, fineHalf = false, nil, nil
 	-- Small ground (Nav.GridRefine): lay the grid again over the ground just found, finer.
 	if g.Count > 0 then
 		local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
@@ -588,20 +688,28 @@ local function BuildFromGrid()
 		end
 		local fineReach, fineSpacing = Nav.GridRefine(math.max(x1 - x0, y1 - y0) / 2, spacing)
 		if fineReach then
-			local fineMid, fineHalf = Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing)
+			fineMid, fineHalf = Vector((x0 + x1) / 2, (y0 + y1) / 2, 0), math.ceil(fineReach / fineSpacing)
 			local fine = Lay(fineMid, fineHalf, fineSpacing)
-			if fine.Count > g.Count then
-				g, spacing = fine, fineSpacing
-				local hullLargest = Largest(fine)
-				if hullLargest < fine.Count * Nav.FOOT_MAIN_SHARE then
-					local foot = Lay(fineMid, fineHalf, fineSpacing, true)
-					local footLargest = Largest(foot)
-					if Nav.GridFootOnly(hullLargest, fine.Count, footLargest) then
-						g, Nav.FootOnly = foot, true
-						print(string.format("[PB] Nav: a vehicle cannot cross this ground (largest piece %d of %d nodes); linked on foot (largest piece %d)",
-							hullLargest, fine.Count, footLargest))
-					end
-				end
+			if fine.Count > g.Count then g, spacing, fineLaid = fine, fineSpacing, true end
+		end
+	end
+	-- Small or no ground: is it one piece, and where the players spawn? If not, the same grid linked on foot or one
+	-- grown from the spawns (whichever holds together better) replaces it when it is at least FOOT_GAIN better.
+	if g.Count == 0 or fineLaid then
+		local hullLargest, covered = Largest(g), Nav.GridCovered(g.Pos, centers, spacing * 1.5)
+		if g.Count == 0 or hullLargest < g.Count * Nav.FOOT_MAIN_SHARE or covered < Nav.FOOT_COVER then
+			local fine = Nav.GRID_FINE_SPACING
+			local best, how = Flood(fine), "grown from the spawns"
+			local bestLargest = Largest(best)
+			if fineLaid then
+				local foot = Lay(fineMid, fineHalf, spacing, true)
+				local footLargest = Largest(foot)
+				if footLargest >= bestLargest then best, bestLargest, how, fine = foot, footLargest, "the same grid", spacing end
+			end
+			if Nav.GridFootOnly(hullLargest, g.Count, bestLargest, covered) then
+				print(string.format("[PB] Nav: a vehicle cannot use this ground (largest piece %d of %d nodes, %d%% of spawns reached); linked on foot, %s (%d nodes, largest piece %d)",
+					hullLargest, g.Count, covered * 100, how, best.Count, bestLargest))
+				g, spacing, Nav.FootOnly = best, fine, true
 			end
 		end
 	end

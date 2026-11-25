@@ -56,6 +56,26 @@ return function(check, root)
 	end
 	local thick, whyThick = nav.GridGround(10, 20, 3437, -4481, ThickSky)
 	check(thick ~= nil and math.abs(thick.z + 528) < 1, "grid roof: a trace that starts inside a thick sky brush lands on the ground under it (" .. tostring(whyThick) .. ")")
+	-- Stacked spaces (md_ironsky_a6): a water body lies above the play area, whose roof and floor are further down the
+	-- column. Water is no node, but dry ground under its bed is; a lake with nothing under it stays "wet".
+	util.PointContents = function(p) return p.z > -12288 and 32 or p.z > -13738 and 1 or 0 end
+	local function Stacked(t)
+		local o, sz = t.output, t.start.z
+		o.StartSolid, o.HitSky, o.Hit, o.FractionLeftSolid = false, false, true, 0
+		o.HitNormal = Vector(0, 0, 1)
+		o.HitPos = Vector(t.start.x, t.start.y, sz > -12288 and -12288 or sz > -13738 and -13738 or -13930)
+	end
+	local under, whyUnder = nav.GridGround(10, 20, -11430, -17930, Stacked)
+	check(under ~= nil and math.abs(under.z + 13930) < 1, "grid roof: dry ground under a water body's bed is found (" .. tostring(whyUnder) .. ")")
+	util.PointContents = function(p) return p.z > 0 and 32 or 1 end
+	local function Lake(t)
+		local o, sz = t.output, t.start.z
+		o.StartSolid, o.HitSky, o.Hit, o.FractionLeftSolid = sz <= 0, false, true, 0
+		o.HitNormal = Vector(0, 0, 1)
+		o.HitPos = Vector(t.start.x, t.start.y, sz > 0 and 0 or sz)
+	end
+	local lake, whyLake = nav.GridGround(10, 20, 500, -4000, Lake)
+	check(lake == nil and whyLake == "wet", "grid roof: a lake with nothing under it is still wet (" .. tostring(whyLake) .. ")")
 	-- A small map gets a finer grid: the first pass (420 u or more between samples, over at least 25 000 u) puts only a
 	-- handful of nodes on a map 1500 u across. When the ground it found is small, the grid is laid again over that ground
 	-- alone at a spacing that gives it a real graph. A big map keeps the first grid.
@@ -71,6 +91,45 @@ return function(check, root)
 	-- soldier's box at least doubles (ttt_roy_the_ship: 117 nodes in 53 pieces, the largest 18).
 	check(nav.GridFootOnly(18, 117, 60) == true and nav.GridFootOnly(100, 117, 110) == false and nav.GridFootOnly(18, 117, 25) == false
 		and nav.GridFootOnly(0, 0, 0) == false, "grid refine: ground a vehicle hull leaves in pieces links with a soldier's hull")
+	-- Or a grid that is whole but not where players stand (md_ironsky_a6: 9 nodes on the roofs, none by the 12 spawns).
+	check(nav.GridFootOnly(7, 9, 300, 0) == true and nav.GridFootOnly(7, 9, 300, 1) == false and nav.GridFootOnly(0, 0, 40) == true,
+		"grid refine: a grid away from the spawns, or no grid, gives way to one grown from them")
+	check(nav.GridCovered({ Vector(0, 0, 0), Vector(900, 0, 0) }, { Vector(50, 50, 10), Vector(900, 0, 400), Vector(5000, 0, 0) }, 200) == 1 / 3,
+		"grid refine: a spawn is covered by a node beside it on its own floor")
+	-- Grown from the spawns (Nav.GridFlood): walkable space reached step by step, floor by floor. A hall (z 0) with a
+	-- wall and a doorway, a stairway up to a second floor (z 196), and a roof over the hall (z 400) nothing leads to.
+	do
+		local function Ground(x, y, top, bottom)
+			if y < 0 or y > 300 or x < 0 or x > 2000 then return nil end
+			local z = x <= 1000 and 0 or x < 1280 and (x - 1000) * 0.7 or 196
+			if x <= 1000 and 400 <= top and 400 >= bottom then return Vector(x, y, 400) end
+			if z <= top and z >= bottom then return Vector(x, y, z) end
+		end
+		local function LinkOk(a, b)
+			if (a.x < 500) ~= (b.x < 500) and (a.y + b.y) / 2 < 140 then return false end
+			return math.abs(a.z - b.z) < 126
+		end
+		local pos, pairs = nav.GridFlood({ Vector(70, 70, 0) }, 140, 126, Ground, LinkOk, 5000)
+		local roof, upstairs, seen, stack = 0, 0, { true }, { 1 }
+		for _, p in ipairs(pos) do
+			if p.z > 300 then roof = roof + 1 elseif p.z > 150 then upstairs = upstairs + 1 end
+		end
+		local adj = {}
+		for i = 1, #pairs, 2 do
+			adj[pairs[i]] = adj[pairs[i]] or {} adj[pairs[i + 1]] = adj[pairs[i + 1]] or {}
+			table.insert(adj[pairs[i]], pairs[i + 1]) table.insert(adj[pairs[i + 1]], pairs[i])
+		end
+		local reached = 1
+		while #stack > 0 do
+			local n = table.remove(stack)
+			for _, m in ipairs(adj[n] or {}) do if not seen[m] then seen[m] = true reached = reached + 1 stack[#stack + 1] = m end end
+		end
+		check(#pos >= 40 and #pos <= 50 and roof == 0 and upstairs >= 12 and reached == #pos,
+			"grid flood: both floors, no roof, one piece (" .. #pos .. " nodes, " .. upstairs .. " upstairs, " .. roof .. " on the roof, " .. reached .. " reached)")
+		local few = nav.GridFlood({ Vector(70, 70, 0) }, 140, 126, Ground, LinkOk, 10)
+		check(#few <= 10 + 8, "grid flood: stops at the node budget (" .. #few .. ")")
+		check(#nav.GridFlood({ Vector(70, 70, 9000) }, 140, 126, Ground, LinkOk, 100) == 0, "grid flood: a spawn with no ground under it seeds nothing")
+	end
 	local wsrc = io.open(root .. "lua/pb/sv_war_place.lua", "rb"):read("*a")
 	check(wsrc:find("Nav.FootOnly", 1, true) ~= nil, "grid refine: a map linked on foot fields no vehicles")
 	-- A stairway (rise 0.7 of the run) links on foot and not for a vehicle.

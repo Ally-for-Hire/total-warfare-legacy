@@ -292,6 +292,38 @@ function NC.ExclusionFor(dist, default)
 	return min(default, max(min(600, dist * 0.4), dist * 0.3))
 end
 
+--- How a squad follows PB's path. Returns the distance at which a waypoint counts as passed and the distance to the
+--- target under which no path is asked. FootOnly (a map linked with a soldier's box, Nav.FootOnly): node by node and
+--- from close by, since a straight line there leaves the deck or meets a wall; otherwise long strides of Leg.
+function NC.PathStep(footOnly, leg)
+	if footOnly then return 210, 420 end
+	return 350, 2 * leg
+end
+
+--- Where a squad of Size forms: around the first of Centers, on the first of Rings (radii), where Fit(x, y, z) gives
+--- at least one standing spot (a position, or nil). Returns those spots, none when nowhere fits.
+function NC.SquadSpots(centers, size, rings, fit)
+	local spots = {}
+	for _, c in ipairs(centers) do
+		for _, ring in ipairs(rings) do
+			for i = 1, size do
+				local a = i * 2 * math.pi / size
+				local p = fit(c.x + math.cos(a) * ring, c.y + math.sin(a) * ring, c.z)
+				if p then spots[#spots + 1] = p end
+			end
+			if #spots > 0 then return spots end
+		end
+	end
+	return spots
+end
+
+--- The down-probe for a leg point's ground: its top and bottom. LegZ: the leg's height on the line to the goal;
+--- CeilingZ: what is over the leg at chest height, nil for nothing within reach (or the chest point is in the ground:
+--- a slope).
+function NC.LegProbe(legZ, ceilingZ)
+	return ceilingZ and ceilingZ - 4 or legZ + 200, legZ - 400
+end
+
 --- Zone sizes that fit between bases Longest apart whose safe radius is Exclusion. Returns the capture radius (Radius,
 --- no more than 0.35 of the gap), the margin a zone keeps outside a safe radius (half of what is left before the
 --- midpoint, so the midpoint always qualifies) and the least distance between a zone and any base or other zone.

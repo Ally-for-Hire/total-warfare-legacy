@@ -3,6 +3,7 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Indoor and multi-level maps (offices, ships, bunkers) now get a connected walking network built outward from the player spawns, so both armies field infantry, zones appear inside, and soldiers stop walking into the floor above.
 - Maps with a very thick sky ceiling had no navigation, so no war could start; PB's driving grid now finds the ground under it.
 - Very small maps now get capture zones (zone size and spacing follow the distance between the bases), and a small map too cramped for vehicles is fought by infantry that can use its corridors and stairs.
 - Maps without a navmesh whose sky is low (many small maps) had no navigation at all, so no war could start on them; PB's own driving grid now finds their ground.

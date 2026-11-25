@@ -1185,6 +1185,26 @@ do
 		Check(R >= 100 and R <= 420 * 0.4 and Excl + Pad < 210 and Gap < 210 and Pad >= 0, "zones: sizes fit a 420 u gap (" .. R .. ", " .. Pad .. ", " .. Gap .. ")")
 		R, Pad, Gap = NC.ZoneFit(650, 3000, NC.ExclusionFor(3000, 2500))
 		Check(R == 650 and 900 + Pad < 1500 and Gap < 1500, "zones: the midpoint of a 3000 u gap is a candidate")
+		-- Soldiers on a map linked on foot walk PB's path node by node (links a soldier's box passed), from close by:
+		-- a 450 u straight leg left the deck of ttt_roy_the_ship and nobody moved. A waypoint is still farther off
+		-- than the 200 u a soldier counts as arrived.
+		local Done, Near = NC.PathStep(true, 450)
+		local DoneOpen, NearOpen = NC.PathStep(false, 450)
+		Check(Done > 200 and Done <= 250 and Near <= 2 * Done and DoneOpen == 350 and NearOpen == 900, "infantry: path steps on a foot-linked map (" .. Done .. ", " .. Near .. ")")
+		-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
+		-- next floor and sent soldiers to a point upstairs (ttt_office_nightfire: floor 6208, legs at 6384).
+		local Top, Bottom = NC.LegProbe(6208, 6336)
+		Check(Top < 6336 and Top > 6208 + 40 and Bottom < 6208, "infantry: a leg's ground probe starts under the ceiling (" .. Top .. ")")
+		-- A squad forms on a ring in front of its base; in a cramped room that ring is inside the walls and the base
+		-- never fielded anyone (ttt_office_nightfire: one side had no squad all war). Tighter rings, then other
+		-- centers (the walkable node nearest the base), are tried before giving up.
+		local function Room(x, y, z) if math.abs(x - 1000) < 60 and math.abs(y) < 60 then return { x = x, y = y, z = z } end end
+		local Spots = NC.SquadSpots({ { x = 0, y = 0, z = 0 }, { x = 1000, y = 0, z = 0 } }, 4, { 90, 40 }, Room)
+		Check(#Spots == 4 and math.abs(Spots[1].x - 1000) <= 40, "infantry: a squad forms at the next center, on a tighter ring, when the first is walled in (" .. #Spots .. ")")
+		Check(#NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function(x, y, z) return { x = x, y = y, z = z } end) == 4
+			and #NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function() return nil end) == 0, "infantry: open ground uses the first ring; nowhere gives none")
+		Top, Bottom = NC.LegProbe(225, nil)
+		Check(Top == 225 + 200 and Bottom == 225 - 400, "infantry: open sky or a slope keeps the tall probe, about the leg's own height")
 	end
 
 	local Cands, Comps = {}, {}
