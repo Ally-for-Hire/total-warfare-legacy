@@ -4,16 +4,16 @@
 -- argument tokens, run through RunConsoleCommand, never as raw console text, so nothing can be chained onto it.
 -- "cl <pb command> [args]" runs a PB client command on every human client (client profiling, HUD checks).
 PB.LiveCmd = PB.LiveCmd or {}
-local C = PB.LiveCmd
+local LiveCmd = PB.LiveCmd
 
 local EXTRA = { con_logfile = true }
 local NAME, TOKEN = "^pb_[%w_]+$", "^[%w_%.%-/:]+$"
 
 --- Parses one command line. Returns kind ("server" or "client"), command name and argument list, or nil and why.
-function C.Parse(line)
+function LiveCmd.Parse(line)
 	if type(line) ~= "string" or line:find("[;\"'%c]") then return nil, "forbidden character" end
 	local words = {}
-	for w in line:gmatch("%S+") do words[#words + 1] = w end
+	for word in line:gmatch("%S+") do words[#words + 1] = word end
 	local kind = "server"
 	if words[1] == "cl" then kind = "client" table.remove(words, 1) end
 	local name = words[1]
@@ -27,18 +27,18 @@ function C.Parse(line)
 	return kind, name, args
 end
 
-local CV = GetConVar("pb_live")
+local liveCvar = GetConVar("pb_live")
 
 timer.Create("PB_LiveCmd", 2, 0, function()
-	if not (CV and CV:GetBool()) or game.IsDedicated() then return end
-	local t = file.Read("pb_live/cmd.txt", "DATA")
-	if not t or t == "" then return end
+	if not (liveCvar and liveCvar:GetBool()) or game.IsDedicated() then return end
+	local content = file.Read("pb_live/cmd.txt", "DATA")
+	if not content or content == "" then return end
 	file.Write("pb_live/cmd.txt", "")
-	for line in t:gmatch("[^\r\n]+") do
-		local kind, name, args = C.Parse(line)
+	for line in content:gmatch("[^\r\n]+") do
+		local kind, name, args = LiveCmd.Parse(line)
 		if kind == "client" then
 			local text = name .. (#args > 0 and (" " .. table.concat(args, " ")) or "")
-			for _, p in ipairs(player.GetHumans()) do p:ConCommand(text) end
+			for _, ply in ipairs(player.GetHumans()) do ply:ConCommand(text) end
 			MsgN("[PB-live] sent to clients: " .. text)
 		elseif kind == "server" then
 			RunConsoleCommand(name, unpack(args))

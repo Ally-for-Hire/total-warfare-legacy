@@ -19,27 +19,27 @@ function F.Key(x, y) return (math_floor(x / CELL) + 32768) * 65536 + math_floor(
 local Key = F.Key
 
 local function Chan(ch)
-	local c = F.Ch[ch]
-	if not c then c = { W = {}, T = {}, K = math.log(0.5) / F.HalfOf(ch) } F.Ch[ch] = c end
-	return c
+	local chan = F.Ch[ch]
+	if not chan then chan = { W = {}, T = {}, K = math.log(0.5) / F.HalfOf(ch) } F.Ch[ch] = chan end
+	return chan
 end
 F.Chan = Chan
 
 function F.HalfOf(ch) return F.Half[string.match(ch, "^[^:]*")] or F.HALF end
 function F.Reset() F.Ch = {} end
 
---- Weight at (X, Y) on a channel table C (F.Chan) at Now: the raw read the planners use in their inner loops.
-function F.Read(c, x, y, now)
+--- Weight at (X, Y) on a channel table Chan (F.Chan) at Now: the raw read the planners use in their inner loops.
+function F.Read(chan, x, y, now)
 	local k = Key(x, y)
-	local t = c.T[k]
-	if not t then return 0 end
-	return c.W[k] * math_exp(c.K * (now - t))
+	local stamp = chan.T[k]
+	if not stamp then return 0 end
+	return chan.W[k] * math_exp(chan.K * (now - stamp))
 end
-function F.At(ch, x, y, now) local c = F.Ch[ch] return c and F.Read(c, x, y, now) or 0 end
+function F.At(ch, x, y, now) local chan = F.Ch[ch] return chan and F.Read(chan, x, y, now) or 0 end
 
 --- Adds Weight on channel Ch to every cell whose centre is within Radius of (X, Y) (at least the cell holding it).
 function F.Deposit(ch, x, y, w, radius, now)
-	local c = Chan(ch)
+	local chan = Chan(ch)
 	local r = radius or 0
 	local x0, x1, y0, y1 = math_floor((x - r) / CELL), math_floor((x + r) / CELL), math_floor((y - r) / CELL), math_floor((y + r) / CELL)
 	local own, r2 = Key(x, y), r * r
@@ -49,9 +49,9 @@ function F.Deposit(ch, x, y, w, radius, now)
 			local dy = (cy + 0.5) * CELL - y
 			local k = (cx + 32768) * 65536 + cy + 32768
 			if k == own or dx * dx + dy * dy <= r2 then
-				local t = c.T[k]
-				local left = t and c.W[k] * math_exp(c.K * (now - t)) or 0
-				c.W[k], c.T[k] = math_min(F.MAX, left + w), now
+				local stamp = chan.T[k]
+				local left = stamp and chan.W[k] * math_exp(chan.K * (now - stamp)) or 0
+				chan.W[k], chan.T[k] = math_min(F.MAX, left + w), now
 			end
 		end
 	end
@@ -59,39 +59,39 @@ end
 
 --- Evidence against channel Ch in cell K (F.Key): something got through unharmed.
 function F.Pass(ch, k)
-	local c = F.Ch[ch]
-	local w = c and c.W[k]
-	if w then c.W[k] = w * (1 - F.PASS) end
+	local chan = F.Ch[ch]
+	local w = chan and chan.W[k]
+	if w then chan.W[k] = w * (1 - F.PASS) end
 end
 
 --- A mover (a unit or a squad) at (X, Y): when it leaves a cell it crossed Clean (nothing went wrong while it was in
---- it), that cell is safe-passage evidence for channels A, B and C. FieldCell / FieldIn hold the cell it is in and
+--- it), that cell is safe-passage evidence for channels ChA, ChB and ChC. FieldCell / FieldIn hold the cell it is in and
 --- since when. True when it changed cell.
-function F.Walk(m, x, y, now, clean, a, b, c)
+function F.Walk(mover, x, y, now, clean, chA, chB, chC)
 	local k = F.Key(x, y)
-	local was = m.FieldCell
+	local was = mover.FieldCell
 	if was == k then return false end
 	if was and clean then
-		if a then F.Pass(a, was) end
-		if b then F.Pass(b, was) end
-		if c then F.Pass(c, was) end
+		if chA then F.Pass(chA, was) end
+		if chB then F.Pass(chB, was) end
+		if chC then F.Pass(chC, was) end
 	end
-	m.FieldCell, m.FieldIn = k, now
+	mover.FieldCell, mover.FieldIn = k, now
 	return true
 end
 
 --- The loss channel of Base's side (nil without a valid base).
 function F.LossOf(base)
-	local st = IsValid(base) and base.PBState
-	if not st then return end
-	st.LossCh = st.LossCh or "loss:" .. base:EntIndex()
-	return st.LossCh
+	local state = IsValid(base) and base.PBState
+	if not state then return end
+	state.LossCh = state.LossCh or "loss:" .. base:EntIndex()
+	return state.LossCh
 end
 
 function F.Prune(now)
-	for _, c in pairs(F.Ch) do
-		for k, t in pairs(c.T) do
-			if c.W[k] * math_exp(c.K * (now - t)) < F.GONE then c.W[k], c.T[k] = nil, nil end
+	for _, chan in pairs(F.Ch) do
+		for k, stamp in pairs(chan.T) do
+			if chan.W[k] * math_exp(chan.K * (now - stamp)) < F.GONE then chan.W[k], chan.T[k] = nil, nil end
 		end
 	end
 end
@@ -99,7 +99,7 @@ end
 --- Cells held on every channel.
 function F.Count()
 	local n = 0
-	for _, c in pairs(F.Ch) do for _ in pairs(c.T) do n = n + 1 end end
+	for _, chan in pairs(F.Ch) do for _ in pairs(chan.T) do n = n + 1 end end
 	return n
 end
 
@@ -107,14 +107,14 @@ end
 function F.Export(now)
 	local out = {}
 	for ch in pairs(F.Keep) do
-		local c = F.Ch[ch]
-		if c then
-			local t = {}
-			for k, w in pairs(c.W) do
-				local v = w * math_exp(c.K * (now - c.T[k]))
-				if v >= F.GONE then t[tostring(k)] = v end
+		local chan = F.Ch[ch]
+		if chan then
+			local cells = {}
+			for k, w in pairs(chan.W) do
+				local weight = w * math_exp(chan.K * (now - chan.T[k]))
+				if weight >= F.GONE then cells[tostring(k)] = weight end
 			end
-			out[ch] = t
+			out[ch] = cells
 		end
 	end
 	return out
@@ -126,13 +126,13 @@ local KEEP_N = 4096
 function F.Import(data, now)
 	if type(data) ~= "table" then return end
 	for ch in pairs(F.Keep) do
-		local t = data[ch]
-		if type(t) == "table" then
-			local c, n = Chan(ch), 0
-			for ks, w in pairs(t) do
+		local cells = data[ch]
+		if type(cells) == "table" then
+			local chan, n = Chan(ch), 0
+			for ks, w in pairs(cells) do
 				local k = tonumber(ks)
 				if n < KEEP_N and k and k == math_floor(k) and k > 0 and k < 4294967296 and type(w) == "number" and w == w and w >= F.GONE and w <= F.MAX then
-					c.W[k], c.T[k], n = w, now, n + 1
+					chan.W[k], chan.T[k], n = w, now, n + 1
 				end
 			end
 		end
