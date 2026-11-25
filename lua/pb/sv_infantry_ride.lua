@@ -24,35 +24,35 @@ local Inf = PB.Infantry
 local DISMOUNT_R, BOARD_R, SEAT_R, BAIL_DAMAGE = 1500, 600, 45, 35
 
 --- Whether Squad should be riding Unit now.
-function Inf.RideWant(squad, u, now)
-	if not (u and u.Alive and u.Activated and u.Pos and IsValid(u.Baseplate)) then return false end
-	local o = u.Order
-	if not (o and o.Pos) or o.Type == "retreat" or u.Arrived or u.InHold then return false end
-	if (u.Target and u.Target.Visible) or PB.Units.Threatened(u, now) then return false end
-	for _, n in ipairs(squad.Members) do
-		if IsValid(n) and n.GetEnemy and IsValid(n:GetEnemy()) then return false end
+function Inf.RideWant(squad, unit, now)
+	if not (unit and unit.Alive and unit.Activated and unit.Pos and IsValid(unit.Baseplate)) then return false end
+	local order = unit.Order
+	if not (order and order.Pos) or order.Type == "retreat" or unit.Arrived or unit.InHold then return false end
+	if (unit.Target and unit.Target.Visible) or PB.Units.Threatened(unit, now) then return false end
+	for _, member in ipairs(squad.Members) do
+		if IsValid(member) and member.GetEnemy and IsValid(member:GetEnemy()) then return false end
 	end
-	return u.Pos:DistToSqr(o.Pos) > DISMOUNT_R * DISMOUNT_R
+	return unit.Pos:DistToSqr(order.Pos) > DISMOUNT_R * DISMOUNT_R
 end
 
-local function HullTop(u, x, y)
-	local z = u.Pos.z + 60
-	local tr = util and util.TraceLine and util.TraceLine({ start = Vector(x, y, u.Pos.z + 400), endpos = Vector(x, y, u.Pos.z - 50) })
-	if tr and tr.Hit and tr.HitPos then z = tr.HitPos.z end
+local function HullTop(unit, x, y)
+	local z = unit.Pos.z + 60
+	local trace = util and util.TraceLine and util.TraceLine({ start = Vector(x, y, unit.Pos.z + 400), endpos = Vector(x, y, unit.Pos.z - 50) })
+	if trace and trace.Hit and trace.HitPos then z = trace.HitPos.z end
 	return z + 2
 end
 
 --- Puts every soldier of Squad within BOARD_R of Unit onto its hull.
-function Inf.Mount(squad, u)
-	local bp, r2 = u.Baseplate, BOARD_R * BOARD_R
-	for i, n in ipairs(squad.Members) do
-		if IsValid(n) and not n.PB_Ride and n:GetPos():DistToSqr(u.Pos) < r2 then
-			local a = i * 2.39996 -- golden angle: seats spread over the hull
-			local x, y = u.Pos.x + math.cos(a) * SEAT_R, u.Pos.y + math.sin(a) * SEAT_R
-			n:SetMoveType(MOVETYPE_NONE or 0)
-			n:SetParent(bp)
-			n:SetLocalPos(bp:WorldToLocal(Vector(x, y, HullTop(u, x, y))))
-			n.PB_Ride = u
+function Inf.Mount(squad, unit)
+	local baseplate, boardRangeSqr = unit.Baseplate, BOARD_R * BOARD_R
+	for i, member in ipairs(squad.Members) do
+		if IsValid(member) and not member.PB_Ride and member:GetPos():DistToSqr(unit.Pos) < boardRangeSqr then
+			local angle = i * 2.39996 -- golden angle: seats spread over the hull
+			local x, y = unit.Pos.x + math.cos(angle) * SEAT_R, unit.Pos.y + math.sin(angle) * SEAT_R
+			member:SetMoveType(MOVETYPE_NONE or 0)
+			member:SetParent(baseplate)
+			member:SetLocalPos(baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))))
+			member.PB_Ride = unit
 			squad.Riding = true
 		end
 	end
@@ -74,15 +74,15 @@ end
 --- Takes the waiting crew with the most kills from Pool (their kill count), or nil.
 function Inf.TakeCrew(pool)
 	local best
-	for i, k in ipairs(pool or {}) do if not best or k > pool[best] then best = i end end
+	for i, kills in ipairs(pool or {}) do if not best or kills > pool[best] then best = i end end
 	return best and table.remove(pool, best)
 end
 
 --- Weapon proficiency (0 poor .. 4 perfect) for a base difficulty and a squad's kills.
 function Inf.Proficiency(diff, kills) return math.min(4, math.Clamp(diff, 1, 4) - 1 + PB.Units.Veterancy(kills or 0)) end
 local function Train(squad)
-	local p = Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)
-	for _, n in ipairs(squad.Members) do if IsValid(n) then n:SetCurrentWeaponProficiency(p) end end
+	local proficiency = Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)
+	for _, member in ipairs(squad.Members) do if IsValid(member) then member:SetCurrentWeaponProficiency(proficiency) end end
 end
 local VET_WORD = { "veteran", "elite" }
 --- A kill by one of Squad's men. Returns the new veterancy tier when this kill earned one (its men aim better).
@@ -99,24 +99,24 @@ end
 Inf.MERGE_R, Inf.MERGE_EVERY = 600, 5
 Inf.SURRENDER_R, Inf.SURRENDER_MAX, Inf.PRISONER_SUPPLY, Inf.CAPTOR_MIN = 400, 2, 25, 3
 local function Ripe(squad, now) -- broken, down to its last men, on foot, not already walking somewhere
-	local n = #squad.Members
-	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and n > 0 and n <= Inf.SURRENDER_MAX and squad.Pos ~= nil
+	local memberCount = #squad.Members
+	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and memberCount > 0 and memberCount <= Inf.SURRENDER_MAX and squad.Pos ~= nil
 end
 --- The hostile PB squad Squad gives up to now, or nil. Hostile(a, b) says bases a and b are at war.
 function Inf.SquadCaptor(squad, squads, now, hostile)
 	if not Ripe(squad, now) then return end
-	local r2 = Inf.SURRENDER_R * Inf.SURRENDER_R
-	for _, s in ipairs(squads) do
-		if s ~= squad and not (s.Bailed or s.Captive) and #s.Members >= Inf.CAPTOR_MIN and s.Pos and hostile(s.Base, squad.Base)
-			and s.Pos:DistToSqr(squad.Pos) <= r2 then return s end
+	local rangeSqr = Inf.SURRENDER_R * Inf.SURRENDER_R
+	for _, other in ipairs(squads) do
+		if other ~= squad and not (other.Bailed or other.Captive) and #other.Members >= Inf.CAPTOR_MIN and other.Pos and hostile(other.Base, squad.Base)
+			and other.Pos:DistToSqr(squad.Pos) <= rangeSqr then return other end
 	end
 end
 --- The player Squad gives up to now, or nil. Hostile(ply, base) says the player is at war with the squad.
 function Inf.SurrenderTo(squad, players, now, hostile)
 	if not Ripe(squad, now) then return end
-	local r2 = Inf.SURRENDER_R * Inf.SURRENDER_R
-	for _, p in ipairs(players) do
-		if p:Alive() and not p:InVehicle() and hostile(p, squad.Base) and p:GetPos():DistToSqr(squad.Pos) <= r2 then return p end
+	local rangeSqr = Inf.SURRENDER_R * Inf.SURRENDER_R
+	for _, ply in ipairs(players) do
+		if ply:Alive() and not ply:InVehicle() and hostile(ply, squad.Base) and ply:GetPos():DistToSqr(squad.Pos) <= rangeSqr then return ply end
 	end
 end
 --- Squad gives up to Ply of side Captor: disarmed prisoners of Captor walking to its HQ.
@@ -125,14 +125,14 @@ function Inf.Surrender(squad, ply, captor)
 	if squad.Escort then Inf.Attach(squad, nil) end
 	squad.Base, squad.Captive, squad.Bailed, squad.Price, squad.EscortPly = captor, ply or true, true, 0, nil -- true: taken by a PB squad
 	squad.Satchel, squad.Launcher = nil, nil -- no prisoner plants a charge or takes up a launcher
-	for _, n in ipairs(squad.Members) do
-		if IsValid(n) then
-			local w = n:GetActiveWeapon()
-			if IsValid(w) then w:Remove() end
-			if n.CapabilitiesRemove then n:CapabilitiesRemove(CAP_USE_WEAPONS) end -- and none picked up off the ground
-			n.PB_AT, n.PB_Officer = nil, nil
-			n:SetColor(Color(235, 235, 235))
-			Inf.RelateAll(n, captor)
+	for _, member in ipairs(squad.Members) do
+		if IsValid(member) then
+			local weapon = member:GetActiveWeapon()
+			if IsValid(weapon) then weapon:Remove() end
+			if member.CapabilitiesRemove then member:CapabilitiesRemove(CAP_USE_WEAPONS) end -- and none picked up off the ground
+			member.PB_AT, member.PB_Officer = nil, nil
+			member:SetColor(Color(235, 235, 235))
+			Inf.RelateAll(member, captor)
 		end
 	end
 	local home = captor:GetPos()
@@ -141,21 +141,21 @@ function Inf.Surrender(squad, ply, captor)
 		PB.NotifySide(captor, (IsValid(ply) and ply:Nick() or "Our infantry") .. " took " .. #squad.Members .. " " .. (IsValid(old) and old:GetFactionName() or "enemy") .. " prisoners: they walk to our HQ.", Color(255, 200, 60))
 	end
 end
-local function Weak(s)
-	local n = #s.Members
-	return n > 0 and n * 2 <= (s.Size or n) and s.Pos and not (s.EscortPly or s.Riding or s.Bailed) and IsValid(s.Base)
+local function Weak(squad)
+	local count = #squad.Members
+	return count > 0 and count * 2 <= (squad.Size or count) and squad.Pos and not (squad.EscortPly or squad.Riding or squad.Bailed) and IsValid(squad.Base)
 end
 --- Pairs { from, to } of Squads to merge this pass; each squad in at most one pair.
 function Inf.MergePlan(squads)
-	local plan, used, r2 = {}, {}, Inf.MERGE_R * Inf.MERGE_R
-	for i, a in ipairs(squads) do
-		if not used[a] and Weak(a) then
+	local plan, used, rangeSqr = {}, {}, Inf.MERGE_R * Inf.MERGE_R
+	for i, first in ipairs(squads) do
+		if not used[first] and Weak(first) then
 			for j = i + 1, #squads do
-				local b = squads[j]
-				if not used[b] and b.Base == a.Base and Weak(b) and a.Pos:DistToSqr(b.Pos) <= r2
-					and #a.Members + #b.Members <= math.max(a.Size or 0, b.Size or 0) then
-					used[a], used[b] = true, true
-					plan[#plan + 1] = { a, b }
+				local second = squads[j]
+				if not used[second] and second.Base == first.Base and Weak(second) and first.Pos:DistToSqr(second.Pos) <= rangeSqr
+					and #first.Members + #second.Members <= math.max(first.Size or 0, second.Size or 0) then
+					used[first], used[second] = true, true
+					plan[#plan + 1] = { first, second }
 					break
 				end
 			end
@@ -165,11 +165,11 @@ function Inf.MergePlan(squads)
 end
 --- Moves every man of From into To; From leaves the squad list (not wiped: no PB_SquadWiped).
 function Inf.Merge(from, to)
-	for _, n in ipairs(from.Members) do
-		if IsValid(n) then
-			n.PB_Squad = to
-			if n.SetSquad then n:SetSquad(to.Name) end
-			to.Members[#to.Members + 1] = n
+	for _, member in ipairs(from.Members) do
+		if IsValid(member) then
+			member.PB_Squad = to
+			if member.SetSquad then member:SetSquad(to.Name) end
+			to.Members[#to.Members + 1] = member
 		end
 	end
 	from.Members = {}
@@ -178,11 +178,11 @@ function Inf.Merge(from, to)
 	to.Vet = math.max(to.Vet or 0, from.Vet or 0)
 	to.Launcher = to.Launcher or from.Launcher -- a launcher one half dropped is still picked up
 	to.LastLoss = math.max(to.LastLoss or -99, from.LastLoss or -99) -- quiet only when both halves are
-	local o = from.Officer
-	if not IsValid(to.Officer) then to.Officer = IsValid(o) and o or nil
-	elseif IsValid(o) then -- one officer leads: the other is a soldier now, his death breaks nobody
-		o.PB_Officer = nil
-		if o.SetColor and to.Base.GetColorObj then o:SetColor(to.Base:GetColorObj()) end
+	local officer = from.Officer
+	if not IsValid(to.Officer) then to.Officer = IsValid(officer) and officer or nil
+	elseif IsValid(officer) then -- one officer leads: the other is a soldier now, his death breaks nobody
+		officer.PB_Officer = nil
+		if officer.SetColor and to.Base.GetColorObj then officer:SetColor(to.Base:GetColorObj()) end
 	end
 	if from.Escort then Inf.Attach(from, nil) end
 	for i = #Inf.Squads, 1, -1 do if Inf.Squads[i] == from then table.remove(Inf.Squads, i) end end
@@ -191,91 +191,91 @@ end
 
 --- Standing ACF crew seats among Ents, capped at BAIL_MAX.
 function Inf.CrewLeft(ents)
-	local n = 0
-	for _, e in ipairs(ents or {}) do if IsValid(e) and e:GetClass() == "acf_crew" then n = n + 1 end end
-	return math.min(n, Inf.BAIL_MAX)
+	local count = 0
+	for _, ent in ipairs(ents or {}) do if IsValid(ent) and ent:GetClass() == "acf_crew" then count = count + 1 end end
+	return math.min(count, Inf.BAIL_MAX)
 end
 
-function Inf.BailOut(u)
-	local n = not u.Inserted and Inf.CrewLeft(u.Ents) or 0
-	if n == 0 or not (u.Pos and IsValid(u.Base)) then return end
-	local base, home = u.Base, u.Base:GetPos()
-	local d = home - u.Pos
-	d.z = 0
-	local len = math.max(d:Length(), 1)
-	local side = (u.Footprint or 150) * 0.6 + 80
-	local at, kills = u.Pos + d * (side / len) + Vector(0, 0, 10), u.Kills or 0
+function Inf.BailOut(unit)
+	local crewCount = not unit.Inserted and Inf.CrewLeft(unit.Ents) or 0
+	if crewCount == 0 or not (unit.Pos and IsValid(unit.Base)) then return end
+	local base, home = unit.Base, unit.Base:GetPos()
+	local offset = home - unit.Pos
+	offset.z = 0
+	local len = math.max(offset:Length(), 1)
+	local side = (unit.Footprint or 150) * 0.6 + 80
+	local spawnAt, kills = unit.Pos + offset * (side / len) + Vector(0, 0, 10), unit.Kills or 0
 	timer.Simple(Inf.BAIL_DELAY, function()
 		if not IsValid(base) then return end
-		local s = Inf.SpawnSquad(base, at, "rifle", n)
-		if not s then return end
-		s.Price, s.Bailed, s.Kills, s.Vet = 0, true, kills, PB.Units.Veterancy(kills)
-		if s.Vet > 0 then Train(s) end
-		for _, m in ipairs(s.Members) do m:SetHealth(math.max(1, m:Health() - BAIL_DAMAGE)) end
-		Inf.SetOrder(s, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) })
+		local squad = Inf.SpawnSquad(base, spawnAt, "rifle", crewCount)
+		if not squad then return end
+		squad.Price, squad.Bailed, squad.Kills, squad.Vet = 0, true, kills, PB.Units.Veterancy(kills)
+		if squad.Vet > 0 then Train(squad) end
+		for _, member in ipairs(squad.Members) do member:SetHealth(math.max(1, member:Health() - BAIL_DAMAGE)) end
+		Inf.SetOrder(squad, { Type = "retreat", Pos = Vector(home.x, home.y, home.z) })
 	end)
 end
 if hook and hook.Add then
-	hook.Add("PB_UnitDied", "PB_BailOut", function(u) Inf.BailOut(u) end)
+	hook.Add("PB_UnitDied", "PB_BailOut", function(unit) Inf.BailOut(unit) end)
 	local function Credit(attacker, victimBase)
-		local sq = IsValid(attacker) and attacker.PB_Squad
-		if sq and IsValid(sq.Base) and victimBase ~= sq.Base then Inf.CreditKill(sq) end
+		local squad = IsValid(attacker) and attacker.PB_Squad
+		if squad and IsValid(squad.Base) and victimBase ~= squad.Base then Inf.CreditKill(squad) end
 	end
 	hook.Add("PB_NPCKilled", "PB_SquadVet", function(npc, attacker) Credit(attacker, npc.PB_Squad and npc.PB_Squad.Base) end)
 	hook.Add("PlayerDeath", "PB_SquadVet", function(ply, _, attacker) Credit(attacker, PB.PlayerBase and PB.PlayerBase(ply)) end)
-	hook.Add("PB_UnitReady", "PB_VetCrew", function(u)
-		local k = IsValid(u.Base) and not u.Inserted and Inf.TakeCrew(u.Base.PB_Crews)
-		if not k then return end
-		u.Kills = math.max(u.Kills or 0, k)
-		if PB.NotifySide then PB.NotifySide(u.Base, "A veteran crew (" .. k .. " kills) takes the new " .. tostring(u.Entry and u.Entry.Name or "vehicle") .. ".", Color(130, 230, 140)) end
+	hook.Add("PB_UnitReady", "PB_VetCrew", function(unit)
+		local kills = IsValid(unit.Base) and not unit.Inserted and Inf.TakeCrew(unit.Base.PB_Crews)
+		if not kills then return end
+		unit.Kills = math.max(unit.Kills or 0, kills)
+		if PB.NotifySide then PB.NotifySide(unit.Base, "A veteran crew (" .. kills .. " kills) takes the new " .. tostring(unit.Entry and unit.Entry.Name or "vehicle") .. ".", Color(130, 230, 140)) end
 	end)
 end
 if PB.Sched and PB.Sched.Every then
 	PB.Sched.Every("squad_merge", Inf.MERGE_EVERY, function()
-		for _, p in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(p[1], p[2]) end
+		for _, pair in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(pair[1], pair[2]) end
 	end)
 	PB.Sched.Every("surrender", 2, function()
 		local players, now, squads = player.GetHumans(), CurTime(), Inf.Squads or {}
-		for _, s in ipairs(squads) do
-			local p = Inf.SurrenderTo(s, players, now, PB.PlayerHostileTo)
-			local captor = p and PB.PlayerBase and PB.PlayerBase(p)
+		for _, squad in ipairs(squads) do
+			local ply = Inf.SurrenderTo(squad, players, now, PB.PlayerHostileTo)
+			local captor = ply and PB.PlayerBase and PB.PlayerBase(ply)
 			if not IsValid(captor) then
-				p = nil
-				local cs = Inf.SquadCaptor(s, squads, now, PB.BasesHostile)
-				captor = cs and cs.Base
+				ply = nil
+				local captorSquad = Inf.SquadCaptor(squad, squads, now, PB.BasesHostile)
+				captor = captorSquad and captorSquad.Base
 			end
-			if IsValid(captor) then Inf.Surrender(s, p, captor) end
+			if IsValid(captor) then Inf.Surrender(squad, ply, captor) end
 		end
 	end)
 	PB.Sched.Every("crew_home", 3, function()
 		for i = #(Inf.Squads or {}), 1, -1 do
-			local s = Inf.Squads[i]
-			if s and s.Captive and IsValid(s.Base) and s.Pos and s.Pos:DistToSqr(s.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
-				local got = Inf.PRISONER_SUPPLY * #s.Members
-				s.Base:SetPoints(s.Base:GetPoints() + got)
-				if s.Captive ~= true and IsValid(s.Captive) and PB.Campaign then PB.Campaign.Award(s.Captive, "a") end
-				if PB.NotifySide then PB.NotifySide(s.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
-				Inf.RemoveSquad(s)
-			elseif s and s.Bailed and not s.Captive and IsValid(s.Base) then
-				s.Base.PB_Crews = s.Base.PB_Crews or {}
-				if Inf.CrewHome(s.Base.PB_Crews, s, s.Base:GetPos()) then Inf.RemoveSquad(s) end
+			local squad = Inf.Squads[i]
+			if squad and squad.Captive and IsValid(squad.Base) and squad.Pos and squad.Pos:DistToSqr(squad.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
+				local got = Inf.PRISONER_SUPPLY * #squad.Members
+				squad.Base:SetPoints(squad.Base:GetPoints() + got)
+				if squad.Captive ~= true and IsValid(squad.Captive) and PB.Campaign then PB.Campaign.Award(squad.Captive, "a") end
+				if PB.NotifySide then PB.NotifySide(squad.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
+				Inf.RemoveSquad(squad)
+			elseif squad and squad.Bailed and not squad.Captive and IsValid(squad.Base) then
+				squad.Base.PB_Crews = squad.Base.PB_Crews or {}
+				if Inf.CrewHome(squad.Base.PB_Crews, squad, squad.Base:GetPos()) then Inf.RemoveSquad(squad) end
 			end
 		end
 	end)
 end
 
 --- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead).
-function Inf.Dismount(squad, u)
-	local side = (u and u.Footprint or 150) * 0.6 + 80
-	local c = u and u.Pos or squad.Pos
-	for i, n in ipairs(squad.Members) do
-		if IsValid(n) and n.PB_Ride then
-			n.PB_Ride = nil
-			n:SetParent(nil)
-			local a = i * 2.39996
-			n:SetPos(Vector(c.x + math.cos(a) * side, c.y + math.sin(a) * side, c.z + 20))
-			n:SetMoveType(MOVETYPE_STEP or 3)
-			if not (u and u.Alive) then n:TakeDamage(BAIL_DAMAGE) end
+function Inf.Dismount(squad, unit)
+	local side = (unit and unit.Footprint or 150) * 0.6 + 80
+	local center = unit and unit.Pos or squad.Pos
+	for i, member in ipairs(squad.Members) do
+		if IsValid(member) and member.PB_Ride then
+			member.PB_Ride = nil
+			member:SetParent(nil)
+			local angle = i * 2.39996
+			member:SetPos(Vector(center.x + math.cos(angle) * side, center.y + math.sin(angle) * side, center.z + 20))
+			member:SetMoveType(MOVETYPE_STEP or 3)
+			if not (unit and unit.Alive) then member:TakeDamage(BAIL_DAMAGE) end
 		end
 	end
 	squad.Riding = nil

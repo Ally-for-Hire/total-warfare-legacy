@@ -1,6 +1,5 @@
 -- General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and
--- every line is a true signal of what the speaker's
--- general just decided (sv_general.lua raises the intent; dev/docs/GENERAL.md). Kinds:
+-- every line is a true signal of what the speaker's general just decided (sv_general.lua raises the intent; dev/docs/GENERAL.md). Kinds:
 --   objective  picked a zone to take next        assault  launched the attack on it
 --   forced     attacking under strength anyway    took     captured it
 --   timeout    the attack stalled, regrouping     fallback pulled back from it to regroup
@@ -11,13 +10,13 @@
 -- so the feed stays readable; an important intent (took, assault, fallback) may speak sooner than the per-general gap.
 
 PB.Banter = PB.Banter or {}
-local B = PB.Banter
+local Banter = PB.Banter
 
 local GLOBAL_GAP, IMPORTANT_GAP, REPLY_CHANCE, REPLY_DELAY = 6, 8, 0.6, { 3, 6 }
 local IMPORTANT = { took = true, assault = true, fallback = true, forced = true }
 
 -- {zone} the zone, {foe} the rival faction, {me} the speaker's faction.
-B.LINES = {
+Banter.LINES = {
 	objective = {
 		"{zone} looks lonely. We're coming to keep it company.",
 		"Next stop: {zone}. {foe}, you might want to start packing.",
@@ -32,7 +31,7 @@ B.LINES = {
 	},
 	forced = {
 		"Waited long enough. Everyone into {zone}, ready or not.",
-		"Odds at {zone}? Never heard of them. Attack!",
+		"Odds at {zone}? Never heard of rivalState. Attack!",
 		"It's not a good plan, {foe}, but it's the plan. {zone}, now.",
 	},
 	took = {
@@ -69,7 +68,7 @@ B.LINES = {
 }
 
 -- What the rival says back to each kind (the rival is {me} here; {foe} is the first speaker).
-B.REPLIES = {
+Banter.REPLIES = {
 	objective = {
 		"Come to {zone} then. We'll put the kettle on.",
 		"{zone}? We've been waiting for you there all day, {foe}.",
@@ -115,79 +114,79 @@ B.REPLIES = {
 local Enabled, Gap = PB.CV.Banter, PB.CV.BanterGap
 
 --- Fills a line's placeholders.
-function B.Fill(line, me, foe, zone)
+function Banter.Fill(line, me, foe, zone)
 	return (line:gsub("{(%a+)}", { me = me, foe = foe, zone = zone }))
 end
 
---- A line for Kind from List (B.LINES or B.REPLIES), not the one this speaker said last for that kind when another
+--- A line for Kind from List (Banter.LINES or Banter.REPLIES), not the one this speaker said last for that kind when another
 --- exists. Rand(n) picks 1..n (math.random by default).
-function B.Pick(list, kind, last, rand)
+function Banter.Pick(list, kind, last, rand)
 	local opts = list[kind]
 	if not opts or #opts == 0 then return nil end
 	rand = rand or math.random
-	local i = rand(#opts)
-	if #opts > 1 and opts[i] == last then i = i % #opts + 1 end
-	return opts[i]
+	local index = rand(#opts)
+	if #opts > 1 and opts[index] == last then index = index % #opts + 1 end
+	return opts[index]
 end
 
 --- Decides whether Speaker (a state table) may talk now about Kind; updates its clock when it may.
-function B.MayTalk(speaker, kind, now, gap)
-	if now - (B.LastAny or -1e9) < GLOBAL_GAP then return false end
+function Banter.MayTalk(speaker, kind, now, gap)
+	if now - (Banter.LastAny or -1e9) < GLOBAL_GAP then return false end
 	local wait = IMPORTANT[kind] and math.min(gap, IMPORTANT_GAP) or gap
 	if now - (speaker.At or -1e9) < wait then return false end
-	speaker.At, B.LastAny = now, now
+	speaker.At, Banter.LastAny = now, now
 	return true
 end
 
 local function Rival(base)
-	for _, b in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
-		if b ~= base and IsValid(b) and PB.BasesHostile(b, base) and b:GetFactionName() ~= base:GetFactionName() then return b end
+	for _, other in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		if other ~= base and IsValid(other) and PB.BasesHostile(other, base) and other:GetFactionName() ~= base:GetFactionName() then return other end
 	end
 end
 
 -- Sent only to players whose PB HUD and faction intel are on (pb_hud, pb_hud_intel): banter is a faction's decisions.
 local function Say(base, text)
-	B.Said = (B.Said or 0) + 1
+	Banter.Said = (Banter.Said or 0) + 1
 	if not PB.Net.Say then return end
-	local to = {}
-	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_hud", 1) ~= 0 and p:GetInfoNum("pb_hud_intel", 0) ~= 0 then to[#to + 1] = p end
+	local recipients = {}
+	for _, human in ipairs(player.GetHumans()) do
+		if human:GetInfoNum("pb_hud", 1) ~= 0 and human:GetInfoNum("pb_hud_intel", 0) ~= 0 then recipients[#recipients + 1] = human end
 	end
-	if #to == 0 then return end
+	if #recipients == 0 then return end
 	net.Start(PB.Net.Say)
 	net.WriteUInt(base:EntIndex(), MAX_EDICT_BITS)
 	net.WriteString(base:GetFactionName():sub(1, 60))
 	net.WriteString(text:sub(1, 200))
-	net.Send(to)
+	net.Send(recipients)
 end
 
-B.State = B.State or {} -- [faction name] = { At = last line time, Last = { [kind] = last line } }
+Banter.State = Banter.State or {} -- [faction name] = { At = last line time, Last = { [kind] = last line } }
 local function StateOf(base)
-	local k = base:GetFactionName()
-	local s = B.State[k] or { Last = {} }
-	B.State[k] = s
-	return s
+	local factionName = base:GetFactionName()
+	local state = Banter.State[factionName] or { Last = {} }
+	Banter.State[factionName] = state
+	return state
 end
 
 --- The general of Base decided Kind about the zone named Zone: say so, with style; the rival may answer (only when
 --- MayReply(rival) is true, if given: a reply must be true too).
-function B.Intent(base, kind, zone, mayReply)
-	if not (Enabled:GetBool() and IsValid(base) and B.LINES[kind]) then return end
+function Banter.Intent(base, kind, zone, mayReply)
+	if not (Enabled:GetBool() and IsValid(base) and Banter.LINES[kind]) then return end
 	local now = CurTime()
-	local me = StateOf(base)
-	if not B.MayTalk(me, kind, now, Gap:GetFloat()) then return end
+	local speaker = StateOf(base)
+	if not Banter.MayTalk(speaker, kind, now, Gap:GetFloat()) then return end
 	local rival = Rival(base)
 	local foeName = rival and rival:GetFactionName() or "enemy"
 	zone = tostring(zone or "that zone")
-	local line = B.Pick(B.LINES, kind, me.Last[kind])
-	me.Last[kind] = line
-	Say(base, B.Fill(line, base:GetFactionName(), foeName, zone))
-	if not (rival and B.REPLIES[kind] and (not mayReply or mayReply(rival)) and math.random() < REPLY_CHANCE) then return end
+	local line = Banter.Pick(Banter.LINES, kind, speaker.Last[kind])
+	speaker.Last[kind] = line
+	Say(base, Banter.Fill(line, base:GetFactionName(), foeName, zone))
+	if not (rival and Banter.REPLIES[kind] and (not mayReply or mayReply(rival)) and math.random() < REPLY_CHANCE) then return end
 	timer.Simple(math.Rand(REPLY_DELAY[1], REPLY_DELAY[2]), function()
 		if not (Enabled:GetBool() and IsValid(rival) and IsValid(base)) then return end
-		local them = StateOf(rival)
-		local reply = B.Pick(B.REPLIES, kind, them.Last["r:" .. kind])
-		them.Last["r:" .. kind], them.At, B.LastAny = reply, CurTime(), CurTime()
-		Say(rival, B.Fill(reply, rival:GetFactionName(), base:GetFactionName(), zone))
+		local rivalState = StateOf(rival)
+		local reply = Banter.Pick(Banter.REPLIES, kind, rivalState.Last["r:" .. kind])
+		rivalState.Last["r:" .. kind], rivalState.At, Banter.LastAny = reply, CurTime(), CurTime()
+		Say(rival, Banter.Fill(reply, rival:GetFactionName(), base:GetFactionName(), zone))
 	end)
 end

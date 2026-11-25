@@ -9,12 +9,12 @@ local Route = PB.Route
 --- Asynchronously finds a path for Requester (any table) with tool Key ("lane", "std", "wide", "alt"); same Callback(path,
 --- why) and Opts as PB.Nav.Request. A newer request from the same requester replaces this one.
 function Route.Request(requester, key, from, to, avoid, callback, opts)
-	local tok = (requester.PB_RouteTok or 0) + 1
-	requester.PB_RouteTok = tok
-	local vn = PB.VNav
-	local planner = key == "lane" and vn and vn.Ready and PB.CV.VNav:GetBool() and vn.Request or PB.Nav.Request -- pb_vnav 0: at once
+	local token = (requester.PB_RouteTok or 0) + 1
+	requester.PB_RouteTok = token
+	local vnav = PB.VNav
+	local planner = key == "lane" and vnav and vnav.Ready and PB.CV.VNav:GetBool() and vnav.Request or PB.Nav.Request -- pb_vnav 0: at once
 	planner(requester, from, to, avoid, function(path, why)
-		if requester.PB_RouteTok == tok then callback(path, why) end
+		if requester.PB_RouteTok == token then callback(path, why) end
 	end, opts)
 end
 
