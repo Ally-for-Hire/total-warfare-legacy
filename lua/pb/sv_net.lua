@@ -44,8 +44,8 @@ local DownData = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 
 local function GroundAt(pos)
 	DownData.start, DownData.endpos = pos + Vector(0, 0, 300), pos - Vector(0, 0, 1500)
-	local r = util.TraceLine(DownData)
-	if r.Hit and not r.HitSky and not r.StartSolid and r.HitNormal.z >= 0.7 then return r end
+	local trace = util.TraceLine(DownData)
+	if trace.Hit and not trace.HitSky and not trace.StartSolid and trace.HitNormal.z >= 0.7 then return trace end
 end
 
 local function AimPos(ply)
@@ -55,8 +55,8 @@ local function AimPos(ply)
 	fwd.z = 0
 	fwd:Normalize()
 	for _, dist in ipairs({ 500, 250, 0 }) do
-		local r = GroundAt(ply:GetPos() + fwd * dist)
-		if r then return r.HitPos, r end
+		local ground = GroundAt(ply:GetPos() + fwd * dist)
+		if ground then return ground.HitPos, ground end
 	end
 	return tr.HitPos, tr
 end
@@ -64,15 +64,15 @@ end
 
 --- A spot for a base near Pos that is outside every other base's safe radius, or nil. Returns the ground trace result.
 local function FreeSpot(pos)
-	for _, b in ipairs(PB.ActiveBases()) do
-		local r = b:GetExclusion()
-		local off = pos - b:GetPos()
-		off.z = 0
-		if off:LengthSqr() < r * r then
-			local dir = off:LengthSqr() > 1 and off:GetNormalized() or Vector(1, 0, 0)
-			local g = GroundAt(b:GetPos() + dir * (r * 1.05))
-			if not g then return nil, b end
-			return g, b
+	for _, base in ipairs(PB.ActiveBases()) do
+		local exclusion = base:GetExclusion()
+		local offset = pos - base:GetPos()
+		offset.z = 0
+		if offset:LengthSqr() < exclusion * exclusion then
+			local dir = offset:LengthSqr() > 1 and offset:GetNormalized() or Vector(1, 0, 0)
+			local ground = GroundAt(base:GetPos() + dir * (exclusion * 1.05))
+			if not ground then return nil, base end
+			return ground, base
 		end
 	end
 end
@@ -81,8 +81,8 @@ end
 
 local Shared = { At = -10, Vehicles = -10, Sec = {} }   -- Sec[name] = { Json, Crc }
 
-local function Section(name, tbl)
-	local json = util.TableToJSON(tbl)
+local function Section(name, data)
+	local json = util.TableToJSON(data)
 	Shared.Sec[name] = { Json = json, Crc = util.CRC(json) }
 end
 
@@ -90,57 +90,57 @@ local function BuildShared(now)
 	if now - Shared.At < 0.5 then return end
 	Shared.At = now
 	local nav, stats = PB.Nav, PB.Sched.Stats
-	local inf = PB.Infantry
+	local infantry = PB.Infantry
 	Section("Live", {
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
-		HasSweps = inf and inf.HasSweps() or false, NPCs = inf and inf.NPCCount() or 0, Squads = inf and #inf.All() or 0,
+		HasSweps = infantry and infantry.HasSweps() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
 
 	local bases = {}
-	for _, b in ipairs(PB.ActiveBases()) do
-		local cfg = b:GetConfig()
-		local c = cfg.Color
-		cfg.Color = { x = c.x, y = c.y, z = c.z }
-		cfg.Ent = b:EntIndex()
-		cfg.Points = math.floor(b:GetPoints())
-		cfg.Units = b:GetUnitCount()
-		cfg.CapNow = b.GetCapNow and b:GetCapNow() or b:GetMaxUnits()
-		cfg.ZonesHeld = b:GetZonesHeld()
-		cfg.Stats = b.PBState.Stats
-		cfg.LastError = b.PBState.LastError and NC.Humanize(b.PBState.LastError) or nil
-		cfg.AutoDiff = b.PBState.AutoDiff ~= false
-		cfg.DiffNote = b.PBState.DiffNote
+	for _, base in ipairs(PB.ActiveBases()) do
+		local cfg = base:GetConfig()
+		local color = cfg.Color
+		cfg.Color = { x = color.x, y = color.y, z = color.z }
+		cfg.Ent = base:EntIndex()
+		cfg.Points = math.floor(base:GetPoints())
+		cfg.Units = base:GetUnitCount()
+		cfg.CapNow = base.GetCapNow and base:GetCapNow() or base:GetMaxUnits()
+		cfg.ZonesHeld = base:GetZonesHeld()
+		cfg.Stats = base.PBState.Stats
+		cfg.LastError = base.PBState.LastError and NC.Humanize(base.PBState.LastError) or nil
+		cfg.AutoDiff = base.PBState.AutoDiff ~= false
+		cfg.DiffNote = base.PBState.DiffNote
 		bases[#bases + 1] = cfg
 	end
 	Section("Bases", bases)
 
-	local zs = {}
-	for _, z in ipairs(PB.Zones.All()) do
-		local o = z:GetOwnerBase()
-		zs[#zs + 1] = { Ent = z:EntIndex(), Name = z:GetZoneName(), Radius = z:GetRadius(), Manual = z:GetManual(),
-			Owner = IsValid(o) and o:GetFactionName() or "Neutral", Progress = z:GetProgress() }
+	local zoneRows = {}
+	for _, zone in ipairs(PB.Zones.All()) do
+		local owner = zone:GetOwnerBase()
+		zoneRows[#zoneRows + 1] = { Ent = zone:EntIndex(), Name = zone:GetZoneName(), Radius = zone:GetRadius(), Manual = zone:GetManual(),
+			Owner = IsValid(owner) and owner:GetFactionName() or "Neutral", Progress = zone:GetProgress() }
 	end
-	table.SortByMember(zs, "Name", true)
-	Section("Zones", zs)
+	table.SortByMember(zoneRows, "Name", true)
+	Section("Zones", zoneRows)
 	if PB.Campaign then Section("Campaign", PB.Campaign.View(PB.Campaign.Load())) end
 
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
 		Shared.Vehicles = now
-		local vs = {}
-		for id, e in pairs(V.Library) do
-			local p = e.Profile or {}
-			vs[#vs + 1] = {
-				ID = id, Name = e.Name, Role = e.Role, Type = V.Role(e), AcfType = e.RawType, Mobility = e.Mobility,
-				Pack = e.PackName, Author = e.Author, Bundled = e.Bundled, Description = e.Description, EnlistedBy = e.EnlistedBy, Kills = e.Kills, Losses = e.Losses,
-				Enabled = e.Enabled, Price = V.Price(e), Cost = p.Cost or e.MetaCost, Profiled = p.Cost ~= nil,
-				Mass = p.Mass or (e.WeightT and e.WeightT * 1000), Caliber = p.Caliber, PW = p.PW, Crew = p.Crew,
-				CostOverride = e.CostOverride, Error = (e.Error or e.Unsupported) and NC.Humanize(e.Error or e.Unsupported) or nil,
+		local vehicleRows = {}
+		for id, entry in pairs(V.Library) do
+			local profile = entry.Profile or {}
+			vehicleRows[#vehicleRows + 1] = {
+				ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), AcfType = entry.RawType, Mobility = entry.Mobility,
+				Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
+				Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
+				Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
+				CostOverride = entry.CostOverride, Error = (entry.Error or entry.Unsupported) and NC.Humanize(entry.Error or entry.Unsupported) or nil,
 			}
 		end
-		table.SortByMember(vs, "Name", true)
-		Section("Vehicles", vs)
+		table.SortByMember(vehicleRows, "Name", true)
+		Section("Vehicles", vehicleRows)
 	end
 end
 

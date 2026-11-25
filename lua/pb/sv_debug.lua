@@ -22,14 +22,14 @@ Dbg.On = Dbg.On or false
 local CVRecord = PB.CV.DebugRecord
 
 local function Safe(fn, ...)
-	local ok, a, b = pcall(fn, ...)
-	if ok then return a, b end
+	local ok, first, second = pcall(fn, ...)
+	if ok then return first, second end
 end
 Dbg.Safe = Safe
 
-function Dbg.BaseName(b)
-	if type(b) == "string" then return b end
-	return IsValid(b) and Safe(b.GetFactionName, b) or nil
+function Dbg.BaseName(base)
+	if type(base) == "string" then return base end
+	return IsValid(base) and Safe(base.GetFactionName, base) or nil
 end
 
 --- Kind (D.Kinds), U unit table|nil, Base entity|name|nil (defaults to U.Base), Msg text, Data small table|nil.
@@ -40,7 +40,7 @@ function Dbg.Log(kind, u, base, message, data)
 end
 local Log = Dbg.Log
 
-local function XY(p) return p and { math.floor(p.x), math.floor(p.y), math.floor(p.z) } end
+local function XY(pos) return pos and { math.floor(pos.x), math.floor(pos.y), math.floor(pos.z) } end
 Dbg.XY = XY
 
 -- Dumps --------------------------------------------------------------------------------------------------------------
@@ -51,18 +51,18 @@ local function Snapshot(reason, unitId)
 	local meta = { map = game.GetMap(), reason = reason, time = os.date("%Y-%m-%d %H:%M:%S"), curtime = CurTime(), t0 = Dbg.T0 or 0,
 		version = PB.Version, events_total = Dbg.Ring.Seq, ring = Dbg.Ring.Size, unit = unitId }
 	local zones, bases = {}, {}
-	for _, z in ipairs(Safe(PB.Zones.All) or {}) do
-		local owner = Safe(z.GetOwnerBase, z)
-		zones[#zones + 1] = { name = Safe(z.GetZoneName, z), pos = XY(z:GetPos()), r = Safe(z.GetRadius, z), owner = Dbg.BaseName(owner) }
+	for _, zone in ipairs(Safe(PB.Zones.All) or {}) do
+		local owner = Safe(zone.GetOwnerBase, zone)
+		zones[#zones + 1] = { name = Safe(zone.GetZoneName, zone), pos = XY(zone:GetPos()), r = Safe(zone.GetRadius, zone), owner = Dbg.BaseName(owner) }
 	end
-	for _, b in ipairs(Safe(PB.ActiveBases) or {}) do
-		local c = Safe(b.GetFactionColor, b)
-		bases[#bases + 1] = { name = Dbg.BaseName(b), pos = XY(b:GetPos()), col = c and { math.floor(c.x * 255), math.floor(c.y * 255), math.floor(c.z * 255) }, points = Safe(b.GetPoints, b),
-			stats = b.PBState and b.PBState.Stats, last_error = b.PBState and b.PBState.LastError }
+	for _, base in ipairs(Safe(PB.ActiveBases) or {}) do
+		local color = Safe(base.GetFactionColor, base)
+		bases[#bases + 1] = { name = Dbg.BaseName(base), pos = XY(base:GetPos()), col = color and { math.floor(color.x * 255), math.floor(color.y * 255), math.floor(color.z * 255) }, points = Safe(base.GetPoints, base),
+			stats = base.PBState and base.PBState.Stats, last_error = base.PBState and base.PBState.LastError }
 	end
 	local tracks = {}
-	for id, t in pairs(Dbg.Tracks) do
-		if not unitId or id == unitId then tracks[tostring(id)] = { base = t.Base, role = t.Role, name = t.Name, dead = t.Dead, pts = t.Pts } end
+	for id, track in pairs(Dbg.Tracks) do
+		if not unitId or id == unitId then tracks[tostring(id)] = { base = track.Base, role = track.Role, name = track.Name, dead = track.Dead, pts = track.Pts } end
 	end
 	return { meta = meta, zones = zones, bases = bases, tracks = tracks, perf = Dbg.Perf(),
 		adapt = PB.Commander and PB.Commander.Buy and Safe(PB.Commander.Buy.Export, PB.Commander.Buy) }
@@ -70,17 +70,17 @@ end
 
 local function Write(name, payload, yield)
 	local rows = {}
-	local f = payload.filter
+	local filter = payload.filter
 	payload.filter = nil
-	local n = 0
-	Dbg.Ring:Each(function(s)
-		if not f or s.U == f then
-			n = n + 1
-			rows[n] = D.EventRow(s)
-			if yield and n % 256 == 0 then yield() end
+	local count = 0
+	Dbg.Ring:Each(function(ringEntry)
+		if not filter or ringEntry.U == filter then
+			count = count + 1
+			rows[count] = D.EventRow(ringEntry)
+			if yield and count % 256 == 0 then yield() end
 		end
 	end)
-	if f then for i = 1, #rows - UNIT_EVENTS do table.remove(rows, 1) end end
+	if filter then for i = 1, #rows - UNIT_EVENTS do table.remove(rows, 1) end end
 	payload.events = rows
 	local json = D.ToJSON(payload, yield)
 	file.CreateDir(DIR)
@@ -113,31 +113,31 @@ end
 
 -- Observer hooks (event-rate; one boolean test when off) ------------------------------------------------------------
 
-local function Track(u)
-	local t = Dbg.Tracks[u.Id]
-	if not t then
-		t = { Base = Dbg.BaseName(u.Base), Role = u.Role, Name = u.Entry and u.Entry.Name, Pts = {} }
-		Dbg.Tracks[u.Id] = t
+local function Track(unit)
+	local track = Dbg.Tracks[unit.Id]
+	if not track then
+		track = { Base = Dbg.BaseName(unit.Base), Role = unit.Role, Name = unit.Entry and unit.Entry.Name, Pts = {} }
+		Dbg.Tracks[unit.Id] = track
 	end
-	return t
+	return track
 end
 
-local function AddPoint(u, now)
-	local p = u.Pos
-	if not p then return end
-	local pts = Track(u).Pts
-	local n = #pts
-	pts[n + 1], pts[n + 2], pts[n + 3] = math.floor(p.x), math.floor(p.y), math.floor((now - (Dbg.T0 or 0)) * 10) / 10
-	if n + 3 >= TRACK_CAP * 3 then -- decimate: keep every other point, so long lives stay bounded but complete
+local function AddPoint(unit, now)
+	local pos = unit.Pos
+	if not pos then return end
+	local pts = Track(unit).Pts
+	local count = #pts
+	pts[count + 1], pts[count + 2], pts[count + 3] = math.floor(pos.x), math.floor(pos.y), math.floor((now - (Dbg.T0 or 0)) * 10) / 10
+	if count + 3 >= TRACK_CAP * 3 then -- decimate: keep every other point, so long lives stay bounded but complete
 		local out = {}
 		for i = 1, #pts, 6 do out[#out + 1], out[#out + 2], out[#out + 3] = pts[i], pts[i + 1], pts[i + 2] end
-		Dbg.Tracks[u.Id].Pts = out
+		Dbg.Tracks[unit.Id].Pts = out
 	end
 end
 
 local function PruneTracks()
 	local dead = {}
-	for id, t in pairs(Dbg.Tracks) do if t.Dead then dead[#dead + 1] = id end end
+	for id, track in pairs(Dbg.Tracks) do if track.Dead then dead[#dead + 1] = id end end
 	table.sort(dead)
 	for i = 1, #dead - TRACK_KEEP do Dbg.Tracks[dead[i]] = nil end
 end
@@ -153,52 +153,52 @@ local function DeathCause(u)
 	return "unknown (no damage recorded)"
 end
 
-hook.Add("PB_UnitReady", "PB_Debug", function(u)
-	if not Dbg.On or not u then return end
-	local name = u.Entry and u.Entry.Name or "?"
-	local p = XY(u.Pos)
-	Log("spawn", u, nil, string.format("%s %s ready at %s", tostring(u.Role), name, p and table.concat(p, " ") or "?"), { pos = p, price = u.Price })
+hook.Add("PB_UnitReady", "PB_Debug", function(unit)
+	if not Dbg.On or not unit then return end
+	local name = unit.Entry and unit.Entry.Name or "?"
+	local pos = XY(unit.Pos)
+	Log("spawn", unit, nil, string.format("%s %s ready at %s", tostring(unit.Role), name, pos and table.concat(pos, " ") or "?"), { pos = pos, price = unit.Price })
 	local buy = PB.Commander and PB.Commander.Buy
-	if u.BuyCtx and buy and buy.Stats then
-		local w = {}
-		for key, e in pairs(buy.Stats[u.BuyCtx] or {}) do w[tostring(key)] = { e.Win and math.floor(e.Win * 100) / 100, e.Lose and math.floor(e.Lose * 100) / 100 } end
-		local est = Safe(buy.Estimate, buy, u.BuyCtx, u.Entry and u.Entry.ID, 0.5)
-		Log("purchase", u, nil, string.format("bought %s for %s (%s, adapt estimate %.2f)", name, tostring(u.Price), u.BuyCtx, est or -1), { ctx = u.BuyCtx, est = est, weights = w })
+	if unit.BuyCtx and buy and buy.Stats then
+		local weights = {}
+		for key, entry in pairs(buy.Stats[unit.BuyCtx] or {}) do weights[tostring(key)] = { entry.Win and math.floor(entry.Win * 100) / 100, entry.Lose and math.floor(entry.Lose * 100) / 100 } end
+		local est = Safe(buy.Estimate, buy, unit.BuyCtx, unit.Entry and unit.Entry.ID, 0.5)
+		Log("purchase", unit, nil, string.format("bought %s for %s (%s, adapt estimate %.2f)", name, tostring(unit.Price), unit.BuyCtx, est or -1), { ctx = unit.BuyCtx, est = est, weights = weights })
 	end
-	Track(u)
+	Track(unit)
 end)
 
-hook.Add("PB_UnitDied", "PB_Debug", function(u, killer)
-	if not Dbg.On or not u then return end
-	local cause = DeathCause(u)
-	Log("death", u, nil, string.format("died after %.0f s: %s%s", CurTime() - (u.Spawned or CurTime()), cause, killer and (" (killer unit " .. tostring(killer.Id) .. ")") or ""),
-		{ pos = XY(u.Pos), killer = killer and killer.Id, health = u.Health, engine_dmg = u.EngineDmg, kills = u.Kills })
-	Track(u).Dead = true
+hook.Add("PB_UnitDied", "PB_Debug", function(unit, killer)
+	if not Dbg.On or not unit then return end
+	local cause = DeathCause(unit)
+	Log("death", unit, nil, string.format("died after %.0f s: %s%s", CurTime() - (unit.Spawned or CurTime()), cause, killer and (" (killer unit " .. tostring(killer.Id) .. ")") or ""),
+		{ pos = XY(unit.Pos), killer = killer and killer.Id, health = unit.Health, engine_dmg = unit.EngineDmg, kills = unit.Kills })
+	Track(unit).Dead = true
 	PruneTracks()
 	if Dbg.Stats.DeathDumps < MAX_DEATH_DUMPS then
 		Dbg.Stats.DeathDumps = Dbg.Stats.DeathDumps + 1
-		Dbg.Dump("death", u.Id)
+		Dbg.Dump("death", unit.Id)
 	end
 end)
 
-hook.Add("PB_UnitRecycled", "PB_Debug", function(u)
-	if not Dbg.On or not u then return end
-	if u.Stalled then Log("stall", u, nil, "liveness watchdog: wanted to move but went nowhere; recycling", { pos = XY(u.Pos) }) end
-	Log("recycle", u, nil, string.format("recycled at %.0f%% health (%s)", (u.Health or 0) * 100, u.Stalled and "stalled" or (u.Order and u.Order.Type or "no order")), { pos = XY(u.Pos) })
-	Track(u).Dead = true
+hook.Add("PB_UnitRecycled", "PB_Debug", function(unit)
+	if not Dbg.On or not unit then return end
+	if unit.Stalled then Log("stall", unit, nil, "liveness watchdog: wanted to move but went nowhere; recycling", { pos = XY(unit.Pos) }) end
+	Log("recycle", unit, nil, string.format("recycled at %.0f%% health (%s)", (unit.Health or 0) * 100, unit.Stalled and "stalled" or (unit.Order and unit.Order.Type or "no order")), { pos = XY(unit.Pos) })
+	Track(unit).Dead = true
 end)
 
-hook.Add("PB_ZoneCaptured", "PB_Debug", function(z, base)
-	if Dbg.On then Log("capture", nil, base, "captured " .. tostring(IsValid(z) and Safe(z.GetZoneName, z)), { pos = IsValid(z) and XY(z:GetPos()) }) end
+hook.Add("PB_ZoneCaptured", "PB_Debug", function(zone, base)
+	if Dbg.On then Log("capture", nil, base, "captured " .. tostring(IsValid(zone) and Safe(zone.GetZoneName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
 end)
-hook.Add("PB_ZoneLost", "PB_Debug", function(z, owner)
-	if Dbg.On then Log("lost", nil, owner, "lost " .. tostring(IsValid(z) and Safe(z.GetZoneName, z)), { pos = IsValid(z) and XY(z:GetPos()) }) end
+hook.Add("PB_ZoneLost", "PB_Debug", function(zone, owner)
+	if Dbg.On then Log("lost", nil, owner, "lost " .. tostring(IsValid(zone) and Safe(zone.GetZoneName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
 end)
-hook.Add("PB_SquadSpawned", "PB_Debug", function(s)
-	if Dbg.On and s then Log("squad", nil, s.Base, string.format("squad %s (%s) spawned, %d men", tostring(s.Id), tostring(s.Kind), s.Members and #s.Members or 0)) end
+hook.Add("PB_SquadSpawned", "PB_Debug", function(squad)
+	if Dbg.On and squad then Log("squad", nil, squad.Base, string.format("squad %s (%s) spawned, %d men", tostring(squad.Id), tostring(squad.Kind), squad.Members and #squad.Members or 0)) end
 end)
-hook.Add("PB_SquadWiped", "PB_Debug", function(s)
-	if Dbg.On and s then Log("squad", nil, s.Base, "squad " .. tostring(s.Id) .. " wiped") end
+hook.Add("PB_SquadWiped", "PB_Debug", function(squad)
+	if Dbg.On and squad then Log("squad", nil, squad.Base, "squad " .. tostring(squad.Id) .. " wiped") end
 end)
 hook.Add("PB_ATLaunched", "PB_Debug", function(npc, u)
 	if Dbg.On then Log("missile", u, IsValid(npc) and npc.PB_Base, "AT missile launched at unit " .. tostring(u and u.Id), { from = IsValid(npc) and XY(npc:GetPos()) }) end
@@ -243,61 +243,61 @@ end)
 
 local Cursor, NextPlan, PlanSig, NextTrack = 1, 0, {}, 0
 
-local function OrderText(o)
-	if not o then return "none" end
-	local z = IsValid(o.Zone) and Safe(o.Zone.GetZoneName, o.Zone)
-	return tostring(o.Type) .. (z and (" " .. z) or "")
+local function OrderText(order)
+	if not order then return "none" end
+	local zoneName = IsValid(order.Zone) and Safe(order.Zone.GetZoneName, order.Zone)
+	return tostring(order.Type) .. (zoneName and (" " .. zoneName) or "")
 end
 
-local function PathLen(p)
-	local l = 0
-	for i = 2, #p do l = l + p[i]:Distance(p[i - 1]) end
-	return l
+local function PathLen(path)
+	local len = 0
+	for i = 2, #path do len = len + path[i]:Distance(path[i - 1]) end
+	return len
 end
 
-local function TargetText(t)
-	if not t then return "none" end
-	if t.Unit then return "unit " .. tostring(t.Unit.Id) end
-	if IsValid(t.Ply) then return "player " .. t.Ply:Nick() end
-	if IsValid(t.Npc) then return "npc " .. t.Npc:GetClass() end
-	if t.Con then return "contraption" end
+local function TargetText(target)
+	if not target then return "none" end
+	if target.Unit then return "unit " .. tostring(target.Unit.Id) end
+	if IsValid(target.Ply) then return "player " .. target.Ply:Nick() end
+	if IsValid(target.Npc) then return "npc " .. target.Npc:GetClass() end
+	if target.Con then return "contraption" end
 	return "?"
 end
 
-local function PollUnit(u, now, sample)
-	local w = Dbg.Watch[u]
-	if not w then w = {} Dbg.Watch[u] = w end
-	local o = u.Order
-	if o ~= w.Order or (o and o.Type ~= w.OType) then
-		w.Order, w.OType = o, o and o.Type
-		Log("order", u, nil, "order -> " .. OrderText(o) .. (o and o.Pos and u.Pos and string.format(" (%.0f u away)", o.Pos:Distance(u.Pos)) or ""), o and { goal = XY(o.Pos) })
+local function PollUnit(unit, now, sample)
+	local watch = Dbg.Watch[unit]
+	if not watch then watch = {} Dbg.Watch[unit] = watch end
+	local order = unit.Order
+	if order ~= watch.Order or (order and order.Type ~= watch.OType) then
+		watch.Order, watch.OType = order, order and order.Type
+		Log("order", unit, nil, "order -> " .. OrderText(order) .. (order and order.Pos and unit.Pos and string.format(" (%.0f u away)", order.Pos:Distance(unit.Pos)) or ""), order and { goal = XY(order.Pos) })
 	end
-	if u.Path ~= w.Path and u.Path then
-		w.Path = u.Path
-		local n = #u.Path
-		Log("path", u, nil, n <= 1 and "no graph route: driving straight at the goal" or string.format("route: %d waypoints, %.0f u", n, PathLen(u.Path)))
+	if unit.Path ~= watch.Path and unit.Path then
+		watch.Path = unit.Path
+		local waypoints = #unit.Path
+		Log("path", unit, nil, waypoints <= 1 and "no graph route: driving straight at the goal" or string.format("route: %d waypoints, %.0f u", waypoints, PathLen(unit.Path)))
 	end
-	if u.Target ~= w.Target then
-		w.Target = u.Target
-		if u.Target then Log("target", u, nil, "target -> " .. TargetText(u.Target)) end
+	if unit.Target ~= watch.Target then
+		watch.Target = unit.Target
+		if unit.Target then Log("target", unit, nil, "target -> " .. TargetText(unit.Target)) end
 	end
-	local sc = u.StuckCount or 0
-	if sc > (w.Stuck or 0) then Log("stall", u, nil, string.format("stuck (attempt %d), recovering", sc), { pos = XY(u.Pos) }) end
-	w.Stuck = sc
-	if sample then AddPoint(u, now) end
+	local stuckCount = unit.StuckCount or 0
+	if stuckCount > (watch.Stuck or 0) then Log("stall", unit, nil, string.format("stuck (attempt %d), recovering", stuckCount), { pos = XY(unit.Pos) }) end
+	watch.Stuck = stuckCount
+	if sample then AddPoint(unit, now) end
 end
 
 local function PlanText(base, items)
 	local count, keys = {}, {}
-	for _, u in ipairs(items) do
-		if u.Alive and u.Base == base then
-			local k = OrderText(u.Order)
-			if not count[k] then count[k] = 0 keys[#keys + 1] = k end
-			count[k] = count[k] + 1
+	for _, unit in ipairs(items) do
+		if unit.Alive and unit.Base == base then
+			local key = OrderText(unit.Order)
+			if not count[key] then count[key] = 0 keys[#keys + 1] = key end
+			count[key] = count[key] + 1
 		end
 	end
 	table.sort(keys)
-	for i, k in ipairs(keys) do keys[i] = k .. " x" .. count[k] end
+	for i, key in ipairs(keys) do keys[i] = key .. " x" .. count[key] end
 	return table.concat(keys, ", ")
 end
 
@@ -308,22 +308,22 @@ local function Poll(now)
 	if sample then NextTrack = now + 2 end
 	for _ = 1, #items do
 		if Cursor > #items then Cursor = 1 end
-		local u = items[Cursor]
+		local unit = items[Cursor]
 		Cursor = Cursor + 1
-		if u and u.Activated then PollUnit(u, now, sample) end
+		if unit and unit.Activated then PollUnit(unit, now, sample) end
 		if not PB.Sched.HasBudget() then break end
 	end
 	if now >= NextPlan then
 		NextPlan = now + 2
-		for _, b in ipairs(Safe(PB.ActiveBases) or {}) do
-			local sig = PlanText(b, items)
-			if sig ~= PlanSig[b] then
-				PlanSig[b] = sig
-				Log("plan", nil, b, "plan: " .. (sig == "" and "no units" or sig))
+		for _, base in ipairs(Safe(PB.ActiveBases) or {}) do
+			local sig = PlanText(base, items)
+			if sig ~= PlanSig[base] then
+				PlanSig[base] = sig
+				Log("plan", nil, base, "plan: " .. (sig == "" and "no units" or sig))
 			end
-			local s = b.PBState
-			if s and s.LastError ~= nil and s.LastError ~= (Dbg.Watch[b] or {}).Err then Log("spawn", nil, b, "spawn failed: " .. tostring(s.LastError)) end
-			Dbg.Watch[b] = { Err = s and s.LastError }
+			local state = base.PBState
+			if state and state.LastError ~= nil and state.LastError ~= (Dbg.Watch[base] or {}).Err then Log("spawn", nil, base, "spawn failed: " .. tostring(state.LastError)) end
+			Dbg.Watch[base] = { Err = state and state.LastError }
 		end
 	end
 	Dbg.Stats.CostMs = Dbg.Stats.CostMs + ((SysTime() - t0) * 1000 - Dbg.Stats.CostMs) * 0.05
@@ -333,40 +333,40 @@ end
 
 local Reported = {}
 
-local function Count(t) local n = 0 for _ in pairs(t or {}) do n = n + 1 if n > 100000 then break end end return n end
+local function Count(tbl) local total = 0 for _ in pairs(tbl or {}) do total = total + 1 if total > 100000 then break end end return total end
 
 function Dbg.BuildCtx(now)
 	local ctx = { Now = now, Units = {}, Bases = {}, SlowTasks = {}, Sizes = {} }
-	for _, u in ipairs(PB.Units and PB.Units.List or {}) do
+	for _, unit in ipairs(PB.Units and PB.Units.List or {}) do
 		local valid = 0
-		for _, e in ipairs(u.Ents or {}) do if IsValid(e) then valid = valid + 1 end end
-		ctx.Units[#ctx.Units + 1] = { Id = u.Id, Alive = u.Alive and u.Activated, Ents = u.Ents and #u.Ents or 0, ValidEnts = valid,
-			Order = u.Order and u.Order.Type, HasPath = u.Path ~= nil and not u.PathPending, PathPending = u.PathPending }
+		for _, ent in ipairs(unit.Ents or {}) do if IsValid(ent) then valid = valid + 1 end end
+		ctx.Units[#ctx.Units + 1] = { Id = unit.Id, Alive = unit.Alive and unit.Activated, Ents = unit.Ents and #unit.Ents or 0, ValidEnts = valid,
+			Order = unit.Order and unit.Order.Type, HasPath = unit.Path ~= nil and not unit.PathPending, PathPending = unit.PathPending }
 	end
-	for _, b in ipairs(Safe(PB.ActiveBases) or {}) do ctx.Bases[#ctx.Bases + 1] = { Name = Dbg.BaseName(b), Points = Safe(b.GetPoints, b) } end
+	for _, base in ipairs(Safe(PB.ActiveBases) or {}) do ctx.Bases[#ctx.Bases + 1] = { Name = Dbg.BaseName(base), Points = Safe(base.GetPoints, base) } end
 	local live, orphans = {}, 0
-	for _, s in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do live[s] = true end
-	for _, e in ipairs(ents.FindByClass("npc_*")) do
-		if e.PB_Squad ~= nil and not live[e.PB_Squad] then orphans = orphans + 1 end
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do live[squad] = true end
+	for _, ent in ipairs(ents.FindByClass("npc_*")) do
+		if ent.PB_Squad ~= nil and not live[ent.PB_Squad] then orphans = orphans + 1 end
 	end
 	ctx.Orphans = orphans
-	for _, s in ipairs(PB.Sched.Stats.Slow or {}) do
-		if now - (s.At or 0) < 60 then
-			local name = (s.JobMs or 0) > (s.TaskMs or 0) and ("job " .. tostring(s.Job)) or ("task " .. tostring(s.Task))
-			if (s.UnitsMs or 0) > math.max(s.JobMs or 0, s.TaskMs or 0) then name = "unit pump" end
+	for _, slow in ipairs(PB.Sched.Stats.Slow or {}) do
+		if now - (slow.At or 0) < 60 then
+			local name = (slow.JobMs or 0) > (slow.TaskMs or 0) and ("job " .. tostring(slow.Job)) or ("task " .. tostring(slow.Task))
+			if (slow.UnitsMs or 0) > math.max(slow.JobMs or 0, slow.TaskMs or 0) then name = "unit pump" end
 			ctx.SlowTasks[name] = (ctx.SlowTasks[name] or 0) + 1
 		end
 	end
-	local nav, v, inf = PB.Nav or {}, PB.Vehicles or {}, PB.Infantry or {}
-	local sz = ctx.Sizes
-	sz["PB.Units.List"] = PB.Units and #PB.Units.List or 0
-	sz["PB.Nav.Queue"] = nav.Queue and #nav.Queue or 0
-	sz["PB.Sched.Jobs"] = #PB.Sched.Jobs
-	sz["PB.Sched.Tasks"] = Count(PB.Sched.Tasks)
-	sz["PB.Vehicles.Queue"] = v.Queue and #v.Queue or 0
-	sz["PB.Infantry.Squads"] = inf.Squads and #inf.Squads or 0
-	sz["PB.Infantry.Missiles"] = inf.Missiles and #inf.Missiles or 0
-	sz["PB.Debug.Tracks"] = Count(Dbg.Tracks)
+	local nav, vehicles, infantry = PB.Nav or {}, PB.Vehicles or {}, PB.Infantry or {}
+	local sizes = ctx.Sizes
+	sizes["PB.Units.List"] = PB.Units and #PB.Units.List or 0
+	sizes["PB.Nav.Queue"] = nav.Queue and #nav.Queue or 0
+	sizes["PB.Sched.Jobs"] = #PB.Sched.Jobs
+	sizes["PB.Sched.Tasks"] = Count(PB.Sched.Tasks)
+	sizes["PB.Vehicles.Queue"] = vehicles.Queue and #vehicles.Queue or 0
+	sizes["PB.Infantry.Squads"] = infantry.Squads and #infantry.Squads or 0
+	sizes["PB.Infantry.Missiles"] = infantry.Missiles and #infantry.Missiles or 0
+	sizes["PB.Debug.Tracks"] = Count(Dbg.Tracks)
 	return ctx
 end
 
@@ -374,12 +374,12 @@ local function CheckInvariants(now)
 	local t0 = SysTime()
 	local ctx = Safe(Dbg.BuildCtx, now)
 	if not ctx then return end
-	for _, f in ipairs(D.CheckInvariants(ctx, Dbg.State)) do
-		if now - (Reported[f.Key] or -1e9) > 60 then
-			Reported[f.Key] = now
+	for _, finding in ipairs(D.CheckInvariants(ctx, Dbg.State)) do
+		if now - (Reported[finding.Key] or -1e9) > 60 then
+			Reported[finding.Key] = now
 			Dbg.Stats.Findings = Dbg.Stats.Findings + 1
-			Log("invariant", f.Unit and { Id = f.Unit } or nil, nil, f.Msg .. " -- suspected: " .. f.Cause)
-			MsgN("[PB-debug] INVARIANT " .. f.Msg .. " -- suspected cause: " .. f.Cause)
+			Log("invariant", finding.Unit and { Id = finding.Unit } or nil, nil, finding.Msg .. " -- suspected: " .. finding.Cause)
+			MsgN("[PB-debug] INVARIANT " .. finding.Msg .. " -- suspected cause: " .. finding.Cause)
 		end
 	end
 	Dbg.Stats.CheckMs = (SysTime() - t0) * 1000
@@ -388,14 +388,14 @@ end
 -- Perf snapshot (also used by pb_debug_perf) ----------------------------------------------------------------------------
 
 function Dbg.Perf()
-	local s = PB.Sched.Stats
+	local stats = PB.Sched.Stats
 	local tasks = {}
-	for name, t in pairs(PB.Sched.Tasks) do tasks[#tasks + 1] = name .. "@" .. tostring(t.Interval) end
+	for name, task in pairs(PB.Sched.Tasks) do tasks[#tasks + 1] = name .. "@" .. tostring(task.Interval) end
 	table.sort(tasks)
 	local jobs = {}
-	for _, j in ipairs(PB.Sched.Jobs) do jobs[#jobs + 1] = j.Name end
-	return { avg_ms = s.AvgMs, peak_ms = s.PeakMs, p50 = PB.Sched.Percentile(0.5), p99 = PB.Sched.Percentile(0.99), ticks = s.Ticks,
-		budget_ms = PB.CV.BudgetMs:GetFloat(), tasks = tasks, jobs = jobs, slow = s.Slow, paste = PB.Vehicles and PB.Vehicles.PasteStats,
+	for _, job in ipairs(PB.Sched.Jobs) do jobs[#jobs + 1] = job.Name end
+	return { avg_ms = stats.AvgMs, peak_ms = stats.PeakMs, p50 = PB.Sched.Percentile(0.5), p99 = PB.Sched.Percentile(0.99), ticks = stats.Ticks,
+		budget_ms = PB.CV.BudgetMs:GetFloat(), tasks = tasks, jobs = jobs, slow = stats.Slow, paste = PB.Vehicles and PB.Vehicles.PasteStats,
 		recorder_ms = Dbg.Stats.CostMs, invariant_ms = Dbg.Stats.CheckMs, lua_kb = math.floor(collectgarbage("count")) }
 end
 

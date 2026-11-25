@@ -22,32 +22,32 @@ local AFFINITY = {
 }
 
 local function State(base)
-	local s = base.PBState
-	s.Pending = s.Pending or 0
-	s.ReplanAt = s.ReplanAt or 0
-	return s
+	local state = base.PBState
+	state.Pending = state.Pending or 0
+	state.ReplanAt = state.ReplanAt or 0
+	return state
 end
 
 function Cmd.Replan(base)
 	if IsValid(base) and base.PBState then base.PBState.ReplanAt = 0 end
 end
 
-local function ReplanAll() for _, b in ipairs(PB.ActiveBases()) do Cmd.Replan(b) end end
+local function ReplanAll() for _, base in ipairs(PB.ActiveBases()) do Cmd.Replan(base) end end
 hook.Add("PB_ZoneCaptured", "PB_Cmd", ReplanAll)
 hook.Add("PB_ZoneLost", "PB_Cmd", ReplanAll)
-hook.Add("PB_UnitDied", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
-hook.Add("PB_UnitReady", "PB_Cmd", function(u) Cmd.Replan(u.Base) end)
+hook.Add("PB_UnitDied", "PB_Cmd", function(unit) Cmd.Replan(unit.Base) end)
+hook.Add("PB_UnitReady", "PB_Cmd", function(unit) Cmd.Replan(unit.Base) end)
 
 -- Production --------------------------------------------------------------------------------------
 
 --- True when this vehicle type's own brain record (sv_brain.lua, saved per map) shows it almost never reaches its goals
 --- here: at least 6 reach attempts and under 15 % success. Such a type is not bought while better ones exist.
-local function PoorMover(e)
-	local rec = PB.Brain and PB.Brain.Store and PB.Brain.Store["veh:" .. tostring(e.ID or e.Name)]
-	local r = rec and rec.reach
-	if not r then return false end
+local function PoorMover(entry)
+	local rec = PB.Brain and PB.Brain.Store and PB.Brain.Store["veh:" .. tostring(entry.ID or entry.Name)]
+	local reach = rec and rec.reach
+	if not reach then return false end
 	local tries, wins = 0, 0
-	for _, t in pairs(r) do tries, wins = tries + (t.Tries or 0), wins + (t.Wins or 0) end
+	for _, record in pairs(reach) do tries, wins = tries + (record.Tries or 0), wins + (record.Wins or 0) end
 	return tries >= 6 and wins / tries < 0.15
 end
 
@@ -55,15 +55,15 @@ local function Roster(base)
 	local out = {}
 	local allowed = base.PBState.Roster
 	local restricted = next(allowed) ~= nil
-	for id, e in pairs(V.Library) do
-		if e.Enabled and not e.Error and not e.Paper and not V.Immobile(e) and not PoorMover(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
+	for id, entry in pairs(V.Library) do
+		if entry.Enabled and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
 	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
 	local starved = #out == 0
 	if starved then
-		for id, e in pairs(V.Library) do
-			if e.Enabled and not V.Immobile(e) and not Units.Struck(e) and e.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = e end
+		for id, entry in pairs(V.Library) do
+			if entry.Enabled and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 		end
 	end
 	return out, starved
@@ -91,19 +91,19 @@ local function Reassign(base, s, mine, now, r)
 		local points = base:GetPoints()
 		if points < Quota.UPGRADE_RICH or not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
 		top = 0
-		for _, e in ipairs(Roster(base)) do local p = V.Price(e) if p <= points and p > top then top = p end end
+		for _, entry in ipairs(Roster(base)) do local price = V.Price(entry) if price <= points and price > top then top = price end end
 		why, maxP = "upgrade", top / Quota.UPGRADE_GAIN
 	end
-	local u = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, maxP, keep)
-	if not u then return end
+	local victim = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, maxP, keep)
+	if not victim then return end
 	s.Stats[STAT[why]] = (s.Stats[STAT[why]] or 0) + 1
-	local name = tostring(u.Entry and u.Entry.Name or "a vehicle")
+	local name = tostring(victim.Entry and victim.Entry.Name or "a vehicle")
 	if why == "upgrade" then
-		s.UpgradeMin = V.Price(u.Entry) * Quota.UPGRADE_GAIN
-		print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(u.Entry), top, base:GetPoints()))
+		s.UpgradeMin = V.Price(victim.Entry) * Quota.UPGRADE_GAIN
+		print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(victim.Entry), top, base:GetPoints()))
 	elseif why == "trade" then print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), name))
 	else print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - Quota.HotBonus(base) - share, share)) end
-	u:Recycle()
+	victim:Recycle()
 end
 Cmd.Reassign = Reassign
 
@@ -120,14 +120,14 @@ local function Produce(base, s, focus, live, now, r)
 	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
 	local points = base:GetPoints()
 	local best, bestScore, dream, dreamScore = nil, 0, nil, 0
-	for _, e in ipairs(options) do
-		local role = V.Role(e)
-		local score = (AFFINITY[want][role] or 0.3) * math.sqrt(V.Power(e))
-		local price = V.Price(e)
+	for _, entry in ipairs(options) do
+		local role = V.Role(entry)
+		local score = (AFFINITY[want][role] or 0.3) * math.sqrt(V.Power(entry))
+		local price = V.Price(entry)
 		if price <= points then
-			if score > bestScore then best, bestScore = e, score end
+			if score > bestScore then best, bestScore = entry, score end
 		elseif score > dreamScore then
-			dream, dreamScore = e, score
+			dream, dreamScore = entry, score
 		end
 	end
 
@@ -141,15 +141,15 @@ local function Produce(base, s, focus, live, now, r)
 
 	-- Adaptive purchase: among everything affordable, pick by what has worked for this role (the Score is the prior).
 	local cands = {}
-	for _, e in ipairs(options) do
-		if V.Price(e) <= points then
-			cands[#cands + 1] = { Key = e.ID, Prior = math.min(0.95, 0.15 + 0.8 * (AFFINITY[want][V.Role(e)] or 0.3) * math.sqrt(V.Power(e)) / math.max(bestScore, 1e-6)), Entry = e }
+	for _, entry in ipairs(options) do
+		if V.Price(entry) <= points then
+			cands[#cands + 1] = { Key = entry.ID, Prior = math.min(0.95, 0.15 + 0.8 * (AFFINITY[want][V.Role(entry)] or 0.3) * math.sqrt(V.Power(entry)) / math.max(bestScore, 1e-6)), Entry = entry }
 		end
 	end
 	local buyCtx = "role:" .. want
 	local pick = Cmd.Buy:Choose(buyCtx, cands)
 	if pick then
-		for _, c in ipairs(cands) do if c.Key == pick then best = c.Entry break end end
+		for _, cand in ipairs(cands) do if cand.Key == pick then best = cand.Entry break end end
 	end
 
 	local price = V.Price(best)
@@ -167,8 +167,8 @@ local function Produce(base, s, focus, live, now, r)
 			s.Pending = math.max(0, s.Pending - 1)
 			s.Stats.Spawned = s.Stats.Spawned + 1
 			s.LastError = nil -- a success clears the last failure, so the base no longer reports a stale one
-			local u = Units.Create(base, best, items, controllers)
-			if u then u.BuyCtx, u.BuyPlan, u.BuyCls = buyCtx, r and r.Plan, r and r.WantCls end
+			local unit = Units.Create(base, best, items, controllers)
+			if unit then unit.BuyCtx, unit.BuyPlan, unit.BuyCls = buyCtx, r and r.Plan, r and r.WantCls end
 		end,
 		OnFail = function(err)
 			s.Pending = math.max(0, s.Pending - 1)
@@ -184,8 +184,8 @@ end
 
 local function RolesOf(base)
 	local out, seen = {}, {}
-	for _, e in ipairs(Roster(base)) do
-		local role = V.Role(e)
+	for _, entry in ipairs(Roster(base)) do
+		local role = V.Role(entry)
 		if not seen[role] then seen[role] = true out[#out + 1] = role end
 	end
 	-- Infantry competes with the vehicle roles on learned cost-efficiency (Gen.Counter); a "INF" want fills vehicle slots
@@ -199,53 +199,53 @@ end
 -- Doctrines the other bases' generals already play (Gen.PickDoctrine skips them while another is left).
 local function DoctrinesInUse(base)
 	local taken = {}
-	for _, b in ipairs(PB.ActiveBases()) do
-		local g = b ~= base and b.PBState and b.PBState.General
-		if g and g.Doctrine then taken[g.Doctrine] = true end
+	for _, other in ipairs(PB.ActiveBases()) do
+		local general = other ~= base and other.PBState and other.PBState.General
+		if general and general.Doctrine then taken[general.Doctrine] = true end
 	end
 	return taken
 end
 
-local function Strategize(base, s, mine)
-	local g = s.General
+local function Strategize(base, state, mine)
+	local g = state.General
 	if not g then
 		local name = base:GetFactionName()
-		g = PB.General.New({ Name = name, LossCh = PB.Field.LossOf(base), Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(m) MsgN("[PB] general " .. name .. ": " .. m) end })
+		g = PB.General.New({ Name = name, LossCh = PB.Field.LossOf(base), Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[PB] general " .. name .. ": " .. message) end })
 		g.Log("doctrine " .. g.Doctrine)
 		local line = PB.General.DoctrineText[g.Doctrine]
 		if line and PB.Notify then PB.Notify(name .. "'s general " .. line .. ".", Color(220, 220, 160)) end
-		s.General = g
+		state.General = g
 	end
-	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a general made before banter existed (Lua refresh)
+	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a g made before banter existed (Lua refresh)
 		g.Intent, g.IntentBase = function(kind, zone) if PB.Banter then PB.Banter.Intent(base, kind, zone) end end, base
 	end
-	local r = g:Think(PB.Intel.World(base, mine, RolesOf(base)))
-	for _, o in ipairs(r.Orders) do
-		local u = o.Unit.Ref
-		if u and u.Alive and PB.Units.Commandable(u) then u:SetOrder({ Type = o.Type, Zone = o.Zone and o.Zone.Ent or nil, Pos = Vector(o.X, o.Y, o.Z), Task = o.Task }) end
+	local genResult = g:Think(PB.Intel.World(base, mine, RolesOf(base)))
+	for _, order in ipairs(genResult.Orders) do
+		local unit = order.Unit.Ref
+		if unit and unit.Alive and PB.Units.Commandable(unit) then unit:SetOrder({ Type = order.Type, Zone = order.Zone and order.Zone.Ent or nil, Pos = Vector(order.X, order.Y, order.Z), Task = order.Task }) end
 	end
-	if r.Strike and PB.Strike then PB.Strike.Decide(base, r.Strike, CurTime()) end -- off-map fire on a launched assault
+	if genResult.Strike and PB.Strike then PB.Strike.Decide(base, genResult.Strike, CurTime()) end -- off-map fire on a launched assault
 	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.
 	local main = g.Main
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")
 	local ply = huntId and Player(tonumber(huntId))
-	s.HuntTarget = IsValid(ply) and ply or nil
+	state.HuntTarget = IsValid(ply) and ply or nil
 	-- A hunt objective has a position but no zone entity: its position goes to the squads separately (Inf.AssignSpare).
-	local hunt = r.Target and not r.Target.Ent and r.Target.Hunt and r.Target.Pos or nil
-	return r, r.Target and r.Target.Ent or r.Rally and r.Rally.Ent, hunt
+	local hunt = genResult.Target and not genResult.Target.Ent and genResult.Target.Hunt and genResult.Target.Pos or nil
+	return genResult, genResult.Target and genResult.Target.Ent or genResult.Rally and genResult.Rally.Ent, hunt
 end
 
 --- Per-base general summary for probes and the menu: plan, army, reserve, counters and the exchange in cost units.
 function Cmd.GeneralStats()
 	local out = {}
-	for _, b in ipairs(PB.ActiveBases()) do
-		local g = b.PBState and b.PBState.General
-		if g then
-			local st = g.Stats
-			out[b:GetFactionName()] = { plan = g.Plan, want = g.Want, vs = g.WantCls, army = g.Army, reserve = g.ResCost,
-				assaults = st.Assaults, fallbacks = st.Fallbacks, letgo = st.Abandons, switches = st.Switches, groups = st.Groups,
-				orders = st.Orders, evades = st.Evades, killed = st.KilledCost, lost = st.LostCost,
-				exchange = st.LostCost > 0 and math.Round(st.KilledCost / st.LostCost, 2) or nil, plans = st.Plans }
+	for _, base in ipairs(PB.ActiveBases()) do
+		local general = base.PBState and base.PBState.General
+		if general then
+			local stats = general.Stats
+			out[base:GetFactionName()] = { plan = general.Plan, want = general.Want, vs = general.WantCls, army = general.Army, reserve = general.ResCost,
+				assaults = stats.Assaults, fallbacks = stats.Fallbacks, letgo = stats.Abandons, switches = stats.Switches, groups = stats.Groups,
+				orders = stats.Orders, evades = stats.Evades, killed = stats.KilledCost, lost = stats.LostCost,
+				exchange = stats.LostCost > 0 and math.Round(stats.KilledCost / stats.LostCost, 2) or nil, plans = stats.Plans }
 		end
 	end
 	return out
@@ -291,18 +291,18 @@ PB.Sched.Every("commander", 1, function(now)
 end)
 
 -- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).
-hook.Add("PB_UnitDied", "PB_CmdLearn", function(u, killer)
+hook.Add("PB_UnitDied", "PB_CmdLearn", function(unit, killer)
 	-- Dead within seconds of driving off with no enemy involved: the vehicle breaks itself on this map (a dupe whose
 	-- suspension or links fail). It counts as undrivable here, so after a few the roster stops offering it (V.Immobile).
-	if not killer and u.ActivatedAt and CurTime() - u.ActivatedAt < SELF_DEATH_WINDOW and u.Entry then
-		PB.Vehicles.DriveReport(u.Entry, 0, "unit:" .. tostring(u.Id))
+	if not killer and unit.ActivatedAt and CurTime() - unit.ActivatedAt < SELF_DEATH_WINDOW and unit.Entry then
+		PB.Vehicles.DriveReport(unit.Entry, 0, "unit:" .. tostring(unit.Id))
 	end
-	if not u.BuyCtx or not u.Entry or not u.Entry.ID then return end
-	local life = math.max(0, CurTime() - (u.Spawned or CurTime()))
-	Cmd.Buy:Report(u.BuyCtx, u.Entry.ID, math.min(1, life / 180 * 0.6 + math.min(u.Kills or 0, 2) * 0.2), "unit:" .. tostring(u.Id))
+	if not unit.BuyCtx or not unit.Entry or not unit.Entry.ID then return end
+	local life = math.max(0, CurTime() - (unit.Spawned or CurTime()))
+	Cmd.Buy:Report(unit.BuyCtx, unit.Entry.ID, math.min(1, life / 180 * 0.6 + math.min(unit.Kills or 0, 2) * 0.2), "unit:" .. tostring(unit.Id))
 end)
 
 -- A unit the liveness watchdog recycled never got anywhere: that purchase failed outright.
-hook.Add("PB_UnitRecycled", "PB_CmdLearn", function(u)
-	if u.Stalled and u.BuyCtx and u.Entry and u.Entry.ID then Cmd.Buy:Report(u.BuyCtx, u.Entry.ID, 0, "unit:" .. tostring(u.Id)) end
+hook.Add("PB_UnitRecycled", "PB_CmdLearn", function(unit)
+	if unit.Stalled and unit.BuyCtx and unit.Entry and unit.Entry.ID then Cmd.Buy:Report(unit.BuyCtx, unit.Entry.ID, 0, "unit:" .. tostring(unit.Id)) end
 end)

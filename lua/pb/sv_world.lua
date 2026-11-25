@@ -9,25 +9,25 @@ local Inf = PB.Infantry
 local CHECK_S, FEET_UP, GROUND_MAX = 2, 16, 80
 local Probe = Vector()
 
-local function Inside(p)
-	Probe:SetUnpacked(p.x, p.y, p.z + FEET_UP) -- feet stand on the floor's surface
+local function Inside(pos)
+	Probe:SetUnpacked(pos.x, pos.y, pos.z + FEET_UP) -- feet stand on the floor's surface
 	return util.IsInWorld(Probe)
 end
 
 --- One pass over squads ({ Members = { soldier, ... } }).
 function Inf.WorldCheck(squads)
-	for _, sq in ipairs(squads) do
-		for _, m in ipairs(sq.Members or {}) do
-			if IsValid(m) then
-				local p = m:GetPos()
-				if Inside(p) then
-					local g = m.PB_LastGood
-					if g then g:SetUnpacked(p.x, p.y, p.z) else m.PB_LastGood = Vector(p.x, p.y, p.z) end
-				elseif m.PB_LastGood then
+	for _, squad in ipairs(squads) do
+		for _, soldier in ipairs(squad.Members or {}) do
+			if IsValid(soldier) then
+				local pos = soldier:GetPos()
+				if Inside(pos) then
+					local lastGood = soldier.PB_LastGood
+					if lastGood then lastGood:SetUnpacked(pos.x, pos.y, pos.z) else soldier.PB_LastGood = Vector(pos.x, pos.y, pos.z) end
+				elseif soldier.PB_LastGood then
 					Inf.Unvoided = (Inf.Unvoided or 0) + 1
-					m:SetPos(m.PB_LastGood)
+					soldier:SetPos(soldier.PB_LastGood)
 				else
-					m:Remove()
+					soldier:Remove()
 				end
 			end
 		end
@@ -37,15 +37,15 @@ end
 --- Vehicles: two failed checks in a row (a hull clipping into terrain for a moment is not lost) and it is recycled. A
 --- ghost is not judged: it has no physics, its straight legs may cut a corner, and Settle places it on clear ground.
 function Inf.WorldCheckUnits(list)
-	for _, u in ipairs(list) do
-		if u.Alive and u.Activated and u.Pos and not u.Inserted and not u.Ghost then
-			if Inside(u.Pos) then
-				u.VoidChecks = 0
+	for _, unit in ipairs(list) do
+		if unit.Alive and unit.Activated and unit.Pos and not unit.Inserted and not unit.Ghost then
+			if Inside(unit.Pos) then
+				unit.VoidChecks = 0
 			else
-				u.VoidChecks = (u.VoidChecks or 0) + 1
-				if u.VoidChecks >= 2 then
-					MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=out_of_world at %d,%d,%d", u.Id or 0, tostring(u.Entry and u.Entry.Name), u.Pos.x, u.Pos.y, u.Pos.z))
-					u:Recycle()
+				unit.VoidChecks = (unit.VoidChecks or 0) + 1
+				if unit.VoidChecks >= 2 then
+					MsgN(string.format("[PB-stall] RECYCLE unit %d %s why=out_of_world at %d,%d,%d", unit.Id or 0, tostring(unit.Entry and unit.Entry.Name), unit.Pos.x, unit.Pos.y, unit.Pos.z))
+					unit:Recycle()
 				end
 			end
 		end

@@ -20,9 +20,9 @@ for group, names in pairs({
 		"ghost_travel", "budget_ms", "governor", "vnav" },
 	debug = { "debug_draw", "debug_record" },
 	maintenance = { "nav_source", "compat_patches" },
-}) do for _, n in ipairs(names) do GROUP_OF[n] = group end end
-for _, n in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
-	"infantry_engine" }) do APPLY_OF[n] = "new" end
+}) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
+for _, name in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
+	"infantry_engine" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
 local QUIET = { perf = true, debug = true, maintenance = true }
 
@@ -30,10 +30,10 @@ PB.Convars = PB.Convars or {}
 PB.CVInfo = PB.CVInfo or {}
 local function Var(name, default, help, min, max)
 	local group = GROUP_OF[name]
-	local cv = CreateConVar("pb_" .. name, tostring(default), QUIET[group] and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
-	PB.Convars[name] = cv
+	local convar = CreateConVar("pb_" .. name, tostring(default), QUIET[group] and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
+	PB.Convars[name] = convar
 	PB.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = group, Apply = APPLY_OF[name] or "live" }
-	return cv
+	return convar
 end
 
 PB.CV = {
@@ -165,14 +165,14 @@ PB.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", s
 
 local Types, Aliases = PB.Types, PB.TypeAliases
 
-function PB.NormalizeType(t)
-	if not isstring(t) then return end
-	if Types[t] then return t end
-	return Aliases[string.lower(t)]
+function PB.NormalizeType(typeName)
+	if not isstring(typeName) then return end
+	if Types[typeName] then return typeName end
+	return Aliases[string.lower(typeName)]
 end
 
-function PB.TypeTraits(t)
-	return Types[t] or Types.MBT
+function PB.TypeTraits(typeName)
+	return Types[typeName] or Types.MBT
 end
 
 -- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
@@ -205,26 +205,26 @@ PB.Net = {
 --- keys come from PB's own tables, so the cap only guards against a leak.
 local Phrase, PhraseLang, PhraseN, CACHE_MAX = {}, nil, 0, 1024
 function PB.L(key, default, ...)
-	local s = default
+	local text = default
 	if CLIENT and language and language.GetPhrase then
-		local cv = GetConVar and GetConVar("gmod_language")
-		local lang = cv and cv:GetString() or ""
+		local langConvar = GetConVar and GetConVar("gmod_language")
+		local lang = langConvar and langConvar:GetString() or ""
 		if lang ~= PhraseLang or PhraseN >= CACHE_MAX then Phrase, PhraseLang, PhraseN = {}, lang, 0 end
-		local p = Phrase[key]
-		if p == nil then
+		local phrase = Phrase[key]
+		if phrase == nil then
 			local name = "pb." .. key
-			p = language.GetPhrase(name)
-			if not p or p == name or p == "" then p = false end
-			Phrase[key], PhraseN = p, PhraseN + 1
+			phrase = language.GetPhrase(name)
+			if not phrase or phrase == name or phrase == "" then phrase = false end
+			Phrase[key], PhraseN = phrase, PhraseN + 1
 		end
-		if p then s = p end
+		if phrase then text = phrase end
 	end
 	if select("#", ...) > 0 then
-		local ok, out = pcall(string.format, s, ...)
+		local ok, out = pcall(string.format, text, ...)
 		if ok then return out end
 		return string.format(default, ...) -- a translation with the wrong placeholders falls back to English
 	end
-	return s
+	return text
 end
 
 --- Menu text keyed by its own English wording: the phrase "pb.menu.<slug of Text>" (dev/tools/l10n.py writes the English
@@ -249,7 +249,7 @@ end
 PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
 	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column", "mounted" }
 PB.TacticIdx = {}
-for I, W in ipairs(PB.Tactics) do PB.TacticIdx[W] = I end
+for index, word in ipairs(PB.Tactics) do PB.TacticIdx[word] = index end
 
 PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",
 	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",
@@ -277,14 +277,14 @@ function PB.Allowed(ply, tier)
 	if not IsValid(ply) or game.SinglePlayer() then return true end
 	if tier == "info" then return true end
 	if tier == "edit" then return PB.CanEdit(ply) end
-	local p = TIER_PRIV[tier]
-	if not p then return false end
+	local privs = TIER_PRIV[tier]
+	if not privs then return false end
 	if ply.IsListenServerHost and ply:IsListenServerHost() then return true end
 	if CAMI and CAMI.PlayerHasAccess then
-		local has = CAMI.PlayerHasAccess(ply, p[1], nil)
+		local has = CAMI.PlayerHasAccess(ply, privs[1], nil)
 		if has ~= nil then return has end
 	end
-	return ply[p[2]](ply)
+	return ply[privs[2]](ply)
 end
 
 if CAMI and CAMI.RegisterPrivilege then
@@ -294,5 +294,5 @@ if CAMI and CAMI.RegisterPrivilege then
 end
 
 if SERVER then
-	for _, Name in pairs(PB.Net) do util.AddNetworkString(Name) end
+	for _, netName in pairs(PB.Net) do util.AddNetworkString(netName) end
 end
