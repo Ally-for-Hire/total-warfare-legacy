@@ -17,14 +17,14 @@ local Spawned = 0
 --- Yields the running case until cond() is true or timeout seconds pass; returns whether cond was met.
 function PBTest.WaitUntil(cond, timeout)
 	if cond() then return true end
-	local co = coroutine.running()
+	local thread = coroutine.running()
 	local deadline = CurTime() + (timeout or 2)
-	local name = "PBTest_WaitUntil_" .. tostring(co)
+	local name = "PBTest_WaitUntil_" .. tostring(thread)
 	timer.Create(name, 0, 0, function()
-		local met = cond() == true
-		if not met and CurTime() < deadline then return end
+		local isMet = cond() == true
+		if not isMet and CurTime() < deadline then return end
 		timer.Remove(name)
-		local ok, err = coroutine.resume(co, met)
+		local ok, err = coroutine.resume(thread, isMet)
 		if not ok then ErrorNoHaltWithStack(err) end
 	end)
 	return coroutine.yield()
