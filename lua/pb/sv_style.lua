@@ -36,9 +36,36 @@ Style.DATA = {
 		wheels = 6, sprocketFront = true, skirt = "scallop", skirtUp = "heavyfront", kit = "west" },
 }
 
+-- Body genes (VEHICLE_GEN.md G4): hull size and the separate volumes. A missing gene takes the value here, the prototype's
+-- single body plan, so a genome without body genes keeps the prototype's shape. hW: hull half-width at the track guard;
+-- belly: hull bottom (ground clearance); guard: track guard height; cheek: length of the cheek blocks either side of the
+-- mantlet; collar: turret ring height (lifts the turret); deck, deckLen: raised engine deck height and length (deckFront
+-- puts it ahead of the turret); bbox: length of a separate bustle box behind the turret.
+Style.BODY = { hW = 60, belly = -60, guard = -37, cheek = 0, collar = 0, deck = 0, deckLen = 70, bbox = 0 }
+local BODY = Style.BODY
+local function Gene(g, k)
+	local v = g[k]
+	if v == nil then return BODY[k] end
+	return v
+end
+
+-- Each school's body, from the real family's proportions (wide and low, narrow and compact, raised deck, bustle box).
+local SCHOOL_BODY = {
+	slab = {},
+	desert = { hW = 63, belly = -58, guard = -36, deck = 3, deckLen = 90, bbox = 24 },
+	arrow = { hW = 55, belly = -58, cheek = 12, bbox = 28 },
+	heavy = { hW = 61, belly = -63, guard = -38, cheek = 6, deck = 4, deckLen = 80 },
+	dome = { hW = 56, belly = -56, guard = -40, deck = 6, deckLen = 85 },
+	unmanned = { hW = 59, belly = -61, collar = 7, deck = 7, deckLen = 105 },
+	front = { hW = 63, belly = -62, deck = 5, deckLen = 95, deckFront = true, bbox = 20 },
+}
+for key, genes in pairs(SCHOOL_BODY) do
+	for k, v in pairs(genes) do Style.DATA[key][k] = v end
+end
+
 -- The numeric genes: a mix blends these, the rest are taken from one parent.
 Style.NUM_KEYS = { "z0", "z1", "Hy", "glacis", "noseDrop", "noseLift", "sideIn", "rearDrop", "zc", "tF", "tR", "tW", "tH", "taper",
-	"rake", "tSide", "lift", "gun" }
+	"rake", "tSide", "lift", "gun", "hW", "belly", "guard", "cheek", "collar", "deck", "deckLen", "bbox" }
 local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
@@ -50,12 +77,6 @@ local function Rng(seed)
 	end
 end
 Style.Rng = Rng
-
-local function Copy(from)
-	local t = {}
-	for k, v in pairs(from) do t[k] = v end
-	return t
-end
 
 --- A new design from two schools at a random ratio (25-75%), numbers jittered by about 6%, choices taken from a parent.
 --- Deterministic for a seed. A dome turret is kept round (its two lengths are one and its width is capped).
@@ -72,7 +93,7 @@ function Style.Mix(seed)
 	if not cat.slat then g.slat = nil end
 	for _, k in ipairs(Style.NUM_KEYS) do
 		local jitter = UNJITTERED[k] and 1 or 0.94 + r() * 0.12
-		g[k] = (pValue[k] * (1 - t) + qValue[k] * t) * jitter
+		g[k] = (Gene(pValue, k) * (1 - t) + Gene(qValue, k) * t) * jitter
 	end
 	if g.tt == "dome" then
 		g.tR = (g.tF + g.tR) / 2 * 0.75
@@ -86,6 +107,7 @@ function Style.Mix(seed)
 	g.skirt = (r() < 0.5 and pValue or qValue).skirt
 	g.skirtUp = (r() < 0.5 and pValue or qValue).skirtUp
 	g.sprocketFront = (r() < 0.5 and pValue or qValue).sprocketFront
+	g.deckFront = (r() < 0.5 and pValue or qValue).deckFront
 	g.name = "Mixed design"
 	g.ref = string.format("%d%% %s with %d%% %s, seed %d", floor((1 - t) * 100 + 0.5), pValue.name, floor(t * 100 + 0.5), qValue.name, seed)
 	return g
@@ -97,30 +119,34 @@ end
 -- Lower tiers are the same design, less developed: tier 0 boxes, tier 1 a short glacis, tier 2 as intended, tier 3 with
 -- the upgrade package (wedge add-on and longer gun on a wedge school, nothing else changes the shape here).
 local TIER_SCALE = { 0, 0.5, 1, 1 }
+local MIN_VOL = 3
 
 --- The sections a genome becomes at a research tier (0-3). Returns the hull and turret sections, the gun length, the
 --- wedge sections (tier 3 wedge add-ons), the turret's own numbers (T) and the nose and roof heights the fittings use.
 function Style.Shape(g, tier)
 	local f = TIER_SCALE[tier + 1]
 	local hy, h = g.Hy, g.tH
-	local y0, y1 = hy, hy + h
 	local z0, z1 = g.z0, g.z1
 	local gl = g.glacis * (tier == 1 and 0.75 or f)
 	local sIn = g.sideIn * f
 	local zc = g.zc
 	local w = g.tW
 	local barrel = g.gun
+	local hW, belly, guard = Gene(g, "hW"), Gene(g, "belly"), Gene(g, "guard")
+	local hullLow = hW - 22 -- the hull's half-width below the track guard
+	local collar = tier >= 1 and Gene(g, "collar") or 0
+	local y0, y1 = hy + collar, hy + collar + h -- the turret sits on its ring
 	local hull, tur, wedges = {}, {}, {}
 	local rw
 
 	if tier == 0 then
-		hull = { { z0, -60, hy, 60, 60 }, { z1, -60, hy, 60, 60 } }
+		hull = { { z0, belly, hy, hW, hW }, { z1, belly, hy, hW, hW } }
 	else
 		hull = {
-			{ z0, -60 + 3 * f, hy - g.rearDrop * f, 60, 60 - sIn - 1 },
-			{ z0 + 15, -60, hy, 60, 60 - sIn },
-			{ z1 - gl, -60, hy, 60, 60 - sIn },
-			{ z1, -60 + g.noseLift, hy - g.noseDrop, 60, 60 - sIn * 0.5 },
+			{ z0, belly + 3 * f, hy - g.rearDrop * f, hW, hW - sIn - 1 },
+			{ z0 + 15, belly, hy, hW, hW - sIn },
+			{ z1 - gl, belly, hy, hW, hW - sIn },
+			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sIn * 0.5 },
 		}
 	end
 
@@ -178,6 +204,33 @@ function Style.Shape(g, tier)
 
 	local zf, zr = tur[#tur][1], tur[1][1]
 	local wFront = tur[#tur][2]
+	local mant = max(12, min(22, wFront * 2 - 5))
+
+	-- Separate volumes, each a mirrored box { name, z0, z1, xIn, xOut, y0, y1 } (xIn 0 is one box across the middle).
+	-- Tier 0 is blocks over the components; the ring and deck come with tier 1, cheek blocks and the bustle box with tier 2.
+	-- A volume thinner than MIN_VOL on any axis is left out: a blend of "none" and "some" gives slivers, not parts.
+	local vols = {}
+	local function Vol(name, za, zb, xIn, xOut, ya, yb)
+		if zb - za >= MIN_VOL and xOut - xIn >= MIN_VOL and yb - ya >= MIN_VOL then
+			vols[#vols + 1] = { name = name, z0 = za, z1 = zb, xIn = xIn, xOut = xOut, y0 = ya, y1 = yb }
+		end
+	end
+	if collar > 0 then Vol("collar", zc - rw * 0.75, zc + rw * 0.75, 0, rw * 0.75, hy, y0) end
+	local deck = tier >= 1 and Gene(g, "deck") or 0
+	if deck > 0 then
+		local len, deckW = Gene(g, "deckLen"), hW - sIn - 4
+		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis
+			Vol("deck", zf + 2, min(z1 - 10, zf + 2 + len), 0, deckW, hy, hy + deck)
+		else
+			Vol("deck", z0 + 15, z0 + 15 + len, 0, deckW, hy, hy + deck)
+		end
+	end
+	if tier >= 2 then
+		local cheek, bbox = Gene(g, "cheek"), Gene(g, "bbox")
+		local front, rear = tur[#tur], tur[1]
+		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", zf, zf + cheek, mant / 2 + 1, front[3], y0 + 1, front[5]) end
+		if bbox > 0 then Vol("bustle", zr - bbox, zr + 2, 0, w * 0.8, rear[4] + 2, rear[5] - 3) end
+	end
 	local smk
 	if g.tt == "dome" then smk = -9 else smk = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
 	local tValue = {
@@ -185,9 +238,10 @@ function Style.Shape(g, tier)
 	}
 	local l = hull[#hull]
 	return {
-		hull = hull, tur = tur, T = tValue, Hy = hy, wedges = wedges, barrel = barrel, W = 60, z0 = z0, z1 = z1,
-		noseY = (l[2] + min(l[3], -37)) / 2,
-		mant = max(12, min(22, wFront * 2 - 5)),
+		hull = hull, tur = tur, T = tValue, Hy = hy, wedges = wedges, barrel = barrel, W = hW, z0 = z0, z1 = z1,
+		lowW = hullLow, guard = guard, TurY = y0, vols = vols,
+		noseY = (l[2] + min(l[3], guard)) / 2,
+		mant = mant,
 		roofZ = tier == 0 and z1 or z1 - gl,
 	}
 end
@@ -216,12 +270,13 @@ local function SectionAt(secs, z)
 	end
 end
 
--- Hull half-width at height y in a hull section (the loft's outline: 38 wide below the track guard, guard to roof above).
-local function HullHalf(s, y)
+-- Hull half-width at height y in a hull section (the loft's outline: the lower hull below the track guard, guard to roof
+-- above).
+local function HullHalf(s, y, low, guard)
 	if y < s[2] or y > s[3] then return nil end
-	if y <= -37 then return 38 end
-	if s[3] <= -37 then return nil end
-	return max(38, s[4] + (s[5] - s[4]) * (y + 37) / (s[3] + 37))
+	if y <= guard then return low end
+	if s[3] <= guard then return nil end
+	return max(low, s[4] + (s[5] - s[4]) * (y - guard) / (s[3] - guard))
 end
 
 -- Turret half-width at height y in a turret section (a trapezoid from its low to its high width).
@@ -233,7 +288,7 @@ end
 --- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.
 function Style.Silhouette(g, tier)
 	local shape = Style.Shape(g, tier)
-	local gy, gz = shape.Hy + shape.T.h * 0.46, shape.T.zf + 7
+	local gy, gz = shape.TurY + shape.T.h * 0.46, shape.T.zf + 7
 	local gz1 = gz + shape.barrel
 	local side, top, front, frontHalf = {}, {}, {}, {}
 	for yi = 1, NY do frontHalf[yi] = -1 end
@@ -243,14 +298,14 @@ function Style.Silhouette(g, tier)
 		local gun = z >= gz and z <= gz1
 		for yi = 1, NY do
 			local y = GRID.y0 + (yi - 0.5) * CELL
-			local hh = hs and HullHalf(hs, y)
+			local hh = hs and HullHalf(hs, y, shape.lowW, shape.guard)
 			local th = ts and TurretHalf(ts, y)
 			side[(zi - 1) * NY + yi] = (hh or th or (gun and abs(y - gy) <= GUN_R)) and true or false
 			if hh and hh > frontHalf[yi] then frontHalf[yi] = hh end
 			if th and th > frontHalf[yi] then frontHalf[yi] = th end
 		end
 		local topHalf = -1
-		if hs then topHalf = max(38, hs[4], hs[5]) end
+		if hs then topHalf = max(shape.lowW, hs[4], hs[5]) end
 		if ts then topHalf = max(topHalf, ts[2], ts[3]) end
 		if gun then topHalf = max(topHalf, GUN_R) end
 		for xi = 1, NX do
@@ -263,6 +318,31 @@ function Style.Silhouette(g, tier)
 		for xi = 1, NX do
 			local x = GRID.x0 + (xi - 0.5) * CELL
 			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or x * x + (y - gy) ^ 2 <= GUN_R * GUN_R
+		end
+	end
+	-- the separate volumes: boxes, marked straight into each view
+	for _, v in ipairs(shape.vols) do
+		for zi = 1, NZ do
+			local z = GRID.z0 + (zi - 0.5) * CELL
+			if z >= v.z0 and z <= v.z1 then
+				for yi = 1, NY do
+					local y = GRID.y0 + (yi - 0.5) * CELL
+					if y >= v.y0 and y <= v.y1 then side[(zi - 1) * NY + yi] = true end
+				end
+				for xi = 1, NX do
+					local ax = abs(GRID.x0 + (xi - 0.5) * CELL)
+					if ax >= v.xIn and ax <= v.xOut then top[(zi - 1) * NX + xi] = true end
+				end
+			end
+		end
+		for yi = 1, NY do
+			local y = GRID.y0 + (yi - 0.5) * CELL
+			if y >= v.y0 and y <= v.y1 then
+				for xi = 1, NX do
+					local ax = abs(GRID.x0 + (xi - 0.5) * CELL)
+					if ax >= v.xIn and ax <= v.xOut then front[(yi - 1) * NX + xi] = true end
+				end
+			end
 		end
 	end
 	return { side = side, top = top, front = front }
@@ -285,4 +365,24 @@ function Style.Distance(a, b)
 		sum = sum + (either > 0 and 1 - both / either or 0)
 	end
 	return sum / #VIEWS
+end
+
+--- A coarse armour model of a shape for the mount validator (sv_mount.lua): the hull to its roof width, the turret to its
+--- ring width, and every separate volume, as axis-aligned boxes.
+function Style.Boxes(shape)
+	local roofW = shape.hull[#shape.hull > 2 and 2 or 1][5]
+	local T = shape.T
+	local boxes = {
+		{ min = { x = -roofW, y = shape.hull[2][2], z = shape.z0 }, max = { x = roofW, y = shape.Hy, z = shape.z1 } },
+		{ min = { x = -T.rw, y = shape.TurY, z = T.zr }, max = { x = T.rw, y = shape.TurY + T.h, z = T.zf } },
+	}
+	for _, v in ipairs(shape.vols) do
+		if v.xIn == 0 then
+			boxes[#boxes + 1] = { min = { x = -v.xOut, y = v.y0, z = v.z0 }, max = { x = v.xOut, y = v.y1, z = v.z1 } }
+		else
+			boxes[#boxes + 1] = { min = { x = v.xIn, y = v.y0, z = v.z0 }, max = { x = v.xOut, y = v.y1, z = v.z1 } }
+			boxes[#boxes + 1] = { min = { x = -v.xOut, y = v.y0, z = v.z0 }, max = { x = -v.xIn, y = v.y1, z = v.z1 } }
+		end
+	end
+	return boxes
 end

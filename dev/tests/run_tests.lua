@@ -2210,7 +2210,10 @@ do
 	local bad = {}
 	for _, key in ipairs(Style.SCHOOLS) do
 		for tier = 0, 3 do
-			local want, got = Fixture[key][tier], Style.Shape(Style.DATA[key], tier)
+			-- the prototype had one body plan: compare without the body genes (Style.BODY) added since
+			local base = {}
+			for k, v in pairs(Style.DATA[key]) do if Style.BODY[k] == nil and k ~= "deckFront" then base[k] = v end end
+			local want, got = Fixture[key][tier], Style.Shape(base, tier)
 			local ok = SameList(got.hull, want.hull) and SameList(got.tur, want.tur) and Near(got.barrel, want.barrel)
 				and Near(got.Hy, want.Hy) and Near(got.roofZ, want.roofZ) and Near(got.noseY, want.noseY)
 				and Near(got.mant, want.mant) and #got.wedges == want.wedges and got.T.dome == want.T.dome
@@ -2322,6 +2325,43 @@ do
 	long.gun = long.gun + 60
 	Check(Style.Distance(slab, Style.Silhouette(long, 2)) > 0, "silhouette: a longer gun alone changes the silhouette")
 	Check(Style.Distance(Style.Silhouette(Style.DATA.slab, 0), slab) > 0.02, "silhouette: tier 0 boxes differ from the finished design")
+
+	-- Body genes and separate volumes (G4): mixes spread further apart than the one-body-plan baseline (0.064 at 60 mixes),
+	-- and every design at every tier still takes a hatch on the turret roof and stowage on the rear deck.
+	local mixes, sum, n = {}, 0, 0
+	for seed = 1, 40 do mixes[seed] = Style.Silhouette(Style.Mix(seed), 2) end
+	for i = 1, 40 do
+		for j = i + 1, 40 do sum, n = sum + Style.Distance(mixes[i], mixes[j]), n + 1 end
+	end
+	Check(sum / n > 0.1, string.format("body: 40 mixes average %.3f apart (one body plan gave 0.064)", sum / n))
+	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
+	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
+	local refused = {}
+	local function TryAll(label, g)
+		for tier = 0, 3 do
+			local s = Style.Shape(g, tier)
+			for _, v in ipairs(s.vols) do
+				if not (v.z1 - v.z0 >= 3 and v.y1 - v.y0 >= 3 and v.xOut - v.xIn >= 3) then refused[#refused + 1] = label .. tier .. " " .. v.name end
+			end
+			local ctx = PB.Mount.Context(Style.Boxes(s))
+			local why = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = s.T.zc } }, { x = 0, y = -1, z = 0 })
+			if why then refused[#refused + 1] = label .. tier .. " hatch: " .. why end
+			-- several picks in order, as the generator gives a part (a long bustle box can cover the first)
+			why = PB.Mount.Place(ctx, stowage, { { x = s.W * 0.4, y = 300, z = s.z0 + 25 }, { x = s.W * 0.6, y = 300, z = s.z0 + 25 },
+				{ x = s.W * 0.6, y = 300, z = s.z0 + 40 } }, { x = 0, y = -1, z = 0 })
+			if why then refused[#refused + 1] = label .. tier .. " stowage: " .. why end
+		end
+	end
+	for _, key in ipairs(Style.SCHOOLS) do TryAll(key, Style.DATA[key]) end
+	for seed = 1, 100 do TryAll("mix" .. seed .. " ", Style.Mix(seed)) end
+	Check(#refused == 0, "body: every school and 100 mixes at every tier mount a roof hatch and rear stowage ("
+		.. table.concat(refused, "; ", 1, math.min(#refused, 6)) .. ")")
+	Check(Style.Shape(Style.DATA.unmanned, 2).TurY > Style.DATA.unmanned.Hy and Style.Shape(Style.DATA.unmanned, 0).TurY == Style.DATA.unmanned.Hy,
+		"body: a turret ring lifts the turret from tier 1 on")
+	local frontDeck = Style.Shape(Style.DATA.front, 2).vols
+	local deckAhead = false
+	for _, v in ipairs(frontDeck) do if v.name == "deck" and v.z0 >= Style.Shape(Style.DATA.front, 2).T.zf then deckAhead = true end end
+	Check(deckAhead, "body: a front-engine design carries its raised deck ahead of the turret")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
