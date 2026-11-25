@@ -202,7 +202,7 @@ T = covered by a unit test, R = checked in a headless run (Nadmod loaded: `swarm
 | 186 | Owner: infantry and other units fighting under the map | pb_soldier HandleStuck nudged 40 u sideways blindly (through walls/displacements); nothing recovered a unit outside the world | sv_world.lua: Inf.SafeNudge (in world, clear line, ground within 80 u), Inf.WorldCheck every 2 s (last good spot / remove), vehicles out of world twice recycled | world_test +4 | done offline; confirm live |
 | 187 | Owner: replace the old indicators that pop up automatically near units with the new point-at cards | the 14 nearest markers within 5000 u drew their label text on their own | auto labels removed; text only on the pointed-at card (184) | net smoke | done |
 | 188 | Owner: units are drawn above or below where they should be at times ('interpolation') | 23:12 live report: 10 soldiers faked (slid along nav-mesh heights), 3 of 4 listed vehicles faked and stuck | background shortcuts opt-in (190) | | done; confirm live |
-| 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); 182 wiggle; 193 minimal-input drive (3-5 turn presses per 3-corner route, was 17-19) | presses_test, wiggle_test | likely fixed; confirm live feel | open |
+| 189 | Owner: vehicle driving feels worse | 68 stuck_driving, 26 blocked_world stalls; faked vehicles cannot run the physics unstick ladder | 190 (no faked vehicles by default); 182 wiggle; 193 minimal-input drive (3-5 turn presses per 3-corner route, was 17-19) | presses_test, wiggle_test | likely fixed; confirm live feel. 2026-11-24: not fixed in towns: 55 stuck_driving on the owner's bigcity battle, 22 on gm_yanov (all AA15): gear 1, full throttle, no brakes, no wheel latched, flat ground, under 1 u/s and no wall hit; power applied but not reaching the ground (a curb under the 16 u wall probe, high-centering, or the dupe). Needs a live look | open |
 | 190 | Owner: the run-in-background system is terribly wrong: clipping through the map, teleporting | fake_drive_unseen defaulted to 1 (against the opt-in rule for perf shortcuts); soldiers fake-walked with no setting | fake_drive_unseen default 0, new soldier_fake_walk default 0, new unseen_rescue default 0 (Rescue teleported by distance alone; now also FD.Seen); live game set pb_fake_drive_unseen 0 via cmd.txt (report: no faked vehicles after) | config test | done |
 | 191 | Owner: NPC weapons are not at the hand, they float with zero angles | anims probe: every server prop_dynamic valid, parented and EF_BONEMERGE, yet clients drew it unmerged | client-drawn weapon: NW2 PBWep names the model, pb_soldier client Draw keeps a bonemerged ClientsideModel and draws it after the body; refresh migrates live soldiers; probe reports PBWep | soldier_vis_test +2 | done; confirm live |
 | 193 | Owner: restructure mobility: most control from the fewest inputs; A/D presses bad, W/S pressed and held as few times as possible, braking free; slice 1 ran into walls | presses_test (real Drive, hull model, 3 corners, ACF brake overrides steering): old drive 6-41 W/S presses, strays 330-1170 u (corners at cruise speed, turned at the corner point: overshoot by the turn radius) | Steer: engage by miss distance, release half past the line, reversal needs 2x error for 2 s; W held, speed by brake (does not release W); corner planner: brake on the straight to turn speed (learned BrakeDecel), turn in R*tan(a/2) early (learned TurnRadius); one cap hysteresis | presses_test budgets: 2-4 A/D, 1-3 W/S, strays 92-221 u, wheels 50 -> 27 s | done; confirm live |
@@ -871,7 +871,7 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
   build or a start-up job not yielding. Locate in task 1.1 (check `Nav.Build` yield points and map-load time);
   Gate 1 must show worst tick < 100 ms after start-up.
 - (0.5a) FIXED: `Percentile` ring hole killed the probe's sampler timer (GMod removes a timer that errors).
-- **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
+- FIXED (PB's own paster; 2026-11-24 sweep: 135 maps field vehicles headless) **(run t01, 2026-11-19) No vehicle ever spawns on a headless server:** both bases report
   `no player online to attribute the paste to`; `sv_vehicles.lua` paste attribution needs a player. Phase 1 core
   defect. The homebrew paster (0.8 -> Phase 2) removes the need for a player entirely; until then 1.1 only observes.
 - (run t01) FIXED by 0.5a: probe ended on its watchdog because the sampler died.
@@ -879,13 +879,13 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
   by the verdict; it contains no `pb_` marker).
 
 - Harness staging is crash-safe (Gate 0 proven at four kill moments).
-- `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
+- FIXED (0.5a; pb_status prints p99 live on 2026-11-24) `Sched.Percentile` (`sv_scheduler.lua:100`) crashes `attempt to compare number with nil` in `table.sort`
   (seen in run t01): ring buffer likely has holes so `#Ring` is unreliable. Needs a failing test first; schedule
   as task 1.x after Phase 0.
 - A 20 s probe run takes ~200 s wall (boot + 240 s deadline slack); check why in 1.1.
-- `gm_construct` navmesh has 45 components; spawn spots, zones and goals are not yet forced into
+- FIXED (zones and spawn spots are placed in the base's nav component: `[PB] zones: placed N in the base's navmesh component`) `gm_construct` navmesh has 45 components; spawn spots, zones and goals are not yet forced into
   one component (Phase 3, but watch for it in Phase 1 results).
-- Paste hitch is unmeasured (probe records `paste.MaxMs`; look at it in 1.1).
+- Paste hitch is measured (live report `paste.Spikes`): on 2026-11-24 the worst single creates were ACF crews (`acf_crew` Activate, ACF's volumetric pass) at 20-80 ms each during an event battle's deployment; ACF's cost, not PB's code.
 - `sv_factions.lua` `PlayerFrom` treats any entity owner as a player source; review in Phase 5.
 
 ## Blocked
