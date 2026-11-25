@@ -253,7 +253,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
 | `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
-| `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring, plain-language error text,... |
+| `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text, problem diagnosis, auto-difficulty... |
 | `lua/pb/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
 | `lua/pb/sv_paste.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/pb/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
@@ -273,7 +273,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
 | `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props) and distance detail (small parts... |
 | `lua/pb/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
-| `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for what a vehicle sees and shoots at: sight, target choice (Sense), ballistics, watching,... |
+| `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |
 | `lua/pb/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |
 | `lua/pb/sv_unit_stall.lua` | Stalls: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that is not getting anywhere: why it is not moving (Classify), the drive self-test... |
 | `lua/pb/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
