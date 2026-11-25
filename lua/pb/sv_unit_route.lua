@@ -46,14 +46,25 @@ end
 
 local SAME_GOAL2 = 300 * 300 -- a new order this close to the old goal is the same destination to the watchdog and the ladder
 
-function Unit:SetOrder(order)
-	if self.Dormant then self:WakeUp("order") end
+-- An order is the same as the one held when its kind, objective, task, depot, relocation and goal (within 16 u) match.
+local SAME_ORDER2 = 16 * 16
+local function SameOrder(a, b)
+	if not (a and b and a.Pos and b.Pos) then return a == nil and b == nil end
+	return a.Type == b.Type and a.Zone == b.Zone and a.Task == b.Task and a.Depot == b.Depot and a.Relocated == b.Relocated
+		and a.Pos:DistToSqr(b.Pos) < SAME_ORDER2
+end
+
+--- force: repath even an identical order (the debug commands). Hold until change (PLAN.md): an identical order wakes
+--- nothing, resets nothing and repaths nothing.
+function Unit:SetOrder(order, force)
 	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
 	local gp = order and order.Pos
 	if gp and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(gp) or gp end
 	-- Pulling back (hurt or dry) ends a crate run (sv_drop.lua): its side sends another, its general takes it back rearmed.
 	if order and order.Type == "retreat" then self.Errand = nil end
 	local prev = self.Order
+	if not force and SameOrder(prev, order) then return end
+	if self.Dormant then self:WakeUp("order") end
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
 	self.Arrived = false
