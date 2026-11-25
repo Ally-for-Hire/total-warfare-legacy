@@ -140,7 +140,7 @@ def analyse(toks):
     after_until = []       # repeat scopes to close at the end of the until expression
 
     def declare(name, is_func=False):
-        d = Decl(name, func_depth[0] > 0, is_func, func_ids[0])
+        d = Decl(name, func_depth[0] > 0, is_func, func_ids[-1])
         scopes[-1][name] = d
         return d
 
@@ -185,7 +185,7 @@ def analyse(toks):
         if text == "local":
             decls, j = [], i + 1
             while j < n and toks[j][0] == "NAME":
-                d = Decl(toks[j][1], func_depth[0] > 0, False, func_ids[0])
+                d = Decl(toks[j][1], func_depth[0] > 0, False, func_ids[-1])
                 refs[j] = d
                 decls.append(d)
                 j += 1
@@ -241,7 +241,7 @@ def analyse(toks):
                     break
             decls = []
             for k in names:
-                d = Decl(toks[k][1], func_depth[0] > 0, False, func_ids[0])
+                d = Decl(toks[k][1], func_depth[0] > 0, False, func_ids[-1])
                 refs[k] = d
                 decls.append(d)
             pending_for.append((decls, len(scopes)))
