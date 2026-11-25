@@ -291,6 +291,18 @@ local function TopZ(p) local m = 0 for _, q in ipairs(p or {}) do m = math.max(m
 Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
 for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
 Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
+-- Soldiers ask for every node (Raw) and pull the string themselves from where they stand (NC.WaypointPick): a 1000 u
+-- leg is straight only from the path's own line, and a squad beside it walked into the wall (ttt_office_nightfire).
+local RawPath
+Nav.Request({ 6 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) RawPath = p end, { Raw = true })
+for _ = 1, 5 do Tick() end
+Check(RawPath and #RawPath >= 18 and RawPath[#RawPath]:Distance(Vector(7600, 4000, 0)) < 1, "a raw foot path keeps every node (" .. (RawPath and #RawPath or 0) .. ")")
+-- A soldier's route starts at the nearest node he can walk to (Reach), not the nearest through a wall (office desks
+-- and glass: first waypoints 800-900 u off, in the next room).
+local Reached
+Nav.Request({ 7 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Reached = p end, { Raw = true, Reach = function(_, q) return q.x > 100 end })
+for _ = 1, 5 do Tick() end
+Check(RawPath and RawPath[1].x < 100 and Reached and Reached[1].x > 100, "a foot route starts at a node in reach (" .. (Reached and Reached[1].x or -1) .. ")")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
 -- Capture simulation ----------------------------------------------------------------------------
