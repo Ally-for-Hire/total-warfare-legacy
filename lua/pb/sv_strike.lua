@@ -206,24 +206,24 @@ S.DEFEND_EVERY, S.ALARM_R, S.ALARM_EVERY = 60, 3000, 90
 local defendAt = setmetatable({}, { __mode = "k" })
 local alarmAt = setmetatable({}, { __mode = "k" })
 function S.Defend(now)
-	for _, b in ipairs(PB.NotifySide and PB.ActiveBases and PB.ActiveBases() or {}) do
-		if IsValid(b) and now >= (alarmAt[b] or 0) then
-			local n = S.Raiders(b, b:GetPos(), S.ALARM_R, PB.Units.List)
-			if n > 0 then
-				alarmAt[b] = now + S.ALARM_EVERY
-				PB.NotifySide(b, "Our base is under attack: " .. n .. " enemy vehicle" .. (n > 1 and "s" or "") .. " inside the perimeter!", Color(255, 80, 60))
-				for _, p in ipairs(PB.SidePlayers(b)) do p:SetNW2Float("PB_Alarm", now + 15) end
+	for _, base in ipairs(PB.NotifySide and PB.ActiveBases and PB.ActiveBases() or {}) do
+		if IsValid(base) and now >= (alarmAt[base] or 0) then
+			local raiders = S.Raiders(base, base:GetPos(), S.ALARM_R, PB.Units.List)
+			if raiders > 0 then
+				alarmAt[base] = now + S.ALARM_EVERY
+				PB.NotifySide(base, "Our base is under attack: " .. raiders .. " enemy vehicle" .. (raiders > 1 and "s" or "") .. " inside the perimeter!", Color(255, 80, 60))
+				for _, sidePlayer in ipairs(PB.SidePlayers(base)) do sidePlayer:SetNW2Float("PB_Alarm", now + 15) end
 			end
 		end
 	end
 	local squads = PB.Infantry and PB.Infantry.All() or {}
-	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
-		local o = z:GetOwnerBase()
-		if IsValid(o) and now >= (defendAt[z] or 0) and o:GetPoints() >= S.KINDS.he.Cost then
-			local x, y, zz = S.DefendAt(o, z:GetPos(), z:GetRadius(), PB.Units.List, squads)
-			if x and S.Call(o, "he", Vector(x, y, zz), now) then
-				defendAt[z] = now + S.DEFEND_EVERY
-				if PB.Notify then PB.Notify(o:GetFactionName() .. " shells the attackers at " .. z:GetZoneName() .. ".", o:GetColorObj()) end
+	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		local owner = zone:GetOwnerBase()
+		if IsValid(owner) and now >= (defendAt[zone] or 0) and owner:GetPoints() >= S.KINDS.he.Cost then
+			local atX, atY, atZ = S.DefendAt(owner, zone:GetPos(), zone:GetRadius(), PB.Units.List, squads)
+			if atX and S.Call(owner, "he", Vector(atX, atY, atZ), now) then
+				defendAt[zone] = now + S.DEFEND_EVERY
+				if PB.Notify then PB.Notify(owner:GetFactionName() .. " shells the attackers at " .. zone:GetZoneName() .. ".", owner:GetColorObj()) end
 			end
 		end
 	end
@@ -238,28 +238,28 @@ local obsAt = setmetatable({}, { __mode = "k" })
 
 --- The most valuable hostile vehicle of Units Squad sees (Sees(from, to)) within OBS_R, or nil.
 function S.ObserveTarget(squad, units, hostile, sees)
-	local best, r2, from = nil, S.OBS_R * S.OBS_R, squad.Pos
-	for _, u in ipairs(units) do
-		if u.Alive and u.Pos and (u.Price or 0) >= S.KINDS.he.Cost and (not best or u.Price > best.Price) and hostile(squad.Base, u.Base)
-			and (u.Pos.x - from.x) ^ 2 + (u.Pos.y - from.y) ^ 2 < r2 and sees(from, u.Pos) then best = u end
+	local best, radiusSq, from = nil, S.OBS_R * S.OBS_R, squad.Pos
+	for _, unit in ipairs(units) do
+		if unit.Alive and unit.Pos and (unit.Price or 0) >= S.KINDS.he.Cost and (not best or unit.Price > best.Price) and hostile(squad.Base, unit.Base)
+			and (unit.Pos.x - from.x) ^ 2 + (unit.Pos.y - from.y) ^ 2 < radiusSq and sees(from, unit.Pos) then best = unit end
 	end
 	return best
 end
 
 local EYE = Vector(0, 0, 64)
-local function Sees(a, b)
-	return not util.TraceLine({ start = a + EYE, endpos = b + EYE, mask = MASK_SOLID_BRUSHONLY }).Hit and not S.Blocks(a + EYE, b + EYE)
+local function Sees(fromPos, toPos)
+	return not util.TraceLine({ start = fromPos + EYE, endpos = toPos + EYE, mask = MASK_SOLID_BRUSHONLY }).Hit and not S.Blocks(fromPos + EYE, toPos + EYE)
 end
 
 function S.Observe(now)
 	local cost = S.KINDS.he.Cost
-	for _, sq in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
-		local b = sq.Base
-		if sq.Pos and not sq.Bailed and IsValid(b) and now >= (obsAt[b] or 0) and b:GetPoints() >= cost + S.OBS_RESERVE then
-			local t = S.ObserveTarget(sq, PB.Units.List, PB.BasesHostile, Sees)
-			if t and not FriendNear(b, t.Pos.x, t.Pos.y, S.KINDS.he.Radius + FRIEND_PAD) and S.Call(b, "he", Vector(t.Pos.x, t.Pos.y, t.Pos.z), now) then
-				obsAt[b] = now + S.OBS_EVERY
-				if PB.NotifySide then PB.NotifySide(b, "Spotters call our guns on an enemy " .. tostring(t.Role or "vehicle") .. ".", b:GetColorObj()) end
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
+		local base = squad.Base
+		if squad.Pos and not squad.Bailed and IsValid(base) and now >= (obsAt[base] or 0) and base:GetPoints() >= cost + S.OBS_RESERVE then
+			local target = S.ObserveTarget(squad, PB.Units.List, PB.BasesHostile, Sees)
+			if target and not FriendNear(base, target.Pos.x, target.Pos.y, S.KINDS.he.Radius + FRIEND_PAD) and S.Call(base, "he", Vector(target.Pos.x, target.Pos.y, target.Pos.z), now) then
+				obsAt[base] = now + S.OBS_EVERY
+				if PB.NotifySide then PB.NotifySide(base, "Spotters call our guns on an enemy " .. tostring(target.Role or "vehicle") .. ".", base:GetColorObj()) end
 			end
 		end
 	end
@@ -272,13 +272,13 @@ S.PLAYER_COOLDOWN = 20
 local lastCall = setmetatable({}, { __mode = "k" })
 function S.PlayerCall(ply, kind, pos, now)
 	if not S.KINDS[kind] then return false, "Unknown strike." end
-	local mine = PB.PlayerBase and PB.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command)." end
+	local ownBase = PB.PlayerBase and PB.PlayerBase(ply)
+	if not IsValid(ownBase) then return false, "Join a side first (hold C, PB Command)." end
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
 	local free = (ply.PB_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
-	if not free and mine:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
-	if not S.Call(mine, kind, pos, now, free) then
+	if not free and ownBase:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if not S.Call(ownBase, kind, pos, now, free) then
 		return false, kind == "smoke" and "No vehicle with smoke launchers, nor a squad within a throw, is near enough to screen it." or "None of your side's guns is in range of that spot."
 	end
 	if free then
@@ -294,28 +294,28 @@ if concommand then
 		local x, y, z = tonumber(args and args[2]), tonumber(args and args[3]), tonumber(args and args[4])
 		if not (IsValid(ply) and x and y and z and math.abs(x) < 1e5 and math.abs(y) < 1e5 and math.abs(z) < 1e5) then return end
 		local kind = args[1]
-		local ok, why = S.PlayerCall(ply, kind, Vector(x, y, z))
+		local ok, reason = S.PlayerCall(ply, kind, Vector(x, y, z))
 		if PB.NotifyPlayer then
-			PB.NotifyPlayer(ply, ok and (kind == "he" and "Fire mission: your side's guns in range shell it wherever they can see it." or "Nearby vehicles fire their smoke launchers toward it.") or why, ok and Color(130, 230, 140) or nil)
+			PB.NotifyPlayer(ply, ok and (kind == "he" and "Fire mission: your side's guns in range shell it wherever they can see it." or "Nearby vehicles fire their smoke launchers toward it.") or reason, ok and Color(130, 230, 140) or nil)
 		end
 	end, nil, "pb_strike <he|smoke> x y z: buy a strike there for your side.")
 end
 
 --- The commander's purchase for a launched assault: Strike = { X, Y, Z (objective), Value (enemy worth there), RX, RY
 --- (where the wave comes from) }. Returns { he = bool, smoke = bool } for what was bought.
-function S.Decide(base, s, now)
+function S.Decide(base, strike, now)
 	local got = {}
-	if not (s and (s.Value or 0) > 0) then return got end
-	local dx, dy = (s.RX or s.X) - s.X, (s.RY or s.Y) - s.Y
-	local d = math.sqrt(dx * dx + dy * dy)
-	local sk = S.KINDS.smoke
-	if d > 1 then
-		local back = math.min(sk.BackMax, d * sk.Back)
-		got.smoke = S.Call(base, "smoke", Vector(s.X + dx / d * back, s.Y + dy / d * back, s.Z), now)
+	if not (strike and (strike.Value or 0) > 0) then return got end
+	local deltaX, deltaY = (strike.RX or strike.X) - strike.X, (strike.RY or strike.Y) - strike.Y
+	local distance = math.sqrt(deltaX * deltaX + deltaY * deltaY)
+	local smokeKind = S.KINDS.smoke
+	if distance > 1 then
+		local back = math.min(smokeKind.BackMax, distance * smokeKind.Back)
+		got.smoke = S.Call(base, "smoke", Vector(strike.X + deltaX / distance * back, strike.Y + deltaY / distance * back, strike.Z), now)
 	end
-	local hk = S.KINDS.he
-	if s.Value * HE_SHARE >= hk.Cost and not FriendNear(base, s.X, s.Y, hk.Radius + FRIEND_PAD) then
-		got.he = S.Call(base, "he", Vector(s.X, s.Y, s.Z), now)
+	local heKind = S.KINDS.he
+	if strike.Value * HE_SHARE >= heKind.Cost and not FriendNear(base, strike.X, strike.Y, heKind.Radius + FRIEND_PAD) then
+		got.he = S.Call(base, "he", Vector(strike.X, strike.Y, strike.Z), now)
 	end
 	if (got.he or got.smoke) and PB.Notify and base.GetFactionName then
 		MsgN("[PB] " .. base:GetFactionName() .. ": " .. (got.he and "barrage" or "") .. (got.he and got.smoke and " and " or "") .. (got.smoke and "smoke screen" or "") .. " on the assault")
