@@ -8,7 +8,7 @@ PB = PB or {}
 PB.Style = PB.Style or {}
 local Style = PB.Style
 
-local floor, max, min = math.floor, math.max, math.min
+local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 
 -- A genome: about twenty numbers and a few choices. Units are game units; the hull is 120 wide (half-width 60).
 Style.SCHOOLS = { "slab", "desert", "arrow", "heavy", "dome", "unmanned", "front" }
@@ -190,4 +190,99 @@ function Style.Shape(g, tier)
 		mant = max(12, min(22, wFront * 2 - 5)),
 		roofZ = tier == 0 and z1 or z1 - gl,
 	}
+end
+
+-- Silhouettes (VEHICLE_GEN.md G3) ---------------------------------------------------------------------------------------
+-- Three orthographic masks of hull, turret and gun (side z-y, top x-z, front x-y) on a fixed grid in game units, so size
+-- counts as well as shape: a light tank and a heavy one of the same proportions are told apart. The distance of two designs
+-- is 1 - shared/covered cells per view, averaged over the views: 0 for the same silhouette, 1 for silhouettes that never
+-- overlap. Running gear and fittings are left out: every design has the same tracks, and fittings do not set the outline.
+local CELL = 4
+local GRID = { x0 = -72, x1 = 72, y0 = -92, y1 = 36, z0 = -164, z1 = 324 }
+local NX, NY, NZ = (GRID.x1 - GRID.x0) / CELL, (GRID.y1 - GRID.y0) / CELL, (GRID.z1 - GRID.z0) / CELL
+local GUN_R = 3.4 -- barrel radius (the prototype's)
+Style.SILHOUETTE_CELL = CELL
+
+-- The section a loft passes through at z (fields interpolated between the two neighbours), or nil outside it.
+local function SectionAt(secs, z)
+	for i = 1, #secs - 1 do
+		local a, b = secs[i], secs[i + 1]
+		if z >= a[1] and z <= b[1] then
+			local t = b[1] > a[1] and (z - a[1]) / (b[1] - a[1]) or 0
+			local s = {}
+			for k = 1, #a do s[k] = a[k] + (b[k] - a[k]) * t end
+			return s
+		end
+	end
+end
+
+-- Hull half-width at height y in a hull section (the loft's outline: 38 wide below the track guard, guard to roof above).
+local function HullHalf(s, y)
+	if y < s[2] or y > s[3] then return nil end
+	if y <= -37 then return 38 end
+	if s[3] <= -37 then return nil end
+	return max(38, s[4] + (s[5] - s[4]) * (y + 37) / (s[3] + 37))
+end
+
+-- Turret half-width at height y in a turret section (a trapezoid from its low to its high width).
+local function TurretHalf(s, y)
+	if y < s[4] or y > s[5] then return nil end
+	return s[2] + (s[3] - s[2]) * (y - s[4]) / max(1e-9, s[5] - s[4])
+end
+
+--- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.
+function Style.Silhouette(g, tier)
+	local shape = Style.Shape(g, tier)
+	local gy, gz = shape.Hy + shape.T.h * 0.46, shape.T.zf + 7
+	local gz1 = gz + shape.barrel
+	local side, top, front, frontHalf = {}, {}, {}, {}
+	for yi = 1, NY do frontHalf[yi] = -1 end
+	for zi = 1, NZ do
+		local z = GRID.z0 + (zi - 0.5) * CELL
+		local hs, ts = SectionAt(shape.hull, z), SectionAt(shape.tur, z)
+		local gun = z >= gz and z <= gz1
+		for yi = 1, NY do
+			local y = GRID.y0 + (yi - 0.5) * CELL
+			local hh = hs and HullHalf(hs, y)
+			local th = ts and TurretHalf(ts, y)
+			side[(zi - 1) * NY + yi] = (hh or th or (gun and abs(y - gy) <= GUN_R)) and true or false
+			if hh and hh > frontHalf[yi] then frontHalf[yi] = hh end
+			if th and th > frontHalf[yi] then frontHalf[yi] = th end
+		end
+		local topHalf = -1
+		if hs then topHalf = max(38, hs[4], hs[5]) end
+		if ts then topHalf = max(topHalf, ts[2], ts[3]) end
+		if gun then topHalf = max(topHalf, GUN_R) end
+		for xi = 1, NX do
+			local x = GRID.x0 + (xi - 0.5) * CELL
+			top[(zi - 1) * NX + xi] = abs(x) <= topHalf
+		end
+	end
+	for yi = 1, NY do
+		local y = GRID.y0 + (yi - 0.5) * CELL
+		for xi = 1, NX do
+			local x = GRID.x0 + (xi - 0.5) * CELL
+			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or x * x + (y - gy) ^ 2 <= GUN_R * GUN_R
+		end
+	end
+	return { side = side, top = top, front = front }
+end
+
+local VIEWS = { "side", "top", "front" }
+
+--- Silhouette distance of two mask sets (Style.Silhouette): 0 the same, 1 nothing shared; mean of the three views.
+function Style.Distance(a, b)
+	local sum = 0
+	for _, view in ipairs(VIEWS) do
+		local ma, mb = a[view], b[view]
+		local both, either = 0, 0
+		for i = 1, #ma do
+			if ma[i] or mb[i] then
+				either = either + 1
+				if ma[i] and mb[i] then both = both + 1 end
+			end
+		end
+		sum = sum + (either > 0 and 1 - both / either or 0)
+	end
+	return sum / #VIEWS
 end

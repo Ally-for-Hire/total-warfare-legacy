@@ -2299,6 +2299,31 @@ do
 		"mount: when every origin fails, the last reason is kept")
 end
 
+-- Silhouette distance (VEHICLE_GEN.md G3): side, top and front masks compared by shared over covered cells.
+do
+	local Style = PB.Style
+	local slab = Style.Silhouette(Style.DATA.slab, 2)
+	Check(Style.Distance(slab, Style.Silhouette(Style.DATA.slab, 2)) == 0, "silhouette: the same design is distance 0")
+	local masks, lowest, pair = {}, 1, ""
+	for _, key in ipairs(Style.SCHOOLS) do masks[key] = Style.Silhouette(Style.DATA[key], 2) end
+	local symmetric = true
+	for _, a in ipairs(Style.SCHOOLS) do
+		for _, b in ipairs(Style.SCHOOLS) do
+			local d = Style.Distance(masks[a], masks[b])
+			if math.abs(d - Style.Distance(masks[b], masks[a])) > 1e-12 or d < 0 or d > 1 then symmetric = false end
+			if a < b and d < lowest then lowest, pair = d, a .. "/" .. b end
+		end
+	end
+	Check(symmetric, "silhouette: distance is symmetric and between 0 and 1")
+	-- The closest pair is heavy/slab at 0.050 (both Western slab turrets); the dome stands furthest out.
+	Check(lowest > 0.03, string.format("silhouette: the seven schools are pairwise apart (closest %s %.3f)", pair, lowest))
+	local long = {}
+	for k, v in pairs(Style.DATA.slab) do long[k] = v end
+	long.gun = long.gun + 60
+	Check(Style.Distance(slab, Style.Silhouette(long, 2)) > 0, "silhouette: a longer gun alone changes the silhouette")
+	Check(Style.Distance(Style.Silhouette(Style.DATA.slab, 0), slab) > 0.02, "silhouette: tier 0 boxes differ from the finished design")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
