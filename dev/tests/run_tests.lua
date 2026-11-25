@@ -2415,6 +2415,79 @@ do
 	Check(a1.Hy == a2.Hy and a1.tW == a2.tW and a1.z1 == a2.z1, "fit: the same design fits the same way")
 	local grownDome = Layout.Fit(Style.DATA.dome, 2)
 	Check(grownDome.tR == grownDome.tF, "fit: a dome turret grows round")
+
+	-- Doctrine (VEHICLE_GEN.md G6): each doctrine's fitted designs form their own group, told apart by the nearest group
+	-- centre over the numeric genes, and lean the intended way.
+	local docs, sets = { "protection", "mobility", "firepower" }, {}
+	for _, d in ipairs(docs) do
+		sets[d] = {}
+		for seed = 1, 60 do sets[d][seed] = (Layout.Fit(Style.Mix(seed, { doctrine = d }), 2)) end
+	end
+	local keys, mean, sd = Style.NUM_KEYS, {}, {}
+	for _, k in ipairs(keys) do
+		local sum, sq, n = 0, 0, 0
+		for _, d in ipairs(docs) do
+			for _, g in ipairs(sets[d]) do
+				local v = g[k] or Style.BODY[k]
+				sum, sq, n = sum + v, sq + v * v, n + 1
+			end
+		end
+		mean[k] = sum / n
+		sd[k] = math.sqrt(math.max(1e-9, sq / n - mean[k] ^ 2))
+	end
+	local function Vec(g)
+		local v = {}
+		for i, k in ipairs(keys) do v[i] = ((g[k] or Style.BODY[k]) - mean[k]) / sd[k] end
+		return v
+	end
+	local centre = {}
+	for _, d in ipairs(docs) do
+		local c = {}
+		for i = 1, #keys do c[i] = 0 end
+		for _, g in ipairs(sets[d]) do
+			for i, x in ipairs(Vec(g)) do c[i] = c[i] + x / #sets[d] end
+		end
+		centre[d] = c
+	end
+	local worstAcc, worstPair = 1, ""
+	for a = 1, #docs do
+		for b = a + 1, #docs do
+			local da, db, ok, n = docs[a], docs[b], 0, 0
+			for _, d in ipairs({ da, db }) do
+				for _, g in ipairs(sets[d]) do
+					local v, ea, eb = Vec(g), 0, 0
+					for i = 1, #keys do ea, eb = ea + (v[i] - centre[da][i]) ^ 2, eb + (v[i] - centre[db][i]) ^ 2 end
+					if (ea < eb and da or db) == d then ok = ok + 1 end
+					n = n + 1
+				end
+			end
+			if ok / n < worstAcc then worstAcc, worstPair = ok / n, da .. "/" .. db end
+		end
+	end
+	Check(worstAcc >= 0.9, string.format("doctrine: designs of two doctrines are told apart (worst %s %.2f)", worstPair, worstAcc))
+	local function Mean(d, fn)
+		local s = 0
+		for _, g in ipairs(sets[d]) do s = s + fn(g) end
+		return s / #sets[d]
+	end
+	local function Glacis(g) return g.glacis end
+	local function Gun(g) return g.gun end
+	local function Length(g) return g.z1 - g.z0 end
+	Check(Mean("protection", Glacis) > Mean("mobility", Glacis) and Mean("mobility", Length) < Mean("protection", Length)
+		and Mean("firepower", Gun) > Mean("protection", Gun) and Mean("firepower", Gun) > Mean("mobility", Gun),
+		"doctrine: protection has the longer glacis, mobility the shorter hull, firepower the longer gun")
+
+	local plain, again = Style.Mix(5), Style.Mix(5, nil)
+	Check(plain.ref == again.ref and plain.gun == again.gun and plain.doctrine == nil, "doctrine: no options is the plain mix")
+	local allDome = true
+	for seed = 1, 30 do
+		local g = Style.Mix(seed, { schools = { "dome" } })
+		if g.tt ~= "dome" or g.tR ~= g.tF then allDome = false end
+	end
+	Check(allDome, "doctrine: a faction with one school builds that school, still round")
+	local mob = Style.Mix(9, { doctrine = "mobility" })
+	Check(mob.wheels >= 5 and mob.doctrine == "mobility" and mob.ref:find("mobility-first", 1, true) ~= nil,
+		"doctrine: a design records its doctrine and keeps at least five road wheels")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

@@ -79,14 +79,29 @@ local function Rng(seed)
 end
 Style.Rng = Rng
 
+-- Doctrines (VEHICLE_GEN.md G6): what an army asks of its tanks biases the blend. Scale multiplies a gene, add adds to
+-- it, wheels changes the road wheel count, skirts are the skirt types it prefers (taken 70% of the time).
+-- Protection-first: wider, a longer glacis, a wider and lower turret, cheek blocks, heavy skirts. Mobility-first: a
+-- shorter and narrower hull, more ground clearance, a smaller turret and gun, a wheel fewer, light skirts.
+-- Firepower-first: a longer gun, a larger turret, a bustle box.
+Style.DOCTRINES = {
+	protection = { scale = { hW = 1.04, glacis = 1.15, noseDrop = 1.1, tW = 1.06, tH = 0.92, z1 = 1.03 }, add = { cheek = 6 },
+		skirts = { "heavyfront", "era" } },
+	mobility = { scale = { z0 = 0.92, z1 = 0.92, hW = 0.96, belly = 0.97, glacis = 0.9, tW = 0.95, tH = 0.95, gun = 0.95,
+		bbox = 0.7, deck = 0.8 }, wheels = -1, skirts = { "plain", "rubber" } },
+	firepower = { scale = { gun = 1.12, tW = 1.05, tR = 1.12, tF = 1.06, tH = 1.05 }, add = { bbox = 10 } },
+}
+
 --- A new design from two schools at a random ratio (25-75%), numbers jittered by about 6%, choices taken from a parent.
 --- Deterministic for a seed. A dome turret is kept round (its two lengths are one and its width is capped).
-function Style.Mix(seed)
+--- opts (optional): schools, the faction's schools to blend from (one school gives that school, jittered); doctrine, a
+--- key of Style.DOCTRINES. Without opts the result is the plain two-school mix.
+function Style.Mix(seed, opts)
 	local r = Rng(seed)
-	local keys = Style.SCHOOLS
+	local keys = opts and opts.schools or Style.SCHOOLS
 	local pValue = Style.DATA[keys[floor(r() * #keys) + 1]]
 	local qValue = pValue
-	while qValue == pValue do qValue = Style.DATA[keys[floor(r() * #keys) + 1]] end
+	while qValue == pValue and #keys > 1 do qValue = Style.DATA[keys[floor(r() * #keys) + 1]] end
 	local t = 0.25 + r() * 0.5
 	local g = {}
 	local cat = r() < 0.5 and pValue or qValue
@@ -111,6 +126,16 @@ function Style.Mix(seed)
 	g.deckFront = (r() < 0.5 and pValue or qValue).deckFront
 	g.name = "Mixed design"
 	g.ref = string.format("%d%% %s with %d%% %s, seed %d", floor((1 - t) * 100 + 0.5), pValue.name, floor(t * 100 + 0.5), qValue.name, seed)
+	local doc = opts and Style.DOCTRINES[opts.doctrine]
+	if doc then
+		for k, f in pairs(doc.scale or {}) do g[k] = Gene(g, k) * f end
+		for k, a in pairs(doc.add or {}) do g[k] = Gene(g, k) + a end
+		if g.tt == "dome" then g.tF = g.tR end
+		if doc.wheels then g.wheels = max(5, g.wheels + doc.wheels) end
+		if doc.skirts and r() < 0.7 then g.skirt = doc.skirts[floor(r() * #doc.skirts) + 1] end
+		g.doctrine = opts.doctrine
+		g.ref = g.ref .. ", " .. opts.doctrine .. "-first"
+	end
 	return g
 end
 
