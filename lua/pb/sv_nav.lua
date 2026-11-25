@@ -492,11 +492,13 @@ function Nav.FootIgnores(class) return string.sub(class, 1, 9) == "func_door" en
 local function FootFilter(e) return not Nav.FootIgnores(e:GetClass()) end
 --- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
 --- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given). Spacing (u):
---- a largest piece at least Nav.FOOT_DRIVE_SIDE across keeps the vehicles, however much more ground is walked.
+--- a largest piece at least Nav.FOOT_DRIVE_SIDE across keeps the vehicles, however much more ground is walked, and
+--- one smaller than that is walked whatever its share (no room to drive in it either way).
 function Nav.GridFootOnly(hullLargest, hullCount, footLargest, covered, spacing)
 	if footLargest < math.max(1, hullLargest) * Nav.FOOT_GAIN then return false end
 	if (covered or 1) < Nav.FOOT_COVER or hullCount == 0 then return true end
-	return hullLargest < hullCount * Nav.FOOT_MAIN_SHARE and math.sqrt(hullLargest) * (spacing or 0) < Nav.FOOT_DRIVE_SIDE
+	local small = math.sqrt(hullLargest) * (spacing or 0) < Nav.FOOT_DRIVE_SIDE
+	return small and (spacing ~= nil or hullLargest < hullCount * Nav.FOOT_MAIN_SHARE)
 end
 
 --- The share of Centers with one of Pos within Dist of it, level and height.
@@ -705,7 +707,8 @@ local function BuildFromGrid()
 	-- grown from the spawns (whichever holds together better) replaces it when it is at least FOOT_GAIN better.
 	if g.Count == 0 or fineLaid then
 		local hullLargest, covered = Largest(g), Nav.GridCovered(g.Pos, centers, spacing * 1.5)
-		if g.Count == 0 or hullLargest < g.Count * Nav.FOOT_MAIN_SHARE or covered < Nav.FOOT_COVER then
+		if g.Count == 0 or hullLargest < g.Count * Nav.FOOT_MAIN_SHARE or covered < Nav.FOOT_COVER
+			or math.sqrt(hullLargest) * spacing < Nav.FOOT_DRIVE_SIDE then
 			local fine = Nav.GRID_FINE_SPACING
 			local best, how = Flood(fine), "grown from the spawns"
 			local bestLargest = Largest(best)

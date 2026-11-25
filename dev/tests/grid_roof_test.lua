@@ -103,6 +103,12 @@ return function(check, root)
 	-- (gm_functional_flatgrass3: 2246 of 20079 nodes at 174 u, about 8000 u across, was ruled infantry only).
 	check(nav.GridFootOnly(2246, 20079, 6000, 1, 174) == false and nav.GridFootOnly(18, 117, 60, 1, 210) == true
 		and nav.GridFootOnly(7, 9, 300, 0, 174) == true, "grid refine: a big enough drivable piece keeps the vehicles")
+	-- And a drivable piece too small to drive in is walked whatever its share (md_ironsky_a6: 7 of 9 nodes at 140 u, the
+	-- spawns reached, kept as a 9-node grid with no room for a zone); open ground stays as it is.
+	check(nav.GridFootOnly(7, 9, 300, 1, 140) == true and nav.GridFootOnly(300, 400, 700, 1, 420) == false,
+		"grid refine: ground too small to drive in is walked")
+	check(io.open(root .. "lua/pb/sv_nav.lua", "rb"):read("*a"):find("math.sqrt(hullLargest) * spacing < Nav.FOOT_DRIVE_SIDE", 1, true) ~= nil,
+		"grid refine: the build tries the walked grid for it")
 	check(nav.GridCovered({ Vector(0, 0, 0), Vector(900, 0, 0) }, { Vector(50, 50, 10), Vector(900, 0, 400), Vector(5000, 0, 0) }, 200) == 1 / 3,
 		"grid refine: a spawn is covered by a node beside it on its own floor")
 	-- Grown from the spawns (Nav.GridFlood): walkable space reached step by step, floor by floor. A hall (z 0) with a
