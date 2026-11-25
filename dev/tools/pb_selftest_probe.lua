@@ -427,6 +427,9 @@ end)
 hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
+	Notes[#Notes + 1] = string.format("schedule constants on this server: SCHED_FAIL=%s SCHED_FORCED_GO=%s SCHED_FORCED_GO_RUN=%s",
+		tostring(SCHED_FAIL), tostring(SCHED_FORCED_GO), tostring(SCHED_FORCED_GO_RUN))
+
 	local W = PB.Units and PB.Units.Worst
 	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s, %s %.1f), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s, %s)", W.Slow, W.SlowWho, tostring(W.SlowStep), W.SlowStepMs or 0, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "", tostring(W.DriveStep)) end
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
