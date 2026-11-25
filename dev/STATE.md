@@ -698,7 +698,7 @@ perfect system that we keep having to remake"), then the bugs they bring, then p
 server visibly needs it. **Every big feature condenses:** it absorbs or replaces the existing code and UI it overlaps
 (one system where there were several) so the codebase shrinks in concepts as it grows in reach. Keep wars stable; small
 regressions are acceptable for a better experience, crashes and stalled wars are not.
-**No live runs (owner, 2026-11-22): code only; no game client and no srcds/swarm until the owner says to test.** Validate
+**Live runs allowed (owner, 2026-11-25, supersedes 2026-11-22): the whole machine is the owner's for the test; srcds (gmod_server.py, swarm.py up to 6) and client launches (live.py) are fine without asking; the owner is away until the 26th. Kill processes by PID only; never the owner's own srcds except to reload it. Earlier validation notes follow:** Validate
 with the headless tests, the bench and static checks; list what needs a live look in the BF table's status.
 Every queued live check is gathered, in the order to run it, in dev/docs/RELEASE.md ("Live checklist").
 
