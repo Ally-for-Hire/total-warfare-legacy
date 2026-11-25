@@ -222,6 +222,16 @@ function NC.WarSeparation(extent)
 	return min(max(extent * 0.75, 3500), max(extent * 0.85, 400))
 end
 
+--- The way left from Pos along Path (waypoints from Idx on) to Goal, flat (x, y only); the straight line with no route.
+function NC.RouteLeft(pos, path, idx, goal)
+	local sum, x, y = 0, pos.x, pos.y
+	for i = idx or 1, path and #path or 0 do
+		local w = path[i]
+		sum, x, y = sum + math.sqrt((w.x - x) ^ 2 + (w.y - y) ^ 2), w.x, w.y
+	end
+	return sum + math.sqrt((goal.x - x) ^ 2 + (goal.y - y) ^ 2)
+end
+
 --- What Start a battle does: "new" places the armies, "running" turns the war already there into the battle, nil is
 --- no battle (not asked for, or a side is being added). Need: armies still to place.
 function NC.BattleStart(battle, add, need)

@@ -47,6 +47,7 @@ dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
 dofile(Root .. "lua/pb/sv_unit_render.lua")
 dofile(Root .. "lua/pb/sv_unit_sense.lua")
 dofile(Root .. "lua/pb/sv_unit_drive.lua")
+if not PB.NetCheck then dofile(Root .. "lua/pb/sv_netcheck.lua") end
 dofile(Root .. "lua/pb/sv_unit_route.lua")
 dofile(Root .. "lua/pb/sv_unit_tactics.lua")
 dofile(Root .. "lua/pb/sv_unit_health.lua")

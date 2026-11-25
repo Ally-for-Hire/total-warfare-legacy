@@ -1171,6 +1171,17 @@ do
 	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
 	-- Start a battle on a war that is already there (bases restored from a save, or a war begun earlier) turns that
 	-- war into the battle: it used to answer "a war is already running" and do nothing.
+	-- A vehicle's reach attempt measures the way left along its route, not the straight line: in a city the right route
+	-- runs around a block, gaining no straight-line ground for a while, and was thrown away as stalled while driven.
+	do
+		local p = { { x = 0, y = 0 }, { x = 1000, y = 0 }, { x = 1000, y = 1000 } }
+		local goal = { x = 0, y = 1000 }
+		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 2, goal) - 3000) < 1, "route left: to the next waypoint, the rest, then the goal")
+		Check(math.abs(NC.RouteLeft({ x = 500, y = 0 }, p, 2, goal) - 2500) < 1, "route left: shrinks while driving away from the goal")
+		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, nil, 1, goal) - 1000) < 1 and math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 9, goal) - 1000) < 1,
+			"route left: no route (or past its end) is the straight line")
+		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil, "route left: the reach probe uses it")
+	end
 	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
 		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
 	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")

@@ -78,7 +78,8 @@ function Unit:BeginReach(now)
 	local goal = self.Order and self.Order.Pos
 	if not (goal and self.Brain and self.Pos) then return end
 	local me = self
-	local function Left() local d = me.Pos - goal d.z = 0 return d:Length() end
+	-- The way left along the route: a route around a block is progress even while the straight line does not shrink.
+	local function Left() return PB.NetCheck.RouteLeft(me.Pos, me.Path, me.PathIdx, goal) end
 	-- The right tool depends on where from and where to: coarse cells (4096 u), falling back to the type's overall record.
 	local outcome = string.format("reach:%d:%d:%d:%d", math.floor(self.Pos.x / 4096), math.floor(self.Pos.y / 4096), math.floor(goal.x / 4096), math.floor(goal.y / 4096))
 	-- What routes to this area did for every vehicle of this size (Units.Route) is where this type's brain starts.

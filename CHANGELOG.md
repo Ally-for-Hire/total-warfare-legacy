@@ -5,6 +5,7 @@
 ### Plays better
 - Start a battle (PB menu, War controls, or `pb_war_start battle`): a set-piece event battle. Both armies deploy in full at once, with `pb_battle_mass` times the infantry and every vehicle slot filled, then drive to the fight.
 - Soldiers are no longer crushed by their own side's vehicles.
+- Vehicles in cities keep the route they are driving: a route around a block counts as progress, so they no longer drop it as stalled and try another every 12 seconds.
 - Wars now start inside buildings too (mansions, small indoor arenas): base sites are found under a ceiling, and soldiers' routes pass through doors.
 - Anti-tank soldiers no longer fire when the warhead would land on themselves or their own side.
 - Dense city and bunker maps get a finer driving network, so vehicles find more routes and more zones fit.
