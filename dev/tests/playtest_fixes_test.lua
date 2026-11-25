@@ -702,6 +702,17 @@ return function(check, root)
 	check(ga(Vector(0, 0, 60), Vector(800, 0, 8)) == true, "shortcut: flat ground all the way is a drive")
 	check(ga(Vector(0, 0, 60), Vector(2200, 0, 8)) == false, "shortcut: a clear line over a canyon is not a drive")
 	check(ga(Vector(0, 0, 400), Vector(400, 0, 8)) == false, "shortcut: a line steeper than a ramp (off a deck) is not a drive")
+	-- Steering round a vehicle on a bridge (Units.SideDrop): a deck 300 u wide along x at z 0 over a river 290 u down.
+	-- The side probe saw open air past the edge as the clearest way (gm_hinamizawa: three vehicles in the river beside
+	-- the bridge, 120-260 u off its line); a side that falls away now counts like a wet one.
+	TestTrace = function(t, o)
+		o.StartSolid = false
+		o.Hit = math.abs(t.start.y) <= 150 and t.endpos.z <= 0 and t.start.z >= 0
+		return o
+	end
+	local sd = PB.Units.SideDrop
+	check(type(sd) == "function" and sd(0, 0, 8, 40, 300) == true and sd(0, 0, 8, 40, 150) == false and sd(0, 0, 8, 0, 400) == false,
+		"avoid: a side past a bridge edge falls away; along the deck it does not")
 	TestTrace = nil
 
 	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until just past the line, release,
