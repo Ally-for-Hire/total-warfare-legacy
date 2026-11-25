@@ -138,29 +138,31 @@ function Slabs.Pack(slabs)
 	return props
 end
 
--- The generator's frame (x right, y up, z forward) in GMod's (x forward, y left, z up). The generator's frame is
--- left-handed, so this swap of handedness keeps the vehicle as it is, not mirrored.
-local function ToGmod(p) return { x = p.z, y = -p.x, z = p.y } end
+--- The generator's frame (x right, y up, z forward) in the dupe's: facing north as ACF's Baseplate/Orientation paste
+--- test wants, so x right, y forward, z up. The generator's frame is left-handed, so this swap of handedness keeps the
+--- vehicle as it is, not mirrored.
+function Slabs.ToDupe(p) return { x = p.x, y = p.z, z = p.y } end
+local ToDupe = Slabs.ToDupe
 
---- Packed props as plain data for a dupe, in GMod's frame: { part, origin, convexes = { { {x, y, z}, ... } },
+--- Packed props as plain data for a dupe, in the dupe's frame: { part, origin, convexes = { { {x, y, z}, ... } },
 --- materials = { "RHA", ... } }. Each prop's points are relative to its origin (the centre of its points).
 function Slabs.PropSpecs(props)
 	local specs = {}
 	for _, prop in ipairs(props) do
 		local sum, count = { x = 0, y = 0, z = 0 }, 0
 		for _, slab in ipairs(prop.slabs) do
-			for _, p in ipairs(slab.points) do
-				local g = ToGmod(p)
-				sum.x, sum.y, sum.z, count = sum.x + g.x, sum.y + g.y, sum.z + g.z, count + 1
+			for _, point in ipairs(slab.points) do
+				local placed = ToDupe(point)
+				sum.x, sum.y, sum.z, count = sum.x + placed.x, sum.y + placed.y, sum.z + placed.z, count + 1
 			end
 		end
 		local origin = { x = sum.x / count, y = sum.y / count, z = sum.z / count }
 		local convexes, materials = {}, {}
 		for i, slab in ipairs(prop.slabs) do
 			local convex = {}
-			for j, p in ipairs(slab.points) do
-				local g = ToGmod(p)
-				convex[j] = { g.x - origin.x, g.y - origin.y, g.z - origin.z }
+			for j, point in ipairs(slab.points) do
+				local placed = ToDupe(point)
+				convex[j] = { placed.x - origin.x, placed.y - origin.y, placed.z - origin.z }
 			end
 			convexes[i], materials[i] = convex, "RHA"
 		end
@@ -169,21 +171,26 @@ function Slabs.PropSpecs(props)
 	return specs
 end
 
---- A spec as a dupe entity for the paster (game only: builds Vectors). The armour materials ride on ACF's own
---- ACF_ArmorMesh modifier, which ACF applies per convex in mesh order.
-function Slabs.DupeEntity(spec)
+--- A spec as a dupe entity for the paster (game only: builds Vectors), parented to dupe entity parentId. Invisible
+--- (prop2mesh draws the vehicle); the armour materials ride on ACF's own ACF_ArmorMesh modifier, applied per convex in
+--- mesh order.
+function Slabs.DupeEntity(spec, parentId)
 	local mesh = {}
 	for i, convex in ipairs(spec.convexes) do
 		local points = {}
 		for j, p in ipairs(convex) do points[j] = Vector(p[1], p[2], p[3]) end
 		mesh[i] = points
 	end
+	local pos = Vector(spec.origin.x, spec.origin.y, spec.origin.z)
 	return {
 		Class = "starfall_prop",
-		Pos = Vector(spec.origin.x, spec.origin.y, spec.origin.z),
-		Angle = Angle(0, 0, 0),
+		PhysicsObjects = { [0] = { Pos = pos, Angle = Angle(0, 0, 0) } },
 		sfmeshdata = mesh, -- starfall_prop's factory takes the convex table as well as its compressed string
-		EntityMods = { ACF_ArmorMesh = { Materials = spec.materials } },
+		EntityMods = {
+			ACF_ArmorMesh = { Materials = spec.materials },
+			colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 },
+		},
+		BuildDupeInfo = { DupeParentID = parentId },
 		PB_Part = spec.part,
 	}
 end

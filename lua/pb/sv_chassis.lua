@@ -1,0 +1,160 @@
+-- Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the PB chassis standard in
+-- dev/docs/ARSENAL.md. A baseplate, four invisible spherical wheels on one Axis each (front and back, both sides), and
+-- one tank track that draws the running gear. Chassis.Spec is pure data (dev/tests/run_tests.lua covers it);
+-- Chassis.Dupe (game only) turns it and the armour into a dupe table the paster builds.
+-- Sizes follow the style prototype's running gear (dev/prototypes/tank_style_generator.html), in the generator's frame,
+-- then go to the dupe's frame (Slabs.ToDupe: facing north, ground at z = GROUND, about where the public dupes' wheels
+-- touch).
+PB = PB or {}
+local Chassis = {}
+PB.Chassis = Chassis
+
+local min = math.min
+
+local GROUND = -86
+local TRACK_X = 49 -- track centre either side
+local TRACK_WIDTH = 18
+local IDLER_Y = -55 -- sprocket and idler height
+local SPROCKET_INSET, IDLER_INSET = 9, 15 -- from the hull's rear and front
+local ROAD_INSET = 26 -- first and last road wheel, in from the sprocket and idler
+local ROAD_WHEEL_MAX = 16.5
+local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
+local WHEEL_MASS = 100
+local PLATE_THICKNESS = 3
+local PLATE_LIFT = 3 -- the baseplate sits this far over the belly, inside the hull
+local PLATE_INSET = 5 -- the baseplate stops this far inside the hull's ends and lower sides
+Chassis.GROUND = GROUND
+Chassis.WHEEL_RADIUS = WHEEL_RADIUS
+
+-- The public dupe the track is copied from (ARSENAL.md: copy the data table, change only the fitted fields).
+Chassis.TRACK_TEMPLATE = "data_static/acf_public_dupes/bathroom_pass/to_let_bol.txt"
+
+local function Belly(shape)
+	local belly = math.huge
+	for _, section in ipairs(shape.hull) do belly = min(belly, section[2]) end
+	return belly
+end
+
+--- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
+--- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields } }.
+function Chassis.Spec(shape, roadWheels)
+	local toDupe = PB.Slabs.ToDupe
+	local plateY, middle = Belly(shape) + PLATE_LIFT, (shape.z0 + shape.z1) / 2
+	local plate = {
+		pos = toDupe({ x = 0, y = plateY, z = middle }),
+		length = shape.z1 - shape.z0 - 2 * PLATE_INSET,
+		width = 2 * (shape.lowW - PLATE_INSET),
+		thickness = PLATE_THICKNESS,
+	}
+
+	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
+	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
+	local wheels = {}
+	for _, side in ipairs({ 1, -1 }) do
+		for _, z in ipairs({ lastRoad, firstRoad }) do
+			wheels[#wheels + 1] = { pos = toDupe({ x = side * TRACK_X, y = GROUND + WHEEL_RADIUS, z = z }), radius = WHEEL_RADIUS,
+				mass = WHEEL_MASS }
+		end
+	end
+
+	-- The track's origin is its parent (the baseplate) and its frame its own angles (the baseplate's): x forward,
+	-- y left, z up. Wheels hang from systemOffsetZ and reach down suspensionZ to the ground.
+	local roadGap = (lastRoad - firstRoad) / (roadWheels - 1)
+	local track = {
+		wheelCount = roadWheels + 2, -- the sprocket and idler are wheels too
+		wheelRadius = min(ROAD_WHEEL_MAX, roadGap / 2 - 1.2),
+		suspensionX = front - rear,
+		suspensionY = 2 * TRACK_X,
+		suspensionZ = IDLER_Y - GROUND,
+		systemOffsetX = (front + rear) / 2 - middle,
+		systemOffsetY = 0,
+		systemOffsetZ = IDLER_Y - plateY,
+		trackWidth = TRACK_WIDTH,
+	}
+	return { plate = plate, wheels = wheels, track = track }
+end
+
+-- Game only from here: Vectors, Angles and the template's file.
+
+local NORTH = Angle and Angle(0, 90, 0) -- the baseplate's local x is the vehicle's forward
+local function Vec(p) return Vector(p.x, p.y, p.z) end
+local function Physics(pos, ang) return { [0] = { Pos = pos, Angle = ang } } end
+
+local TrackTemplate -- the template's track entity, read once
+local function ReadTrackTemplate()
+	if TrackTemplate ~= nil then return TrackTemplate or nil end
+	TrackTemplate = false
+	local raw = file.Read(Chassis.TRACK_TEMPLATE, "GAME")
+	local dupe = raw and PB.Codec.Decode(raw)
+	for _, ent in pairs(dupe and dupe.Entities or {}) do
+		if ent.Class == "sent_tanktracks_auto" then TrackTemplate = ent break end
+	end
+	return TrackTemplate or nil
+end
+
+local function Baseplate(plate)
+	return {
+		Class = "acf_baseplate",
+		Model = "models/holograms/cube.mdl",
+		PhysicsObjects = Physics(Vec(plate.pos), NORTH),
+		ACF_UserData = {
+			BaseplateType = { Type = "ACF.Baseplates.GroundVehicle", Data = {} },
+			Length = plate.length, Width = plate.width, Thickness = plate.thickness,
+			AlreadyHasSeat = false, DisableAltE = false, NetworkOptimization = true, UnfreezeOnEntry = false,
+		},
+		EntityMods = {},
+		BuildDupeInfo = {},
+	}
+end
+
+local function Wheel(wheel)
+	return {
+		Class = "prop_physics",
+		Model = "models/hunter/misc/sphere1x1.mdl",
+		PhysicsObjects = Physics(Vec(wheel.pos), Angle(0, 0, 0)),
+		CollisionGroup = COLLISION_GROUP_WORLD, -- the wheels touch the world only, as in the public dupes
+		BoneMods = { [0] = { physprops = { GravityToggle = true, Material = "jeeptire" } } },
+		EntityMods = {
+			MakeSphericalCollisions = { enabled = true, radius = wheel.radius, noradius = wheel.radius, mass = wheel.mass,
+				obbcenter = Vector(0, 0, 0), renderoffset = Vector(0, 0, 0), isrenderoffset = 0 },
+			colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 },
+			mass = { Mass = wheel.mass },
+		},
+		BuildDupeInfo = {},
+	}
+end
+
+local function Track(fit, platePos)
+	local template = ReadTrackTemplate()
+	if not template then return nil end
+	local ent = table.Copy(template)
+	local data = ent.EntityMods.tanktracktool.data
+	for field, value in pairs(fit) do data[field] = value end
+	ent.EntityMods.tanktracktool.links = {}
+	ent.PhysicsObjects = Physics(Vec(platePos), NORTH)
+	ent.BuildDupeInfo = { DupeParentID = 1 }
+	return ent
+end
+
+local function Axis(wheelId)
+	return {
+		Type = "Axis",
+		Entity = { { Index = wheelId, Bone = 0, LPos = Vector(0, 0, 0) }, { Index = 1, Bone = 0, LPos = Vector(0, 0, 0) } },
+		LPos1 = Vector(0, 0, 0), LPos2 = Vector(0, 0, 0),
+		LocalAxis = Vector(1, 0, 0), -- across the vehicle, in the wheel's frame
+		forcelimit = 0, torquelimit = 0, friction = 0, nocollide = 0,
+	}
+end
+
+--- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1; armour props (Slabs.PropSpecs)
+--- are parented to it. Without the track template (a server without ACF's public dupes) it has no track.
+function Chassis.Dupe(spec, armourSpecs)
+	local entities, constraints = { Baseplate(spec.plate) }, {}
+	for _, wheel in ipairs(spec.wheels) do
+		entities[#entities + 1] = Wheel(wheel)
+		constraints[#constraints + 1] = Axis(#entities)
+	end
+	entities[#entities + 1] = Track(spec.track, spec.plate.pos)
+	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, 1) end
+	return { Entities = entities, Constraints = constraints }
+end

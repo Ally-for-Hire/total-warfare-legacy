@@ -2690,7 +2690,7 @@ do
 	end
 	Check(frontDepth > sideDepth, "slabs: the hull front is thicker than its sides")
 
-	-- prop specs for the dupe: GMod's frame, points relative to the prop, one material a convex
+	-- prop specs for the dupe: the dupe's frame (facing north), points relative to the prop, one material a convex
 	local specs = Slabs.PropSpecs(Slabs.Pack(slabs))
 	local inRange, materialsMatch, frontX, rearX = true, true, -math.huge, math.huge
 	for _, spec in ipairs(specs) do
@@ -2706,12 +2706,52 @@ do
 		if slab.body == "hull" and slab.role == "rear" then rearX = math.min(rearX, slab.outer[1].z) end
 	end
 	local hullSpec = specs[1]
-	local first = slabs[1].points[1] -- the first hull slab's first point, back in GMod's frame
+	local first = slabs[1].points[1] -- the first hull slab's first point, back in the dupe's frame
 	local placed = hullSpec.convexes[1][1]
 	local back = { placed[1] + hullSpec.origin.x, placed[2] + hullSpec.origin.y, placed[3] + hullSpec.origin.z }
 	Check(inRange and materialsMatch, "slabs: dupe specs keep every point within 2048 of its prop and give each convex a material")
-	Check(math.abs(back[1] - first.z) < 1e-6 and math.abs(back[2] + first.x) < 1e-6 and math.abs(back[3] - first.y) < 1e-6
-		and frontX > rearX, "slabs: specs are in GMod's frame (forward is +x, up is +z), not mirrored")
+	Check(math.abs(back[1] - first.x) < 1e-6 and math.abs(back[2] - first.z) < 1e-6 and math.abs(back[3] - first.y) < 1e-6
+		and frontX > rearX, "slabs: specs are in the dupe's frame (right +x, forward +y as ACF's orientation test wants, up +z)")
+end
+
+-- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
+dofile(Root .. "lua/pb/sv_chassis.lua")
+do
+	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
+	local offGround, plateOutside, badTrack, overBudget, built = 0, 0, 0, 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 30 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local spec = Chassis.Spec(shape, design.wheels)
+				built = built + 1
+				local plate, track = spec.plate, spec.track
+				for _, wheel in ipairs(spec.wheels) do
+					local bottom = wheel.pos.z - wheel.radius
+					local alongHull = wheel.pos.y > shape.z0 and wheel.pos.y < shape.z1
+					if math.abs(bottom - Chassis.GROUND) > 1e-6 or not alongHull then offGround = offGround + 1 end
+				end
+				local plateEnds = plate.pos.y - plate.length / 2 > shape.z0 and plate.pos.y + plate.length / 2 < shape.z1
+				if not plateEnds or plate.width <= 0 or plate.width / 2 > shape.lowW or plate.pos.z <= Chassis.GROUND then
+					plateOutside = plateOutside + 1
+				end
+				-- the drawn wheels reach the ground from the plate, inside the hull's length, and fit side by side
+				local reach = plate.pos.z + track.systemOffsetZ - track.suspensionZ
+				local span = math.abs(track.systemOffsetX) + track.suspensionX / 2
+				if math.abs(reach - Chassis.GROUND) > 1e-6 or span > plate.length / 2 + 10 or track.wheelRadius <= 0
+					or track.wheelCount ~= design.wheels + 2 then
+					badTrack = badTrack + 1
+				end
+				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
+				if 1 + #spec.wheels + 1 + props > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+			end
+		end
+	end
+	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
+	Check(plateOutside == 0, "chassis: the baseplate lies inside the hull, above the ground (" .. plateOutside .. " outside)")
+	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

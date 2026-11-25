@@ -217,6 +217,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_brain.lua` | PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/pb/sv_campaign.lua` | Campaign: the war carries over map sessions. |
 | `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, the unseen ghost and rescue, fake drive). |
+| `lua/pb/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the PB chassis standard in dev/docs/ARSENAL.md. |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
 | `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
