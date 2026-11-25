@@ -42,7 +42,9 @@ function Layout.Parts(g, shape)
 	local gy = shape.TurY + t.h * 0.46
 	local breechLen, recoil = shape.barrel * BREECH_OF_GUN, shape.barrel * RECOIL_OF_GUN
 	-- the breech starts where the turret is still full width: a pointed front is armour around the gun slot
-	local bz1 = min(shape.tur[#shape.tur - 1][1], t.zf - CLEAR - 1)
+	-- (a two-section box turret has no such section: its front face, less the clearance)
+	local tur = shape.tur
+	local bz1 = min(#tur > 2 and tur[#tur - 1][1] or t.zf, t.zf - CLEAR - 1)
 	local bz0 = bz1 - breechLen
 	-- the breech's section follows the calibre (an autocannon's is small), up to a tank gun's
 	local bw = max(6, min(BREECH_W, shape.barrel * 0.085))
@@ -221,15 +223,46 @@ local function Misfit(g, tier)
 	return bad, worst, shape, parts, hints
 end
 
---- Fit a design around its parts at a tier (2 by default, the design as intended). Returns the grown genome (a copy),
---- its shape and its placed parts, and on failure a reason. Each step grows the one gene, among the hints of the parts
---- that do not fit yet, that most reduces the misfit.
-function Layout.Fit(g, tier)
-	tier = tier or 2
-	local cur = {}
-	for k, v in pairs(g) do cur[k] = v end
-	local bad, worst, shape, parts, hints = Misfit(cur, tier)
-	local moved = {} -- genes the fit changed, and which way (the settle pass walks them back)
+-- How far behind the turret centre the parts above the hull roof reach (with clearance): the length a tier 0 box turret
+-- needs to cover them.
+local function TurretReach(shape, parts)
+	local reach = 0
+	for _, p in ipairs(parts) do
+		if p.max.y > shape.Hy then reach = max(reach, shape.T.zc - p.min.z + CLEAR + 1) end
+	end
+	return reach
+end
+
+-- The misfit over every tier: the design tier first, its turret reach sets tier 0's box turret (tRmin), then the other
+-- tiers (tier 1's plainer shape, tier 0's boxes, tier 3's longer upgrade gun), summed with all their hints.
+local function MisfitAll(g, tier)
+	local bad, worst, shape, parts, hints = Misfit(g, tier)
+	local t = {}
+	for k, v in pairs(g) do t[k] = v end
+	t.tRmin = TurretReach(shape, parts)
+	local seen = {}
+	for _, h in ipairs(hints) do seen[h[1] .. h[2]] = true end
+	local worstBad = bad
+	for other = 0, 3 do
+		if other ~= tier then
+			local b, w, _, _, h = Misfit(t, other)
+			if b > 0 then
+				bad = bad + b
+				for _, hint in ipairs(h) do
+					local id = hint[1] .. hint[2]
+					if not seen[id] then seen[id], hints[#hints + 1] = true, hint end
+				end
+				if b > worstBad then worst, worstBad = w, b end
+			end
+		end
+	end
+	return bad, worst, shape, parts, hints, t.tRmin
+end
+
+-- Grow cur until the measure is 0 or no gene helps: each step grows the one gene, among the hints, that most reduces it.
+-- Records in moved the genes grown and which way.
+local function Grow(cur, tier, measure, moved)
+	local bad, worst, shape, parts, hints = measure(cur, tier)
 	for _ = 1, MAX_STEPS do
 		if bad == 0 then break end
 		local best, bestBad, bestHint
@@ -242,29 +275,43 @@ function Layout.Fit(g, tier)
 				for k, v in pairs(cur) do trial[k] = v end
 				trial[key] = (trial[key] or PB.Style.BODY[key] or 0) + dir * STEP * steps
 				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end -- a dome stays round
-				local tb = Misfit(trial, tier)
+				local tb = measure(trial, tier)
 				if not bestBad or tb < bestBad then best, bestBad, bestHint = trial, tb, hint end
 			end
 		end
 		if bestBad >= bad then break end -- no gene makes room: give up rather than grow without end
 		cur = best
 		moved[bestHint[1]] = bestHint[2]
-		bad, worst, shape, parts, hints = Misfit(cur, tier)
+		bad, worst, shape, parts, hints = measure(cur, tier)
 	end
-	if bad == 0 then
-		-- settle: walk each grown gene back while the design still fits, so the armour is snug around the parts
-		for key, dir in pairs(moved) do
-			while true do
-				local trial = {}
-				for k, v in pairs(cur) do trial[k] = v end
-				trial[key] = trial[key] - dir * STEP
-				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
-				local tb, _, ts, tp = Misfit(trial, tier)
-				if tb > 0 or (g[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
-				cur, shape, parts = trial, ts, tp
-			end
+	return cur, bad, worst, shape, parts
+end
+
+--- Fit a design around its parts (tier: the design tier, 2 by default). It is fitted at that tier first, then grown
+--- further if any other tier does not hold the parts; tier 0's box turret is sized to cover them (tRmin). Returns the
+--- grown genome (a copy), its shape and placed parts at the design tier, and on failure a reason. A settle pass walks
+--- grown genes back while every tier still fits, so the armour is snug.
+function Layout.Fit(g, tier)
+	tier = tier or 2
+	local cur = {}
+	for k, v in pairs(g) do cur[k] = v end
+	local moved = {}
+	local bad, worst, shape, parts
+	cur, bad, worst, shape, parts = Grow(cur, tier, Misfit, moved)
+	if bad == 0 then cur, bad, worst, shape, parts = Grow(cur, tier, MisfitAll, moved) end
+	if bad > 0 then return cur, shape, parts, "did not fit: " .. (worst and worst.name or "?") end
+	for key, dir in pairs(moved) do
+		while true do
+			local trial = {}
+			for k, v in pairs(cur) do trial[k] = v end
+			trial[key] = trial[key] - dir * STEP
+			if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
+			local tb, _, ts, tp = MisfitAll(trial, tier)
+			if tb > 0 or (g[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
+			cur, shape, parts = trial, ts, tp
 		end
-		return cur, shape, parts
 	end
-	return cur, shape, parts, "did not fit: " .. (worst and worst.name or "?")
+	local _, _, _, _, _, reach = MisfitAll(cur, tier)
+	cur.tRmin = reach
+	return cur, shape, parts
 end

@@ -236,7 +236,8 @@ function Style.Shape(g, tier)
 			rw = w * 0.69
 		end
 	else
-		local tR = tier == 0 and min(g.tR, w) or g.tR
+		-- tier 0 is a box turret no longer than it is wide, unless the parts inside need more (tRmin, set by the fit)
+		local tR = tier == 0 and min(g.tR, max(w, g.tRmin or 0)) or g.tR
 		local tp = g.taper * (tier == 0 and 0 or tier == 1 and 0.4 or 1)
 		local rk = tier >= 2 and g.rake or 0
 		local ts = g.tSide * f

@@ -2375,12 +2375,17 @@ do
 	end
 	local bad, shrunk = {}, false
 	local function Audit(label, g0)
-		local g, shape, parts, why = Layout.Fit(g0, 2)
+		local g, _, _, why = Layout.Fit(g0, 2)
 		if why then bad[#bad + 1] = label .. " " .. why return end
-		for i, p in ipairs(parts) do
-			if Layout.Outside(shape, p) > 0 then bad[#bad + 1] = label .. " " .. p.name .. " outside" end
-			for j = i + 1, #parts do
-				if Layout.Clash(p, parts[j]) > 0 then bad[#bad + 1] = label .. " " .. p.name .. " in " .. parts[j].name end
+		-- fitted at the design tier, the parts hold at every tier: tier 0's box turret covers them (tRmin)
+		for tier = 0, 3 do
+			local shape = Style.Shape(g, tier)
+			local parts = Layout.Parts(g, shape)
+			for i, p in ipairs(parts) do
+				if Layout.Outside(shape, p) > 0 then bad[#bad + 1] = label .. " t" .. tier .. " " .. p.name .. " outside" end
+				for j = i + 1, #parts do
+					if Layout.Clash(p, parts[j]) > 0 then bad[#bad + 1] = label .. " t" .. tier .. " " .. p.name .. " in " .. parts[j].name end
+				end
 			end
 		end
 		for _, k in ipairs({ "Hy", "hW", "z1", "tR", "tH", "tW" }) do
@@ -2390,7 +2395,10 @@ do
 	end
 	for _, key in ipairs(Style.SCHOOLS) do Audit(key, Style.DATA[key]) end
 	for seed = 1, 1000 do Audit("mix" .. seed, Style.Mix(seed)) end
-	Check(#bad == 0, "fit: every school and 1000 mixes hold every part inside the armour, none in another ("
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do Audit(c .. seed, Style.Vehicle(seed, { class = c })) end
+	end
+	Check(#bad == 0, "fit: every school, 1000 mixes and 40 of each class hold every part inside the armour at every tier ("
 		.. table.concat(bad, "; ", 1, math.min(#bad, 5)) .. ")")
 	Check(not shrunk, "fit: the armour only grows around the parts, never shrinks below the design")
 
