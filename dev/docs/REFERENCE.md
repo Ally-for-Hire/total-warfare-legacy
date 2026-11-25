@@ -259,6 +259,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
+| `lua/pb/sv_plates.lua` | Plates (VEHICLE_GEN.md G8, step 1): a design's shape (Style.Shape) as closed bodies of flat, outward-facing faces. |
 | `lua/pb/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
 | `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
