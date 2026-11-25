@@ -462,9 +462,9 @@ local function Finish(Reason)
 			if IsValid(M1) then -- the engine's view of the squad's first soldier: where, schedule, last move goal and leg
 				local sch = M1.GetCurrentSchedule and M1:GetCurrentSchedule() or -1
 				local P1 = M1:GetPos()
-				Notes[#Notes + 1] = string.format("    soldier: at %.0f,%.0f,%.0f schedule %s, goal %s, leg %s, next think in %.1f s",
+				Notes[#Notes + 1] = string.format("    soldier: at %.0f,%.0f,%.0f schedule %s, goal %s, leg %s, next think in %.1f s, stuck clock %s, path index %s, path len %s",
 					P1.x, P1.y, P1.z, tostring(sch), M1.PB_Goal and string.format("%.0f,%.0f", M1.PB_Goal.x, M1.PB_Goal.y) or "nil",
-					M1.PB_Leg and string.format("%.0f,%.0f", M1.PB_Leg.x, M1.PB_Leg.y) or "nil", (Sq.NextThink or 0) - CurTime())
+					M1.PB_Leg and string.format("%.0f,%.0f", M1.PB_Leg.x, M1.PB_Leg.y) or "nil", (Sq.NextThink or 0) - CurTime(), Sq.Prog and string.format("%.0f s", CurTime() - Sq.Prog.T) or "none", tostring(Sq.PathI), tostring(Sq.Path and #Sq.Path))
 			end
 		end
 	end
