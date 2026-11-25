@@ -2189,6 +2189,451 @@ do
 	Check(#Avoid == 0 or Avoid[1][3] < 3, "choke: later successes fade the avoidance")
 end
 
+-- Vehicle style genome (VEHICLE_GEN.md G1): the port gives the prototype's control points for every school at every tier
+-- (dev/tests/style_fixture.lua, generated from the prototype), and a mix is a plausible, repeatable design.
+dofile(Root .. "lua/pb/sv_style.lua")
+do
+	local Style = PB.Style
+	local Fixture = dofile(Root .. "dev/tests/style_fixture.lua")
+	local function Near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-9 end
+	local function SameList(a, b)
+		if #a ~= #b then return false end
+		for i = 1, #a do
+			if type(a[i]) == "table" then
+				if not SameList(a[i], b[i]) then return false end
+			elseif not Near(a[i], b[i]) then
+				return false
+			end
+		end
+		return true
+	end
+	local bad = {}
+	for _, key in ipairs(Style.SCHOOLS) do
+		for tier = 0, 3 do
+			-- the prototype had one body plan: compare without the body genes (Style.BODY) added since
+			local base = {}
+			for k, v in pairs(Style.DATA[key]) do if Style.BODY[k] == nil and k ~= "deckFront" then base[k] = v end end
+			local want, got = Fixture[key][tier], Style.Shape(base, tier)
+			local ok = SameList(got.hull, want.hull) and SameList(got.tur, want.tur) and Near(got.barrel, want.barrel)
+				and Near(got.Hy, want.Hy) and Near(got.roofZ, want.roofZ) and Near(got.noseY, want.noseY)
+				and Near(got.mant, want.mant) and #got.wedges == want.wedges and got.T.dome == want.T.dome
+			for _, f in ipairs({ "h", "zf", "zr", "zc", "rw", "rearW", "smk" }) do ok = ok and Near(got.T[f], want.T[f]) end
+			if not ok then bad[#bad + 1] = key .. tier end
+		end
+	end
+	Check(#bad == 0, "style: every school at every tier matches the prototype's control points (" .. table.concat(bad, " ") .. ")")
+
+	Check(#Style.SCHOOLS == 7 and Style.DATA.dome.tt == "dome", "style: the seven schools are data, the dome is the round turret")
+	local a, b = Style.Mix(7), Style.Mix(7)
+	Check(a.ref == b.ref and a.tW == b.tW and a.gun == b.gun, "style: the same seed gives the same design")
+	Check(Style.Mix(8).ref ~= a.ref, "style: another seed gives another design")
+
+	-- A mix blends two schools (25-75%), jittered about 6%: each gene stays inside the schools' own range.
+	local lo, hi = math.huge, -math.huge
+	local wlo, whi = math.huge, -math.huge
+	for _, key in ipairs(Style.SCHOOLS) do
+		lo, hi = math.min(lo, Style.DATA[key].gun), math.max(hi, Style.DATA[key].gun)
+		wlo, whi = math.min(wlo, Style.DATA[key].tW), math.max(whi, Style.DATA[key].tW)
+	end
+	local inRange, roundDome = true, true
+	for seed = 1, 300 do
+		local g = Style.Mix(seed)
+		if g.gun < lo * 0.94 - 1e-9 or g.gun > hi * 1.06 + 1e-9 then inRange = false end
+		if g.tW < wlo * 0.94 - 1e-9 or g.tW > whi * 1.06 + 1e-9 then inRange = false end
+		if g.tt == "dome" and g.tR ~= g.tF then roundDome = false end
+		if g.unmanned and g.tW > 26 then roundDome = false end
+	end
+	Check(inRange, "style: 300 mixes keep every gene inside the schools' range")
+	Check(roundDome, "style: a dome mix stays round and an unmanned mix keeps its narrow turret")
+
+	-- The shape is finite and ordered for every mix too: nose above the roof of the track, turret inside the hull length.
+	local sane = true
+	for seed = 1, 300 do
+		local g = Style.Mix(seed)
+		for tier = 0, 3 do
+			local s = Style.Shape(g, tier)
+			if s.T.zf <= s.T.zr or s.noseY ~= s.noseY or s.mant < 12 or s.mant > 22 then sane = false end
+		end
+	end
+	Check(sane, "style: 300 mixes at every tier give a turret that runs front to back and a sane mantlet")
+end
+
+-- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
+dofile(Root .. "lua/pb/sv_mount.lua")
+do
+	local Mount = PB.Mount
+	local function V(x, y, z) return { x = x, y = y, z = z } end
+	local hullTop = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = 10, z = 100 } }
+	local lowBox = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = -40, z = 100 } }
+	local small = { name = "part", w = 10, h = 5, d = 10, fx = 2, fz = 2 }
+	local down = { x = 0, y = -1, z = 0 }
+	local function Fresh(surfaces, keep, hull) return Mount.Context(surfaces, keep, hull) end
+
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, down) == nil, "mount: a part on a flat top is mounted")
+
+	local ctx = Fresh({ hullTop })
+	Mount.Place(ctx, small, { V(0, 50, 0) }, down)
+	Check(#ctx.placed == 1 and math.abs(ctx.placed[1].bb.max.y - 15 + 0.4) < 1e-9, "mount: a kept part is recorded with its box")
+	Check(Mount.Place(ctx, { name = "second", w = 10, h = 5, d = 10, fx = 2, fz = 2 }, { V(2, 50, 0) }, down) == "overlaps part",
+		"mount: a part that overlaps a kept one is refused and names it")
+
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0) }, down) == "no surface", "mount: aimed past the edge finds no surface")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, { x = 0.02, y = -1, z = 0 }) == nil,
+		"mount: a ray that comes square to the top still mounts")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(-65, 12, 0) }, { x = 1, y = -0.05, z = 0 }) == "grazing",
+		"mount: a ray that skims the top is refused as grazing")
+	Check(Mount.Place(Fresh({ hullTop }), { name = "wide", w = 10, h = 5, d = 10, fx = 40, fz = 2 }, { V(55, 50, 0) }, down)
+		== "not fully supported", "mount: a footprint hanging off the edge is not fully supported")
+	Check(Mount.Place(Fresh({ hullTop }), { name = "low", w = 10, h = 5, d = 10, fx = 2, fz = 2, minY = 20 }, { V(0, 50, 0) }, down)
+		== "wrong surface", "mount: a part that wants a higher surface is refused")
+
+	Check(Mount.Place(Fresh({ hullTop }, { { min = { x = -3, y = 10, z = -3 }, max = { x = 3, y = 20, z = 3 } } }), small, { V(0, 50, 0) }, down)
+		== "in the gun's way", "mount: a part in the gun's path is refused")
+
+	local H = { zc = 0, Hy = 0, gy = -30, swR = 20 }
+	Check(Mount.Place(Fresh({ hullTop }, nil, H), { name = "far", w = 10, h = 5, d = 10, fx = 2, fz = 2, hull = true },
+		{ V(50, 50, 0) }, down) == "turret or gun would sweep it", "mount: a hull part far from the turret may not rise above the gun pivot")
+	Check(Mount.Place(Fresh({ lowBox }, nil, H), { name = "far", w = 10, h = 3, d = 10, fx = 2, fz = 2, hull = true },
+		{ V(50, 50, 0) }, down) == nil, "mount: a low far part under the pivot is mounted")
+
+	local tries = Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(0, 50, 0) }, down)
+	Check(tries == nil, "mount: a later origin is tried when the first finds no surface")
+	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(90, 50, 0) }, down) == "no surface",
+		"mount: when every origin fails, the last reason is kept")
+end
+
+-- Silhouette distance (VEHICLE_GEN.md G3): side, top and front masks compared by shared over covered cells.
+do
+	local Style = PB.Style
+	local slab = Style.Silhouette(Style.DATA.slab, 2)
+	Check(Style.Distance(slab, Style.Silhouette(Style.DATA.slab, 2)) == 0, "silhouette: the same design is distance 0")
+	local masks, lowest, pair = {}, 1, ""
+	for _, key in ipairs(Style.SCHOOLS) do masks[key] = Style.Silhouette(Style.DATA[key], 2) end
+	local symmetric = true
+	for _, a in ipairs(Style.SCHOOLS) do
+		for _, b in ipairs(Style.SCHOOLS) do
+			local d = Style.Distance(masks[a], masks[b])
+			if math.abs(d - Style.Distance(masks[b], masks[a])) > 1e-12 or d < 0 or d > 1 then symmetric = false end
+			if a < b and d < lowest then lowest, pair = d, a .. "/" .. b end
+		end
+	end
+	Check(symmetric, "silhouette: distance is symmetric and between 0 and 1")
+	-- The closest pair is heavy/slab at 0.050 (both Western slab turrets); the dome stands furthest out.
+	Check(lowest > 0.03, string.format("silhouette: the seven schools are pairwise apart (closest %s %.3f)", pair, lowest))
+	local long = {}
+	for k, v in pairs(Style.DATA.slab) do long[k] = v end
+	long.gun = long.gun + 60
+	Check(Style.Distance(slab, Style.Silhouette(long, 2)) > 0, "silhouette: a longer gun alone changes the silhouette")
+	Check(Style.Distance(Style.Silhouette(Style.DATA.slab, 0), slab) > 0.02, "silhouette: tier 0 boxes differ from the finished design")
+
+	-- Body genes and separate volumes (G4): mixes spread further apart than the one-body-plan baseline (0.064 at 60 mixes),
+	-- and every design at every tier still takes a hatch on the turret roof and stowage on the rear deck.
+	local mixes, sum, n = {}, 0, 0
+	for seed = 1, 40 do mixes[seed] = Style.Silhouette(Style.Mix(seed), 2) end
+	for i = 1, 40 do
+		for j = i + 1, 40 do sum, n = sum + Style.Distance(mixes[i], mixes[j]), n + 1 end
+	end
+	Check(sum / n > 0.1, string.format("body: 40 mixes average %.3f apart (one body plan gave 0.064)", sum / n))
+	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
+	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
+	local refused = {}
+	local function TryAll(label, g)
+		for tier = 0, 3 do
+			local s = Style.Shape(g, tier)
+			for _, v in ipairs(s.vols) do
+				if not (v.z1 - v.z0 >= 3 and v.y1 - v.y0 >= 3 and v.xOut - v.xIn >= 3) then refused[#refused + 1] = label .. tier .. " " .. v.name end
+			end
+			local ctx = PB.Mount.Context(Style.Boxes(s))
+			local why = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = s.T.zc } }, { x = 0, y = -1, z = 0 })
+			if why then refused[#refused + 1] = label .. tier .. " hatch: " .. why end
+			-- several picks in order, as the generator gives a part (a long bustle box can cover the first)
+			why = PB.Mount.Place(ctx, stowage, { { x = s.W * 0.4, y = 300, z = s.z0 + 25 }, { x = s.W * 0.6, y = 300, z = s.z0 + 25 },
+				{ x = s.W * 0.6, y = 300, z = s.z0 + 40 } }, { x = 0, y = -1, z = 0 })
+			if why then refused[#refused + 1] = label .. tier .. " stowage: " .. why end
+		end
+	end
+	for _, key in ipairs(Style.SCHOOLS) do TryAll(key, Style.DATA[key]) end
+	for seed = 1, 100 do TryAll("mix" .. seed .. " ", Style.Mix(seed)) end
+	Check(#refused == 0, "body: every school and 100 mixes at every tier mount a roof hatch and rear stowage ("
+		.. table.concat(refused, "; ", 1, math.min(#refused, 6)) .. ")")
+	Check(Style.Shape(Style.DATA.unmanned, 2).TurY > Style.DATA.unmanned.Hy and Style.Shape(Style.DATA.unmanned, 0).TurY == Style.DATA.unmanned.Hy,
+		"body: a turret ring lifts the turret from tier 1 on")
+	local frontDeck = Style.Shape(Style.DATA.front, 2).vols
+	local deckAhead = false
+	for _, v in ipairs(frontDeck) do if v.name == "deck" and v.z0 >= Style.Shape(Style.DATA.front, 2).T.zf then deckAhead = true end end
+	Check(deckAhead, "body: a front-engine design carries its raised deck ahead of the turret")
+end
+
+-- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
+dofile(Root .. "lua/pb/sv_layout.lua")
+do
+	local Style, Layout = PB.Style, PB.Layout
+	local function Names(parts)
+		local t = {}
+		for _, p in ipairs(parts) do t[p.name] = (t[p.name] or 0) + 1 end
+		return t
+	end
+	local bad, shrunk = {}, false
+	local function Audit(label, g0)
+		local g, _, _, why = Layout.Fit(g0, 2)
+		if why then bad[#bad + 1] = label .. " " .. why return end
+		-- fitted at the design tier, the parts hold at every tier: tier 0's box turret covers them (tRmin)
+		for tier = 0, 3 do
+			local shape = Style.Shape(g, tier)
+			local parts = Layout.Parts(g, shape)
+			for i, p in ipairs(parts) do
+				if Layout.Outside(shape, p) > 0 then bad[#bad + 1] = label .. " t" .. tier .. " " .. p.name .. " outside" end
+				for j = i + 1, #parts do
+					if Layout.Clash(p, parts[j]) > 0 then bad[#bad + 1] = label .. " t" .. tier .. " " .. p.name .. " in " .. parts[j].name end
+				end
+			end
+		end
+		for _, k in ipairs({ "Hy", "hW", "z1", "tR", "tH", "tW" }) do
+			if (g[k] or Style.BODY[k]) < (g0[k] or Style.BODY[k]) - 1e-9 then shrunk = true end
+		end
+		if g.z0 > g0.z0 + 1e-9 then shrunk = true end
+	end
+	for _, key in ipairs(Style.SCHOOLS) do Audit(key, Style.DATA[key]) end
+	for seed = 1, 1000 do Audit("mix" .. seed, Style.Mix(seed)) end
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do Audit(c .. seed, Style.Vehicle(seed, { class = c })) end
+	end
+	Check(#bad == 0, "fit: every school, 1000 mixes and 40 of each class hold every part inside the armour at every tier ("
+		.. table.concat(bad, "; ", 1, math.min(#bad, 5)) .. ")")
+	Check(not shrunk, "fit: the armour only grows around the parts, never shrinks below the design")
+
+	local _, _, manual = Layout.Fit(Style.DATA.slab, 2)
+	local _, _, auto = Layout.Fit(Style.DATA.dome, 2)
+	local _, _, crewless = Layout.Fit(Style.DATA.unmanned, 2)
+	local m, a, u = Names(manual), Names(auto), Names(crewless)
+	Check(m.loader == 1 and m.ammo == 1 and not m.carousel and a.carousel == 1 and not a.loader and not a.ammo,
+		"fit: a manual loader rides in the turret with a bustle rack; an autoloader has a carousel and no loader")
+	Check(u.gunner == 1 and u.commander == 1 and u.driver == 1 and not u.loader, "fit: the unmanned turret's crew sit in the hull")
+	local unmannedShape = Style.Shape(Style.DATA.unmanned, 2)
+	local inHull = true
+	for _, p in ipairs(crewless) do
+		if (p.name == "gunner" or p.name == "commander") and p.max.y > unmannedShape.Hy then inHull = false end
+	end
+	Check(inHull, "fit: no unmanned crew seat rises into the turret")
+	local fg, fs, front = Layout.Fit(Style.DATA.front, 2)
+	local pp
+	for _, p in ipairs(front) do if p.name == "powerpack" then pp = p end end
+	Check(pp and pp.min.z > fs.T.zc and fg.deckFront, "fit: a front-engine design carries its powerpack ahead of the turret")
+	local a1, a2 = Layout.Fit(Style.Mix(77), 2), Layout.Fit(Style.Mix(77), 2)
+	Check(a1.Hy == a2.Hy and a1.tW == a2.tW and a1.z1 == a2.z1, "fit: the same design fits the same way")
+	local grownDome = Layout.Fit(Style.DATA.dome, 2)
+	Check(grownDome.tR == grownDome.tF, "fit: a dome turret grows round")
+
+	-- Doctrine (VEHICLE_GEN.md G6): each doctrine's fitted designs form their own group, told apart by the nearest group
+	-- centre over the numeric genes, and lean the intended way.
+	local docs, sets = { "protection", "mobility", "firepower" }, {}
+	for _, d in ipairs(docs) do
+		sets[d] = {}
+		for seed = 1, 60 do sets[d][seed] = (Layout.Fit(Style.Mix(seed, { doctrine = d }), 2)) end
+	end
+	local keys, mean, sd = Style.NUM_KEYS, {}, {}
+	for _, k in ipairs(keys) do
+		local sum, sq, n = 0, 0, 0
+		for _, d in ipairs(docs) do
+			for _, g in ipairs(sets[d]) do
+				local v = g[k] or Style.BODY[k]
+				sum, sq, n = sum + v, sq + v * v, n + 1
+			end
+		end
+		mean[k] = sum / n
+		sd[k] = math.sqrt(math.max(1e-9, sq / n - mean[k] ^ 2))
+	end
+	local function Vec(g)
+		local v = {}
+		for i, k in ipairs(keys) do v[i] = ((g[k] or Style.BODY[k]) - mean[k]) / sd[k] end
+		return v
+	end
+	local centre = {}
+	for _, d in ipairs(docs) do
+		local c = {}
+		for i = 1, #keys do c[i] = 0 end
+		for _, g in ipairs(sets[d]) do
+			for i, x in ipairs(Vec(g)) do c[i] = c[i] + x / #sets[d] end
+		end
+		centre[d] = c
+	end
+	local worstAcc, worstPair = 1, ""
+	for a = 1, #docs do
+		for b = a + 1, #docs do
+			local da, db, ok, n = docs[a], docs[b], 0, 0
+			for _, d in ipairs({ da, db }) do
+				for _, g in ipairs(sets[d]) do
+					local v, ea, eb = Vec(g), 0, 0
+					for i = 1, #keys do ea, eb = ea + (v[i] - centre[da][i]) ^ 2, eb + (v[i] - centre[db][i]) ^ 2 end
+					if (ea < eb and da or db) == d then ok = ok + 1 end
+					n = n + 1
+				end
+			end
+			if ok / n < worstAcc then worstAcc, worstPair = ok / n, da .. "/" .. db end
+		end
+	end
+	Check(worstAcc >= 0.9, string.format("doctrine: designs of two doctrines are told apart (worst %s %.2f)", worstPair, worstAcc))
+	local function Mean(d, fn)
+		local s = 0
+		for _, g in ipairs(sets[d]) do s = s + fn(g) end
+		return s / #sets[d]
+	end
+	local function Glacis(g) return g.glacis end
+	local function Gun(g) return g.gun end
+	local function Length(g) return g.z1 - g.z0 end
+	Check(Mean("protection", Glacis) > Mean("mobility", Glacis) and Mean("mobility", Length) < Mean("protection", Length)
+		and Mean("firepower", Gun) > Mean("protection", Gun) and Mean("firepower", Gun) > Mean("mobility", Gun),
+		"doctrine: protection has the longer glacis, mobility the shorter hull, firepower the longer gun")
+
+	local plain, again = Style.Mix(5), Style.Mix(5, nil)
+	Check(plain.ref == again.ref and plain.gun == again.gun and plain.doctrine == nil, "doctrine: no options is the plain mix")
+	local allDome = true
+	for seed = 1, 30 do
+		local g = Style.Mix(seed, { schools = { "dome" } })
+		if g.tt ~= "dome" or g.tR ~= g.tF then allDome = false end
+	end
+	Check(allDome, "doctrine: a faction with one school builds that school, still round")
+	local mob = Style.Mix(9, { doctrine = "mobility" })
+	Check(mob.wheels >= 5 and mob.doctrine == "mobility" and mob.ref:find("mobility-first", 1, true) ~= nil,
+		"doctrine: a design records its doctrine and keeps at least five road wheels")
+
+	-- Vehicle classes (VEHICLE_GEN.md G7): each class fits its parts, takes fittings, and its silhouettes stand apart from
+	-- the tanks' (further from them than tanks are from each other).
+	local N, sil, classBad = 20, {}, {}
+	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
+	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		sil[c] = {}
+		for seed = 1, N do
+			local g, shape, parts, why = Layout.Fit(Style.Vehicle(seed, { class = c }), 2)
+			if why then classBad[#classBad + 1] = c .. seed .. " " .. why end
+			local ctx = PB.Mount.Context(Style.Boxes(shape))
+			local down = { x = 0, y = -1, z = 0 }
+			local w1 = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
+			local w2 = PB.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
+				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 } }, down)
+			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
+			sil[c][seed] = Style.Silhouette(g, 2)
+		end
+	end
+	Check(#classBad == 0, "class: every class fits its parts and mounts a hatch and stowage (" .. table.concat(classBad, "; ", 1, math.min(#classBad, 5)) .. ")")
+	local function MeanD(a, b)
+		local s, n = 0, 0
+		for i = 1, N do
+			for j = 1, N do
+				if a ~= b or i < j then s, n = s + Style.Distance(sil[a][i], sil[b][j]), n + 1 end
+			end
+		end
+		return s / n
+	end
+	local tankTank, apart = MeanD("tank", "tank"), {}
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		if c ~= "tank" then
+			local d = MeanD(c, "tank")
+			if d < tankTank + 0.02 or d < MeanD(c, c) then apart[#apart + 1] = string.format("%s %.3f", c, d) end
+		end
+	end
+	Check(#apart == 0, string.format("class: every class stands apart from the tanks (tanks %.3f apart; %s)", tankTank, table.concat(apart, ", ")))
+
+	local function PartsOf(c)
+		local g, shape, parts = Layout.Fit(Style.Vehicle(3, { class = c }), 2)
+		return Names(parts), shape, g
+	end
+	local apc, apcShape = PartsOf("apc")
+	local ifv = PartsOf("ifv")
+	local _, spgShape = PartsOf("spg")
+	local _, aaShape = PartsOf("aa")
+	Check(apc.troops == 1 and apc.commander == 1 and not apc.gunner and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
+		"class: carriers have a troop compartment; an APC's weapon station has no crew, an IFV's turret has")
+	Check(apcShape.T.h < 16, "class: an APC carries a small weapon station, not a turret")
+	Check(spgShape.T.zc < (spgShape.z0 + spgShape.z1) / 2, "class: a self-propelled gun has its gun house at the rear")
+	local radar = false
+	for _, v in ipairs(aaShape.vols) do if v.name == "radar" then radar = true end end
+	Check(radar and aaShape.gunX > 0, "class: an anti-aircraft vehicle has a radar and twin guns beside the turret")
+	local v1, v2 = Style.Vehicle(11, { class = "spg" }), Style.Vehicle(11, { class = "spg" })
+	Check(v1.tW == v2.tW and v1.zc == v2.zc and v1.class == "spg", "class: the same seed gives the same vehicle")
+end
+
+-- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
+-- the volume its cross-sections say.
+dofile(Root .. "lua/pb/sv_plates.lua")
+do
+	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
+	local abs = math.abs
+	local function OutlineArea(outline)
+		local area = 0
+		for i, a in ipairs(outline) do
+			local b = outline[i % #outline + 1]
+			area = area + (a[1] * b[2] - b[1] * a[2]) / 2
+		end
+		return area
+	end
+	local function Blend(ringA, ringB, t)
+		local outline = {}
+		for i, a in ipairs(ringA.outline) do
+			local b = ringB.outline[i]
+			outline[i] = { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t }
+		end
+		return outline
+	end
+	-- Volume from cross-sections: Simpson's rule, exact for the curved surface between two rings. A bent quad split in two
+	-- triangles cuts slightly inside or outside that surface, so the mesh may differ by a fraction of a percent.
+	local function SectionVolume(rings)
+		local volume = 0
+		for r = 1, #rings - 1 do
+			local a, b = rings[r], rings[r + 1]
+			local mid = OutlineArea(Blend(a, b, 0.5))
+			volume = volume + (b.z - a.z) * (OutlineArea(a.outline) + 4 * mid + OutlineArea(b.outline)) / 6
+		end
+		return volume
+	end
+	-- Hull volume straight from Style.HullHalf, sampled on a 1-unit grid.
+	local function OutlineVolume(shape)
+		local volume = 0
+		for z = shape.z0 + 0.5, shape.z1 - 0.5 do
+			local section = Style.SectionAt(shape.hull, z)
+			for y = section[2] + 0.25, section[3], 0.5 do
+				volume = volume + 2 * (Style.HullHalf(section, y, shape.lowW, shape.guard) or 0) * 0.5
+			end
+		end
+		return volume
+	end
+
+	local open, inverted, bent, wrongVolume, worstHullError = 0, 0, 0, 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local rings = Plates.Rings(shape)
+				for b, body in ipairs(Plates.Mesh(shape)) do
+					local volume = Plates.Volume(body)
+					if Plates.OpenEdges(body) > 0 then open = open + 1 end
+					if volume <= 0 then inverted = inverted + 1 end
+					if abs(volume - SectionVolume(rings[b].rings)) > 0.005 * abs(volume) then wrongVolume = wrongVolume + 1 end
+					for _, face in ipairs(body.faces) do
+						if Plates.Bend(face.corners, face.normal) > Plates.MAX_BEND then bent = bent + 1 end
+					end
+					if b == 1 and seed <= 8 then
+						worstHullError = math.max(worstHullError, abs(volume / OutlineVolume(shape) - 1))
+					end
+				end
+			end
+		end
+	end
+	Check(open == 0, "plates: every body is sealed, each edge shared with one neighbour (" .. open .. " open)")
+	Check(inverted == 0, "plates: every body's faces point outward (" .. inverted .. " inverted)")
+	Check(bent == 0, "plates: every face is flat within " .. Plates.MAX_BEND .. " (" .. bent .. " bent)")
+	Check(wrongVolume == 0, "plates: each body holds the volume its cross-sections give (" .. wrongVolume .. " off)")
+	Check(worstHullError < 0.03, string.format("plates: the hull matches the outline the fit uses (worst %.1f%%)", worstHullError * 100))
+
+	local shape = Style.Shape(Layout.Fit(Style.Mix(5), 2), 2)
+	local roles = {}
+	for _, face in ipairs(Plates.Mesh(shape)[1].faces) do roles[face.role] = (roles[face.role] or 0) + 1 end
+	Check(roles.front and roles.rear and roles.roof and roles.belly and roles.side,
+		"plates: a hull has front, rear, roof, belly and side plates")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)
