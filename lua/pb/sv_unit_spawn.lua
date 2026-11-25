@@ -14,45 +14,45 @@ Units.Hull = Units.Hull or {}
 function Units.HullFor(entry)
 	local id = entry and entry.ID
 	if id == nil then return nil end
-	local h = Units.Hull[id]
-	if not h then h = {} Units.Hull[id] = h end
-	return h
+	local hull = Units.Hull[id]
+	if not hull then hull = {} Units.Hull[id] = hull end
+	return hull
 end
 -- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
 local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 }, TipKmh = { 12, 200 } }
 local HULL_MAX = 512
 function Units.ExportHull()
 	local out = {}
-	for id, h in pairs(Units.Hull) do
-		if next(h) ~= nil then out[tostring(id)] = { Vmax = h.Vmax, Yaw = h.Yaw, BrakeDecel = h.BrakeDecel, TurnRadius = h.TurnRadius, Accel = h.Accel, Climb = h.Climb, TipKmh = h.TipKmh } end
+	for id, hull in pairs(Units.Hull) do
+		if next(hull) ~= nil then out[tostring(id)] = { Vmax = hull.Vmax, Yaw = hull.Yaw, BrakeDecel = hull.BrakeDecel, TurnRadius = hull.TurnRadius, Accel = hull.Accel, Climb = hull.Climb, TipKmh = hull.TipKmh } end
 	end
 	return out
 end
 function Units.ImportHull(data)
 	if type(data) ~= "table" then return end
-	local n = 0
+	local count = 0
 	for id, src in pairs(data) do
-		if n >= HULL_MAX then break end
+		if count >= HULL_MAX then break end
 		if type(src) == "table" then
-			local h = Units.Hull[id] or {}
+			local hull = Units.Hull[id] or {}
 			for key, range in pairs(HULL_RANGE) do
-				local v = src[key]
-				if type(v) == "number" and v >= range[1] and v <= range[2] and h[key] == nil then h[key] = v end
+				local value = src[key]
+				if type(value) == "number" and value >= range[1] and value <= range[2] and hull[key] == nil then hull[key] = value end
 			end
-			if next(h) ~= nil then Units.Hull[id] = h n = n + 1 end
+			if next(hull) ~= nil then Units.Hull[id] = hull count = count + 1 end
 		end
 	end
 end
 PB.Adapt.Persist("Hull", function() return Units.ExportHull() end, function(d) Units.ImportHull(d) end) -- how each dupe drives (194)
-function Units.SeedHull(u)
-	local h = u.Entry and u.Entry.ID ~= nil and Units.Hull[u.Entry.ID]
-	if h then u.BrakeDecel, u.TurnRadius = u.BrakeDecel or h.BrakeDecel, u.TurnRadius or h.TurnRadius end
+function Units.SeedHull(unit)
+	local hull = unit.Entry and unit.Entry.ID ~= nil and Units.Hull[unit.Entry.ID]
+	if hull then unit.BrakeDecel, unit.TurnRadius = unit.BrakeDecel or hull.BrakeDecel, unit.TurnRadius or hull.TurnRadius end
 end
 
 function Units.Create(base, entry, entList, controllers)
 	Units.NextId = Units.NextId + 1
 	local diff = PB.DiffOf(base)
-	local u = setmetatable({
+	local unit = setmetatable({
 		Id = Units.NextId, Base = base, Entry = entry, Ents = entList, Controllers = controllers,
 		Alive = true, Activated = false, Spawned = CurTime(), ActivateAt = CurTime() + 1.2,
 		Role = PB.Vehicles.Role(entry), Traits = PB.TypeTraits(PB.Vehicles.Role(entry)), Power = PB.Vehicles.Power(entry), Price = PB.Vehicles.Price(entry),
@@ -62,12 +62,12 @@ function Units.Create(base, entry, entList, controllers)
 		AimOffset = Vector(), AimOffsetTarget = Vector(), NextAimRoll = 0, NextLase = 0, NextMissile = 0,
 		SmokeUntil = 0, NextSmoke = 0, HaltUntil = 0, FlipTime = 0, LastHit = 0, KeyParts = {},
 	}, Unit)
-	Units.SeedHull(u)
+	Units.SeedHull(unit)
 
-	for _, ent in ipairs(entList) do ent.PB_Unit = u end
+	for _, ent in ipairs(entList) do ent.PB_Unit = unit end
 	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every PB move
-	Units.List[#Units.List + 1] = u
-	return u
+	Units.List[#Units.List + 1] = unit
+	return unit
 end
 
 --- Overlap guard (dev/docs/HANG.md): the spawn spot is hull-checked once when the paste starts, but the incremental paste takes
@@ -86,22 +86,22 @@ hook.Add("PB_BaseRemoved", "PB_Units", function(base)
 end)
 function Unit:SpawnIntruder()
 	local own, x0, y0, z0, x1, y1, z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
-	for _, e in ipairs(self.Ents) do
-		if IsValid(e) then
-			own[e] = true
-			local a, b = e:WorldSpaceAABB()
-			x0, y0, z0 = math_min(x0, a.x), math_min(y0, a.y), math_min(z0, a.z)
-			x1, y1, z1 = math_max(x1, b.x), math_max(y1, b.y), math_max(z1, b.z)
+	for _, ent in ipairs(self.Ents) do
+		if IsValid(ent) then
+			own[ent] = true
+			local mins, maxs = ent:WorldSpaceAABB()
+			x0, y0, z0 = math_min(x0, mins.x), math_min(y0, mins.y), math_min(z0, mins.z)
+			x1, y1, z1 = math_max(x1, maxs.x), math_max(y1, maxs.y), math_max(z1, maxs.z)
 		end
 	end
 	if x1 - x0 <= SPAWN_INSET * 2 or y1 - y0 <= SPAWN_INSET * 2 or z1 - z0 <= SPAWN_INSET * 2 then return nil end
 	local hits = {}
-	for _, e in ipairs(ents.FindInBox(Vector(x0 + SPAWN_INSET, y0 + SPAWN_INSET, z0 + SPAWN_INSET), Vector(x1 - SPAWN_INSET, y1 - SPAWN_INSET, z1 - SPAWN_INSET))) do
-		local o = not own[e] and e.PB_Unit
-		if o and o ~= self then
-			local n = (hits[o] or 0) + 1
-			if n >= SPAWN_INTRUDE_PARTS then return o end
-			hits[o] = n
+	for _, ent in ipairs(ents.FindInBox(Vector(x0 + SPAWN_INSET, y0 + SPAWN_INSET, z0 + SPAWN_INSET), Vector(x1 - SPAWN_INSET, y1 - SPAWN_INSET, z1 - SPAWN_INSET))) do
+		local other = not own[ent] and ent.PB_Unit
+		if other and other ~= self then
+			local hitCount = (hits[other] or 0) + 1
+			if hitCount >= SPAWN_INTRUDE_PARTS then return other end
+			hits[other] = hitCount
 		end
 	end
 	return nil
@@ -128,17 +128,17 @@ function Unit:Activate(now)
 	self.SpawnBlockedSince = nil
 	-- Pick the controller that is actually wired to a baseplate.
 	local ctrl
-	for _, c in ipairs(self.Controllers) do
-		if IsValid(c) and IsValid(PB.ACFLink(c, "Baseplate")) then ctrl = c break end
+	for _, controller in ipairs(self.Controllers) do
+		if IsValid(controller) and IsValid(PB.ACFLink(controller, "Baseplate")) then ctrl = controller break end
 	end
 	if not ctrl then
 		if CurTime() - self.Spawned > 2 and not self.Relinked then -- a link ACF lost or refused: drive it from the dupe's own baseplate
 			self.Relinked = true
 			local plate
-			for _, e in ipairs(self.Ents) do if IsValid(e) and e:GetClass() == "acf_baseplate" then plate = e break end end
-			for _, c in ipairs(self.Controllers) do
-				if IsValid(c) and IsValid(plate) and c.Link then
-					local ok, linked, why = pcall(c.Link, c, plate)
+			for _, ent in ipairs(self.Ents) do if IsValid(ent) and ent:GetClass() == "acf_baseplate" then plate = ent break end end
+			for _, controller in ipairs(self.Controllers) do
+				if IsValid(controller) and IsValid(plate) and controller.Link then
+					local ok, linked, why = pcall(controller.Link, controller, plate)
 					MsgN(string.format("[PB-stall] RELINK %s controller to its baseplate: %s", self.Entry.Name or "?", ok and tostring(linked) .. " " .. tostring(why) or "error " .. tostring(linked)))
 				end
 			end
@@ -153,9 +153,9 @@ function Unit:Activate(now)
 	end
 
 	self.Ctrl = ctrl
-	local t = ctrl:GetTable()
-	self.T = t
-	self.Baseplate = PB.ACFLink(t, "Baseplate")
+	local ctrlTable = ctrl:GetTable()
+	self.T = ctrlTable
+	self.Baseplate = PB.ACFLink(ctrlTable, "Baseplate")
 
 	-- We are the driver: make sure the AIO is allowed to drive, aim and shoot.
 	ctrl:SetDisableMobility(false)
@@ -164,18 +164,18 @@ function Unit:Activate(now)
 
 	PB.Carry.Free(self.Ents)
 
-	t.KeyStates, t.ActionStates = {}, {}
-	self.Actions = t.ActionStates
-	t.Active, t.TurretLocked = true, false
-	t.CamParent, t.CamOffset = ctrl, vector_origin
+	ctrlTable.KeyStates, ctrlTable.ActionStates = {}, {}
+	self.Actions = ctrlTable.ActionStates
+	ctrlTable.Active, ctrlTable.TurretLocked = true, false
+	ctrlTable.CamParent, ctrlTable.CamOffset = ctrl, vector_origin
 	ctrl:AnalyzeCams()
 
 	self:SetTurrets(true)
 	self:SetEngines(true)
 	self:EngageGear1()
 
-	self.CanNeutral = t.CanNeutral and not (t.CanSteer or ctrl:GetForceCarSteering())
-	self.UsesFCS = IsValid(PB.ACFLink(t, "TurretComputer")) or ctrl:GetEnableFCS()
+	self.CanNeutral = ctrlTable.CanNeutral and not (ctrlTable.CanSteer or ctrl:GetForceCarSteering())
+	self.UsesFCS = IsValid(PB.ACFLink(ctrlTable, "TurretComputer")) or ctrl:GetEnableFCS()
 	self.Footprint = (PB.Vehicles.Cache[self.Entry.ID] or {}).Footprint or 150
 	self.HalfW = (PB.Vehicles.Cache[self.Entry.ID] or {}).HalfW or self.Footprint * 0.55
 	self.Amphibious = (PB.Vehicles.Cache[self.Entry.ID] or {}).Amphibious or false
@@ -191,8 +191,8 @@ function Unit:Activate(now)
 	self.InitialMass = math_max(mass, 1)
 	self.LastHealth = 1
 
-	local p = self.Entry.Profile
-	if not p or (p.When or 0) < os.time() - 86400 * 7 then
+	local profile = self.Entry.Profile
+	if not profile or (profile.When or 0) < os.time() - 86400 * 7 then
 		PB.Vehicles.Profile(self.Entry, ctrl)
 		self.Role, self.Power, self.Price = PB.Vehicles.Role(self.Entry), PB.Vehicles.Power(self.Entry), PB.Vehicles.Price(self.Entry)
 		self.Traits = PB.TypeTraits(self.Role)
@@ -218,10 +218,10 @@ function Unit:ReadPose(bp, now)
 	self.Vel = self.Fake and self.FakeVel or bp:GetVelocity() -- a faked drive's parts are frozen: its speed is PB's
 end
 
---- Turrets on or off (an off turret is not slewed by ACF); t: the controller table when self.T is not it (removal).
-function Unit:SetTurrets(on, t)
-	self.TurretsOn, t = on, t or self.T
-	if t then PB.ACFEach(t, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
+--- Turrets on or off (an off turret is not slewed by ACF); ctrlTable: the controller table when self.T is not it (removal).
+function Unit:SetTurrets(on, ctrlTable)
+	self.TurretsOn, ctrlTable = on, ctrlTable or self.T
+	if ctrlTable then PB.ACFEach(ctrlTable, "Turrets", function(turret) turret:TriggerInput("Active", on) end) end
 end
 
 --- One AIO controller call behind a breaker: ACF (or an addon hooked inside it) throwing here backs off only this call
@@ -229,32 +229,32 @@ end
 function Unit:AIO(name, now, ...)
 	local off = self.AIOOff
 	if off and now < (off[name] or 0) then return false end
-	local c = self.Ctrl
-	local ok, err = pcall(c[name], c, ...)
+	local controller = self.Ctrl
+	local ok, err = pcall(controller[name], controller, ...)
 	if ok then return true end
 	off = off or {}
 	self.AIOOff = off
-	local n = (self.AIOFails or {})[name] or 0
+	local fails = (self.AIOFails or {})[name] or 0
 	self.AIOFails = self.AIOFails or {}
-	self.AIOFails[name] = n + 1
-	off[name] = now + math_min(2 ^ (n + 1), 30)
-	if n == 0 then MsgN("[PB-outside] unit " .. tostring(self.Id) .. " " .. name .. " error, backing off: " .. tostring(err)) end
+	self.AIOFails[name] = fails + 1
+	off[name] = now + math_min(2 ^ (fails + 1), 30)
+	if fails == 0 then MsgN("[PB-outside] unit " .. tostring(self.Id) .. " " .. name .. " error, backing off: " .. tostring(err)) end
 	return false
 end
 
 function Unit:RefreshWeapons()
-	local c = self.Ctrl
-	self.Gun1, self.Gun2, self.Gun3 = c:GetGun1(), c:GetGun2(), c:GetGun3()
-	local g = self.Gun1
-	local mv = IsValid(g) and g.BulletData and g.BulletData.MuzzleVel or 0
+	local controller = self.Ctrl
+	self.Gun1, self.Gun2, self.Gun3 = controller:GetGun1(), controller:GetGun2(), controller:GetGun3()
+	local gun = self.Gun1
+	local mv = IsValid(gun) and gun.BulletData and gun.BulletData.MuzzleVel or 0
 	self.MuzzleVel = (mv > 0 and mv or 800) * 39.3701
 end
 
 --- Weak-spot candidates on this vehicle, for enemies with the Weakspot skill.
 function Unit:RefreshParts()
 	local parts = {}
-	local con = self.Ctrl and self.Ctrl:CFW_GetContraption()
-	local byClass = con and con.entsbyclass
+	local contraption = self.Ctrl and self.Ctrl:CFW_GetContraption()
+	local byClass = contraption and contraption.entsbyclass
 	if byClass then
 		for _, class in ipairs({ "acf_ammo", "acf_crew", "acf_engine", "acf_fueltank" }) do
 			for ent in pairs(byClass[class] or {}) do
@@ -264,5 +264,5 @@ function Unit:RefreshParts()
 		end
 	end
 	self.KeyParts = parts
-	self.Contraption = con
+	self.Contraption = contraption
 end
