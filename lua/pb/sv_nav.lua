@@ -52,9 +52,9 @@ for k = 0, 7 do DIRS[k + 1] = { math.cos(k * math.pi / 4), math.sin(k * math.pi 
 --- True when water lies R from P in any of 8 directions, at two heights.
 function Nav.WaterNear(p, r)
 	for k = 1, 8 do
-		local d = DIRS[k]
+		local dir = DIRS[k]
 		for h = 1, 2 do
-			ShoreP:SetUnpacked(p.x + d[1] * r, p.y + d[2] * r, p.z + SHORE_DZ[h])
+			ShoreP:SetUnpacked(p.x + dir[1] * r, p.y + dir[2] * r, p.z + SHORE_DZ[h])
 			if bit.band(util.PointContents(ShoreP) or 0, CONTENTS_WATER) ~= 0 then return true end
 		end
 	end
@@ -75,8 +75,8 @@ function Nav.Outdoors(p)
 	SkyA:SetUnpacked(p.x, p.y, p.z + 40)
 	SkyB:SetUnpacked(p.x, p.y, p.z + 32768)
 	util.TraceLine(SkyTr)
-	local o = SkyTr.output
-	return o.HitSky == true and not o.StartSolid
+	local out = SkyTr.output
+	return out.HitSky == true and not out.StartSolid
 end
 local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
 Nav.LINK_K = LINK_K
@@ -113,17 +113,17 @@ end
 --- emp_fuel_a3_2013: three vehicles off one causeway corner).
 function Nav.ShiftOk(p, q, half)
 	local dx, dy = q.x - p.x, q.y - p.y
-	local l = math.sqrt(dx * dx + dy * dy)
-	if l < 1 then return true end
-	if not GroundNear(q.x, q.y, p.z) or not GroundNear(q.x + dx / l * half, q.y + dy / l * half, p.z) then return false end
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist < 1 then return true end
+	if not GroundNear(q.x, q.y, p.z) or not GroundNear(q.x + dx / dist * half, q.y + dy / dist * half, p.z) then return false end
 	return not (Nav.HasWater and WetUnder(q.x, q.y, p.z))
 end
 local function LinkWet(a, b)
 	local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
-	local n = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
-	for k = 1, n do
-		local f = k / (n + 1)
-		if WetUnder(a.x + dx * f, a.y + dy * f, a.z + dz * f) then return true end
+	local steps = math.min(16, math.max(1, math.floor(math.sqrt(dx * dx + dy * dy) / 64)))
+	for k = 1, steps do
+		local frac = k / (steps + 1)
+		if WetUnder(a.x + dx * frac, a.y + dy * frac, a.z + dz * frac) then return true end
 	end
 	return false
 end
@@ -224,8 +224,8 @@ local function BuildFromNavmesh()
 			RoughTr.start = g.Pos[n] + Vector(0, 0, 24)
 			RoughTr.endpos = g.Pos[n] - Vector(0, 0, 24)
 			util_TraceLine(RoughTr)
-			local mt = RoughOut.MatType
-			if RoughOut.Hit and (mt == MAT_GRASS or mt == MAT_DIRT or mt == MAT_SAND or mt == MAT_SNOW or mt == MAT_FOLIAGE) then g.Rough[n] = true end
+			local matType = RoughOut.MatType
+			if RoughOut.Hit and (matType == MAT_GRASS or matType == MAT_DIRT or matType == MAT_SAND or matType == MAT_SNOW or matType == MAT_FOLIAGE) then g.Rough[n] = true end
 		end
 		Yield()
 	end
@@ -257,38 +257,38 @@ local function BuildFromAIN()
 	local path = "maps/graphs/" .. game.GetMap() .. ".ain"
 	if not file.Exists(path, "GAME") then return end
 
-	local f = file.Open(path, "rb", "GAME")
-	if not f then return end
+	local ainFile = file.Open(path, "rb", "GAME")
+	if not ainFile then return end
 
 	local ok, g = pcall(function()
-		local version = f:ReadLong()
-		f:ReadLong() -- map version
-		local numNodes = f:ReadLong()
+		local version = ainFile:ReadLong()
+		ainFile:ReadLong() -- map version
+		local numNodes = ainFile:ReadLong()
 		if version ~= AIN_VERSION or numNodes <= 0 or numNodes > 65535 then return end
 
 		local g, map = NewGraph(), {}
 		for i = 0, numNodes - 1 do
-			local x, y, z = f:ReadFloat(), f:ReadFloat(), f:ReadFloat()
-			f:ReadFloat() -- yaw
-			for _ = 1, NUM_HULLS do f:ReadFloat() end
-			local kind = f:ReadByte()
-			f:ReadUShort()
-			f:ReadShort()
+			local x, y, z = ainFile:ReadFloat(), ainFile:ReadFloat(), ainFile:ReadFloat()
+			ainFile:ReadFloat() -- yaw
+			for _ = 1, NUM_HULLS do ainFile:ReadFloat() end
+			local kind = ainFile:ReadByte()
+			ainFile:ReadUShort()
+			ainFile:ReadShort()
 			if kind == NODE_GROUND then map[i] = AddNode(g, Vector(x, y, z)) end
 			if i % 256 == 0 then Yield() end
 		end
 
-		local numLinks = f:ReadLong()
+		local numLinks = ainFile:ReadLong()
 		if numLinks < 0 or numLinks > 1000000 then return end
 
 		local links, hullCount = {}, { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 		for i = 1, numLinks do
-			local src, dst = f:ReadShort(), f:ReadShort()
+			local src, dst = ainFile:ReadShort(), ainFile:ReadShort()
 			local moves = {}
 			for h = 1, NUM_HULLS do
-				local m = f:ReadByte()
-				moves[h] = m
-				if bit.band(m, CAP_MOVE_GROUND) ~= 0 then hullCount[h] = hullCount[h] + 1 end
+				local moveFlags = ainFile:ReadByte()
+				moves[h] = moveFlags
+				if bit.band(moveFlags, CAP_MOVE_GROUND) ~= 0 then hullCount[h] = hullCount[h] + 1 end
 			end
 			links[i] = { src, dst, moves }
 			if i % 512 == 0 then Yield() end
@@ -301,18 +301,18 @@ local function BuildFromAIN()
 		end
 
 		for i = 1, #links do
-			local l = links[i]
-			local a, b = map[l[1]], map[l[2]]
-			if a and b and bit.band(l[3][hull], CAP_MOVE_GROUND) ~= 0 then
-				Link(g, a, b)
-				Link(g, b, a)
+			local linkRec = links[i]
+			local fromNode, toNode = map[linkRec[1]], map[linkRec[2]]
+			if fromNode and toNode and bit.band(linkRec[3][hull], CAP_MOVE_GROUND) ~= 0 then
+				Link(g, fromNode, toNode)
+				Link(g, toNode, fromNode)
 			end
 		end
 
 		return g
 	end)
 
-	f:Close()
+	ainFile:Close()
 	if not ok then ErrorNoHalt("[PB] .ain parse failed: " .. tostring(g) .. "\n") return end
 	if not g or g.Count < 20 then return end
 	return g
@@ -427,12 +427,12 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		if not GgOut.Hit then return nil, wet and "wet" or "miss" end
 		local hz = GgOut.HitPos.z
 		GgUp:SetUnpacked(x, y, hz + 8)
-		local c = util.PointContents(GgUp)
+		local contents = util.PointContents(GgUp)
 		-- Met from the void (solid just above the hit): the shell's roof, a sky ceiling included. On a map whose sky is
 		-- lower than Top every column starts above it, and refusing "sky" first left such maps with no ground at all.
 		-- A trace that starts inside a brush and leaves it (FractionLeftSolid) has already landed on what is under it:
 		-- a sky brush hundreds of units thick is passed in one trace, not GRID_ROOF_SKIP at a time.
-		local solidAbove = bit.band(c, CONTENTS_SOLID) ~= 0
+		local solidAbove = bit.band(contents, CONTENTS_SOLID) ~= 0
 		if solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
@@ -440,7 +440,7 @@ function Nav.GridGround(x, y, top, bottom, trace)
 			return nil, "sky" -- sky met from inside the map: a pit, not ground
 		else
 			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
-			if bit.band(c, CONTENTS_WATER) == 0 then return Vector(x, y, hz) end
+			if bit.band(contents, CONTENTS_WATER) == 0 then return Vector(x, y, hz) end
 			-- Water: no node, but a map can stack spaces, and dry ground may lie under this bed.
 			wet, z = true, hz - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
@@ -460,15 +460,15 @@ function Nav.GridLink(a, b, spacing, clear, ground, grade)
 	if math.abs(a.z - b.z) >= lim then return false, "dz" end
 	-- The ground between: a clear trace above both nodes says nothing about a gorge under it (live ws57 emp_blackmountain:
 	-- vehicles off mountain roads, 300-600 u down). Water there is left to the wet links (Nav.WetLinks).
-	local m, why = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
-	if m then m.z = m.z + 4 end
-	if why ~= "wet" and (not m or m.z < (a.z + b.z) * 0.5 - lim * 0.5) then return false, "gap" end
+	local mid, why = ground((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, math.max(a.z, b.z) + lim, math.min(a.z, b.z) - lim)
+	if mid then mid.z = mid.z + 4 end
+	if why ~= "wet" and (not mid or mid.z < (a.z + b.z) * 0.5 - lim * 0.5) then return false, "gap" end
 	if clear(a, b) then return true end
-	if not m then return false, "mid_" .. tostring(why) end
+	if not mid then return false, "mid_" .. tostring(why) end
 	local rise = spacing * 0.5 * Nav.GRID_BEND_GRADE
-	if math.abs(m.z - (a.z + b.z) * 0.5) >= rise then return false, "bend" end
-	if math.abs(m.z - a.z) >= lim * 0.5 or math.abs(m.z - b.z) >= lim * 0.5 then return false, "steep" end
-	if clear(a, m) and clear(m, b) then
+	if math.abs(mid.z - (a.z + b.z) * 0.5) >= rise then return false, "bend" end
+	if math.abs(mid.z - a.z) >= lim * 0.5 or math.abs(mid.z - b.z) >= lim * 0.5 then return false, "steep" end
+	if clear(a, mid) and clear(mid, b) then
 		Nav.GridBent = (Nav.GridBent or 0) + 1
 		return true
 	end
@@ -527,10 +527,10 @@ function Nav.GridFlood(centers, spacing, rise, ground, link, maxNodes, yield)
 		for i = 1, #col do if math.abs(pos[col[i]].z - z) < rise then return col[i] end end
 	end
 	local function Add(gx, gy, p)
-		local n, k = #pos + 1, (gx + 8192) * 16384 + gy + 8192
+		local n, colKey = #pos + 1, (gx + 8192) * 16384 + gy + 8192
 		pos[n], qx[n], qy[n] = p, gx, gy
-		cols[k] = cols[k] or {}
-		cols[k][#cols[k] + 1] = n
+		cols[colKey] = cols[colKey] or {}
+		cols[colKey][#cols[colKey] + 1] = n
 		return n
 	end
 	for _, c in ipairs(centers) do
@@ -765,8 +765,8 @@ local function UncoveredDist(g, bases)
 	for _, p in ipairs(bases) do
 		local best = math.huge
 		for n = 1, g.Count do
-			local d = g.Pos[n]:DistToSqr(p)
-			if d < best then best = d if d < lim then break end end
+			local distSqr = g.Pos[n]:DistToSqr(p)
+			if distSqr < best then best = distSqr if distSqr < lim then break end end
 			if n % 2048 == 0 then Yield() end
 		end
 		if best >= lim then return math.sqrt(best) end
@@ -778,11 +778,11 @@ local function Skip(source, why) print(string.format("[PB] Nav: %s not used (%s)
 local SOURCES, Warned = { auto = true, navmesh = true, ain = true, grid = true }, nil
 --- The pb_nav_source to build from: a value that is not a source warns once (per value) and builds as auto.
 function Nav.SourceSetting()
-	local s = string.lower(PB.CV.NavSource:GetString())
-	if SOURCES[s] then return s end
-	if Warned ~= s then
-		Warned = s
-		print(string.format("[PB] pb_nav_source \"%s\" is not a source (auto, navmesh, ain or grid): building as auto", s))
+	local setting = string.lower(PB.CV.NavSource:GetString())
+	if SOURCES[setting] then return setting end
+	if Warned ~= setting then
+		Warned = setting
+		print(string.format("[PB] pb_nav_source \"%s\" is not a source (auto, navmesh, ain or grid): building as auto", setting))
 	end
 	return "auto"
 end
@@ -870,8 +870,8 @@ function Nav.Nearest(pos, comp, ok)
 						for i = 1, #bucket do
 							local n = bucket[i]
 							if not comp or nComp[n] == comp then
-								local d = nPos[n]:DistToSqr(pos)
-								if d < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, d end
+								local distSqr = nPos[n]:DistToSqr(pos)
+								if distSqr < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, distSqr end
 							end
 						end
 					end
@@ -885,8 +885,8 @@ function Nav.Nearest(pos, comp, ok)
 	if not best then
 		for n = 1, Nav.Count do
 			if not comp or nComp[n] == comp then
-				local d = nPos[n]:DistToSqr(pos)
-				if d < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, d end
+				local distSqr = nPos[n]:DistToSqr(pos)
+				if distSqr < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, distSqr end
 			end
 		end
 	end
@@ -918,16 +918,16 @@ end
 local function PruneBad() PB.Field.Prune(CurTime()) Nav.BadCount = PB.Field.Count() end
 
 local function NodePenalty(pos, avoid)
-	local p = 0
+	local penalty = 0
 	for i = 1, #avoid do
-		local a = avoid[i]
-		local c = a[1]
-		if a[4] then -- flat (x/y only): learned choke cells carry no height
-			local dx, dy = pos.x - c.x, pos.y - c.y
-			if dx * dx + dy * dy < a[2] then p = p + a[3] end
-		elseif pos:DistToSqr(c) < a[2] then p = p + a[3] end
+		local entry = avoid[i]
+		local center = entry[1]
+		if entry[4] then -- flat (x/y only): learned choke cells carry no height
+			local dx, dy = pos.x - center.x, pos.y - center.y
+			if dx * dx + dy * dy < entry[2] then penalty = penalty + entry[3] end
+		elseif pos:DistToSqr(center) < entry[2] then penalty = penalty + entry[3] end
 	end
-	return p
+	return penalty
 end
 
 --- Returns an array of node ids from Start to Goal, or nil. Avoid = { {pos, radiusSqr, weight[, flat]}, ... }.
@@ -943,7 +943,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
-	local nk, rk = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
+	local narrowK, roughK = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
 	width = width or 0
 	seed = seed or 0
 	local gen0 = Nav.Generation
@@ -964,8 +964,8 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 				n = Came[n]
 			end
 			-- reverse in place
-			local l = #out
-			for i = 1, math_floor(l / 2) do out[i], out[l - i + 1] = out[l - i + 1], out[i] end
+			local outLen = #out
+			for i = 1, math_floor(outLen / 2) do out[i], out[outLen - i + 1] = out[outLen - i + 1], out[i] end
 			return out
 		end
 
@@ -974,8 +974,8 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 			iter = iter + 1
 			if iter > maxIter then Nav.LastIter = iter return end
 			if iter % 192 == 0 then
-				local st, t1 = Nav.Stats, SysTime()
-				if (t1 - SliceT) * 1000 > st.WorstSliceMs then st.WorstSliceMs = (t1 - SliceT) * 1000 end
+				local stats, sysNow = Nav.Stats, SysTime()
+				if (sysNow - SliceT) * 1000 > stats.WorstSliceMs then stats.WorstSliceMs = (sysNow - SliceT) * 1000 end
 				local ticks = PB.Sched.Stats.Ticks
 				Yield() -- the shared scratch arrays are only touched by this job, so waiting mid-search is safe
 				if PB.Sched.Stats.Ticks ~= ticks then SliceT = SysTime() end -- it really yielded: a new slice starts
@@ -983,34 +983,34 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 			end
 
 			local curPos, curG = nPos[cur], GScore[cur]
-			local l = nAdj[cur]
-			for i = 1, #l do
-				local nb = l[i]
-				local wd = nWid[nb]
+			local adjList = nAdj[cur]
+			for i = 1, #adjList do
+				local nb = adjList[i]
+				local nodeWidth = nWid[nb]
 				-- A gap under half the hull width the vehicle needs is not a cheaper route, it is a wall: vehicles drove
 				-- into spaces their size could never pass and wedged there. Walkers (Width 0) are unaffected.
 				local wet = width > 0 and not allowWater and (nWater[nb] or nWetL[cur * LINK_K + nb])
-				if Closed[nb] ~= Gen and not (strict and ((wd and wd < width * HARD_NARROW) or wet) and nb ~= goal) then
+				if Closed[nb] ~= Gen and not (strict and ((nodeWidth and nodeWidth < width * HARD_NARROW) or wet) and nb ~= goal) then
 					local nbPos = nPos[nb]
-					local mul = 1
-					if avoid then mul = mul + NodePenalty(nbPos, avoid) end
-					if wd and wd < width then mul = mul + (1 - wd / width) * nk end
-					if nRough[nb] then mul = mul + rk end
-					if wet then mul = mul + 8 end -- soft pass only: water is a last resort for vehicles
-					if width > 0 and nShore[nb] then mul = mul + SHORE_K end -- live: wide hulls slid off lake edges
-					mul = mul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
-					if lossC then mul = mul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
-					if mode == 3 then mul = mul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
-					local d = curPos:Distance(nbPos)
+					local costMul = 1
+					if avoid then costMul = costMul + NodePenalty(nbPos, avoid) end
+					if nodeWidth and nodeWidth < width then costMul = costMul + (1 - nodeWidth / width) * narrowK end
+					if nRough[nb] then costMul = costMul + roughK end
+					if wet then costMul = costMul + 8 end -- soft pass only: water is a last resort for vehicles
+					if width > 0 and nShore[nb] then costMul = costMul + SHORE_K end -- live: wide hulls slid off lake edges
+					costMul = costMul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
+					if lossC then costMul = costMul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
+					if mode == 3 then costMul = costMul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
+					local stepLen = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
 						local dz = math.abs(nbPos.z - curPos.z)
-						local h2 = d * d - dz * dz
-						if dz > 0.25 * d then mul = mul + (h2 > 1 and dz / math_sqrt(h2) - 0.25 or 4) * STEEP_K end
+						local h2 = stepLen * stepLen - dz * dz
+						if dz > 0.25 * stepLen then costMul = costMul + (h2 > 1 and dz / math_sqrt(h2) - 0.25 or 4) * STEEP_K end
 					end
-					local tg = curG + d * mul
-					if Stamp[nb] ~= Gen or tg < GScore[nb] then
-						Stamp[nb], GScore[nb], Came[nb], Closed[nb] = Gen, tg, cur, nil
-						size = HeapPush(size, nb, tg + nbPos:Distance(goalPos))
+					local tentative = curG + stepLen * costMul
+					if Stamp[nb] ~= Gen or tentative < GScore[nb] then
+						Stamp[nb], GScore[nb], Came[nb], Closed[nb] = Gen, tentative, cur, nil
+						size = HeapPush(size, nb, tentative + nbPos:Distance(goalPos))
 					end
 				end
 			end
@@ -1071,12 +1071,12 @@ local function Simplify(ids, from, to, width)
 
 	local out = { pts[1] }
 	for i = 2, #pts - 1 do
-		local a, b, c = out[#out], pts[i], pts[i + 1]
-		local d1, d2 = (b - a), (c - b)
-		d1.z, d2.z = 0, 0
-		local l1, l2 = d1:Length(), d2:Length()
-		local keep = l1 > 1 and l2 > 1 and d1:Dot(d2) / (l1 * l2) < 0.985 or math.abs(b.z - a.z) > 96
-		if keep or a:DistToSqr(b) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) or not Nav.LegDry(a, c) then out[#out + 1] = b end
+		local a, midPt, c = out[#out], pts[i], pts[i + 1]
+		local leg1, leg2 = (midPt - a), (c - midPt)
+		leg1.z, leg2.z = 0, 0
+		local len1, len2 = leg1:Length(), leg2:Length()
+		local keep = len1 > 1 and len2 > 1 and leg1:Dot(leg2) / (len1 * len2) < 0.985 or math.abs(midPt.z - a.z) > 96
+		if keep or a:DistToSqr(midPt) > 2500 * 2500 or (half > 0 and not HullClear(a, c, half)) or not Nav.LegDry(a, c) then out[#out + 1] = midPt end
 	end
 	out[#out + 1] = pts[#pts]
 	if half > 0 then
@@ -1084,9 +1084,9 @@ local function Simplify(ids, from, to, width)
 		for i = 2, #out - 1 do
 			local dir = out[i + 1] - out[i - 1]
 			dir.z = 0
-			local l = dir:Length()
-			if l > 1 then
-				local side = Vector(-dir.y / l, dir.x / l, 0)
+			local dirLen = dir:Length()
+			if dirLen > 1 then
+				local side = Vector(-dir.y / dirLen, dir.x / dirLen, 0)
 				local shift = (WallDist(out[i], side, range) - WallDist(out[i], side * -1, range)) * 0.5
 				if Nav.ShiftOk(out[i], out[i] + side * shift, half) then out[i] = out[i] + side * shift end
 			end
@@ -1118,63 +1118,63 @@ local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
 --- nearest the vehicle when that is within ISLAND_JOIN (live ws43: a base's large piece joined 19800 u away, a straight
 --- drive across the map).
 function Nav.Ends(from, to, reach)
-	local g = Nav.Nearest(to)
-	local near, d
-	if g then
-		near, d = Nav.Nearest(from, Nav.Comp[g], reach)
-		if near and d < 900 * 900 then return near, g end
+	local goalNode = Nav.Nearest(to)
+	local near, nearDistSqr
+	if goalNode then
+		near, nearDistSqr = Nav.Nearest(from, Nav.Comp[goalNode], reach)
+		if near and nearDistSqr < 900 * 900 then return near, goalNode end
 	end
-	local s = Nav.Nearest(from, nil, reach)
-	if not s then return nil, nil, "nonav" end
-	local own = Nav.Nearest(to, Nav.Comp[s])
-	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return s, own end
-	if near and d < ISLAND_JOIN2 then
-		local st = Nav.Stats
-		st.IslandJoins = (st.IslandJoins or 0) + 1
-		if st.IslandJoins <= 3 then print(string.format("[PB] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(d))) end
-		return near, g
+	local startNode = Nav.Nearest(from, nil, reach)
+	if not startNode then return nil, nil, "nonav" end
+	local own = Nav.Nearest(to, Nav.Comp[startNode])
+	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return startNode, own end
+	if near and nearDistSqr < ISLAND_JOIN2 then
+		local stats = Nav.Stats
+		stats.IslandJoins = (stats.IslandJoins or 0) + 1
+		if stats.IslandJoins <= 3 then print(string.format("[PB] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(nearDistSqr))) end
+		return near, goalNode
 	end
-	if not own then return s, nil, "nogoal" end
-	return s, own
+	if not own then return startNode, nil, "nogoal" end
+	return startNode, own
 end
 
 local function Solve(req)
 	if not Nav.Ready then return nil, "nonav" end
-	local s, g, why = Nav.Ends(req.From, req.To, req.Opts and req.Opts.Reach)
-	if not s then return nil, why end
-	if not g then return nil, why end
-	if s == g then return { Nav.EndLeg(Nav.Pos[g], req.To) }, "ok" end
+	local startNode, goalNode, why = Nav.Ends(req.From, req.To, req.Opts and req.Opts.Reach)
+	if not startNode then return nil, why end
+	if not goalNode then return nil, why end
+	if startNode == goalNode then return { Nav.EndLeg(Nav.Pos[goalNode], req.To) }, "ok" end
 
-	local o = req.Opts or {}
+	local opts = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
 	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
-	local ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, (o.Width or 0) > 0, o.Water, o.Loss)
-	if not ids and (o.Width or 0) > 0 then
+	local ids = AStar(startNode, goalNode, req.Avoid, 40000, opts.Width, opts.Mode, opts.Seed, (opts.Width or 0) > 0, opts.Water, opts.Loss)
+	if not ids and (opts.Width or 0) > 0 then
 		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
-		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water, o.Loss)
+		ids = AStar(startNode, goalNode, req.Avoid, 40000, opts.Width, opts.Mode, opts.Seed, false, opts.Water, opts.Loss)
 	end
 	if not ids then return nil, "noroute" end
-	if o.Raw then -- every node (soldiers pull the string from where they stand: NC.WaypointPick)
+	if opts.Raw then -- every node (soldiers pull the string from where they stand: NC.WaypointPick)
 		local out, nPos = {}, Nav.Pos
 		for i = 1, #ids do out[i] = nPos[ids[i]] end
 		out[#out + 1] = Nav.EndLeg(nPos[ids[#ids]], req.To)
 		return out, "ok"
 	end
-	return Simplify(ids, req.From, req.To, o.Width), "ok"
+	return Simplify(ids, req.From, req.To, opts.Width), "ok"
 end
 
 function Nav.Drain()
-	local st = Nav.Stats
+	local stats = Nav.Stats
 	while #Nav.Queue > 0 do
 		local req = table.remove(Nav.Queue, 1)
 		local t0 = SysTime()
 		local ok, path, why = pcall(Solve, req)
 		if not ok then ErrorNoHalt("[PB] path: " .. tostring(path) .. "\n") path, why = nil, "error" end
 		local ms = (SysTime() - t0) * 1000 -- includes time spent yielded; the slice cost is bounded by the scheduler budget
-		st.Searches, st.Iter = st.Searches + 1, st.Iter + (Nav.LastIter or 0)
-		st.MaxIter = math.max(st.MaxIter, Nav.LastIter or 0)
-		st.TotalMs = st.TotalMs + ms
-		if not path then st.Fails = st.Fails + 1 end
+		stats.Searches, stats.Iter = stats.Searches + 1, stats.Iter + (Nav.LastIter or 0)
+		stats.MaxIter = math.max(stats.MaxIter, Nav.LastIter or 0)
+		stats.TotalMs = stats.TotalMs + ms
+		if not path then stats.Fails = stats.Fails + 1 end
 		req.Callback(path, why)
 		Yield()
 	end
@@ -1184,6 +1184,6 @@ PB.Sched.Every("nav_cache_flush", 30, PruneBad)
 
 --- Synchronous helper for setup code (zone generation). Not for per-tick use.
 function Nav.Connected(a, b)
-	local na, nbValue = Nav.Nearest(a), Nav.Nearest(b)
-	return na and nbValue and Nav.Comp[na] == Nav.Comp[nbValue]
+	local nodeA, nodeB = Nav.Nearest(a), Nav.Nearest(b)
+	return nodeA and nodeB and Nav.Comp[nodeA] == Nav.Comp[nodeB]
 end

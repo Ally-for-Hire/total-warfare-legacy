@@ -48,31 +48,31 @@ local function GuardedPenetrateMapEntity(bullet, trace)
 	local density, maxPen, rhAe, enter, fwd = ballistics.GetPenetrationSetup(bullet, trace)
 	local passThrough = util.TraceLine({ start = enter, endpos = enter + fwd * rhAe / ACF.InchToMm, mask = MASK_SOLID_BRUSHONLY })
 
-	local filt, back, tries = {}, nil, 0
+	local filterList, backTrace, tries = {}, nil, 0
 	repeat
 		tries = tries + 1
 		if tries > G.MaxTries then
 			G.Trips = G.Trips + 1
 			return false
 		end
-		back = util.TraceLine({ start = passThrough.HitPos, endpos = enter, filter = filt })
-		if not back.Hit then return false end
-		if back.HitNonWorld and back.Entity ~= trace.Entity then
-			filt[#filt + 1] = back.Entity
-		elseif back.StartSolid then
+		backTrace = util.TraceLine({ start = passThrough.HitPos, endpos = enter, filter = filterList })
+		if not backTrace.Hit then return false end
+		if backTrace.HitNonWorld and backTrace.Entity ~= trace.Entity then
+			filterList[#filterList + 1] = backTrace.Entity
+		elseif backTrace.StartSolid then
 			return ballistics.DoRicochet(bullet, trace)
 		end
-	until back.Entity == trace.Entity
+	until backTrace.Entity == trace.Entity
 
-	local thickness = (back.HitPos - enter):Length() * density * ACF.InchToMm
+	local thickness = (backTrace.HitPos - enter):Length() * density * ACF.InchToMm
 	bullet.Flight = bullet.Flight * (1 - thickness / maxPen)
-	bullet.NextPos = back.HitPos + fwd * 0.25
-	table.insert(bullet.Filter, back.Entity)
+	bullet.NextPos = backTrace.HitPos + fwd * 0.25
+	table.insert(bullet.Filter, backTrace.Entity)
 	return "Penetrated"
 end
 
 local Patch = PB.Patches
-local function Mirror(orig, guarded) return function(e) G[orig], G[guarded] = e.Original, e.Installed end end
+local function Mirror(orig, guarded) return function(install) G[orig], G[guarded] = install.Original, install.Installed end end
 -- A server that ran the guards from before the registry has them installed: they are ours (PrevInstalled), so the
 -- first registry install wraps ACF's original, not the old guard.
 local function Legacy(spec, orig, guarded)
@@ -81,18 +81,18 @@ local function Legacy(spec, orig, guarded)
 end
 
 -- ACF's function must be the known one (same file and first line) and its helpers present.
-local function PenCheck(f)
-	local b = ACF.Ballistics
-	if not (b.GetPenetrationSetup and b.DoRicochet and ACF.InchToMm) then return false, "ACF helpers missing" end
-	local info = debug.getinfo(f, "S")
+local function PenCheck(penFn)
+	local ballistics = ACF.Ballistics
+	if not (ballistics.GetPenetrationSetup and ballistics.DoRicochet and ACF.InchToMm) then return false, "ACF helpers missing" end
+	local info = debug.getinfo(penFn, "S")
 	if not (info and info.short_src and info.short_src:find("world_pen_sh.lua", 1, true) and info.linedefined == 171) then
 		return false, "ACF PenetrateMapEntity changed (" .. tostring(info and info.short_src) .. ":" .. tostring(info and info.linedefined) .. "); guard not needed or not safe"
 	end
 	return true
 end
 -- An older load's guard (this file kept it local before the registry) stands for ACF's original it wrapped.
-local function PenStale(f)
-	local info = G.Original and debug.getinfo(f, "S")
+local function PenStale(penFn)
+	local info = G.Original and debug.getinfo(penFn, "S")
 	if info and info.short_src and info.short_src:find("sv_acf_guards.lua", 1, true) then return G.Original end
 end
 Patch.Register(Legacy({ Name = "acf_map_pen", Watch = true, Check = PenCheck, Stale = PenStale, OnInstall = Mirror("Original", "Guarded"),
@@ -108,20 +108,20 @@ Patch.Register(Legacy({ Name = "acf_map_pen", Watch = true, Check = PenCheck, St
 -- treats it as "belongs to world"), and if that throws too the error is swallowed. The part is never deleted for it.
 G.CPPISwallowed = 0
 Patch.Register(Legacy({ Name = "cppi_owner", Watch = true, OnInstall = Mirror("CPPIOriginal", "CPPIGuarded"),
-	Get = function() local m = FindMetaTable and FindMetaTable("Entity") return m and m.CPPISetOwner end,
+	Get = function() local meta = FindMetaTable and FindMetaTable("Entity") return meta and meta.CPPISetOwner end,
 	Set = function(f) FindMetaTable("Entity").CPPISetOwner = f end,
-	Make = function(f)
+	Make = function(orig)
 		return function(ent, ply, ...)
-			if IsValid(ply) then return f(ent, ply, ...) end
-			local ok, r = pcall(f, ent, ply, ...)
-			if ok then return r end
+			if IsValid(ply) then return orig(ent, ply, ...) end
+			local ok, result = pcall(orig, ent, ply, ...)
+			if ok then return result end
 			local world = game and game.GetWorld and game.GetWorld()
 			if world and ply ~= world then
-				local ok2, r2 = pcall(f, ent, world, ...)
-				if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return r2 end
+				local ok2, result2 = pcall(orig, ent, world, ...)
+				if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return result2 end
 			end
 			G.CPPISwallowed = G.CPPISwallowed + 1
-			if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(r)) end
+			if G.CPPISwallowed == 1 then MsgN("[PB] prop protection rejected an owner-less part (kept world-owned): " .. tostring(result)) end
 			return true
 		end
 	end }, "CPPIOriginal", "CPPIGuarded"))
@@ -135,13 +135,13 @@ G.ImpactFixed = 0
 Patch.Register(Legacy({ Name = "acf_impact", Watch = true, OnInstall = Mirror("ImpactOriginal", "ImpactGuarded"),
 	Get = function() return ACF and ACF.Ballistics and ACF.Ballistics.GetImpactType end,
 	Set = function(f) ACF.Ballistics.GetImpactType = f end,
-	Make = function(f)
+	Make = function(orig)
 		return function(trace, entityValue, ...)
 			if trace and not trace.HitWorld and entityValue and entityValue.PB_Unit and IsValid(entityValue) then
 				G.ImpactFixed = G.ImpactFixed + 1
 				return "Prop"
 			end
-			return f(trace, entityValue, ...)
+			return orig(trace, entityValue, ...)
 		end
 	end }, "ImpactOriginal", "ImpactGuarded"))
 
@@ -154,13 +154,13 @@ G.SeatSkipped = 0
 Patch.Register(Legacy({ Name = "acf_seat", Watch = true, OnInstall = Mirror("SeatOriginal", "SeatGuarded"),
 	Get = function() return ACF and ACF.GenerateLuaSeat end,
 	Set = function(f) ACF.GenerateLuaSeat = f end,
-	Make = function(f)
+	Make = function(orig)
 		return function(entityValue, ply, ...)
 			if not (IsValid(ply) and ply.IsPlayer and ply:IsPlayer()) then
 				G.SeatSkipped = G.SeatSkipped + 1
 				return nil
 			end
-			return f(entityValue, ply, ...)
+			return orig(entityValue, ply, ...)
 		end
 	end }, "SeatOriginal", "SeatGuarded"))
 
@@ -175,10 +175,10 @@ local LABEL = {
 	{ G.InstallImpact, "ACF impact-type guard (PB vehicles take damage)" }, { G.InstallSeat, "ACF seat guard (no seat for an owner that is not a player)" },
 }
 hook.Add("InitPostEntity", "PB_ACFGuards", function()
-	for _, l in ipairs(LABEL) do
-		local ok, why = l[1]()
-		MsgN("[PB] " .. l[2] .. ": " .. (ok and "installed" or ("skipped: " .. tostring(why))))
+	for _, entry in ipairs(LABEL) do
+		local ok, why = entry[1]()
+		MsgN("[PB] " .. entry[2] .. ": " .. (ok and "installed" or ("skipped: " .. tostring(why))))
 	end
 end)
 if timer and timer.Remove then timer.Remove("PB_ImpactGuardWatch") end -- replaced by the registry's watch
-if GAMEMODE then for _, l in ipairs(LABEL) do l[1]() end end -- Lua refresh mid-game
+if GAMEMODE then for _, entry in ipairs(LABEL) do entry[1]() end end -- Lua refresh mid-game

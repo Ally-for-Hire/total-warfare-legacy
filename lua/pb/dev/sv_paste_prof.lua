@@ -9,36 +9,36 @@ local P = PB.Paste
 -- in the same call (a per-triangle pass over the part's physics mesh): Volumetric is counted inside Activate too.
 local ProfOrig, ProfMs, ProfWrap = {}, {}, {}
 local function Wrap(name)
-	local w = ProfWrap[name]
-	if not w then
-		w = function(...)
-			local t0 = SysTime()
-			local a, b, c = ProfOrig[name](...)
-			ProfMs[name] = ProfMs[name] + (SysTime() - t0) * 1000
-			return a, b, c
+	local wrapper = ProfWrap[name]
+	if not wrapper then
+		wrapper = function(...)
+			local startT = SysTime()
+			local ret1, ret2, ret3 = ProfOrig[name](...)
+			ProfMs[name] = ProfMs[name] + (SysTime() - startT) * 1000
+			return ret1, ret2, ret3
 		end
-		ProfWrap[name] = w
+		ProfWrap[name] = wrapper
 	end
-	return w
+	return wrapper
 end
 
 --- Runs fn(...) with each target { table, key, name } timed into ms[name] (0 when it was not called or is missing),
 --- every original restored afterwards, also when fn throws. Returns ms, pcall's ok and fn's first two results.
 function P.Profiled(targets, fn, ...)
 	for i = 1, #targets do
-		local t = targets[i]
-		local tbl, key, name = t[1], t[2], t[3]
-		local f = tbl and tbl[key]
+		local target = targets[i]
+		local tbl, key, name = target[1], target[2], target[3]
+		local origFn = tbl and tbl[key]
 		ProfMs[name] = 0
-		if type(f) == "function" then ProfOrig[name], tbl[key] = f, Wrap(name) else ProfOrig[name] = nil end
+		if type(origFn) == "function" then ProfOrig[name], tbl[key] = origFn, Wrap(name) else ProfOrig[name] = nil end
 	end
-	local ok, a, b = pcall(fn, ...)
+	local ok, ret1, ret2 = pcall(fn, ...)
 	for i = #targets, 1, -1 do
-		local t = targets[i]
-		local f = ProfOrig[t[3]]
-		if f then t[1][t[2]], ProfOrig[t[3]] = f, nil end
+		local target = targets[i]
+		local origFn = ProfOrig[target[3]]
+		if origFn then target[1][target[2]], ProfOrig[target[3]] = origFn, nil end
 	end
-	return ProfMs, ok, a, b
+	return ProfMs, ok, ret1, ret2
 end
 
 -- Test-only line sampler (P.SampleEvery = instructions between samples; nil, the default, keeps it off): while one
@@ -56,42 +56,42 @@ end
 local function SampHook()
 	local now = SysTime()
 	SampCharge(now)
-	local i = getinfo(2, "Sl")
-	SampSrc, SampLine, SampT = i and i.short_src, i and i.currentline or 0, SysTime()
+	local info = getinfo(2, "Sl")
+	SampSrc, SampLine, SampT = info and info.short_src, info and info.currentline or 0, SysTime()
 end
 
 --- Runs fn(...) sampled every `every` instructions. Returns the per-source, per-line ms table, pcall's ok and fn's first
 --- two results.
 function P.Sampled(every, fn, ...)
-	for k in pairs(SampMs) do SampMs[k] = nil end
+	for key in pairs(SampMs) do SampMs[key] = nil end
 	SampSrc = nil
-	local pf, pm, pc = gethook()
+	local prevFn, prevMask, prevCount = gethook()
 	local jitOn = jit and jit.status and jit.status()
 	if jitOn then jit.off() jit.flush() end
 	sethook(SampHook, "", every)
 	SampT = SysTime()
-	local ok, a, b = pcall(fn, ...)
+	local ok, ret1, ret2 = pcall(fn, ...)
 	sethook()
 	SampCharge(SysTime())
 	if jitOn then jit.on() end
-	if pf then sethook(pf, pm, pc) end
-	return SampMs, ok, a, b
+	if prevFn then sethook(prevFn, prevMask, prevCount) end
+	return SampMs, ok, ret1, ret2
 end
 
 --- The n slowest lines of a P.Sampled table: { Line = "src:line", Ms }.
 function P.TopLines(ms, n)
 	local out = {}
 	for src, lines in pairs(ms) do
-		for line, t in pairs(lines) do out[#out + 1] = { Line = src .. ":" .. line, Ms = math.floor(t * 100) / 100 } end
+		for line, msValue in pairs(lines) do out[#out + 1] = { Line = src .. ":" .. line, Ms = math.floor(msValue * 100) / 100 } end
 	end
 	table.sort(out, function(x, y) return x.Ms > y.Ms end)
 	for i = #out, n + 1, -1 do out[i] = nil end
 	return out
 end
 local function SampledCreate(create, v)
-	local _, ok, a, b = P.Sampled(P.SampleEvery, create, v)
-	if not ok then error(a, 0) end
-	return a, b
+	local _, ok, ret1, ret2 = P.Sampled(P.SampleEvery, create, v)
+	if not ok then error(ret1, 0) end
+	return ret1, ret2
 end
 
 local ProfTargets, ProfAcf, ProfMeta, ProfModelData
@@ -101,9 +101,9 @@ function P.DevCreate(create, v)
 	local md = acf and acf.ModelData
 	if not ProfTargets or acf ~= ProfAcf or meta ~= ProfMeta or md ~= ProfModelData then
 		ProfTargets, ProfAcf, ProfMeta, ProfModelData = {}, acf, meta, md
-		for _, k in ipairs({ { "PhysicsInit", "PhysicsInit" }, { "SetModel", "SetModel" }, { "Spawn", "Spawn" },
+		for _, spec in ipairs({ { "PhysicsInit", "PhysicsInit" }, { "SetModel", "SetModel" }, { "Spawn", "Spawn" },
 			{ "PhysicsInitMultiConvex", "MultiConvex" }, { "PhysicsInitConvex", "Convex" } }) do
-			ProfTargets[#ProfTargets + 1] = { meta, k[1], k[2] }
+			ProfTargets[#ProfTargets + 1] = { meta, spec[1], spec[2] }
 		end
 		ProfTargets[#ProfTargets + 1] = { acf, "Activate", "Activate" }
 		ProfTargets[#ProfTargets + 1] = { acf, "ComputeVolumetricMesh", "Volumetric" }

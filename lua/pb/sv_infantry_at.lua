@@ -25,7 +25,7 @@ local PROFILES = { armor = { { Key = "top", Prior = 0.6 }, { Key = "direct", Pri
 	air = { { Key = "direct", Prior = 0.7 }, { Key = "top", Prior = 0.1 } } }
 local RANGES = { { Key = "near", Prior = 0.55, F = 0.55 }, { Key = "mid", Prior = 0.55, F = 0.8 }, { Key = "far", Prior = 0.45, F = 1 } }
 local RangeF = {}
-for _, R in ipairs(RANGES) do RangeF[R.Key] = R.F end
+for _, range in ipairs(RANGES) do RangeF[range.Key] = range.F end
 -- Which weapon (with the pack: its ACF launcher or PB's guided missile) and how fast to fire again. Cadence is
 -- cost-aware: the cooldown also scales with the target's value, and a shooter killed before the report halves the score.
 local WEAPONS_FAST = { { Key = "guided", Prior = 0.7 }, { Key = "swep", Prior = 0.4 } } -- fast ground targets: guidance first
@@ -41,10 +41,10 @@ local function ChooseLauncher(npc, speedCtx)
 	Inf.HeldLaunchers(npc, Held)
 	for i = #LOpts, 1, -1 do LOpts[i] = nil end
 	local pri = LAUNCHERS[speedCtx]
-	for i, c in ipairs(Held) do
-		local o = LPool[i] or {}
-		LPool[i], o.Key, o.Prior = o, c, pri[c] or 0.3
-		LOpts[i] = o
+	for i, launcher in ipairs(Held) do
+		local option = LPool[i] or {}
+		LPool[i], option.Key, option.Prior = option, launcher, pri[launcher] or 0.3
+		LOpts[i] = option
 	end
 	return #LOpts > 0 and Select:Choose("l:" .. speedCtx, LOpts) or nil
 end
@@ -55,57 +55,57 @@ local Hostile, Visible, Airborne = Inf.ATHostile, Inf.ATVisible, Inf.ATAirborne
 -- Soldiers choose and fire ---------------------------------------------------------------------------------------
 -- Weapon (pack launcher or guided), profile and cadence are adaptive; after each launch the soldier scoots to cover
 -- and, when his next target is hidden, runs to a firing spot (sv_infantry_cover.lua).
-local function Fire(npc, squad, t, now, cool)
-	local ctx = Airborne(t.P) and "air" or ((t.Role == "MBT" or t.Role == "SPG") and "armor" or "light")
+local function Fire(npc, squad, target, now, cool)
+	local ctx = Airborne(target.P) and "air" or ((target.Role == "MBT" or target.Role == "SPG") and "armor" or "light")
 	local hasSwep = Inf.SwepOf(npc) ~= nil
 	-- Learned per target speed too: an unguided rocket that kills a parked IFV misses one doing 60 km/h.
-	local fast = ctx ~= "air" and Aim.SpeedCtx(t.V) == "fast"
-	local far = t.P:Distance(npc:GetPos()) > Aim.LaunchRange(PB.CV.ATRange:GetFloat(), t.Role, RangeF[squad.ATRangeKey] or 0.8)
+	local fast = ctx ~= "air" and Aim.SpeedCtx(target.V) == "fast"
+	local far = target.P:Distance(npc:GetPos()) > Aim.LaunchRange(PB.CV.ATRange:GetFloat(), target.Role, RangeF[squad.ATRangeKey] or 0.8)
 	local weapon = hasSwep and not far and Select:Choose("w:" .. ctx .. (fast and ":fast" or ""), fast and WEAPONS_FAST or WEAPONS[ctx]) or "guided"
-	local m
+	local missile
 	if weapon == "swep" then
-		local spd = Aim.SpeedCtx(t.V)
+		local spd = Aim.SpeedCtx(target.V)
 		local done = PB.Sched.Span("at.swep")
-		m = Inf.FireSwep(npc, t, t.P, t.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
+		missile = Inf.FireSwep(npc, target, target.P, target.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
 		done()
-		if m then m.SpeedCtx = spd end
+		if missile then missile.SpeedCtx = spd end
 	end
-	if not m then local done = PB.Sched.Span("at.missile") m = Inf.LaunchMissile(npc, t, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) done() end
-	if not m then return end
+	if not missile then local done = PB.Sched.Span("at.missile") missile = Inf.LaunchMissile(npc, target, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) done() end
+	if not missile then return end
 	local left = npc.PB_ATAmmo
 	if left then
 		npc.PB_ATAmmo = left - 1
 		if left <= 1 then Inf.DisarmAT(npc) end -- out of missiles: a rifleman from now on
 	end
-	if m.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
-		m.Done, m.ReportAt = true, now + 6
-		Inf.ATPending[#Inf.ATPending + 1] = m
+	if missile.Weapon == "swep" then -- the pack's missile flies itself: report its outcome after flight and jet time
+		missile.Done, missile.ReportAt = true, now + 6
+		Inf.ATPending[#Inf.ATPending + 1] = missile
 	end
-	if not hasSwep or far then m.Weapon = nil end -- no weapon choice was made: nothing to learn
-	m.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
-	npc.PB_NextMissile = now + Aim.Cooldown(cool, m.CadKey, t.Value) * math.Rand(0.85, 1.15)
+	if not hasSwep or far then missile.Weapon = nil end -- no weapon choice was made: nothing to learn
+	missile.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
+	npc.PB_NextMissile = now + Aim.Cooldown(cool, missile.CadKey, target.Value) * math.Rand(0.85, 1.15)
 	local done = PB.Sched.Span("at.scoot")
-	Inf.Scoot(npc, squad, t.P, now)
+	Inf.Scoot(npc, squad, target.P, now)
 	done()
 end
 
 -- A launch is held while the shooter or a soldier of a side his is not at war with stands where the warhead lands.
 local BLAST_HOLD = 250
 local Friends = {}
-local function BlastClear(npc, squad, at)
-	local n = 0
-	for _, s in ipairs(Inf.Squads) do
-		if not PB.BasesHostile(s.Base, squad.Base) then
-			for _, o in ipairs(s.Members) do
-				if o ~= npc and IsValid(o) then
-					n = n + 1
-					Friends[n] = o:GetPos()
+local function BlastClear(npc, squad, landPos)
+	local friendCount = 0
+	for _, otherSquad in ipairs(Inf.Squads) do
+		if not PB.BasesHostile(otherSquad.Base, squad.Base) then
+			for _, friend in ipairs(otherSquad.Members) do
+				if friend ~= npc and IsValid(friend) then
+					friendCount = friendCount + 1
+					Friends[friendCount] = friend:GetPos()
 				end
 			end
 		end
 	end
-	for i = #Friends, n + 1, -1 do Friends[i] = nil end
-	return PB.NetCheck.BlastClear(at, npc:GetPos(), Friends, BLAST_HOLD)
+	for i = #Friends, friendCount + 1, -1 do Friends[i] = nil end
+	return PB.NetCheck.BlastClear(landPos, npc:GetPos(), Friends, BLAST_HOLD)
 end
 
 local Buf, Q = {}, {}
@@ -119,34 +119,34 @@ PB.Sched.Every("infantry_at", 1, function(now)
 			squad.ATRangeKey, squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", now + 30
 		end
 		local eye = npc:GetPos() + Vector(0, 0, 60)
-		local n = 0
-		for _, t in ipairs(cands) do
-			if Hostile(squad, t) then
-				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = t.Value, t.P:Distance(eye), reach, t.Escorts, Inf.ATIncoming[t.Key], Aim.Need(t.Role)
-				local s = Aim.Score(Q)
-				if s > 0 then
-					n = n + 1
-					local e = Buf[n] or {}
-					Buf[n], e.S, e.T = e, s, t
+		local candCount = 0
+		for _, target in ipairs(cands) do
+			if Hostile(squad, target) then
+				Q.Value, Q.Dist, Q.Range, Q.Escorts, Q.Incoming, Q.Need = target.Value, target.P:Distance(eye), reach, target.Escorts, Inf.ATIncoming[target.Key], Aim.Need(target.Role)
+				local score = Aim.Score(Q)
+				if score > 0 then
+					candCount = candCount + 1
+					local entry = Buf[candCount] or {}
+					Buf[candCount], entry.S, entry.T = entry, score, target
 				end
 			end
 		end
 		local first
-		for _ = 1, math.min(n, 3) do -- best first; at most three sight traces per soldier
-			local c
-			for i = 1, n do if Buf[i].S > 0 and (not c or Buf[i].S > c.S) then c = Buf[i] end end
-			if not c then break end
-			c.S = -1
-			local t = c.T
-			local seen = Visible(eye, t.P)
-			if seen and BlastClear(npc, squad, t.P) then
-				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(t.Role) and "light" or "armor") end -- no intel at spawn
+		for _ = 1, math.min(candCount, 3) do -- best first; at most three sight traces per soldier
+			local best
+			for i = 1, candCount do if Buf[i].S > 0 and (not best or Buf[i].S > best.S) then best = Buf[i] end end
+			if not best then break end
+			best.S = -1
+			local target = best.T
+			local seen = Visible(eye, target.P)
+			if seen and BlastClear(npc, squad, target.P) then
+				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(target.Role) and "light" or "armor") end -- no intel at spawn
 				local done = PB.Sched.Span("at.fire") -- spans: slow-tick records name the costly step (rare events only)
-				Fire(npc, squad, t, now, cool)
+				Fire(npc, squad, target, now, cool)
 				done()
 				return
 			end
-			if not seen then first = first or t.P end
+			if not seen then first = first or target.P end
 		end
 		if first then local done = PB.Sched.Span("at.seek") Inf.SeekShot(npc, squad, first, now) done() end
 	end)
