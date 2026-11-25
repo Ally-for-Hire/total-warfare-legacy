@@ -20,11 +20,11 @@ return {
 				PBTest.Track(state, npc)
 				expect(IsValid(npc:GetPhysicsObject())).to.beTrue()
 				if ACF and ACF.Check then expect(ACF.Check(npc)).to.equal("Squishy") end
-				local before = npc:Health()
-				local d = DamageInfo()
-				d:SetDamage(5) d:SetDamageType(DMG_BULLET) d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
-				npc:TakeDamageInfo(d)
-				expect(npc:Health()).to.beLessThan(before)
+				local healthBefore = npc:Health()
+				local damageInfo = DamageInfo()
+				damageInfo:SetDamage(5) damageInfo:SetDamageType(DMG_BULLET) damageInfo:SetAttacker(game.GetWorld()) damageInfo:SetInflictor(game.GetWorld())
+				npc:TakeDamageInfo(damageInfo)
+				expect(npc:Health()).to.beLessThan(healthBefore)
 				done()
 			end,
 		},

@@ -24,7 +24,7 @@ function Patch.Register(spec)
 	return spec
 end
 
-local function Refuse(e, why) e.Why = why return false, why end
+local function Refuse(entry, why) entry.Why = why return false, why end
 
 --- False while the server owner switched PB's outside patches off (pb_compat_patches 0).
 function Patch.Allowed()
@@ -34,41 +34,41 @@ end
 
 --- Installs entry Name. Returns true (installed, or already ours), or false and why (kept in entry.Why).
 function Patch.Install(name)
-	local e = Patch.ByName[name]
-	if not e then return false, "no patch " .. tostring(name) end
-	e.Why = nil
-	if not Patch.Allowed() then return Refuse(e, "switched off (pb_compat_patches 0)") end
-	local cur = e.Get()
-	if type(cur) ~= "function" then return Refuse(e, "not loaded") end
-	if cur == e.Installed then return true end
-	local orig = cur == e.PrevInstalled and e.PrevOriginal or (e.Stale and e.Stale(cur)) or cur
-	if e.Check then
-		local ok, why = e.Check(orig)
-		if not ok then return Refuse(e, why) end
+	local entry = Patch.ByName[name]
+	if not entry then return false, "no patch " .. tostring(name) end
+	entry.Why = nil
+	if not Patch.Allowed() then return Refuse(entry, "switched off (pb_compat_patches 0)") end
+	local current = entry.Get()
+	if type(current) ~= "function" then return Refuse(entry, "not loaded") end
+	if current == entry.Installed then return true end
+	local original = current == entry.PrevInstalled and entry.PrevOriginal or (entry.Stale and entry.Stale(current)) or current
+	if entry.Check then
+		local ok, why = entry.Check(original)
+		if not ok then return Refuse(entry, why) end
 	end
-	if e.Installed then
-		e.Rewraps = e.Rewraps + 1
-		if e.Rewraps > MAX_REWRAPS then return Refuse(e, "replaced again " .. MAX_REWRAPS .. " times; left alone") end
+	if entry.Installed then
+		entry.Rewraps = entry.Rewraps + 1
+		if entry.Rewraps > MAX_REWRAPS then return Refuse(entry, "replaced again " .. MAX_REWRAPS .. " times; left alone") end
 	end
-	e.Original, e.Installed = orig, e.Make(orig)
-	e.Set(e.Installed)
-	if e.OnInstall then e.OnInstall(e) end
+	entry.Original, entry.Installed = original, entry.Make(original)
+	entry.Set(entry.Installed)
+	if entry.OnInstall then entry.OnInstall(entry) end
 	return true
 end
 
 --- True while entry Name's replacement is the function in its slot.
 function Patch.Installed(name)
-	local e = Patch.ByName[name]
-	return e ~= nil and e.Installed ~= nil and e.Get() == e.Installed
+	local entry = Patch.ByName[name]
+	return entry ~= nil and entry.Installed ~= nil and entry.Get() == entry.Installed
 end
 
 --- Takes entry Name off. Puts the original back only while our replacement is in the slot; returns whether it did.
 function Patch.Restore(name)
-	local e = Patch.ByName[name]
-	if not (e and e.Installed) then return false end
-	local mine = e.Get() == e.Installed
-	if mine then e.Set(e.Original) end
-	e.Installed, e.Original, e.PrevInstalled, e.PrevOriginal = nil, nil, nil, nil
+	local entry = Patch.ByName[name]
+	if not (entry and entry.Installed) then return false end
+	local mine = entry.Get() == entry.Installed
+	if mine then entry.Set(entry.Original) end
+	entry.Installed, entry.Original, entry.PrevInstalled, entry.PrevOriginal = nil, nil, nil, nil
 	return mine
 end
 

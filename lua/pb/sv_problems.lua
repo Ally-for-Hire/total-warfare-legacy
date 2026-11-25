@@ -18,21 +18,21 @@ function War.Facts()
 	local nav = PB.Nav or {}
 	local bases = PB.ActiveBases()
 	local errors = {}
-	for _, b in ipairs(bases) do
-		local e = b.PBState and b.PBState.LastError
-		if e then errors[#errors + 1] = { Base = b:GetFactionName(), Text = e } end
+	for _, base in ipairs(bases) do
+		local lastError = base.PBState and base.PBState.LastError
+		if lastError then errors[#errors + 1] = { Base = base:GetFactionName(), Text = lastError } end
 	end
 	local total, enabled = 0, 0
-	for _, e in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
+	for _, entry in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
 		total = total + 1
-		if e.Enabled and not e.Unsupported then enabled = enabled + 1 end
+		if entry.Enabled and not entry.Unsupported then enabled = enabled + 1 end
 	end
-	local inf = PB.Infantry
+	local infantry = PB.Infantry
 	FactsCache = {
 		Enabled = PB.CV.Enabled:GetBool(), HasACF = ACF ~= nil,
 		HasController = controller ~= nil, ControllerLacks = controller and NC.ControllerLacks(controller.t) or nil,
 		Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or nil,
-		HasSweps = inf and inf.HasSweps and inf.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
+		HasSweps = infantry and infantry.HasSweps and infantry.HasSweps() or false, InfantryOn = PB.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
 		Bases = #bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),
 		LibraryTotal = total, LibraryEnabled = enabled, Errors = errors,
@@ -43,19 +43,19 @@ end
 
 function War.Problems(canEdit)
 	local items = NC.Diagnose(War.Facts())
-	if PB.Grief then for _, r in ipairs(PB.Grief.Problems()) do items[#items + 1] = r end end
-	for _, t in ipairs(PB.Sched.Tripped and PB.Sched.Tripped(CurTime()) or {}) do
-		items[#items + 1] = { Id = "tripped_" .. t.Name, Sev = 2, Text = string.format(
-			"PB's \"%s\" keeps failing, so it is switched off for %d s and then retried by itself. The server console has the error.", t.Name, math.ceil(t.Left)) }
+	if PB.Grief then for _, row in ipairs(PB.Grief.Problems()) do items[#items + 1] = row end end
+	for _, trip in ipairs(PB.Sched.Tripped and PB.Sched.Tripped(CurTime()) or {}) do
+		items[#items + 1] = { Id = "tripped_" .. trip.Name, Sev = 2, Text = string.format(
+			"PB's \"%s\" keeps failing, so it is switched off for %d s and then retried by itself. The server console has the error.", trip.Name, math.ceil(trip.Left)) }
 	end
 	if canEdit then return items end
 	-- Players who cannot press the fixes still see what is wrong, with a pointer to an admin instead of a button.
 	local out = {}
-	for _, p in ipairs(items) do
-		if p.Admin then
-			out[#out + 1] = { Id = p.Id, Sev = p.Sev, Text = p.Text .. " Ask an admin to fix it.", AskAdmin = true } -- the client may translate both parts
+	for _, problem in ipairs(items) do
+		if problem.Admin then
+			out[#out + 1] = { Id = problem.Id, Sev = problem.Sev, Text = problem.Text .. " Ask an admin to fix it.", AskAdmin = true } -- the client may translate both parts
 		else
-			out[#out + 1] = p
+			out[#out + 1] = problem
 		end
 	end
 	return out
@@ -75,12 +75,12 @@ Fixes.zone_regen = function()
 	return false, "Zones cannot be made yet: " .. NC.Humanize(err)
 end
 Fixes.add_enemy = function(ply) War.Start(ply, { add = true }) return true end
-Fixes.grief_clear = function() local n = PB.Grief and PB.Grief.Clear() or 0 return true, "Removed " .. n .. " prop" .. (n == 1 and "" or "s") .. " from the bases' spawn areas." end
+Fixes.grief_clear = function() local count = PB.Grief and PB.Grief.Clear() or 0 return true, "Removed " .. count .. " prop" .. (count == 1 and "" or "s") .. " from the bases' spawn areas." end
 Fixes.retry = function()
-	for _, e in pairs(PB.Vehicles.Library) do e.Error = nil end
-	for _, b in ipairs(PB.ActiveBases()) do
-		if b.PBState then b.PBState.LastError, b.PBState.BackoffUntil = nil, nil end
-		if PB.Commander then PB.Commander.Replan(b) end
+	for _, entry in pairs(PB.Vehicles.Library) do entry.Error = nil end
+	for _, base in ipairs(PB.ActiveBases()) do
+		if base.PBState then base.PBState.LastError, base.PBState.BackoffUntil = nil, nil end
+		if PB.Commander then PB.Commander.Replan(base) end
 	end
 	FactsAt = -1
 	return true, "Trying again."
@@ -89,14 +89,14 @@ end
 function War.RunFix(ply, id)
 	if type(id) ~= "string" then return end
 	FactsAt = -1
-	for _, p in ipairs(War.Problems(true)) do -- the full list, as an editor sees it (the command is admin-only)
-		if p.Id == id and p.Fix and Fixes[p.Fix] then
-			local ok, done, message = pcall(Fixes[p.Fix], ply)
+	for _, problem in ipairs(War.Problems(true)) do -- the full list, as an editor sees it (the command is admin-only)
+		if problem.Id == id and problem.Fix and Fixes[problem.Fix] then
+			local ok, fixed, message = pcall(Fixes[problem.Fix], ply)
 			if not ok then
-				ErrorNoHalt("[PB] fix " .. p.Fix .. ": " .. tostring(done) .. "\n")
+				ErrorNoHalt("[PB] fix " .. problem.Fix .. ": " .. tostring(fixed) .. "\n")
 				return Say(ply, "That fix did not work. The server console has the details.", true)
 			end
-			if message then Say(ply, message, not done) end
+			if message then Say(ply, message, not fixed) end
 			FactsAt = -1
 			return
 		end
@@ -110,15 +110,15 @@ local Announced = {}
 
 PB.Sched.Every("war_problems", 5, function()
 	if #player.GetHumans() == 0 then return end
-	local now = {}
-	for _, p in ipairs(NC.Diagnose(War.Facts())) do
-		if p.Sev >= 2 then
-			now[p.Id] = true
-			if not Announced[p.Id] then
-				Announced[p.Id] = true
-				if PB.Notify then PB.Notify(p.Text .. " (hold C and open PB Command)", Color(255, 170, 70), true) end
+	local activeIds = {}
+	for _, problem in ipairs(NC.Diagnose(War.Facts())) do
+		if problem.Sev >= 2 then
+			activeIds[problem.Id] = true
+			if not Announced[problem.Id] then
+				Announced[problem.Id] = true
+				if PB.Notify then PB.Notify(problem.Text .. " (hold C and open PB Command)", Color(255, 170, 70), true) end
 			end
 		end
 	end
-	for id in pairs(Announced) do if not now[id] then Announced[id] = nil end end
+	for id in pairs(Announced) do if not activeIds[id] then Announced[id] = nil end end
 end)
