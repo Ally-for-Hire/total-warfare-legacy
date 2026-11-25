@@ -60,7 +60,17 @@ end
 -- Legged squads with an order follow PB's own path to its target (hull-checked grid or navmesh links, so walls and
 -- cliffs between legs are routed around), one waypoint at a time; a path is asked again for a new target or after
 -- PATH_AGE s, at most every PATH_ASK s per squad.
-local PATH_AGE, PATH_ASK = 20, 3
+-- A soldier's box walking straight from the squad to a waypoint (doors pass: soldiers open them, Nav.FootIgnores).
+local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 3
+local WpTr, WpFrom, WpTo = {}, Vector(), Vector()
+local WpData = { start = WpFrom, endpos = WpTo, mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_PLAYERSOLID_BRUSHONLY,
+	output = WpTr, filter = function(e) return not PB.Nav.FootIgnores(e:GetClass()) end }
+local function WalkClear(p, q)
+	WpFrom:SetUnpacked(p.x, p.y, p.z + 20)
+	WpTo:SetUnpacked(q.x, q.y, q.z + 20)
+	util.TraceHull(WpData)
+	return not WpTr.Hit
+end
 local function Waypoint(squad, target, now)
 	if not Legged() then return target end
 	local done, near = PB.NetCheck.PathStep(PB.Nav.FootOnly, LEG)
@@ -73,9 +83,10 @@ local function Waypoint(squad, target, now)
 		end)
 	end
 	if not fresh then return target end
-	local path = squad.Path
-	while squad.PathI < #path and squad.Pos:DistToSqr(path[squad.PathI]) < done * done do squad.PathI = squad.PathI + 1 end
-	return path[squad.PathI]
+	local lost
+	squad.PathI, lost = PB.NetCheck.WaypointPick(squad.Path, squad.PathI, squad.Pos, done, WAYPOINT_LOOK, WalkClear)
+	if lost then squad.PathAt = -math.huge end -- off the line of its path: a new one from here (at most every PATH_ASK s)
+	return squad.Path[squad.PathI]
 end
 
 -- Pinners: what our infantry is fighting right now, per base (a vehicle's unit, else the NPC or player). Friendly

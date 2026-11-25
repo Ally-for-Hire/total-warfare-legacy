@@ -444,6 +444,21 @@ local function Finish(Reason)
 			Notes[#Notes + 1] = string.format("  world: zones=%d threats=%d units=%d; zone1 owner=%s enemy=%s utility=%s", #W.Zones, #(W.Threats or {}), #(W.Units or {}),
 				tostring(Z1 and Z1.Owner), tostring(Z1 and Z1.Enemy), tostring(U))
 		else Notes[#Notes + 1] = "  world: error " .. tostring(W) end
+		-- Each squad: its order, how far it still is from it, and its path progress ("never ordered" against "cannot reach").
+		for _, Sq in ipairs(PB.Infantry and PB.Infantry.ForBase and PB.Infantry.ForBase(B) or {}) do
+			local O, P = Sq.Order, Sq.Pos
+			local Goal = O and O.Pos
+			Notes[#Notes + 1] = string.format("  squad %s %s: %d alive at %s, order %s, %s u from it, path %s/%s, home %.0f u",
+				tostring(Sq.Id), tostring(Sq.Role), #(Sq.Members or {}), P and string.format("%.0f,%.0f,%.0f", P.x, P.y, P.z) or "?",
+				O and tostring(O.Type) or "none", (P and Goal) and string.format("%.0f", P:Distance(Goal)) or "?",
+				tostring(Sq.PathI), tostring(Sq.Path and #Sq.Path), P and P:Distance(B:GetPos()) or -1)
+			local Wp = Sq.Path and Sq.Path[Sq.PathI or 1]
+			if P and Wp then -- what stands between the squad and its next waypoint, for a soldier's hull
+				local Tr = util.TraceHull({ start = P + Vector(0, 0, 20), endpos = Wp + Vector(0, 0, 20), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_NPCSOLID, filter = Sq.Members })
+				Notes[#Notes + 1] = string.format("    next waypoint %.0f,%.0f,%.0f (%.0f u): blocked %s by %s at %.0f%%", Wp.x, Wp.y, Wp.z, P:Distance(Wp),
+					tostring(Tr.Hit), Tr.HitWorld and "world" or IsValid(Tr.Entity) and Tr.Entity:GetClass() or "-", Tr.Fraction * 100)
+			end
+		end
 	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end

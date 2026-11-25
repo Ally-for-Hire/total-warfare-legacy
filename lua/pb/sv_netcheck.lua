@@ -317,6 +317,19 @@ function NC.PathStep(footOnly, leg)
 	return 350, 2 * leg
 end
 
+--- The waypoint of Path a squad at Pos heads for, from I: past those within Done (flat), then the farthest of the next
+--- Look on its floor (within WAYPOINT_DZ) that Clear(pos, waypoint) can walk to straight, else I. Lost: not even I is
+--- in reach, so the squad should ask for a new path from where it stands.
+NC.WAYPOINT_DZ = 48
+function NC.WaypointPick(path, i, pos, done, look, clear)
+	local n, done2 = #path, done * done
+	while i < n and (path[i].x - pos.x) ^ 2 + (path[i].y - pos.y) ^ 2 < done2 do i = i + 1 end
+	for j = math.min(n, i + look), i + 1, -1 do
+		if math.abs(path[j].z - pos.z) < NC.WAYPOINT_DZ and clear(pos, path[j]) then return j, false end
+	end
+	return i, not clear(pos, path[i])
+end
+
 --- Where a squad of Size forms: around the first of Centers, on the first of Rings (radii), where Fit(x, y, z) gives
 --- at least one standing spot (a position, or nil). Returns those spots, none when nowhere fits.
 function NC.SquadSpots(centers, size, rings, fit)

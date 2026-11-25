@@ -1211,6 +1211,24 @@ do
 		local Done, Near = NC.PathStep(true, 450)
 		local DoneOpen, NearOpen = NC.PathStep(false, 450)
 		Check(Done > 200 and Done <= 250 and Near <= 2 * Done and DoneOpen == 350 and NearOpen == 900, "infantry: path steps on a foot-linked map (" .. Done .. ", " .. Near .. ")")
+		-- A squad heads for the farthest of the next waypoints its soldiers can walk to straight (same floor), and asks
+		-- for a new path when not even the current one is in reach: squads that drifted off the line of their path were
+		-- sent back 465 u, or into the wall of the room beside the corridor (ttt_office_nightfire: 9 of 12 squads).
+		do
+			local P = { { x = 0, y = 0, z = 0 }, { x = 200, y = 0, z = 0 }, { x = 400, y = 0, z = 0 }, { x = 600, y = 0, z = 0 }, { x = 800, y = 0, z = 0 }, { x = 800, y = 400, z = 300 } }
+			local function Open() return true end
+			local function WallPast(x) return function(_, q) return q.x <= x end end
+			local I, Lost = NC.WaypointPick(P, 2, { x = 500, y = 0, z = 0 }, 210, 3, Open)
+			Check(I == 5 and not Lost, "infantry waypoint: skips ahead to the farthest in reach (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 2, { x = 500, y = 0, z = 0 }, 210, 3, WallPast(600))
+			Check(I == 4 and not Lost, "infantry waypoint: not past a wall (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 4, { x = 500, y = 0, z = 0 }, 210, 3, Open)
+			Check(I == 5 and not Lost, "infantry waypoint: not to one on another floor (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 2, { x = 100, y = 300, z = 0 }, 210, 3, function() return false end)
+			Check(I == 2 and Lost, "infantry waypoint: none in reach asks a new path")
+			I, Lost = NC.WaypointPick(P, 2, { x = 150, y = 0, z = 0 }, 210, 0, Open)
+			Check(I == 3 and not Lost, "infantry waypoint: a passed one still counts as passed (" .. I .. ")")
+		end
 		-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
 		-- next floor and sent soldiers to a point upstairs (ttt_office_nightfire: floor 6208, legs at 6384).
 		local Top, Bottom = NC.LegProbe(6208, 6336)
