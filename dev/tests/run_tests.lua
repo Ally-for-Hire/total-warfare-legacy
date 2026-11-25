@@ -1000,7 +1000,7 @@ do
 		Check(St.Assaults >= 5 and St.MinLaunchRatio >= Gen.Cfg.AssaultRatios[1] and (St.MinLaunchMargin or 0) >= 1, "general sim: side " .. S .. " assaults only when massed over its learned threshold (" .. St.Assaults .. " assaults, min ratio " .. string.format("%.2f", St.MinLaunchRatio) .. ", margin " .. string.format("%.2f", St.MinLaunchMargin or 0) .. ")")
 		Check((St.AssaultOut or 0) >= 3, "general sim: side " .. S .. " teaches the assault threshold (" .. tostring(St.AssaultOut) .. " outcomes)")
 		Check(St.ResHeld >= 0.8 * St.ResSamples, "general sim: side " .. S .. " keeps its reserve (" .. St.ResHeld .. "/" .. St.ResSamples .. ")")
-		Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
+	Check(St.Switches <= 12 and Opm <= 4, "general sim: side " .. S .. " does not thrash (" .. St.Switches .. " switches, " .. string.format("%.1f", Opm) .. " orders per unit-minute)")
 	end
 	Check(W.Deaths > 5, "general sim: the generals do fight (" .. W.Deaths .. " deaths)")
 	Check(W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts > 0, "general sim: a light tank scouts the objective while the main body stages (" .. (W.Sides[1].Gen.Stats.Scouts + W.Sides[2].Gen.Stats.Scouts) .. " scout orders)")
@@ -1904,6 +1904,24 @@ dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/combined_arms_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_why_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
+-- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose
+-- order was cleared elsewhere (a rearm, an errand's end, a sidestep) gets the general's next order again.
+do
+	local g = PB.General.New({ Name = "resend_t" })
+	local ent = {}
+	local zone = { Id = 9, Ent = ent }
+	local p = Vector(100, 100, 0)
+	local u = { Id = 77, Order = nil }
+	local out = {}
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 1, "general order: a new order is sent")
+	u.Order = { Type = "capture", Zone = ent, Pos = p }
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 1, "general order: the same order to a unit holding it is not sent again")
+	u.Order = nil
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 2, "general order: the same order to a unit whose order was cleared is sent again")
+end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
