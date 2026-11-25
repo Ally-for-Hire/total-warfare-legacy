@@ -317,6 +317,12 @@ function NC.SquadSpots(centers, size, rings, fit)
 	return spots
 end
 
+--- Whether crush damage to a soldier is dropped: it comes from a PB vehicle (ByVehicle) of a side his is not at war
+--- with (not Hostile).
+function NC.FriendlyCrush(crush, byVehicle, hostile)
+	return crush == true and byVehicle == true and not hostile
+end
+
 --- Whether a warhead landing on Target is safe to launch: neither Shooter nor any of Friends (positions) within Radius.
 function NC.BlastClear(target, shooter, friends, radius)
 	local r2 = radius * radius
@@ -332,8 +338,8 @@ end
 --- The down-probe for a leg point's ground: its top and bottom. LegZ: the leg's height on the line to the goal;
 --- CeilingZ: what is over the leg at chest height, nil for nothing within reach (or the chest point is in the ground:
 --- a slope).
-function NC.LegProbe(legZ, ceilingZ)
-	return ceilingZ and ceilingZ - 4 or legZ + 200, legZ - 400
+function NC.LegProbe(legZ, ceilingZ, reach)
+	return ceilingZ and ceilingZ - 4 or legZ + (reach or 200), legZ - 400
 end
 
 --- Zone sizes that fit between bases Longest apart whose safe radius is Exclusion. Returns the capture radius (Radius,

@@ -3,13 +3,16 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Start a battle (PB menu, War controls, or `pb_war_start battle`): a set-piece event battle. Both armies deploy in full at once, with `pb_battle_mass` times the infantry and every vehicle slot filled, then drive to the fight.
+- Soldiers are no longer crushed by their own side's vehicles.
+- Wars now start inside buildings too (mansions, small indoor arenas): base sites are found under a ceiling, and soldiers' routes pass through doors.
 - Anti-tank soldiers no longer fire when the warhead would land on themselves or their own side.
 - Dense city and bunker maps get a finer driving network, so vehicles find more routes and more zones fit.
 - Indoor and multi-level maps (offices, ships, bunkers) now get a connected walking network built outward from the player spawns, so both armies field infantry, zones appear inside, and soldiers stop walking into the floor above.
 - Maps with a very thick sky ceiling had no navigation, so no war could start; PB's driving grid now finds the ground under it.
 - Very small maps now get capture zones (zone size and spacing follow the distance between the bases), and a small map too cramped for vehicles is fought by infantry that can use its corridors and stairs.
 - Maps without a navmesh whose sky is low (many small maps) had no navigation at all, so no war could start on them; PB's own driving grid now finds their ground.
-- War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times as many on a big one, and an infantry-only war on a map too small to drive on.
+- War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times the soldiers and zones on a big one (vehicles stop at 6 in all: ACF and the engine carry no more), and an infantry-only war on a map too small to drive on.
 - Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
 - If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
 - Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.

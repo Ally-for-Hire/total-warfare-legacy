@@ -605,7 +605,7 @@ local function Setup()
 			Tries = Tries + 1
 			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
 			Ply:SetPos(A + Vector(0, 0, 16))
-			local Made = PB.War.Start(Ply, { sides = 2 })
+			local Made = PB.War.Start(Ply, { sides = 2, battle = Job.battle and true or nil })
 			local Info = {}
 			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
 			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #PB.ActiveBases())

@@ -486,6 +486,9 @@ Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
 Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN, Nav.FOOT_COVER, Nav.FLOOD_MAX = 0.4, 2, 0.5, 6000
 Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
 local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
+--- Brush entities a soldier walks through: doors (he opens them).
+function Nav.FootIgnores(class) return string.sub(class, 1, 9) == "func_door" end
+local function FootFilter(e) return not Nav.FootIgnores(e:GetClass()) end
 --- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
 --- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given).
 function Nav.GridFootOnly(hullLargest, hullCount, footLargest, covered)
@@ -613,7 +616,8 @@ local function BuildFromGrid()
 	end
 
 	local hullTr = {}
-	local hullData = { mins = foot and FOOT_MINS or HULL_MINS, maxs = foot and FOOT_MAXS or HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr }
+	local hullData = { mins = foot and FOOT_MINS or HULL_MINS, maxs = foot and FOOT_MAXS or HULL_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = hullTr,
+		filter = foot and FootFilter or nil }
 	local up = Vector(0, 0, foot and 20 or 40)
 	local function Clear(p, q)
 		hullData.start, hullData.endpos = p + up, q + up
@@ -657,7 +661,7 @@ local function BuildFromGrid()
 	-- A grid grown from the centers on foot (Nav.GridFlood), as a graph.
 	local function Flood(step)
 		local tr = {}
-		local data = { mins = FOOT_MINS, maxs = FOOT_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = tr }
+		local data = { mins = FOOT_MINS, maxs = FOOT_MAXS, mask = MASK_PLAYERSOLID_BRUSHONLY, output = tr, filter = FootFilter }
 		local up = Vector(0, 0, 20)
 		local function Clear(p, q)
 			data.start, data.endpos = p + up, q + up

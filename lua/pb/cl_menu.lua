@@ -274,6 +274,9 @@ local function BuildCommand(page, panels)
 
 	local alerts = Card(side, "Alerts")
 	local controls = Card(side, "War controls")
+	ButtonRow(controls, {
+		{ "Start a battle", function() PB.Cmd("war_start", { sides = 2, battle = true }) end },
+	})
 	local _, warBtns = ButtonRow(controls, {
 		{ "Add another side", function() PB.Cmd("war_start", { add = true }) end },
 		{ "End the war", function()
@@ -856,7 +859,8 @@ local function BuildTuning(page, panels)
 	Server(rules, "aggro_max_minutes", "Provoked: longest grudge (minutes)")
 	Server(rules, "safe_zone", "Base safe zones", "No damage and no firing inside a side's own base")
 	Server(rules, "bypass_player_check", "Vehicles fire without a seated player", "ACF crew rules still apply")
-	Server(rules, "map_scale", "War size follows map size", "Fewer units on small maps, up to 3x on big ones")
+	Server(rules, "map_scale", "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones")
+	Server(rules, "battle_mass", "Battle size (x the usual infantry)")
 	Server(rules, "capture_time", "Capture time (s, one vehicle)")
 	Server(rules, "engage_range", "Engagement range (units)")
 

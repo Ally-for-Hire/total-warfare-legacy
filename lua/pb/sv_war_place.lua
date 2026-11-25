@@ -14,7 +14,11 @@ local HullTrace = { mask = MASK_SOLID, mins = Vector(-HULL_HALF, -HULL_HALF, 4),
 --- Dry, clear ground at (or just under/over) Pos no steeper than MinNz (default 0.9). Returns the ground position, or
 --- nil and why (NC.GroundWhy).
 local function Ground(pos, minNz)
-	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 160), pos - Vector(0, 0, 400)
+	-- From under whatever is over the spot (a ceiling: a site inside a building), else from 160 u up.
+	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 8), pos + Vector(0, 0, 160)
+	local up = util.TraceLine(DownTrace)
+	local top, bottom = NC.LegProbe(pos.z, up.Hit and not up.StartSolid and up.HitPos.z or nil, 160)
+	DownTrace.start, DownTrace.endpos = Vector(pos.x, pos.y, top), Vector(pos.x, pos.y, bottom)
 	local r = util.TraceLine(DownTrace)
 	local why = NC.GroundWhy(r.Hit, r.HitSky, r.StartSolid, r.HitNormal.z, false, false, minNz or 0.9)
 	if why then return nil, why end

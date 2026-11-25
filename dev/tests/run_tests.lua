@@ -1169,6 +1169,9 @@ do
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
 	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
+	-- An event battle keeps the map's own separation: the armies start far apart and drive to the fight (the approach
+	-- is part of the battle), so nothing shortens it.
+	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("PB.Battle", 1, true), "battle: armies start as far apart as in any war")
 	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(2000, 2500) == 600, "war: safe radius shrinks on small maps")
 	-- On a tiny map (bases a few hundred units apart) a 600 u radius covered the whole map: no zone fitted between the
 	-- bases and, with nobody ever outside their own base, nobody fired. The radius stays under half the gap.
@@ -1209,8 +1212,20 @@ do
 		Check(NC.BlastClear(T, Me, { { x = 0, y = 50, z = 0 } }, 250) == true and NC.BlastClear(T, Me, { { x = 900, y = 0, z = 0 } }, 250) == false
 			and NC.BlastClear({ x = 200, y = 0, z = 0 }, Me, {}, 250) == false and NC.BlastClear(T, Me, {}, 250) == true,
 			"infantry: no launch onto a friend or from inside the blast")
+		-- A soldier is not crushed by a vehicle of a side his is not at war with (awm_bigcity: all 19 soldiers lost in
+		-- five minutes went under their own side's tracks where vehicles and squads form up). An enemy vehicle still
+		-- runs him over, and anything that is not a PB vehicle crushes as the game decides.
+		Check(NC.FriendlyCrush(true, true, false) == true and NC.FriendlyCrush(true, true, true) == false
+			and NC.FriendlyCrush(true, false, false) == false and NC.FriendlyCrush(false, true, false) == false, "infantry: no crushing by a friendly vehicle")
+		Check(io.open(Root .. "lua/pb/sv_factions.lua", "rb"):read("*a"):find("NetCheck.FriendlyCrush(", 1, true) ~= nil, "infantry: the soldier damage hook asks it")
 		Top, Bottom = NC.LegProbe(225, nil)
 		Check(Top == 225 + 200 and Bottom == 225 - 400, "infantry: open sky or a slope keeps the tall probe, about the leg's own height")
+		-- A base site is probed the same way: from 160 u up the probe began inside an indoor ceiling and every site in
+		-- a building read "no ground" (ttt_clue_se, md_ironsky_a6: no war could start).
+		Top, Bottom = NC.LegProbe(0, 120, 160)
+		local OpenTop = NC.LegProbe(0, nil, 160)
+		Check(Top == 116 and Bottom == -400 and OpenTop == 160 and io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("NC.LegProbe(", 1, true) ~= nil,
+			"war: a base site's ground is probed from under the ceiling")
 	end
 
 	local Cands, Comps = {}, {}

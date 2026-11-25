@@ -135,6 +135,10 @@ return function(check, root)
 		check(#few <= 10 + 8, "grid flood: stops at the node budget (" .. #few .. ")")
 		check(#nav.GridFlood({ Vector(70, 70, 9000) }, 140, 126, Ground, LinkOk, 100) == 0, "grid flood: a spawn with no ground under it seeds nothing")
 	end
+	-- A closed door is no wall to a soldier: links made on foot pass through door brushes (ttt_clue_se: a mansion of
+	-- rooms, 127 nodes in 84 pieces).
+	check(nav.FootIgnores("func_door") and nav.FootIgnores("func_door_rotating") and not nav.FootIgnores("func_brush") and not nav.FootIgnores("worldspawn"),
+		"grid on foot: door brushes do not cut a link, other brushes do")
 	local wsrc = io.open(root .. "lua/pb/sv_war_place.lua", "rb"):read("*a")
 	check(wsrc:find("Nav.FootOnly", 1, true) ~= nil, "grid refine: a map linked on foot fields no vehicles")
 	-- A stairway (rise 0.7 of the run) links on foot and not for a vehicle.

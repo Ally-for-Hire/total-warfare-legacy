@@ -10,7 +10,7 @@ local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
-		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale" },
+		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
 	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time", "hot_zone", "supply_drop" },
 	players = { "players_hostile", "aggro_minutes_per_kill", "aggro_max_minutes", "armed_hostile", "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
@@ -88,7 +88,8 @@ PB.CV = {
 	ATAimError     = Var("at_aim_error", 1, "Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range).", 0, 10),
 	MixedAT        = Var("squad_mixed_at", 0, "1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams.", 0, 1),
 	Debug          = Var("debug_draw", 0, "Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.)", 0, 1),
-	MapScale       = Var("map_scale", 1, "1 = war size follows map size: the vehicle, soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). 0 = exactly as set.", 0, 1),
+	BattleMass     = Var("battle_mass", 3, "An event battle (pb_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. The lag governor still shrinks it on a struggling server.", 1, 6),
+	MapScale       = Var("map_scale", 1, "1 = war size follows map size: the vehicle, soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles stop at 6 in all however big the map, unless pb_max_units is set higher. 0 = exactly as set.", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = PB vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
 	CompatPatches  = Var("compat_patches", 1, "1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild)."),
