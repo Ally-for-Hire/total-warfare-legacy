@@ -25,13 +25,13 @@ local VMAX_MIN, VMAX_MAX = 2.5, 26               -- top speed range a model may 
 --- ETA * P = (Crr cos a + sin a) m g v + DRAG v^3. Newton on v; power in W, mass in kg.
 local function topSpeed(power, mass, crr, grade)
 	local roll = (crr * math.cos(grade) + math.sin(grade)) * mass * GRAVITY
-	local v = 10
+	local speed = 10
 	for _ = 1, 12 do
-		local f = roll * v + DRAG * v * v * v - ETA * power
-		local d = roll + 3 * DRAG * v * v
-		v = math.max(0.1, v - f / d)
+		local residual = roll * speed + DRAG * speed * speed * speed - ETA * power
+		local slope = roll + 3 * DRAG * speed * speed
+		speed = math.max(0.1, speed - residual / slope)
 	end
-	return v
+	return speed
 end
 FD.TopSpeed = topSpeed
 
@@ -63,9 +63,9 @@ function FD.Model(powerKw, massKg, tracked, halfL, halfW, learned)
 		if learned.TurnRadius and learned.TurnRadius > 0 and not tracked then model.TurnRadius = 0.3 * model.TurnRadius + 0.7 * learned.TurnRadius end
 		-- Measured low-speed acceleration: the drive force is scaled so the model gives it at 20 % of top speed.
 		if learned.Accel and learned.Accel > 0 then
-			local vm = math.max(1.5, model.Vmax * 0.2 / U_PER_M)
-			local push = math.min(model.Mu * GRAVITY, ETA * model.P / (model.M * vm))
-			local resist = model.Crr * GRAVITY + DRAG * vm * vm / model.M
+			local speedMs = math.max(1.5, model.Vmax * 0.2 / U_PER_M)
+			local push = math.min(model.Mu * GRAVITY, ETA * model.P / (model.M * speedMs))
+			local resist = model.Crr * GRAVITY + DRAG * speedMs * speedMs / model.M
 			model.PushScale = math.Clamp(learned.Accel / U_PER_M + resist, push * 0.3, push * 3) / push
 		end
 	end
@@ -75,9 +75,9 @@ end
 --- Acceleration available at speed v (u/s) on grade a (radians, uphill positive), u/s^2: the lesser of grip and power,
 --- minus rolling resistance, gravity along the slope and drag.
 function FD.Accel(model, v, a)
-	local vm = math.max(1.5, math.abs(v) / U_PER_M)
-	local push = math.min(model.Mu * GRAVITY * math.cos(a), ETA * model.P / (model.M * vm)) * (model.PushScale or 1)
-	local resist = model.Crr * GRAVITY * math.cos(a) + GRAVITY * math.sin(a) + DRAG * vm * vm / model.M
+	local speedMs = math.max(1.5, math.abs(v) / U_PER_M)
+	local push = math.min(model.Mu * GRAVITY * math.cos(a), ETA * model.P / (model.M * speedMs)) * (model.PushScale or 1)
+	local resist = model.Crr * GRAVITY * math.cos(a) + GRAVITY * math.sin(a) + DRAG * speedMs * speedMs / model.M
 	return (push - resist) * U_PER_M
 end
 
@@ -90,12 +90,12 @@ local function approach(x, to, rate, dt) return x + (to - x) * math.min(1, rate 
 --- pitch and roll follow it through a spring (suspension), with squat under acceleration and dive under braking.
 function FD.Step(model, state, input, dt, ground)
 	local rad = math.rad(state.Yaw)
-	local c, s = math.cos(rad), math.sin(rad)
+	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
 	local halfL, halfW = model.HalfL, model.HalfW
-	local zFront = ground(state.X + c * halfL, state.Y + s * halfL) or state.Z
-	local zBack = ground(state.X - c * halfL, state.Y - s * halfL) or state.Z
-	local zLeft = ground(state.X - s * halfW, state.Y + c * halfW) or state.Z
-	local zRight = ground(state.X + s * halfW, state.Y - c * halfW) or state.Z
+	local zFront = ground(state.X + cosYaw * halfL, state.Y + sinYaw * halfL) or state.Z
+	local zBack = ground(state.X - cosYaw * halfL, state.Y - sinYaw * halfL) or state.Z
+	local zLeft = ground(state.X - sinYaw * halfW, state.Y + cosYaw * halfW) or state.Z
+	local zRight = ground(state.X + sinYaw * halfW, state.Y - cosYaw * halfW) or state.Z
 	local pitchT = math.deg(math.atan2(zFront - zBack, 2 * halfL))
 	local rollT = math.deg(math.atan2(zLeft - zRight, 2 * halfW))
 	-- Speed: throttle asks for a share of top speed; the model decides how fast it gets there.
@@ -139,16 +139,16 @@ local SeenEnd = Vector and Vector() or {}
 --- True when a living human could see the point (px, py, pz): within near2 of their eye always; within far2 when closer
 --- than open2 or inside their view cone (cos: of its half-angle), with no world brush in between (one trace). The one
 --- sight test of PB's LODs: vehicle physics (FD.Seen) and soldier animation (pb_soldier.lua).
-function PB.HumanSees(px, py, pz, near2, far2, cos, open2)
-	for _, p in ipairs(player.GetHumans()) do
-		if p:Alive() then
-			local eye = p:EyePos()
+function PB.HumanSees(px, py, pz, near2, far2, cosHalf, open2)
+	for _, human in ipairs(player.GetHumans()) do
+		if human:Alive() then
+			local eye = human:EyePos()
 			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
-			local d2 = dx * dx + dy * dy + dz * dz
-			if d2 < near2 then return true end
-			if d2 < far2 then
-				local a = p:GetAimVector()
-				if d2 < open2 or (a.x * dx + a.y * dy + a.z * dz) > cos * math.sqrt(d2) then
+			local distSqr = dx * dx + dy * dy + dz * dz
+			if distSqr < near2 then return true end
+			if distSqr < far2 then
+				local aim = human:GetAimVector()
+				if distSqr < open2 or (aim.x * dx + aim.y * dy + aim.z * dz) > cosHalf * math.sqrt(distSqr) then
 					if SeenEnd.SetUnpacked then SeenEnd:SetUnpacked(px, py, pz) else SeenEnd.x, SeenEnd.y, SeenEnd.z = px, py, pz end
 					SeenData.start, SeenData.endpos = eye, SeenEnd
 					if not util.TraceLine(SeenData).Hit then return true end
@@ -175,17 +175,17 @@ end
 -- rises over the sample's distance from the hull centre (its corners): starting higher put vehicles under an overpass or
 -- in a building's shadow onto the deck or roof above (bigcity). Brushes only, so the vehicle's own parts are never hit.
 local STEP_UP, SLOPE_UP, DROP = 48, 0.75, 900
-local GrTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
-local GrFrom, GrTo = Vector and Vector() or {}, Vector and Vector() or {}
-local function SetV(v, x, y, z) if v.SetUnpacked then v:SetUnpacked(x, y, z) else v.x, v.y, v.z = x, y, z end end
+local GroundTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+local GroundFrom, GroundTo = Vector and Vector() or {}, Vector and Vector() or {}
+local function SetVec(vec, x, y, z) if vec.SetUnpacked then vec:SetUnpacked(x, y, z) else vec.x, vec.y, vec.z = x, y, z end end
 
 --- Ground height at (x, y) for a hull standing on refZ, the sample dist u from its centre; nil when none is found.
 function FD.Ground(x, y, refZ, dist)
 	local top = refZ + STEP_UP + dist * SLOPE_UP
-	SetV(GrFrom, x, y, top)
-	SetV(GrTo, x, y, top - DROP)
-	GrTr.start, GrTr.endpos = GrFrom, GrTo
-	local tr = util.TraceLine(GrTr)
+	SetVec(GroundFrom, x, y, top)
+	SetVec(GroundTo, x, y, top - DROP)
+	GroundTr.start, GroundTr.endpos = GroundFrom, GroundTo
+	local tr = util.TraceLine(GroundTr)
 	return tr.Hit and tr.HitPos.z or nil
 end
 
@@ -197,15 +197,15 @@ local SEEN_EVERY = 1 -- s between two looks for one vehicle
 
 --- Whether PB drives this vehicle now (pb_fake_drive always; pb_fake_drive_unseen while no human can see it, looked at
 --- once a second). Without a unit: whether PB drives every vehicle.
-function FD.Enabled(u, now)
+function FD.Enabled(unit, now)
 	local cv = PB.CV
 	local mode = (cv and cv.FakeDrive and cv.FakeDrive:GetBool()) and 1 or (cv and cv.FakeUnseen and cv.FakeUnseen:GetBool()) and 2 or 0
-	if mode ~= 2 or not u then return mode == 1 end
-	if now >= (u.SeenCheckAt or 0) then
-		u.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
-		if not u.LastSeen or FD.Seen(u.Pos) then u.LastSeen = now end
+	if mode ~= 2 or not unit then return mode == 1 end
+	if now >= (unit.SeenCheckAt or 0) then
+		unit.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
+		if not unit.LastSeen or FD.Seen(unit.Pos) then unit.LastSeen = now end
 	end
-	return FD.WantFake(mode, u.LastSeen, now)
+	return FD.WantFake(mode, unit.LastSeen, now)
 end
 
 --- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.

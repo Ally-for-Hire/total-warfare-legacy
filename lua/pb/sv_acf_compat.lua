@@ -3,20 +3,20 @@ PB = PB or {}
 -- ACF link fields, both formats: ACF-3 dev keeps an entity's links in ACF_LiveData (LINKED_ENTITY_FIELD /
 -- LINKED_ENTITY_ARRAY_FIELD: a value, or an array of entities); master kept them on the entity table (a value, or a set
 -- { [entity] = true }). PB reads every controller link through these two.
-function PB.ACFLink(t, name)
-	if not t then return nil end
-	local l = t.ACF_LiveData
-	local v = l and l[name]
-	if v ~= nil then return v end
-	return t[name]
+function PB.ACFLink(ent, name)
+	if not ent then return nil end
+	local live = ent.ACF_LiveData
+	local value = live and live[name]
+	if value ~= nil then return value end
+	return ent[name]
 end
 
 --- Calls Fn(entity) for every valid entity in a link collection of either format.
-function PB.ACFEach(t, name, fn)
-	local v = PB.ACFLink(t, name)
-	if type(v) ~= "table" then return end
-	for k, x in pairs(v) do
-		local e = (type(k) ~= "number" and IsValid(k)) and k or (IsValid(x) and x) or nil
-		if e then fn(e) end
+function PB.ACFEach(ent, name, callback)
+	local links = PB.ACFLink(ent, name)
+	if type(links) ~= "table" then return end
+	for key, val in pairs(links) do
+		local target = (type(key) ~= "number" and IsValid(key)) and key or (IsValid(val) and val) or nil
+		if target then callback(target) end
 	end
 end

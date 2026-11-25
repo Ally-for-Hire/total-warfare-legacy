@@ -6,8 +6,8 @@
 if game.IsDedicated() then
 	local focusVar = CreateClientConVar("pb_live_focus", "1", false, true, "Internal: 1 while the game window has focus.")
 	timer.Create("PB_LiveFocus", 1, 0, function()
-		local f = system.HasFocus() and "1" or "0"
-		if focusVar:GetString() ~= f then RunConsoleCommand("pb_live_focus", f) end
+		local focusFlag = system.HasFocus() and "1" or "0"
+		if focusVar:GetString() ~= focusFlag then RunConsoleCommand("pb_live_focus", focusFlag) end
 	end)
 end
 local CL_EVENTS = { "Think", "Tick", "HUDPaint", "HUDPaintBackground", "PostDrawHUD", "DrawOverlay", "PreRender", "PostRender",
@@ -23,10 +23,10 @@ concommand.Add("pb_live_cl_prof", function()
 					local key = ev .. " / " .. tostring(name)
 					saved[#saved + 1] = { ev, name, fn }
 					hook.Add(ev, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
-						local t = SysTime()
-						local a, b, c, d, e, f = fn(...)
-						cost[key] = (cost[key] or 0) + (SysTime() - t)
-						return a, b, c, d, e, f
+						local callStart = SysTime()
+						local r1, r2, r3, r4, r5, r6 = fn(...)
+						cost[key] = (cost[key] or 0) + (SysTime() - callStart)
+						return r1, r2, r3, r4, r5, r6
 					end)
 				end
 			end
@@ -39,7 +39,7 @@ concommand.Add("pb_live_cl_prof", function()
 	end)
 	timer.Simple(5, function() xpcall(function()
 		hook.Remove("Think", "PB_LiveClFrames")
-		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
+		for _, entry in ipairs(saved) do hook.Add(entry[1], entry[2], entry[3]) end
 		local wall = SysTime() - t0
 		local hooks = {}
 		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / wall } end
@@ -48,16 +48,16 @@ concommand.Add("pb_live_cl_prof", function()
 		local sum = 0
 		for _, h in ipairs(hooks) do sum = sum + h.MsPerSec end
 		local classes = {}
-		for _, e in ipairs(ents.GetAll()) do local c = e:GetClass() classes[c] = (classes[c] or 0) + 1 end
+		for _, e in ipairs(ents.GetAll()) do local class = e:GetClass() classes[class] = (classes[class] or 0) + 1 end
 		local top = {}
 		for k, v in pairs(classes) do top[#top + 1] = { k, v } end
 		table.sort(top, function(a, b) return a[2] > b[2] end)
 		while #top > 15 do table.remove(top) end
 		local models = {}
 		for _, e in ipairs(ents.GetAll()) do
-			local c = e:GetClass()
-			if c == "class C_BaseFlex" or c == "prop_physics" or c:find("prop2mesh", 1, true) or c == "base_anim" then
-				local k = c .. " " .. (e:GetModel() or "?") .. (e:GetNoDraw() and " (nodraw)" or "")
+			local class = e:GetClass()
+			if class == "class C_BaseFlex" or class == "prop_physics" or class:find("prop2mesh", 1, true) or class == "base_anim" then
+				local k = class .. " " .. (e:GetModel() or "?") .. (e:GetNoDraw() and " (nodraw)" or "")
 				models[k] = (models[k] or 0) + 1
 			end
 		end
@@ -70,7 +70,7 @@ concommand.Add("pb_live_cl_prof", function()
 			Hooks = hooks, Entities = #ents.GetAll(), Classes = top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
 		MsgN("[PB-live] client profile written: data/pb_live/cl_prof.json")
 	end, function(err)
-		for _, s in ipairs(saved) do hook.Add(s[1], s[2], s[3]) end
+		for _, entry in ipairs(saved) do hook.Add(entry[1], entry[2], entry[3]) end
 		file.CreateDir("pb_live")
 		file.Write("pb_live/cl_prof.json", util.TableToJSON({ Error = tostring(err) .. " | " .. debug.traceback() }))
 	end) end)
@@ -90,7 +90,7 @@ concommand.Add("pb_live_cl_fps", function(_, _, args)
 		hook.Remove("Think", "PB_LiveFps")
 		table.sort(times)
 		local n, sum = #times, 0
-		for _, t in ipairs(times) do sum = sum + t end
+		for _, frameTime in ipairs(times) do sum = sum + frameTime end
 		local low = 0 -- 1 % low: mean of the slowest 1 % of frames, as FPS
 		local k = math.max(1, math.floor(n * 0.01))
 		for i = n - k + 1, n do low = low + (times[i] or 0) end
@@ -111,12 +111,12 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 	local counts = {}
 	for _, e in ipairs(ents.GetAll()) do
 		if not e:IsPlayer() and not e:IsWeapon() and e ~= LocalPlayer():GetViewModel() then
-			local c = e:GetClass()
-			counts[c] = (counts[c] or 0) + 1
+			local class = e:GetClass()
+			counts[class] = (counts[class] or 0) + 1
 		end
 	end
 	local classes = {}
-	for c, n in pairs(counts) do if n >= 3 then classes[#classes + 1] = { c, n } end end
+	for class, n in pairs(counts) do if n >= 3 then classes[#classes + 1] = { class, n } end end
 	table.sort(classes, function(a, b) return a[2] > b[2] end)
 	while #classes > 14 do table.remove(classes) end
 	-- Arguments pick the classes and how often each is tested: `pb_live_cl_classab 3 acf_crew beam` (repeats first).
@@ -130,23 +130,23 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 	-- compared with the frames just before it, not with one baseline at the start.
 	local tests = {}
 	for _ = 1, reps do
-		for _, c in ipairs(classes) do
+		for _, class in ipairs(classes) do
 			tests[#tests + 1] = { Name = "baseline" }
-			tests[#tests + 1] = { Name = "hide " .. c[1], Class = c[1], Count = c[2] }
+			tests[#tests + 1] = { Name = "hide " .. class[1], Class = class[1], Count = class[2] }
 		end
 	end
 	tests[#tests + 1] = { Name = "baseline" }
 	tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
 	local results, hidden, savedHooks = {}, {}, {}
-	local function Apply(t, on)
-		if t.Class then
+	local function Apply(test, on)
+		if test.Class then
 			if on then
-				for _, e in ipairs(ents.FindByClass(t.Class)) do if not e:GetNoDraw() then e:SetNoDraw(true) hidden[#hidden + 1] = e end end
+				for _, e in ipairs(ents.FindByClass(test.Class)) do if not e:GetNoDraw() then e:SetNoDraw(true) hidden[#hidden + 1] = e end end
 			else
 				for _, e in ipairs(hidden) do if IsValid(e) then e:SetNoDraw(false) end end
 				hidden = {}
 			end
-		elseif t.Hooks then
+		elseif test.Hooks then
 			if on then
 				for _, ev in ipairs(RENDER_EVENTS) do
 					for name, fn in pairs(table.Copy(hook.GetTable()[ev] or {})) do
@@ -155,7 +155,7 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 					end
 				end
 			else
-				for _, s in ipairs(savedHooks) do hook.Add(s[1], s[2], s[3]) end
+				for _, entry in ipairs(savedHooks) do hook.Add(entry[1], entry[2], entry[3]) end
 				savedHooks = {}
 			end
 		end
@@ -163,14 +163,14 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 	local i = 0
 	local function Next()
 		i = i + 1
-		local t = tests[i]
-		if not t then
+		local test = tests[i]
+		if not test then
 			file.CreateDir("pb_live")
 			file.Write("pb_live/cl_classab.json", util.TableToJSON(results, true))
 			MsgN("[PB-live] class A/B written")
 			return
 		end
-		Apply(t, true)
+		Apply(test, true)
 		local frames, unfocused, t0 = 0, 0, nil
 		timer.Simple(0.5, function() -- let the change settle for half a second before measuring
 			t0 = SysTime()
@@ -181,8 +181,8 @@ concommand.Add("pb_live_cl_classab", function(_, _, args)
 			timer.Simple(2, function()
 				hook.Remove("Think", "PB_LiveClassAB")
 				local wall = SysTime() - t0
-				Apply(t, false)
-				results[#results + 1] = { Test = t.Name, Count = t.Count, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, Focused = unfocused == 0 }
+				Apply(test, false)
+				results[#results + 1] = { Test = test.Name, Count = test.Count, FPS = frames / wall, AvgMs = frames > 0 and wall / frames * 1000 or 0, Focused = unfocused == 0 }
 				Next()
 			end)
 		end)

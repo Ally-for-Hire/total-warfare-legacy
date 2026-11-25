@@ -7,8 +7,8 @@ local function Hold(state)
 end
 
 local function IsActive(base)
-	for _, b in ipairs(PB.ActiveBases()) do
-		if b == base then return true end
+	for _, activeBase in ipairs(PB.ActiveBases()) do
+		if activeBase == base then return true end
 	end
 	return false
 end

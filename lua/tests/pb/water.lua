@@ -17,9 +17,9 @@ return {
 				local spot = PBTest.Spot()
 				local dryMap = PB.Nav and PB.Nav.HasWater == false
 				local samples = 0
-				for i = -4, 4 do
-					for j = -4, 4 do
-						local x, y = spot.x + i * 256, spot.y + j * 256
+				for col = -4, 4 do
+					for row = -4, 4 do
+						local x, y = spot.x + col * 256, spot.y + row * 256
 						local ground = PB.Units.GroundAt(x, y, spot.z)
 						if ground then
 							samples = samples + 1

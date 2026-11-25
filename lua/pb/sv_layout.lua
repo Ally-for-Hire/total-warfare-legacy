@@ -35,49 +35,49 @@ local FRONT_GROW = { { "Hy", 1 }, { "z1", 1 }, { "hW", 1 } }
 local REAR_GROW = { { "z0", -1 }, { "Hy", 1 }, { "hW", 1 } }
 
 --- The parts of a design, placed by the layout rules for its shape. Each is a box with growth hints.
-function Layout.Parts(g, shape)
+function Layout.Parts(genome, shape)
 	local parts = {}
-	local t, belly = shape.T, shape.hull[1][2]
-	local hy, low = shape.Hy, shape.lowW
-	local gy = shape.TurY + t.h * 0.46
+	local turretDims, belly = shape.T, shape.hull[1][2]
+	local hullY, lowW = shape.Hy, shape.lowW
+	local gunY = shape.TurY + turretDims.h * 0.46
 	local breechLen, recoil = shape.barrel * BREECH_OF_GUN, shape.barrel * RECOIL_OF_GUN
 	-- the breech starts where the turret is still full width: a pointed front is armour around the gun slot
 	-- (a two-section box turret has no such section: its front face, less the clearance)
 	local tur = shape.tur
-	local bz1 = min(#tur > 2 and tur[#tur - 1][1] or t.zf, t.zf - CLEAR - 1)
+	local bz1 = min(#tur > 2 and tur[#tur - 1][1] or turretDims.zf, turretDims.zf - CLEAR - 1)
 	local bz0 = bz1 - breechLen
 	-- the breech's section follows the calibre (an autocannon's is small), up to a tank gun's
-	local bw = max(6, min(BREECH_W, shape.barrel * 0.085))
-	local bh = max(6, min(BREECH_H, shape.barrel * 0.075))
-	parts[#parts + 1] = Mirror("breech", bw, gy - bh / 2, gy + bh / 2, bz0, bz1, TURRET_GROW)
-	parts[#parts + 1] = Mirror("recoil", bw, gy - bh / 2, gy + bh / 2, bz0 - recoil, bz0, TURRET_GROW)
+	local breechW = max(6, min(BREECH_W, shape.barrel * 0.085))
+	local breechH = max(6, min(BREECH_H, shape.barrel * 0.075))
+	parts[#parts + 1] = Mirror("breech", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0, bz1, TURRET_GROW)
+	parts[#parts + 1] = Mirror("recoil", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0 - recoil, bz0, TURRET_GROW)
 
-	local auto = g.autoload == true -- loaded by machine: no loader seat, a carousel for the rounds
-	local side = bw / 2 + CLEAR -- turret crew sit beside the breech
-	local seatY0 = hy - 18
-	local remote = g.remote == true -- a weapon station: nobody rides in it, so no basket
-	local basket = remote and 0 or t.rw * 0.8 -- the turret basket's reach
-	if not g.unmanned and not remote then
-		local zc = t.zc
-		parts[#parts + 1] = Box("gunner", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, zc + 6 - SEAT_D / 2, zc + 6 + SEAT_D / 2, CREW_GROW)
+	local auto = genome.autoload == true -- loaded by machine: no loader seat, a carousel for the rounds
+	local side = breechW / 2 + CLEAR -- turret crew sit beside the breech
+	local seatY0 = hullY - 18
+	local remote = genome.remote == true -- a weapon station: nobody rides in it, so no basket
+	local basket = remote and 0 or turretDims.rw * 0.8 -- the turret basket's reach
+	if not genome.unmanned and not remote then
+		local crewZ = turretDims.zc
+		parts[#parts + 1] = Box("gunner", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, crewZ + 6 - SEAT_D / 2, crewZ + 6 + SEAT_D / 2, CREW_GROW)
 		if auto then
-			parts[#parts + 1] = Box("commander", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, zc - SEAT_D / 2, zc + SEAT_D / 2, CREW_GROW)
+			parts[#parts + 1] = Box("commander", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, crewZ - SEAT_D / 2, crewZ + SEAT_D / 2, CREW_GROW)
 		else
-			parts[#parts + 1] = Box("commander", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, zc - 20 - SEAT_D / 2, zc - 20 + SEAT_D / 2, CREW_GROW)
-			parts[#parts + 1] = Box("loader", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, zc - 6 - SEAT_D / 2, zc - 6 + SEAT_D / 2, CREW_GROW)
+			parts[#parts + 1] = Box("commander", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, crewZ - 20 - SEAT_D / 2, crewZ - 20 + SEAT_D / 2, CREW_GROW)
+			parts[#parts + 1] = Box("loader", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, crewZ - 6 - SEAT_D / 2, crewZ - 6 + SEAT_D / 2, CREW_GROW)
 		end
 	end
 
 	-- The hull front: the driver ahead of the basket (the unmanned school puts all three crew abreast there).
-	local dz0 = t.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0) + CLEAR
+	local dz0 = turretDims.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0) + CLEAR
 	local dy0 = belly + 4
-	if g.deckFront then
+	if genome.deckFront then
 		-- engine in the nose: the driver at the left wall, the powerpack beside him
-		local dx0 = -low + CLEAR
+		local dx0 = -lowW + CLEAR
 		parts[#parts + 1] = Box("driver", dx0, dx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 		local ex0 = dx0 + SEAT_W + CLEAR
 		parts[#parts + 1] = Box("powerpack", ex0, ex0 + NOSE_W, belly + 3, belly + 3 + ENGINE_H, dz0, dz0 + NOSE_D, FRONT_GROW)
-	elseif g.unmanned then
+	elseif genome.unmanned then
 		for i, name in ipairs({ "gunner", "driver", "commander" }) do
 			local cx = (i - 2) * (SEAT_W + CLEAR)
 			parts[#parts + 1] = Box(name, cx - SEAT_W / 2, cx + SEAT_W / 2, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
@@ -86,15 +86,15 @@ function Layout.Parts(g, shape)
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
 	if remote then -- the commander rides in the hull behind the driver
-		local cx0 = -low + CLEAR
+		local cx0 = -lowW + CLEAR
 		parts[#parts + 1] = Box("commander", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
 	end
-	if g.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
-		local rows = math.ceil(g.troops / 2)
+	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
+		local rows = math.ceil(genome.troops / 2)
 		local tz0 = shape.z0 + 8
 		parts[#parts + 1] = Mirror("troops", 2 * SEAT_W + CLEAR, dy0, dy0 + SEAT_H, tz0, tz0 + rows * (SEAT_D + CLEAR), REAR_GROW)
 	end
-	if not g.deckFront then
+	if not genome.deckFront then
 		-- set in from the rear plate and lifted off the floor, clear of the plate's slope
 		local ez0, ey0 = shape.z0 + 10, belly + 5
 		parts[#parts + 1] = Mirror("powerpack", ENGINE_W, ey0, ey0 + ENGINE_H, ez0, ez0 + ENGINE_D, REAR_GROW)
@@ -104,11 +104,11 @@ function Layout.Parts(g, shape)
 	if remote then
 		-- the station carries its own rounds
 	elseif auto then
-		parts[#parts + 1] = Mirror("carousel", CAROUSEL_R * 2, belly + 2, belly + 2 + CAROUSEL_H, t.zc - CAROUSEL_R, t.zc + CAROUSEL_R,
+		parts[#parts + 1] = Mirror("carousel", CAROUSEL_R * 2, belly + 2, belly + 2 + CAROUSEL_H, turretDims.zc - CAROUSEL_R, turretDims.zc + CAROUSEL_R,
 			{ { "hW", 1 }, { "Hy", 1 } })
 	else
-		local rz0, ry0 = t.zr + CLEAR, shape.tur[1][4] + CLEAR + 1 -- on the bustle floor, which may be raised
-		parts[#parts + 1] = Mirror("ammo", max(8, t.rearW * 2 - 12), ry0, ry0 + RACK_H, rz0, rz0 + RACK_D, TURRET_GROW)
+		local rz0, ry0 = turretDims.zr + CLEAR, shape.tur[1][4] + CLEAR + 1 -- on the bustle floor, which may be raised
+		parts[#parts + 1] = Mirror("ammo", max(8, turretDims.rearW * 2 - 12), ry0, ry0 + RACK_H, rz0, rz0 + RACK_D, TURRET_GROW)
 	end
 	return parts
 end
@@ -116,18 +116,18 @@ end
 -- Whether a point is inside the armour: in the hull or turret loft, or in one of the interior volumes.
 local function Inside(shape, x, y, z)
 	local style = PB.Style
-	local hs = style.SectionAt(shape.hull, z)
-	if hs then
-		local hh = style.HullHalf(hs, y, shape.lowW, shape.guard)
-		if hh and abs(x) <= hh then return true end
+	local hullSec = style.SectionAt(shape.hull, z)
+	if hullSec then
+		local hullHalf = style.HullHalf(hullSec, y, shape.lowW, shape.guard)
+		if hullHalf and abs(x) <= hullHalf then return true end
 	end
-	local ts = style.SectionAt(shape.tur, z)
-	if ts then
-		local th = style.TurretHalf(ts, y)
-		if th and abs(x) <= th then return true end
+	local turSec = style.SectionAt(shape.tur, z)
+	if turSec then
+		local turHalf = style.TurretHalf(turSec, y)
+		if turHalf and abs(x) <= turHalf then return true end
 	end
-	for _, v in ipairs(shape.vols) do
-		if INTERIOR[v.name] and z >= v.z0 and z <= v.z1 and y >= v.y0 and y <= v.y1 and abs(x) >= v.xIn and abs(x) <= v.xOut then
+	for _, vol in ipairs(shape.vols) do
+		if INTERIOR[vol.name] and z >= vol.z0 and z <= vol.z1 and y >= vol.y0 and y <= vol.y1 and abs(x) >= vol.xIn and abs(x) <= vol.xOut then
 			return true
 		end
 	end
@@ -145,13 +145,13 @@ local function Excess(shape, x, y, z, within)
 	local best = huge
 	for _, which in ipairs(within and { within } or LOFTS) do
 		local secs = shape[which]
-		local zc = min(max(z, secs[1][1]), secs[#secs][1])
-		local sec = style.SectionAt(secs, zc)
+		local zClamped = min(max(z, secs[1][1]), secs[#secs][1])
+		local sec = style.SectionAt(secs, zClamped)
 		if sec then
 			local lo, hi = which == "hull" and sec[2] or sec[4], which == "hull" and sec[3] or sec[5]
-			local yc = min(max(y, lo), hi)
-			local half = which == "hull" and (style.HullHalf(sec, yc, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yc)
-			best = min(best, abs(z - zc) + abs(y - yc) + max(0, abs(x) - half))
+			local yClamped = min(max(y, lo), hi)
+			local half = which == "hull" and (style.HullHalf(sec, yClamped, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yClamped)
+			best = min(best, abs(z - zClamped) + abs(y - yClamped) + max(0, abs(x) - half))
 		end
 	end
 	return best
@@ -172,51 +172,51 @@ end
 
 --- How many of a part's sample points are outside the armour (0 when the part fits with clearance).
 function Layout.Outside(shape, part)
-	local n = 0
-	Samples(part, function(x, y, z) if not Inside(shape, x, y, z) then n = n + 1 end end)
-	return n
+	local outsideCount = 0
+	Samples(part, function(x, y, z) if not Inside(shape, x, y, z) then outsideCount = outsideCount + 1 end end)
+	return outsideCount
 end
 
 --- How deep two parts overlap: the least overlap over the axes, 0 when they do not (touching faces do not).
 function Layout.Clash(a, b)
 	local depth = huge
-	for _, ax in ipairs({ "x", "y", "z" }) do
-		local d = min(a.max[ax], b.max[ax]) - max(a.min[ax], b.min[ax])
-		if d <= 1e-9 then return 0 end
-		depth = min(depth, d)
+	for _, axis in ipairs({ "x", "y", "z" }) do
+		local overlap = min(a.max[axis], b.max[axis]) - max(a.min[axis], b.min[axis])
+		if overlap <= 1e-9 then return 0 end
+		depth = min(depth, overlap)
 	end
 	return depth
 end
 
 -- The design's misfit: how far the parts' sample points are outside the armour, plus how deep parts overlap. Also the
 -- growth hints of every part that does not fit yet (the next step tries each), and the part that contributes most.
-local function Misfit(g, tier)
-	local shape = PB.Style.Shape(g, tier)
-	local parts = Layout.Parts(g, shape)
+local function Misfit(genome, tier)
+	local shape = PB.Style.Shape(genome, tier)
+	local parts = Layout.Parts(genome, shape)
 	local share = {}
 	local bad = 0
-	for i, p in ipairs(parts) do
-		local e = 0
-		local within = p.grow == TURRET_GROW and "tur" or p.grow ~= CREW_GROW and "hull" or nil
-		Samples(p, function(x, y, z) e = e + Excess(shape, x, y, z, within) end)
-		share[i] = (share[i] or 0) + e
+	for i, part in ipairs(parts) do
+		local excess = 0
+		local within = part.grow == TURRET_GROW and "tur" or part.grow ~= CREW_GROW and "hull" or nil
+		Samples(part, function(x, y, z) excess = excess + Excess(shape, x, y, z, within) end)
+		share[i] = (share[i] or 0) + excess
 		for j = i + 1, #parts do
-			local c = Layout.Clash(p, parts[j]) * 27 -- a clash counts like every sample point that far outside
-			if c > 0 then
+			local clash = Layout.Clash(part, parts[j]) * 27 -- a clash counts like every sample point that far outside
+			if clash > 0 then
 				-- the part that moves with a hull end gives way: the rear powerpack backward, else the driver forward
-				local k = (p.grow == REAR_GROW or p.grow == FRONT_GROW) and i or j
-				share[k] = (share[k] or 0) + c
+				local owner = (part.grow == REAR_GROW or part.grow == FRONT_GROW) and i or j
+				share[owner] = (share[owner] or 0) + clash
 			end
 		end
 	end
 	local worst, worstE, hints, seen = nil, 0, {}, {}
-	for i, p in ipairs(parts) do
+	for i, part in ipairs(parts) do
 		bad = bad + share[i]
-		if share[i] > worstE then worst, worstE = p, share[i] end
+		if share[i] > worstE then worst, worstE = part, share[i] end
 		if share[i] > 0 then
-			for _, h in ipairs(p.grow) do
-				local id = h[1] .. h[2]
-				if not seen[id] then seen[id], hints[#hints + 1] = true, h end
+			for _, hint in ipairs(part.grow) do
+				local id = hint[1] .. hint[2]
+				if not seen[id] then seen[id], hints[#hints + 1] = true, hint end
 			end
 		end
 	end
@@ -227,36 +227,36 @@ end
 -- needs to cover them.
 local function TurretReach(shape, parts)
 	local reach = 0
-	for _, p in ipairs(parts) do
-		if p.max.y > shape.Hy then reach = max(reach, shape.T.zc - p.min.z + CLEAR + 1) end
+	for _, part in ipairs(parts) do
+		if part.max.y > shape.Hy then reach = max(reach, shape.T.zc - part.min.z + CLEAR + 1) end
 	end
 	return reach
 end
 
 -- The misfit over every tier: the design tier first, its turret reach sets tier 0's box turret (tRmin), then the other
 -- tiers (tier 1's plainer shape, tier 0's boxes, tier 3's longer upgrade gun), summed with all their hints.
-local function MisfitAll(g, tier)
-	local bad, worst, shape, parts, hints = Misfit(g, tier)
-	local t = {}
-	for k, v in pairs(g) do t[k] = v end
-	t.tRmin = TurretReach(shape, parts)
+local function MisfitAll(genome, tier)
+	local bad, worst, shape, parts, hints = Misfit(genome, tier)
+	local withReach = {}
+	for key, value in pairs(genome) do withReach[key] = value end
+	withReach.tRmin = TurretReach(shape, parts)
 	local seen = {}
-	for _, h in ipairs(hints) do seen[h[1] .. h[2]] = true end
+	for _, hint in ipairs(hints) do seen[hint[1] .. hint[2]] = true end
 	local worstBad = bad
 	for other = 0, 3 do
 		if other ~= tier then
-			local b, w, _, _, h = Misfit(t, other)
-			if b > 0 then
-				bad = bad + b
-				for _, hint in ipairs(h) do
+			local otherBad, otherWorst, _, _, otherHints = Misfit(withReach, other)
+			if otherBad > 0 then
+				bad = bad + otherBad
+				for _, hint in ipairs(otherHints) do
 					local id = hint[1] .. hint[2]
 					if not seen[id] then seen[id], hints[#hints + 1] = true, hint end
 				end
-				if b > worstBad then worst, worstBad = w, b end
+				if otherBad > worstBad then worst, worstBad = otherWorst, otherBad end
 			end
 		end
 	end
-	return bad, worst, shape, parts, hints, t.tRmin
+	return bad, worst, shape, parts, hints, withReach.tRmin
 end
 
 -- Grow cur until the measure is 0 or no gene helps: each step grows the one gene, among the hints, that most reduces it.
@@ -275,8 +275,8 @@ local function Grow(cur, tier, measure, moved)
 				for k, v in pairs(cur) do trial[k] = v end
 				trial[key] = (trial[key] or PB.Style.BODY[key] or 0) + dir * STEP * steps
 				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end -- a dome stays round
-				local tb = measure(trial, tier)
-				if not bestBad or tb < bestBad then best, bestBad, bestHint = trial, tb, hint end
+				local trialBad = measure(trial, tier)
+				if not bestBad or trialBad < bestBad then best, bestBad, bestHint = trial, trialBad, hint end
 			end
 		end
 		if bestBad >= bad then break end -- no gene makes room: give up rather than grow without end
@@ -291,10 +291,10 @@ end
 --- further if any other tier does not hold the parts; tier 0's box turret is sized to cover them (tRmin). Returns the
 --- grown genome (a copy), its shape and placed parts at the design tier, and on failure a reason. A settle pass walks
 --- grown genes back while every tier still fits, so the armour is snug.
-function Layout.Fit(g, tier)
+function Layout.Fit(genome, tier)
 	tier = tier or 2
 	local cur = {}
-	for k, v in pairs(g) do cur[k] = v end
+	for key, value in pairs(genome) do cur[key] = value end
 	local moved = {}
 	local bad, worst, shape, parts
 	cur, bad, worst, shape, parts = Grow(cur, tier, Misfit, moved)
@@ -306,9 +306,9 @@ function Layout.Fit(g, tier)
 			for k, v in pairs(cur) do trial[k] = v end
 			trial[key] = trial[key] - dir * STEP
 			if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
-			local tb, _, ts, tp = MisfitAll(trial, tier)
-			if tb > 0 or (g[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
-			cur, shape, parts = trial, ts, tp
+			local trialBad, _, trialShape, trialParts = MisfitAll(trial, tier)
+			if trialBad > 0 or (genome[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
+			cur, shape, parts = trial, trialShape, trialParts
 		end
 	end
 	local _, _, _, _, _, reach = MisfitAll(cur, tier)

@@ -28,20 +28,20 @@ local function AllDry(x, y, z)
 	for i = 1, 4 do if Units.Wet(x + RING_X[i] * SHORE_R, y + RING_Y[i] * SHORE_R, z) then return false end end
 	return true
 end
-function Units.ShoreSafe(p)
-	if AllDry(p.x, p.y, p.z) then return p end
-	if not Units.Wet(p.x, p.y, p.z) then
+function Units.ShoreSafe(point)
+	if AllDry(point.x, point.y, point.z) then return point end
+	if not Units.Wet(point.x, point.y, point.z) then
 		local dx, dy = 0, 0
 		for i = 1, 4 do
-			if not Units.Wet(p.x + RING_X[i] * SHORE_R, p.y + RING_Y[i] * SHORE_R, p.z) then dx, dy = dx + RING_X[i], dy + RING_Y[i] end
+			if not Units.Wet(point.x + RING_X[i] * SHORE_R, point.y + RING_Y[i] * SHORE_R, point.z) then dx, dy = dx + RING_X[i], dy + RING_Y[i] end
 		end
-		local l = math_sqrt(dx * dx + dy * dy)
-		if l > 0 then
-			local x, y = p.x + dx / l * SHORE_STEP, p.y + dy / l * SHORE_STEP
-			if AllDry(x, y, p.z) then return Vector(x, y, p.z) end
+		local len = math_sqrt(dx * dx + dy * dy)
+		if len > 0 then
+			local x, y = point.x + dx / len * SHORE_STEP, point.y + dy / len * SHORE_STEP
+			if AllDry(x, y, point.z) then return Vector(x, y, point.z) end
 		end
 	end
-	return Units.DryNear and Units.DryNear(p) or nil
+	return Units.DryNear and Units.DryNear(point) or nil
 end
 
 local SAME_GOAL2 = 300 * 300 -- a new order this close to the old goal is the same destination to the watchdog and the ladder
@@ -63,9 +63,9 @@ function Unit:SetOrder(order, force)
 	-- A repeat of the held order. Goal is the order's goal as given: the shore move below changes Pos, not Goal.
 	if not force and SameOrder(prev, order) then return end
 	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
-	local gp = order and order.Pos
-	if gp then order.Goal = gp end
-	if gp and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(gp) or gp end
+	local goalPos = order and order.Pos
+	if goalPos then order.Goal = goalPos end
+	if goalPos and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(goalPos) or goalPos end
 	if self.Dormant then self:WakeUp("order") end
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
@@ -98,36 +98,36 @@ function Unit:BeginReach(now)
 	-- What routes to this area did for every vehicle of this size (Units.Route) is where this type's brain starts.
 	local priors, ctx = self.ReachPriors or {}, self:RouteContext(goal)
 	self.ReachPriors = priors
-	for k, t in pairs(Units.MOVE_TOOLS) do priors[k] = Units.Route:Estimate(ctx, k, t.Prior) end
+	for key, tool in pairs(Units.MOVE_TOOLS) do priors[key] = Units.Route:Estimate(ctx, key, tool.Prior) end
 	self.Reach = self.Brain:Begin(outcome, { Progress = Left, Done = function() return me.Arrived end, Basis = function() return me.Path end, Gain = REACH_GAIN,
 		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude, priors)
 	self.RouteKey = self.Reach.Key
 end
 
-local function Avoidances(u)
+local function Avoidances(unit)
 	local avoid = {}
 	for _, base in ipairs(PB.ActiveBases()) do
-		if PB.BasesHostile(base, u.Base) then
+		if PB.BasesHostile(base, unit.Base) then
 			local r = base:GetExclusion() * 1.1
 			avoid[#avoid + 1] = { base:GetPos(), r * r, 25 }
 		else
 			-- A friendly base's console is solid and the nav graph does not know it: routes past it wedged hulls side-on
 			-- against it (live, gm_construct: first stalls of 9 vehicles 104-135 u from their own base). Steer wide.
-			local r = 160 + (u.Footprint or 150) * 0.6
+			local r = 160 + (unit.Footprint or 150) * 0.6
 			avoid[#avoid + 1] = { base:GetPos(), r * r, 6, true }
 		end
 	end
-	if u.Diff.Flank and u.Order and u.Order.Type ~= "retreat" then
+	if unit.Diff.Flank and unit.Order and unit.Order.Type ~= "retreat" then
 		-- Flanking: approach enemy-held ground away from where enemy armor was last seen.
-		for _, o in ipairs(Units.List) do
-			if o.Alive and o.Pos and PB.BasesHostile(o.Base, u.Base) then
-				avoid[#avoid + 1] = { o.Pos, 1800 * 1800, u.Traits.Flank }
+		for _, other in ipairs(Units.List) do
+			if other.Alive and other.Pos and PB.BasesHostile(other.Base, unit.Base) then
+				avoid[#avoid + 1] = { other.Pos, 1800 * 1800, unit.Traits.Flank }
 			end
 			if #avoid > 24 then break end
 		end
 	end
-	Units.ChokeAvoid(u.Footprint, avoid)
-	if PB.Fort and PB.Fort.MineAvoid then PB.Fort.MineAvoid(PB.Fort.Known, u.Base, avoid, CurTime(), PB.BasesHostile) end
+	Units.ChokeAvoid(unit.Footprint, avoid)
+	if PB.Fort and PB.Fort.MineAvoid then PB.Fort.MineAvoid(PB.Fort.Known, unit.Base, avoid, CurTime(), PB.BasesHostile) end
 	return avoid
 end
 
@@ -142,20 +142,20 @@ end
 --- a straight try, a stand-in or one still being solved), at least as wide as U, starting within SHARE_FROM of Start
 --- and ending within SHARE_GOAL of Goal. Returns the mate and the index of its waypoint nearest Start.
 local SHARE_FROM2, SHARE_GOAL2 = 800 * 800, 1500 * 1500
-function Units.RouteMate(u, start, goal)
-	local zone = u.Order and u.Order.Zone
+function Units.RouteMate(unit, start, goal)
+	local zone = unit.Order and unit.Order.Zone
 	if zone == nil then return nil end
-	local fp = u.Footprint or 150
-	for _, m in ipairs(Units.List) do
-		local p = m ~= u and m.Alive and m.Base == u.Base and m.Order and m.Order.Zone == zone and m.Path
-		if p and #p > 1 and not m.PathPending and not m.PathFallback and m.PathWhy ~= "direct" and m.PathWhy ~= "hulldown"
-			and (m.Footprint or 150) >= fp and m.Pos and m.Pos:DistToSqr(start) < SHARE_FROM2 and p[#p]:DistToSqr(goal) < SHARE_GOAL2 then
-			local best, bestD = 1, math.huge
-			for i = math_max(1, (m.PathIdx or 1) - 1), #p - 1 do
-				local d = p[i]:DistToSqr(start)
-				if d < bestD then best, bestD = i, d end
+	local footprint = unit.Footprint or 150
+	for _, other in ipairs(Units.List) do
+		local path = other ~= unit and other.Alive and other.Base == unit.Base and other.Order and other.Order.Zone == zone and other.Path
+		if path and #path > 1 and not other.PathPending and not other.PathFallback and other.PathWhy ~= "direct" and other.PathWhy ~= "hulldown"
+			and (other.Footprint or 150) >= footprint and other.Pos and other.Pos:DistToSqr(start) < SHARE_FROM2 and path[#path]:DistToSqr(goal) < SHARE_GOAL2 then
+			local bestIdx, bestDistSqr = 1, math.huge
+			for i = math_max(1, (other.PathIdx or 1) - 1), #path - 1 do
+				local distSqr = path[i]:DistToSqr(start)
+				if distSqr < bestDistSqr then bestIdx, bestDistSqr = i, distSqr end
 			end
-			return m, best
+			return other, bestIdx
 		end
 	end
 end
@@ -170,7 +170,7 @@ function Unit:Repath(from)
 	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
 	if not self.Amphibious and Units.Wet(goal.x, goal.y, goal.z) then goal = Units.DryNear(goal) or goal end
 	local ctx = self:RouteContext(goal)
-	local fp = self.Footprint or 150
+	local footprint = self.Footprint or 150
 	local opts = {}
 	for _, k in ipairs(PB.Nav.Modes) do
 		if not self.RouteTried[k] then opts[#opts + 1] = { Key = k, Prior = ROUTE_PRIOR[k] or 0.4 } end
@@ -190,19 +190,19 @@ function Unit:Repath(from)
 	if share then mate, at = Units.RouteMate(self, start, goal) end
 	if mate then
 		PB.Route.Cancel(self)
-		local p, mp = {}, mate.Path
-		for i = at, #mp - 1 do p[#p + 1] = mp[i] end
-		p[#p + 1] = goal
-		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "shared", p, false, 1
+		local shared, matePath = {}, mate.Path
+		for i = at, #matePath - 1 do shared[#shared + 1] = matePath[i] end
+		shared[#shared + 1] = goal
+		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "shared", shared, false, 1
 		return
 	end
 	-- A straight drive must stay dry (sampled every 200 u at the ground: a line over a dip passes above its water), unless
 	-- the vehicle swims; otherwise it is a normal route.
 	if key == "direct" and not self.Amphibious then
-		local d = goal - start
-		local steps = math_max(1, math.floor(d:Length() / 200))
+		local delta = goal - start
+		local steps = math_max(1, math.floor(delta:Length() / 200))
 		for i = 1, steps do
-			local p = start + d * (i / steps)
+			local p = start + delta * (i / steps)
 			if Units.Wet(p.x, p.y, p.z) then key = "std" self.RouteKey = "std" break end
 		end
 	end
@@ -223,8 +223,8 @@ function Unit:Repath(from)
 		self.Path = path or (from and { from, goal } or { goal }) -- no graph route: drive straight and let avoidance cope
 		self.PathFallback = path == nil
 		self.PathIdx = 1
-	end, { Width = fp * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious, Loss = PB.Field.LossOf(self.Base),
-		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or fp * 0.55) })
+	end, { Width = footprint * 1.1, Mode = MODE_INDEX[key] or 1, Seed = self.Id + self.StuckTotal, Water = self.Amphibious, Loss = PB.Field.LossOf(self.Base),
+		Need = PB.VNav and PB.VNav.NeedClass and PB.VNav.NeedClass(self.HalfW or footprint * 0.55) })
 end
 
 --- Tells PB.Adapt how the current route did (0 = failed, 1 = arrived clean). Once per route.
@@ -238,8 +238,8 @@ end
 function Unit:ReportSpot(outcome)
 	if self.SpotDone or not self.SpawnPos then return end
 	self.SpotDone = true
-	local v = PB.Vehicles
-	if v and v.SpotKey and IsValid(self.Base) then v.Spot:Report(v.SpotCtx(self.Base:GetPos()), v.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
+	local vehicles = PB.Vehicles
+	if vehicles and vehicles.SpotKey and IsValid(self.Base) then vehicles.Spot:Report(vehicles.SpotCtx(self.Base:GetPos()), vehicles.SpotKey(self.SpawnPos), outcome, "unit:" .. self.Id) end
 end
 
 local LegOut = {}
@@ -272,10 +272,10 @@ function Unit:WallAhead(now)
 	if self.PathWhy == "direct" or self.PathFallback or self.PathPending then
 		self.RouteTried.direct = true
 		if self.PathWhy == "direct" then self:ReportRoute(0) end
-		local try = self.Reach
-		if try and try.Key == "direct" and try.Finish then
-			try:Finish("stalled", now)
-			self.ReachExclude[try.Key] = true
+		local reach = self.Reach
+		if reach and reach.Key == "direct" and reach.Finish then
+			reach:Finish("stalled", now)
+			self.ReachExclude[reach.Key] = true
 			self:BeginReach(now)
 		end
 	else
@@ -299,6 +299,6 @@ function Unit:SpawnEscape(now)
 end
 
 function Unit:Waypoint()
-	local p = self.Path
-	return p and p[self.PathIdx]
+	local path = self.Path
+	return path and path[self.PathIdx]
 end

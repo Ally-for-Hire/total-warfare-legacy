@@ -6,8 +6,8 @@ local Inf = PB.Infantry
 local SLOT_SPACING = Inf.SlotSpacing
 
 local function Engaged(npc)
-	local e = npc:GetEnemy()
-	return IsValid(e) and e:GetPos():DistToSqr(npc:GetPos()) < 3500 * 3500
+	local enemy = npc:GetEnemy()
+	return IsValid(enemy) and enemy:GetPos():DistToSqr(npc:GetPos()) < 3500 * 3500
 end
 
 -- HL2 soldiers plan routes on the map's AI node graph only. When PB's nav is not that graph (a navmesh, or PB's grid
@@ -26,33 +26,33 @@ local LEG_CHEST, LEG_HEADROOM = 40, 160
 local function LegPoint(from, to)
 	local dir = to - from
 	local flat = math.sqrt(dir.x * dir.x + dir.y * dir.y)
-	local p = from + dir * math.min(1, LEG / math.max(flat, 1)) -- on the line to the goal, height included (stairs)
+	local point = from + dir * math.min(1, LEG / math.max(flat, 1)) -- on the line to the goal, height included (stairs)
 	-- The ceiling over the leg, so the ground found is this floor's and not the next one up.
-	LegData.start = Vector(p.x, p.y, p.z + LEG_CHEST)
-	LegData.endpos = Vector(p.x, p.y, p.z + LEG_CHEST + LEG_HEADROOM)
+	LegData.start = Vector(point.x, point.y, point.z + LEG_CHEST)
+	LegData.endpos = Vector(point.x, point.y, point.z + LEG_CHEST + LEG_HEADROOM)
 	util.TraceLine(LegData)
-	local top, bottom = PB.NetCheck.LegProbe(p.z, LegTr.Hit and not LegTr.StartSolid and LegTr.HitPos.z or nil)
-	LegData.start = Vector(p.x, p.y, top)
-	LegData.endpos = Vector(p.x, p.y, bottom)
+	local top, bottom = PB.NetCheck.LegProbe(point.z, LegTr.Hit and not LegTr.StartSolid and LegTr.HitPos.z or nil)
+	LegData.start = Vector(point.x, point.y, top)
+	LegData.endpos = Vector(point.x, point.y, bottom)
 	util.TraceLine(LegData)
 	if LegTr.Hit and not LegTr.StartSolid then return LegTr.HitPos end
-	return p
+	return point
 end
 
 -- Soldiers run at full speed to anything farther than WALK_WITHIN; walking is only the last stretch of an arrival.
 local WALK_WITHIN = 400
 local function MoveTo(npc, pos, run)
 	local from = npc:GetPos()
-	local d2 = from:DistToSqr(pos)
-	if d2 < 200 * 200 then return end
-	local sched = (run or d2 > WALK_WITHIN * WALK_WITHIN) and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
+	local dist2 = from:DistToSqr(pos)
+	if dist2 < 200 * 200 then return end
+	local sched = (run or dist2 > WALK_WITHIN * WALK_WITHIN) and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
 	local leg = npc.PB_Leg
 	if npc:IsCurrentSchedule(sched) and npc.PB_Goal and npc.PB_Goal:DistToSqr(pos) < 150 * 150
 		and not (leg and from:DistToSqr(leg) < 200 * 200) then return end
 	npc.PB_Goal = pos
 	local to = pos
 	-- Legs only for engine NPCs: PB's NextBot soldiers steer straight at any distance (a leg made them stop every LEG u).
-	if Legged() and npc:IsNPC() and d2 > LEG * LEG then to = LegPoint(from, pos) npc.PB_Leg = to else npc.PB_Leg = nil end
+	if Legged() and npc:IsNPC() and dist2 > LEG * LEG then to = LegPoint(from, pos) npc.PB_Leg = to else npc.PB_Leg = nil end
 	npc:SetLastPosition(to)
 	npc:SetSchedule(sched)
 end
@@ -64,11 +64,11 @@ end
 local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 8
 local WpTr, WpFrom, WpTo = {}, Vector(), Vector()
 local WpData = { start = WpFrom, endpos = WpTo, mask = MASK_PLAYERSOLID_BRUSHONLY, output = WpTr }
-local function WalkClear(p, q)
+local function WalkClear(fromPos, toPos)
 	-- Per call, not at load: PB.Nav is built after this file loads, and a rebuilt grid must reach the box and filter.
 	WpData.mins, WpData.maxs, WpData.filter = PB.Nav.FOOT_MINS, PB.Nav.FOOT_MAXS, PB.Nav.FootFilter
-	WpFrom:SetUnpacked(p.x, p.y, p.z + 20)
-	WpTo:SetUnpacked(q.x, q.y, q.z + 20)
+	WpFrom:SetUnpacked(fromPos.x, fromPos.y, fromPos.z + 20)
+	WpTo:SetUnpacked(toPos.x, toPos.y, toPos.z + 20)
 	util.TraceHull(WpData)
 	return not WpTr.Hit
 end
@@ -97,17 +97,17 @@ end
 -- only the last few seconds' enemies.
 local PIN_FRESH = 5
 Inf.Pinners = Inf.Pinners or setmetatable({}, { __mode = "k" })
-function Inf.MarkPinner(base, e, now)
-	if not (base and IsValid(e)) then return end
-	local p = Inf.Pinners[base]
-	if not p then p = {} Inf.Pinners[base] = p end
-	for k, t in pairs(p) do if now - t >= PIN_FRESH then p[k] = nil end end
-	p[e.PB_Unit or e] = now
+function Inf.MarkPinner(base, enemy, now)
+	if not (base and IsValid(enemy)) then return end
+	local pinned = Inf.Pinners[base]
+	if not pinned then pinned = {} Inf.Pinners[base] = pinned end
+	for key, seenAt in pairs(pinned) do if now - seenAt >= PIN_FRESH then pinned[key] = nil end end
+	pinned[enemy.PB_Unit or enemy] = now
 end
 function Inf.Pinning(base, key, now)
-	local p = key and Inf.Pinners[base]
-	local t = p and p[key]
-	return t ~= nil and now - t < PIN_FRESH
+	local pinned = key and Inf.Pinners[base]
+	local seenAt = pinned and pinned[key]
+	return seenAt ~= nil and now - seenAt < PIN_FRESH
 end
 
 -- Close terrain around a spot (streets, woods): 3 or more of 4 world diagonals CLOSE_LEN long at hull height hit
@@ -119,31 +119,31 @@ local CFrom, CTo = Vector(), Vector()
 local CLOSE_DIRS = { { 0.7071, 0.7071 }, { 0.7071, -0.7071 }, { -0.7071, 0.7071 }, { -0.7071, -0.7071 } }
 local CloseCache, CloseN = {}, 0
 function Inf.CloseReset() CloseCache, CloseN = {}, 0 end
-function Inf.CloseTerrain(u, now)
-	local p = u.Pos
-	local k = (math.floor(p.x / 128) * 1024 + math.floor(p.y / 128)) * 64 + math.floor(p.z / 256)
-	local c = CloseCache[k]
-	if c ~= nil then return c end
+function Inf.CloseTerrain(unit, now)
+	local pos = unit.Pos
+	local key = (math.floor(pos.x / 128) * 1024 + math.floor(pos.y / 128)) * 64 + math.floor(pos.z / 256)
+	local cached = CloseCache[key]
+	if cached ~= nil then return cached end
 	local hits = 0
 	for i = 1, 4 do
-		local d = CLOSE_DIRS[i]
-		CFrom:SetUnpacked(p.x, p.y, p.z + 60)
-		CTo:SetUnpacked(p.x + d[1] * CLOSE_LEN, p.y + d[2] * CLOSE_LEN, p.z + 60)
+		local dir = CLOSE_DIRS[i]
+		CFrom:SetUnpacked(pos.x, pos.y, pos.z + 60)
+		CTo:SetUnpacked(pos.x + dir[1] * CLOSE_LEN, pos.y + dir[2] * CLOSE_LEN, pos.z + 60)
 		CloseTr.start, CloseTr.endpos = CFrom, CTo
 		util.TraceLine(CloseTr)
 		if CloseTr.output.Hit then hits = hits + 1 end
 		if hits >= 3 or hits + (4 - i) < 3 then break end -- decided
 	end
-	c = hits >= 3
+	cached = hits >= 3
 	if CloseN >= 4096 then CloseCache, CloseN = {}, 0 end
-	CloseCache[k], CloseN = c, CloseN + 1
-	return c
+	CloseCache[key], CloseN = cached, CloseN + 1
+	return cached
 end
 
 --- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
 --- ambush before the tank drives into it); in contact, they drop back behind the hull.
-function Inf.Screening(u, now, moving)
-	return moving and not u.Target and not PB.Units.Threatened(u, now) and Inf.CloseTerrain(u, now)
+function Inf.Screening(unit, now, moving)
+	return moving and not unit.Target and not PB.Units.Threatened(unit, now) and Inf.CloseTerrain(unit, now)
 end
 
 -- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.
@@ -198,42 +198,42 @@ local function SquadReach(squad, goal, now, busy)
 			Gain = 150, Stall = 15, Expected = Left() / 150 + 10 }, now, squad.ReachExclude)
 		squad.FlankDone = false
 	end
-	local try = squad.Reach
-	if busy then try:Hold(1) end
-	local st = try:Step(now)
-	if st == "done" then squad.Reach = nil return goal, false end
-	if st ~= "running" then
-		squad.ReachExclude[try.Key] = true
+	local attempt = squad.Reach
+	if busy then attempt:Hold(1) end
+	local status = attempt:Step(now)
+	if status == "done" then squad.Reach = nil return goal, false end
+	if status ~= "running" then
+		squad.ReachExclude[attempt.Key] = true
 		squad.Reach = nil
 		return SquadReach(squad, goal, now, false)
 	end
-	local k = try.Key
-	if (k == "flank_left" or k == "flank_right") and not squad.FlankDone then
+	local key = attempt.Key
+	if (key == "flank_left" or key == "flank_right") and not squad.FlankDone then
 		local dir = goal - squad.Pos
 		dir.z = 0
 		dir:Normalize()
-		local side = Vector(-dir.y, dir.x, 0) * (k == "flank_left" and FLANK_OFFSET or -FLANK_OFFSET)
+		local side = Vector(-dir.y, dir.x, 0) * (key == "flank_left" and FLANK_OFFSET or -FLANK_OFFSET)
 		local mid = (squad.Pos + goal) * 0.5 + side
 		if squad.Pos:DistToSqr(mid) < 400 * 400 then squad.FlankDone = true else return mid, true end
 	end
-	return goal, k ~= "walk"
+	return goal, key ~= "walk"
 end
 
 -- Engaged riflemen fighting infantry close to CLOSE_FRAC of their weapon's sight range (PB_Range) before they settle:
 -- spread at full range wasted most rounds. Anti-armour soldiers and fights against vehicles keep their distance.
 local CLOSE_FRAC = 0.55
 local function CloseIn(members, now)
-	for _, n in ipairs(members) do
-		local e = IsValid(n) and not n.PB_AT and now >= (n.PB_ScootUntil or 0) and n:GetEnemy()
-		if IsValid(e) and Inf.OnFoot(e) then
-			local keep, p, ep = (n.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, n:GetPos(), e:GetPos()
-			if p:DistToSqr(ep) > keep * keep then
-				local away = p - ep
+	for _, member in ipairs(members) do
+		local enemy = IsValid(member) and not member.PB_AT and now >= (member.PB_ScootUntil or 0) and member:GetEnemy()
+		if IsValid(enemy) and Inf.OnFoot(enemy) then
+			local keepDist, pos, enemyPos = (member.PB_Range or Inf.WeaponRange()) * CLOSE_FRAC, member:GetPos(), enemy:GetPos()
+			if pos:DistToSqr(enemyPos) > keepDist * keepDist then
+				local away = pos - enemyPos
 				away.z = 0
 				away:Normalize()
-				away:Mul(keep)
-				away:Add(ep)
-				MoveTo(n, away, true)
+				away:Mul(keepDist)
+				away:Add(enemyPos)
+				MoveTo(member, away, true)
 			end
 		end
 	end
@@ -241,7 +241,7 @@ end
 Inf.CloseIn = CloseIn
 
 local function ATIndex(members)
-	for i, n in ipairs(members) do if IsValid(n) and n.PB_AT then return i end end
+	for i, member in ipairs(members) do if IsValid(member) and member.PB_AT then return i end end
 end
 
 local function ThinkSquad(squad, now)
@@ -251,34 +251,34 @@ local function ThinkSquad(squad, now)
 	if squad.Riding and squad.Carrier then squad.Pos = squad.Carrier.Pos return end -- riding the player's vehicle (sv_escort.lua E.Ride)
 
 	-- Escort lost? Fall back to the escort's last order.
-	local u = squad.Escort
-	if u and not u.Alive then
+	local unit = squad.Escort
+	if unit and not unit.Alive then
 		Inf.Attach(squad, nil)
-		u = nil
+		unit = nil
 	end
 
 	local fighting = false
 	if not squad.Captive then -- prisoners walk in unarmed: they never close in on anyone
-		for _, n in ipairs(members) do if IsValid(n) and Engaged(n) then fighting = true Inf.MarkPinner(squad.Base, n:GetEnemy(), now) break end end
+		for _, member in ipairs(members) do if IsValid(member) and Engaged(member) then fighting = true Inf.MarkPinner(squad.Base, member:GetEnemy(), now) break end end
 	end
 
-	if u and u.Activated and u.Pos and IsValid(u.Baseplate) then -- baseplate can be gone before the unit notices it died
-		local moving = u.Vel and u.Vel:Length() > 60
-		local screen = Inf.Screening(u, now, moving)
+	if unit and unit.Activated and unit.Pos and IsValid(unit.Baseplate) then -- baseplate can be gone before the unit notices it died
+		local moving = unit.Vel and unit.Vel:Length() > 60
+		local screen = Inf.Screening(unit, now, moving)
 		squad.Screening = screen or nil
-		if Inf.RideWant and Inf.RideWant(squad, u, now) then Inf.Mount(squad, u) elseif squad.Riding then Inf.Dismount(squad, u) end -- sv_infantry_ride.lua
-		local slots = EscortSlots(u, #members, squad, screen)
+		if Inf.RideWant and Inf.RideWant(squad, unit, now) then Inf.Mount(squad, unit) elseif squad.Riding then Inf.Dismount(squad, unit) end -- sv_infantry_ride.lua
+		local slots = EscortSlots(unit, #members, squad, screen)
 		local deep = #members -- the AT soldier takes the deepest slot, the riflemen screen him
-		for i, n in ipairs(members) do
-			if IsValid(n) and not n.PB_Ride and now >= (n.PB_ScootUntil or 0) then
-				local s = i
-				if n.PB_AT then s = deep elseif i == deep then s = ATIndex(members) or i end
+		for i, member in ipairs(members) do
+			if IsValid(member) and not member.PB_Ride and now >= (member.PB_ScootUntil or 0) then
+				local slot = i
+				if member.PB_AT then slot = deep elseif i == deep then slot = ATIndex(members) or i end
 				-- Engaged soldiers fight on unless the tank is pulling away from them.
-				local gap = n:GetPos():DistToSqr(u.Pos)
-				if not Engaged(n) or (moving and gap > 1200 * 1200) then MoveTo(n, slots[s], moving or gap > 600 * 600) end
+				local gap = member:GetPos():DistToSqr(unit.Pos)
+				if not Engaged(member) or (moving and gap > 1200 * 1200) then MoveTo(member, slots[slot], moving or gap > 600 * 600) end
 			end
 		end
-		squad.Pos = u.Pos
+		squad.Pos = unit.Pos
 		return
 	end
 
@@ -286,8 +286,8 @@ local function ThinkSquad(squad, now)
 	if not order then return end
 	local goal = order.Pos
 	local sumPos, count = Vector(), 0
-	for _, n in ipairs(members) do
-		if IsValid(n) then sumPos:Add(n:GetPos()) count = count + 1 end
+	for _, member in ipairs(members) do
+		if IsValid(member) then sumPos:Add(member:GetPos()) count = count + 1 end
 	end
 	if count == 0 then return end
 	squad.Pos = sumPos / count
@@ -311,11 +311,11 @@ local function ThinkSquad(squad, now)
 	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
 	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
 	-- because its autocannon out-ranges the squad (scatter on contact).
-	local aim, r = PB.ATAim, PB.CV.ATRange:GetFloat()
-	local threat = Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, r * aim.LIGHT_REACH)
+	local aim, range = PB.ATAim, PB.CV.ATRange:GetFloat()
+	local threat = Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, range * aim.LIGHT_REACH)
 	-- Cover only while the vehicle hunts the squad (Inf.Hunted: aiming at one of ours, or its toll on our side); one
 	-- parked in range and busy elsewhere does not pin it, and the AT soldier keeps engaging either way.
-	if threat and (aim.IsLight(threat.Role) or threat.P:DistToSqr(squad.Pos) < r * r * 0.25) then
+	if threat and (aim.IsLight(threat.Role) or threat.P:DistToSqr(squad.Pos) < range * range * 0.25) then
 		if Inf.Hunted(squad, threat, now) then
 			Inf.TakeCover(squad, members, squad.Pos, threat.P, now)
 			SquadReach(squad, goal, now, true)
@@ -328,22 +328,22 @@ local function ThinkSquad(squad, now)
 	dir.z = 0
 	dir:Normalize()
 	local far = run and squad.Pos:DistToSqr(target) > 900 * 900
-	for i, n in ipairs(members) do
-		if IsValid(n) and now >= (n.PB_ScootUntil or 0) then
+	for i, member in ipairs(members) do
+		if IsValid(member) and now >= (member.PB_ScootUntil or 0) then
 			-- riflemen lead, ringed a little ahead of the goal; the AT soldier trails behind them
-			local at = n.PB_AT and target - dir * 220 or target + dir * 60 + Angle(0, i * (360 / #members), 0):Forward() * SLOT_SPACING
-			MoveTo(n, at, far)
+			local memberGoal = member.PB_AT and target - dir * 220 or target + dir * 60 + Angle(0, i * (360 / #members), 0):Forward() * SLOT_SPACING
+			MoveTo(member, memberGoal, far)
 		end
 	end
 end
 
 PB.Sched.Every("infantry_think", 0.25, function(now)
 	-- Spread squads across ticks: each squad thinks once a second.
-	for _, s in ipairs(Inf.Squads) do
-		if now >= s.NextThink then
-			s.NextThink = now + 1
-			local ok, err = pcall(ThinkSquad, s, now)
-			if not ok then ErrorNoHaltWithStack("[PB] squad " .. s.Id .. ": " .. tostring(err) .. "\n") end
+	for _, squad in ipairs(Inf.Squads) do
+		if now >= squad.NextThink then
+			squad.NextThink = now + 1
+			local ok, err = pcall(ThinkSquad, squad, now)
+			if not ok then ErrorNoHaltWithStack("[PB] squad " .. squad.Id .. ": " .. tostring(err) .. "\n") end
 			if not PB.Sched.HasBudget() then break end
 		end
 	end

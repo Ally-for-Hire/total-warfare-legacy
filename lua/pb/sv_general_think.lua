@@ -6,7 +6,7 @@ local Gen = PB.General
 local G, Lib = Gen.Meta, Gen.Lib
 local VS, Mult, D2, Behind, RankByCost, PoolCost = Lib.VS, Lib.Mult, Lib.D2, Lib.Behind, Lib.RankByCost, Lib.PoolCost
 local max, min, sqrt, huge = math.max, math.min, math.sqrt, math.huge
-local function Eff(u, z) return u.Cost * (z.Mz[u.Class] or 1) end
+local function Eff(unit, zone) return unit.Cost * (zone.Mz[unit.Class] or 1) end
 
 --- One decision pass over World W (sv_intel.lua Intel.World): returns { Orders, Want, WantCls, Plan, Target, Rally, ... }.
 function G:Think(w)
@@ -32,13 +32,13 @@ function G:PhaseCount(t)
 	stats.Thinks = stats.Thinks + 1
 	local zones, units, out = w.Zones, w.Units, {}
 	local byId, zById, army, nArmy, free, byRole = {}, {}, 0, 0, {}, {}
-	for _, u in ipairs(units) do
-		if not u.Busy and not u.Fixed then
-			byId[u.Id], army, nArmy = u, army + u.Cost, nArmy + 1
-			byRole[u.Class] = (byRole[u.Class] or 0) + u.Cost
+	for _, unit in ipairs(units) do
+		if not unit.Busy and not unit.Fixed then
+			byId[unit.Id], army, nArmy = unit, army + unit.Cost, nArmy + 1
+			byRole[unit.Class] = (byRole[unit.Class] or 0) + unit.Cost
 		end
 	end
-	for _, z in ipairs(zones) do zById[z.Id] = z end
+	for _, zone in ipairs(zones) do zById[zone.Id] = zone end
 	t.Cfg, t.Now, t.Stats, t.Zones, t.Units, t.Out, t.ById, t.ZById, t.Army, t.NArmy, t.Free, t.ByRole = cfg, now, stats, zones, units, out, byId, zById, army, nArmy, free, byRole
 end
 
@@ -49,16 +49,16 @@ function G:PhaseHunts(t)
 	-- stays a hunt while what we believe of it is worth one: its cost fades unseen and its toll fades (Intel:Threats),
 	-- and Intel:Sweep forgets it once we look where it was and it is gone. No hunt clock.
 	local hunts = {}
-	for _, t in ipairs(w.Threats or {}) do
-		local toll = t.Toll or 0
-		if (t.Cost >= cfg.HuntMin or toll >= cfg.HuntMin) and not Gen.InFoeBase(w, t.Pos) then
-			local l = self:ThreatAt(w, t.Pos)
-			local h = { Id = "h" .. tostring(t.Key), Name = "hunt " .. t.Cls, Pos = t.Pos, Radius = 600, Owner = 0, Value = 0,
-				Contact = l, Enemy = l, EnemyCls = { [t.Cls] = l }, Hunt = true, Player = t.Player, Toll = toll,
+	for _, contact in ipairs(w.Threats or {}) do
+		local toll = contact.Toll or 0
+		if (contact.Cost >= cfg.HuntMin or toll >= cfg.HuntMin) and not Gen.InFoeBase(w, contact.Pos) then
+			local threat = self:ThreatAt(w, contact.Pos)
+			local hunt = { Id = "h" .. tostring(contact.Key), Name = "hunt " .. contact.Cls, Pos = contact.Pos, Radius = 600, Owner = 0, Value = 0,
+				Contact = threat, Enemy = threat, EnemyCls = { [contact.Cls] = threat }, Hunt = true, Player = contact.Player, Toll = toll,
 				-- a raider removed is no substitute for holding ground, unless it has been costing us
-				KillWorth = 0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(t.Cost, 1)) }
-			hunts[#hunts + 1] = h
-			zById[h.Id] = h
+				KillWorth = 0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(contact.Cost, 1)) }
+			hunts[#hunts + 1] = hunt
+			zById[hunt.Id] = hunt
 		end
 	end
 	t.Hunts = hunts
@@ -67,32 +67,32 @@ end
 function G:PhaseSync(t)
 	local cfg, zones, units, byId, army, free, byRole, hunts = t.Cfg, t.Zones, t.Units, t.ById, t.Army, t.Free, t.ByRole, t.Hunts
 	-- Sync groups with who is still alive and orderable.
-	for id, gr in pairs(self.Groups) do
-		local cost, n = 0, 0
-		for uId in pairs(gr.Members) do
+	for id, group in pairs(self.Groups) do
+		local cost, count = 0, 0
+		for uId in pairs(group.Members) do
 			local u = byId[uId]
-			if u and self.Of[uId] == gr then gr.Members[uId] = u cost, n = cost + u.Cost, n + 1 else gr.Members[uId] = nil end
+			if u and self.Of[uId] == group then group.Members[uId] = u cost, count = cost + u.Cost, count + 1 else group.Members[uId] = nil end
 		end
-		gr.Cost, gr.N = cost, n
-		if gr.Wave then for uId in pairs(gr.Wave) do if not byId[uId] or self.Of[uId] ~= gr then gr.Wave[uId] = nil end end end
-		if n == 0 and gr ~= self.Main and gr ~= self.Reserve then self.Groups[id] = nil end
+		group.Cost, group.N = cost, count
+		if group.Wave then for uId in pairs(group.Wave) do if not byId[uId] or self.Of[uId] ~= group then group.Wave[uId] = nil end end end
+		if count == 0 and group ~= self.Main and group ~= self.Reserve then self.Groups[id] = nil end
 	end
 	for uId in pairs(self.Of) do if not byId[uId] then self.Of[uId] = nil end end
 	for uId in pairs(self.Last) do if not byId[uId] then self.Last[uId], self.Slot[uId] = nil, nil end end
 	for _, u in ipairs(units) do if byId[u.Id] and not self.Of[u.Id] then free[#free + 1] = u end end
 
 	-- How well each of our classes answers each objective's enemy mix, and our whole army against it.
-	local function Answer(z)
-		local m, mix = 0, {}
-		for role, c in pairs(byRole) do
-			local x = Mult(role, z.EnemyCls or {}, z.Enemy)
-			mix[role] = x
-			m = m + c * x
+	local function Answer(zone)
+		local armyValue, mix = 0, {}
+		for role, roleCost in pairs(byRole) do
+			local mult = Mult(role, zone.EnemyCls or {}, zone.Enemy)
+			mix[role] = mult
+			armyValue = armyValue + roleCost * mult
 		end
-		z.Mz, z.MArmy = mix, army > 0 and m / army or 1
+		zone.Mz, zone.MArmy = mix, army > 0 and armyValue / army or 1
 	end
-	for _, z in ipairs(zones) do Answer(z) end
-	for _, h in ipairs(hunts) do Answer(h) end
+	for _, zone in ipairs(zones) do Answer(zone) end
+	for _, hunt in ipairs(hunts) do Answer(hunt) end
 
 	self.Reserve = self.Reserve or self:NewGroup("reserve")
 	self.Main = self.Main or self:NewGroup("assault")
@@ -106,49 +106,49 @@ function G:PhaseLocalDefence(t)
 	-- 1. Local defence: a small threat to a zone we hold is answered by nearby spare units (never the main body), with
 	-- enough to win or not at all. Anything bigger becomes a main-effort objective (concentrated, staged) or is let go.
 	local threatened = {}
-	for _, z in ipairs(zones) do
-		z.Contact = z.Contact or z.Enemy
-		if z.Owner == 1 and z.Contact > 0 then threatened[#threatened + 1] = z end
-		if z.Owner == -1 and self.Owned[z.Id] == 1 then self.LostAt[z.Id] = now end
-		self.Owned[z.Id] = z.Owner
+	for _, zone in ipairs(zones) do
+		zone.Contact = zone.Contact or zone.Enemy
+		if zone.Owner == 1 and zone.Contact > 0 then threatened[#threatened + 1] = zone end
+		if zone.Owner == -1 and self.Owned[zone.Id] == 1 then self.LostAt[zone.Id] = now end
+		self.Owned[zone.Id] = zone.Owner
 	end
 	table.sort(threatened, function(a, b) return a.Enemy * (a.Value or 1) > b.Enemy * (b.Value or 1) end)
 	local localCap = max(cfg.MinCost, army * cfg.LocalFrac)
 	local defending = {}
-	for id, gr in pairs(self.Groups) do
-		if gr.Task == "defend" then
-			local z = zById[gr.Target]
-			if not z or z.Owner ~= 1 or z.Contact <= 0 or z.Enemy * cfg.DefendRatio > localCap * 1.5 then self:Release(gr, free) else defending[gr.Target] = gr end
+	for id, group in pairs(self.Groups) do
+		if group.Task == "defend" then
+			local zone = zById[group.Target]
+			if not zone or zone.Owner ~= 1 or zone.Contact <= 0 or zone.Enemy * cfg.DefendRatio > localCap * 1.5 then self:Release(group, free) else defending[group.Target] = group end
 		end
 	end
-	for _, z in ipairs(threatened) do
-		local gr = defending[z.Id]
+	for _, zone in ipairs(threatened) do
+		local group = defending[zone.Id]
 		local have = 0
-		if gr then for _, u in pairs(gr.Members) do have = have + Eff(u, z) end end
-		local need = z.Enemy * cfg.DefendRatio
-		if have < need and need <= localCap and z.Id ~= main.Target then
+		if group then for _, unit in pairs(group.Members) do have = have + Eff(unit, zone) end end
+		local need = zone.Enemy * cfg.DefendRatio
+		if have < need and need <= localCap and zone.Id ~= main.Target then
 			local cands = {}
-			for _, u in ipairs(free) do if not self.Of[u.Id] then cands[#cands + 1] = { u, "free" } end end
-			for _, o in pairs(self.Groups) do
-				if o.Task == "pressure" or o == res then
-					for _, u in pairs(o.Members) do cands[#cands + 1] = { u, o == res and "reserve" or "pressure" } end
+			for _, unit in ipairs(free) do if not self.Of[unit.Id] then cands[#cands + 1] = { unit, "free" } end end
+			for _, other in pairs(self.Groups) do
+				if other.Task == "pressure" or other == res then
+					for _, unit in pairs(other.Members) do cands[#cands + 1] = { unit, other == res and "reserve" or "pressure" } end
 				end
 			end
 			local potential = have
-			for _, c in ipairs(cands) do
-				local d = sqrt(D2(c[1].Pos, z.Pos))
-				if d < cfg.LocalReach then potential = potential + Eff(c[1], z) end
-				c[3] = d * PoolCost[c[2]]
+			for _, cand in ipairs(cands) do
+				local dist = sqrt(D2(cand[1].Pos, zone.Pos))
+				if dist < cfg.LocalReach then potential = potential + Eff(cand[1], zone) end
+				cand[3] = dist * PoolCost[cand[2]]
 			end
 			if potential >= need then
-				gr = gr or self:NewGroup("defend", z.Id)
-				defending[z.Id] = gr
+				group = group or self:NewGroup("defend", zone.Id)
+				defending[zone.Id] = group
 				table.sort(cands, function(a, b) return a[3] < b[3] end)
-				for _, c in ipairs(cands) do
+				for _, cand in ipairs(cands) do
 					if have >= need then break end
-					if c[3] < cfg.LocalReach * PoolCost[c[2]] then
-						self:Assign(c[1], gr)
-						have = have + Eff(c[1], z)
+					if cand[3] < cfg.LocalReach * PoolCost[cand[2]] then
+						self:Assign(cand[1], group)
+						have = have + Eff(cand[1], zone)
 					end
 				end
 			end
@@ -163,30 +163,30 @@ function G:PhaseReserve(t)
 	local prevT = main.Target and zById[main.Target]
 	local breaking = prevT and prevT.Owner == 1 and (prevT.Contact or 0) > 0 -- the main body defends: the reserve joins it
 	local known = w.Threats and #w.Threats > 0 -- a reserve backs us against a known enemy, not against nothing
-	if not known then for _, z in ipairs(zones) do if z.Enemy > 0 then known = true break end end end
+	if not known then for _, zone in ipairs(zones) do if zone.Enemy > 0 then known = true break end end end
 	local resWant = nArmy >= cfg.ReserveMinUnits and known and not breaking and army * cfg.ReserveFrac or 0
 	local resPos, resSafe = w.Home, max(resWant, res.Cost, 1) * 0.8
-	for _, z in ipairs(zones) do
-		if z.Owner == 1 and z.Contact <= 0 and (resPos == w.Home or D2(z.Pos, w.Home) < D2(resPos, w.Home)) then
-			local p = Behind(z, w.Home)
-			if self:ThreatAt(w, p) <= resSafe then resPos = p end
+	for _, zone in ipairs(zones) do
+		if zone.Owner == 1 and zone.Contact <= 0 and (resPos == w.Home or D2(zone.Pos, w.Home) < D2(resPos, w.Home)) then
+			local candPos = Behind(zone, w.Home)
+			if self:ThreatAt(w, candPos) <= resSafe then resPos = candPos end
 		end
 	end
 	if res.Cost > resWant * 1.5 + 1 then
-		for _, u in pairs(res.Members) do
+		for _, unit in pairs(res.Members) do
 			if res.Cost <= resWant * 1.2 then break end
-			self:Assign(u, nil)
-			free[#free + 1] = u
+			self:Assign(unit, nil)
+			free[#free + 1] = unit
 		end
 	end
-	for _, u in ipairs(free) do
+	for _, unit in ipairs(free) do
 		if res.Cost >= resWant then break end
-		if not self.Of[u.Id] then self:Assign(u, res) end
+		if not self.Of[unit.Id] then self:Assign(unit, res) end
 	end
 	if res.Cost < resWant * 0.6 and main.State == "stage" then -- rebuild a spent reserve from the waiting main body
-		for _, u in pairs(main.Members) do
+		for _, unit in pairs(main.Members) do
 			if res.Cost >= resWant then break end
-			self:Assign(u, res)
+			self:Assign(unit, res)
 		end
 	end
 	if resWant > 0 then
@@ -202,42 +202,42 @@ function G:PhaseObjective(t)
 	local off = army - res.Cost
 	for _, gr in pairs(defending) do off = off - gr.Cost end
 	local best, bestU, bestNeed, maxE = nil, -huge, 0, 0
-	for _, z in ipairs(zones) do
-		z.Front = nil
-		if cfg.Frontier and z.Owner ~= 1 then -- front: its nearest other zone is ours (scale-free across maps)
+	for _, zone in ipairs(zones) do
+		zone.Front = nil
+		if cfg.Frontier and zone.Owner ~= 1 then -- front: its nearest other zone is ours (scale-free across maps)
 			local nd, near = huge, nil
-			for _, o in ipairs(zones) do
-				local d = o ~= z and (o.Pos.x - z.Pos.x) ^ 2 + (o.Pos.y - z.Pos.y) ^ 2 or huge
-				if d < nd then nd, near = d, o end
+			for _, other in ipairs(zones) do
+				local distSq = other ~= zone and (other.Pos.x - zone.Pos.x) ^ 2 + (other.Pos.y - zone.Pos.y) ^ 2 or huge
+				if distSq < nd then nd, near = distSq, other end
 			end
-			z.Front = near and near.Owner == 1 or nil
+			zone.Front = near and near.Owner == 1 or nil
 		end
-		if z.Owner == -1 then maxE = max(maxE, z.Enemy) end
-		if z.Owner ~= 1 or (z.Contact > 0 and not defending[z.Id]) then
-			z.U, z.Need = self:Utility(z, off, w, z.MArmy)
-			if z.U ~= z.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
+		if zone.Owner == -1 then maxE = max(maxE, zone.Enemy) end
+		if zone.Owner ~= 1 or (zone.Contact > 0 and not defending[zone.Id]) then
+			zone.U, zone.Need = self:Utility(zone, off, w, zone.MArmy)
+			if zone.U ~= zone.U and not self.NaNSeen then -- NaN never beats BestU: the general would silently pick nothing
 				self.NaNSeen = true
-				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(z.Name or z.Id),
-					tostring(z.Enemy), tostring(z.MArmy), tostring(off), tostring(w.Income), tostring(self.Ratio)))
+				self.Log(string.format("NaN utility at %s: enemy %s, mix %s, offence %s, income %s, ratio %s", tostring(zone.Name or zone.Id),
+					tostring(zone.Enemy), tostring(zone.MArmy), tostring(off), tostring(w.Income), tostring(self.Ratio)))
 			end
-			if z.U > bestU then best, bestU, bestNeed = z, z.U, z.Need end
+			if zone.U > bestU then best, bestU, bestNeed = zone, zone.U, zone.Need end
 		end
 	end
 	local prey, preyU = nil, 0
-	for _, h in ipairs(hunts) do
-		h.U, h.Need = self:Utility(h, off, w, h.MArmy)
-		if h.U > bestU then best, bestU, bestNeed = h, h.U, h.Need end
-		if h.Toll >= cfg.RampageToll and h.U > preyU then prey, preyU = h, h.U end
+	for _, hunt in ipairs(hunts) do
+		hunt.U, hunt.Need = self:Utility(hunt, off, w, hunt.MArmy)
+		if hunt.U > bestU then best, bestU, bestNeed = hunt, hunt.U, hunt.Need end
+		if hunt.Toll >= cfg.RampageToll and hunt.U > preyU then prey, preyU = hunt, hunt.U end
 	end
 	if cfg.RampageFirst and prey then best, bestU, bestNeed = prey, prey.U, prey.Need end
 	-- Threatened zones neither defended nor chosen are let go on purpose (units are worth more than a lost fight).
-	for _, z in ipairs(threatened) do
-		if defending[z.Id] or z == best or z.Id == main.Target then self.Abandoned[z.Id] = nil
-		elseif not self.Abandoned[z.Id] then
-			self.Abandoned[z.Id] = true
+	for _, zone in ipairs(threatened) do
+		if defending[zone.Id] or zone == best or zone.Id == main.Target then self.Abandoned[zone.Id] = nil
+		elseif not self.Abandoned[zone.Id] then
+			self.Abandoned[zone.Id] = true
 			stats.Abandons = stats.Abandons + 1
-			self.Log(string.format("let %s go (enemy %.0f; not worth the units now)", tostring(z.Name or z.Id), z.Enemy))
-			self:Tell("abandon", z)
+			self.Log(string.format("let %s go (enemy %.0f; not worth the units now)", tostring(zone.Name or zone.Id), zone.Enemy))
+			self:Tell("abandon", zone)
 		end
 	end
 	local cur = main.Target and zById[main.Target]
@@ -248,7 +248,7 @@ function G:PhaseObjective(t)
 		main.Target, main.State, main.Wave, cur = nil, "stage", nil, nil
 	end
 	if cur and not cur.U then cur = nil main.Target = nil self:EndAssault(main, false) end
-	local function Rampage(z) return z and z.Hunt and (z.Toll or 0) >= cfg.RampageToll end
+	local function Rampage(zone) return zone and zone.Hunt and (zone.Toll or 0) >= cfg.RampageToll end
 	local playerFirst = best and Rampage(best) and best ~= cur and not Rampage(cur) -- a rampaging contact is taken up at once
 	if best and (not cur or playerFirst or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
 		if cur and main.State ~= "stage" then self:EndAssault(main, false) end
@@ -258,7 +258,7 @@ function G:PhaseObjective(t)
 			if self.Try then self.Try:Abort() self.Try = nil end
 		else
 			local top, cls = 0, nil
-			for c, v in pairs(best.EnemyCls or {}) do if v > top then cls, top = c, v end end
+			for enemyClass, enemyMass in pairs(best.EnemyCls or {}) do if enemyMass > top then cls, top = enemyClass, enemyMass end end
 			self:StartTry(best.Id, w.Roles, cls, w)
 		end
 		main.Learn = not best.Hunt -- a fresh contact is hunted now or never: fixed margin, and it teaches nothing
@@ -278,10 +278,10 @@ function G:PhasePressure(t)
 	-- 4. Pressure: cheap units take empty zones and probe enemy zones whose estimate has faded, for tempo and intel.
 	local pressCost = 0
 	local pressed = {}
-	for _, gr in pairs(self.Groups) do
-		if gr.Task == "pressure" then
-			local z = zById[gr.Target]
-			if not z or z.Owner == 1 or z.Enemy > cfg.ProbeCost * 2 or z == cur then self:Release(gr, free) else pressCost, pressed[z.Id] = pressCost + gr.Cost, true end
+	for _, group in pairs(self.Groups) do
+		if group.Task == "pressure" then
+			local zone = zById[group.Target]
+			if not zone or zone.Owner == 1 or zone.Enemy > cfg.ProbeCost * 2 or zone == cur then self:Release(group, free) else pressCost, pressed[zone.Id] = pressCost + group.Cost, true end
 		end
 	end
 	-- Front first: the open zones nearest the line where both sides meet (equal distance from our home and the nearest
@@ -289,29 +289,29 @@ function G:PhasePressure(t)
 	local front = zones
 	if w.Foes and w.Foes[1] then
 		front = {}
-		for i, z in ipairs(zones) do
-			local f = huge
-			for _, b in ipairs(w.Foes) do f = min(f, D2(z.Pos, b)) end
-			front[i] = z
-			local lean = sqrt(D2(z.Pos, w.Home)) - sqrt(f) -- > 0: on the enemy's half, where their reinforcements arrive first
-			z.FrontD = lean > 0 and lean * (cfg.FrontLean or 3) or -lean
+		for i, zone in ipairs(zones) do
+			local dFoe = huge
+			for _, foeBase in ipairs(w.Foes) do dFoe = min(dFoe, D2(zone.Pos, foeBase)) end
+			front[i] = zone
+			local lean = sqrt(D2(zone.Pos, w.Home)) - sqrt(dFoe) -- > 0: on the enemy's half, where their reinforcements arrive first
+			zone.FrontD = lean > 0 and lean * (cfg.FrontLean or 3) or -lean
 		end
 		table.sort(front, function(a, b) return a.FrontD < b.FrontD end)
 	end
-	for _, z in ipairs(front) do
+	for _, zone in ipairs(front) do
 		if pressCost >= army * cfg.PressureFrac then break end
-		if z.Owner ~= 1 and z.Enemy <= cfg.ProbeCost and z ~= cur and not pressed[z.Id] then
+		if zone.Owner ~= 1 and zone.Enemy <= cfg.ProbeCost and zone ~= cur and not pressed[zone.Id] then
 			local pick, pickS = nil, huge
-			for _, u in ipairs(free) do
-				if not self.Of[u.Id] then
-					local ty = PB.Types[u.Class] -- fast capturers (sh_config Capturer) go first
-					local s = u.Cost * (ty and ty.Capturer and 0.7 or 1) + sqrt(D2(u.Pos, z.Pos)) / 20
-					if s < pickS then pick, pickS = u, s end
+			for _, unit in ipairs(free) do
+				if not self.Of[unit.Id] then
+					local ty = PB.Types[unit.Class] -- fast capturers (sh_config Capturer) go first
+					local score = unit.Cost * (ty and ty.Capturer and 0.7 or 1) + sqrt(D2(unit.Pos, zone.Pos)) / 20
+					if score < pickS then pick, pickS = unit, score end
 				end
 			end
 			if not pick then break end
-			self:Assign(pick, self:NewGroup("pressure", z.Id))
-			pressCost, pressed[z.Id] = pressCost + pick.Cost, true
+			self:Assign(pick, self:NewGroup("pressure", zone.Id))
+			pressCost, pressed[zone.Id] = pressCost + pick.Cost, true
 		end
 	end
 end
@@ -319,10 +319,10 @@ end
 function G:PhaseMain(t)
 	local w, cfg, now, stats, byId, free, main, off, cur = t.W, t.Cfg, t.Now, t.Stats, t.ById, t.Free, t.Main, t.Off, t.Cur
 	-- 5. Everything else joins the main effort (it stages first: no unit is fed into a fight on its own).
-	for _, u in ipairs(free) do if not self.Of[u.Id] then self:Assign(u, main) end end
+	for _, unit in ipairs(free) do if not self.Of[unit.Id] then self:Assign(unit, main) end end
 
 	if cur then
-		local _, need, e = self:Utility(cur, off, w, cur.MArmy)
+		local _, need, enemyValue = self:Utility(cur, off, w, cur.MArmy)
 		if main.State == "stage" and not cur.Hunt and self:ThreatAt(w, main.Rally) > max(main.Cost, 1) * 0.8 then
 			main.Rally, main.RallyZone = self:RallyFor(cur, w, main.Cost) -- a stronger enemy is coming to the staging area
 			stats.RallyMoves = stats.RallyMoves + 1
@@ -334,34 +334,34 @@ function G:PhaseMain(t)
 			-- counts as gathered and goes with the wave.
 			local scout
 			if cfg.Scout and not cur.Hunt then
-				for uId, u in pairs(main.Members) do if u.Class == "LT" and (not scout or uId < scout) then scout = uId end end
+				for uId, unit in pairs(main.Members) do if unit.Class == "LT" and (not scout or uId < scout) then scout = uId end end
 			end
 			main.Scout = scout
 			local got, gotN = 0, 0
-			for uId, u in pairs(main.Members) do
-				if uId == scout or D2(u.Pos, rally) < cfg.GatherR ^ 2 then got, gotN = got + u.Cost, gotN + 1 end
+			for uId, unit in pairs(main.Members) do
+				if uId == scout or D2(unit.Pos, rally) < cfg.GatherR ^ 2 then got, gotN = got + unit.Cost, gotN + 1 end
 			end
-			local open = e <= 0 and cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
+			local open = enemyValue <= 0 and cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
 			if open and main.N > 0 then got, gotN = main.Cost, main.N end
 			local force = cfg.ForceProgress and w.AtCap and not open and got > 0 and gotN >= min(2, main.N) and got < need
 				and now - (main.LastGo or main.Since) > cfg.NoProgress
 			if force or (got >= need and gotN >= min(2, main.N) and (open or got >= 0.75 * main.Cost or now - main.Since > cfg.StageMax)) then
 				main.State, main.LaunchCost, main.Wave, main.GoSince = "go", got, {}, now
 				main.K0, main.L0 = stats.KilledCost, stats.LostCost
-				for uId, u in pairs(main.Members) do if open or uId == scout or D2(u.Pos, rally) < cfg.GatherR ^ 2 then main.Wave[uId] = true end end
+				for uId, unit in pairs(main.Members) do if open or uId == scout or D2(unit.Pos, rally) < cfg.GatherR ^ 2 then main.Wave[uId] = true end end
 				-- The launch, for the commander's strikes (sv_strike.lua): where, what the enemy there is worth, and from where.
-				if not open and cur.Pos then t.Strike = { X = cur.Pos.x, Y = cur.Pos.y, Z = cur.Pos.z or 0, Value = e, RX = rally and rally.x, RY = rally and rally.y } end
+				if not open and cur.Pos then t.Strike = { X = cur.Pos.x, Y = cur.Pos.y, Z = cur.Pos.z or 0, Value = enemyValue, RX = rally and rally.x, RY = rally and rally.y } end
 				main.Scout, main.LastGo, main.Forced = nil, now, force or nil
 				stats.Assaults = stats.Assaults + 1
 				if force then
 					stats.Forced = (stats.Forced or 0) + 1
 					main.Learn = false -- a launch under the threshold on purpose: it must not teach the threshold
-					self.Log(string.format("NO PROGRESS: assault %s with %d units anyway (%.0f vs est %.0f, at the unit cap)", tostring(cur.Name or cur.Id), gotN, got, e))
+					self.Log(string.format("NO PROGRESS: assault %s with %d units anyway (%.0f vs est %.0f, at the unit cap)", tostring(cur.Name or cur.Id), gotN, got, enemyValue))
 					self:Tell("forced", cur)
 				else
-					stats.MinLaunchRatio = min(stats.MinLaunchRatio, got / max(e, 1))
-					stats.MinLaunchMargin = min(stats.MinLaunchMargin or huge, got / max(e, 1) / self.Ratio) -- >= 1: never under the threshold
-					self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(cur.Name or cur.Id), gotN, got, e, got / max(e, 1)))
+					stats.MinLaunchRatio = min(stats.MinLaunchRatio, got / max(enemyValue, 1))
+					stats.MinLaunchMargin = min(stats.MinLaunchMargin or huge, got / max(enemyValue, 1) / self.Ratio) -- >= 1: never under the threshold
+					self.Log(string.format("ASSAULT %s with %d units (%.0f vs est %.0f, ratio %.2f)", tostring(cur.Name or cur.Id), gotN, got, enemyValue, got / max(enemyValue, 1)))
 					self:Tell("assault", cur)
 				end
 			end
@@ -377,11 +377,11 @@ function G:PhaseMain(t)
 				self:Tell("timeout", cur)
 			-- A forced wave (no progress) went in under strength on purpose: it falls back only once it has lost half of
 			-- what it launched with, not at once (live: the first forced wave turned back on the next think).
-			elseif (main.Forced and wave < (main.LaunchCost or 0) * 0.5) or (not main.Forced and wave < e * cfg.FallbackRatio) or not next(main.Wave) then -- an emptied wave regroups even against nothing
+			elseif (main.Forced and wave < (main.LaunchCost or 0) * 0.5) or (not main.Forced and wave < enemyValue * cfg.FallbackRatio) or not next(main.Wave) then -- an emptied wave regroups even against nothing
 				main.State, main.Since, main.Wave = "stage", now, nil
 				stats.Fallbacks = stats.Fallbacks + 1
 				self:EndAssault(main, false)
-				self.Log(string.format("fall back from %s to regroup (%.0f left vs %.0f)", tostring(cur.Name or cur.Id), wave, e))
+				self.Log(string.format("fall back from %s to regroup (%.0f left vs %.0f)", tostring(cur.Name or cur.Id), wave, enemyValue))
 				self:Tell("fallback", cur)
 			end
 		end
@@ -392,84 +392,84 @@ function G:PhaseOrders(t)
 	local w, cfg, stats, units, out, zById, res, main, resPos = t.W, t.Cfg, t.Stats, t.Units, t.Out, t.ZById, t.Res, t.Main, t.ResPos
 	-- Orders. A waiting unit (reserve, or staging) that a stronger enemy can reach falls back home instead of being
 	-- overrun where it stands: O(waiting units x (units + threats)), a few hundred distance checks.
-	local function Evade(u)
+	local function Evade(unit)
 		local near, mine = cfg.SafeNear ^ 2, 0
-		for _, o in ipairs(units) do if D2(o.Pos, u.Pos) < near then mine = mine + o.Cost end end
-		if self:ThreatAt(w, u.Pos) <= mine * cfg.EvadeRatio then return false end
+		for _, other in ipairs(units) do if D2(other.Pos, unit.Pos) < near then mine = mine + other.Cost end end
+		if self:ThreatAt(w, unit.Pos) <= mine * cfg.EvadeRatio then return false end
 		local close = cfg.EvadeFightD ^ 2
-		for _, t in ipairs(w.Threats or {}) do if t.Age < 3 and D2(t.Pos, u.Pos) < close then return false end end
-		if not (self.Last[u.Id] and self.Last[u.Id].Task == "evade") then stats.Evades = stats.Evades + 1 end
-		self:Order(out, u, "hold", nil, w.Home, 500, "evade")
+		for _, threat in ipairs(w.Threats or {}) do if threat.Age < 3 and D2(threat.Pos, unit.Pos) < close then return false end end
+		if not (self.Last[unit.Id] and self.Last[unit.Id].Task == "evade") then stats.Evades = stats.Evades + 1 end
+		self:Order(out, unit, "hold", nil, w.Home, 500, "evade")
 		return true
 	end
-	for _, gr in pairs(self.Groups) do
-		local z = gr.Target and zById[gr.Target]
+	for _, group in pairs(self.Groups) do
+		local zone = group.Target and zById[group.Target]
 		-- Combined arms: a wave that has direct-fire vehicles keeps its artillery back on the rally side of the objective
 		-- (SupportD away), firing onto it, instead of driving the SPGs into the zone with the rest.
 		local line = false
-		if gr == main and z and main.State == "go" and cfg.Support then
-			for uId, u in pairs(gr.Members) do if main.Wave[uId] and u.Class ~= "SPG" and u.Class ~= "INF" then line = true break end end
+		if group == main and zone and main.State == "go" and cfg.Support then
+			for uId, unit in pairs(group.Members) do if main.Wave[uId] and unit.Class ~= "SPG" and unit.Class ~= "INF" then line = true break end end
 		end
 		-- Formations: the staging body forms a line abreast at the rally facing the objective; the assault wave a wedge on
 		-- the objective, point toward the enemy. Support SPGs and the scout keep their own posts; hunts stay loose.
 		local rank, nForm, fx, fy = nil, 0, 0, 0
-		if gr == main and z and main.Rally and (cfg.FormLine or cfg.FormWedge) and not z.Hunt then
-			fx, fy = z.Pos.x - main.Rally.x, z.Pos.y - main.Rally.y
-			local l = max(sqrt(fx * fx + fy * fy), 1)
-			fx, fy = fx / l, fy / l
+		if group == main and zone and main.Rally and (cfg.FormLine or cfg.FormWedge) and not zone.Hunt then
+			fx, fy = zone.Pos.x - main.Rally.x, zone.Pos.y - main.Rally.y
+			local len = max(sqrt(fx * fx + fy * fy), 1)
+			fx, fy = fx / len, fy / len
 			rank = {}
 			if main.State == "go" then
-				nForm = RankByCost(gr.Members, function(uId, u) return main.Wave[uId] and not (line and u.Class == "SPG") end, rank)
+				nForm = RankByCost(group.Members, function(uId, unit) return main.Wave[uId] and not (line and unit.Class == "SPG") end, rank)
 			else
-				nForm = RankByCost(gr.Members, function(uId) return uId ~= main.Scout end, rank)
+				nForm = RankByCost(group.Members, function(uId) return uId ~= main.Scout end, rank)
 			end
 		end
-		for uId, u in pairs(gr.Members) do
-			if gr == res then if not Evade(u) then self:Order(out, u, "hold", nil, resPos, 350, "reserve") end
-			elseif gr.Task == "defend" then
-				local p = z.Pos
-				if z.ThreatPos then
-					local dxValue, dyValue = z.ThreatPos.x - p.x, z.ThreatPos.y - p.y
-					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
-					p = { x = p.x + dxValue / l * z.Radius * 0.55, y = p.y + dyValue / l * z.Radius * 0.55, z = p.z }
+		for uId, unit in pairs(group.Members) do
+			if group == res then if not Evade(unit) then self:Order(out, unit, "hold", nil, resPos, 350, "reserve") end
+			elseif group.Task == "defend" then
+				local p = zone.Pos
+				if zone.ThreatPos then
+					local dxValue, dyValue = zone.ThreatPos.x - p.x, zone.ThreatPos.y - p.y
+					local len = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
+					p = { x = p.x + dxValue / len * zone.Radius * 0.55, y = p.y + dyValue / len * zone.Radius * 0.55, z = p.z }
 				end
-				self:Order(out, u, "defend", z, p, z.Radius * 0.3, "defend")
-			elseif gr.Task == "pressure" then self:Order(out, u, "capture", z, z.Pos, z.Radius * 0.3, "pressure")
-			elseif gr == main then
-				if line and u.Class == "SPG" and main.Wave[uId] and not z.Hunt then
-					local from = main.Rally or u.Pos
-					local dxValue, dyValue = from.x - z.Pos.x, from.y - z.Pos.y
-					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
-					local k = min(cfg.SupportD, l) / l
-					local n = #out
-					self:Order(out, u, "hold", z, { x = z.Pos.x + dxValue * k, y = z.Pos.y + dyValue * k, z = z.Pos.z }, 300, "support")
-					if #out > n then stats.Supports = stats.Supports + 1 end
-				elseif z and main.State == "go" and main.Wave[uId] then
-					local typeValue = z.Owner == 1 and "defend" or z.Contact > 0 and "attack" or "capture"
-					local k = cfg.FormWedge and rank and rank[uId]
-					if k then
-						local cx, cy = z.Pos.x + fx * z.Radius * 0.2, z.Pos.y + fy * z.Radius * 0.2 -- the point just past the centre
+				self:Order(out, unit, "defend", zone, p, zone.Radius * 0.3, "defend")
+			elseif group.Task == "pressure" then self:Order(out, unit, "capture", zone, zone.Pos, zone.Radius * 0.3, "pressure")
+			elseif group == main then
+				if line and unit.Class == "SPG" and main.Wave[uId] and not zone.Hunt then
+					local from = main.Rally or unit.Pos
+					local dxValue, dyValue = from.x - zone.Pos.x, from.y - zone.Pos.y
+					local len = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
+					local scale = min(cfg.SupportD, len) / len
+					local before = #out
+					self:Order(out, unit, "hold", zone, { x = zone.Pos.x + dxValue * scale, y = zone.Pos.y + dyValue * scale, z = zone.Pos.z }, 300, "support")
+					if #out > before then stats.Supports = stats.Supports + 1 end
+				elseif zone and main.State == "go" and main.Wave[uId] then
+					local typeValue = zone.Owner == 1 and "defend" or zone.Contact > 0 and "attack" or "capture"
+					local slot = cfg.FormWedge and rank and rank[uId]
+					if slot then
+						local cx, cy = zone.Pos.x + fx * zone.Radius * 0.2, zone.Pos.y + fy * zone.Radius * 0.2 -- the point just past the centre
 						-- The last row stays inside the zone (0.8 of its radius), or the rear of the wedge could never capture.
-						local sp = min(cfg.FormSpacing, z.Radius * 0.8 / max(math.floor(nForm / 2), 1))
-						local x, y = Gen.Slot("wedge", cx, cy, fx, fy, k, nForm, sp)
-						self:Order(out, u, typeValue, z, { x = x, y = y, z = z.Pos.z }, 0, "assault")
+						local sp = min(cfg.FormSpacing, zone.Radius * 0.8 / max(math.floor(nForm / 2), 1))
+						local x, y = Gen.Slot("wedge", cx, cy, fx, fy, slot, nForm, sp)
+						self:Order(out, unit, typeValue, zone, { x = x, y = y, z = zone.Pos.z }, 0, "assault")
 					else
-						self:Order(out, u, typeValue, z, z.Pos, z.Radius * 0.35, "assault", z.Hunt and (z.Player and cfg.HuntPlayerTol or cfg.HuntTol) or nil)
+						self:Order(out, unit, typeValue, zone, zone.Pos, zone.Radius * 0.35, "assault", zone.Hunt and (zone.Player and cfg.HuntPlayerTol or cfg.HuntTol) or nil)
 					end
-				elseif Evade(u) then -- a stronger enemy within reach: Evade ordered it home
-				elseif z and main.State == "stage" and uId == main.Scout and main.Rally then
-					local dxValue, dyValue = main.Rally.x - z.Pos.x, main.Rally.y - z.Pos.y
-					local l = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
-					local k = min(cfg.ScoutD, l * 0.6) / l
-					local n = #out
-					self:Order(out, u, "hold", z, { x = z.Pos.x + dxValue * k, y = z.Pos.y + dyValue * k, z = z.Pos.z }, 300, "scout")
-					if #out > n then stats.Scouts = stats.Scouts + 1 end
+				elseif Evade(unit) then -- a stronger enemy within reach: Evade ordered it home
+				elseif zone and main.State == "stage" and uId == main.Scout and main.Rally then
+					local dxValue, dyValue = main.Rally.x - zone.Pos.x, main.Rally.y - zone.Pos.y
+					local len = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
+					local scale = min(cfg.ScoutD, len * 0.6) / len
+					local before = #out
+					self:Order(out, unit, "hold", zone, { x = zone.Pos.x + dxValue * scale, y = zone.Pos.y + dyValue * scale, z = zone.Pos.z }, 300, "scout")
+					if #out > before then stats.Scouts = stats.Scouts + 1 end
 				elseif cfg.FormLine and rank and rank[uId] then
 					-- The line stays inside the gather radius (0.8 of it each side), or its flanks would never count as gathered.
 					local sp = min(cfg.FormSpacing, 1.6 * cfg.GatherR / max(nForm - 1, 1))
 					local x, y = Gen.Slot("line", main.Rally.x, main.Rally.y, fx, fy, rank[uId], nForm, sp)
-					self:Order(out, u, "hold", main.RallyZone, { x = x, y = y, z = main.Rally.z or 0 }, 0, "stage")
-				else self:Order(out, u, "hold", main.RallyZone, main.Rally or resPos, 400, "stage") end
+					self:Order(out, unit, "hold", main.RallyZone, { x = x, y = y, z = main.Rally.z or 0 }, 0, "stage")
+				else self:Order(out, unit, "hold", main.RallyZone, main.Rally or resPos, 400, "stage") end
 			end
 		end
 	end
@@ -481,22 +481,22 @@ function G:PhasePurchase(t)
 	-- A contact's threat is its cost plus half its toll; byPly: the threat of contacts that have been killing us
 	-- (toll HuntMin+), which makes the plan "counter".
 	local threat, cover, byPly, tollMin = {}, {}, {}, self.Cfg.HuntMin
-	for _, t in ipairs(w.Threats or {}) do
-		local v = t.Cost + 0.5 * (t.Toll or 0)
-		threat[t.Cls] = (threat[t.Cls] or 0) + v
-		if (t.Toll or 0) >= tollMin then byPly[t.Cls] = (byPly[t.Cls] or 0) + v end
+	for _, contact in ipairs(w.Threats or {}) do
+		local value = contact.Cost + 0.5 * (contact.Toll or 0)
+		threat[contact.Cls] = (threat[contact.Cls] or 0) + value
+		if (contact.Toll or 0) >= tollMin then byPly[contact.Cls] = (byPly[contact.Cls] or 0) + value end
 	end
-	for _, u in ipairs(units) do
-		if not u.Busy then for c in pairs(threat) do cover[c] = (cover[c] or 0) + u.Cost * Gen.Eff(u.Class, c) * 2 end end
+	for _, unit in ipairs(units) do
+		if not unit.Busy then for cls in pairs(threat) do cover[cls] = (cover[cls] or 0) + unit.Cost * Gen.Eff(unit.Class, cls) * 2 end end
 	end
 	local wantCls, gap = nil, 0
-	for _, c in ipairs(Gen.Classes) do
-		local d = (threat[c] or 0) - (cover[c] or 0)
-		if d > gap then wantCls, gap = c, d end
+	for _, cls in ipairs(Gen.Classes) do
+		local deficit = (threat[cls] or 0) - (cover[cls] or 0)
+		if deficit > gap then wantCls, gap = cls, deficit end
 	end
 	if not wantCls then
 		local mix, top = cur and cur.EnemyCls or {}, 0
-		for c, v in pairs(mix) do if v > top then wantCls, top = c, v end end
+		for cls, share in pairs(mix) do if share > top then wantCls, top = cls, share end end
 		wantCls = wantCls or "light"
 	end
 	local opts = {}
@@ -507,9 +507,9 @@ function G:PhasePurchase(t)
 	end
 	-- Drawn once per WantHold s while the main threat class stays the same (and the force can still be fielded).
 	local want, now, held = nil, w.Now or 0, self.WantHeld
-	local at = self.WantAt or -huge
-	if held and self.WantHeldCls == wantCls and now >= at and now - at < self.Cfg.WantHold then
-		for _, o in ipairs(opts) do if o.Key == held then want = held break end end
+	local lastWantAt = self.WantAt or -huge
+	if held and self.WantHeldCls == wantCls and now >= lastWantAt and now - lastWantAt < self.Cfg.WantHold then
+		for _, option in ipairs(opts) do if option.Key == held then want = held break end end
 	end
 	if not want then
 		want = Gen.Counter:Choose(VS[wantCls], opts)
@@ -520,7 +520,7 @@ function G:PhasePurchase(t)
 	local try = self.Try
 	if try and not try.Result and cur and try.Zone == cur.Id then
 		local fieldable = false
-		for _, o in ipairs(opts) do if o.Key == try.Key then fieldable = true break end end
+		for _, option in ipairs(opts) do if option.Key == try.Key then fieldable = true break end end
 		if try.Fix and fieldable then want = try.Key elseif want then try.Key = want end
 	end
 	t.Threat, t.ByPly, t.Want, t.WantCls, t.Gap = threat, byPly, want, wantCls, gap

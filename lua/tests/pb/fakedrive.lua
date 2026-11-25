@@ -8,14 +8,14 @@ local PLATE = "models/hunter/plates/plate1x2.mdl"
 local function BuildUnit(state)
 	local ground = PBTest.Spot()
 	local bp = PBTest.SpawnProp(state, ground + Vector(0, 0, 40), Angle(0, 30, 0), PLATE)
-	local a = PBTest.SpawnProp(state, bp:LocalToWorld(Vector(30, 10, 20)), bp:LocalToWorldAngles(Angle(0, 15, 0)))
-	local b = PBTest.SpawnProp(state, bp:LocalToWorld(Vector(-35, -12, 25)), bp:LocalToWorldAngles(Angle(5, -40, 10)))
-	local c = PBTest.SpawnProp(state, a:LocalToWorld(Vector(0, 0, 30)), a:GetAngles())
-	c:SetParent(a)
-	local unit = setmetatable({ Alive = true, Baseplate = bp, Ents = { bp, a, b, c }, Footprint = 150, MassNow = 20000,
+	local partA = PBTest.SpawnProp(state, bp:LocalToWorld(Vector(30, 10, 20)), bp:LocalToWorldAngles(Angle(0, 15, 0)))
+	local partB = PBTest.SpawnProp(state, bp:LocalToWorld(Vector(-35, -12, 25)), bp:LocalToWorldAngles(Angle(5, -40, 10)))
+	local child = PBTest.SpawnProp(state, partA:LocalToWorld(Vector(0, 0, 30)), partA:GetAngles())
+	child:SetParent(partA)
+	local unit = setmetatable({ Alive = true, Baseplate = bp, Ents = { bp, partA, partB, child }, Footprint = 150, MassNow = 20000,
 		Wheeled = false }, PB.Units.Meta)
 	unit.FakeModel = function() return PB.FakeDrive.Model(300, 20000, true, 120, 70) end
-	return unit, bp, a, b, c
+	return unit, bp, partA, partB, child
 end
 
 -- Worst position (u) and angle (deg) error of the free parts against their recorded offsets from the baseplate.
@@ -42,12 +42,12 @@ return {
 			name = "Takeover records the free parts only and freezes them",
 			when = function() return PB.FakeDrive ~= nil and PB.Units.Meta.FakeBegin ~= nil end,
 			func = function(state)
-				local unit, _, _, _, c = BuildUnit(state)
+				local unit, _, _, _, child = BuildUnit(state)
 				state.Unit = unit
 				expect(unit:FakeBegin(CurTime())).to.beTrue()
 				expect(#unit.FakeSet).to.equal(3)
 				for _, part in ipairs(unit.FakeSet) do
-					expect(part.E).notTo.equal(c)
+					expect(part.E).notTo.equal(child)
 					expect(part.E:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
 				end
 			end,
@@ -56,9 +56,9 @@ return {
 			name = "Driving keeps every part's offset from the pitched and rolled baseplate",
 			when = function() return PB.FakeDrive ~= nil and PB.Units.Meta.FakeBegin ~= nil end,
 			func = function(state)
-				local unit, bp, a, _, c = BuildUnit(state)
+				local unit, bp, partA, _, child = BuildUnit(state)
 				state.Unit = unit
-				local cLocal = a:WorldToLocal(c:GetPos())
+				local cLocal = partA:WorldToLocal(child:GetPos())
 				local now = CurTime()
 				expect(unit:FakeBegin(now)).to.beTrue()
 				local start = bp:GetPos()
@@ -75,23 +75,23 @@ return {
 					expect(angErr).to.beLessThan(0.5)
 				end
 				expect(bp:GetPos():Distance(start)).to.beGreaterThan(5)
-				expect(a:WorldToLocal(c:GetPos()):Distance(cLocal)).to.beLessThan(0.5) -- the parented part rode along
+				expect(partA:WorldToLocal(child:GetPos()):Distance(cLocal)).to.beLessThan(0.5) -- the parented part rode along
 			end,
 		},
 		{
 			name = "Hand-back unfreezes every part PB froze and leaves a part frozen before the takeover frozen",
 			when = function() return PB.FakeDrive ~= nil and PB.Units.Meta.FakeBegin ~= nil end,
 			func = function(state)
-				local unit, bp, a, b = BuildUnit(state)
+				local unit, bp, partA, partB = BuildUnit(state)
 				state.Unit = unit
 				bp:GetPhysicsObject():EnableMotion(true) -- a driving vehicle: free parts move, one was frozen by its owner
-				a:GetPhysicsObject():EnableMotion(true)
+				partA:GetPhysicsObject():EnableMotion(true)
 				expect(unit:FakeBegin(CurTime())).to.beTrue()
 				unit:FakeEnd()
 				expect(unit.Fake).to.beFalse()
 				expect(bp:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
-				expect(a:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
-				expect(b:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
+				expect(partA:GetPhysicsObject():IsMotionEnabled()).to.beTrue()
+				expect(partB:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
 			end,
 		},
 		{

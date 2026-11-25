@@ -7,24 +7,24 @@ local CurTime, IsValid = CurTime, IsValid
 local Inf = PB.Infantry
 local UP = Vector(0, 0, 1)
 
-local function Root(e)
+local function Root(ent)
 	for _ = 1, 8 do
-		local p = e:GetParent()
-		if not IsValid(p) then break end
-		e = p
+		local parent = ent:GetParent()
+		if not IsValid(parent) then break end
+		ent = parent
 	end
-	return e
+	return ent
 end
 
 -- Players' contraptions: the one a player sits in, plus big or armed ACF contraptions they own (CFW data; optional,
 -- pcall).
 local PlayerTargets, NextPlayerScan = {}, 0
-function Inf.ConOf(e) local ok, con = pcall(e.CFW_GetContraption, e) return ok and con or nil end
+function Inf.ConOf(ent) local ok, con = pcall(ent.CFW_GetContraption, ent) return ok and con or nil end
 --- Armed: an ACF ammo crate with rounds left, on a contraption that has a gun or a rack to fire them.
 function Inf.ConArmed(con)
-	local by = istable(con.entsbyclass) and con.entsbyclass
-	if not (by and (by.acf_gun or by.acf_rack) and by.acf_ammo) then return false end
-	for crate in pairs(by.acf_ammo) do
+	local byClass = istable(con.entsbyclass) and con.entsbyclass
+	if not (byClass and (byClass.acf_gun or byClass.acf_rack) and byClass.acf_ammo) then return false end
+	for crate in pairs(byClass.acf_ammo) do
 		if IsValid(crate) and (tonumber(crate.Amount) or 0) > 0 then return true end
 	end
 	return false
@@ -44,23 +44,23 @@ function Inf.PlayerTargets(now)
 		PlayerTargets[#PlayerTargets + 1] = { Key = con, Ent = Root(ent), Ply = ply, Con = con, Role = mass >= 20000 and "MBT" or "LT",
 			Value = math.Clamp(mass / 100, 40, 500) * (manned and 1.5 or 1), Escorts = 0, Manned = manned, Armed = armed }
 	end
-	for _, p in ipairs(player.GetAll()) do
-		local veh = p:Alive() and p:InVehicle() and p:GetVehicle()
+	for _, ply in ipairs(player.GetAll()) do
+		local veh = ply:Alive() and ply:InVehicle() and ply:GetVehicle()
 		local con = IsValid(veh) and Inf.ConOf(veh)
-		if con then Add(con, veh, p, true) end
+		if con then Add(con, veh, ply, true) end
 	end
 	if CFW and istable(CFW.Contraptions) then
-		local n = 0
+		local count = 0
 		for con in pairs(CFW.Contraptions) do
-			n = n + 1
-			if n > 256 then break end
-			local e = istable(con.ents) and next(con.ents)
-			local owner = IsValid(e) and e.CPPIGetOwner and e:CPPIGetOwner()
+			count = count + 1
+			if count > 256 then break end
+			local ent = istable(con.ents) and next(con.ents)
+			local owner = IsValid(ent) and ent.CPPIGetOwner and ent:CPPIGetOwner()
 			if IsValid(owner) and owner:IsPlayer() and not seen[con] and istable(con.entsbyclass) then
 				local armed = Inf.ConArmed(con)
 				if armed or (tonumber(con.totalMass) or 0) >= 3000
 					and (con.entsbyclass.acf_engine or con.entsbyclass.acf_gun or con.entsbyclass.acf_turret) then
-					Add(con, e, owner, false, armed)
+					Add(con, ent, owner, false, armed)
 				end
 			end
 		end
@@ -68,60 +68,60 @@ function Inf.PlayerTargets(now)
 	return PlayerTargets
 end
 
---- Whether Base's side fights player contraption T: its owner is hostile to Base, or (pb_armed_hostile) it is armed
+--- Whether Base's side fights player contraption target: its owner is hostile to Base, or (pb_armed_hostile) it is armed
 --- and its owner has joined no side. Owners in a side are fought by the sides hostile to theirs, as players are.
 --- Never while NPCs ignore its owner (PB.IgnoresPlayer).
-function Inf.ConHostileTo(t, base)
-	local ply = t.Ply
+function Inf.ConHostileTo(target, base)
+	local ply = target.Ply
 	if not IsValid(ply) or PB.IgnoresPlayer(ply) then return false end
 	if PB.PlayerHostileTo(ply, base) then return true end
-	return t.Armed and PB.CV.ArmedHostile:GetBool() and not PB.PlayerBase(ply) or false
+	return target.Armed and PB.CV.ArmedHostile:GetBool() and not PB.PlayerBase(ply) or false
 end
 
 -- Attribution: which infantry weapon hurt a PB unit (guided missile or ACF SWEP), so kills can be credited ------------
-local function InfantryKind(infl, att)
-	if IsValid(infl) and infl.PB_ATMissile then return "missile", infl.PB_ATM, infl.PB_ATM and infl.PB_ATM.Squad end
-	local own = IsValid(infl) and (infl.Owner or infl:GetOwner())
-	local squad = IsValid(own) and own.PB_Squad or IsValid(att) and att.PB_Squad
+local function InfantryKind(inflictor, attacker)
+	if IsValid(inflictor) and inflictor.PB_ATMissile then return "missile", inflictor.PB_ATM, inflictor.PB_ATM and inflictor.PB_ATM.Squad end
+	local own = IsValid(inflictor) and (inflictor.Owner or inflictor:GetOwner())
+	local squad = IsValid(own) and own.PB_Squad or IsValid(attacker) and attacker.PB_Squad
 	if not squad then return end
-	local class = IsValid(infl) and infl:GetClass() or ""
+	local class = IsValid(inflictor) and inflictor:GetClass() or ""
 	-- ACF SWEP rounds name the weapon or the pack's acf_missile (gone already when its HEAT jet lands, so a launch in
 	-- the last 8 s counts too); anything else a soldier does is HL2 small arms.
-	local shooter = IsValid(own) and own or att
-	local sm = IsValid(infl) and infl.PB_ATM or IsValid(shooter) and shooter.PB_SwepM
-	if sm and CurTime() - sm.Born > 8 then sm = nil end
-	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and sm) then return "swep", sm, squad end
+	local shooter = IsValid(own) and own or attacker
+	local atMissile = IsValid(inflictor) and inflictor.PB_ATM or IsValid(shooter) and shooter.PB_SwepM
+	if atMissile and CurTime() - atMissile.Born > 8 then atMissile = nil end
+	if class == "acf_missile" or string.sub(class, 1, 10) == "weapon_acf" or (class == "" and atMissile) then return "swep", atMissile, squad end
 	return "smallarms", nil, squad
 end
 
 local function Amount(result)
 	if not (istable(result) and result.Compute) then return 0 end
-	local ok, r = pcall(result.Compute, result)
-	return ok and istable(r) and tonumber(r.Damage) or 0
+	local ok, computed = pcall(result.Compute, result)
+	return ok and istable(computed) and tonumber(computed.Damage) or 0
 end
 
 hook.Add("ACF_OnDamageEntity", "PB_InfantryAT", function(ent, result, dmgInfo)
-	local u = ent.PB_Unit
-	if not (u and u.Alive and dmgInfo and dmgInfo.GetInflictor) then return end
-	local kind, m, squad = InfantryKind(dmgInfo:GetInflictor(), dmgInfo.GetAttacker and dmgInfo:GetAttacker())
+	local unit = ent.PB_Unit
+	if not (unit and unit.Alive and dmgInfo and dmgInfo.GetInflictor) then return end
+	local kind, missile, squad = InfantryKind(dmgInfo:GetInflictor(), dmgInfo.GetAttacker and dmgInfo:GetAttacker())
 	if not kind then return end
 	local dmg = Amount(result)
-	if kind ~= "smallarms" then u.InfHit, u.InfHitBy, u.InfHitM = kind, squad and "s" .. tostring(squad.Id), m end
-	if m then
-		m.Dmg = m.Dmg + dmg
-		if m.Squad then m.Squad.ATDmg = (m.Squad.ATDmg or 0) + dmg end -- squad composition score (Inf.ComposeAT)
+	if kind ~= "smallarms" then unit.InfHit, unit.InfHitBy, unit.InfHitM = kind, squad and "s" .. tostring(squad.Id), missile end
+	if missile then
+		missile.Dmg = missile.Dmg + dmg
+		if missile.Squad then missile.Squad.ATDmg = (missile.Squad.ATDmg or 0) + dmg end -- squad composition score (Inf.ComposeAT)
 	end
-	hook.Run("PB_ATDamage", u, kind, dmg)
+	hook.Run("PB_ATDamage", unit, kind, dmg)
 end)
 
-hook.Add("PB_UnitDied", "PB_InfantryAT", function(u)
-	if not (u.InfHit and u.InfHitBy ~= nil and u.LastBy == u.InfHitBy) then return end -- the squad hit it last
-	local m = u.InfHitM
-	if m then
-		m.Killed = true
-		if m.Squad then m.Squad.ATKills = (m.Squad.ATKills or 0) + 1 end
+hook.Add("PB_UnitDied", "PB_InfantryAT", function(unit)
+	if not (unit.InfHit and unit.InfHitBy ~= nil and unit.LastBy == unit.InfHitBy) then return end -- the squad hit it last
+	local missile = unit.InfHitM
+	if missile then
+		missile.Killed = true
+		if missile.Squad then missile.Squad.ATKills = (missile.Squad.ATKills or 0) + 1 end
 	end
-	hook.Run("PB_ATKill", u, u.InfHit)
+	hook.Run("PB_ATKill", unit, unit.InfHit)
 end)
 
 -- Hunting: squads go after lone hostile vehicles on purpose (owner: little units deliberately kill solo big units) ------
@@ -138,26 +138,26 @@ function Inf.Hunt(squad, now, radius)
 	if not (from and Inf.ATTargets) then return false end
 	local anchor = squad.HuntAnchor or from
 	local leash2 = (radius + HUNT_LEASH) ^ 2
-	local best, bestS
-	for _, t in ipairs(Inf.ATTargets(now)) do
-		local esc = t.Escorts or 0
-		if esc <= 1 and t.P and t.P:DistToSqr(anchor) < leash2 and Inf.ATHostile(squad, t) then
-			local d = t.P:Distance(from)
-			local s = d < radius and (t.Value or 100) / (1 + esc) * (1 - 0.5 * d / radius)
-			if s and (not bestS or s > bestS) then best, bestS = t, s end
+	local best, bestScore
+	for _, target in ipairs(Inf.ATTargets(now)) do
+		local escorts = target.Escorts or 0
+		if escorts <= 1 and target.P and target.P:DistToSqr(anchor) < leash2 and Inf.ATHostile(squad, target) then
+			local dist = target.P:Distance(from)
+			local score = dist < radius and (target.Value or 100) / (1 + escorts) * (1 - 0.5 * dist / radius)
+			if score and (not bestScore or score > bestScore) then best, bestScore = target, score end
 		end
 	end
 	if not best then squad.HuntAnchor = nil return false end
 	squad.HuntAnchor = anchor
 	local away = Vector(from.x - best.P.x, from.y - best.P.y, 0)
-	local l = away:Length()
-	local stand = math.min(PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), best.Role), l)
-	local goal = l > 1 and best.P + away * (stand / l) or from
-	local v = best.V
-	local spd = v and math.sqrt(v.x * v.x + v.y * v.y) or 0
+	local awayLen = away:Length()
+	local stand = math.min(PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), best.Role), awayLen)
+	local goal = awayLen > 1 and best.P + away * (stand / awayLen) or from
+	local vel = best.V
+	local spd = vel and math.sqrt(vel.x * vel.x + vel.y * vel.y) or 0
 	if spd > 150 then -- ambush: wait beside its predicted path (on the squad's side) instead of chasing it
-		local fut = best.P + Vector(v.x, v.y, 0) * math.min(6, l / spd)
-		local side = Vector(-v.y / spd, v.x / spd, 0)
+		local fut = best.P + Vector(vel.x, vel.y, 0) * math.min(6, awayLen / spd)
+		local side = Vector(-vel.y / spd, vel.x / spd, 0)
 		if side:Dot(from - fut) < 0 then side = -side end
 		goal = fut + side * PB.ATAim.Standoff(PB.CV.ATRange:GetFloat(), best.Role)
 	end
@@ -168,41 +168,41 @@ function Inf.Hunt(squad, now, radius)
 end
 
 -- Targets: { Key, Unit? , Ent?, Ply?, Con?, Role, Value, Escorts } ----------------------------------------------------
-local function TEnt(t) if t.Unit then return t.Unit.Baseplate end return t.Ent end
-local function TAlive(t)
-	if t.Unit then return t.Unit.Alive and IsValid(t.Unit.Baseplate) end
-	return IsValid(t.Ent) and (not t.Ply or IsValid(t.Ply))
+local function TEnt(target) if target.Unit then return target.Unit.Baseplate end return target.Ent end
+local function TAlive(target)
+	if target.Unit then return target.Unit.Alive and IsValid(target.Unit.Baseplate) end
+	return IsValid(target.Ent) and (not target.Ply or IsValid(target.Ply))
 end
-local function TPos(t) return TEnt(t):WorldSpaceCenter() + UP * 24 end -- the aim point; TState adds velocity
-local function TState(t)
-	local e = TEnt(t)
-	local ph = e:GetPhysicsObject()
-	return TPos(t), IsValid(ph) and ph:GetVelocity() or e:GetVelocity()
+local function TPos(target) return TEnt(target):WorldSpaceCenter() + UP * 24 end -- the aim point; TState adds velocity
+local function TState(target)
+	local ent = TEnt(target)
+	local ph = ent:GetPhysicsObject()
+	return TPos(target), IsValid(ph) and ph:GetVelocity() or ent:GetVelocity()
 end
-local function Hostile(squad, t)
+local function Hostile(squad, target)
 	local base = squad.Base
 	if not IsValid(base) then return false end
-	if t.Unit then return PB.BasesHostile(base, t.Unit.Base) end
-	return Inf.ConHostileTo(t, base)
+	if target.Unit then return PB.BasesHostile(base, target.Unit.Base) end
+	return Inf.ConHostileTo(target, base)
 end
 -- Every hostile-able target this second, with loneliness counted once (shared by all soldiers and missiles).
 local function BuildCands(now)
 	local out, units = {}, PB.Units.All()
-	for _, u in ipairs(units) do
+	for _, unit in ipairs(units) do
 		-- a unit in its own base safe zone takes no ACF damage (sv_factions.lua) and does not fire: no target, no threat
-		if u.Alive and u.Activated and IsValid(u.Baseplate) and u.Pos and not (u.InSafe and PB.CV.SafeZone:GetBool()) then
-			local t = u.PB_ATTarget or { Key = u, Unit = u, Role = u.Role, Value = u.Price or 150 }
-			u.PB_ATTarget = t
-			local e = 0
-			for _, o in ipairs(units) do
-				if o ~= u and o.Alive and o.Base == u.Base and o.Pos and o.Pos:DistToSqr(u.Pos) < 1500 * 1500 then e = e + 1 end
+		if unit.Alive and unit.Activated and IsValid(unit.Baseplate) and unit.Pos and not (unit.InSafe and PB.CV.SafeZone:GetBool()) then
+			local target = unit.PB_ATTarget or { Key = unit, Unit = unit, Role = unit.Role, Value = unit.Price or 150 }
+			unit.PB_ATTarget = target
+			local escorts = 0
+			for _, other in ipairs(units) do
+				if other ~= unit and other.Alive and other.Base == unit.Base and other.Pos and other.Pos:DistToSqr(unit.Pos) < 1500 * 1500 then escorts = escorts + 1 end
 			end
-			t.Escorts = e
-			out[#out + 1] = t
+			target.Escorts = escorts
+			out[#out + 1] = target
 		end
 	end
-	for _, t in ipairs(Inf.PlayerTargets(now)) do if TAlive(t) then out[#out + 1] = t end end
-	for _, t in ipairs(out) do t.P, t.V = TState(t) end
+	for _, target in ipairs(Inf.PlayerTargets(now)) do if TAlive(target) then out[#out + 1] = target end end
+	for _, target in ipairs(out) do target.P, target.V = TState(target) end
 	Inf.ATCands, Inf.ATCandsAt = out, now
 	return out
 end

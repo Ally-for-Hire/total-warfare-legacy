@@ -23,20 +23,20 @@ local Cells, Used = {}, {}
 local N, UsedN = 0, 0
 G.BuiltAt, G.Size, G.Builds = -math.huge, MIN_R + MARGIN, 0
 
-local function Key(cx, cy) return (cx + 32768) * 65536 + (cy + 32768) end
+local function Key(cellX, cellY) return (cellX + 32768) * 65536 + (cellY + 32768) end
 
-local function Put(k, r, a, px, py, pz)
+local function Put(kind, ref, aux, posX, posY, posZ)
 	-- A NaN or infinite position (a part ACF broke) has no cell: left out of this build rather than throwing out of it.
-	if px - px ~= 0 or py - py ~= 0 then return end
+	if posX - posX ~= 0 or posY - posY ~= 0 then return end
 	N = N + 1
-	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = k, r, a, px, py, pz
-	local s = G.Size
-	local ck = Key(floor(px / s), floor(py / s))
-	local b = Cells[ck]
-	if not b then b = { n = 0 } Cells[ck] = b end
-	if b.n == 0 then UsedN = UsedN + 1 Used[UsedN] = b end
-	b.n = b.n + 1
-	b[b.n] = N
+	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = kind, ref, aux, posX, posY, posZ
+	local cellSize = G.Size
+	local cellKey = Key(floor(posX / cellSize), floor(posY / cellSize))
+	local bucket = Cells[cellKey]
+	if not bucket then bucket = { n = 0 } Cells[cellKey] = bucket end
+	if bucket.n == 0 then UsedN = UsedN + 1 Used[UsedN] = bucket end
+	bucket.n = bucket.n + 1
+	bucket[bucket.n] = N
 end
 
 --- Largest query radius the grid answers (the engage range, at least MIN_R).
@@ -56,26 +56,26 @@ function G.Build(now, force)
 	G.Size = G.MaxRange() + MARGIN
 	local units = PB.Units and PB.Units.List
 	if units then
-		for _, u in ipairs(units) do
-			local p = u.Alive and u.Pos -- callers apply their own conditions (Activated, side, safe zone)
-			if p then Put(1, u, nil, p.x, p.y, p.z) end
+		for _, unit in ipairs(units) do
+			local pos = unit.Alive and unit.Pos -- callers apply their own conditions (Activated, side, safe zone)
+			if pos then Put(1, unit, nil, pos.x, pos.y, pos.z) end
 		end
 	end
-	local inf = PB.Infantry
-	if inf and inf.Squads then
-		for _, sq in ipairs(inf.Squads) do
-			for _, m in ipairs(sq.Members) do
-				if IsValid(m) then
-					local p = m:GetPos()
-					Put(2, m, sq, p.x, p.y, p.z)
+	local infantry = PB.Infantry
+	if infantry and infantry.Squads then
+		for _, squad in ipairs(infantry.Squads) do
+			for _, soldier in ipairs(squad.Members) do
+				if IsValid(soldier) then
+					local pos = soldier:GetPos()
+					Put(2, soldier, squad, pos.x, pos.y, pos.z)
 				end
 			end
 		end
 	end
 	for _, ply in ipairs(player.GetAll()) do
 		if ply:Alive() then
-			local p = ply:GetPos()
-			Put(3, ply, nil, p.x, p.y, p.z)
+			local pos = ply:GetPos()
+			Put(3, ply, nil, pos.x, pos.y, pos.z)
 		end
 	end
 	G.Count = N
@@ -84,26 +84,26 @@ end
 --- Fills Out with the slots of every entry that can be within R of (Px, Py) (a superset; see the header) and returns
 --- their number. R up to G.MaxRange() visits the 3x3 cells; a larger R visits ceil((R + MARGIN) / Size) rings (the
 --- header's argument with that many cells per axis), so the result is still a superset.
-function G.Near(px, py, r, out)
-	local s = G.Size
-	local cx, cy = floor(px / s), floor(py / s)
-	local lim = (r + MARGIN) * (r + MARGIN)
-	local span = r + MARGIN > s and math.ceil((r + MARGIN) / s) or 1
-	local k = 0
+function G.Near(pointX, pointY, radius, out)
+	local cellSize = G.Size
+	local cellX, cellY = floor(pointX / cellSize), floor(pointY / cellSize)
+	local limitSqr = (radius + MARGIN) * (radius + MARGIN)
+	local span = radius + MARGIN > cellSize and math.ceil((radius + MARGIN) / cellSize) or 1
+	local count = 0
 	for dx = -span, span do
 		for dy = -span, span do
-			local b = Cells[Key(cx + dx, cy + dy)]
-			if b then
-				for i = 1, b.n do
-					local slot = b[i]
-					local ex, ey = X[slot] - px, Y[slot] - py
-					if ex * ex + ey * ey <= lim then k = k + 1 out[k] = slot end
+			local bucket = Cells[Key(cellX + dx, cellY + dy)]
+			if bucket then
+				for i = 1, bucket.n do
+					local slot = bucket[i]
+					local relX, relY = X[slot] - pointX, Y[slot] - pointY
+					if relX * relX + relY * relY <= limitSqr then count = count + 1 out[count] = slot end
 				end
 			end
 		end
 	end
-	for i = k + 1, #out do out[i] = nil end
-	return k
+	for i = count + 1, #out do out[i] = nil end
+	return count
 end
 
 --- Forgets the last build (tests, or after teleporting many entities).

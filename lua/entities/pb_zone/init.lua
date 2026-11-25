@@ -3,10 +3,10 @@ AddCSLuaFile("shared.lua")
 AddCSLuaFile("cl_init.lua")
 include("shared.lua")
 
-function ENT:SpawnFunction(_, tr, className)
-	if not tr.Hit then return end
+function ENT:SpawnFunction(_, spawnTrace, className)
+	if not spawnTrace.Hit then return end
 	local ent = ents.Create(className)
-	ent:SetPos(tr.HitPos)
+	ent:SetPos(spawnTrace.HitPos)
 	ent:SetManual(true)
 	ent:Spawn()
 	ent:Activate()

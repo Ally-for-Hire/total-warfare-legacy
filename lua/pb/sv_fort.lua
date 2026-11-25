@@ -26,37 +26,37 @@ F.Next = F.Next or setmetatable({}, { __mode = "k" })
 F.RISE, F.SINK = 2, 60
 
 --- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil.
-function F.Crew(squads, owner, pos, r, hostile)
-	local r2 = r * r
-	for _, s in ipairs(squads) do
-		if s.Pos and not s.Bailed and s.Members and #s.Members > 0 and not hostile(owner, s.Base) and s.Pos:DistToSqr(pos) < r2 then return s end -- Bailed: prisoners, crews going home
+function F.Crew(squads, owner, pos, radius, hostile)
+	local radiusSqr = radius * radius
+	for _, squad in ipairs(squads) do
+		if squad.Pos and not squad.Bailed and squad.Members and #squad.Members > 0 and not hostile(owner, squad.Base) and squad.Pos:DistToSqr(pos) < radiusSqr then return squad end -- Bailed: prisoners, crews going home
 	end
 end
 
--- Raises E from F.SINK under ground G to G over F.RISE s.
-local function Rise(e, x, y, g)
-	local start, id = CurTime(), "PB_FortRise" .. e:EntIndex()
-	local ed = EffectData()
-	ed:SetOrigin(Vector(x, y, g))
-	ed:SetScale(1)
-	util.Effect("ThumperDust", ed, true, true)
+-- Raises ent from F.SINK under ground to ground over F.RISE s.
+local function Rise(ent, x, y, ground)
+	local start, id = CurTime(), "PB_FortRise" .. ent:EntIndex()
+	local effect = EffectData()
+	effect:SetOrigin(Vector(x, y, ground))
+	effect:SetScale(1)
+	util.Effect("ThumperDust", effect, true, true)
 	timer.Create(id, 0.1, F.RISE * 10 + 1, function()
-		if not IsValid(e) then timer.Remove(id) return end
-		local f = math.min((CurTime() - start) / F.RISE, 1)
-		e:SetPos(Vector(x, y, g - F.SINK * (1 - f)))
+		if not IsValid(ent) then timer.Remove(id) return end
+		local frac = math.min((CurTime() - start) / F.RISE, 1)
+		ent:SetPos(Vector(x, y, ground - F.SINK * (1 - frac)))
 	end)
 end
 
---- Slot I of a site's arc around Cx, Cy at radius R facing Yaw (degrees): X, Y and the piece's yaw.
-function F.Slot(i, cx, cy, r, yaw)
-	local k = math.floor(i / 2) * (i % 2 == 0 and 1 or -1)
-	local a = math.rad(yaw) + k * (F.LEN + F.GAP) / r
-	return cx + math.cos(a) * r, cy + math.sin(a) * r, math.deg(a) + 90
+--- Slot index of a site's arc around Cx, Cy at the given radius facing Yaw (degrees): X, Y and the piece's yaw.
+function F.Slot(index, cx, cy, radius, yaw)
+	local step = math.floor(index / 2) * (index % 2 == 0 and 1 or -1)
+	local angle = math.rad(yaw) + step * (F.LEN + F.GAP) / radius
+	return cx + math.cos(angle) * radius, cy + math.sin(angle) * radius, math.deg(angle) + 90
 end
 
---- Whether a site with N of Cap pieces builds one now (Cost: F.COST unless given).
-function F.Want(n, cap, points, now, nextAt, cost)
-	return n < cap and points >= (cost or F.COST) + F.RESERVE and now >= nextAt
+--- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given).
+function F.Want(count, cap, points, now, nextAt, cost)
+	return count < cap and points >= (cost or F.COST) + F.RESERVE and now >= nextAt
 end
 
 F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
@@ -68,44 +68,44 @@ F.Known = F.Known or {} -- { X, Y, Base, Until }
 
 --- Appends flat A* avoidances (sv_nav.lua NodePenalty) for the live known fields hostile to Base.
 function F.MineAvoid(known, base, avoid, now, hostile)
-	for _, k in ipairs(known) do
-		if k.Until > now and hostile(k.Base, base) then avoid[#avoid + 1] = { Vector(k.X, k.Y, 0), F.KNOWN_R * F.KNOWN_R, F.KNOWN_W, true } end
+	for _, field in ipairs(known) do
+		if field.Until > now and hostile(field.Base, base) then avoid[#avoid + 1] = { Vector(field.X, field.Y, 0), F.KNOWN_R * F.KNOWN_R, F.KNOWN_W, true } end
 	end
 end
 
 --- Index of the first of Mines that a vehicle of Base at X, Y, Z sets off, or nil.
-function F.Tripped(mines, x, y, z, base, r, hostile)
-	local r2 = r * r
-	for i, m in ipairs(mines) do
-		local dx, dy = m.X - x, m.Y - y
-		if dx * dx + dy * dy < r2 and math.abs(m.Z - z) < F.MINE_DZ and hostile(m.Base, base) then return i end
+function F.Tripped(mines, x, y, z, base, radius, hostile)
+	local radiusSqr = radius * radius
+	for i, mine in ipairs(mines) do
+		local dx, dy = mine.X - x, mine.Y - y
+		if dx * dx + dy * dy < radiusSqr and math.abs(mine.Z - z) < F.MINE_DZ and hostile(mine.Base, base) then return i end
 	end
 end
 
 local function MinesAt(site, owner)
-	local n = 0
-	for _, m in ipairs(F.Mines) do if m.Site == site and m.Base == owner then n = n + 1 end end
-	return n
+	local count = 0
+	for _, mine in ipairs(F.Mines) do if mine.Site == site and mine.Base == owner then count = count + 1 end end
+	return count
 end
 
-local function Lay(site, owner, x, y, g)
-	local e = ents.Create("prop_physics")
-	if not IsValid(e) then return end
-	e:SetModel(F.MINE_MODEL)
-	e:SetPos(Vector(x, y, g - 4))
-	e:Spawn()
-	e:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
-	local ph = e:GetPhysicsObject()
+local function Lay(site, owner, x, y, ground)
+	local ent = ents.Create("prop_physics")
+	if not IsValid(ent) then return end
+	ent:SetModel(F.MINE_MODEL)
+	ent:SetPos(Vector(x, y, ground - 4))
+	ent:Spawn()
+	ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+	local ph = ent:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
-	e:SetNW2Bool("PB_Mine", true)
-	e.PB_Mine = true
-	e:SetNW2Entity("PB_MineBase", owner) -- the war map tints it (cl_warmap.lua)
+	ent:SetNW2Bool("PB_Mine", true)
+	ent.PB_Mine = true
+	ent:SetNW2Entity("PB_MineBase", owner) -- the war map tints it (cl_warmap.lua)
 	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
 	local ply = site.IsPlayer and site:IsPlayer() and site or nil -- pb_mine: its kills are the player's (PB.DamageCredit)
-	F.Mines[#F.Mines + 1] = { Ent = e, Base = owner, Site = site, Ply = ply, X = x, Y = y, Z = g }
-	local ed = EffectData()
-	ed:SetOrigin(Vector(x, y, g))
-	util.Effect("ThumperDust", ed, true, true)
+	F.Mines[#F.Mines + 1] = { Ent = ent, Base = owner, Site = site, Ply = ply, X = x, Y = y, Z = ground }
+	local effect = EffectData()
+	effect:SetOrigin(Vector(x, y, ground))
+	util.Effect("ThumperDust", effect, true, true)
 end
 
 F.SAP_R = 220
@@ -121,14 +121,14 @@ local function Blow(i, defused)
 	local pos = m.Ent:GetPos() + Vector(0, 0, 8)
 	m.Ent:Remove()
 	if defused then
-		local ed = EffectData()
-		ed:SetOrigin(pos)
-		util.Effect("ThumperDust", ed, true, true)
+		local effect = EffectData()
+		effect:SetOrigin(pos)
+		util.Effect("ThumperDust", effect, true, true)
 	else
 		PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)
 	end
 	local now, known = CurTime(), F.Known
-	for i2 = #known, 1, -1 do if known[i2].Until <= now then table.remove(known, i2) end end
+	for index = #known, 1, -1 do if known[index].Until <= now then table.remove(known, index) end end
 	if #known >= F.KNOWN_MAX then table.remove(known, 1) end
 	known[#known + 1] = { X = m.X, Y = m.Y, Base = m.Base, Until = now + F.KNOWN_LIFE }
 end
@@ -151,11 +151,11 @@ function F.PlayerMine(ply)
 	if not ply:Alive() then return false, "You cannot dig a mine while you are down." end
 	if ply:InVehicle() then return false, "Get out of the vehicle to dig a mine in." end
 	if #F.Mines >= F.MINE_MAX then return false, "The map holds as many mines as it can." end
-	local tr = ply:GetEyeTrace()
-	local ok, why = F.CanPlace(tr.HitPos:Distance(ply:GetPos()), tr.HitWorld and tr.HitNormal.z > 0.7, side:GetPoints(), MinesAt(ply, side))
+	local trace = ply:GetEyeTrace()
+	local ok, why = F.CanPlace(trace.HitPos:Distance(ply:GetPos()), trace.HitWorld and trace.HitNormal.z > 0.7, side:GetPoints(), MinesAt(ply, side))
 	if not ok then return false, why end
-	if PB.Units.Wet(tr.HitPos.x, tr.HitPos.y, tr.HitPos.z, true) then return false, "Not in water." end
-	Lay(ply, side, tr.HitPos.x, tr.HitPos.y, tr.HitPos.z)
+	if PB.Units.Wet(trace.HitPos.x, trace.HitPos.y, trace.HitPos.z, true) then return false, "Not in water." end
+	Lay(ply, side, trace.HitPos.x, trace.HitPos.y, trace.HitPos.z)
 	return true
 end
 
@@ -167,16 +167,16 @@ function F.MineTick()
 		table.remove(mines, i)
 	end end
 	if #mines == 0 then return end
-	for _, u in ipairs(PB.Units.List or {}) do
-		local p = u.Alive and u.Pos
-		local i = p and F.Tripped(mines, p.x, p.y, p.z, u.Base, F.MINE_R, PB.BasesHostile)
+	for _, unit in ipairs(PB.Units.List or {}) do
+		local pos = unit.Alive and unit.Pos
+		local i = pos and F.Tripped(mines, pos.x, pos.y, pos.z, unit.Base, F.MINE_R, PB.BasesHostile)
 		if i then Blow(i) if #mines == 0 then return end end
 	end
 	for _, ply in ipairs(player.GetAll()) do
 		local side = ply:InVehicle() and PB.PlayerBase(ply)
 		if IsValid(side) then
-			local p = ply:GetVehicle():GetPos()
-			local i = F.Tripped(mines, p.x, p.y, p.z, side, F.MINE_R, PB.BasesHostile)
+			local pos = ply:GetVehicle():GetPos()
+			local i = F.Tripped(mines, pos.x, pos.y, pos.z, side, F.MINE_R, PB.BasesHostile)
 			if i then Blow(i) if #mines == 0 then return end end
 		end
 	end
@@ -193,89 +193,89 @@ end
 -- its blockers going with it; the site builds a new piece in its slot.
 F.BREAK_R, F.WRECK_LIFE, F.THROW = 160, 8, 450
 
---- The pieces of List within R of Pos.
-function F.Hit(list, pos, r)
-	local out, r2 = {}, r * r
-	for _, e in ipairs(list) do if IsValid(e) and e:GetPos():DistToSqr(pos) < r2 then out[#out + 1] = e end end
+--- The pieces of List within radius of Pos.
+function F.Hit(list, pos, radius)
+	local out, radiusSqr = {}, radius * radius
+	for _, ent in ipairs(list) do if IsValid(ent) and ent:GetPos():DistToSqr(pos) < radiusSqr then out[#out + 1] = ent end end
 	return out
 end
 
---- Wrecks every placed barrier within R of Pos.
-function F.Wreck(pos, r)
+--- Wrecks every placed barrier within radius of Pos.
+function F.Wreck(pos, radius)
 	for _, list in pairs(F.Pieces) do
-		for _, e in ipairs(F.Hit(list, pos, r)) do
-			if not e.PB_Wrecked then
-				e.PB_Wrecked = true
-				e:SetNW2Bool("PB_Fort", false)
-				local ph = e:GetPhysicsObject()
+		for _, ent in ipairs(F.Hit(list, pos, radius)) do
+			if not ent.PB_Wrecked then
+				ent.PB_Wrecked = true
+				ent:SetNW2Bool("PB_Fort", false)
+				local ph = ent:GetPhysicsObject()
 				if IsValid(ph) then
 					ph:EnableMotion(true)
-					local d = e:GetPos() - pos
-					d.z = math.abs(d.z) + 60
-					d:Normalize()
-					ph:ApplyForceCenter(d * ph:GetMass() * F.THROW)
+					local offset = ent:GetPos() - pos
+					offset.z = math.abs(offset.z) + 60
+					offset:Normalize()
+					ph:ApplyForceCenter(offset * ph:GetMass() * F.THROW)
 				end
-				SafeRemoveEntityDelayed(e, F.WRECK_LIFE)
+				SafeRemoveEntityDelayed(ent, F.WRECK_LIFE)
 			end
 		end
 	end
 end
 
 local function EnemyYaw(owner, pos)
-	local best, bd = nil, math.huge
-	for _, b in ipairs(PB.ActiveBases()) do
-		if PB.BasesHostile(owner, b) then
-			local d = b:GetPos():DistToSqr(pos)
-			if d < bd then best, bd = b:GetPos(), d end
+	local best, bestDistSqr = nil, math.huge
+	for _, base in ipairs(PB.ActiveBases()) do
+		if PB.BasesHostile(owner, base) then
+			local distSqr = base:GetPos():DistToSqr(pos)
+			if distSqr < bestDistSqr then best, bestDistSqr = base:GetPos(), distSqr end
 		end
 	end
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
 
-local function Build(site, owner, pos, r, cap, now, mineCap)
+local function Build(site, owner, pos, radius, cap, now, mineCap)
 	local list = Alive(site)
 	local cover, laid = F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, owner:GetPoints(), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
-	local crew = PB.Infantry and F.Crew(PB.Infantry.Squads or {}, owner, pos, r + 300, PB.BasesHostile)
+	local crew = PB.Infantry and F.Crew(PB.Infantry.Squads or {}, owner, pos, radius + 300, PB.BasesHostile)
 	if not crew then return end
 	F.Next[site] = now + F.EVERY
 	local yaw = EnemyYaw(owner, pos)
 	if not yaw then return end
-	local x, y, pyaw = F.Slot(mine and laid + 1 or #list + 1, pos.x, pos.y, mine and r + F.MINE_OUT or r, yaw)
-	local g = PB.Units.GroundAt(x, y, pos.z)
-	if not g or PB.Units.Wet(x, y, g, true) then return end
-	if mine then Lay(site, owner, x, y, g) return end
-	local e = ents.Create("prop_physics")
-	if not IsValid(e) then return end
-	e:SetModel(F.MODEL)
-	e:SetPos(Vector(x, y, g - F.SINK))
-	e:SetAngles(Angle(0, pyaw, 0))
-	e:Spawn()
-	Rise(e, x, y, g)
-	e:SetNW2Bool("PB_Fort", true) -- the war map draws it (cl_warmap.lua)
-	local ph = e:GetPhysicsObject()
+	local x, y, pyaw = F.Slot(mine and laid + 1 or #list + 1, pos.x, pos.y, mine and radius + F.MINE_OUT or radius, yaw)
+	local ground = PB.Units.GroundAt(x, y, pos.z)
+	if not ground or PB.Units.Wet(x, y, ground, true) then return end
+	if mine then Lay(site, owner, x, y, ground) return end
+	local ent = ents.Create("prop_physics")
+	if not IsValid(ent) then return end
+	ent:SetModel(F.MODEL)
+	ent:SetPos(Vector(x, y, ground - F.SINK))
+	ent:SetAngles(Angle(0, pyaw, 0))
+	ent:Spawn()
+	Rise(ent, x, y, ground)
+	ent:SetNW2Bool("PB_Fort", true) -- the war map draws it (cl_warmap.lua)
+	local ph = ent:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
-	e.PB_Fort = site
+	ent.PB_Fort = site
 	owner:SetPoints(owner:GetPoints() - F.COST)
-	list[#list + 1] = e
-	local ta = math.rad(pyaw)
-	local tx, ty = math.cos(ta) * F.LEN * 0.3, math.sin(ta) * F.LEN * 0.3
-	PB.Strike.Block(x + tx, y + ty, g + 20, F.BLOCK_R, e)
-	PB.Strike.Block(x - tx, y - ty, g + 20, F.BLOCK_R, e)
+	list[#list + 1] = ent
+	local radians = math.rad(pyaw)
+	local tx, ty = math.cos(radians) * F.LEN * 0.3, math.sin(radians) * F.LEN * 0.3
+	PB.Strike.Block(x + tx, y + ty, ground + 20, F.BLOCK_R, ent)
+	PB.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)
 end
 
 --- One pass over every held zone and active base.
 function F.Think(now)
-	for _, z in ipairs(PB.Zones and PB.Zones.All() or {}) do
-		local o = z:GetOwnerBase()
-		if IsValid(o) and not z:GetContested() then Build(z, o, z:GetPos(), z:GetRadius() * 0.6, F.PER_ZONE, now, F.MINES) end
+	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		local owner = zone:GetOwnerBase()
+		if IsValid(owner) and not zone:GetContested() then Build(zone, owner, zone:GetPos(), zone:GetRadius() * 0.6, F.PER_ZONE, now, F.MINES) end
 	end
-	for _, b in ipairs(PB.ActiveBases()) do Build(b, b, b:GetPos(), F.BASE_R, F.PER_BASE, now) end
+	for _, base in ipairs(PB.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now) end
 	local busy, squads = {}, PB.Infantry and PB.Infantry.Squads or {}
 	for i = #F.Mines, 1, -1 do
-		local s = F.Sapper(squads, F.Mines[i], PB.BasesHostile)
-		if s and not busy[s] then busy[s] = true Blow(i, true) end
+		local sapper = F.Sapper(squads, F.Mines[i], PB.BasesHostile)
+		if sapper and not busy[sapper] then busy[sapper] = true Blow(i, true) end
 	end
 end
 
@@ -294,13 +294,13 @@ function F.SiteRemoved(site)
 	local list = F.Pieces[site]
 	if not list then return end
 	F.Pieces[site], F.Next[site] = nil, nil
-	for _, e in ipairs(list) do if IsValid(e) then e:Remove() end end
+	for _, ent in ipairs(list) do if IsValid(ent) then ent:Remove() end end
 end
 
 if hook and hook.Add then
-	hook.Add("EntityRemoved", "PB_Fort", function(e) if F.Pieces[e] then F.SiteRemoved(e) end end)
-	hook.Add("EntityTakeDamage", "PB_Mines", function(e)
-		if not e.PB_Mine then return end
-		for i, m in ipairs(F.Mines) do if m.Ent == e then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == e then Blow(i) end end) return end end
+	hook.Add("EntityRemoved", "PB_Fort", function(ent) if F.Pieces[ent] then F.SiteRemoved(ent) end end)
+	hook.Add("EntityTakeDamage", "PB_Mines", function(ent)
+		if not ent.PB_Mine then return end
+		for i, m in ipairs(F.Mines) do if m.Ent == ent then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == ent then Blow(i) end end) return end end
 	end)
 end

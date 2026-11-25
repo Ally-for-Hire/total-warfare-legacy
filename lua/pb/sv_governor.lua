@@ -25,14 +25,14 @@ Gov.DECREASE, Gov.INCREASE, Gov.FLOOR = 0.75, 0.125, 0.25
 Gov.Scale = Gov.Scale or 1
 Gov.Log = Gov.Log or {}
 
-local CV = PB.CV.Governor
+local governorCvar = PB.CV.Governor
 
---- One window's verdict and the new scale. W = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
-function Gov.Decide(scale, w)
-	if not w or w.Ticks < 10 then return scale, "hold" end
-	local share = w.Slow / w.Ticks
-	local mean = w.SumMs / w.Ticks
-	if (not w.Unfocused and share > Gov.LAG_SHARE) or mean > w.Interval * Gov.LAG_MEAN then
+--- One window's verdict and the new scale. Window = { Ticks, Slow, SumMs, Interval (ms), Unfocused }. Pure (tested).
+function Gov.Decide(scale, window)
+	if not window or window.Ticks < 10 then return scale, "hold" end
+	local share = window.Slow / window.Ticks
+	local mean = window.SumMs / window.Ticks
+	if (not window.Unfocused and share > Gov.LAG_SHARE) or mean > window.Interval * Gov.LAG_MEAN then
 		return math.max(Gov.FLOOR, scale * Gov.DECREASE), "overloaded"
 	end
 	return math.min(1, scale + Gov.INCREASE), "healthy"
@@ -45,16 +45,16 @@ function Gov.LagMs() return Gov.LAG_MS end
 --- from scaling to nothing; an explicit pb_max_units 0 means no vehicles and stays 0.
 --- The map's size factor (PB.MapScale, sv_netcheck.lua NC.WarScale; 1 until the map is measured or with pb_map_scale 0).
 function Gov.MapScale()
-	local cv = PB.CV.MapScale
-	return (not cv or cv:GetBool()) and PB.MapScale or 1
+	local convar = PB.CV.MapScale
+	return (not convar or convar:GetBool()) and PB.MapScale or 1
 end
 --- Vehicles: the setting, times the map's size (never under one a side, none on a map too small to drive on), times
 --- the lag scale.
 --- An event battle (PB.Battle: pb_war_start battle, the menu's Start a battle) fields pb_battle_mass times the usual
 --- soldiers and squads, and as many times faster; 1 in an ordinary war.
 function Gov.Mass()
-	local cv = PB.CV.BattleMass
-	return PB.Battle and cv and math.max(1, cv:GetFloat()) or 1
+	local convar = PB.CV.BattleMass
+	return PB.Battle and convar and math.max(1, convar:GetFloat()) or 1
 end
 -- What PB's own scaling may reach. SCALE_MAX: the biggest map's factor (sv_netcheck.lua NC.WarScale), which a battle
 -- does not exceed. VEHICLE_CEILING: live vehicles in all; ACF and the engine carry about this many on any hardware,
@@ -93,7 +93,7 @@ local Last, WinStart
 local function Close(now)
 	local old = Gov.Scale
 	local new, why = Gov.Decide(old, Win)
-	if not CV:GetBool() then new, why = 1, "off" end
+	if not governorCvar:GetBool() then new, why = 1, "off" end
 	Gov.Scale, Gov.LastWhy = new, why
 	if new ~= old then
 		table.insert(Gov.Log, 1, { At = math.floor(now), From = old, To = new, Why = why, Slow = Win.Slow, Ticks = Win.Ticks,
@@ -116,18 +116,18 @@ end
 
 if hook and SysTime then
 	hook.Add("Tick", "PB_Governor", function()
-		local t = SysTime()
+		local sysNow = SysTime()
 		if Last then
-			local ms = (t - Last) * 1000
+			local ms = (sysNow - Last) * 1000
 			if ms < 5000 then -- a map load or a paused game is not a measurement
 				Win.Ticks, Win.SumMs = Win.Ticks + 1, Win.SumMs + ms
 				if ms > Gov.LagMs() then Win.Slow = Win.Slow + 1 end
 			end
 		end
-		Last = t
-		WinStart = WinStart or t
-		if t - WinStart >= Gov.WINDOW then
-			WinStart = t
+		Last = sysNow
+		WinStart = WinStart or sysNow
+		if sysNow - WinStart >= Gov.WINDOW then
+			WinStart = sysNow
 			Win.Interval = (engine and engine.TickInterval and engine.TickInterval() or 1 / 66) * 1000
 			Win.Unfocused = Gov.HostUnfocused(player.GetHumans())
 			Close(CurTime())

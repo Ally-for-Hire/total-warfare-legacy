@@ -18,9 +18,9 @@ local HD_RING = { { 0, 0 }, { 220, 0 }, { 220, 45 }, { 220, -45 }, { 220, 90 }, 
 	{ 440, -30 }, { 440, 60 }, { 440, -60 }, { 220, 135 }, { 220, -135 } } -- { radius, degrees off the threat bearing }
 local HdTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local HdFrom, HdTo = Vector(), Vector()
-local function HdClear(x, y, z, tx, ty, tz)
-	HdFrom:SetUnpacked(x, y, z)
-	HdTo:SetUnpacked(tx, ty, tz)
+local function HdClear(fromX, fromY, fromZ, toX, toY, toZ)
+	HdFrom:SetUnpacked(fromX, fromY, fromZ)
+	HdTo:SetUnpacked(toX, toY, toZ)
 	HdTr.start, HdTr.endpos = HdFrom, HdTo
 	util.TraceLine(HdTr)
 	return not HdTr.output.Hit and not (PB.Strike and PB.Strike.Blocks(HdFrom, HdTo)) -- smoke and placed cover (sv_fort.lua)
@@ -29,55 +29,55 @@ end
 --- The point a holding vehicle should face: a visible target, where the last hit came from (Units.ThreatAt), or a
 --- watched contact. Numbers.
 function Unit:ThreatPoint(now)
-	local tgt = self.Target
-	local p = tgt and tgt.Visible and tgt.Point
-	if p then return p.x, p.y, p.z end
-	local tp = Units.ThreatAt(self)
-	if tp then return tp.x, tp.y, tp.z + 60 end
-	local w = self.Watch
-	if w then return w.x, w.y, w.z end
+	local target = self.Target
+	local point = target and target.Visible and target.Point
+	if point then return point.x, point.y, point.z end
+	local threatPt = Units.ThreatAt(self)
+	if threatPt then return threatPt.x, threatPt.y, threatPt.z + 60 end
+	local watch = self.Watch
+	if watch then return watch.x, watch.y, watch.z end
 end
 
 function Unit:HullDown(now)
 	if not (self.InHold and self.Arrived and self.Diff.HullDown and self.Order and self.Order.Pos) then self.HdI = nil return end
 	if not self.HdI and now < (self.HdNext or 0) then return end
-	local tx, ty, tz = self:ThreatPoint(now)
-	if not tx then self.HdI = nil return end
-	local px, py = self.Pos.x, self.Pos.y
-	local yaw = math_deg(math.atan2(ty - py, tx - px))
+	local threatX, threatY, threatZ = self:ThreatPoint(now)
+	if not threatX then self.HdI = nil return end
+	local myX, myY = self.Pos.x, self.Pos.y
+	local yaw = math_deg(math.atan2(threatY - myY, threatX - myX))
 	if not self.HdI then
 		-- Start a search only when the threat bearing moved since the last one.
 		if self.HdYaw and math_abs(math_NormalizeAngle(yaw - self.HdYaw)) < HD_TURN then self.HdNext = now + HD_RETRY return end
-		local g = Units.GroundAt(px, py, self.Pos.z)
-		local gunH = g and self:Muzzle().z - g
+		local groundZ = Units.GroundAt(myX, myY, self.Pos.z)
+		local gunH = groundZ and self:Muzzle().z - groundZ
 		if not gunH or gunH < 50 then self.HdYaw, self.HdNext = yaw, now + HD_RETRY return end -- no hull to hide below the gun
-		self.HdI, self.HdYaw, self.HdGunH, self.HdG0, self.HdBestS, self.HdBestX, self.HdBestY = 1, yaw, gunH, g, -1, px, py
+		self.HdI, self.HdYaw, self.HdGunH, self.HdG0, self.HdBestS, self.HdBestX, self.HdBestY = 1, yaw, gunH, groundZ, -1, myX, myY
 	end
-	local h = self.Order.Pos
+	local holdPos = self.Order.Pos
 	local gunH, hullH = self.HdGunH, self.HdGunH * 0.45
 	for _ = 1, HD_PER do
-		local i = self.HdI
-		local c = HD_RING[i]
-		local a = math_rad(self.HdYaw + c[2])
-		local x, y = px + c[1] * math_cos(a), py + c[1] * math.sin(a)
-		local dx, dy = x - h.x, y - h.y
-		local g = i == 1 and self.HdG0 or dx * dx + dy * dy <= HD_LEASH2 and Units.GroundAt(x, y, self.Pos.z) -- spot 1 is where it stands
-		if g and (self.Amphibious or not Units.Wet(x, y, g, true)) and HdClear(x, y, g + gunH, tx, ty, tz) then -- never a wet spot
-			local s = HdClear(x, y, g + hullH, tx, ty, tz) and 1 or 2 -- 2: hull-down, 1: sees but exposed
-			if s > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = s, x, y end
-			if s == 2 and i == 1 then self.HdI = HD_N end -- already hull-down where it stands
+		local ringIdx = self.HdI
+		local ring = HD_RING[ringIdx]
+		local dirRad = math_rad(self.HdYaw + ring[2])
+		local spotX, spotY = myX + ring[1] * math_cos(dirRad), myY + ring[1] * math.sin(dirRad)
+		local offHoldX, offHoldY = spotX - holdPos.x, spotY - holdPos.y
+		local spotGroundZ = ringIdx == 1 and self.HdG0 or offHoldX * offHoldX + offHoldY * offHoldY <= HD_LEASH2 and Units.GroundAt(spotX, spotY, self.Pos.z) -- spot 1 is where it stands
+		if spotGroundZ and (self.Amphibious or not Units.Wet(spotX, spotY, spotGroundZ, true)) and HdClear(spotX, spotY, spotGroundZ + gunH, threatX, threatY, threatZ) then -- never a wet spot
+			local score = HdClear(spotX, spotY, spotGroundZ + hullH, threatX, threatY, threatZ) and 1 or 2 -- 2: hull-down, 1: sees but exposed
+			if score > self.HdBestS then self.HdBestS, self.HdBestX, self.HdBestY = score, spotX, spotY end
+			if score == 2 and ringIdx == 1 then self.HdI = HD_N end -- already hull-down where it stands
 		end
 		self.HdI = self.HdI + 1
 		if self.HdI > HD_N then break end
 	end
 	if self.HdI <= HD_N then return end
 	self.HdI, self.HdNext = nil, now + HD_RETRY
-	local bx, by = self.HdBestX, self.HdBestY
+	local bestX, bestY = self.HdBestX, self.HdBestY
 	self.HullDownSpot = self.HdBestS == 2
-	if self.HdBestS < 2 or (bx - px) ^ 2 + (by - py) ^ 2 < 80 * 80 then return end
-	local g = self:ClearAt(bx, by, self.Pos.z)
-	if not g then return end
-	self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "hulldown", { Vector(bx, by, g) }, false, 1
+	if self.HdBestS < 2 or (bestX - myX) ^ 2 + (bestY - myY) ^ 2 < 80 * 80 then return end
+	local groundZ = self:ClearAt(bestX, bestY, self.Pos.z)
+	if not groundZ then return end
+	self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "hulldown", { Vector(bestX, bestY, groundZ) }, false, 1
 	self.Arrived, self.InHold = false, false
 end
 
@@ -88,13 +88,13 @@ local SMOKE_EVERY, SMOKE_AHEAD, SMOKE_R, SMOKE_LIFE = 30, 260, 320, 20
 function Unit:PopSmoke(now)
 	if now < self.NextSmoke then return end
 	self.SmokeUntil, self.NextSmoke = now + 0.4, now + SMOKE_EVERY
-	local c = self.Ctrl
-	if not (c and c.GunsSmoke and next(c.GunsSmoke) and PB.Strike and self.Pos) then return end
-	local d = self.ThreatDir
-	local p = self.Pos
-	local dx, dy = 0, 0
-	if d then dx, dy = d.x, d.y elseif IsValid(self.Baseplate) then local f = self.Baseplate:GetForward() dx, dy = f.x, f.y end
-	PB.Strike.Screen(Vector(p.x + dx * SMOKE_AHEAD, p.y + dy * SMOKE_AHEAD, p.z + 60), SMOKE_R, SMOKE_LIFE, now)
+	local ctrl = self.Ctrl
+	if not (ctrl and ctrl.GunsSmoke and next(ctrl.GunsSmoke) and PB.Strike and self.Pos) then return end
+	local threatDir = self.ThreatDir
+	local pos = self.Pos
+	local dirX, dirY = 0, 0
+	if threatDir then dirX, dirY = threatDir.x, threatDir.y elseif IsValid(self.Baseplate) then local fwd = self.Baseplate:GetForward() dirX, dirY = fwd.x, fwd.y end
+	PB.Strike.Screen(Vector(pos.x + dirX * SMOKE_AHEAD, pos.y + dirY * SMOKE_AHEAD, pos.z + 60), SMOKE_R, SMOKE_LIFE, now)
 end
 
 -- Break contact --------------------------------------------------------------------------------------
@@ -109,7 +109,7 @@ function Unit:BreakContact(now)
 	self.UnseenHits = 0
 	self:PopSmoke(now)
 	local dir = self.ThreatDir
-	if not dir then local a = math_random() * 6.2832 dir = Vector(math.cos(a), math.sin(a), 0) end
+	if not dir then local randAng = math_random() * 6.2832 dir = Vector(math.cos(randAng), math.sin(randAng), 0) end
 	if self:Sidestep(dir.x, dir.y, now) then
 		if PB.Amb and PB.Amb.Bark then PB.Amb.Bark(self.Base, 3) end -- "displacing"
 		return true
@@ -119,19 +119,19 @@ end
 
 --- Moves RELOCATE_DIST sideways to the flat direction (Dx, Dy) (a little back from it) onto clear dry ground, either
 --- side, as a "relocated" order the commander's next order replaces.
-function Unit:Sidestep(dx, dy, now)
-	local l = math_sqrt(dx * dx + dy * dy)
-	if l < 1e-6 then return false end
-	dx, dy = dx / l, dy / l
-	local px, py = -dy, dx
+function Unit:Sidestep(dirX, dirY, now)
+	local dirLen = math_sqrt(dirX * dirX + dirY * dirY)
+	if dirLen < 1e-6 then return false end
+	dirX, dirY = dirX / dirLen, dirY / dirLen
+	local sideX, sideY = -dirY, dirX
 	local first = math_random() < 0.5 and 1 or -1
 	for _, side in ipairs({ first, -first }) do
-		local x = self.Pos.x + px * side * RELOCATE_DIST - dx * 200
-		local y = self.Pos.y + py * side * RELOCATE_DIST - dy * 200
-		local g = self:ClearAt(x, y, self.Pos.z)
-		if g then
-			local o = self.Order or {}
-			self:SetOrder({ Type = o.Type or "defend", Zone = o.Zone, Pos = Vector(x, y, g), Task = o.Task, Relocated = true })
+		local spotX = self.Pos.x + sideX * side * RELOCATE_DIST - dirX * 200
+		local spotY = self.Pos.y + sideY * side * RELOCATE_DIST - dirY * 200
+		local groundZ = self:ClearAt(spotX, spotY, self.Pos.z)
+		if groundZ then
+			local oldOrder = self.Order or {}
+			self:SetOrder({ Type = oldOrder.Type or "defend", Zone = oldOrder.Zone, Pos = Vector(spotX, spotY, groundZ), Task = oldOrder.Task, Relocated = true })
 			Units.Relocations = Units.Relocations + 1
 			return true
 		end

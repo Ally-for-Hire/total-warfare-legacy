@@ -6,9 +6,9 @@
 local function Mass(ent) return ent:GetPhysicsObject():GetMass() end
 
 local function Apply(ent, mass)
-	local before = PB.Paste.Stats.ModErrors
+	local errorsBefore = PB.Paste.Stats.ModErrors
 	PB.Paste.ApplyMod({}, ent, "mass", { Mass = mass })
-	return PB.Paste.Stats.ModErrors - before
+	return PB.Paste.Stats.ModErrors - errorsBefore
 end
 
 local function Ready() return ACF ~= nil and duplicator.EntityModifiers.mass ~= nil and PB.Paste.ApplyMod ~= nil end
@@ -20,8 +20,8 @@ local function WaitForAcfDetour()
 	if not PBTest.WaitUntil(function() return ACF.Contraption ~= nil and ACF.Contraption.Detours ~= nil end, 5) then
 		return false
 	end
-	local src = debug.getinfo(FindMetaTable("PhysObj").SetMass, "S").short_src
-	return string.find(src, "contraption_sv", 1, true) ~= nil
+	local sourceFile = debug.getinfo(FindMetaTable("PhysObj").SetMass, "S").short_src
+	return string.find(sourceFile, "contraption_sv", 1, true) ~= nil
 end
 
 return {

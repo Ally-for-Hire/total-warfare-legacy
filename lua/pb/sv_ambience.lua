@@ -12,96 +12,96 @@ A.KIND = { Gun = 0, Death = 1, Rifles = 2 }
 local MAX_Q, MAX_SEND, SEND_DT = 24, 6, 0.5
 local NEAR2, FAR2 = 4500 * 4500, 80000 * 80000
 
-local Q, QN = A.Q or {}, 0
-A.Q = Q
+local queue, queueN = A.Q or {}, 0
+A.Q = queue
 A.Sent = A.Sent or 0
 
 --- Size class 0-3 from an ACF calibre in mm (small arms / autocannon, medium, large, huge).
 function A.SizeOf(caliber)
-	local c = tonumber(caliber) or 0
-	return c >= 130 and 3 or (c >= 90 and 2 or (c >= 50 and 1 or 0))
+	local mm = tonumber(caliber) or 0
+	return mm >= 130 and 3 or (mm >= 90 and 2 or (mm >= 50 and 1 or 0))
 end
 
 --- Queues one event at Pos (kind A.KIND.*, size 0-3). Over MAX_Q per send interval the rest are dropped.
 function A.Event(pos, kind, size)
-	if QN >= MAX_Q or not pos then return end
-	QN = QN + 1
-	local e = Q[QN]
-	if not e then e = {} Q[QN] = e end
-	e.X, e.Y, e.Z, e.K, e.S = pos.x, pos.y, pos.z, kind, size or 1
+	if queueN >= MAX_Q or not pos then return end
+	queueN = queueN + 1
+	local slot = queue[queueN]
+	if not slot then slot = {} queue[queueN] = slot end
+	slot.X, slot.Y, slot.Z, slot.K, slot.S = pos.x, pos.y, pos.z, kind, size or 1
 end
 
 --- Map coordinates to 16 bits at 2 u (covers +-65536 u, past the largest Source maps).
-local function Q16(v) return math.Clamp(math.floor(v / 2 + 0.5), -32768, 32767) end
+local function Q16(value) return math.Clamp(math.floor(value / 2 + 0.5), -32768, 32767) end
 A.Q16 = Q16
 
-local Sel = {}
+local selected = {}
 -- Deaths first, then by size: one numeric score, so the order is total (a valid table.sort comparator).
-local function Score(e) return (e.K == 1 and 8 or 0) + e.S end
-local function Bigger(x, y) return Score(x) > Score(y) end
+local function Score(ev) return (ev.K == 1 and 8 or 0) + ev.S end
+local function Bigger(a, b) return Score(a) > Score(b) end
 --- Events for one listener at Eye: beyond earshot, inside FAR, at most MAX_SEND (the largest first when over).
 function A.Pick(eye, out)
-	local n = 0
-	for i = 1, QN do
-		local e = Q[i]
-		local dx, dy, dz = e.X - eye.x, e.Y - eye.y, e.Z - eye.z
-		local d2 = dx * dx + dy * dy + dz * dz
-		if d2 > NEAR2 and d2 < FAR2 then n = n + 1 out[n] = e end
+	local count = 0
+	for i = 1, queueN do
+		local ev = queue[i]
+		local dx, dy, dz = ev.X - eye.x, ev.Y - eye.y, ev.Z - eye.z
+		local distSqr = dx * dx + dy * dy + dz * dz
+		if distSqr > NEAR2 and distSqr < FAR2 then count = count + 1 out[count] = ev end
 	end
-	for i = n + 1, #out do out[i] = nil end
-	if n > MAX_SEND then
+	for i = count + 1, #out do out[i] = nil end
+	if count > MAX_SEND then
 		table.sort(out, Bigger)
-		for i = MAX_SEND + 1, n do out[i] = nil end
-		n = MAX_SEND
+		for i = MAX_SEND + 1, count do out[i] = nil end
+		count = MAX_SEND
 	end
-	return n
+	return count
 end
 
 function A.Flush()
-	if QN == 0 then return end
-	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_ambience", 1) ~= 0 then
-			local n = A.Pick(p:EyePos(), Sel)
-			if n > 0 then
+	if queueN == 0 then return end
+	for _, listener in ipairs(player.GetHumans()) do
+		if listener:GetInfoNum("pb_ambience", 1) ~= 0 then
+			local count = A.Pick(listener:EyePos(), selected)
+			if count > 0 then
 				net.Start(PB.Net.Amb)
-				net.WriteUInt(n, 3)
-				for i = 1, n do
-					local e = Sel[i]
-					net.WriteInt(Q16(e.X), 16) net.WriteInt(Q16(e.Y), 16) net.WriteInt(Q16(e.Z), 16)
-					net.WriteUInt(e.K, 2) net.WriteUInt(e.S, 2)
+				net.WriteUInt(count, 3)
+				for i = 1, count do
+					local ev = selected[i]
+					net.WriteInt(Q16(ev.X), 16) net.WriteInt(Q16(ev.Y), 16) net.WriteInt(Q16(ev.Z), 16)
+					net.WriteUInt(ev.K, 2) net.WriteUInt(ev.S, 2)
 				end
-				net.Send(p)
-				A.Sent = A.Sent + n
+				net.Send(listener)
+				A.Sent = A.Sent + count
 			end
 		end
 	end
-	QN = 0
+	queueN = 0
 end
 
-function A.Pending() return QN end
+function A.Pending() return queueN end
 
 if PB.Sched and PB.Sched.Every then PB.Sched.Every("ambience", SEND_DT, A.Flush) end
 
 -- Capture stingers: each player hears what a zone changing hands means to them. Their side took it (1), their side lost
 -- it (2), or, without a side, a zone changed hands within STING_NEAR of them (3). pb_stingers 0 on the client: none.
 local STING_NEAR2 = 8000 * 8000
-local function Sting(z, base, lost)
-	if not (IsValid(z) and IsValid(base)) then return end
-	local zPos = z:GetPos()
-	for _, p in ipairs(player.GetHumans()) do
-		if p:GetInfoNum("pb_stingers", 1) ~= 0 then
-			local mine = PB.PlayerBase and PB.PlayerBase(p)
+local function Sting(zone, base, lost)
+	if not (IsValid(zone) and IsValid(base)) then return end
+	local zonePos = zone:GetPos()
+	for _, listener in ipairs(player.GetHumans()) do
+		if listener:GetInfoNum("pb_stingers", 1) ~= 0 then
+			local mine = PB.PlayerBase and PB.PlayerBase(listener)
 			local kind
 			if IsValid(mine) then
 				local friendly = not PB.BasesHostile(mine, base)
 				if lost and friendly then kind = 2 elseif not lost and friendly then kind = 1 end
-			elseif not lost and p:GetPos():DistToSqr(zPos) < STING_NEAR2 then
+			elseif not lost and listener:GetPos():DistToSqr(zonePos) < STING_NEAR2 then
 				kind = 3
 			end
 			if kind then
 				net.Start(PB.Net.Zone)
 				net.WriteUInt(kind, 2)
-				net.Send(p)
+				net.Send(listener)
 			end
 		end
 	end
@@ -111,21 +111,21 @@ A.Sting = Sting
 -- Radio barks: a side's players hear its radio when one of its vehicles spots an enemy (1), when it loses one (2) and
 -- when one breaks contact and relocates (3). At most one per side and kind every BARK_GAP s, so the radio stays rare.
 local BARK_GAP = 20
-local BarkAt = setmetatable({}, { __mode = "k" })
+local lastBarkByBase = setmetatable({}, { __mode = "k" })
 function A.Bark(base, kind)
 	if not IsValid(base) or not (PB.Net and PB.Net.Bark) then return false end
 	local now = CurTime()
-	local t = BarkAt[base]
-	if not t then t = {} BarkAt[base] = t end
-	if now < (t[kind] or 0) then return false end
-	t[kind] = now + BARK_GAP
+	local lastByKind = lastBarkByBase[base]
+	if not lastByKind then lastByKind = {} lastBarkByBase[base] = lastByKind end
+	if now < (lastByKind[kind] or 0) then return false end
+	lastByKind[kind] = now + BARK_GAP
 	local sent = false
-	for _, p in ipairs(player.GetHumans()) do
-		local mine = PB.PlayerBase and PB.PlayerBase(p)
-		if IsValid(mine) and not PB.BasesHostile(mine, base) and p:GetInfoNum("pb_radio", 1) ~= 0 then
+	for _, listener in ipairs(player.GetHumans()) do
+		local mine = PB.PlayerBase and PB.PlayerBase(listener)
+		if IsValid(mine) and not PB.BasesHostile(mine, base) and listener:GetInfoNum("pb_radio", 1) ~= 0 then
 			net.Start(PB.Net.Bark)
 			net.WriteUInt(kind, 2)
-			net.Send(p)
+			net.Send(listener)
 			sent = true
 		end
 	end
@@ -139,12 +139,12 @@ A.ACTION_LIFE, A.ACTION_KEEP = 8, 5
 
 --- The unit in Units worth watching at Now, or nil.
 function A.Action(units, now)
-	local best, bs = nil, 0
-	for _, u in ipairs(units) do
-		local age = now - (u.LastHit or 0)
-		if u.Alive and (u.LastHit or 0) > 0 and age < A.ACTION_LIFE then
-			local sc = (u.Price or 100) * (1 - age / A.ACTION_LIFE)
-			if sc > bs then best, bs = u, sc end
+	local best, bestScore = nil, 0
+	for _, unit in ipairs(units) do
+		local age = now - (unit.LastHit or 0)
+		if unit.Alive and (unit.LastHit or 0) > 0 and age < A.ACTION_LIFE then
+			local score = (unit.Price or 100) * (1 - age / A.ACTION_LIFE)
+			if score > bestScore then best, bestScore = unit, score end
 		end
 	end
 	return best
@@ -155,16 +155,16 @@ local function ActionTick(now)
 	if not SetGlobal2Entity then return end
 	local live = Watch and Watch.Alive and now - (Watch.LastHit or 0) < A.ACTION_LIFE
 	if not live or now - WatchAt >= A.ACTION_KEEP then
-		local u = A.Action(PB.Units.All(), now)
-		if u ~= Watch then Watch, WatchAt = u, now end
+		local unit = A.Action(PB.Units.All(), now)
+		if unit ~= Watch then Watch, WatchAt = unit, now end
 	end
-	local u, ent, what = Watch, NULL, ""
-	if u and u.Alive and IsValid(u.Baseplate) then
-		ent = u.Baseplate
-		what = tostring(u.Entry and u.Entry.Name or "vehicle") .. (IsValid(u.Base) and (" (" .. u.Base:GetFactionName() .. ")") or "") .. " under fire"
+	local unit, ent, what = Watch, NULL, ""
+	if unit and unit.Alive and IsValid(unit.Baseplate) then
+		ent = unit.Baseplate
+		what = tostring(unit.Entry and unit.Entry.Name or "vehicle") .. (IsValid(unit.Base) and (" (" .. unit.Base:GetFactionName() .. ")") or "") .. " under fire"
 	else
-		local z = PB.War and PB.War.Hot
-		if IsValid(z) then ent, what = z, (z.GetZoneName and z:GetZoneName() or "Hot zone") .. ": the hot zone" end
+		local zone = PB.War and PB.War.Hot
+		if IsValid(zone) then ent, what = zone, (zone.GetZoneName and zone:GetZoneName() or "Hot zone") .. ": the hot zone" end
 	end
 	SetGlobal2Entity("PB_Action", ent)
 	SetGlobal2String("PB_ActionWhat", what)

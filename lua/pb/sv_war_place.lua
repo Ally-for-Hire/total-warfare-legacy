@@ -203,7 +203,7 @@ function War.TrapNear(g, now)
 	return false
 end
 
-local function BaseAt(ground, face, ply, cfg)
+local function BaseAt(ground, face, ply, config)
 	local base = ents.Create("pb_base")
 	if not IsValid(base) then return end
 	base:SetPos(ground + Vector(0, 0, 2))
@@ -211,7 +211,7 @@ local function BaseAt(ground, face, ply, cfg)
 	base:Spawn()
 	base:Activate()
 	if not IsValid(base) then return end
-	if cfg then base:ApplyConfig(cfg) end
+	if config then base:ApplyConfig(config) end
 	War.Tag(base)
 	return base
 end
@@ -241,62 +241,62 @@ local function Place(ply, count, add, useNav, mapWide)
 	if useNav and PB.MapExtent == nil then War.MeasureMap() end
 	local existing = PB.ActiveBases()
 	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
-	local tr = ply:GetEyeTrace()
-	local aimed = tr and tr.Hit and not tr.HitSky
-	local here = aimed and tr.HitPos or ply:GetPos()
+	local eyeTrace = ply:GetEyeTrace()
+	local aimed = eyeTrace and eyeTrace.Hit and not eyeTrace.HitSky
+	local here = aimed and eyeTrace.HitPos or ply:GetPos()
 	local yaw = ply:EyeAngles().y
-	local excl = PB.CV.Exclusion:GetFloat()
+	local exclusion = PB.CV.Exclusion:GetFloat()
 
 	local anchor = here
 	if add and existing[1] then anchor = existing[1]:GetPos() end
 	local cands, comps
 	local wide = mapWide and not add
 	if useNav then cands, comps = NavCandidates(not wide and anchor or nil, wide and here.z or nil) end
-	local sep
+	local spacing
 	if cands and #cands > 0 then
-		sep = NC.WarSeparation(NC.Extent(cands))
+		spacing = NC.WarSeparation(NC.Extent(cands))
 	else
-		sep = 6000
-		cands, comps = RingCandidates(add and anchor or here, sep), nil
+		spacing = 6000
+		cands, comps = RingCandidates(add and anchor or here, spacing), nil
 	end
 
-	local want, center = nil, here
+	local wantedSpots, center = nil, here
 	local anchors = {}
-	for _, b in ipairs(existing) do anchors[#anchors + 1] = { x = b:GetPos().x, y = b:GetPos().y } end
+	for _, base in ipairs(existing) do anchors[#anchors + 1] = { x = base:GetPos().x, y = base:GetPos().y } end
 	if not add then
 		-- A map preset only when the player did not aim anywhere (looking at the sky): an aimed start goes where it points.
-		want = not wide and not aimed and PresetWants(cands, count) or nil
+		wantedSpots = not wide and not aimed and PresetWants(cands, count) or nil
 		if wide and useNav and comps then
-			local cx, cy = NC.WarCenter(cands)
-			center = Vector(cx, cy, here.z)
-			want = NC.WantPoints(cx, cy, count == 2 and NC.WarAxis(cands, cx, cy, sep / 2) or math.random(0, 359), count, sep / 2)
-		elseif want then
-			sep = math.sqrt((want[1].x - want[2].x) ^ 2 + (want[1].y - want[2].y) ^ 2)
-			center = Vector((want[1].x + want[2].x) / 2, (want[1].y + want[2].y) / 2, here.z)
+			local centerX, centerY = NC.WarCenter(cands)
+			center = Vector(centerX, centerY, here.z)
+			wantedSpots = NC.WantPoints(centerX, centerY, count == 2 and NC.WarAxis(cands, centerX, centerY, spacing / 2) or math.random(0, 359), count, spacing / 2)
+		elseif wantedSpots then
+			spacing = math.sqrt((wantedSpots[1].x - wantedSpots[2].x) ^ 2 + (wantedSpots[1].y - wantedSpots[2].y) ^ 2)
+			center = Vector((wantedSpots[1].x + wantedSpots[2].x) / 2, (wantedSpots[1].y + wantedSpots[2].y) / 2, here.z)
 		else
 			-- Map-wide (owner): the armies stand most of the drivable area apart around its middle; the player's view picks
 			-- the axis (two armies: either side of the line of sight, so the front runs across where they look).
-			local cx, cy = here.x, here.y
-			if useNav and comps then cx, cy = NC.WarCenter(cands) end
-			center = Vector(cx, cy, here.z)
-			want = NC.WantPoints(cx, cy, count == 2 and yaw + 90 or yaw, count, sep / 2)
+			local centerX, centerY = here.x, here.y
+			if useNav and comps then centerX, centerY = NC.WarCenter(cands) end
+			center = Vector(centerX, centerY, here.z)
+			wantedSpots = NC.WantPoints(centerX, centerY, count == 2 and yaw + 90 or yaw, count, spacing / 2)
 		end
 	elseif #existing == 1 then
-		local e = existing[1]:GetPos()
-		local dx, dy = here.x - e.x, here.y - e.y
-		local l = math.sqrt(dx * dx + dy * dy)
-		if l < 500 then dx, dy, l = math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 1 end
-		want = { { x = e.x + dx / l * sep, y = e.y + dy / l * sep } }
-		center = e
+		local anchorPos = existing[1]:GetPos()
+		local offsetX, offsetY = here.x - anchorPos.x, here.y - anchorPos.y
+		local length = math.sqrt(offsetX * offsetX + offsetY * offsetY)
+		if length < 500 then offsetX, offsetY, length = math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 1 end
+		wantedSpots = { { x = anchorPos.x + offsetX / length * spacing, y = anchorPos.y + offsetY / length * spacing } }
+		center = anchorPos
 	else
-		local cx, cy = 0, 0
-		for _, a in ipairs(anchors) do cx, cy = cx + a.x, cy + a.y end
-		cx, cy = cx / #anchors, cy / #anchors
-		local ax, ay = anchors[2].x - anchors[1].x, anchors[2].y - anchors[1].y
-		local l = math.max(1, math.sqrt(ax * ax + ay * ay))
+		local centerX, centerY = 0, 0
+		for _, spot in ipairs(anchors) do centerX, centerY = centerX + spot.x, centerY + spot.y end
+		centerX, centerY = centerX / #anchors, centerY / #anchors
+		local gapX, gapY = anchors[2].x - anchors[1].x, anchors[2].y - anchors[1].y
+		local length = math.max(1, math.sqrt(gapX * gapX + gapY * gapY))
 		local side = (#existing % 2 == 0) and 1 or -1
-		want = { { x = cx - ay / l * sep * 0.5 * side, y = cy + ax / l * sep * 0.5 * side } }
-		center = Vector(cx, cy, existing[1]:GetPos().z)
+		wantedSpots = { { x = centerX - gapY / length * spacing * 0.5 * side, y = centerY + gapX / length * spacing * 0.5 * side } }
+		center = Vector(centerX, centerY, existing[1]:GetPos().z)
 	end
 
 	-- A dry yard first (live: a base on a lake rim drowned its vehicles); maps with water everywhere fall back to the
@@ -304,54 +304,54 @@ local function Place(ply, count, add, useNav, mapWide)
 	local groundOf = {}
 	local picked, relaxed
 	local fails = { wet = 0, drop = 0, miss = 0, steep = 0, hull = 0, trap = 0 }
-	local nzs = NC.GROUND_NZ
+	local normalZs = NC.GROUND_NZ
 	War.FirstBlock = nil
-	for pass = 1, #nzs + 1 do
-		local minNz = nzs[math.max(1, pass - 1)]
-		picked, relaxed = NC.PickSpots(cands, want, {
-			Comp = comps, Existing = anchors, MinSep = NC.MinBaseGap(sep), MaxChecks = pass == 1 and 200 or nil,
-			Valid = function(i)
-				local g, gwhy = Ground(cands[i], minNz)
-				if not g then fails[gwhy] = fails[gwhy] + 1 return false end
+	for pass = 1, #normalZs + 1 do
+		local minNormalZ = normalZs[math.max(1, pass - 1)]
+		picked, relaxed = NC.PickSpots(cands, wantedSpots, {
+			Comp = comps, Existing = anchors, MinSep = NC.MinBaseGap(spacing), MaxChecks = pass == 1 and 200 or nil,
+			Valid = function(index)
+				local groundSpot, groundWhy = Ground(cands[index], minNormalZ)
+				if not groundSpot then fails[groundWhy] = fails[groundWhy] + 1 return false end
 				if pass == 1 then
-					local ok, why = NC.YardOk(g.x, g.y, g.z, YardProbe)
-					if not ok then fails[why] = fails[why] + 1 return false end
-					if War.TrapNear(g, CurTime()) then fails.trap = fails.trap + 1 return false end
+					local ok, yardWhy = NC.YardOk(groundSpot.x, groundSpot.y, groundSpot.z, YardProbe)
+					if not ok then fails[yardWhy] = fails[yardWhy] + 1 return false end
+					if War.TrapNear(groundSpot, CurTime()) then fails.trap = fails.trap + 1 return false end
 				end
-				groundOf[i] = g
+				groundOf[index] = groundSpot
 				return true
 			end,
 		})
-		if #picked >= #want then break end
+		if #picked >= #wantedSpots then break end
 		print(string.format("[PB] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked, %d by a known trap); %s",
 			pass, fails.wet, fails.drop, fails.miss, fails.steep, fails.hull, fails.trap,
-			pass <= #nzs and ("trying footprints to normal z " .. nzs[pass]) or "giving up"))
+			pass <= #normalZs and ("trying footprints to normal z " .. normalZs[pass]) or "giving up"))
 		if War.FirstBlock then print("[PB] war: first blocked footprint: " .. War.FirstBlock) end
 	end
-	if #picked < #want then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
+	if #picked < #wantedSpots then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
 
 	local made = {}
-	for _, i in ipairs(picked) do
+	for _, index in ipairs(picked) do
 		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
-		local cfg = { Income = WAR_INCOME }
-		if PB.Campaign then cfg = PB.Campaign.NextCfg(cfg) end -- a returning side (sv_campaign.lua)
-		local b = BaseAt(groundOf[i], center, ply, cfg)
-		if b then b:SetPoints(math.max(b:GetPoints(), WAR_POINTS)) end
-		if not b then
-			for _, m in ipairs(made) do if IsValid(m) then m:Remove() end end
+		local config = { Income = WAR_INCOME }
+		if PB.Campaign then config = PB.Campaign.NextCfg(config) end -- a returning side (sv_campaign.lua)
+		local newBase = BaseAt(groundOf[index], center, ply, config)
+		if newBase then newBase:SetPoints(math.max(newBase:GetPoints(), WAR_POINTS)) end
+		if not newBase then
+			for _, createdBase in ipairs(made) do if IsValid(createdBase) then createdBase:Remove() end end
 			return nil, "The server could not create a base (entity limit?). Nothing was changed."
 		end
-		made[#made + 1] = b
+		made[#made + 1] = newBase
 	end
 
 	-- On a small map the bases are closer than the default safe radius allows: shrink it so zones fit between them.
-	local all = PB.ActiveBases()
-	for _, b in ipairs(made) do
+	local allBases = PB.ActiveBases()
+	for _, madeBase in ipairs(made) do
 		local nearest = math.huge
-		for _, o in ipairs(all) do
-			if o ~= b then nearest = math.min(nearest, o:GetPos():Distance(b:GetPos())) end
+		for _, other in ipairs(allBases) do
+			if other ~= madeBase then nearest = math.min(nearest, other:GetPos():Distance(madeBase:GetPos())) end
 		end
-		if nearest < math.huge then b:SetExclusion(NC.ExclusionFor(nearest, excl)) end
+		if nearest < math.huge then madeBase:SetExclusion(NC.ExclusionFor(nearest, exclusion)) end
 	end
 	ScheduleZones()
 	return made, nil, relaxed

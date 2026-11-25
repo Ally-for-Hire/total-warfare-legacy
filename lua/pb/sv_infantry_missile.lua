@@ -43,7 +43,7 @@ local KINDS = {
 Inf.LAUNCH_SOUND = "Weapon_RPG.NPC_Single"
 function Inf.MissileModels()
 	local out = {}
-	for _, k in SortedPairs(KINDS) do out[#out + 1] = k.Model end
+	for _, kind in SortedPairs(KINDS) do out[#out + 1] = kind.Model end
 	return out
 end
 Inf.ATKinds = KINDS
@@ -61,21 +61,21 @@ local function WarheadOf(kind)
 	end
 	if kind.Data ~= nil then return kind.Data end
 	kind.Data = false
-	local m = ACF and ACF.Missiles
-	if not (m and m.CreateSpec and ACF.Ballistics and ACF.Ballistics.CreateBullet) then return false end
+	local missiles = ACF and ACF.Missiles
+	if not (missiles and missiles.CreateSpec and ACF.Ballistics and ACF.Ballistics.CreateBullet) then return false end
 	local bestErr
-	for _, w in ipairs(kind.Warheads) do
-		for _, so in ipairs(kind.TargetPen and STANDOFFS or NO_TUNING) do
-			local ok, spec = pcall(m.CreateSpec, { Missile = w[1], AmmoType = w[2], Ammo = so and { StandoffRatio = so } or nil })
+	for _, warhead in ipairs(kind.Warheads) do
+		for _, standoff in ipairs(kind.TargetPen and STANDOFFS or NO_TUNING) do
+			local ok, spec = pcall(missiles.CreateSpec, { Missile = warhead[1], AmmoType = warhead[2], Ammo = standoff and { StandoffRatio = standoff } or nil })
 			if ok and istable(spec) and istable(spec.BulletData) and spec.BulletData.AmmoType then
-				if not kind.TargetPen then kind.Data, kind.From = spec.BulletData, w[1] break end
-				local a = spec.Ammo
-				local okP, pen = pcall(a.GetPenetration, a, spec.BulletData, spec.BulletData.Standoff)
+				if not kind.TargetPen then kind.Data, kind.From = spec.BulletData, warhead[1] break end
+				local ammo = spec.Ammo
+				local okP, pen = pcall(ammo.GetPenetration, ammo, spec.BulletData, spec.BulletData.Standoff)
 				pen = okP and tonumber(pen)
 				kind.Tried = kind.Tried or {}
-				kind.Tried[w[1] .. " standoff " .. tostring(so)] = pen or false
+				kind.Tried[warhead[1] .. " standoff " .. tostring(standoff)] = pen or false
 				if pen and (not bestErr or math.abs(pen - kind.TargetPen) < bestErr) then
-					bestErr, kind.Data, kind.Pen, kind.From = math.abs(pen - kind.TargetPen), spec.BulletData, pen, w[1]
+					bestErr, kind.Data, kind.Pen, kind.From = math.abs(pen - kind.TargetPen), spec.BulletData, pen, warhead[1]
 				end
 			end
 		end
@@ -88,42 +88,42 @@ local function WarheadOf(kind)
 end
 Inf.ATWarheadOf = WarheadOf
 
-local function Blast(m, pos) PB.Blast(pos, PB.CV.ATFiller:GetFloat(), m.Owner, m.Ent) end
+local function Blast(missile, pos) PB.Blast(pos, PB.CV.ATFiller:GetFloat(), missile.Owner, missile.Ent) end
 
 -- Ends a missile. Dir = jet direction for a HEAT shot (nil = no shot, just a blast where it is).
-local function Finish(m, pos, dir, why)
-	local ent = m.Ent
-	local data = dir and WarheadOf(KINDS[m.KindKey] or KINDS.at)
+local function Finish(missile, pos, dir, why)
+	local ent = missile.Ent
+	local data = dir and WarheadOf(KINDS[missile.KindKey] or KINDS.at)
 	local shot = false
 	if data then
 		shot = pcall(function()
-			local b = table.Copy(data)
-			b.Owner = IsValid(m.Owner) and m.Owner or game.GetWorld()
-			b.Gun, b.Crate = ent, ent:EntIndex()
-			b.Pos, b.Flight = pos - dir * 8, dir * 20000
-			b.Filter = IsValid(m.Owner) and { ent, m.Owner } or { ent }
-			b.DetonatorAngle = 91 -- like an ACF missile: always fires the jet on impact
-			ACF.Ballistics.CreateBullet(b)
+			local bullet = table.Copy(data)
+			bullet.Owner = IsValid(missile.Owner) and missile.Owner or game.GetWorld()
+			bullet.Gun, bullet.Crate = ent, ent:EntIndex()
+			bullet.Pos, bullet.Flight = pos - dir * 8, dir * 20000
+			bullet.Filter = IsValid(missile.Owner) and { ent, missile.Owner } or { ent }
+			bullet.DetonatorAngle = 91 -- like an ACF missile: always fires the jet on impact
+			ACF.Ballistics.CreateBullet(bullet)
 		end)
 	end
-	if not shot then Blast(m, pos) end
+	if not shot then Blast(missile, pos) end
 	local fx = EffectData()
 	fx:SetOrigin(pos)
 	util.Effect("Explosion", fx, true, true)
-	hook.Run("PB_ATDetonated", m, pos, why)
+	hook.Run("PB_ATDetonated", missile, pos, why)
 	-- The ACF round names the body as its gun: keep it (hidden, still) until the jet is done.
 	ent:SetNoDraw(true)
 	ent:SetMoveType(MOVETYPE_NONE)
 	ent:SetLocalVelocity(vector_origin)
 	SafeRemoveEntityDelayed(ent, 1)
-	m.Done, m.ReportAt = true, CurTime() + 4
-	Inf.ATPending[#Inf.ATPending + 1] = m
+	missile.Done, missile.ReportAt = true, CurTime() + 4
+	Inf.ATPending[#Inf.ATPending + 1] = missile
 end
 
-local function Release(m)
-	local k = m.Target and m.Target.Key
-	local n = k and Inf.ATIncoming[k]
-	if n then Inf.ATIncoming[k] = n > 1 and n - 1 or nil end
+local function Release(missile)
+	local key = missile.Target and missile.Target.Key
+	local count = key and Inf.ATIncoming[key]
+	if count then Inf.ATIncoming[key] = count > 1 and count - 1 or nil end
 end
 
 local MISSILE_MODEL = "models/weapons/w_missile_launch.mdl"
@@ -153,86 +153,86 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	ent:SetLocalVelocity(dir * speed)
 	ent.PB_ATMissile, ent.PB_Squad = true, npc.PB_Squad
 	npc:EmitSound(Inf.LAUNCH_SOUND)
-	local m = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
+	local missile = { Ent = ent, Owner = npc, Squad = npc.PB_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = Inf.ATSpec(kind, "Turn") }
 	-- The gunner's error: a fixed offset of his sight line, up to pb_at_aim_error degrees, so a miss grows with range.
 	local err = Inf.ATSpec(kind, "AimError")
 	if err > 0 then
-		local e = VectorRand()
-		e:Normalize()
-		e:Mul(math.tan(math.rad(err)) * math.random())
-		m.Err = e
+		local errVec = VectorRand()
+		errVec:Normalize()
+		errVec:Mul(math.tan(math.rad(err)) * math.random())
+		missile.Err = errVec
 	end
-	ent.PB_ATM = m
-	Inf.Missiles[#Inf.Missiles + 1] = m
+	ent.PB_ATM = missile
+	Inf.Missiles[#Inf.Missiles + 1] = missile
 	Inf.ATIncoming[t.Key] = (Inf.ATIncoming[t.Key] or 0) + 1
 	hook.Run("PB_ATLaunched", npc, t.Unit or t, profile)
-	return m
+	return missile
 end
 
 -- Guidance: lead the target, climb/dive by profile, fuse on proximity or contact --------------------------------------
-local function Retarget(m, pos)
-	if not m.Squad then return end
-	for _, t in ipairs(Inf.ATCands) do
-		if TAlive(t) and Hostile(m.Squad, t) and TEnt(t):GetPos():DistToSqr(pos) < 3000 * 3000 then
-			m.Target = t
-			Inf.ATIncoming[t.Key] = (Inf.ATIncoming[t.Key] or 0) + 1
-			return t
+local function Retarget(missile, pos)
+	if not missile.Squad then return end
+	for _, target in ipairs(Inf.ATCands) do
+		if TAlive(target) and Hostile(missile.Squad, target) and TEnt(target):GetPos():DistToSqr(pos) < 3000 * 3000 then
+			missile.Target = target
+			Inf.ATIncoming[target.Key] = (Inf.ATIncoming[target.Key] or 0) + 1
+			return target
 		end
 	end
 end
 
-local function Report(m)
+local function Report(missile)
 	-- partial credit grows with damage dealt, so a weak warhead that only scratches scores below one that guts the target
-	local outcome = m.Killed and 1 or (m.Dmg > 0 and math.min(0.6, 0.15 + m.Dmg / 300) or 0)
-	local weight = m.Killed and math.Clamp(m.Value / 150, 0.5, 2) or 1 -- a kill of an expensive unit is worth more missiles
-	local src = "sq:" .. tostring(m.Squad and m.Squad.Id or 0)
-	if m.Ctx and m.Profile then Inf.ATSelect:Report(m.Ctx, m.Profile, outcome, src, weight) end
-	if m.RangeKey then Inf.ATSelect:Report("range", m.RangeKey, outcome, src, weight) end
-	if m.Ctx and m.Weapon then Inf.ATSelect:Report("w:" .. m.Ctx, m.Weapon, outcome, src, weight) end
-	if m.Launcher and m.SpeedCtx then Inf.ATSelect:Report("l:" .. m.SpeedCtx, m.Launcher, outcome, src, weight) end
-	if m.Ctx and m.CadKey then -- cost-aware: a launch that got its shooter killed is worth half
-		local alive = IsValid(m.Owner) and m.Owner:Health() > 0
-		Inf.ATSelect:Report("cd:" .. m.Ctx, m.CadKey, outcome * (alive and 1 or 0.5), src, weight)
+	local outcome = missile.Killed and 1 or (missile.Dmg > 0 and math.min(0.6, 0.15 + missile.Dmg / 300) or 0)
+	local weight = missile.Killed and math.Clamp(missile.Value / 150, 0.5, 2) or 1 -- a kill of an expensive unit is worth more missiles
+	local src = "sq:" .. tostring(missile.Squad and missile.Squad.Id or 0)
+	if missile.Ctx and missile.Profile then Inf.ATSelect:Report(missile.Ctx, missile.Profile, outcome, src, weight) end
+	if missile.RangeKey then Inf.ATSelect:Report("range", missile.RangeKey, outcome, src, weight) end
+	if missile.Ctx and missile.Weapon then Inf.ATSelect:Report("w:" .. missile.Ctx, missile.Weapon, outcome, src, weight) end
+	if missile.Launcher and missile.SpeedCtx then Inf.ATSelect:Report("l:" .. missile.SpeedCtx, missile.Launcher, outcome, src, weight) end
+	if missile.Ctx and missile.CadKey then -- cost-aware: a launch that got its shooter killed is worth half
+		local alive = IsValid(missile.Owner) and missile.Owner:Health() > 0
+		Inf.ATSelect:Report("cd:" .. missile.Ctx, missile.CadKey, outcome * (alive and 1 or 0.5), src, weight)
 	end
-	hook.Run("PB_ATOutcome", m, outcome)
+	hook.Run("PB_ATOutcome", missile, outcome)
 end
 
 -- Guidance ----------------------------------------------------------------------------------------------------------
 local RAD = math.pi / 180
 --- F turned toward W (unit vectors) by at most MaxDeg degrees.
-local function TurnToward(f, w, maxDeg)
-	local a = math.acos(math.Clamp(f:Dot(w), -1, 1))
+local function TurnToward(heading, wanted, maxDeg)
+	local turnAngle = math.acos(math.Clamp(heading:Dot(wanted), -1, 1))
 	local lim = maxDeg * RAD
-	if a <= lim then return w end
-	local k = lim / a
-	return (f * (1 - k) + w * k):GetNormalized()
+	if turnAngle <= lim then return wanted end
+	local frac = lim / turnAngle
+	return (heading * (1 - frac) + wanted * frac):GetNormalized()
 end
 --- The heading a missile wants this step toward target position Tp; F (its heading) when it has no guidance.
 local function Guide(m, kind, pos, f, tp, speed)
 	if not tp then return f end
 	if kind.Law == "pn" then
 		-- Infrared seeker: the target must be inside the cone and not behind terrain; heading change = Nav x LOS change.
-		local ld = (tp - pos):GetNormalized()
-		local prev = m.PrevLos or ld
-		m.PrevLos = ld
-		if f:Dot(ld) < math.cos(kind.Cone * RAD) or not Visible(pos, tp) then m.Locked = false return f end
+		local losDir = (tp - pos):GetNormalized()
+		local prev = m.PrevLos or losDir
+		m.PrevLos = losDir
+		if f:Dot(losDir) < math.cos(kind.Cone * RAD) or not Visible(pos, tp) then m.Locked = false return f end
 		m.Locked = true
-		return (f + (ld - prev) * kind.Nav):GetNormalized()
+		return (f + (losDir - prev) * kind.Nav):GetNormalized()
 	end
 	-- Command to line of sight: the gunner's sight line from his eyes to the target, a little ahead of the missile; no
 	-- living gunner with the target in sight, no command.
-	local g = m.Owner
-	if not (IsValid(g) and g:Health() > 0) then return f end
-	local eye = g:GetPos() + UP * 60
+	local gunner = m.Owner
+	if not (IsValid(gunner) and gunner:Health() > 0) then return f end
+	local eye = gunner:GetPos() + UP * 60
 	if not Visible(eye, tp) then return f end
 	local los = tp - eye
 	local len = los:Length()
 	if len < 1 then return f end
 	local along = math.min((pos - eye):Length() + speed * 0.6, len)
 	local cmd = eye + los * (along / len)
-	local e = m.Err
-	if e then cmd.x, cmd.y, cmd.z = cmd.x + e.x * along, cmd.y + e.y * along, cmd.z + e.z * along end
+	local errVec = m.Err
+	if errVec then cmd.x, cmd.y, cmd.z = cmd.x + errVec.x * along, cmd.y + errVec.y * along, cmd.z + errVec.z * along end
 	if m.Profile == "top" then
 		local left = len - along
 		if left > Aim.DIVE then cmd.z = cmd.z + math.min(800, left * 0.3) end -- lofted line, dives as it closes
@@ -241,9 +241,9 @@ local function Guide(m, kind, pos, f, tp, speed)
 end
 
 PB.Sched.Every("infantry_missiles", STEP, function(now)
-	local p = Inf.ATPending
-	for i = #p, 1, -1 do
-		if now >= p[i].ReportAt then Report(p[i]) table.remove(p, i) end
+	local pending = Inf.ATPending
+	for i = #pending, 1, -1 do
+		if now >= pending[i].ReportAt then Report(pending[i]) table.remove(pending, i) end
 	end
 	local items = Inf.Missiles
 	for i = #items, 1, -1 do

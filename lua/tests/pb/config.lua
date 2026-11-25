@@ -8,28 +8,28 @@ return {
 		{
 			name = "Every PB setting is a registered pb_ convar",
 			func = function()
-				local n = 0
-				for key, cv in pairs(PB.Convars) do
-					n = n + 1
+				local count = 0
+				for key, convar in pairs(PB.Convars) do
+					count = count + 1
 					local found = GetConVar("pb_" .. key) -- may be a different userdata than CreateConVar's: compare names
 					expect(found).to.exist()
-					expect(found:GetName()).to.equal(cv:GetName())
+					expect(found:GetName()).to.equal(convar:GetName())
 				end
-				expect(n).to.beGreaterThan(20)
+				expect(count).to.beGreaterThan(20)
 			end,
 		},
 		{
 			name = "Every default lies within the setting's bounds",
 			func = function()
-				for _, cv in pairs(PB.Convars) do
-					local default = tonumber(cv:GetDefault())
-					local lo, hi = cv:GetMin(), cv:GetMax()
-					if default == nil then -- a text setting: it must not carry numeric bounds either
-						expect(lo).to.beNil()
-						expect(hi).to.beNil()
+				for _, convar in pairs(PB.Convars) do
+					local defaultValue = tonumber(convar:GetDefault())
+					local minValue, maxValue = convar:GetMin(), convar:GetMax()
+					if defaultValue == nil then -- a text setting: it must not carry numeric bounds either
+						expect(minValue).to.beNil()
+						expect(maxValue).to.beNil()
 					else
-						if lo then expect(default).to.beGreaterThan(lo - 1e-9) end
-						if hi then expect(default).to.beLessThan(hi + 1e-9) end
+						if minValue then expect(defaultValue).to.beGreaterThan(minValue - 1e-9) end
+						if maxValue then expect(defaultValue).to.beLessThan(maxValue + 1e-9) end
 					end
 				end
 			end,
@@ -37,10 +37,10 @@ return {
 		{
 			name = "Faked drive is off by default and readable through FakeDrive.Enabled",
 			func = function()
-				local cv = GetConVar("pb_fake_drive")
-				expect(cv).to.exist()
-				expect(cv:GetDefault()).to.equal("0")
-				expect(PB.FakeDrive.Enabled()).to.equal(cv:GetBool())
+				local convar = GetConVar("pb_fake_drive")
+				expect(convar).to.exist()
+				expect(convar:GetDefault()).to.equal("0")
+				expect(PB.FakeDrive.Enabled()).to.equal(convar:GetBool())
 				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("0") -- background shortcuts are opt-in
 				expect(GetConVar("pb_soldier_fake_walk"):GetDefault()).to.equal("0")
 				expect(GetConVar("pb_render_trim"):GetDefault()).to.equal("0") -- visual perf hooks are opt-in

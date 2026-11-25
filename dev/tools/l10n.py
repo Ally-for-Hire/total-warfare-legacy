@@ -64,7 +64,8 @@ def build():
     # splices in live values (not one literal) stay in the server's English.
     problems, fixes, links = {}, {}, {}
     nc = read("lua/pb/sv_netcheck.lua")
-    for block in re.finditer(r'Add\(\{(.*?)\}\)', nc, re.S):  # a row may span lines; rows hold no nested braces
+    # any call taking a row table (the adder's local name may change); a row may span lines and holds no nested braces
+    for block in re.finditer(r'\b\w+\(\{(.*?)\}\)', nc, re.S):
         line = block.group(1)
         m = re.search(r'^\s*Id\s*=\s*' + STR, line)
         if not m:

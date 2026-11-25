@@ -25,25 +25,25 @@ local COLUMN_KMH = 14 -- a platoon leader closing up (Unit:Platoon) drives at th
 --- release the other direction needs twice the engage error: the shortest press turns a hull a few degrees, more than a
 --- small engage error, and answering that overshoot is a left-right limit cycle.
 local STRAIGHT_MISS, STRAIGHT_MIN_DEG, STRAIGHT_MAX_DEG, REVERSE_S = 120, 3, 15, 2
-local function Steer(u, err, deadband, dist, now)
+local function Steer(unit, err, deadband, dist, now)
 	local engage = deadband
 	if dist and dist > 1 then
 		engage = math_max(STRAIGHT_MIN_DEG, math_min(STRAIGHT_MAX_DEG, math_deg(math.atan(STRAIGHT_MISS / dist))))
 		if deadband < 5 then engage = math_min(engage, deadband) end -- precision mode keeps its fine line
 	end
-	if u.Wheeled then engage = engage + (dist and 2 or 5) end
-	local pred = err - (u.YawRate or 0) * (u.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
-	local side = u.SteerSide or 0
+	if unit.Wheeled then engage = engage + (dist and 2 or 5) end
+	local pred = err - (unit.YawRate or 0) * (unit.Wheeled and STEER_LEAD * 1.6 or STEER_LEAD)
+	local side = unit.SteerSide or 0
 	now = now or CurTime()
 	if side ~= 0 then
-		if pred * side <= -0.5 * engage then side, u.SteerLast, u.SteerLastT = 0, side, now end
+		if pred * side <= -0.5 * engage then side, unit.SteerLast, unit.SteerLastT = 0, side, now end
 	else
 		local want = pred > 0 and 1 or -1
-		if want == -(u.SteerLast or 0) and now - (u.SteerLastT or -99) < REVERSE_S then engage = engage * 2 end
+		if want == -(unit.SteerLast or 0) and now - (unit.SteerLastT or -99) < REVERSE_S then engage = engage * 2 end
 		if math_abs(pred) > engage then side = want end
 	end
-	u.SteerSide = side
-	u.Turning = side ~= 0
+	unit.SteerSide = side
+	unit.Turning = side ~= 0
 	return side > 0, side < 0
 end
 Units.Steer = Steer -- tests
@@ -64,8 +64,8 @@ local REVERSE_RANGE_SQR = 3500 * 3500
 --- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
 function Unit:ReverseFacing(routeYaw, waypointDist)
 	if self.NoReverse or waypointDist > 2500 then return false end
-	local tgt = self.Target
-	local tp = tgt and tgt.Visible and (tgt.Point or self.AimPoint)
+	local target = self.Target
+	local tp = target and target.Visible and (target.Point or self.AimPoint)
 	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end
 	local enemyYaw = math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) -- numbers: this runs every drive step in a fight
 	return math_abs(math_NormalizeAngle(routeYaw - enemyYaw)) > 110
@@ -85,14 +85,14 @@ end
 --- True when the main gun is not on a turret (casemate, tank destroyer, assault gun). Cached per unit.
 function Unit:IsCasemate()
 	if self.Casemate ~= nil then return self.Casemate end
-	local g, turret = self.Gun1, false
-	local e = IsValid(g) and g:GetParent()
+	local gun, turret = self.Gun1, false
+	local parent = IsValid(gun) and gun:GetParent()
 	for _ = 1, 6 do
-		if not IsValid(e) then break end
-		if e:GetClass() == "acf_turret" then turret = true break end
-		e = e:GetParent()
+		if not IsValid(parent) then break end
+		if parent:GetClass() == "acf_turret" then turret = true break end
+		parent = parent:GetParent()
 	end
-	self.Casemate = IsValid(g) and not turret
+	self.Casemate = IsValid(gun) and not turret
 	return self.Casemate
 end
 
@@ -100,22 +100,22 @@ local FIGHT_RANGE_SQR = 6000 * 6000
 --- Stop the route and fight: a casemate with a visible target in range, or any unit that hears the target it can see
 --- (Units.Heard: it hit this unit and has not moved off from where it fired). Never while retreating; a standoff hold (SPG) already stops on its own.
 function Unit:TurnToFight(now)
-	local tgt = self.Target
-	if not (tgt and tgt.Visible) or (self.Order and self.Order.Type == "retreat") then return false end
+	local target = self.Target
+	if not (target and target.Visible) or (self.Order and self.Order.Type == "retreat") then return false end
 	if self.InSafe and PB.CV.SafeZone:GetBool() then return false end
-	local tp = tgt.Point or self.AimPoint
+	local tp = target.Point or self.AimPoint
 	if not tp or self.Pos:DistToSqr(tp) > FIGHT_RANGE_SQR then return false end
 	if self:IsCasemate() then return true end
-	return Units.Heard(self, tgt.Unit)
+	return Units.Heard(self, target.Unit)
 end
 
 function Unit:Drive(now)
 	self:LearnDrive(now)
-	local w, a, s, d, brake = false, false, false, false, false
+	local throttleFwd, turnLeft, throttleBack, turnRight, brake = false, false, false, false, false
 	self.DriveIdle = false
-	local bp = self.Baseplate
+	local baseplate = self.Baseplate
 	local speed = self.Vel:Length() * KMH
-	local fwd = self.Fwd or bp:GetForward() -- read once per step by Unit:DriveStep
+	local fwd = self.Fwd or baseplate:GetForward() -- read once per step by Unit:DriveStep
 	local myYaw = math_deg(math.atan2(fwd.y, fwd.x)) -- the yaw Fwd:Angle() would give, without an Angle per step
 
 	if self.TestUntil then -- drive self-test (Unit:SelfTest): throttle with a turn shows motion on tracks, wheels or neutral steer
@@ -127,27 +127,27 @@ function Unit:Drive(now)
 	if now < self.RecoverUntil then
 		-- Back off; a vehicle that cannot reverse arcs forward away from the obstacle instead of pushing a reverse that
 		-- never comes, after coasting through its roll back (Unit:RollBack) on full lock.
-		if self.RecoverBack ~= false then s = true elseif now >= (self.CoastUntil or 0) then w = true end
-		a, d = self.RecoverTurn > 0, self.RecoverTurn < 0
+		if self.RecoverBack ~= false then throttleBack = true elseif now >= (self.CoastUntil or 0) then throttleFwd = true end
+		turnLeft, turnRight = self.RecoverTurn > 0, self.RecoverTurn < 0
 	elseif self.PeekFrom then
 		-- Muzzle blocked by cover the eye sees past: creep forward until the gun clears it.
-		w = true
+		throttleFwd = true
 	elseif self:TurnToFight(now) then
 		-- A fixed gun only bears where the hull points: stop and turn onto the target (fine deadband), fire when aligned.
-		local tgt = self.Target
-		local tp = tgt.Point or self.AimPoint or self.Pos
+		local target = self.Target
+		local tp = target.Point or self.AimPoint or self.Pos
 		local err = math_NormalizeAngle(math_deg(math.atan2(tp.y - self.Pos.y, tp.x - self.Pos.x)) - myYaw)
-		a, d = Steer(self, err, self:IsCasemate() and 2 or 10, nil, now)
-		if not self.CanNeutral then w = a or d end
-		brake = not (a or d)
+		turnLeft, turnRight = Steer(self, err, self:IsCasemate() and 2 or 10, nil, now)
+		if not self.CanNeutral then throttleFwd = turnLeft or turnRight end
+		brake = not (turnLeft or turnRight)
 		self.WantsMove = false -- stopped on purpose: not a stall
 	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else where the last hit came from (Units.ThreatAt).
-		local tgt = self.Target
+		local target = self.Target
 		local dx, dy
-		if tgt and tgt.Visible then
-			local tp = tgt.Point or self.Pos
+		if target and target.Visible then
+			local tp = target.Point or self.Pos
 			dx, dy = tp.x - self.Pos.x, tp.y - self.Pos.y
 		else
 			local tp = Units.ThreatAt(self)
@@ -157,12 +157,12 @@ function Unit:Drive(now)
 			-- Front armour toward the threat whenever stopped (it used to need the angling difficulty to turn at all).
 			local toYaw = math_deg(math.atan2(dy, dx))
 			local off = self.Diff.Angling and self.Traits.Angle or 0
-			local e1 = math_NormalizeAngle(toYaw + off - myYaw)
-			local e2 = math_NormalizeAngle(toYaw - off - myYaw)
-			local err = math_abs(e1) < math_abs(e2) and e1 or e2
-			a, d = Steer(self, err, 12, nil, now)
-			if self.CanNeutral then w = false else w = a or d end
-			brake = not (a or d)
+			local errPlus = math_NormalizeAngle(toYaw + off - myYaw)
+			local errMinus = math_NormalizeAngle(toYaw - off - myYaw)
+			local err = math_abs(errPlus) < math_abs(errMinus) and errPlus or errMinus
+			turnLeft, turnRight = Steer(self, err, 12, nil, now)
+			if self.CanNeutral then throttleFwd = false else throttleFwd = turnLeft or turnRight end
+			brake = not (turnLeft or turnRight)
 			self.DriveErr = math_abs(err)
 		else
 			brake = true
@@ -201,12 +201,12 @@ function Unit:Drive(now)
 				-- into the wall beside the next leg (dev/tests/presses_test.lua). A turn over 60 degrees also never starts
 				-- before 120 u / half a hull out: a wide hull cuts the inside corner.
 				local bx, by = nx.x - wp.x, nx.y - wp.y
-				local l = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
-				local c = l > 0 and (tx * bx + ty * by) / l or 1
-				if c < 0.7 then
+				local legLen = math_sqrt((tx * tx + ty * ty) * (bx * bx + by * by))
+				local cosTurn = legLen > 0 and (tx * bx + ty * by) / legLen or 1
+				if cosTurn < 0.7 then
 					local capU = turnCap / KMH
-					local turnIn = math_min(900, (self.TurnRadius or (self.Wheeled and 700 or 300)) * math_sqrt((1 - c) / (1 + math_max(c, -0.8))))
-					reach = math_max(c < 0.5 and math_max(120, self.Footprint * 0.45) or reach, turnIn)
+					local turnIn = math_min(900, (self.TurnRadius or (self.Wheeled and 700 or 300)) * math_sqrt((1 - cosTurn) / (1 + math_max(cosTurn, -0.8))))
+					reach = math_max(cosTurn < 0.5 and math_max(120, self.Footprint * 0.45) or reach, turnIn)
 					local v = speed / KMH
 					if v > capU and dist - reach < (v * v - capU * capU) / (2 * (self.BrakeDecel or 300)) + v * 0.25 then cornerBrake = true end
 				end
@@ -249,12 +249,12 @@ function Unit:Drive(now)
 			-- lock whatever the speed: braking it mid-turn only straightens it, so only far over the cap.
 			local cap
 			if absErr > pivotAt then
-				a, d = Steer(self, err, 3, nil, now)
-				w = not self.CanNeutral -- neutral steer pivots in place only with W and S released
+				turnLeft, turnRight = Steer(self, err, 3, nil, now)
+				throttleFwd = not self.CanNeutral -- neutral steer pivots in place only with W and S released
 				cap = turnCap
 			else
-				a, d = Steer(self, err, tight and 3 or 5, dist, now)
-				w = true
+				turnLeft, turnRight = Steer(self, err, tight and 3 or 5, dist, now)
+				throttleFwd = true
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
 				if rev then cap = math_min(cap, 14) end
 				if tipped and absErr > 10 then cap = math_min(cap, turnCap) end
@@ -262,20 +262,20 @@ function Unit:Drive(now)
 			end
 			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
 			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
-			if (self.OverCap or cornerBrake) and not (not tipped and self.Wheeled and (a or d) and speed < cap * 1.6) then brake = true end
-			if rev and w then
+			if (self.OverCap or cornerBrake) and not (not tipped and self.Wheeled and (turnLeft or turnRight) and speed < cap * 1.6) then brake = true end
+			if rev and throttleFwd then
 				-- Driving backwards: throttle back, and brake/car steering turn the nose the other way.
-				w, s = false, true
-				a, d = d, a
+				throttleFwd, throttleBack = false, true
+				turnLeft, turnRight = turnRight, turnLeft
 			end
-			self.WantsMove = w or a or d
+			self.WantsMove = throttleFwd or turnLeft or turnRight
 		end
 	end
 
-	if not (w or a or d or s) then self.WantsMove = false end
+	if not (throttleFwd or turnLeft or turnRight or throttleBack) then self.WantsMove = false end
 
 	-- Dwell (Units.Dwell): a turn or throttle starts at most once per hold time; letting go is never delayed.
-	local turn, thr = a and 1 or (d and -1 or 0), w and 1 or (s and -1 or 0)
+	local turn, thr = turnLeft and 1 or (turnRight and -1 or 0), throttleFwd and 1 or (throttleBack and -1 or 0)
 	local nextTurn = Units.Dwell(self.CmdTurn or 0, self.CmdTurnT or -99, turn, now, self.Wheeled and TURN_HOLD_WHEELS or TURN_HOLD)
 	if nextTurn ~= (self.CmdTurn or 0) then
 		self.CmdTurn, self.CmdTurnT = nextTurn, now
@@ -288,11 +288,11 @@ function Unit:Drive(now)
 		self.CmdThr, self.CmdThrT = nextThr, now
 		Units.ThrottleChanges = (Units.ThrottleChanges or 0) + 1
 	end
-	local ct, cw = self.CmdTurn or 0, self.CmdThr or 0
-	self:Act("MoveForward", cw == 1)
-	self:Act("MoveBack", cw == -1)
-	self:Act("TurnLeft", ct == 1)
-	self:Act("TurnRight", ct == -1)
+	local cmdTurn, cmdThr = self.CmdTurn or 0, self.CmdThr or 0
+	self:Act("MoveForward", cmdThr == 1)
+	self:Act("MoveBack", cmdThr == -1)
+	self:Act("TurnLeft", cmdTurn == 1)
+	self:Act("TurnRight", cmdTurn == -1)
 	if now < (self.WaterBrakeUntil or 0) then brake = true end -- coasting toward water (Unit:WaterCoast)
 	self:Act("Brake", brake)
 	self.Braked = brake
@@ -306,40 +306,40 @@ end
 local TURN_SETTLE = 0.6
 function Unit:LearnDrive(now)
 	if self.Fake then self.LearnV, self.LearnT = nil, nil return end -- PB's own model would only teach itself
-	local v, lastT = self.Vel:Length(), self.LearnT
+	local speed, lastT = self.Vel:Length(), self.LearnT
 	if lastT and now > lastT then
 		local dt = now - lastT
 		if self.Braked and self.LearnV and self.LearnV > 50 then
-			local decel = (self.LearnV - v) / dt
+			local decel = (self.LearnV - speed) / dt
 			if decel > 0 then self.BrakeDecel = math_min(2000, math_max(50, (self.BrakeDecel or decel) * 0.8 + decel * 0.2)) end
-		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and v > 40 and math_abs(self.YawRate or 0) > 3 then
-			local r = v / math.rad(math_abs(self.YawRate))
-			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or r) * 0.9 + r * 0.1))
+		elseif (self.CmdTurn or 0) ~= 0 and now - (self.CmdTurnT or now) > TURN_SETTLE and speed > 40 and math_abs(self.YawRate or 0) > 3 then
+			local radius = speed / math.rad(math_abs(self.YawRate))
+			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or radius) * 0.9 + radius * 0.1))
 		end
-		local h = Units.HullFor(self.Entry)
-		if h then
-			h.BrakeDecel, h.TurnRadius = self.BrakeDecel or h.BrakeDecel, self.TurnRadius or h.TurnRadius
+		local hull = Units.HullFor(self.Entry)
+		if hull then
+			hull.BrakeDecel, hull.TurnRadius = self.BrakeDecel or hull.BrakeDecel, self.TurnRadius or hull.TurnRadius
 			local turn = self.CmdTurn or 0
 			-- Top speed: the peak held under full throttle on the straight, slowly forgotten (a damaged engine, a new map).
-			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then h.Vmax = math_max((h.Vmax or 0) * (1 - 0.002 * dt * 15), v) end
+			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then hull.Vmax = math_max((hull.Vmax or 0) * (1 - 0.002 * dt * 15), speed) end
 			-- Acceleration (STATE 159): speed gained at full throttle on the straight below 40 % of top speed.
 			local thr = self.CmdThr or 0
-			if thr == 1 and turn == 0 and not self.Braked and self.LearnV and v > 5 and v < (h.Vmax or 600) * 0.4 then
-				local a = (v - self.LearnV) / dt
-				if a > 0 then h.Accel = math_min(3000, (h.Accel or a) * 0.8 + a * 0.2) end
+			if thr == 1 and turn == 0 and not self.Braked and self.LearnV and speed > 5 and speed < (hull.Vmax or 600) * 0.4 then
+				local accel = (speed - self.LearnV) / dt
+				if accel > 0 then hull.Accel = math_min(3000, (hull.Accel or accel) * 0.8 + accel * 0.2) end
 			end
 			-- Climb: the steepest smoothed pitch held driving forward at full throttle above walking pace (a bump is not a hill).
 			local fwd = self.Fwd
 			if fwd then
 				local pitch = math_deg(math.asin(math_max(-1, math_min(1, fwd.z))))
 				self.PitchAvg = (self.PitchAvg or pitch) * 0.9 + pitch * 0.1
-				if thr == 1 and v > 60 and self.PitchAvg > 1 and self.Vel:Dot(fwd) > 0 then h.Climb = math_min(60, math_max(h.Climb or 0, self.PitchAvg)) end
+				if thr == 1 and speed > 60 and self.PitchAvg > 1 and self.Vel:Dot(fwd) > 0 then hull.Climb = math_min(60, math_max(hull.Climb or 0, self.PitchAvg)) end
 			end
 			-- Pivot rate (tracks): a held turn at walking pace, once the yaw rate has built up.
-			if not self.Wheeled and turn ~= 0 and v < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
-				h.Yaw = (h.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
+			if not self.Wheeled and turn ~= 0 and speed < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
+				hull.Yaw = (hull.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
 			end
 		end
 	end
-	self.LearnV, self.LearnT = v, now
+	self.LearnV, self.LearnT = speed, now
 end

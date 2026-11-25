@@ -16,24 +16,24 @@ local function WarmModels()
 end
 
 local function WarmPairs() -- every distinct (kind, weapon) a real squad can field
-	local out, aTs = {}, Inf.ATWeapons and Inf.ATWeapons() or {}
-	for kind, def in SortedPairs(Inf.Kinds) do
+	local result, atWeapons = {}, Inf.ATWeapons and Inf.ATWeapons() or {}
+	for kind, kindDef in SortedPairs(Inf.Kinds) do
 		local seen = {}
-		for _, w in ipairs(def.Weapons) do
-			if not seen[w] then seen[w] = true out[#out + 1] = { kind, def, w } end
+		for _, weapon in ipairs(kindDef.Weapons) do
+			if not seen[weapon] then seen[weapon] = true result[#result + 1] = { kind, kindDef, weapon } end
 		end
-		for _, at in ipairs(aTs) do if not seen[at] then seen[at] = true out[#out + 1] = { kind, def, at } end end
+		for _, atWeapon in ipairs(atWeapons) do if not seen[atWeapon] then seen[atWeapon] = true result[#result + 1] = { kind, kindDef, atWeapon } end end
 	end
-	return out
+	return result
 end
 
 -- A player start, else any in-world info_* point (Empire maps have no info_player_*: live emp_blackmountain warmed
 -- nothing and its first squad cost ~200 ms at war start), else the map origin when it is in the world.
 local function SpawnPoint()
-	local s = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
-	if IsValid(s) then return s:GetPos() end
-	for _, e in ipairs(ents.FindByClass("info_*")) do
-		if IsValid(e) and util.IsInWorld(e:GetPos()) then return e:GetPos() end
+	local start = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
+	if IsValid(start) then return start:GetPos() end
+	for _, ent in ipairs(ents.FindByClass("info_*")) do
+		if IsValid(ent) and util.IsInWorld(ent:GetPos()) then return ent:GetPos() end
 	end
 	return util.IsInWorld(vector_origin) and Vector(0, 0, 0) or nil
 end
@@ -41,11 +41,11 @@ end
 -- Inf.WarmStats: one row per warm-up NPC ({ Kind, Weapon, Ms }); the probe reports it (cold cost per pair).
 PB.Sched.Warmup = function()
 	local models = WarmModels()
-	for _, m in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do models[#models + 1] = m end
+	for _, model in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do models[#models + 1] = model end
 	if Inf.LAUNCH_SOUND then util.PrecacheSound(Inf.LAUNCH_SOUND) end
-	for _, m in ipairs(models) do
+	for _, model in ipairs(models) do
 		local done = PB.Sched.Span("inf.warmup") -- measured per step, so the span is work, not wall time across yields
-		if util.IsValidModel(m) then util.PrecacheModel(m) end
+		if util.IsValidModel(model) then util.PrecacheModel(model) end
 		done()
 		PB.Sched.Yield()
 	end
@@ -61,24 +61,24 @@ PB.Sched.Warmup = function()
 	Inf.WarmStats = stats
 	if not pos then stats.NoSpawnPoint = true return end
 	for _, pair in ipairs(WarmPairs()) do
-		local kind, w = pair[1], pair[3]
+		local kind, weapon = pair[1], pair[3]
 		done = PB.Sched.Span("inf.warmup")
-		local t0 = SysTime()
-		local npc = Inf.BuildSoldier(kind, w, pos + Vector(0, 0, 8), "pb_warmup") -- the same soldier a squad spawns
+		local startedAt = SysTime()
+		local npc = Inf.BuildSoldier(kind, weapon, pos + Vector(0, 0, 8), "pb_warmup") -- the same soldier a squad spawns
 		if npc then
 			npc:Spawn()
 			npc:Activate()
 			npc:Remove() -- gone before its first AI think
 		end
-		stats[#stats + 1] = { Kind = kind, Weapon = w, Ms = (SysTime() - t0) * 1000 }
+		stats[#stats + 1] = { Kind = kind, Weapon = weapon, Ms = (SysTime() - startedAt) * 1000 }
 		done()
 		coroutine.yield() -- one kind-weapon pair per tick
 	end
 	-- One missile body: its entity class is first used here, not by the first launch in a fight.
 	done = PB.Sched.Span("inf.warmup")
 	if scripted_ents.Get("pb_missile") then
-		local e = ents.Create("pb_missile")
-		if IsValid(e) then e:SetPos(pos + Vector(0, 0, 8)) e:Spawn() e:Remove() end
+		local missile = ents.Create("pb_missile")
+		if IsValid(missile) then missile:SetPos(pos + Vector(0, 0, 8)) missile:Spawn() missile:Remove() end
 	end
 	done()
 end

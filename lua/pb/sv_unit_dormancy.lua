@@ -26,8 +26,8 @@ Units.Sleeps, Units.Wakes = Units.Sleeps or 0, Units.Wakes or {}
 
 function Unit:CanSleep(now)
 	if not PB.CV.UnitSleep:GetBool() or self.TestUntil or self.Target or self.WantsMove or self.Moving then return false end
-	local o = self.Order
-	if o and (o.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
+	local order = self.Order
+	if order and (order.Type == "retreat" or not (self.InHold or self.Arrived)) then return false end
 	if Units.Threatened(self, now) then return false end
 	if now < self.RecoverUntil or now < self.HaltUntil or now < self.YieldUntil or self.PeekFrom then return false end
 	if self.FlipTime > 0 then return false end
@@ -46,10 +46,10 @@ function Unit:Sleep(now)
 	self.CmdThr, self.CmdTurn = 0, 0
 	pcall(self.Ctrl.ProcessDrivetrain, self.Ctrl, self.T)
 	self.Frozen = PB.Carry.Begin(self.Ents)
-	local t = self.T
-	self:SetEngines(false, t)
+	local drive = self.T
+	self:SetEngines(false, drive)
 	self:SetTurrets(false)
-	pcall(self.Ctrl.ProcessGuns, self.Ctrl, t) -- releases fire timers
+	pcall(self.Ctrl.ProcessGuns, self.Ctrl, drive) -- releases fire timers
 	self.Dormant, self.SleptAt, self.SleepPos, self.CalmSince = true, now, self.Pos, nil
 	self.Moving, self.WantsMove = false, false
 	Units.Sleeps = Units.Sleeps + 1
@@ -61,9 +61,9 @@ function Unit:WakeUp(why)
 	if self.Ghost then self.Ghost = false self:Settle() end
 	self:Unfreeze()
 	local now = CurTime()
-	local t = self.T
-	if IsValid(self.Ctrl) and t then
-		self:SetEngines(true, t)
+	local drive = self.T
+	if IsValid(self.Ctrl) and drive then
+		self:SetEngines(true, drive)
 		self:SetTurrets(true)
 	end
 	self.RestAt = nil
@@ -76,12 +76,12 @@ end
 
 --- The dormant unit's whole think (every SLEEP_SENSE s): still alive, still where it was parked, anything to fight.
 function Unit:DormantSlow(now)
-	local bp, c = self.Baseplate, self.Ctrl
-	if not IsValid(c) or not IsValid(bp) then return self:Die("removed") end
-	local con = c:CFW_GetContraption()
+	local baseplate, ctrl = self.Baseplate, self.Ctrl
+	if not IsValid(ctrl) or not IsValid(baseplate) then return self:Die("removed") end
+	local con = ctrl:CFW_GetContraption()
 	if con and con.ACF_AllCrewKilled then return self:Die("crew") end
 	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
-	self.Pos = bp:GetPos()
+	self.Pos = baseplate:GetPos()
 	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
 	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
 	self:Sense(now)
@@ -104,8 +104,8 @@ local GPos = Vector()
 function Unit:CanGhost(now)
 	if self.Fake or not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
 	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
-	local p = self.Path
-	if not p or self.PathFallback or self.PathWhy == "direct" or not p[self.PathIdx] then return false end
+	local path = self.Path
+	if not path or self.PathFallback or self.PathWhy == "direct" or not path[self.PathIdx] then return false end
 	if Units.Threatened(self, now) then return false end
 	if now < self.RecoverUntil or self.FlipTime > 0 or self.Baseplate:WaterLevel() > 0 then return false end
 	return Units.NearestHuman2(self.Pos) > GHOST_FAR2
@@ -126,16 +126,16 @@ end
 --- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
 --- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (dev/docs/MODEL.md G5).
 function Unit:CaptureOffsets()
-	local bp = self.Baseplate
-	local pv, pYaw = bp:GetPos(), bp:GetAngles().y
-	local r = math_rad(-pYaw)
-	local c, s = math.cos(r), math.sin(r)
+	local baseplate = self.Baseplate
+	local pv, pYaw = baseplate:GetPos(), baseplate:GetAngles().y
+	local rad = math_rad(-pYaw)
+	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
 	local set = {}
 	for _, e in ipairs(self.Ents) do
 		if IsValid(e) and not IsValid(e:GetParent()) then
 			local ep, ea = e:GetPos(), e:GetAngles()
 			local dx, dy = ep.x - pv.x, ep.y - pv.y
-			set[#set + 1] = { E = e, X = dx * c - dy * s, Y = dx * s + dy * c, Z = ep.z - pv.z, P = ea.p, Yaw = ea.y - pYaw, R = ea.r }
+			set[#set + 1] = { E = e, X = dx * cosYaw - dy * sinYaw, Y = dx * sinYaw + dy * cosYaw, Z = ep.z - pv.z, P = ea.p, Yaw = ea.y - pYaw, R = ea.r }
 		end
 	end
 	self.GhostSet, self.GhostYaw = set, pYaw
@@ -147,16 +147,16 @@ local GAng -- one Angle reused for every ghost write (created on first use)
 function Unit:GhostMove(x, y, z, dYaw)
 	local yaw = (self.GhostYaw or 0) + dYaw
 	self.GhostYaw = yaw
-	local r = math_rad(yaw)
-	local c, s = math.cos(r), math.sin(r)
-	for _, p in ipairs(self.GhostSet or {}) do
-		local e = p.E
+	local rad = math_rad(yaw)
+	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
+	for _, part in ipairs(self.GhostSet or {}) do
+		local e = part.E
 		if IsValid(e) then
-			GPos:SetUnpacked(x + p.X * c - p.Y * s, y + p.X * s + p.Y * c, z + p.Z)
+			GPos:SetUnpacked(x + part.X * cosYaw - part.Y * sinYaw, y + part.X * sinYaw + part.Y * cosYaw, z + part.Z)
 			e:SetPos(GPos)
 			if dYaw ~= 0 then
 				GAng = GAng or _G.Angle()
-				GAng.p, GAng.y, GAng.r = p.P, p.Yaw + yaw, p.R
+				GAng.p, GAng.y, GAng.r = part.P, part.Yaw + yaw, part.R
 				e:SetAngles(GAng)
 			end
 		end
@@ -170,15 +170,15 @@ function Unit:GhostStep(now)
 	if not IsValid(self.Baseplate) then return end
 	local dt = math_min(now - (self.GhostT or now), 1)
 	self.GhostT = now
-	local p = self.Path
-	local wp = p and p[self.PathIdx]
-	if not wp then return self:GhostArrive() end
+	local path = self.Path
+	local waypoint = path and path[self.PathIdx]
+	if not waypoint then return self:GhostArrive() end
 	local pos, step = self.Pos, GHOST_SPEED * dt
-	local dx, dy = wp.x - pos.x, wp.y - pos.y
+	local dx, dy = waypoint.x - pos.x, waypoint.y - pos.y
 	local dist = math_sqrt(dx * dx + dy * dy)
 	local nxValue, ny
 	if dist <= step then
-		nxValue, ny = wp.x, wp.y
+		nxValue, ny = waypoint.x, waypoint.y
 		self.PathIdx = self.PathIdx + 1
 	else
 		nxValue, ny = pos.x + dx / dist * step, pos.y + dy / dist * step
@@ -187,18 +187,18 @@ function Unit:GhostStep(now)
 	local heading = self.GhostYaw or self.Baseplate:GetForward():Angle().y
 	local turn = GHOST_TURN * dt
 	local dYaw = dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(dy, dx)) - heading), -turn, turn) or 0
-	local routeZ = wp.z
-	local prev = p[self.PathIdx - 1]
-	if prev and prev ~= wp and dist > step then
-		local sx, sy = wp.x - prev.x, wp.y - prev.y
+	local routeZ = waypoint.z
+	local prev = path[self.PathIdx - 1]
+	if prev and prev ~= waypoint and dist > step then
+		local sx, sy = waypoint.x - prev.x, waypoint.y - prev.y
 		local seg = math_sqrt(sx * sx + sy * sy)
-		if seg > 1 then routeZ = wp.z + (prev.z - wp.z) * math_min((dist - step) / seg, 1) end
+		if seg > 1 then routeZ = waypoint.z + (prev.z - waypoint.z) * math_min((dist - step) / seg, 1) end
 	end
 	local ground = GroundAt(nxValue, ny, routeZ)
 	if not ground or math.abs(ground - routeZ) > GHOST_DZ then ground = routeZ end
 	self:GhostMove(nxValue, ny, ground + self.RideH, dYaw)
 	self.GhostDist = (self.GhostDist or 0) + math_min(dist, step)
-	if not p[self.PathIdx] then return self:GhostArrive() end
+	if not path[self.PathIdx] then return self:GhostArrive() end
 end
 
 --- End of the route as a ghost: arrive as Unit:Drive would, and turn real (it sleeps again if there is nothing to do).
@@ -215,22 +215,22 @@ local SFrom, STo, SMins, SMaxs, SPt = Vector(), Vector(), Vector(), Vector(), Ve
 --- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is. DZ: the ground must
 --- lie within DZ of Z (Z a known floor height: a route waypoint, or a ghost's ride height less RideH).
 function Unit:ClearAt(x, y, z, dz)
-	local g = GroundAt(x, y, z)
-	if not g or dz and (math.abs(g - z) > dz or Units.GroundNz() < SETTLE_NZ) then return nil end
-	if Units.Wet(x, y, g, true) then return nil end -- the drive probe's own answer for this ground
-	SPt:SetUnpacked(x, y, g + 24)
+	local ground = GroundAt(x, y, z)
+	if not ground or dz and (math.abs(ground - z) > dz or Units.GroundNz() < SETTLE_NZ) then return nil end
+	if Units.Wet(x, y, ground, true) then return nil end -- the drive probe's own answer for this ground
+	SPt:SetUnpacked(x, y, ground + 24)
 	if util.IsInWorld and not util.IsInWorld(SPt) then return nil end -- the world check would recycle it there
 	local half = math_min(self.HalfW or 80, 200)
-	SFrom:SetUnpacked(x, y, g + 24)
-	STo:SetUnpacked(x, y, g + 30)
+	SFrom:SetUnpacked(x, y, ground + 24)
+	STo:SetUnpacked(x, y, ground + 30)
 	SMins:SetUnpacked(-half, -half, 0)
 	SMaxs:SetUnpacked(half, half, 60)
 	SettleTr.start, SettleTr.endpos, SettleTr.mins, SettleTr.maxs = SFrom, STo, SMins, SMaxs
 	SettleTr.filter = self.T and self.T.Filter or self.Ents
 	util.TraceHull(SettleTr)
-	local o = SettleTr.output
-	if o.Hit or o.StartSolid then return nil end
-	return g
+	local out = SettleTr.output
+	if out.Hit or out.StartSolid then return nil end
+	return ground
 end
 
 --- Puts a ghost back on real ground before it is unfrozen: here, else the last or next route waypoint that is clear.
@@ -240,28 +240,28 @@ function Unit:Settle()
 	local pos = self.Pos
 	local x, y = pos.x, pos.y
 	local floor = pos.z - (self.RideH or 0) -- a ghost rides at its route's height (GhostStep)
-	local g = self:ClearAt(x, y, floor, GHOST_DZ)
-	if not g then
-		local p = self.Path or {}
+	local ground = self:ClearAt(x, y, floor, GHOST_DZ)
+	if not ground then
+		local path = self.Path or {}
 		for _, i in ipairs({ self.PathIdx - 1, self.PathIdx, self.PathIdx - 2, self.PathIdx + 1 }) do
-			local w = p[i]
-			if w then
-				g = self:ClearAt(w.x, w.y, w.z, GHOST_DZ)
-				if g then x, y = w.x, w.y break end
+			local waypoint = path[i]
+			if waypoint then
+				ground = self:ClearAt(waypoint.x, waypoint.y, waypoint.z, GHOST_DZ)
+				if ground then x, y = waypoint.x, waypoint.y break end
 			end
 		end
 	end
-	if not g then -- set down blind at the route's height (a prop road the ground trace misses) while that is in the world
-		g = GroundAt(x, y, floor)
-		local steep = g ~= nil and Units.GroundNz() < SETTLE_NZ
-		if not g or math.abs(g - floor) > GHOST_DZ then g = floor end
-		SPt:SetUnpacked(x, y, g + 24)
+	if not ground then -- set down blind at the route's height (a prop road the ground trace misses) while that is in the world
+		ground = GroundAt(x, y, floor)
+		local steep = ground ~= nil and Units.GroundNz() < SETTLE_NZ
+		if not ground or math.abs(ground - floor) > GHOST_DZ then ground = floor end
+		SPt:SetUnpacked(x, y, ground + 24)
 		if self.GhostFrom and (steep or util.IsInWorld and not util.IsInWorld(SPt)) then -- a block or a mountainside: back where it started ghosting
-			x, y, g = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
+			x, y, ground = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
 		end
 		Units.SettleBlind = (Units.SettleBlind or 0) + 1
 	end
-	self:GhostMove(x, y, g + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
+	self:GhostMove(x, y, ground + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
 	self.GhostPlaced, self.GhostSet = false, nil
 end
 
@@ -272,23 +272,23 @@ end
 -- suspension on top resist it, so the whole contraption is turned instead.
 local RIGHT_LIFT, RIGHT_RIDE = 40, 30
 function Unit:Right(now)
-	local bp = self.Baseplate
-	if not IsValid(bp) then return false end
-	local pv, pa = bp:GetPos(), bp:GetAngles()
-	local g = GroundAt(pv.x, pv.y, pv.z + 150)
-	if not g then return false end
-	local f = bp:GetForward()
-	if math.abs(f.z) > 0.9 then f = bp:GetUp() * (f.z < 0 and 1 or -1) end -- on its nose or tail: the belly faced along the heading
-	local to = Vector(pv.x, pv.y, g + math_Clamp(self.RideH or RIGHT_RIDE, 10, 120) + RIGHT_LIFT)
-	local ta = Angle(0, math.deg(math.atan2(f.y, f.x)), 0)
+	local baseplate = self.Baseplate
+	if not IsValid(baseplate) then return false end
+	local pv, pa = baseplate:GetPos(), baseplate:GetAngles()
+	local ground = GroundAt(pv.x, pv.y, pv.z + 150)
+	if not ground then return false end
+	local forward = baseplate:GetForward()
+	if math.abs(forward.z) > 0.9 then forward = baseplate:GetUp() * (forward.z < 0 and 1 or -1) end -- on its nose or tail: the belly faced along the heading
+	local to = Vector(pv.x, pv.y, ground + math_Clamp(self.RideH or RIGHT_RIDE, 10, 120) + RIGHT_LIFT)
+	local ta = Angle(0, math.deg(math.atan2(forward.y, forward.x)), 0)
 	local wasDormant = self.Dormant
 	if not wasDormant then self:Sleep(now) end
-	for _, e in ipairs(self.Ents) do
-		if IsValid(e) and not IsValid(e:GetParent()) then
-			local lp, la = WorldToLocal(e:GetPos(), e:GetAngles(), pv, pa)
+	for _, ent in ipairs(self.Ents) do
+		if IsValid(ent) and not IsValid(ent:GetParent()) then
+			local lp, la = WorldToLocal(ent:GetPos(), ent:GetAngles(), pv, pa)
 			local np, na = LocalToWorld(lp, la, to, ta)
-			e:SetPos(np)
-			e:SetAngles(na)
+			ent:SetPos(np)
+			ent:SetAngles(na)
 		end
 	end
 	self.Pos, self.SleepPos = to, to
@@ -312,14 +312,14 @@ function Unit:Rescue(now)
 	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end
 	local fd = PB.FakeDrive
 	if fd and fd.Seen and fd.Seen(self.Pos) then return false end -- never in anyone's view either
-	local p = self.Path
-	if not p then return false end
+	local path = self.Path
+	if not path then return false end
 	local spot, ground, idx
 	for _, i in ipairs({ self.PathIdx + 1, self.PathIdx + 2, self.PathIdx, self.PathIdx - 1 }) do
-		local w = p[i]
-		if w and w:DistToSqr(self.Pos) > RESCUE_MIN2 then
-			local g = self:ClearAt(w.x, w.y, w.z, GHOST_DZ)
-			if g then spot, ground, idx = w, g, i break end
+		local waypoint = path[i]
+		if waypoint and waypoint:DistToSqr(self.Pos) > RESCUE_MIN2 then
+			local clearZ = self:ClearAt(waypoint.x, waypoint.y, waypoint.z, GHOST_DZ)
+			if clearZ then spot, ground, idx = waypoint, clearZ, i break end
 		end
 	end
 	if not spot then return false end
@@ -327,7 +327,7 @@ function Unit:Rescue(now)
 	self.RideH = here and math_Clamp(self.Pos.z - here, 0, 300) or self.RideH or 30
 	self:Sleep(now)
 	self:CaptureOffsets()
-	local nextOne = p[idx + 1] or self.Order and self.Order.Pos
+	local nextOne = path[idx + 1] or self.Order and self.Order.Pos
 	local dYaw = 0
 	if nextOne then dYaw = math_NormalizeAngle(math.deg(math.atan2(nextOne.y - spot.y, nextOne.x - spot.x)) - (self.GhostYaw or 0)) end
 	self:GhostMove(spot.x, spot.y, ground + self.RideH + 6, dYaw)

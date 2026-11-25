@@ -11,12 +11,12 @@ local function WithOwnerStub(entList)
 		local class = type(data) == "table" and data.Class
 		if PB.Paste.IsStubClass(class) and not saved[class] then
 			local entry = reg[class]
-			local func = type(entry) == "table" and entry.Func
-			if isfunction(func) then
-				saved[class] = func
+			local origFunc = type(entry) == "table" and entry.Func
+			if isfunction(origFunc) then
+				saved[class] = origFunc
 				entry.Func = function(ply, ...)
 					if ply == nil then ply = PB.Paste.OwnerStub end
-					return func(ply, ...)
+					return origFunc(ply, ...)
 				end
 			end
 		end
@@ -25,17 +25,17 @@ local function WithOwnerStub(entList)
 end
 
 local function RestoreOwnerStub(saved)
-	for class, func in pairs(saved) do
+	for class, origFunc in pairs(saved) do
 		local entry = duplicator.EntityClasses[class]
-		if type(entry) == "table" then entry.Func = func end
+		if type(entry) == "table" then entry.Func = origFunc end
 	end
 end
 
-function V.PasteAD2(c, pos, ang)
+function V.PasteAD2(candidate, pos, ang)
 	if not (AdvDupe2 and AdvDupe2.duplicator and AdvDupe2.duplicator.Paste) then return nil, "Advanced Duplicator 2 is not installed" end
-	local entList, cons = table.Copy(c.Dupe.Entities), table.Copy(c.Dupe.Constraints or {})
+	local entList, constraints = table.Copy(candidate.Dupe.Entities), table.Copy(candidate.Dupe.Constraints or {})
 	local saved = WithOwnerStub(entList)
-	local ok, created = pcall(AdvDupe2.duplicator.Paste, nil, entList, cons, pos, ang, nil, true)
+	local ok, created = pcall(AdvDupe2.duplicator.Paste, nil, entList, constraints, pos, ang, nil, true)
 	RestoreOwnerStub(saved)
 	if not ok then return nil, tostring(created) end
 	local items = {}
@@ -47,9 +47,9 @@ V.AllowAD2Fallback = V.AllowAD2Fallback or false -- opt-in (dev/tools/tests); ne
 
 function V.AD2Fallback(req, spot, yaw, why)
 	print("[PB] paste: falling back to AdvDupe2 (" .. tostring(why) .. ")")
-	local t0 = SysTime()
+	local startTime = SysTime()
 	local items, controllers, err = V.Spawn(req.Entry, spot, yaw, "ad2")
-	V.RecordPaste((SysTime() - t0) * 1000, nil, "ad2")
+	V.RecordPaste((SysTime() - startTime) * 1000, nil, "ad2")
 	V.PasteStats.Fallbacks = V.PasteStats.Fallbacks + 1
 	if not items then
 		if req.OnFail then req.OnFail(err) end

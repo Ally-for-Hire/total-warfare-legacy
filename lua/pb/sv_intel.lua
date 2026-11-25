@@ -21,26 +21,26 @@ function Intel.New() return setmetatable({ Mem = {}, Tolls = {} }, M) end
 function M:Toll(key, cost, now)
 	local tolls = self.Tolls or {}
 	self.Tolls = tolls
-	local e = tolls[key]
-	if not e then e = { V = 0, T = now } tolls[key] = e end
-	e.V, e.T = e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) + (cost or 0), now
+	local entry = tolls[key]
+	if not entry then entry = { V = 0, T = now } tolls[key] = entry end
+	entry.V, entry.T = entry.V * 0.5 ^ ((now - entry.T) / Intel.Cfg.TollHalf) + (cost or 0), now
 end
 local function TollOf(self, key, now)
-	local e = self.Tolls and self.Tolls[key]
-	return e and e.V * 0.5 ^ ((now - e.T) / Intel.Cfg.TollHalf) or 0
+	local entry = self.Tolls and self.Tolls[key]
+	return entry and entry.V * 0.5 ^ ((now - entry.T) / Intel.Cfg.TollHalf) or 0
 end
 M.TollOf = TollOf
 --- What we made the contact Key pay (our hits and kills on it) comes off its toll, never below 0.
 function M:Pay(key, cost, now)
-	local e = self.Tolls and self.Tolls[key]
-	if e then e.V, e.T = math.max(TollOf(self, key, now) - (cost or 0), 0), now end
+	local entry = self.Tolls and self.Tolls[key]
+	if entry then entry.V, entry.T = math.max(TollOf(self, key, now) - (cost or 0), 0), now end
 end
 
 --- Records a sighting. Player contacts are re-seen every think, so they never fade.
 function M:See(key, cls, cost, pos, now, playerValue)
-	local e = self.Mem[key]
-	if not e then e = {} self.Mem[key] = e end
-	e.Cls, e.Cost, e.x, e.y, e.z, e.Seen, e.Player = cls, cost, pos.x, pos.y, pos.z or 0, now, playerValue
+	local entry = self.Mem[key]
+	if not entry then entry = {} self.Mem[key] = entry end
+	entry.Cls, entry.Cost, entry.x, entry.y, entry.z, entry.Seen, entry.Player = cls, cost, pos.x, pos.y, pos.z or 0, now, playerValue
 end
 
 --- The contact Key is gone (destroyed, wiped): no memory of it and nothing owed.
@@ -48,12 +48,12 @@ function M:Forget(key) self.Mem[key] = nil if self.Tolls then self.Tolls[key] = 
 
 --- Negative information: a remembered contact whose last position we can see now but that was not seen is gone from there.
 function M:Sweep(now, observers, sight)
-	local s2 = (sight or Intel.Cfg.Sight) ^ 2
-	for k, e in pairs(self.Mem) do
-		if e.Seen < now then
-			for _, o in ipairs(observers) do
-				local x, y = o.x - e.x, o.y - e.y
-				if x * x + y * y < s2 * 0.36 then self.Mem[k] = nil break end -- well inside sight: we would have seen it
+	local sightSqr = (sight or Intel.Cfg.Sight) ^ 2
+	for k, entry in pairs(self.Mem) do
+		if entry.Seen < now then
+			for _, observer in ipairs(observers) do
+				local x, y = observer.x - entry.x, observer.y - entry.y
+				if x * x + y * y < sightSqr * 0.36 then self.Mem[k] = nil break end -- well inside sight: we would have seen it
 			end
 		end
 	end
@@ -62,10 +62,10 @@ end
 --- Threat list: seen contacts at full cost, unseen ones halved every HalfLife seconds and dropped after Forget.
 function M:Threats(now)
 	local out, cfg = {}, Intel.Cfg
-	for k, e in pairs(self.Mem) do
-		local age = now - e.Seen
+	for k, entry in pairs(self.Mem) do
+		local age = now - entry.Seen
 		if age > cfg.Forget then self.Mem[k] = nil
-		else out[#out + 1] = { Key = k, Cls = e.Cls, Cost = e.Cost * 0.5 ^ (age / cfg.HalfLife), Pos = e, Player = e.Player, Age = age, Toll = TollOf(self, k, now) } end
+		else out[#out + 1] = { Key = k, Cls = entry.Cls, Cost = entry.Cost * 0.5 ^ (age / cfg.HalfLife), Pos = entry, Player = entry.Player, Age = age, Toll = TollOf(self, k, now) } end
 	end
 	for k in pairs(self.Tolls or {}) do if TollOf(self, k, now) < 1 then self.Tolls[k] = nil end end -- faded: bounded memory
 	return out
@@ -73,10 +73,10 @@ end
 
 --- True when any observer is within sight of the position.
 function Intel.Visible(pos, observers, sight)
-	local s2 = (sight or Intel.Cfg.Sight) ^ 2
-	for _, o in ipairs(observers) do
-		local x, y = o.x - pos.x, o.y - pos.y
-		if x * x + y * y < s2 then return true end
+	local sightSqr = (sight or Intel.Cfg.Sight) ^ 2
+	for _, observer in ipairs(observers) do
+		local x, y = observer.x - pos.x, observer.y - pos.y
+		if x * x + y * y < sightSqr then return true end
 	end
 	return false
 end
@@ -88,21 +88,21 @@ function Intel.ZoneEstimates(zones, threats)
 	local cfg = Intel.Cfg
 	local far = cfg.Influence
 	for _, z in ipairs(zones) do
-		local r = z.Radius * (z.Owner == 1 and cfg.OwnReach or cfg.ZoneReach)
-		local r2, out2, c, e, mix, x, y = r * r, (r + far) ^ 2, 0, 0, {}, 0, 0
-		for _, t in ipairs(threats) do
-			local dx, dy = t.Pos.x - z.Pos.x, t.Pos.y - z.Pos.y
-			local d2 = dx * dx + dy * dy
-			if d2 < out2 then
-				local cost = t.Cost
-				if d2 < r2 then c = c + cost else cost = cost * (1 - (math.sqrt(d2) - r) / far) end
-				e = e + cost
-				mix[t.Cls] = (mix[t.Cls] or 0) + cost
-				x, y = x + t.Pos.x * cost, y + t.Pos.y * cost
+		local reach = z.Radius * (z.Owner == 1 and cfg.OwnReach or cfg.ZoneReach)
+		local reachSqr, outerSqr, contactSum, enemySum, mix, x, y = reach * reach, (reach + far) ^ 2, 0, 0, {}, 0, 0
+		for _, threat in ipairs(threats) do
+			local dx, dy = threat.Pos.x - z.Pos.x, threat.Pos.y - z.Pos.y
+			local distSqr = dx * dx + dy * dy
+			if distSqr < outerSqr then
+				local cost = threat.Cost
+				if distSqr < reachSqr then contactSum = contactSum + cost else cost = cost * (1 - (math.sqrt(distSqr) - reach) / far) end
+				enemySum = enemySum + cost
+				mix[threat.Cls] = (mix[threat.Cls] or 0) + cost
+				x, y = x + threat.Pos.x * cost, y + threat.Pos.y * cost
 			end
 		end
-		z.Contact, z.Enemy, z.EnemyCls = c, e, mix
-		z.ThreatPos = e > 0 and { x = x / e, y = y / e, z = z.Pos.z } or nil
+		z.Contact, z.Enemy, z.EnemyCls = contactSum, enemySum, mix
+		z.ThreatPos = enemySum > 0 and { x = x / enemySum, y = y / enemySum, z = z.Pos.z } or nil
 	end
 end
 
@@ -122,9 +122,9 @@ local Cheapest, CheapestAt = 1, -1
 local function CheapestRaw(now)
 	if now < CheapestAt then return Cheapest end
 	CheapestAt, Cheapest = now + 30, huge
-	for _, o in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
-		local c = o.Enabled and ((o.Profile and o.Profile.Cost and o.Profile.Cost > 0 and o.Profile.Cost) or o.MetaCost)
-		if c and c > 0 and c < Cheapest then Cheapest = c end
+	for _, vehicle in pairs(PB.Vehicles and PB.Vehicles.Library or {}) do
+		local price = vehicle.Enabled and ((vehicle.Profile and vehicle.Profile.Cost and vehicle.Profile.Cost > 0 and vehicle.Profile.Cost) or vehicle.MetaCost)
+		if price and price > 0 and price < Cheapest then Cheapest = price end
 	end
 	if Cheapest == huge then Cheapest = 1 end
 	return Cheapest
@@ -135,14 +135,14 @@ local Tr = { output = TrOut }
 
 --- Exact threat profile of a player: on foot, or the contraption they sit in (cost, guns, mass, airborne), weighted by
 --- the kills they have made on PB units (proven threat). Re-measured every 5 s; position is always current.
-function Intel.PlayerThreat(p, now)
-	local c = p.PB_Threat
-	if not c then c = { Next = 0 } p.PB_Threat = c end
-	c.Pos = p:GetPos()
-	if now < c.Next then return c end
-	c.Next = now + 5
+function Intel.PlayerThreat(ply, now)
+	local threat = ply.PB_Threat
+	if not threat then threat = { Next = 0 } ply.PB_Threat = threat end
+	threat.Pos = ply:GetPos()
+	if now < threat.Next then return threat end
+	threat.Next = now + 5
 	local cost, cls = 40, "inf"
-	local veh = p:GetVehicle()
+	local veh = ply:GetVehicle()
 	if IsValid(veh) then
 		local con = veh.CFW_GetContraption and veh:CFW_GetContraption()
 		local mass, cal, guns, racks, raw, n = 0, 0, 0, 0, 0, 0
@@ -150,15 +150,15 @@ function Intel.PlayerThreat(p, now)
 			for ent in pairs(con.ents or {}) do
 				n = n + 1
 				if n > 600 then break end -- bounded: a huge dupe is already known to be huge
-				local ph = IsValid(ent) and ent:GetPhysicsObject()
-				if ph and IsValid(ph) then mass = mass + ph:GetMass() end
+				local phys = IsValid(ent) and ent:GetPhysicsObject()
+				if phys and IsValid(phys) then mass = mass + phys:GetMass() end
 			end
 			local byClass = con.entsbyclass or {}
 			for gun in pairs(byClass.acf_gun or {}) do if IsValid(gun) then guns, cal = guns + 1, max(cal, tonumber(gun.Caliber) or 0) end end
 			for _ in pairs(byClass.acf_rack or {}) do racks = racks + 1 end
-			local cs = ACF and ACF.Contraption and ACF.Contraption.CostSystem
-			if cs and cs.CalcCostsFromContraption then
-				local ok, v = pcall(cs.CalcCostsFromContraption, con)
+			local costSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
+			if costSystem and costSystem.CalcCostsFromContraption then
+				local ok, v = pcall(costSystem.CalcCostsFromContraption, con)
 				if ok and isnumber(v) and v == v then raw = v end
 			end
 		end
@@ -167,20 +167,20 @@ function Intel.PlayerThreat(p, now)
 		local pos = veh:GetPos()
 		Tr.start, Tr.endpos, Tr.mask = pos, pos - Vector(0, 0, 2000), MASK_SOLID_BRUSHONLY
 		util.TraceLine(Tr)
-		if not TrOut.Hit or pos.z - TrOut.HitPos.z > 350 then c.AirUntil = now + 30 end
-		cls = (c.AirUntil or 0) > now and "air" or cost >= 400 and "heavy" or (cost >= 200 or cal >= 75) and "armor" or "light"
-		c.Mass, c.Cal, c.Guns, c.Racks = mass, cal, guns, racks
+		if not TrOut.Hit or pos.z - TrOut.HitPos.z > 350 then threat.AirUntil = now + 30 end
+		cls = (threat.AirUntil or 0) > now and "air" or cost >= 400 and "heavy" or (cost >= 200 or cal >= 75) and "armor" or "light"
+		threat.Mass, threat.Cal, threat.Guns, threat.Racks = mass, cal, guns, racks
 	end
-	c.Cost, c.Cls = cost * (1 + 0.15 * min(p.PB_Kills or 0, 6)), cls
-	return c
+	threat.Cost, threat.Cls = cost * (1 + 0.15 * min(ply.PB_Kills or 0, 6)), cls
+	return threat
 end
 
 --- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
 function PB.BaseIncome(base)
 	local diff = PB.DiffOf(base)
-	local s = base.PBState
-	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult() * (s and s.Comeback or 1) -- NC.Comeback
+	local state = base.PBState
+	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
 end
 local Income = PB.BaseIncome
 
@@ -192,8 +192,8 @@ Intel.PING_VALUE, Intel.PING_FOR = 2.5, 120
 -- cost zones; dev/docs/GENERAL.md).
 Intel.HOT_VALUE = 2
 function Intel.HotValue(z)
-	local w = PB.War
-	return w and w.Hot == z and Intel.HOT_VALUE or 1
+	local war = PB.War
+	return war and war.Hot == z and Intel.HOT_VALUE or 1
 end
 -- Commander marks: each side holds one mark per zone (push = PING_VALUE, ignore = IGNORE_VALUE), side by side; the
 -- side's objective (PingedZone) is its latest push.
@@ -202,21 +202,21 @@ Intel.Marks = Intel.Marks or setmetatable({}, { __mode = "k" })
 Intel.Pings = Intel.Pings or setmetatable({}, { __mode = "k" })
 function Intel.Ping(base, zone, now, value)
 	value = value or Intel.PING_VALUE
-	local m = Intel.Marks[base]
-	if not m then m = setmetatable({}, { __mode = "k" }) Intel.Marks[base] = m end
-	m[zone] = { Value = value, Until = now + Intel.PING_FOR }
-	local p = Intel.Pings[base]
+	local marks = Intel.Marks[base]
+	if not marks then marks = setmetatable({}, { __mode = "k" }) Intel.Marks[base] = marks end
+	marks[zone] = { Value = value, Until = now + Intel.PING_FOR }
+	local prevPing = Intel.Pings[base]
 	if value > 1 then Intel.Pings[base] = { Zone = zone, Until = now + Intel.PING_FOR }
-	elseif p and p.Zone == zone then Intel.Pings[base] = nil end
+	elseif prevPing and prevPing.Zone == zone then Intel.Pings[base] = nil end
 end
 function Intel.MarkValue(base, zone, now)
-	local m = Intel.Marks[base]
-	local k = m and m[zone]
-	return k and now < k.Until and k.Value or 1
+	local marks = Intel.Marks[base]
+	local mark = marks and marks[zone]
+	return mark and now < mark.Until and mark.Value or 1
 end
 function Intel.PingedZone(base, now)
-	local p = Intel.Pings[base]
-	if p and now < p.Until and IsValid(p.Zone) then return p.Zone end
+	local ping = Intel.Pings[base]
+	if ping and now < ping.Until and IsValid(ping.Zone) then return ping.Zone end
 end
 
 -- Forward depots (sv_resupply.lua R.Rearmed): an enemy side that has the rearming unit in sight (seen within
@@ -225,26 +225,26 @@ Intel.DEPOT_VALUE, Intel.DEPOT_FOR, Intel.DEPOT_SEEN_S = 1.8, 120, 15
 Intel.DepotMarks = Intel.DepotMarks or setmetatable({}, { __mode = "k" })
 function Intel.MarkDepot(unit, zone, now, bases)
 	local heard = {}
-	for _, b in ipairs(bases) do
-		local mem = b ~= unit.Base and PB.BasesHostile(b, unit.Base) and Intel.ByBase[b]
-		local e = mem and mem.Mem[unit.Id]
-		if e and now - e.Seen <= Intel.DEPOT_SEEN_S then
-			local marks = Intel.DepotMarks[b]
-			if not marks then marks = setmetatable({}, { __mode = "k" }) Intel.DepotMarks[b] = marks end
+	for _, base in ipairs(bases) do
+		local mem = base ~= unit.Base and PB.BasesHostile(base, unit.Base) and Intel.ByBase[base]
+		local entry = mem and mem.Mem[unit.Id]
+		if entry and now - entry.Seen <= Intel.DEPOT_SEEN_S then
+			local marks = Intel.DepotMarks[base]
+			if not marks then marks = setmetatable({}, { __mode = "k" }) Intel.DepotMarks[base] = marks end
 			marks[zone] = now + Intel.DEPOT_FOR
-			heard[b] = true
+			heard[base] = true
 		end
 	end
 	return heard
 end
 function Intel.DepotValue(base, zone, now)
 	local marks = Intel.DepotMarks[base]
-	local t = marks and marks[zone]
-	return t and now < t and Intel.DEPOT_VALUE or 1
+	local markedUntil = marks and marks[zone]
+	return markedUntil and now < markedUntil and Intel.DEPOT_VALUE or 1
 end
 
 function Intel.World(base, mine, roles)
-	local i, now, inf = Intel.For(base), CurTime(), PB.Infantry
+	local memory, now, inf = Intel.For(base), CurTime(), PB.Infantry
 	local home = base:GetPos()
 	local obs, units, zones = { home }, {}, {}
 	for _, u in ipairs(mine) do
@@ -258,32 +258,32 @@ function Intel.World(base, mine, roles)
 	for _, sq in ipairs(inf and inf.ForBase(base) or {}) do
 		if sq.Pos then obs[#obs + 1] = sq.Pos units[#units + 1] = { Id = "s" .. sq.Id, Cost = squadCost, Class = "INF", Pos = sq.Pos, Fixed = true } end
 	end
-	for _, z in ipairs(PB.Zones.All()) do
-		local owner = z:GetOwnerBase()
+	for _, zone in ipairs(PB.Zones.All()) do
+		local owner = zone:GetOwnerBase()
 		local side = not IsValid(owner) and 0 or PB.BasesHostile(owner, base) and -1 or 1
-		if side == 1 then obs[#obs + 1] = z:GetPos() end
-		zones[#zones + 1] = { Id = z:EntIndex(), Ent = z, Name = z.GetZoneName and z:GetZoneName() or nil, Pos = z:GetPos(), Radius = z:GetRadius(), Owner = side,
-			Value = Intel.MarkValue(base, z, now) * Intel.DepotValue(base, z, now) * Intel.HotValue(z) }
+		if side == 1 then obs[#obs + 1] = zone:GetPos() end
+		zones[#zones + 1] = { Id = zone:EntIndex(), Ent = zone, Name = zone.GetZoneName and zone:GetZoneName() or nil, Pos = zone:GetPos(), Radius = zone:GetRadius(), Owner = side,
+			Value = Intel.MarkValue(base, zone, now) * Intel.DepotValue(base, zone, now) * Intel.HotValue(zone) }
 	end
 
 	for _, u in ipairs(PB.Units.All()) do
 		if u.Alive and u.Pos and PB.BasesHostile(u.Base, base) and Intel.Visible(u.Pos, obs) then
-			i:See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+			memory:See(u.Id, PB.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
 		end
 	end
 	for _, sq in ipairs(inf and inf.All() or {}) do
 		if sq.Pos and PB.BasesHostile(sq.Base, base) and Intel.Visible(sq.Pos, obs) then
-			i:See("s" .. sq.Id, "inf", squadCost * #sq.Members / max(PB.CV.SquadSize:GetInt(), 1), sq.Pos, now)
+			memory:See("s" .. sq.Id, "inf", squadCost * #sq.Members / max(PB.CV.SquadSize:GetInt(), 1), sq.Pos, now)
 		end
 	end
-	for _, p in ipairs(player.GetAll()) do
-		if p:Alive() and PB.PlayerHostileTo(p, base) then
-			local t = Intel.PlayerThreat(p, now)
-			if not Intel.Cfg.PlayerFog or Intel.Visible(t.Pos, obs) then i:See("p" .. p:UserID(), t.Cls, t.Cost, t.Pos, now, true) end
+	for _, ply in ipairs(player.GetAll()) do
+		if ply:Alive() and PB.PlayerHostileTo(ply, base) then
+			local threat = Intel.PlayerThreat(ply, now)
+			if not Intel.Cfg.PlayerFog or Intel.Visible(threat.Pos, obs) then memory:See("p" .. ply:UserID(), threat.Cls, threat.Cost, threat.Pos, now, true) end
 		end
 	end
-	i:Sweep(now, obs)
-	local threats = i:Threats(now)
+	memory:Sweep(now, obs)
+	local threats = memory:Threats(now)
 	Intel.ZoneEstimates(zones, threats)
 	local foes, foeR = {}, {} -- enemy bases are fixed, visible structures: every general knows where they are and how big
 	for _, b in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
@@ -326,7 +326,7 @@ end
 local function Lost(base, pos, cost) if IsValid(base) and pos then F.Deposit(F.LossOf(base), pos.x, pos.y, cost / F.COST, LOSS_R, CurTime()) end end
 
 function Intel.UnitDied(u, killer)
-	for _, i in pairs(Intel.ByBase) do i:Forget(u.Id) end
+	for _, memory in pairs(Intel.ByBase) do memory:Forget(u.Id) end
 	local gen = PB.General
 	if not gen or not u.Role then return end
 	local cost, cls = u.Price or 100, gen.ThreatClass(u.Role, u.Price)
@@ -352,13 +352,13 @@ function Intel.UnitDied(u, killer)
 		gen.Learn("INF", sq.Price or 45, "inf", u.Role, cost, cls, "squad:" .. tostring(sq.Id))
 		return
 	end
-	local p = u.LastPly
-	if IsValid(p) and by == "p" .. p:UserID() then
-		p.PB_Kills = (p.PB_Kills or 0) + 1
-		local t = p.PB_Threat
-		Noted(mine, t and t.Cls or "inf", cost)
-		Tolled(u.Base, "p" .. p:UserID(), rest)
-		gen.Learn(nil, t and t.Cost or 40, t and t.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(p:UserID()))
+	local ply = u.LastPly
+	if IsValid(ply) and by == "p" .. ply:UserID() then
+		ply.PB_Kills = (ply.PB_Kills or 0) + 1
+		local threat = ply.PB_Threat
+		Noted(mine, threat and threat.Cls or "inf", cost)
+		Tolled(u.Base, "p" .. ply:UserID(), rest)
+		gen.Learn(nil, threat and threat.Cost or 40, threat and threat.Cls or "inf", u.Role, cost, cls, "ply:" .. tostring(ply:UserID()))
 	end
 end
 hook.Add("PB_UnitDied", "PB_Intel", function(u, killer) Intel.UnitDied(u, killer) end)
@@ -374,14 +374,14 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	if mine then mine.Stats.LostCost = mine.Stats.LostCost + cost end
 	if IsValid(npc) then Lost(sq.Base, npc:GetPos(), cost) end
 	local unit = (IsValid(attacker) and attacker.PB_Unit) or (IsValid(inflictor) and inflictor.PB_Unit)
-	local ksq = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
-	local kBase = unit and unit.Base or ksq and ksq.Base
+	local killerSquad = not unit and (PB.Infantry.SquadOf(attacker) or PB.Infantry.SquadOf(inflictor)) or nil
+	local kBase = unit and unit.Base or killerSquad and killerSquad.Base
 	if kBase == sq.Base then return end -- its own side's fire: no lesson, no kill
 	if unit and unit.Role then Noted(mine, gen.ThreatClass(unit.Role, unit.Price), cost) Tolled(sq.Base, unit.Id, cost)
-	elseif ksq then Noted(mine, SquadCls(ksq), cost) Tolled(sq.Base, "s" .. tostring(ksq.Id), cost)
+	elseif killerSquad then Noted(mine, SquadCls(killerSquad), cost) Tolled(sq.Base, "s" .. tostring(killerSquad.Id), cost)
 	elseif IsValid(attacker) and attacker.IsPlayer and attacker:IsPlayer() then
-		local t = attacker.PB_Threat
-		Noted(mine, t and t.Cls or "inf", cost)
+		local threat = attacker.PB_Threat
+		Noted(mine, threat and threat.Cls or "inf", cost)
 		Tolled(sq.Base, "p" .. attacker:UserID(), cost)
 	end
 	local theirs = kBase and GenOf(kBase)
@@ -389,8 +389,8 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	if IsValid(kBase) then Intel.For(kBase):Pay("s" .. tostring(sq.Id), cost, CurTime()) end
 	if unit and unit.Role then
 		gen.Learn(unit.Role, unit.Price, gen.ThreatClass(unit.Role, unit.Price), "INF", cost, "inf", "unit:" .. tostring(unit.Id))
-	elseif ksq then
-		gen.Learn("INF", ksq.Price or 45, "inf", "INF", cost, "inf", "squad:" .. tostring(ksq.Id))
+	elseif killerSquad then
+		gen.Learn("INF", killerSquad.Price or 45, "inf", "INF", cost, "inf", "squad:" .. tostring(killerSquad.Id))
 	end
 end
 hook.Add("PB_NPCKilled", "PB_Intel", function(npc, attacker, inflictor) Intel.SoldierDied(npc, attacker, inflictor) end)
@@ -398,11 +398,11 @@ hook.Add("PB_SquadWiped", "PB_Intel", function(squad) for _, i in pairs(Intel.By
 
 -- A PB unit that kills a player: its class answered that player's class (players are priced like vehicles).
 hook.Add("PlayerDeath", "PB_Intel", function(ply, inflictor, attacker)
-	local k = (IsValid(inflictor) and inflictor.PB_Unit) or (IsValid(attacker) and attacker.PB_Unit)
-	if not k or not k.Role or not PB.General then return end
-	local t = ply.PB_Threat
-	local theirs = GenOf(k.Base)
-	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + (t and t.Cost or 40) end
-	if IsValid(k.Base) then Intel.For(k.Base):Pay("p" .. ply:UserID(), t and t.Cost or 40, CurTime()) end
-	PB.General.Learn(k.Role, k.Price, PB.General.ThreatClass(k.Role, k.Price), nil, t and t.Cost or 40, t and t.Cls or "inf", "unit:" .. tostring(k.Id))
+	local killer = (IsValid(inflictor) and inflictor.PB_Unit) or (IsValid(attacker) and attacker.PB_Unit)
+	if not killer or not killer.Role or not PB.General then return end
+	local threat = ply.PB_Threat
+	local theirs = GenOf(killer.Base)
+	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + (threat and threat.Cost or 40) end
+	if IsValid(killer.Base) then Intel.For(killer.Base):Pay("p" .. ply:UserID(), threat and threat.Cost or 40, CurTime()) end
+	PB.General.Learn(killer.Role, killer.Price, PB.General.ThreatClass(killer.Role, killer.Price), nil, threat and threat.Cost or 40, threat and threat.Cls or "inf", "unit:" .. tostring(killer.Id))
 end)

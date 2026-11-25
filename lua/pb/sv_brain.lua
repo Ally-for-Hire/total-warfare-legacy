@@ -199,27 +199,27 @@ function TryMeta:Finish(result, now, cause)
 	end
 	-- Started against a problem: also how well this tool fixes that cause (specific record only, no kind fallback).
 	if self.Fix then
-		local fix = "fix:" .. self.Fix
-		local ctx = tostring(self.Outcome):match("(@.+)$")
-		for i = 1, ctx and 2 or 1 do
-			local r = Record(self.Brain, i == 1 and fix .. (ctx or "") or fix, self.Key)
-			r.Tries = r.Tries + 1
-			if result == "done" then r.Wins, r.Secs = r.Wins + 1, r.Secs + (now - self.Started) end
+		local fixKey = "fix:" .. self.Fix
+		local outcomeCtx = tostring(self.Outcome):match("(@.+)$")
+		for pass = 1, outcomeCtx and 2 or 1 do
+			local record = Record(self.Brain, pass == 1 and fixKey .. (outcomeCtx or "") or fixKey, self.Key)
+			record.Tries = record.Tries + 1
+			if result == "done" then record.Wins, record.Secs = record.Wins + 1, record.Secs + (now - self.Started) end
 		end
 	end
-	local why = self.Brain.WhyRec
+	local whyStats = self.Brain.WhyRec
 	if result == "done" then
-		why[self.Outcome] = nil
+		whyStats[self.Outcome] = nil
 	elseif cause then
-		local w = why[self.Outcome]
-		if not w then w = {} why[self.Outcome] = w end
-		for c, v in pairs(w) do w[c] = v * WHY_FADE end
-		w[cause] = (w[cause] or 0) + 1
+		local causes = whyStats[self.Outcome]
+		if not causes then causes = {} whyStats[self.Outcome] = causes end
+		for causeName, weight in pairs(causes) do causes[causeName] = weight * WHY_FADE end
+		causes[cause] = (causes[cause] or 0) + 1
 	end
 	Brain.Dirty = true
-	local s = Brain.Stats
-	if result == "done" then s.Done = s.Done + 1 elseif result == "stalled" then s.Stalled = s.Stalled + 1
-	elseif result == "failed" then s.Failed = s.Failed + 1 else s.Expired = s.Expired + 1 end
+	local stats = Brain.Stats
+	if result == "done" then stats.Done = stats.Done + 1 elseif result == "stalled" then stats.Stalled = stats.Stalled + 1
+	elseif result == "failed" then stats.Failed = stats.Failed + 1 else stats.Expired = stats.Expired + 1 end
 	table.insert(Brain.Log, 1, { Brain = self.Brain.Name, Outcome = self.Outcome, Tool = self.Key, Result = result, Random = self.Random,
 		Secs = math.floor(now - self.Started + 0.5), Chance = math.floor(self.Chance * 100 + 0.5) / 100, T = self.Started, Why = cause, Fix = self.Fix })
 	Brain.Log[LOG_MAX + 1] = nil
@@ -233,15 +233,15 @@ local MAX_OUTCOMES = 400 -- per name; the oldest-tried are dropped first when a 
 function Brain.Save(path)
 	if not Brain.Dirty or not file then return end
 	Brain.Dirty = false
-	for _, rec in pairs(Brain.Store) do
-		local n = 0
-		for _ in pairs(rec) do n = n + 1 end
-		if n > MAX_OUTCOMES then
-			for o, tools in pairs(rec) do
-				local t = 0
-				for _, r in pairs(tools) do t = t + r.Tries end
-				if t <= 1 and o:find(":", 1, true) then rec[o] = nil n = n - 1 end
-				if n <= MAX_OUTCOMES then break end
+	for _, outcomes in pairs(Brain.Store) do
+		local outcomeCount = 0
+		for _ in pairs(outcomes) do outcomeCount = outcomeCount + 1 end
+		if outcomeCount > MAX_OUTCOMES then
+			for outcome, tools in pairs(outcomes) do
+				local tries = 0
+				for _, toolRec in pairs(tools) do tries = tries + toolRec.Tries end
+				if tries <= 1 and outcome:find(":", 1, true) then outcomes[outcome] = nil outcomeCount = outcomeCount - 1 end
+				if outcomeCount <= MAX_OUTCOMES then break end
 			end
 		end
 	end
@@ -250,21 +250,21 @@ function Brain.Save(path)
 end
 
 function Brain.Load(path)
-	local t = file and util.JSONToTable(file.Read(path, "DATA") or "") or nil
-	if type(t) ~= "table" then return false end
+	local saved = file and util.JSONToTable(file.Read(path, "DATA") or "") or nil
+	if type(saved) ~= "table" then return false end
 	-- Untrusted file: only string names and outcomes of bounded length, record tables, finite non-negative counts.
-	local function N(x) x = tonumber(x) return x and x == x and x >= 0 and x < 1e9 and x or nil end
-	for name, rec in pairs(t) do
-		if type(name) == "string" and #name <= 128 and type(rec) == "table" then
+	local function validCount(value) value = tonumber(value) return value and value == value and value >= 0 and value < 1e9 and value or nil end
+	for name, outcomes in pairs(saved) do
+		if type(name) == "string" and #name <= 128 and type(outcomes) == "table" then
 			local live = Brain.Store[name] or {}
 			Brain.Store[name] = live
-			for o, tools in pairs(rec) do
-				if type(o) == "string" and #o <= 128 and type(tools) == "table" then
-					live[o] = live[o] or {}
-					for k, r in pairs(tools) do
-						if type(k) == "string" and #k <= 64 and type(r) == "table" and N(r.Tries) then
-							local tries = N(r.Tries)
-							live[o][k] = { Tries = tries, Wins = math.min(N(r.Wins) or 0, tries), Secs = N(r.Secs) or 0 }
+			for outcome, tools in pairs(outcomes) do
+				if type(outcome) == "string" and #outcome <= 128 and type(tools) == "table" then
+					live[outcome] = live[outcome] or {}
+					for toolKey, toolRec in pairs(tools) do
+						if type(toolKey) == "string" and #toolKey <= 64 and type(toolRec) == "table" and validCount(toolRec.Tries) then
+							local tries = validCount(toolRec.Tries)
+							live[outcome][toolKey] = { Tries = tries, Wins = math.min(validCount(toolRec.Wins) or 0, tries), Secs = validCount(toolRec.Secs) or 0 }
 						end
 					end
 				end

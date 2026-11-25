@@ -43,10 +43,10 @@ Style.DATA = {
 -- puts it ahead of the turret); bbox: length of a separate bustle box behind the turret.
 Style.BODY = { hW = 60, belly = -60, guard = -37, cheek = 0, collar = 0, deck = 0, deckLen = 70, bbox = 0 }
 local BODY = Style.BODY
-local function Gene(g, k)
-	local v = g[k]
-	if v == nil then return BODY[k] end
-	return v
+local function Gene(genome, key)
+	local value = genome[key]
+	if value == nil then return BODY[key] end
+	return value
 end
 
 -- Each school's body, from the real family's proportions (wide and low, narrow and compact, raised deck, bustle box), and
@@ -71,10 +71,10 @@ local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
 local function Rng(seed)
-	local s = seed
+	local state = seed
 	return function()
-		s = (s * 1664525 + 1013904223) % 4294967296
-		return s / 4294967296
+		state = (state * 1664525 + 1013904223) % 4294967296
+		return state / 4294967296
 	end
 end
 Style.Rng = Rng
@@ -97,19 +97,19 @@ Style.DOCTRINES = {
 --- opts (optional): schools, the faction's schools to blend from (one school gives that school, jittered); doctrine, a
 --- key of Style.DOCTRINES. Without opts the result is the plain two-school mix.
 function Style.Mix(seed, opts)
-	local r = Rng(seed)
+	local rand = Rng(seed)
 	local keys = opts and opts.schools or Style.SCHOOLS
-	local pValue = Style.DATA[keys[floor(r() * #keys) + 1]]
-	local qValue = pValue
-	while qValue == pValue and #keys > 1 do qValue = Style.DATA[keys[floor(r() * #keys) + 1]] end
-	local t = 0.25 + r() * 0.5
+	local schoolA = Style.DATA[keys[floor(rand() * #keys) + 1]]
+	local schoolB = schoolA
+	while schoolB == schoolA and #keys > 1 do schoolB = Style.DATA[keys[floor(rand() * #keys) + 1]] end
+	local blend = 0.25 + rand() * 0.5
 	local g = {}
-	local cat = r() < 0.5 and pValue or qValue
-	for k, v in pairs(cat) do g[k] = v end
-	if not cat.slat then g.slat = nil end
+	local parent = rand() < 0.5 and schoolA or schoolB
+	for k, v in pairs(parent) do g[k] = v end
+	if not parent.slat then g.slat = nil end
 	for _, k in ipairs(Style.NUM_KEYS) do
-		local jitter = UNJITTERED[k] and 1 or 0.94 + r() * 0.12
-		g[k] = (Gene(pValue, k) * (1 - t) + Gene(qValue, k) * t) * jitter
+		local jitter = UNJITTERED[k] and 1 or 0.94 + rand() * 0.12
+		g[k] = (Gene(schoolA, k) * (1 - blend) + Gene(schoolB, k) * blend) * jitter
 	end
 	if g.tt == "dome" then
 		g.tR = (g.tF + g.tR) / 2 * 0.75
@@ -119,20 +119,20 @@ function Style.Mix(seed, opts)
 		g.lift = 0
 	end
 	if g.unmanned then g.tW = min(g.tW, 26) end
-	g.wheels = r() < 0.5 and pValue.wheels or qValue.wheels
-	g.skirt = (r() < 0.5 and pValue or qValue).skirt
-	g.skirtUp = (r() < 0.5 and pValue or qValue).skirtUp
-	g.sprocketFront = (r() < 0.5 and pValue or qValue).sprocketFront
-	g.deckFront = (r() < 0.5 and pValue or qValue).deckFront
+	g.wheels = rand() < 0.5 and schoolA.wheels or schoolB.wheels
+	g.skirt = (rand() < 0.5 and schoolA or schoolB).skirt
+	g.skirtUp = (rand() < 0.5 and schoolA or schoolB).skirtUp
+	g.sprocketFront = (rand() < 0.5 and schoolA or schoolB).sprocketFront
+	g.deckFront = (rand() < 0.5 and schoolA or schoolB).deckFront
 	g.name = "Mixed design"
-	g.ref = string.format("%d%% %s with %d%% %s, seed %d", floor((1 - t) * 100 + 0.5), pValue.name, floor(t * 100 + 0.5), qValue.name, seed)
-	local doc = opts and Style.DOCTRINES[opts.doctrine]
-	if doc then
-		for k, f in pairs(doc.scale or {}) do g[k] = Gene(g, k) * f end
-		for k, a in pairs(doc.add or {}) do g[k] = Gene(g, k) + a end
+	g.ref = string.format("%d%% %s with %d%% %s, seed %d", floor((1 - blend) * 100 + 0.5), schoolA.name, floor(blend * 100 + 0.5), schoolB.name, seed)
+	local doctrine = opts and Style.DOCTRINES[opts.doctrine]
+	if doctrine then
+		for k, factor in pairs(doctrine.scale or {}) do g[k] = Gene(g, k) * factor end
+		for k, addend in pairs(doctrine.add or {}) do g[k] = Gene(g, k) + addend end
 		if g.tt == "dome" then g.tF = g.tR end
-		if doc.wheels then g.wheels = max(5, g.wheels + doc.wheels) end
-		if doc.skirts and r() < 0.7 then g.skirt = doc.skirts[floor(r() * #doc.skirts) + 1] end
+		if doctrine.wheels then g.wheels = max(5, g.wheels + doctrine.wheels) end
+		if doctrine.skirts and rand() < 0.7 then g.skirt = doctrine.skirts[floor(rand() * #doctrine.skirts) + 1] end
 		g.doctrine = opts.doctrine
 		g.ref = g.ref .. ", " .. opts.doctrine .. "-first"
 	end
@@ -165,17 +165,17 @@ function Style.Vehicle(seed, opts)
 	opts = opts or {}
 	local g = Style.Mix(seed, opts)
 	local name = opts.class or "tank"
-	local class = Style.CLASSES[name]
+	local template = Style.CLASSES[name]
 	local keys = {}
-	for k in pairs(class) do keys[#keys + 1] = k end
+	for k in pairs(template) do keys[#keys + 1] = k end
 	table.sort(keys) -- a fixed order, so the jitter draws are the same every run
-	local r = Rng(seed * 7 + 3)
+	local rand = Rng(seed * 7 + 3)
 	for _, k in ipairs(keys) do
-		local v = class[k]
-		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + r() * 0.12) end
+		local v = template[k]
+		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + rand() * 0.12) end
 		g[k] = v
 	end
-	if class.rearTurret then g.zc = g.z0 + g.tR + 6 end
+	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
 	return g
 end
@@ -191,104 +191,104 @@ local MIN_VOL = 3
 --- The sections a genome becomes at a research tier (0-3). Returns the hull and turret sections, the gun length, the
 --- wedge sections (tier 3 wedge add-ons), the turret's own numbers (T) and the nose and roof heights the fittings use.
 function Style.Shape(g, tier)
-	local f = TIER_SCALE[tier + 1]
+	local tierScale = TIER_SCALE[tier + 1]
 	local hy, h = g.Hy, g.tH
 	local z0, z1 = g.z0, g.z1
-	local gl = g.glacis * (tier == 1 and 0.75 or f)
-	local sIn = g.sideIn * f
+	local glacisLen = g.glacis * (tier == 1 and 0.75 or tierScale)
+	local sideInset = g.sideIn * tierScale
 	local zc = g.zc
-	local w = g.tW
-	local barrel = g.gun
+	local turW = g.tW
+	local gunLen = g.gun
 	local hW, belly, guard = Gene(g, "hW"), Gene(g, "belly"), Gene(g, "guard")
 	local hullLow = hW - 22 -- the hull's half-width below the track guard
 	local collar = tier >= 1 and Gene(g, "collar") or 0
-	local y0, y1 = hy + collar, hy + collar + h -- the turret sits on its ring
+	local turBottom, turTop = hy + collar, hy + collar + h -- the turret sits on its ring
 	local hull, tur, wedges = {}, {}, {}
-	local rw
+	local ringW
 
 	if tier == 0 then
 		hull = { { z0, belly, hy, hW, hW }, { z1, belly, hy, hW, hW } }
 	else
 		hull = {
-			{ z0, belly + 3 * f, hy - g.rearDrop * f, hW, hW - sIn - 1 },
-			{ z0 + 15, belly, hy, hW, hW - sIn },
-			{ z1 - gl, belly, hy, hW, hW - sIn },
-			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sIn * 0.5 },
+			{ z0, belly + 3 * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
+			{ z0 + 15, belly, hy, hW, hW - sideInset },
+			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
+			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
 		}
 	end
 
 	if g.tt == "dome" then
 		if tier == 0 then
-			tur = { { zc - g.tR * 0.7, w * 0.9, w * 0.9, y0, y1 }, { zc + g.tF * 0.85, w * 0.9, w * 0.9, y0, y1 } }
-			rw = w * 0.9
+			tur = { { zc - g.tR * 0.7, turW * 0.9, turW * 0.9, turBottom, turTop }, { zc + g.tF * 0.85, turW * 0.9, turW * 0.9, turBottom, turTop } }
+			ringW = turW * 0.9
 		else
-			local k
+			local profile
 			if tier == 1 then
-				k = { { -1, 0.48 }, { -0.55, 0.94 }, { 0.5, 0.94 }, { 1, 0.45 } }
+				profile = { { -1, 0.48 }, { -0.55, 0.94 }, { 0.5, 0.94 }, { 1, 0.45 } }
 			else
-				k = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
+				profile = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
 			end
-			for i, p in ipairs(k) do
-				local edge = (i == 1 or i == #k) and 2 or 0
-				local z = zc + p[1] * (p[1] < 0 and g.tR or g.tF)
-				tur[i] = { z, w * p[2], max(4, w * p[2] * 0.7 - 1), y0, y1 - edge }
+			for i, point in ipairs(profile) do
+				local edge = (i == 1 or i == #profile) and 2 or 0
+				local z = zc + point[1] * (point[1] < 0 and g.tR or g.tF)
+				tur[i] = { z, turW * point[2], max(4, turW * point[2] * 0.7 - 1), turBottom, turTop - edge }
 			end
-			rw = w * 0.69
+			ringW = turW * 0.69
 		end
 	else
 		-- tier 0 is a box turret no longer than it is wide, unless the parts inside need more (tRmin, set by the fit)
-		local tR = tier == 0 and min(g.tR, max(w, g.tRmin or 0)) or g.tR
-		local tp = g.taper * (tier == 0 and 0 or tier == 1 and 0.4 or 1)
-		local rk = tier >= 2 and g.rake or 0
-		local ts = g.tSide * f
-		local lf = tier >= 2 and g.lift or 0
-		local wf = w * (1 - tp)
-		local bodyR = min(tR - 6, w * 1.1)
-		local lowW = tier == 0 and 1 or 0.85
+		local tR = tier == 0 and min(g.tR, max(turW, g.tRmin or 0)) or g.tR
+		local taperFrac = g.taper * (tier == 0 and 0 or tier == 1 and 0.4 or 1)
+		local rakeDrop = tier >= 2 and g.rake or 0
+		local sideCut = g.tSide * tierScale
+		local liftH = tier >= 2 and g.lift or 0
+		local frontW = turW * (1 - taperFrac)
+		local bodyBack = min(tR - 6, turW * 1.1)
+		local lowFrac = tier == 0 and 1 or 0.85
 		tur = {
-			{ zc - tR, w * lowW, w * lowW - ts, y0 + lf, y1 - (tier >= 2 and 1 or 0) },
-			{ zc - bodyR, w, w - ts, y0, y1 },
-			{ zc + g.tF * (1 - (tp > 0 and 0.55 or 0.02)), w, w - ts, y0, y1 },
-			{ zc + g.tF, wf, wf - ts, y0, y1 - rk },
+			{ zc - tR, turW * lowFrac, turW * lowFrac - sideCut, turBottom + liftH, turTop - (tier >= 2 and 1 or 0) },
+			{ zc - bodyBack, turW, turW - sideCut, turBottom, turTop },
+			{ zc + g.tF * (1 - (taperFrac > 0 and 0.55 or 0.02)), turW, turW - sideCut, turBottom, turTop },
+			{ zc + g.tF, frontW, frontW - sideCut, turBottom, turTop - rakeDrop },
 		}
-		rw = w - ts
-		if tier == 3 and g.addon == "wedge" and wf > 17 then
-			barrel = g.gun * 1.17
-			local zf, wt = zc + g.tF, wf - ts
-			for _, s in ipairs({ -1, 1 }) do
+		ringW = turW - sideCut
+		if tier == 3 and g.addon == "wedge" and frontW > 17 then
+			gunLen = g.gun * 1.17
+			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
+			for _, side in ipairs({ -1, 1 }) do
 				-- The wedge arrows: a mirrored pair of thin sections stepping back from the turret front.
-				local function q(a, b, c, d)
-					if s > 0 then return { a, b, c, d } end
+				local function mirrored(a, b, c, d)
+					if side > 0 then return { a, b, c, d } end
 					return { { -b[1], b[2] }, { -a[1], a[2] }, { -d[1], d[2] }, { -c[1], c[2] } }
 				end
 				wedges[#wedges + 1] = {
-					{ z = zf, pts = q({ 10, y0 + 1 }, { wf + 1, y0 + 1 }, { wt + 1, y1 - rk }, { 10, y1 - rk }) },
-					{ z = zf + 18, pts = q({ 10, y0 + 2 }, { wf + 3, y0 + 2 }, { wt + 2, y1 - rk - 1 }, { 10, y1 - rk - 1 }) },
-					{ z = zf + 40, pts = q({ 10, y0 + 4 }, { 14, y0 + 4 }, { 13, y1 - rk - 5 }, { 10, y1 - rk - 5 }) },
+					{ z = wedgeZ, pts = mirrored({ 10, turBottom + 1 }, { frontW + 1, turBottom + 1 }, { wedgeW + 1, turTop - rakeDrop }, { 10, turTop - rakeDrop }) },
+					{ z = wedgeZ + 18, pts = mirrored({ 10, turBottom + 2 }, { frontW + 3, turBottom + 2 }, { wedgeW + 2, turTop - rakeDrop - 1 }, { 10, turTop - rakeDrop - 1 }) },
+					{ z = wedgeZ + 40, pts = mirrored({ 10, turBottom + 4 }, { 14, turBottom + 4 }, { 13, turTop - rakeDrop - 5 }, { 10, turTop - rakeDrop - 5 }) },
 				}
 			end
 		end
 	end
 
-	local zf, zr = tur[#tur][1], tur[1][1]
-	local wFront = tur[#tur][2]
-	local mant = max(12, min(22, wFront * 2 - 5))
+	local frontZ, rearZ = tur[#tur][1], tur[1][1]
+	local turFrontW = tur[#tur][2]
+	local mantlet = max(12, min(22, turFrontW * 2 - 5))
 
 	-- Separate volumes, each a mirrored box { name, z0, z1, xIn, xOut, y0, y1 } (xIn 0 is one box across the middle).
 	-- Tier 0 is blocks over the components; the ring and deck come with tier 1, cheek blocks and the bustle box with tier 2.
 	-- A volume thinner than MIN_VOL on any axis is left out: a blend of "none" and "some" gives slivers, not parts.
 	local vols = {}
-	local function Vol(name, za, zb, xIn, xOut, ya, yb)
-		if zb - za >= MIN_VOL and xOut - xIn >= MIN_VOL and yb - ya >= MIN_VOL then
-			vols[#vols + 1] = { name = name, z0 = za, z1 = zb, xIn = xIn, xOut = xOut, y0 = ya, y1 = yb }
+	local function Vol(name, zFrom, zTo, xIn, xOut, yFrom, yTo)
+		if zTo - zFrom >= MIN_VOL and xOut - xIn >= MIN_VOL and yTo - yFrom >= MIN_VOL then
+			vols[#vols + 1] = { name = name, z0 = zFrom, z1 = zTo, xIn = xIn, xOut = xOut, y0 = yFrom, y1 = yTo }
 		end
 	end
-	if collar > 0 then Vol("collar", zc - rw * 0.9, zc + rw * 0.9, 0, rw * 0.9, hy, y0) end
+	if collar > 0 then Vol("collar", zc - ringW * 0.9, zc + ringW * 0.9, 0, ringW * 0.9, hy, turBottom) end
 	local deck = tier >= 1 and Gene(g, "deck") or 0
 	if deck > 0 then
-		local len, deckW = Gene(g, "deckLen"), hW - sIn - 4
+		local len, deckW = Gene(g, "deckLen"), hW - sideInset - 4
 		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis
-			Vol("deck", zf + 2, min(z1 - 10, zf + 2 + len), 0, deckW, hy, hy + deck)
+			Vol("deck", frontZ + 2, min(z1 - 10, frontZ + 2 + len), 0, deckW, hy, hy + deck)
 		else
 			Vol("deck", z0 + 15, z0 + 15 + len, 0, deckW, hy, hy + deck)
 		end
@@ -296,23 +296,23 @@ function Style.Shape(g, tier)
 	if tier >= 2 then
 		local cheek, bbox = Gene(g, "cheek"), Gene(g, "bbox")
 		local front, rear = tur[#tur], tur[1]
-		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", zf, zf + cheek, mant / 2 + 1, front[3], y0 + 1, front[5]) end
-		if bbox > 0 then Vol("bustle", zr - bbox, zr + 2, 0, w * 0.8, rear[4] + 2, rear[5] - 3) end
+		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + 1, front[3], turBottom + 1, front[5]) end
+		if bbox > 0 then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
-	if g.radar and tier >= 1 then Vol("radar", zr + 4, zr + 18, 0, 6, y1, y1 + 14) end -- the search radar on the turret roof
-	local smk
-	if g.tt == "dome" then smk = -9 else smk = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
-	local tValue = {
-		h = h, zf = zf, zr = zr, zc = zc, rw = rw, rearW = tur[1][3], dome = g.tt == "dome", smk = smk,
+	if g.radar and tier >= 1 then Vol("radar", rearZ + 4, rearZ + 18, 0, 6, turTop, turTop + 14) end -- the search radar on the turret roof
+	local smokeOffset
+	if g.tt == "dome" then smokeOffset = -9 else smokeOffset = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
+	local turretInfo = {
+		h = h, zf = frontZ, zr = rearZ, zc = zc, rw = ringW, rearW = tur[1][3], dome = g.tt == "dome", smk = smokeOffset,
 	}
-	local l = hull[#hull]
+	local nose = hull[#hull]
 	return {
-		hull = hull, tur = tur, T = tValue, Hy = hy, wedges = wedges, barrel = barrel, W = hW, z0 = z0, z1 = z1,
-		lowW = hullLow, guard = guard, TurY = y0, vols = vols,
-		gunX = g.twin and rw + 4 or 0, -- twin guns sit either side of the turret
-		noseY = (l[2] + min(l[3], guard)) / 2,
-		mant = mant,
-		roofZ = tier == 0 and z1 or z1 - gl,
+		hull = hull, tur = tur, T = turretInfo, Hy = hy, wedges = wedges, barrel = gunLen, W = hW, z0 = z0, z1 = z1,
+		lowW = hullLow, guard = guard, TurY = turBottom, vols = vols,
+		gunX = g.twin and ringW + 4 or 0, -- twin guns sit either side of the turret
+		noseY = (nose[2] + min(nose[3], guard)) / 2,
+		mant = mantlet,
+		roofZ = tier == 0 and z1 or z1 - glacisLen,
 	}
 end
 
@@ -328,65 +328,65 @@ local GUN_R = 3.4 -- barrel radius (the prototype's)
 Style.SILHOUETTE_CELL = CELL
 
 -- The section a loft passes through at z (fields interpolated between the two neighbours), or nil outside it.
-local function SectionAt(secs, z)
-	for i = 1, #secs - 1 do
-		local a, b = secs[i], secs[i + 1]
-		if z >= a[1] and z <= b[1] then
-			local t = b[1] > a[1] and (z - a[1]) / (b[1] - a[1]) or 0
-			local s = {}
-			for k = 1, #a do s[k] = a[k] + (b[k] - a[k]) * t end
-			return s
+local function SectionAt(sections, z)
+	for i = 1, #sections - 1 do
+		local lo, hi = sections[i], sections[i + 1]
+		if z >= lo[1] and z <= hi[1] then
+			local frac = hi[1] > lo[1] and (z - lo[1]) / (hi[1] - lo[1]) or 0
+			local sec = {}
+			for k = 1, #lo do sec[k] = lo[k] + (hi[k] - lo[k]) * frac end
+			return sec
 		end
 	end
 end
 
 -- Hull half-width at height y in a hull section (the loft's outline: the lower hull below the track guard, guard to roof
 -- above).
-local function HullHalf(s, y, low, guard)
-	if y < s[2] or y > s[3] then return nil end
+local function HullHalf(sec, y, low, guard)
+	if y < sec[2] or y > sec[3] then return nil end
 	if y <= guard then return low end
-	if s[3] <= guard then return nil end
-	return max(low, s[4] + (s[5] - s[4]) * (y - guard) / (s[3] - guard))
+	if sec[3] <= guard then return nil end
+	return max(low, sec[4] + (sec[5] - sec[4]) * (y - guard) / (sec[3] - guard))
 end
 
 -- Turret half-width at height y in a turret section (a trapezoid from its low to its high width).
-local function TurretHalf(s, y)
-	if y < s[4] or y > s[5] then return nil end
-	return s[2] + (s[3] - s[2]) * (y - s[4]) / max(1e-9, s[5] - s[4])
+local function TurretHalf(sec, y)
+	if y < sec[4] or y > sec[5] then return nil end
+	return sec[2] + (sec[3] - sec[2]) * (y - sec[4]) / max(1e-9, sec[5] - sec[4])
 end
 
 --- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.
 function Style.Silhouette(g, tier)
 	local shape = Style.Shape(g, tier)
-	local gy, gz = shape.TurY + shape.T.h * 0.46, shape.T.zf + 7
-	local gz1 = gz + shape.barrel
+	local gunY, gunZ0 = shape.TurY + shape.T.h * 0.46, shape.T.zf + 7
+	local gunZ1 = gunZ0 + shape.barrel
 	local side, top, front, frontHalf = {}, {}, {}, {}
 	for yi = 1, NY do frontHalf[yi] = -1 end
 	for zi = 1, NZ do
 		local z = GRID.z0 + (zi - 0.5) * CELL
-		local hs, ts = SectionAt(shape.hull, z), SectionAt(shape.tur, z)
-		local gun = z >= gz and z <= gz1
+		local hullSec, turSec = SectionAt(shape.hull, z), SectionAt(shape.tur, z)
+		local inGun = z >= gunZ0 and z <= gunZ1
 		for yi = 1, NY do
 			local y = GRID.y0 + (yi - 0.5) * CELL
-			local hh = hs and HullHalf(hs, y, shape.lowW, shape.guard)
-			local th = ts and TurretHalf(ts, y)
-			side[(zi - 1) * NY + yi] = (hh or th or (gun and abs(y - gy) <= GUN_R)) and true or false
-			if hh and hh > frontHalf[yi] then frontHalf[yi] = hh end
-			if th and th > frontHalf[yi] then frontHalf[yi] = th end
+			local hullHalf = hullSec and HullHalf(hullSec, y, shape.lowW, shape.guard)
+			local turHalf = turSec and TurretHalf(turSec, y)
+			side[(zi - 1) * NY + yi] = (hullHalf or turHalf or (inGun and abs(y - gunY) <= GUN_R)) and true or false
+			if hullHalf and hullHalf > frontHalf[yi] then frontHalf[yi] = hullHalf end
+			if turHalf and turHalf > frontHalf[yi] then frontHalf[yi] = turHalf end
 		end
 		local topHalf = -1
-		if hs then topHalf = max(shape.lowW, hs[4], hs[5]) end
-		if ts then topHalf = max(topHalf, ts[2], ts[3]) end
+		if hullSec then topHalf = max(shape.lowW, hullSec[4], hullSec[5]) end
+		if turSec then topHalf = max(topHalf, turSec[2], turSec[3]) end
 		for xi = 1, NX do
 			local x = GRID.x0 + (xi - 0.5) * CELL
-			top[(zi - 1) * NX + xi] = abs(x) <= topHalf or (gun and abs(abs(x) - shape.gunX) <= GUN_R)
+			top[(zi - 1) * NX + xi] = abs(x) <= topHalf or (inGun and abs(abs(x) - shape.gunX) <= GUN_R)
 		end
 	end
 	for yi = 1, NY do
 		local y = GRID.y0 + (yi - 0.5) * CELL
 		for xi = 1, NX do
 			local x = GRID.x0 + (xi - 0.5) * CELL
-			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or (abs(x) - shape.gunX) ^ 2 + (y - gy) ^ 2 <= GUN_R * GUN_R
+			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or (abs(x) - shape.gunX) ^ 2 + (y - gunY) ^ 2 <= GUN_R * GUN_R
 		end
 	end
 	-- the separate volumes: boxes, marked straight into each view
@@ -399,8 +399,8 @@ function Style.Silhouette(g, tier)
 					if y >= v.y0 and y <= v.y1 then side[(zi - 1) * NY + yi] = true end
 				end
 				for xi = 1, NX do
-					local ax = abs(GRID.x0 + (xi - 0.5) * CELL)
-					if ax >= v.xIn and ax <= v.xOut then top[(zi - 1) * NX + xi] = true end
+					local absX = abs(GRID.x0 + (xi - 0.5) * CELL)
+					if absX >= v.xIn and absX <= v.xOut then top[(zi - 1) * NX + xi] = true end
 				end
 			end
 		end
@@ -408,8 +408,8 @@ function Style.Silhouette(g, tier)
 			local y = GRID.y0 + (yi - 0.5) * CELL
 			if y >= v.y0 and y <= v.y1 then
 				for xi = 1, NX do
-					local ax = abs(GRID.x0 + (xi - 0.5) * CELL)
-					if ax >= v.xIn and ax <= v.xOut then front[(yi - 1) * NX + xi] = true end
+					local absX = abs(GRID.x0 + (xi - 0.5) * CELL)
+					if absX >= v.xIn and absX <= v.xOut then front[(yi - 1) * NX + xi] = true end
 				end
 			end
 		end
@@ -423,12 +423,12 @@ local VIEWS = { "side", "top", "front" }
 function Style.Distance(a, b)
 	local sum = 0
 	for _, view in ipairs(VIEWS) do
-		local ma, mb = a[view], b[view]
+		local maskA, maskB = a[view], b[view]
 		local both, either = 0, 0
-		for i = 1, #ma do
-			if ma[i] or mb[i] then
+		for i = 1, #maskA do
+			if maskA[i] or maskB[i] then
 				either = either + 1
-				if ma[i] and mb[i] then both = both + 1 end
+				if maskA[i] and maskB[i] then both = both + 1 end
 			end
 		end
 		sum = sum + (either > 0 and 1 - both / either or 0)
@@ -440,10 +440,10 @@ end
 --- ring width, and every separate volume, as axis-aligned boxes.
 function Style.Boxes(shape)
 	local roofW = shape.hull[#shape.hull > 2 and 2 or 1][5]
-	local T = shape.T
+	local t = shape.T
 	local boxes = {
 		{ min = { x = -roofW, y = shape.hull[2][2], z = shape.z0 }, max = { x = roofW, y = shape.Hy, z = shape.z1 } },
-		{ min = { x = -T.rw, y = shape.TurY, z = T.zr }, max = { x = T.rw, y = shape.TurY + T.h, z = T.zf } },
+		{ min = { x = -t.rw, y = shape.TurY, z = t.zr }, max = { x = t.rw, y = shape.TurY + t.h, z = t.zf } },
 	}
 	for _, v in ipairs(shape.vols) do
 		if v.xIn == 0 then

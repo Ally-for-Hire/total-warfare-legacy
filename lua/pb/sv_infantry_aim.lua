@@ -16,11 +16,11 @@ function Aim.Intercept(rx, ry, rz, vx, vy, vz, s)
 	end
 	local disc = b * b - 4 * a * c
 	if disc < 0 then return nil end
-	local q = sqrt(disc)
-	local t1, t2 = (-b - q) / (2 * a), (-b + q) / (2 * a)
-	if t1 > t2 then t1, t2 = t2, t1 end
-	if t1 > 0 then return t1 end
-	if t2 > 0 then return t2 end
+	local root = sqrt(disc)
+	local tNear, tFar = (-b - root) / (2 * a), (-b + root) / (2 * a)
+	if tNear > tFar then tNear, tFar = tFar, tNear end
+	if tNear > 0 then return tNear end
+	if tFar > 0 then return tFar end
 end
 
 --- Where to point now so a missile at Speed meets the target; falls back to the target itself when it cannot catch it.
@@ -28,8 +28,8 @@ end
 function Aim.LeadPoint(from, tPos, tVel, speed, maxT)
 	local t = Aim.Intercept(tPos.x - from.x, tPos.y - from.y, tPos.z - from.z, tVel.x, tVel.y, tVel.z, speed)
 	if not t then
-		local d = sqrt((tPos.x - from.x) ^ 2 + (tPos.y - from.y) ^ 2 + (tPos.z - from.z) ^ 2)
-		return tPos, min(d / speed, maxT)
+		local dist = sqrt((tPos.x - from.x) ^ 2 + (tPos.y - from.y) ^ 2 + (tPos.z - from.z) ^ 2)
+		return tPos, min(dist / speed, maxT)
 	end
 	t = min(t, maxT)
 	return Vector(tPos.x + tVel.x * t, tPos.y + tVel.y * t, tPos.z + tVel.z * t), t
@@ -40,9 +40,9 @@ Aim.DIVE = 700 -- horizontal distance (units) at which a top-attack missile stop
 --- The point a missile flies at. "top" climbs above the target until close, then dives onto the thin roof armour.
 function Aim.Waypoint(mPos, goal, profile)
 	if profile ~= "top" then return goal end
-	local h = sqrt((goal.x - mPos.x) ^ 2 + (goal.y - mPos.y) ^ 2)
-	if h <= Aim.DIVE then return goal end
-	return Vector(goal.x, goal.y, goal.z + max(250, min(h * 0.35, 800)))
+	local horizDist = sqrt((goal.x - mPos.x) ^ 2 + (goal.y - mPos.y) ^ 2)
+	if horizDist <= Aim.DIVE then return goal end
+	return Vector(goal.x, goal.y, goal.z + max(250, min(horizDist * 0.35, 800)))
 end
 
 -- Missiles one target is expected to need (heavier armour needs a second hit more often).
@@ -50,24 +50,24 @@ local NEED = { MBT = 2, SPG = 2 }
 function Aim.Need(role) return NEED[role] or 1 end
 
 --- Target score: valuable, lonely, close targets first; focus fire until the expected need is met, then avoid overkill.
---- T = { Value = points, Dist = units, Range = units, Escorts = friendly units near it, Incoming = missiles on the way, Need }
-function Aim.Score(t)
-	if t.Dist > t.Range then return 0 end
-	local value = max(t.Value or 0, 1)
-	local lone = 1 / (1 + (t.Escorts or 0) * 0.6)
-	local near = 1 - 0.5 * t.Dist / t.Range
-	local inc, need = t.Incoming or 0, t.Need or 1
-	local focus = inc < need and (1 + 0.5 * inc) or 0.2
+--- Target = { Value = points, Dist = units, Range = units, Escorts = friendly units near it, Incoming = missiles on the way, Need }
+function Aim.Score(target)
+	if target.Dist > target.Range then return 0 end
+	local value = max(target.Value or 0, 1)
+	local lone = 1 / (1 + (target.Escorts or 0) * 0.6)
+	local near = 1 - 0.5 * target.Dist / target.Range
+	local incoming, need = target.Incoming or 0, target.Need or 1
+	local focus = incoming < need and (1 + 0.5 * incoming) or 0.2
 	return value * lone * near * focus
 end
 
 -- Cadence options for the adaptive AT cooldown (PB.Adapt context "cd:<armor|light|air>").
 Aim.CADENCE = { { Key = "quick", Prior = 0.5, F = 0.6 }, { Key = "normal", Prior = 0.55, F = 1 }, { Key = "patient", Prior = 0.45, F = 1.6 } }
-local CadF = {}
-for _, C in ipairs(Aim.CADENCE) do CadF[C.Key] = C.F end
+local cadenceFactor = {}
+for _, cadence in ipairs(Aim.CADENCE) do cadenceFactor[cadence.Key] = cadence.F end
 --- Seconds until a soldier fires again: base cooldown x adaptive cadence x target value (dear targets get it sooner).
 function Aim.Cooldown(base, cadKey, value)
-	return base * (CadF[cadKey] or 1) * math.Clamp((150 / math.max(value or 150, 1)) ^ 0.25, 0.75, 1.3)
+	return base * (cadenceFactor[cadKey] or 1) * math.Clamp((150 / math.max(value or 150, 1)) ^ 0.25, 0.75, 1.3)
 end
 
 -- Light/fast vehicles out-range a squad that closes in (MATCHUPS round 3): against them the AT soldier launches at the
@@ -83,14 +83,14 @@ function Aim.SpeedCtx(v) return v and (v.x * v.x + v.y * v.y) > Aim.FAST * Aim.F
 --- The general's threat picture (Intel threats: { Cls, Cost }) -> "light" when light vehicles are most of the hostile
 --- vehicle cost, "armor" when armour/artillery are, nil when no vehicle is known (infantry does not count).
 function Aim.ThreatMix(threats)
-	local light, all = 0, 0
-	for _, t in ipairs(threats or {}) do
-		if t.Cls ~= "inf" then
-			local c = max(tonumber(t.Cost) or 0, 0)
-			all = all + c
-			if t.Cls == "light" then light = light + c end
+	local lightCost, totalCost = 0, 0
+	for _, threat in ipairs(threats or {}) do
+		if threat.Cls ~= "inf" then
+			local cost = max(tonumber(threat.Cost) or 0, 0)
+			totalCost = totalCost + cost
+			if threat.Cls == "light" then lightCost = lightCost + cost end
 		end
 	end
-	if all <= 0 then return nil end
-	return light * 2 >= all and "light" or "armor"
+	if totalCost <= 0 then return nil end
+	return lightCost * 2 >= totalCost and "light" or "armor"
 end
