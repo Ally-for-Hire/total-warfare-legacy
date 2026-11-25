@@ -21,14 +21,14 @@ local CRATES = {
 function ENT:MakeCrates()
 	if self.PB_Crates then return end
 	local list = {}
-	for i, c in ipairs(CRATES) do
-		local m = ClientsideModel(c[1], RENDERGROUP_OPAQUE)
-		if IsValid(m) then
-			m:SetParent(self)
-			m:SetLocalPos(c[2])
-			m:SetLocalAngles(c[3])
-			m:SetColor(Color(150, 235, 255))
-			list[i] = m
+	for i, def in ipairs(CRATES) do
+		local crate = ClientsideModel(def[1], RENDERGROUP_OPAQUE)
+		if IsValid(crate) then
+			crate:SetParent(self)
+			crate:SetLocalPos(def[2])
+			crate:SetLocalAngles(def[3])
+			crate:SetColor(Color(150, 235, 255))
+			list[i] = crate
 		end
 	end
 	self.PB_Crates = list
@@ -41,7 +41,7 @@ end
 
 function ENT:OnRemove()
 	if PB.ClientBases then PB.ClientBases[self] = nil end
-	for _, m in pairs(self.PB_Crates or {}) do if IsValid(m) then m:Remove() end end
+	for _, crate in pairs(self.PB_Crates or {}) do if IsValid(crate) then crate:Remove() end end
 	self.PB_Crates = nil
 end
 
@@ -49,8 +49,8 @@ function ENT:Draw()
 	self:DrawModel()
 
 	local eye = EyePos()
-	local p = self:GetPos()
-	if eye:DistToSqr(p) > LABEL_DIST_SQR then return end
+	local pos = self:GetPos()
+	if eye:DistToSqr(pos) > LABEL_DIST_SQR then return end
 
 	-- The text changes a few times a minute: rebuild it twice a second, not every frame.
 	local now = CurTime()
@@ -63,7 +63,7 @@ function ENT:Draw()
 		if not self.PB_Crates then self:MakeCrates() end
 	end
 
-	Tmp:Set(p)
+	Tmp:Set(pos)
 	Tmp.z = Tmp.z + 90
 	Ang:SetUnpacked(0, math.deg(math.atan2(eye.y - Tmp.y, eye.x - Tmp.x)) + 90, 90)
 

@@ -21,8 +21,8 @@ local ldexp, huge = math.ldexp, math.huge
 local END = {} -- tag 246: nil, and the terminator of tables and arrays
 
 --- Little-endian IEEE double from 8 bytes at I.
-local function Double(s, i)
-	local b1, b2, b3, b4, b5, b6, b7, b8 = byte(s, i, i + 7)
+local function Double(str, i)
+	local b1, b2, b3, b4, b5, b6, b7, b8 = byte(str, i, i + 7)
 	local sign = b8 >= 128 and -1 or 1
 	local exp = (b8 % 128) * 16 + (b7 - b7 % 16) / 16
 	local mant = (b7 % 16) * 281474976710656 + b6 * 1099511627776 + b5 * 4294967296 + b4 * 16777216 + b3 * 65536 + b2 * 256 + b1
@@ -34,9 +34,9 @@ end
 --- Reads one value from the decompressed body. Returns value, or nil and a message.
 function Codec.Read(body)
 	if type(body) ~= "string" then return nil, "data is not a string" end
-	local len, pos, tables, nt, values = #body, 1, {}, 0, 0
+	local len, pos, tables, tableCount, values = #body, 1, {}, 0, 0
 	local maxDepth, maxValues = Codec.MaxDepth, Codec.MaxValues
-	-- size[t]: how many values a finished table of this dupe holds with every table inside it followed. A dupe is
+	-- size[tbl]: how many values a finished table of this dupe holds with every table inside it followed. A dupe is
 	-- measured as it expands, not as it is stored: a back-reference (tag 247) to a finished table costs that table's
 	-- whole size again, so a few bytes naming one table ten times per level cannot describe 10^8 values. Anything
 	-- without a size weighs 1: a string, a number, a Vector, and a table still being read. That last one is a cycle,
@@ -60,9 +60,9 @@ function Codec.Read(body)
 		if tag == 0 then return "" end
 		if tag <= 245 then
 			Need(tag)
-			local s = sub(body, pos, pos + tag - 1)
+			local str = sub(body, pos, pos + tag - 1)
 			pos = pos + tag
-			return s
+			return str
 		end
 		if tag == 246 then return END end
 		if tag == 251 then
@@ -75,9 +75,9 @@ function Codec.Read(body)
 		if tag == 252 then return false end
 		if tag == 255 or tag == 254 then
 			if depth >= maxDepth then error("nesting too deep", 0) end
-			local t = {}
-			nt = nt + 1
-			tables[nt] = t -- tables are numbered by the order they start; tag 247 refers back to them
+			local tbl = {}
+			tableCount = tableCount + 1
+			tables[tableCount] = tbl -- tables are numbered by the order they start; tag 247 refers back to them
 			local total = 1
 			if tag == 254 then
 				local n = 0
@@ -85,7 +85,7 @@ function Codec.Read(body)
 					local v = read(depth + 1)
 					if v == END then break end
 					n = n + 1
-					t[n] = v
+					tbl[n] = v
 					total = total + Weigh(v)
 				end
 			else
@@ -94,20 +94,20 @@ function Codec.Read(body)
 					if k == END then break end
 					if k ~= k then error("NaN table key", 0) end
 					local v = read(depth + 1)
-					if v ~= END then t[k] = v end
+					if v ~= END then tbl[k] = v end
 					total = total + Weigh(k) + Weigh(v)
 				end
 			end
 			if total > maxValues then error("dupe expands to too many values", 0) end
-			size[t] = total
-			return t
+			size[tbl] = total
+			return tbl
 		end
 		if tag == 250 or tag == 249 then
 			Need(24)
-			local a, b, c = Double(body, pos), Double(body, pos + 8), Double(body, pos + 16)
+			local x, y, z = Double(body, pos), Double(body, pos + 8), Double(body, pos + 16)
 			pos = pos + 24
-			if tag == 250 then return Vector(a, b, c) end
-			return Angle(a, b, c)
+			if tag == 250 then return Vector(x, y, z) end
+			return Angle(x, y, z)
 		end
 		if tag == 248 then
 			Need(4)
@@ -115,9 +115,9 @@ function Codec.Read(body)
 			local n = b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
 			pos = pos + 4
 			Need(n)
-			local s = sub(body, pos, pos + n - 1)
+			local str = sub(body, pos, pos + n - 1)
 			pos = pos + n
-			return s
+			return str
 		end
 		if tag == 247 then
 			Need(2)
@@ -125,9 +125,9 @@ function Codec.Read(body)
 			pos = pos + 2
 			local i = b1 + b2 * 256
 			if i >= 32768 then i = i - 65536 end
-			local t = tables[i]
-			if not t then error("bad table reference " .. i, 0) end
-			return t
+			local tbl = tables[i]
+			if not tbl then error("bad table reference " .. i, 0) end
+			return tbl
 		end
 		error("no deserializer for tag " .. tag, 0)
 	end

@@ -27,43 +27,43 @@ function C.Clean(data)
 	local out = { Day = 0, Sides = {}, Players = {}, Contracts = {} }
 	if type(data) ~= "table" then return out end
 	out.Day = Count(data.Day)
-	for _, e in ipairs(type(data.Contracts) == "table" and data.Contracts or {}) do
+	for _, contract in ipairs(type(data.Contracts) == "table" and data.Contracts or {}) do
 		if #out.Contracts >= C.MAX_CONTRACTS then break end
-		if type(e) == "table" and type(e.Day) == "number" and Str(e.Side, 32) and Str(e.Target, 16) and Str(e.By, 32) then
-			out.Contracts[#out.Contracts + 1] = { Day = Count(e.Day), Side = e.Side, Target = e.Target, By = e.By, Reward = Count(e.Reward) }
+		if type(contract) == "table" and type(contract.Day) == "number" and Str(contract.Side, 32) and Str(contract.Target, 16) and Str(contract.By, 32) then
+			out.Contracts[#out.Contracts + 1] = { Day = Count(contract.Day), Side = contract.Side, Target = contract.Target, By = contract.By, Reward = Count(contract.Reward) }
 		end
 	end
 	local np = 0
-	for sid, p in pairs(type(data.Players) == "table" and data.Players or {}) do
+	for sid, career in pairs(type(data.Players) == "table" and data.Players or {}) do
 		if np >= C.MAX_PLAYERS then break end
-		if type(sid) == "string" and #sid <= 24 and type(p) == "table" and type(p.Name) == "string" and #p.Name <= 32 then
-			local rec = { Name = p.Name, VK = Count(p.VK), SK = Count(p.SK), CK = Count(p.CK), AK = Count(p.AK) }
+		if type(sid) == "string" and #sid <= 24 and type(career) == "table" and type(career.Name) == "string" and #career.Name <= 32 then
+			local rec = { Name = career.Name, VK = Count(career.VK), SK = Count(career.SK), CK = Count(career.CK), AK = Count(career.AK) }
 			rec.Score = C.ScoreOf(rec)
 			out.Players[sid] = rec
 			np = np + 1
 		end
 	end
-	for _, s in ipairs(type(data.Sides) == "table" and data.Sides or {}) do
+	for _, side in ipairs(type(data.Sides) == "table" and data.Sides or {}) do
 		if #out.Sides >= C.MAX_SIDES then break end
-		if type(s) == "table" and type(s.Name) == "string" and #s.Name > 0 and #s.Name <= 32 then
-			local c = type(s.Color) == "table" and s.Color or {}
-			out.Sides[#out.Sides + 1] = { Name = s.Name, Days = Count(s.Days), Wins = Count(s.Wins), Losses = Count(s.Losses),
-				Color = { x = Unit01(c.x), y = Unit01(c.y), z = Unit01(c.z) }, Share = type(s.Share) == "number" and Unit01(s.Share) or nil }
+		if type(side) == "table" and type(side.Name) == "string" and #side.Name > 0 and #side.Name <= 32 then
+			local color = type(side.Color) == "table" and side.Color or {}
+			out.Sides[#out.Sides + 1] = { Name = side.Name, Days = Count(side.Days), Wins = Count(side.Wins), Losses = Count(side.Losses),
+				Color = { x = Unit01(color.x), y = Unit01(color.y), z = Unit01(color.z) }, Share = type(side.Share) == "number" and Unit01(side.Share) or nil }
 		end
 	end
 	return out
 end
 
 --- Puts a completed contract ({Day, Side, Target, By, Reward}) first in Roster's history, keeping MAX_CONTRACTS.
-function C.LogContract(roster, e)
+function C.LogContract(roster, contract)
 	local list = roster.Contracts or {}
 	roster.Contracts = list
-	table.insert(list, 1, e)
+	table.insert(list, 1, contract)
 	for i = #list, C.MAX_CONTRACTS + 1, -1 do list[i] = nil end
 end
 
 function C.Find(roster, name)
-	for _, s in ipairs(roster.Sides) do if s.Name == name then return s end end
+	for _, side in ipairs(roster.Sides) do if side.Name == name then return side end end
 end
 
 --- Territory: which zones (Pts, {x, y}) each returning side starts with, as {[zone index] = side index}. Side i
@@ -81,12 +81,12 @@ function C.StartZones(pts, homes, shares)
 	local more = true
 	while more do
 		more = false
-		for i, h in ipairs(homes) do
+		for i, home in ipairs(homes) do
 			if want[i] > 0 then
-				local best, bd
-				for z, p in ipairs(pts) do
-					local d = (p.x - h.x) ^ 2 + (p.y - h.y) ^ 2
-					if not give[z] and (not bd or d < bd) then best, bd = z, d end
+				local best, bestDist
+				for z, pt in ipairs(pts) do
+					local dist = (pt.x - home.x) ^ 2 + (pt.y - home.y) ^ 2
+					if not give[z] and (not bestDist or dist < bestDist) then best, bestDist = z, dist end
 				end
 				if best then give[best], want[i], more = i, want[i] - 1, true end
 			end
@@ -96,39 +96,39 @@ function C.StartZones(pts, homes, shares)
 end
 
 --- A side's difficulty from its record.
-function C.Rank(s) return math.Clamp(3 + math.floor(((s.Wins or 0) - (s.Losses or 0)) / 2), 2, 4) end
+function C.Rank(side) return math.Clamp(3 + math.floor(((side.Wins or 0) - (side.Losses or 0)) / 2), 2, 4) end
 
-local function Worth(b) return b:GetZonesHeld() * 100 + b:GetUnitCount() * 20 + b:GetPoints() / 10 end
+local function Worth(base) return base:GetZonesHeld() * 100 + base:GetUnitCount() * 20 + base:GetPoints() / 10 end
 
 --- Scores a day among Bases (two or more): every side's record gets the day, the leader (or Winner, a round's) a
 --- win, the rest a loss, and its Share of the map's Total zones (blended with the days before: territory). Returns
 --- the winner's name.
 function C.Score(roster, bases, winner, total)
 	if #bases < 2 then return nil end
-	local best, bw = winner, -math.huge
+	local best, bestWorth = winner, -math.huge
 	if not best then
-		for _, b in ipairs(bases) do
-			local w = Worth(b)
-			if w > bw then best, bw = b, w end
+		for _, base in ipairs(bases) do
+			local worth = Worth(base)
+			if worth > bestWorth then best, bestWorth = base, worth end
 		end
 	end
 	roster.Day = roster.Day + 1
 	local held = 0
-	for _, b in ipairs(bases) do held = held + b:GetZonesHeld() end
+	for _, base in ipairs(bases) do held = held + base:GetZonesHeld() end
 	total = math.max(total or held, held, 1)
-	for _, b in ipairs(bases) do
-		local name = b:GetFactionName()
-		local s = C.Find(roster, name)
-		if not s and #roster.Sides < C.MAX_SIDES then
-			local c = b:GetFactionColor()
-			s = { Name = name, Days = 0, Wins = 0, Losses = 0, Color = { x = c.x, y = c.y, z = c.z } }
-			roster.Sides[#roster.Sides + 1] = s
+	for _, base in ipairs(bases) do
+		local name = base:GetFactionName()
+		local side = C.Find(roster, name)
+		if not side and #roster.Sides < C.MAX_SIDES then
+			local color = base:GetFactionColor()
+			side = { Name = name, Days = 0, Wins = 0, Losses = 0, Color = { x = color.x, y = color.y, z = color.z } }
+			roster.Sides[#roster.Sides + 1] = side
 		end
-		if s then
-			s.Days = s.Days + 1
-			if b == best then s.Wins = s.Wins + 1 else s.Losses = s.Losses + 1 end
-			local today = b:GetZonesHeld() / total
-			s.Share = s.Share and (s.Share + today) / 2 or today
+		if side then
+			side.Days = side.Days + 1
+			if base == best then side.Wins = side.Wins + 1 else side.Losses = side.Losses + 1 end
+			local today = base:GetZonesHeld() / total
+			side.Share = side.Share and (side.Share + today) / 2 or today
 		end
 	end
 	return best:GetFactionName()
@@ -137,42 +137,42 @@ end
 --- The most-played side not in Active (a set of names), or nil.
 function C.NextSide(roster, active)
 	local best
-	for _, s in ipairs(roster.Sides) do
-		if not active[s.Name] and (not best or s.Days > best.Days) then best = s end
+	for _, side in ipairs(roster.Sides) do
+		if not active[side.Name] and (not best or side.Days > best.Days) then best = side end
 	end
 	return best
 end
 
 --- Base config Cfg with returning side S's name, colour and rank.
-function C.Cfg(s, cfg)
+function C.Cfg(side, cfg)
 	cfg = cfg or {}
-	cfg.Name, cfg.Difficulty = s.Name, C.Rank(s)
-	cfg.Color = Vector(s.Color.x, s.Color.y, s.Color.z)
+	cfg.Name, cfg.Difficulty = side.Name, C.Rank(side)
+	cfg.Color = Vector(side.Color.x, side.Color.y, side.Color.z)
 	return cfg
 end
 
 function C.Title(score)
-	local t = C.TITLES[1][2]
-	for _, e in ipairs(C.TITLES) do if score >= e[1] then t = e[2] end end
-	return t
+	local title = C.TITLES[1][2]
+	for _, entry in ipairs(C.TITLES) do if score >= entry[1] then title = entry[2] end end
+	return title
 end
 
 --- Puts a kill (Kind "v" vehicle, "s" soldier, "c" contract target) on player Sid's record. Returns the record and the new title when
 --- this kill earned one.
 function C.Credit(roster, sid, name, kind)
-	local p = roster.Players[sid]
-	if not p then p = { VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = p end
-	p.Name = string.sub(tostring(name), 1, 32)
-	local before = C.Title(p.Score)
-	if kind == "v" then p.VK = p.VK + 1 elseif kind == "c" then p.CK = p.CK + 1 elseif kind == "a" then p.AK = (p.AK or 0) + 1 else p.SK = p.SK + 1 end
-	p.Score = C.ScoreOf(p)
-	local after = C.Title(p.Score)
-	return p, after ~= before and after or nil
+	local career = roster.Players[sid]
+	if not career then career = { VK = 0, SK = 0, CK = 0, AK = 0, Score = 0 } roster.Players[sid] = career end
+	career.Name = string.sub(tostring(name), 1, 32)
+	local before = C.Title(career.Score)
+	if kind == "v" then career.VK = career.VK + 1 elseif kind == "c" then career.CK = career.CK + 1 elseif kind == "a" then career.AK = (career.AK or 0) + 1 else career.SK = career.SK + 1 end
+	career.Score = C.ScoreOf(career)
+	local after = C.Title(career.Score)
+	return career, after ~= before and after or nil
 end
 
 --- Score the next title needs above Score (0 at the top title).
 function C.NextAt(score)
-	for _, e in ipairs(C.TITLES) do if score < e[1] then return e[1] end end
+	for _, entry in ipairs(C.TITLES) do if score < entry[1] then return entry[1] end end
 	return 0
 end
 
@@ -208,7 +208,7 @@ C.Today = C.Today or {}
 --- The player who scored most in Today, or nil.
 function C.Report(today)
 	local best
-	for _, t in pairs(today) do if not best or t.Score > best.Score then best = t end end
+	for _, record in pairs(today) do if not best or record.Score > best.Score then best = record end end
 	return best
 end
 
@@ -217,11 +217,11 @@ function C.Award(ply, kind)
 	local sid = ply:SteamID64()
 	local rec, promo = C.Credit(C.Load(), sid, ply:Nick(), kind)
 	C.Dirty = true
-	local t = C.Today[sid]
-	if not t then t = { Kills = 0, Score = 0 } C.Today[sid] = t end
-	t.Name = rec.Name
-	if kind == "v" or kind == "s" then t.Kills = t.Kills + 1 end
-	t.Score = t.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or kind == "a" and C.ASSIST_SCORE or 1)
+	local dayRec = C.Today[sid]
+	if not dayRec then dayRec = { Kills = 0, Score = 0 } C.Today[sid] = dayRec end
+	dayRec.Name = rec.Name
+	if kind == "v" or kind == "s" then dayRec.Kills = dayRec.Kills + 1 end
+	dayRec.Score = dayRec.Score + (kind == "v" and C.VEHICLE_SCORE or kind == "c" and C.CONTRACT_SCORE or kind == "a" and C.ASSIST_SCORE or 1)
 	C.Badge(ply, rec)
 	return promo
 end
@@ -229,12 +229,12 @@ end
 --- Tallies a vehicle death on the library entries (Kills on the killer's design, Losses on the victim's). Returns the
 --- SteamID64 of the player whose enlisted design (sv_insert.lua pb_enlist) made the kill, if any.
 function C.DesignTally(lib, victim, killer)
-	local ve = victim and victim.Entry and lib[victim.Entry.ID]
-	if ve then ve.Losses = (ve.Losses or 0) + 1 end
-	local ke = killer and killer.Entry and lib[killer.Entry.ID]
-	if not ke then return nil end
-	ke.Kills = (ke.Kills or 0) + 1
-	return ke.EnlistedSID
+	local victimEntry = victim and victim.Entry and lib[victim.Entry.ID]
+	if victimEntry then victimEntry.Losses = (victimEntry.Losses or 0) + 1 end
+	local killerEntry = killer and killer.Entry and lib[killer.Entry.ID]
+	if not killerEntry then return nil end
+	killerEntry.Kills = (killerEntry.Kills or 0) + 1
+	return killerEntry.EnlistedSID
 end
 
 --- Supply a side earns for a kill: a share of a vehicle's Price, or a soldier's flat bounty.
@@ -243,9 +243,9 @@ function C.Bounty(price) return price and math.floor(price * C.BOUNTY_SHARE) or 
 local RANK = { [2] = "Regulars", [3] = "Veterans", [4] = "Aces" }
 --- "Campaign day N: Name (W-L, Aces), ..." for the sides on Roster.
 function C.Summary(roster)
-	local t = {}
-	for _, s in ipairs(roster.Sides) do t[#t + 1] = s.Name .. " (" .. s.Wins .. "-" .. s.Losses .. ", " .. RANK[C.Rank(s)] .. ")" end
-	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(t, ", ")
+	local parts = {}
+	for _, side in ipairs(roster.Sides) do parts[#parts + 1] = side.Name .. " (" .. side.Wins .. "-" .. side.Losses .. ", " .. RANK[C.Rank(side)] .. ")" end
+	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(parts, ", ")
 end
 
 -- Rounds: a side holding DOMINANCE of the zones (and at least 2) for ROUND_HOLD s wins the day (RoundStep "win");
@@ -254,33 +254,33 @@ C.DOMINANCE, C.ROUND_HOLD, C.ROUND_WARN = 0.75, 180, 60
 
 --- The base holding DOMINANCE of Owners (each zone's owner base, or false for neutral), or nil.
 function C.Dominant(owners)
-	local n, count, best, bc = #owners, {}, nil, 0
-	for _, o in ipairs(owners) do
-		if o then
-			count[o] = (count[o] or 0) + 1
-			if count[o] > bc then best, bc = o, count[o] end
+	local n, count, best, bestCount = #owners, {}, nil, 0
+	for _, owner in ipairs(owners) do
+		if owner then
+			count[owner] = (count[owner] or 0) + 1
+			if count[owner] > bestCount then best, bestCount = owner, count[owner] end
 		end
 	end
-	if bc >= 2 and bc >= n * C.DOMINANCE then return best end
+	if bestCount >= 2 and bestCount >= n * C.DOMINANCE then return best end
 end
 
-function C.RoundStep(st, dom, dt)
-	if dom ~= st.Dom then st.Dom, st.Hold, st.Warned = dom, 0, nil end
-	if not dom then st.Hold = 0 return nil end
-	st.Hold = st.Hold + dt
-	if st.Hold >= C.ROUND_HOLD then st.Winner = dom return "win" end
-	if not st.Warned and st.Hold >= C.ROUND_HOLD - C.ROUND_WARN then st.Warned = true return "warn" end
+function C.RoundStep(roundState, dom, dt)
+	if dom ~= roundState.Dom then roundState.Dom, roundState.Hold, roundState.Warned = dom, 0, nil end
+	if not dom then roundState.Hold = 0 return nil end
+	roundState.Hold = roundState.Hold + dt
+	if roundState.Hold >= C.ROUND_HOLD then roundState.Winner = dom return "win" end
+	if not roundState.Warned and roundState.Hold >= C.ROUND_HOLD - C.ROUND_WARN then roundState.Warned = true return "warn" end
 end
 
 --- What PB Command shows: { Day, Sides = { { Name, Wins, Losses, Rank (word), Color }, ... } }, best record first.
 function C.View(roster)
 	local sides = {}
-	for _, s in ipairs(roster.Sides) do
-		sides[#sides + 1] = { Name = s.Name, Wins = s.Wins, Losses = s.Losses, Rank = RANK[C.Rank(s)], Color = s.Color, Share = math.floor((s.Share or 0) * 100 + 0.5) }
+	for _, side in ipairs(roster.Sides) do
+		sides[#sides + 1] = { Name = side.Name, Wins = side.Wins, Losses = side.Losses, Rank = RANK[C.Rank(side)], Color = side.Color, Share = math.floor((side.Share or 0) * 100 + 0.5) }
 	end
 	table.sort(sides, function(a, b) if a.Wins ~= b.Wins then return a.Wins > b.Wins end return a.Losses < b.Losses end)
 	local players = {}
-	for _, p in pairs(roster.Players or {}) do players[#players + 1] = { Name = p.Name, Score = p.Score, VK = p.VK, SK = p.SK, Title = C.Title(p.Score) } end
+	for _, career in pairs(roster.Players or {}) do players[#players + 1] = { Name = career.Name, Score = career.Score, VK = career.VK, SK = career.SK, Title = C.Title(career.Score) } end
 	table.sort(players, function(a, b) return a.Score > b.Score end)
 	for i = #players, 6, -1 do players[i] = nil end
 	return { Day = roster.Day, Sides = sides, Players = players, Contracts = roster.Contracts or {} }
@@ -305,16 +305,16 @@ end
 --- Config for the next war-made base: a returning side when one is free.
 function C.NextCfg(cfg)
 	local active = {}
-	for _, b in ipairs(PB.ActiveBases()) do active[b:GetFactionName()] = true end
-	local s = C.NextSide(C.Load(), active)
-	return s and C.Cfg(s, cfg) or cfg
+	for _, base in ipairs(PB.ActiveBases()) do active[base:GetFactionName()] = true end
+	local side = C.NextSide(C.Load(), active)
+	return side and C.Cfg(side, cfg) or cfg
 end
 
 --- Scores the running war's day once (War.End, map change, shutdown; Winner: a round's) and saves.
 function C.EndDay(winner)
 	if C.Scored then C.Scored = nil return end -- a round already scored this war
 	local bases = {}
-	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then bases[#bases + 1] = b end end
+	for _, base in ipairs(PB.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then bases[#bases + 1] = base end end
 	local roster = C.Load()
 	winner = C.Score(roster, bases, winner, #PB.Zones.All())
 	if not winner then return end
@@ -322,9 +322,9 @@ function C.EndDay(winner)
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
 	local best = C.Report(C.Today)
 	if best and PB.Notify then PB.Notify("Best soldier of the day: " .. best.Name .. " (" .. best.Kills .. " kills, +" .. best.Score .. ").", Color(255, 220, 90)) end
-	for _, p in ipairs(PB.NotifyPlayer and player.GetHumans() or {}) do
-		local t = C.Today[p:SteamID64()]
-		if t then PB.NotifyPlayer(p, "Your day: " .. t.Kills .. " kills, +" .. t.Score .. " score.", Color(255, 220, 90)) end
+	for _, human in ipairs(PB.NotifyPlayer and player.GetHumans() or {}) do
+		local dayRec = C.Today[human:SteamID64()]
+		if dayRec then PB.NotifyPlayer(human, "Your day: " .. dayRec.Kills .. " kills, +" .. dayRec.Score .. " score.", Color(255, 220, 90)) end
 	end
 	C.Today = {}
 end
@@ -334,25 +334,25 @@ end
 function C.GiveTerritory()
 	C.TerritoryDue = nil
 	local bases, homes, shares, roster = {}, {}, {}, C.Load()
-	for _, b in ipairs(PB.ActiveBases()) do
-		local s = b.GetWarMade and b:GetWarMade() and C.Find(roster, b:GetFactionName())
-		if s and (s.Share or 0) > 0 then
-			local p = b:GetPos()
-			bases[#bases + 1], homes[#homes + 1], shares[#shares + 1] = b, { x = p.x, y = p.y }, s.Share
+	for _, base in ipairs(PB.ActiveBases()) do
+		local side = base.GetWarMade and base:GetWarMade() and C.Find(roster, base:GetFactionName())
+		if side and (side.Share or 0) > 0 then
+			local pos = base:GetPos()
+			bases[#bases + 1], homes[#homes + 1], shares[#shares + 1] = base, { x = pos.x, y = pos.y }, side.Share
 		end
 	end
 	local zones, pts = PB.Zones.All(), {}
-	for i, z in ipairs(zones) do local p = z:GetPos() pts[i] = { x = p.x, y = p.y } end
+	for i, zone in ipairs(zones) do local pos = zone:GetPos() pts[i] = { x = pos.x, y = pos.y } end
 	local got = {}
 	for zi, si in pairs(C.StartZones(pts, homes, shares)) do
-		local z, b = zones[zi], bases[si]
-		if IsValid(z) and not IsValid(z:GetOwnerBase()) then
-			z:SetOwnerBase(b) z:SetCapBase(b) z:SetProgress(1)
-			got[b] = (got[b] or 0) + 1
+		local zone, base = zones[zi], bases[si]
+		if IsValid(zone) and not IsValid(zone:GetOwnerBase()) then
+			zone:SetOwnerBase(base) zone:SetCapBase(base) zone:SetProgress(1)
+			got[base] = (got[base] or 0) + 1
 		end
 	end
-	for b, n in pairs(got) do
-		if PB.Notify then PB.Notify(b:GetFactionName() .. " holds on to its territory: it starts the day with " .. n .. " zone" .. (n > 1 and "s" or "") .. ".", b:GetFactionColor():ToColor()) end
+	for base, n in pairs(got) do
+		if PB.Notify then PB.Notify(base:GetFactionName() .. " holds on to its territory: it starts the day with " .. n .. " zone" .. (n > 1 and "s" or "") .. ".", base:GetFactionColor():ToColor()) end
 	end
 end
 if hook and hook.Add then
@@ -364,26 +364,26 @@ end
 -- The round clock (5 s): on a win the day is scored at once, and 20 s later the war starts over around any player.
 C.Round = C.Round or {}
 local function RoundTick()
-	local st = C.Round
-	if st.Over or not (PB.CV.WarRounds and PB.CV.WarRounds:GetBool()) then return end
+	local roundState = C.Round
+	if roundState.Over or not (PB.CV.WarRounds and PB.CV.WarRounds:GetBool()) then return end
 	local war = 0
-	for _, b in ipairs(PB.ActiveBases()) do if b.GetWarMade and b:GetWarMade() then war = war + 1 end end
+	for _, base in ipairs(PB.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then war = war + 1 end end
 	if war < 2 then C.Round = {} return end
 	local owners = {}
-	for _, z in ipairs(PB.Zones.All()) do local o = z:GetOwnerBase() owners[#owners + 1] = IsValid(o) and o or false end
-	local ev = C.RoundStep(st, C.Dominant(owners), 5)
+	for _, zone in ipairs(PB.Zones.All()) do local owner = zone:GetOwnerBase() owners[#owners + 1] = IsValid(owner) and owner or false end
+	local roundEvent = C.RoundStep(roundState, C.Dominant(owners), 5)
 	if SetGlobal2Float then -- the HUD's round clock (cl_hud.lua): when the holder wins, and who; 0 when nobody holds
-		SetGlobal2Float("PB_RoundAt", st.Dom and CurTime() + C.ROUND_HOLD - st.Hold or 0)
-		SetGlobal2Entity("PB_RoundSide", st.Dom or NULL)
+		SetGlobal2Float("PB_RoundAt", roundState.Dom and CurTime() + C.ROUND_HOLD - roundState.Hold or 0)
+		SetGlobal2Entity("PB_RoundSide", roundState.Dom or NULL)
 	end
-	if ev == "warn" and PB.Notify then
-		PB.Notify(st.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
-	elseif ev == "win" then
-		st.Over = true
+	if roundEvent == "warn" and PB.Notify then
+		PB.Notify(roundState.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
+	elseif roundEvent == "win" then
+		roundState.Over = true
 		if SetGlobal2Float then SetGlobal2Float("PB_RoundAt", 0) end
-		C.EndDay(st.Winner)
+		C.EndDay(roundState.Winner)
 		C.Scored = true
-		if PB.Notify then PB.Notify(st.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end
+		if PB.Notify then PB.Notify(roundState.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end
 		timer.Simple(20, function()
 			local host = player.GetHumans()[1]
 			if PB.War and PB.War.End then PB.War.End(host) end
@@ -404,10 +404,10 @@ function C.OnKill(ply, victim, price, officer)
 	local promo = C.Award(ply, price and "v" or "s")
 	local note
 	if hostile then
-		local b = officer and C.OFFICER_BOUNTY or C.Bounty(price)
-		mine:SetPoints(mine:GetPoints() + b)
-		if price then note = "+" .. b .. " supply for " .. mine:GetFactionName() .. "."
-		elseif officer then note = "Officer down: the squad falls back. +" .. b .. " supply for " .. mine:GetFactionName() .. "." end
+		local bounty = officer and C.OFFICER_BOUNTY or C.Bounty(price)
+		mine:SetPoints(mine:GetPoints() + bounty)
+		if price then note = "+" .. bounty .. " supply for " .. mine:GetFactionName() .. "."
+		elseif officer then note = "Officer down: the squad falls back. +" .. bounty .. " supply for " .. mine:GetFactionName() .. "." end
 	end
 	if price and C.Streak(ply) then note = (note and note .. " " or "") .. "Kill streak " .. ply.PB_Streak .. ": your next strike is free." end
 	if promo then note = (note and note .. " " or "") .. "Promoted to " .. promo .. "!" end
@@ -426,16 +426,16 @@ if hook and hook.Add then
 			local side = PB.PlayerBase and PB.PlayerBase(designer)
 			if not (IsValid(side) and IsValid(u.Base) and not PB.BasesHostile(side, u.Base)) then
 				local promo = C.Award(designer, "a")
-				local e = killerUnit.Entry
+				local entry = killerUnit.Entry
 				if PB.NotifyPlayer then
-					PB.NotifyPlayer(designer, "Your design " .. tostring(e.Name) .. " scored a kill (" .. (PB.Vehicles.Library[e.ID].Kills or 1) .. " total): +" .. C.ASSIST_SCORE
+					PB.NotifyPlayer(designer, "Your design " .. tostring(entry.Name) .. " scored a kill (" .. (PB.Vehicles.Library[entry.ID].Kills or 1) .. " total): +" .. C.ASSIST_SCORE
 						.. (promo and (". Promoted to " .. promo .. "!") or "."), Color(255, 220, 90))
 				end
 			end
 		end
-		local p = u.LastPly
-		local killer = IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil
-		if killer then C.OnKill(p, u.Base, u.Price or 100) end
+		local ply = u.LastPly
+		local killer = IsValid(ply) and u.LastBy == "p" .. ply:UserID() and ply or nil
+		if killer then C.OnKill(ply, u.Base, u.Price or 100) end
 		local spotter = u.SpotBy -- spotted (sv_escort.lua pb_spot) and still marked: an assist unless the spotter killed it
 		if IsValid(spotter) and spotter ~= killer and (u.SpotUntil or 0) > CurTime() then
 			local mine = PB.PlayerBase and PB.PlayerBase(spotter)

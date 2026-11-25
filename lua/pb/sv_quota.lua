@@ -13,31 +13,31 @@ local Q = PB.Quota
 function Q.GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt() end
 --- Vehicles holding a slot of the global cap: live ones and queued pastes.
 function Q.Used() return #PB.Units.All() + #PB.Vehicles.Queue end
-function Q.Share(global, nb) return math.max(1, math.ceil(global / math.max(nb or 1, 1))) end
+function Q.Share(global, baseCount) return math.max(1, math.ceil(global / math.max(baseCount or 1, 1))) end
 --- Another active base below min(Share, its own cap), or nil. Slots a base turned into rifle squads (Inf.WarSlots,
 --- PBState.FreeSlots) and purchases it is already pasting (PBState.Pending) are its share in use, not missing.
 function Q.Starved(base, share)
-	for _, b in ipairs(PB.ActiveBases()) do
-		local st = b.PBState
-		local used = b:GetUnitCount() + (st and (st.FreeSlots or 0) + (st.Pending or 0) or 0)
-		if b ~= base and b:GetBaseActive() and used < math.min(share, b:GetMaxUnits()) then return b end
+	for _, other in ipairs(PB.ActiveBases()) do
+		local state = other.PBState
+		local used = other:GetUnitCount() + (state and (state.FreeSlots or 0) + (state.Pending or 0) or 0)
+		if other ~= base and other:GetBaseActive() and used < math.min(share, other:GetMaxUnits()) then return other end
 	end
 end
 -- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap, its fair share and the global cap
 -- (scratch sim, 96 seeds: wars closer, mean end zone margin 2.02 -> 1.58): a prize a full cap does not block.
 Q.HOT_SLOTS = 1
 function Q.HotBonus(base)
-	local w = PB.War
-	local z = w and w.Hot
-	return z and z.IsValid and z:IsValid() and z.GetOwnerBase and z:GetOwnerBase() == base and Q.HOT_SLOTS or 0
+	local war = PB.War
+	local hotZone = war and war.Hot
+	return hotZone and hotZone.IsValid and hotZone:IsValid() and hotZone.GetOwnerBase and hotZone:GetOwnerBase() == base and Q.HOT_SLOTS or 0
 end
 
 --- Is Base held back by the fair share (at or over it while a rival is starved)? Also returns the share.
 function Q.OverShare(base, own)
 	own = own - Q.HotBonus(base)
-	local nb = #PB.ActiveBases()
-	if nb < 2 then return false end
-	local share = Q.Share(Q.GlobalCap(), nb)
+	local baseCount = #PB.ActiveBases()
+	if baseCount < 2 then return false end
+	local share = Q.Share(Q.GlobalCap(), baseCount)
 	return own >= share and Q.Starved(base, share) ~= nil, share
 end
 --- May Base not field another vehicle? Own counts its live vehicles plus purchases still pending.
@@ -51,21 +51,21 @@ end
 -- rarely asleep). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
 -- 2500 ceiling, where income is lost) trades one for the best it can afford when that costs UPGRADE_GAIN times more.
 Q.UPGRADE_RICH, Q.UPGRADE_GAIN = 1500, 1.5
-function Q.Calm(u, now)
-	return u.Dormant or not u.Target and not PB.Units.Threatened(u, now)
+function Q.Calm(unit, now)
+	return unit.Dormant or not unit.Target and not PB.Units.Threatened(unit, now)
 end
 --- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
 --- squared distance), priced at most MaxP (PriceOf(entry); nil: any), asleep before awake, then cheapest; with Keep,
 --- never the last live vehicle.
-function Q.Victim(mine, now, priceOf, nearest2, far2, maxP, keep)
-	local alive, best, bestP = 0
-	for _, u in ipairs(mine) do
-		if u.Alive then
+function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep)
+	local alive, best, bestPrice = 0
+	for _, unit in ipairs(mine) do
+		if unit.Alive then
 			alive = alive + 1
-			if not u.Inserted and Q.Calm(u, now) then
-				local p = u.Entry and priceOf(u.Entry) or 0
-				local rank = u.Dormant and p - 1e6 or p
-				if (not maxP or p <= maxP) and (not bestP or rank < bestP) and nearest2(u.Pos) > far2 then best, bestP = u, rank end
+			if not unit.Inserted and Q.Calm(unit, now) then
+				local price = unit.Entry and priceOf(unit.Entry) or 0
+				local rank = unit.Dormant and price - 1e6 or price
+				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
 			end
 		end
 	end
@@ -75,7 +75,7 @@ end
 --- Is a vehicle slot of a base holding Own vehicles its own to refill (within its fair share of Global among Nb active
 --- bases, plus Bonus hot zone slots)? A base over that hands slots back instead (Reassign): an upgrade there gives the
 --- slot to a rival.
-function Q.OwnSlot(own, global, nb, bonus) return (nb or 1) < 2 or own - (bonus or 0) <= Q.Share(global, nb) end
+function Q.OwnSlot(own, global, baseCount, bonus) return (baseCount or 1) < 2 or own - (bonus or 0) <= Q.Share(global, baseCount) end
 
 --- The purchase options after an upgrade: only those costing at least Floor (the recycled vehicle's price x
 --- UPGRADE_GAIN), so the freed slot is not spent on the same cheap type; all of them when none reach it.
@@ -98,9 +98,9 @@ end
 --- CapNow without the hot zone slot.
 function Q.CapNow0(base, own, global)
 	local eff = math.min(base:GetMaxUnits(), math.max(own, global - (Q.Used() - own)))
-	local nb = #PB.ActiveBases()
-	if nb > 1 then
-		local share = Q.Share(global, nb)
+	local baseCount = #PB.ActiveBases()
+	if baseCount > 1 then
+		local share = Q.Share(global, baseCount)
 		if own < share then eff = math.max(eff, math.min(base:GetMaxUnits(), share)) -- owed its share: rivals hand slots back
 		elseif Q.Starved(base, share) then eff = math.min(eff, math.max(own, share)) end
 	end
