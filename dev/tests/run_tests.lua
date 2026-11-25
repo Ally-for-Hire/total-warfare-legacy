@@ -1925,6 +1925,7 @@ do
 	u.Errand = true
 	g:Order(out, u, "retreat", zone, p, 0, nil)
 	Check(#out == 2, "general order: a unit on an errand is not sent orders (the commander does not take them)")
+	Check(PB.Units.Commandable({}) and not PB.Units.Commandable({ WingPly = true }) and not PB.Units.Commandable({ Errand = {} }), "units: one rule for who the commander orders")
 	u.Errand = nil
 end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)

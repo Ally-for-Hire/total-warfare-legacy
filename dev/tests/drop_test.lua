@@ -34,7 +34,7 @@ return function(check, root)
 	local near, far = { Alive = true, Activated = true, Pos = Vector(100, 0, 0), Base = a, Errand = true }, { Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Base = a }
 	check(PB.Escort.WingPick(Vector(0, 0, 0), { near, far }, a, Hostile) == far, "drop: a vehicle already on an errand is not picked again")
 	check(Src("lua/pb/sv_drop.lua"):find("u:SetOrder", 1, true) and Src("lua/pb/sv_drop.lua"):find("Errand", 1, true), "drop: each side sends a vehicle for the crate")
-	check(Src("lua/pb/sv_commander.lua"):find("u.Errand", 1, true) and Src("lua/pb/sv_intel.lua"):find("u.Errand", 1, true), "drop: generals leave a crate runner to its errand")
+	check(Src("lua/pb/sv_commander.lua"):find("Commandable", 1, true) and Src("lua/pb/sv_general.lua"):find("Commandable", 1, true) and Src("lua/pb/sv_intel.lua"):find("u.Errand", 1, true), "drop: generals leave a crate runner to its errand")
 	check(not Src("lua/pb/sv_drop.lua"):find("PB_DropAt", 1, true) and not Src("lua/pb/cl_hud.lua"):find("ClientsideModel(HELI", 1, true), "drop: no drawn-only helicopter; the crate is a real prop on the ground")
 	-- Salvage: infantry or a player on foot strip a wreck for a share of its price; vehicles do not, rivals block it.
 	local s1, s2 = {}, {}

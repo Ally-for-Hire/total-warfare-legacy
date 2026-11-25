@@ -238,7 +238,7 @@ end
 function G:Order(out, u, typeValue, zone, p, spread, task, tol)
 	local real = u.Ref or u -- the general's unit is an intel view; its Ref is the vehicle or soldier that holds the order
 	-- Units on an errand or in a wing are not ordered by the commander (sv_commander.lua): nothing to send them, no slot.
-	if real.Errand or real.WingPly then return end
+	if not PB.Units.Commandable(real) then return end
 	if not self.Slot[u.Id] then self.NextSlot = self.NextSlot + 1 self.Slot[u.Id] = self.NextSlot end
 	local slot = self.Slot[u.Id]
 	local a = slot * 2.39996 -- golden angle on a slot that never changes: members spread instead of stacking
