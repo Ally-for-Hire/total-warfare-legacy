@@ -37,34 +37,34 @@ Ct.Live = Live
 function Ct.PickOfficer(base, squads)
 	local best
 	for _, sq in ipairs(squads) do
-		local o = sq.Officer
-		if IsValid(o) and o.PB_Officer and not sq.Captive and sq.Base ~= base and IsValid(sq.Base) and PB.BasesHostile(base, sq.Base)
+		local officer = sq.Officer
+		if IsValid(officer) and officer.PB_Officer and not sq.Captive and sq.Base ~= base and IsValid(sq.Base) and PB.BasesHostile(base, sq.Base)
 			and (not best or #sq.Members > #best.Members) then best = sq end
 	end
 	return best and Live({ Npc = best.Officer, Base = best.Base, Price = Ct.OFFICER_PRICE, Role = "officer" })
 end
 
 local function Offer(now)
-	for _, b in ipairs(PB.ActiveBases()) do
-		local ps = PB.SidePlayers(b)
-		local cur = Ct.Of[b]
-		if #ps > 0 and not (cur and Live(cur).Alive) then
-			local u = Ct.Pick(b, PB.Units.List) or Ct.PickOfficer(b, PB.Infantry and PB.Infantry.Squads or {})
-			Ct.Of[b] = u
-			if u then
-				local name = u.Npc and "squad officer" or tostring(u.Entry and u.Entry.Name or "a vehicle")
-				local owner = IsValid(u.Base) and u.Base:GetFactionName() or "the enemy"
-				for _, p in ipairs(ps) do PB.NotifyPlayer(p, "Contract: destroy " .. owner .. "'s " .. name .. " for " .. Ct.Reward(u) .. " supply. It is marked on your HUD and war map.", Color(255, 200, 60)) end
+	for _, base in ipairs(PB.ActiveBases()) do
+		local players = PB.SidePlayers(base)
+		local current = Ct.Of[base]
+		if #players > 0 and not (current and Live(current).Alive) then
+			local target = Ct.Pick(base, PB.Units.List) or Ct.PickOfficer(base, PB.Infantry and PB.Infantry.Squads or {})
+			Ct.Of[base] = target
+			if target then
+				local name = target.Npc and "squad officer" or tostring(target.Entry and target.Entry.Name or "a vehicle")
+				local owner = IsValid(target.Base) and target.Base:GetFactionName() or "the enemy"
+				for _, ply in ipairs(players) do PB.NotifyPlayer(ply, "Contract: destroy " .. owner .. "'s " .. name .. " for " .. Ct.Reward(target) .. " supply. It is marked on your HUD and war map.", Color(255, 200, 60)) end
 			end
-		elseif #ps == 0 then Ct.Of[b] = nil end
+		elseif #players == 0 then Ct.Of[base] = nil end
 	end
 end
 
 local function Mark()
-	for _, p in ipairs(player.GetHumans()) do
-		local b = PB.PlayerBase(p)
-		local u = b and Ct.Of[b]
-		p:SetNW2Vector("PB_Contract", u and Live(u).Alive and u.Pos or NONE)
+	for _, ply in ipairs(player.GetHumans()) do
+		local base = PB.PlayerBase(ply)
+		local target = base and Ct.Of[base]
+		ply:SetNW2Vector("PB_Contract", target and Live(target).Alive and target.Pos or NONE)
 	end
 end
 
@@ -74,23 +74,23 @@ if PB.Sched and PB.Sched.Every then
 end
 
 --- Pays Base's completed contract on target T; P is the player who killed it, if any.
-local function Complete(b, t, p)
-	Ct.Of[b] = nil
-	local reward = Ct.Reward(t)
-	b:SetPoints(b:GetPoints() + reward)
-	local byPly = IsValid(p) and PB.PlayerBase(p) == b
-	if byPly and PB.Campaign then
-		local promo = PB.Campaign.Award(p, "c")
-		if promo and PB.NotifyPlayer then PB.NotifyPlayer(p, "Promoted to " .. promo .. "!", Color(255, 220, 90)) end
+local function Complete(base, target, killer)
+	Ct.Of[base] = nil
+	local reward = Ct.Reward(target)
+	base:SetPoints(base:GetPoints() + reward)
+	local byPlayer = IsValid(killer) and PB.PlayerBase(killer) == base
+	if byPlayer and PB.Campaign then
+		local promo = PB.Campaign.Award(killer, "c")
+		if promo and PB.NotifyPlayer then PB.NotifyPlayer(killer, "Promoted to " .. promo .. "!", Color(255, 220, 90)) end
 	end
-	local who = byPly and p:Nick() or b:GetFactionName()
+	local who = byPlayer and killer:Nick() or base:GetFactionName()
 	if PB.Campaign then
 		local roster = PB.Campaign.Load()
-		PB.Campaign.LogContract(roster, { Day = roster.Day + 1, Side = string.sub(b:GetFactionName(), 1, 32), Target = string.sub(t.Role or "vehicle", 1, 16),
+		PB.Campaign.LogContract(roster, { Day = roster.Day + 1, Side = string.sub(base:GetFactionName(), 1, 32), Target = string.sub(target.Role or "vehicle", 1, 16),
 			By = string.sub(who, 1, 32), Reward = reward })
 		PB.Campaign.Dirty = true
 	end
-	PB.NotifySide(b, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60))
+	PB.NotifySide(base, "Contract complete (" .. who .. "): +" .. reward .. " supply.", Color(255, 200, 60))
 	Ct.NextAt = math.min(Ct.NextAt or 0, CurTime() + 30) -- the next contract comes soon after
 end
 
@@ -98,17 +98,17 @@ end
 function Ct.NPCKilled(npc, attacker, inflictor)
 	local sq = npc.PB_Squad
 	if sq and sq.Captive then return end
-	for b, t in pairs(Ct.Of) do
-		if t.Npc == npc and IsValid(b) then Complete(b, t, PB.DamageCredit and PB.DamageCredit(attacker, inflictor)) end
+	for base, target in pairs(Ct.Of) do
+		if target.Npc == npc and IsValid(base) then Complete(base, target, PB.DamageCredit and PB.DamageCredit(attacker, inflictor)) end
 	end
 end
 
 if hook and hook.Add then
-	hook.Add("PB_UnitDied", "PB_Contract", function(u)
-		for b, t in pairs(Ct.Of) do
-			if t == u and IsValid(b) then
-				local p = u.LastPly
-				Complete(b, u, IsValid(p) and u.LastBy == "p" .. p:UserID() and p or nil)
+	hook.Add("PB_UnitDied", "PB_Contract", function(unit)
+		for base, target in pairs(Ct.Of) do
+			if target == unit and IsValid(base) then
+				local ply = unit.LastPly
+				Complete(base, unit, IsValid(ply) and unit.LastBy == "p" .. ply:UserID() and ply or nil)
 			end
 		end
 	end)
