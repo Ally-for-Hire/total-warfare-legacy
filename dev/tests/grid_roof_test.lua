@@ -99,6 +99,10 @@ return function(check, root)
 	-- Or a grid that is whole but not where players stand (md_ironsky_a6: 9 nodes on the roofs, none by the 12 spawns).
 	check(nav.GridFootOnly(7, 9, 300, 0) == true and nav.GridFootOnly(7, 9, 300, 1) == false and nav.GridFootOnly(0, 0, 40) == true,
 		"grid refine: a grid away from the spawns, or no grid, gives way to one grown from them")
+	-- A drivable piece big enough to fight in keeps the vehicles, however much more a soldier can walk
+	-- (gm_functional_flatgrass3: 2246 of 20079 nodes at 174 u, about 8000 u across, was ruled infantry only).
+	check(nav.GridFootOnly(2246, 20079, 6000, 1, 174) == false and nav.GridFootOnly(18, 117, 60, 1, 210) == true
+		and nav.GridFootOnly(7, 9, 300, 0, 174) == true, "grid refine: a big enough drivable piece keeps the vehicles")
 	check(nav.GridCovered({ Vector(0, 0, 0), Vector(900, 0, 0) }, { Vector(50, 50, 10), Vector(900, 0, 400), Vector(5000, 0, 0) }, 200) == 1 / 3,
 		"grid refine: a spawn is covered by a node beside it on its own floor")
 	-- Grown from the spawns (Nav.GridFlood): walkable space reached step by step, floor by floor. A hall (z 0) with a

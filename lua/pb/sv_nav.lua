@@ -484,16 +484,19 @@ Nav.GRID_FINE_SPACING, Nav.GRID_FINE_MAX_HALF = 140, 5000
 -- surface a column: roofs, on an indoor map), is fought over on foot: links are tested with a soldier's box (FOOT_MINS,
 -- FOOT_MAXS), so corridors, decks and stairways connect, and the war fields no vehicles (Nav.FootOnly).
 Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN, Nav.FOOT_COVER, Nav.FLOOD_MAX = 0.4, 2, 0.5, 6000
+Nav.FOOT_DRIVE_SIDE = 2500 -- room to drive, as NC.VEHICLE_MIN_EXTENT
 Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
 local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
 --- Brush entities a soldier walks through: doors (he opens them).
 function Nav.FootIgnores(class) return string.sub(class, 1, 9) == "func_door" end
 local function FootFilter(e) return not Nav.FootIgnores(e:GetClass()) end
 --- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
---- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given).
-function Nav.GridFootOnly(hullLargest, hullCount, footLargest, covered)
+--- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given). Spacing (u):
+--- a largest piece at least Nav.FOOT_DRIVE_SIDE across keeps the vehicles, however much more ground is walked.
+function Nav.GridFootOnly(hullLargest, hullCount, footLargest, covered, spacing)
 	if footLargest < math.max(1, hullLargest) * Nav.FOOT_GAIN then return false end
-	return hullCount == 0 or hullLargest < hullCount * Nav.FOOT_MAIN_SHARE or (covered or 1) < Nav.FOOT_COVER
+	if (covered or 1) < Nav.FOOT_COVER or hullCount == 0 then return true end
+	return hullLargest < hullCount * Nav.FOOT_MAIN_SHARE and math.sqrt(hullLargest) * (spacing or 0) < Nav.FOOT_DRIVE_SIDE
 end
 
 --- The share of Centers with one of Pos within Dist of it, level and height.
@@ -711,7 +714,7 @@ local function BuildFromGrid()
 				local footLargest = Largest(foot)
 				if footLargest >= bestLargest then best, bestLargest, how, fine = foot, footLargest, "the same grid", spacing end
 			end
-			if Nav.GridFootOnly(hullLargest, g.Count, bestLargest, covered) then
+			if Nav.GridFootOnly(hullLargest, g.Count, bestLargest, covered, spacing) then
 				print(string.format("[PB] Nav: a vehicle cannot use this ground (largest piece %d of %d nodes, %d%% of spawns reached); linked on foot, %s (%d nodes, largest piece %d)",
 					hullLargest, g.Count, covered * 100, how, best.Count, bestLargest))
 				g, spacing, Nav.FootOnly = best, fine, true
