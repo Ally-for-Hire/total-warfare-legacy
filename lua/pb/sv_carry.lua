@@ -5,32 +5,32 @@
 PB.Carry = PB.Carry or {}
 local Carry = PB.Carry
 
-local function FreePhys(e)
-	if not IsValid(e) or IsValid(e:GetParent()) then return nil end
-	local phys = e:GetPhysicsObject()
+local function FreePhys(ent)
+	if not IsValid(ent) or IsValid(ent:GetParent()) then return nil end
+	local phys = ent:GetPhysicsObject()
 	return IsValid(phys) and phys or nil
 end
 
 --- Freezes the free parts of Ents; returns one record { E = part, Moved = it was moving } per free part (callers may
 --- add their own fields, such as offsets).
 function Carry.Begin(ents)
-	local set = {}
-	for _, e in ipairs(ents) do
-		if IsValid(e) and not IsValid(e:GetParent()) then
-			local phys = e:GetPhysicsObject()
+	local records = {}
+	for _, ent in ipairs(ents) do
+		if IsValid(ent) and not IsValid(ent:GetParent()) then
+			local phys = ent:GetPhysicsObject()
 			local moved = IsValid(phys) and phys:IsMotionEnabled()
 			if moved then phys:EnableMotion(false) end
-			set[#set + 1] = { E = e, Moved = moved }
+			records[#records + 1] = { E = ent, Moved = moved }
 		end
 	end
-	return set
+	return records
 end
 
 --- Hands a Begin set back to physics, woken, at velocity Vel when given.
-function Carry.End(set, vel)
-	if not set then return end
-	for _, r in ipairs(set) do
-		local phys = r.Moved and FreePhys(r.E)
+function Carry.End(records, vel)
+	if not records then return end
+	for _, record in ipairs(records) do
+		local phys = record.Moved and FreePhys(record.E)
 		if phys then
 			phys:EnableMotion(true)
 			phys:Wake()
@@ -41,8 +41,8 @@ end
 
 --- Unfreezes and wakes every free part of Ents (a pasted vehicle starts frozen).
 function Carry.Free(ents)
-	for _, e in ipairs(ents) do
-		local phys = FreePhys(e)
+	for _, ent in ipairs(ents) do
+		local phys = FreePhys(ent)
 		if phys then phys:EnableMotion(true) phys:Wake() end
 	end
 end

@@ -1,7 +1,6 @@
--- Pure helpers for the menu protocol and the player-facing side: input validation, rate limiting, placement scoring,
--- plain-language error text, problem diagnosis, auto-difficulty and kill-feed merging.
--- No engine calls here (only Lua), so every function is covered by dev/tests/run_tests.lua. sv_net.lua and sv_war.lua
--- do the GMod work and call into this file; nothing a client sends is used before it passes through here.
+-- Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text,
+-- problem diagnosis, auto-difficulty and kill-feed merging. No engine calls, so dev/tests/run_tests.lua covers every
+-- function. sv_net.lua and sv_war.lua do the GMod work; nothing a client sends is used before it passes through here.
 
 PB = PB or {}
 PB.NetCheck = PB.NetCheck or {}
@@ -18,67 +17,67 @@ NC.MaxEntIndex = 8192
 
 -- Scalars -----------------------------------------------------------------------------------------------------
 
-function NC.Finite(n) return type(n) == "number" and n == n and n > -huge and n < huge end
+function NC.Finite(value) return type(value) == "number" and value == value and value > -huge and value < huge end
 
 --- A finite number clamped to Lo..Hi, or Def (default nil) when the value is not a finite number.
-function NC.Num(v, lo, hi, def)
-	if not NC.Finite(v) then return def end
-	return min(max(v, lo), hi)
+function NC.Num(value, lo, hi, def)
+	if not NC.Finite(value) then return def end
+	return min(max(value, lo), hi)
 end
 
-function NC.Int(v, lo, hi, def)
-	if not NC.Finite(v) then return def end
-	return floor(min(max(v, lo), hi) + 0.5)
+function NC.Int(value, lo, hi, def)
+	if not NC.Finite(value) then return def end
+	return floor(min(max(value, lo), hi) + 0.5)
 end
 
 --- A printable string of at most Max bytes (control characters removed, UTF-8 never cut mid-character), or nil.
-function NC.Str(v, maximum)
-	if type(v) ~= "string" then return nil end
-	local s = gsub(v, "[%c\127]", "")
-	s = gsub(s, "^%s+", "")
-	s = gsub(s, "%s+$", "")
-	if #s > maximum then
-		s = sub(s, 1, maximum)
+function NC.Str(value, maximum)
+	if type(value) ~= "string" then return nil end
+	local text = gsub(value, "[%c\127]", "")
+	text = gsub(text, "^%s+", "")
+	text = gsub(text, "%s+$", "")
+	if #text > maximum then
+		text = sub(text, 1, maximum)
 		for back = 0, 3 do -- drop an incomplete trailing multi-byte sequence
-			local p = #s - back
-			if p < 1 then break end
-			local b = byte(s, p)
-			if b >= 0xC0 then
-				local need = b >= 0xF0 and 4 or (b >= 0xE0 and 3 or 2)
-				if #s - p + 1 < need then s = sub(s, 1, p - 1) end
+			local pos = #text - back
+			if pos < 1 then break end
+			local lead = byte(text, pos)
+			if lead >= 0xC0 then
+				local seqLen = lead >= 0xF0 and 4 or (lead >= 0xE0 and 3 or 2)
+				if #text - pos + 1 < seqLen then text = sub(text, 1, pos - 1) end
 				break
-			elseif b < 0x80 then break end
+			elseif lead < 0x80 then break end
 		end
 	end
-	return s
+	return text
 end
 
 --- A usable entity index (1..MaxEntIndex) from untrusted input, or nil.
-function NC.EntIndex(v)
-	if not NC.Finite(v) or v ~= floor(v) or v < 1 or v > NC.MaxEntIndex then return nil end
-	return v
+function NC.EntIndex(value)
+	if not NC.Finite(value) or value ~= floor(value) or value < 1 or value > NC.MaxEntIndex then return nil end
+	return value
 end
 
 --- True when a decoded table is small enough to trust with: depth, node count and string length bounded.
-function NC.Bounded(t, maxDepth, maxNodes, maxStr)
+function NC.Bounded(root, maxDepth, maxNodes, maxStr)
 	local nodes = 0
-	local function Walk(v, depth)
+	local function walk(node, depth)
 		nodes = nodes + 1
 		if nodes > maxNodes then return false end
-		local ty = type(v)
-		if ty == "string" then return #v <= (maxStr or 512) end
-		if ty == "number" then return v == v end
-		if ty == "boolean" then return true end
-		if ty ~= "table" or depth >= maxDepth then return false end
-		for k, x in pairs(v) do
-			local kt = type(k)
-			if kt ~= "string" and kt ~= "number" then return false end
-			if kt == "string" and #k > 64 then return false end
-			if not Walk(x, depth + 1) then return false end
+		local valueType = type(node)
+		if valueType == "string" then return #node <= (maxStr or 512) end
+		if valueType == "number" then return node == node end
+		if valueType == "boolean" then return true end
+		if valueType ~= "table" or depth >= maxDepth then return false end
+		for key, child in pairs(node) do
+			local keyType = type(key)
+			if keyType ~= "string" and keyType ~= "number" then return false end
+			if keyType == "string" and #key > 64 then return false end
+			if not walk(child, depth + 1) then return false end
 		end
 		return true
 	end
-	return Walk(t, 0)
+	return walk(root, 0)
 end
 
 -- Rate limiting -----------------------------------------------------------------------------------------------
@@ -92,19 +91,19 @@ function NC.NewGate(perSec, burst)
 end
 
 function Gate:Allow(key, cmd, cost, cooldown, now)
-	local e = self.B[key]
-	if not e then e = { Tokens = self.Burst, T = now } self.B[key] = e end
-	e.Tokens = min(self.Burst, e.Tokens + max(0, now - e.T) * self.Rate)
-	e.T = now
-	if e.Tokens < cost then return false, "rate" end
-	local l = self.Last[key]
-	if not l then l = {} self.Last[key] = l end
+	local bucket = self.B[key]
+	if not bucket then bucket = { Tokens = self.Burst, T = now } self.B[key] = bucket end
+	bucket.Tokens = min(self.Burst, bucket.Tokens + max(0, now - bucket.T) * self.Rate)
+	bucket.T = now
+	if bucket.Tokens < cost then return false, "rate" end
+	local lastByCmd = self.Last[key]
+	if not lastByCmd then lastByCmd = {} self.Last[key] = lastByCmd end
 	if cooldown and cooldown > 0 then
-		local prev = l[cmd]
+		local prev = lastByCmd[cmd]
 		if prev and now >= prev and now - prev < cooldown then return false, "cooldown", cooldown - (now - prev) end
-		l[cmd] = now
+		lastByCmd[cmd] = now
 	end
-	e.Tokens = e.Tokens - cost
+	bucket.Tokens = bucket.Tokens - cost
 	return true
 end
 
@@ -135,29 +134,29 @@ function NC.CleanConfig(cfg, isInfantryKind)
 	local name = NC.Str(cfg.Name, 32)
 	if name and name ~= "" then out.Name = name end
 	if type(cfg.Color) == "table" then
-		local c = cfg.Color
+		local color = cfg.Color
 		out.Color = {
-			x = NC.Num(c.x or c[1], 0, 1, 1), y = NC.Num(c.y or c[2], 0, 1, 1), z = NC.Num(c.z or c[3], 0, 1, 1),
+			x = NC.Num(color.x or color[1], 0, 1, 1), y = NC.Num(color.y or color[2], 0, 1, 1), z = NC.Num(color.z or color[3], 0, 1, 1),
 		}
 	end
-	local lValue = PB.BaseLimits
-	out.Alliance = NC.Int(cfg.Alliance, lValue.Alliance[1], lValue.Alliance[2])
-	out.Difficulty = NC.Int(cfg.Difficulty, lValue.Difficulty[1], lValue.Difficulty[2])
-	out.MaxUnits = NC.Int(cfg.MaxUnits, lValue.MaxUnits[1], lValue.MaxUnits[2])
-	out.Exclusion = NC.Num(cfg.Exclusion, lValue.Exclusion[1], lValue.Exclusion[2])
-	out.Income = NC.Num(cfg.Income, lValue.Income[1], lValue.Income[2])
+	local limits = PB.BaseLimits
+	out.Alliance = NC.Int(cfg.Alliance, limits.Alliance[1], limits.Alliance[2])
+	out.Difficulty = NC.Int(cfg.Difficulty, limits.Difficulty[1], limits.Difficulty[2])
+	out.MaxUnits = NC.Int(cfg.MaxUnits, limits.MaxUnits[1], limits.MaxUnits[2])
+	out.Exclusion = NC.Num(cfg.Exclusion, limits.Exclusion[1], limits.Exclusion[2])
+	out.Income = NC.Num(cfg.Income, limits.Income[1], limits.Income[2])
 	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
 	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
 	if type(cfg.AutoDiff) == "boolean" then out.AutoDiff = cfg.AutoDiff end
 	if type(cfg.Infantry) == "string" and (cfg.Infantry == "" or (isInfantryKind and isInfantryKind(cfg.Infantry))) then out.Infantry = cfg.Infantry end
 	if type(cfg.Roster) == "table" then
-		local r = {}
+		local roster = {}
 		for i = 1, min(#cfg.Roster, 64) do
 			local raw = cfg.Roster[i]
 			local id = type(raw) == "string" and #raw <= 160 and NC.Str(raw, 160)
-			if id and id ~= "" then r[#r + 1] = id end
+			if id and id ~= "" then roster[#roster + 1] = id end
 		end
-		out.Roster = r
+		out.Roster = roster
 	end
 	return out
 end
@@ -210,8 +209,8 @@ end
 function NC.WantPoints(cx, cy, yawDeg, n, radius)
 	local out = {}
 	for i = 0, n - 1 do
-		local a = math.rad(yawDeg + i * 360 / n)
-		out[#out + 1] = { x = cx + math.cos(a) * radius, y = cy + math.sin(a) * radius }
+		local angle = math.rad(yawDeg + i * 360 / n)
+		out[#out + 1] = { x = cx + math.cos(angle) * radius, y = cy + math.sin(angle) * radius }
 	end
 	return out
 end
@@ -265,11 +264,11 @@ end
 function NC.WarCenter(cands)
 	local x0, x1, y0, y1 = huge, -huge, huge, -huge
 	for i = 1, #cands do
-		local c = cands[i]
-		if c.x < x0 then x0 = c.x end
-		if c.x > x1 then x1 = c.x end
-		if c.y < y0 then y0 = c.y end
-		if c.y > y1 then y1 = c.y end
+		local cand = cands[i]
+		if cand.x < x0 then x0 = cand.x end
+		if cand.x > x1 then x1 = cand.x end
+		if cand.y < y0 then y0 = cand.y end
+		if cand.y > y1 then y1 = cand.y end
 	end
 	if x1 < x0 then return 0, 0 end
 	return (x0 + x1) / 2, (y0 + y1) / 2
@@ -281,19 +280,19 @@ end
 function NC.WarAxis(cands, cx, cy, half, rnd)
 	local scores, best = {}, huge
 	for k = 0, 11 do
-		local a = math.rad(k * 15)
-		local dx, dy = math.cos(a) * half, math.sin(a) * half
-		local e1, e2, r1, r2 = huge, huge, 0, 0
+		local angle = math.rad(k * 15)
+		local dx, dy = math.cos(angle) * half, math.sin(angle) * half
+		local endSq1, endSq2, centreSq1, centreSq2 = huge, huge, 0, 0
 		for i = 1, #cands do
-			local c = cands[i]
-			local d1 = (c.x - cx - dx) ^ 2 + (c.y - cy - dy) ^ 2
-			local d2 = (c.x - cx + dx) ^ 2 + (c.y - cy + dy) ^ 2
-			if d1 < e1 then e1, r1 = d1, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
-			if d2 < e2 then e2, r2 = d2, (c.x - cx) ^ 2 + (c.y - cy) ^ 2 end
+			local cand = cands[i]
+			local d1 = (cand.x - cx - dx) ^ 2 + (cand.y - cy - dy) ^ 2
+			local d2 = (cand.x - cx + dx) ^ 2 + (cand.y - cy + dy) ^ 2
+			if d1 < endSq1 then endSq1, centreSq1 = d1, (cand.x - cx) ^ 2 + (cand.y - cy) ^ 2 end
+			if d2 < endSq2 then endSq2, centreSq2 = d2, (cand.x - cx) ^ 2 + (cand.y - cy) ^ 2 end
 		end
-		local s = math.sqrt(e1) + math.sqrt(e2) + math.abs(math.sqrt(r1) - math.sqrt(r2))
-		scores[k + 1] = s
-		if s < best then best = s end
+		local score = math.sqrt(endSq1) + math.sqrt(endSq2) + math.abs(math.sqrt(centreSq1) - math.sqrt(centreSq2))
+		scores[k + 1] = score
+		if score < best then best = score end
 	end
 	local good = {}
 	for k = 1, 12 do
@@ -321,10 +320,10 @@ end
 --- Look on its floor (within WAYPOINT_DZ) that Clear(pos, waypoint) can walk to straight, else I. Lost: not even I is
 --- in reach, so the squad should ask for a new path from where it stands.
 NC.WAYPOINT_DZ = 48
-function NC.WaypointPick(path, i, pos, done, look, clear)
-	local n, done2 = #path, done * done
-	while i < n and (path[i].x - pos.x) ^ 2 + (path[i].y - pos.y) ^ 2 < done2 do i = i + 1 end
-	for j = math.min(n, i + look), i + 1, -1 do
+function NC.WaypointPick(path, i, pos, doneDist, look, clear)
+	local count, doneSq = #path, doneDist * doneDist
+	while i < count and (path[i].x - pos.x) ^ 2 + (path[i].y - pos.y) ^ 2 < doneSq do i = i + 1 end
+	for j = math.min(count, i + look), i + 1, -1 do
 		if math.abs(path[j].z - pos.z) < NC.WAYPOINT_DZ and clear(pos, path[j]) then return j, false end
 	end
 	return i, not clear(pos, path[i])
@@ -334,23 +333,23 @@ end
 --- walk stops at a wedge and nothing else notices. Rec is {Pos = {x, y}, T}; returns stuck, and the record to keep (moving
 --- restarts the clock). Pos: the squad's centre now.
 NC.STUCK_AFTER, NC.STUCK_MOVE = 30, 150
-function NC.Stuck(rec, pos, now)
-	if not rec then return false, { Pos = pos, T = now } end
-	local dx, dy = pos.x - rec.Pos.x, pos.y - rec.Pos.y
+function NC.Stuck(record, pos, now)
+	if not record then return false, { Pos = pos, T = now } end
+	local dx, dy = pos.x - record.Pos.x, pos.y - record.Pos.y
 	if dx * dx + dy * dy >= NC.STUCK_MOVE * NC.STUCK_MOVE then return false, { Pos = pos, T = now } end
-	return now - rec.T >= NC.STUCK_AFTER, rec
+	return now - record.T >= NC.STUCK_AFTER, record
 end
 
 --- Where a squad of Size forms: around the first of Centers, on the first of Rings (radii), where Fit(x, y, z) gives
 --- at least one standing spot (a position, or nil). Returns those spots, none when nowhere fits.
 function NC.SquadSpots(centers, size, rings, fit)
 	local spots = {}
-	for _, c in ipairs(centers) do
+	for _, center in ipairs(centers) do
 		for _, ring in ipairs(rings) do
 			for i = 1, size do
-				local a = i * 2 * math.pi / size
-				local p = fit(c.x + math.cos(a) * ring, c.y + math.sin(a) * ring, c.z)
-				if p then spots[#spots + 1] = p end
+				local angle = i * 2 * math.pi / size
+				local spot = fit(center.x + math.cos(angle) * ring, center.y + math.sin(angle) * ring, center.z)
+				if spot then spots[#spots + 1] = spot end
 			end
 			if #spots > 0 then return spots end
 		end
@@ -366,13 +365,13 @@ end
 
 --- Whether a warhead landing on Target is safe to launch: neither Shooter nor any of Friends (positions) within Radius.
 function NC.BlastClear(target, shooter, friends, radius)
-	local r2 = radius * radius
-	local function Near(p)
-		local dx, dy, dz = p.x - target.x, p.y - target.y, p.z - target.z
-		return dx * dx + dy * dy + dz * dz < r2
+	local radiusSq = radius * radius
+	local function near(point)
+		local dx, dy, dz = point.x - target.x, point.y - target.y, point.z - target.z
+		return dx * dx + dy * dy + dz * dz < radiusSq
 	end
-	if Near(shooter) then return false end
-	for i = 1, #friends do if Near(friends[i]) then return false end end
+	if near(shooter) then return false end
+	for i = 1, #friends do if near(friends[i]) then return false end end
 	return true
 end
 
@@ -387,20 +386,20 @@ end
 --- no more than 0.35 of the gap), the margin a zone keeps outside a safe radius (half of what is left before the
 --- midpoint, so the midpoint always qualifies) and the least distance between a zone and any base or other zone.
 function NC.ZoneFit(radius, longest, exclusion)
-	local r = min(radius, max(100, longest * 0.35))
-	local pad = min(r, max(0, longest * 0.5 - exclusion) * 0.5)
-	return r, pad, min(max(r * 2.4, 1400), longest * 0.45)
+	local captureRadius = min(radius, max(100, longest * 0.35))
+	local margin = min(captureRadius, max(0, longest * 0.5 - exclusion) * 0.5)
+	return captureRadius, margin, min(max(captureRadius * 2.4, 1400), longest * 0.45)
 end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).
 function NC.Extent(cands)
 	local x0, x1, y0, y1 = huge, -huge, huge, -huge
 	for i = 1, #cands do
-		local c = cands[i]
-		if c.x < x0 then x0 = c.x end
-		if c.x > x1 then x1 = c.x end
-		if c.y < y0 then y0 = c.y end
-		if c.y > y1 then y1 = c.y end
+		local cand = cands[i]
+		if cand.x < x0 then x0 = cand.x end
+		if cand.x > x1 then x1 = cand.x end
+		if cand.y < y0 then y0 = cand.y end
+		if cand.y > y1 then y1 = cand.y end
 	end
 	if x1 < x0 then return 0 end
 	return max(x1 - x0, y1 - y0)
@@ -464,10 +463,10 @@ NC.YARD_R, NC.YARD_DROP = { 350, 700 }, 250
 --- sample is neutral. A failure also returns why ("wet" or "drop").
 function NC.YardOk(gx, gy, gz, probe)
 	for ring = 1, #NC.YARD_R do
-		local r = NC.YARD_R[ring]
-		for k = 0, 7 do
-			local a = k * math.pi / 4
-			local z, wet, wall = probe(gx + math.cos(a) * r, gy + math.sin(a) * r, gz)
+		local radius = NC.YARD_R[ring]
+		for step = 0, 7 do
+			local angle = step * math.pi / 4
+			local z, wet, wall = probe(gx + math.cos(angle) * radius, gy + math.sin(angle) * radius, gz)
 			if not wall then
 				if wet then return false, "wet" end
 				if ring == 1 and (z == nil or gz - z > NC.YARD_DROP) then return false, "drop" end
@@ -520,11 +519,11 @@ end
 --- nearest to one of Bases (its home zone) while another is left. Rand(n) returns 1..n. Nil when there are no zones.
 function NC.PickHot(zones, bases, prev, rand)
 	local home, cands = {}, {}
-	for _, b in ipairs(bases) do
-		local best, bd = nil, huge
-		for i, z in ipairs(zones) do
-			local d = (z.x - b.x) ^ 2 + (z.y - b.y) ^ 2
-			if d < bd then best, bd = i, d end
+	for _, base in ipairs(bases) do
+		local best, bestDistSq = nil, huge
+		for i, zone in ipairs(zones) do
+			local distSq = (zone.x - base.x) ^ 2 + (zone.y - base.y) ^ 2
+			if distSq < bestDistSq then best, bestDistSq = i, distSq end
 		end
 		if best then home[best] = true end
 	end
@@ -552,7 +551,7 @@ end
 
 -- Plain-language text -----------------------------------------------------------------------------------------------
 
-local ErrorText = {
+local ERROR_TEXT = {
 	{ "no baseplate", "A vehicle's driving controller is not attached to its baseplate, so that vehicle cannot move. PB skipped it." },
 	{ "no acf all-in-one controller", "That dupe has no ACF All-In-One controller, so PB cannot drive it. Pick a dupe that has one." },
 	{ "no controller", "A vehicle was built but has no ACF All-In-One controller, so PB cannot drive it." },
@@ -569,13 +568,13 @@ local ErrorText = {
 --- Turn a raw server error into a sentence a player can act on. Unknown errors are passed through, shortened.
 function NC.Humanize(err)
 	if err == nil then return "" end
-	local s = type(err) == "string" and err or tostring(err)
-	local l = lower(s)
-	for _, row in ipairs(ErrorText) do
-		if find(l, row[1], 1, true) then return row[2] end
+	local text = type(err) == "string" and err or tostring(err)
+	local lowered = lower(text)
+	for _, row in ipairs(ERROR_TEXT) do
+		if find(lowered, row[1], 1, true) then return row[2] end
 	end
-	s = NC.Str(s, 160) or ""
-	return "Something went wrong: " .. s
+	text = NC.Str(text, 160) or ""
+	return "Something went wrong: " .. text
 end
 
 local ORDER_VERB = { capture = "Capturing", defend = "Defending", attack = "Attacking", retreat = "Retreating", hold = "Holding", assault = "Assaulting", flank = "Flanking", escort = "Escorting", escort_player = "Escorting a player" }
@@ -585,8 +584,8 @@ function NC.OrderText(kind, zoneName)
 	if type(kind) ~= "string" or kind == "" then return "Idle" end
 	local verb = ORDER_VERB[kind]
 	if not verb then
-		local w = NC.Str(kind, 12) or ""
-		verb = w == "" and "Moving" or (string.upper(sub(w, 1, 1)) .. sub(w, 2))
+		local word = NC.Str(kind, 12) or ""
+		verb = word == "" and "Moving" or (string.upper(sub(word, 1, 1)) .. sub(word, 2))
 	end
 	if type(zoneName) == "string" and zoneName ~= "" and kind ~= "retreat" and kind ~= "hold" then
 		return verb .. " " .. (NC.Str(zoneName, 16) or "")
@@ -615,10 +614,10 @@ function NC.Stance() return NC.NeutralStance(PB.CV.PlayersHostile:GetBool(), PB.
 --- CONTROLLER_OPTIONAL, which a vehicle fights without (Unit:AIO backs off a call that fails).
 NC.CONTROLLER_METHODS = { "ProcessDrivetrain", "ProcessDrivetrainLowFreq", "ProcessTurrets", "RegroupWeapons", "LaseTarget", "AnalyzeCams" }
 NC.CONTROLLER_OPTIONAL = { ProcessGuidance = true }
-function NC.ControllerLacks(t)
-	if type(t) ~= "table" then return nil end
+function NC.ControllerLacks(controller)
+	if type(controller) ~= "table" then return nil end
 	for _, name in ipairs(NC.CONTROLLER_METHODS) do
-		if type(t[name]) ~= "function" then return name end
+		if type(controller[name]) ~= "function" then return name end
 	end
 end
 
@@ -632,62 +631,62 @@ end
 --- What is wrong, in order of importance. Facts is a plain table (see War.Facts in sv_war.lua).
 --- Each problem: Id, Sev (3 blocks the war, 2 hurts it, 1 is information), Text, and optionally Fix (server fix id),
 --- FixLabel, Admin (the fix needs admin rights), Link + LinkLabel (the client copies the link).
-function NC.Diagnose(f)
-	local p = {}
-	local function Add(row) p[#p + 1] = row end
+function NC.Diagnose(facts)
+	local problems = {}
+	local function addProblem(row) problems[#problems + 1] = row end
 
-	if f.Enabled == false then
-		Add({ Id = "paused", Sev = 3, Text = "PB is paused, so nothing is being built or fought.", Fix = "resume", FixLabel = "Resume", Admin = true })
+	if facts.Enabled == false then
+		addProblem({ Id = "paused", Sev = 3, Text = "PB is paused, so nothing is being built or fought.", Fix = "resume", FixLabel = "Resume", Admin = true })
 	end
-	if not f.HasACF then
-		Add({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. PB needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
+	if not facts.HasACF then
+		addProblem({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. PB needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
-	if f.HasACF and f.HasController == false then
-		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
-	elseif f.HasACF and f.ControllerLacks then
-		Add({ Id = "old_acf", Sev = 3, Text = "This ACF-3's All-In-One controller is not the version PB drives vehicles with (it has no " .. (NC.Str(f.ControllerLacks, 40) or "?")
+	if facts.HasACF and facts.HasController == false then
+		addProblem({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
+	elseif facts.HasACF and facts.ControllerLacks then
+		addProblem({ Id = "old_acf", Sev = 3, Text = "This ACF-3's All-In-One controller is not the version PB drives vehicles with (it has no " .. (NC.Str(facts.ControllerLacks, 40) or "?")
 			.. "). Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
 	end
-	if f.HasACF and (f.LibraryEnabled or 0) == 0 then
-		Add({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
+	if facts.HasACF and (facts.LibraryEnabled or 0) == 0 then
+		addProblem({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
 	end
-	if f.Missing and #f.Missing > 0 then -- parts the paster had to skip (sv_paste.lua P.Missing): the vehicles are incomplete
+	if facts.Missing and #facts.Missing > 0 then -- parts the paster had to skip (sv_paste.lua P.Missing): the vehicles are incomplete
 		local names = {}
-		for i = 1, math.min(#f.Missing, 4) do
-			local class = NC.Str(f.Missing[i], 40) or "?"
+		for i = 1, math.min(#facts.Missing, 4) do
+			local class = NC.Str(facts.Missing[i], 40) or "?"
 			local addon = NC.AddonOf(class)
 			names[i] = addon and (class .. " (" .. addon .. ")") or class
 		end
-		if #f.Missing > 4 then names[#names + 1] = "and " .. (#f.Missing - 4) .. " more" end
-		Add({ Id = "missing_parts", Sev = 2, Text = "Vehicles are being built without some of their parts, because this server cannot make: " .. table.concat(names, ", ")
+		if #facts.Missing > 4 then names[#names + 1] = "and " .. (#facts.Missing - 4) .. " more" end
+		addProblem({ Id = "missing_parts", Sev = 2, Text = "Vehicles are being built without some of their parts, because this server cannot make: " .. table.concat(names, ", ")
 			.. ". Install the addons they come from and change the map." })
 	end
-	if f.NavBuilding then
-		Add({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })
-	elseif f.NavReady and f.NavSource == "grid" then
+	if facts.NavBuilding then
+		addProblem({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })
+	elseif facts.NavReady and facts.NavSource == "grid" then
 		-- No navmesh button: the engine's nav_generate freezes the server for minutes on a large map, and the grid already
 		-- covers every base.
-		Add({ Id = "nav_grid", Sev = 1, Text = "PB built its own driving grid over the area around every base. Nothing to do." })
-	elseif not f.NavReady and not f.NavBuilding then
-		Add({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
+		addProblem({ Id = "nav_grid", Sev = 1, Text = "PB built its own driving grid over the area around every base. Nothing to do." })
+	elseif not facts.NavReady and not facts.NavBuilding then
+		addProblem({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
 	end
-	if f.InfantryOn and f.HasACF and not f.HasSweps then
-		Add({ Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback. Rockets still hurt armour; the pack gives them proper ACF launchers.",
+	if facts.InfantryOn and facts.HasACF and not facts.HasSweps then
+		addProblem({ Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback. Rockets still hurt armour; the pack gives them proper ACF launchers.",
 			Link = SWEP_LINK, LinkLabel = "Copy SWEP pack link" })
 	end
-	if (f.Bases or 0) == 1 then
-		Add({ Id = "one_base", Sev = 2, Text = "Only one army exists, so nothing will fight.", Fix = "add_enemy", FixLabel = "Add an enemy army", Admin = true })
+	if (facts.Bases or 0) == 1 then
+		addProblem({ Id = "one_base", Sev = 2, Text = "Only one army exists, so nothing will fight.", Fix = "add_enemy", FixLabel = "Add an enemy army", Admin = true })
 	end
-	if (f.Bases or 0) >= 1 and f.NavReady and (f.Zones or 0) == 0 and (f.ZoneCount or 0) > 0 then
-		Add({ Id = "no_zones", Sev = 2, Text = "There is nothing to capture yet.", Fix = "zone_regen", FixLabel = "Create capture zones", Admin = true })
+	if (facts.Bases or 0) >= 1 and facts.NavReady and (facts.Zones or 0) == 0 and (facts.ZoneCount or 0) > 0 then
+		addProblem({ Id = "no_zones", Sev = 2, Text = "There is nothing to capture yet.", Fix = "zone_regen", FixLabel = "Create capture zones", Admin = true })
 	end
-	for i, e in ipairs(f.Errors or {}) do
+	for i, err in ipairs(facts.Errors or {}) do
 		if i > 3 then break end
-		Add({ Id = "spawn_" .. i, Sev = 2, Text = (e.Base or "A base") .. " could not build a vehicle. " .. NC.Humanize(e.Text),
+		addProblem({ Id = "spawn_" .. i, Sev = 2, Text = (err.Base or "A base") .. " could not build a vehicle. " .. NC.Humanize(err.Text),
 			Fix = "retry", FixLabel = "Try again", Admin = true })
 	end
-	table.sort(p, function(a, b) if a.Sev ~= b.Sev then return a.Sev > b.Sev end return a.Id < b.Id end)
-	return p
+	table.sort(problems, function(a, b) if a.Sev ~= b.Sev then return a.Sev > b.Sev end return a.Id < b.Id end)
+	return problems
 end
 
 -- Kill feed -----------------------------------------------------------------------------------------------------------
@@ -696,10 +695,10 @@ end
 --- names) so a firefight of thirty soldiers is one line with a count. Bounded to MaxEntries; returns false when dropped.
 function NC.FeedAdd(items, entry, maxEntries)
 	for i = 1, #items do
-		local e = items[i]
-		if e.VK == entry.VK and e.VB == entry.VB and e.VR == entry.VR and e.KK == entry.KK and e.KB == entry.KB
-			and e.KR == entry.KR and e.VN == entry.VN and e.KN == entry.KN then
-			e.N = min(e.N + (entry.N or 1), 31)
+		local existing = items[i]
+		if existing.VK == entry.VK and existing.VB == entry.VB and existing.VR == entry.VR and existing.KK == entry.KK and existing.KB == entry.KB
+			and existing.KR == entry.KR and existing.VN == entry.VN and existing.KN == entry.KN then
+			existing.N = min(existing.N + (entry.N or 1), 31)
 			return true
 		end
 	end

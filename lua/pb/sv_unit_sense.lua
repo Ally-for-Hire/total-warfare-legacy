@@ -1,5 +1,5 @@
--- Targeting: Unit methods (Units.Meta, sv_unit.lua) for what a vehicle sees and shoots at: sight, target choice (Sense),
--- ballistics, watching, bounding overwatch and the tactic label. Loaded right after sv_unit.lua.
+-- Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching,
+-- bounding overwatch and the tactic label. Loaded right after sv_unit.lua.
 
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector
 local math_abs, math_min, math_max, math_rad, math_deg, math_cos, math_exp, math_sqrt, math_random =
@@ -12,8 +12,8 @@ local UP = Vector(0, 0, 1)
 local TrOut = {}
 local TrData = { output = TrOut, mask = MASK_SHOT }
 
-local function TargetHostile(u, ply)
-	return PB.PlayerHostileTo(ply, u.Base)
+local function TargetHostile(unit, ply)
+	return PB.PlayerHostileTo(ply, unit.Base)
 end
 
 --- Muzzle position, computed once per tick (aim, line of sight and fire checks all ask; dev/docs/MODEL.md G6). Callers
@@ -21,14 +21,13 @@ end
 function Unit:Muzzle()
 	local now = CurTime()
 	if self.MuzzleAt == now and self.MuzzlePos then return self.MuzzlePos end
-	local g = self.Gun1
-	local p = IsValid(g) and g:LocalToWorld(g.Muzzle or vector_origin) or self.Pos + UP * 70
-	self.MuzzleAt, self.MuzzlePos = now, p
-	return p
+	local gun = self.Gun1
+	local muzzle = IsValid(gun) and gun:LocalToWorld(gun.Muzzle or vector_origin) or self.Pos + UP * 70
+	self.MuzzleAt, self.MuzzlePos = now, muzzle
+	return muzzle
 end
 
---- Line of sight from our muzzle to Point; returns visible, hitEntity.
---- Line of sight from the muzzle to Point; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
+--- Line of sight from the muzzle to Point; returns visible, hitEntity; a hit entity counts as seen when TargetCheck(Hit, Arg) says it is the target.
 -- Sight is blocked by anything more than SIGHT_SLACK u short of the aim point (a share of the distance let a wall 300 u in
 -- front of a target 10 000 u away count as clear: vehicles saw through buildings).
 local SIGHT_SLACK = 40
@@ -43,44 +42,44 @@ end
 --- Heard: the vehicle that last hit this one, while it is still within HEARD_R of where that shot came from (HitFrom).
 --- Moving off is what makes the knowledge stale, so a gun that keeps firing from one spot stays answerable.
 local HEARD_R2 = 600 * 600
-function Units.Heard(u, unit)
-	local from = u.HitFrom
-	return unit ~= nil and unit == u.LastAttacker and from ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(from) < HEARD_R2
+function Units.Heard(listener, unit)
+	local from = listener.HitFrom
+	return unit ~= nil and unit == listener.LastAttacker and from ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(from) < HEARD_R2
 end
 
 --- Where the threat is (a Vector) or nil: the point the last hit came from (ThreatPt), while that knowledge holds. A
 --- known shooter (ThreatBy) while it is alive and within HEARD_R of that point; an unknown one while this unit is still
 --- within RELOCATE_DIST of the spot where it was hit (ThreatSpot). Callers aim from where the unit is now.
 local SPOT2 = Units.K.RELOCATE_DIST * Units.K.RELOCATE_DIST
-function Units.ThreatAt(u)
-	local p, by = u.ThreatPt, u.ThreatBy
-	if not p then return nil end
-	if by then return (by.Alive ~= false and by.Pos ~= nil and by.Pos:DistToSqr(p) < HEARD_R2) and p or nil end
-	local s = u.ThreatSpot
-	return (s ~= nil and u.Pos ~= nil and u.Pos:DistToSqr(s) < SPOT2) and p or nil
+function Units.ThreatAt(unit)
+	local threatPt, shooter = unit.ThreatPt, unit.ThreatBy
+	if not threatPt then return nil end
+	if shooter then return (shooter.Alive ~= false and shooter.Pos ~= nil and shooter.Pos:DistToSqr(threatPt) < HEARD_R2) and threatPt or nil end
+	local spot = unit.ThreatSpot
+	return (spot ~= nil and unit.Pos ~= nil and unit.Pos:DistToSqr(spot) < SPOT2) and threatPt or nil
 end
 local THREAT_FADE = Units.K.THREAT_FADE
 --- Does a threat stand against U: a hit placed one (ThreatTime) under THREAT_FADE s ago, and it is still where it was
 --- (Units.ThreatAt). Every calm or contact decision asks this, so none keeps a clock of its own.
-function Units.Threatened(u, now)
-	local t = u.ThreatTime
-	return t ~= nil and now - t < THREAT_FADE and Units.ThreatAt(u) ~= nil
+function Units.Threatened(unit, now)
+	local threatTime = unit.ThreatTime
+	return threatTime ~= nil and now - threatTime < THREAT_FADE and Units.ThreatAt(unit) ~= nil
 end
 
 --- Whether target record T is lost: gone, or more than HEARD_R from the point it was last seen at (where the guns aim),
 --- so that point no longer finds it.
-function Units.Lost(t)
-	local u, e = t.Unit, t.Npc or t.Ply or t.Ent
-	local p = u and u.Pos or (not u and IsValid(e) and e:GetPos()) or nil
-	return not (p and t.Point and p:DistToSqr(t.Point) < HEARD_R2)
+function Units.Lost(target)
+	local unit, entity = target.Unit, target.Npc or target.Ply or target.Ent
+	local pos = unit and unit.Pos or (not unit and IsValid(entity) and entity:GetPos()) or nil
+	return not (pos and target.Point and pos:DistToSqr(target.Point) < HEARD_R2)
 end
 
 --- Whether a candidate may become a new target: one in sight, or one it hears.
-function Units.MayAcquire(u, c, visible)
-	return visible or Units.Heard(u, c.Unit)
+function Units.MayAcquire(listener, cand, visible)
+	return visible or Units.Heard(listener, cand.Unit)
 end
 
-function Unit:CanSee(point, targetCheck, arg)
+function Unit:CanSee(point, targetCheck, checkArg)
 	local from = self:Muzzle()
 	if PB.Strike and PB.Strike.Blocks(from, point) then return false, nil end -- nobody sees through a smoke screen
 	TrData.start = from
@@ -89,35 +88,35 @@ function Unit:CanSee(point, targetCheck, arg)
 	util_TraceLine(TrData)
 	if Units.Unblocked(TrOut.Fraction, from:Distance(point)) then return true, nil end
 	local hit = TrOut.Entity
-	if IsValid(hit) and targetCheck(hit, arg) then return true, hit end
+	if IsValid(hit) and targetCheck(hit, checkArg) then return true, hit end
 	return false, hit
 end
 
 local SOFT_AIM_Z = 20 -- u above a soldier's feet
-local function AimPointFor(u, tgt)
+local function AimPointFor(aimer, tgt)
 	if tgt.Unit then
-		local o = tgt.Unit
-		if u.Diff.Weakspot and #o.KeyParts > 0 then
+		local targetUnit = tgt.Unit
+		if aimer.Diff.Weakspot and #targetUnit.KeyParts > 0 then
 			-- Keep a chosen part for a while; switch if it dies.
 			local part = tgt.Part
 			if not IsValid(part) then
-				part = o.KeyParts[math_random(#o.KeyParts)]
+				part = targetUnit.KeyParts[math_random(#targetUnit.KeyParts)]
 				tgt.Part = IsValid(part) and part or nil
 			end
 			if IsValid(part) then return part:WorldSpaceCenter() end
 		end
-		if not IsValid(o.Baseplate) then return o.Pos end
-		local c = o.Baseplate:WorldSpaceCenter() -- a new Vector per call: callers may keep it as a seen point
-		c.z = c.z + 30
-		return c
+		if not IsValid(targetUnit.Baseplate) then return targetUnit.Pos end
+		local center = targetUnit.Baseplate:WorldSpaceCenter() -- a new Vector per call: callers may keep it as a seen point
+		center.z = center.z + 30
+		return center
 	end
 	if tgt.Npc then
 		-- A soldier is aimed at near the knees: a shot a little high still hits the body, a low one bursts at his feet.
 		-- Aimed at the chest, every high miss cleared his head and landed far behind him (owner: infantry overshot).
 		if not IsValid(tgt.Npc) then return vector_origin end
-		local p = tgt.Npc:GetPos() -- a new Vector per call, as WorldSpaceCenter was: callers may keep it as a seen point
-		p.z = p.z + SOFT_AIM_Z
-		return p
+		local aimPos = tgt.Npc:GetPos() -- a new Vector per call, as WorldSpaceCenter was: callers may keep it as a seen point
+		aimPos.z = aimPos.z + SOFT_AIM_Z
+		return aimPos
 	end
 	if tgt.Con then return IsValid(tgt.Ent) and tgt.Ent:WorldSpaceCenter() or vector_origin end
 	local p = tgt.Ply
@@ -130,21 +129,21 @@ end
 
 -- Guns above SMALL_CALIBER mm fire on soldiers only when they carry anti-armour weapons (PB_AT).
 local SMALL_CALIBER = 30
-local function SmallGun(g) return IsValid(g) and (tonumber(g.Caliber) or 0) <= SMALL_CALIBER end
-local function GunMayHit(g, tgt) return not tgt.Npc or tgt.Npc.PB_AT or SmallGun(g) end
+local function SmallGun(gun) return IsValid(gun) and (tonumber(gun.Caliber) or 0) <= SMALL_CALIBER end
+local function GunMayHit(gun, tgt) return not tgt.Npc or tgt.Npc.PB_AT or SmallGun(gun) end
 Units.TestGunMayHit = GunMayHit
 Units.AimPointFor = AimPointFor -- tests
 
 -- Any weapon but a machine gun or a smoke launcher lets a vehicle engage anything it can see on the map; machine-gun
 -- vehicles keep pb_engage_range.
 local MG_CLASSES = { MG = true, HMG = true, SL = true }
-local function RealGun(g) return IsValid(g) and not MG_CLASSES[g.Class] end
+local function RealGun(gun) return IsValid(gun) and not MG_CLASSES[gun.Class] end
 local MapReach
 local function MapSize()
 	if not MapReach then
 		local ok, mins, maxs = pcall(function() return game.GetWorld():GetModelBounds() end)
-		local d = ok and mins and maxs and mins:Distance(maxs) or 0
-		MapReach = d > 20000 and d or 60000
+		local diagonal = ok and mins and maxs and mins:Distance(maxs) or 0
+		MapReach = diagonal > 20000 and diagonal or 60000
 	end
 	return MapReach
 end
@@ -155,25 +154,25 @@ end
 
 -- Sense works on pooled candidate records (no tables or closures per call); a new target gets its own copy.
 local SPool, SCands, SN = {}, {}, 0
-local function AddCand(unit, npc, ply, d, power, con, ent)
+local function AddCand(unit, npc, ply, distSq, power, con, ent)
 	SN = SN + 1
-	local c = SPool[SN]
-	if not c then c = {} SPool[SN] = c end
-	c.Unit, c.Npc, c.Ply, c.D, c.Power, c.Part, c.Visible, c.Point = unit, npc, ply, d, power, nil, nil, nil
-	c.Con, c.Ent = con, ent
-	SCands[SN] = c
+	local cand = SPool[SN]
+	if not cand then cand = {} SPool[SN] = cand end
+	cand.Unit, cand.Npc, cand.Ply, cand.D, cand.Power, cand.Part, cand.Visible, cand.Point = unit, npc, ply, distSq, power, nil, nil, nil
+	cand.Con, cand.Ent = con, ent
+	SCands[SN] = cand
 end
 local function ByD(a, b) return a.D < b.D end
 
 --- What killing candidate C is worth beyond its power: 1 + what it has killed of this side (its toll in the side's
 --- Intel, fading) over this vehicle's own price. The keys are the ones deaths are booked under (sv_intel.lua).
-function Units.TollMult(self, c, now)
+function Units.TollMult(self, cand, now)
 	local key
-	if c.Unit then key = c.Unit.Id
+	if cand.Unit then key = cand.Unit.Id
 	else
-		local sq = c.Npc and c.Npc.PB_Squad
+		local sq = cand.Npc and cand.Npc.PB_Squad
 		if sq then sq.TollKey = sq.TollKey or "s" .. tostring(sq.Id) key = sq.TollKey
-		elseif c.Ply then c.Ply.PB_TollKey = c.Ply.PB_TollKey or "p" .. c.Ply:UserID() key = c.Ply.PB_TollKey end
+		elseif cand.Ply then cand.Ply.PB_TollKey = cand.Ply.PB_TollKey or "p" .. cand.Ply:UserID() key = cand.Ply.PB_TollKey end
 	end
 	if key == nil or not (PB.Intel and self.Base) then return 1 end
 	return 1 + PB.Intel.For(self.Base):TollOf(key, now) / math_max(self.Price or 100, 1)
@@ -181,12 +180,12 @@ end
 local function SameTarget(a, b)
 	return (a.Unit and b.Unit == a.Unit) or (a.Ply and b.Ply == a.Ply) or (a.Npc and b.Npc == a.Npc) or (a.Con and b.Con == a.Con)
 end
-local function IsTarget(hit, c)
-	if c.Unit then return hit.PB_Unit == c.Unit end
-	if c.Npc then return hit == c.Npc end
-	if c.Con then return hit.CFW_GetContraption ~= nil and PB.Infantry.ConOf(hit) == c.Con end
-	local veh = c.Ply:GetVehicle()
-	return hit == c.Ply or hit == veh
+local function IsTarget(hit, cand)
+	if cand.Unit then return hit.PB_Unit == cand.Unit end
+	if cand.Npc then return hit == cand.Npc end
+	if cand.Con then return hit.CFW_GetContraption ~= nil and PB.Infantry.ConOf(hit) == cand.Con end
+	local veh = cand.Ply:GetVehicle()
+	return hit == cand.Ply or hit == veh
 		or (hit.CFW_GetContraption and IsValid(veh) and hit:CFW_GetContraption() == veh:CFW_GetContraption())
 end
 
@@ -208,49 +207,49 @@ function Unit:Sense(now)
 	local riflemen = SmallGun(self.Gun1) or SmallGun(self.Gun2)
 	for i = 1, grid.Near(myPos.x, myPos.y, range, SNear) do
 		local slot = SNear[i]
-		local k, r = kind[slot], ref[slot]
-		if k == 1 then
-			local o = r
+		local kindId, entry = kind[slot], ref[slot]
+		if kindId == 1 then
+			local other = entry
 			-- No spawn camping: a unit still at home is fair game only while it fights (has a visible target).
-			if o ~= self and o.Alive and o.Activated and o.Pos and PB.BasesHostile(o.Base, myBase) and not o.InSafe
-				and not (safe and o.AtHome and not (o.Target and o.Target.Visible)) then
-				local d = o.Pos:DistToSqr(myPos)
-				if d < range2 then AddCand(o, nil, nil, d, o.Power) end
+			if other ~= self and other.Alive and other.Activated and other.Pos and PB.BasesHostile(other.Base, myBase) and not other.InSafe
+				and not (safe and other.AtHome and not (other.Target and other.Target.Visible)) then
+				local distSq = other.Pos:DistToSqr(myPos)
+				if distSq < range2 then AddCand(other, nil, nil, distSq, other.Power) end
 			end
-		elseif k == 2 then
-			local n, sq = r, aux[slot]
+		elseif kindId == 2 then
+			local npc, squad = entry, aux[slot]
 			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
 			-- their spawn protection are immune: shooting them only wastes ammo.
-			if (riflemen or n.PB_AT) and PB.BasesHostile(sq.Base, myBase) then
+			if (riflemen or npc.PB_AT) and PB.BasesHostile(squad.Base, myBase) then
 				local dx, dy, dz = grid.X[slot] - myPos.x, grid.Y[slot] - myPos.y, grid.Z[slot] - myPos.z
-				local d = dx * dx + dy * dy + dz * dz
-				if d < range2 then
+				local distSq = dx * dx + dy * dy + dz * dz
+				if distSq < range2 then
 					SPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot])
-					if not (safe and (PB.SoldierShielded(n, sq.Base, SPos) or (not n.Enemy and PB.InSafeZone(sq.Base, SPos)))) and IsValid(n) then
-						AddCand(nil, n, nil, d, 0.2) -- a soldier at home is a target only while it fights (no spawn camping)
+					if not (safe and (PB.SoldierShielded(npc, squad.Base, SPos) or (not npc.Enemy and PB.InSafeZone(squad.Base, SPos)))) and IsValid(npc) then
+						AddCand(nil, npc, nil, distSq, 0.2) -- a soldier at home is a target only while it fights (no spawn camping)
 					end
 				end
 			end
 		else
-			local p = r
-			if IsValid(p) and p:Alive() and p:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, p) and not PB.InAnySafeZone(p:GetPos()) then
-				local d = p:GetPos():DistToSqr(myPos)
-				if d < range2 then
-					local veh = p:GetVehicle()
-					AddCand(nil, nil, p, d, IsValid(veh) and 1.2 or 0.4)
+			local ply = entry
+			if IsValid(ply) and ply:Alive() and ply:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, ply) and not PB.InAnySafeZone(ply:GetPos()) then
+				local distSq = ply:GetPos():DistToSqr(myPos)
+				if distSq < range2 then
+					local veh = ply:GetVehicle()
+					AddCand(nil, nil, ply, distSq, IsValid(veh) and 1.2 or 0.4)
 				end
 			end
 		end
 	end
 	-- Armed player contraptions (sv_infantry_targets.lua). One a hostile player sits in is already their candidate.
-	local inf = PB.Infantry
-	if inf and inf.PlayerTargets then
-		for _, t in ipairs(inf.PlayerTargets(now)) do
-			local e = t.Ent
-			if t.Armed and IsValid(e) and not (t.Manned and TargetHostile(self, t.Ply)) and inf.ConHostileTo(t, myBase) then
-				local p = e:GetPos()
-				local d = p:DistToSqr(myPos)
-				if d < range2 and not PB.InAnySafeZone(p) then AddCand(nil, nil, nil, d, t.Role == "MBT" and 1.5 or 1, t.Con, e) end
+	local infantry = PB.Infantry
+	if infantry and infantry.PlayerTargets then
+		for _, playerTarget in ipairs(infantry.PlayerTargets(now)) do
+			local ent = playerTarget.Ent
+			if playerTarget.Armed and IsValid(ent) and not (playerTarget.Manned and TargetHostile(self, playerTarget.Ply)) and infantry.ConHostileTo(playerTarget, myBase) then
+				local pos = ent:GetPos()
+				local distSq = pos:DistToSqr(myPos)
+				if distSq < range2 and not PB.InAnySafeZone(pos) then AddCand(nil, nil, nil, distSq, playerTarget.Role == "MBT" and 1.5 or 1, playerTarget.Con, ent) end
 			end
 		end
 	end
@@ -265,30 +264,30 @@ function Unit:Sense(now)
 	-- the search stops once the best score so far reaches 3 * Pre of the next: no later candidate could win even if
 	-- visible. Same choice as scoring all of them (ties aside), with fewer traces and aim-point calls.
 	local zone = self.Order and self.Order.Zone
-	local zPos, zr2
+	local zPos, zoneReachSq
 	if zone and IsValid(zone) then
-		local zr = zone:GetRadius() * 1.5
-		zPos, zr2 = zone:GetPos(), zr * zr
+		local zoneReach = zone:GetRadius() * 1.5
+		zPos, zoneReachSq = zone:GetPos(), zoneReach * zoneReach
 	end
-	local nc = math_min(#cands, 6)
-	for i = 1, nc do
+	local examined = math_min(#cands, 6)
+	for i = 1, examined do
 		local c = cands[i]
 		local pre = (0.5 + c.Power) / (1 + math_sqrt(c.D) / 2500)
 		if cur and SameTarget(c, cur) then pre = pre * 1.4 end
 		if pinning and pinning(myBase, c.Unit or c.Npc or c.Ply, now) then pre = pre * 2 end -- it is fighting our infantry
 		pre = pre * Units.TollMult(self, c, now) -- it has been killing our side
 		if zPos then
-			local tp = c.Unit and c.Unit.Pos or (c.Npc or c.Ply or c.Ent):GetPos()
-			if tp:DistToSqr(zPos) < zr2 then pre = pre * 1.5 end
+			local tgtPos = c.Unit and c.Unit.Pos or (c.Npc or c.Ply or c.Ent):GetPos()
+			if tgtPos:DistToSqr(zPos) < zoneReachSq then pre = pre * 1.5 end
 		end
 		c.Pre = pre
 	end
-	for i = 2, nc do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
+	for i = 2, examined do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
 		local c, j = cands[i], i - 1
 		while j >= 1 and cands[j].Pre < c.Pre do cands[j + 1] = cands[j] j = j - 1 end
 		cands[j + 1] = c
 	end
-	for i = 1, nc do
+	for i = 1, examined do
 		local c = cands[i]
 		if bestScore >= c.Pre * 3 then break end
 		local point = AimPointFor(self, c)
@@ -317,26 +316,26 @@ function Unit:Sense(now)
 	end
 
 	-- Drop dead / invalid targets.
-	local t = self.Target
-	if t and ((t.Unit and not t.Unit.Alive) or (t.Ply and (not IsValid(t.Ply) or not t.Ply:Alive()))
-		or (t.Npc and (not IsValid(t.Npc) or t.Npc:Health() <= 0)) or (t.Con and not IsValid(t.Ent))) then self.Target = nil end
+	local tgtRec = self.Target
+	if tgtRec and ((tgtRec.Unit and not tgtRec.Unit.Alive) or (tgtRec.Ply and (not IsValid(tgtRec.Ply) or not tgtRec.Ply:Alive()))
+		or (tgtRec.Npc and (not IsValid(tgtRec.Npc) or tgtRec.Npc:Health() <= 0)) or (tgtRec.Con and not IsValid(tgtRec.Ent))) then self.Target = nil end
 	-- A player who stopped being hostile (aggro expired) is no longer a target.
 	if self.Target and self.Target.Ply and not TargetHostile(self, self.Target.Ply) then self.Target = nil end
 	-- A contraption out of ammo is scrap metal, not a threat: dropped once its crates run dry (rechecked every 2 s).
-	t = self.Target
-	if t and t.Con and now >= (t.ArmedAt or 0) then
-		t.ArmedAt = now + 2
-		if not (PB.Infantry.ConArmed(t.Con) or t.Ply and TargetHostile(self, t.Ply)) then self.Target = nil end
+	tgtRec = self.Target
+	if tgtRec and tgtRec.Con and now >= (tgtRec.ArmedAt or 0) then
+		tgtRec.ArmedAt = now + 2
+		if not (PB.Infantry.ConArmed(tgtRec.Con) or tgtRec.Ply and TargetHostile(self, tgtRec.Ply)) then self.Target = nil end
 	end
 	-- A fire mission (PB.Strike.Call): with no live target of its own the vehicle shells the marked point; its guns fire
 	-- only where the muzzle sees it (UpdateFire's line and splash vetoes), and a real enemy always comes first.
-	local m = self.Mission
-	if m then
-		if now >= m.Until then
+	local mission = self.Mission
+	if mission then
+		if now >= mission.Until then
 			self.Mission = nil
 			if self.Target and self.Target.Mission then self.Target = nil end
 		elseif not self.Target then
-			self.Target = { Mission = true, Point = m.Point, Visible = true, Acquired = now, LastSeen = now, Power = 0, D = self.Pos and self.Pos:Distance(m.Point) or 0 }
+			self.Target = { Mission = true, Point = mission.Point, Visible = true, Acquired = now, LastSeen = now, Power = 0, D = self.Pos and self.Pos:Distance(mission.Point) or 0 }
 		end
 	end
 end
@@ -348,14 +347,14 @@ function Unit:ComputeAim(now)
 
 	if not tgt then
 		self.AimValid = false
-		local tp = Units.ThreatAt(self)
-		local w = not tp and self:WatchPoint(now)
-		if w then return w end
+		local threatPt = Units.ThreatAt(self)
+		local watchPt = not threatPt and self:WatchPoint(now)
+		if watchPt then return watchPt end
 		local rest = self.RestAimV
 		if not rest then rest = Vector() self.RestAimV = rest end -- one Vector per unit, rewritten each call
-		if tp then rest:SetUnpacked(tp.x, tp.y, tp.z + 60) return rest end
-		local p, f = self.Pos, self.Baseplate:GetForward()
-		rest:SetUnpacked(p.x + f.x * 3000, p.y + f.y * 3000, p.z + f.z * 3000 + 60)
+		if threatPt then rest:SetUnpacked(threatPt.x, threatPt.y, threatPt.z + 60) return rest end
+		local selfPos, fwd = self.Pos, self.Baseplate:GetForward()
+		rest:SetUnpacked(selfPos.x + fwd.x * 3000, selfPos.y + fwd.y * 3000, selfPos.z + fwd.z * 3000 + 60)
 		return rest
 	end
 
@@ -368,7 +367,7 @@ function Unit:ComputeAim(now)
 
 	local tVel = not tgt.Visible and vector_origin or tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
 	local myVel = self.Vel or vector_origin
-	local mv = self.MuzzleVel
+	local muzzleVel = self.MuzzleVel
 	local lead = self.Diff.Lead
 
 	-- Lead, own-motion and drop in plain numbers (this ran ~15 Vector temporaries a call at 10 Hz per engaged vehicle).
@@ -378,40 +377,40 @@ function Unit:ComputeAim(now)
 	local vx, vy, vz = myVel.x, myVel.y, myVel.z
 	local own = not self.UsesFCS
 	local dx, dy, dz = px - mx, py - my, pz - mz
-	local t = math_sqrt(dx * dx + dy * dy + dz * dz) / mv
+	local flight = math_sqrt(dx * dx + dy * dy + dz * dz) / muzzleVel
 	local qx, qy, qz = px, py, pz
 	for _ = 1, 2 do
-		local k = t * lead
-		qx, qy, qz = px + tx * k, py + ty * k, pz + tz * k
-		if own then qx, qy, qz = qx - vx * t, qy - vy * t, qz - vz * t end
+		local leadDist = flight * lead
+		qx, qy, qz = px + tx * leadDist, py + ty * leadDist, pz + tz * leadDist
+		if own then qx, qy, qz = qx - vx * flight, qy - vy * flight, qz - vz * flight end
 		dx, dy, dz = qx - mx, qy - my, qz - mz
-		t = math_sqrt(dx * dx + dy * dy + dz * dz) / mv
+		flight = math_sqrt(dx * dx + dy * dy + dz * dz) / muzzleVel
 	end
 	if own then
-		local g = ACF and ACF.Gravity and -ACF.Gravity.z or 600
-		qz = qz + 0.5 * g * t * t * (1 + t * 0.12) -- small drag allowance
+		local gravity = ACF and ACF.Gravity and -ACF.Gravity.z or 600
+		qz = qz + 0.5 * gravity * flight * flight * (1 + flight * 0.12) -- small drag allowance
 	end
 
 	-- Human-like dispersion that shrinks as the crew settles on the target (a uniform draw in the unit cube, as VectorRand).
-	local o, ot = self.AimOffset, self.AimOffsetTarget
+	local aimOff, aimOffGoal = self.AimOffset, self.AimOffsetTarget
 	if now >= self.NextAimRoll then
 		self.NextAimRoll = now + 1.2
 		local settle = now - (tgt.Acquired or now)
 		local errDeg = self.Diff.AimError * (0.35 + 0.65 * math_exp(-settle / self.Diff.Settle))
 		local ex, ey, ez = qx - mx, qy - my, qz - mz
-		local r = math.tan(math_rad(errDeg)) * math_sqrt(ex * ex + ey * ey + ez * ez)
-		local ez2 = (math_random() * 2 - 1) * r
+		local spread = math.tan(math_rad(errDeg)) * math_sqrt(ex * ex + ey * ey + ez * ez)
+		local ez2 = (math_random() * 2 - 1) * spread
 		if Units.AimRadius(tgt) < 70 then ez2 = -math_abs(ez2) * 0.5 end -- against a soldier a miss falls short, at his feet
-		ot:SetUnpacked((math_random() * 2 - 1) * r, (math_random() * 2 - 1) * r, ez2)
+		aimOffGoal:SetUnpacked((math_random() * 2 - 1) * spread, (math_random() * 2 - 1) * spread, ez2)
 	end
-	o:SetUnpacked(o.x + (ot.x - o.x) * 0.25, o.y + (ot.y - o.y) * 0.25, o.z + (ot.z - o.z) * 0.25)
+	aimOff:SetUnpacked(aimOff.x + (aimOffGoal.x - aimOff.x) * 0.25, aimOff.y + (aimOffGoal.y - aimOff.y) * 0.25, aimOff.z + (aimOffGoal.z - aimOff.z) * 0.25)
 
 	self.AimValid = tgt.Visible
-	local ap = self.AimPointV
-	if not ap then ap = Vector() self.AimPointV = ap end -- one Vector per unit, rewritten each call
-	ap:SetUnpacked(qx + o.x, qy + o.y, qz + o.z)
-	self.AimPoint = ap
-	return ap
+	local aimPt = self.AimPointV
+	if not aimPt then aimPt = Vector() self.AimPointV = aimPt end -- one Vector per unit, rewritten each call
+	aimPt:SetUnpacked(qx + aimOff.x, qy + aimOff.y, qz + aimOff.z)
+	self.AimPoint = aimPt
+	return aimPt
 end
 
 -- Watching: with no target of its own, a vehicle lays its turret on the nearest enemy vehicle or squad its side saw in
@@ -425,22 +424,22 @@ function Unit:WatchPoint(now)
 	self.Watch = nil
 	local intel = PB.Intel and PB.Intel.For and IsValid(self.Base) and PB.Intel.For(self.Base)
 	if not (intel and intel.Mem and self.Pos) then return nil end
-	local r = PB.CV.EngageRange:GetFloat()
-	local best, bestD = nil, r * r
+	local engageRange = PB.CV.EngageRange:GetFloat()
+	local best, bestDistSq = nil, engageRange * engageRange
 	local px, py = self.Pos.x, self.Pos.y
-	for _, e in pairs(intel.Mem) do
-		if not e.Player and now - (e.Seen or -99) < WATCH_FRESH then
-			local dx, dy = e.x - px, e.y - py
-			local d = dx * dx + dy * dy
-			if d < bestD then best, bestD = e, d end
+	for _, memo in pairs(intel.Mem) do
+		if not memo.Player and now - (memo.Seen or -99) < WATCH_FRESH then
+			local dx, dy = memo.x - px, memo.y - py
+			local distSq = dx * dx + dy * dy
+			if distSq < bestDistSq then best, bestDistSq = memo, distSq end
 		end
 	end
 	if not best then return nil end
-	local w = self.WatchV
-	if not w then w = Vector() self.WatchV = w end
-	w:SetUnpacked(best.x, best.y, (best.z or self.Pos.z) + 60)
-	self.Watch = w
-	return w
+	local watchV = self.WatchV
+	if not watchV then watchV = Vector() self.WatchV = watchV end
+	watchV:SetUnpacked(best.x, best.y, (best.z or self.Pos.z) + 60)
+	self.Watch = watchV
+	return watchV
 end
 
 -- Platoons: vehicles of one side on the same objective move as one. Once a second each counts its friends on that
@@ -454,30 +453,30 @@ end
 local BOUND_LEN, BOUND_CLOSE, BOUND_NEAR2, COLUMN_LEN = 750, 32, 2500 * 2500, 1500
 local ADVANCE = { capture = true, attack = true }
 function Unit:Platoon(now)
-	local o = self.Order
-	if not (o and ADVANCE[o.Type] and o.Pos and not self.Arrived and not self.InHold and self.Pos) then
+	local order = self.Order
+	if not (order and ADVANCE[order.Type] and order.Pos and not self.Arrived and not self.InHold and self.Pos) then
 		self.Overwatch, self.BoundHalt, self.BoundFd, self.Closing, self.PlatFriends, self.PlatD, self.PlatPrevD = false, false, nil, false, 0, nil, nil
 		return false
 	end
 	if now >= (self.BoundAt or 0) then
 		self.BoundAt = now + 1
-		local goal = o.Pos
+		local goal = order.Pos
 		local myD = self.Pos:Distance(goal)
 		self.PlatPrevD, self.PlatD = self.PlatD, myD
-		local friends, fd, rd = 0, math.huge, nil
-		for _, f in ipairs(Units.List) do
-			if f ~= self and f.Alive and f.Pos and f.Base == self.Base and f.Order and f.Order.Zone == o.Zone and f.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
+		local friends, frontDist, rearDist = 0, math.huge, nil
+		for _, friend in ipairs(Units.List) do
+			if friend ~= self and friend.Alive and friend.Pos and friend.Base == self.Base and friend.Order and friend.Order.Zone == order.Zone and friend.Pos:DistToSqr(self.Pos) < BOUND_NEAR2 then
 				friends = friends + 1
-				local d = f.Pos:Distance(goal)
-				if d < fd then fd = d end
-				if f.PlatPrevD and f.PlatD and f.PlatPrevD - f.PlatD >= BOUND_CLOSE and (not rd or d > rd) then rd = d end
+				local friendDist = friend.Pos:Distance(goal)
+				if friendDist < frontDist then frontDist = friendDist end
+				if friend.PlatPrevD and friend.PlatD and friend.PlatPrevD - friend.PlatD >= BOUND_CLOSE and (not rearDist or friendDist > rearDist) then rearDist = friendDist end
 			end
 		end
 		local contact = (self.Target and self.Target.Visible) or Units.Threatened(self, now) or self.Watch ~= nil
-		local lead, closing = fd - myD, self.BoundFd ~= nil and self.BoundFd - fd >= BOUND_CLOSE
-		self.PlatFriends, self.BoundFriends, self.BoundFd = friends, contact and friends or 0, friends > 0 and fd or nil
+		local lead, closing = frontDist - myD, self.BoundFd ~= nil and self.BoundFd - frontDist >= BOUND_CLOSE
+		self.PlatFriends, self.BoundFriends, self.BoundFd = friends, contact and friends or 0, friends > 0 and frontDist or nil
 		self.BoundHalt = contact and closing and lead >= (self.BoundHalt and 0 or BOUND_LEN)
-		self.Closing = not contact and rd ~= nil and rd - myD > (self.Closing and COLUMN_LEN * 0.6 or COLUMN_LEN)
+		self.Closing = not contact and rearDist ~= nil and rearDist - myD > (self.Closing and COLUMN_LEN * 0.6 or COLUMN_LEN)
 	end
 	self.Overwatch = self.BoundHalt == true
 	return self.Overwatch
@@ -488,20 +487,20 @@ end
 local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support", scout = "scouting" }
 local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }
 function Unit:Tactic(now)
-	local t = PB.TacticIdx
-	local o = self.Order
-	if self.Target and self.Target.Visible then return t["engaging"] end
-	if o and o.Relocated and not self.Arrived then return t["breaking contact"] end
-	if self.Overwatch then return t["overwatch"] end
-	if (self.BoundFriends or 0) > 0 and now - (self.BoundAt or -99) < 2 then return t["bounding"] end
-	if self.PathWhy == "hulldown" and not self.Arrived then return t["to hull-down"] end
-	if self.InHold and self.HullDownSpot then return t["hull-down"] end
-	if STUCK_WHY[self.Why] then return t["stuck"] end
-	if (self.PlatFriends or 0) > 0 and not self.InHold and not self.Arrived and now - (self.BoundAt or -99) < 2 then return t["column"] end
-	local task = o and TASK_TACTIC[o.Task]
-	if task then return t[task] end
-	if self.InHold or self.Arrived then return t["holding"] end
-	if self.Moving then return t["moving"] end
+	local tactics = PB.TacticIdx
+	local order = self.Order
+	if self.Target and self.Target.Visible then return tactics["engaging"] end
+	if order and order.Relocated and not self.Arrived then return tactics["breaking contact"] end
+	if self.Overwatch then return tactics["overwatch"] end
+	if (self.BoundFriends or 0) > 0 and now - (self.BoundAt or -99) < 2 then return tactics["bounding"] end
+	if self.PathWhy == "hulldown" and not self.Arrived then return tactics["to hull-down"] end
+	if self.InHold and self.HullDownSpot then return tactics["hull-down"] end
+	if STUCK_WHY[self.Why] then return tactics["stuck"] end
+	if (self.PlatFriends or 0) > 0 and not self.InHold and not self.Arrived and now - (self.BoundAt or -99) < 2 then return tactics["column"] end
+	local task = order and TASK_TACTIC[order.Task]
+	if task then return tactics[task] end
+	if self.InHold or self.Arrived then return tactics["holding"] end
+	if self.Moving then return tactics["moving"] end
 	return 0
 end
 
@@ -509,17 +508,17 @@ end
 --- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only
 --- engine objects are the gun's forward (and position when no From is given).
 --- Radius is how far off the aim point a shot may pass and still hit (Units.AimRadius); minDeg is the gun's own floor.
-local function Aligned(g, minDeg, aim, dist, from, radius)
-	if not IsValid(g) then return false end
-	local p = from or g:GetPos()
-	local dx, dy, dz = aim.x - p.x, aim.y - p.y, aim.z - p.z
-	local l = math_sqrt(dx * dx + dy * dy + dz * dz)
-	if l < 1e-6 then return true end
-	local f = g:GetForward()
+local function Aligned(gun, minDeg, aim, dist, from, radius)
+	if not IsValid(gun) then return false end
+	local origin = from or gun:GetPos()
+	local dx, dy, dz = aim.x - origin.x, aim.y - origin.y, aim.z - origin.z
+	local length = math_sqrt(dx * dx + dy * dy + dz * dz)
+	if length < 1e-6 then return true end
+	local fwd = gun:GetForward()
 	radius = radius or 70
 	local tol = math_deg(math.atan(radius / math_max(dist, 1)))
 	if radius >= 70 then tol = math_max(minDeg, tol) end -- a soldier-sized target is not given the gun's floor
-	return (f.x * dx + f.y * dy + f.z * dz) / l > math_cos(math_rad(tol))
+	return (fwd.x * dx + fwd.y * dy + fwd.z * dz) / length > math_cos(math_rad(tol))
 end
 
 Units.Aligned = Aligned -- tests
@@ -541,14 +540,14 @@ function Unit:FriendNear(point, tgt)
 	local kind, ref, aux = grid.Kind, grid.Ref, grid.Aux
 	for i = 1, grid.Near(point.x, point.y, 350, FNear) do -- 350 = FF_SPLASH: only entries that can be that close
 		local slot = FNear[i]
-		local k, r = kind[slot], ref[slot]
-		if k == 1 then
-			local o = r
-			if o ~= self and o.Alive and o ~= tgt.Unit and o.Pos and not PB.BasesHostile(o.Base, self.Base)
-				and o.Pos:DistToSqr(point) < FF_SPLASH_SQR then return true end
-		elseif k == 2 then
-			local n = r
-			if n ~= tgt.Npc and IsValid(n) and not PB.BasesHostile(aux[slot].Base, self.Base) and n:GetPos():DistToSqr(point) < FF_SPLASH_SQR then return true end
+		local kindId, entry = kind[slot], ref[slot]
+		if kindId == 1 then
+			local other = entry
+			if other ~= self and other.Alive and other ~= tgt.Unit and other.Pos and not PB.BasesHostile(other.Base, self.Base)
+				and other.Pos:DistToSqr(point) < FF_SPLASH_SQR then return true end
+		elseif kindId == 2 then
+			local npc = entry
+			if npc ~= tgt.Npc and IsValid(npc) and not PB.BasesHostile(aux[slot].Base, self.Base) and npc:GetPos():DistToSqr(point) < FF_SPLASH_SQR then return true end
 		end
 	end
 	return false
@@ -558,15 +557,15 @@ end
 --- creep began) until the gun clears. A creep of one hull length (Footprint) that did not clear it ends the peek, and no
 --- new peek starts within a hull length of that spot (PeekFailed); a clear line or no target ends it at once.
 function Unit:PeekStep(blocked)
-	local p, from = self.Pos, self.PeekFrom
-	if not (blocked and self.InHold and p) then self.PeekFrom = nil return end
-	local r2 = (self.Footprint or 150) ^ 2
+	local pos, from = self.Pos, self.PeekFrom
+	if not (blocked and self.InHold and pos) then self.PeekFrom = nil return end
+	local radiusSq = (self.Footprint or 150) ^ 2
 	if from then
-		if p:DistToSqr(from) > r2 then self.PeekFailed, self.PeekFrom = from, nil end
+		if pos:DistToSqr(from) > radiusSq then self.PeekFailed, self.PeekFrom = from, nil end
 		return
 	end
 	local failed = self.PeekFailed
-	if not (failed and p:DistToSqr(failed) < r2) then self.PeekFrom = Vector(p.x, p.y, p.z) end
+	if not (failed and pos:DistToSqr(failed) < radiusSq) then self.PeekFrom = Vector(pos.x, pos.y, pos.z) end
 end
 
 function Unit:UpdateFire(now)
