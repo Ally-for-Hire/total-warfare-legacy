@@ -292,6 +292,14 @@ local function ThinkSquad(squad, now)
 	if count == 0 then return end
 	squad.Pos = sumPos / count
 	PB.Field.Walk(squad, squad.Pos.x, squad.Pos.y, now, (squad.LastLoss or -1e9) < (squad.FieldIn or 0), PB.Field.LossOf(squad.Base))
+	-- Stuck (sv_netcheck.lua NC.Stuck): short of its goal and not moving for 30 s, so a new path from where it stands, one
+	-- waypoint on. A squad that reached its goal, or is fighting, is not stuck.
+	local stuck
+	stuck, squad.Prog = PB.NetCheck.Stuck(squad.Prog, squad.Pos, now)
+	if stuck and not fighting and squad.Path and squad.Pos:DistToSqr(goal) > SQUAD_DONE2 then
+		squad.PathAt = -math.huge
+		squad.PathI = math.min((squad.PathI or 1) + 1, #squad.Path)
+	end
 
 	if fighting then
 		local thrower, mark = Inf.FragTarget(squad, members, now) -- sv_infantry_cover.lua

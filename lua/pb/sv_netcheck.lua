@@ -330,6 +330,17 @@ function NC.WaypointPick(path, i, pos, done, look, clear)
 	return i, not clear(pos, path[i])
 end
 
+--- A squad is stuck when it has held an order STUCK_AFTER s without getting STUCK_MOVE u away from where it was: the engine's
+--- walk stops at a wedge and nothing else notices. Rec is {Pos = {x, y}, T}; returns stuck, and the record to keep (moving
+--- restarts the clock). Pos: the squad's centre now.
+NC.STUCK_AFTER, NC.STUCK_MOVE = 30, 150
+function NC.Stuck(rec, pos, now)
+	if not rec then return false, { Pos = pos, T = now } end
+	local dx, dy = pos.x - rec.Pos.x, pos.y - rec.Pos.y
+	if dx * dx + dy * dy >= NC.STUCK_MOVE * NC.STUCK_MOVE then return false, { Pos = pos, T = now } end
+	return now - rec.T >= NC.STUCK_AFTER, rec
+end
+
 --- Where a squad of Size forms: around the first of Centers, on the first of Rings (radii), where Fit(x, y, z) gives
 --- at least one standing spot (a position, or nil). Returns those spots, none when nowhere fits.
 function NC.SquadSpots(centers, size, rings, fit)

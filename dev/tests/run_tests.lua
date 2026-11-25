@@ -1241,7 +1241,19 @@ do
 			I, Lost = NC.WaypointPick(P, 2, { x = 150, y = 0, z = 0 }, 210, 0, Open)
 			Check(I == 3 and not Lost, "infantry waypoint: a passed one still counts as passed (" .. I .. ")")
 		end
-		-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
+		-- A squad with an order that has not moved 150 u in 30 s is stuck (the engine walk stopped at a wedge: alstoybarn's squads
+	-- sat 100-300 u short of their goals for whole runs). Moving resets the clock; a fighting squad is not stuck.
+	do
+		local Fresh, Rec = NC.Stuck(nil, Vector(0, 0, 0), 10)
+		Check(not Fresh and Rec.T == 10, "stuck: a squad with no record is not stuck and starts one")
+		local Still, Rec2 = NC.Stuck(Rec, Vector(20, 0, 0), 25)
+		Check(not Still and Rec2.T == 10, "stuck: 15 s and 20 u is not stuck yet, and the clock keeps running")
+		local Gone, Rec3 = NC.Stuck(Rec2, Vector(20, 0, 0), 41)
+		Check(Gone and Rec3 == Rec2, "stuck: 31 s within 150 u is stuck")
+		local Moved, Rec4 = NC.Stuck(Rec2, Vector(400, 0, 0), 41)
+		Check(not Moved and Rec4.T == 41, "stuck: moving 150 u or more restarts the clock")
+	end
+	-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
 		-- next floor and sent soldiers to a point upstairs (ttt_office_nightfire: floor 6208, legs at 6384).
 		local Top, Bottom = NC.LegProbe(6208, 6336)
 		Check(Top < 6336 and Top > 6208 + 40 and Bottom < 6208, "infantry: a leg's ground probe starts under the ceiling (" .. Top .. ")")
