@@ -95,7 +95,9 @@ local function Think(w, s)
 	me.Want, me.Plan = r.Want, r.Plan
 	for _, o in ipairs(r.Orders) do
 		local u = o.Unit.Ref
-		u.TX, u.TY, u.Order, u.Task = o.X, o.Y, o.Type, o.Task
+		-- held as the real unit holds it (Unit:SetOrder: the order table, its zone as the entity), so G:Order can tell
+		u.TX, u.TY, u.Task = o.X, o.Y, o.Task
+		u.Order = { Type = o.Type, Zone = o.Zone and o.Zone.Ent or nil, Task = o.Task }
 	end
 	me.Orders = (me.Orders or 0) + #r.Orders
 end

@@ -61,16 +61,18 @@ end
 -- cliffs between legs are routed around), one waypoint at a time; a path is asked again for a new target or after
 -- PATH_AGE s, at most every PATH_ASK s per squad.
 -- A soldier's box walking straight from the squad to a waypoint (doors pass: soldiers open them, Nav.FootIgnores).
-local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 3
+local PATH_AGE, PATH_ASK, WAYPOINT_LOOK = 20, 3, 8
 local WpTr, WpFrom, WpTo = {}, Vector(), Vector()
-local WpData = { start = WpFrom, endpos = WpTo, mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_PLAYERSOLID_BRUSHONLY,
-	output = WpTr, filter = function(e) return not PB.Nav.FootIgnores(e:GetClass()) end }
+local WpData = { start = WpFrom, endpos = WpTo, mask = MASK_PLAYERSOLID_BRUSHONLY, output = WpTr }
 local function WalkClear(p, q)
+	-- Per call, not at load: PB.Nav is built after this file loads, and a rebuilt grid must reach the box and filter.
+	WpData.mins, WpData.maxs, WpData.filter = PB.Nav.FOOT_MINS, PB.Nav.FOOT_MAXS, PB.Nav.FootFilter
 	WpFrom:SetUnpacked(p.x, p.y, p.z + 20)
 	WpTo:SetUnpacked(q.x, q.y, q.z + 20)
 	util.TraceHull(WpData)
 	return not WpTr.Hit
 end
+local RAW = { Raw = true, Reach = WalkClear } -- every node, from one a soldier walks to (sv_nav.lua Solve)
 local function Waypoint(squad, target, now)
 	if not Legged() then return target end
 	local done, near = PB.NetCheck.PathStep(PB.Nav.FootOnly, LEG)
@@ -80,7 +82,7 @@ local function Waypoint(squad, target, now)
 		squad.PathAsk = now + PATH_ASK
 		PB.Nav.Request(squad, squad.Pos, target, nil, function(path)
 			if path and #path > 0 then squad.Path, squad.PathTo, squad.PathAt, squad.PathI = path, target, CurTime(), 1 end
-		end)
+		end, RAW)
 	end
 	if not fresh then return target end
 	local lost
@@ -290,6 +292,14 @@ local function ThinkSquad(squad, now)
 	if count == 0 then return end
 	squad.Pos = sumPos / count
 	PB.Field.Walk(squad, squad.Pos.x, squad.Pos.y, now, (squad.LastLoss or -1e9) < (squad.FieldIn or 0), PB.Field.LossOf(squad.Base))
+	-- Stuck (sv_netcheck.lua NC.Stuck): short of its goal and not moving for 30 s, so a new path from where it stands, one
+	-- waypoint on. A squad that reached its goal, or is fighting, is not stuck.
+	local stuck
+	stuck, squad.Prog = PB.NetCheck.Stuck(squad.Prog, squad.Pos, now)
+	if stuck and not fighting and squad.Path and squad.Pos:DistToSqr(goal) > SQUAD_DONE2 then
+		squad.PathAt = -math.huge
+		squad.PathI = math.min((squad.PathI or 1) + 1, #squad.Path)
+	end
 
 	if fighting then
 		local thrower, mark = Inf.FragTarget(squad, members, now) -- sv_infantry_cover.lua

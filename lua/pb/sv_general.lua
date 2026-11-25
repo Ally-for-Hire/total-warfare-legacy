@@ -233,14 +233,19 @@ function G:Release(gr, free)
 	if gr ~= self.Main and gr ~= self.Reserve then self.Groups[gr.Id] = nil end
 end
 
--- Emits an order only when it differs from the unit's last one (every order costs a repath).
+-- Emits an order only when it differs from the unit's last one (every order costs a repath). The last one only holds
+-- while the unit still has it: an order cleared elsewhere (a rearm, an errand's end, a sidestep) is sent again.
 function G:Order(out, u, typeValue, zone, p, spread, task, tol)
+	local real = u.Ref or u -- the general's unit is an intel view; its Ref is the vehicle or soldier that holds the order
+	-- Units on an errand or in a wing are not ordered by the commander (sv_commander.lua): nothing to send them, no slot.
+	if not PB.Units.Commandable(real) then return end
+	if not self.Slot[u.Id] then self.NextSlot = self.NextSlot + 1 self.Slot[u.Id] = self.NextSlot end
 	local slot = self.Slot[u.Id]
-	if not slot then self.NextSlot = self.NextSlot + 1 slot = self.NextSlot self.Slot[u.Id] = slot end
 	local a = slot * 2.39996 -- golden angle on a slot that never changes: members spread instead of stacking
 	local x, y = p.x + math.cos(a) * spread, p.y + math.sin(a) * spread
 	local l, zId = self.Last[u.Id], zone and zone.Id -- zone tables are rebuilt every think: compare ids
-	if l and l.Type == typeValue and l.Zone == zId and l.Task == task and (l.X - x) ^ 2 + (l.Y - y) ^ 2 < (tol or self.Cfg.MoveTol) ^ 2 then return end
+	local held = real.Order and real.Order.Type == typeValue and real.Order.Zone == (zone and zone.Ent) and real.Order.Task == task
+	if held and l and l.Type == typeValue and l.Zone == zId and l.Task == task and (l.X - x) ^ 2 + (l.Y - y) ^ 2 < (tol or self.Cfg.MoveTol) ^ 2 then return end
 	self.Last[u.Id] = { Type = typeValue, Zone = zId, X = x, Y = y, Task = task }
 	self.Stats.Orders = self.Stats.Orders + 1
 	out[#out + 1] = { Unit = u, Type = typeValue, Zone = zone, X = x, Y = y, Z = p.z or 0, Task = task }

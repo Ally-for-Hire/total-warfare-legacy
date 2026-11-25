@@ -222,7 +222,7 @@ local function Strategize(base, s, mine)
 	local r = g:Think(PB.Intel.World(base, mine, RolesOf(base)))
 	for _, o in ipairs(r.Orders) do
 		local u = o.Unit.Ref
-		if u and u.Alive and not u.WingPly and not u.Errand then u:SetOrder({ Type = o.Type, Zone = o.Zone and o.Zone.Ent or nil, Pos = Vector(o.X, o.Y, o.Z), Task = o.Task }) end
+		if u and u.Alive and PB.Units.Commandable(u) then u:SetOrder({ Type = o.Type, Zone = o.Zone and o.Zone.Ent or nil, Pos = Vector(o.X, o.Y, o.Z), Task = o.Task }) end
 	end
 	if r.Strike and PB.Strike then PB.Strike.Decide(base, r.Strike, CurTime()) end -- off-map fire on a launched assault
 	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.

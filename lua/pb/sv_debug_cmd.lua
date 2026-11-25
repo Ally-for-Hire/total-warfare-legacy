@@ -377,7 +377,7 @@ Command("pb_debug_order", "<id|look> <capture|defend|attack|retreat|hold> [zone 
 		if not zone then Reply(ply, "[PB-debug] no zone named '" .. where .. "'") return end
 	end
 	if not pos then Reply(ply, "[PB-debug] give a zone name or 'here' for " .. kind) return end
-	u:SetOrder({ Type = kind, Zone = zone, Pos = pos })
+	u:SetOrder({ Type = kind, Zone = zone, Pos = pos }, true)
 	Reply(ply, fmt("[PB-debug] unit %d ordered to %s %s (the commander may reassign it at its next plan)", u.Id, kind, zone and where or table.concat(XY(pos), " ")))
 	return true
 end, true)

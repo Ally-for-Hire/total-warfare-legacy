@@ -427,6 +427,9 @@ end)
 hook.Add("PB_SquadWiped", "PBTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
+	Notes[#Notes + 1] = string.format("schedule constants on this server: SCHED_FAIL=%s SCHED_FORCED_GO=%s SCHED_FORCED_GO_RUN=%s",
+		tostring(SCHED_FAIL), tostring(SCHED_FORCED_GO), tostring(SCHED_FORCED_GO_RUN))
+
 	local W = PB.Units and PB.Units.Worst
 	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s, %s %.1f), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s, %s)", W.Slow, W.SlowWho, tostring(W.SlowStep), W.SlowStepMs or 0, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "", tostring(W.DriveStep)) end
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
@@ -457,6 +460,14 @@ local function Finish(Reason)
 				local Tr = util.TraceHull({ start = P + Vector(0, 0, 20), endpos = Wp + Vector(0, 0, 20), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_NPCSOLID, filter = Sq.Members })
 				Notes[#Notes + 1] = string.format("    next waypoint %.0f,%.0f,%.0f (%.0f u): blocked %s by %s at %.0f%%", Wp.x, Wp.y, Wp.z, P:Distance(Wp),
 					tostring(Tr.Hit), Tr.HitWorld and "world" or IsValid(Tr.Entity) and Tr.Entity:GetClass() or "-", Tr.Fraction * 100)
+			end
+			local M1 = Sq.Members and Sq.Members[1]
+			if IsValid(M1) then -- the engine's view of the squad's first soldier: where, schedule, last move goal and leg
+				local sch = M1.GetCurrentSchedule and M1:GetCurrentSchedule() or -1
+				local P1 = M1:GetPos()
+				Notes[#Notes + 1] = string.format("    soldier: at %.0f,%.0f,%.0f schedule %s, goal %s, leg %s, next think in %.1f s, stuck clock %s, path index %s, path len %s",
+					P1.x, P1.y, P1.z, tostring(sch), M1.PB_Goal and string.format("%.0f,%.0f", M1.PB_Goal.x, M1.PB_Goal.y) or "nil",
+					M1.PB_Leg and string.format("%.0f,%.0f", M1.PB_Leg.x, M1.PB_Leg.y) or "nil", (Sq.NextThink or 0) - CurTime(), Sq.Prog and string.format("%.0f s", CurTime() - Sq.Prog.T) or "none", tostring(Sq.PathI), tostring(Sq.Path and #Sq.Path))
 			end
 		end
 	end

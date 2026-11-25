@@ -487,9 +487,11 @@ Nav.FOOT_MAIN_SHARE, Nav.FOOT_GAIN, Nav.FOOT_COVER, Nav.FLOOD_MAX = 0.4, 2, 0.5,
 Nav.FOOT_DRIVE_SIDE = 2500 -- room to drive, as NC.VEHICLE_MIN_EXTENT
 Nav.FOOT_GRADE = 0.9 -- Source stairs rise about 0.67 of their run; the vehicle limit (0.55) cut every stairway
 local FOOT_MINS, FOOT_MAXS = Vector(-16, -16, 0), Vector(16, 16, 52)
+Nav.FOOT_MINS, Nav.FOOT_MAXS = FOOT_MINS, FOOT_MAXS -- the soldier's box (squads' waypoint checks use it too)
 --- Brush entities a soldier walks through: doors (he opens them).
 function Nav.FootIgnores(class) return string.sub(class, 1, 9) == "func_door" end
 local function FootFilter(e) return not Nav.FootIgnores(e:GetClass()) end
+Nav.FootFilter = FootFilter
 --- HullLargest of HullCount nodes: the largest connected piece of the vehicle-hull grid; FootLargest: of the best grid
 --- made on foot; Covered: the share of spawns the hull grid reaches (Nav.GridCovered; 1 when not given). Spacing (u):
 --- a largest piece at least Nav.FOOT_DRIVE_SIDE across keeps the vehicles, however much more ground is walked, and
@@ -851,8 +853,9 @@ end, nil, "Rebuild PB's navigation for this map (slow; the result is cached).")
 
 -- Queries ----------------------------------------------------------------------------------------
 
---- Nearest node to Pos (optionally restricted to a connected component). Returns id, distSqr.
-function Nav.Nearest(pos, comp)
+--- Nearest node to Pos (optionally restricted to a connected component, and to nodes Ok(pos, nodePos) accepts, tested
+--- only on a node closer than the best so far; with none accepted, the nearest). Returns id, distSqr.
+function Nav.Nearest(pos, comp, ok)
 	if not Nav.Ready or not Nav.InWorld(pos) then return end
 	local cx, cy = Cell(pos)
 	local best, bestD = nil, math.huge
@@ -868,7 +871,7 @@ function Nav.Nearest(pos, comp)
 							local n = bucket[i]
 							if not comp or nComp[n] == comp then
 								local d = nPos[n]:DistToSqr(pos)
-								if d < bestD then best, bestD = n, d end
+								if d < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, d end
 							end
 						end
 					end
@@ -883,10 +886,11 @@ function Nav.Nearest(pos, comp)
 		for n = 1, Nav.Count do
 			if not comp or nComp[n] == comp then
 				local d = nPos[n]:DistToSqr(pos)
-				if d < bestD then best, bestD = n, d end
+				if d < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, d end
 			end
 		end
 	end
+	if not best and ok then return Nav.Nearest(pos, comp) end
 
 	return best, bestD
 end
@@ -1113,14 +1117,14 @@ local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
 --- that does not is an island (kerbs, pads, fenced yards, a basin) and the vehicle joins the goal's piece at its node
 --- nearest the vehicle when that is within ISLAND_JOIN (live ws43: a base's large piece joined 19800 u away, a straight
 --- drive across the map).
-function Nav.Ends(from, to)
+function Nav.Ends(from, to, reach)
 	local g = Nav.Nearest(to)
 	local near, d
 	if g then
-		near, d = Nav.Nearest(from, Nav.Comp[g])
+		near, d = Nav.Nearest(from, Nav.Comp[g], reach)
 		if near and d < 900 * 900 then return near, g end
 	end
-	local s = Nav.Nearest(from)
+	local s = Nav.Nearest(from, nil, reach)
 	if not s then return nil, nil, "nonav" end
 	local own = Nav.Nearest(to, Nav.Comp[s])
 	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return s, own end
@@ -1136,7 +1140,7 @@ end
 
 local function Solve(req)
 	if not Nav.Ready then return nil, "nonav" end
-	local s, g, why = Nav.Ends(req.From, req.To)
+	local s, g, why = Nav.Ends(req.From, req.To, req.Opts and req.Opts.Reach)
 	if not s then return nil, why end
 	if not g then return nil, why end
 	if s == g then return { Nav.EndLeg(Nav.Pos[g], req.To) }, "ok" end
@@ -1150,6 +1154,12 @@ local function Solve(req)
 		ids = AStar(s, g, req.Avoid, 40000, o.Width, o.Mode, o.Seed, false, o.Water, o.Loss)
 	end
 	if not ids then return nil, "noroute" end
+	if o.Raw then -- every node (soldiers pull the string from where they stand: NC.WaypointPick)
+		local out, nPos = {}, Nav.Pos
+		for i = 1, #ids do out[i] = nPos[ids[i]] end
+		out[#out + 1] = Nav.EndLeg(nPos[ids[#ids]], req.To)
+		return out, "ok"
+	end
 	return Simplify(ids, req.From, req.To, o.Width), "ok"
 end
 

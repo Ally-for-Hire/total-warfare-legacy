@@ -86,7 +86,7 @@ return function(check, root)
 	check(e.WingPick(here, { w2, w3, w4, w5 }, mine, hostile) == nil, "wingman: none when every vehicle is busy, hostile or retreating")
 	local gx, gy = e.WingGoal({ x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 })
 	check(gx < 0 and math.abs(gy) > 100, "wingman: it keeps behind and beside the player")
-	check(Src("lua/pb/sv_intel.lua"):find("u.WingPly", 1, true) and Src("lua/pb/sv_commander.lua"):find("u.WingPly", 1, true)
+	check(Src("lua/pb/sv_intel.lua"):find("u.WingPly", 1, true) and Src("lua/pb/sv_commander.lua"):find("Commandable", 1, true)
 		and Src("lua/pb/cl_warmap.lua"):find('"pb_request_armor"', 1, true), "wingman: the general leaves it alone and the war map asks for it")
 	-- A spotted enemy is the escort's target for ATTACK_LIFE s while it lives; then it follows again.
 	local tgt = { Alive = true, Pos = Vector(900, 0, 0) }

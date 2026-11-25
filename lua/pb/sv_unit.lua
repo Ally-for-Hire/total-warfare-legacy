@@ -710,12 +710,15 @@ local function SideWet(x, y, z, a, len)
 	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
 	return Units.Wet(x + c * len * 0.5, y + s * len * 0.5, z) or Units.Wet(x + c * len, y + s * len, z)
 end
-local SdData, SdFrom, SdTo = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(), Vector()
+--- Whether the commander gives this vehicle orders: not on an errand (a crate run) and not in a player's wing. The one
+--- place this rule lives: the general, the commander and escort candidates all ask it.
+function Units.Commandable(u) return not u.WingPly and not u.Errand end
+local SdFrom, SdTo = Vector(), Vector()
+local SdData = { start = SdFrom, endpos = SdTo, mask = MASK_SOLID_BRUSHONLY, output = {} }
 --- Does the ground fall away (none within SHORT_DROP) halfway or at the end of a LEN u steer at A degrees from x, y, z?
 --- Past a bridge deck or a ledge the side probe sees only open air, the clearest way of all.
 function Units.SideDrop(x, y, z, a, len)
 	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
-	SdData.start, SdData.endpos = SdFrom, SdTo
 	for f = 0.5, 1, 0.5 do
 		SdFrom:SetUnpacked(x + c * len * f, y + s * len * f, z + 60)
 		SdTo:SetUnpacked(SdFrom.x, SdFrom.y, z - SHORT_DROP)

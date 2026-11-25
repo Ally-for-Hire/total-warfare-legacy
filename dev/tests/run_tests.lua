@@ -291,6 +291,18 @@ local function TopZ(p) local m = 0 for _, q in ipairs(p or {}) do m = math.max(m
 Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
 for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
 Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u legs (" .. (Straight and #Straight or 0) .. " waypoints)")
+-- Soldiers ask for every node (Raw) and pull the string themselves from where they stand (NC.WaypointPick): a 1000 u
+-- leg is straight only from the path's own line, and a squad beside it walked into the wall (ttt_office_nightfire).
+local RawPath
+Nav.Request({ 6 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) RawPath = p end, { Raw = true })
+for _ = 1, 5 do Tick() end
+Check(RawPath and #RawPath >= 18 and RawPath[#RawPath]:Distance(Vector(7600, 4000, 0)) < 1, "a raw foot path keeps every node (" .. (RawPath and #RawPath or 0) .. ")")
+-- A soldier's route starts at the nearest node he can walk to (Reach), not the nearest through a wall (office desks
+-- and glass: first waypoints 800-900 u off, in the next room).
+local Reached
+Nav.Request({ 7 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Reached = p end, { Raw = true, Reach = function(_, q) return q.x > 100 end })
+for _ = 1, 5 do Tick() end
+Check(RawPath and RawPath[1].x < 100 and Reached and Reached[1].x > 100, "a foot route starts at a node in reach (" .. (Reached and Reached[1].x or -1) .. ")")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
 -- Capture simulation ----------------------------------------------------------------------------
@@ -1229,7 +1241,19 @@ do
 			I, Lost = NC.WaypointPick(P, 2, { x = 150, y = 0, z = 0 }, 210, 0, Open)
 			Check(I == 3 and not Lost, "infantry waypoint: a passed one still counts as passed (" .. I .. ")")
 		end
-		-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
+		-- A squad with an order that has not moved 150 u in 30 s is stuck (the engine walk stopped at a wedge: alstoybarn's squads
+	-- sat 100-300 u short of their goals for whole runs). Moving resets the clock; a fighting squad is not stuck.
+	do
+		local Fresh, Rec = NC.Stuck(nil, Vector(0, 0, 0), 10)
+		Check(not Fresh and Rec.T == 10, "stuck: a squad with no record is not stuck and starts one")
+		local Still, Rec2 = NC.Stuck(Rec, Vector(20, 0, 0), 25)
+		Check(not Still and Rec2.T == 10, "stuck: 15 s and 20 u is not stuck yet, and the clock keeps running")
+		local Gone, Rec3 = NC.Stuck(Rec2, Vector(20, 0, 0), 41)
+		Check(Gone and Rec3 == Rec2, "stuck: 31 s within 150 u is stuck")
+		local Moved, Rec4 = NC.Stuck(Rec2, Vector(400, 0, 0), 41)
+		Check(not Moved and Rec4.T == 41, "stuck: moving 150 u or more restarts the clock")
+	end
+	-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
 		-- next floor and sent soldiers to a point upstairs (ttt_office_nightfire: floor 6208, legs at 6384).
 		local Top, Bottom = NC.LegProbe(6208, 6336)
 		Check(Top < 6336 and Top > 6208 + 40 and Bottom < 6208, "infantry: a leg's ground probe starts under the ceiling (" .. Top .. ")")
@@ -1892,6 +1916,30 @@ dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/combined_arms_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_why_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
+-- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose
+-- order was cleared elsewhere (a rearm, an errand's end, a sidestep) gets the general's next order again.
+do
+	local g = PB.General.New({ Name = "resend_t" })
+	local ent = {}
+	local zone = { Id = 9, Ent = ent }
+	local p = Vector(100, 100, 0)
+	local u = { Id = 77, Order = nil }
+	local out = {}
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 1, "general order: a new order is sent")
+	u.Order = { Type = "capture", Zone = ent, Pos = p }
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 1, "general order: the same order to a unit holding it is not sent again")
+	u.Order = nil
+	g:Order(out, u, "capture", zone, p, 0, nil)
+	Check(#out == 2, "general order: the same order to a unit whose order was cleared is sent again")
+	u.Order = { Type = "capture", Zone = ent, Pos = p }
+	u.Errand = true
+	g:Order(out, u, "retreat", zone, p, 0, nil)
+	Check(#out == 2, "general order: a unit on an errand is not sent orders (the commander does not take them)")
+	Check(PB.Units.Commandable({}) and not PB.Units.Commandable({ WingPly = true }) and not PB.Units.Commandable({ Errand = {} }), "units: one rule for who the commander orders")
+	u.Errand = nil
+end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)

@@ -28,6 +28,19 @@ return function(check, root)
 	local far = New(150)
 	far.Pos = Vector(-5000, 0, 0)
 	far:SetOrder({ Type = "capture", Zone = zone, Pos = goal })
+	-- Hold until change: the same order again (within 16 u) changes nothing: no repath and no reset of the stuck
+	-- counters; a different kind of order, or the same one forced, still repaths.
+	local repaths, orig = 0, uValue.Meta.Repath
+	local held = New(150)
+	held:SetOrder({ Type = "capture", Zone = zone, Pos = goal })
+	held.Repath = function(s, ...) repaths = repaths + 1 return orig(s, ...) end
+	held.StuckCount = 3
+	held:SetOrder({ Type = "capture", Zone = zone, Pos = goal + Vector(5, 0, 0) })
+	check(repaths == 0 and held.StuckCount == 3, "order: an identical order changes nothing (repaths " .. repaths .. ")")
+	held:SetOrder({ Type = "attack", Zone = zone, Pos = goal })
+	check(repaths == 1 and held.StuckCount == 3, "order: a different kind of order repaths; the same spot keeps the stuck counters")
+	held:SetOrder({ Type = "attack", Zone = zone, Pos = goal }, true)
+	check(repaths == 2, "order: a forced identical order repaths")
 	check(asked == 3, "platoon: a mate far from the start is not followed")
 	-- A crate runner (sv_drop.lua, u.Errand: generals leave it alone) that pulls back hurt or dry drops the errand, so its
 	-- side sends another and its general takes it back once it is rearmed; the runner's own drive keeps the errand.
