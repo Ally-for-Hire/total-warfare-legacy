@@ -66,11 +66,13 @@ end
 
 -- A war's bases stand up to most of the drivable area apart (sv_netcheck.lua WarSeparation): the auto zone count grows
 -- with the longest base-to-base distance past ZONE_REF_U, up to ZONE_SCALE_MAX times pb_zone_count (at most ZONE_MAX).
-local ZONE_REF_U, ZONE_SCALE_MAX, ZONE_MAX = 11000, 2, 26
+-- A small war (bases under ZONE_SMALL_U apart) has fewer zones in proportion, never none.
+local ZONE_REF_U, ZONE_SCALE_MAX, ZONE_MAX, ZONE_SMALL_U = 11000, 2, 26, 5000
 function Zones.WantCount(count, longest)
 	if count <= 0 then return 0 end
-	local scale = math.Clamp((longest or 0) / ZONE_REF_U, 1, ZONE_SCALE_MAX)
-	return math.min(ZONE_MAX, math.floor(count * scale + 0.5))
+	local scale = math.Clamp((longest or ZONE_REF_U) / ZONE_REF_U, 1, ZONE_SCALE_MAX)
+	if longest and longest < ZONE_SMALL_U then scale = longest / ZONE_SMALL_U end
+	return math.max(1, math.min(ZONE_MAX, math.floor(count * scale + 0.5)))
 end
 
 local function OutsideExclusions(pos, pad)
@@ -119,11 +121,13 @@ function Generate()
 	for _, b in ipairs(bases) do centroid:Add(b:GetPos()) end
 	centroid:Div(#bases)
 
-	local radius = PB.CV.ZoneRadius:GetFloat()
+	local exclusion = 0
+	for _, b in ipairs(bases) do exclusion = math.max(exclusion, b:GetExclusion()) end
+	local radius, pad, minSpacing = PB.NetCheck.ZoneFit(PB.CV.ZoneRadius:GetFloat(), longest > 0 and longest or math.huge, exclusion)
 	local candidates = {}
 	local stride = math.max(1, math.floor(nav.Count / 4000))
 	for n = 1, nav.Count, stride do
-		if compOf[n] == comp and OutsideExclusions(nav.Pos[n], radius) then
+		if compOf[n] == comp and OutsideExclusions(nav.Pos[n], pad) then
 			candidates[#candidates + 1] = nav.Pos[n]
 		end
 	end
@@ -143,7 +147,6 @@ function Generate()
 	-- Spread scale: farther-apart bases => more spread allowed.
 	local spread = 4000
 	for _, b in ipairs(bases) do spread = math.max(spread, b:GetPos():Distance(centroid)) end
-	local minSpacing = math.max(radius * 2.4, 1400)
 	-- Lanes: each pair of bases spans a band; a candidate pays for its offset from the nearest band beyond LaneW.
 	local lanes = {}
 	for i = 1, #bases do

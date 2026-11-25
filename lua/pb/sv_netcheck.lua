@@ -219,7 +219,46 @@ end
 --- Distance wanted between two opposing bases, from the size of the playable area (units): most of it (owner: wars
 --- are map-wide; capped at 8000 u, a war on a 30 000 u city stayed in one district). Small maps keep 3500..85 %.
 function NC.WarSeparation(extent)
-	return min(max(extent * 0.75, 3500), max(extent * 0.85, 1500))
+	return min(max(extent * 0.75, 3500), max(extent * 0.85, 400))
+end
+
+--- The way left from Pos along Path (waypoints from Idx on) to Goal, flat (x, y only); the straight line with no route.
+function NC.RouteLeft(pos, path, idx, goal)
+	local sum, x, y = 0, pos.x, pos.y
+	for i = idx or 1, path and #path or 0 do
+		local w = path[i]
+		sum, x, y = sum + math.sqrt((w.x - x) ^ 2 + (w.y - y) ^ 2), w.x, w.y
+	end
+	return sum + math.sqrt((goal.x - x) ^ 2 + (goal.y - y) ^ 2)
+end
+
+--- What Start a battle does: "new" places the armies, "running" turns the war already there into the battle, nil is
+--- no battle (not asked for, or a side is being added). Need: armies still to place.
+function NC.BattleStart(battle, add, need)
+	if not battle or add then return nil end
+	return need == 0 and "running" or "new"
+end
+
+--- The least gap PickSpots keeps between two bases that should stand Sep apart: over half of it, at least 1200 u, and
+--- less on a map too small for that (both bases must still fit).
+function NC.MinBaseGap(sep) return max(sep * 0.55, min(1200, sep * 0.8)) end
+
+-- War size follows map size: the playable extent (NC.Extent of the navigation's open ground, measured
+-- once navigation is ready: sv_war_place.lua War.MeasureMap) becomes the factor every cap is multiplied by (the
+-- governor's vehicle, soldier and squad caps; the zone count has its own curve in sv_zones.lua). A map of SCALE_REF
+-- units fights the war the settings describe; pb_map_scale 0 switches the factor off.
+NC.SCALE_REF, NC.SCALE_MIN, NC.SCALE_MAX = 10000, 0.25, 3
+NC.VEHICLE_MIN_EXTENT = 2500 -- below this there is no room to drive: the war is fought by infantry
+function NC.WarScale(extent)
+	if not NC.Finite(extent) or extent <= 0 then return 1 end
+	return min(max(extent / NC.SCALE_REF, NC.SCALE_MIN), NC.SCALE_MAX)
+end
+--- Whether a map of this extent has room for vehicles (an unmeasured map: yes).
+function NC.WarVehicles(extent) return not NC.Finite(extent) or extent <= 0 or extent >= NC.VEHICLE_MIN_EXTENT end
+--- Cap N under Scale, rounded, never under Floor (default 1); a cap of 0 stays 0.
+function NC.Scaled(n, scale, floor)
+	if n <= 0 then return 0 end
+	return max(floor or 1, math.floor(n * scale + 0.5))
 end
 
 --- Middle of the area covered by Cands (array of tables with x,y): where a new war is centred.
@@ -263,9 +302,83 @@ function NC.WarAxis(cands, cx, cy, half, rnd)
 	return good[(rnd or math.random)(#good)] or 0
 end
 
---- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between.
+--- Safe-zone radius for bases that end up Dist apart: the default, shrunk on small maps so zones still fit between
+--- (0.3 of the gap, at least 600 u), and under half the gap on a tiny one: there a 600 u radius covered the whole map,
+--- so no zone fitted and nobody ever stood outside their own base to be shot at.
 function NC.ExclusionFor(dist, default)
-	return min(default, max(600, dist * 0.3))
+	return min(default, max(min(600, dist * 0.4), dist * 0.3))
+end
+
+--- How a squad follows PB's path. Returns the distance at which a waypoint counts as passed and the distance to the
+--- target under which no path is asked. FootOnly (a map linked with a soldier's box, Nav.FootOnly): node by node and
+--- from close by, since a straight line there leaves the deck or meets a wall; otherwise long strides of Leg.
+function NC.PathStep(footOnly, leg)
+	if footOnly then return 210, 420 end
+	return 350, 2 * leg
+end
+
+--- The waypoint of Path a squad at Pos heads for, from I: past those within Done (flat), then the farthest of the next
+--- Look on its floor (within WAYPOINT_DZ) that Clear(pos, waypoint) can walk to straight, else I. Lost: not even I is
+--- in reach, so the squad should ask for a new path from where it stands.
+NC.WAYPOINT_DZ = 48
+function NC.WaypointPick(path, i, pos, done, look, clear)
+	local n, done2 = #path, done * done
+	while i < n and (path[i].x - pos.x) ^ 2 + (path[i].y - pos.y) ^ 2 < done2 do i = i + 1 end
+	for j = math.min(n, i + look), i + 1, -1 do
+		if math.abs(path[j].z - pos.z) < NC.WAYPOINT_DZ and clear(pos, path[j]) then return j, false end
+	end
+	return i, not clear(pos, path[i])
+end
+
+--- Where a squad of Size forms: around the first of Centers, on the first of Rings (radii), where Fit(x, y, z) gives
+--- at least one standing spot (a position, or nil). Returns those spots, none when nowhere fits.
+function NC.SquadSpots(centers, size, rings, fit)
+	local spots = {}
+	for _, c in ipairs(centers) do
+		for _, ring in ipairs(rings) do
+			for i = 1, size do
+				local a = i * 2 * math.pi / size
+				local p = fit(c.x + math.cos(a) * ring, c.y + math.sin(a) * ring, c.z)
+				if p then spots[#spots + 1] = p end
+			end
+			if #spots > 0 then return spots end
+		end
+	end
+	return spots
+end
+
+--- Whether crush damage to a soldier is dropped: it comes from a PB vehicle (ByVehicle) of a side his is not at war
+--- with (not Hostile).
+function NC.FriendlyCrush(crush, byVehicle, hostile)
+	return crush == true and byVehicle == true and not hostile
+end
+
+--- Whether a warhead landing on Target is safe to launch: neither Shooter nor any of Friends (positions) within Radius.
+function NC.BlastClear(target, shooter, friends, radius)
+	local r2 = radius * radius
+	local function Near(p)
+		local dx, dy, dz = p.x - target.x, p.y - target.y, p.z - target.z
+		return dx * dx + dy * dy + dz * dz < r2
+	end
+	if Near(shooter) then return false end
+	for i = 1, #friends do if Near(friends[i]) then return false end end
+	return true
+end
+
+--- The down-probe for a leg point's ground: its top and bottom. LegZ: the leg's height on the line to the goal;
+--- CeilingZ: what is over the leg at chest height, nil for nothing within reach (or the chest point is in the ground:
+--- a slope).
+function NC.LegProbe(legZ, ceilingZ, reach)
+	return ceilingZ and ceilingZ - 4 or legZ + (reach or 200), legZ - 400
+end
+
+--- Zone sizes that fit between bases Longest apart whose safe radius is Exclusion. Returns the capture radius (Radius,
+--- no more than 0.35 of the gap), the margin a zone keeps outside a safe radius (half of what is left before the
+--- midpoint, so the midpoint always qualifies) and the least distance between a zone and any base or other zone.
+function NC.ZoneFit(radius, longest, exclusion)
+	local r = min(radius, max(100, longest * 0.35))
+	local pad = min(r, max(0, longest * 0.5 - exclusion) * 0.5)
+	return r, pad, min(max(r * 2.4, 1400), longest * 0.45)
 end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).

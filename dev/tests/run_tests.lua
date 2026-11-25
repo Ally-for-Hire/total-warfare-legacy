@@ -92,6 +92,7 @@ dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_field.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_route.lua")
+dofile(Root .. "lua/pb/sv_netcheck.lua") -- zone sizes (NC.ZoneFit)
 dofile(Root .. "lua/pb/sv_zones.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
@@ -1168,8 +1169,103 @@ do
 	local Pts = NC.WantPoints(0, 0, 90, 2, 1000)
 	Check(#Pts == 2 and math.abs(Pts[1].y - 1000) < 1e-6 and math.abs(Pts[2].y + 1000) < 1e-6, "war: two armies are placed on opposite sides")
 	Check(NC.WarSeparation(100000) <= 85000 and NC.WarSeparation(4000) <= 3400 and NC.WarSeparation(4000) >= 1500, "war: separation scales with the map and stays inside it (map-wide, STATE 185)")
-	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(10, 2500) == 600, "war: safe radius shrinks on small maps")
+	-- Start a battle on a war that is already there (bases restored from a save, or a war begun earlier) turns that
+	-- war into the battle: it used to answer "a war is already running" and do nothing.
+	-- A vehicle's reach attempt measures the way left along its route, not the straight line: in a city the right route
+	-- runs around a block, gaining no straight-line ground for a while, and was thrown away as stalled while driven.
+	do
+		local p = { { x = 0, y = 0 }, { x = 1000, y = 0 }, { x = 1000, y = 1000 } }
+		local goal = { x = 0, y = 1000 }
+		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 2, goal) - 3000) < 1, "route left: to the next waypoint, the rest, then the goal")
+		Check(math.abs(NC.RouteLeft({ x = 500, y = 0 }, p, 2, goal) - 2500) < 1, "route left: shrinks while driving away from the goal")
+		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, nil, 1, goal) - 1000) < 1 and math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 9, goal) - 1000) < 1,
+			"route left: no route (or past its end) is the straight line")
+		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil and io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Basis = function() return me.Path end", 1, true) ~= nil, "route left: the reach probe uses it, measured along the current route")
+	end
+	Check(io.open(Root .. "lua/pb/sv_scheduler.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
+	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
+		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
+	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
+	-- An event battle keeps the map's own separation: the armies start far apart and drive to the fight (the approach
+	-- is part of the battle), so nothing shortens it.
+	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("PB.Battle", 1, true), "battle: armies start as far apart as in any war")
+	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(2000, 2500) == 600, "war: safe radius shrinks on small maps")
+	-- On a tiny map (bases a few hundred units apart) a 600 u radius covered the whole map: no zone fitted between the
+	-- bases and, with nobody ever outside their own base, nobody fired. The radius stays under half the gap.
+	Check(NC.ExclusionFor(400, 2500) <= 400 * 0.45 and NC.ExclusionFor(400, 2500) >= 100 and NC.ExclusionFor(1000, 2500) <= 450
+		and NC.ExclusionFor(1500, 2500) == 600, "war: on a tiny map the safe radius leaves ground between the bases (" .. NC.ExclusionFor(400, 2500) .. ")")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
+	-- Zones fit the gap: the capture radius, the margin outside a base's safe radius and the spacing between zones all
+	-- shrink with it, so the midpoint between two bases is always a candidate (bases 420 u apart got no zone at all).
+	do
+		local R, Pad, Gap = NC.ZoneFit(650, 20000, 2500)
+		Check(R == 650 and Pad == 650 and Gap == 1560, "zones: a big map keeps the configured sizes")
+		local Excl = NC.ExclusionFor(420, 2500)
+		R, Pad, Gap = NC.ZoneFit(650, 420, Excl)
+		Check(R >= 100 and R <= 420 * 0.4 and Excl + Pad < 210 and Gap < 210 and Pad >= 0, "zones: sizes fit a 420 u gap (" .. R .. ", " .. Pad .. ", " .. Gap .. ")")
+		R, Pad, Gap = NC.ZoneFit(650, 3000, NC.ExclusionFor(3000, 2500))
+		Check(R == 650 and 900 + Pad < 1500 and Gap < 1500, "zones: the midpoint of a 3000 u gap is a candidate")
+		-- Soldiers on a map linked on foot walk PB's path node by node (links a soldier's box passed), from close by:
+		-- a 450 u straight leg left the deck of ttt_roy_the_ship and nobody moved. A waypoint is still farther off
+		-- than the 200 u a soldier counts as arrived.
+		local Done, Near = NC.PathStep(true, 450)
+		local DoneOpen, NearOpen = NC.PathStep(false, 450)
+		Check(Done > 200 and Done <= 250 and Near <= 2 * Done and DoneOpen == 350 and NearOpen == 900, "infantry: path steps on a foot-linked map (" .. Done .. ", " .. Near .. ")")
+		-- A squad heads for the farthest of the next waypoints its soldiers can walk to straight (same floor), and asks
+		-- for a new path when not even the current one is in reach: squads that drifted off the line of their path were
+		-- sent back 465 u, or into the wall of the room beside the corridor (ttt_office_nightfire: 9 of 12 squads).
+		do
+			local P = { { x = 0, y = 0, z = 0 }, { x = 200, y = 0, z = 0 }, { x = 400, y = 0, z = 0 }, { x = 600, y = 0, z = 0 }, { x = 800, y = 0, z = 0 }, { x = 800, y = 400, z = 300 } }
+			local function Open() return true end
+			local function WallPast(x) return function(_, q) return q.x <= x end end
+			local I, Lost = NC.WaypointPick(P, 2, { x = 500, y = 0, z = 0 }, 210, 3, Open)
+			Check(I == 5 and not Lost, "infantry waypoint: skips ahead to the farthest in reach (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 2, { x = 500, y = 0, z = 0 }, 210, 3, WallPast(600))
+			Check(I == 4 and not Lost, "infantry waypoint: not past a wall (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 4, { x = 500, y = 0, z = 0 }, 210, 3, Open)
+			Check(I == 5 and not Lost, "infantry waypoint: not to one on another floor (" .. I .. ")")
+			I, Lost = NC.WaypointPick(P, 2, { x = 100, y = 300, z = 0 }, 210, 3, function() return false end)
+			Check(I == 2 and Lost, "infantry waypoint: none in reach asks a new path")
+			I, Lost = NC.WaypointPick(P, 2, { x = 150, y = 0, z = 0 }, 210, 0, Open)
+			Check(I == 3 and not Lost, "infantry waypoint: a passed one still counts as passed (" .. I .. ")")
+		end
+		-- A leg's ground is looked for under the ceiling over it: from 200 u up, indoors, the probe began above the
+		-- next floor and sent soldiers to a point upstairs (ttt_office_nightfire: floor 6208, legs at 6384).
+		local Top, Bottom = NC.LegProbe(6208, 6336)
+		Check(Top < 6336 and Top > 6208 + 40 and Bottom < 6208, "infantry: a leg's ground probe starts under the ceiling (" .. Top .. ")")
+		-- A squad forms on a ring in front of its base; in a cramped room that ring is inside the walls and the base
+		-- never fielded anyone (ttt_office_nightfire: one side had no squad all war). Tighter rings, then other
+		-- centers (the walkable node nearest the base), are tried before giving up.
+		local function Room(x, y, z) if math.abs(x - 1000) < 60 and math.abs(y) < 60 then return { x = x, y = y, z = z } end end
+		local Spots = NC.SquadSpots({ { x = 0, y = 0, z = 0 }, { x = 1000, y = 0, z = 0 } }, 4, { 90, 40 }, Room)
+		Check(#Spots == 4 and math.abs(Spots[1].x - 1000) <= 40, "infantry: a squad forms at the next center, on a tighter ring, when the first is walled in (" .. #Spots .. ")")
+		Check(#NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function(x, y, z) return { x = x, y = y, z = z } end) == 4
+			and #NC.SquadSpots({ { x = 0, y = 0, z = 0 } }, 4, { 90, 40 }, function() return nil end) == 0, "infantry: open ground uses the first ring; nowhere gives none")
+		-- An anti-tank soldier holds his launch when the warhead would land on him or his own side (cramped maps:
+		-- gm_bunker_escape lost 12 of 26 soldiers to their own missiles).
+		local T, Me = { x = 1000, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }
+		Check(NC.BlastClear(T, Me, { { x = 0, y = 50, z = 0 } }, 250) == true and NC.BlastClear(T, Me, { { x = 900, y = 0, z = 0 } }, 250) == false
+			and NC.BlastClear({ x = 200, y = 0, z = 0 }, Me, {}, 250) == false and NC.BlastClear(T, Me, {}, 250) == true,
+			"infantry: no launch onto a friend or from inside the blast")
+		-- A soldier is not crushed by a vehicle of a side his is not at war with (awm_bigcity: all 19 soldiers lost in
+		-- five minutes went under their own side's tracks where vehicles and squads form up). An enemy vehicle still
+		-- runs him over, and anything that is not a PB vehicle crushes as the game decides.
+		Check(NC.FriendlyCrush(true, true, false) == true and NC.FriendlyCrush(true, true, true) == false
+			and NC.FriendlyCrush(true, false, false) == false and NC.FriendlyCrush(false, true, false) == false, "infantry: no crushing by a friendly vehicle")
+		Check(io.open(Root .. "lua/pb/sv_factions.lua", "rb"):read("*a"):find("NetCheck.FriendlyCrush(", 1, true) ~= nil, "infantry: the soldier damage hook asks it")
+		Top, Bottom = NC.LegProbe(225, nil)
+		Check(Top == 225 + 200 and Bottom == 225 - 400, "infantry: open sky or a slope keeps the tall probe, about the leg's own height")
+		-- A base site is probed the same way: from 160 u up the probe began inside an indoor ceiling and every site in
+		-- a building read "no ground" (ttt_clue_se, md_ironsky_a6: no war could start).
+		Top, Bottom = NC.LegProbe(0, 120, 160)
+		local OpenTop = NC.LegProbe(0, nil, 160)
+		Check(Top == 116 and Bottom == -400 and OpenTop == 160 and io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("NC.LegProbe(", 1, true) ~= nil,
+			"war: a base site's ground is probed from under the ceiling")
+		-- And a vehicle spawn spot: from 300 u up the ray began above a mall's ceiling and landed on its roof, outside the
+		-- world, so every vehicle was recycled at once (gm_mall: out_of_world at z 225 by a base at z 2).
+		Check(io.open(Root .. "lua/pb/sv_vehicles.lua", "rb"):read("*a"):find("NetCheck.LegProbe(", 1, true) ~= nil,
+			"vehicles: a spawn spot's ground is probed from under the ceiling")
+	end
 
 	local Cands, Comps = {}, {}
 	for X = 0, 9 do for Y = 0, 9 do Cands[#Cands + 1] = { x = X * 1000, y = Y * 1000 } Comps[#Cands] = (X < 5) and 1 or 2 end end

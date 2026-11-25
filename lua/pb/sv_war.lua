@@ -31,6 +31,17 @@ function War.Blocked(facts)
 end
 
 --- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
+War.BATTLE_CHEST = 2500 -- a full treasury (sv_commander.lua MAX_POINTS)
+-- An event battle: both armies in mass (Gov.Mass) and paid for up front, so they deploy at once instead of trickling
+-- in on income.
+local function BeginBattle(ply)
+	PB.Battle = true
+	local all = PB.ActiveBases()
+	for _, b in ipairs(all) do b:SetPoints(War.BATTLE_CHEST) end
+	if PB.Notify then PB.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
+	Say(ply, "The battle is set: both armies deploy in full. " .. NC.Stance() .. " Hold C and open PB Command to join a side; pb_battlecam follows the fight.", false)
+end
+
 function War.Start(ply, args, fromPending)
 	if not IsValid(ply) then return end
 	local blocked = War.Facts and War.Blocked(War.Facts())
@@ -43,7 +54,9 @@ function War.Start(ply, args, fromPending)
 	if have + math.max(need, 0) > NC.MaxBases then
 		return Say(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. "). Use End war to start over.", true)
 	end
+	local battle = NC.BattleStart(args.battle == true, add, need)
 	if need == 0 then
+		if battle then return BeginBattle(ply) end
 		return Say(ply, "A war is already running. Press Join to pick a side, or Add another side.", false)
 	end
 
@@ -54,11 +67,19 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
 	end
 
+	if battle then PB.Battle = true end -- before placing, so the armies are sized as a battle's from the first plan
 	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
-	if not made then return Say(ply, err, true) end
+	if not made then
+		if battle then PB.Battle = nil end
+		return Say(ply, err, true)
+	end
 
 	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once zones exist
 	local all = PB.ActiveBases()
+	if battle then
+		BeginBattle(ply)
+		return made
+	end
 	if PB.Notify then PB.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
 	local camp = PB.Campaign and PB.Campaign.Load()
 	if camp and #camp.Sides > 0 and PB.Notify then PB.Notify(PB.Campaign.Summary(camp), Color(255, 220, 90)) end
@@ -88,6 +109,7 @@ end)
 --- All removes every base.
 function War.End(ply, all)
 	local n, kept = 0, 0
+	PB.Battle = nil
 	if PB.Campaign then pcall(PB.Campaign.EndDay) end -- the day goes on the campaign record before the bases go
 	for _, b in ipairs(PB.ActiveBases()) do
 		if all or (b.GetWarMade and b:GetWarMade()) then b:Remove() n = n + 1 else kept = kept + 1 end
@@ -99,11 +121,11 @@ function War.End(ply, all)
 	Say(ply, text, n == 0)
 end
 
-concommand.Add("pb_war_start", function(ply)
+concommand.Add("pb_war_start", function(ply, _, args)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
 	if not IsValid(host) or not PB.Allowed(ply, "edit") then return end
-	War.Start(host, { sides = 2 })
-end, nil, "Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war.")
+	War.Start(host, { sides = 2, battle = args[1] == "battle" })
+end, nil, "Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'pb_war_start battle' starts an event battle: pb_battle_mass times the armies, deployed at once.")
 
 concommand.Add("pb_war_end", function(ply, _, args)
 	local all = args[1] == "all"

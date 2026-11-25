@@ -143,7 +143,8 @@ function Meta:PickIn(outcome, exclude, priors)
 end
 
 --- Starts an attempt. Probe: { Progress = fn() -> number (lower = closer), Done = fn() -> bool, Gain = number, Stall = s,
---- Expected = s (overrides the prediction, e.g. distance / speed) }.
+--- Expected = s (overrides the prediction, e.g. distance / speed), Basis = fn() -> what Progress measures along (a
+--- route): when it changes the best is rebased, so a longer new route is not a stall }.
 function Meta:Begin(outcome, probe, now, exclude, priors)
 	local key, rnd, cause = self:Pick(outcome, exclude, priors)
 	local t = self.Tools[key] or {}
@@ -152,7 +153,7 @@ function Meta:Begin(outcome, probe, now, exclude, priors)
 	local ctx = tostring(outcome):match("(@.+)$") or ""
 	local chance = cause and self:Chance("fix:" .. cause .. ctx, key, rem and rem[key] and { [key] = rem[key] } or priors) or self:Chance(outcome, key, priors)
 	local try = setmetatable({ Brain = self, Outcome = outcome, Key = key, Random = rnd, Probe = probe, Started = now, Fix = cause,
-		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = chance }, TryMeta)
+		Deadline = now + min(max(exp * 2.5, t.Min or 10), t.Max or 180), Best = probe.Progress(), BestT = now, Chance = chance, Basis = probe.Basis and probe.Basis() }, TryMeta)
 	Brain.Stats.Begun = Brain.Stats.Begun + 1
 	return try
 end
@@ -163,6 +164,10 @@ function TryMeta:Step(now)
 	local p = self.Probe
 	if p.Done() then return self:Finish("done", now) end
 	local v = p.Progress()
+	if p.Basis then
+		local k = p.Basis()
+		if k ~= self.Basis then self.Basis, self.Best = k, max(self.Best, v) end
+	end
 	if v < self.Best - (p.Gain or 0) then self.Best, self.BestT = v, now end
 	if now - self.BestT > (p.Stall or 15) then return self:Finish("stalled", now) end
 	if now > self.Deadline then return self:Finish("expired", now) end

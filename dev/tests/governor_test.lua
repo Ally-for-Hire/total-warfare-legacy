@@ -32,6 +32,48 @@ return function(check, root)
 	check(g.MaxUnits() == 4 and g.MaxNPCs() == 12 and g.SpawnInterval() == 20, "governor: healthy, the configured caps")
 	PB.CV.MaxUnits = { GetInt = function() return 0 end }
 	check(g.MaxUnits() == 0, "governor: pb_max_units 0 means no vehicles (the floor of 1 is for scaled caps only)")
+	-- Map size (PB.MapScale, PB.MapVehicles; measured once navigation is ready): the caps follow it, pb_map_scale 0
+	-- turns that off, and the lag scale still applies on top.
+	local auto = true
+	PB.CV.MaxUnits, PB.CV.MapScale = { GetInt = function() return 4 end }, { GetBool = function() return auto end }
+	PB.CV.SquadsPerBase = { GetInt = function() return 2 end }
+	local savedScale, savedVeh = PB.MapScale, PB.MapVehicles
+	PB.MapScale, PB.MapVehicles = 3, true
+	-- Vehicles stop at Gov.VEHICLE_CEILING however big the map: ACF and the engine carry about six live vehicles
+	-- on any hardware. A big map's size shows in its soldiers, squads and zones.
+	check(g.MaxUnits() == 6 and g.MaxNPCs() == 36 and g.SquadsPerBase() == 6, "governor: a big map fields a big war (3x the infantry, vehicles to the ceiling: " .. g.MaxUnits() .. ")")
+	PB.CV.MaxUnits = { GetInt = function() return 10 end }
+	check(g.MaxUnits() == 10, "governor: a cap an admin set above the ceiling is used as set, not scaled further")
+	PB.CV.MaxUnits = { GetInt = function() return 4 end }
+	g.Scale = 0.5
+	check(g.MaxUnits() == 3, "governor: a lagging server still shrinks a big map's war")
+	g.Scale = 1
+	PB.MapScale = 0.25
+	check(g.MaxUnits() == 2 and g.SquadsPerBase() == 1 and g.MaxNPCs() == 3, "governor: a small map fields a small war: one vehicle a side, one squad a base")
+	PB.MapVehicles = false
+	check(g.MaxUnits() == 0 and g.SquadsPerBase() == 1, "governor: a map too small to drive on fields infantry only")
+	auto = false
+	check(g.MaxUnits() == 4 and g.SquadsPerBase() == 2 and g.MaxNPCs() == 12, "governor: pb_map_scale 0 uses the caps exactly as set")
+	-- An event battle (PB.Battle, pb_war_start battle): both armies in mass, fielded quickly. pb_battle_mass times the
+	-- vehicles, soldiers and squads, the gap between vehicle spawns divided by it; the lag scale still applies.
+	PB.CV.BattleMass = { GetFloat = function() return 3 end }
+	PB.CV.SpawnInterval = { GetFloat = function() return 20 end }
+	check(g.Mass() == 1 and math.abs(g.SpawnInterval() - 20) < 1e-6, "battle: an ordinary war is not massed")
+	PB.Battle = true
+	check(g.Mass() == 3 and g.MaxUnits() == 6 and g.MaxNPCs() == 36 and g.SquadsPerBase() == 6 and math.abs(g.SpawnInterval() - 20 / 3) < 1e-6,
+		"battle: three times the soldiers and squads, vehicles to the ceiling, fielded three times as fast (" .. g.MaxUnits() .. ")")
+	auto, PB.MapScale, PB.MapVehicles = true, 3, true
+	check(g.MaxUnits() == 6 and g.MaxNPCs() == 36 and g.SquadsPerBase() == 6, "battle: never more than the biggest map already fields (" .. g.MaxNPCs() .. ")")
+	PB.MapScale = 0.5
+	check(g.MaxUnits() == 6 and g.MaxNPCs() == 18, "battle: a small map's battle is its size times the mass (" .. g.MaxUnits() .. ", " .. g.MaxNPCs() .. ")")
+	PB.MapScale = 3
+	g.Scale = 0.5
+	check(g.MaxUnits() == 3, "battle: a lagging server still shrinks a battle")
+	g.Scale = 1
+	PB.MapVehicles = false
+	check(g.MaxUnits() == 0, "battle: a map too small to drive on stays infantry only")
+	PB.Battle, auto = nil, false
+	PB.MapScale, PB.MapVehicles = savedScale, savedVeh
 	PB.CV = savedCV
 	-- The scheduler's per-tick budget follows the scale (sv_scheduler.lua RunTick computes it before anything runs).
 	local savedBudget, savedEnabled = PB.CV.BudgetMs, PB.CV.Enabled

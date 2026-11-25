@@ -14,7 +14,11 @@ local HullTrace = { mask = MASK_SOLID, mins = Vector(-HULL_HALF, -HULL_HALF, 4),
 --- Dry, clear ground at (or just under/over) Pos no steeper than MinNz (default 0.9). Returns the ground position, or
 --- nil and why (NC.GroundWhy).
 local function Ground(pos, minNz)
-	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 160), pos - Vector(0, 0, 400)
+	-- From under whatever is over the spot (a ceiling: a site inside a building), else from 160 u up.
+	DownTrace.start, DownTrace.endpos = pos + Vector(0, 0, 8), pos + Vector(0, 0, 160)
+	local up = util.TraceLine(DownTrace)
+	local top, bottom = NC.LegProbe(pos.z, up.Hit and not up.StartSolid and up.HitPos.z or nil, 160)
+	DownTrace.start, DownTrace.endpos = Vector(pos.x, pos.y, top), Vector(pos.x, pos.y, bottom)
 	local r = util.TraceLine(DownTrace)
 	local why = NC.GroundWhy(r.Hit, r.HitSky, r.StartSolid, r.HitNormal.z, false, false, minNz or 0.9)
 	if why then return nil, why end
@@ -219,9 +223,22 @@ local function ScheduleZones()
 	timer.Simple(2.5, Try)
 end
 
+--- Measures the map once navigation is ready: PB.MapExtent (units across the open ground a war can use), PB.MapScale
+--- and PB.MapVehicles (sv_netcheck.lua NC.WarScale, NC.WarVehicles), which the governor's caps follow.
+function War.MeasureMap()
+	local cands = NavCandidates(nil, nil)
+	local extent = cands and #cands > 0 and NC.Extent(cands) or nil
+	PB.MapExtent, PB.MapScale, PB.MapVehicles = extent, NC.WarScale(extent), NC.WarVehicles(extent) and not PB.Nav.FootOnly
+	print(string.format("[PB] map size: %s u of open ground, war scale %.2f%s", extent and math.floor(extent) or "unmeasured", PB.MapScale,
+		PB.MapVehicles and "" or " (too small to drive on: infantry only)"))
+	return extent
+end
+hook.Add("PB_NavReady", "PB_MapScale", function() War.MeasureMap() end)
+
 --- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases). MapWide
 --- ("Start war"): the player's aim plays no part; the armies stand equidistant from the map's centre on NC.WarAxis.
 local function Place(ply, count, add, useNav, mapWide)
+	if useNav and PB.MapExtent == nil then War.MeasureMap() end
 	local existing = PB.ActiveBases()
 	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
 	local tr = ply:GetEyeTrace()
@@ -292,7 +309,7 @@ local function Place(ply, count, add, useNav, mapWide)
 	for pass = 1, #nzs + 1 do
 		local minNz = nzs[math.max(1, pass - 1)]
 		picked, relaxed = NC.PickSpots(cands, want, {
-			Comp = comps, Existing = anchors, MinSep = math.max(sep * 0.55, 1200), MaxChecks = pass == 1 and 200 or nil,
+			Comp = comps, Existing = anchors, MinSep = NC.MinBaseGap(sep), MaxChecks = pass == 1 and 200 or nil,
 			Valid = function(i)
 				local g, gwhy = Ground(cands[i], minNz)
 				if not g then fails[gwhy] = fails[gwhy] + 1 return false end

@@ -4,6 +4,8 @@
 return function(check)
 	local zones = PB.Zones
 	check(zones.WantCount and zones.WantCount(7, 6000) == 7, "zone scale: a small war keeps pb_zone_count")
+	local tiny = zones.WantCount(7, 1500)
+	check(tiny >= 1 and tiny <= 3 and zones.WantCount(7, 100) == 1 and zones.WantCount(7, 3000) < 7, "zone scale: a tiny war has a few zones, never none (" .. tiny .. ")")
 	check(zones.WantCount(7, 11000) == 7, "zone scale: up to the reference distance too")
 	local big = zones.WantCount(7, 22500)
 	check(big == 14, "zone scale: a bigcity-sized war gets twice as many fronts (" .. tostring(big) .. ")")

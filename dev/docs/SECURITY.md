@@ -206,6 +206,10 @@ squad and safe-zone defaults, the depot radius.
 | README: "Pastes are attributed to the base's placer"; PBState.OwnerSID (the placer's SteamID64) was written in three places and read nowhere | A stored player identifier with no use, and a stale claim | The writes and the PlayerSpawnedSENT hook are removed; README states the vehicles are world-owned (STATE 446). |
 | Workshop draft pointed server owners at dev/docs/REFERENCE.md "in the addon folder" | The package holds no docs | `find pb_` in the console (STATE 445). |
 
+Also read and correct as written (2026-11-24): the ten field tips (War.TIPS): field repair once a minute
+(R.FIELD_EVERY 60), salvage on foot within D.SALVAGE_R, the officer's warm tint, and every command they name
+(tips_test already requires each to exist). The setting help texts were checked in STATE 406.
+
 ## Still to audit
 
 Nothing open offline. What is left needs the game: RELEASE.md, "Live checklist".

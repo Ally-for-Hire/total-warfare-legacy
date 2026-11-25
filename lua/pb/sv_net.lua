@@ -273,7 +273,7 @@ Commands.base_join = function(ply, args)
 end
 
 Commands.war_start = function(ply, args)
-	PB.War.Start(ply, { sides = NC.Int(args.sides, 2, 4, 2), add = args.add == true })
+	PB.War.Start(ply, { sides = NC.Int(args.sides, 2, 4, 2), add = args.add == true, battle = args.battle == true })
 end
 
 Commands.war_end = function(ply) PB.War.End(ply) end

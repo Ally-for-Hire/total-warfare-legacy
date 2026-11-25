@@ -286,6 +286,12 @@ end)
 local FLING_MAX = 3000
 hook.Add("EntityTakeDamage", "PB_SoldierDamage", function(ent, dmg)
 	if not ent.PB_Squad then return end
+	-- Vehicles and squads of a side form up and travel together: its own tracks do not kill its soldiers.
+	if dmg:IsDamageType(DMG_CRUSH) then
+		local by = PBOwner(dmg:GetInflictor()) or PBOwner(dmg:GetAttacker())
+		local unit = IsValid(dmg:GetInflictor()) and dmg:GetInflictor().PB_Unit or IsValid(dmg:GetAttacker()) and dmg:GetAttacker().PB_Unit
+		if PB.NetCheck.FriendlyCrush(true, unit ~= nil and by ~= nil, by ~= nil and PB.BasesHostile(by, ent.PB_Squad.Base)) then return true end
+	end
 	if ent.PB_ACFTick and ent.PB_ACFTick == engine.TickCount() then
 		ent.PB_ACFTick = nil
 		dmg:ScaleDamage(PB.CV.SoldierACFDamage:GetFloat())

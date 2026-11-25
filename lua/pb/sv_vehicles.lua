@@ -317,6 +317,17 @@ local EXIT_OFFSETS = { 0, 45, -45 }
 local NAV_REACH = 1500
 local DownTr = {}
 local DownData = { output = DownTr, mask = MASK_SOLID_BRUSHONLY }
+local UpTr = {}
+local UpData = { output = UpTr, mask = MASK_SOLID_BRUSHONLY }
+local SPOT_REACH = 300
+--- Where a spot's down ray starts: SPOT_REACH up, or just under a ceiling lower than that (a ray begun above a roof
+--- lands on it, outside the world).
+local function SpotTop(p)
+	UpData.start, UpData.endpos = p + Vector(0, 0, 40), p + Vector(0, 0, SPOT_REACH)
+	util.TraceLine(UpData)
+	return PB.NetCheck.LegProbe(p.z, UpTr.Hit and not UpTr.StartSolid and UpTr.HitPos.z or nil, SPOT_REACH)
+end
+V.SpotTop = SpotTop -- the debug overlay draws the same rays
 
 --- Clear spots on rings around Center (up to 5, best first by the ray order); onNav(p) -> ok, node filters them. A spot
 --- that has trapped vehicles (V.Spot shunned: estimate under SPOT_SHUN) does not count toward the five, so the search
@@ -333,7 +344,7 @@ local function RaySpots(center, footprint, facing, filter, onNav, nav)
 			-- 0, +30, -30, +60, -60 ... degrees around the preferred facing
 			local yaw = facing + math.ceil(i / 2) * step * (i % 2 == 0 and 1 or -1)
 			local p = center + Angle(0, yaw, 0):Forward() * dist
-			DownData.start = p + Vector(0, 0, 300)
+			DownData.start = Vector(p.x, p.y, SpotTop(p))
 			DownData.endpos = p - Vector(0, 0, 800)
 			util.TraceLine(DownData)
 			local down = DownTr

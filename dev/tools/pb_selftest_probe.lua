@@ -157,8 +157,9 @@ hook.Add("EntityRemoved", "PBTest_Removed", function(Ent)
 			table.concat(Parts, " "), (debug.traceback("", 2) or ""):gsub("\n", " <"))
 	end
 end)
--- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side.
-hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
+-- Infantry team kills: the attacker (a soldier, or a part of a vehicle) is on the dead soldier's side. PB_NPCKilled, not
+-- OnNPCKilled: PB's own listener there returns a value (no kill feed for soldiers), which ends the hook call.
+hook.Add("PB_NPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
 	local Sq = NPC.PB_Squad
 	if not Sq then return end
 	local function SideOf(E)
@@ -173,6 +174,9 @@ hook.Add("OnNPCKilled", "PBTest_TeamKill", function(NPC, Att, Inf)
 		local Key = "tk_" .. (IsValid(Att) and Att:GetClass() or "none") .. "_" .. (IsValid(Inf) and Inf:GetClass() or "none")
 		C[Key] = (C[Key] or 0) + 1
 	end
+	-- Soldiers lost to the other side (an infantry-only war fires no ACF gun: this is its sign of a fight).
+	C.inf_lost = (C.inf_lost or 0) + 1
+	if S and PB.BasesHostile(S, Sq.Base) then C.inf_lost_enemy = (C.inf_lost_enemy or 0) + 1 end
 end)
 hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	-- kills_all: vehicle kills plus deaths whose last damage came from infantry rockets/missiles (credited to no unit).
@@ -301,16 +305,26 @@ local function Sample()
 	local Squads = {}
 	for _, S in ipairs(PB.Infantry and PB.Infantry.All() or {}) do
 		local Alive, Gap, Engaged = 0, 0, 0
+		local Who
 		for _, N in ipairs(S.Members) do
 			if IsValid(N) then
 				Alive = Alive + 1
+				-- The first living member: where it is, whether it stands in something, what it is doing, where it was told to go.
+				if not Who then
+					local P = N:GetPos()
+					local Tr = util.TraceHull({ start = P + Vector(0, 0, 4), endpos = P + Vector(0, 0, 4), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 60), mask = MASK_NPCSOLID, filter = N })
+					Who = string.format("%s %d,%d,%d %s%s sched %s goal %s leg %s", N:GetClass(), P.x, P.y, P.z, N:IsOnGround() and "ground" or "air",
+						Tr.StartSolid and (" IN " .. tostring(Tr.Entity)) or "", tostring(N.GetCurrentSchedule and N:GetCurrentSchedule() or "?"),
+						N.PB_Goal and string.format("%d,%d,%d", N.PB_Goal.x, N.PB_Goal.y, N.PB_Goal.z) or "none",
+						N.PB_Leg and string.format("%d,%d,%d", N.PB_Leg.x, N.PB_Leg.y, N.PB_Leg.z) or "none")
+				end
 				if S.Escort and S.Escort.Pos then Gap = math.max(Gap, N:GetPos():Distance(S.Escort.Pos)) end
 				if IsValid(N:GetEnemy()) then Engaged = Engaged + 1 end
 			end
 		end
 		Squads[#Squads + 1] = { id = S.Id, base = IsValid(S.Base) and S.Base:GetFactionName() or "?", kind = S.Kind, alive = Alive,
 			escort = S.Escort and S.Escort.Entry.Name or nil, gap = math.Round(Gap), engaged = Engaged, order = S.Order and S.Order.Type or nil,
-			focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
+			who = Who, focus = PlanFocus[S.Base] or nil, eply = S.EscortPly ~= nil or nil, role = S.Role, foe_d = FoeD(S) }
 	end
 	local Aggro = {}
 	local Bot = player.GetBots()[1]
@@ -430,6 +444,21 @@ local function Finish(Reason)
 			Notes[#Notes + 1] = string.format("  world: zones=%d threats=%d units=%d; zone1 owner=%s enemy=%s utility=%s", #W.Zones, #(W.Threats or {}), #(W.Units or {}),
 				tostring(Z1 and Z1.Owner), tostring(Z1 and Z1.Enemy), tostring(U))
 		else Notes[#Notes + 1] = "  world: error " .. tostring(W) end
+		-- Each squad: its order, how far it still is from it, and its path progress ("never ordered" against "cannot reach").
+		for _, Sq in ipairs(PB.Infantry and PB.Infantry.ForBase and PB.Infantry.ForBase(B) or {}) do
+			local O, P = Sq.Order, Sq.Pos
+			local Goal = O and O.Pos
+			Notes[#Notes + 1] = string.format("  squad %s %s: %d alive at %s, order %s, %s u from it, path %s/%s, home %.0f u",
+				tostring(Sq.Id), tostring(Sq.Role), #(Sq.Members or {}), P and string.format("%.0f,%.0f,%.0f", P.x, P.y, P.z) or "?",
+				O and tostring(O.Type) or "none", (P and Goal) and string.format("%.0f", P:Distance(Goal)) or "?",
+				tostring(Sq.PathI), tostring(Sq.Path and #Sq.Path), P and P:Distance(B:GetPos()) or -1)
+			local Wp = Sq.Path and Sq.Path[Sq.PathI or 1]
+			if P and Wp then -- what stands between the squad and its next waypoint, for a soldier's hull
+				local Tr = util.TraceHull({ start = P + Vector(0, 0, 20), endpos = Wp + Vector(0, 0, 20), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 52), mask = MASK_NPCSOLID, filter = Sq.Members })
+				Notes[#Notes + 1] = string.format("    next waypoint %.0f,%.0f,%.0f (%.0f u): blocked %s by %s at %.0f%%", Wp.x, Wp.y, Wp.z, P:Distance(Wp),
+					tostring(Tr.Hit), Tr.HitWorld and "world" or IsValid(Tr.Entity) and Tr.Entity:GetClass() or "-", Tr.Fraction * 100)
+			end
+		end
 	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
 	for _, U in ipairs(PB.Units and PB.Units.All() or {}) do C.muzzle_blocked = C.muzzle_blocked + (U.MuzzleBlocked or 0) end
@@ -438,6 +467,14 @@ local function Finish(Reason)
 	local VS = PB.VNav and PB.VNav.Stats or {}
 	C.vnav_ready, C.vnav_searches, C.vnav_fallbacks, C.vnav_build_s = PB.VNav and PB.VNav.Ready and 1 or 0, VS.Searches or 0, VS.Fallbacks or 0, VS.BuildS and math.floor(VS.BuildS) or -1
 	C.pp_rejected = PB.ACFGuards and PB.ACFGuards.CPPISwallowed or 0 -- owner-less parts a prop protection addon rejected (kept world-owned)
+	-- Map size and what the war fielded on it (war size follows map size: sv_war_place.lua War.MeasureMap).
+	C.map_extent, C.map_scale, C.map_vehicles = math.floor(PB.MapExtent or -1), PB.MapScale or -1, PB.MapVehicles == false and 0 or 1
+	C.cap_units, C.cap_npcs, C.cap_squads = PB.Gov.MaxUnits(), PB.Gov.MaxNPCs(), PB.Gov.SquadsPerBase()
+	C.end_bases, C.end_zones, C.end_units = #PB.ActiveBases(), #PB.Zones.All(), PB.Units.Count()
+	C.end_squads, C.end_npcs = PB.Infantry and #PB.Infantry.All() or 0, PB.Infantry and PB.Infantry.NPCCount() or 0
+	C.nav_nodes, C.nav_source = PB.Nav.Count or 0, tostring(PB.Nav.Source)
+	local Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or {}
+	if #Missing > 0 then Notes[#Notes + 1] = "missing part classes: " .. table.concat(Missing, ", ") end
 	if Job.duel then Log("duel result role=%s comp=%s kills=%d [%s] squad=%s", Job.duel, tostring(Duel.Squad and Duel.Squad.Comp), #Duel.Kills, table.concat(Duel.Kills, " "), not Duel.Squad and "never_spawned" or Duel.Wiped and string.format("wiped@%.0fs", Duel.Wiped) or string.format("%d/%d alive", #Duel.Squad.Members, Duel.Size)) end
 	if Done then return end
 	Done = true
@@ -466,7 +503,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and PB.MapVehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -583,7 +620,7 @@ local function Setup()
 			Tries = Tries + 1
 			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
 			Ply:SetPos(A + Vector(0, 0, 16))
-			local Made = PB.War.Start(Ply, { sides = 2 })
+			local Made = PB.War.Start(Ply, { sides = 2, battle = Job.battle and true or nil })
 			local Info = {}
 			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
 			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #PB.ActiveBases())

@@ -253,6 +253,7 @@ end
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
 --- (default: the role's squad size). Returns the squad or nil.
+local SQUAD_RINGS = { 90, 40 }
 function Inf.SpawnSquad(base, at, role, count)
 	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
@@ -265,15 +266,19 @@ function Inf.SpawnSquad(base, at, role, count)
 	local intel = PB.Intel and PB.Intel.For and PB.Intel.For(base)
 	Inf.ComposeAT(squad, intel and PB.ATAim.ThreatMix(intel:Threats(CurTime()))) -- nil mix: compose on first contact
 
-	local center = at or base:GetPos() + base:GetForward() * 220
-	for i = 1, size do
-		local off = Angle(0, i * (360 / size), 0):Forward() * 90
-		local tr = util.TraceHull({ start = center + off + Vector(0, 0, 40), endpos = center + off - Vector(0, 0, 200),
-			mins = Vector(-16, -16, 0), maxs = Vector(16, 16, 72), mask = MASK_NPCSOLID })
-		if tr.Hit and not tr.StartSolid then
-			local npc = SpawnSoldier(squad, squad.Kind, tr.HitPos + Vector(0, 0, 2), i)
-			if npc then squad.Members[#squad.Members + 1] = npc end
-		end
+	-- In front of the base; where that is walled in (a room), around the walkable node nearest the base.
+	local centers = { at or base:GetPos() + base:GetForward() * 220 }
+	local near = not at and PB.Nav.Ready and PB.Nav.Nearest(base:GetPos())
+	if near then centers[2] = PB.Nav.Pos[near] end
+	local hull = { mins = Vector(-16, -16, 0), maxs = Vector(16, 16, 72), mask = MASK_NPCSOLID }
+	local spots = PB.NetCheck.SquadSpots(centers, size, SQUAD_RINGS, function(x, y, z)
+		hull.start, hull.endpos = Vector(x, y, z + 40), Vector(x, y, z - 200)
+		local tr = util.TraceHull(hull)
+		return tr.Hit and not tr.StartSolid and tr.HitPos or nil
+	end)
+	for i, p in ipairs(spots) do
+		local npc = SpawnSoldier(squad, squad.Kind, p + Vector(0, 0, 2), i)
+		if npc then squad.Members[#squad.Members + 1] = npc end
 	end
 	if #squad.Members == 0 then return end
 	squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
@@ -388,8 +393,9 @@ end
 
 --- Rifle squads Base keeps alive: pb_squads_per_base plus its war squads plus one per carrier with no squad
 --- (PBState.EmptyCarriers, counted each plan), never past WAR_MAX_SQUADS (0 stays 0).
+local function SquadsPerBase() return PB.Gov and PB.Gov.SquadsPerBase and PB.Gov.SquadsPerBase() or PB.CV.SquadsPerBase:GetInt() end
 function Inf.RifleCap(base)
-	local cap = PB.CV.SquadsPerBase:GetInt()
+	local cap = SquadsPerBase()
 	if cap <= 0 then return 0 end
 	local st = base.PBState
 	local free, empty = st and st.FreeSlots or 0, st and st.EmptyCarriers or 0
@@ -409,7 +415,7 @@ end
 function Inf.NPCCap()
 	local gov = PB.Gov
 	local cap = gov and gov.MaxNPCs() or PB.CV.MaxNPCs:GetInt()
-	local per, size, extra = math.max(PB.CV.SquadsPerBase:GetInt(), 0), PB.CV.SquadSize:GetInt(), 0
+	local per, size, extra = math.max(SquadsPerBase(), 0), PB.CV.SquadSize:GetInt(), 0
 	for _, b in ipairs(PB.ActiveBases()) do extra = extra + (Inf.RifleCap(b) - per) * size end
 	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
 end
@@ -425,7 +431,7 @@ function Inf.Produce(base, squads, now)
 	local atPrice, points = PB.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- War squads (Inf.RifleCap past pb_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
-	local warAT = base.PBState.WarAT and rifleCap - math.max(PB.CV.SquadsPerBase:GetInt(), 0) or 0
+	local warAT = base.PBState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
 	local role, price
 	if teams < PB.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice

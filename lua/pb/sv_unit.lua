@@ -710,10 +710,25 @@ local function SideWet(x, y, z, a, len)
 	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
 	return Units.Wet(x + c * len * 0.5, y + s * len * 0.5, z) or Units.Wet(x + c * len, y + s * len, z)
 end
---- The side to steer off water ahead (degrees, +40 left first, or -40) that is dry out to LEN u, and whether either is.
+local SdData, SdFrom, SdTo = { mask = MASK_SOLID_BRUSHONLY, output = {} }, Vector(), Vector()
+--- Does the ground fall away (none within SHORT_DROP) halfway or at the end of a LEN u steer at A degrees from x, y, z?
+--- Past a bridge deck or a ledge the side probe sees only open air, the clearest way of all.
+function Units.SideDrop(x, y, z, a, len)
+	local c, s = math_cos(math_rad(a)), math.sin(math_rad(a))
+	SdData.start, SdData.endpos = SdFrom, SdTo
+	for f = 0.5, 1, 0.5 do
+		SdFrom:SetUnpacked(x + c * len * f, y + s * len * f, z + 60)
+		SdTo:SetUnpacked(SdFrom.x, SdFrom.y, z - SHORT_DROP)
+		local o = util.TraceLine(SdData)
+		if not (o or SdData.output).Hit then return true end
+	end
+	return false
+end
+--- The side to steer off water ahead (degrees, +40 left first, or -40) that is dry and has ground out to LEN u, and
+--- whether either is.
 function Units.DrySide(x, y, z, yaw, len)
 	for _, side in ipairs(AVOID_SIDES) do
-		if not SideWet(x, y, z, yaw + side, len) then return side, true end
+		if not SideWet(x, y, z, yaw + side, len) and not Units.SideDrop(x, y, z, yaw + side, len) then return side, true end
 	end
 	return 40, false
 end
@@ -784,6 +799,7 @@ function Unit:SlowProbe(now)
 					util_TraceHull(ProbeData)
 					local frac = ProbeOut.Fraction
 					if not self.Amphibious and SideWet(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- round a wall, not into a lake
+					if Units.SideDrop(self.Pos.x, self.Pos.y, self.Pos.z, yaw0 + side, len) then frac = frac * WALL_WET_PENALTY end -- nor off a bridge or a ledge
 					if frac > bestFrac then best, bestFrac = side, frac end
 				end
 				self.AvoidBias, self.AvoidUntil = best, now + 1.2
