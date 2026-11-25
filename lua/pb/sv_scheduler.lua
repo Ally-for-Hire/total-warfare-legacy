@@ -257,5 +257,6 @@ concommand.Add("pb_status", function(ply)
 	local message = string.format("[PB] avg %.3f ms/tick, p99 %.3f ms, peak %.3f ms, jobs %d, units %d, nav %s (%d nodes)",
 		s.AvgMs, Sched.Percentile(0.99), s.PeakMs, #Sched.Jobs, PB.Units and PB.Units.Count() or 0,
 		PB.Nav and PB.Nav.Source or "?", PB.Nav and PB.Nav.Count or 0)
+	if PB.Battle and PB.Gov.Mass then message = message .. string.format(", event battle x%g", PB.Gov.Mass()) end
 	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, message) else print(message) end
 end, nil, "Print PB's tick cost, jobs, units and navigation state.")

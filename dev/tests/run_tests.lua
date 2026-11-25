@@ -1182,6 +1182,7 @@ do
 			"route left: no route (or past its end) is the straight line")
 		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil, "route left: the reach probe uses it")
 	end
+	Check(io.open(Root .. "lua/pb/sv_scheduler.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
 	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
 		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
 	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
