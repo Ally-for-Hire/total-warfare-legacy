@@ -458,6 +458,14 @@ local function Finish(Reason)
 				Notes[#Notes + 1] = string.format("    next waypoint %.0f,%.0f,%.0f (%.0f u): blocked %s by %s at %.0f%%", Wp.x, Wp.y, Wp.z, P:Distance(Wp),
 					tostring(Tr.Hit), Tr.HitWorld and "world" or IsValid(Tr.Entity) and Tr.Entity:GetClass() or "-", Tr.Fraction * 100)
 			end
+			local M1 = Sq.Members and Sq.Members[1]
+			if IsValid(M1) then -- the engine's view of the squad's first soldier: where, schedule, last move goal and leg
+				local sch = M1.GetCurrentSchedule and M1:GetCurrentSchedule() or -1
+				local P1 = M1:GetPos()
+				Notes[#Notes + 1] = string.format("    soldier: at %.0f,%.0f,%.0f schedule %s, goal %s, leg %s, next think in %.1f s",
+					P1.x, P1.y, P1.z, tostring(sch), M1.PB_Goal and string.format("%.0f,%.0f", M1.PB_Goal.x, M1.PB_Goal.y) or "nil",
+					M1.PB_Leg and string.format("%.0f,%.0f", M1.PB_Leg.x, M1.PB_Leg.y) or "nil", (Sq.NextThink or 0) - CurTime())
+			end
 		end
 	end
 	C.muzzle_blocked = 0 -- shots held because the muzzle trace hit the world short of the aim point (living units only)
