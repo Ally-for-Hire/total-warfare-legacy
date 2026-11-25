@@ -139,6 +139,47 @@ function Style.Mix(seed, opts)
 	return g
 end
 
+-- Vehicle classes (VEHICLE_GEN.md G7): a class is a template over a mixed design. Its genes replace the mix's (jittered
+-- about 6%), so a design keeps its school's styling (slopes, skirts, kit) and takes the class's proportions and parts.
+-- troops: seats in a rear compartment; remote: a weapon station with nobody in it; twin, radar: anti-aircraft guns either
+-- side of the turret and their radar; rearTurret: the gun house at the back of the hull.
+Style.CLASSES = {
+	tank = {},
+	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
+		lift = 0, gun = 100, zc = 0, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", autoload = true, unmanned = false,
+		deckFront = true, troops = 6 },
+	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 9, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
+		deckFront = true, troops = 8 },
+	spg = { Hy = -4, glacis = 60, tt = "slab", tW = 46, tH = 30, tF = 46, tR = 56, taper = 0.15, rake = 2, tSide = 3, lift = 0,
+		gun = 240, cheek = 0, bbox = 0, collar = 0, addon = "none", autoload = false, unmanned = false, deckFront = true,
+		rearTurret = true },
+	aa = { tt = "slab", tW = 36, tH = 24, tF = 30, tR = 40, taper = 0.2, rake = 2, lift = 0, gun = 110, cheek = 0, bbox = 0,
+		addon = "none", autoload = true, unmanned = false, twin = true, radar = true },
+}
+Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
+
+--- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
+--- to "tank". Deterministic for a seed.
+function Style.Vehicle(seed, opts)
+	opts = opts or {}
+	local g = Style.Mix(seed, opts)
+	local name = opts.class or "tank"
+	local class = Style.CLASSES[name]
+	local keys = {}
+	for k in pairs(class) do keys[#keys + 1] = k end
+	table.sort(keys) -- a fixed order, so the jitter draws are the same every run
+	local r = Rng(seed * 7 + 3)
+	for _, k in ipairs(keys) do
+		local v = class[k]
+		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + r() * 0.12) end
+		g[k] = v
+	end
+	if class.rearTurret then g.zc = g.z0 + g.tR + 6 end
+	g.class = name
+	return g
+end
+
 -- Control points ------------------------------------------------------------------------------------------------------
 -- Hull section: { z, bottom y, roof y, half-width at the track guard, half-width at the roof }.
 -- Turret section: { z, half-width low, half-width high, y low, y high }.
@@ -257,6 +298,7 @@ function Style.Shape(g, tier)
 		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", zf, zf + cheek, mant / 2 + 1, front[3], y0 + 1, front[5]) end
 		if bbox > 0 then Vol("bustle", zr - bbox, zr + 2, 0, w * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
+	if g.radar and tier >= 1 then Vol("radar", zr + 4, zr + 18, 0, 6, y1, y1 + 14) end -- the search radar on the turret roof
 	local smk
 	if g.tt == "dome" then smk = -9 else smk = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
 	local tValue = {
@@ -266,6 +308,7 @@ function Style.Shape(g, tier)
 	return {
 		hull = hull, tur = tur, T = tValue, Hy = hy, wedges = wedges, barrel = barrel, W = hW, z0 = z0, z1 = z1,
 		lowW = hullLow, guard = guard, TurY = y0, vols = vols,
+		gunX = g.twin and rw + 4 or 0, -- twin guns sit either side of the turret
 		noseY = (l[2] + min(l[3], guard)) / 2,
 		mant = mant,
 		roofZ = tier == 0 and z1 or z1 - gl,
@@ -333,17 +376,16 @@ function Style.Silhouette(g, tier)
 		local topHalf = -1
 		if hs then topHalf = max(shape.lowW, hs[4], hs[5]) end
 		if ts then topHalf = max(topHalf, ts[2], ts[3]) end
-		if gun then topHalf = max(topHalf, GUN_R) end
 		for xi = 1, NX do
 			local x = GRID.x0 + (xi - 0.5) * CELL
-			top[(zi - 1) * NX + xi] = abs(x) <= topHalf
+			top[(zi - 1) * NX + xi] = abs(x) <= topHalf or (gun and abs(abs(x) - shape.gunX) <= GUN_R)
 		end
 	end
 	for yi = 1, NY do
 		local y = GRID.y0 + (yi - 0.5) * CELL
 		for xi = 1, NX do
 			local x = GRID.x0 + (xi - 0.5) * CELL
-			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or x * x + (y - gy) ^ 2 <= GUN_R * GUN_R
+			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or (abs(x) - shape.gunX) ^ 2 + (y - gy) ^ 2 <= GUN_R * GUN_R
 		end
 	end
 	-- the separate volumes: boxes, marked straight into each view

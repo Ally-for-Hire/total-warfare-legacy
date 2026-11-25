@@ -2488,6 +2488,62 @@ do
 	local mob = Style.Mix(9, { doctrine = "mobility" })
 	Check(mob.wheels >= 5 and mob.doctrine == "mobility" and mob.ref:find("mobility-first", 1, true) ~= nil,
 		"doctrine: a design records its doctrine and keeps at least five road wheels")
+
+	-- Vehicle classes (VEHICLE_GEN.md G7): each class fits its parts, takes fittings, and its silhouettes stand apart from
+	-- the tanks' (further from them than tanks are from each other).
+	local N, sil, classBad = 20, {}, {}
+	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
+	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		sil[c] = {}
+		for seed = 1, N do
+			local g, shape, parts, why = Layout.Fit(Style.Vehicle(seed, { class = c }), 2)
+			if why then classBad[#classBad + 1] = c .. seed .. " " .. why end
+			local ctx = PB.Mount.Context(Style.Boxes(shape))
+			local down = { x = 0, y = -1, z = 0 }
+			local w1 = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
+			local w2 = PB.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
+				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 } }, down)
+			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
+			sil[c][seed] = Style.Silhouette(g, 2)
+		end
+	end
+	Check(#classBad == 0, "class: every class fits its parts and mounts a hatch and stowage (" .. table.concat(classBad, "; ", 1, math.min(#classBad, 5)) .. ")")
+	local function MeanD(a, b)
+		local s, n = 0, 0
+		for i = 1, N do
+			for j = 1, N do
+				if a ~= b or i < j then s, n = s + Style.Distance(sil[a][i], sil[b][j]), n + 1 end
+			end
+		end
+		return s / n
+	end
+	local tankTank, apart = MeanD("tank", "tank"), {}
+	for _, c in ipairs(Style.CLASS_ORDER) do
+		if c ~= "tank" then
+			local d = MeanD(c, "tank")
+			if d < tankTank + 0.02 or d < MeanD(c, c) then apart[#apart + 1] = string.format("%s %.3f", c, d) end
+		end
+	end
+	Check(#apart == 0, string.format("class: every class stands apart from the tanks (tanks %.3f apart; %s)", tankTank, table.concat(apart, ", ")))
+
+	local function PartsOf(c)
+		local g, shape, parts = Layout.Fit(Style.Vehicle(3, { class = c }), 2)
+		return Names(parts), shape, g
+	end
+	local apc, apcShape = PartsOf("apc")
+	local ifv = PartsOf("ifv")
+	local _, spgShape = PartsOf("spg")
+	local _, aaShape = PartsOf("aa")
+	Check(apc.troops == 1 and apc.commander == 1 and not apc.gunner and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
+		"class: carriers have a troop compartment; an APC's weapon station has no crew, an IFV's turret has")
+	Check(apcShape.T.h < 16, "class: an APC carries a small weapon station, not a turret")
+	Check(spgShape.T.zc < (spgShape.z0 + spgShape.z1) / 2, "class: a self-propelled gun has its gun house at the rear")
+	local radar = false
+	for _, v in ipairs(aaShape.vols) do if v.name == "radar" then radar = true end end
+	Check(radar and aaShape.gunX > 0, "class: an anti-aircraft vehicle has a radar and twin guns beside the turret")
+	local v1, v2 = Style.Vehicle(11, { class = "spg" }), Style.Vehicle(11, { class = "spg" })
+	Check(v1.tW == v2.tW and v1.zc == v2.zc and v1.class == "spg", "class: the same seed gives the same vehicle")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

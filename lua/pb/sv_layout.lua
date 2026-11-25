@@ -42,16 +42,20 @@ function Layout.Parts(g, shape)
 	local gy = shape.TurY + t.h * 0.46
 	local breechLen, recoil = shape.barrel * BREECH_OF_GUN, shape.barrel * RECOIL_OF_GUN
 	-- the breech starts where the turret is still full width: a pointed front is armour around the gun slot
-	local bz1 = shape.tur[#shape.tur - 1][1]
+	local bz1 = min(shape.tur[#shape.tur - 1][1], t.zf - CLEAR - 1)
 	local bz0 = bz1 - breechLen
-	parts[#parts + 1] = Mirror("breech", BREECH_W, gy - BREECH_H / 2, gy + BREECH_H / 2, bz0, bz1, TURRET_GROW)
-	parts[#parts + 1] = Mirror("recoil", BREECH_W, gy - BREECH_H / 2, gy + BREECH_H / 2, bz0 - recoil, bz0, TURRET_GROW)
+	-- the breech's section follows the calibre (an autocannon's is small), up to a tank gun's
+	local bw = max(6, min(BREECH_W, shape.barrel * 0.085))
+	local bh = max(6, min(BREECH_H, shape.barrel * 0.075))
+	parts[#parts + 1] = Mirror("breech", bw, gy - bh / 2, gy + bh / 2, bz0, bz1, TURRET_GROW)
+	parts[#parts + 1] = Mirror("recoil", bw, gy - bh / 2, gy + bh / 2, bz0 - recoil, bz0, TURRET_GROW)
 
 	local auto = g.autoload == true -- loaded by machine: no loader seat, a carousel for the rounds
-	local side = BREECH_W / 2 + CLEAR -- turret crew sit beside the breech
+	local side = bw / 2 + CLEAR -- turret crew sit beside the breech
 	local seatY0 = hy - 18
-	local basket = t.rw * 0.8 -- the turret basket's reach
-	if not g.unmanned then
+	local remote = g.remote == true -- a weapon station: nobody rides in it, so no basket
+	local basket = remote and 0 or t.rw * 0.8 -- the turret basket's reach
+	if not g.unmanned and not remote then
 		local zc = t.zc
 		parts[#parts + 1] = Box("gunner", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, zc + 6 - SEAT_D / 2, zc + 6 + SEAT_D / 2, CREW_GROW)
 		if auto then
@@ -63,7 +67,7 @@ function Layout.Parts(g, shape)
 	end
 
 	-- The hull front: the driver ahead of the basket (the unmanned school puts all three crew abreast there).
-	local dz0 = t.zc + max(basket, auto and CAROUSEL_R or 0) + CLEAR
+	local dz0 = t.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0) + CLEAR
 	local dy0 = belly + 4
 	if g.deckFront then
 		-- engine in the nose: the driver at the left wall, the powerpack beside him
@@ -79,6 +83,15 @@ function Layout.Parts(g, shape)
 	else
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
+	if remote then -- the commander rides in the hull behind the driver
+		local cx0 = -low + CLEAR
+		parts[#parts + 1] = Box("commander", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+	end
+	if g.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
+		local rows = math.ceil(g.troops / 2)
+		local tz0 = shape.z0 + 8
+		parts[#parts + 1] = Mirror("troops", 2 * SEAT_W + CLEAR, dy0, dy0 + SEAT_H, tz0, tz0 + rows * (SEAT_D + CLEAR), REAR_GROW)
+	end
 	if not g.deckFront then
 		-- set in from the rear plate and lifted off the floor, clear of the plate's slope
 		local ez0, ey0 = shape.z0 + 10, belly + 5
@@ -86,7 +99,9 @@ function Layout.Parts(g, shape)
 	end
 
 	-- Ammunition: a carousel under the turret for an autoloader, else a rack in the turret bustle.
-	if auto then
+	if remote then
+		-- the station carries its own rounds
+	elseif auto then
 		parts[#parts + 1] = Mirror("carousel", CAROUSEL_R * 2, belly + 2, belly + 2 + CAROUSEL_H, t.zc - CAROUSEL_R, t.zc + CAROUSEL_R,
 			{ { "hW", 1 }, { "Hy", 1 } })
 	else
