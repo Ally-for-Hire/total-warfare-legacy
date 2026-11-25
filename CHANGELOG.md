@@ -7,6 +7,7 @@
 - Soldiers are no longer crushed by their own side's vehicles.
 - Vehicles spawn inside buildings with low ceilings (gm_mall) instead of on the roof, and big maps broken into pieces keep their vehicles.
 - Vehicles no longer steer off a bridge when they swerve round each other.
+- The HUD's unit markers are sent only when something changed, so an idle war costs no network traffic.
 - Soldiers indoors no longer stand facing a wall when they drift off their path: they head for the next point they can walk to, or find a new way.
 - Vehicles in cities keep the route they are driving: a route around a block counts as progress, so they no longer drop it as stalled and try another every 12 seconds.
 - Wars now start inside buildings too (mansions, small indoor arenas): base sites are found under a ceiling, and soldiers' routes pass through doors.

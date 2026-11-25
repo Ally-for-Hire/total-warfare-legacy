@@ -517,6 +517,30 @@ local function Collect()
 end
 
 
+-- Hold until change (PLAN.md): each player is sent the picture only when it differs from the last one they got.
+-- The signature is the message's values with positions at MK_GRAIN u (a parked vehicle's physics jitter is no change;
+-- a marker on a unit the client can see follows the entity anyway).
+local MK_GRAIN = 16
+local LastSig = setmetatable({}, { __mode = "k" })
+local SigBuf, To = {}, {}
+local function Signature(hb, nMk, tac)
+	local n = 0
+	local function Put(v) n = n + 1 SigBuf[n] = v end
+	for _, b in ipairs(hb) do
+		local st = b.PBState.Stats
+		Put(b:EntIndex()) Put(st.Kills or 0) Put(st.Lost or 0) Put(math.floor(Income(b) * 60)) Put(tostring(b.PBState.Plan))
+	end
+	Put("|")
+	if nMk > 0 then for _, w in ipairs(Words) do Put(w) end end
+	Put(tac and "|t" or "|")
+	for i = 1, nMk do
+		Put(Mk.Base[i]) Put(math.floor(Mk.X[i] / MK_GRAIN)) Put(math.floor(Mk.Y[i] / MK_GRAIN)) Put(math.floor(Mk.Z[i] / MK_GRAIN))
+		Put(Mk.Ent[i]) Put(Mk.Health[i]) Put(Mk.Role[i]) Put(Mk.Eng[i] and 1 or 0) Put(Mk.Word[i]) Put(Mk.Count[i]) Put(Mk.Vet[i])
+		Put(Mk.Spot[i] and 1 or 0) Put(tac and Mk.Tac[i] or 0)
+	end
+	return table.concat(SigBuf, ",", 1, n)
+end
+
 PB.Sched.Every("hud_units", 0.5, function()
 	-- One message per distinct view, built once and sent to every player who has it: 1 no markers, 2 markers,
 	-- 3 markers and tactic words (the war map shows both).
@@ -540,7 +564,14 @@ PB.Sched.Every("hud_units", 0.5, function()
 
 	for k = 1, 3 do
 		local g = groups[k]
-		if g then
+		local nMk = g and k > 1 and Mk.N or 0 -- markers only for players who show them
+		local tac = nMk > 0 and k == 3 -- tactic words only for players who asked for them
+		local sig = g and Signature(hb, nMk, tac)
+		table.Empty(To)
+		for _, p in ipairs(g or To) do
+			if LastSig[p] ~= sig then LastSig[p], To[#To + 1] = sig, p end
+		end
+		if To[1] then
 			net.Start(PB.Net.Units)
 			net.WriteUInt(#hb, 4)
 			for _, b in ipairs(hb) do
@@ -551,11 +582,10 @@ PB.Sched.Every("hud_units", 0.5, function()
 				net.WriteUInt(math.Clamp(math.floor(Income(b) * 60), 0, 4095), 12)
 				net.WriteString(type(b.PBState.Plan) == "string" and string.sub(b.PBState.Plan, 1, 16) or "")
 			end
-			net.WriteUInt(#Words, WORD_BITS)
-			for _, w in ipairs(Words) do net.WriteString(string.sub(w, 1, 40)) end
-			local nMk = k > 1 and Mk.N or 0 -- markers only for players who show them
+			local nw = nMk > 0 and #Words or 0 -- the words only name markers' orders
+			net.WriteUInt(nw, WORD_BITS)
+			for i = 1, nw do net.WriteString(string.sub(Words[i], 1, 40)) end
 			net.WriteUInt(nMk, 7)
-			local tac = nMk > 0 and k == 3 -- tactic words only for players who asked for them
 			net.WriteBool(tac)
 			for i = 1, nMk do
 				net.WriteUInt(Mk.Base[i], 3)
@@ -571,7 +601,7 @@ PB.Sched.Every("hud_units", 0.5, function()
 				if tac then net.WriteUInt(Mk.Tac[i], 5) end
 			end
 			net.WriteUInt(0, 4) -- hunt list, retired: a faction hunting a player gives no warning (cl_hud still reads the count)
-			net.Send(g)
+			net.Send(To)
 		end
 	end
 end)

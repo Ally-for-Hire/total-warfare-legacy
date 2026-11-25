@@ -410,6 +410,26 @@ end
 Check(nw >= 40 and blank == 0, "wire: 40 different zone orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
 Check(Deliver("pb_units") == 1, "wire: a units message with 40 order words is read back by cl_hud without a format mismatch")
 for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
+-- Hold until change (PLAN.md): a picture that did not change is not sent again, a jitter under the marker's precision
+-- is no change, a unit that moved is.
+do
+	local function Queued() local c = 0 for _, m in ipairs(Queue) do if m.name == "pb_units" then c = c + 1 end end return c end
+	PB.Sched.Tasks.hud_units(Now + 2)
+	local changed = Queued()
+	Deliver("pb_units")
+	PB.Sched.Tasks.hud_units(Now + 3)
+	local same = Queued()
+	local p0 = FakeUnits[1].Pos
+	FakeUnits[1].Pos = p0 + Vector(5, 0, 0)
+	PB.Sched.Tasks.hud_units(Now + 4)
+	local jitter = Queued()
+	FakeUnits[1].Pos = p0 + Vector(200, 0, 0)
+	PB.Sched.Tasks.hud_units(Now + 5)
+	local moved = Queued()
+	Check(changed == 1 and same == 0 and jitter == 0 and moved == 1, "wire: the units message is sent on a change only (" .. changed .. same .. jitter .. moved .. ")")
+	Check(Deliver("pb_units") == 1, "wire: the changed units message still reads back")
+	FakeUnits[1].Pos = p0
+end
 
 -- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
 PB.CV = PB.CV or {}

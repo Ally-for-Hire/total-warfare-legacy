@@ -84,6 +84,25 @@ data row; a new tactic is one scoring term; a new exploit fix is one field or on
 Anti-abuse is not a separate layer of patches — it falls out of scores (decoys score low),
 ladders (blocked things try the next option), and budgets (spam runs out of tokens).
 
+### Hold until change (owner directive 2026-11-25)
+
+Owner: "try to model everything in the model as sticking to a behaviour until something changes, with only the change
+being networked or expressed. this is used in many real life systems and should help optimization and loop paths".
+
+Every actor, order, plan and display keeps its current behaviour as state and does no work while nothing it depends
+on changed (a latch, as in signalling, PLC and dataflow systems). What changes is the event: it is the only thing
+recomputed, sent over the net, logged or shown. How to apply, in every loop pass:
+
+- **Net:** send a value only when it differs from the last one sent to that client (or by more than its precision);
+  never resend whole tables on a timer. Clients hold the last value and interpolate.
+- **Think loops:** a unit, squad or general whose inputs (order, target, threat, path) are unchanged keeps its last
+  decision and skips the decision step; only a changed input, or a deadline the behaviour itself set, wakes it.
+- **Orders and paths:** an order is set once and held; re-issuing the same order is a no-op (no schedule reset, no
+  path request). A path is asked again only when its goal moved or it is blocked.
+- **Output:** messages, sounds, HUD lines and logs fire on a transition (took, lost, began, ended), not per tick.
+- **Check:** each change states what it skips, with a test that the unchanged case does nothing and the changed case
+  acts; measure with the bench (calls or bytes per second) where it is a hot path.
+
 ### Dependencies and outside code
 
 **Depend on as little as possible, and get everything we can out of it.**

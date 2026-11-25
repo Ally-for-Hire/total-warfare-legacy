@@ -141,6 +141,22 @@ end
 
 local Words, Order, D2 = {}, {}, {}
 local function ByDist(a, b) return D2[a] < D2[b] end
+-- The nearest MAX_DRAWN units are the only ones ever drawn (text only on the one pointed at). Chosen on each message
+-- and again once the eye moved RESORT u: the server sends the units only when they change (sv_net.lua hud_units).
+local RESORT2, SortX, SortY, SortZ = 300 * 300, 0, 0, 0
+local function SortNear(eye)
+	SortX, SortY, SortZ = eye.x, eye.y, eye.z
+	local n = Us.N
+	for i = 1, n do
+		D2[i] = (Us.X[i] - SortX) ^ 2 + (Us.Y[i] - SortY) ^ 2 + (Us.Z[i] - SortZ) ^ 2
+		Order[i] = i
+	end
+	for i = n + 1, #Order do Order[i] = nil end
+	table.sort(Order, ByDist)
+	local nd = min(n, MAX_DRAWN)
+	for i = 1, nd do Us.Draw[i] = Order[i] end
+	Us.NDraw = nd
+end
 
 net.Receive(PB.Net.Units, function()
 	local nb = net.ReadUInt(4)
@@ -159,7 +175,6 @@ net.Receive(PB.Net.Units, function()
 
 	local n = net.ReadUInt(7)
 	local tac = net.ReadBool()
-	local eye = EyePos()
 	for i = 1, n do
 		Us.B[i] = net.ReadUInt(3) + 1
 		Us.X[i], Us.Y[i], Us.Z[i] = net.ReadInt(16), net.ReadInt(16), net.ReadInt(16)
@@ -181,17 +196,9 @@ net.Receive(PB.Net.Units, function()
 		Us.Label[i] = label
 		Us.Role[i], Us.Tac[i], Us.Count[i], Us.Word[i], Us.Vet[i], Us.Spot[i] = role, t or false, count, w, vet, spotted
 		Us.LabelW[i] = Measure("PB_Small", label)
-		D2[i] = (Us.X[i] - eye.x) ^ 2 + (Us.Y[i] - eye.y) ^ 2 + (Us.Z[i] - eye.z) ^ 2
-		Order[i] = i
 	end
-	for i = n + 1, #Order do Order[i] = nil end
 	Us.N = n
-
-	-- The nearest MAX_DRAWN units are the only ones ever drawn (text only on the one pointed at).
-	table.sort(Order, ByDist)
-	local nd = min(n, MAX_DRAWN)
-	for i = 1, nd do Us.Draw[i] = Order[i] end
-	Us.NDraw = nd
+	SortNear(EyePos())
 
 	-- Hunt list: retired (owner: no warning when a faction hunts you). The server sends an empty list; it is still read
 	-- so a client and server from different builds parse the message the same way.
@@ -442,6 +449,7 @@ end
 local function DrawUnits()
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
+	if (ex - SortX) ^ 2 + (ey - SortY) ^ 2 + (ez - SortZ) ^ 2 > RESORT2 then SortNear(eye) end
 	local mx, my = ScrW() * 0.5, ScrH() * 0.5
 	local aimR = AIM_PX * HudScale:GetFloat()
 	local pick, pickD, pickX, pickY, pickD2 = nil, aimR * aimR, 0, 0, 0
