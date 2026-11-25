@@ -61,7 +61,7 @@ Gen.DoctrineText = {
 	hunter = "hunts: lone vehicles and soldiers will be chased down",
 	prober = "probes: expect even well-held zones to be tested",
 }
-for _, d in pairs(Gen.Doctrines) do setmetatable(d, { __index = Gen.Cfg }) end
+for _, doctrine in pairs(Gen.Doctrines) do setmetatable(doctrine, { __index = Gen.Cfg }) end
 --- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left. The
 --- draw follows this map's record (Gen.DoctrineAdapt: assault outcomes of generals that drew each doctrine); Rand(n)
 --- instead draws evenly (tests).
@@ -105,12 +105,12 @@ for _, C in ipairs(Gen.Classes) do VS[C] = "vs:" .. C end
 --- True when Pos lies inside a hostile base's radius (w.Foes / w.FoeR). No hunt goes there: chasing a unit back into
 --- its base is spawn camping.
 function Gen.InFoeBase(w, pos)
-	local foes, r = w.Foes, w.FoeR
+	local foes, radii = w.Foes, w.FoeR
 	if not (foes and pos) then return false end
-	for i, b in ipairs(foes) do
-		local rad = r and r[i] or 2500
-		local x, y = pos.x - b.x, pos.y - b.y
-		if x * x + y * y < rad * rad then return true end
+	for i, base in ipairs(foes) do
+		local radius = radii and radii[i] or 2500
+		local dx, dy = pos.x - base.x, pos.y - base.y
+		if dx * dx + dy * dy < radius * radius then return true end
 	end
 	return false
 end
@@ -127,9 +127,9 @@ end
 Gen.DUG_IN = 600
 local DUG_MASS = { INF = -0.5 }
 function Gen.DugInMult(role, enemy, dugIn)
-	local k = DUG_MASS[role]
-	if not k then return 1 end
-	return 1 + k * min(1, max(0, (enemy or 0) / (dugIn or Gen.DUG_IN)))
+	local mass = DUG_MASS[role]
+	if not mass then return 1 end
+	return 1 + mass * min(1, max(0, (enemy or 0) / (dugIn or Gen.DUG_IN)))
 end
 
 -- Context: map geometry (Gen.Geo from VNav.RoomyFrac), human players among the threats, server load (the load
@@ -145,10 +145,10 @@ function Gen.Geo(roomy)
 	return roomy < 0.25 and "tight" or roomy > 0.6 and "open" or "mixed"
 end
 function Gen.ContextMult(force, geo, scale)
-	local g = GEO_MULT[geo]
-	local m = g and g[force] or 1
+	local geoMults = GEO_MULT[geo]
+	local mult = geoMults and geoMults[force] or 1
 	local load = 1 - min(1, max(0, scale or 1))
-	return m * (force == "INF" and 1 + LAG_INF * load or 1 - LAG_VEH * load)
+	return mult * (force == "INF" and 1 + LAG_INF * load or 1 - LAG_VEH * load)
 end
 --- "<geometry>:<players>:<load>" for the brain's outcome keys, from the general's world (Geo, Lag, Threats).
 function Gen.Context(w)
@@ -166,17 +166,17 @@ end
 --- One kill: the killer's class did well against the victim's class, the victim's class badly against the killer's.
 --- Weighted by cost: killing something pricier counts fully, a cheap unit dying to an expensive one counts little.
 function Gen.Learn(killerRole, killerCost, killerCls, victimRole, victimCost, victimCls, src)
-	local w = max(0.2, min(1, (victimCost or 1) / max(killerCost or 1, 1)))
-	if killerRole and VS[victimCls] then Gen.Counter:Report(VS[victimCls], killerRole, 1, src, w) end
-	if victimRole and VS[killerCls] then Gen.Counter:Report(VS[killerCls], victimRole, 0, src, w) end
+	local weight = max(0.2, min(1, (victimCost or 1) / max(killerCost or 1, 1)))
+	if killerRole and VS[victimCls] then Gen.Counter:Report(VS[victimCls], killerRole, 1, src, weight) end
+	if victimRole and VS[killerCls] then Gen.Counter:Report(VS[killerCls], victimRole, 0, src, weight) end
 end
 
 -- Effectiveness multiplier of a class against a zone's enemy mix (1 = even).
 local function Mult(role, mix, total)
 	if total <= 0 then return 1 end
-	local m = 0
-	for c, cost in pairs(mix) do m = m + cost * Gen.Eff(role, c) end
-	return max(0.1, min(2, m / total / 0.5))
+	local sum = 0
+	for cls, cost in pairs(mix) do sum = sum + cost * Gen.Eff(role, cls) end
+	return max(0.1, min(2, sum / total / 0.5))
 end
 
 local function D2(a, b) local x, y = a.x - b.x, a.y - b.y return x * x + y * y end
@@ -235,33 +235,33 @@ end
 
 -- Emits an order only when it differs from the unit's last one (every order costs a repath). The last one only holds
 -- while the unit still has it: an order cleared elsewhere (a rearm, an errand's end, a sidestep) is sent again.
-function G:Order(out, u, typeValue, zone, p, spread, task, tol)
+function G:Order(out, u, typeValue, zone, center, spread, task, tol)
 	local real = u.Ref or u -- the general's unit is an intel view; its Ref is the vehicle or soldier that holds the order
 	-- Units on an errand or in a wing are not ordered by the commander (sv_commander.lua): nothing to send them, no slot.
 	if not PB.Units.Commandable(real) then return end
 	if not self.Slot[u.Id] then self.NextSlot = self.NextSlot + 1 self.Slot[u.Id] = self.NextSlot end
 	local slot = self.Slot[u.Id]
-	local a = slot * 2.39996 -- golden angle on a slot that never changes: members spread instead of stacking
-	local x, y = p.x + math.cos(a) * spread, p.y + math.sin(a) * spread
-	local l, zId = self.Last[u.Id], zone and zone.Id -- zone tables are rebuilt every think: compare ids
+	local angle = slot * 2.39996 -- golden angle on a slot that never changes: members spread instead of stacking
+	local x, y = center.x + math.cos(angle) * spread, center.y + math.sin(angle) * spread
+	local last, zId = self.Last[u.Id], zone and zone.Id -- zone tables are rebuilt every think: compare ids
 	local held = real.Order and real.Order.Type == typeValue and real.Order.Zone == (zone and zone.Ent) and real.Order.Task == task
-	if held and l and l.Type == typeValue and l.Zone == zId and l.Task == task and (l.X - x) ^ 2 + (l.Y - y) ^ 2 < (tol or self.Cfg.MoveTol) ^ 2 then return end
+	if held and last and last.Type == typeValue and last.Zone == zId and last.Task == task and (last.X - x) ^ 2 + (last.Y - y) ^ 2 < (tol or self.Cfg.MoveTol) ^ 2 then return end
 	self.Last[u.Id] = { Type = typeValue, Zone = zId, X = x, Y = y, Task = task }
 	self.Stats.Orders = self.Stats.Orders + 1
-	out[#out + 1] = { Unit = u, Type = typeValue, Zone = zone, X = x, Y = y, Z = p.z or 0, Task = task }
+	out[#out + 1] = { Unit = u, Type = typeValue, Zone = zone, X = x, Y = y, Z = center.z or 0, Task = task }
 end
 
 --- Formation slot K of N (Cfg.Formations): "line" is a line abreast across Dir centred on C; "wedge" puts slot 1 at C
 --- and pairs 2/3, 4/5, ... in widening rows behind it. Dir is a unit vector (Dx, Dy) toward the enemy. Returns x, y.
-function Gen.Slot(kind, cx, cy, dx, dy, k, n, sp)
+function Gen.Slot(kind, cx, cy, dx, dy, slot, count, spacing)
 	local px, py = -dy, dx
 	if kind == "line" then
-		local o = (k - (n + 1) / 2) * sp
-		return cx + px * o, cy + py * o
+		local offset = (slot - (count + 1) / 2) * spacing
+		return cx + px * offset, cy + py * offset
 	end
-	local row = math.floor(k / 2)
-	local side = k % 2 == 0 and -1 or 1
-	return cx - dx * row * sp + px * side * row * sp, cy - dy * row * sp + py * side * row * sp
+	local row = math.floor(slot / 2)
+	local side = slot % 2 == 0 and -1 or 1
+	return cx - dx * row * spacing + px * side * row * spacing, cy - dy * row * spacing + py * side * row * spacing
 end
 
 --- Ranks of the kept ids by cost (heaviest first: the strongest vehicle takes the point), ties by id. Fills Rank, returns N.
@@ -281,57 +281,57 @@ end
 -- Expected net value (gain minus expected losses, in cost units) of the main body taking (or, for our own zone,
 -- holding) Z with up to F of offensive force, discounted by the wait to gather enough and by travel. Absolute, not per
 -- cost: the whole main body moves, so small grabs are left to pressure units and big trades are judged by what they net.
-function G:Utility(z, f, w, mz)
+function G:Utility(z, force, w, mz)
 	local cfg = self.Cfg
-	local e = z.Enemy / max(mz, 0.1) -- enemy strength in our cost units, after how well our mix answers its mix
-	local need = max(cfg.MinCost, e * (self.Ratio or cfg.AssaultRatio))
-	local commit = max(need, min(f, need * 1.5))
-	local r = commit / max(e, 1)
-	local p = r * r / (1 + r * r)
-	local lossWin = r > 1 and commit * (1 - sqrt(1 - 1 / (r * r))) or commit -- Lanchester square: winner's losses
-	local gain = p * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
-	local loss = p * lossWin + (1 - p) * 0.5 * commit
-	local fValue, zx, zy = PB.Field, z.Pos.x, z.Pos.y
+	local enemyCost = z.Enemy / max(mz, 0.1) -- enemy strength in our cost units, after how well our mix answers its mix
+	local need = max(cfg.MinCost, enemyCost * (self.Ratio or cfg.AssaultRatio))
+	local commit = max(need, min(force, need * 1.5))
+	local ratio = commit / max(enemyCost, 1)
+	local winChance = ratio * ratio / (1 + ratio * ratio)
+	local lossWin = ratio > 1 and commit * (1 - sqrt(1 - 1 / (ratio * ratio))) or commit -- Lanchester square: winner's losses
+	local gain = winChance * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
+	local loss = winChance * lossWin + (1 - winChance) * 0.5 * commit
+	local field, zx, zy = PB.Field, z.Pos.x, z.Pos.y
 	-- What this ground already cost the side (its loss field, in cost units) is expected again.
-	if self.LossCh then loss = loss + fValue.At(self.LossCh, zx, zy, self.Now) * fValue.COST end
-	local wait = max(0, need - f) / max(w.Income or 1, 0.5)
-	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale * (1 + fValue.At("stuck", zx, zy, self.Now))
-	return (gain - loss) / (1 + wait / cfg.Patience) / (1 + travel), need, e
+	if self.LossCh then loss = loss + field.At(self.LossCh, zx, zy, self.Now) * field.COST end
+	local wait = max(0, need - force) / max(w.Income or 1, 0.5)
+	local travel = sqrt(D2(w.Home, z.Pos)) / cfg.DistScale * (1 + field.At("stuck", zx, zy, self.Now))
+	return (gain - loss) / (1 + wait / cfg.Patience) / (1 + travel), need, enemyCost
 end
 
 -- Enemy cost that can reach point P soon: full inside Near, fading linearly to zero Far beyond it (same kernel as intel).
-function G:ThreatAt(w, p)
+function G:ThreatAt(w, point)
 	local near, far, sum = self.Cfg.SafeNear, self.Cfg.SafeFar, 0
-	for _, t in ipairs(w.Threats or {}) do
-		local d = sqrt(D2(t.Pos, p))
-		if d < near + far then sum = sum + t.Cost * min(1, 1 - (d - near) / far) end
+	for _, threat in ipairs(w.Threats or {}) do
+		local dist = sqrt(D2(threat.Pos, point))
+		if dist < near + far then sum = sum + threat.Cost * min(1, 1 - (dist - near) / far) end
 	end
 	return sum
 end
 
 -- A point behind our zone Z (toward home), so a staged group does not sit on the zone the enemy is driving for.
-local function Behind(z, h)
-	local x, y = h.x - z.Pos.x, h.y - z.Pos.y
-	local l = sqrt(x * x + y * y)
-	local k = l > 1 and min(z.Radius * 1.5, l) / l or 0
-	return { x = z.Pos.x + x * k, y = z.Pos.y + y * k, z = z.Pos.z }
+local function Behind(z, home)
+	local dx, dy = home.x - z.Pos.x, home.y - z.Pos.y
+	local dist = sqrt(dx * dx + dy * dy)
+	local frac = dist > 1 and min(z.Radius * 1.5, dist) / dist or 0
+	return { x = z.Pos.x + dx * frac, y = z.Pos.y + dy * frac, z = z.Pos.z }
 end
 
 -- Staging point: behind our zone nearest the target (not on top of it) where the enemy that could reach it is under
 -- half our group (Cost), else 55 % of the way from home, else home itself.
-function G:RallyFor(t, w, cost)
-	local best, bestD, safe = nil, huge, max(cost or 0, 1) * 0.5
+function G:RallyFor(target, w, cost)
+	local best, bestDistSqr, safe = nil, huge, max(cost or 0, 1) * 0.5
 	for _, z in ipairs(w.Zones) do
 		if z.Owner == 1 and (z.Contact or z.Enemy) <= 0 then
-			local d = D2(z.Pos, t.Pos)
-			if d < bestD and d > self.Cfg.RallyMin ^ 2 and self:ThreatAt(w, Behind(z, w.Home)) <= safe then best, bestD = z, d end
+			local distSqr = D2(z.Pos, target.Pos)
+			if distSqr < bestDistSqr and distSqr > self.Cfg.RallyMin ^ 2 and self:ThreatAt(w, Behind(z, w.Home)) <= safe then best, bestDistSqr = z, distSqr end
 		end
 	end
 	if best then return Behind(best, w.Home), best end
-	local h = w.Home
-	local p = { x = h.x + (t.Pos.x - h.x) * 0.55, y = h.y + (t.Pos.y - h.y) * 0.55, z = h.z + ((t.Pos.z or 0) - (h.z or 0)) * 0.55 }
-	if self:ThreatAt(w, p) <= safe then return p, nil end
-	return h, nil
+	local home = w.Home
+	local point = { x = home.x + (target.Pos.x - home.x) * 0.55, y = home.y + (target.Pos.y - home.y) * 0.55, z = home.z + ((target.Pos.z or 0) - (home.z or 0)) * 0.55 }
+	if self:ThreatAt(w, point) <= safe then return point, nil end
+	return home, nil
 end
 
 function G:Centroid(gr, default)
@@ -375,13 +375,13 @@ function G:StartTry(zoneId, roles, cls, w)
 	if not (brain and brain.New) or self.Cfg.Brain == false then return end
 	if not self.Brain then self.Brain = brain.New("general", FORCE_TOOLS, Gen.Remedies) end
 	if self.Try and not self.Try.Result then self.Try:Abort() end
-	local ok, exclude = {}, {}
-	for _, r in ipairs(roles or {}) do ok[r] = true end
-	for k in pairs(FORCE_TOOLS) do if not ok[k] then exclude[k] = true end end
+	local allowed, exclude = {}, {}
+	for _, role in ipairs(roles or {}) do allowed[role] = true end
+	for tool in pairs(FORCE_TOOLS) do if not allowed[tool] then exclude[tool] = true end end
 	local geo, scale = Gen.Geo(w and w.Geo), w and w.Lag or 1
 	local priors = {}
-	for k in pairs(FORCE_TOOLS) do
-		priors[k] = min(0.95, (cls and Gen.Seed[cls] and Gen.Eff(k, cls) or 0.5) * Gen.ContextMult(k, geo, scale))
+	for tool in pairs(FORCE_TOOLS) do
+		priors[tool] = min(0.95, (cls and Gen.Seed[cls] and Gen.Eff(tool, cls) or 0.5) * Gen.ContextMult(tool, geo, scale))
 	end
 	local ctx = w and "@" .. Gen.Context(w) or ""
 	self.Try, self.TryLoss = self.Brain:Begin("take:" .. tostring(zoneId) .. ctx, TRY_PROBE, self.Now or 0, exclude, priors), {}
@@ -400,9 +400,9 @@ function G:EndTry(main, took)
 	self.Try = nil
 	local now = self.Now or 0
 	if took then
-		local k = main.K0 and self.Stats.KilledCost - main.K0 or 0
-		local l = main.L0 and self.Stats.LostCost - main.L0 or 0
-		if l > Gen.COSTLY * k + Gen.COSTLY_FLOOR then try:Fail(now, "costly") else try:Finish("done", now) end
+		local killed = main.K0 and self.Stats.KilledCost - main.K0 or 0
+		local lost = main.L0 and self.Stats.LostCost - main.L0 or 0
+		if lost > Gen.COSTLY * killed + Gen.COSTLY_FLOOR then try:Fail(now, "costly") else try:Finish("done", now) end
 		return
 	end
 	local cause, top = "held", 0
@@ -415,10 +415,10 @@ function G:EndAssault(main, took)
 	if main.Target ~= nil and not took then self.Stats.Failures = (self.Stats.Failures or 0) + 1 end
 	if not main.K0 then return end
 	if not main.Learn then main.K0, main.L0 = nil, nil return end
-	local k, l = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0
-	local out = k + l > 0 and (0.65 * k / (k + l) + 0.35 * (took and 1 or 0)) or (took and 0.8 or 0.3)
-	Gen.Assault:Report(self.Ctx or "assault", tostring(main.Ratio or self.Cfg.AssaultRatio), out, "gen:" .. tostring(self.Name), 1)
-	if self.LearnDoctrine then Gen.DoctrineAdapt:Report("doctrine", self.Doctrine, out, "gen:" .. tostring(self.Name), 1) end
+	local killed, lost = self.Stats.KilledCost - main.K0, self.Stats.LostCost - main.L0
+	local outcome = killed + lost > 0 and (0.65 * killed / (killed + lost) + 0.35 * (took and 1 or 0)) or (took and 0.8 or 0.3)
+	Gen.Assault:Report(self.Ctx or "assault", tostring(main.Ratio or self.Cfg.AssaultRatio), outcome, "gen:" .. tostring(self.Name), 1)
+	if self.LearnDoctrine then Gen.DoctrineAdapt:Report("doctrine", self.Doctrine, outcome, "gen:" .. tostring(self.Name), 1) end
 	self.Stats.AssaultOut = (self.Stats.AssaultOut or 0) + 1
 	main.K0, main.L0 = nil, nil
 end
