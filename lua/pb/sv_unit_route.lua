@@ -86,7 +86,7 @@ function Unit:BeginReach(now)
 	local priors, ctx = self.ReachPriors or {}, self:RouteContext(goal)
 	self.ReachPriors = priors
 	for k, t in pairs(Units.MOVE_TOOLS) do priors[k] = Units.Route:Estimate(ctx, k, t.Prior) end
-	self.Reach = self.Brain:Begin(outcome, { Progress = Left, Done = function() return me.Arrived end, Gain = REACH_GAIN,
+	self.Reach = self.Brain:Begin(outcome, { Progress = Left, Done = function() return me.Arrived end, Basis = function() return me.Path end, Gain = REACH_GAIN,
 		Stall = REACH_STALL, Expected = Left() / REACH_SPEED + 8 }, now, self.ReachExclude, priors)
 	self.RouteKey = self.Reach.Key
 end

@@ -1180,7 +1180,7 @@ do
 		Check(math.abs(NC.RouteLeft({ x = 500, y = 0 }, p, 2, goal) - 2500) < 1, "route left: shrinks while driving away from the goal")
 		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, nil, 1, goal) - 1000) < 1 and math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 9, goal) - 1000) < 1,
 			"route left: no route (or past its end) is the straight line")
-		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil, "route left: the reach probe uses it")
+		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil and io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Basis = function() return me.Path end", 1, true) ~= nil, "route left: the reach probe uses it, measured along the current route")
 	end
 	Check(io.open(Root .. "lua/pb/sv_scheduler.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
 	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil

@@ -26,6 +26,16 @@ return function(check, root)
 	local t2 = b:Begin("go", probe, 100)
 	for s = 101, 124 do left = left - 6 t2:Step(s) end
 	check(t2:Step(126) == "expired", "brain: steady progress still ends at the deadline")
+	-- A new basis (a vehicle's new route) rebases the best: progress along a longer new route counts, the clock runs on.
+	local basis = 1
+	local bp = { Progress = function() return left end, Done = function() return false end, Basis = function() return basis end, Gain = 5, Stall = 10, Expected = 100 }
+	left = 100
+	local tb = b:Begin("go", bp, 300)
+	basis, left = 2, 400
+	check(tb:Step(305) == "running" and tb.Best == 400 and tb.BestT == 300, "brain: a new basis rebases the best, not the clock")
+	left = 390
+	check(tb:Step(312) == "running" and tb.BestT == 312, "brain: gain along the new basis counts")
+	check(tb:Step(323) == "stalled", "brain: and a rebased attempt still stalls without gain")
 	local t3 = b:Begin("go", probe, 200)
 	t3:Hold(50)
 	check(t3:Step(240) == "running", "brain: held clocks do not stall or expire while the owner is busy")
