@@ -187,14 +187,16 @@ end
 
 -- Real main battle tank proportions, as shares of the hull length (Knowledge-Wiki armored-vehicle-design, tank-form-language):
 -- the turret ring 0.38-0.45 back from the nose on a rear-engine tank and 0.55-0.6 on a front-engine one, the hull about
--- half as wide as it is long, the turret about 0.78 as wide as the hull and a third of the height, the gun 0.25-0.42
--- past the nose.
+-- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
+-- the gun 0.25-0.42 past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
 local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
 local GUN_PAST_NOSE = 0.38
 local TURRET_WIDTH = 0.78 -- of the hull's width
+Style.GROUND = -86 -- where the chassis stands the vehicle (Chassis.GROUND), in this frame
+local CLEARANCE = 20 -- the belly above the ground: about half a metre, as real main battle tanks
 local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
 
 --- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
@@ -205,6 +207,7 @@ function Style.Proportion(g)
 	g.zc = g.z1 - ringShare * length
 	g.tH = g.tH * TURRET_TALLER
 	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
+	g.belly = Style.GROUND + CLEARANCE
 	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
 	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
 	local turretLength = g.tF + g.tR
@@ -256,11 +259,11 @@ local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis 
 local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
 
 -- The nose cut to a line: the upper glacis runs on down to a nose NOSE_FACE tall, and a lower plate rises to it from the
--- belly, running back runPerRise for each unit it rises. The section where the lower plate starts lies on the upper
+-- belly, running back runPerRise for each unit it rises. The nose stays above the track guard. The section where the lower plate starts lies on the upper
 -- glacis, so that keeps its angle.
-local function PointedNose(hull, runPerRise, glacisLen)
+local function PointedNose(hull, runPerRise, glacisLen, guard)
 	local nose, glacisTop = hull[#hull], hull[#hull - 1]
-	local z1, roof = nose[1], nose[3]
+	local z1, roof = nose[1], max(nose[3], guard + NOSE_FACE) -- the fenders run to the nose with a face as tall as it
 	local belly = glacisTop[2]
 	local noseBelly = roof - NOSE_FACE
 	local lowerRun = min((noseBelly - belly) * runPerRise, LOWER_PLATE_MAX * glacisLen)
@@ -314,7 +317,7 @@ function Style.Shape(g, tier)
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
 			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
 		}
-		if g.lowerGlacis then hull = PointedNose(hull, g.lowerGlacis, glacisLen) end
+		if g.lowerGlacis then hull = PointedNose(hull, g.lowerGlacis, glacisLen, guard) end
 	end
 
 	if g.tt == "dome" then

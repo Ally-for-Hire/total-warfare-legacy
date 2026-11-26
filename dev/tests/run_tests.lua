@@ -2757,6 +2757,7 @@ end
 
 -- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
 dofile(Root .. "lua/pb/sv_chassis.lua")
+Check(PB.Chassis.GROUND == PB.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
 	-- ACF-3's calibre limits (acf/entities/guns/*.lua CaliberLimits)
