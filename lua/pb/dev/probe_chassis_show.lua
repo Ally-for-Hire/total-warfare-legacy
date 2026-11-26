@@ -72,6 +72,18 @@ for i, pick in ipairs(PICKS) do
 		local baseplate, class = made[1], pick.class
 		timer.Simple(3, function()
 			if not (IsValid(baseplate) and ACF.RunAllBaseplateAutotests) then return end
+			-- the drivetrain's link, tried again for ACF's reason, with each shaft end's position along the hull
+			local engine, gearbox
+			for _, e in ipairs(made) do
+				if IsValid(e) and e:GetClass() == "acf_engine" then engine = e end
+				if IsValid(e) and e:GetClass() == "acf_gearbox" then gearbox = e end
+			end
+			if engine and gearbox and engine.Out and gearbox.In then
+				local _, reason = engine:Link(gearbox)
+				local out, input = engine:LocalToWorld(engine.Out.Pos), gearbox:LocalToWorld(gearbox.In.Pos)
+				Say("%s drivetrain: %s; engine at %.0f, its output at %.0f; gearbox at %.0f, its input at %.0f (y)", class, tostring(reason),
+					engine:GetPos().y, out.y, gearbox:GetPos().y, input.y)
+			end
 			local results, faults = ACF.RunAllBaseplateAutotests(baseplate)
 			local failed = {}
 			for _, result in ipairs(results) do

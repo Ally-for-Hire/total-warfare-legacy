@@ -2719,7 +2719,7 @@ end
 dofile(Root .. "lua/pb/sv_chassis.lua")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
-	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, built = 0, 0, 0, 0, 0, 0, 0, 0, 0
+	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
@@ -2772,8 +2772,25 @@ do
 					if member.pos.z < plate.pos.z or member.pos.z > shape.Hy then badCrew = badCrew + 1 end
 				end
 				if not (roles.Gunner and roles.Driver) then badCrew = badCrew + 1 end
+				-- the drivetrain in the powerpack: within the hull's length and above the plate, fuel tanks at ACF's sizes
+				local drive = spec.drive
+				if not drive then badPower = badPower + 1 else
+					for _, piece in ipairs({ drive.engine, drive.gearbox, drive.fuel[1], drive.fuel[2] }) do
+						if piece.pos.y < shape.z0 or piece.pos.y > shape.z1 or piece.pos.z < plate.pos.z then badPower = badPower + 1 end
+					end
+					-- the engine's shaft runs along the hull into the gearbox, and every wheel within ACF's 85 degrees of the
+					-- gearbox's side output (80 here, for margin)
+					if (drive.gearbox.pos.y > drive.engine.pos.y) ~= drive.forward then badPower = badPower + 1 end
+					for _, wheel in ipairs(spec.wheels) do
+						local across, along = math.abs(wheel.pos.x - drive.gearbox.pos.x), math.abs(wheel.pos.y - drive.gearbox.pos.y)
+						if math.deg(math.atan2(along, across)) > 80 then badPower = badPower + 1 end
+					end
+					for _, tank in ipairs(drive.fuel) do
+						if math.min(tank.length, tank.width, tank.height) < 6 or math.max(tank.length, tank.width, tank.height) > 96 then badPower = badPower + 1 end
+					end
+				end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 4 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end
@@ -2791,6 +2808,7 @@ do
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
 	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
 	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
+	Check(badPower == 0, "chassis: an engine, a CVT reaching all four wheels and two fuel tanks in every powerpack (" .. badPower .. " off)")
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
