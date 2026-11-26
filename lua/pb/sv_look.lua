@@ -88,6 +88,8 @@ local function Obj(faces, origin)
 	return table.concat(lines, "\n") .. "\n"
 end
 
+local PART_ORDER = { hull = 1, turret = 2, gun = 3 } -- the moving parts, each carried by the one before
+
 --- The visible parts of bodies (Plates.Mesh, Kit.Bodies; any number of lists), in the dupe's frame:
 --- { { part, origin, meshes = { { paint, obj, normals } } } }, the hull first. A body's part is its own or the plates'
 --- (Slabs.PartOf), its paint its own or "paint". Each part's origin is the centre of its corners' box; each mesh's normals
@@ -115,7 +117,7 @@ function Look.Parts(...)
 			end
 		end
 	end
-	table.sort(order, function(a, b) return a.part == "hull" and b.part ~= "hull" end)
+	table.sort(order, function(a, b) return (PART_ORDER[a.part] or 9) < (PART_ORDER[b.part] or 9) end)
 	for _, part in ipairs(order) do
 		local low, high = { x = math.huge, y = math.huge, z = math.huge }, { x = -math.huge, y = -math.huge, z = -math.huge }
 		for _, mesh in ipairs(part.meshes) do

@@ -404,11 +404,11 @@ local function Fittings(kit, g, s, tier, gy)
 end
 
 --- The detail of a design (Style.Vehicle) at a tier, on its shape (Style.Shape) and plates (Plates.Mesh): bodies
---- { name, part ("hull" or "turret"), paint, faces = { { corners, normal } } }, plus how many fittings were placed and
---- why the others were left off.
+--- { name, part ("hull", "turret" or "gun"), paint, faces = { { corners, normal } } }, plus how many fittings were placed
+--- and why the others were left off.
 function Kit.Bodies(g, s, tier, plates)
 	local turret = s.T
-	local gy, gz = s.TurY + turret.h * 0.46, turret.zf + 7
+	local gy, gz = PB.Style.GunPivot(s).y, turret.zf + 7
 	local reach = s.gunX + s.mant / 2
 	local keep = {
 		{ min = V(-reach, gy - turret.h * 0.31, turret.zf - 1), max = V(reach, gy + turret.h * 0.31, turret.zf + 9) },
@@ -419,10 +419,10 @@ function Kit.Bodies(g, s, tier, plates)
 	local sweep = { zc = turret.zc, Hy = s.Hy, gy = gy, swR = sweepR }
 	local kit = { ctx = PB.Mount.Context({}, keep, sweep, PlateCaster(plates)), bodies = {}, dropped = {}, placed = 0 }
 
-	local turret = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "turret" }
+	local gun = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "gun" } -- elevates on its own (the trunnion)
 	local east = g.kit == "east"
-	if s.gunX == 0 then Gun(turret, s, gy, gz, 0, tier, east) else
-		for _, side in ipairs({ -1, 1 }) do Gun(turret, s, gy, gz, side * s.gunX, tier, east) end
+	if s.gunX == 0 then Gun(gun, s, gy, gz, 0, tier, east) else
+		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east) end
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)

@@ -50,6 +50,18 @@ for i, pick in ipairs(PICKS) do
 		local list = {}
 		for class, n in pairs(counts) do list[#list + 1] = class .. " x" .. n end
 		Say("%s seed %d tier %d: %s", pick.class, pick.seed, pick.tier, table.concat(list, ", "))
+		-- what each turret drive carries (ACF moves a drive's children onto its rotator)
+		for _, e in ipairs(made) do
+			if e:GetClass() == "acf_turret" then
+				local carried = {}
+				for _, holder in ipairs({ e, e.Rotator }) do
+					for _, child in ipairs(IsValid(holder) and holder:GetChildren() or {}) do
+						if child ~= e.Rotator then carried[#carried + 1] = child:GetClass() end
+					end
+				end
+				Say("  %s %s carries: %s", e:GetModel():match("t_%a+") or "?", tostring(e.Turret), table.concat(carried, ", "))
+			end
+		end
 		if i == 2 then centre = hit.HitPos + Vector(0, 0, 40) probe.Centre = centre end
 	end
 end

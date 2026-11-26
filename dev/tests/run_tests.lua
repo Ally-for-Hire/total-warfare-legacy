@@ -2719,7 +2719,7 @@ end
 dofile(Root .. "lua/pb/sv_chassis.lua")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
-	local offGround, plateOutside, badTrack, overBudget, built = 0, 0, 0, 0, 0
+	local offGround, plateOutside, badTrack, overBudget, badDrive, built = 0, 0, 0, 0, 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
@@ -2749,8 +2749,15 @@ do
 					or track.wheelCount ~= design.wheels + 2 then
 					badTrack = badTrack + 1
 				end
+				-- the turret ring sits on the turret's floor inside its plan, the trunnion inside the turret at the mantlet
+				local ring, trunnion, t = spec.ring, spec.trunnion, shape.T
+				local ringOk = ring.size >= 2 and ring.size <= 512 and ring.pos.y > t.zr and ring.pos.y < t.zf
+					and math.abs(ring.pos.z - shape.TurY) < 1e-6
+				local trunnionOk = trunnion.size >= 4 and trunnion.size <= 48 and trunnion.pos.y > t.zc and trunnion.pos.y <= t.zf + 3
+					and trunnion.pos.z > shape.TurY and trunnion.pos.z < shape.TurY + t.h
+				if not (ringOk and trunnionOk) then badDrive = badDrive + 1 end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + props > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				if 1 + #spec.wheels + 1 + 2 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end
@@ -2767,6 +2774,7 @@ do
 	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
 	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
@@ -2802,7 +2810,7 @@ do
 				local hasGun = false
 				for _, body in ipairs(kit) do
 					if body.name == "gun" then hasGun = true end
-					if body.part ~= "hull" and body.part ~= "turret" then badPart = badPart + 1 end
+					if body.part ~= "hull" and body.part ~= "turret" and body.part ~= "gun" then badPart = badPart + 1 end
 					if not Look.PAINTS[body.paint] then unknownPaint = unknownPaint + 1 end
 					for _, face in ipairs(body.faces) do
 						for _, p in ipairs(face.corners) do
@@ -2812,7 +2820,7 @@ do
 				end
 				if not hasGun then noGun = noGun + 1 end
 				local parts = Look.Parts(plates, kit)
-				if parts[1].part ~= "hull" then badOrder = badOrder + 1 end
+				if parts[1].part ~= "hull" or parts[#parts].part ~= "gun" then badOrder = badOrder + 1 end
 				for _, part in ipairs(parts) do
 					for _, mesh in ipairs(part.meshes) do
 						largest = math.max(largest, #mesh.obj)
@@ -2836,10 +2844,10 @@ do
 	end
 	Check(inward == 0, "look: every triangle prop2mesh draws faces outward (" .. inward .. " inward)")
 	Check(badFace == 0, "look: one OBJ face per face, on real vertices, at most 256 corners (" .. badFace .. " bad)")
-	Check(badOrder == 0, "look: the hull's mesh comes first")
+	Check(badOrder == 0, "look: the hull's mesh comes first, the gun's last")
 	Check(largest < 60000, "look: a mesh's OBJ text stays small (largest " .. largest .. " bytes)")
 	Check(noGun == 0, "kit: every vehicle has its gun (" .. noGun .. " without)")
-	Check(badPart == 0 and unknownPaint == 0, "kit: every detail is on the hull or turret, in a known paint")
+	Check(badPart == 0 and unknownPaint == 0, "kit: every detail is on the hull, turret or gun, in a known paint")
 	Check(belowGround == 0, "kit: no detail reaches below the ground (" .. belowGround .. " corners)")
 	Check(placed / vehicles >= 8, string.format("kit: fittings find their places (%.1f a vehicle)", placed / vehicles))
 	print(string.format("kit: %.1f fittings a vehicle over %d vehicles, largest mesh %d bytes", placed / vehicles, vehicles, largest))

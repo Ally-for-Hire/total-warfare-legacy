@@ -21,6 +21,9 @@ local ROAD_WHEEL_MAX = 16.5
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
+local RING_MIN, RING_MAX = 2, 512 -- ACF's horizontal turret sizes
+local TRUNNION_MIN, TRUNNION_MAX = 4, 48 -- ACF's vertical turret sizes
+local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
 Chassis.GROUND = GROUND
 Chassis.WHEEL_RADIUS = WHEEL_RADIUS
 
@@ -40,7 +43,8 @@ function Chassis.Belly(shape)
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
---- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields } }.
+--- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
+--- ring = { pos, size }, trunnion = { pos, size } }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom.
 function Chassis.Spec(shape, roadWheels)
 	local toDupe = PB.Slabs.ToDupe
@@ -78,7 +82,13 @@ function Chassis.Spec(shape, roadWheels)
 		systemOffsetZ = IDLER_Y - plateY,
 		trackWidth = TRACK_WIDTH,
 	}
-	return { plate = plate, wheels = wheels, track = track }
+
+	-- The turret drives (ACF acf_turret): a horizontal ring on the hull roof at the turret's centre, as wide as the ring,
+	-- carrying the turret; a vertical trunnion at the gun's pivot carrying the gun.
+	local t = shape.T
+	local ring = { pos = toDupe({ x = 0, y = shape.TurY, z = t.zc }), size = math.max(RING_MIN, min(RING_MAX, 2 * t.rw)) }
+	local trunnion = { pos = toDupe(PB.Style.GunPivot(shape)), size = math.max(TRUNNION_MIN, min(TRUNNION_MAX, shape.mant)) }
+	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
@@ -164,9 +174,25 @@ local function Axis(wheelId)
 	}
 end
 
---- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1; armour props (Slabs.PropSpecs)
---- and the look's meshes (Look.Parts) are parented to it. Without the track template (a server without ACF's public
---- dupes) it has no track.
+-- An ACF turret drive, invisible, as the public dupes write one: Turret-H (ring) or Turret-V (trunnion).
+local function TurretDrive(drive, kind, minDeg, maxDeg, parentId)
+	return {
+		Class = "acf_turret",
+		Model = kind == "Horizontal" and "models/acf/core/t_ring.mdl" or "models/acf/core/t_trun.mdl",
+		PhysicsObjects = Physics(Vec(drive.pos), NORTH),
+		ACF_UserData = {
+			Turret = { Type = "ACF.Turrets.Drive." .. kind, Data = {} },
+			RingSize = drive.size, MinDeg = minDeg, MaxDeg = maxDeg, MaxSpeed = 0, OnAngle = 15, Stroke = 24,
+		},
+		EntityMods = { colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 } },
+		BuildDupeInfo = { DupeParentID = parentId },
+	}
+end
+
+--- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
+--- which carries the gun's trunnion. Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
+--- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
+--- template (a server without ACF's public dupes) it has no track.
 function Chassis.Dupe(spec, armourSpecs, lookParts)
 	local entities, constraints = { Baseplate(spec.plate) }, {}
 	for _, wheel in ipairs(spec.wheels) do
@@ -174,7 +200,11 @@ function Chassis.Dupe(spec, armourSpecs, lookParts)
 		constraints[#constraints + 1] = Axis(#entities)
 	end
 	entities[#entities + 1] = Track(spec.track, spec.plate.pos)
-	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, 1) end
-	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, 1) end
+	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
+	local ringId = #entities
+	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
+	local carrier = { hull = 1, turret = ringId, gun = #entities }
+	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end
+	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part]) end
 	return { Entities = entities, Constraints = constraints }
 end

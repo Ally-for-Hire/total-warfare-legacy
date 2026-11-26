@@ -463,6 +463,13 @@ function Style.Distance(a, b)
 	return sum / #VIEWS
 end
 
+--- Where the gun elevates: the mantlet's centre, as the prototype hangs the gun (the kit draws it there, the chassis puts
+--- its trunnion there).
+function Style.GunPivot(shape)
+	local t = shape.T
+	return { x = 0, y = shape.TurY + t.h * 0.46, z = t.zf + 3 }
+end
+
 --- A coarse armour model of a shape for the mount validator (sv_mount.lua): the hull to its roof width, the turret to its
 --- ring width, and every separate volume, as axis-aligned boxes.
 function Style.Boxes(shape)
