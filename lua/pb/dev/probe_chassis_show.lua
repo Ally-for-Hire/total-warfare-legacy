@@ -150,6 +150,7 @@ for i, pick in ipairs(PICKS) do
 	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
+	local barrelEnd = shape.barrel + 4 -- the drawn barrel's muzzle ahead of the gun's pivot (Style.Silhouette)
 	local from = base + Vector((i - 2) * GAP, 0, 0)
 	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
 	local made = hit.Hit and PB.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))
@@ -212,6 +213,22 @@ for i, pick in ipairs(PICKS) do
 					end
 					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
 						tostring(e.Caliber), e:GetModel(), crates, size, rounds, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
+					local trunnion = e:GetParent()
+					local muzzleAhead = (e.Muzzle and IsValid(trunnion)) and (e:LocalToWorld(e.Muzzle) - trunnion:GetPos()):Dot(e:GetForward()) or -1
+					Say("%s muzzle: ACF's %.0f u ahead of the pivot; the drawn barrel ends %.0f u ahead", class, muzzleAhead, barrelEnd)
+					local crateParent
+					for _, crate in ipairs(made) do
+						if IsValid(crate) and crate:GetClass() == "acf_ammo" then
+							crateParent = crate:GetParent()
+							if not (e:ACF_GetUserVar("Crates") or {})[crate] then
+								local _, why = e:Link(crate)
+								Say("%s crate link refused: %s", class, tostring(why))
+							end
+						end
+					end
+					local propagator = e.FindPropagator and e:FindPropagator(crateParent)
+					Say("%s parents: gun on %s, crate on %s, the gun's propagator %s", class, IsValid(trunnion) and trunnion:GetClass() or "-",
+						IsValid(crateParent) and crateParent:GetClass() or "-", IsValid(propagator) and propagator:GetClass() or "-")
 				end
 			end
 			local results, faults = ACF.RunAllBaseplateAutotests(baseplate)

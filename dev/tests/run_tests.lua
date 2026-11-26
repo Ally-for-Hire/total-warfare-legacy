@@ -2796,7 +2796,7 @@ do
 				local arms = spec.armament
 				local limits = arms and CALIBER_LIMITS[arms.weapon]
 				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and arms.crate.across >= 1 and arms.crate.high >= 1
-					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.z0 and arms.pos.y < shape.z1) then
+					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.T.zr and arms.pos.y < shape.T.zf + 7 + shape.barrel) then
 					badGun = badGun + 1
 				end
 				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
@@ -2821,7 +2821,7 @@ do
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
-	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre and a crate of rounds in the hull's length (" .. badGun .. " off)")
+	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length (" .. badGun .. " off)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 

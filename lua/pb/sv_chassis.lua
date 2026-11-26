@@ -31,19 +31,28 @@ local RING_MOTOR_TEETH, GUN_MOTOR_TEETH = 32, 40
 local GYRO_TIER = 2
 -- ACF crew roles by the layout's seat names (sv_layout.lua); troops are passengers, not crew
 local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loader", driver = "Driver" }
--- The main gun of each class: the ACF weapon, its calibre (mm) at tiers 0 to 3, the round its crate carries, and the
--- weapon's own model (ACF scales it to the calibre).
+-- The main gun of each class: the ACF weapon, its calibre (mm) at tiers 0 to 3, the round its crate carries, the
+-- weapon's own model, its base calibre and its muzzle's distance ahead of its origin at that calibre (ACF scales the
+-- model, and the muzzle with it, by calibre / base; measured in game), and whether it is belt fed.
 local GUNS = {
-	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP", model = "models/tankgun_new/tankgun_100mm.mdl" },
-	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP", model = "models/autocannon/autocannon_50mm.mdl" },
-	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP", model = "models/machinegun/machinegun_20mm.mdl" },
-	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE", model = "models/howitzer/howitzer_105mm.mdl" },
-	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.HE", model = "models/rotarycannon/kw/20mmrac.mdl" },
+	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP",
+		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7 },
+	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP",
+		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3 },
+	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP",
+		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, belted = true },
+	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE",
+		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7 },
+	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
+		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, belted = true },
 }
 Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
 local LOADER_BACK = 12 -- an autoloader sits this far behind the gun's pivot
+local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
+local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
+local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
 -- The drivetrain in the layout's powerpack: one engine into one dual-clutch CVT driving all four wheels, the setup the
 -- AIO controller steers (each side's brake and clutch on one gearbox), fuel either side of the engine. ACF links a
 -- driveshaft only within 85 degrees of straight, so the engine's output end faces the gearbox's input across a short
@@ -117,34 +126,41 @@ function Chassis.Drivetrain(parts, shape)
 	}
 end
 
---- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, across,
---- high, autoload } } in the dupe's frame. The gun sits at the gun's pivot; the crate fills the layout's bustle rack or carousel
---- one round long (lying across the hull), across rounds deep and high rounds tall, or sits on the turret ring of a
---- weapon station. A carousel's crate is fed by an autoloader behind the gun (loader). Nil for a class with no gun.
+--- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
+--- across, high, autoload, onGun }, loader } in the dupe's frame. The gun sits on the trunnion with its muzzle where
+--- the drawn barrel ends. The crate fills the layout's bustle rack or carousel one round long (lying across the hull),
+--- across rounds deep and high rounds tall; a belt-fed gun's box rides the gun's mount behind it, as ACF wants, and so
+--- does a weapon station's. A carousel's crate is fed by an autoloader behind the pivot (loader). Nil for a class with
+--- no gun.
 function Chassis.Armament(parts, shape, class, tier)
 	local gun = GUNS[class]
 	if not gun then return nil end
 	local toDupe = PB.Slabs.ToDupe
 	local caliber = gun.calibers[(tier or 0) + 1] or gun.calibers[#gun.calibers]
+	local pivot = PB.Style.GunPivot(shape)
+	local muzzleZ = shape.T.zf + BARREL_START + shape.barrel
+	local gunAt = { x = pivot.x, y = pivot.y, z = muzzleZ - gun.muzzle * caliber / gun.base }
 	local rack
 	for _, part in ipairs(parts or {}) do
 		if part.name == "ammo" or part.name == "carousel" then rack = part end
 	end
 	local roundWidth = caliber / 25.4 * ROUND_ROOM
 	local crate
-	if rack then
+	if rack and not gun.belted then
 		local depth, height = rack.max.z - rack.min.z, rack.max.y - rack.min.y
 		crate = {
 			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = (rack.min.y + rack.max.y) / 2, z = (rack.min.z + rack.max.z) / 2 }),
+			along = 1,
 			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))),
 			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),
 			autoload = rack.name == "carousel",
 		}
 	else
-		crate = { pos = toDupe({ x = 0, y = shape.TurY + 4, z = shape.T.zc - MOTOR_OFFSET }), across = 2, high = 2 }
+		local count = math.max(1, min(CRATE_MAX, math.floor(BOX_SIZE / roundWidth)))
+		crate = { pos = toDupe({ x = 0, y = pivot.y - BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = gun.belted and BELT_ROUNDS or 1,
+			across = count, high = count, onGun = true }
 	end
-	local pivot = PB.Style.GunPivot(shape)
-	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(pivot), crate = crate,
+	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate,
 		loader = crate.autoload and toDupe({ x = 0, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
@@ -374,7 +390,8 @@ end
 
 local ACROSS = Angle and Angle(0, 0, 0) -- a crate's local x (along its rounds) across the hull
 
--- The main gun and its crate, appended to entities: the gun on the trunnion, the crate on the ring, the gun linked to it.
+-- The main gun and its crate, appended to entities: the gun on the trunnion, the crate on the ring (or the trunnion, a
+-- belt box), the gun linked to it.
 -- Returns the gun's dupe id.
 local function AddArmament(entities, armament, ringId, trunnionId)
 	local weapon = { Type = armament.weapon, Data = { Caliber = armament.caliber } }
@@ -382,9 +399,9 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	local gunId = #entities
 	local crate, round = armament.crate, { Type = armament.round, Data = {} }
 	entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, ACROSS, {
-		Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.across * crate.high }, AmmoStage = 1,
+		Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
 		Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
-		CrateProjectilesX = 1, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, ringId)
+		CrateProjectilesX = crate.along, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, crate.onGun and trunnionId or ringId)
 	local crateId = #entities
 	entities[gunId].ACF_UserData.Crates = { crateId }
 	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
