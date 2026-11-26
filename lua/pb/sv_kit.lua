@@ -461,7 +461,8 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 	end
 	if tier >= 2 and west then
-		Fit(kit, "commander's independent sight", Top(rw * 0.5, turret.zc + g.tF * 0.34), DOWN, 5, 5, onTurret, function(b)
+		Fit(kit, "commander's independent sight", { V(rw * 0.5, FAR, turret.zc + g.tF * 0.34),
+			V(rw * 0.75, FAR, turret.zc + g.tF * 0.5) }, DOWN, 5, 5, onTurret, function(b)
 			Cylinder(b, 5, 2, 0, 1, 0, "y", "dark")
 			Box(b, 9, 9, 9, 0, 6.5, 0, "dark")
 			Box(b, 7, 5, 0.6, 0, 7, 4.6, "glass")
