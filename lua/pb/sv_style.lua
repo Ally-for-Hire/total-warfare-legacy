@@ -185,6 +185,25 @@ function Style.Squat(g, grow)
 	return g
 end
 
+-- Real main battle tank proportions, as shares of the hull length (Knowledge-Wiki armored-vehicle-design, tank-form-language):
+-- the turret ring 0.38-0.45 back from the nose on a rear-engine tank and 0.55-0.6 on a front-engine one, the hull about
+-- half as wide as it is long, the turret a third of the height, the gun 0.25-0.42 past the nose.
+local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
+local HULL_WIDTH = 0.49
+local TURRET_TALLER = 1.2
+local GUN_PAST_NOSE = 0.38
+
+--- Moves a tank design to real proportions: the turret ring forward, the turret taller, the hull wider, the gun no
+--- longer than real guns reach past the nose.
+function Style.Proportion(g)
+	local length = g.z1 - g.z0
+	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
+	g.zc = g.z1 - ringShare * length
+	g.tH = g.tH * TURRET_TALLER
+	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
+	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
+end
+
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
 --- to "tank". Deterministic for a seed.
 function Style.Vehicle(seed, opts)
@@ -201,6 +220,7 @@ function Style.Vehicle(seed, opts)
 		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + rand() * 0.12) end
 		g[k] = v
 	end
+	if name == "tank" then Style.Proportion(g) end
 	Style.Squat(g)
 	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
