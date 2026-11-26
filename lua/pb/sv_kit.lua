@@ -184,6 +184,9 @@ local function Gun(b, s, gy, gz, gunX, tier, east, brake)
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
 	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
+	if not east and tier >= 2 and not brake then -- the muzzle reference sensor on top, behind the muzzle ring
+		Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark")
+	end
 	if not east and tier >= 2 then
 		for _, at in ipairs(SLEEVE_BANDS) do Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel") end
 	end
