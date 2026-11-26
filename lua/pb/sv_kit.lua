@@ -440,7 +440,8 @@ local function Fittings(kit, g, s, tier, gy)
 			local binH = min(5, gy - 5.6 - s.Hy)
 			if west and binH >= 2.4 then
 				local froms = {}
-				for i, q in ipairs({ 26, 18, 36, 44 }) do froms[i] = V(side * (hullW - 15), FAR, z0 + q) end
+				local binX = g.class == "ifv" and hullW - 21 or hullW - 15 -- an IFV's bins sit inboard of the troops' vision blocks
+				for i, q in ipairs({ 26, 18, 36, 44 }) do froms[i] = V(side * binX, FAR, z0 + q) end
 				Fit(kit, sd .. " rear stowage bin", froms, DOWN, 8, 9, onHull, function(b)
 					Box(b, 18, binH, 20, 0, binH / 2, 0, "low")
 					Box(b, 18.6, 0.8, 3, 0, binH, -6, "dark")
@@ -892,6 +893,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "spg" and s.gunX == 0 then -- the barrel's rest comes before the deck's other kit
 		TravelLock(kit, s, gy, PlateCaster(plates))
 	end
+	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end -- the troops' view out comes before their stowage
 	Fittings(kit, g, s, tier, gy)
 	if not kit.crewHatch then DriverHatch(kit, s) end -- an unmanned turret's crew rides in the hull, by its own hatches if it has room
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
@@ -907,7 +909,6 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "aa" then AirSight(kit, s) end
 	if g.class == "ifv" and tier >= 2 then MissileLauncher(kit, s, g.kit ~= "east") end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
-	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.class == "spg" then TurretSideDoors(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
