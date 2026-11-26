@@ -625,9 +625,8 @@ local function RearDoor(kit, s, troops)
 	Door("rear door", froms, DOOR_WIDTH, DOOR_HEIGHT)
 end
 
--- A rear-engine western tank's exhaust louvres (Leopard 2, M1): a slatted grille either side of the rear plate.
--- behind the driver's periscopes, or beside them where the turret's sweep leaves no room behind; fitted after the
--- other fittings so it takes no one's place
+-- The driver's hatch in the hull roof: behind the driver's periscopes, or beside them where the turret's sweep leaves
+-- no room behind; fitted after the other fittings so it takes no one's place
 local function DriverHatch(kit, s)
 	local roofZ = s.roofZ
 	local froms = { V(-42, FAR, roofZ - 24), V(-25, FAR, roofZ - 10), V(-59, FAR, roofZ - 10) }
@@ -848,6 +847,7 @@ local function TroopHatches(kit, s)
 	end
 end
 
+-- A rear-engine western tank's exhaust louvres (Leopard 2, M1): a slatted grille either side of the rear plate.
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -885,7 +885,7 @@ function Kit.Bodies(g, s, tier, plates)
 		TravelLock(kit, s, gy, PlateCaster(plates))
 	end
 	Fittings(kit, g, s, tier, gy)
-	if not g.unmanned then DriverHatch(kit, s) end
+	DriverHatch(kit, s) -- an unmanned turret's crew still rides in the hull
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
