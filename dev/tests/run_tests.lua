@@ -2790,7 +2790,7 @@ do
 					end
 				end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 4 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end

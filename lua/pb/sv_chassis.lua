@@ -304,7 +304,7 @@ local function Crew(member, parentId, targets)
 end
 
 -- The drivetrain's entities, appended to entities: engine -> CVT -> wheels (dupe ids), and the fuel tanks, which the
--- engine finds through their shared parent (the baseplate). The CVT is the public IFV's (gear 1 forward at the CVT's
+-- engine finds through their shared parent (the baseplate). Returns the CVT's dupe id. The CVT is the public IFV's (gear 1 forward at the CVT's
 -- own ratio, gear 2 reverse) with that IFV's overall ratio (its CVT times its side boxes' 0.1) as the final drive.
 local function AddDrivetrain(entities, drive, wheelIds)
 	local facing = drive.forward and SOUTH or NORTH -- the engine's output end and the gearbox's input toward each other
@@ -320,11 +320,12 @@ local function AddDrivetrain(entities, drive, wheelIds)
 			Shape = { Type = "ACF.ContainerShapes.Box", Data = {} }, FuelType = { Type = "ACF.FuelTypes.Diesel", Data = {} },
 			FuelSizeX = tank.length, FuelSizeY = tank.width, FuelSizeZ = tank.height, FuelPriority = 1 }, 1)
 	end
+	return gearboxId
 end
 
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
---- which carries the gun's trunnion, both drives' motors, the gyro and the turret crew (ACF links them by dupe index
---- after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
+--- which carries the gun's trunnion, both drives' motors, the gyro and the turret crew; the AIO controller links the
+--- baseplate, gearbox and drives (ACF links them all by dupe index after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
 --- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
 --- gear; Look.PAINTS when nil. marks (Marks.Find) go on the look entities of their parts.
@@ -336,7 +337,7 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 		constraints[#constraints + 1] = Axis(#entities)
 		wheelIds[#wheelIds + 1] = #entities
 	end
-	if spec.drive then AddDrivetrain(entities, spec.drive, wheelIds) end
+	local gearboxId = spec.drive and AddDrivetrain(entities, spec.drive, wheelIds)
 	entities[#entities + 1] = Track(spec.track, spec.plate.pos, paints.gear)
 	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
 	local ringId = #entities
@@ -351,6 +352,10 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 			{ Gyro = { Type = "ACF.Turrets.Gyro.Dual", Data = {} } }, ringId)
 		entities[ringId].ACF_UserData.Gyro, entities[trunnionId].ACF_UserData.Gyro = #entities, #entities
 	end
+	-- The AIO controller PB drives (its ActionStates): ACF's default tuning, linked to the baseplate, the gearbox it shifts
+	-- and both turret drives, inside the hull above the baseplate.
+	local controllerPos = { x = spec.plate.pos.x, y = spec.plate.pos.y, z = spec.plate.pos.z + 6 }
+	entities[#entities + 1] = Component("acf_controller", "models/hunter/plates/plate025x025.mdl", controllerPos, NORTH, { AIOUseDefaults = true, Baseplate = 1, Gearbox = gearboxId, Turrets = { ringId, trunnionId } }, 1)
 	-- the crew: turret crew ride the ring, the gunner works it
 	for _, member in ipairs(spec.crew or {}) do
 		entities[#entities + 1] = Crew(member, member.inTurret and ringId or 1, member.role == "Gunner" and { ringId } or nil)

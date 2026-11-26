@@ -23,6 +23,48 @@ local function Shoot(n)
 	end)
 end
 if probe.Shot then Shoot(probe.Shot) return end
+
+-- `pb_live_report chassis drive`: each shown vehicle driven forward as PB drives one (sv_unit_spawn.lua: the AIO's
+-- ActionStates, engines on, gear 1, unfrozen) for DRIVE_SECONDS; reports how far it went along its own forward.
+local DRIVE_SECONDS = 6
+local function DriveOne(ctrl)
+	local ctrlTable = ctrl:GetTable()
+	local baseplate = PB.ACFLink(ctrlTable, "Baseplate")
+	local gearbox = PB.ACFLink(ctrlTable, "Gearbox")
+	if not IsValid(baseplate) then Say("drive: a controller with no baseplate") return end
+	ctrl:SetDisableMobility(false)
+	ctrlTable.KeyStates, ctrlTable.ActionStates = {}, { MoveForward = true }
+	ctrlTable.Active = true
+	for _, ent in ipairs(probe.Ents) do
+		if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then ent:TriggerInput("Active", 1) end
+	end
+	if IsValid(gearbox) then gearbox:TriggerInput("Gear", 1) end
+	PB.Carry.Free(probe.Ents)
+	local from, forward = baseplate:GetPos(), baseplate:GetForward()
+	timer.Simple(DRIVE_SECONDS, function()
+		if not IsValid(baseplate) then return end
+		local moved = baseplate:GetPos() - from
+		Say("drive: %.0f u along its forward, %.0f sideways, %.0f u/s at the end (wheels %s)", moved:Dot(forward),
+			(moved - forward * moved:Dot(forward)):Length2D(), baseplate:GetVelocity():Length(),
+			IsValid(gearbox) and tostring(table.Count(gearbox:ACF_GetUserVar("Wheels") or {})) or "?")
+		local engine
+		for _, ent in ipairs(probe.Ents) do
+			if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then engine = ent end
+		end
+		local wheel = IsValid(gearbox) and next(gearbox:ACF_GetUserVar("Wheels") or {})
+		Say("drive detail: baseplate motion %s, wheel motion %s, engine active %s at %s rpm, gear %s, AIO speed %s, mobility off %s",
+			tostring(baseplate:GetPhysicsObject():IsMotionEnabled()), IsValid(wheel) and tostring(wheel:GetPhysicsObject():IsMotionEnabled()) or "-",
+			engine and tostring(engine.Active) or "-", engine and tostring(math.Round(engine.FlyRPM or 0)) or "-",
+			IsValid(gearbox) and tostring(gearbox.Gear) or "-", tostring(ctrlTable.Speed), tostring(ctrl:GetDisableMobility()))
+		ctrlTable.ActionStates.MoveForward = false
+	end)
+end
+local function Drive()
+	for _, ctrl in ipairs(probe.Ents or {}) do
+		if IsValid(ctrl) and ctrl:GetClass() == "acf_controller" then DriveOne(ctrl) end
+	end
+end
+if probe.Drive then Drive() return end
 for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
