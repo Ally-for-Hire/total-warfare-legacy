@@ -12,6 +12,7 @@ PB.Chassis = Chassis
 local min = math.min
 
 local GROUND = -86
+local ROLLER_RADIUS, ROLLERS_MIN, ROLLERS_MAX = 7.5, 2, 4 -- return rollers (sent_tanktracks_auto's rollerRadius default)
 local TRACK_X = 49 -- track centre either side
 local TRACK_WIDTH = 18
 local IDLER_Y = -55 -- sprocket and idler height
@@ -218,6 +219,10 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 		systemOffsetY = 0,
 		systemOffsetZ = IDLER_Y - plateY,
 		trackWidth = TRACK_WIDTH,
+		-- return rollers under the upper run, their tops level with it: 3 on six road wheels (T-72), 4 on seven (Leopard 2)
+		rollerCount = math.max(ROLLERS_MIN, min(ROLLERS_MAX, roadWheels - 3)),
+		rollerRadius = ROLLER_RADIUS,
+		rollerOffsetZ = gear.roadRadius - ROLLER_RADIUS,
 	}
 
 	-- The turret drives (ACF acf_turret): a horizontal ring on the hull roof at the turret's centre, as wide as the ring,
