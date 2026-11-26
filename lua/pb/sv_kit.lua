@@ -247,6 +247,7 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 end
 
 -- The side skirts over the track, by the design's style and the tier.
+local SKIRT_STEP = 8 -- the rear panel's rise over a rear sprocket (M1, Leopard 2)
 local function Skirts(b, g, s, tier)
 	local skA, skB = s.z0 + 5, s.z1 - 24
 	local skL = skB - skA
@@ -258,7 +259,10 @@ local function Skirts(b, g, s, tier)
 		local function Panels(za, zb, n, drop, paint, th)
 			local len = (zb - za) / n
 			for i = 0, n - 1 do
-				Panel(th or 1.4, type(drop) == "function" and drop(i, n) or drop, za + i * len + 0.8, za + (i + 1) * len - 0.8, paint)
+				local shaped = type(drop) == "function" -- scallop and rubber skirts shape their own edge
+				local d = shaped and drop(i, n) or drop
+				if i == 0 and za == skA and not shaped and not g.deckFront then d = d - SKIRT_STEP end -- the rear panel steps up, clear of the sprocket
+				Panel(th or 1.4, d, za + i * len + 0.8, za + (i + 1) * len - 0.8, paint)
 			end
 		end
 		if skirt == "plain" then Panel(1.2, tier == 1 and 17 or 25, skA, skB, "low") end
