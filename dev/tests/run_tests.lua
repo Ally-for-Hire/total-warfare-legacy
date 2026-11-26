@@ -2295,6 +2295,8 @@ do
 		{ V(50, 50, 0) }, down) == "turret or gun would sweep it", "mount: a hull part far from the turret may not rise above the gun pivot")
 	Check(Mount.Place(Fresh({ lowBox }, nil, H), { name = "far", w = 10, h = 3, d = 10, fx = 2, fz = 2, hull = true },
 		{ V(50, 50, 0) }, down) == nil, "mount: a low far part under the pivot is mounted")
+	Check(Mount.Place(Fresh({ hullTop }, nil, { zc = 0, Hy = 0, gy = -30, swR = 20, reach = 40 }), { name = "beyond", w = 10, h = 5,
+		d = 10, fx = 2, fz = 2, hull = true }, { V(50, 50, 0) }, down) == nil, "mount: a hull part past the muzzle's reach may rise")
 
 	local tries = Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(0, 50, 0) }, down)
 	Check(tries == nil, "mount: a later origin is tried when the first finds no surface")

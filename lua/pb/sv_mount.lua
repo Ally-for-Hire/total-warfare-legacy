@@ -92,8 +92,8 @@ local function WorldBox(hit, across, normal, along, part)
 end
 
 --- Try to mount one part from one ray origin. ctx: surfaces (boxes the part may sit on), placed (parts kept so far, each
---- {name, bb}; appended to on success), keep (boxes the gun's path needs clear), hull ({zc, Hy, gy, swR} for the turret
---- sweep; optional). part: {name, w, h, d, fx, fz, minY (optional), hull (true for a hull part, optional)}.
+--- {name, bb}; appended to on success), keep (boxes the gun's path needs clear), hull ({zc, Hy, gy, swR, reach} for the turret
+--- sweep, reach being how far from the turret's centre the muzzle gets; optional). part: {name, w, h, d, fx, fz, minY (optional), hull (true for a hull part, optional)}.
 --- Returns nil when the part is mounted, else the reason it was refused.
 local function TryOne(ctx, part, from, dir)
 	local unitDir = Norm(dir)
@@ -127,9 +127,9 @@ local function TryOne(ctx, part, from, dir)
 	if part.hull and sweep then
 		local nearX = max(box.min.x, min(0, box.max.x))
 		local nearZ = max(box.min.z, min(sweep.zc, box.max.z))
-		local near = sqrt(nearX * nearX + (nearZ - sweep.zc) ^ 2) < sweep.swR
-		local limit = near and sweep.Hy + SWEEP_CLEAR or sweep.gy - SWEEP_BELOW
-		if box.max.y > limit then return "turret or gun would sweep it" end
+		local dist = sqrt(nearX * nearX + (nearZ - sweep.zc) ^ 2)
+		local limit = dist < sweep.swR and sweep.Hy + SWEEP_CLEAR or sweep.gy - SWEEP_BELOW
+		if dist < (sweep.reach or huge) and box.max.y > limit then return "turret or gun would sweep it" end
 	end
 
 	-- where it landed, for the look (sv_kit.lua): the hit point, its frame and what the cast says it hit

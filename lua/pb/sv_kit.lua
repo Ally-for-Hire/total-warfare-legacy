@@ -33,6 +33,7 @@ local RAMP_WIDTH, RAMP_HEIGHT = 46, 30 -- an infantry carrier's troop ramp, cent
 local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
+local REACH_MARGIN = 6
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
@@ -580,7 +581,8 @@ function Kit.Bodies(g, s, tier, plates)
 	}
 	local sweepR = 0
 	for _, section in ipairs(s.tur) do sweepR = max(sweepR, sqrt(section[2] ^ 2 + (section[1] - turret.zc) ^ 2) + 3) end
-	local sweep = { zc = turret.zc, Hy = s.Hy, gy = gy, swR = sweepR }
+	local reach = sqrt(s.gunX ^ 2 + (gz - turret.zc + s.barrel) ^ 2) + REACH_MARGIN -- past this the gun sweeps nothing
+	local sweep = { zc = turret.zc, Hy = s.Hy, gy = gy, swR = sweepR, reach = reach }
 	local kit = { ctx = PB.Mount.Context({}, keep, sweep, PlateCaster(plates)), bodies = {}, dropped = {}, placed = 0 }
 
 	local gun = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "gun" } -- elevates on its own (the trunnion)
