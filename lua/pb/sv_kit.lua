@@ -608,8 +608,11 @@ end
 -- other fittings so it takes no one's place
 local function DriverHatch(kit, s)
 	local roofZ = s.roofZ
-	Fit(kit, "driver's hatch", { V(-42, FAR, roofZ - 24), V(-25, FAR, roofZ - 10), V(-59, FAR, roofZ - 10) }, DOWN, 7, 7,
-		{ hull = true }, function(b) Hatch(b, 7) end)
+	local froms = { V(-42, FAR, roofZ - 24), V(-25, FAR, roofZ - 10), V(-59, FAR, roofZ - 10) }
+	for _, back in ipairs({ 32, 40, 48 }) do -- further back, past a deck's break, before giving up
+		for _, x in ipairs({ -42, -30 }) do froms[#froms + 1] = V(x, FAR, roofZ - back) end
+	end
+	Fit(kit, "driver's hatch", froms, DOWN, 7, 7, { hull = true }, function(b) Hatch(b, 7) end)
 end
 
 -- four lifting eyes near the turret roof's corners, each tried a little further in when the corner is not flat
