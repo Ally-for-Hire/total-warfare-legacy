@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54 }, { 8, 12, 16 }
@@ -608,6 +609,19 @@ local function WarningReceivers(kit, s)
 	end
 end
 
+-- the eastern IR dazzlers either side of the gun on the turret front: a dark box with a glass lamp
+local function Dazzlers(kit, s)
+	local turret = s.T
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for i, out in ipairs(DAZZLER_OUTS) do froms[i] = V(s.gunX + side * (s.mant / 2 + out), s.TurY + turret.h * DAZZLER_HEIGHT, FAR) end
+		Fit(kit, (side > 0 and "right" or "left") .. " IR dazzler", froms, FRONT_TO_BACK, 4.5, 3.5, {}, function(b)
+			Box(b, 9, 6, 7, 0, 3, 0, "dark")
+			Box(b, 5, 0.6, 4, 0, 6.3, 0, "glass")
+		end)
+	end
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -647,6 +661,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
+	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
