@@ -36,6 +36,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 local REACH_MARGIN = 6
 local TROOP_HATCH_W, TROOP_HATCH_D, TROOP_HATCH_OUT, TROOP_HATCH_BACKS = 16, 20, 0.3, { 30, 38, 22, 46 }
 local PORT_BACKS, PORT_HEIGHTS = { 22, 40, 58 }, { 16, 20, 12, 8 }
+local EXHAUST_LENGTH, EXHAUST_HEIGHT, EXHAUST_UPS = 12, 8, { 17, 7 }
 local VANE_SHARE, VANE_DEPTH, VANE_BACKS = 0.7, 12, { 8, 10, 12, 14, 6 }
 local VENT_RADIUS, VENT_SPOTS = 4.5, { { 0, 14 }, { -0.35, 14 }, { 0.35, 14 }, { 0, 24 }, { -0.35, 24 } }
 local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
@@ -353,9 +354,20 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 	end
 	if not g.deckFront then Grilles(Top(0, z0 + 12 + grilleLength / 2)) end
-	Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
-		Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
-	end)
+	if west or g.class ~= "tank" then
+		Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
+			Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
+		end)
+	else -- an eastern exhaust: a louvred outlet in the left hull side above the track, near the back
+		local froms = {}
+		for _, up in ipairs(EXHAUST_UPS) do
+			for _, q in ipairs({ 10, 18 }) do froms[#froms + 1] = V(-FAR, s.guard + up, z0 + q) end
+		end
+		Fit(kit, "exhaust", froms, V(1, 0, 0), EXHAUST_LENGTH / 2, EXHAUST_HEIGHT / 2, onHull, function(b)
+			Box(b, EXHAUST_LENGTH, 1, EXHAUST_HEIGHT, 0, 0.5, 0, "dark")
+			for i = -2, 2 do Box(b, EXHAUST_LENGTH - 1, 1, 0.8, 0, 1.2, i * 1.6, "steel", -0.5) end -- the louvres
+		end)
+	end
 	if tier >= 1 then
 		for _, side in ipairs({ -1, 1 }) do
 			local sd = side > 0 and "right" or "left"
