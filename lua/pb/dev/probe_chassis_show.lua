@@ -1,0 +1,65 @@
+-- Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their
+-- armour made visible (it is alpha 0 until the prop2mesh look exists), and the first player stood looking at them.
+local function Say(...) print("[PBCH] " .. string.format(...)) end
+for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
+local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
+
+local probe = PB.ChassisProbe
+-- The views (eye offset from the middle vehicle), and the client-side capture: render.Capture into the client's
+-- data/pb_shots/<n>.jpg on the next frame. `pb_live_report chassis shot <n>` moves the first player and captures.
+local VIEWS = { Vector(-260, 520, 90), Vector(-120, 300, 50), Vector(260, 520, 90), Vector(0, 40, 700) }
+local function Shoot(n)
+	local ply, centre = player.GetAll()[1], probe.Centre
+	if not IsValid(ply) or not centre then Say("no player or no vehicles to shoot") return end
+	local eye = centre + VIEWS[n]
+	ply:SetMoveType(MOVETYPE_NOCLIP)
+	ply:DrawViewModel(false)
+	-- starfall_prop draws its mesh in models/wireframe (in the paint colour). Swapping in a solid material from Lua drew
+	-- nothing at all (tried 2026-11-25); the real look is prop2mesh's, so the wireframe stays for these previews.
+	ply:SendLua([[for _,e in ipairs(ents.FindByClass("starfall_prop")) do e.Material=e.DefaultMaterial end]])
+	ply:SetPos(eye - Vector(0, 0, 64))
+	ply:SetEyeAngles((centre - eye):Angle())
+	timer.Simple(1.5, function()
+		if not IsValid(ply) then return end
+		ply:SendLua(string.format([[hook.Add("PostRender","pb_shot",function() hook.Remove("PostRender","pb_shot") file.CreateDir("pb_shots") file.Write("pb_shots/%d.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]], n))
+		Say("captured view %d", n)
+	end)
+end
+if probe.Shot then Shoot(probe.Shot) return end
+for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
+probe.Ents = {}
+
+local PICKS = { { class = "tank", seed = 5, tier = 3 }, { class = "ifv", seed = 11, tier = 2 }, { class = "spg", seed = 3, tier = 3 } }
+local PAINT = { Color(120, 128, 92), Color(150, 136, 104), Color(96, 110, 120) }
+local GAP = 260
+
+local spawn = ents.FindByClass("info_player_start")[1]
+local base = (IsValid(spawn) and spawn:GetPos() or Vector(0, 0, 0)) + Vector(0, 0, 60)
+local centre
+for i, pick in ipairs(PICKS) do
+	local design = Layout.Fit(Style.Vehicle(pick.seed, { class = pick.class }), 2)
+	local shape = Style.Shape(design, pick.tier)
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))))
+	local from = base + Vector((i - 2) * GAP, 0, 0)
+	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+	local made = hit.Hit and PB.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))
+	if not made then Say("%s: no ground or paste failed", pick.class) else
+		local counts = {}
+		for _, e in ipairs(made) do
+			probe.Ents[#probe.Ents + 1] = e
+			counts[e:GetClass()] = (counts[e:GetClass()] or 0) + 1
+			if e:GetClass() == "starfall_prop" then e:SetRenderMode(RENDERMODE_NORMAL) e:SetColor(PAINT[i]) end
+		end
+		local list = {}
+		for class, n in pairs(counts) do list[#list + 1] = class .. " x" .. n end
+		Say("%s seed %d tier %d: %s", pick.class, pick.seed, pick.tier, table.concat(list, ", "))
+		if i == 2 then centre = hit.HitPos + Vector(0, 0, 40) probe.Centre = centre end
+	end
+end
+
+local ply = player.GetAll()[1]
+if not IsValid(ply) or not centre then Say("no player to stand in front (players: %d)", player.GetCount()) return end
+local eye = centre + Vector(-260, 520, 90) -- ahead and to the left, a three-quarter view of the fronts
+ply:SetPos(eye - Vector(0, 0, 64))
+ply:SetEyeAngles((centre - eye):Angle())
+Say("stood %s at %s", ply:Nick(), tostring(eye))
