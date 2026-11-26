@@ -21,6 +21,9 @@ local MANTLET_DEPTH, MANTLET_CHAMFER, COLLAR_LENGTH, COLLAR_WIDTH = 14, 2.5, 9, 
 -- the barrel: a thicker breech end (its share of the length and width) and the thermal sleeve's clamp bands
 -- a western turret's side stowage bin: lengths along the side to try, how far it stands out, height as a share of the turret's
 local SIDE_BIN_LENGTHS, SIDE_BIN_DEPTH, SIDE_BIN_HEIGHT = { 40, 28 }, 6, 0.42 -- the longest that fits
+-- an SPG's travel lock: tried this far behind the nose, its cradle this far under the barrel's centre (just clear of the
+-- gun's keep-out band), and the shortest and tallest posts worth drawing
+local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5, 8, 60, 0.9 -- slope: least upward normal
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -473,6 +476,24 @@ end
 --- The detail of a design (Style.Vehicle) at a tier, on its shape (Style.Shape) and plates (Plates.Mesh): bodies
 --- { name, part ("hull", "turret" or "gun"), paint, faces = { { corners, normal } } }, plus how many fittings were placed
 --- and why the others were left off.
+-- The SPG's travel lock: an A-frame on the flat front deck that the barrel rests in on the move.
+local function TravelLock(kit, s, gy, cast)
+	for _, back in ipairs(LOCK_BACKS) do
+		local z = s.z1 - back
+		local dist, normal, part = cast(V(0, FAR, z), DOWN)
+		local height = dist and gy - LOCK_GAP - (FAR - dist)
+		if height and part == "hull" and normal.y > LOCK_SLOPE and height >= LOCK_MIN and height <= LOCK_MAX then
+			local before = kit.placed
+			Fit(kit, "travel lock", { V(0, FAR, z) }, DOWN, 6, 2.5, { hull = true }, function(b)
+				Box(b, 12, 1.2, 5, 0, 0.6, 0, "steel")
+				for _, x in ipairs({ -4, 4 }) do Box(b, 1.6, height - 2, 1.6, x, (height - 2) / 2, 0, "dark") end
+				Box(b, 11, 2, 3, 0, height - 1, 0, "dark")
+			end)
+			if kit.placed > before then return end
+		end
+	end
+end
+
 function Kit.Bodies(g, s, tier, plates)
 	local turret = s.T
 	local gy, gz = PB.Style.GunPivot(s).y, turret.zf + 7
@@ -493,5 +514,6 @@ function Kit.Bodies(g, s, tier, plates)
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
+	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
 end
