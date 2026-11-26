@@ -76,6 +76,32 @@ def hull_2d(points):
     return lower[:-1] + upper[:-1]
 
 
+LOOP_STRIPS = 28  # the track loop's side face is drawn as this many vertical strips, so each sorts at its own depth
+
+
+def span(loop, z):
+    """The lowest and highest y of a convex (z, y) loop at z."""
+    ys = []
+    for i, (z1, y1) in enumerate(loop):
+        z2, y2 = loop[(i + 1) % len(loop)]
+        if min(z1, z2) <= z <= max(z1, z2) and z1 != z2:
+            ys.append(y1 + (y2 - y1) * (z - z1) / (z2 - z1))
+    return (min(ys), max(ys)) if ys else None
+
+
+def strips(loop, x):
+    """The loop's side face at x as vertical quads."""
+    z_low, z_high = min(z for z, _ in loop), max(z for z, _ in loop)
+    step = (z_high - z_low) / LOOP_STRIPS
+    quads = []
+    for i in range(LOOP_STRIPS):
+        za, zb = z_low + i * step + 1e-6, z_low + (i + 1) * step - 1e-6
+        a, b = span(loop, za), span(loop, zb)
+        if a and b:
+            quads.append([(x, a[0], za), (x, b[0], zb), (x, b[1], zb), (x, a[1], za)])
+    return quads
+
+
 def running_gear(gear):
     """Polygons (corners, colour) for both sides: the track loop as a band and the road wheels, sprocket and idler."""
     r = gear["roadR"]
@@ -92,7 +118,7 @@ def running_gear(gear):
         outer = side * (gear["trackX"] + gear["trackW"] / 2)
         inner = side * (gear["trackX"] - gear["trackW"] / 2)
         for x in (outer, inner):
-            polygons.append(([(x, y, z) for z, y in loop], RUBBER))
+            polygons.extend((quad, RUBBER) for quad in strips(loop, x))
         for i, (z, y) in enumerate(loop):  # the band's tread, edge on
             z2, y2 = loop[(i + 1) % len(loop)]
             polygons.append(([(outer, y, z), (outer, y2, z2), (inner, y2, z2), (inner, y, z)], RUBBER))
