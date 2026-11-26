@@ -154,10 +154,224 @@ function Plates.Rings(shape)
 	return bodies
 end
 
+local function PointKey(p)
+	return floor(p.x * 1000 + 0.5) .. "," .. floor(p.y * 1000 + 0.5) .. "," .. floor(p.z * 1000 + 0.5)
+end
+
+-- Bodies cut from planes. A plane { n, d } (n a unit outward normal) keeps the points p with n . p <= d; a convex body is
+-- what a box keeps after every plane has cut it, and its faces are where the planes meet. The cut on a shared edge is
+-- worked from the edge's ends in one fixed order, so both faces of the edge get the same corner and the body stays sealed.
+local ON_PLANE = 1e-6
+
+--- The plane through point with outward normal (any length).
+function Plates.Plane(normal, point)
+	local len = sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z)
+	local n = Point(normal.x / len, normal.y / len, normal.z / len)
+	return { n = n, d = n.x * point.x + n.y * point.y + n.z * point.z }
+end
+
+local function Ahead(plane, p) return plane.n.x * p.x + plane.n.y * p.y + plane.n.z * p.z - plane.d end
+
+local function Cut(plane, a, b)
+	if PointKey(a) > PointKey(b) then a, b = b, a end
+	local da, db = Ahead(plane, a), Ahead(plane, b)
+	local t = da / (da - db)
+	return Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+end
+
+-- The part of a polygon the plane keeps, and the points where its outline crosses the plane.
+local function ClipPolygon(corners, plane)
+	local kept, crossings = {}, {}
+	for i, a in ipairs(corners) do
+		local b = corners[i % #corners + 1]
+		local da, db = Ahead(plane, a), Ahead(plane, b)
+		if da <= ON_PLANE then kept[#kept + 1] = a end
+		if abs(da) <= ON_PLANE then crossings[#crossings + 1] = a end
+		if (da < -ON_PLANE and db > ON_PLANE) or (da > ON_PLANE and db < -ON_PLANE) then
+			local p = Cut(plane, a, b)
+			kept[#kept + 1], crossings[#crossings + 1] = p, p
+		end
+	end
+	return kept, crossings
+end
+
+-- The cut's own face: the crossing points in order round the plane's normal, anticlockwise seen from outside.
+local function CapFace(points, n)
+	local unique = {}
+	for _, p in ipairs(points) do
+		local seen = false
+		for _, q in ipairs(unique) do if PointKey(p) == PointKey(q) then seen = true end end
+		if not seen then unique[#unique + 1] = p end
+	end
+	if #unique < 3 then return nil end
+	local c = Centre(unique)
+	local helper = abs(n.x) < 0.9 and Point(1, 0, 0) or Point(0, 1, 0)
+	local u = Point(n.y * helper.z - n.z * helper.y, n.z * helper.x - n.x * helper.z, n.x * helper.y - n.y * helper.x)
+	local v = Point(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x)
+	local angle = {}
+	for _, p in ipairs(unique) do
+		local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+		angle[p] = math.atan2(dx * v.x + dy * v.y + dz * v.z, dx * u.x + dy * u.y + dz * u.z)
+	end
+	table.sort(unique, function(a, b) return angle[a] < angle[b] end)
+	return unique
+end
+
+-- The polygons a plane leaves of a body, its cut sealed by the cut's own face; the same polygons when nothing lies beyond
+-- the plane.
+local function ClipBy(polygons, plane)
+	local cuts = false
+	for _, polygon in ipairs(polygons) do
+		for _, p in ipairs(polygon) do if Ahead(plane, p) > ON_PLANE then cuts = true end end
+	end
+	if not cuts then return polygons end
+	local kept, crossings = {}, {}
+	for _, polygon in ipairs(polygons) do
+		local part, points = ClipPolygon(polygon, plane)
+		if #part >= 3 then kept[#kept + 1] = part end
+		for _, p in ipairs(points) do crossings[#crossings + 1] = p end
+	end
+	local cap = CapFace(crossings, plane.n)
+	if cap then kept[#kept + 1] = cap end
+	return kept
+end
+
+--- A closed body { name, faces } cut by planes from the box { x0, x1, y0, y1, z0, z1 }; nil when nothing is left.
+function Plates.Convex(name, planes, box)
+	local x0, x1, y0, y1, z0, z1 = box.x0, box.x1, box.y0, box.y1, box.z0, box.z1
+	local polygons = {
+		{ Point(x0, y0, z0), Point(x0, y0, z1), Point(x0, y1, z1), Point(x0, y1, z0) }, -- left
+		{ Point(x1, y0, z0), Point(x1, y1, z0), Point(x1, y1, z1), Point(x1, y0, z1) }, -- right
+		{ Point(x0, y0, z0), Point(x1, y0, z0), Point(x1, y0, z1), Point(x0, y0, z1) }, -- bottom
+		{ Point(x0, y1, z0), Point(x0, y1, z1), Point(x1, y1, z1), Point(x1, y1, z0) }, -- top
+		{ Point(x0, y0, z0), Point(x0, y1, z0), Point(x1, y1, z0), Point(x1, y0, z0) }, -- back
+		{ Point(x0, y0, z1), Point(x1, y0, z1), Point(x1, y1, z1), Point(x0, y1, z1) }, -- front
+	}
+	for _, plane in ipairs(planes) do
+		polygons = ClipBy(polygons, plane)
+		if #polygons < 4 then return nil end
+	end
+	local faces = {}
+	for _, polygon in ipairs(polygons) do AddFace(faces, polygon) end
+	return #faces >= 4 and { name = name, faces = faces } or nil
+end
+
+-- The planes of a convex outline drawn in one view, each edge pushed straight through the third axis.
+-- outline: { { a, b }, ... } on the axes named a and b, either winding.
+local function OutlinePlanes(outline, a, b, planes)
+	local area = 0
+	for i, p in ipairs(outline) do
+		local q = outline[i % #outline + 1]
+		area = area + p[1] * q[2] - q[1] * p[2]
+	end
+	local outward = area > 0 and 1 or -1
+	for i, p in ipairs(outline) do
+		local q = outline[i % #outline + 1]
+		local alongA, alongB = q[1] - p[1], q[2] - p[2]
+		if alongA * alongA + alongB * alongB > ON_PLANE then
+			local normal, point = Point(0, 0, 0), Point(0, 0, 0)
+			normal[a], normal[b] = alongB * outward, -alongA * outward
+			point[a], point[b] = p[1], p[2]
+			planes[#planes + 1] = Plates.Plane(normal, point)
+		end
+	end
+end
+
+local function Span(outline, index)
+	local low, high = math.huge, -math.huge
+	for _, p in ipairs(outline) do low, high = min(low, p[index]), max(high, p[index]) end
+	return low, high
+end
+
+--- A body drawn in views and cut, as a blueprint is: the side outline { { z, y }, ... } pushed across, the plan outline
+--- { { x, z }, ... } pushed up and the optional front outline { { x, y }, ... } pushed along, then each extra plane in
+--- cuts. Each outline must be convex. nil when nothing is left.
+function Plates.Outlined(name, views, cuts)
+	local planes = {}
+	OutlinePlanes(views.side, "z", "y", planes)
+	OutlinePlanes(views.plan, "x", "z", planes)
+	if views.front then OutlinePlanes(views.front, "x", "y", planes) end
+	for _, plane in ipairs(cuts or {}) do planes[#planes + 1] = plane end
+	local x0, x1 = Span(views.plan, 1)
+	local y0, y1 = Span(views.side, 2)
+	local z0, z1 = Span(views.side, 1)
+	return Plates.Convex(name, planes, { x0 = x0 - 1, x1 = x1 + 1, y0 = y0 - 1, y1 = y1 + 1, z0 = z0 - 1, z1 = z1 + 1 })
+end
+
+--- True when the outline turns the same way at every corner.
+function Plates.IsConvex(outline)
+	local turn = 0
+	for i, p in ipairs(outline) do
+		local q, r = outline[i % #outline + 1], outline[(i + 1) % #outline + 1]
+		local cross = (q[1] - p[1]) * (r[2] - q[2]) - (q[2] - p[2]) * (r[1] - q[1])
+		if cross * turn < -ON_PLANE then return false end
+		if abs(cross) > ON_PLANE then turn = cross end
+	end
+	return true
+end
+
+--- The side outline { { z, y }, ... } of a block cut the tank way. The length z0..z1 splits into back, middle and front
+--- by backShare and frontShare. The front section is its points { { along, down }, ... }: a chain from the roof at the
+--- section's start, through each point in turn, to the floor at its start (along 1 is the nose, down 1 the floor).
+--- The back section's points run the same way from its floor to its roof (along 1 is the tail). No points: square ends.
+function Plates.Profile(block)
+	local height = block.y1 - block.y0
+	local frontLength = (block.z1 - block.z0) * block.frontShare
+	local backLength = (block.z1 - block.z0) * block.backShare
+	local frontStart, backEnd = block.z1 - frontLength, block.z0 + backLength
+	local back = block.back and #block.back > 0 and block.back or { { 1, 1 }, { 1, 0 } }
+	local front = block.front and #block.front > 0 and block.front or { { 1, 0 }, { 1, 1 } }
+	local outline = { { backEnd, block.y0 } }
+	for _, p in ipairs(back) do outline[#outline + 1] = { backEnd - p[1] * backLength, block.y1 - p[2] * height } end
+	outline[#outline + 1] = { backEnd, block.y1 }
+	outline[#outline + 1] = { frontStart, block.y1 }
+	for _, p in ipairs(front) do outline[#outline + 1] = { frontStart + p[1] * frontLength, block.y1 - p[2] * height } end
+	outline[#outline + 1] = { frontStart, block.y0 }
+	return outline
+end
+
+--- The planes of a body's faces, coplanar faces as one: a convex body is the solid inside all of them.
+function Plates.FacePlanes(body)
+	local planes, seen = {}, {}
+	for _, face in ipairs(body.faces) do
+		local plane = Plates.Plane(face.normal, Centre(face.corners))
+		local key = string.format("%.3f,%.3f,%.3f,%.2f", plane.n.x, plane.n.y, plane.n.z, plane.d)
+		if not seen[key] then seen[key], planes[#planes + 1] = true, plane end
+	end
+	return planes
+end
+
+-- A box around a body, margin wider on every side.
+local function Bounds(body, margin)
+	local box = { x0 = math.huge, x1 = -math.huge, y0 = math.huge, y1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+	for _, face in ipairs(body.faces) do
+		for _, p in ipairs(face.corners) do
+			box.x0, box.x1 = min(box.x0, p.x - margin), max(box.x1, p.x + margin)
+			box.y0, box.y1 = min(box.y0, p.y - margin), max(box.y1, p.y + margin)
+			box.z0, box.z1 = min(box.z0, p.z - margin), max(box.z1, p.z + margin)
+		end
+	end
+	return box
+end
+
+local SAME_VOLUME = 0.005 -- a plane body within this share of the loft's volume is the loft
+
+-- The turret as planes: the planes of its lofted faces, which give a convex loft back with each flat run as one plate.
+-- A loft that is not convex keeps its own faces (the planes would fill its hollows).
+local function TurretFromPlanes(loft)
+	local body = Plates.Convex(loft.name, Plates.FacePlanes(loft), Bounds(loft, 1))
+	local loftVolume = Plates.Volume(loft)
+	if not body or abs(Plates.Volume(body) - loftVolume) > SAME_VOLUME * abs(loftVolume) then return loft end
+	return body
+end
+
 --- A shape's plates: a list of bodies { name, faces = { { corners, normal, area, role }, ... } }.
 function Plates.Mesh(shape)
 	local bodies = {}
-	for i, b in ipairs(Plates.Rings(shape)) do bodies[i] = BuildBody(b.name, b.rings, b.caps) end
+	for i, b in ipairs(Plates.Rings(shape)) do
+		local body = BuildBody(b.name, b.rings, b.caps)
+		bodies[i] = b.name == "turret" and TurretFromPlanes(body) or body
+	end
 	return bodies
 end
 
@@ -172,10 +386,6 @@ function Plates.Volume(body)
 		end
 	end
 	return volume
-end
-
-local function PointKey(p)
-	return floor(p.x * 1000 + 0.5) .. "," .. floor(p.y * 1000 + 0.5) .. "," .. floor(p.z * 1000 + 0.5)
 end
 
 --- Edges with no matching reversed edge on a neighbouring face; 0 means the body is sealed.

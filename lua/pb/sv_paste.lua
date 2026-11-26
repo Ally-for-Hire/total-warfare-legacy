@@ -47,6 +47,14 @@ function P.IsStubClass(class)
 	return type(class) == "string" and (class:sub(1, 10) == "primitive_" or class == "sent_prop2mesh" or class == "sent_prop2mesh_legacy")
 end
 
+--- The "player" a class's duplicator factory is given. starfall_prop (a generated vehicle's armour) checks a per-player
+--- vertex limit that refuses a nil player; Starfall's own SF.Superuser skips that limit and still runs every mesh check.
+function P.OwnerFor(class)
+	if class == "starfall_prop" and SF and SF.Superuser then return SF.Superuser end
+	if P.IsStubClass(class) then return P.OwnerStub end
+	return nil
+end
+
 local Deadline = math.huge
 local function Pause()
 	if SysTime() > Deadline then coroutine.yield() end
@@ -147,7 +155,7 @@ local function Create(saved)
 			ent = MakeProp(unpack(args, 1, #ec.Args))
 		else
 			local why
-			ent, why = ec.Func(P.IsStubClass(class) and P.OwnerStub or nil, unpack(args, 1, #ec.Args))
+			ent, why = ec.Func(P.OwnerFor(class), unpack(args, 1, #ec.Args))
 			sent, P.LastWhy = true, why -- ACF factories return nil and a reason instead of throwing
 		end
 	end

@@ -159,6 +159,68 @@ Style.CLASSES = {
 }
 Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
 
+-- Turret plan proportions: a turret fits in a square or a slightly long rectangle, so its length
+-- (tF + tR) stays between SQUAT_MIN and SQUAT_MAX times its width (2 tW), and it is at most SQUAT_TALL times as tall as
+-- wide. A new design outside that keeps its plan area and takes the nearest allowed ratio, no wider than the hull's roof
+-- allows (TURRET_MARGIN in from the roof edge); front and rear keep their share of the length. While the fit grows a
+-- design (grow = true) nothing shrinks: a long turret widens, a wide one lengthens, and only the height is capped.
+local SQUAT_MIN, SQUAT_MAX, SQUAT_TALL, TURRET_MARGIN = 1.0, 1.3, 0.5, 4
+Style.SQUAT_MIN, Style.SQUAT_MAX, Style.SQUAT_TALL = SQUAT_MIN, SQUAT_MAX, SQUAT_TALL
+
+--- Bring a genome's turret to those proportions, in place. Returns the genome.
+function Style.Squat(g, grow)
+	local length, width = g.tF + g.tR, 2 * g.tW
+	local ratio = math.max(SQUAT_MIN, math.min(SQUAT_MAX, length / width))
+	local roofWidth = 2 * ((g.hW or BODY.hW) - (g.sideIn or 0) - TURRET_MARGIN)
+	local newWidth, newLength
+	if grow then
+		newWidth = math.max(width, math.min(roofWidth, length / SQUAT_MAX))
+		newLength = math.max(length, SQUAT_MIN * newWidth)
+	else
+		newWidth = math.min(roofWidth, math.sqrt(length * width / ratio))
+		newLength = ratio * newWidth
+	end
+	g.tW, g.tF, g.tR = newWidth / 2, g.tF * newLength / length, g.tR * newLength / length
+	g.tH = math.min(g.tH, SQUAT_TALL * newWidth)
+	return g
+end
+
+-- Real main battle tank proportions, as shares of the hull length (Knowledge-Wiki armored-vehicle-design, tank-form-language):
+-- the turret ring 0.38-0.45 back from the nose on a rear-engine tank and 0.55-0.6 on a front-engine one, the hull about
+-- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
+-- the gun 0.25-0.42 past the nose.
+local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
+local HULL_WIDTH = 0.49
+local TURRET_TALLER = 1.4
+local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
+local GUN_PAST_NOSE = 0.38
+local TURRET_WIDTH = 0.78 -- of the hull's width
+Style.GROUND = -86 -- where the chassis stands the vehicle (Chassis.GROUND), in this frame
+local CLEARANCE = 20 -- the belly above the ground: about half a metre, as real main battle tanks
+local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
+
+--- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
+--- longer than real guns reach past the nose.
+function Style.Proportion(g)
+	local length = g.z1 - g.z0
+	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
+	g.zc = g.z1 - ringShare * length
+	g.tH = g.tH * TURRET_TALLER
+	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
+	g.belly = Style.GROUND + CLEARANCE
+	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
+	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
+	local turretLength = g.tF + g.tR
+	local lengthPerWidth = max(SQUAT_MIN, min(SQUAT_MAX, turretLength / (2 * g.tW)))
+	g.tW = TURRET_WIDTH * g.hW
+	local grow = lengthPerWidth * 2 * g.tW / turretLength
+	g.tF, g.tR = g.tF * grow, g.tR * grow
+	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
+	g.lowerGlacis = LOWER_GLACIS
+	g.sweptBack = g.tt == "dome"
+	g.undercut = g.tt ~= "dome"
+end
+
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
 --- to "tank". Deterministic for a seed.
 function Style.Vehicle(seed, opts)
@@ -175,6 +237,8 @@ function Style.Vehicle(seed, opts)
 		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + rand() * 0.12) end
 		g[k] = v
 	end
+	if name == "tank" then Style.Proportion(g) end
+	Style.Squat(g)
 	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
 	return g
@@ -187,6 +251,44 @@ end
 -- the upgrade package (wedge add-on and longer gun on a wedge school, nothing else changes the shape here).
 local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MIN_VOL = 3
+
+-- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
+-- in to the front ({ share of tR or tF from the ring, share of the width }).
+local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
+local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
+local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
+
+-- The nose cut to a line: the upper glacis runs on down to a nose NOSE_FACE tall, and a lower plate rises to it from the
+-- belly, running back runPerRise for each unit it rises. The nose stays above the track guard. The section where the lower plate starts lies on the upper
+-- glacis, so that keeps its angle.
+local function PointedNose(hull, runPerRise, glacisLen, guard)
+	local nose, glacisTop = hull[#hull], hull[#hull - 1]
+	local z1, roof = nose[1], max(nose[3], guard + NOSE_FACE) -- the fenders run to the nose with a face as tall as it
+	local belly = glacisTop[2]
+	local noseBelly = roof - NOSE_FACE
+	local lowerRun = min((noseBelly - belly) * runPerRise, LOWER_PLATE_MAX * glacisLen)
+	local along = 1 - lowerRun / glacisLen
+	local lowerTop = glacisTop[3] + (roof - glacisTop[3]) * along
+	local lowerWidth = glacisTop[5] + (nose[5] - glacisTop[5]) * along
+	hull[#hull] = { z1 - lowerRun, belly, lowerTop, nose[4], lowerWidth }
+	hull[#hull + 1] = { z1, noseBelly, roof, nose[4], nose[5] }
+	return hull
+end
+
+local UNDERCUT_HEIGHT = 0.3 -- of the turret's height: the undercut stays below the gun (0.46 up) and its mantlet
+local UNDERCUT_RUN = 0.6 -- run back per unit of height, about 30 degrees from vertical
+
+-- The turret's front cut under the gun: a new section UNDERCUT_RUN times the cut's height back from the front keeps the
+-- full floor, and the front section's floor rises by the cut's height, so the plate between slopes back to the ring.
+local function TurretUndercut(tur, height)
+	local front, behind = tur[#tur], tur[#tur - 1]
+	local run = min(UNDERCUT_RUN * height, 0.5 * (front[1] - behind[1]))
+	local along = 1 - run / (front[1] - behind[1])
+	local function Lerp(i) return behind[i] + (front[i] - behind[i]) * along end
+	tur[#tur] = { front[1] - run, Lerp(2), Lerp(3), behind[4], Lerp(5) }
+	tur[#tur + 1] = { front[1], front[2], front[3], front[4] + height, front[5] }
+	return tur
+end
 
 --- The sections a genome becomes at a research tier (0-3). Returns the hull and turret sections, the gun length, the
 --- wedge sections (tier 3 wedge add-ons), the turret's own numbers (T) and the nose and roof heights the fittings use.
@@ -215,6 +317,7 @@ function Style.Shape(g, tier)
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
 			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
 		}
+		if g.lowerGlacis then hull = PointedNose(hull, g.lowerGlacis, glacisLen, guard) end
 	end
 
 	if g.tt == "dome" then
@@ -223,7 +326,9 @@ function Style.Shape(g, tier)
 			ringW = turW * 0.9
 		else
 			local profile
-			if tier == 1 then
+			if g.sweptBack then
+				profile = SWEPT_BACK
+			elseif tier == 1 then
 				profile = { { -1, 0.48 }, { -0.55, 0.94 }, { 0.5, 0.94 }, { 1, 0.45 } }
 			else
 				profile = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
@@ -252,6 +357,7 @@ function Style.Shape(g, tier)
 			{ zc + g.tF, frontW, frontW - sideCut, turBottom, turTop - rakeDrop },
 		}
 		ringW = turW - sideCut
+		if g.undercut and tier >= 2 then tur = TurretUndercut(tur, UNDERCUT_HEIGHT * h) end
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
 			gunLen = g.gun * 1.17
 			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
@@ -434,6 +540,13 @@ function Style.Distance(a, b)
 		sum = sum + (either > 0 and 1 - both / either or 0)
 	end
 	return sum / #VIEWS
+end
+
+--- Where the gun elevates: the mantlet's centre, as the prototype hangs the gun (the kit draws it there, the chassis puts
+--- its trunnion there).
+function Style.GunPivot(shape)
+	local t = shape.T
+	return { x = 0, y = shape.TurY + t.h * 0.46, z = t.zf + 3 }
 end
 
 --- A coarse armour model of a shape for the mount validator (sv_mount.lua): the hull to its roof width, the turret to its

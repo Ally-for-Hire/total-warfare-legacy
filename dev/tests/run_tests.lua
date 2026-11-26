@@ -2511,7 +2511,8 @@ do
 			local down = { x = 0, y = -1, z = 0 }
 			local w1 = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
 			local w2 = PB.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
-				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 } }, down)
+				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 },
+				{ x = shape.W * 0.8, y = 300, z = shape.z0 + 25 } }, down) -- out on the deck, past a wide bustle
 			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
 			sil[c][seed] = Style.Silhouette(g, 2)
 		end
@@ -2543,8 +2544,8 @@ do
 	local ifv = PartsOf("ifv")
 	local _, spgShape = PartsOf("spg")
 	local _, aaShape = PartsOf("aa")
-	Check(apc.troops == 1 and apc.commander == 1 and not apc.gunner and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
-		"class: carriers have a troop compartment; an APC's weapon station has no crew, an IFV's turret has")
+	Check(apc.troops == 1 and apc.gunner == 1 and not apc.commander and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
+		"class: carriers have a troop compartment; an APC's station is worked from the hull, an IFV's turret is crewed")
 	Check(apcShape.T.h < 16, "class: an APC carries a small weapon station, not a turret")
 	Check(spgShape.T.zc < (spgShape.z0 + spgShape.z1) / 2, "class: a self-propelled gun has its gun house at the rear")
 	local radar = false
@@ -2557,6 +2558,46 @@ end
 -- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
 -- the volume its cross-sections say.
 dofile(Root .. "lua/pb/sv_plates.lua")
+-- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
+do
+	local Plates = PB.Plates
+	local function Plane(nx, ny, nz, px, py, pz) return Plates.Plane({ x = nx, y = ny, z = nz }, { x = px, y = py, z = pz }) end
+	local box = { x0 = -10, x1 = 10, y0 = -10, y1 = 10, z0 = -10, z1 = 10 }
+	local cube = Plates.Convex("cube", { Plane(1, 0, 0, 1, 0, 0), Plane(-1, 0, 0, -1, 0, 0), Plane(0, 1, 0, 0, 1, 0), Plane(0, -1, 0, 0, -1, 0),
+		Plane(0, 0, 1, 0, 0, 1), Plane(0, 0, -1, 0, 0, -1) }, box)
+	local cut = Plates.Convex("cut", { Plane(1, 0, 0, 1, 0, 0), Plane(-1, 0, 0, -1, 0, 0), Plane(0, 1, 0, 0, 1, 0), Plane(0, -1, 0, 0, -1, 0),
+		Plane(0, 0, 1, 0, 0, 1), Plane(0, 0, -1, 0, 0, -1), Plane(1, 1, 0, 0.5, 0.5, 0) }, box)
+	local untouched = Plates.Convex("big", { Plane(1, 0, 0, 20, 0, 0) }, box)
+	local gone = Plates.Convex("none", { Plane(1, 0, 0, -20, 0, 0) }, box)
+	Check(cube and #cube.faces == 6 and math.abs(Plates.Volume(cube) - 8) < 1e-6 and Plates.OpenEdges(cube) == 0,
+		"plates: six planes cut a sealed 2x2x2 cube from the box")
+	Check(cut and #cut.faces == 7 and math.abs(Plates.Volume(cut) - 7) < 1e-6 and Plates.OpenEdges(cut) == 0,
+		"plates: a slanted plane takes its corner off the cube and the body stays sealed")
+	Check(untouched and math.abs(Plates.Volume(untouched) - 8000) < 1e-6 and gone == nil,
+		"plates: a plane outside the box leaves it whole; one past it leaves nothing")
+	local square = { { 0, 0 }, { 0, 2 }, { 2, 2 }, { 2, 0 } }
+	local plan = { { -1, 0 }, { 1, 0 }, { 1, 2 }, { -1, 2 } }
+	local block = Plates.Outlined("block", { side = square, plan = plan })
+	local nosed = Plates.Outlined("nosed", { side = { { 0, 0 }, { 2, 0 }, { 2, 1 }, { 1, 2 }, { 0, 2 } }, plan = plan })
+	local arrow = Plates.Outlined("arrow", { side = square, plan = { { -1, 0 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { -1, 1 } } })
+	local function Sealed(body, faces, volume)
+		return body and #body.faces == faces and math.abs(Plates.Volume(body) - volume) < 1e-6 and Plates.OpenEdges(body) == 0
+	end
+	Check(Sealed(block, 6, 8), "plates: a square side across a square plan is a sealed cube, whichever way the outline winds")
+	Check(Sealed(nosed, 7, 7), "plates: one cut point on the side outline takes the nose corner off")
+	Check(Sealed(arrow, 7, 6), "plates: a plan whose sides slant back to a point gives the arrow front")
+	local long = { { -1, 0 }, { 1, 0 }, { 1, 10 }, { -1, 10 } }
+	local section = { z0 = 0, z1 = 10, y0 = 0, y1 = 4, frontShare = 0.3, backShare = 0.2 }
+	local plainSide = Plates.Profile(section)
+	section.front = { { 1, 0.5 } }
+	local pointed = Plates.Profile(section)
+	Check(Sealed(Plates.Outlined("plain", { side = plainSide, plan = long }), 6, 80) and Plates.IsConvex(plainSide),
+		"plates: a block with no cut points keeps square ends")
+	Check(Sealed(Plates.Outlined("pointed", { side = pointed, plan = long }), 7, 68) and Plates.IsConvex(pointed),
+		"plates: one front point turns the front section into an upper and lower glacis meeting at the nose")
+	local leaning = Plates.Outlined("leaning", { side = square, plan = plan, front = { { -1, 0 }, { 1, 0 }, { 0.5, 2 }, { -0.5, 2 } } })
+	Check(Sealed(leaning, 6, 6), "plates: a front outline narrower at the top leans both sides in")
+end
 do
 	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
 	local abs = math.abs
@@ -2632,6 +2673,371 @@ do
 	for _, face in ipairs(Plates.Mesh(shape)[1].faces) do roles[face.role] = (roles[face.role] or 0) + 1 end
 	Check(roles.front and roles.rear and roles.roof and roles.belly and roles.side,
 		"plates: a hull has front, rear, roof, belly and side plates")
+end
+
+-- Slabs (VEHICLE_GEN.md G8, step 2): plates thickened inward with mitred corners, packed into custom props that a
+-- starfall_prop dupe accepts.
+dofile(Root .. "lua/pb/sv_slabs.lua")
+do
+	local Style, Layout, Plates, Slabs = PB.Style, PB.Layout, PB.Plates, PB.Slabs
+	local ratios, backwards, tooClose, outOfRange, tooManyProps, overfullProp, mixedProp = {}, 0, 0, 0, 0, 0, 0
+	local minSpacingSqr = Slabs.MIN_SPACING ^ 2
+	local function TooClose(points)
+		for i = 1, #points do
+			for j = i + 1, #points do
+				local a, b = points[i], points[j]
+				if (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2 < minSpacingSqr then return true end
+			end
+		end
+		return false
+	end
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 30 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local slabs = Slabs.Build(Plates.Mesh(Style.Shape(design, tier)))
+				for _, slab in ipairs(slabs) do
+					local ratio = Slabs.DepthRatio(slab)
+					ratios[#ratios + 1] = ratio
+					if ratio <= 0 then backwards = backwards + 1 end
+					if TooClose(slab.points) then tooClose = tooClose + 1 end
+					if #slab.points < 4 or #slab.points > 300 then outOfRange = outOfRange + 1 end
+				end
+				local props = Slabs.Pack(slabs)
+				if #props > 12 then tooManyProps = tooManyProps + 1 end
+				for _, prop in ipairs(props) do
+					if #prop.slabs > Slabs.MAX_CONVEXES then overfullProp = overfullProp + 1 end
+					for _, slab in ipairs(prop.slabs) do
+						if slab.prop ~= prop.part then mixedProp = mixedProp + 1 end
+					end
+				end
+			end
+		end
+	end
+	table.sort(ratios)
+	local median, low = ratios[math.floor(#ratios / 2)], ratios[math.floor(#ratios * 0.01)]
+	Check(backwards == 0, "slabs: no plate is thickened outward or turned inside out (" .. backwards .. ")")
+	Check(math.abs(median - 1) < 0.02 and low > 0.6,
+		string.format("slabs: plates have their intended depth (median %.3f, 1st percentile %.3f)", median, low))
+	Check(tooClose == 0 and outOfRange == 0, "slabs: every convex has 4-300 points at least 0.2 apart (" .. tooClose .. ", " .. outOfRange .. ")")
+	Check(overfullProp == 0 and mixedProp == 0, "slabs: props hold at most 10 slabs, hull and turret apart")
+	Check(tooManyProps == 0, "slabs: a vehicle's armour is at most 12 props (" .. tooManyProps .. " over)")
+
+	local slabs = Slabs.Build(Plates.Mesh(Style.Shape(Layout.Fit(Style.Mix(5), 2), 2)))
+	local frontDepth, sideDepth = 0, math.huge
+	for _, slab in ipairs(slabs) do
+		if slab.body == "hull" and slab.role == "front" then frontDepth = math.max(frontDepth, slab.thickness) end
+		if slab.body == "hull" and slab.role == "side" then sideDepth = math.min(sideDepth, slab.thickness) end
+	end
+	Check(frontDepth > sideDepth, "slabs: the hull front is thicker than its sides")
+
+	-- prop specs for the dupe: the dupe's frame (facing north), points relative to the prop, one material a convex
+	local specs = Slabs.PropSpecs(Slabs.Pack(slabs))
+	local inRange, materialsMatch, frontX, rearX = true, true, -math.huge, math.huge
+	for _, spec in ipairs(specs) do
+		if #spec.materials ~= #spec.convexes then materialsMatch = false end
+		for _, convex in ipairs(spec.convexes) do
+			for _, p in ipairs(convex) do
+				if math.abs(p[1]) > 2048 or math.abs(p[2]) > 2048 or math.abs(p[3]) > 2048 then inRange = false end
+			end
+		end
+	end
+	for _, slab in ipairs(slabs) do
+		if slab.body == "hull" and slab.role == "front" then frontX = math.max(frontX, slab.outer[1].z) end
+		if slab.body == "hull" and slab.role == "rear" then rearX = math.min(rearX, slab.outer[1].z) end
+	end
+	local hullSpec = specs[1]
+	local first = slabs[1].points[1] -- the first hull slab's first point, back in the dupe's frame
+	local placed = hullSpec.convexes[1][1]
+	local back = { placed[1] + hullSpec.origin.x, placed[2] + hullSpec.origin.y, placed[3] + hullSpec.origin.z }
+	Check(inRange and materialsMatch, "slabs: dupe specs keep every point within 2048 of its prop and give each convex a material")
+	Check(math.abs(back[1] - first.x) < 1e-6 and math.abs(back[2] - first.z) < 1e-6 and math.abs(back[3] - first.y) < 1e-6
+		and frontX > rearX, "slabs: specs are in the dupe's frame (right +x, forward +y as ACF's orientation test wants, up +z)")
+end
+
+-- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
+dofile(Root .. "lua/pb/sv_chassis.lua")
+Check(PB.Chassis.GROUND == PB.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
+do
+	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
+	-- ACF-3's calibre limits (acf/entities/guns/*.lua CaliberLimits)
+	local CALIBER_LIMITS = { ["ACF.Guns.Cannon"] = { 20, 170 }, ["ACF.Guns.Autocannon"] = { 20, 60 }, ["ACF.Guns.Machinegun"] = { 5.56, 15 },
+		["ACF.Guns.Howitzer"] = { 75, 203 }, ["ACF.Guns.RotaryAutocannon"] = { 7.62, 37 } }
+	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, badGun, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 30 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local spec = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), class)
+				built = built + 1
+				local plate, track = spec.plate, spec.track
+				for _, wheel in ipairs(spec.wheels) do
+					local bottom = wheel.pos.z - wheel.radius
+					local alongHull = wheel.pos.y > shape.z0 and wheel.pos.y < shape.z1
+					if math.abs(bottom - Chassis.GROUND) > 1e-6 or not alongHull then offGround = offGround + 1 end
+				end
+				-- the baseplate is the floor: its top on the flat bottom, within the hull's length and lower width
+				local belly = Chassis.Belly(shape)
+				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 and plate.pos.y + plate.length / 2 <= shape.z1
+				local onBelly = math.abs(plate.pos.z + plate.thickness / 2 - belly) < 1e-6
+				if not plateEnds or not onBelly or plate.length < 40 or plate.width <= 0 or plate.width / 2 > shape.lowW + 1e-6
+					or plate.pos.z - plate.thickness / 2 <= Chassis.GROUND then
+					plateOutside = plateOutside + 1
+				end
+				-- the drawn wheels reach the ground from the plate, inside the hull's length, and fit side by side
+				local reach = plate.pos.z + track.systemOffsetZ - track.suspensionZ
+				local trackRear = plate.pos.y + track.systemOffsetX - track.suspensionX / 2
+				local trackFront = plate.pos.y + track.systemOffsetX + track.suspensionX / 2
+				if math.abs(reach - Chassis.GROUND) > 1e-6 or trackRear < shape.z0 or trackFront > shape.z1 or track.wheelRadius <= 0
+					or track.wheelCount ~= design.wheels + 2 then
+					badTrack = badTrack + 1
+				end
+				-- the turret ring sits on the turret's floor inside its plan, the trunnion inside the turret at the mantlet
+				local ring, trunnion, t = spec.ring, spec.trunnion, shape.T
+				local ringOk = ring.size >= 2 and ring.size <= 512 and ring.pos.y > t.zr and ring.pos.y < t.zf
+					and math.abs(ring.pos.z - shape.TurY) < 1e-6
+				local trunnionOk = trunnion.size >= 4 and trunnion.size <= 48 and trunnion.pos.y > t.zc and trunnion.pos.y <= t.zf + 3
+					and trunnion.pos.z > shape.TurY and trunnion.pos.z < shape.TurY + t.h
+				if not (ringOk and trunnionOk) then badDrive = badDrive + 1 end
+				-- each drive's motor within ACF's reach in any frame (12 is the least of its radius and height limits) and sizes
+				for _, drive in ipairs({ ring, trunnion }) do
+					local m = drive.motor
+					local dx, dy, dz = m.pos.x - drive.pos.x, m.pos.y - drive.pos.y, m.pos.z - drive.pos.z
+					if math.sqrt(dx * dx + dy * dy + dz * dz) > 12 or m.size < 0.5 or m.size > 6 or m.teeth < 8 or m.teeth > 48 then
+						badMotor = badMotor + 1
+					end
+				end
+				if (tier >= 2) ~= (spec.gyro ~= nil) then badGyro = badGyro + 1 end
+				-- ACF needs a gunner for a turret and a driver; every seat on the hull floor or the turret basket, above the plate
+				local roles = {}
+				for _, member in ipairs(spec.crew) do
+					roles[member.role] = true
+					if member.pos.z < plate.pos.z or member.pos.z > shape.Hy then badCrew = badCrew + 1 end
+				end
+				if not (roles.Gunner and roles.Driver) then badCrew = badCrew + 1 end
+				-- the drivetrain in the powerpack: within the hull's length and above the plate, fuel tanks at ACF's sizes
+				local drive = spec.drive
+				if not drive then badPower = badPower + 1 else
+					for _, piece in ipairs({ drive.engine, drive.gearbox, drive.fuel[1], drive.fuel[2] }) do
+						if piece.pos.y < shape.z0 or piece.pos.y > shape.z1 or piece.pos.z < plate.pos.z then badPower = badPower + 1 end
+					end
+					-- the engine's shaft runs along the hull into the gearbox, and every wheel within ACF's 85 degrees of the
+					-- gearbox's side output (80 here, for margin)
+					if (drive.gearbox.pos.y > drive.engine.pos.y) ~= drive.forward then badPower = badPower + 1 end
+					for _, wheel in ipairs(spec.wheels) do
+						local across, along = math.abs(wheel.pos.x - drive.gearbox.pos.x), math.abs(wheel.pos.y - drive.gearbox.pos.y)
+						if math.deg(math.atan2(along, across)) > 80 then badPower = badPower + 1 end
+					end
+					for _, tank in ipairs(drive.fuel) do
+						if math.min(tank.length, tank.width, tank.height) < 6 or math.max(tank.length, tank.width, tank.height) > 96 then badPower = badPower + 1 end
+					end
+				end
+				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
+				local arms = spec.armament
+				local limits = arms and CALIBER_LIMITS[arms.weapon]
+				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and (arms.crate.along or 0) >= 1 and arms.crate.across >= 1 and arms.crate.high >= 1
+					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.T.zr and arms.pos.y < shape.T.zf + 7 + shape.barrel) then
+					badGun = badGun + 1
+				end
+				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+			end
+		end
+	end
+	-- turret plans fit a square or a slightly long rectangle, after the fit has grown them
+	local badPlan = 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do
+			local g = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			local ratio = (g.tF + g.tR) / (2 * g.tW)
+			if ratio < Style.SQUAT_MIN - 1e-6 or ratio > Style.SQUAT_MAX + 1e-6 then badPlan = badPlan + 1 end
+		end
+	end
+	Check(badPlan == 0, "style: every fitted turret is 1 to 1.3 times as long as wide (" .. badPlan .. " not)")
+	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
+	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
+	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
+	Check(badPower == 0, "chassis: an engine, a CVT reaching all four wheels and two fuel tanks in every powerpack (" .. badPower .. " off)")
+	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
+	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
+	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
+	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length (" .. badGun .. " off)")
+	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
+end
+
+-- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
+dofile(Root .. "lua/pb/sv_look.lua")
+dofile(Root .. "lua/pb/sv_kit.lua")
+do
+	local Style, Layout, Plates, Look, Kit = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit
+	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0
+	local placed, vehicles, unknownPaint = 0, 0, 0
+	-- An OBJ text read back: its vertices and its faces (vertex numbers).
+	local function Read(obj)
+		local vertices, faces = {}, {}
+		for line in obj:gmatch("[^\n]+") do
+			local x, y, z = line:match("^v (%S+) (%S+) (%S+)$")
+			if x then vertices[#vertices + 1] = { x = tonumber(x), y = tonumber(y), z = tonumber(z) } end
+			if line:sub(1, 2) == "f " then
+				local ids = {}
+				for id in line:sub(3):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+				faces[#faces + 1] = ids
+			end
+		end
+		return vertices, faces
+	end
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 12 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local plates = Plates.Mesh(shape)
+				local kit, count = Kit.Bodies(design, shape, tier, plates)
+				vehicles, placed = vehicles + 1, placed + count
+				local hasGun = false
+				for _, body in ipairs(kit) do
+					if body.name == "gun" then hasGun = true end
+					if body.part ~= "hull" and body.part ~= "turret" and body.part ~= "gun" then badPart = badPart + 1 end
+					if not Look.PAINTS[body.paint] then unknownPaint = unknownPaint + 1 end
+					for _, face in ipairs(body.faces) do
+						for _, p in ipairs(face.corners) do
+							if p.y < PB.Chassis.GROUND then belowGround = belowGround + 1 end
+						end
+					end
+				end
+				if not hasGun then noGun = noGun + 1 end
+				local parts = Look.Parts(plates, kit)
+				if parts[1].part ~= "hull" or parts[#parts].part ~= "gun" then badOrder = badOrder + 1 end
+				for _, part in ipairs(parts) do
+					for _, mesh in ipairs(part.meshes) do
+						largest = math.max(largest, #mesh.obj)
+						local vertices, faces = Read(mesh.obj)
+						if #faces ~= #mesh.normals then badFace = badFace + 1 end
+						for k, ids in ipairs(faces) do
+							local outward = mesh.normals[k] or { x = 0, y = 0, z = 0 }
+							if #ids < 3 or #ids > 256 then badFace = badFace + 1 end
+							-- every triangle of prop2mesh's fan faces outward (or is a sliver: corners in line)
+							for i = 2, #ids - 1 do
+								local a, b, c = vertices[ids[1]], vertices[ids[i]], vertices[ids[i + 1]]
+								if not (a and b and c) then badFace = badFace + 1 break end
+								local drawn = Look.DrawnNormal(a, b, c)
+								if drawn.x * outward.x + drawn.y * outward.y + drawn.z * outward.z < -1e-6 then inward = inward + 1 end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	Check(inward == 0, "look: every triangle prop2mesh draws faces outward (" .. inward .. " inward)")
+	Check(badFace == 0, "look: one OBJ face per face, on real vertices, at most 256 corners (" .. badFace .. " bad)")
+	Check(badOrder == 0, "look: the hull's mesh comes first, the gun's last")
+	Check(largest < 60000, "look: a mesh's OBJ text stays small (largest " .. largest .. " bytes)")
+	Check(noGun == 0, "kit: every vehicle has its gun (" .. noGun .. " without)")
+	Check(badPart == 0 and unknownPaint == 0, "kit: every detail is on the hull, turret or gun, in a known paint")
+	Check(belowGround == 0, "kit: no detail reaches below the ground (" .. belowGround .. " corners)")
+	Check(placed / vehicles >= 8, string.format("kit: fittings find their places (%.1f a vehicle)", placed / vehicles))
+	print(string.format("kit: %.1f fittings a vehicle over %d vehicles, largest mesh %d bytes", placed / vehicles, vehicles, largest))
+end
+
+-- Livery (FACTIONS.md F7): every plate takes a palette paint; the finish follows the research tier.
+do
+	local Style, Layout, Plates, Look = PB.Style, PB.Layout, PB.Plates, PB.Look
+	local unpainted, notPrimer, camoAtOne, noCamoAtTwo, lowAbove, moved = 0, 0, 0, 0, 0, 0
+	local function Same(a, b) return a.r == b.r and a.g == b.g and a.b == b.b end
+	local primer, bare = Look.Paints("woodland", 0).paint.colour, Look.Paints("woodland", 0).low.colour
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 8 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			local first = {}
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local plates = Look.PaintPlates(Plates.Mesh(shape), shape, tier, seed)
+				for name in pairs(Look.LIVERIES) do
+					local paints, camo = Look.Paints(name, tier), 0
+					for _, body in ipairs(plates) do
+						for _, face in ipairs(body.faces) do
+							local paint = paints[face.paint]
+							if not paint then unpainted = unpainted + 1 else
+								if tier == 0 and not (Same(paint.colour, primer) or Same(paint.colour, bare)) then notPrimer = notPrimer + 1 end
+								if face.paint == "camo2" or face.paint == "camo3" then camo = camo + 1 end
+							end
+							if face.paint == "low" then
+								local top = -math.huge
+								for _, p in ipairs(face.corners) do top = math.max(top, p.y) end
+								if top > shape.Hy then lowAbove = lowAbove + 1 end
+							end
+						end
+					end
+					if tier == 1 and camo > 0 then camoAtOne = camoAtOne + 1 end
+					if tier == 2 and camo == 0 then noCamoAtTwo = noCamoAtTwo + 1 end
+				end
+				-- a plate keeps its paint name from tier 2 to tier 3 where the plate is the same
+				for _, body in ipairs(plates) do
+					for i, face in ipairs(body.faces) do
+						local key = body.name .. i
+						if tier == 2 then first[key] = { face.paint, face.corners[1] } end
+						local was = tier == 3 and first[key]
+						if was and was[2].x == face.corners[1].x and was[2].y == face.corners[1].y and was[2].z == face.corners[1].z
+							and was[1] ~= face.paint then moved = moved + 1 end
+					end
+				end
+			end
+		end
+	end
+	Check(unpainted == 0, "livery: every plate takes a paint of the livery (" .. unpainted .. " not)")
+	Check(notPrimer == 0, "livery: tier 0 is primer and bare steel only (" .. notPrimer .. " other)")
+	Check(camoAtOne == 0 and noCamoAtTwo == 0, "livery: one colour at tier 1, camo from tier 2 (" .. camoAtOne .. ", " .. noCamoAtTwo .. ")")
+	Check(lowAbove == 0, "livery: the dark lower paint stays below the hull roof (" .. lowAbove .. " above)")
+	Check(moved == 0, "livery: a plate keeps its camo colour from tier to tier (" .. moved .. " changed)")
+end
+
+-- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
+dofile(Root .. "lua/pb/sh_marks.lua")
+do
+	local Style, Layout, Plates, Marks = PB.Style, PB.Layout, PB.Plates, PB.Marks
+	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
+	local NW2_MAX = 511
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 8 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				designs = designs + 1
+				local shape = Style.Shape(design, tier)
+				local marks = Marks.Find(shape, tier, Plates.Mesh(shape), "steppe", seed)
+				local sides, glacis, rear, insignia, chalk, byPart = {}, 0, 0, 0, 0, {}
+				for _, mark in ipairs(marks) do
+					local n = mark.normal -- dupe frame: x right, y forward, z up
+					if mark.part == "turret" and mark.kind ~= "insignia" then sides[n.x > 0 and 1 or -1] = true end
+					if mark.part == "hull" and mark.kind == "number" and n.y > 0.1 then glacis = glacis + 1 end
+					if mark.part == "hull" and n.y < -0.5 then rear = rear + 1 end
+					if mark.kind == "insignia" then insignia = insignia + 1 end
+					if mark.kind == "chalk" then chalk = chalk + 1 end
+					byPart[mark.part] = byPart[mark.part] or { livery = marks.livery }
+					byPart[mark.part][#byPart[mark.part] + 1] = mark
+				end
+				if not (sides[1] and sides[-1]) then noSides = noSides + 1 end
+				if tier >= 1 and glacis == 0 then noGlacis = noGlacis + 1 end
+				if tier >= 1 and rear == 0 then noRear = noRear + 1 end
+				if tier == 0 and (insignia > 0 or chalk == 0) then badTier0 = badTier0 + 1 end
+				if tier >= 2 and insignia < 2 then noInsignia = noInsignia + 1 end
+				for _, own in pairs(byPart) do
+					local text = Marks.Encode(own, { x = 0, y = 0, z = 0 })
+					local back = Marks.Parse(text)
+					if #text > NW2_MAX then tooLong = tooLong + 1 end
+					if not back or #back.list ~= #own or back.list[1].kind ~= Marks.KINDS[own[1].kind] then badRoundTrip = badRoundTrip + 1 end
+				end
+			end
+		end
+	end
+	Check(noSides == 0, "marks: a hull number on both turret sides (" .. noSides .. " of " .. designs .. " without)")
+	Check(noGlacis == 0, "marks: a number on the glacis from tier 1 (" .. noGlacis .. " without)")
+	Check(noRear == 0, "marks: a number on the rear plate from tier 1 (" .. noRear .. " without)")
+	Check(badTier0 == 0, "marks: tier 0 is a chalked number and no insignia (" .. badTier0 .. " off)")
+	Check(noInsignia == 0, "marks: the insignia on both sides from tier 2 (" .. noInsignia .. " without)")
+	Check(badRoundTrip == 0, "marks: the networked string reads back the same markings (" .. badRoundTrip .. " off)")
+	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

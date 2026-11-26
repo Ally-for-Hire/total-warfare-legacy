@@ -30,7 +30,8 @@ local function Mirror(name, w, y0, y1, z0, z1, grow) return Box(name, -w / 2, w 
 
 -- Growth hints: the genes that make room for a part, with the direction that does (z0 grows backward).
 local TURRET_GROW = { { "tR", 1 }, { "tH", 1 }, { "tW", 1 } }
-local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tR", 1 }, { "Hy", 1 } }
+-- crew may grow the turret tall too; Style.Squat caps the height at half the width, so no towers
+local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tF", 1 }, { "tR", 1 }, { "Hy", 1 } }
 local FRONT_GROW = { { "Hy", 1 }, { "z1", 1 }, { "hW", 1 } }
 local REAR_GROW = { { "z0", -1 }, { "Hy", 1 }, { "hW", 1 } }
 
@@ -66,6 +67,7 @@ function Layout.Parts(genome, shape)
 			parts[#parts + 1] = Box("commander", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, crewZ - 20 - SEAT_D / 2, crewZ - 20 + SEAT_D / 2, CREW_GROW)
 			parts[#parts + 1] = Box("loader", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, crewZ - 6 - SEAT_D / 2, crewZ - 6 + SEAT_D / 2, CREW_GROW)
 		end
+		for _, part in ipairs(parts) do part.inTurret = part.grow == CREW_GROW end -- these crew turn with the turret
 	end
 
 	-- The hull front: the driver ahead of the basket (the unmanned school puts all three crew abreast there).
@@ -85,9 +87,9 @@ function Layout.Parts(genome, shape)
 	else
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
-	if remote then -- the commander rides in the hull behind the driver
+	if remote then -- the station's gunner rides in the hull behind the driver
 		local cx0 = -lowW + CLEAR
-		parts[#parts + 1] = Box("commander", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+		parts[#parts + 1] = Box("gunner", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
 	end
 	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
 		local rows = math.ceil(genome.troops / 2)
@@ -274,7 +276,10 @@ local function Grow(cur, tier, measure, moved)
 				local trial = {}
 				for k, v in pairs(cur) do trial[k] = v end
 				trial[key] = (trial[key] or PB.Style.BODY[key] or 0) + dir * STEP * steps
-				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end -- a dome stays round
+				-- a dome stays round
+				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
+				if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+				PB.Style.Squat(trial, true)
 				local trialBad = measure(trial, tier)
 				if not bestBad or trialBad < bestBad then best, bestBad, bestHint = trial, trialBad, hint end
 			end
@@ -306,6 +311,9 @@ function Layout.Fit(genome, tier)
 			for k, v in pairs(cur) do trial[k] = v end
 			trial[key] = trial[key] - dir * STEP
 			if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
+			if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+			PB.Style.Squat(trial, true)
+			if trial[key] * dir >= cur[key] * dir then break end -- the turret's proportions hold this gene where it is
 			local trialBad, _, trialShape, trialParts = MisfitAll(trial, tier)
 			if trialBad > 0 or (genome[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
 			cur, shape, parts = trial, trialShape, trialParts

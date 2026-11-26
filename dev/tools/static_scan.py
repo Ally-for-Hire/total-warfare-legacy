@@ -51,6 +51,7 @@ def load():
 
 ALIAS_ONE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*PB\.([A-Z]\w*)\s*(?:or\s*\{\s*\})?\s*$", re.M)
 ALIAS_MANY = re.compile(r"\blocal\s+([\w\s,]+?)\s*=\s*((?:PB\.[A-Z]\w*\s*,\s*)*PB\.[A-Z]\w*)\s*$", re.M)
+ALIAS_BACK = re.compile(r"^\s*PB\.([A-Z]\w*)\s*=\s*([A-Za-z_]\w*)\s*$", re.M)  # local Slabs = {} then PB.Slabs = Slabs
 TARGET = r"(?:\bPB\.([A-Z]\w*)|(?<![\w.:])([A-Za-z_]\w*))\.([A-Za-z_]\w*)"
 
 
@@ -63,6 +64,9 @@ def aliases(s):
             al.update(zip(names, mods))
     for m in ALIAS_ONE.finditer(s):
         al[m.group(1)] = m.group(2)
+    for m in ALIAS_BACK.finditer(s):
+        if m.group(2) != "PB":
+            al[m.group(2)] = m.group(1)
     return al
 
 

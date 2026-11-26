@@ -1465,4 +1465,5 @@ Probes.features = function() include("pb/dev/smoke_features.lua") end
 Probes.buy = function() include("pb/dev/smoke_buy.lua") end
 Probes.lib = function() include("pb/dev/use_testbeds.lua") end
 Probes.veh = function() include("pb/dev/smoke_veh.lua") end
+Probes.chassis = function(_, args) PB.ChassisProbe = PB.ChassisProbe or {} PB.ChassisProbe.Clean = args[2] == "clean" PB.ChassisProbe.Shot = args[2] == "shot" and (tonumber(args[3]) or 1) or nil PB.ChassisProbe.Drive = args[2] == "drive" PB.ChassisProbe.Fire = args[2] == "fire" include((args[2] == "show" or args[2] == "shot" or args[2] == "drive" or args[2] == "fire") and "pb/dev/probe_chassis_show.lua" or "pb/dev/probe_chassis.lua") end -- a generated vehicle pasted and checked (G8)
 Probes.tb23 = function() include("pb/dev/only_tb23.lua") end

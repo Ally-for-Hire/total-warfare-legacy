@@ -260,4 +260,14 @@ return function(check, root)
 	check(not ok and fakeAcf.Activate == origAct and fakeMeta.PhysicsInitMultiConvex == origMulti,
 		"paste prof: a throwing factory still restores every original")
 	for k, v in pairs(savedHook) do hook[k] = v end
+
+	-- a generated vehicle's armour is starfall_prop; its factory refuses a nil player, so the paster gives Starfall's
+	-- Superuser (no per-player limit, every mesh check still runs)
+	local savedSf, superuser = SF, {}
+	SF = { Superuser = superuser }
+	check(p.OwnerFor("starfall_prop") == superuser and p.OwnerFor("primitive_shape") == p.OwnerStub
+		and p.OwnerFor("prop_physics") == nil, "paste: starfall_prop is made as Starfall's superuser, primitives with the stand-in")
+	SF = nil
+	check(p.OwnerFor("starfall_prop") == nil, "paste: without Starfall, starfall_prop gets no stand-in")
+	SF = savedSf
 end
