@@ -2792,7 +2792,8 @@ do
 				local trackRear = plate.pos.y + track.systemOffsetX - track.suspensionX / 2
 				local trackFront = plate.pos.y + track.systemOffsetX + track.suspensionX / 2
 				if math.abs(reach - Chassis.GROUND) > 1e-6 or trackRear < shape.z0 or trackFront > shape.z1 or track.wheelRadius <= 0
-					or track.wheelCount ~= #Chassis.RunningGear(shape, design.wheels).roadZ + 2 then
+					or track.wheelCount ~= #Chassis.RunningGear(shape, design.wheels).roadZ + 2
+					or track.whnBodygroup[design.deckFront and 1 or 2] ~= "001" or track.whnBodygroup[design.deckFront and 2 or 1] ~= "" then
 					badTrack = badTrack + 1
 				end
 				-- the turret ring sits on the turret's floor inside its plan, the trunnion inside the turret at the mantlet
@@ -2858,7 +2859,7 @@ do
 	Check(badPlan == 0, "style: every fitted turret is 1 to 1.3 times as long as wide (" .. badPlan .. " not)")
 	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
-	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length, the sprocket at the engine's end (" .. badTrack .. " of " .. built .. ")")
 	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
 	Check(badPower == 0, "chassis: an engine, a CVT reaching all four wheels and two fuel tanks in every powerpack (" .. badPower .. " off)")
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")

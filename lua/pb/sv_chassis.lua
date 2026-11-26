@@ -22,6 +22,8 @@ local ROAD_WHEEL_MAX = 16.5
 local SPROCKET_RADIUS = 10 -- the track template's drawn sprocket and idler (whnRadius 1 and 2)
 local BIG_WHEEL = (IDLER_Y + SPROCKET_RADIUS - GROUND) / 2 -- a road wheel whose top meets the idler's: no rollers needed
 local BIG_WHEELS_MIN = 5 -- fewer would leave the track unsupported between them
+local SPROCKET_BODYGROUP = "001" -- the template's sprocket wheel shows its teeth
+local WHEELS_MAX = 18 -- tanktracktool's per-wheel fields
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
@@ -170,8 +172,17 @@ function Chassis.Armament(parts, shape, class, tier)
 		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
---- The running gear a side of a shape, in the generator's frame: the sprocket at the rear and the idler at the front
---- (both at idlerY), roadWheels road wheels between, touching the ground; the track centre at trackX, trackWidth wide.
+-- The track's per-wheel bodygroups: the template's toothed sprocket (bodygroup 001) on the wheel at the powerpack's end.
+-- tanktracktool draws wheel 1 at the front and wheel 2 at the rear.
+local function SprocketBodygroups(front)
+	local groups = {}
+	for i = 1, WHEELS_MAX do groups[i] = "" end
+	groups[front and 1 or 2] = SPROCKET_BODYGROUP
+	return groups
+end
+
+--- The running gear a side of a shape, in the generator's frame: the end wheels at the rear (sprocketZ) and the front
+--- (idlerZ), both at idlerY, the teeth on the one at the powerpack's end (Spec), roadWheels road wheels between, touching the ground; the track centre at trackX, trackWidth wide.
 function Chassis.RunningGear(shape, roadWheels)
 	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
 	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
@@ -205,6 +216,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	}
 
 	local gear = Chassis.RunningGear(shape, roadWheels)
+	local drive = Chassis.Drivetrain(parts, shape)
 	local rear, front, firstRoad, lastRoad = gear.sprocketZ, gear.idlerZ, gear.roadZ[1], gear.roadZ[#gear.roadZ]
 	local wheels = {}
 	for _, side in ipairs({ 1, -1 }) do
@@ -230,6 +242,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 		rollerCount = gear.rollers and math.max(ROLLERS_MIN, min(ROLLERS_MAX, #gear.roadZ - 3)) or 0,
 		rollerRadius = ROLLER_RADIUS,
 		rollerOffsetZ = gear.roadRadius - ROLLER_RADIUS,
+		whnBodygroup = SprocketBodygroups(drive and drive.forward),
 	}
 
 	-- The turret drives (ACF acf_turret): a horizontal ring on the hull roof at the turret's centre, as wide as the ring,
@@ -254,7 +267,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
 	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts),
-		drive = Chassis.Drivetrain(parts, shape), armament = armament }
+		drive = drive, armament = armament }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
