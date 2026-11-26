@@ -199,6 +199,12 @@ probe.Ents = {}
 -- the tank in the middle: on gm_bigcity_improved_lite its rear pastes into a raised kerb at the left spot (STATE 495)
 local PICKS = { { class = "tank", seed = 60, tier = 3, livery = "desert" }, { class = "tank", seed = 1, tier = 3, livery = "woodland" },
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
+-- `pb_live_report chassis show tank6 ifv1` swaps the first picks' class and seed (tier and livery stay), to look at a
+-- design the usual three do not carry (no colon: the Source console splits arguments at ":")
+for i, arg in ipairs(probe.PickArgs or {}) do
+	local class, seed = tostring(arg):match("^(%a+)(%d+)$")
+	if class and PICKS[i] then PICKS[i] = { class = class, seed = tonumber(seed), tier = PICKS[i].tier, livery = PICKS[i].livery } end
+end
 local GAP = 260
 
 local spawn = ents.FindByClass("info_player_start")[1]
