@@ -154,6 +154,97 @@ function Plates.Rings(shape)
 	return bodies
 end
 
+local function PointKey(p)
+	return floor(p.x * 1000 + 0.5) .. "," .. floor(p.y * 1000 + 0.5) .. "," .. floor(p.z * 1000 + 0.5)
+end
+
+-- Bodies cut from planes. A plane { n, d } (n a unit outward normal) keeps the points p with n . p <= d; a convex body is
+-- what a box keeps after every plane has cut it, and its faces are where the planes meet. The cut on a shared edge is
+-- worked from the edge's ends in one fixed order, so both faces of the edge get the same corner and the body stays sealed.
+local ON_PLANE = 1e-6
+
+--- The plane through point with outward normal (any length).
+function Plates.Plane(normal, point)
+	local len = sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z)
+	local n = Point(normal.x / len, normal.y / len, normal.z / len)
+	return { n = n, d = n.x * point.x + n.y * point.y + n.z * point.z }
+end
+
+local function Ahead(plane, p) return plane.n.x * p.x + plane.n.y * p.y + plane.n.z * p.z - plane.d end
+
+local function Cut(plane, a, b)
+	if PointKey(a) > PointKey(b) then a, b = b, a end
+	local da, db = Ahead(plane, a), Ahead(plane, b)
+	local t = da / (da - db)
+	return Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+end
+
+-- The part of a polygon the plane keeps, and the points where its outline crosses the plane.
+local function ClipPolygon(corners, plane)
+	local kept, crossings = {}, {}
+	for i, a in ipairs(corners) do
+		local b = corners[i % #corners + 1]
+		local da, db = Ahead(plane, a), Ahead(plane, b)
+		if da <= ON_PLANE then kept[#kept + 1] = a end
+		if abs(da) <= ON_PLANE then crossings[#crossings + 1] = a end
+		if (da < -ON_PLANE and db > ON_PLANE) or (da > ON_PLANE and db < -ON_PLANE) then
+			local p = Cut(plane, a, b)
+			kept[#kept + 1], crossings[#crossings + 1] = p, p
+		end
+	end
+	return kept, crossings
+end
+
+-- The cut's own face: the crossing points in order round the plane's normal, anticlockwise seen from outside.
+local function CapFace(points, n)
+	local unique = {}
+	for _, p in ipairs(points) do
+		local seen = false
+		for _, q in ipairs(unique) do if PointKey(p) == PointKey(q) then seen = true end end
+		if not seen then unique[#unique + 1] = p end
+	end
+	if #unique < 3 then return nil end
+	local c = Centre(unique)
+	local helper = abs(n.x) < 0.9 and Point(1, 0, 0) or Point(0, 1, 0)
+	local u = Point(n.y * helper.z - n.z * helper.y, n.z * helper.x - n.x * helper.z, n.x * helper.y - n.y * helper.x)
+	local v = Point(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x)
+	local angle = {}
+	for _, p in ipairs(unique) do
+		local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+		angle[p] = math.atan2(dx * v.x + dy * v.y + dz * v.z, dx * u.x + dy * u.y + dz * u.z)
+	end
+	table.sort(unique, function(a, b) return angle[a] < angle[b] end)
+	return unique
+end
+
+--- A closed body { name, faces } cut by planes from the box { x0, x1, y0, y1, z0, z1 }; nil when nothing is left.
+function Plates.Convex(name, planes, box)
+	local x0, x1, y0, y1, z0, z1 = box.x0, box.x1, box.y0, box.y1, box.z0, box.z1
+	local polygons = {
+		{ Point(x0, y0, z0), Point(x0, y0, z1), Point(x0, y1, z1), Point(x0, y1, z0) }, -- left
+		{ Point(x1, y0, z0), Point(x1, y1, z0), Point(x1, y1, z1), Point(x1, y0, z1) }, -- right
+		{ Point(x0, y0, z0), Point(x1, y0, z0), Point(x1, y0, z1), Point(x0, y0, z1) }, -- bottom
+		{ Point(x0, y1, z0), Point(x0, y1, z1), Point(x1, y1, z1), Point(x1, y1, z0) }, -- top
+		{ Point(x0, y0, z0), Point(x0, y1, z0), Point(x1, y1, z0), Point(x1, y0, z0) }, -- back
+		{ Point(x0, y0, z1), Point(x1, y0, z1), Point(x1, y1, z1), Point(x0, y1, z1) }, -- front
+	}
+	for _, plane in ipairs(planes) do
+		local kept, crossings = {}, {}
+		for _, polygon in ipairs(polygons) do
+			local part, points = ClipPolygon(polygon, plane)
+			if #part >= 3 then kept[#kept + 1] = part end
+			for _, p in ipairs(points) do crossings[#crossings + 1] = p end
+		end
+		local cap = CapFace(crossings, plane.n)
+		if cap then kept[#kept + 1] = cap end
+		polygons = kept
+		if #polygons < 4 then return nil end
+	end
+	local faces = {}
+	for _, polygon in ipairs(polygons) do AddFace(faces, polygon) end
+	return #faces >= 4 and { name = name, faces = faces } or nil
+end
+
 --- A shape's plates: a list of bodies { name, faces = { { corners, normal, area, role }, ... } }.
 function Plates.Mesh(shape)
 	local bodies = {}
@@ -172,10 +263,6 @@ function Plates.Volume(body)
 		end
 	end
 	return volume
-end
-
-local function PointKey(p)
-	return floor(p.x * 1000 + 0.5) .. "," .. floor(p.y * 1000 + 0.5) .. "," .. floor(p.z * 1000 + 0.5)
 end
 
 --- Edges with no matching reversed edge on a neighbouring face; 0 means the body is sealed.

@@ -2558,6 +2558,24 @@ end
 -- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
 -- the volume its cross-sections say.
 dofile(Root .. "lua/pb/sv_plates.lua")
+-- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
+do
+	local Plates = PB.Plates
+	local function Plane(nx, ny, nz, px, py, pz) return Plates.Plane({ x = nx, y = ny, z = nz }, { x = px, y = py, z = pz }) end
+	local box = { x0 = -10, x1 = 10, y0 = -10, y1 = 10, z0 = -10, z1 = 10 }
+	local cube = Plates.Convex("cube", { Plane(1, 0, 0, 1, 0, 0), Plane(-1, 0, 0, -1, 0, 0), Plane(0, 1, 0, 0, 1, 0), Plane(0, -1, 0, 0, -1, 0),
+		Plane(0, 0, 1, 0, 0, 1), Plane(0, 0, -1, 0, 0, -1) }, box)
+	local cut = Plates.Convex("cut", { Plane(1, 0, 0, 1, 0, 0), Plane(-1, 0, 0, -1, 0, 0), Plane(0, 1, 0, 0, 1, 0), Plane(0, -1, 0, 0, -1, 0),
+		Plane(0, 0, 1, 0, 0, 1), Plane(0, 0, -1, 0, 0, -1), Plane(1, 1, 0, 0.5, 0.5, 0) }, box)
+	local untouched = Plates.Convex("big", { Plane(1, 0, 0, 20, 0, 0) }, box)
+	local gone = Plates.Convex("none", { Plane(1, 0, 0, -20, 0, 0) }, box)
+	Check(cube and #cube.faces == 6 and math.abs(Plates.Volume(cube) - 8) < 1e-6 and Plates.OpenEdges(cube) == 0,
+		"plates: six planes cut a sealed 2x2x2 cube from the box")
+	Check(cut and #cut.faces == 7 and math.abs(Plates.Volume(cut) - 7) < 1e-6 and Plates.OpenEdges(cut) == 0,
+		"plates: a slanted plane takes its corner off the cube and the body stays sealed")
+	Check(untouched and math.abs(Plates.Volume(untouched) - 8000) < 1e-6 and gone == nil,
+		"plates: a plane outside the box leaves it whole; one past it leaves nothing")
+end
 do
 	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
 	local abs = math.abs
