@@ -478,6 +478,7 @@ function Style.Shape(g, tier)
 		noseY = (nose[2] + min(nose[3], guard)) / 2,
 		mant = mantlet,
 		roofZ = tier == 0 and z1 or z1 - glacisLen,
+		bigWheels = g.kit == "east", -- large road wheels carrying the track's upper run, no return rollers (T-55, T-62)
 	}
 end
 

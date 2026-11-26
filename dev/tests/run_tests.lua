@@ -2792,7 +2792,7 @@ do
 				local trackRear = plate.pos.y + track.systemOffsetX - track.suspensionX / 2
 				local trackFront = plate.pos.y + track.systemOffsetX + track.suspensionX / 2
 				if math.abs(reach - Chassis.GROUND) > 1e-6 or trackRear < shape.z0 or trackFront > shape.z1 or track.wheelRadius <= 0
-					or track.wheelCount ~= design.wheels + 2 then
+					or track.wheelCount ~= #Chassis.RunningGear(shape, design.wheels).roadZ + 2 then
 					badTrack = badTrack + 1
 				end
 				-- the turret ring sits on the turret's floor inside its plan, the trunnion inside the turret at the mantlet

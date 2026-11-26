@@ -19,6 +19,9 @@ local IDLER_Y = -55 -- sprocket and idler height
 local SPROCKET_INSET, IDLER_INSET = 9, 15 -- from the hull's rear and front
 local ROAD_INSET = 26 -- first and last road wheel, in from the sprocket and idler
 local ROAD_WHEEL_MAX = 16.5
+local SPROCKET_RADIUS = 10 -- the track template's drawn sprocket and idler (whnRadius 1 and 2)
+local BIG_WHEEL = (IDLER_Y + SPROCKET_RADIUS - GROUND) / 2 -- a road wheel whose top meets the idler's: no rollers needed
+local BIG_WHEELS_MIN = 5 -- fewer would leave the track unsupported between them
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
@@ -172,11 +175,15 @@ end
 function Chassis.RunningGear(shape, roadWheels)
 	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
 	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
+	local bigFit = math.floor((lastRoad - firstRoad) / (2 * (BIG_WHEEL + 1.2))) + 1 -- big wheels that fit the run
+	local big = shape.bigWheels and bigFit >= BIG_WHEELS_MIN
+	if big then roadWheels = min(roadWheels, bigFit) end
 	local roadGap = (lastRoad - firstRoad) / (roadWheels - 1)
 	local roadZ = {}
 	for i = 1, roadWheels do roadZ[i] = firstRoad + (i - 1) * roadGap end
-	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = min(ROAD_WHEEL_MAX, roadGap / 2 - 1.2),
-		ground = GROUND, trackX = TRACK_X, trackWidth = TRACK_WIDTH }
+	local room = roadGap / 2 - 1.2
+	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = big and BIG_WHEEL or min(ROAD_WHEEL_MAX, room),
+		rollers = not big, ground = GROUND, trackX = TRACK_X, trackWidth = TRACK_WIDTH }
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
@@ -210,7 +217,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	-- The track's origin is its parent (the baseplate) and its frame its own angles (the baseplate's): x forward,
 	-- y left, z up. Wheels hang from systemOffsetZ and reach down suspensionZ to the ground.
 	local track = {
-		wheelCount = roadWheels + 2, -- the sprocket and idler are wheels too
+		wheelCount = #gear.roadZ + 2, -- the sprocket and idler are wheels too
 		wheelRadius = gear.roadRadius,
 		suspensionX = front - rear,
 		suspensionY = 2 * TRACK_X,
@@ -220,7 +227,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 		systemOffsetZ = IDLER_Y - plateY,
 		trackWidth = TRACK_WIDTH,
 		-- return rollers under the upper run, their tops level with it: 3 on six road wheels (T-72), 4 on seven (Leopard 2)
-		rollerCount = math.max(ROLLERS_MIN, min(ROLLERS_MAX, roadWheels - 3)),
+		rollerCount = gear.rollers and math.max(ROLLERS_MIN, min(ROLLERS_MAX, #gear.roadZ - 3)) or 0,
 		rollerRadius = ROLLER_RADIUS,
 		rollerOffsetZ = gear.roadRadius - ROLLER_RADIUS,
 	}
