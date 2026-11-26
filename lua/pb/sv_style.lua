@@ -241,6 +241,7 @@ function Style.Proportion(g)
 	g.lowerGlacis = LOWER_GLACIS
 	g.sternKick = STERN_KICK
 	g.sweptBack = dome
+	g.castDome = dome
 	g.undercut = not dome
 end
 
@@ -279,6 +280,8 @@ local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
 
 -- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
 -- in to the front ({ share of tR or tF from the ring, share of the width }).
+-- Its cross-section: steep sides up to a shoulder, then rounding in to a narrow crown that falls to the front and back.
+local DOME_SHOULDER_Y, DOME_SHOULDER_W, DOME_CROWN_W, DOME_CROWN_DROP = 0.55, 0.94, 0.55, 0.35
 local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
 local WEDGE_TIP = 0.3 -- how much of the turret front's width the wedge arrows keep at their tips
 local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
@@ -360,10 +363,18 @@ function Style.Shape(g, tier)
 			else
 				profile = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
 			end
+			local height = turTop - turBottom
 			for i, point in ipairs(profile) do
-				local edge = (i == 1 or i == #profile) and 2 or 0
-				local z = zc + point[1] * (point[1] < 0 and g.tR or g.tF)
-				tur[i] = { z, turW * point[2], max(4, turW * point[2] * 0.7 - 1), turBottom, turTop - edge }
+				local along, width = point[1], turW * point[2]
+				local z = zc + along * (along < 0 and g.tR or g.tF)
+				if g.castDome then
+					local crown = turTop - DOME_CROWN_DROP * height * along * along
+					tur[i] = { z, width, max(4, width * DOME_CROWN_W), turBottom, crown, width * DOME_SHOULDER_W,
+						turBottom + DOME_SHOULDER_Y * height }
+				else
+					local edge = (i == 1 or i == #profile) and 2 or 0
+					tur[i] = { z, width, max(4, width * 0.7 - 1), turBottom, turTop - edge }
+				end
 			end
 			ringW = turW * 0.69
 		end
@@ -491,10 +502,14 @@ local function HullHalf(sec, y, low, guard)
 	return max(low, sec[4] + (sec[5] - sec[4]) * (y - guard) / (sec[3] - guard))
 end
 
--- Turret half-width at height y in a turret section (a trapezoid from its low to its high width).
+-- Turret half-width at height y in a turret section: a trapezoid from its low to its high width, through the shoulder
+-- (fields 6 and 7) when it has one.
 local function TurretHalf(sec, y)
 	if y < sec[4] or y > sec[5] then return nil end
-	return sec[2] + (sec[3] - sec[2]) * (y - sec[4]) / max(1e-9, sec[5] - sec[4])
+	local function Between(w0, y0, w1, y1) return w0 + (w1 - w0) * (y - y0) / max(1e-9, y1 - y0) end
+	if not sec[6] then return Between(sec[2], sec[4], sec[3], sec[5]) end
+	if y <= sec[7] then return Between(sec[2], sec[4], sec[6], sec[7]) end
+	return Between(sec[6], sec[7], sec[3], sec[5])
 end
 
 --- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.
