@@ -492,7 +492,8 @@ local function Fittings(kit, g, s, tier, gy)
 			Box(b, 9, 9, 9, 0, 6.5, 0, "dark")
 			Box(b, 7, 5, 0.6, 0, 7, 4.6, "glass")
 		end)
-		Fit(kit, "wind sensor", { V(-rw * 0.7, FAR, turret.zr + 34), V(-rw * 0.85, FAR, turret.zr + 34) }, DOWN, 1.5, 1.5, onTurret, function(b)
+		local sensorZ = turret.dome and (turret.zr + turret.zc) / 2 or turret.zr + 34 -- a cast dome's crown is flat only near the ring
+		Fit(kit, "wind sensor", { V(-rw * 0.7, FAR, sensorZ), V(-rw * 0.85, FAR, sensorZ), V(-rw * 0.5, FAR, sensorZ) }, DOWN, 1.5, 1.5, onTurret, function(b)
 			Cylinder(b, 1, 9, 0, 4.5, 0, "y", "steel")
 			Box(b, 3.6, 1.6, 1.6, 0, 9.6, 0, "steel")
 		end)
@@ -504,7 +505,8 @@ local function Fittings(kit, g, s, tier, gy)
 			Fit(kit, "air-recognition panel", { V(0, FAR, z0 + 14), V(0, FAR, z0 + 24), V(0, FAR, z0 + 34) }, DOWN, 10, 7, onHull, Panel)
 			if kit.placed > before then table.remove(kit.dropped, turretMiss) end
 		end
-		Fit(kit, "bustle basket", { V(0, s.TurY + turret.h * 0.55, -FAR) }, BACK_TO_FRONT, 22, 6, anywhere, function(b)
+		local rack = turret.dome and 8 or 22 -- a cast dome's curved back holds the rack on brackets (M48, M60)
+		Fit(kit, "bustle basket", { V(0, s.TurY + turret.h * 0.55, -FAR), V(0, s.TurY + turret.h * 0.35, -FAR) }, BACK_TO_FRONT, rack, 6, anywhere, function(b)
 			Box(b, 54, 16, 1, 0, 8, -8, "steel")
 			for _, z in ipairs({ -8, 4 }) do Box(b, 54, 1, 1, 0, 16, z, "steel") end
 			for i = 0, 6 do Box(b, 1, 1, 12, -27 + i * 9, 16, -2, "steel") end
