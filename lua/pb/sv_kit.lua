@@ -28,6 +28,8 @@ local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5
 local BAFFLE_WIDTH, BAFFLE_THICK, BRAKE_LENGTH = 1.85, 4, 14
 -- a front-engine vehicle's rear door: width, height, how far its centre sits under the hull roof, and where across to try
 local DOOR_WIDTH, DOOR_HEIGHT, DOOR_DROP, DOOR_XS = 30, 24, 22, { 0, 16, -16 }
+-- an eastern glacis splash guard: a low V ridge, point forward; each arm's length and its angle off straight ahead
+local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -446,6 +448,16 @@ local function Fittings(kit, g, s, tier, gy)
 			Cylinder(b, 4.6, 6, 0, 9.5, 0, "z", "dark")
 			Cylinder(b, 4.2, 0.8, 0, 9.5, 3.2, "z", "light")
 		end)
+		if g.addon ~= "era" then -- reactive bricks cover that glacis instead
+			local froms = {}
+			for i, back in ipairs({ 46, 52, 58 }) do froms[i] = V(0, FAR, z1 - back) end
+			local halfW, halfD = SPLASH_ARM * sin(SPLASH_ANGLE), SPLASH_ARM * cos(SPLASH_ANGLE) / 2
+			Fit(kit, "splash guard", froms, DOWN, halfW + 1, halfD + 1, onHull, function(b)
+				for _, side in ipairs({ -1, 1 }) do
+					Box(b, 1.6, 2.6, SPLASH_ARM, side * halfW / 2, 1.3, 0, "paint", -side * SPLASH_ANGLE)
+				end
+			end)
+		end
 	end
 	if tier == 3 then
 		if west then
