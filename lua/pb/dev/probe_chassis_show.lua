@@ -8,16 +8,32 @@ local probe = PB.ChassisProbe
 -- The views (the vehicle looked at, 1-3 from the left, and the eye's offset from it), and the client-side capture:
 -- render.Capture into the client's data/pb_shots/<n>.jpg on the next frame. `pb_live_report chassis shot <n>` moves the
 -- first player and captures. 1-4 frame the row (4 from above); 5-7 are close three-quarter views of each vehicle's front,
--- 8-10 of its rear (turret rear, bustle, deck grilles, rear kit).
+-- 8-10 of its rear (turret rear, bustle, deck grilles, rear kit), 11-13 along its gun from the side (mantlet to muzzle,
+-- wherever the turret points).
 local CLOSE, REAR_CLOSE = Vector(-170, 210, 60), Vector(190, -260, 80)
+local GUN_SEARCH, GUN_AHEAD, GUN_SIDE, GUN_UP = 420, 110, 190, 70 -- find the gun this near; look at this far along it
 local VIEWS = { { at = 2, eye = Vector(-260, 520, 90) }, { at = 2, eye = Vector(-120, 300, 50) }, { at = 2, eye = Vector(260, 520, 90) },
 	{ at = 2, eye = Vector(0, 40, 700) }, { at = 1, eye = CLOSE }, { at = 2, eye = CLOSE }, { at = 3, eye = CLOSE },
-	{ at = 1, eye = REAR_CLOSE }, { at = 2, eye = REAR_CLOSE }, { at = 3, eye = REAR_CLOSE } }
+	{ at = 1, eye = REAR_CLOSE }, { at = 2, eye = REAR_CLOSE }, { at = 3, eye = REAR_CLOSE },
+	{ at = 1, gun = true }, { at = 2, gun = true }, { at = 3, gun = true } }
+-- The point along a shown vehicle's gun to look at, and the eye beside it, or nil without a gun near its spot.
+local function GunView(centre)
+	local gun, best = nil, GUN_SEARCH
+	for _, ent in ipairs(ents.FindByClass("acf_gun")) do
+		local dist = ent:GetPos():Distance(centre)
+		if dist < best then gun, best = ent, dist end
+	end
+	if not gun then return end
+	local look = gun:GetPos() + gun:GetForward() * GUN_AHEAD
+	return look, look - gun:GetRight() * GUN_SIDE + Vector(0, 0, GUN_UP)
+end
 local function Shoot(n)
 	local view = VIEWS[n]
 	local ply, centre = player.GetAll()[1], view and (probe.Spots or {})[view.at]
 	if not IsValid(ply) or not centre then Say("no player, no such view or no vehicles to shoot") return end
-	local eye = centre + view.eye
+	local eye = view.eye and centre + view.eye
+	if view.gun then centre, eye = GunView(centre) end
+	if not eye then Say("no gun near vehicle %d", view.at) return end
 	ply:SetMoveType(MOVETYPE_NOCLIP)
 	ply:DrawViewModel(false)
 	ply:SetPos(eye - Vector(0, 0, 64))
