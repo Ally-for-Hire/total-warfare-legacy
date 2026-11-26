@@ -359,7 +359,7 @@ local function Fittings(kit, g, s, tier, gy)
 			Fit(kit, sd .. " rear tow hook", { V(side * 30, s.Hy - 39, -FAR) }, BACK_TO_FRONT, 1.5, 2, onHull, function(b)
 				Box(b, 3, 3.5, 4, 0, 1.75, 0, "steel")
 			end)
-			Fit(kit, sd .. " front tow hook", { V(side * 30, s.noseY, FAR) }, FRONT_TO_BACK, 1.5, 2, onHull, function(b)
+			Fit(kit, sd .. " front tow hook", { V(side * 30, s.noseY, FAR), V(side * 30, s.noseY + 3, FAR) }, FRONT_TO_BACK, 1.5, 2, onHull, function(b)
 				Box(b, 3, 3.5, 5, 0, 1.75, 0, "steel")
 			end)
 			Fit(kit, sd .. " smoke launchers", { V(side * FAR, s.TurY + turret.h * 0.5, turret.zc + turret.smk) }, V(-side, 0, 0), 6, 4, anywhere, function(b)
@@ -504,7 +504,7 @@ local function Fittings(kit, g, s, tier, gy)
 			end)
 		end
 		for _, side in ipairs({ -1, 1 }) do
-			Fit(kit, (side > 0 and "right" or "left") .. " spare track links", { V(side * 13, s.noseY, FAR) }, FRONT_TO_BACK, 10, 3, onHull,
+			Fit(kit, (side > 0 and "right" or "left") .. " spare track links", { V(side * 13, s.noseY, FAR), V(side * 13, s.noseY + 3, FAR) }, FRONT_TO_BACK, 10, 3, onHull,
 				function(b)
 					for i = 0, 3 do Box(b, 5.2, 1.6, 7, -8.4 + i * 5.6, 0.8, 0, "steel") end
 				end)
