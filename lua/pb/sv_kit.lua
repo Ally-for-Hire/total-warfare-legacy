@@ -782,6 +782,19 @@ local function MissileLauncher(kit, s, west)
 	end
 end
 
+-- an air-defence vehicle's stabilised optical sight on the turret roof: a pedestal, the armoured head and its window
+local function AirSight(kit, s)
+	local turret, froms = s.T, {}
+	for _, x in ipairs({ 0.4, -0.4, 0.2, -0.2 }) do
+		for _, q in ipairs({ -14, -24, -4 }) do froms[#froms + 1] = V(turret.rw * x, FAR, turret.zc + q) end
+	end
+	Fit(kit, "optical sight", froms, DOWN, 4, 4, { minY = s.TurY + turret.h - 5 }, function(b)
+		Cylinder(b, 2.6, 4, 0, 2, 0, "y", "dark")
+		Box(b, 8, 6, 8, 0, 7, 0, "paint")
+		Box(b, 6, 2.4, 0.6, 0, 7.6, 4.2, "glass")
+	end)
+end
+
 -- the amphibious trim vane folded flat on the glacis: a wide plate with a stiffening rib and two hinges
 local function TrimVane(kit, s)
 	local width, froms = s.W * 2 * VANE_SHARE, {}
@@ -855,6 +868,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if g.class == "ifv" or g.class == "apc" then TrimVane(kit, s) end
 	if g.class == "ifv" then FiringPorts(kit, s) end
+	if g.class == "aa" then AirSight(kit, s) end
 	if g.class == "ifv" and tier >= 2 then MissileLauncher(kit, s, g.kit ~= "east") end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
