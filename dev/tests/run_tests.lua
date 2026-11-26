@@ -2719,13 +2719,16 @@ end
 dofile(Root .. "lua/pb/sv_chassis.lua")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
-	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	-- ACF-3's calibre limits (acf/entities/guns/*.lua CaliberLimits)
+	local CALIBER_LIMITS = { ["ACF.Guns.Cannon"] = { 20, 170 }, ["ACF.Guns.Autocannon"] = { 20, 60 }, ["ACF.Guns.Machinegun"] = { 5.56, 15 },
+		["ACF.Guns.Howitzer"] = { 75, 203 }, ["ACF.Guns.RotaryAutocannon"] = { 7.62, 37 } }
+	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, badGun, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
 			for tier = 0, 3 do
 				local shape = Style.Shape(design, tier)
-				local spec = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape))
+				local spec = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), class)
 				built = built + 1
 				local plate, track = spec.plate, spec.track
 				for _, wheel in ipairs(spec.wheels) do
@@ -2790,7 +2793,13 @@ do
 					end
 				end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				local arms = spec.armament
+				local limits = arms and CALIBER_LIMITS[arms.weapon]
+				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and arms.crate.across >= 1 and arms.crate.high >= 1
+					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.z0 and arms.pos.y < shape.z1) then
+					badGun = badGun + 1
+				end
+				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end
@@ -2812,6 +2821,7 @@ do
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
+	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre and a crate of rounds in the hull's length (" .. badGun .. " off)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 

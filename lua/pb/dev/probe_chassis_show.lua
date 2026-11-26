@@ -147,7 +147,7 @@ for i, pick in ipairs(PICKS) do
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
 	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape)), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
@@ -192,6 +192,27 @@ for i, pick in ipairs(PICKS) do
 				local out, input = engine:LocalToWorld(engine.Out.Pos), gearbox:LocalToWorld(gearbox.In.Pos)
 				Say("%s drivetrain: %s; engine at %.0f, its output at %.0f; gearbox at %.0f, its input at %.0f (y)", class, tostring(reason),
 					engine:GetPos().y, out.y, gearbox:GetPos().y, input.y)
+			end
+			-- the main gun: its calibre, crates, and who loads it
+			for _, e in ipairs(made) do
+				if IsValid(e) and e:GetClass() == "acf_gun" then
+					local crates, rounds, size = 0, 0, "-"
+					for crate in pairs(e:ACF_GetUserVar("Crates") or {}) do
+						crates, rounds = crates + 1, rounds + (crate.Ammo or 0)
+						local extent = crate:OBBMaxs() - crate:OBBMins()
+						size = string.format("%.0fx%.0fx%.0f", extent.x, extent.y, extent.z)
+					end
+					local held = false
+					for _, ctrl in ipairs(made) do
+						if IsValid(ctrl) and ctrl:GetClass() == "acf_controller" and (ctrl:ACF_GetUserVar("Guns") or {})[e] then held = true end
+					end
+					local loaders = 0
+					for _, crew in ipairs(made) do
+						if IsValid(crew) and crew:GetClass() == "acf_crew" and (crew:ACF_GetUserVar("Targets") or {})[e] then loaders = loaders + 1 end
+					end
+					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
+						tostring(e.Caliber), e:GetModel(), crates, size, rounds, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
+				end
 			end
 			local results, faults = ACF.RunAllBaseplateAutotests(baseplate)
 			local failed = {}

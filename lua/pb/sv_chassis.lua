@@ -31,6 +31,19 @@ local RING_MOTOR_TEETH, GUN_MOTOR_TEETH = 32, 40
 local GYRO_TIER = 2
 -- ACF crew roles by the layout's seat names (sv_layout.lua); troops are passengers, not crew
 local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loader", driver = "Driver" }
+-- The main gun of each class: the ACF weapon, its calibre (mm) at tiers 0 to 3, the round its crate carries, and the
+-- weapon's own model (ACF scales it to the calibre).
+local GUNS = {
+	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP", model = "models/tankgun_new/tankgun_100mm.mdl" },
+	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP", model = "models/autocannon/autocannon_50mm.mdl" },
+	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP", model = "models/machinegun/machinegun_20mm.mdl" },
+	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE", model = "models/howitzer/howitzer_105mm.mdl" },
+	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.HE", model = "models/rotarycannon/kw/20mmrac.mdl" },
+}
+Chassis.GUNS = GUNS
+local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
+local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
+local LOADER_BACK = 12 -- an autoloader sits this far behind the gun's pivot
 -- The drivetrain in the layout's powerpack: one engine into one dual-clutch CVT driving all four wheels, the setup the
 -- AIO controller steers (each side's brake and clutch on one gearbox), fuel either side of the engine. ACF links a
 -- driveshaft only within 85 degrees of straight, so the engine's output end faces the gearbox's input across a short
@@ -104,13 +117,44 @@ function Chassis.Drivetrain(parts, shape)
 	}
 end
 
+--- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, across,
+--- high, autoload } } in the dupe's frame. The gun sits at the gun's pivot; the crate fills the layout's bustle rack or carousel
+--- one round long (lying across the hull), across rounds deep and high rounds tall, or sits on the turret ring of a
+--- weapon station. A carousel's crate is fed by an autoloader behind the gun (loader). Nil for a class with no gun.
+function Chassis.Armament(parts, shape, class, tier)
+	local gun = GUNS[class]
+	if not gun then return nil end
+	local toDupe = PB.Slabs.ToDupe
+	local caliber = gun.calibers[(tier or 0) + 1] or gun.calibers[#gun.calibers]
+	local rack
+	for _, part in ipairs(parts or {}) do
+		if part.name == "ammo" or part.name == "carousel" then rack = part end
+	end
+	local roundWidth = caliber / 25.4 * ROUND_ROOM
+	local crate
+	if rack then
+		local depth, height = rack.max.z - rack.min.z, rack.max.y - rack.min.y
+		crate = {
+			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = (rack.min.y + rack.max.y) / 2, z = (rack.min.z + rack.max.z) / 2 }),
+			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))),
+			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),
+			autoload = rack.name == "carousel",
+		}
+	else
+		crate = { pos = toDupe({ x = 0, y = shape.TurY + 4, z = shape.T.zc - MOTOR_OFFSET }), across = 2, high = 2 }
+	end
+	local pivot = PB.Style.GunPivot(shape)
+	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(pivot), crate = crate,
+		loader = crate.autoload and toDupe({ x = 0, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
+end
+
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
 --- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil,
 --- crew = Chassis.Crew(parts), drive = Chassis.Drivetrain(parts, shape) }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
 --- decides the gyro; parts (Layout.Parts of the shape) seat the crew.
-function Chassis.Spec(shape, roadWheels, tier, parts)
+function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	local toDupe = PB.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
@@ -167,7 +211,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts)
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
 	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts),
-		drive = Chassis.Drivetrain(parts, shape) }
+		drive = Chassis.Drivetrain(parts, shape), armament = Chassis.Armament(parts, shape, class, tier) }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
@@ -328,9 +372,32 @@ local function AddDrivetrain(entities, drive, wheelIds)
 	return gearboxId
 end
 
+local ACROSS = Angle and Angle(0, 0, 0) -- a crate's local x (along its rounds) across the hull
+
+-- The main gun and its crate, appended to entities: the gun on the trunnion, the crate on the ring, the gun linked to it.
+-- Returns the gun's dupe id.
+local function AddArmament(entities, armament, ringId, trunnionId)
+	local weapon = { Type = armament.weapon, Data = { Caliber = armament.caliber } }
+	entities[#entities + 1] = Component("acf_gun", armament.model, armament.pos, NORTH, { Weapon = weapon, BreechIndex = 1 }, trunnionId)
+	local gunId = #entities
+	local crate, round = armament.crate, { Type = armament.round, Data = {} }
+	entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, ACROSS, {
+		Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.across * crate.high }, AmmoStage = 1,
+		Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
+		CrateProjectilesX = 1, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, ringId)
+	local crateId = #entities
+	entities[gunId].ACF_UserData.Crates = { crateId }
+	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
+		entities[#entities + 1] = Component("acf_autoloader", "models/acf/autoloader_tractorbeam.mdl", armament.loader, NORTH, {
+			AutoloaderCaliber = math.max(60, min(280, armament.caliber * 1.5)), AutoloaderLength = math.max(1, min(200, armament.caliber * 0.9)),
+			Gun = gunId, AmmoCrates = { crateId } }, ringId)
+	end
+	return gunId
+end
+
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
---- which carries the gun's trunnion, both drives' motors, the gyro and the turret crew; the AIO controller links the
---- baseplate, gearbox and drives (ACF links them all by dupe index after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
+--- which carries the gun's trunnion, both drives' motors, the gyro, the gun's crate and the turret crew; the trunnion
+--- carries the main gun; the AIO controller links the baseplate, gearbox, drives and gun (ACF links them all by dupe index after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
 --- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
 --- gear; Look.PAINTS when nil. marks (Marks.Find) go on the look entities of their parts.
@@ -357,13 +424,16 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 			{ Gyro = { Type = "ACF.Turrets.Gyro.Dual", Data = {} } }, ringId)
 		entities[ringId].ACF_UserData.Gyro, entities[trunnionId].ACF_UserData.Gyro = #entities, #entities
 	end
+	-- the main gun on the trunnion, its crate on the ring (turning with the turret), linked
+	local gunId = spec.armament and AddArmament(entities, spec.armament, ringId, trunnionId)
 	-- The AIO controller PB drives (its ActionStates): ACF's default tuning, linked to the baseplate, the gearbox it shifts
 	-- and both turret drives, inside the hull above the baseplate.
 	local controllerPos = { x = spec.plate.pos.x, y = spec.plate.pos.y, z = spec.plate.pos.z + 6 }
-	entities[#entities + 1] = Component("acf_controller", "models/hunter/plates/plate025x025.mdl", controllerPos, NORTH, { AIOUseDefaults = true, Baseplate = 1, Gearbox = gearboxId, Turrets = { ringId, trunnionId } }, 1)
-	-- the crew: turret crew ride the ring, the gunner works it
+	entities[#entities + 1] = Component("acf_controller", "models/hunter/plates/plate025x025.mdl", controllerPos, NORTH, { AIOUseDefaults = true, Baseplate = 1, Gearbox = gearboxId, Turrets = { ringId, trunnionId }, Guns = gunId and { gunId } or nil }, 1)
+	-- the crew: turret crew ride the ring, the gunner works it, the loader loads the gun
+	local works = { Gunner = { ringId }, Loader = gunId and { gunId } or nil }
 	for _, member in ipairs(spec.crew or {}) do
-		entities[#entities + 1] = Crew(member, member.inTurret and ringId or 1, member.role == "Gunner" and { ringId } or nil)
+		entities[#entities + 1] = Crew(member, member.inTurret and ringId or 1, works[member.role])
 	end
 	local carrier = { hull = 1, turret = ringId, gun = trunnionId }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end
