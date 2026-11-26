@@ -546,7 +546,7 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 		if g.addon ~= "era" then -- reactive bricks cover that glacis instead
 			local froms = {}
-			for i, back in ipairs({ 46, 52, 58 }) do froms[i] = V(0, FAR, z1 - back) end
+			for i, back in ipairs({ 46, 52, 58, 40, 34 }) do froms[i] = V(0, FAR, z1 - back) end -- else nearer the glacis edge
 			local halfW, halfD = SPLASH_ARM * sin(SPLASH_ANGLE), SPLASH_ARM * cos(SPLASH_ANGLE) / 2
 			Fit(kit, "splash guard", froms, DOWN, halfW + 1, halfD + 1, onHull, function(b)
 				for _, side in ipairs({ -1, 1 }) do
