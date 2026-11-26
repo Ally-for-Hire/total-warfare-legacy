@@ -107,6 +107,18 @@ local function DriveOne(ctrl)
 		end
 		Say("drive frozen free parts near: %s; constraints on the baseplate: %d", #frozen > 0 and table.concat(frozen, ", ") or "none",
 			#constraint.GetTable(baseplate))
+		local gaps = {}
+		for wheel in pairs(IsValid(gearbox) and gearbox:ACF_GetUserVar("Wheels") or {}) do
+			local down = util.TraceLine({ start = wheel:GetPos(), endpos = wheel:GetPos() - Vector(0, 0, 200), filter = probe.Ents, mask = MASK_SOLID_BRUSHONLY })
+			gaps[#gaps + 1] = string.format("w%.0f", down.HitPos:Distance(wheel:GetPos()))
+		end
+		local mins, maxs = baseplate:OBBMins(), baseplate:OBBMaxs()
+		for _, x in ipairs({ maxs.x, 0, mins.x }) do
+			local top = baseplate:LocalToWorld(Vector(x, 0, mins.z))
+			local down = util.TraceLine({ start = top, endpos = top - Vector(0, 0, 200), filter = probe.Ents, mask = MASK_SOLID_BRUSHONLY })
+			gaps[#gaps + 1] = string.format("h%.0f", down.HitPos:Distance(top))
+		end
+		Say("drive ground: %s", table.concat(gaps, " "))
 		local ahead = util.TraceHull({ start = baseplate:GetPos() + Vector(0, 0, 20), endpos = baseplate:GetPos() + Vector(0, 0, 20) + forward * 300,
 			mins = Vector(-40, -40, -10), maxs = Vector(40, 40, 30), filter = probe.Ents })
 		Say("drive ahead: %s", ahead.Hit and string.format("%s %.0f u in front", IsValid(ahead.Entity) and ahead.Entity:GetClass() or "world", ahead.Fraction * 300) or "clear for 300 u")
@@ -122,7 +134,7 @@ if probe.Drive then Drive() return end
 for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
--- the tank in the middle: on gm_bigcity_improved_lite the left spot stalls it (STATE 494)
+-- the tank in the middle: on gm_bigcity_improved_lite its rear pastes into a raised kerb at the left spot (STATE 495)
 local PICKS = { { class = "ifv", seed = 11, tier = 2, livery = "desert" }, { class = "tank", seed = 5, tier = 3, livery = "woodland" },
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
 local GAP = 260
