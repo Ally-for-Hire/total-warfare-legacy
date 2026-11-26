@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local VENT_RADIUS, VENT_SPOTS = 4.5, { { 0, 14 }, { -0.35, 14 }, { 0.35, 14 }, { 0, 24 }, { -0.35, 24 } }
 local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
 local AMMO_DOOR_WIDTH, AMMO_DOOR_HEIGHT, AMMO_DOOR_HEIGHTS = 20, 16, { 0.5, 0.42, 0.58 }
 local VISION_INSET, VISION_START, VISION_PITCH, VISION_CLEAR = 7, 14, 16, 6
@@ -679,6 +680,16 @@ local function SnorkelTube(kit, s)
 	end)
 end
 
+-- the crew compartment's ventilator: a low fan housing with a wider cap, toward the turret roof's rear
+local function Ventilator(kit, s)
+	local turret, froms = s.T, {}
+	for i, spot in ipairs(VENT_SPOTS) do froms[i] = V(turret.rw * spot[1], FAR, turret.zr + spot[2]) end
+	Fit(kit, "ventilator", froms, DOWN, VENT_RADIUS + 0.5, VENT_RADIUS + 0.5, { minY = s.TurY + turret.h - 5 }, function(b)
+		Cylinder(b, VENT_RADIUS, 2, 0, 1, 0, "y", "paint")
+		Cylinder(b, VENT_RADIUS + 0.5, 0.8, 0, 2.4, 0, "y", "dark")
+	end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -721,6 +732,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
+	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
