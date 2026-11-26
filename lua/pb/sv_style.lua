@@ -215,6 +215,7 @@ function Style.Proportion(g)
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 	g.lowerGlacis = LOWER_GLACIS
 	g.sweptBack = g.tt == "dome"
+	g.undercut = g.tt ~= "dome"
 end
 
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
@@ -269,6 +270,21 @@ local function PointedNose(hull, runPerRise, glacisLen)
 	hull[#hull] = { z1 - lowerRun, belly, lowerTop, nose[4], lowerWidth }
 	hull[#hull + 1] = { z1, noseBelly, roof, nose[4], nose[5] }
 	return hull
+end
+
+local UNDERCUT_HEIGHT = 0.3 -- of the turret's height: the undercut stays below the gun (0.46 up) and its mantlet
+local UNDERCUT_RUN = 0.6 -- run back per unit of height, about 30 degrees from vertical
+
+-- The turret's front cut under the gun: a new section UNDERCUT_RUN times the cut's height back from the front keeps the
+-- full floor, and the front section's floor rises by the cut's height, so the plate between slopes back to the ring.
+local function TurretUndercut(tur, height)
+	local front, behind = tur[#tur], tur[#tur - 1]
+	local run = min(UNDERCUT_RUN * height, 0.5 * (front[1] - behind[1]))
+	local along = 1 - run / (front[1] - behind[1])
+	local function Lerp(i) return behind[i] + (front[i] - behind[i]) * along end
+	tur[#tur] = { front[1] - run, Lerp(2), Lerp(3), behind[4], Lerp(5) }
+	tur[#tur + 1] = { front[1], front[2], front[3], front[4] + height, front[5] }
+	return tur
 end
 
 --- The sections a genome becomes at a research tier (0-3). Returns the hull and turret sections, the gun length, the
@@ -338,6 +354,7 @@ function Style.Shape(g, tier)
 			{ zc + g.tF, frontW, frontW - sideCut, turBottom, turTop - rakeDrop },
 		}
 		ringW = turW - sideCut
+		if g.undercut and tier >= 2 then tur = TurretUndercut(tur, UNDERCUT_HEIGHT * h) end
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
 			gunLen = g.gun * 1.17
 			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
