@@ -21,29 +21,36 @@ local ROAD_WHEEL_MAX = 16.5
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
-local PLATE_LIFT = 3 -- the baseplate sits this far over the belly, inside the hull
-local PLATE_INSET = 5 -- the baseplate stops this far inside the hull's ends and lower sides
 Chassis.GROUND = GROUND
 Chassis.WHEEL_RADIUS = WHEEL_RADIUS
 
 -- The public dupe the track is copied from (ARSENAL.md: copy the data table, change only the fitted fields).
 Chassis.TRACK_TEMPLATE = "data_static/acf_public_dupes/bathroom_pass/to_let_bol.txt"
 
-local function Belly(shape)
-	local belly = math.huge
+--- The hull's flat bottom: its height and the z span of the sections that sit on it (the nose and rear slope up from it).
+function Chassis.Belly(shape)
+	local belly, rear, front = math.huge, nil, nil
 	for _, section in ipairs(shape.hull) do belly = min(belly, section[2]) end
-	return belly
+	for _, section in ipairs(shape.hull) do
+		if section[2] - belly < 1e-6 then
+			rear, front = rear and min(rear, section[1]) or section[1], front and math.max(front, section[1]) or section[1]
+		end
+	end
+	return belly, rear, front
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields } }.
+--- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom.
 function Chassis.Spec(shape, roadWheels)
 	local toDupe = PB.Slabs.ToDupe
-	local plateY, middle = Belly(shape) + PLATE_LIFT, (shape.z0 + shape.z1) / 2
+	local belly, flatRear, flatFront = Chassis.Belly(shape)
+	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
+	local plateY, middle = belly - PLATE_THICKNESS / 2, (flatRear + flatFront) / 2
 	local plate = {
 		pos = toDupe({ x = 0, y = plateY, z = middle }),
-		length = shape.z1 - shape.z0 - 2 * PLATE_INSET,
-		width = 2 * (shape.lowW - PLATE_INSET),
+		length = flatFront - flatRear,
+		width = 2 * shape.lowW,
 		thickness = PLATE_THICKNESS,
 	}
 

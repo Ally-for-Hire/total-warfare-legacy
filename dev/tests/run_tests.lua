@@ -2511,7 +2511,8 @@ do
 			local down = { x = 0, y = -1, z = 0 }
 			local w1 = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
 			local w2 = PB.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
-				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 } }, down)
+				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 },
+				{ x = shape.W * 0.8, y = 300, z = shape.z0 + 25 } }, down) -- out on the deck, past a wide bustle
 			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
 			sil[c][seed] = Style.Silhouette(g, 2)
 		end
@@ -2732,14 +2733,19 @@ do
 					local alongHull = wheel.pos.y > shape.z0 and wheel.pos.y < shape.z1
 					if math.abs(bottom - Chassis.GROUND) > 1e-6 or not alongHull then offGround = offGround + 1 end
 				end
-				local plateEnds = plate.pos.y - plate.length / 2 > shape.z0 and plate.pos.y + plate.length / 2 < shape.z1
-				if not plateEnds or plate.width <= 0 or plate.width / 2 > shape.lowW or plate.pos.z <= Chassis.GROUND then
+				-- the baseplate is the floor: its top on the flat bottom, within the hull's length and lower width
+				local belly = Chassis.Belly(shape)
+				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 and plate.pos.y + plate.length / 2 <= shape.z1
+				local onBelly = math.abs(plate.pos.z + plate.thickness / 2 - belly) < 1e-6
+				if not plateEnds or not onBelly or plate.length < 40 or plate.width <= 0 or plate.width / 2 > shape.lowW + 1e-6
+					or plate.pos.z - plate.thickness / 2 <= Chassis.GROUND then
 					plateOutside = plateOutside + 1
 				end
 				-- the drawn wheels reach the ground from the plate, inside the hull's length, and fit side by side
 				local reach = plate.pos.z + track.systemOffsetZ - track.suspensionZ
-				local span = math.abs(track.systemOffsetX) + track.suspensionX / 2
-				if math.abs(reach - Chassis.GROUND) > 1e-6 or span > plate.length / 2 + 10 or track.wheelRadius <= 0
+				local trackRear = plate.pos.y + track.systemOffsetX - track.suspensionX / 2
+				local trackFront = plate.pos.y + track.systemOffsetX + track.suspensionX / 2
+				if math.abs(reach - Chassis.GROUND) > 1e-6 or trackRear < shape.z0 or trackFront > shape.z1 or track.wheelRadius <= 0
 					or track.wheelCount ~= design.wheels + 2 then
 					badTrack = badTrack + 1
 				end
@@ -2748,8 +2754,18 @@ do
 			end
 		end
 	end
+	-- turret plans fit a square or a slightly long rectangle, after the fit has grown them
+	local badPlan = 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 40 do
+			local g = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			local ratio = (g.tF + g.tR) / (2 * g.tW)
+			if ratio < Style.SQUAT_MIN - 1e-6 or ratio > Style.SQUAT_MAX + 1e-6 then badPlan = badPlan + 1 end
+		end
+	end
+	Check(badPlan == 0, "style: every fitted turret is 1 to 1.3 times as long as wide (" .. badPlan .. " not)")
 	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
-	Check(plateOutside == 0, "chassis: the baseplate lies inside the hull, above the ground (" .. plateOutside .. " outside)")
+	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
 	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end

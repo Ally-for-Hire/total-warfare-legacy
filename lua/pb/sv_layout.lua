@@ -30,7 +30,8 @@ local function Mirror(name, w, y0, y1, z0, z1, grow) return Box(name, -w / 2, w 
 
 -- Growth hints: the genes that make room for a part, with the direction that does (z0 grows backward).
 local TURRET_GROW = { { "tR", 1 }, { "tH", 1 }, { "tW", 1 } }
-local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tR", 1 }, { "Hy", 1 } }
+-- crew may grow the turret tall too; Style.Squat caps the height at half the width, so no towers
+local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tF", 1 }, { "tR", 1 }, { "Hy", 1 } }
 local FRONT_GROW = { { "Hy", 1 }, { "z1", 1 }, { "hW", 1 } }
 local REAR_GROW = { { "z0", -1 }, { "Hy", 1 }, { "hW", 1 } }
 
@@ -274,7 +275,10 @@ local function Grow(cur, tier, measure, moved)
 				local trial = {}
 				for k, v in pairs(cur) do trial[k] = v end
 				trial[key] = (trial[key] or PB.Style.BODY[key] or 0) + dir * STEP * steps
-				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end -- a dome stays round
+				-- a dome stays round
+				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
+				if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+				PB.Style.Squat(trial, true)
 				local trialBad = measure(trial, tier)
 				if not bestBad or trialBad < bestBad then best, bestBad, bestHint = trial, trialBad, hint end
 			end
@@ -306,6 +310,9 @@ function Layout.Fit(genome, tier)
 			for k, v in pairs(cur) do trial[k] = v end
 			trial[key] = trial[key] - dir * STEP
 			if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
+			if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+			PB.Style.Squat(trial, true)
+			if trial[key] * dir >= cur[key] * dir then break end -- the turret's proportions hold this gene where it is
 			local trialBad, _, trialShape, trialParts = MisfitAll(trial, tier)
 			if trialBad > 0 or (genome[key] or PB.Style.BODY[key]) * dir > trial[key] * dir then break end
 			cur, shape, parts = trial, trialShape, trialParts

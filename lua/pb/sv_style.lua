@@ -159,6 +159,32 @@ Style.CLASSES = {
 }
 Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
 
+-- Turret plan proportions: a turret fits in a square or a slightly long rectangle, so its length
+-- (tF + tR) stays between SQUAT_MIN and SQUAT_MAX times its width (2 tW), and it is at most SQUAT_TALL times as tall as
+-- wide. A new design outside that keeps its plan area and takes the nearest allowed ratio, no wider than the hull's roof
+-- allows (TURRET_MARGIN in from the roof edge); front and rear keep their share of the length. While the fit grows a
+-- design (grow = true) nothing shrinks: a long turret widens, a wide one lengthens, and only the height is capped.
+local SQUAT_MIN, SQUAT_MAX, SQUAT_TALL, TURRET_MARGIN = 1.0, 1.3, 0.5, 4
+Style.SQUAT_MIN, Style.SQUAT_MAX, Style.SQUAT_TALL = SQUAT_MIN, SQUAT_MAX, SQUAT_TALL
+
+--- Bring a genome's turret to those proportions, in place. Returns the genome.
+function Style.Squat(g, grow)
+	local length, width = g.tF + g.tR, 2 * g.tW
+	local ratio = math.max(SQUAT_MIN, math.min(SQUAT_MAX, length / width))
+	local roofWidth = 2 * ((g.hW or BODY.hW) - (g.sideIn or 0) - TURRET_MARGIN)
+	local newWidth, newLength
+	if grow then
+		newWidth = math.max(width, math.min(roofWidth, length / SQUAT_MAX))
+		newLength = math.max(length, SQUAT_MIN * newWidth)
+	else
+		newWidth = math.min(roofWidth, math.sqrt(length * width / ratio))
+		newLength = ratio * newWidth
+	end
+	g.tW, g.tF, g.tR = newWidth / 2, g.tF * newLength / length, g.tR * newLength / length
+	g.tH = math.min(g.tH, SQUAT_TALL * newWidth)
+	return g
+end
+
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
 --- to "tank". Deterministic for a seed.
 function Style.Vehicle(seed, opts)
@@ -175,6 +201,7 @@ function Style.Vehicle(seed, opts)
 		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + rand() * 0.12) end
 		g[k] = v
 	end
+	Style.Squat(g)
 	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
 	return g
