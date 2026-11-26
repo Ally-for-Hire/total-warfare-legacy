@@ -27,6 +27,9 @@ if probe.Shot then Shoot(probe.Shot) return end
 -- `pb_live_report chassis drive`: each shown vehicle driven forward as PB drives one (sv_unit_spawn.lua: the AIO's
 -- ActionStates, engines on, gear 1, unfrozen) for DRIVE_SECONDS; reports how far it went along its own forward.
 local DRIVE_SECONDS = 6
+local DRIVE_TICK = 0.06 -- seconds between the AIO's drive steps
+local SHIFT_EVERY = 8 -- drive steps between its gear and clutch steps
+local SAMPLE_EVERY = 16 -- drive steps between speed samples (about a second)
 local function DriveOne(ctrl)
 	local ctrlTable = ctrl:GetTable()
 	local baseplate = PB.ACFLink(ctrlTable, "Baseplate")
@@ -40,10 +43,39 @@ local function DriveOne(ctrl)
 	end
 	if IsValid(gearbox) then gearbox:TriggerInput("Gear", 1) end
 	PB.Carry.Free(probe.Ents)
-	local from, forward = baseplate:GetPos(), baseplate:GetForward()
+	local from, forward, fromYaw = baseplate:GetPos(), baseplate:GetForward(), baseplate:GetAngles().y
+	-- PB runs the AIO's processors itself (sv_unit.lua), as its Think does only with a player driving
+	local ticks, name = 0, "pb_chassis_drive" .. ctrl:EntIndex()
+	local speeds, errors, gears = {}, {}, {}
+	timer.Create(name, DRIVE_TICK, DRIVE_SECONDS / DRIVE_TICK, function()
+		if not IsValid(ctrl) then timer.Remove(name) return end
+		ticks = ticks + 1
+		local ok, err = pcall(ctrl.ProcessDrivetrain, ctrl, ctrlTable)
+		if not ok and not errors[1] then errors[1] = tostring(err) end
+		if ticks % SHIFT_EVERY == 0 then
+			local shifted, shiftErr = pcall(ctrl.ProcessDrivetrainLowFreq, ctrl, ctrlTable)
+			if not shifted and not errors[2] then errors[2] = tostring(shiftErr) end
+			gears[#gears + 1] = IsValid(gearbox) and gearbox.Gear or "-"
+		end
+		if ticks % SAMPLE_EVERY == 0 and IsValid(baseplate) then speeds[#speeds + 1] = math.Round((baseplate:GetPos() - from):Dot(forward)) .. "@" .. math.Round(math.AngleDifference(baseplate:GetAngles().y, fromYaw)) end
+	end)
+	timer.Simple(DRIVE_SECONDS / 2, function()
+		if not IsValid(baseplate) then return end
+		local engine
+		for _, ent in ipairs(probe.Ents) do
+			if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then engine = ent end
+		end
+		if not engine then Say("drive midway: no engine") return end
+		Say("drive midway: engine %.0f rpm, torque %.0f, throttle %s, fuel tanks %d, gearbox torque in %s, driver mod %s, gear %s",
+			engine.FlyRPM or 0, engine.Torque or 0, tostring(engine.Throttle), table.Count(engine.FuelTanks or {}),
+			IsValid(gearbox) and tostring(gearbox.TotalReqTq) or "-", IsValid(gearbox) and tostring(gearbox.DriverCrewMod) or "-",
+			IsValid(gearbox) and tostring(gearbox.Gear) or "-")
+	end)
 	timer.Simple(DRIVE_SECONDS, function()
 		if not IsValid(baseplate) then return end
 		local moved = baseplate:GetPos() - from
+		Say("drive errors: %s / %s; gears %s", tostring(errors[1]), tostring(errors[2]), table.concat(gears, ""))
+		Say("drive distance@yaw turned each second: %s (pitch %.1f)", table.concat(speeds, " "), baseplate:GetAngles().p)
 		Say("drive: %.0f u along its forward, %.0f sideways, %.0f u/s at the end (wheels %s)", moved:Dot(forward),
 			(moved - forward * moved:Dot(forward)):Length2D(), baseplate:GetVelocity():Length(),
 			IsValid(gearbox) and tostring(table.Count(gearbox:ACF_GetUserVar("Wheels") or {})) or "?")
@@ -51,11 +83,33 @@ local function DriveOne(ctrl)
 		for _, ent in ipairs(probe.Ents) do
 			if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then engine = ent end
 		end
-		local wheel = IsValid(gearbox) and next(gearbox:ACF_GetUserVar("Wheels") or {})
-		Say("drive detail: baseplate motion %s, wheel motion %s, engine active %s at %s rpm, gear %s, AIO speed %s, mobility off %s",
-			tostring(baseplate:GetPhysicsObject():IsMotionEnabled()), IsValid(wheel) and tostring(wheel:GetPhysicsObject():IsMotionEnabled()) or "-",
-			engine and tostring(engine.Active) or "-", engine and tostring(math.Round(engine.FlyRPM or 0)) or "-",
-			IsValid(gearbox) and tostring(gearbox.Gear) or "-", tostring(ctrlTable.Speed), tostring(ctrl:GetDisableMobility()))
+		local contraption = baseplate.CFW_GetContraption and baseplate:CFW_GetContraption()
+		local wheelMass = 0
+		for wheel in pairs(IsValid(gearbox) and gearbox:ACF_GetUserVar("Wheels") or {}) do
+			if IsValid(wheel) then wheelMass = wheelMass + wheel:GetPhysicsObject():GetMass() end
+		end
+		Say("drive mass: %s kg in all, driven wheels %.0f kg, engine peak torque %s Nm, hull rose %.0f u",
+			contraption and tostring(math.Round(contraption.totalMass or 0)) or "?", wheelMass,
+			engine and tostring(engine.PeakTorque) or "-", baseplate:GetPos().z - from.z)
+		local spins = {}
+		for wheel, link in pairs(IsValid(gearbox) and gearbox:ACF_GetUserVar("Wheels") or {}) do
+			if IsValid(wheel) then spins[#spins + 1] = string.format("%s%.0f", link.Side == 0 and "L" or "R", link.Vel or 0) end
+		end
+		Say("drive gearbox: final drive %s, ratio %s, torque in %s, wheel spins %s", tostring(gearbox.FinalDrive), tostring(gearbox.GearRatio),
+			tostring(gearbox.TotalReqTq), table.concat(spins, " "))
+		local listed, frozen = {}, {}
+		for _, ent in ipairs(probe.Ents) do listed[ent] = true end
+		for _, ent in ipairs(ents.FindInSphere(baseplate:GetPos(), 200)) do
+			local phys = ent:GetPhysicsObject()
+			if IsValid(phys) and not IsValid(ent:GetParent()) and not phys:IsMotionEnabled() then
+				frozen[#frozen + 1] = ent:GetClass() .. (listed[ent] and "" or "(not ours)")
+			end
+		end
+		Say("drive frozen free parts near: %s; constraints on the baseplate: %d", #frozen > 0 and table.concat(frozen, ", ") or "none",
+			#constraint.GetTable(baseplate))
+		local ahead = util.TraceHull({ start = baseplate:GetPos() + Vector(0, 0, 20), endpos = baseplate:GetPos() + Vector(0, 0, 20) + forward * 300,
+			mins = Vector(-40, -40, -10), maxs = Vector(40, 40, 30), filter = probe.Ents })
+		Say("drive ahead: %s", ahead.Hit and string.format("%s %.0f u in front", IsValid(ahead.Entity) and ahead.Entity:GetClass() or "world", ahead.Fraction * 300) or "clear for 300 u")
 		ctrlTable.ActionStates.MoveForward = false
 	end)
 end
@@ -68,7 +122,8 @@ if probe.Drive then Drive() return end
 for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
-local PICKS = { { class = "tank", seed = 5, tier = 3, livery = "woodland" }, { class = "ifv", seed = 11, tier = 2, livery = "desert" },
+-- the tank in the middle: on gm_bigcity_improved_lite the left spot stalls it (STATE 494)
+local PICKS = { { class = "ifv", seed = 11, tier = 2, livery = "desert" }, { class = "tank", seed = 5, tier = 3, livery = "woodland" },
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
 local GAP = 260
 

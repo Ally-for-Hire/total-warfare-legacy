@@ -39,6 +39,7 @@ local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loade
 local ENGINE = "ACF.Engines.9.2-V12"
 local ENGINE_OUTPUT, GEARBOX_INPUT, SHAFT = 23, 8, 4
 local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end
+local FINAL_DRIVE = 0.1 -- the public IFV's CVT times its side boxes
 local FUEL_LENGTH = 40
 local FUEL_WIDTH_MAX, FUEL_HEIGHT = 12, 24
 local CONTAINER_MIN = 6 -- ACF's smallest fuel tank side
@@ -308,9 +309,13 @@ end
 -- own ratio, gear 2 reverse) with that IFV's overall ratio (its CVT times its side boxes' 0.1) as the final drive.
 local function AddDrivetrain(entities, drive, wheelIds)
 	local facing = drive.forward and SOUTH or NORTH -- the engine's output end and the gearbox's input toward each other
+	-- ACF signs wheel torque by the gearbox's right, so the two facings turn the wheels opposite ways: a gearbox facing
+	-- south (a nose powerpack) drives forward on a negative final drive, one facing north on a positive one. The sign
+	-- turns every gear, reverse too, as the public IFV's mirrored side boxes (final drives 0.1 and -0.1) do.
+	local finalDrive = drive.forward and -FINAL_DRIVE or FINAL_DRIVE
 	entities[#entities + 1] = Component("acf_gearbox", "models/engines/transaxial_s.mdl", drive.gearbox.pos, facing, {
 		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = 1, GearboxRealisticRatio = true, GearAmount = 2,
-		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = 0.1, MinRPM = 2250, MaxRPM = 3380, DualClutch = true,
+		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = finalDrive, MinRPM = 2250, MaxRPM = 3380, DualClutch = true,
 		Wheels = wheelIds }, 1)
 	local gearboxId = #entities
 	entities[#entities + 1] = Component("acf_engine", "models/engines/v12m.mdl", drive.engine.pos, facing,
