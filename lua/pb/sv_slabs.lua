@@ -19,7 +19,7 @@ Slabs.MIN_SPACING = MIN_SPACING
 Slabs.ARMOUR_MM = { front = 100, side = 45, rear = 30, roof = 25, belly = 20 }
 
 -- The turret's parts turn with it, so they go in the turret's props.
-local TURRET_BODIES = { turret = true, cheeksL = true, cheeksR = true, bustle = true, radar = true }
+local TURRET_BODIES = { turret = true, cheeksL = true, cheeksR = true, bustle = true, radar = true, radarMast = true }
 local function PropOf(bodyName)
 	if TURRET_BODIES[bodyName] or bodyName:find("^wedge") then return "turret" end
 	return "hull"

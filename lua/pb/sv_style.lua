@@ -270,6 +270,8 @@ end
 -- the upgrade package (wedge add-on and longer gun on a wedge school, nothing else changes the shape here).
 local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MIN_VOL = 3
+-- The anti-aircraft search radar: a flat antenna about 1.5 m wide on a short mast at the turret rear (Gepard, Tunguska)
+local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
 
 -- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
 -- in to the front ({ share of tR or tF from the ring, share of the width }).
@@ -431,7 +433,11 @@ function Style.Shape(g, tier)
 		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + 1, front[3], turBottom + 1, front[5]) end
 		if bbox > 0 then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
-	if g.radar and tier >= 1 then Vol("radar", rearZ + 4, rearZ + 18, 0, 6, turTop, turTop + 14) end -- the search radar on the turret roof
+	if g.radar and tier >= 1 then
+		local mastZ, antennaY = rearZ + 10, turTop + RADAR_MAST
+		Vol("radarMast", mastZ - 3, mastZ + 3, 0, 3, turTop, antennaY)
+		Vol("radar", mastZ - RADAR_THICK / 2, mastZ + RADAR_THICK / 2, 0, min(RADAR_HALF_WIDTH, turW), antennaY, antennaY + RADAR_HEIGHT)
+	end
 	local smokeOffset
 	if g.tt == "dome" then smokeOffset = -9 else smokeOffset = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
 	local turretInfo = {
