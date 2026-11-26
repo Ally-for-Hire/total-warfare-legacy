@@ -196,10 +196,11 @@ local function Fit(kit, name, froms, dir, fx, fz, rules, build)
 end
 
 -- A round hatch: a dark raised rim, the painted lid sitting on it, and a hinge block at the back.
-local function Hatch(b, r)
-	Cylinder(b, r, 1.2, 0, 0.6, 0, "y", "dark")
-	Cylinder(b, r - 1.2, 1.2, 0, 1.8, 0, "y", "paint")
-	Box(b, 3, 1, 2.4, 0, 2, -(r - 2), "dark") -- low enough to pass under the gun
+local function Hatch(b, r, rim)
+	rim = rim or 1.2 -- a hull hatch lies nearly flush, under a low weapon station's gun
+	Cylinder(b, r, rim, 0, rim / 2, 0, "y", "dark")
+	Cylinder(b, r - 1.2, rim, 0, rim * 1.5, 0, "y", "paint")
+	Box(b, 3, rim * 5 / 6, 2.4, 0, rim * 5 / 3, -(r - 2), "dark") -- low enough to pass under the gun
 end
 
 local function Gun(b, s, gy, gz, gunX, tier, east, class)
@@ -640,7 +641,7 @@ local function DriverHatch(kit, s)
 	for _, back in ipairs({ 32, 40, 48 }) do -- further back, past a deck's break, before giving up
 		for _, x in ipairs({ -42, -30 }) do froms[#froms + 1] = V(x, FAR, roofZ - back) end
 	end
-	Fit(kit, "driver's hatch", froms, DOWN, 7, 7, { hull = true }, function(b) Hatch(b, 7) end)
+	Fit(kit, "driver's hatch", froms, DOWN, 7, 7, { hull = true }, function(b) Hatch(b, 7, 0.6) end)
 end
 
 -- four lifting eyes near the turret roof's corners, each tried a little further in when the corner is not flat
