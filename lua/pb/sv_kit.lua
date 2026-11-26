@@ -380,9 +380,10 @@ local function Fittings(kit, g, s, tier, gy)
 				end
 			end
 			if not turret.dome or side < 0 then
-				local from = turret.dome and V(0, FAR, turret.zc - 24) or V(side * (turret.rearW - 7), FAR, turret.zr + 9)
+				local froms = turret.dome and { V(0, FAR, turret.zc - 24) } or { V(side * (turret.rearW - 7), FAR, turret.zr + 9),
+					V(side * (turret.rearW - 12), FAR, turret.zr + 14) }
 				local tall = side > 0 and 40 or 56
-				Fit(kit, sd .. " antenna", { from }, DOWN, 2, 2, onTurret, function(b)
+				Fit(kit, sd .. " antenna", froms, DOWN, 2, 2, onTurret, function(b)
 					Cylinder(b, 2, 4, 0, 2, 0, "y", "dark")
 					Cylinder(b, 0.45, tall, 0, 4 + tall / 2, 0, "y", "dark")
 				end)
