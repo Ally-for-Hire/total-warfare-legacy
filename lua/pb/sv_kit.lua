@@ -499,8 +499,7 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 	end
 	if tier >= 2 and not west then
-		local troopDoor = g.deckFront and (g.class == "ifv" or g.class == "apc") -- its rear is the troops' way out
-		if not troopDoor then
+		if not g.deckFront then -- a nose engine leaves the rear plate to a door
 			for _, side in ipairs({ -1, 1 }) do
 				Fit(kit, (side > 0 and "right" or "left") .. " fuel drum", { V(side * 14, s.Hy - 13, -FAR) }, BACK_TO_FRONT, 10, 7, onHull,
 					function(b)
@@ -529,7 +528,7 @@ local function Fittings(kit, g, s, tier, gy)
 					end)
 			end
 		end
-		if not troopDoor then
+		if not g.deckFront then
 			Fit(kit, "unditching log", { V(0, s.Hy - 37, -FAR) }, BACK_TO_FRONT, 20, 3.5, onHull, function(b)
 				Cylinder(b, 4, 46, 0, 5, 0, "x", "wood")
 				for _, x in ipairs({ -18, 18 }) do Box(b, 2, 5.5, 9.5, x, 2.75, 0, "steel") end
