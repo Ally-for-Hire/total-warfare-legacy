@@ -164,7 +164,7 @@ Style.CLASSES = {
 	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
 		lift = 0, gun = 100, zc = 0, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", autoload = true, unmanned = false,
 		deckFront = true, troops = 6 },
-	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 9, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
 		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
 		deckFront = true, troops = 8 },
 	spg = { Hy = -4, glacis = 60, tt = "slab", tW = 46, tH = 30, tF = 46, tR = 56, taper = 0.15, rake = 2, tSide = 3, lift = 0,
@@ -197,7 +197,7 @@ function Style.Squat(g, grow)
 		newLength = ratio * newWidth
 	end
 	g.tW, g.tF, g.tR = newWidth / 2, g.tF * newLength / length, g.tR * newLength / length
-	g.tH = math.min(g.tH, SQUAT_TALL * newWidth)
+	if not g.remote then g.tH = math.min(g.tH, SQUAT_TALL * newWidth) end -- a weapon station is no tank turret
 	return g
 end
 
