@@ -191,6 +191,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
 | `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit markers (pointed-at card),... |
+| `lua/pb/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
 | `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
 | `lua/pb/cl_style.lua` | PB style kit (client). |
 | `lua/pb/cl_warmap.lua` | War map (client): the whole war from above, as PB Command's Battlefield area. |
@@ -211,6 +212,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/licenses.lua` | Licence texts. |
 | `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
+| `lua/pb/sh_marks.lua` | Markings (FACTIONS.md F8): hull numbers and the faction's insignia, drawn by the client (cl_marks.lua) flat on the plates, after the style... |
 | `lua/pb/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/pb/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
 | `lua/pb/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |

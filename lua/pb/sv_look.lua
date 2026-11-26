@@ -217,19 +217,23 @@ end
 
 --- One part as a sent_prop2mesh dupe entity parented to dupe entity parentId, one controller per paint, coloured from
 --- paints (Look.Paints; Look.PAINTS when nil). Game only: Vectors and util.
-function Look.DupeEntity(part, parentId, paints)
+function Look.DupeEntity(part, parentId, paints, marks)
 	local controllers, store = {}, {}
 	for i, mesh in ipairs(part.meshes) do
 		local controller, crc, data = Controller(mesh, paints or Look.PAINTS)
 		controllers[i], store[crc] = controller, data
 	end
 	local pos = Vector(part.origin.x, part.origin.y, part.origin.z)
+	local mods = { prop2mesh = { controllers, store } }
+	local own = { livery = marks and marks.livery }
+	for _, mark in ipairs(marks or {}) do if mark.part == part.part then own[#own + 1] = mark end end
+	if #own > 0 then mods.pb_marks = { text = PB.Marks.Encode(own, part.origin) } end
 	return {
 		Class = "sent_prop2mesh",
 		Model = "models/p2m/cube.mdl",
 		PhysicsObjects = { [0] = { Pos = pos, Angle = Angle(0, 0, 0) } },
 		CollisionGroup = COLLISION_GROUP_WORLD,
-		EntityMods = { prop2mesh = { controllers, store } },
+		EntityMods = mods,
 		BuildDupeInfo = { DupeParentID = parentId },
 		PB_Part = part.part,
 	}

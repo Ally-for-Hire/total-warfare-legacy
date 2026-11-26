@@ -2905,6 +2905,53 @@ do
 	Check(moved == 0, "livery: a plate keeps its camo colour from tier to tier (" .. moved .. " changed)")
 end
 
+-- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
+dofile(Root .. "lua/pb/sh_marks.lua")
+do
+	local Style, Layout, Plates, Marks = PB.Style, PB.Layout, PB.Plates, PB.Marks
+	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
+	local NW2_MAX = 511
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 8 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				designs = designs + 1
+				local shape = Style.Shape(design, tier)
+				local marks = Marks.Find(shape, tier, Plates.Mesh(shape), "steppe", seed)
+				local sides, glacis, rear, insignia, chalk, byPart = {}, 0, 0, 0, 0, {}
+				for _, mark in ipairs(marks) do
+					local n = mark.normal -- dupe frame: x right, y forward, z up
+					if mark.part == "turret" and mark.kind ~= "insignia" then sides[n.x > 0 and 1 or -1] = true end
+					if mark.part == "hull" and mark.kind == "number" and n.y > 0.1 then glacis = glacis + 1 end
+					if mark.part == "hull" and n.y < -0.5 then rear = rear + 1 end
+					if mark.kind == "insignia" then insignia = insignia + 1 end
+					if mark.kind == "chalk" then chalk = chalk + 1 end
+					byPart[mark.part] = byPart[mark.part] or { livery = marks.livery }
+					byPart[mark.part][#byPart[mark.part] + 1] = mark
+				end
+				if not (sides[1] and sides[-1]) then noSides = noSides + 1 end
+				if tier >= 1 and glacis == 0 then noGlacis = noGlacis + 1 end
+				if tier >= 1 and rear == 0 then noRear = noRear + 1 end
+				if tier == 0 and (insignia > 0 or chalk == 0) then badTier0 = badTier0 + 1 end
+				if tier >= 2 and insignia < 2 then noInsignia = noInsignia + 1 end
+				for _, own in pairs(byPart) do
+					local text = Marks.Encode(own, { x = 0, y = 0, z = 0 })
+					local back = Marks.Parse(text)
+					if #text > NW2_MAX then tooLong = tooLong + 1 end
+					if not back or #back.list ~= #own or back.list[1].kind ~= Marks.KINDS[own[1].kind] then badRoundTrip = badRoundTrip + 1 end
+				end
+			end
+		end
+	end
+	Check(noSides == 0, "marks: a hull number on both turret sides (" .. noSides .. " of " .. designs .. " without)")
+	Check(noGlacis == 0, "marks: a number on the glacis from tier 1 (" .. noGlacis .. " without)")
+	Check(noRear == 0, "marks: a number on the rear plate from tier 1 (" .. noRear .. " without)")
+	Check(badTier0 == 0, "marks: tier 0 is a chalked number and no insignia (" .. badTier0 .. " off)")
+	Check(noInsignia == 0, "marks: the insignia on both sides from tier 2 (" .. noInsignia .. " without)")
+	Check(badRoundTrip == 0, "marks: the networked string reads back the same markings (" .. badRoundTrip .. " off)")
+	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

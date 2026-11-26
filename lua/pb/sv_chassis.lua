@@ -193,8 +193,8 @@ end
 --- which carries the gun's trunnion. Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
 --- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
---- gear; Look.PAINTS when nil.
-function Chassis.Dupe(spec, armourSpecs, lookParts, paints)
+--- gear; Look.PAINTS when nil. marks (Marks.Find) go on the look entities of their parts.
+function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 	paints = paints or PB.Look.PAINTS
 	local entities, constraints = { Baseplate(spec.plate) }, {}
 	for _, wheel in ipairs(spec.wheels) do
@@ -207,6 +207,6 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints)
 	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
 	local carrier = { hull = 1, turret = ringId, gun = #entities }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end
-	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part], paints) end
+	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part], paints, marks) end
 	return { Entities = entities, Constraints = constraints }
 end

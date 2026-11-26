@@ -124,6 +124,7 @@ local function PlateCaster(bodies)
 		return nearest, normal, part
 	end
 end
+Kit.PlateCaster = PlateCaster
 
 -- Fittings -------------------------------------------------------------------------------------------------------------
 
