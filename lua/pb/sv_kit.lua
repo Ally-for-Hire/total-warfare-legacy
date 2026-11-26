@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
@@ -622,6 +623,16 @@ local function Dazzlers(kit, s)
 	end
 end
 
+-- the eastern self-entrenching blade folded across the lower front plate, under the spare track links
+local function DozerBlade(kit, s)
+	local width, froms = s.W * BLADE_SHARE * 2, {}
+	for i, drop in ipairs(BLADE_DROPS) do froms[i] = V(0, s.noseY - drop, FAR) end
+	Fit(kit, "dozer blade", froms, FRONT_TO_BACK, width / 2, BLADE_HEIGHT / 2, { hull = true }, function(b)
+		Box(b, width, 1.6, BLADE_HEIGHT, 0, 0.8, 0, "paint")
+		Box(b, width, 1, 1.2, 0, 2.1, -BLADE_HEIGHT / 2 + 0.6, "steel") -- the cutting edge
+	end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -662,6 +673,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
+	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
