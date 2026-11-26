@@ -243,6 +243,7 @@ function Style.Proportion(g)
 	g.sweptBack = dome
 	g.castDome = dome
 	g.deckOnRoof = true
+	g.bustleLoft = true
 	g.undercut = not dome
 end
 
@@ -284,6 +285,8 @@ local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
 -- Its cross-section: steep sides up to a shoulder, then rounding in to a narrow crown that falls to the front and back.
 local DOME_SHOULDER_Y, DOME_SHOULDER_W, DOME_CROWN_W, DOME_CROWN_DROP = 0.55, 0.94, 0.55, 0.35
 local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
+-- A western bustle lofted into the turret (tanks): its width share, how far its roof drops and its floor rises (share of height)
+local BUSTLE_NARROW, BUSTLE_DROP, BUSTLE_UNDERCUT = 0.95, 2, 0.2
 local WEDGE_TIP = 0.3 -- how much of the turret front's width the wedge arrows keep at their tips
 local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
 local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
@@ -396,6 +399,12 @@ function Style.Shape(g, tier)
 			{ zc + g.tF, frontW, frontW - sideCut, turBottom, turTop - rakeDrop },
 		}
 		ringW = turW - sideCut
+		local bustle = tier >= 2 and g.bustleLoft and Gene(g, "bbox") or 0
+		if bustle > 0 then -- the bustle as the turret's own rear: a little narrower and lower, its floor rising over the deck
+			local rear = tur[1]
+			table.insert(tur, 1, { rear[1] - bustle, rear[2] * BUSTLE_NARROW, rear[3] * BUSTLE_NARROW, rear[4] + BUSTLE_UNDERCUT * h,
+				rear[5] - BUSTLE_DROP })
+		end
 		if g.undercut and tier >= 2 then tur = TurretUndercut(tur, UNDERCUT_HEIGHT * h) end
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
 			gunLen = g.gun * 1.17
@@ -449,7 +458,7 @@ function Style.Shape(g, tier)
 		local cheek, bbox = Gene(g, "cheek"), Gene(g, "bbox")
 		local front, rear = tur[#tur], tur[1]
 		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + 1, front[3], turBottom + 1, front[5]) end
-		if bbox > 0 then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
+		if bbox > 0 and not g.bustleLoft then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
 	if g.radar and tier >= 1 then
 		local mastZ, antennaY = rearZ + 10, turTop + RADAR_MAST
