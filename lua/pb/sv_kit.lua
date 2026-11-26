@@ -28,6 +28,7 @@ local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5
 local BAFFLE_WIDTH, BAFFLE_THICK, BRAKE_LENGTH = 1.85, 4, 14
 -- a front-engine vehicle's rear door: width, height, how far its centre sits under the hull roof, and where across to try
 local DOOR_WIDTH, DOOR_HEIGHT, DOOR_DROP, DOOR_XS = 30, 24, 22, { 0, 16, -16 }
+local RAMP_WIDTH, RAMP_HEIGHT = 46, 30 -- an infantry carrier's troop ramp, centred, tried before the door
 -- an eastern glacis splash guard: a low V ridge, point forward; each arm's length and its angle off straight ahead
 local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
@@ -521,17 +522,21 @@ local function TravelLock(kit, s, gy, cast)
 end
 
 -- A front-engine vehicle's rear door (Merkava, PzH 2000, IFVs): a plate with hinges and a handle on the rear hull face.
-local function RearDoor(kit, s)
+local function RearDoor(kit, s, troops)
+	local function Door(name, froms, w, h)
+		local before = kit.placed
+		Fit(kit, name, froms, BACK_TO_FRONT, w / 2, h / 2, { hull = true }, function(b)
+			Box(b, w, 1.4, h, 0, 0.7, 0, "paint")
+			for _, along in ipairs({ -h / 3, h / 3 }) do Box(b, 3, 2.2, 3.5, -w / 2 + 1.5, 1.1, along, "dark") end
+			Box(b, 2, 2.4, 6, w / 2 - 5, 1.2, 0, "steel")
+		end)
+		return kit.placed > before
+	end
 	local y = s.Hy - DOOR_DROP
+	if troops and Door("troop ramp", { V(0, s.Hy - 7 - RAMP_HEIGHT / 2, -FAR) }, RAMP_WIDTH, RAMP_HEIGHT) then return end
 	local froms = {}
 	for i, x in ipairs(DOOR_XS) do froms[i] = V(x, y, -FAR) end
-	Fit(kit, "rear door", froms, BACK_TO_FRONT, DOOR_WIDTH / 2, DOOR_HEIGHT / 2, { hull = true }, function(b)
-		Box(b, DOOR_WIDTH, 1.4, DOOR_HEIGHT, 0, 0.7, 0, "paint")
-		for _, along in ipairs({ -DOOR_HEIGHT / 3, DOOR_HEIGHT / 3 }) do
-			Box(b, 3, 2.2, 3.5, -DOOR_WIDTH / 2 + 1.5, 1.1, along, "dark")
-		end
-		Box(b, 2, 2.4, 6, DOOR_WIDTH / 2 - 5, 1.2, 0, "steel")
-	end)
+	Door("rear door", froms, DOOR_WIDTH, DOOR_HEIGHT)
 end
 
 function Kit.Bodies(g, s, tier, plates)
@@ -554,7 +559,7 @@ function Kit.Bodies(g, s, tier, plates)
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
-	if g.deckFront and tier >= 1 then RearDoor(kit, s) end
+	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
 end
