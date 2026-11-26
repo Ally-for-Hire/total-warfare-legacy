@@ -97,7 +97,7 @@ end
 --- Returns nil when the part is mounted, else the reason it was refused.
 local function TryOne(ctx, part, from, dir)
 	local unitDir = Norm(dir)
-	local dist, normal = RayBoxes(from, unitDir, ctx.surfaces)
+	local dist, normal, surface = ctx.cast(from, unitDir)
 	if not dist then return "no surface" end
 	local hit = Add(from, unitDir, dist)
 	if Dot(normal, unitDir) > GRAZING then return "grazing" end
@@ -111,7 +111,7 @@ local function TryOne(ctx, part, from, dir)
 	local supported = 0
 	for _, spot in ipairs(FOOT) do
 		local footOrigin = Add(Add(Add(hit, across, spot[1] * part.fx), along, spot[2] * part.fz), normal, SUPPORT_REACH)
-		local footDist = RayBoxes(footOrigin, Norm(Add(V(0, 0, 0), normal, -1)), ctx.surfaces)
+		local footDist = ctx.cast(footOrigin, Norm(Add(V(0, 0, 0), normal, -1)))
 		if footDist and abs(footDist - SUPPORT_REACH) < SUPPORT_TOL then supported = supported + 1 end
 	end
 	if supported < SUPPORT_NEEDED then return "not fully supported" end
@@ -132,7 +132,9 @@ local function TryOne(ctx, part, from, dir)
 		if box.max.y > limit then return "turret or gun would sweep it" end
 	end
 
-	ctx.placed[#ctx.placed + 1] = { name = part.name, bb = box }
+	-- where it landed, for the look (sv_kit.lua): the hit point, its frame and what the cast says it hit
+	ctx.placed[#ctx.placed + 1] = { name = part.name, bb = box, at = hit, across = across, normal = normal, along = along,
+		surface = surface }
 	return nil
 end
 
@@ -147,7 +149,9 @@ function Mount.Place(ctx, part, froms, dir)
 	return reason
 end
 
---- A fresh context: the surfaces to mount on, and optional gun keep-clear boxes and turret sweep numbers.
-function Mount.Context(surfaces, keep, hull)
-	return { surfaces = surfaces, placed = {}, keep = keep, hull = hull }
+--- A fresh context: the surfaces to mount on, and optional gun keep-clear boxes and turret sweep numbers. cast (optional)
+--- replaces the boxes: cast(origin, unitDir) returns the distance, the outward normal and what was hit, or nil.
+function Mount.Context(surfaces, keep, hull, cast)
+	cast = cast or function(origin, dir) return RayBoxes(origin, dir, surfaces) end
+	return { surfaces = surfaces, placed = {}, keep = keep, hull = hull, cast = cast }
 end

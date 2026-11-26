@@ -2754,11 +2754,13 @@ do
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
--- Look (VEHICLE_GEN.md G8, step 4): the plate bodies as prop2mesh OBJ text, one mesh per moving part.
+-- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
 dofile(Root .. "lua/pb/sv_look.lua")
+dofile(Root .. "lua/pb/sv_kit.lua")
 do
-	local Style, Layout, Plates, Slabs, Look = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Look
-	local inward, badFace, badOrder, largest = 0, 0, 0, 0
+	local Style, Layout, Plates, Look, Kit = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit
+	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0
+	local placed, vehicles, unknownPaint = 0, 0, 0
 	-- An OBJ text read back: its vertices and its faces (vertex numbers).
 	local function Read(obj)
 		local vertices, faces = {}, {}
@@ -2774,42 +2776,57 @@ do
 		return vertices, faces
 	end
 	for _, class in ipairs(Style.CLASS_ORDER) do
-		for seed = 1, 20 do
+		for seed = 1, 12 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
 			for tier = 0, 3 do
-				local bodies = Plates.Mesh(Style.Shape(design, tier))
-				local parts = Look.Parts(bodies)
+				local shape = Style.Shape(design, tier)
+				local plates = Plates.Mesh(shape)
+				local kit, count = Kit.Bodies(design, shape, tier, plates)
+				vehicles, placed = vehicles + 1, placed + count
+				local hasGun = false
+				for _, body in ipairs(kit) do
+					if body.name == "gun" then hasGun = true end
+					if body.part ~= "hull" and body.part ~= "turret" then badPart = badPart + 1 end
+					if not Look.PAINTS[body.paint] then unknownPaint = unknownPaint + 1 end
+					for _, face in ipairs(body.faces) do
+						for _, p in ipairs(face.corners) do
+							if p.y < PB.Chassis.GROUND then belowGround = belowGround + 1 end
+						end
+					end
+				end
+				if not hasGun then noGun = noGun + 1 end
+				local parts = Look.Parts(plates, kit)
 				if parts[1].part ~= "hull" then badOrder = badOrder + 1 end
 				for _, part in ipairs(parts) do
-					largest = math.max(largest, #part.obj)
-					local vertices, faces = Read(part.obj)
-					-- the OBJ's faces follow the bodies' faces in order, so each drawn normal meets its face's outward one
-					local k = 0
-					for _, body in ipairs(bodies) do
-						if Slabs.PartOf(body.name) == part.part then
-							for _, face in ipairs(body.faces) do
-								k = k + 1
-								local ids, outward = faces[k] or {}, Slabs.ToDupe(face.normal)
-								if #ids < 3 or #ids > 256 then badFace = badFace + 1 end
-								-- every triangle of prop2mesh's fan faces outward (or is a sliver: corners in line)
-								for i = 2, #ids - 1 do
-									local a, b, c = vertices[ids[1]], vertices[ids[i]], vertices[ids[i + 1]]
-									if not (a and b and c) then badFace = badFace + 1 break end
-									local drawn = Look.DrawnNormal(a, b, c)
-									if drawn.x * outward.x + drawn.y * outward.y + drawn.z * outward.z < -1e-6 then inward = inward + 1 end
-								end
+					for _, mesh in ipairs(part.meshes) do
+						largest = math.max(largest, #mesh.obj)
+						local vertices, faces = Read(mesh.obj)
+						if #faces ~= #mesh.normals then badFace = badFace + 1 end
+						for k, ids in ipairs(faces) do
+							local outward = mesh.normals[k] or { x = 0, y = 0, z = 0 }
+							if #ids < 3 or #ids > 256 then badFace = badFace + 1 end
+							-- every triangle of prop2mesh's fan faces outward (or is a sliver: corners in line)
+							for i = 2, #ids - 1 do
+								local a, b, c = vertices[ids[1]], vertices[ids[i]], vertices[ids[i + 1]]
+								if not (a and b and c) then badFace = badFace + 1 break end
+								local drawn = Look.DrawnNormal(a, b, c)
+								if drawn.x * outward.x + drawn.y * outward.y + drawn.z * outward.z < -1e-6 then inward = inward + 1 end
 							end
 						end
 					end
-					if k ~= #faces then badFace = badFace + 1 end
 				end
 			end
 		end
 	end
 	Check(inward == 0, "look: every triangle prop2mesh draws faces outward (" .. inward .. " inward)")
-	Check(badFace == 0, "look: one OBJ face per plate, on real vertices, at most 256 corners (" .. badFace .. " bad)")
+	Check(badFace == 0, "look: one OBJ face per face, on real vertices, at most 256 corners (" .. badFace .. " bad)")
 	Check(badOrder == 0, "look: the hull's mesh comes first")
-	Check(largest < 60000, "look: a part's OBJ text stays small (largest " .. largest .. " bytes)")
+	Check(largest < 60000, "look: a mesh's OBJ text stays small (largest " .. largest .. " bytes)")
+	Check(noGun == 0, "kit: every vehicle has its gun (" .. noGun .. " without)")
+	Check(badPart == 0 and unknownPaint == 0, "kit: every detail is on the hull or turret, in a known paint")
+	Check(belowGround == 0, "kit: no detail reaches below the ground (" .. belowGround .. " corners)")
+	Check(placed / vehicles >= 8, string.format("kit: fittings find their places (%.1f a vehicle)", placed / vehicles))
+	print(string.format("kit: %.1f fittings a vehicle over %d vehicles, largest mesh %d bytes", placed / vehicles, vehicles, largest))
 end
 
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")

@@ -1,7 +1,7 @@
 -- Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their
 -- prop2mesh look (the armour stays invisible, as on a real vehicle), and the first player stood looking at them.
 local function Say(...) print("[PBCH] " .. string.format(...)) end
-for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
+for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
 local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
 
 local probe = PB.ChassisProbe
@@ -36,7 +36,8 @@ for i, pick in ipairs(PICKS) do
 	local design = Layout.Fit(Style.Vehicle(pick.seed, { class = pick.class }), 2)
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))), PB.Look.Parts(bodies))
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
 	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
 	local made = hit.Hit and PB.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))

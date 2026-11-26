@@ -1,5 +1,6 @@
--- Look (VEHICLE_GEN.md G8, step 4): what a generated vehicle shows. The plate bodies (sv_plates.lua) become one
--- prop2mesh mesh per moving part (hull, turret), carried as OBJ text inside a sent_prop2mesh controller, so the vehicle
+-- Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. The plate bodies (sv_plates.lua) and the kit
+-- (sv_kit.lua: gun, skirts, fittings) become one sent_prop2mesh per moving part (hull, turret) with one controller per
+-- paint, each carrying its faces as OBJ text, so the vehicle
 -- has no visible prop (ARSENAL.md: "everything seen: prop2mesh"). Look.Parts is pure (dev/tests/run_tests.lua covers
 -- it); Look.DupeEntity (game only) packs one part into prop2mesh's dupe modifier.
 -- prop2mesh's format, read in its source (workshop 2458909924): EntityMods.prop2mesh = { controllers, data }, a
@@ -13,6 +14,27 @@ PB.Look = Look
 
 Look.MATERIAL = "phoenix_storms/concrete0" -- as the public dupes' meshes
 Look.COLOUR = { r = 96, g = 104, b = 78, a = 255 } -- until the faction livery (FACTIONS.md) chooses one
+-- The look's paints (the prototype's materials): each is one prop2mesh controller. The plates are "paint"; the kit
+-- (sv_kit.lua) names the rest.
+local FLAT = "models/debug/debugwhite"
+Look.PAINTS = {
+	paint = { colour = Look.COLOUR, material = Look.MATERIAL },
+	low = { colour = { r = 84, g = 92, b = 68, a = 255 }, material = Look.MATERIAL },
+	era = { colour = { r = 74, g = 84, b = 52, a = 255 }, material = Look.MATERIAL },
+	dark = { colour = { r = 35, g = 38, b = 31, a = 255 }, material = FLAT },
+	steel = { colour = { r = 85, g = 88, b = 90, a = 255 }, material = FLAT },
+	rubber = { colour = { r = 28, g = 28, b = 26, a = 255 }, material = FLAT },
+	glass = { colour = { r = 24, g = 34, b = 42, a = 255 }, material = FLAT },
+	wood = { colour = { r = 107, g = 74, b = 44, a = 255 }, material = FLAT },
+	canvas = { colour = { r = 107, g = 106, b = 78, a = 255 }, material = FLAT },
+	jerry = { colour = { r = 61, g = 74, b = 40, a = 255 }, material = FLAT },
+	net = { colour = { r = 76, g = 79, b = 50, a = 255 }, material = FLAT },
+	light = { colour = { r = 243, g = 236, b = 192, a = 255 }, material = FLAT },
+	tail = { colour = { r = 160, g = 31, b = 24, a = 255 }, material = FLAT },
+	panel = { colour = { r = 232, g = 116, b = 42, a = 255 }, material = FLAT },
+	accent = { colour = { r = 201, g = 195, b = 160, a = 255 }, material = FLAT },
+	mark = { colour = { r = 242, g = 240, b = 228, a = 255 }, material = FLAT },
+}
 
 local function Sub(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end
 local function Dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
@@ -45,7 +67,7 @@ local function DrawnCorners(face)
 	return reversed
 end
 
---- One part's faces as OBJ text, points relative to origin.
+--- One mesh's faces as OBJ text, points relative to origin.
 local function Obj(faces, origin)
 	local lines, index, count = {}, {}, 0
 	local faceLines = {}
@@ -63,57 +85,83 @@ local function Obj(faces, origin)
 		faceLines[#faceLines + 1] = "f " .. table.concat(ids, " ")
 	end
 	for _, line in ipairs(faceLines) do lines[#lines + 1] = line end
-	return table.concat(lines, "\n") .. "\n", count
+	return table.concat(lines, "\n") .. "\n"
 end
 
---- The visible parts of a plate mesh (Plates.Mesh), in the dupe's frame: { { part, origin, obj, vertices, faces } },
---- the hull first. Each part's origin is the centre of its corners' box.
-function Look.Parts(bodies)
+--- The visible parts of bodies (Plates.Mesh, Kit.Bodies; any number of lists), in the dupe's frame:
+--- { { part, origin, meshes = { { paint, obj, normals } } } }, the hull first. A body's part is its own or the plates'
+--- (Slabs.PartOf), its paint its own or "paint". Each part's origin is the centre of its corners' box; each mesh's normals
+--- are its faces' outward normals in the dupe's frame, in OBJ order.
+function Look.Parts(...)
 	local byPart, order = {}, {}
-	for _, body in ipairs(bodies) do
-		local partName = PB.Slabs.PartOf(body.name)
-		local part = byPart[partName]
-		if not part then
-			part = { part = partName, faces = {} }
-			byPart[partName] = part
-			order[#order + 1] = part
+	for _, bodies in ipairs({ ... }) do
+		for _, body in ipairs(bodies) do
+			local partName, paint = body.part or PB.Slabs.PartOf(body.name), body.paint or "paint"
+			local part = byPart[partName]
+			if not part then
+				part = { part = partName, byPaint = {}, meshes = {} }
+				byPart[partName] = part
+				order[#order + 1] = part
+			end
+			local mesh = part.byPaint[paint]
+			if not mesh then
+				mesh = { paint = paint, faces = {}, normals = {} }
+				part.byPaint[paint] = mesh
+				part.meshes[#part.meshes + 1] = mesh
+			end
+			for _, face in ipairs(body.faces) do
+				mesh.faces[#mesh.faces + 1] = DrawnCorners(face)
+				mesh.normals[#mesh.normals + 1] = PB.Slabs.ToDupe(face.normal)
+			end
 		end
-		for _, face in ipairs(body.faces) do part.faces[#part.faces + 1] = DrawnCorners(face) end
 	end
 	table.sort(order, function(a, b) return a.part == "hull" and b.part ~= "hull" end)
 	for _, part in ipairs(order) do
 		local low, high = { x = math.huge, y = math.huge, z = math.huge }, { x = -math.huge, y = -math.huge, z = -math.huge }
-		for _, corners in ipairs(part.faces) do
-			for _, p in ipairs(corners) do
-				for axis in pairs(low) do low[axis], high[axis] = math.min(low[axis], p[axis]), math.max(high[axis], p[axis]) end
+		for _, mesh in ipairs(part.meshes) do
+			for _, corners in ipairs(mesh.faces) do
+				for _, p in ipairs(corners) do
+					for axis in pairs(low) do low[axis], high[axis] = math.min(low[axis], p[axis]), math.max(high[axis], p[axis]) end
+				end
 			end
 		end
 		part.origin = { x = (low.x + high.x) / 2, y = (low.y + high.y) / 2, z = (low.z + high.z) / 2 }
-		part.obj, part.vertices = Obj(part.faces, part.origin)
+		for _, mesh in ipairs(part.meshes) do
+			mesh.obj = Obj(mesh.faces, part.origin)
+			mesh.faces = nil
+		end
+		part.byPaint = nil
 	end
 	return order
 end
 
---- One part as a sent_prop2mesh dupe entity parented to dupe entity parentId (game only: Vectors and util).
-function Look.DupeEntity(part, parentId)
-	local uid = util.CRC(part.obj) -- prop2mesh keys custom OBJ text by the CRC of the text
-	local partlist = { { objd = tonumber(uid), pos = Vector(0, 0, 0), ang = Angle(0, 0, 0), vsmooth = 0 }, custom = { [uid] = part.obj } }
+-- One mesh as a prop2mesh controller and its data: the OBJ text keyed by its CRC in a compressed part list.
+local function Controller(mesh)
+	local uid = util.CRC(mesh.obj) -- prop2mesh keys custom OBJ text by the CRC of the text
+	local partlist = { { objd = tonumber(uid), pos = Vector(0, 0, 0), ang = Angle(0, 0, 0), vsmooth = 0 }, custom = { [uid] = mesh.obj } }
 	local data = util.Compress(util.TableToJSON(partlist))
 	local crc = util.CRC(data)
-	local colour = Look.COLOUR
+	local paint = Look.PAINTS[mesh.paint] or Look.PAINTS.paint
+	local c = paint.colour
+	return { col = Color(c.r, c.g, c.b, c.a), mat = paint.material, uvs = 0, bump = false, scale = Vector(1, 1, 1), clips = {},
+		crc = crc }, crc, data
+end
+
+--- One part as a sent_prop2mesh dupe entity parented to dupe entity parentId, one controller per paint (game only:
+--- Vectors and util).
+function Look.DupeEntity(part, parentId)
+	local controllers, store = {}, {}
+	for i, mesh in ipairs(part.meshes) do
+		local controller, crc, data = Controller(mesh)
+		controllers[i], store[crc] = controller, data
+	end
 	local pos = Vector(part.origin.x, part.origin.y, part.origin.z)
 	return {
 		Class = "sent_prop2mesh",
 		Model = "models/p2m/cube.mdl",
 		PhysicsObjects = { [0] = { Pos = pos, Angle = Angle(0, 0, 0) } },
 		CollisionGroup = COLLISION_GROUP_WORLD,
-		EntityMods = {
-			prop2mesh = {
-				{ { col = Color(colour.r, colour.g, colour.b, colour.a), mat = Look.MATERIAL, uvs = 0, bump = false,
-					scale = Vector(1, 1, 1), clips = {}, crc = crc } },
-				{ [crc] = data },
-			},
-		},
+		EntityMods = { prop2mesh = { controllers, store } },
 		BuildDupeInfo = { DupeParentID = parentId },
 		PB_Part = part.part,
 	}

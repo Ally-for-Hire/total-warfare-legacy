@@ -252,8 +252,9 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
 | `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
+| `lua/pb/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |
 | `lua/pb/sv_layout.lua` | Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its recoil path, powerpack,... |
-| `lua/pb/sv_look.lua` | Look (VEHICLE_GEN.md G8, step 4): what a generated vehicle shows. |
+| `lua/pb/sv_look.lua` | Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. |
 | `lua/pb/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
 | `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |

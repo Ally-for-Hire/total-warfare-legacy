@@ -59,7 +59,7 @@ Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
 Server("sv_vehicles.lua")
 -- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis.
-for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_chassis.lua" }) do
+for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_kit.lua", "sv_chassis.lua" }) do
 	Server(name)
 end
 Server("sv_grid.lua")

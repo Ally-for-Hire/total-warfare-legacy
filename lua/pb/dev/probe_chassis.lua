@@ -1,6 +1,6 @@
 -- Dev probe (G8 step 3b; pb_live_report chassis): build a generated tank, paste it, report what ACF and physics make of it.
 local function Say(...) print("[PBCH] " .. string.format(...)) end
-for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
+for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
 if not PB.Paste.OwnerFor then include("pb/sv_paste.lua") include("pb/sv_paste_constraints.lua") end -- a server older than the paster
 local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
 
@@ -14,8 +14,9 @@ if probe.Clean then Say("removed the probe vehicle") return end
 local design = Layout.Fit(Style.Vehicle(5, { class = "tank" }), 2)
 local shape = Style.Shape(design, 2)
 local spec = Chassis.Spec(shape, design.wheels)
-local armour = Slabs.PropSpecs(Slabs.Pack(Slabs.Build(Plates.Mesh(shape))))
-local dupe = Chassis.Dupe(spec, armour, PB.Look.Parts(Plates.Mesh(shape)))
+local plates = Plates.Mesh(shape)
+local armour = Slabs.PropSpecs(Slabs.Pack(Slabs.Build(plates)))
+local dupe = Chassis.Dupe(spec, armour, PB.Look.Parts(plates, (PB.Kit.Bodies(design, shape, 2, plates))))
 Say("dupe: %d entities, %d constraints, %d armour props", table.Count(dupe.Entities), #dupe.Constraints, #armour)
 
 local spawn = ents.FindByClass("info_player_start")[1]

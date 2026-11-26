@@ -1,0 +1,430 @@
+-- Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html):
+-- the gun, the side skirts and the fittings (hatches, sights, lights, stowage, tools ...), built from boxes and cylinders.
+-- Each fitting is placed by the mount validator (sv_mount.lua) against the real plates, so it sits on the armour it is
+-- fixed to and turns with that part. Pure Lua: Kit.Bodies returns bodies { name, part, paint, faces } in the generator's
+-- frame (x right, y up, z forward), which sv_look.lua draws next to the plates.
+PB = PB or {}
+local Kit = {}
+PB.Kit = Kit
+
+local sin, cos, pi, abs, max, min, floor, sqrt = math.sin, math.cos, math.pi, math.abs, math.max, math.min, math.floor, math.sqrt
+
+local SIDES = 10 -- a cylinder's sides
+local DOWN, BACK_TO_FRONT, FRONT_TO_BACK = { x = 0, y = -1, z = 0 }, { x = 0, y = 0, z = 1 }, { x = 0, y = 0, z = -1 }
+local FAR = 400 -- rays start this far out
+local INSIDE_TOLERANCE = 1e-4
+
+local function V(x, y, z) return { x = x, y = y, z = z } end
+local function Sub(a, b) return V(a.x - b.x, a.y - b.y, a.z - b.z) end
+local function Add(a, b, s) return V(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s) end
+local function Dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
+local function Cross(a, b) return V(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) end
+
+-- Solids ---------------------------------------------------------------------------------------------------------------
+-- A builder draws into a frame (origin; x across, y out of the surface, z along) and appends bodies to its list.
+
+local IDENTITY = { origin = V(0, 0, 0), x = V(1, 0, 0), y = V(0, 1, 0), z = V(0, 0, 1) }
+
+local function ToWorld(frame, p)
+	local o, fx, fy, fz = frame.origin, frame.x, frame.y, frame.z
+	return V(o.x + fx.x * p.x + fy.x * p.y + fz.x * p.z, o.y + fx.y * p.x + fy.y * p.y + fz.y * p.z,
+		o.z + fx.z * p.x + fy.z * p.y + fz.z * p.z)
+end
+
+-- A face's outward normal: Newell's, turned away from the solid's centre.
+local function Outward(corners, centre)
+	local n = V(0, 0, 0)
+	for i, a in ipairs(corners) do
+		local b = corners[i % #corners + 1]
+		n.x, n.y, n.z = n.x + (a.y - b.y) * (a.z + b.z), n.y + (a.z - b.z) * (a.x + b.x), n.z + (a.x - b.x) * (a.y + b.y)
+	end
+	local faceCentre = V(0, 0, 0)
+	for _, p in ipairs(corners) do faceCentre = Add(faceCentre, p, 1 / #corners) end
+	if Dot(n, Sub(faceCentre, centre)) < 0 then n = V(-n.x, -n.y, -n.z) end
+	return n
+end
+
+-- A prism between two rings of local points (same count, matching order) as one body.
+local function Prism(builder, ringA, ringB, paint)
+	local a, b, centre = {}, {}, V(0, 0, 0)
+	for i = 1, #ringA do
+		a[i], b[i] = ToWorld(builder.frame, ringA[i]), ToWorld(builder.frame, ringB[i])
+		centre = Add(Add(centre, a[i], 0.5 / #ringA), b[i], 0.5 / #ringA)
+	end
+	local faces = {}
+	local function Face(corners) faces[#faces + 1] = { corners = corners, normal = Outward(corners, centre) } end
+	for i = 1, #a do
+		local j = i % #a + 1
+		Face({ a[i], a[j], b[j], b[i] })
+	end
+	Face(a)
+	local reversed = {}
+	for i = #b, 1, -1 do reversed[#reversed + 1] = b[i] end
+	Face(reversed)
+	builder.out[#builder.out + 1] = { name = builder.name, part = builder.part, paint = paint, faces = faces }
+end
+
+--- A box w x h x d centred at (x, y, z) in the builder's frame, turned by turn radians about its own y.
+local function Box(builder, w, h, d, x, y, z, paint, turn)
+	local c, s = cos(turn or 0), sin(turn or 0)
+	local function P(px, py, pz) return V(x + px * c + pz * s, y + py, z - px * s + pz * c) end
+	local hw, hh, hd = w / 2, h / 2, d / 2
+	Prism(builder, { P(-hw, -hh, -hd), P(hw, -hh, -hd), P(hw, hh, -hd), P(-hw, hh, -hd) },
+		{ P(-hw, -hh, hd), P(hw, -hh, hd), P(hw, hh, hd), P(-hw, hh, hd) }, paint)
+end
+
+--- A cylinder of radius r and length len centred at (x, y, z), along the frame's "x", "y" or "z".
+local function Cylinder(builder, r, len, x, y, z, axis, paint)
+	local ringA, ringB = {}, {}
+	for i = 1, SIDES do
+		local u, v = r * cos(2 * pi * i / SIDES), r * sin(2 * pi * i / SIDES)
+		local a, b
+		if axis == "x" then a, b = V(x - len / 2, y + u, z + v), V(x + len / 2, y + u, z + v)
+		elseif axis == "y" then a, b = V(x + u, y - len / 2, z + v), V(x + u, y + len / 2, z + v)
+		else a, b = V(x + u, y + v, z - len / 2), V(x + u, y + v, z + len / 2) end
+		ringA[i], ringB[i] = a, b
+	end
+	Prism(builder, ringA, ringB, paint)
+end
+
+-- The plates as a ray target for the mount validator ----------------------------------------------------------------
+
+local function InsideFace(face, p)
+	local corners, sign = face.corners, 0
+	for i, a in ipairs(corners) do
+		local b = corners[i % #corners + 1]
+		local side = Dot(Cross(Sub(b, a), Sub(p, a)), face.normal)
+		if abs(side) > INSIDE_TOLERANCE then
+			local s = side > 0 and 1 or -1
+			if sign ~= 0 and s ~= sign then return false end
+			sign = s
+		end
+	end
+	return true
+end
+
+-- cast(origin, unitDir): the nearest plate facing the ray: distance, outward normal and the part it belongs to.
+local function PlateCaster(bodies)
+	local faces = {}
+	for _, body in ipairs(bodies) do
+		local part = PB.Slabs.PartOf(body.name)
+		for _, face in ipairs(body.faces) do faces[#faces + 1] = { corners = face.corners, normal = face.normal, part = part } end
+	end
+	return function(origin, dir)
+		local nearest, normal, part
+		for _, face in ipairs(faces) do
+			local facing = Dot(face.normal, dir)
+			if facing < -1e-9 then
+				local dist = Dot(face.normal, Sub(face.corners[1], origin)) / facing
+				if dist >= 0 and (not nearest or dist < nearest) and InsideFace(face, Add(origin, dir, dist)) then
+					nearest, normal, part = dist, face.normal, face.part
+				end
+			end
+		end
+		return nearest, normal, part
+	end
+end
+
+-- Fittings -------------------------------------------------------------------------------------------------------------
+
+-- The local box of a fitting's solids: width and depth about its origin, height out of the surface.
+local function LocalSize(bodies)
+	local w, h, d = 0, 0, 0
+	for _, body in ipairs(bodies) do
+		for _, face in ipairs(body.faces) do
+			for _, p in ipairs(face.corners) do w, h, d = max(w, 2 * abs(p.x)), max(h, p.y), max(d, 2 * abs(p.z)) end
+		end
+	end
+	return w, h, d
+end
+
+-- Mount one fitting: built once in its own frame to size it, checked by the validator, then built where it landed.
+local function Fit(kit, name, froms, dir, fx, fz, rules, build)
+	local probe = { frame = IDENTITY, out = {} }
+	build(probe)
+	local w, h, d = LocalSize(probe.out)
+	local part = { name = name, w = w, h = h, d = d, fx = fx, fz = fz, minY = rules.minY, hull = rules.hull }
+	local why = PB.Mount.Place(kit.ctx, part, froms, dir)
+	if why then
+		kit.dropped[#kit.dropped + 1] = name .. " (" .. why .. ")"
+		return
+	end
+	local spot = kit.ctx.placed[#kit.ctx.placed]
+	local frame = { origin = spot.at, x = spot.across, y = spot.normal, z = spot.along }
+	build({ frame = frame, out = kit.bodies, name = name, part = spot.surface })
+	kit.placed = kit.placed + 1
+end
+
+local function Gun(b, s, gy, gz, gunX, tier, east)
+	local bl, T = s.barrel, s.T
+	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
+	Box(b, s.mant, T.h * 0.62, 10, gunX, gy, T.zf + 3, "paint")
+	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
+	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
+	Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
+	if east and tier >= 1 then Cylinder(b, r * 1.09, 7, gunX, gy, gz + bl * 0.72, "z", "accent") end
+	if tier == 3 then
+		for i = 0, 3 do Cylinder(b, r * 1.07, 1.6, gunX, gy, gz + bl - 26 + i * 4, "z", "mark") end
+	end
+end
+
+-- The side skirts over the track, by the design's style and the tier.
+local function Skirts(b, g, s, tier)
+	local skA, skB = s.z0 + 5, s.z1 - 24
+	local skL = skB - skA
+	local skirt = ({ [0] = "none", "plain", g.skirt, g.skirtUp })[tier]
+	local guard = s.guard
+	for _, side in ipairs({ -1, 1 }) do
+		local x = side * (s.W + 0.7)
+		local function Panel(th, drop, za, zb, paint) Box(b, th, drop, zb - za, x + side * (th - 1.2) / 2, guard - drop / 2, (za + zb) / 2, paint) end
+		local function Panels(za, zb, n, drop, paint, th)
+			local len = (zb - za) / n
+			for i = 0, n - 1 do
+				Panel(th or 1.4, type(drop) == "function" and drop(i, n) or drop, za + i * len + 0.8, za + (i + 1) * len - 0.8, paint)
+			end
+		end
+		if skirt == "plain" then Panel(1.2, tier == 1 and 17 or 25, skA, skB, "low") end
+		if skirt == "panels" then Panels(skA, skB, floor(skL / 36 + 0.5), 24, "low") end
+		if skirt == "heavyfront" then
+			Panels(skB - skL * 0.4, skB, 3, 28, "paint", 5)
+			Panels(skA, skB - skL * 0.4, floor(skL * 0.6 / 36 + 0.5), 22, "low")
+		end
+		if skirt == "rubber" then
+			Box(b, 1.6, 3, skL, x, guard - 1.5, (skA + skB) / 2, "steel")
+			Panels(skA, skB, floor(skL / 22 + 0.5), function(i) return i % 2 == 1 and 25 or 21 end, "rubber", 1)
+		end
+		if skirt == "scallop" then Panels(skA, skB, floor(skL / 30 + 0.5), function(i, n) return 15 + 11 * i / (n - 1) end, "low", 2.2) end
+		if skirt == "era" then
+			Panel(1.2, 24, skA, skB, "low")
+			for i = 0, floor(skL * 0.66 / 15) - 1 do
+				for row = 0, 1 do Box(b, 2.4, 9.5, 13, x + side * 1.8, guard - 6 - row * 10.5, skB - 8 - i * 15, "era") end
+			end
+		end
+		if tier == 3 and g.slat and skirt ~= "era" then -- a slat cage over the rear of the track
+			local za, zb, xs = skA, skA + skL * 0.34, side * (s.W + 7)
+			for _, y in ipairs({ -3, -13, -23 }) do Box(b, 0.8, 0.8, zb - za, xs, guard + y, (za + zb) / 2, "dark") end
+			for z = za, zb, 4 do Box(b, 0.5, 22, 0.5, xs, guard - 13, z, "dark") end
+		end
+	end
+end
+
+-- The prototype's fittings, each tried where a crew or factory would put it. Rays come from above (TOP), the rear or
+-- the front; the validator drops any that has no fully supporting surface, overlaps another, or is in the gun's way.
+local function Fittings(kit, g, s, tier, gy)
+	local T, W, z0, z1, roofZ, turTop = s.T, s.W, s.z0, s.z1, s.roofZ, s.TurY + s.T.h
+	local west, rw = g.kit ~= "east", T.rw
+	local HULL, TUR, ANY = { hull = true }, { minY = turTop - 5 }, {}
+	local function Top(x, z) return { V(x, FAR, z) } end
+
+	if not g.unmanned then
+		Fit(kit, "commander's cupola", Top(rw * 0.45, T.zc - 10), DOWN, 9, 9, TUR, function(b)
+			Cylinder(b, 10, 3, 0, 1.5, 0, "y", "dark")
+			Cylinder(b, 8.6, 1.6, 0, 3.8, 0, "y", "paint")
+			for i = 0, 4 do
+				local a = -1 + i * 0.5
+				Box(b, 4, 2.4, 2, sin(a) * 8, 4.2, cos(a) * 8, "glass", a)
+			end
+			if tier >= 1 then
+				Box(b, 4, 4, 10, 0, 9, 0, "dark")
+				Cylinder(b, 1.3, 14, 0, 9, 12, "z", "dark") -- the roof machine gun
+			end
+		end)
+		Fit(kit, "loader's hatch", Top(-rw * 0.45, T.zc - 6), DOWN, 7, 7, TUR, function(b)
+			Cylinder(b, 8, 1.6, 0, 0.8, 0, "y", "paint")
+			Box(b, 3, 1.4, 3, 0, 2.2, 4.5, "dark")
+		end)
+	else
+		Fit(kit, "panoramic sight", Top(0, T.zc - 4), DOWN, 5, 5, TUR, function(b)
+			Cylinder(b, 5, 3, 0, 1.5, 0, "y", "dark")
+			Box(b, 8, 9, 8, 0, 7.5, 0, "dark")
+			Box(b, 6, 5, 0.6, 0, 8, 4.1, "glass")
+		end)
+		for i, x in ipairs({ -30, 0, 30 }) do
+			Fit(kit, "hull hatch " .. i, Top(x, roofZ - 18), DOWN, 7, 7, HULL, function(b)
+				Cylinder(b, 8, 1.4, 0, 0.7, 0, "y", "paint")
+				Box(b, 6, 1, 2, 0, 1.2, 6, "glass")
+			end)
+		end
+	end
+	Fit(kit, "gunner's sight", Top(-rw * 0.55, T.zc + (T.dome and 14 or g.tF * 0.3)), DOWN, 4.5, 4, TUR, function(b)
+		Box(b, 9, 6, 8, 0, 3, 0, "dark")
+		Box(b, 7, 4, 0.6, 0, 3.4, 4.1, "glass")
+	end)
+	if not g.unmanned then
+		Fit(kit, "driver's periscopes", { V(-42, FAR, roofZ - 9), V(-42, FAR, roofZ - 20), V(-24, FAR, roofZ - 9) }, DOWN, 7, 3.5, HULL,
+			function(b)
+				Box(b, 14, 2.2, 7, 0, 1.1, 0, "dark")
+				Box(b, 12, 1.4, 0.6, 0, 1.3, 3.6, "glass")
+			end)
+	end
+	Fit(kit, "engine deck grilles", Top(0, z0 + 20), DOWN, 26, 9, HULL, function(b)
+		Box(b, 54, 0.6, 19, 0, 0.3, 0, "dark")
+		for i = 0, 3 do Box(b, 50, 0.5, 2.4, 0, 0.85, -6.6 + i * 4.4, "steel") end
+	end)
+	Fit(kit, "exhaust", { V(-(W - 9), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, HULL, function(b)
+		Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
+	end)
+	if tier >= 1 then
+		for _, side in ipairs({ -1, 1 }) do
+			local sd = side > 0 and "right" or "left"
+			Fit(kit, sd .. " headlight", Top(side * (W - 16), z1 - 16), DOWN, 3, 2, HULL, function(b)
+				Box(b, 6, 5, 4, 0, 2.5, 0, "dark")
+				Cylinder(b, 2.4, 0.8, 0, 2.6, 2.3, "z", "light")
+			end)
+			Fit(kit, sd .. " tail light", { V(side * (W - 8), s.Hy - 9, -FAR) }, BACK_TO_FRONT, 2, 1.5, HULL, function(b)
+				Box(b, 4, 1.2, 3, 0, 0.6, 0, "tail")
+			end)
+			Fit(kit, sd .. " rear tow hook", { V(side * 30, s.Hy - 39, -FAR) }, BACK_TO_FRONT, 1.5, 2, HULL, function(b)
+				Box(b, 3, 3.5, 4, 0, 1.75, 0, "steel")
+			end)
+			Fit(kit, sd .. " front tow hook", { V(side * 30, s.noseY, FAR) }, FRONT_TO_BACK, 1.5, 2, HULL, function(b)
+				Box(b, 3, 3.5, 5, 0, 1.75, 0, "steel")
+			end)
+			Fit(kit, sd .. " smoke launchers", { V(side * FAR, s.TurY + T.h * 0.5, T.zc + T.smk) }, V(-side, 0, 0), 6, 4, ANY, function(b)
+				Box(b, 12, 1.5, 8, 0, 0.75, 0, "dark")
+				for i = 0, 3 do Cylinder(b, 1.7, 8, i % 2 == 1 and 3 or -3, 3.4, i >= 2 and 2.1 or -2.1, "y", "dark") end
+			end)
+			if not T.dome or side < 0 then
+				local from = T.dome and V(0, FAR, T.zc - 24) or V(side * (T.rearW - 7), FAR, T.zr + 9)
+				local tall = side > 0 and 40 or 56
+				Fit(kit, sd .. " antenna", { from }, DOWN, 2, 2, TUR, function(b)
+					Cylinder(b, 2, 4, 0, 2, 0, "y", "dark")
+					Cylinder(b, 0.45, tall, 0, 4 + tall / 2, 0, "y", "dark")
+				end)
+			end
+			local binH = min(5, gy - 5.6 - s.Hy)
+			if west and binH >= 2.4 then
+				local froms = {}
+				for i, q in ipairs({ 26, 18, 36, 44 }) do froms[i] = V(side * (W - 15), FAR, z0 + q) end
+				Fit(kit, sd .. " rear stowage bin", froms, DOWN, 8, 9, HULL, function(b)
+					Box(b, 18, binH, 20, 0, binH / 2, 0, "low")
+					Box(b, 18.6, 0.8, 3, 0, binH, -6, "dark")
+					Box(b, 18.6, 0.8, 3, 0, binH, 6, "dark")
+				end)
+			end
+		end
+		if not west then
+			Fit(kit, "turret stowage bin", { V(0, s.TurY + T.h * 0.5, -FAR) }, BACK_TO_FRONT, 5, 5, ANY, function(b)
+				Box(b, 12, 7, 11, 0, 3.5, 0, "low")
+				Box(b, 12.6, 0.8, 2, 0, 7, 0, "dark")
+			end)
+		end
+		Fit(kit, "tow cable", Top(0, z1 - 28), DOWN, 18, 4, HULL, function(b)
+			for i = 0, 7 do Cylinder(b, 0.9, 6.2, -17.5 + i * 5, 0.9, (i % 2) * 1.6 - 0.8, "x", "steel") end
+		end)
+		local froms = {}
+		for i, q in ipairs({ 18, -8, 40, -30 }) do froms[i] = V(-(W - 13), FAR, T.zc + q) end
+		Fit(kit, "pioneer tools", froms, DOWN, 8, 20, HULL, function(b)
+			Box(b, 2.4, 1.2, 40, -5, 0.6, 0, "wood")
+			Box(b, 6, 1.2, 7, -5, 0.6, 22, "steel")
+			Box(b, 1.6, 1.4, 36, 2, 0.7, 0, "steel")
+			Box(b, 2.2, 1.2, 30, 7, 0.6, -2, "wood")
+		end)
+	end
+	if tier >= 2 and west then
+		Fit(kit, "commander's independent sight", Top(rw * 0.5, T.zc + g.tF * 0.34), DOWN, 5, 5, TUR, function(b)
+			Cylinder(b, 5, 2, 0, 1, 0, "y", "dark")
+			Box(b, 9, 9, 9, 0, 6.5, 0, "dark")
+			Box(b, 7, 5, 0.6, 0, 7, 4.6, "glass")
+		end)
+		Fit(kit, "wind sensor", Top(-rw * 0.7, T.zr + 34), DOWN, 1.5, 1.5, TUR, function(b)
+			Cylinder(b, 1, 9, 0, 4.5, 0, "y", "steel")
+			Box(b, 3.6, 1.6, 1.6, 0, 9.6, 0, "steel")
+		end)
+		Fit(kit, "air-recognition panel", Top(2, T.zr + 17), DOWN, 10, 7, TUR, function(b)
+			Box(b, 22, 0.5, 16, 0, 0.25, 0, "panel")
+		end)
+		Fit(kit, "bustle basket", { V(0, s.TurY + T.h * 0.55, -FAR) }, BACK_TO_FRONT, 22, 6, ANY, function(b)
+			Box(b, 54, 16, 1, 0, 8, -8, "steel")
+			for _, z in ipairs({ -8, 4 }) do Box(b, 54, 1, 1, 0, 16, z, "steel") end
+			for i = 0, 6 do Box(b, 1, 1, 12, -27 + i * 9, 16, -2, "steel") end
+			for _, x in ipairs({ -27, 27 }) do Box(b, 1, 16, 1, x, 8, 4, "steel") end
+			Box(b, 18, 12, 10, -16, 7, -2.5, "canvas")
+			Box(b, 14, 11, 8, 2, 6.5, -3.5, "canvas")
+			Box(b, 12, 10, 8, 18, 6, -3.5, "mark")
+		end)
+		local froms = {}
+		for i, q in ipairs({ 14, 30, 46, 62 }) do froms[i] = V(W - 14, FAR, roofZ - q) end
+		Fit(kit, "jerrycans", froms, DOWN, 8, 10, HULL, function(b)
+			for i = 0, 2 do Box(b, 16, 2.2, 5.4, 0, 1.1, -7 + i * 7, "jerry") end
+		end)
+	end
+	if tier >= 2 and not west then
+		for _, side in ipairs({ -1, 1 }) do
+			Fit(kit, (side > 0 and "right" or "left") .. " fuel drum", { V(side * 14, s.Hy - 13, -FAR) }, BACK_TO_FRONT, 10, 7, HULL,
+				function(b)
+					Box(b, 21, 2, 2, 0, 1, -6, "steel")
+					Box(b, 21, 2, 2, 0, 1, 6, "steel")
+					Cylinder(b, 8.5, 21, 0, 10.5, 0, "x", "low")
+					for _, x in ipairs({ -6, 6 }) do Cylinder(b, 8.8, 1.2, x, 10.5, 0, "x", "steel") end
+				end)
+		end
+		Fit(kit, "unditching log", { V(0, s.Hy - 37, -FAR) }, BACK_TO_FRONT, 20, 3.5, HULL, function(b)
+			Cylinder(b, 4, 46, 0, 5, 0, "x", "wood")
+			for _, x in ipairs({ -18, 18 }) do Box(b, 2, 5.5, 9.5, x, 2.75, 0, "steel") end
+		end)
+		Fit(kit, "searchlight", Top(rw * 0.55, T.zc + 14), DOWN, 4.5, 4.5, TUR, function(b)
+			Box(b, 4, 7, 4, 0, 3.5, 0, "steel")
+			Cylinder(b, 4.6, 6, 0, 9.5, 0, "z", "dark")
+			Cylinder(b, 4.2, 0.8, 0, 9.5, 3.2, "z", "light")
+		end)
+	end
+	if tier == 3 then
+		if west then
+			local froms = {}
+			for i, q in ipairs({ 36, 50, 24, 62 }) do froms[i] = V(0, FAR, T.zr + q) end
+			Fit(kit, "camouflage net roll", froms, DOWN, 16, 4, TUR, function(b)
+				Cylinder(b, 4.6, 36, 0, 4.6, 0, "x", "net")
+				for _, x in ipairs({ -11, 11 }) do Box(b, 1.4, 9.6, 9.6, x, 4.7, 0, "dark") end
+			end)
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			Fit(kit, (side > 0 and "right" or "left") .. " spare track links", { V(side * 13, s.noseY, FAR) }, FRONT_TO_BACK, 10, 3, HULL,
+				function(b)
+					for i = 0, 3 do Box(b, 5.2, 1.6, 7, -8.4 + i * 5.6, 0.8, 0, "steel") end
+				end)
+		end
+		if g.addon == "era" then -- reactive bricks on the glacis and the turret front, each mounted and checked
+			for row = 0, 1 do
+				for i = 0, 5 do
+					Fit(kit, "glacis brick", Top(-45 + i * 18, z1 - 44 - row * 13), DOWN, 7, 4.5, HULL, function(b)
+						Box(b, 15, 2.2, 10, 0, 1.1, 0, "era")
+					end)
+				end
+			end
+			for _, side in ipairs({ -1, 1 }) do
+				for i = 0, 1 do
+					local a = (30 + i * 26) * pi / 180
+					Fit(kit, "turret brick", { V(side * sin(a) * FAR, s.TurY + T.h * 0.5, T.zc + cos(a) * FAR) }, V(-side * sin(a), 0, -cos(a)),
+						5, 4.5, ANY, function(b) Box(b, 11, 4, 10, 0, 2, 0, "era") end)
+				end
+			end
+		end
+	end
+end
+
+--- The detail of a design (Style.Vehicle) at a tier, on its shape (Style.Shape) and plates (Plates.Mesh): bodies
+--- { name, part ("hull" or "turret"), paint, faces = { { corners, normal } } }, plus how many fittings were placed and
+--- why the others were left off.
+function Kit.Bodies(g, s, tier, plates)
+	local T = s.T
+	local gy, gz = s.TurY + T.h * 0.46, T.zf + 7
+	local reach = s.gunX + s.mant / 2
+	local keep = {
+		{ min = V(-reach, gy - T.h * 0.31, T.zf - 1), max = V(reach, gy + T.h * 0.31, T.zf + 9) },
+		{ min = V(-s.gunX - 5, gy - 5, T.zf + 9), max = V(s.gunX + 5, gy + 5, gz + s.barrel + 10) },
+	}
+	local sweepR = 0
+	for _, section in ipairs(s.tur) do sweepR = max(sweepR, sqrt(section[2] ^ 2 + (section[1] - T.zc) ^ 2) + 3) end
+	local sweep = { zc = T.zc, Hy = s.Hy, gy = gy, swR = sweepR }
+	local kit = { ctx = PB.Mount.Context({}, keep, sweep, PlateCaster(plates)), bodies = {}, dropped = {}, placed = 0 }
+
+	local turret = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "turret" }
+	local east = g.kit == "east"
+	if s.gunX == 0 then Gun(turret, s, gy, gz, 0, tier, east) else
+		for _, side in ipairs({ -1, 1 }) do Gun(turret, s, gy, gz, side * s.gunX, tier, east) end
+	end
+	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
+	Fittings(kit, g, s, tier, gy)
+	return kit.bodies, kit.placed, kit.dropped
+end

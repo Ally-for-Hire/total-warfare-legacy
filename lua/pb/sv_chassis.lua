@@ -124,12 +124,23 @@ local function Wheel(wheel)
 	}
 end
 
+-- The running gear in the armour's paint (sv_look.lua): the template's wheels, per-wheel overrides and arms are brown.
+local function Paint(data)
+	local c, material = PB.Look.COLOUR, PB.Look.MATERIAL
+	local colour = string.format("%d %d %d 255", c.r, c.g, c.b)
+	data.wheelColor, data.suspensionColor, data.rollerColor, data.suspensionMaterial = colour, colour, colour, material
+	data.wheelMaterial, data.rollerMaterial = { material, "", "", "", "" }, { material, "", "", "", "" }
+	for i in ipairs(data.whnColor or {}) do data.whnColor[i] = colour end
+	for i in ipairs(data.whnMaterial or {}) do data.whnMaterial[i] = { material, "", "", "", "" } end
+end
+
 local function Track(fit, platePos)
 	local template = ReadTrackTemplate()
 	if not template then return nil end
 	local ent = table.Copy(template)
 	local data = ent.EntityMods.tanktracktool.data
 	for field, value in pairs(fit) do data[field] = value end
+	Paint(data)
 	ent.EntityMods.tanktracktool.links = {}
 	ent.PhysicsObjects = Physics(Vec(platePos), NORTH)
 	ent.BuildDupeInfo = { DupeParentID = 1 }
