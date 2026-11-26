@@ -321,11 +321,13 @@ local function Fittings(kit, g, s, tier, gy)
 			Box(b, 8, 9, 8, 0, 7.5, 0, "dark")
 			Box(b, 6, 5, 0.6, 0, 8, 4.1, "glass")
 		end)
-		for i, x in ipairs({ -30, 0, 30 }) do
-			Fit(kit, "hull hatch " .. i, Top(x, roofZ - 18), DOWN, 7, 7, onHull, function(b)
+		for i, x in ipairs({ -30, 0, 30 }) do -- the crew's own hatches, the driver's among them
+			local before = kit.placed
+			Fit(kit, "hull hatch " .. i, { V(x, FAR, roofZ - 18), V(x, FAR, roofZ - 8), V(x, FAR, roofZ + 2), V(x, FAR, roofZ + 10) }, DOWN, 7, 7, onHull, function(b)
 				Hatch(b, 8)
 				Box(b, 6, 1, 2, 0, 2.6, 5, "glass")
 			end)
+			kit.crewHatch = kit.crewHatch or kit.placed > before
 		end
 	end
 	Fit(kit, "gunner's sight", Top(-rw * 0.55, turret.zc + (turret.dome and 14 or g.tF * 0.3)), DOWN, 4.5, 4, onTurret, function(b)
@@ -889,7 +891,7 @@ function Kit.Bodies(g, s, tier, plates)
 		TravelLock(kit, s, gy, PlateCaster(plates))
 	end
 	Fittings(kit, g, s, tier, gy)
-	DriverHatch(kit, s) -- an unmanned turret's crew still rides in the hull
+	if not kit.crewHatch then DriverHatch(kit, s) end -- an unmanned turret's crew rides in the hull, by its own hatches if it has room
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
