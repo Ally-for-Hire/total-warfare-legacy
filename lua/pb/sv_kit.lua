@@ -16,6 +16,8 @@ local FAR = 400 -- rays start this far out
 local GRILLE_WIDTH, GRILLE_LENGTH, GRILLE_LENGTH_MAX, GRILLE_SLAT = 0.6, 0.14, 44, 4.4
 -- Eastern fender stowage: a row of boxes and fuel tanks on each upper hull side, above the tracks
 local FENDER_PIECES, FENDER_LENGTH, FENDER_HEIGHT, FENDER_DEPTH = 4, 24, 10, 7
+-- the mantlet block: how far it stands out of the turret face, its front chamfer, and the collar round the barrel root
+local MANTLET_DEPTH, MANTLET_CHAMFER, COLLAR_LENGTH, COLLAR_WIDTH = 14, 2.5, 9, 1.8
 local INSIDE_TOLERANCE = 1e-4
 
 local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -163,7 +165,12 @@ end
 local function Gun(b, s, gy, gz, gunX, tier, east)
 	local bl, turret = s.barrel, s.T
 	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
-	Box(b, s.mant, turret.h * 0.62, 10, gunX, gy, turret.zf + 3, "paint")
+	local halfW, halfH = s.mant / 2, turret.h * 0.31
+	local back, front, inset = turret.zf - 2, turret.zf - 2 + MANTLET_DEPTH, MANTLET_CHAMFER
+	Prism(b, { V(gunX - halfW, gy - halfH, back), V(gunX + halfW, gy - halfH, back), V(gunX + halfW, gy + halfH, back), V(gunX - halfW, gy + halfH, back) },
+		{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
+			V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
+	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
 	Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
