@@ -26,7 +26,8 @@ if probe.Shot then Shoot(probe.Shot) return end
 for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
-local PICKS = { { class = "tank", seed = 5, tier = 3 }, { class = "ifv", seed = 11, tier = 2 }, { class = "spg", seed = 3, tier = 3 } }
+local PICKS = { { class = "tank", seed = 5, tier = 3, livery = "woodland" }, { class = "ifv", seed = 11, tier = 2, livery = "desert" },
+	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
 local GAP = 260
 
 local spawn = ents.FindByClass("info_player_start")[1]
@@ -36,8 +37,9 @@ for i, pick in ipairs(PICKS) do
 	local design = Layout.Fit(Style.Vehicle(pick.seed, { class = pick.class }), 2)
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
+	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
 	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
-		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))))
+		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
 	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
 	local made = hit.Hit and PB.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))

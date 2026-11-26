@@ -2853,6 +2853,58 @@ do
 	print(string.format("kit: %.1f fittings a vehicle over %d vehicles, largest mesh %d bytes", placed / vehicles, vehicles, largest))
 end
 
+-- Livery (FACTIONS.md F7): every plate takes a palette paint; the finish follows the research tier.
+do
+	local Style, Layout, Plates, Look = PB.Style, PB.Layout, PB.Plates, PB.Look
+	local unpainted, notPrimer, camoAtOne, noCamoAtTwo, lowAbove, moved = 0, 0, 0, 0, 0, 0
+	local function Same(a, b) return a.r == b.r and a.g == b.g and a.b == b.b end
+	local primer, bare = Look.Paints("woodland", 0).paint.colour, Look.Paints("woodland", 0).low.colour
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 8 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			local first = {}
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local plates = Look.PaintPlates(Plates.Mesh(shape), shape, tier, seed)
+				for name in pairs(Look.LIVERIES) do
+					local paints, camo = Look.Paints(name, tier), 0
+					for _, body in ipairs(plates) do
+						for _, face in ipairs(body.faces) do
+							local paint = paints[face.paint]
+							if not paint then unpainted = unpainted + 1 else
+								if tier == 0 and not (Same(paint.colour, primer) or Same(paint.colour, bare)) then notPrimer = notPrimer + 1 end
+								if face.paint == "camo2" or face.paint == "camo3" then camo = camo + 1 end
+							end
+							if face.paint == "low" then
+								local top = -math.huge
+								for _, p in ipairs(face.corners) do top = math.max(top, p.y) end
+								if top > shape.Hy then lowAbove = lowAbove + 1 end
+							end
+						end
+					end
+					if tier == 1 and camo > 0 then camoAtOne = camoAtOne + 1 end
+					if tier == 2 and camo == 0 then noCamoAtTwo = noCamoAtTwo + 1 end
+				end
+				-- a plate keeps its paint name from tier 2 to tier 3 where the plate is the same
+				for _, body in ipairs(plates) do
+					for i, face in ipairs(body.faces) do
+						local key = body.name .. i
+						if tier == 2 then first[key] = { face.paint, face.corners[1] } end
+						local was = tier == 3 and first[key]
+						if was and was[2].x == face.corners[1].x and was[2].y == face.corners[1].y and was[2].z == face.corners[1].z
+							and was[1] ~= face.paint then moved = moved + 1 end
+					end
+				end
+			end
+		end
+	end
+	Check(unpainted == 0, "livery: every plate takes a paint of the livery (" .. unpainted .. " not)")
+	Check(notPrimer == 0, "livery: tier 0 is primer and bare steel only (" .. notPrimer .. " other)")
+	Check(camoAtOne == 0 and noCamoAtTwo == 0, "livery: one colour at tier 1, camo from tier 2 (" .. camoAtOne .. ", " .. noCamoAtTwo .. ")")
+	Check(lowAbove == 0, "livery: the dark lower paint stays below the hull roof (" .. lowAbove .. " above)")
+	Check(moved == 0, "livery: a plate keeps its camo colour from tier to tier (" .. moved .. " changed)")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

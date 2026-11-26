@@ -13,7 +13,7 @@ local Look = {}
 PB.Look = Look
 
 Look.MATERIAL = "phoenix_storms/concrete0" -- as the public dupes' meshes
-Look.COLOUR = { r = 96, g = 104, b = 78, a = 255 } -- until the faction livery (FACTIONS.md) chooses one
+Look.COLOUR = { r = 96, g = 104, b = 78, a = 255 } -- the default paint; a vehicle's livery (Look.Paints) replaces it
 -- The look's paints (the prototype's materials): each is one prop2mesh controller. The plates are "paint"; the kit
 -- (sv_kit.lua) names the rest.
 local FLAT = "models/debug/debugwhite"
@@ -34,7 +34,72 @@ Look.PAINTS = {
 	panel = { colour = { r = 232, g = 116, b = 42, a = 255 }, material = FLAT },
 	accent = { colour = { r = 201, g = 195, b = 160, a = 255 }, material = FLAT },
 	mark = { colour = { r = 242, g = 240, b = 228, a = 255 }, material = FLAT },
+	-- the livery's plate paints (Look.Paints sets them from a palette and tier; these are the defaults)
+	roof = { colour = { r = 62, g = 74, b = 40, a = 255 }, material = Look.MATERIAL },
+	camo2 = { colour = { r = 47, g = 53, b = 36, a = 255 }, material = Look.MATERIAL },
+	camo3 = { colour = { r = 122, g = 106, b = 74, a = 255 }, material = Look.MATERIAL },
+	gear = { colour = { r = 62, g = 74, b = 40, a = 255 }, material = Look.MATERIAL },
 }
+
+-- Liveries (FACTIONS.md F7; palettes from the style prototype): base, two camo colours and a dark shade for the lower
+-- hull, the running gear and the turret roof. A side's faction will name one (FACTIONS.md F1).
+local function Rgb(hex) return { r = tonumber(hex:sub(1, 2), 16), g = tonumber(hex:sub(3, 4), 16), b = tonumber(hex:sub(5, 6), 16), a = 255 } end
+Look.LIVERIES = {
+	woodland = { base = Rgb("5b6b3a"), camo2 = Rgb("2f3524"), camo3 = Rgb("7a6a4a"), dark = Rgb("3e4a28") },
+	steppe = { base = Rgb("8a7a52"), camo2 = Rgb("5a3f2a"), camo3 = Rgb("3d4a36"), dark = Rgb("5e5238") },
+	desert = { base = Rgb("c2a878"), camo2 = Rgb("9a7b52"), camo3 = Rgb("d8c79c"), dark = Rgb("8c7650") },
+	winter = { base = Rgb("d9dcd6"), camo2 = Rgb("5d6b52"), camo3 = Rgb("9aa39a"), dark = Rgb("8d948c") },
+}
+local PRIMER, BARE_STEEL = Rgb("7a3b2a"), Rgb("6b6f72") -- tier 0: red-oxide primer and bare plate
+
+--- The paints of one vehicle: Look.PAINTS with the livery's colours at a research tier. Tier 0 is primer and bare
+--- steel; tier 1 one colour with a darker lower hull, running gear and turret roof; tier 2 and up add the camo colours.
+function Look.Paints(liveryName, tier)
+	local livery = Look.LIVERIES[liveryName] or Look.LIVERIES.woodland
+	local paints = {}
+	for name, paint in pairs(Look.PAINTS) do paints[name] = paint end
+	local function Set(name, colour) paints[name] = { colour = colour, material = Look.MATERIAL } end
+	if tier == 0 then
+		for _, name in ipairs({ "paint", "camo2", "roof" }) do Set(name, PRIMER) end
+		for _, name in ipairs({ "camo3", "low", "era", "gear" }) do Set(name, BARE_STEEL) end -- camo3: plates still bare
+		return paints
+	end
+	Set("paint", livery.base)
+	for _, name in ipairs({ "low", "era", "gear", "roof" }) do Set(name, livery.dark) end
+	Set("camo2", tier >= 2 and livery.camo2 or livery.base)
+	Set("camo3", tier >= 2 and livery.camo3 or livery.base)
+	return paints
+end
+
+local CAMO_SHARE = { camo2 = 0.25, camo3 = 0.25 } -- of the camo plates; the rest stay base
+
+-- A stable number in [0, 1) for a point and a seed, so a plate keeps its camo colour across tiers and pastes.
+local function Hash(p, seed)
+	local x = math.sin(p.x * 12.9898 + p.y * 78.233 + p.z * 37.719 + seed * 0.618) * 43758.5453
+	return x - math.floor(x)
+end
+
+--- Name each plate face's paint (face.paint), in place: the hull's faces below the track guard "low", the turret's roof
+--- "roof", the rest camo ("paint", "camo2" or "camo3", by a hash of the plate's centre and seed; all "paint" at tier 1,
+--- which has one colour). Which colour a name is comes from Look.Paints for the tier.
+function Look.PaintPlates(plates, shape, tier, seed)
+	for _, body in ipairs(plates) do
+		local part = PB.Slabs.PartOf(body.name)
+		for _, face in ipairs(body.faces) do
+			local centre = { x = 0, y = 0, z = 0 }
+			for _, p in ipairs(face.corners) do
+				centre.x, centre.y, centre.z = centre.x + p.x / #face.corners, centre.y + p.y / #face.corners, centre.z + p.z / #face.corners
+			end
+			local pick = tier == 1 and 1 or Hash(centre, seed)
+			if part == "hull" and centre.y < shape.guard then face.paint = "low"
+			elseif part == "turret" and face.role == "roof" then face.paint = "roof"
+			elseif pick < CAMO_SHARE.camo2 then face.paint = "camo2"
+			elseif pick < CAMO_SHARE.camo2 + CAMO_SHARE.camo3 then face.paint = "camo3"
+			else face.paint = "paint" end
+		end
+	end
+	return plates
+end
 
 local function Sub(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end
 local function Dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
@@ -92,26 +157,27 @@ local PART_ORDER = { hull = 1, turret = 2, gun = 3 } -- the moving parts, each c
 
 --- The visible parts of bodies (Plates.Mesh, Kit.Bodies; any number of lists), in the dupe's frame:
 --- { { part, origin, meshes = { { paint, obj, normals } } } }, the hull first. A body's part is its own or the plates'
---- (Slabs.PartOf), its paint its own or "paint". Each part's origin is the centre of its corners' box; each mesh's normals
---- are its faces' outward normals in the dupe's frame, in OBJ order.
+--- (Slabs.PartOf), a face's paint its own (Look.PaintPlates), its body's or "paint". Each part's origin is the centre of
+--- its corners' box; each mesh's normals are its faces' outward normals in the dupe's frame, in OBJ order.
 function Look.Parts(...)
 	local byPart, order = {}, {}
 	for _, bodies in ipairs({ ... }) do
 		for _, body in ipairs(bodies) do
-			local partName, paint = body.part or PB.Slabs.PartOf(body.name), body.paint or "paint"
+			local partName = body.part or PB.Slabs.PartOf(body.name)
 			local part = byPart[partName]
 			if not part then
 				part = { part = partName, byPaint = {}, meshes = {} }
 				byPart[partName] = part
 				order[#order + 1] = part
 			end
-			local mesh = part.byPaint[paint]
-			if not mesh then
-				mesh = { paint = paint, faces = {}, normals = {} }
-				part.byPaint[paint] = mesh
-				part.meshes[#part.meshes + 1] = mesh
-			end
 			for _, face in ipairs(body.faces) do
+				local paint = face.paint or body.paint or "paint"
+				local mesh = part.byPaint[paint]
+				if not mesh then
+					mesh = { paint = paint, faces = {}, normals = {} }
+					part.byPaint[paint] = mesh
+					part.meshes[#part.meshes + 1] = mesh
+				end
 				mesh.faces[#mesh.faces + 1] = DrawnCorners(face)
 				mesh.normals[#mesh.normals + 1] = PB.Slabs.ToDupe(face.normal)
 			end
@@ -138,23 +204,23 @@ function Look.Parts(...)
 end
 
 -- One mesh as a prop2mesh controller and its data: the OBJ text keyed by its CRC in a compressed part list.
-local function Controller(mesh)
+local function Controller(mesh, paints)
 	local uid = util.CRC(mesh.obj) -- prop2mesh keys custom OBJ text by the CRC of the text
 	local partlist = { { objd = tonumber(uid), pos = Vector(0, 0, 0), ang = Angle(0, 0, 0), vsmooth = 0 }, custom = { [uid] = mesh.obj } }
 	local data = util.Compress(util.TableToJSON(partlist))
 	local crc = util.CRC(data)
-	local paint = Look.PAINTS[mesh.paint] or Look.PAINTS.paint
+	local paint = paints[mesh.paint] or paints.paint
 	local c = paint.colour
 	return { col = Color(c.r, c.g, c.b, c.a), mat = paint.material, uvs = 0, bump = false, scale = Vector(1, 1, 1), clips = {},
 		crc = crc }, crc, data
 end
 
---- One part as a sent_prop2mesh dupe entity parented to dupe entity parentId, one controller per paint (game only:
---- Vectors and util).
-function Look.DupeEntity(part, parentId)
+--- One part as a sent_prop2mesh dupe entity parented to dupe entity parentId, one controller per paint, coloured from
+--- paints (Look.Paints; Look.PAINTS when nil). Game only: Vectors and util.
+function Look.DupeEntity(part, parentId, paints)
 	local controllers, store = {}, {}
 	for i, mesh in ipairs(part.meshes) do
-		local controller, crc, data = Controller(mesh)
+		local controller, crc, data = Controller(mesh, paints or Look.PAINTS)
 		controllers[i], store[crc] = controller, data
 	end
 	local pos = Vector(part.origin.x, part.origin.y, part.origin.z)

@@ -15,8 +15,9 @@ local design = Layout.Fit(Style.Vehicle(5, { class = "tank" }), 2)
 local shape = Style.Shape(design, 2)
 local spec = Chassis.Spec(shape, design.wheels)
 local plates = Plates.Mesh(shape)
+PB.Look.PaintPlates(plates, shape, 2, 5)
 local armour = Slabs.PropSpecs(Slabs.Pack(Slabs.Build(plates)))
-local dupe = Chassis.Dupe(spec, armour, PB.Look.Parts(plates, (PB.Kit.Bodies(design, shape, 2, plates))))
+local dupe = Chassis.Dupe(spec, armour, PB.Look.Parts(plates, (PB.Kit.Bodies(design, shape, 2, plates))), PB.Look.Paints("woodland", 2))
 Say("dupe: %d entities, %d constraints, %d armour props", table.Count(dupe.Entities), #dupe.Constraints, #armour)
 
 local spawn = ents.FindByClass("info_player_start")[1]

@@ -141,9 +141,9 @@ local function Wheel(wheel)
 	}
 end
 
--- The running gear in the armour's paint (sv_look.lua): the template's wheels, per-wheel overrides and arms are brown.
-local function Paint(data)
-	local c, material = PB.Look.COLOUR, PB.Look.MATERIAL
+-- The running gear in the livery's gear paint (sv_look.lua): the template's wheels, per-wheel overrides and arms are brown.
+local function Paint(data, gear)
+	local c, material = gear.colour, gear.material
 	local colour = string.format("%d %d %d 255", c.r, c.g, c.b)
 	data.wheelColor, data.suspensionColor, data.rollerColor, data.suspensionMaterial = colour, colour, colour, material
 	data.wheelMaterial, data.rollerMaterial = { material, "", "", "", "" }, { material, "", "", "", "" }
@@ -151,13 +151,13 @@ local function Paint(data)
 	for i in ipairs(data.whnMaterial or {}) do data.whnMaterial[i] = { material, "", "", "", "" } end
 end
 
-local function Track(fit, platePos)
+local function Track(fit, platePos, gear)
 	local template = ReadTrackTemplate()
 	if not template then return nil end
 	local ent = table.Copy(template)
 	local data = ent.EntityMods.tanktracktool.data
 	for field, value in pairs(fit) do data[field] = value end
-	Paint(data)
+	Paint(data, gear)
 	ent.EntityMods.tanktracktool.links = {}
 	ent.PhysicsObjects = Physics(Vec(platePos), NORTH)
 	ent.BuildDupeInfo = { DupeParentID = 1 }
@@ -192,19 +192,21 @@ end
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
 --- which carries the gun's trunnion. Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
---- template (a server without ACF's public dupes) it has no track.
-function Chassis.Dupe(spec, armourSpecs, lookParts)
+--- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
+--- gear; Look.PAINTS when nil.
+function Chassis.Dupe(spec, armourSpecs, lookParts, paints)
+	paints = paints or PB.Look.PAINTS
 	local entities, constraints = { Baseplate(spec.plate) }, {}
 	for _, wheel in ipairs(spec.wheels) do
 		entities[#entities + 1] = Wheel(wheel)
 		constraints[#constraints + 1] = Axis(#entities)
 	end
-	entities[#entities + 1] = Track(spec.track, spec.plate.pos)
+	entities[#entities + 1] = Track(spec.track, spec.plate.pos, paints.gear)
 	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
 	local ringId = #entities
 	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
 	local carrier = { hull = 1, turret = ringId, gun = #entities }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end
-	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part]) end
+	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part], paints) end
 	return { Entities = entities, Constraints = constraints }
 end
