@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
 local AMMO_DOOR_WIDTH, AMMO_DOOR_HEIGHT, AMMO_DOOR_HEIGHTS = 20, 16, { 0.5, 0.42, 0.58 }
 local VISION_INSET, VISION_START, VISION_PITCH, VISION_CLEAR = 7, 14, 16, 6
 local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
@@ -666,6 +667,18 @@ local function AmmoDoor(kit, s)
 	end)
 end
 
+-- the deep-wading snorkel stowed across the turret rear on its two brackets
+local function SnorkelTube(kit, s)
+	local froms = {}
+	for i, share in ipairs(SNORKEL_HEIGHTS) do froms[i] = V(0, s.TurY + s.T.h * share, -FAR) end
+	Fit(kit, "snorkel tube", froms, BACK_TO_FRONT, SNORKEL_LENGTH / 2, SNORKEL_RADIUS, {}, function(b)
+		Cylinder(b, SNORKEL_RADIUS, SNORKEL_LENGTH, 0, 0, SNORKEL_RADIUS + 1, "x", "paint")
+		for _, x in ipairs({ -SNORKEL_LENGTH / 3, SNORKEL_LENGTH / 3 }) do
+			Box(b, 2, 2 * SNORKEL_RADIUS + 1, 1, x, 0, 0.5, "dark") -- brackets
+		end
+	end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -707,6 +720,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
+	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
