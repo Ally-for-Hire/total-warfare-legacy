@@ -217,6 +217,25 @@ local function CapFace(points, n)
 	return unique
 end
 
+-- The polygons a plane leaves of a body, its cut sealed by the cut's own face; the same polygons when nothing lies beyond
+-- the plane.
+local function ClipBy(polygons, plane)
+	local cuts = false
+	for _, polygon in ipairs(polygons) do
+		for _, p in ipairs(polygon) do if Ahead(plane, p) > ON_PLANE then cuts = true end end
+	end
+	if not cuts then return polygons end
+	local kept, crossings = {}, {}
+	for _, polygon in ipairs(polygons) do
+		local part, points = ClipPolygon(polygon, plane)
+		if #part >= 3 then kept[#kept + 1] = part end
+		for _, p in ipairs(points) do crossings[#crossings + 1] = p end
+	end
+	local cap = CapFace(crossings, plane.n)
+	if cap then kept[#kept + 1] = cap end
+	return kept
+end
+
 --- A closed body { name, faces } cut by planes from the box { x0, x1, y0, y1, z0, z1 }; nil when nothing is left.
 function Plates.Convex(name, planes, box)
 	local x0, x1, y0, y1, z0, z1 = box.x0, box.x1, box.y0, box.y1, box.z0, box.z1
@@ -229,15 +248,7 @@ function Plates.Convex(name, planes, box)
 		{ Point(x0, y0, z1), Point(x1, y0, z1), Point(x1, y1, z1), Point(x0, y1, z1) }, -- front
 	}
 	for _, plane in ipairs(planes) do
-		local kept, crossings = {}, {}
-		for _, polygon in ipairs(polygons) do
-			local part, points = ClipPolygon(polygon, plane)
-			if #part >= 3 then kept[#kept + 1] = part end
-			for _, p in ipairs(points) do crossings[#crossings + 1] = p end
-		end
-		local cap = CapFace(crossings, plane.n)
-		if cap then kept[#kept + 1] = cap end
-		polygons = kept
+		polygons = ClipBy(polygons, plane)
 		if #polygons < 4 then return nil end
 	end
 	local faces = {}
@@ -245,10 +256,48 @@ function Plates.Convex(name, planes, box)
 	return #faces >= 4 and { name = name, faces = faces } or nil
 end
 
+--- The planes of a body's faces, coplanar faces as one: a convex body is the solid inside all of them.
+function Plates.FacePlanes(body)
+	local planes, seen = {}, {}
+	for _, face in ipairs(body.faces) do
+		local plane = Plates.Plane(face.normal, Centre(face.corners))
+		local key = string.format("%.3f,%.3f,%.3f,%.2f", plane.n.x, plane.n.y, plane.n.z, plane.d)
+		if not seen[key] then seen[key], planes[#planes + 1] = true, plane end
+	end
+	return planes
+end
+
+-- A box around a body, margin wider on every side.
+local function Bounds(body, margin)
+	local box = { x0 = math.huge, x1 = -math.huge, y0 = math.huge, y1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+	for _, face in ipairs(body.faces) do
+		for _, p in ipairs(face.corners) do
+			box.x0, box.x1 = min(box.x0, p.x - margin), max(box.x1, p.x + margin)
+			box.y0, box.y1 = min(box.y0, p.y - margin), max(box.y1, p.y + margin)
+			box.z0, box.z1 = min(box.z0, p.z - margin), max(box.z1, p.z + margin)
+		end
+	end
+	return box
+end
+
+local SAME_VOLUME = 0.005 -- a plane body within this share of the loft's volume is the loft
+
+-- The turret as planes: the planes of its lofted faces, which give a convex loft back with each flat run as one plate.
+-- A loft that is not convex keeps its own faces (the planes would fill its hollows).
+local function TurretFromPlanes(loft)
+	local body = Plates.Convex(loft.name, Plates.FacePlanes(loft), Bounds(loft, 1))
+	local loftVolume = Plates.Volume(loft)
+	if not body or abs(Plates.Volume(body) - loftVolume) > SAME_VOLUME * abs(loftVolume) then return loft end
+	return body
+end
+
 --- A shape's plates: a list of bodies { name, faces = { { corners, normal, area, role }, ... } }.
 function Plates.Mesh(shape)
 	local bodies = {}
-	for i, b in ipairs(Plates.Rings(shape)) do bodies[i] = BuildBody(b.name, b.rings, b.caps) end
+	for i, b in ipairs(Plates.Rings(shape)) do
+		local body = BuildBody(b.name, b.rings, b.caps)
+		bodies[i] = b.name == "turret" and TurretFromPlanes(body) or body
+	end
 	return bodies
 end
 
