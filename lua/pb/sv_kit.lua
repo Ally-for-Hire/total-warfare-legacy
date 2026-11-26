@@ -376,8 +376,13 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 3, 3.5, 5, 0, 1.75, 0, "steel")
 			end)
 			Fit(kit, sd .. " smoke launchers", { V(side * FAR, s.TurY + turret.h * 0.5, turret.zc + turret.smk) }, V(-side, 0, 0), 6, 4, anywhere, function(b)
-				Box(b, 12, 1.5, 8, 0, 0.75, 0, "dark")
-				for i = 0, 3 do Cylinder(b, 1.7, 8, i % 2 == 1 and 3 or -3, 3.4, i >= 2 and 2.1 or -2.1, "y", "dark") end
+				if west then
+					Box(b, 12, 1.5, 8, 0, 0.75, 0, "dark")
+					for i = 0, 3 do Cylinder(b, 1.7, 8, i % 2 == 1 and 3 or -3, 3.4, i >= 2 and 2.1 or -2.1, "y", "dark") end
+				else -- an eastern launcher: a single row of bare tubes on a thin rail
+					Box(b, 12, 1, 2, 0, 0.5, 0, "steel")
+					for i = 0, 3 do Cylinder(b, 1.4, 7, -4.5 + i * 3, 4.5, 0, "y", "paint") end
+				end
 			end)
 			if west and not turret.dome and tier >= 2 then
 				local binY, binH = s.TurY + turret.h * 0.45, turret.h * SIDE_BIN_HEIGHT
