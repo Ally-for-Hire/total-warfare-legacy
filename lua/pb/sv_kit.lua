@@ -26,6 +26,8 @@ local SIDE_BIN_LENGTHS, SIDE_BIN_DEPTH, SIDE_BIN_HEIGHT = { 40, 28 }, 6, 0.42 --
 local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5, 8, 60, 0.9 -- slope: least upward normal
 -- a howitzer's double-baffle muzzle brake: baffle width (of the barrel radius) and thickness, the core's length
 local BAFFLE_WIDTH, BAFFLE_THICK, BRAKE_LENGTH = 1.85, 4, 14
+-- an early tank gun's T-shaped blast deflector: its length and its span across (of the barrel radius)
+local DEFLECTOR_LENGTH, DEFLECTOR_SPAN = 10, 3.4
 -- a front-engine vehicle's rear door: width, height, how far its centre sits under the hull roof, and where across to try
 local DOOR_WIDTH, DOOR_HEIGHT, DOOR_DROP, DOOR_XS = 30, 24, 22, { 0, 16, -16 }
 local RAMP_WIDTH, RAMP_HEIGHT = 46, 30 -- an infantry carrier's troop ramp, centred, tried before the door
@@ -232,11 +234,15 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 		end
 	end
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
-	if class == "spg" then
+	local early = class == "tank" and tier == 0
+	if class == "spg" or (early and east) then -- a double-baffle brake (an early heavy eastern gun's, as the IS-3's)
 		Cylinder(b, r * 1.3, BRAKE_LENGTH, gunX, gy, gz + bl - BRAKE_LENGTH / 2, "z", "steel")
 		for _, back in ipairs({ BAFFLE_THICK / 2, BRAKE_LENGTH - BAFFLE_THICK / 2 }) do
 			Cylinder(b, r * BAFFLE_WIDTH, BAFFLE_THICK, gunX, gy, gz + bl - back, "z", "steel")
 		end
+	elseif early then -- an early western gun's T-shaped blast deflector (M47, M48)
+		Cylinder(b, r * 1.3, DEFLECTOR_LENGTH, gunX, gy, gz + bl - DEFLECTOR_LENGTH / 2, "z", "steel")
+		Box(b, r * DEFLECTOR_SPAN, r * 1.4, DEFLECTOR_LENGTH - 2, gunX, gy, gz + bl - DEFLECTOR_LENGTH / 2, "steel")
 	else
 		Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
 	end
