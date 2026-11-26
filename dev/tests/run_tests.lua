@@ -2209,7 +2209,7 @@ do
 	end
 	local bad = {}
 	for _, key in ipairs(Style.SCHOOLS) do
-		for tier = 0, 3 do
+		for tier = 0, Fixture[key] and 3 or -1 do -- the prototype's schools; later ones have no fixture
 			-- the prototype had one body plan: compare without the body genes (Style.BODY) added since
 			local base = {}
 			for k, v in pairs(Style.DATA[key]) do if Style.BODY[k] == nil and k ~= "deckFront" then base[k] = v end end
@@ -2223,7 +2223,7 @@ do
 	end
 	Check(#bad == 0, "style: every school at every tier matches the prototype's control points (" .. table.concat(bad, " ") .. ")")
 
-	Check(#Style.SCHOOLS == 7 and Style.DATA.dome.tt == "dome", "style: the seven schools are data, the dome is the round turret")
+	Check(#Style.SCHOOLS == 8 and Style.DATA.dome.tt == "dome" and Style.DATA.cast.eggTurret, "style: the eight schools are data, the dome is the round turret, the cast one an egg")
 	local a, b = Style.Mix(7), Style.Mix(7)
 	Check(a.ref == b.ref and a.tW == b.tW and a.gun == b.gun, "style: the same seed gives the same design")
 	Check(Style.Mix(8).ref ~= a.ref, "style: another seed gives another design")
@@ -2240,11 +2240,11 @@ do
 		local g = Style.Mix(seed)
 		if g.gun < lo * 0.94 - 1e-9 or g.gun > hi * 1.06 + 1e-9 then inRange = false end
 		if g.tW < wlo * 0.94 - 1e-9 or g.tW > whi * 1.06 + 1e-9 then inRange = false end
-		if g.tt == "dome" and g.tR ~= g.tF then roundDome = false end
+		if g.tt == "dome" and math.abs(g.tF - g.tR * (g.eggTurret and Style.EGG_FRONT or 1)) > 1e-9 then roundDome = false end
 		if g.unmanned and g.tW > 26 then roundDome = false end
 	end
 	Check(inRange, "style: 300 mixes keep every gene inside the schools' range")
-	Check(roundDome, "style: a dome mix stays round and an unmanned mix keeps its narrow turret")
+	Check(roundDome, "style: a dome mix stays round (a cast egg keeps its front to rear) and an unmanned mix keeps its narrow turret")
 
 	-- The shape is finite and ordered for every mix too: nose above the roof of the track, turret inside the hull length.
 	local sane = true

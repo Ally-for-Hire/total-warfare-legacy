@@ -9,9 +9,10 @@ PB.Style = PB.Style or {}
 local Style = PB.Style
 
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
+local EGG_FRONT = 0.7 -- a cast egg turret's length before the ring, of its length behind (M48)
 
 -- A genome: about twenty numbers and a few choices. Units are game units; the hull is 120 wide (half-width 60).
-Style.SCHOOLS = { "slab", "desert", "arrow", "heavy", "dome", "unmanned", "front" }
+Style.SCHOOLS = { "slab", "desert", "arrow", "heavy", "dome", "unmanned", "front", "cast" }
 Style.DATA = {
 	slab = { name = "Western slab", z0 = -125, z1 = 138, Hy = -12, glacis = 60, noseDrop = 21, noseLift = 14, sideIn = 4, rearDrop = 3,
 		zc = 5, tt = "slab", tF = 50, tR = 88, tW = 35, tH = 24, taper = 0.3, rake = 2, tSide = 3, lift = 5, addon = "wedge", gun = 190,
@@ -34,6 +35,10 @@ Style.DATA = {
 	front = { name = "Front engine", z0 = -125, z1 = 140, Hy = -12, glacis = 112, noseDrop = 20, noseLift = 12, sideIn = 3, rearDrop = 0,
 		zc = -30, tt = "slab", tF = 68, tR = 58, tW = 38, tH = 18, taper = 0.78, rake = 8, tSide = 5, lift = 2, addon = "none", gun = 182,
 		wheels = 6, sprocketFront = true, skirt = "scallop", skirtUp = "heavyfront", kit = "west" },
+	-- a western cast turret, longer behind the ring than before it, on a tall hull with a rounded nose and bare tracks (M48, M60)
+	cast = { name = "Western cast", z0 = -120, z1 = 134, Hy = -6, glacis = 46, noseDrop = 28, noseLift = 12, sideIn = 6, rearDrop = 4,
+		zc = 0, tt = "dome", tF = 44, tR = 62, tW = 34, tH = 22, taper = 0, rake = 0, tSide = 0, lift = 0, addon = "none", gun = 176,
+		wheels = 6, skirt = "none", skirtUp = "plain", eggTurret = true, kit = "west" },
 }
 
 -- Body genes (VEHICLE_GEN.md G4): hull size and the separate volumes. A missing gene takes the value here, the prototype's
@@ -129,7 +134,7 @@ function Style.Mix(seed, opts)
 	end
 	if g.tt == "dome" then
 		g.tR = (g.tF + g.tR) / 2 * 0.75
-		g.tF = g.tR
+		g.tF = g.eggTurret and g.tR * EGG_FRONT or g.tR
 		g.tW = min(g.tW, 35)
 		g.tH = min(g.tH, 19)
 		g.lift = 0
@@ -146,7 +151,7 @@ function Style.Mix(seed, opts)
 	if doctrine then
 		for k, factor in pairs(doctrine.scale or {}) do g[k] = Gene(g, k) * factor end
 		for k, addend in pairs(doctrine.add or {}) do g[k] = Gene(g, k) + addend end
-		if g.tt == "dome" then g.tF = g.tR end
+		if g.tt == "dome" then g.tF = g.eggTurret and g.tR * EGG_FRONT or g.tR end
 		if doctrine.wheels then g.wheels = max(5, g.wheels + doctrine.wheels) end
 		if doctrine.skirts and rand() < 0.7 then g.skirt = doctrine.skirts[floor(rand() * #doctrine.skirts) + 1] end
 		g.doctrine = opts.doctrine
@@ -182,6 +187,7 @@ Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
 -- design (grow = true) nothing shrinks: a long turret widens, a wide one lengthens, and only the height is capped.
 local SQUAT_MIN, SQUAT_MAX, SQUAT_TALL, TURRET_MARGIN = 1.0, 1.3, 0.5, 4
 Style.SQUAT_MIN, Style.SQUAT_MAX, Style.SQUAT_TALL = SQUAT_MIN, SQUAT_MAX, SQUAT_TALL
+Style.EGG_FRONT = EGG_FRONT
 
 --- Bring a genome's turret to those proportions, in place. Returns the genome.
 function Style.Squat(g, grow)
