@@ -301,8 +301,13 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 4, 2.4, 2, sin(a) * 8, 4.2, cos(a) * 8, "glass", a)
 			end
 			if tier >= 1 then
-				Box(b, 4, 4, 10, 0, 9, 0, "dark")
-				Cylinder(b, 1.3, 14, 0, 9, 12, "z", "dark") -- the roof machine gun
+				Cylinder(b, 0.9, 3, 0, 6, 0, "y", "steel") -- the roof machine gun's pintle
+				Box(b, 4, 4, 10, 0, 9, 0, "dark") -- its receiver
+				Box(b, 2, 3, 4, -1, 5.6, 2, "jerry") -- the ammunition can on the cradle
+				for _, x in ipairs({ -1.2, 1.2 }) do Box(b, 0.8, 2.6, 0.8, x, 9.5, -4.6, "dark") end -- the spade grips
+				Cylinder(b, 1.8, 5, 0, 9, 7.5, "z", "dark") -- the ribbed barrel jacket
+				Cylinder(b, 1.1, 8.4, 0, 9, 14.2, "z", "dark")
+				Cylinder(b, 1.5, 1.6, 0, 9, 18.2, "z", "dark") -- the muzzle
 			end
 		end)
 		Fit(kit, "loader's hatch", Top(-rw * 0.45, turret.zc - 6), DOWN, 7, 7, onTurret, function(b)
