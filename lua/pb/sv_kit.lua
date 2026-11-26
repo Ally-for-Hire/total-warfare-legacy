@@ -35,6 +35,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
 local TROOP_HATCH_W, TROOP_HATCH_D, TROOP_HATCH_OUT, TROOP_HATCH_BACKS = 16, 20, 0.3, { 30, 38, 22, 46 }
+local PORT_BACKS, PORT_HEIGHTS = { 22, 40, 58 }, { 16, 20, 12, 8 }
 local VANE_SHARE, VANE_DEPTH, VANE_BACKS = 0.7, 12, { 8, 10, 12, 14, 6 }
 local VENT_RADIUS, VENT_SPOTS = 4.5, { { 0, 14 }, { -0.35, 14 }, { 0.35, 14 }, { 0, 24 }, { -0.35, 24 } }
 local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
@@ -701,6 +702,21 @@ local function Ventilator(kit, s)
 	end)
 end
 
+-- an IFV's firing ports along the troop compartment's sides: an armoured collar round a ball mount
+local function FiringPorts(kit, s)
+	for _, side in ipairs({ -1, 1 }) do
+		for i, back in ipairs(PORT_BACKS) do
+			local froms = {}
+			for j, up in ipairs(PORT_HEIGHTS) do froms[j] = V(side * FAR, s.guard + up, s.z0 + back) end
+			Fit(kit, (side > 0 and "right" or "left") .. " firing port " .. i, froms, V(-side, 0, 0), 2.5, 2.5, { hull = true }, function(b)
+				Box(b, 5, 1.2, 5, 0, 0.6, 0, "paint")
+				Cylinder(b, 1.8, 1.4, 0, 1.6, 0, "y", "dark")
+				Cylinder(b, 0.7, 2.4, 0, 2.6, 0, "y", "steel")
+			end)
+		end
+	end
+end
+
 -- the amphibious trim vane folded flat on the glacis: a wide plate with a stiffening rib and two hinges
 local function TrimVane(kit, s)
 	local width, froms = s.W * 2 * VANE_SHARE, {}
@@ -773,6 +789,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if g.class == "ifv" or g.class == "apc" then TrimVane(kit, s) end
+	if g.class == "ifv" then FiringPorts(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
