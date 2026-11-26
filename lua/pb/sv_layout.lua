@@ -87,9 +87,12 @@ function Layout.Parts(genome, shape)
 	else
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
-	if remote then -- the station's gunner rides in the hull behind the driver
-		local cx0 = -lowW + CLEAR
-		parts[#parts + 1] = Box("gunner", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+	-- the station's gunner rides in the hull behind the driver; an unmanned turret over a front engine seats its gunner
+	-- and commander there too, one at each wall (the nose has no room for three abreast, the carousel fills the middle)
+	local behindDriver = remote and { "gunner" } or (genome.unmanned and genome.deckFront) and { "gunner", "commander" } or {}
+	for i, name in ipairs(behindDriver) do
+		local cx0 = i == 1 and -lowW + CLEAR or lowW - CLEAR - SEAT_W
+		parts[#parts + 1] = Box(name, cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
 	end
 	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
 		local rows = math.ceil(genome.troops / 2)

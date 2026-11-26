@@ -166,6 +166,18 @@ function Chassis.Armament(parts, shape, class, tier)
 		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
+--- The running gear a side of a shape, in the generator's frame: the sprocket at the rear and the idler at the front
+--- (both at idlerY), roadWheels road wheels between, touching the ground; the track centre at trackX, trackWidth wide.
+function Chassis.RunningGear(shape, roadWheels)
+	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
+	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
+	local roadGap = (lastRoad - firstRoad) / (roadWheels - 1)
+	local roadZ = {}
+	for i = 1, roadWheels do roadZ[i] = firstRoad + (i - 1) * roadGap end
+	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = min(ROAD_WHEEL_MAX, roadGap / 2 - 1.2),
+		ground = GROUND, trackX = TRACK_X, trackWidth = TRACK_WIDTH }
+end
+
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
 --- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil,
@@ -184,8 +196,8 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 		thickness = PLATE_THICKNESS,
 	}
 
-	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
-	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
+	local gear = Chassis.RunningGear(shape, roadWheels)
+	local rear, front, firstRoad, lastRoad = gear.sprocketZ, gear.idlerZ, gear.roadZ[1], gear.roadZ[#gear.roadZ]
 	local wheels = {}
 	for _, side in ipairs({ 1, -1 }) do
 		for _, z in ipairs({ lastRoad, firstRoad }) do
@@ -196,10 +208,9 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 
 	-- The track's origin is its parent (the baseplate) and its frame its own angles (the baseplate's): x forward,
 	-- y left, z up. Wheels hang from systemOffsetZ and reach down suspensionZ to the ground.
-	local roadGap = (lastRoad - firstRoad) / (roadWheels - 1)
 	local track = {
 		wheelCount = roadWheels + 2, -- the sprocket and idler are wheels too
-		wheelRadius = min(ROAD_WHEEL_MAX, roadGap / 2 - 1.2),
+		wheelRadius = gear.roadRadius,
 		suspensionX = front - rear,
 		suspensionY = 2 * TRACK_X,
 		suspensionZ = IDLER_Y - GROUND,

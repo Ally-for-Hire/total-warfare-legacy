@@ -70,8 +70,24 @@ Style.NUM_KEYS = { "z0", "z1", "Hy", "glacis", "noseDrop", "noseLift", "sideIn",
 local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
+local TWO_32 = 4294967296
+-- a * b mod 2^32, exact in doubles (split in 16-bit halves)
+local function Mul32(a, b)
+	local high, low = floor(a / 65536), a % 65536
+	return ((high * b) % 65536 * 65536 + low * b) % TWO_32
+end
+local function XorShift16(x) return bit.bxor(x, bit.rshift(x, 16)) % TWO_32 end
+
+-- The seed hashed (xor-shift and multiply, twice) before the generator runs: unhashed, its draws moved a fixed small
+-- step a seed, so neighbouring seeds took the same schools.
+local function Hash(seed)
+	local x = seed % TWO_32
+	for _ = 1, 2 do x = Mul32(XorShift16(x), 0x45d9f3b) end
+	return XorShift16(x)
+end
+
 local function Rng(seed)
-	local state = seed
+	local state = Hash(seed)
 	return function()
 		state = (state * 1664525 + 1013904223) % 4294967296
 		return state / 4294967296
@@ -255,6 +271,7 @@ local MIN_VOL = 3
 -- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
 -- in to the front ({ share of tR or tF from the ring, share of the width }).
 local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
+local WEDGE_TIP = 0.3 -- how much of the turret front's width the wedge arrows keep at their tips
 local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
 local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
 
@@ -361,16 +378,21 @@ function Style.Shape(g, tier)
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
 			gunLen = g.gun * 1.17
 			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
+			local low, high = turBottom + 1, turTop - rakeDrop
+			local tipW = 10 + max(4, WEDGE_TIP * (frontW - 10)) -- the arrows' tips, a share of the front's width
+			-- every section's outer edge leans as the turret front's does, so the outer faces are flat, not twisted
+			local lean = (wedgeW - frontW) / (high - low)
 			for _, side in ipairs({ -1, 1 }) do
 				-- The wedge arrows: a mirrored pair of thin sections stepping back from the turret front.
-				local function mirrored(a, b, c, d)
-					if side > 0 then return { a, b, c, d } end
-					return { { -b[1], b[2] }, { -a[1], a[2] }, { -d[1], d[2] }, { -c[1], c[2] } }
+				local function Arrow(z, bottomW, y0, y1)
+					local topW = max(10.5, bottomW + lean * (y1 - y0))
+					if side > 0 then return { z = z, pts = { { 10, y0 }, { bottomW, y0 }, { topW, y1 }, { 10, y1 } } } end
+					return { z = z, pts = { { -bottomW, y0 }, { -10, y0 }, { -10, y1 }, { -topW, y1 } } }
 				end
 				wedges[#wedges + 1] = {
-					{ z = wedgeZ, pts = mirrored({ 10, turBottom + 1 }, { frontW + 1, turBottom + 1 }, { wedgeW + 1, turTop - rakeDrop }, { 10, turTop - rakeDrop }) },
-					{ z = wedgeZ + 18, pts = mirrored({ 10, turBottom + 2 }, { frontW + 3, turBottom + 2 }, { wedgeW + 2, turTop - rakeDrop - 1 }, { 10, turTop - rakeDrop - 1 }) },
-					{ z = wedgeZ + 40, pts = mirrored({ 10, turBottom + 4 }, { 14, turBottom + 4 }, { 13, turTop - rakeDrop - 5 }, { 10, turTop - rakeDrop - 5 }) },
+					Arrow(wedgeZ, frontW + 1, low, high),
+					Arrow(wedgeZ + 18, frontW + 3, low + 1, high - 1),
+					Arrow(wedgeZ + 40, tipW, low + 3, high - 5),
 				}
 			end
 		end

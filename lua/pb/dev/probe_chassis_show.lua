@@ -179,7 +179,7 @@ for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
 -- the tank in the middle: on gm_bigcity_improved_lite its rear pastes into a raised kerb at the left spot (STATE 495)
-local PICKS = { { class = "tank", seed = 4, tier = 3, livery = "desert" }, { class = "tank", seed = 5, tier = 3, livery = "woodland" },
+local PICKS = { { class = "tank", seed = 60, tier = 3, livery = "desert" }, { class = "tank", seed = 1, tier = 3, livery = "woodland" },
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
 local GAP = 260
 

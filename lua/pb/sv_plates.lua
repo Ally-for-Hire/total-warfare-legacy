@@ -108,10 +108,12 @@ end
 
 -- Hull cross-section: the lower hull up to the track guard, then guard to roof (as Style.HullHalf). Where a dropped nose
 -- brings the roof below the guard, the upper hull narrows to the lower hull's width.
+local FENDER_MIN = 4 -- the least height of hull above the track guard, thicker than the plates that line it
 local HULL_CAPS = { { 1, 2, 3, 8 }, { 8, 3, 4, 5, 6, 7 } }
 local function HullRing(section, lowWidth, guardY)
 	local z, belly, roof, guardWidth, roofWidth = unpack(section)
 	roof = max(roof, belly)
+	if roof > guardY and roof < guardY + FENDER_MIN then roof = guardY + FENDER_MIN end -- no sliver of fender over the guard
 	local guard = max(belly, min(guardY, roof))
 	if roof <= guardY then guardWidth, roofWidth = lowWidth, lowWidth end
 	guardWidth, roofWidth = max(guardWidth, lowWidth), max(roofWidth, lowWidth)
