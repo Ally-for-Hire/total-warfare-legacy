@@ -17,6 +17,9 @@ Look.COLOUR = { r = 96, g = 104, b = 78, a = 255 } -- the default paint; a vehic
 -- The look's paints (the prototype's materials): each is one prop2mesh controller. The plates are "paint"; the kit
 -- (sv_kit.lua) names the rest.
 local FLAT = "models/debug/debugwhite"
+-- prop2mesh tiles a texture once per this many units on meshes without their own uvs (0 would read one texel of it,
+-- so the armour showed as flat colour); the cast, weathered surface of the armour material shows through the paint.
+local TEXTURE_TILE = 64
 Look.PAINTS = {
 	paint = { colour = Look.COLOUR, material = Look.MATERIAL },
 	low = { colour = { r = 84, g = 92, b = 68, a = 255 }, material = Look.MATERIAL },
@@ -211,7 +214,7 @@ local function Controller(mesh, paints)
 	local crc = util.CRC(data)
 	local paint = paints[mesh.paint] or paints.paint
 	local c = paint.colour
-	return { col = Color(c.r, c.g, c.b, c.a), mat = paint.material, uvs = 0, bump = false, scale = Vector(1, 1, 1), clips = {},
+	return { col = Color(c.r, c.g, c.b, c.a), mat = paint.material, uvs = paint.material == FLAT and 0 or TEXTURE_TILE, bump = false, scale = Vector(1, 1, 1), clips = {},
 		crc = crc }, crc, data
 end
 
