@@ -209,6 +209,10 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 		{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
 			V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
+	if class == "tank" and tier == 1 and not east then -- an older western gun's canvas dust cover over the mantlet face
+		Box(b, 2 * (halfW - inset) + 1, 2 * (halfH - inset) + 1, 0.8, gunX, gy, front + 0.2, "canvas")
+		Cylinder(b, r * COLLAR_WIDTH + 0.8, COLLAR_LENGTH * 0.6, gunX, gy, front + COLLAR_LENGTH * 0.3, "z", "canvas") -- the boot
+	end
 	-- the coaxial MG in the mantlet face's upper outboard corner, clear of the collar
 	local coaxX, coaxY = halfW - inset - COAX_PORT / 2, halfH - inset - COAX_PORT / 2
 	if (class == "tank" or class == "ifv") and sqrt(coaxX ^ 2 + coaxY ^ 2) > r * COLLAR_WIDTH + COAX_PORT / 2 + COAX_GAP then
