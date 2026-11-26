@@ -381,6 +381,13 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 7.3, 0.5, 0.5, 0, 5.4, 2.8, "steel")
 				Box(b, 0.5, 0.5, 4.6, 0, 5.4, 0.7, "steel")
 			end)
+			if g.class == "apc" or g.class == "ifv" then -- a driving mirror on a post at the glacis corner, for the road
+				Fit(kit, sd .. " mirror", { V(side * (hullW - 5), FAR, z1 - 24), V(side * (hullW - 5), FAR, z1 - 32), V(side * (hullW - 7), FAR, z1 - 40) }, DOWN, 1.5, 1.5, onHull, function(b)
+					Box(b, 0.6, 8, 0.6, 0, 4, 0, "steel")
+					Box(b, 3, 0.6, 0.6, side * 1.5, 7.7, 0, "steel")
+					Box(b, 2.6, 3.6, 0.6, side * 3.6, 7.7, 0, "dark")
+				end)
+			end
 			Fit(kit, sd .. " tail light", { V(side * (hullW - 8), s.Hy - 9, -FAR) }, BACK_TO_FRONT, 2, 1.5, onHull, function(b)
 				Box(b, 4, 1.2, 3, 0, 0.6, 0, "tail")
 			end)
