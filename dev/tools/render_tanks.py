@@ -145,7 +145,7 @@ def draw_view(draw, vehicle, direction, box):
     projected = []
     for corners, colour in items:
         screen = [(dot(p, right), -dot(p, up)) for p in corners]
-        depth = sum(dot(p, forward) for p in corners) / len(corners)
+        depth = max(dot(p, forward) for p in corners)  # farthest corner: big plates draw before the kit sitting on them
         projected.append((depth, screen, colour))
     xs = [x for _, s, _ in projected for x, _ in s]
     ys = [y for _, s, _ in projected for _, y in s]
