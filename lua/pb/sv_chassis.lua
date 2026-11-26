@@ -29,6 +29,8 @@ local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
 local MOTOR_OFFSET = 6
 local RING_MOTOR_TEETH, GUN_MOTOR_TEETH = 32, 40
 local GYRO_TIER = 2
+-- ACF crew roles by the layout's seat names (sv_layout.lua); troops are passengers, not crew
+local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loader", driver = "Driver" }
 Chassis.GROUND = GROUND
 Chassis.WHEEL_RADIUS = WHEEL_RADIUS
 
@@ -47,12 +49,27 @@ function Chassis.Belly(shape)
 	return belly, rear, front
 end
 
+--- The crew of a layout (Layout.Parts): { { role, pos, inTurret } }, each seated on its seat's floor at the seat's
+--- middle, in the dupe's frame; inTurret crew turn with the turret.
+function Chassis.Crew(parts)
+	local crew = {}
+	for _, part in ipairs(parts or {}) do
+		local role = CREW_ROLES[part.name]
+		if role then
+			local seat = { x = (part.min.x + part.max.x) / 2, y = part.min.y, z = (part.min.z + part.max.z) / 2 }
+			crew[#crew + 1] = { role = role, pos = PB.Slabs.ToDupe(seat), inTurret = part.inTurret == true }
+		end
+	end
+	return crew
+end
+
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
---- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil }.
+--- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil,
+--- crew = Chassis.Crew(parts) }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
---- decides the gyro.
-function Chassis.Spec(shape, roadWheels, tier)
+--- decides the gyro; parts (Layout.Parts of the shape) seat the crew.
+function Chassis.Spec(shape, roadWheels, tier, parts)
 	local toDupe = PB.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
@@ -108,7 +125,7 @@ function Chassis.Spec(shape, roadWheels, tier)
 			teeth = GUN_MOTOR_TEETH },
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
-	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro }
+	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts) }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
@@ -227,8 +244,26 @@ local function Motor(motor, parentId)
 		{ Motor = { Type = "ACF.Turrets.Motor.Electric", Data = {} }, CompSize = motor.size, Teeth = motor.teeth }, parentId)
 end
 
+-- A seated ACF crew member, invisible, facing forward as the public dupes seat them. targets: what it works (dupe ids).
+local function Crew(member, parentId, targets)
+	return {
+		Class = "acf_crew",
+		Model = "models/chairs_playerstart/sitpose.mdl",
+		PhysicsObjects = Physics(Vec(member.pos), Angle(0, 0, 0)),
+		ACF_UserData = {
+			CrewTypeID = member.role, CrewModelID = "Sitting", CrewPoseID = "", CrewPriority = 1,
+			ReplaceOthers = true, ReplaceSelf = true, ReplacedOnlyLower = false, UseAnimation = false,
+			CrewPlayerModel = "models/player/dod_german.mdl", CrewPlayerModelBodygroups = "", CrewPlayerModelSkin = 0,
+			Targets = targets,
+		},
+		EntityMods = { colour = Invisible() },
+		BuildDupeInfo = { DupeParentID = parentId },
+	}
+end
+
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
---- which carries the gun's trunnion, both drives' motors and the gyro (ACF links them by dupe index after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
+--- which carries the gun's trunnion, both drives' motors, the gyro and the turret crew (ACF links them by dupe index
+--- after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
 --- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
 --- gear; Look.PAINTS when nil. marks (Marks.Find) go on the look entities of their parts.
@@ -252,6 +287,10 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 		entities[#entities + 1] = TurretPart("acf_turret_gyro", "models/acf/core/t_gyro.mdl", spec.gyro.pos,
 			{ Gyro = { Type = "ACF.Turrets.Gyro.Dual", Data = {} } }, ringId)
 		entities[ringId].ACF_UserData.Gyro, entities[trunnionId].ACF_UserData.Gyro = #entities, #entities
+	end
+	-- the crew: turret crew ride the ring, the gunner works it
+	for _, member in ipairs(spec.crew or {}) do
+		entities[#entities + 1] = Crew(member, member.inTurret and ringId or 1, member.role == "Gunner" and { ringId } or nil)
 	end
 	local carrier = { hull = 1, turret = ringId, gun = trunnionId }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end

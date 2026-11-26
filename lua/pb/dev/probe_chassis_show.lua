@@ -38,7 +38,7 @@ for i, pick in ipairs(PICKS) do
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
 	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape)), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
@@ -68,6 +68,20 @@ for i, pick in ipairs(PICKS) do
 					IsValid(motor) and tostring(motor:IsActive()) or "-", tostring(gyro))
 			end
 		end
+		-- ACF's paste tests on the baseplate (ARSENAL A11: all pass, none suppressed), once the contraption exists
+		local baseplate, class = made[1], pick.class
+		timer.Simple(3, function()
+			if not (IsValid(baseplate) and ACF.RunAllBaseplateAutotests) then return end
+			local results, faults = ACF.RunAllBaseplateAutotests(baseplate)
+			local failed = {}
+			for _, result in ipairs(results) do
+				if not result.OK then
+					local first = istable(result.Results) and result.Results[1]
+					failed[#failed + 1] = result.Test.ID .. " (" .. tostring(first and first.Msg or result.Results) .. ")"
+				end
+			end
+			Say("%s autotests: %d run, %d faults%s", class, #results, faults, #failed > 0 and ": " .. table.concat(failed, "; ") or "")
+		end)
 		if i == 2 then centre = hit.HitPos + Vector(0, 0, 40) probe.Centre = centre end
 	end
 end

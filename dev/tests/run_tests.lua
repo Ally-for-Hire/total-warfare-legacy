@@ -2544,8 +2544,8 @@ do
 	local ifv = PartsOf("ifv")
 	local _, spgShape = PartsOf("spg")
 	local _, aaShape = PartsOf("aa")
-	Check(apc.troops == 1 and apc.commander == 1 and not apc.gunner and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
-		"class: carriers have a troop compartment; an APC's weapon station has no crew, an IFV's turret has")
+	Check(apc.troops == 1 and apc.gunner == 1 and not apc.commander and not apc.loader and ifv.troops == 1 and ifv.gunner == 1,
+		"class: carriers have a troop compartment; an APC's station is worked from the hull, an IFV's turret is crewed")
 	Check(apcShape.T.h < 16, "class: an APC carries a small weapon station, not a turret")
 	Check(spgShape.T.zc < (spgShape.z0 + spgShape.z1) / 2, "class: a self-propelled gun has its gun house at the rear")
 	local radar = false
@@ -2719,13 +2719,13 @@ end
 dofile(Root .. "lua/pb/sv_chassis.lua")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
-	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, built = 0, 0, 0, 0, 0, 0, 0, 0
+	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, built = 0, 0, 0, 0, 0, 0, 0, 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
 			for tier = 0, 3 do
 				local shape = Style.Shape(design, tier)
-				local spec = Chassis.Spec(shape, design.wheels, tier)
+				local spec = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape))
 				built = built + 1
 				local plate, track = spec.plate, spec.track
 				for _, wheel in ipairs(spec.wheels) do
@@ -2765,8 +2765,15 @@ do
 					end
 				end
 				if (tier >= 2) ~= (spec.gyro ~= nil) then badGyro = badGyro + 1 end
+				-- ACF needs a gunner for a turret and a driver; every seat on the hull floor or the turret basket, above the plate
+				local roles = {}
+				for _, member in ipairs(spec.crew) do
+					roles[member.role] = true
+					if member.pos.z < plate.pos.z or member.pos.z > shape.Hy then badCrew = badCrew + 1 end
+				end
+				if not (roles.Gunner and roles.Driver) then badCrew = badCrew + 1 end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + 2 + 3 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end
@@ -2784,6 +2791,7 @@ do
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
 	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
 	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
+	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")

@@ -67,6 +67,7 @@ function Layout.Parts(genome, shape)
 			parts[#parts + 1] = Box("commander", side, side + SEAT_W, seatY0, seatY0 + SEAT_H, crewZ - 20 - SEAT_D / 2, crewZ - 20 + SEAT_D / 2, CREW_GROW)
 			parts[#parts + 1] = Box("loader", -side - SEAT_W, -side, seatY0, seatY0 + SEAT_H, crewZ - 6 - SEAT_D / 2, crewZ - 6 + SEAT_D / 2, CREW_GROW)
 		end
+		for _, part in ipairs(parts) do part.inTurret = part.grow == CREW_GROW end -- these crew turn with the turret
 	end
 
 	-- The hull front: the driver ahead of the basket (the unmanned school puts all three crew abreast there).
@@ -86,9 +87,9 @@ function Layout.Parts(genome, shape)
 	else
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
-	if remote then -- the commander rides in the hull behind the driver
+	if remote then -- the station's gunner rides in the hull behind the driver
 		local cx0 = -lowW + CLEAR
-		parts[#parts + 1] = Box("commander", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+		parts[#parts + 1] = Box("gunner", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
 	end
 	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
 		local rows = math.ceil(genome.troops / 2)
