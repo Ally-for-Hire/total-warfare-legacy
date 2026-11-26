@@ -750,7 +750,9 @@ local function MissileLauncher(kit, s, west)
 		end
 		Fit(kit, "missile launcher", froms, V(1, 0, 0), 11, 4, {}, function(b)
 			Box(b, 22, 6, 8, 0, 3, 0, "paint")
-			for _, y in ipairs({ -2, 2 }) do Cylinder(b, 1.7, 1, 11, 3, y, "z", "dark") end -- the tube mouths
+			for _, x in ipairs({ -10.6, 10.6 }) do -- the two tubes' caps at each end
+				for _, z in ipairs({ -2, 2 }) do Cylinder(b, 1.7, 1, x, 3, z, "x", "dark") end
+			end
 		end)
 	else
 		local froms = {}
