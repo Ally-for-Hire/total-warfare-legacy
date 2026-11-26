@@ -355,7 +355,7 @@ local function Fittings(kit, g, s, tier, gy)
 	end
 	if not g.deckFront then Grilles(Top(0, z0 + 12 + grilleLength / 2)) end
 	if west or g.class ~= "tank" then
-		Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
+		Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR), V(-(hullW - 20), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
 			Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
 		end)
 	else -- an eastern exhaust: a louvred outlet in the left hull side above the track, near the back
