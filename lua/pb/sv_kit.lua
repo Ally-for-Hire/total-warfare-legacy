@@ -688,18 +688,33 @@ local function TroopPeriscopes(kit, s)
 	end
 end
 
--- the howitzer's ammunition door in the turret rear: a framed panel with hinges and a handle
+-- a turret door: a framed panel with hinges and a handle
+local function Door(b)
+	Box(b, AMMO_DOOR_WIDTH, 0.8, AMMO_DOOR_HEIGHT, 0, 0.4, 0, "dark")
+	Box(b, AMMO_DOOR_WIDTH - 2, 0.8, AMMO_DOOR_HEIGHT - 2, 0, 1.2, 0, "paint")
+	for _, z in ipairs({ -AMMO_DOOR_HEIGHT / 3, AMMO_DOOR_HEIGHT / 3 }) do
+		Box(b, 2, 1.4, 3, -AMMO_DOOR_WIDTH / 2 + 1, 1.3, z, "dark") -- hinges
+	end
+	Box(b, 1, 1.6, 5, AMMO_DOOR_WIDTH / 2 - 4, 2, 0, "steel") -- the handle
+end
+
+-- a self-propelled gun's crew doors in the turret's sides, toward the rear (the M109 layout)
+local function TurretSideDoors(kit, s)
+	local turret = s.T
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for _, share in ipairs(AMMO_DOOR_HEIGHTS) do
+			for _, q in ipairs({ -20, -30, -10, 0, 8 }) do froms[#froms + 1] = V(side * FAR, s.TurY + turret.h * share, turret.zc + q) end
+		end
+		Fit(kit, (side > 0 and "right" or "left") .. " turret door", froms, V(-side, 0, 0), AMMO_DOOR_WIDTH / 2, AMMO_DOOR_HEIGHT / 2, {}, Door)
+	end
+end
+
+-- the howitzer's ammunition door in the turret rear
 local function AmmoDoor(kit, s)
 	local turret, froms = s.T, {}
 	for i, share in ipairs(AMMO_DOOR_HEIGHTS) do froms[i] = V(0, s.TurY + turret.h * share, -FAR) end
-	Fit(kit, "ammunition door", froms, BACK_TO_FRONT, AMMO_DOOR_WIDTH / 2, AMMO_DOOR_HEIGHT / 2, {}, function(b)
-		Box(b, AMMO_DOOR_WIDTH, 0.8, AMMO_DOOR_HEIGHT, 0, 0.4, 0, "dark")
-		Box(b, AMMO_DOOR_WIDTH - 2, 0.8, AMMO_DOOR_HEIGHT - 2, 0, 1.2, 0, "paint")
-		for _, z in ipairs({ -AMMO_DOOR_HEIGHT / 3, AMMO_DOOR_HEIGHT / 3 }) do
-			Box(b, 2, 1.4, 3, -AMMO_DOOR_WIDTH / 2 + 1, 1.3, z, "dark") -- hinges
-		end
-		Box(b, 1, 1.6, 5, AMMO_DOOR_WIDTH / 2 - 4, 2, 0, "steel") -- the handle
-	end)
+	Fit(kit, "ammunition door", froms, BACK_TO_FRONT, AMMO_DOOR_WIDTH / 2, AMMO_DOOR_HEIGHT / 2, {}, Door)
 end
 
 -- the deep-wading snorkel stowed across the turret rear on its two brackets
@@ -844,6 +859,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
+	if g.class == "spg" then TurretSideDoors(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
