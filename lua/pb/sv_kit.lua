@@ -496,6 +496,7 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 		local froms = {}
 		for i, q in ipairs({ 14, 30, 46, 62 }) do froms[i] = V(hullW - 14, FAR, roofZ - q) end
+		for _, q in ipairs({ 14, 26, 38 }) do froms[#froms + 1] = V(hullW - 24, FAR, z0 + q) end -- else at the roof's back, clear of the gun
 		Fit(kit, "jerrycans", froms, DOWN, 8, 10, onHull, function(b)
 			for i = 0, 2 do Box(b, 16, 2.2, 5.4, 0, 1.1, -7 + i * 7, "jerry") end
 		end)
