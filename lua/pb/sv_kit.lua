@@ -44,6 +44,7 @@ local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54 }, { 8, 12, 16 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local COAX_RADIUS, COAX_LENGTH, COAX_PORT, COAX_GAP = 0.6, 7, 3.2, 0.5
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
+local EAST_SLEEVE_BANDS = { 0.22, 0.6, 0.72, 0.84 } -- the 125 mm sleeve comes in more, shorter segments
 local INSIDE_TOLERANCE = 1e-4
 
 local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -213,10 +214,11 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	end
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
 	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
-	local mainGun = class == "tank" and not east and tier >= 2 -- a western MBT gun: thermal sleeve and muzzle sensor
-	if mainGun then
-		Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark") -- the muzzle reference sensor, behind the muzzle ring
-		for _, at in ipairs(SLEEVE_BANDS) do Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel") end
+	if class == "tank" and tier >= 2 then -- an MBT gun: thermal sleeve, and a muzzle sensor on western ones
+		if not east then Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark") end -- behind the muzzle ring
+		for _, at in ipairs(east and EAST_SLEEVE_BANDS or SLEEVE_BANDS) do
+			Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel")
+		end
 	end
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
 	if class == "spg" then
