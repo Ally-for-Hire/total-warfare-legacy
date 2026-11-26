@@ -400,7 +400,7 @@ local function Fittings(kit, g, s, tier, gy)
 			if west and not turret.dome and tier >= 2 and not (g.class == "ifv" and side < 0) then -- an IFV's left side carries its missiles
 				local binY, binH = s.TurY + turret.h * 0.45, turret.h * SIDE_BIN_HEIGHT
 				local froms = {}
-				for i, back in ipairs({ 26, 34, 20 }) do froms[i] = V(side * FAR, binY, turret.zr + back) end
+				for i, back in ipairs({ 26, 34, 20, 42, 50 }) do froms[i] = V(side * FAR, binY, turret.zr + back) end
 				for _, binL in ipairs(SIDE_BIN_LENGTHS) do
 					local before = kit.placed
 					Fit(kit, sd .. " turret side bin", froms, V(-side, 0, 0), binL / 2, binH / 2, anywhere, function(b)
