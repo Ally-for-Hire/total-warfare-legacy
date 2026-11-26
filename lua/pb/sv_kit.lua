@@ -323,7 +323,7 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 		for i, x in ipairs({ -30, 0, 30 }) do -- the crew's own hatches, the driver's among them
 			local before = kit.placed
-			Fit(kit, "hull hatch " .. i, { V(x, FAR, roofZ - 18), V(x, FAR, roofZ - 8), V(x, FAR, roofZ + 2), V(x, FAR, roofZ + 10) }, DOWN, 7, 7, onHull, function(b)
+			Fit(kit, "hull hatch " .. i, { V(x, FAR, roofZ - 18), V(x, FAR, roofZ - 8), V(x, FAR, roofZ + 2), V(x, FAR, roofZ + 10), V(x, FAR, roofZ + 18), V(x, FAR, roofZ + 26) }, DOWN, 7, 7, onHull, function(b)
 				Hatch(b, 8)
 				Box(b, 6, 1, 2, 0, 2.6, 5, "glass")
 			end)
