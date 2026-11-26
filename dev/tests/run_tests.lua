@@ -2719,13 +2719,13 @@ end
 dofile(Root .. "lua/pb/sv_chassis.lua")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
-	local offGround, plateOutside, badTrack, overBudget, badDrive, built = 0, 0, 0, 0, 0, 0
+	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, built = 0, 0, 0, 0, 0, 0, 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
 			for tier = 0, 3 do
 				local shape = Style.Shape(design, tier)
-				local spec = Chassis.Spec(shape, design.wheels)
+				local spec = Chassis.Spec(shape, design.wheels, tier)
 				built = built + 1
 				local plate, track = spec.plate, spec.track
 				for _, wheel in ipairs(spec.wheels) do
@@ -2756,8 +2756,17 @@ do
 				local trunnionOk = trunnion.size >= 4 and trunnion.size <= 48 and trunnion.pos.y > t.zc and trunnion.pos.y <= t.zf + 3
 					and trunnion.pos.z > shape.TurY and trunnion.pos.z < shape.TurY + t.h
 				if not (ringOk and trunnionOk) then badDrive = badDrive + 1 end
+				-- each drive's motor within ACF's reach in any frame (12 is the least of its radius and height limits) and sizes
+				for _, drive in ipairs({ ring, trunnion }) do
+					local m = drive.motor
+					local dx, dy, dz = m.pos.x - drive.pos.x, m.pos.y - drive.pos.y, m.pos.z - drive.pos.z
+					if math.sqrt(dx * dx + dy * dy + dz * dz) > 12 or m.size < 0.5 or m.size > 6 or m.teeth < 8 or m.teeth > 48 then
+						badMotor = badMotor + 1
+					end
+				end
+				if (tier >= 2) ~= (spec.gyro ~= nil) then badGyro = badGyro + 1 end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
-				if 1 + #spec.wheels + 1 + 2 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
+				if 1 + #spec.wheels + 1 + 2 + 3 + props + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
 	end
@@ -2774,6 +2783,8 @@ do
 	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
 	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
+	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end

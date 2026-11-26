@@ -38,7 +38,7 @@ for i, pick in ipairs(PICKS) do
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
 	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
@@ -63,6 +63,9 @@ for i, pick in ipairs(PICKS) do
 					end
 				end
 				Say("  %s %s carries: %s", e:GetModel():match("t_%a+") or "?", tostring(e.Turret), table.concat(carried, ", "))
+				local motor, gyro = e.ACF_GetUserVar and e:ACF_GetUserVar("Motor"), e.ACF_GetUserVar and e:ACF_GetUserVar("Gyro")
+				Say("    motor %s (placement %s, active %s), gyro %s", tostring(motor), IsValid(motor) and tostring(motor.ValidPlacement) or "-",
+					IsValid(motor) and tostring(motor:IsActive()) or "-", tostring(gyro))
 			end
 		end
 		if i == 2 then centre = hit.HitPos + Vector(0, 0, 40) probe.Centre = centre end

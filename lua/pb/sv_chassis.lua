@@ -24,6 +24,11 @@ local PLATE_THICKNESS = 3
 local RING_MIN, RING_MAX = 2, 512 -- ACF's horizontal turret sizes
 local TRUNNION_MIN, TRUNNION_MAX = 4, 48 -- ACF's vertical turret sizes
 local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
+-- Turret motors (ACF electric: size 0.5 to 6, 8 to 48 teeth) sit this close to their drive, well inside ACF's reach of
+-- ring radius * 1.2 + 12 and ring height * 1.5 + 12; the gyro (stabiliser) comes with a matured design.
+local MOTOR_OFFSET = 6
+local RING_MOTOR_TEETH, GUN_MOTOR_TEETH = 32, 40
+local GYRO_TIER = 2
 Chassis.GROUND = GROUND
 Chassis.WHEEL_RADIUS = WHEEL_RADIUS
 
@@ -44,9 +49,10 @@ end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
---- ring = { pos, size }, trunnion = { pos, size } }.
---- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom.
-function Chassis.Spec(shape, roadWheels)
+--- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil }.
+--- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
+--- decides the gyro.
+function Chassis.Spec(shape, roadWheels, tier)
 	local toDupe = PB.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
@@ -85,10 +91,24 @@ function Chassis.Spec(shape, roadWheels)
 
 	-- The turret drives (ACF acf_turret): a horizontal ring on the hull roof at the turret's centre, as wide as the ring,
 	-- carrying the turret; a vertical trunnion at the gun's pivot carrying the gun.
-	local t = shape.T
-	local ring = { pos = toDupe({ x = 0, y = shape.TurY, z = t.zc }), size = math.max(RING_MIN, min(RING_MAX, 2 * t.rw)) }
-	local trunnion = { pos = toDupe(PB.Style.GunPivot(shape)), size = math.max(TRUNNION_MIN, min(TRUNNION_MAX, shape.mant)) }
-	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion }
+	-- Each drive has its motor beside it; one dual gyro steadies both.
+	local turret, pivot = shape.T, PB.Style.GunPivot(shape)
+	local ringSize = math.max(RING_MIN, min(RING_MAX, 2 * turret.rw))
+	local trunnionSize = math.max(TRUNNION_MIN, min(TRUNNION_MAX, shape.mant))
+	local ring = {
+		pos = toDupe({ x = 0, y = shape.TurY, z = turret.zc }),
+		size = ringSize,
+		motor = { pos = toDupe({ x = MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }), size = math.max(0.5, min(2, ringSize / 55)),
+			teeth = RING_MOTOR_TEETH },
+	}
+	local trunnion = {
+		pos = toDupe(pivot),
+		size = trunnionSize,
+		motor = { pos = toDupe({ x = pivot.x + MOTOR_OFFSET, y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
+			teeth = GUN_MOTOR_TEETH },
+	}
+	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
+	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
@@ -96,6 +116,7 @@ end
 local NORTH = Angle and Angle(0, 90, 0) -- the baseplate's local x is the vehicle's forward
 local function Vec(p) return Vector(p.x, p.y, p.z) end
 local function Physics(pos, ang) return { [0] = { Pos = pos, Angle = ang } } end
+local function Invisible() return { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 } end
 
 local TrackTemplate -- the template's track entity, read once
 local function ReadTrackTemplate()
@@ -134,7 +155,7 @@ local function Wheel(wheel)
 		EntityMods = {
 			MakeSphericalCollisions = { enabled = true, radius = wheel.radius, noradius = wheel.radius, mass = wheel.mass,
 				obbcenter = Vector(0, 0, 0), renderoffset = Vector(0, 0, 0), isrenderoffset = 0 },
-			colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 },
+			colour = Invisible(),
 			mass = { Mass = wheel.mass },
 		},
 		BuildDupeInfo = {},
@@ -184,13 +205,30 @@ local function TurretDrive(drive, kind, minDeg, maxDeg, parentId)
 			Turret = { Type = "ACF.Turrets.Drive." .. kind, Data = {} },
 			RingSize = drive.size, MinDeg = minDeg, MaxDeg = maxDeg, MaxSpeed = 0, OnAngle = 15, Stroke = 24,
 		},
-		EntityMods = { colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 } },
+		EntityMods = { colour = Invisible() },
 		BuildDupeInfo = { DupeParentID = parentId },
 	}
 end
 
+-- An ACF turret component (motor or gyro), invisible inside the turret, parented to parentId.
+local function TurretPart(class, model, pos, userData, parentId)
+	return {
+		Class = class,
+		Model = model,
+		PhysicsObjects = Physics(Vec(pos), NORTH),
+		ACF_UserData = userData,
+		EntityMods = { colour = Invisible() },
+		BuildDupeInfo = { DupeParentID = parentId },
+	}
+end
+
+local function Motor(motor, parentId)
+	return TurretPart("acf_turret_motor", "models/acf/core/t_drive_e.mdl", motor.pos,
+		{ Motor = { Type = "ACF.Turrets.Motor.Electric", Data = {} }, CompSize = motor.size, Teeth = motor.teeth }, parentId)
+end
+
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1 and carries the turret ring,
---- which carries the gun's trunnion. Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
+--- which carries the gun's trunnion, both drives' motors and the gyro (ACF links them by dupe index after the paste). Armour props (Slabs.PropSpecs) and the look's meshes (Look.Parts) are parented to
 --- what moves them: hull parts to the baseplate, turret parts to the ring, the gun to the trunnion. Without the track
 --- template (a server without ACF's public dupes) it has no track. paints (Look.Paints) colour the look and the running
 --- gear; Look.PAINTS when nil. marks (Marks.Find) go on the look entities of their parts.
@@ -205,7 +243,17 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
 	local ringId = #entities
 	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
-	local carrier = { hull = 1, turret = ringId, gun = #entities }
+	local trunnionId = #entities
+	entities[#entities + 1] = Motor(spec.ring.motor, ringId)
+	entities[ringId].ACF_UserData.Motor = #entities
+	entities[#entities + 1] = Motor(spec.trunnion.motor, ringId)
+	entities[trunnionId].ACF_UserData.Motor = #entities
+	if spec.gyro then
+		entities[#entities + 1] = TurretPart("acf_turret_gyro", "models/acf/core/t_gyro.mdl", spec.gyro.pos,
+			{ Gyro = { Type = "ACF.Turrets.Gyro.Dual", Data = {} } }, ringId)
+		entities[ringId].ACF_UserData.Gyro, entities[trunnionId].ACF_UserData.Gyro = #entities, #entities
+	end
+	local carrier = { hull = 1, turret = ringId, gun = trunnionId }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, carrier[armour.part]) end
 	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, carrier[part.part], paints, marks) end
 	return { Entities = entities, Constraints = constraints }
