@@ -409,6 +409,7 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 		local froms = {}
 		for i, q in ipairs({ 18, -8, 40, -30 }) do froms[i] = V(-(hullW - 13), FAR, turret.zc + q) end
+		for _, q in ipairs({ -95, -115 }) do froms[#froms + 1] = V(0, FAR, turret.zc + q) end -- out of a remote gun's reach
 		Fit(kit, "pioneer tools", froms, DOWN, 8, 20, onHull, function(b)
 			Box(b, 2.4, 1.2, 40, -5, 0.6, 0, "wood")
 			Box(b, 6, 1.2, 7, -5, 0.6, 22, "steel")
