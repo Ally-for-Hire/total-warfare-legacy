@@ -18,6 +18,8 @@ local GRILLE_WIDTH, GRILLE_LENGTH, GRILLE_LENGTH_MAX, GRILLE_SLAT = 0.6, 0.14, 4
 local FENDER_PIECES, FENDER_LENGTH, FENDER_HEIGHT, FENDER_DEPTH = 4, 24, 10, 7
 -- the mantlet block: how far it stands out of the turret face, its front chamfer, and the collar round the barrel root
 local MANTLET_DEPTH, MANTLET_CHAMFER, COLLAR_LENGTH, COLLAR_WIDTH = 14, 2.5, 9, 1.8
+-- the barrel: a thicker breech end (its share of the length and width) and the thermal sleeve's clamp bands
+local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
 local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -172,6 +174,10 @@ local function Gun(b, s, gy, gz, gunX, tier, east)
 			V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
+	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
+	if not east and tier >= 2 then
+		for _, at in ipairs(SLEEVE_BANDS) do Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel") end
+	end
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
 	Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
 	if east and tier >= 1 then Cylinder(b, r * 1.09, 7, gunX, gy, gz + bl * 0.72, "z", "accent") end
