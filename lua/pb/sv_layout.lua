@@ -33,12 +33,15 @@ local TURRET_GROW = { { "tR", 1 }, { "tH", 1 }, { "tW", 1 } }
 -- crew may grow the turret tall too; Style.Squat caps the height at half the width, so no towers
 local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tF", 1 }, { "tR", 1 }, { "Hy", 1 } }
 local FRONT_GROW = { { "Hy", 1 }, { "z1", 1 }, { "hW", 1 } }
+local FLOOR = 3 -- the inner floor above the lowest belly plate
 local REAR_GROW = { { "z0", -1 }, { "Hy", 1 }, { "hW", 1 } }
 
 --- The parts of a design, placed by the layout rules for its shape. Each is a box with growth hints.
 function Layout.Parts(genome, shape)
 	local parts = {}
 	local turretDims, belly = shape.T, shape.hull[1][2]
+	for _, section in ipairs(shape.hull) do belly = math.min(belly, section[2]) end
+	belly = belly + FLOOR -- parts stand on the inner floor, whatever shape the stern and nose plates take
 	local hullY, lowW = shape.Hy, shape.lowW
 	local gunY = shape.TurY + turretDims.h * 0.46
 	local breechLen, recoil = shape.barrel * BREECH_OF_GUN, shape.barrel * RECOIL_OF_GUN

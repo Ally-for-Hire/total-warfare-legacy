@@ -214,6 +214,8 @@ local TURRET_WIDTH = 0.78 -- of the hull's width
 Style.GROUND = -86 -- where the chassis stands the vehicle (Chassis.GROUND), in this frame
 local CLEARANCE = 20 -- the belly above the ground: about half a metre, as real main battle tanks
 local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
+local STERN_KICK = 0.3 -- the lower rear plate rises this share of the hull height up to the idler
+local STERN_RISE_MAX = 11 -- keeps the rear powerpack inside (14 does not fit every design)
 
 --- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
 --- longer than real guns reach past the nose.
@@ -233,6 +235,7 @@ function Style.Proportion(g)
 	g.tF, g.tR = g.tF * grow, g.tR * grow
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 	g.lowerGlacis = LOWER_GLACIS
+	g.sternKick = STERN_KICK
 	g.sweptBack = g.tt == "dome"
 	g.undercut = g.tt ~= "dome"
 end
@@ -328,8 +331,9 @@ function Style.Shape(g, tier)
 	if tier == 0 then
 		hull = { { z0, belly, hy, hW, hW }, { z1, belly, hy, hW, hW } }
 	else
+		local sternRise = g.sternKick and min(STERN_RISE_MAX, g.sternKick * (hy - belly)) or 3 -- the lower rear plate's rise
 		hull = {
-			{ z0, belly + 3 * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
+			{ z0, belly + sternRise * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
 			{ z0 + 15, belly, hy, hW, hW - sideInset },
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
 			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
