@@ -187,13 +187,15 @@ end
 
 -- Real main battle tank proportions, as shares of the hull length (Knowledge-Wiki armored-vehicle-design, tank-form-language):
 -- the turret ring 0.38-0.45 back from the nose on a rear-engine tank and 0.55-0.6 on a front-engine one, the hull about
--- half as wide as it is long, the turret a third of the height, the gun 0.25-0.42 past the nose.
+-- half as wide as it is long, the turret about 0.78 as wide as the hull and a third of the height, the gun 0.25-0.42
+-- past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
 local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.2
 local GUN_PAST_NOSE = 0.38
+local TURRET_WIDTH = 0.78 -- of the hull's width
 
---- Moves a tank design to real proportions: the turret ring forward, the turret taller, the hull wider, the gun no
+--- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
 --- longer than real guns reach past the nose.
 function Style.Proportion(g)
 	local length = g.z1 - g.z0
@@ -201,6 +203,12 @@ function Style.Proportion(g)
 	g.zc = g.z1 - ringShare * length
 	g.tH = g.tH * TURRET_TALLER
 	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
+	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
+	local turretLength = g.tF + g.tR
+	local lengthPerWidth = max(SQUAT_MIN, min(SQUAT_MAX, turretLength / (2 * g.tW)))
+	g.tW = TURRET_WIDTH * g.hW
+	local grow = lengthPerWidth * 2 * g.tW / turretLength
+	g.tF, g.tR = g.tF * grow, g.tR * grow
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 end
 
