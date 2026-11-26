@@ -536,7 +536,7 @@ local function Fittings(kit, g, s, tier, gy)
 				for _, x in ipairs({ -18, 18 }) do Box(b, 2, 5.5, 9.5, x, 2.75, 0, "steel") end
 			end)
 		end
-		Fit(kit, "searchlight", Top(rw * 0.55, turret.zc + 14), DOWN, 4.5, 4.5, onTurret, function(b)
+		Fit(kit, "searchlight", { V(rw * 0.55, FAR, turret.zc + 14), V(rw * 0.4, FAR, turret.zc + 6), V(rw * 0.3, FAR, turret.zc) }, DOWN, 4.5, 4.5, onTurret, function(b)
 			Box(b, 4, 7, 4, 0, 3.5, 0, "steel")
 			Cylinder(b, 4.6, 6, 0, 9.5, 0, "z", "dark")
 			Cylinder(b, 4.2, 0.8, 0, 9.5, 3.2, "z", "light")
