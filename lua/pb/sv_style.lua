@@ -191,7 +191,8 @@ end
 -- past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
 local HULL_WIDTH = 0.49
-local TURRET_TALLER = 1.2
+local TURRET_TALLER = 1.4
+local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
 local GUN_PAST_NOSE = 0.38
 local TURRET_WIDTH = 0.78 -- of the hull's width
 local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
@@ -203,6 +204,7 @@ function Style.Proportion(g)
 	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
 	g.zc = g.z1 - ringShare * length
 	g.tH = g.tH * TURRET_TALLER
+	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
 	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
 	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
 	local turretLength = g.tF + g.tR
