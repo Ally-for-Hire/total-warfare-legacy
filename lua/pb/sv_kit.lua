@@ -838,12 +838,12 @@ local function TroopHatches(kit, s)
 		for i, back in ipairs(TROOP_HATCH_BACKS) do froms[i] = V(side * s.W * TROOP_HATCH_OUT, FAR, s.z0 + back) end
 		Fit(kit, (side > 0 and "right" or "left") .. " troop hatch", froms, DOWN, TROOP_HATCH_W / 2, TROOP_HATCH_D / 2, { hull = true },
 			function(b)
-				Box(b, TROOP_HATCH_W, 0.8, TROOP_HATCH_D, 0, 0.4, 0, "dark")
-				Box(b, TROOP_HATCH_W - 2, 0.8, TROOP_HATCH_D - 2, 0, 1.2, 0, "paint")
+				Box(b, TROOP_HATCH_W, 0.6, TROOP_HATCH_D, 0, 0.3, 0, "dark") -- nearly flush, low enough to pass under the gun
+				Box(b, TROOP_HATCH_W - 2, 0.6, TROOP_HATCH_D - 2, 0, 0.9, 0, "paint")
 				for _, z in ipairs({ -TROOP_HATCH_D / 3, TROOP_HATCH_D / 3 }) do
-					Box(b, 2, 1.6, 3, -side * (TROOP_HATCH_W / 2 - 1), 1.4, z, "dark") -- hinges on the inboard edge
+					Box(b, 2, 1.2, 3, -side * (TROOP_HATCH_W / 2 - 1), 0.9, z, "dark") -- hinges on the inboard edge
 				end
-				Box(b, 5, 1, 1, side * (TROOP_HATCH_W / 2 - 4), 2, 0, "steel") -- the handle, low enough to pass under the gun
+				Box(b, 5, 0.3, 1, side * (TROOP_HATCH_W / 2 - 4), 1.35, 0, "steel") -- the handle
 			end)
 	end
 end
