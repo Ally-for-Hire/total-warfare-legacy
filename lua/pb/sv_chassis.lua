@@ -49,7 +49,8 @@ local GUNS = {
 Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
-local LOADER_BACK = 12 -- an autoloader sits this far behind the gun's pivot
+local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
+local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
 local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
@@ -129,8 +130,8 @@ end
 --- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
 --- across, high, autoload, onGun }, loader } in the dupe's frame. The gun sits on the trunnion with its muzzle where
 --- the drawn barrel ends. The crate fills the layout's bustle rack or carousel one round long (lying across the hull),
---- across rounds deep and high rounds tall; a belt-fed gun's box rides the gun's mount behind it, as ACF wants, and so
---- does a weapon station's. A carousel's crate is fed by an autoloader behind the pivot (loader). Nil for a class with
+--- across rounds deep and high rounds tall; a belt-fed gun's box rides the gun's mount, behind and above it, as ACF wants, and so
+--- does a weapon station's. A carousel's crate is fed by an autoloader behind the pivot, beside the breech (loader). Nil for a class with
 --- no gun.
 function Chassis.Armament(parts, shape, class, tier)
 	local gun = GUNS[class]
@@ -157,11 +158,12 @@ function Chassis.Armament(parts, shape, class, tier)
 		}
 	else
 		local count = math.max(1, min(CRATE_MAX, math.floor(BOX_SIZE / roundWidth)))
-		crate = { pos = toDupe({ x = 0, y = pivot.y - BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = gun.belted and BELT_ROUNDS or 1,
+		-- above the gun, clear of the crew's seats
+		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = gun.belted and BELT_ROUNDS or 1,
 			across = count, high = count, onGun = true }
 	end
 	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate,
-		loader = crate.autoload and toDupe({ x = 0, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
+		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
@@ -211,6 +213,8 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	-- carrying the turret; a vertical trunnion at the gun's pivot carrying the gun.
 	-- Each drive has its motor beside it; one dual gyro steadies both.
 	local turret, pivot = shape.T, PB.Style.GunPivot(shape)
+	local armament = Chassis.Armament(parts, shape, class, tier)
+	local gunWidth = armament and armament.caliber / 25.4 or 0 -- the gun's breech, about a calibre wide each side: the motor clears it
 	local ringSize = math.max(RING_MIN, min(RING_MAX, 2 * turret.rw))
 	local trunnionSize = math.max(TRUNNION_MIN, min(TRUNNION_MAX, shape.mant))
 	local ring = {
@@ -222,12 +226,12 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	local trunnion = {
 		pos = toDupe(pivot),
 		size = trunnionSize,
-		motor = { pos = toDupe({ x = pivot.x + MOTOR_OFFSET, y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
+		motor = { pos = toDupe({ x = pivot.x + min(MOTOR_REACH, MOTOR_OFFSET + gunWidth), y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
 			teeth = GUN_MOTOR_TEETH },
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
 	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts),
-		drive = Chassis.Drivetrain(parts, shape), armament = Chassis.Armament(parts, shape, class, tier) }
+		drive = Chassis.Drivetrain(parts, shape), armament = armament }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.

@@ -131,6 +131,46 @@ local function Drive()
 	end
 end
 if probe.Drive then Drive() return end
+
+-- `pb_live_report chassis fire`: each shown gun holds its trigger for FIRE_SECONDS; reports the rounds it spent and,
+-- when none, what ACF says stops it.
+local FIRE_SECONDS = 5
+local function Fire()
+	for _, gun in ipairs(probe.Ents or {}) do
+		if IsValid(gun) and gun:GetClass() == "acf_gun" then
+			local function Rounds()
+				local count = 0
+				for crate in pairs(gun:ACF_GetUserVar("Crates") or {}) do count = count + (IsValid(crate) and crate.Ammo or 0) end
+				return count
+			end
+			local before = Rounds()
+			gun.PB_Unit = gun.PB_Unit or probe -- PB lets its own units fire with nobody seated (sv_factions.lua acf_lethal)
+			gun:TriggerInput("Fire", 1)
+			timer.Simple(FIRE_SECONDS, function()
+				if not IsValid(gun) then return end
+				gun:TriggerInput("Fire", 0)
+				Say("fire %s %s mm: %d rounds spent in %d s (%d left), state %s, operational %s, guns can fire %s, reload %.1f s",
+					tostring(gun.Weapon), gun.Caliber or 0, before - Rounds(), FIRE_SECONDS, Rounds(), tostring(gun.State),
+					tostring(ACF.IsOperational and ACF.IsOperational(gun, gun:GetTable())), tostring(ACF.GunsCanFire), gun.ReloadTime or -1)
+				if gun.Disabled then Say("  disabled: %s (%s)", tostring(gun.Disabled.Reason), tostring(gun.Disabled.Message)) end
+				for crate in pairs(gun:ACF_GetUserVar("Crates") or {}) do
+					if IsValid(crate) and (crate.Disabled or not crate.Load) then
+						Say("  crate: load %s, disabled %s (%s)", tostring(crate.Load), tostring(crate.Disabled and crate.Disabled.Reason),
+							tostring(crate.Disabled and crate.Disabled.Message))
+						local blocker = crate.Disabled and crate.Disabled.Message and tonumber(crate.Disabled.Message:match("%[(%d+)%]"))
+						local other = blocker and Entity(blocker)
+						if IsValid(other) then
+							local at = crate:WorldToLocal(other:GetPos())
+							Say("  blocker %s %s (ours %s) at %.0f %.0f %.0f from the crate, %.0f u away; its box %s", other:GetClass(), tostring(other.CrewTypeID),
+								tostring(table.HasValue(probe.Ents, other)), at.x, at.y, at.z, at:Length(), tostring(other:OBBMaxs() - other:OBBMins()))
+						end
+					end
+				end
+			end)
+		end
+	end
+end
+if probe.Fire then Fire() return end
 for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 

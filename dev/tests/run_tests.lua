@@ -2795,7 +2795,7 @@ do
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
 				local arms = spec.armament
 				local limits = arms and CALIBER_LIMITS[arms.weapon]
-				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and arms.crate.across >= 1 and arms.crate.high >= 1
+				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and (arms.crate.along or 0) >= 1 and arms.crate.across >= 1 and arms.crate.high >= 1
 					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.T.zr and arms.pos.y < shape.T.zf + 7 + shape.barrel) then
 					badGun = badGun + 1
 				end
