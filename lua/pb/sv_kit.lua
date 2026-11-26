@@ -587,7 +587,7 @@ local function Fittings(kit, g, s, tier, gy)
 		local x, glacisTop = hullW * 0.45, roofZ + grilleLength / 2 + 2
 		local roofFront = roofZ - grilleLength / 2 - 4 -- else on the roof behind the glacis, as on most IFVs
 		Grilles({ V(x, FAR, glacisTop), V(x, FAR, glacisTop + 10), V(x * 0.8, FAR, glacisTop + 20), V(x, FAR, roofFront),
-			V(x * 0.8, FAR, roofFront - 12), V(x, FAR, roofFront - 12), V(x, FAR, roofFront - 24) })
+			V(x * 0.8, FAR, roofFront - 12), V(x, FAR, roofFront - 12), V(x, FAR, roofFront - 24), V(x * 0.6, FAR, roofFront - 12), V(x, FAR, roofFront - 36), V(x * 0.6, FAR, roofFront - 36) })
 	end
 end
 
