@@ -176,6 +176,13 @@ local function Fit(kit, name, froms, dir, fx, fz, rules, build)
 	kit.placed = kit.placed + 1
 end
 
+-- A round hatch: a dark raised rim, the painted lid sitting on it, and a hinge block at the back.
+local function Hatch(b, r)
+	Cylinder(b, r, 1.2, 0, 0.6, 0, "y", "dark")
+	Cylinder(b, r - 1.2, 1.2, 0, 1.8, 0, "y", "paint")
+	Box(b, 3, 1.4, 2.4, 0, 2.6, -(r - 2), "dark")
+end
+
 local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	local bl, turret = s.barrel, s.T
 	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
@@ -269,8 +276,8 @@ local function Fittings(kit, g, s, tier, gy)
 			end
 		end)
 		Fit(kit, "loader's hatch", Top(-rw * 0.45, turret.zc - 6), DOWN, 7, 7, onTurret, function(b)
-			Cylinder(b, 8, 1.6, 0, 0.8, 0, "y", "paint")
-			Box(b, 3, 1.4, 3, 0, 2.2, 4.5, "dark")
+			Hatch(b, 8)
+			Box(b, 3, 1.4, 3, 0, 3, 4.5, "dark")
 		end)
 	else
 		Fit(kit, "panoramic sight", Top(0, turret.zc - 4), DOWN, 5, 5, onTurret, function(b)
@@ -280,8 +287,8 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 		for i, x in ipairs({ -30, 0, 30 }) do
 			Fit(kit, "hull hatch " .. i, Top(x, roofZ - 18), DOWN, 7, 7, onHull, function(b)
-				Cylinder(b, 8, 1.4, 0, 0.7, 0, "y", "paint")
-				Box(b, 6, 1, 2, 0, 1.2, 6, "glass")
+				Hatch(b, 8)
+				Box(b, 6, 1, 2, 0, 2.6, 5, "glass")
 			end)
 		end
 	end
