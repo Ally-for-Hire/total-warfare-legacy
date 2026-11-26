@@ -283,16 +283,18 @@ local function Span(outline, index)
 	return low, high
 end
 
---- A body drawn in two views and cut: the side outline { { z, y }, ... } across the plan outline { { x, z }, ... },
---- then each extra plane in cuts. Both outlines must be convex. nil when nothing is left.
-function Plates.Outlined(name, side, plan, cuts)
+--- A body drawn in views and cut, as a blueprint is: the side outline { { z, y }, ... } pushed across, the plan outline
+--- { { x, z }, ... } pushed up and the optional front outline { { x, y }, ... } pushed along, then each extra plane in
+--- cuts. Each outline must be convex. nil when nothing is left.
+function Plates.Outlined(name, views, cuts)
 	local planes = {}
-	OutlinePlanes(side, "z", "y", planes)
-	OutlinePlanes(plan, "x", "z", planes)
+	OutlinePlanes(views.side, "z", "y", planes)
+	OutlinePlanes(views.plan, "x", "z", planes)
+	if views.front then OutlinePlanes(views.front, "x", "y", planes) end
 	for _, plane in ipairs(cuts or {}) do planes[#planes + 1] = plane end
-	local x0, x1 = Span(plan, 1)
-	local y0, y1 = Span(side, 2)
-	local z0, z1 = Span(side, 1)
+	local x0, x1 = Span(views.plan, 1)
+	local y0, y1 = Span(views.side, 2)
+	local z0, z1 = Span(views.side, 1)
 	return Plates.Convex(name, planes, { x0 = x0 - 1, x1 = x1 + 1, y0 = y0 - 1, y1 = y1 + 1, z0 = z0 - 1, z1 = z1 + 1 })
 end
 

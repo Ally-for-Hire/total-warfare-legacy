@@ -2577,9 +2577,9 @@ do
 		"plates: a plane outside the box leaves it whole; one past it leaves nothing")
 	local square = { { 0, 0 }, { 0, 2 }, { 2, 2 }, { 2, 0 } }
 	local plan = { { -1, 0 }, { 1, 0 }, { 1, 2 }, { -1, 2 } }
-	local block = Plates.Outlined("block", square, plan)
-	local nosed = Plates.Outlined("nosed", { { 0, 0 }, { 2, 0 }, { 2, 1 }, { 1, 2 }, { 0, 2 } }, plan)
-	local arrow = Plates.Outlined("arrow", square, { { -1, 0 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { -1, 1 } })
+	local block = Plates.Outlined("block", { side = square, plan = plan })
+	local nosed = Plates.Outlined("nosed", { side = { { 0, 0 }, { 2, 0 }, { 2, 1 }, { 1, 2 }, { 0, 2 } }, plan = plan })
+	local arrow = Plates.Outlined("arrow", { side = square, plan = { { -1, 0 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { -1, 1 } } })
 	local function Sealed(body, faces, volume)
 		return body and #body.faces == faces and math.abs(Plates.Volume(body) - volume) < 1e-6 and Plates.OpenEdges(body) == 0
 	end
@@ -2591,10 +2591,12 @@ do
 	local plainSide = Plates.Profile(section)
 	section.front = { { 1, 0.5 } }
 	local pointed = Plates.Profile(section)
-	Check(Sealed(Plates.Outlined("plain", plainSide, long), 6, 80) and Plates.IsConvex(plainSide),
+	Check(Sealed(Plates.Outlined("plain", { side = plainSide, plan = long }), 6, 80) and Plates.IsConvex(plainSide),
 		"plates: a block with no cut points keeps square ends")
-	Check(Sealed(Plates.Outlined("pointed", pointed, long), 7, 68) and Plates.IsConvex(pointed),
+	Check(Sealed(Plates.Outlined("pointed", { side = pointed, plan = long }), 7, 68) and Plates.IsConvex(pointed),
 		"plates: one front point turns the front section into an upper and lower glacis meeting at the nose")
+	local leaning = Plates.Outlined("leaning", { side = square, plan = plan, front = { { -1, 0 }, { 1, 0 }, { 0.5, 2 }, { -0.5, 2 } } })
+	Check(Sealed(leaning, 6, 6), "plates: a front outline narrower at the top leans both sides in")
 end
 do
 	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
