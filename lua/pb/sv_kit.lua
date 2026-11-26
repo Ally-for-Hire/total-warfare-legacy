@@ -183,7 +183,7 @@ end
 local function Hatch(b, r)
 	Cylinder(b, r, 1.2, 0, 0.6, 0, "y", "dark")
 	Cylinder(b, r - 1.2, 1.2, 0, 1.8, 0, "y", "paint")
-	Box(b, 3, 1.4, 2.4, 0, 2.6, -(r - 2), "dark")
+	Box(b, 3, 1, 2.4, 0, 2, -(r - 2), "dark") -- low enough to pass under the gun
 end
 
 local function Gun(b, s, gy, gz, gunX, tier, east, class)
@@ -549,6 +549,14 @@ local function RearDoor(kit, s, troops)
 end
 
 -- A rear-engine western tank's exhaust louvres (Leopard 2, M1): a slatted grille either side of the rear plate.
+-- behind the driver's periscopes, or beside them where the turret's sweep leaves no room behind; fitted after the
+-- other fittings so it takes no one's place
+local function DriverHatch(kit, s)
+	local roofZ = s.roofZ
+	Fit(kit, "driver's hatch", { V(-42, FAR, roofZ - 24), V(-25, FAR, roofZ - 10), V(-59, FAR, roofZ - 10) }, DOWN, 7, 7,
+		{ hull = true }, function(b) Hatch(b, 7) end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -582,6 +590,7 @@ function Kit.Bodies(g, s, tier, plates)
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
+	if not g.unmanned then DriverHatch(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
