@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54 }, { 8, 12, 16 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local COAX_RADIUS, COAX_LENGTH, COAX_PORT, COAX_GAP = 0.6, 7, 3.2, 0.5
@@ -583,6 +584,16 @@ local function LiftingEyes(kit, s)
 	end
 end
 
+-- the infantry telephone: a small box with a handset door on the rear plate, outboard on the right
+local function InfantryPhone(kit, s)
+	local froms = {}
+	for i, out in ipairs(PHONE_OUTS) do froms[i] = V(s.W * out, s.Hy - PHONE_DROP, -FAR) end
+	Fit(kit, "infantry phone", froms, BACK_TO_FRONT, 3.5, 4.5, { hull = true }, function(b)
+		Box(b, 7, 3, 9, 0, 1.5, 0, "paint")
+		Box(b, 5.4, 0.6, 6, 0, 3.3, 0.6, "dark")
+	end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -620,6 +631,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if not g.unmanned then DriverHatch(kit, s) end
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
+	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
