@@ -872,6 +872,9 @@ function Kit.Bodies(g, s, tier, plates)
 		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east, g.class) end
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
+	if g.class == "spg" and s.gunX == 0 then -- the barrel's rest comes before the deck's other kit
+		TravelLock(kit, s, gy, PlateCaster(plates))
+	end
 	Fittings(kit, g, s, tier, gy)
 	if not g.unmanned then DriverHatch(kit, s) end
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
@@ -891,6 +894,5 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.class == "spg" then TurretSideDoors(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
-	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
 end
