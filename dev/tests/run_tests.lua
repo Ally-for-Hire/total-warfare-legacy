@@ -2575,6 +2575,26 @@ do
 		"plates: a slanted plane takes its corner off the cube and the body stays sealed")
 	Check(untouched and math.abs(Plates.Volume(untouched) - 8000) < 1e-6 and gone == nil,
 		"plates: a plane outside the box leaves it whole; one past it leaves nothing")
+	local square = { { 0, 0 }, { 0, 2 }, { 2, 2 }, { 2, 0 } }
+	local plan = { { -1, 0 }, { 1, 0 }, { 1, 2 }, { -1, 2 } }
+	local block = Plates.Outlined("block", square, plan)
+	local nosed = Plates.Outlined("nosed", { { 0, 0 }, { 2, 0 }, { 2, 1 }, { 1, 2 }, { 0, 2 } }, plan)
+	local arrow = Plates.Outlined("arrow", square, { { -1, 0 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { -1, 1 } })
+	local function Sealed(body, faces, volume)
+		return body and #body.faces == faces and math.abs(Plates.Volume(body) - volume) < 1e-6 and Plates.OpenEdges(body) == 0
+	end
+	Check(Sealed(block, 6, 8), "plates: a square side across a square plan is a sealed cube, whichever way the outline winds")
+	Check(Sealed(nosed, 7, 7), "plates: one cut point on the side outline takes the nose corner off")
+	Check(Sealed(arrow, 7, 6), "plates: a plan whose sides slant back to a point gives the arrow front")
+	local long = { { -1, 0 }, { 1, 0 }, { 1, 10 }, { -1, 10 } }
+	local section = { z0 = 0, z1 = 10, y0 = 0, y1 = 4, frontShare = 0.3, backShare = 0.2 }
+	local plainSide = Plates.Profile(section)
+	section.front = { { 1, 0.5 } }
+	local pointed = Plates.Profile(section)
+	Check(Sealed(Plates.Outlined("plain", plainSide, long), 6, 80) and Plates.IsConvex(plainSide),
+		"plates: a block with no cut points keeps square ends")
+	Check(Sealed(Plates.Outlined("pointed", pointed, long), 7, 68) and Plates.IsConvex(pointed),
+		"plates: one front point turns the front section into an upper and lower glacis meeting at the nose")
 end
 do
 	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
