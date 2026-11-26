@@ -239,6 +239,11 @@ for i, pick in ipairs(PICKS) do
 		local list = {}
 		for class, n in pairs(counts) do list[#list + 1] = class .. " x" .. n end
 		Say("%s seed %d tier %d: %s", pick.class, pick.seed, pick.tier, table.concat(list, ", "))
+		local buried = {} -- a prop lit from an origin inside the world draws black
+		for _, e in ipairs(made) do
+			if bit.band(util.PointContents(e:GetPos()), CONTENTS_SOLID) ~= 0 then buried[#buried + 1] = e:GetClass() .. " " .. e:EntIndex() end
+		end
+		Say("%s origins in the world: %s", pick.class, #buried > 0 and table.concat(buried, ", ") or "none")
 		-- what each turret drive carries (ACF moves a drive's children onto its rotator)
 		for _, e in ipairs(made) do
 			if e:GetClass() == "acf_turret" then
