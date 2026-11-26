@@ -311,7 +311,11 @@ function Layout.Fit(genome, tier)
 	cur, bad, worst, shape, parts = Grow(cur, tier, Misfit, moved)
 	if bad == 0 then cur, bad, worst, shape, parts = Grow(cur, tier, MisfitAll, moved) end
 	if bad > 0 then return cur, shape, parts, "did not fit: " .. (worst and worst.name or "?") end
-	for key, dir in pairs(moved) do
+	local movedKeys = {} -- in a fixed order: pairs() order differs between runs, and the settle depends on it
+	for key in pairs(moved) do movedKeys[#movedKeys + 1] = key end
+	table.sort(movedKeys)
+	for _, key in ipairs(movedKeys) do
+		local dir = moved[key]
 		while true do
 			local trial = {}
 			for k, v in pairs(cur) do trial[k] = v end
