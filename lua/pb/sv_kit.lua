@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local TROOP_HATCH_W, TROOP_HATCH_D, TROOP_HATCH_OUT, TROOP_HATCH_BACKS = 16, 20, 0.3, { 30, 38, 22, 46 }
 local VANE_SHARE, VANE_DEPTH, VANE_BACKS = 0.7, 12, { 8, 10, 12, 14, 6 }
 local VENT_RADIUS, VENT_SPOTS = 4.5, { { 0, 14 }, { -0.35, 14 }, { 0.35, 14 }, { 0, 24 }, { -0.35, 24 } }
 local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
@@ -702,6 +703,23 @@ local function TrimVane(kit, s)
 	end)
 end
 
+-- the troop compartment's roof hatches, one each side of the centreline: a framed lid with two hinges and a handle
+local function TroopHatches(kit, s)
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for i, back in ipairs(TROOP_HATCH_BACKS) do froms[i] = V(side * s.W * TROOP_HATCH_OUT, FAR, s.z0 + back) end
+		Fit(kit, (side > 0 and "right" or "left") .. " troop hatch", froms, DOWN, TROOP_HATCH_W / 2, TROOP_HATCH_D / 2, { hull = true },
+			function(b)
+				Box(b, TROOP_HATCH_W, 0.8, TROOP_HATCH_D, 0, 0.4, 0, "dark")
+				Box(b, TROOP_HATCH_W - 2, 0.8, TROOP_HATCH_D - 2, 0, 1.2, 0, "paint")
+				for _, z in ipairs({ -TROOP_HATCH_D / 3, TROOP_HATCH_D / 3 }) do
+					Box(b, 2, 1.6, 3, -side * (TROOP_HATCH_W / 2 - 1), 1.4, z, "dark") -- hinges on the inboard edge
+				end
+				Box(b, 5, 1, 1, side * (TROOP_HATCH_W / 2 - 4), 2, 0, "steel") -- the handle, low enough to pass under the gun
+			end)
+	end
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -746,6 +764,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if g.class == "ifv" or g.class == "apc" then TrimVane(kit, s) end
+	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
