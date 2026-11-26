@@ -475,9 +475,14 @@ local function Fittings(kit, g, s, tier, gy)
 			Cylinder(b, 1, 9, 0, 4.5, 0, "y", "steel")
 			Box(b, 3.6, 1.6, 1.6, 0, 9.6, 0, "steel")
 		end)
-		Fit(kit, "air-recognition panel", Top(2, turret.zr + 17), DOWN, 10, 7, onTurret, function(b)
-			Box(b, 22, 0.5, 16, 0, 0.25, 0, "panel")
-		end)
+		local function Panel(b) Box(b, 22, 0.5, 16, 0, 0.25, 0, "panel") end
+		local before = kit.placed
+		Fit(kit, "air-recognition panel", Top(2, turret.zr + 17), DOWN, 10, 7, onTurret, Panel)
+		if kit.placed == before then -- a turret too small for it: the hull roof behind the turret
+			local turretMiss = #kit.dropped
+			Fit(kit, "air-recognition panel", { V(0, FAR, z0 + 14), V(0, FAR, z0 + 24), V(0, FAR, z0 + 34) }, DOWN, 10, 7, onHull, Panel)
+			if kit.placed > before then table.remove(kit.dropped, turretMiss) end
+		end
 		Fit(kit, "bustle basket", { V(0, s.TurY + turret.h * 0.55, -FAR) }, BACK_TO_FRONT, 22, 6, anywhere, function(b)
 			Box(b, 54, 16, 1, 0, 8, -8, "steel")
 			for _, z in ipairs({ -8, 4 }) do Box(b, 54, 1, 1, 0, 16, z, "steel") end
