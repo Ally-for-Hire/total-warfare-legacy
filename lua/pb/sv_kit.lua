@@ -490,14 +490,17 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 	end
 	if tier >= 2 and not west then
-		for _, side in ipairs({ -1, 1 }) do
-			Fit(kit, (side > 0 and "right" or "left") .. " fuel drum", { V(side * 14, s.Hy - 13, -FAR) }, BACK_TO_FRONT, 10, 7, onHull,
-				function(b)
-					Box(b, 21, 2, 2, 0, 1, -6, "steel")
-					Box(b, 21, 2, 2, 0, 1, 6, "steel")
-					Cylinder(b, 8.5, 21, 0, 10.5, 0, "x", "low")
-					for _, x in ipairs({ -6, 6 }) do Cylinder(b, 8.8, 1.2, x, 10.5, 0, "x", "steel") end
-				end)
+		local troopDoor = g.deckFront and (g.class == "ifv" or g.class == "apc") -- its rear is the troops' way out
+		if not troopDoor then
+			for _, side in ipairs({ -1, 1 }) do
+				Fit(kit, (side > 0 and "right" or "left") .. " fuel drum", { V(side * 14, s.Hy - 13, -FAR) }, BACK_TO_FRONT, 10, 7, onHull,
+					function(b)
+						Box(b, 21, 2, 2, 0, 1, -6, "steel")
+						Box(b, 21, 2, 2, 0, 1, 6, "steel")
+						Cylinder(b, 8.5, 21, 0, 10.5, 0, "x", "low")
+						for _, x in ipairs({ -6, 6 }) do Cylinder(b, 8.8, 1.2, x, 10.5, 0, "x", "steel") end
+					end)
+			end
 		end
 		-- along the upper hull sides above the tracks, from the ring back: stowage boxes, then external fuel tanks (T-72)
 		for _, side in ipairs({ -1, 1 }) do
@@ -517,10 +520,12 @@ local function Fittings(kit, g, s, tier, gy)
 					end)
 			end
 		end
-		Fit(kit, "unditching log", { V(0, s.Hy - 37, -FAR) }, BACK_TO_FRONT, 20, 3.5, onHull, function(b)
-			Cylinder(b, 4, 46, 0, 5, 0, "x", "wood")
-			for _, x in ipairs({ -18, 18 }) do Box(b, 2, 5.5, 9.5, x, 2.75, 0, "steel") end
-		end)
+		if not troopDoor then
+			Fit(kit, "unditching log", { V(0, s.Hy - 37, -FAR) }, BACK_TO_FRONT, 20, 3.5, onHull, function(b)
+				Cylinder(b, 4, 46, 0, 5, 0, "x", "wood")
+				for _, x in ipairs({ -18, 18 }) do Box(b, 2, 5.5, 9.5, x, 2.75, 0, "steel") end
+			end)
+		end
 		Fit(kit, "searchlight", Top(rw * 0.55, turret.zc + 14), DOWN, 4.5, 4.5, onTurret, function(b)
 			Box(b, 4, 7, 4, 0, 3.5, 0, "steel")
 			Cylinder(b, 4.6, 6, 0, 9.5, 0, "z", "dark")
