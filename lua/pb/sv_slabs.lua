@@ -24,6 +24,8 @@ local function PropOf(bodyName)
 	if TURRET_BODIES[bodyName] or bodyName:find("^wedge") then return "turret" end
 	return "hull"
 end
+--- The moving part a body belongs to: "turret" or "hull" (the look groups its meshes the same way).
+Slabs.PartOf = PropOf
 
 local function Dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 local function Cross(a, b) return { x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x } end

@@ -197,7 +197,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
 | `lua/pb/dev/only_tb23.lua` | Dev only: roster = test beds 2 and 3 (4 off) to judge them alone. |
 | `lua/pb/dev/probe_chassis.lua` | Dev probe (G8 step 3b; pb_live_report chassis): build a generated tank, paste it, report what ACF and physics make of it. |
-| `lua/pb/dev/probe_chassis_show.lua` | Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their armour made visible (it is... |
+| `lua/pb/dev/probe_chassis_show.lua` | Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their prop2mesh look (the armour... |
 | `lua/pb/dev/smoke_buy.lua` | Dev only: why bases are not buying vehicles. |
 | `lua/pb/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript pb/dev/smoke_features.lua` on the server. |
 | `lua/pb/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |
@@ -253,6 +253,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
 | `lua/pb/sv_layout.lua` | Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its recoil path, powerpack,... |
+| `lua/pb/sv_look.lua` | Look (VEHICLE_GEN.md G8, step 4): what a generated vehicle shows. |
 | `lua/pb/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
 | `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |

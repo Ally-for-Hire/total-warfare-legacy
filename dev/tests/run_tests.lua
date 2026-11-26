@@ -2754,6 +2754,64 @@ do
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
+-- Look (VEHICLE_GEN.md G8, step 4): the plate bodies as prop2mesh OBJ text, one mesh per moving part.
+dofile(Root .. "lua/pb/sv_look.lua")
+do
+	local Style, Layout, Plates, Slabs, Look = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Look
+	local inward, badFace, badOrder, largest = 0, 0, 0, 0
+	-- An OBJ text read back: its vertices and its faces (vertex numbers).
+	local function Read(obj)
+		local vertices, faces = {}, {}
+		for line in obj:gmatch("[^\n]+") do
+			local x, y, z = line:match("^v (%S+) (%S+) (%S+)$")
+			if x then vertices[#vertices + 1] = { x = tonumber(x), y = tonumber(y), z = tonumber(z) } end
+			if line:sub(1, 2) == "f " then
+				local ids = {}
+				for id in line:sub(3):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+				faces[#faces + 1] = ids
+			end
+		end
+		return vertices, faces
+	end
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 20 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local bodies = Plates.Mesh(Style.Shape(design, tier))
+				local parts = Look.Parts(bodies)
+				if parts[1].part ~= "hull" then badOrder = badOrder + 1 end
+				for _, part in ipairs(parts) do
+					largest = math.max(largest, #part.obj)
+					local vertices, faces = Read(part.obj)
+					-- the OBJ's faces follow the bodies' faces in order, so each drawn normal meets its face's outward one
+					local k = 0
+					for _, body in ipairs(bodies) do
+						if Slabs.PartOf(body.name) == part.part then
+							for _, face in ipairs(body.faces) do
+								k = k + 1
+								local ids, outward = faces[k] or {}, Slabs.ToDupe(face.normal)
+								if #ids < 3 or #ids > 256 then badFace = badFace + 1 end
+								-- every triangle of prop2mesh's fan faces outward (or is a sliver: corners in line)
+								for i = 2, #ids - 1 do
+									local a, b, c = vertices[ids[1]], vertices[ids[i]], vertices[ids[i + 1]]
+									if not (a and b and c) then badFace = badFace + 1 break end
+									local drawn = Look.DrawnNormal(a, b, c)
+									if drawn.x * outward.x + drawn.y * outward.y + drawn.z * outward.z < -1e-6 then inward = inward + 1 end
+								end
+							end
+						end
+					end
+					if k ~= #faces then badFace = badFace + 1 end
+				end
+			end
+		end
+	end
+	Check(inward == 0, "look: every triangle prop2mesh draws faces outward (" .. inward .. " inward)")
+	Check(badFace == 0, "look: one OBJ face per plate, on real vertices, at most 256 corners (" .. badFace .. " bad)")
+	Check(badOrder == 0, "look: the hull's mesh comes first")
+	Check(largest < 60000, "look: a part's OBJ text stays small (largest " .. largest .. " bytes)")
+end
+
 Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

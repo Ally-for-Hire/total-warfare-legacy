@@ -1,7 +1,7 @@
 -- Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their
--- armour made visible (it is alpha 0 until the prop2mesh look exists), and the first player stood looking at them.
+-- prop2mesh look (the armour stays invisible, as on a real vehicle), and the first player stood looking at them.
 local function Say(...) print("[PBCH] " .. string.format(...)) end
-for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
+for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_chassis" }) do include("pb/" .. name .. ".lua") end
 local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
 
 local probe = PB.ChassisProbe
@@ -14,9 +14,6 @@ local function Shoot(n)
 	local eye = centre + VIEWS[n]
 	ply:SetMoveType(MOVETYPE_NOCLIP)
 	ply:DrawViewModel(false)
-	-- starfall_prop draws its mesh in models/wireframe (in the paint colour). Swapping in a solid material from Lua drew
-	-- nothing at all (tried 2026-11-25); the real look is prop2mesh's, so the wireframe stays for these previews.
-	ply:SendLua([[for _,e in ipairs(ents.FindByClass("starfall_prop")) do e.Material=e.DefaultMaterial end]])
 	ply:SetPos(eye - Vector(0, 0, 64))
 	ply:SetEyeAngles((centre - eye):Angle())
 	timer.Simple(1.5, function()
@@ -30,7 +27,6 @@ for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
 local PICKS = { { class = "tank", seed = 5, tier = 3 }, { class = "ifv", seed = 11, tier = 2 }, { class = "spg", seed = 3, tier = 3 } }
-local PAINT = { Color(120, 128, 92), Color(150, 136, 104), Color(96, 110, 120) }
 local GAP = 260
 
 local spawn = ents.FindByClass("info_player_start")[1]
@@ -39,7 +35,8 @@ local centre
 for i, pick in ipairs(PICKS) do
 	local design = Layout.Fit(Style.Vehicle(pick.seed, { class = pick.class }), 2)
 	local shape = Style.Shape(design, pick.tier)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))))
+	local bodies = Plates.Mesh(shape)
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))), PB.Look.Parts(bodies))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
 	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
 	local made = hit.Hit and PB.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))
@@ -48,7 +45,6 @@ for i, pick in ipairs(PICKS) do
 		for _, e in ipairs(made) do
 			probe.Ents[#probe.Ents + 1] = e
 			counts[e:GetClass()] = (counts[e:GetClass()] or 0) + 1
-			if e:GetClass() == "starfall_prop" then e:SetRenderMode(RENDERMODE_NORMAL) e:SetColor(PAINT[i]) end
 		end
 		local list = {}
 		for class, n in pairs(counts) do list[#list + 1] = class .. " x" .. n end

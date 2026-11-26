@@ -147,8 +147,9 @@ local function Axis(wheelId)
 end
 
 --- The whole vehicle as a dupe table: { Entities, Constraints }. The baseplate is entity 1; armour props (Slabs.PropSpecs)
---- are parented to it. Without the track template (a server without ACF's public dupes) it has no track.
-function Chassis.Dupe(spec, armourSpecs)
+--- and the look's meshes (Look.Parts) are parented to it. Without the track template (a server without ACF's public
+--- dupes) it has no track.
+function Chassis.Dupe(spec, armourSpecs, lookParts)
 	local entities, constraints = { Baseplate(spec.plate) }, {}
 	for _, wheel in ipairs(spec.wheels) do
 		entities[#entities + 1] = Wheel(wheel)
@@ -156,5 +157,6 @@ function Chassis.Dupe(spec, armourSpecs)
 	end
 	entities[#entities + 1] = Track(spec.track, spec.plate.pos)
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = PB.Slabs.DupeEntity(armour, 1) end
+	for _, part in ipairs(lookParts or {}) do entities[#entities + 1] = PB.Look.DupeEntity(part, 1) end
 	return { Entities = entities, Constraints = constraints }
 end
