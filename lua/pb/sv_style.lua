@@ -206,6 +206,8 @@ end
 -- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
 -- the gun 0.25-0.42 past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
+local WESTERN_LENGTH = 300 -- the least hull length of a western tank, about 7.6 m (Leopard 2 7.72 m, Abrams 7.93 m)
+local EASTERN_LENGTH = 272 -- and of an eastern dome tank, about 6.9 m (T-72, T-90)
 local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
@@ -220,10 +222,12 @@ local STERN_RISE_MAX = 11 -- keeps the rear powerpack inside (14 does not fit ev
 --- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
 --- longer than real guns reach past the nose.
 function Style.Proportion(g)
+	local dome = g.tt == "dome"
+	g.z0 = min(g.z0, g.z1 - (dome and EASTERN_LENGTH or WESTERN_LENGTH)) -- a longer hull grows at the back
 	local length = g.z1 - g.z0
 	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
 	g.zc = g.z1 - ringShare * length
-	g.tH = g.tH * TURRET_TALLER
+	if not dome then g.tH = g.tH * TURRET_TALLER end -- a cast dome stays low
 	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
 	g.belly = Style.GROUND + CLEARANCE
 	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
@@ -236,8 +240,8 @@ function Style.Proportion(g)
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 	g.lowerGlacis = LOWER_GLACIS
 	g.sternKick = STERN_KICK
-	g.sweptBack = g.tt == "dome"
-	g.undercut = g.tt ~= "dome"
+	g.sweptBack = dome
+	g.undercut = not dome
 end
 
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
