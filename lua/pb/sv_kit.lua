@@ -176,7 +176,7 @@ local function Fit(kit, name, froms, dir, fx, fz, rules, build)
 	kit.placed = kit.placed + 1
 end
 
-local function Gun(b, s, gy, gz, gunX, tier, east, brake)
+local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	local bl, turret = s.barrel, s.T
 	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
 	local halfW, halfH = s.mant / 2, turret.h * 0.31
@@ -187,14 +187,13 @@ local function Gun(b, s, gy, gz, gunX, tier, east, brake)
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
 	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
-	if not east and tier >= 2 and not brake then -- the muzzle reference sensor on top, behind the muzzle ring
-		Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark")
-	end
-	if not east and tier >= 2 then
+	local mainGun = class == "tank" and not east and tier >= 2 -- a western MBT gun: thermal sleeve and muzzle sensor
+	if mainGun then
+		Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark") -- the muzzle reference sensor, behind the muzzle ring
 		for _, at in ipairs(SLEEVE_BANDS) do Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel") end
 	end
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
-	if brake then
+	if class == "spg" then
 		Cylinder(b, r * 1.3, BRAKE_LENGTH, gunX, gy, gz + bl - BRAKE_LENGTH / 2, "z", "steel")
 		for _, back in ipairs({ BAFFLE_THICK / 2, BRAKE_LENGTH - BAFFLE_THICK / 2 }) do
 			Cylinder(b, r * BAFFLE_WIDTH, BAFFLE_THICK, gunX, gy, gz + bl - back, "z", "steel")
@@ -553,9 +552,9 @@ function Kit.Bodies(g, s, tier, plates)
 	local kit = { ctx = PB.Mount.Context({}, keep, sweep, PlateCaster(plates)), bodies = {}, dropped = {}, placed = 0 }
 
 	local gun = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "gun" } -- elevates on its own (the trunnion)
-	local east, brake = g.kit == "east", g.class == "spg"
-	if s.gunX == 0 then Gun(gun, s, gy, gz, 0, tier, east, brake) else
-		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east, brake) end
+	local east = g.kit == "east"
+	if s.gunX == 0 then Gun(gun, s, gy, gz, 0, tier, east, g.class) else
+		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east, g.class) end
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
