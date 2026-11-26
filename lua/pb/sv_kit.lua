@@ -12,6 +12,8 @@ local sin, cos, pi, abs, max, min, floor, sqrt = math.sin, math.cos, math.pi, ma
 local SIDES = 10 -- a cylinder's sides
 local DOWN, BACK_TO_FRONT, FRONT_TO_BACK = { x = 0, y = -1, z = 0 }, { x = 0, y = 0, z = 1 }, { x = 0, y = 0, z = -1 }
 local FAR = 400 -- rays start this far out
+-- Engine deck grilles: louvres over the powerpack, sized from the hull (most of a real engine deck is grilles)
+local GRILLE_WIDTH, GRILLE_LENGTH, GRILLE_LENGTH_MAX, GRILLE_SLAT = 0.6, 0.14, 44, 4.4
 local INSIDE_TOLERANCE = 1e-4
 
 local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -258,10 +260,20 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 12, 1.4, 0.6, 0, 1.3, 3.6, "glass")
 			end)
 	end
-	Fit(kit, "engine deck grilles", Top(0, z0 + 20), DOWN, 26, 9, onHull, function(b)
-		Box(b, 54, 0.6, 19, 0, 0.3, 0, "dark")
-		for i = 0, 3 do Box(b, 50, 0.5, 2.4, 0, 0.85, -6.6 + i * 4.4, "steel") end
-	end)
+	-- over a rear powerpack across the back deck; over a nose one on the glacis beside the driver (the right), fitted
+	-- last there so the headlights, tow cable and glacis bricks keep their places
+	local grilleLength = min(GRILLE_LENGTH_MAX, GRILLE_LENGTH * (z1 - z0))
+	local grilleWidth = GRILLE_WIDTH * hullW * (g.deckFront and 1 or 2)
+	local function Grilles(froms)
+		Fit(kit, "engine deck grilles", froms, DOWN, grilleWidth / 2 - 1, grilleLength / 2 - 1, onHull, function(b)
+			Box(b, grilleWidth, 0.6, grilleLength, 0, 0.3, 0, "dark")
+			local slats = floor(grilleLength / GRILLE_SLAT)
+			for i = 0, slats - 1 do
+				Box(b, grilleWidth - 4, 0.5, 2.4, 0, 0.85, (i - (slats - 1) / 2) * GRILLE_SLAT, "steel")
+			end
+		end)
+	end
+	if not g.deckFront then Grilles(Top(0, z0 + 12 + grilleLength / 2)) end
 	Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
 		Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
 	end)
@@ -401,6 +413,12 @@ local function Fittings(kit, g, s, tier, gy)
 				end
 			end
 		end
+	end
+	if g.deckFront then
+		local x, glacisTop = hullW * 0.45, roofZ + grilleLength / 2 + 2
+		local roofFront = roofZ - grilleLength / 2 - 4 -- else on the roof behind the glacis, as on most IFVs
+		Grilles({ V(x, FAR, glacisTop), V(x, FAR, glacisTop + 10), V(x * 0.8, FAR, glacisTop + 20), V(x, FAR, roofFront),
+			V(x * 0.8, FAR, roofFront - 12) })
 	end
 end
 
