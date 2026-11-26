@@ -242,6 +242,7 @@ function Style.Proportion(g)
 	g.sternKick = STERN_KICK
 	g.sweptBack = dome
 	g.castDome = dome
+	g.deckOnRoof = true
 	g.undercut = not dome
 end
 
@@ -436,8 +437,10 @@ function Style.Shape(g, tier)
 	local deck = tier >= 1 and Gene(g, "deck") or 0
 	if deck > 0 then
 		local len, deckW = Gene(g, "deckLen"), hW - sideInset - 4
-		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis
-			Vol("deck", frontZ + 2, min(z1 - 10, frontZ + 2 + len), 0, deckW, hy, hy + deck)
+		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis (onto it but
+			-- for deckOnRoof, which keeps the deck on the flat roof)
+			local deckEnd = g.deckOnRoof and z1 - glacisLen or z1 - 10
+			Vol("deck", frontZ + 2, min(deckEnd, frontZ + 2 + len), 0, deckW, hy, hy + deck)
 		else
 			Vol("deck", z0 + 15, z0 + 15 + len, 0, deckW, hy, hy + deck)
 		end
