@@ -396,7 +396,7 @@ local function Fittings(kit, g, s, tier, gy)
 					for i = 0, 3 do Cylinder(b, 1.4, 7, -4.5 + i * 3, 4.5, 0, "y", "paint") end
 				end
 			end)
-			if west and not turret.dome and tier >= 2 then
+			if west and not turret.dome and tier >= 2 and not (g.class == "ifv" and side < 0) then -- an IFV's left side carries its missiles
 				local binY, binH = s.TurY + turret.h * 0.45, turret.h * SIDE_BIN_HEIGHT
 				local froms = {}
 				for i, back in ipairs({ 26, 34, 20 }) do froms[i] = V(side * FAR, binY, turret.zr + back) end
@@ -739,6 +739,32 @@ local function FiringPorts(kit, s)
 	end
 end
 
+-- an IFV's anti-tank missiles: a western twin launcher box folded against the turret's left side, or an eastern
+-- launch tube on a bracket on the turret roof
+local function MissileLauncher(kit, s, west)
+	local turret = s.T
+	if west then
+		local froms = {}
+		for _, up in ipairs({ 0.5, 0.3, 0.7 }) do
+			for _, q in ipairs({ -26, -34, -18 }) do froms[#froms + 1] = V(-FAR, s.TurY + turret.h * up, turret.zc + q) end
+		end
+		Fit(kit, "missile launcher", froms, V(1, 0, 0), 11, 4, {}, function(b)
+			Box(b, 22, 6, 8, 0, 3, 0, "paint")
+			for _, y in ipairs({ -2, 2 }) do Cylinder(b, 1.7, 1, 11, 3, y, "z", "dark") end -- the tube mouths
+		end)
+	else
+		local froms = {}
+		for _, x in ipairs({ -0.45, 0, 0.2 }) do
+			for _, q in ipairs({ -22, -30 }) do froms[#froms + 1] = V(turret.rw * x, FAR, turret.zc + q) end
+		end
+		Fit(kit, "missile launcher", froms, DOWN, 3, 12, { minY = s.TurY + turret.h - 5 }, function(b)
+			Box(b, 2, 5, 2, 0, 2.5, 0, "dark") -- the bracket
+			Cylinder(b, 2.6, 30, 0, 7.5, 2, "z", "paint")
+			Cylinder(b, 2.9, 1.2, 0, 7.5, 16.4, "z", "dark") -- the front cap
+		end)
+	end
+end
+
 -- the amphibious trim vane folded flat on the glacis: a wide plate with a stiffening rib and two hinges
 local function TrimVane(kit, s)
 	local width, froms = s.W * 2 * VANE_SHARE, {}
@@ -812,6 +838,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if g.class == "ifv" or g.class == "apc" then TrimVane(kit, s) end
 	if g.class == "ifv" then FiringPorts(kit, s) end
+	if g.class == "ifv" and tier >= 2 then MissileLauncher(kit, s, g.kit ~= "east") end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
