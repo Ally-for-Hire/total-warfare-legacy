@@ -212,6 +212,7 @@ function Style.Proportion(g)
 	g.tF, g.tR = g.tF * grow, g.tR * grow
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 	g.lowerGlacis = LOWER_GLACIS
+	g.sweptBack = g.tt == "dome"
 end
 
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
@@ -245,6 +246,9 @@ end
 local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MIN_VOL = 3
 
+-- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
+-- in to the front ({ share of tR or tF from the ring, share of the width }).
+local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
 local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
 local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
 
@@ -301,7 +305,9 @@ function Style.Shape(g, tier)
 			ringW = turW * 0.9
 		else
 			local profile
-			if tier == 1 then
+			if g.sweptBack then
+				profile = SWEPT_BACK
+			elseif tier == 1 then
 				profile = { { -1, 0.48 }, { -0.55, 0.94 }, { 0.5, 0.94 }, { 1, 0.45 } }
 			else
 				profile = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
