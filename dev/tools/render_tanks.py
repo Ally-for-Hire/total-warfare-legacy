@@ -4,7 +4,8 @@ Each cell: a three-quarter view from the front left above a side view from the l
 (painter's order, back faces dropped) with the running gear as a track loop and road wheel discs.
 Run from the addon root:
     luajit dev/tools/render_tanks.lua tanks.json tank 3 1-12
-    python dev/tools/render_tanks.py tanks.json sheet.png
+    python dev/tools/render_tanks.py tanks.json sheet.png [rear]
+"rear" draws the three-quarter view from the back right instead, for the stern, bustle and rear kit.
 """
 import json
 import math
@@ -14,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 CELL_W, CELL_H, COLUMNS = 520, 440, 4
 THREE_QUARTER = (1.0, -0.42, -1.0)  # view direction: from the front left, a little above
+REAR_QUARTER = (-1.0, -0.42, 1.0)  # from the back right, a little above
 SIDE = (1.0, 0.0, 0.0)  # from the left
 LIGHT = (-0.45, 0.85, 0.55)
 BACKGROUND, GROUND_LINE, RUBBER, WHEEL = (214, 216, 210), (150, 150, 140), (38, 38, 36), (70, 72, 66)
@@ -132,7 +134,7 @@ def draw_view(draw, vehicle, direction, box):
         draw.line([(x0, oy - ground * scale), (x1, oy - ground * scale)], fill=GROUND_LINE)
 
 
-def main(json_path, png_path):
+def main(json_path, png_path, quarter=THREE_QUARTER):
     vehicles = json.load(open(json_path))
     rows = math.ceil(len(vehicles) / COLUMNS)
     sheet = Image.new("RGB", (CELL_W * COLUMNS, CELL_H * rows), BACKGROUND)
@@ -140,7 +142,7 @@ def main(json_path, png_path):
     font = ImageFont.load_default()
     for i, vehicle in enumerate(vehicles):
         cx, cy = (i % COLUMNS) * CELL_W, (i // COLUMNS) * CELL_H
-        draw_view(draw, vehicle, THREE_QUARTER, (cx + 6, cy + 18, cx + CELL_W - 6, cy + CELL_H * 0.64))
+        draw_view(draw, vehicle, quarter, (cx + 6, cy + 18, cx + CELL_W - 6, cy + CELL_H * 0.64))
         draw_view(draw, vehicle, SIDE, (cx + 6, cy + CELL_H * 0.64, cx + CELL_W - 6, cy + CELL_H - 6))
         draw.text((cx + 8, cy + 4), "seed %d: %s" % (vehicle["seed"], vehicle["ref"][:70]), fill=(40, 40, 40), font=font)
     sheet.save(png_path)
@@ -148,4 +150,4 @@ def main(json_path, png_path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], REAR_QUARTER if sys.argv[3:] == ["rear"] else THREE_QUARTER)
