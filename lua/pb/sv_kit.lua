@@ -35,6 +35,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
+local COAX_RADIUS, COAX_LENGTH, COAX_PORT, COAX_GAP = 0.6, 7, 3.2, 0.5
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -196,6 +197,13 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 		{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
 			V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
+	-- the coaxial MG in the mantlet face's upper outboard corner, clear of the collar
+	local coaxX, coaxY = halfW - inset - COAX_PORT / 2, halfH - inset - COAX_PORT / 2
+	if (class == "tank" or class == "ifv") and sqrt(coaxX ^ 2 + coaxY ^ 2) > r * COLLAR_WIDTH + COAX_PORT / 2 + COAX_GAP then
+		local x = gunX + (gunX < 0 and -coaxX or coaxX)
+		Box(b, COAX_PORT, COAX_PORT, 1, x, gy + coaxY, front + 0.5, "dark")
+		Cylinder(b, COAX_RADIUS, COAX_LENGTH, x, gy + coaxY, front + COAX_LENGTH / 2, "z", "dark")
+	end
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
 	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
 	local mainGun = class == "tank" and not east and tier >= 2 -- a western MBT gun: thermal sleeve and muzzle sensor
