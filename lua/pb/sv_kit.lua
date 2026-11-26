@@ -412,12 +412,23 @@ local function Fittings(kit, g, s, tier, gy)
 			end
 			if not turret.dome or side < 0 then
 				local froms = turret.dome and { V(0, FAR, turret.zc - 24) } or { V(side * (turret.rearW - 7), FAR, turret.zr + 9),
-					V(side * (turret.rearW - 12), FAR, turret.zr + 14) }
+					V(side * (turret.rearW - 12), FAR, turret.zr + 14),
+					V(side * (turret.rearW - 22), FAR, turret.zr + 10),
+					V(side * (turret.rearW - 4), FAR, turret.zr + 22), V(side * (turret.rearW - 34), FAR, turret.zr + 10) }
 				local tall = side > 0 and 40 or 56
-				Fit(kit, sd .. " antenna", froms, DOWN, 2, 2, onTurret, function(b)
+				local function Antenna(b)
 					Cylinder(b, 2, 4, 0, 2, 0, "y", "dark")
 					Cylinder(b, 0.45, tall, 0, 4 + tall / 2, 0, "y", "dark")
-				end)
+				end
+				local before = kit.placed
+				Fit(kit, sd .. " antenna", froms, DOWN, 2, 2, onTurret, Antenna)
+				if kit.placed == before then -- no room on the turret: the hull roof's rear corner
+					local hullFroms = {}
+					for i, q in ipairs({ 8, 14, 20 }) do hullFroms[i] = V(side * (hullW - 8), FAR, z0 + q) end
+					local turretMiss = #kit.dropped
+					Fit(kit, sd .. " antenna", hullFroms, DOWN, 2, 2, onHull, Antenna)
+					if kit.placed > before then table.remove(kit.dropped, turretMiss) end
+				end
 			end
 			local binH = min(5, gy - 5.6 - s.Hy)
 			if west and binH >= 2.4 then
