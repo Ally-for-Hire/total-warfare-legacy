@@ -301,7 +301,8 @@ local function Fittings(kit, g, s, tier, gy)
 		Box(b, 7, 4, 0.6, 0, 3.4, 4.1, "glass")
 	end)
 	if not g.unmanned then
-		Fit(kit, "driver's periscopes", { V(-42, FAR, roofZ - 9), V(-42, FAR, roofZ - 20), V(-24, FAR, roofZ - 9) }, DOWN, 7, 3.5, onHull,
+		Fit(kit, "driver's periscopes", { V(-42, FAR, roofZ - 9), V(-42, FAR, roofZ - 20), V(-24, FAR, roofZ - 9),
+			V(-42, FAR, roofZ + 6), V(-42, FAR, roofZ + 14) }, DOWN, 7, 3.5, onHull,
 			function(b)
 				Box(b, 14, 2.2, 7, 0, 1.1, 0, "dark")
 				Box(b, 12, 1.4, 0.6, 0, 1.3, 3.6, "glass")
