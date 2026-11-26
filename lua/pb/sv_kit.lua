@@ -31,6 +31,9 @@ local DOOR_WIDTH, DOOR_HEIGHT, DOOR_DROP, DOOR_XS = 30, 24, 22, { 0, 16, -16 }
 local RAMP_WIDTH, RAMP_HEIGHT = 46, 30 -- an infantry carrier's troop ramp, centred, tried before the door
 -- an eastern glacis splash guard: a low V ridge, point forward; each arm's length and its angle off straight ahead
 local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
+-- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
+-- roof and how far out (of the hull's half-width) each sits
+local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -545,6 +548,20 @@ local function RearDoor(kit, s, troops)
 	Door("rear door", froms, DOOR_WIDTH, DOOR_HEIGHT)
 end
 
+-- A rear-engine western tank's exhaust louvres (Leopard 2, M1): a slatted grille either side of the rear plate.
+local function RearLouvres(kit, s)
+	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
+	for _, side in ipairs({ -1, 1 }) do
+		Fit(kit, (side > 0 and "right" or "left") .. " exhaust louvres", { V(side * s.W * LOUVRE_OUT, s.Hy - LOUVRE_DROP, -FAR) },
+			BACK_TO_FRONT, LOUVRE_WIDTH / 2, LOUVRE_HEIGHT / 2, { hull = true }, function(b)
+				Box(b, LOUVRE_WIDTH, 0.8, LOUVRE_HEIGHT, 0, 0.4, 0, "dark")
+				for i = 0, slats - 1 do
+					Box(b, LOUVRE_WIDTH - 3, 1.2, 1.6, 0, 1.1, (i - (slats - 1) / 2) * LOUVRE_SLAT, "steel")
+				end
+			end)
+	end
+end
+
 function Kit.Bodies(g, s, tier, plates)
 	local turret = s.T
 	local gy, gz = PB.Style.GunPivot(s).y, turret.zf + 7
@@ -565,6 +582,7 @@ function Kit.Bodies(g, s, tier, plates)
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
+	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
