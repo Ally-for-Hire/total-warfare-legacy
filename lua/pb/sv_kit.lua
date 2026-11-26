@@ -14,6 +14,8 @@ local DOWN, BACK_TO_FRONT, FRONT_TO_BACK = { x = 0, y = -1, z = 0 }, { x = 0, y 
 local FAR = 400 -- rays start this far out
 -- Engine deck grilles: louvres over the powerpack, sized from the hull (most of a real engine deck is grilles)
 local GRILLE_WIDTH, GRILLE_LENGTH, GRILLE_LENGTH_MAX, GRILLE_SLAT = 0.6, 0.14, 44, 4.4
+-- Eastern fender stowage: a row of boxes and fuel tanks on each upper hull side, above the tracks
+local FENDER_PIECES, FENDER_LENGTH, FENDER_HEIGHT, FENDER_DEPTH = 4, 24, 10, 7
 local INSIDE_TOLERANCE = 1e-4
 
 local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -371,6 +373,24 @@ local function Fittings(kit, g, s, tier, gy)
 					Cylinder(b, 8.5, 21, 0, 10.5, 0, "x", "low")
 					for _, x in ipairs({ -6, 6 }) do Cylinder(b, 8.8, 1.2, x, 10.5, 0, "x", "steel") end
 				end)
+		end
+		-- along the upper hull sides above the tracks, from the ring back: stowage boxes, then external fuel tanks (T-72)
+		for _, side in ipairs({ -1, 1 }) do
+			local sd, inward = side > 0 and "right" or "left", V(-side, 0, 0)
+			for i = 0, FENDER_PIECES - 1 do
+				local z, tank = turret.zc - i * (FENDER_LENGTH + 3), i >= FENDER_PIECES / 2
+				Fit(kit, sd .. (tank and " fender fuel tank " or " fender box ") .. i + 1, { V(side * FAR, s.guard + FENDER_HEIGHT / 2 + 1, z) },
+					inward, FENDER_LENGTH / 2 - 0.5, FENDER_HEIGHT / 2 - 0.5, onHull, function(b)
+						Box(b, FENDER_LENGTH, FENDER_DEPTH, FENDER_HEIGHT, 0, FENDER_DEPTH / 2, 0, tank and "low" or "paint")
+						if tank then
+							for _, x in ipairs({ -FENDER_LENGTH / 4, FENDER_LENGTH / 4 }) do
+								Box(b, 1.6, FENDER_DEPTH + 0.6, FENDER_HEIGHT + 0.6, x, FENDER_DEPTH / 2, 0, "steel")
+							end
+						else
+							Box(b, FENDER_LENGTH - 2, 0.6, 1.2, 0, FENDER_DEPTH + 0.3, FENDER_HEIGHT / 2 - 1.5, "steel") -- the lid's edge
+						end
+					end)
+			end
 		end
 		Fit(kit, "unditching log", { V(0, s.Hy - 37, -FAR) }, BACK_TO_FRONT, 20, 3.5, onHull, function(b)
 			Cylinder(b, 4, 46, 0, 5, 0, "x", "wood")
