@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54 }, { 8, 12, 16 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local COAX_RADIUS, COAX_LENGTH, COAX_PORT, COAX_GAP = 0.6, 7, 3.2, 0.5
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
@@ -567,6 +568,21 @@ local function DriverHatch(kit, s)
 		{ hull = true }, function(b) Hatch(b, 7) end)
 end
 
+-- four lifting eyes near the turret roof's corners, each tried a little further in when the corner is not flat
+local function LiftingEyes(kit, s)
+	local turret, onTurret = s.T, { minY = s.TurY + s.T.h - 5 }
+	for _, corner in ipairs({ { -1, turret.zf }, { 1, turret.zf }, { -1, turret.zr }, { 1, turret.zr } }) do
+		local side, z = corner[1], corner[2]
+		local inward = z == turret.zf and -1 or 1
+		local froms = {}
+		for i, share in ipairs(EYE_SHARES) do froms[i] = V(side * turret.rw * share, FAR, z + inward * EYE_INSET[i]) end
+		Fit(kit, "lifting eye", froms, DOWN, 2, 1, onTurret, function(b)
+			for _, x in ipairs({ -1.2, 1.2 }) do Box(b, 0.8, 2.2, 0.8, x, 1.1, 0, "steel") end
+			Box(b, 3.2, 0.8, 0.8, 0, 2.4, 0, "steel")
+		end)
+	end
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -602,6 +618,7 @@ function Kit.Bodies(g, s, tier, plates)
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
 	if not g.unmanned then DriverHatch(kit, s) end
+	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
