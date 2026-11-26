@@ -26,6 +26,8 @@ local SIDE_BIN_LENGTHS, SIDE_BIN_DEPTH, SIDE_BIN_HEIGHT = { 40, 28 }, 6, 0.42 --
 local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5, 8, 60, 0.9 -- slope: least upward normal
 -- a howitzer's double-baffle muzzle brake: baffle width (of the barrel radius) and thickness, the core's length
 local BAFFLE_WIDTH, BAFFLE_THICK, BRAKE_LENGTH = 1.85, 4, 14
+-- a front-engine vehicle's rear door: width, height, how far its centre sits under the hull roof, and where across to try
+local DOOR_WIDTH, DOOR_HEIGHT, DOOR_DROP, DOOR_XS = 30, 24, 22, { 0, 16, -16 }
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -503,6 +505,20 @@ local function TravelLock(kit, s, gy, cast)
 	end
 end
 
+-- A front-engine vehicle's rear door (Merkava, PzH 2000, IFVs): a plate with hinges and a handle on the rear hull face.
+local function RearDoor(kit, s)
+	local y = s.Hy - DOOR_DROP
+	local froms = {}
+	for i, x in ipairs(DOOR_XS) do froms[i] = V(x, y, -FAR) end
+	Fit(kit, "rear door", froms, BACK_TO_FRONT, DOOR_WIDTH / 2, DOOR_HEIGHT / 2, { hull = true }, function(b)
+		Box(b, DOOR_WIDTH, 1.4, DOOR_HEIGHT, 0, 0.7, 0, "paint")
+		for _, along in ipairs({ -DOOR_HEIGHT / 3, DOOR_HEIGHT / 3 }) do
+			Box(b, 3, 2.2, 3.5, -DOOR_WIDTH / 2 + 1.5, 1.1, along, "dark")
+		end
+		Box(b, 2, 2.4, 6, DOOR_WIDTH / 2 - 5, 1.2, 0, "steel")
+	end)
+end
+
 function Kit.Bodies(g, s, tier, plates)
 	local turret = s.T
 	local gy, gz = PB.Style.GunPivot(s).y, turret.zf + 7
@@ -523,6 +539,7 @@ function Kit.Bodies(g, s, tier, plates)
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
+	if g.deckFront and tier >= 1 then RearDoor(kit, s) end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
 end
