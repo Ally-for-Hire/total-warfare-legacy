@@ -388,7 +388,11 @@ local function Fittings(kit, g, s, tier, gy)
 			Fit(kit, sd .. " front tow hook", { V(side * 30, s.noseY, FAR), V(side * 30, s.noseY + 3, FAR) }, FRONT_TO_BACK, 1.5, 2, onHull, function(b)
 				Box(b, 3, 3.5, 5, 0, 1.75, 0, "steel")
 			end)
-			Fit(kit, sd .. " smoke launchers", { V(side * FAR, s.TurY + turret.h * 0.5, turret.zc + turret.smk) }, V(-side, 0, 0), 6, 4, anywhere, function(b)
+			local smokeFroms = {}
+			for _, q in ipairs({ 0, -8, 8 }) do
+				for _, up in ipairs({ 0.5, 0.35, 0.65 }) do smokeFroms[#smokeFroms + 1] = V(side * FAR, s.TurY + turret.h * up, turret.zc + turret.smk + q) end
+			end
+			Fit(kit, sd .. " smoke launchers", smokeFroms, V(-side, 0, 0), 6, 4, anywhere, function(b)
 				if west then
 					Box(b, 12, 1.5, 8, 0, 0.75, 0, "dark")
 					for i = 0, 3 do Cylinder(b, 1.7, 8, i % 2 == 1 and 3 or -3, 3.4, i >= 2 and 2.1 or -2.1, "y", "dark") end
