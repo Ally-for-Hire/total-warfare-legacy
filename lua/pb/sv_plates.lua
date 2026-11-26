@@ -108,10 +108,12 @@ end
 
 -- Hull cross-section: the lower hull up to the track guard, then guard to roof (as Style.HullHalf). Where a dropped nose
 -- brings the roof below the guard, the upper hull narrows to the lower hull's width.
+local FENDER_MIN = 4 -- the least height of hull above the track guard, thicker than the plates that line it
 local HULL_CAPS = { { 1, 2, 3, 8 }, { 8, 3, 4, 5, 6, 7 } }
 local function HullRing(section, lowWidth, guardY)
 	local z, belly, roof, guardWidth, roofWidth = unpack(section)
 	roof = max(roof, belly)
+	if roof > guardY and roof < guardY + FENDER_MIN then roof = guardY + FENDER_MIN end -- no sliver of fender over the guard
 	local guard = max(belly, min(guardY, roof))
 	if roof <= guardY then guardWidth, roofWidth = lowWidth, lowWidth end
 	guardWidth, roofWidth = max(guardWidth, lowWidth), max(roofWidth, lowWidth)
@@ -121,10 +123,16 @@ local function HullRing(section, lowWidth, guardY)
 	} }
 end
 
+-- A turret section with a shoulder (fields 6 and 7: its half-width and height) is rounded: six corners, not four.
 local function TurretRing(section)
-	local z, lowWidth, highWidth, low, high = unpack(section)
+	local z, lowWidth, highWidth, low, high, shoulderWidth, shoulderY = unpack(section)
+	if shoulderWidth then
+		return { z = z, outline = { { -lowWidth, low }, { lowWidth, low }, { shoulderWidth, shoulderY }, { highWidth, high },
+			{ -highWidth, high }, { -shoulderWidth, shoulderY } } }
+	end
 	return { z = z, outline = { { -lowWidth, low }, { lowWidth, low }, { highWidth, high }, { -highWidth, high } } }
 end
+local ROUNDED_CAPS = { { 1, 2, 3, 4, 5, 6 } }
 
 local BOX_CAPS = { { 1, 2, 3, 4 } }
 local function BoxRings(left, right, bottom, top, back, front)
@@ -137,7 +145,8 @@ function Plates.Rings(shape)
 	local hull, turret = {}, {}
 	for i, section in ipairs(shape.hull) do hull[i] = HullRing(section, shape.lowW, shape.guard) end
 	for i, section in ipairs(shape.tur) do turret[i] = TurretRing(section) end
-	local bodies = { { name = "hull", rings = hull, caps = HULL_CAPS }, { name = "turret", rings = turret, caps = BOX_CAPS } }
+	local turretCaps = shape.tur[1][6] and ROUNDED_CAPS or BOX_CAPS
+	local bodies = { { name = "hull", rings = hull, caps = HULL_CAPS }, { name = "turret", rings = turret, caps = turretCaps } }
 	for n, wedge in ipairs(shape.wedges) do
 		local rings = {}
 		for i, section in ipairs(wedge) do rings[i] = { z = section.z, outline = section.pts } end

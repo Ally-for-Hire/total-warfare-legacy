@@ -7,15 +7,36 @@ local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB
 local probe = PB.ChassisProbe
 -- The views (the vehicle looked at, 1-3 from the left, and the eye's offset from it), and the client-side capture:
 -- render.Capture into the client's data/pb_shots/<n>.jpg on the next frame. `pb_live_report chassis shot <n>` moves the
--- first player and captures. 1-4 frame the row (4 from above); 5-7 are close three-quarter views of each vehicle's front.
-local CLOSE = Vector(-170, 210, 60)
+-- first player and captures. 1-4 frame the row (4 from above); 5-7 are close three-quarter views of each vehicle's front,
+-- 8-10 of its rear (turret rear, bustle, deck grilles, rear kit), 11-13 along its gun from the side (mantlet to muzzle,
+-- wherever the turret points), 14-16 steeply from above and behind (roof kit: hatches, cupolas, bins), 17-19 along its
+-- gun from the other side (the coaxial MG).
+local CLOSE, REAR_CLOSE, TOP_CLOSE = Vector(-170, 210, 60), Vector(190, -260, 80), Vector(70, -120, 240)
+local GUN_SEARCH, GUN_AHEAD, GUN_SIDE, GUN_UP = 420, 110, 190, 70 -- find the gun this near; look at this far along it
 local VIEWS = { { at = 2, eye = Vector(-260, 520, 90) }, { at = 2, eye = Vector(-120, 300, 50) }, { at = 2, eye = Vector(260, 520, 90) },
-	{ at = 2, eye = Vector(0, 40, 700) }, { at = 1, eye = CLOSE }, { at = 2, eye = CLOSE }, { at = 3, eye = CLOSE } }
+	{ at = 2, eye = Vector(0, 40, 700) }, { at = 1, eye = CLOSE }, { at = 2, eye = CLOSE }, { at = 3, eye = CLOSE },
+	{ at = 1, eye = REAR_CLOSE }, { at = 2, eye = REAR_CLOSE }, { at = 3, eye = REAR_CLOSE },
+	{ at = 1, gun = true }, { at = 2, gun = true }, { at = 3, gun = true },
+	{ at = 1, eye = TOP_CLOSE }, { at = 2, eye = TOP_CLOSE }, { at = 3, eye = TOP_CLOSE },
+	{ at = 1, gun = true, right = true }, { at = 2, gun = true, right = true }, { at = 3, gun = true, right = true } }
+-- The point along a shown vehicle's gun to look at, and the eye beside it, or nil without a gun near its spot.
+local function GunView(centre, right)
+	local gun, best = nil, GUN_SEARCH
+	for _, ent in ipairs(ents.FindByClass("acf_gun")) do
+		local dist = ent:GetPos():Distance(centre)
+		if dist < best then gun, best = ent, dist end
+	end
+	if not gun then return end
+	local look = gun:GetPos() + gun:GetForward() * GUN_AHEAD
+	return look, look + gun:GetRight() * (right and GUN_SIDE or -GUN_SIDE) + Vector(0, 0, GUN_UP)
+end
 local function Shoot(n)
 	local view = VIEWS[n]
 	local ply, centre = player.GetAll()[1], view and (probe.Spots or {})[view.at]
 	if not IsValid(ply) or not centre then Say("no player, no such view or no vehicles to shoot") return end
-	local eye = centre + view.eye
+	local eye = view.eye and centre + view.eye
+	if view.gun then centre, eye = GunView(centre, view.right) end
+	if not eye then Say("no gun near vehicle %d", view.at) return end
 	ply:SetMoveType(MOVETYPE_NOCLIP)
 	ply:DrawViewModel(false)
 	ply:SetPos(eye - Vector(0, 0, 64))
@@ -179,8 +200,17 @@ for _, e in ipairs(probe.Ents or {}) do SafeRemoveEntity(e) end
 probe.Ents = {}
 
 -- the tank in the middle: on gm_bigcity_improved_lite its rear pastes into a raised kerb at the left spot (STATE 495)
-local PICKS = { { class = "tank", seed = 4, tier = 3, livery = "desert" }, { class = "tank", seed = 5, tier = 3, livery = "woodland" },
+local PICKS = { { class = "tank", seed = 60, tier = 3, livery = "desert" }, { class = "tank", seed = 1, tier = 3, livery = "woodland" },
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
+-- `pb_live_report chassis show tank6 ifv1 spg3t1` swaps the first picks' class and seed, and the tier when a `t` suffix
+-- gives one (the livery stays), to look at a design the usual three do not carry (no colon: the Source console splits
+-- arguments at ":")
+for i, arg in ipairs(probe.PickArgs or {}) do
+	local class, seed, tier = tostring(arg):match("^(%a+)(%d+)t?(%d*)$")
+	if class and PICKS[i] then
+		PICKS[i] = { class = class, seed = tonumber(seed), tier = tonumber(tier) or PICKS[i].tier, livery = PICKS[i].livery }
+	end
+end
 local GAP = 260
 
 local spawn = ents.FindByClass("info_player_start")[1]

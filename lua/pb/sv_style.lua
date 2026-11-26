@@ -70,8 +70,24 @@ Style.NUM_KEYS = { "z0", "z1", "Hy", "glacis", "noseDrop", "noseLift", "sideIn",
 local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
+local TWO_32 = 4294967296
+-- a * b mod 2^32, exact in doubles (split in 16-bit halves)
+local function Mul32(a, b)
+	local high, low = floor(a / 65536), a % 65536
+	return ((high * b) % 65536 * 65536 + low * b) % TWO_32
+end
+local function XorShift16(x) return bit.bxor(x, bit.rshift(x, 16)) % TWO_32 end
+
+-- The seed hashed (xor-shift and multiply, twice) before the generator runs: unhashed, its draws moved a fixed small
+-- step a seed, so neighbouring seeds took the same schools.
+local function Hash(seed)
+	local x = seed % TWO_32
+	for _ = 1, 2 do x = Mul32(XorShift16(x), 0x45d9f3b) end
+	return XorShift16(x)
+end
+
 local function Rng(seed)
-	local state = seed
+	local state = Hash(seed)
 	return function()
 		state = (state * 1664525 + 1013904223) % 4294967296
 		return state / 4294967296
@@ -190,6 +206,8 @@ end
 -- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
 -- the gun 0.25-0.42 past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
+local WESTERN_LENGTH = 300 -- the least hull length of a western tank, about 7.6 m (Leopard 2 7.72 m, Abrams 7.93 m)
+local EASTERN_LENGTH = 272 -- and of an eastern dome tank, about 6.9 m (T-72, T-90)
 local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
@@ -198,14 +216,18 @@ local TURRET_WIDTH = 0.78 -- of the hull's width
 Style.GROUND = -86 -- where the chassis stands the vehicle (Chassis.GROUND), in this frame
 local CLEARANCE = 20 -- the belly above the ground: about half a metre, as real main battle tanks
 local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
+local STERN_KICK = 0.3 -- the lower rear plate rises this share of the hull height up to the idler
+local STERN_RISE_MAX = 11 -- keeps the rear powerpack inside (14 does not fit every design)
 
 --- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
 --- longer than real guns reach past the nose.
 function Style.Proportion(g)
+	local dome = g.tt == "dome"
+	g.z0 = min(g.z0, g.z1 - (dome and EASTERN_LENGTH or WESTERN_LENGTH)) -- a longer hull grows at the back
 	local length = g.z1 - g.z0
 	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
 	g.zc = g.z1 - ringShare * length
-	g.tH = g.tH * TURRET_TALLER
+	if not dome then g.tH = g.tH * TURRET_TALLER end -- a cast dome stays low
 	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
 	g.belly = Style.GROUND + CLEARANCE
 	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
@@ -217,8 +239,12 @@ function Style.Proportion(g)
 	g.tF, g.tR = g.tF * grow, g.tR * grow
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
 	g.lowerGlacis = LOWER_GLACIS
-	g.sweptBack = g.tt == "dome"
-	g.undercut = g.tt ~= "dome"
+	g.sternKick = STERN_KICK
+	g.sweptBack = dome
+	g.castDome = dome
+	g.deckOnRoof = true
+	g.bustleLoft = true
+	g.undercut = not dome
 end
 
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
@@ -251,10 +277,17 @@ end
 -- the upgrade package (wedge add-on and longer gun on a wedge school, nothing else changes the shape here).
 local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MIN_VOL = 3
+-- The anti-aircraft search radar: a flat antenna about 1.5 m wide on a short mast at the turret rear (Gepard, Tunguska)
+local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
 
 -- An eastern cast turret in plan: widest just ahead of the ring, the sides sweeping back to a narrow rear and rounding
 -- in to the front ({ share of tR or tF from the ring, share of the width }).
+-- Its cross-section: steep sides up to a shoulder, then rounding in to a narrow crown that falls to the front and back.
+local DOME_SHOULDER_Y, DOME_SHOULDER_W, DOME_CROWN_W, DOME_CROWN_DROP = 0.55, 0.94, 0.55, 0.35
 local SWEPT_BACK = { { -1, 0.5 }, { -0.6, 0.72 }, { -0.15, 0.92 }, { 0.3, 1 }, { 0.72, 0.9 }, { 1, 0.58 } }
+-- A western bustle lofted into the turret (tanks): its width share, how far its roof drops and its floor rises (share of height)
+local BUSTLE_NARROW, BUSTLE_DROP, BUSTLE_UNDERCUT = 0.95, 2, 0.2
+local WEDGE_TIP = 0.3 -- how much of the turret front's width the wedge arrows keep at their tips
 local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
 local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
 
@@ -311,8 +344,9 @@ function Style.Shape(g, tier)
 	if tier == 0 then
 		hull = { { z0, belly, hy, hW, hW }, { z1, belly, hy, hW, hW } }
 	else
+		local sternRise = g.sternKick and min(STERN_RISE_MAX, g.sternKick * (hy - belly)) or 3 -- the lower rear plate's rise
 		hull = {
-			{ z0, belly + 3 * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
+			{ z0, belly + sternRise * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
 			{ z0 + 15, belly, hy, hW, hW - sideInset },
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
 			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
@@ -333,10 +367,18 @@ function Style.Shape(g, tier)
 			else
 				profile = { { -1, 0.42 }, { -0.74, 0.79 }, { -0.3, 1 }, { 0.3, 1 }, { 0.74, 0.79 }, { 1, 0.42 } }
 			end
+			local height = turTop - turBottom
 			for i, point in ipairs(profile) do
-				local edge = (i == 1 or i == #profile) and 2 or 0
-				local z = zc + point[1] * (point[1] < 0 and g.tR or g.tF)
-				tur[i] = { z, turW * point[2], max(4, turW * point[2] * 0.7 - 1), turBottom, turTop - edge }
+				local along, width = point[1], turW * point[2]
+				local z = zc + along * (along < 0 and g.tR or g.tF)
+				if g.castDome then
+					local crown = turTop - DOME_CROWN_DROP * height * along * along
+					tur[i] = { z, width, max(4, width * DOME_CROWN_W), turBottom, crown, width * DOME_SHOULDER_W,
+						turBottom + DOME_SHOULDER_Y * height }
+				else
+					local edge = (i == 1 or i == #profile) and 2 or 0
+					tur[i] = { z, width, max(4, width * 0.7 - 1), turBottom, turTop - edge }
+				end
 			end
 			ringW = turW * 0.69
 		end
@@ -357,20 +399,31 @@ function Style.Shape(g, tier)
 			{ zc + g.tF, frontW, frontW - sideCut, turBottom, turTop - rakeDrop },
 		}
 		ringW = turW - sideCut
+		local bustle = tier >= 2 and g.bustleLoft and Gene(g, "bbox") or 0
+		if bustle > 0 then -- the bustle as the turret's own rear: a little narrower and lower, its floor rising over the deck
+			local rear = tur[1]
+			table.insert(tur, 1, { rear[1] - bustle, rear[2] * BUSTLE_NARROW, rear[3] * BUSTLE_NARROW, rear[4] + BUSTLE_UNDERCUT * h,
+				rear[5] - BUSTLE_DROP })
+		end
 		if g.undercut and tier >= 2 then tur = TurretUndercut(tur, UNDERCUT_HEIGHT * h) end
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
 			gunLen = g.gun * 1.17
 			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
+			local low, high = turBottom + 1, turTop - rakeDrop
+			local tipW = 10 + max(4, WEDGE_TIP * (frontW - 10)) -- the arrows' tips, a share of the front's width
+			-- every section's outer edge leans as the turret front's does, so the outer faces are flat, not twisted
+			local lean = (wedgeW - frontW) / (high - low)
 			for _, side in ipairs({ -1, 1 }) do
 				-- The wedge arrows: a mirrored pair of thin sections stepping back from the turret front.
-				local function mirrored(a, b, c, d)
-					if side > 0 then return { a, b, c, d } end
-					return { { -b[1], b[2] }, { -a[1], a[2] }, { -d[1], d[2] }, { -c[1], c[2] } }
+				local function Arrow(z, bottomW, y0, y1)
+					local topW = max(10.5, bottomW + lean * (y1 - y0))
+					if side > 0 then return { z = z, pts = { { 10, y0 }, { bottomW, y0 }, { topW, y1 }, { 10, y1 } } } end
+					return { z = z, pts = { { -bottomW, y0 }, { -10, y0 }, { -10, y1 }, { -topW, y1 } } }
 				end
 				wedges[#wedges + 1] = {
-					{ z = wedgeZ, pts = mirrored({ 10, turBottom + 1 }, { frontW + 1, turBottom + 1 }, { wedgeW + 1, turTop - rakeDrop }, { 10, turTop - rakeDrop }) },
-					{ z = wedgeZ + 18, pts = mirrored({ 10, turBottom + 2 }, { frontW + 3, turBottom + 2 }, { wedgeW + 2, turTop - rakeDrop - 1 }, { 10, turTop - rakeDrop - 1 }) },
-					{ z = wedgeZ + 40, pts = mirrored({ 10, turBottom + 4 }, { 14, turBottom + 4 }, { 13, turTop - rakeDrop - 5 }, { 10, turTop - rakeDrop - 5 }) },
+					Arrow(wedgeZ, frontW + 1, low, high),
+					Arrow(wedgeZ + 18, frontW + 3, low + 1, high - 1),
+					Arrow(wedgeZ + 40, tipW, low + 3, high - 5),
 				}
 			end
 		end
@@ -393,8 +446,10 @@ function Style.Shape(g, tier)
 	local deck = tier >= 1 and Gene(g, "deck") or 0
 	if deck > 0 then
 		local len, deckW = Gene(g, "deckLen"), hW - sideInset - 4
-		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis
-			Vol("deck", frontZ + 2, min(z1 - 10, frontZ + 2 + len), 0, deckW, hy, hy + deck)
+		if g.deckFront then -- the engine in the nose: a raised deck from the turret front toward the glacis (onto it but
+			-- for deckOnRoof, which keeps the deck on the flat roof)
+			local deckEnd = g.deckOnRoof and z1 - glacisLen or z1 - 10
+			Vol("deck", frontZ + 2, min(deckEnd, frontZ + 2 + len), 0, deckW, hy, hy + deck)
 		else
 			Vol("deck", z0 + 15, z0 + 15 + len, 0, deckW, hy, hy + deck)
 		end
@@ -403,9 +458,13 @@ function Style.Shape(g, tier)
 		local cheek, bbox = Gene(g, "cheek"), Gene(g, "bbox")
 		local front, rear = tur[#tur], tur[1]
 		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + 1, front[3], turBottom + 1, front[5]) end
-		if bbox > 0 then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
+		if bbox > 0 and not g.bustleLoft then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
-	if g.radar and tier >= 1 then Vol("radar", rearZ + 4, rearZ + 18, 0, 6, turTop, turTop + 14) end -- the search radar on the turret roof
+	if g.radar and tier >= 1 then
+		local mastZ, antennaY = rearZ + 10, turTop + RADAR_MAST
+		Vol("radarMast", mastZ - 3, mastZ + 3, 0, 3, turTop, antennaY)
+		Vol("radar", mastZ - RADAR_THICK / 2, mastZ + RADAR_THICK / 2, 0, min(RADAR_HALF_WIDTH, turW), antennaY, antennaY + RADAR_HEIGHT)
+	end
 	local smokeOffset
 	if g.tt == "dome" then smokeOffset = -9 else smokeOffset = g.tF * ((tier >= 2 and g.taper > 0.2) and 0.3 or 0.5) end
 	local turretInfo = {
@@ -455,10 +514,14 @@ local function HullHalf(sec, y, low, guard)
 	return max(low, sec[4] + (sec[5] - sec[4]) * (y - guard) / (sec[3] - guard))
 end
 
--- Turret half-width at height y in a turret section (a trapezoid from its low to its high width).
+-- Turret half-width at height y in a turret section: a trapezoid from its low to its high width, through the shoulder
+-- (fields 6 and 7) when it has one.
 local function TurretHalf(sec, y)
 	if y < sec[4] or y > sec[5] then return nil end
-	return sec[2] + (sec[3] - sec[2]) * (y - sec[4]) / max(1e-9, sec[5] - sec[4])
+	local function Between(w0, y0, w1, y1) return w0 + (w1 - w0) * (y - y0) / max(1e-9, y1 - y0) end
+	if not sec[6] then return Between(sec[2], sec[4], sec[3], sec[5]) end
+	if y <= sec[7] then return Between(sec[2], sec[4], sec[6], sec[7]) end
+	return Between(sec[6], sec[7], sec[3], sec[5])
 end
 
 --- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.

@@ -33,12 +33,15 @@ local TURRET_GROW = { { "tR", 1 }, { "tH", 1 }, { "tW", 1 } }
 -- crew may grow the turret tall too; Style.Squat caps the height at half the width, so no towers
 local CREW_GROW = { { "tW", 1 }, { "tH", 1 }, { "tF", 1 }, { "tR", 1 }, { "Hy", 1 } }
 local FRONT_GROW = { { "Hy", 1 }, { "z1", 1 }, { "hW", 1 } }
+local FLOOR = 3 -- the inner floor above the lowest belly plate
 local REAR_GROW = { { "z0", -1 }, { "Hy", 1 }, { "hW", 1 } }
 
 --- The parts of a design, placed by the layout rules for its shape. Each is a box with growth hints.
 function Layout.Parts(genome, shape)
 	local parts = {}
 	local turretDims, belly = shape.T, shape.hull[1][2]
+	for _, section in ipairs(shape.hull) do belly = math.min(belly, section[2]) end
+	belly = belly + FLOOR -- parts stand on the inner floor, whatever shape the stern and nose plates take
 	local hullY, lowW = shape.Hy, shape.lowW
 	local gunY = shape.TurY + turretDims.h * 0.46
 	local breechLen, recoil = shape.barrel * BREECH_OF_GUN, shape.barrel * RECOIL_OF_GUN
@@ -87,9 +90,12 @@ function Layout.Parts(genome, shape)
 	else
 		parts[#parts + 1] = Mirror("driver", SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 	end
-	if remote then -- the station's gunner rides in the hull behind the driver
-		local cx0 = -lowW + CLEAR
-		parts[#parts + 1] = Box("gunner", cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+	-- the station's gunner rides in the hull behind the driver; an unmanned turret over a front engine seats its gunner
+	-- and commander there too, one at each wall (the nose has no room for three abreast, the carousel fills the middle)
+	local behindDriver = remote and { "gunner" } or (genome.unmanned and genome.deckFront) and { "gunner", "commander" } or {}
+	for i, name in ipairs(behindDriver) do
+		local cx0 = i == 1 and -lowW + CLEAR or lowW - CLEAR - SEAT_W
+		parts[#parts + 1] = Box(name, cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
 	end
 	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
 		local rows = math.ceil(genome.troops / 2)
@@ -305,7 +311,11 @@ function Layout.Fit(genome, tier)
 	cur, bad, worst, shape, parts = Grow(cur, tier, Misfit, moved)
 	if bad == 0 then cur, bad, worst, shape, parts = Grow(cur, tier, MisfitAll, moved) end
 	if bad > 0 then return cur, shape, parts, "did not fit: " .. (worst and worst.name or "?") end
-	for key, dir in pairs(moved) do
+	local movedKeys = {} -- in a fixed order: pairs() order differs between runs, and the settle depends on it
+	for key in pairs(moved) do movedKeys[#movedKeys + 1] = key end
+	table.sort(movedKeys)
+	for _, key in ipairs(movedKeys) do
+		local dir = moved[key]
 		while true do
 			local trial = {}
 			for k, v in pairs(cur) do trial[k] = v end

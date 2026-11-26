@@ -11,6 +11,7 @@ PB.Marks = Marks
 local max, min, floor = math.max, math.min, math.floor
 
 local FAR = 400 -- rays start this far out
+local GLACIS_STEP = 3 -- the glacis is found by down rays this far apart, marched back from the nose
 local CHALK = "e9e6dc" -- tier 0: a number chalked on bare steel
 -- The livery's marking colour, second colour and insignia, by the prototype's palettes.
 Marks.LIVERY = {
@@ -62,9 +63,19 @@ function Marks.Find(shape, tier, plates, liveryName, seed)
 		end
 	end
 	if tier >= 1 then
-		local glacisZ = (shape.roofZ + shape.z1) / 2
-		Mark("number", number, 8, { x = shape.W * 0.45, y = FAR, z = glacisZ }, { x = 0, y = -1, z = 0 }, "hull",
-			function(n) return n.z > 0.1 end)
+		local glacisX, down = shape.W * 0.45, { x = 0, y = -1, z = 0 }
+		local function OnGlacis(n) return n.z > 0.1 end
+		-- the glacis: the first run of forward-facing hull plate seen from above, from the nose back
+		local noseZ, backZ
+		for z = shape.z1 - 1, shape.roofZ, -GLACIS_STEP do
+			local dist, normal, part = cast({ x = glacisX, y = FAR, z = z }, down)
+			if dist and part == "hull" and OnGlacis(normal) then
+				noseZ, backZ = noseZ or z, z
+			elseif noseZ then
+				break
+			end
+		end
+		if noseZ then Mark("number", number, 8, { x = glacisX, y = FAR, z = (noseZ + backZ) / 2 }, down, "hull", OnGlacis) end
 		Mark("number", number, 9, { x = 0, y = (shape.guard + shape.Hy) / 2, z = -FAR }, { x = 0, y = 0, z = 1 }, "hull",
 			function(n) return n.z < -0.5 end)
 	end
