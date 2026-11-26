@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local AMMO_DOOR_WIDTH, AMMO_DOOR_HEIGHT, AMMO_DOOR_HEIGHTS = 20, 16, { 0.5, 0.42, 0.58 }
 local VISION_INSET, VISION_START, VISION_PITCH, VISION_CLEAR = 7, 14, 16, 6
 local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
@@ -649,6 +650,20 @@ local function TroopPeriscopes(kit, s)
 	end
 end
 
+-- the howitzer's ammunition door in the turret rear: a framed panel with hinges and a handle
+local function AmmoDoor(kit, s)
+	local turret, froms = s.T, {}
+	for i, share in ipairs(AMMO_DOOR_HEIGHTS) do froms[i] = V(0, s.TurY + turret.h * share, -FAR) end
+	Fit(kit, "ammunition door", froms, BACK_TO_FRONT, AMMO_DOOR_WIDTH / 2, AMMO_DOOR_HEIGHT / 2, {}, function(b)
+		Box(b, AMMO_DOOR_WIDTH, 0.8, AMMO_DOOR_HEIGHT, 0, 0.4, 0, "dark")
+		Box(b, AMMO_DOOR_WIDTH - 2, 0.8, AMMO_DOOR_HEIGHT - 2, 0, 1.2, 0, "paint")
+		for _, z in ipairs({ -AMMO_DOOR_HEIGHT / 3, AMMO_DOOR_HEIGHT / 3 }) do
+			Box(b, 2, 1.4, 3, -AMMO_DOOR_WIDTH / 2 + 1, 1.3, z, "dark") -- hinges
+		end
+		Box(b, 1, 1.6, 5, AMMO_DOOR_WIDTH / 2 - 4, 2, 0, "steel") -- the handle
+	end)
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -691,6 +706,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
+	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
