@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54 }, { 8, 12, 16 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
@@ -594,6 +595,19 @@ local function InfantryPhone(kit, s)
 	end)
 end
 
+-- a laser warning receiver on each turret side near its front: a small sensor box with a dark window
+local function WarningReceivers(kit, s)
+	local turret = s.T
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for i, back in ipairs(LWR_BACKS) do froms[i] = V(side * FAR, s.TurY + turret.h * LWR_HEIGHT, turret.zf - back) end
+		Fit(kit, (side > 0 and "right" or "left") .. " laser warning receiver", froms, V(-side, 0, 0), 2.5, 2.5, {}, function(b)
+			Box(b, 5, 3, 5, 0, 1.5, 0, "dark")
+			Box(b, 3.6, 0.6, 3.6, 0, 3.3, 0, "glass")
+		end)
+	end
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -632,6 +646,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
+	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
