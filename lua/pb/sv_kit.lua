@@ -19,6 +19,8 @@ local FENDER_PIECES, FENDER_LENGTH, FENDER_HEIGHT, FENDER_DEPTH = 4, 24, 10, 7
 -- the mantlet block: how far it stands out of the turret face, its front chamfer, and the collar round the barrel root
 local MANTLET_DEPTH, MANTLET_CHAMFER, COLLAR_LENGTH, COLLAR_WIDTH = 14, 2.5, 9, 1.8
 -- the barrel: a thicker breech end (its share of the length and width) and the thermal sleeve's clamp bands
+-- a western turret's side stowage bin: lengths along the side to try, how far it stands out, height as a share of the turret's
+local SIDE_BIN_LENGTHS, SIDE_BIN_DEPTH, SIDE_BIN_HEIGHT = { 40, 28 }, 6, 0.42 -- the longest that fits
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -312,6 +314,19 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 12, 1.5, 8, 0, 0.75, 0, "dark")
 				for i = 0, 3 do Cylinder(b, 1.7, 8, i % 2 == 1 and 3 or -3, 3.4, i >= 2 and 2.1 or -2.1, "y", "dark") end
 			end)
+			if west and not turret.dome and tier >= 2 then
+				local binY, binH = s.TurY + turret.h * 0.45, turret.h * SIDE_BIN_HEIGHT
+				local froms = {}
+				for i, back in ipairs({ 26, 34, 20 }) do froms[i] = V(side * FAR, binY, turret.zr + back) end
+				for _, binL in ipairs(SIDE_BIN_LENGTHS) do
+					local before = kit.placed
+					Fit(kit, sd .. " turret side bin", froms, V(-side, 0, 0), binL / 2, binH / 2, anywhere, function(b)
+						Box(b, binL, SIDE_BIN_DEPTH, binH, 0, SIDE_BIN_DEPTH / 2, 0, "low")
+						Box(b, binL + 0.6, 0.8, 2, 0, SIDE_BIN_DEPTH, binH / 2 - 1.5, "dark")
+					end)
+					if kit.placed > before then break end
+				end
+			end
 			if not turret.dome or side < 0 then
 				local from = turret.dome and V(0, FAR, turret.zc - 24) or V(side * (turret.rearW - 7), FAR, turret.zr + 9)
 				local tall = side > 0 and 40 or 56
