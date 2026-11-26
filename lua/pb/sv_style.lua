@@ -194,6 +194,7 @@ local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.2
 local GUN_PAST_NOSE = 0.38
 local TURRET_WIDTH = 0.78 -- of the hull's width
+local LOWER_GLACIS = 1.2 -- run per rise of the lower front plate, about 50 degrees from vertical
 
 --- Moves a tank design to real proportions: the turret ring forward, the turret wider and taller, the hull wider, the gun no
 --- longer than real guns reach past the nose.
@@ -210,6 +211,7 @@ function Style.Proportion(g)
 	local grow = lengthPerWidth * 2 * g.tW / turretLength
 	g.tF, g.tR = g.tF * grow, g.tR * grow
 	g.gun = min(g.gun, g.z1 + GUN_PAST_NOSE * length - (g.zc + g.tF))
+	g.lowerGlacis = LOWER_GLACIS
 end
 
 --- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
@@ -243,6 +245,26 @@ end
 local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MIN_VOL = 3
 
+local NOSE_FACE = 6 -- height of the nose face where the upper and lower glacis meet (above the front armour's thickness)
+local LOWER_PLATE_MAX = 0.8 -- the lower plate runs back at most this share of the glacis
+
+-- The nose cut to a line: the upper glacis runs on down to a nose NOSE_FACE tall, and a lower plate rises to it from the
+-- belly, running back runPerRise for each unit it rises. The section where the lower plate starts lies on the upper
+-- glacis, so that keeps its angle.
+local function PointedNose(hull, runPerRise, glacisLen)
+	local nose, glacisTop = hull[#hull], hull[#hull - 1]
+	local z1, roof = nose[1], nose[3]
+	local belly = glacisTop[2]
+	local noseBelly = roof - NOSE_FACE
+	local lowerRun = min((noseBelly - belly) * runPerRise, LOWER_PLATE_MAX * glacisLen)
+	local along = 1 - lowerRun / glacisLen
+	local lowerTop = glacisTop[3] + (roof - glacisTop[3]) * along
+	local lowerWidth = glacisTop[5] + (nose[5] - glacisTop[5]) * along
+	hull[#hull] = { z1 - lowerRun, belly, lowerTop, nose[4], lowerWidth }
+	hull[#hull + 1] = { z1, noseBelly, roof, nose[4], nose[5] }
+	return hull
+end
+
 --- The sections a genome becomes at a research tier (0-3). Returns the hull and turret sections, the gun length, the
 --- wedge sections (tier 3 wedge add-ons), the turret's own numbers (T) and the nose and roof heights the fittings use.
 function Style.Shape(g, tier)
@@ -270,6 +292,7 @@ function Style.Shape(g, tier)
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
 			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
 		}
+		if g.lowerGlacis then hull = PointedNose(hull, g.lowerGlacis, glacisLen) end
 	end
 
 	if g.tt == "dome" then
