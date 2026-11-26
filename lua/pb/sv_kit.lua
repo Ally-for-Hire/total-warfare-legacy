@@ -24,6 +24,8 @@ local SIDE_BIN_LENGTHS, SIDE_BIN_DEPTH, SIDE_BIN_HEIGHT = { 40, 28 }, 6, 0.42 --
 -- an SPG's travel lock: tried this far behind the nose, its cradle this far under the barrel's centre (just clear of the
 -- gun's keep-out band), and the shortest and tallest posts worth drawing
 local LOCK_BACKS, LOCK_GAP, LOCK_MIN, LOCK_MAX, LOCK_SLOPE = { 40, 52, 30 }, 5.5, 8, 60, 0.9 -- slope: least upward normal
+-- a howitzer's double-baffle muzzle brake: baffle width (of the barrel radius) and thickness, the core's length
+local BAFFLE_WIDTH, BAFFLE_THICK, BRAKE_LENGTH = 1.85, 4, 14
 local BREECH_SHARE, BREECH_WIDTH, SLEEVE_BANDS, BAND_WIDTH = 0.3, 1.16, { 0.24, 0.68 }, 1.12
 local INSIDE_TOLERANCE = 1e-4
 
@@ -169,7 +171,7 @@ local function Fit(kit, name, froms, dir, fx, fz, rules, build)
 	kit.placed = kit.placed + 1
 end
 
-local function Gun(b, s, gy, gz, gunX, tier, east)
+local function Gun(b, s, gy, gz, gunX, tier, east, brake)
 	local bl, turret = s.barrel, s.T
 	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
 	local halfW, halfH = s.mant / 2, turret.h * 0.31
@@ -184,7 +186,14 @@ local function Gun(b, s, gy, gz, gunX, tier, east)
 		for _, at in ipairs(SLEEVE_BANDS) do Cylinder(b, r * BAND_WIDTH, 2, gunX, gy, gz + bl * at, "z", "steel") end
 	end
 	if bl > 120 then Cylinder(b, r * 1.47, 26, gunX, gy, gz + bl * 0.45, "z", "paint") end -- bore evacuator
-	Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
+	if brake then
+		Cylinder(b, r * 1.3, BRAKE_LENGTH, gunX, gy, gz + bl - BRAKE_LENGTH / 2, "z", "steel")
+		for _, back in ipairs({ BAFFLE_THICK / 2, BRAKE_LENGTH - BAFFLE_THICK / 2 }) do
+			Cylinder(b, r * BAFFLE_WIDTH, BAFFLE_THICK, gunX, gy, gz + bl - back, "z", "steel")
+		end
+	else
+		Cylinder(b, r * 1.24, 8, gunX, gy, gz + bl, "z", "steel")
+	end
 	if east and tier >= 1 then Cylinder(b, r * 1.09, 7, gunX, gy, gz + bl * 0.72, "z", "accent") end
 	if tier == 3 then
 		for i = 0, 3 do Cylinder(b, r * 1.07, 1.6, gunX, gy, gz + bl - 26 + i * 4, "z", "mark") end
@@ -508,9 +517,9 @@ function Kit.Bodies(g, s, tier, plates)
 	local kit = { ctx = PB.Mount.Context({}, keep, sweep, PlateCaster(plates)), bodies = {}, dropped = {}, placed = 0 }
 
 	local gun = { frame = IDENTITY, out = kit.bodies, name = "gun", part = "gun" } -- elevates on its own (the trunnion)
-	local east = g.kit == "east"
-	if s.gunX == 0 then Gun(gun, s, gy, gz, 0, tier, east) else
-		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east) end
+	local east, brake = g.kit == "east", g.class == "spg"
+	if s.gunX == 0 then Gun(gun, s, gy, gz, 0, tier, east, brake) else
+		for _, side in ipairs({ -1, 1 }) do Gun(gun, s, gy, gz, side * s.gunX, tier, east, brake) end
 	end
 	Skirts({ frame = IDENTITY, out = kit.bodies, name = "skirts", part = "hull" }, g, s, tier)
 	Fittings(kit, g, s, tier, gy)
