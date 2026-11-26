@@ -34,6 +34,7 @@ local SPLASH_ARM, SPLASH_ANGLE = 26, 0.62
 -- a rear-engine western tank's exhaust louvres on the rear plate: width, height, slat pitch, how far under the hull
 -- roof and how far out (of the hull's half-width) each sits
 local REACH_MARGIN = 6
+local VISION_INSET, VISION_START, VISION_PITCH, VISION_CLEAR = 7, 14, 16, 6
 local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
@@ -633,6 +634,21 @@ local function DozerBlade(kit, s)
 	end)
 end
 
+-- the troops' vision blocks along each roof edge over the troop compartment, from the rear forward to the turret
+local function TroopPeriscopes(kit, s)
+	local turretBack = s.T.zc - s.T.rw - VISION_CLEAR
+	for _, side in ipairs({ -1, 1 }) do
+		local x, i = side * (s.W - VISION_INSET), 0
+		for z = s.z0 + VISION_START, turretBack, VISION_PITCH do
+			i = i + 1
+			Fit(kit, (side > 0 and "right" or "left") .. " vision block " .. i, { V(x, FAR, z) }, DOWN, 3, 2.5, { hull = true }, function(b)
+				Box(b, 6, 2, 5, 0, 1, 0, "dark")
+				Box(b, 0.6, 1.2, 4, side * 3.1, 1.2, 0, "glass")
+			end)
+		end
+	end
+end
+
 local function RearLouvres(kit, s)
 	local slats = floor(LOUVRE_HEIGHT / LOUVRE_SLAT)
 	for _, side in ipairs({ -1, 1 }) do
@@ -674,6 +690,7 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
+	if (g.class == "ifv" or g.class == "apc") and g.deckFront and tier >= 1 then TroopPeriscopes(kit, s) end
 	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
 	if g.class == "spg" and s.gunX == 0 then TravelLock(kit, s, gy, PlateCaster(plates)) end
 	return kit.bodies, kit.placed, kit.dropped
