@@ -48,6 +48,7 @@ local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local APS_BACKS, APS_OUTS = { 14, 22, 30 }, { 0.78, 0.88 } -- the launchers' spots in from the turret's back, out of its half-width
+local APS_PANEL_INSETS, APS_PANEL_HEIGHTS = { 14, 24, 34, 46 }, { 0.5, 0.75, 0.3 } -- the radar panels' spots in from the turret's ends, up its side
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54, 0.54, 0.42 }, { 8, 12, 16, 24, 24 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
@@ -714,28 +715,56 @@ local function WarningReceivers(kit, s)
 	end
 end
 
--- an active protection system's launcher on each rear corner of the turret roof: a turntable and a launcher head that
--- swings to meet an incoming missile (Trophy on the Merkava 4 and the M1 SEPv3)
+-- Place a group of fittings that only make sense together: if some but not all land, take the landed ones off again.
+local function AllOrNone(kit, name, count, place)
+	local placed, bodies, spots = kit.placed, #kit.bodies, #kit.ctx.placed
+	place()
+	local landed = kit.placed - placed
+	if landed == count then return true end
+	if landed == 0 then return false end
+	for i = #kit.bodies, bodies + 1, -1 do kit.bodies[i] = nil end
+	for i = #kit.ctx.placed, spots + 1, -1 do kit.ctx.placed[i] = nil end
+	kit.placed = placed
+	kit.dropped[#kit.dropped + 1] = name .. " (not all fit)"
+	return false
+end
+
+-- an active protection system (Trophy on the Merkava 4 and the M1 SEPv3): a launcher on each rear corner of the turret
+-- roof, a turntable and a head that swings to meet an incoming missile, cued by four flat radar panels that together see
+-- all round: one on each launcher's outer face and one on the front of each turret flank
 local function ActiveProtection(kit, s)
 	local turret, turTop = s.T, s.TurY + s.T.h
-	local placed, bodies, spots = kit.placed, #kit.bodies, #kit.ctx.placed
-	for _, side in ipairs({ -1, 1 }) do
-		local froms = {}
-		for _, back in ipairs(APS_BACKS) do
-			for _, out in ipairs(APS_OUTS) do froms[#froms + 1] = V(side * turret.rw * out, FAR, turret.zr + back) end
+	local launchers = AllOrNone(kit, "protection launchers", 2, function()
+		for _, side in ipairs({ -1, 1 }) do
+			local froms = {}
+			for _, back in ipairs(APS_BACKS) do
+				for _, out in ipairs(APS_OUTS) do froms[#froms + 1] = V(side * turret.rw * out, FAR, turret.zr + back) end
+			end
+			Fit(kit, (side > 0 and "right" or "left") .. " protection launcher", froms, DOWN, 6, 7, { minY = turTop - 5 }, function(b)
+				Cylinder(b, 6, 3, 0, 1.5, 0, "y", "dark")
+				Box(b, 12, 10, 14, 0, 8, 0, "paint")
+				Box(b, 9, 6, 0.8, 0, 8, 7.2, "dark")
+				Box(b, 0.8, 8, 11, side * 6.4, 8, 0, "dark") -- the radar panel looking out to its side and back
+			end)
 		end
-		Fit(kit, (side > 0 and "right" or "left") .. " protection launcher", froms, DOWN, 6, 7, { minY = turTop - 5 }, function(b)
-			Cylinder(b, 6, 3, 0, 1.5, 0, "y", "dark")
-			Box(b, 12, 10, 14, 0, 8, 0, "paint")
-			Box(b, 9, 6, 0.8, 0, 8, 7.2, "dark")
-		end)
-	end
-	if kit.placed - placed == 1 then -- one launcher alone covers half the tank: take it off again
-		for i = #kit.bodies, bodies + 1, -1 do kit.bodies[i] = nil end
-		for i = #kit.ctx.placed, spots + 1, -1 do kit.ctx.placed[i] = nil end
-		kit.placed = placed
-		kit.dropped[#kit.dropped + 1] = "protection launchers (one side only)"
-	end
+	end)
+	if not launchers then return end
+	AllOrNone(kit, "protection radars", 2, function()
+		for _, side in ipairs({ -1, 1 }) do
+			for _, ends in ipairs({ { turret.zf, -1, "front" } }) do
+				local froms = {}
+				for _, up in ipairs(APS_PANEL_HEIGHTS) do
+					for _, inset in ipairs(APS_PANEL_INSETS) do
+						froms[#froms + 1] = V(side * FAR, s.TurY + turret.h * up, ends[1] + ends[2] * inset)
+					end
+				end
+				Fit(kit, (side > 0 and "right " or "left ") .. ends[3] .. " protection radar", froms, V(-side, 0, 0), 7, 6, {}, function(b)
+					Box(b, 14, 1.5, 12, 0, 0.75, 0, "paint")
+					Box(b, 12, 0.5, 10, 0, 1.75, 0, "dark")
+				end)
+			end
+		end
+	end)
 end
 
 -- the eastern IR dazzlers either side of the gun on the turret front: a dark box with a glass lamp
