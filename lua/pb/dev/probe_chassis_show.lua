@@ -280,11 +280,12 @@ for i, pick in ipairs(PICKS) do
 			-- the main gun: its calibre, crates, and who loads it
 			for _, e in ipairs(made) do
 				if IsValid(e) and e:GetClass() == "acf_gun" then
-					local crates, rounds, size = 0, 0, "-"
+					local crates, rounds, size, speed = 0, 0, "-", 0
 					for crate in pairs(e:ACF_GetUserVar("Crates") or {}) do
 						crates, rounds = crates + 1, rounds + (crate.Ammo or 0)
 						local extent = crate:OBBMaxs() - crate:OBBMins()
 						size = string.format("%.0fx%.0fx%.0f", extent.x, extent.y, extent.z)
+						speed = crate.BulletData and crate.BulletData.MuzzleVel or 0
 					end
 					local held = false
 					for _, ctrl in ipairs(made) do
@@ -294,8 +295,8 @@ for i, pick in ipairs(PICKS) do
 					for _, crew in ipairs(made) do
 						if IsValid(crew) and crew:GetClass() == "acf_crew" and (crew:ACF_GetUserVar("Targets") or {})[e] then loaders = loaders + 1 end
 					end
-					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
-						tostring(e.Caliber), e:GetModel(), crates, size, rounds, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
+					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds, %.0f m/s); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
+						tostring(e.Caliber), e:GetModel(), crates, size, rounds, speed, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
 					local trunnion = e:GetParent()
 					local muzzleAhead = (e.Muzzle and IsValid(trunnion)) and (e:LocalToWorld(e.Muzzle) - trunnion:GetPos()):Dot(e:GetForward()) or -1
 					Say("%s muzzle: ACF's %.0f u ahead of the pivot; the drawn barrel ends %.0f u ahead", class, muzzleAhead, barrelEnd)

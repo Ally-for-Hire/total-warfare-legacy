@@ -2766,6 +2766,7 @@ do
 	local CALIBER_LIMITS = { ["ACF.Guns.Cannon"] = { 20, 170 }, ["ACF.Guns.Autocannon"] = { 20, 60 }, ["ACF.Guns.Machinegun"] = { 5.56, 15 },
 		["ACF.Guns.Howitzer"] = { 75, 203 }, ["ACF.Guns.RotaryAutocannon"] = { 7.62, 37 } }
 	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, badGun, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	local tankRounds, fullRounds = 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
@@ -2845,6 +2846,16 @@ do
 					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.T.zr and arms.pos.y < shape.T.zf + 7 + shape.barrel) then
 					badGun = badGun + 1
 				end
+				-- a round from ACF's shortest (1.5 calibres) to the class's full length, which most tanks' racks hold
+				if arms then
+					local gun = Chassis.GUNS[class]
+					local full = gun.roundLength * arms.caliber / gun.base / 2.54
+					if arms.crate.length < 1.5 * arms.caliber / 25.4 or arms.crate.length > full + 1e-6 then badGun = badGun + 1 end
+					if class == "tank" then
+						tankRounds = tankRounds + 1
+						if arms.crate.length > full - 1e-6 then fullRounds = fullRounds + 1 end
+					end
+				end
 				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
 		end
@@ -2867,7 +2878,8 @@ do
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
-	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length (" .. badGun .. " off)")
+	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length, each ACF's shortest to full length (" .. badGun .. " off)")
+	Check(fullRounds >= tankRounds * 0.7, "chassis: most tanks' racks hold full-length rounds (" .. fullRounds .. " of " .. tankRounds .. ")")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
