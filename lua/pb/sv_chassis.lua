@@ -13,7 +13,7 @@ local min = math.min
 
 local GROUND = -86
 local ROLLER_RADIUS, ROLLERS_MIN, ROLLERS_MAX = 7.5, 2, 4 -- return rollers (sent_tanktracks_auto's rollerRadius default)
-local TRACK_X = 49 -- track centre either side
+local TRACK_GAP = 1 -- the track's inner edge outside the lower hull's side, which sits between the tracks
 local TRACK_WIDTH = 18
 local IDLER_Y = -55 -- sprocket and idler height
 local SPROCKET_INSET, IDLER_INSET = 9, 15 -- from the hull's rear and front
@@ -194,7 +194,8 @@ function Chassis.RunningGear(shape, roadWheels)
 	for i = 1, roadWheels do roadZ[i] = firstRoad + (i - 1) * roadGap end
 	local room = roadGap / 2 - 1.2
 	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = big and BIG_WHEEL or min(ROAD_WHEEL_MAX, room),
-		rollers = not big, ground = GROUND, trackX = TRACK_X, trackWidth = TRACK_WIDTH }
+		rollers = not big, ground = GROUND, trackX = min(shape.lowW + TRACK_GAP, shape.W - TRACK_WIDTH) + TRACK_WIDTH / 2,
+		trackWidth = TRACK_WIDTH }
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
@@ -221,7 +222,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	local wheels = {}
 	for _, side in ipairs({ 1, -1 }) do
 		for _, z in ipairs({ lastRoad, firstRoad }) do
-			wheels[#wheels + 1] = { pos = toDupe({ x = side * TRACK_X, y = GROUND + WHEEL_RADIUS, z = z }), radius = WHEEL_RADIUS,
+			wheels[#wheels + 1] = { pos = toDupe({ x = side * gear.trackX, y = GROUND + WHEEL_RADIUS, z = z }), radius = WHEEL_RADIUS,
 				mass = WHEEL_MASS }
 		end
 	end
@@ -232,7 +233,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 		wheelCount = #gear.roadZ + 2, -- the sprocket and idler are wheels too
 		wheelRadius = gear.roadRadius,
 		suspensionX = front - rear,
-		suspensionY = 2 * TRACK_X,
+		suspensionY = 2 * gear.trackX,
 		suspensionZ = IDLER_Y - GROUND,
 		systemOffsetX = (front + rear) / 2 - middle,
 		systemOffsetY = 0,
