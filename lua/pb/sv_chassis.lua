@@ -70,13 +70,13 @@ local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
 -- origin (local +x), as ACF's driveshaft attachments say (acf/entities/engines). Each engine is ACF's: peak torque (Nm),
 -- idle and limit (rpm), its model, its output's offset and its fuel. The other classes keep the public IFV's (ifv10030).
 local ENGINES = {
-	petrolV8 = { type = "ACF.Engines.9.0-V8", model = "models/engines/v8m.mdl", output = 17, torque = 535, idle = 700, limit = 5500, fuel = "Petrol" },
+	petrolV12 = { type = "ACF.Engines.13.0-V12", model = "models/engines/v12m.mdl", output = 23, torque = 884, idle = 700, limit = 4250, fuel = "Petrol" },
 	v12 = { type = "ACF.Engines.9.2-V12", model = "models/engines/v12m.mdl", output = 23, torque = 1154, idle = 675, limit = 3600, fuel = "Diesel" },
 	bigV8 = { type = "ACF.Engines.19.0-V8", model = "models/engines/v8l.mdl", output = 26, torque = 3308, idle = 500, limit = 2000, fuel = "Diesel" },
 	bigV12 = { type = "ACF.Engines.21.0-V12", model = "models/engines/v12l.mdl", output = 34, torque = 4325, idle = 400, limit = 2000, fuel = "Diesel" },
 }
--- a tank's engine by tier, as the eras went: a petrol V8 (the Sherman's), then diesels growing to a modern tank's 20 hp a tonne
-local TANK_ENGINES = { [0] = "petrolV8", "v12", "bigV8", "bigV12" }
+-- a tank's engine by tier, as the eras went: a petrol V12 (the Tiger's kind), then diesels growing to a modern tank's 20 hp a tonne
+local TANK_ENGINES = { [0] = "petrolV12", "v12", "bigV8", "bigV12" }
 local GEARBOX_INPUT, SHAFT = 8, 4 -- at the gearbox's scale 1
 local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end, at scale 1
 -- the CVT-T's torque rating at scale 1 (ACF: 700 Nm less 5 % a gear, two gears), growing with the cube of its scale
