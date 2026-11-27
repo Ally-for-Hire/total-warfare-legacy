@@ -215,7 +215,9 @@ local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
 -- a design's hull length, from its schools' (GENE_SHORT to GENE_LONG) onto real hulls' (REAL_SHORT to REAL_LONG):
 -- 6.5 m (T-64) to 8.4 m (Challenger 2); the T-72 lands near 6.9 m, the Leopard 2 near 7.7 m
 local GENE_SHORT, GENE_LONG, REAL_SHORT, REAL_LONG = 242, 282, 256, 331
-local HULL_WIDTH = 0.49
+-- a design's hull half-width, from its schools' (GENE_NARROW to GENE_WIDE) onto real hulls' (REAL_NARROW to REAL_WIDE):
+-- 3.35 to 3.76 m wide, whatever the length, as rail transport holds every main battle tank near 3.6 m
+local GENE_NARROW, GENE_WIDE, REAL_NARROW, REAL_WIDE = 55, 63, 66, 74
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
 local GUN_PAST_NOSE = 0.38
@@ -238,7 +240,7 @@ function Style.Proportion(g)
 	if not dome then g.tH = g.tH * TURRET_TALLER end -- a cast dome stays low
 	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
 	g.belly = Style.GROUND + CLEARANCE
-	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
+	g.hW = REAL_NARROW + (Gene(g, "hW") - GENE_NARROW) / (GENE_WIDE - GENE_NARROW) * (REAL_WIDE - REAL_NARROW)
 	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
 	local turretLength = g.tF + g.tR
 	local lengthPerWidth = max(SQUAT_MIN, min(SQUAT_MAX, turretLength / (2 * g.tW)))
