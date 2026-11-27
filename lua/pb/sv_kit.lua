@@ -312,7 +312,13 @@ local function Fittings(kit, g, s, tier, gy)
 				local a = -1 + i * 0.5
 				Box(b, 4, 2.4, 2, sin(a) * 8, 4.2, cos(a) * 8, "glass", a)
 			end
-			if tier >= 1 then
+			if tier == 3 and west and g.class == "tank" then -- a remote weapon station: the commander fights from under armour
+				Box(b, 7, 3, 7, 0, 4.5, 0, "dark") -- its turntable
+				Box(b, 5, 5, 8, -1, 8.5, 0, "paint") -- the cradle
+				Box(b, 3.4, 3, 3, 3.6, 9, 2.5, "dark") -- the sight box
+				Box(b, 2.4, 2.4, 0.4, 3.6, 9, 4.1, "glass")
+				Cylinder(b, 1, 12, -1, 9, 10, "z", "dark") -- the gun's barrel
+			elseif tier >= 1 then
 				Cylinder(b, 0.9, 3, 0, 6, 0, "y", "steel") -- the roof machine gun's pintle
 				Box(b, 4, 4, 10, 0, 9, 0, "dark") -- its receiver
 				Box(b, 2, 3, 4, -1, 5.6, 2, "jerry") -- the ammunition can on the cradle
