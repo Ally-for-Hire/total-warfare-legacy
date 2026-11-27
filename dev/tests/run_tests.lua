@@ -2872,6 +2872,21 @@ end
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
 dofile(Root .. "lua/pb/sv_look.lua")
 dofile(Root .. "lua/pb/sv_kit.lua")
+do -- the gun's depression: the shallower of the breech under the roof and the hull under the barrel
+	local Style, Layout, Chassis, depthless, blocked = PB.Style, PB.Layout, PB.Chassis, 0, 0
+	for seed = 1, 12 do
+		for _, tier in ipairs({ 0, 3 }) do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = "tank" }), 2)
+			local shape = Style.Shape(design, tier)
+			local plates = PB.Plates.Mesh(shape)
+			local dip = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), "tank", plates).trunnion.depression
+			if dip > -3 or dip < -10 then depthless = depthless + 1 end
+			if PB.Kit.Depression(shape, plates) > dip then blocked = blocked + 1 end
+		end
+	end
+	Check(depthless == 0, "chassis: every tank gun dips between 3 and 10 degrees (" .. depthless .. " outside)")
+	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression over the front arc (" .. blocked .. " blocked)")
+end
 do
 	local Style, Layout, Plates, Look, Kit = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit
 	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0

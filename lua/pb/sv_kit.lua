@@ -50,6 +50,9 @@ local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local APS_BACKS, APS_OUTS = { 14, 22, 30 }, { 0.78, 0.88 } -- the launchers' spots in from the turret's back, out of its half-width
 local ARENA_MAST, ARENA_MAST_BACKS, ARENA_CELLS = 10, { 16, 24, 32 }, { 6, 4, 3 } -- the eastern radar's mast and spots, cells a row
 local ARENA_CELL_HEIGHTS, ARENA_CELL_BACKS = { 0.5, 0.3, 0.7 }, { 30, 40, 50 } -- the cell rows' spots up the flank, in from its front
+-- the gun's depression: at most this, checked over this arc of traverse either side in steps, the barrel's radius below
+-- its axis, and how far ahead of the pivot the barrel starts
+local DEPRESSION_MAX, DEPRESSION_ARC, DEPRESSION_STEP, BARREL_CLEARANCE, BARREL_ROOT = 10, 60, 10, 3, 4
 local APS_PANEL_INSETS, APS_PANEL_HEIGHTS = { 14, 24, 34, 46 }, { 0.5, 0.75, 0.3 } -- the radar panels' spots in from the turret's ends, up its side
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54, 0.54, 0.42 }, { 8, 12, 16, 24, 24 }
@@ -987,6 +990,35 @@ local function RearLouvres(kit, s)
 				end
 			end)
 	end
+end
+
+--- The gun's depression limit in degrees, negative: the deepest the barrel dips anywhere over the front arc of traverse
+--- without meeting the hull's armour (a low turret over a long glacis dips less, as on the eastern tanks).
+function Kit.Depression(s, plates)
+	local hull = {}
+	for _, body in ipairs(plates) do
+		if PB.Slabs.PartOf(body.name) == "hull" then hull[#hull + 1] = body end -- the turret's plates turn with the gun
+	end
+	local cast, pivot, turret = PlateCaster(hull), PB.Style.GunPivot(s), s.T
+	local back = pivot.z - turret.zc
+	local function Clear(traverse, dip)
+		local st, ct, sd, cd = sin(traverse), cos(traverse), sin(dip), cos(dip)
+		local dir = V(st * cd, -sd, ct * cd)
+		local from = V(s.gunX * ct + back * st, pivot.y - BARREL_CLEARANCE, -s.gunX * st + back * ct + turret.zc)
+		local hit = cast(from, dir)
+		return not hit or hit > s.barrel + BARREL_ROOT
+	end
+	local worst = DEPRESSION_MAX
+	for step = -DEPRESSION_ARC, DEPRESSION_ARC, DEPRESSION_STEP do
+		local traverse, low, high = math.rad(step), 0, worst
+		if Clear(traverse, math.rad(high)) then low = high end
+		for _ = 1, 8 do
+			local mid = (low + high) / 2
+			if Clear(traverse, math.rad(mid)) then low = mid else high = mid end
+		end
+		worst = min(worst, low)
+	end
+	return -floor(worst * 2) / 2
 end
 
 function Kit.Bodies(g, s, tier, plates)

@@ -223,7 +223,7 @@ for i, pick in ipairs(PICKS) do
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
 	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class, bodies), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
 	local barrelEnd = shape.barrel + 4 -- the drawn barrel's muzzle ahead of the gun's pivot (Style.Silhouette)

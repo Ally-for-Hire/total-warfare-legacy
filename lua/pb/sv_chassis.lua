@@ -30,6 +30,9 @@ local PLATE_THICKNESS = 3
 local RING_MIN, RING_MAX = 2, 512 -- ACF's horizontal turret sizes
 local TRUNNION_MIN, TRUNNION_MAX = 4, 48 -- ACF's vertical turret sizes
 local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
+-- the breech behind the trunnion rises as the gun dips: its length half a unit per millimetre of calibre (at least a recoil's worth), the
+-- roof armour it must stay under; the gun always dips this far at least
+local BREECH_PER_MM, BREECH_MIN, ROOF_ARMOUR, DEPRESSION_LEAST = 0.5, 50, 2, -3
 -- Turret motors (ACF electric: size 0.5 to 6, 8 to 48 teeth) sit this close to their drive, well inside ACF's reach of
 -- ring radius * 1.2 + 12 and ring height * 1.5 + 12; the gyro (stabiliser) comes with a matured design.
 local MOTOR_OFFSET = 6
@@ -204,7 +207,17 @@ end
 --- crew = Chassis.Crew(parts), drive = Chassis.Drivetrain(parts, shape) }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
 --- decides the gyro; parts (Layout.Parts of the shape) seat the crew.
-function Chassis.Spec(shape, roadWheels, tier, parts, class)
+-- How far the gun dips before its breech meets the turret roof: why a low turret depresses its gun less (degrees, negative).
+local function BreechDepression(shape, armament)
+	if not armament then return ELEVATION_MIN end
+	local calibre = armament.caliber
+	local headroom = shape.TurY + shape.T.h - ROOF_ARMOUR - PB.Style.GunPivot(shape).y - calibre / 25.4
+	local breech = math.max(BREECH_MIN, calibre * BREECH_PER_MM)
+	return -math.floor(math.deg(math.asin(math.max(0, min(1, headroom / breech)))) * 2) / 2
+end
+
+--- plates (Plates.Mesh, optional) add the hull's clearance under the barrel to the gun's depression.
+function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	local toDupe = PB.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
@@ -262,6 +275,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	}
 	local trunnion = {
 		pos = toDupe(pivot),
+		depression = min(DEPRESSION_LEAST, math.max(ELEVATION_MIN, BreechDepression(shape, armament), plates and PB.Kit.Depression(shape, plates) or ELEVATION_MIN)),
 		size = trunnionSize,
 		motor = { pos = toDupe({ x = pivot.x + min(MOTOR_REACH, MOTOR_OFFSET + gunWidth), y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
 			teeth = GUN_MOTOR_TEETH },
@@ -471,7 +485,7 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 	entities[#entities + 1] = Track(spec.track, spec.plate.pos, paints.gear)
 	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
 	local ringId = #entities
-	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
+	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", spec.trunnion.depression, ELEVATION_MAX, ringId)
 	local trunnionId = #entities
 	entities[#entities + 1] = Motor(spec.ring.motor, ringId)
 	entities[ringId].ACF_UserData.Motor = #entities
