@@ -48,6 +48,8 @@ local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local APS_BACKS, APS_OUTS = { 14, 22, 30 }, { 0.78, 0.88 } -- the launchers' spots in from the turret's back, out of its half-width
+local ARENA_MAST, ARENA_MAST_BACKS, ARENA_CELLS = 10, { 16, 24, 32 }, { 6, 4, 3 } -- the eastern radar's mast and spots, cells a row
+local ARENA_CELL_HEIGHTS, ARENA_CELL_BACKS = { 0.5, 0.3, 0.7 }, { 30, 40, 50 } -- the cell rows' spots up the flank, in from its front
 local APS_PANEL_INSETS, APS_PANEL_HEIGHTS = { 14, 24, 34, 46 }, { 0.5, 0.75, 0.3 } -- the radar panels' spots in from the turret's ends, up its side
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54, 0.54, 0.42 }, { 8, 12, 16, 24, 24 }
@@ -780,6 +782,39 @@ local function Dazzlers(kit, s)
 	end
 end
 
+-- the eastern active protection (Arena on the T-80UM-1): a radar block on a mast at the back of the turret roof, and a
+-- row of launcher cells along the front of each turret flank that fire down onto an incoming missile
+local function ArenaProtection(kit, s)
+	local turret, froms = s.T, {}
+	for i, back in ipairs(ARENA_MAST_BACKS) do froms[i] = V(0, FAR, turret.zr + back) end
+	Fit(kit, "protection radar mast", froms, DOWN, 6, 6, { minY = s.TurY + turret.h - 5 }, function(b)
+		Cylinder(b, 2, ARENA_MAST, 0, ARENA_MAST / 2, 0, "y", "dark")
+		Box(b, 16, 12, 12, 0, ARENA_MAST + 6, 0, "paint")
+		Box(b, 13, 9, 0.6, 0, ARENA_MAST + 6, 6.2, "dark")
+		Box(b, 13, 9, 0.6, 0, ARENA_MAST + 6, -6.2, "dark")
+	end)
+	if kit.dropped[#kit.dropped] and kit.dropped[#kit.dropped]:find("^protection radar mast") then return end
+	local misses = #kit.dropped
+	for _, count in ipairs(ARENA_CELLS) do -- the longest row a rounded flank carries, the same both sides
+		local placed = AllOrNone(kit, "protection cells", 2, function()
+			for _, side in ipairs({ -1, 1 }) do
+				local spots = {}
+				for _, up in ipairs(ARENA_CELL_HEIGHTS) do
+					for _, back in ipairs(ARENA_CELL_BACKS) do spots[#spots + 1] = V(side * FAR, s.TurY + turret.h * up, turret.zf - back) end
+				end
+				Fit(kit, (side > 0 and "right" or "left") .. " protection cells", spots, V(-side, 0, 0), count * 3.5, 3.5, {}, function(b)
+					Box(b, count * 7, 5, 7, 0, 2.5, 0, "paint")
+					for i = 1, count do Box(b, 5.6, 0.6, 5.4, (i - (count + 1) / 2) * 7, 5.3, 0, "dark") end
+				end)
+			end
+		end)
+		if placed then
+			for i = #kit.dropped, misses + 1, -1 do kit.dropped[i] = nil end -- the longer rows tried first
+			return
+		end
+	end
+end
+
 -- the eastern self-entrenching blade folded across the lower front plate, under the spare track links
 local function DozerBlade(kit, s)
 	local width, froms = s.W * BLADE_SHARE * 2, {}
@@ -988,6 +1023,7 @@ function Kit.Bodies(g, s, tier, plates)
 		ActiveProtection(kit, s)
 	end
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
+	if g.class == "tank" and g.kit == "east" and tier == 3 then ArenaProtection(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
