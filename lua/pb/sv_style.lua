@@ -212,8 +212,9 @@ end
 -- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
 -- the gun 0.25-0.42 past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
-local WESTERN_LENGTH = 300 -- the least hull length of a western tank, about 7.6 m (Leopard 2 7.72 m, Abrams 7.93 m)
-local EASTERN_LENGTH = 272 -- and of an eastern dome tank, about 6.9 m (T-72, T-90)
+-- a design's hull length, from its schools' (GENE_SHORT to GENE_LONG) onto real hulls' (REAL_SHORT to REAL_LONG):
+-- 6.5 m (T-64) to 8.4 m (Challenger 2); the T-72 lands near 6.9 m, the Leopard 2 near 7.7 m
+local GENE_SHORT, GENE_LONG, REAL_SHORT, REAL_LONG = 242, 282, 256, 331
 local HULL_WIDTH = 0.49
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
@@ -229,7 +230,8 @@ local STERN_RISE_MAX = 11 -- keeps the rear powerpack inside (14 does not fit ev
 --- longer than real guns reach past the nose.
 function Style.Proportion(g)
 	local dome = g.tt == "dome"
-	g.z0 = min(g.z0, g.z1 - (dome and EASTERN_LENGTH or WESTERN_LENGTH)) -- a longer hull grows at the back
+	local gene = (g.z1 - g.z0 - GENE_SHORT) / (GENE_LONG - GENE_SHORT)
+	g.z0 = g.z1 - (REAL_SHORT + gene * (REAL_LONG - REAL_SHORT)) -- the hull grows or shrinks at the back
 	local length = g.z1 - g.z0
 	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
 	g.zc = g.z1 - ringShare * length
