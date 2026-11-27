@@ -2781,7 +2781,7 @@ do
 				end
 				-- the baseplate is the floor: its top on the flat bottom, within the hull's length and lower width
 				local belly = Chassis.Belly(shape)
-				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 and plate.pos.y + plate.length / 2 <= shape.z1
+				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 - 1e-6 and plate.pos.y + plate.length / 2 <= shape.z1 + 1e-6
 				local onBelly = math.abs(plate.pos.z + plate.thickness / 2 - belly) < 1e-6
 				if not plateEnds or not onBelly or plate.length < 40 or plate.width <= 0 or plate.width / 2 > shape.lowW + 1e-6
 					or plate.pos.z - plate.thickness / 2 <= Chassis.GROUND then

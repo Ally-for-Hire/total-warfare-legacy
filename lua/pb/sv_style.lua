@@ -72,7 +72,7 @@ end
 -- The numeric genes: a mix blends these, the rest are taken from one parent.
 Style.NUM_KEYS = { "z0", "z1", "Hy", "glacis", "noseDrop", "noseLift", "sideIn", "rearDrop", "zc", "tF", "tR", "tW", "tH", "taper",
 	"rake", "tSide", "lift", "gun", "hW", "belly", "guard", "cheek", "collar", "deck", "deckLen", "bbox" }
-local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
+local UNJITTERED = { zc = true, Hy = true, z1 = true } -- z0 jitters: two designs from the same schools differ in length
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
 local TWO_32 = 4294967296
