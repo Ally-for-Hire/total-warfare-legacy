@@ -59,6 +59,7 @@ local GUNS = {
 Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
+local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
 local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
@@ -169,6 +170,19 @@ function Chassis.Drivetrain(parts, shape, engine)
 	}
 end
 
+-- The height from a bustle rack's floor to under the turret roof's armour, over the rack's length, at this shape's tier.
+local function BustleRoom(shape, rack)
+	local roof = math.huge
+	for _, z in ipairs({ rack.min.z, rack.max.z }) do
+		local section = PB.Style.SectionAt(shape.tur, z)
+		if section then roof = min(roof, section[5]) end
+	end
+	for _, section in ipairs(shape.tur) do
+		if section[1] > rack.min.z and section[1] < rack.max.z then roof = min(roof, section[5]) end
+	end
+	return roof - ROOF_ARMOUR - RACK_CLEARANCE - rack.min.y
+end
+
 --- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
 --- across, high, autoload, onGun }, loader } in the dupe's frame. The gun sits on the trunnion with its muzzle where
 --- the drawn barrel ends. The crate fills the layout's bustle rack or carousel with rounds lying across the hull, along
@@ -193,10 +207,11 @@ function Chassis.Armament(parts, shape, class, tier)
 	local crate
 	if rack and not gun.belted then
 		local width, depth, height = rack.max.x - rack.min.x, rack.max.z - rack.min.z, rack.max.y - rack.min.y
+		if rack.name == "ammo" then height = math.max(height, BustleRoom(shape, rack)) end
 		-- a carousel's crate (ACF's cassette) counts stacks along its rounds, not rounds: one stack
 		local along = rack.name == "carousel" and 1 or math.max(1, math.floor(width / fullLength))
 		crate = {
-			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = (rack.min.y + rack.max.y) / 2, z = (rack.min.z + rack.max.z) / 2 }),
+			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = rack.min.y + height / 2, z = (rack.min.z + rack.max.z) / 2 }),
 			along = along,
 			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))),
 			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),

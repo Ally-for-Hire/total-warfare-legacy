@@ -2880,6 +2880,36 @@ do
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
 	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length, each ACF's shortest to full length (" .. badGun .. " off)")
 	Check(fullRounds >= tankRounds * 0.7, "chassis: most tanks' racks hold full-length rounds (" .. fullRounds .. " of " .. tankRounds .. ")")
+	-- a bustle crate rises to under the roof's armour where the turret is tall, inside the walls and the roof
+	local outside, lightTanks, lightLoaded = 0, 0, 0
+	for _, class in ipairs({ "tank", "spg" }) do
+		for seed = 1, 20 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local parts = Layout.Parts(design, shape)
+				local arms, rack = Chassis.Armament(parts, shape, class, tier), nil
+				for _, part in ipairs(parts) do if part.name == "ammo" then rack = part end end
+				if rack then
+					local crate, round = arms.crate, arms.caliber / 25.4
+					local half, top = crate.along * crate.length / 2, crate.pos.z + crate.high * round / 2
+					for _, z in ipairs({ rack.min.z, rack.max.z }) do
+						local section = Style.SectionAt(shape.tur, z)
+						if section then
+							local share = math.max(0, math.min(1, (top - section[4]) / (section[5] - section[4])))
+							if top > section[5] - 2 or half > section[2] + (section[3] - section[2]) * share - 2 then outside = outside + 1 end
+						end
+					end
+					if class == "tank" and tier == 0 then
+						lightTanks = lightTanks + 1
+						if crate.along * crate.across * crate.high >= 40 then lightLoaded = lightLoaded + 1 end
+					end
+				end
+			end
+		end
+	end
+	Check(outside == 0, "chassis: bustle crates stay inside the turret's walls and under its roof armour (" .. outside .. " out)")
+	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in a tall bustle (" .. lightLoaded .. " of " .. lightTanks .. ")")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
