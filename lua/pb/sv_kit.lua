@@ -325,6 +325,11 @@ local function Fittings(kit, g, s, tier, gy)
 		Fit(kit, "loader's hatch", Top(-rw * 0.45, turret.zc - 6), DOWN, 7, 7, onTurret, function(b)
 			Hatch(b, 8)
 			Box(b, 3, 1.4, 3, 0, 3, 4.5, "dark")
+			if west and tier >= 2 and g.class == "tank" then -- the loader's 7.62 mm gun on a rail at the hatch's rim (M1, Leopard 2)
+				Box(b, 1.2, 4, 1.2, -6.5, 3.2, 0, "steel")
+				Box(b, 2.6, 2.6, 7, -6.5, 6.4, 1, "dark")
+				Cylinder(b, 0.7, 9, -6.5, 6.4, 9, "z", "dark")
+			end
 		end)
 	else
 		Fit(kit, "panoramic sight", Top(0, turret.zc - 4), DOWN, 5, 5, onTurret, function(b)
