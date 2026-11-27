@@ -9,9 +9,10 @@ PB.Style = PB.Style or {}
 local Style = PB.Style
 
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
+local EGG_FRONT = 0.7 -- a cast egg turret's length before the ring, of its length behind (M48)
 
 -- A genome: about twenty numbers and a few choices. Units are game units; the hull is 120 wide (half-width 60).
-Style.SCHOOLS = { "slab", "desert", "arrow", "heavy", "dome", "unmanned", "front" }
+Style.SCHOOLS = { "slab", "desert", "arrow", "heavy", "dome", "unmanned", "front", "cast" }
 Style.DATA = {
 	slab = { name = "Western slab", z0 = -125, z1 = 138, Hy = -12, glacis = 60, noseDrop = 21, noseLift = 14, sideIn = 4, rearDrop = 3,
 		zc = 5, tt = "slab", tF = 50, tR = 88, tW = 35, tH = 24, taper = 0.3, rake = 2, tSide = 3, lift = 5, addon = "wedge", gun = 190,
@@ -34,6 +35,10 @@ Style.DATA = {
 	front = { name = "Front engine", z0 = -125, z1 = 140, Hy = -12, glacis = 112, noseDrop = 20, noseLift = 12, sideIn = 3, rearDrop = 0,
 		zc = -30, tt = "slab", tF = 68, tR = 58, tW = 38, tH = 18, taper = 0.78, rake = 8, tSide = 5, lift = 2, addon = "none", gun = 182,
 		wheels = 6, sprocketFront = true, skirt = "scallop", skirtUp = "heavyfront", kit = "west" },
+	-- a western cast turret, longer behind the ring than before it, on a tall hull with a rounded nose and bare tracks (M48, M60)
+	cast = { name = "Western cast", z0 = -120, z1 = 134, Hy = -6, glacis = 46, noseDrop = 28, noseLift = 12, sideIn = 6, rearDrop = 4,
+		zc = 0, tt = "dome", tF = 44, tR = 62, tW = 34, tH = 22, taper = 0, rake = 0, tSide = 0, lift = 0, addon = "none", gun = 176,
+		wheels = 6, skirt = "none", skirtUp = "plain", eggTurret = true, kit = "west" },
 }
 
 -- Body genes (VEHICLE_GEN.md G4): hull size and the separate volumes. A missing gene takes the value here, the prototype's
@@ -67,7 +72,7 @@ end
 -- The numeric genes: a mix blends these, the rest are taken from one parent.
 Style.NUM_KEYS = { "z0", "z1", "Hy", "glacis", "noseDrop", "noseLift", "sideIn", "rearDrop", "zc", "tF", "tR", "tW", "tH", "taper",
 	"rake", "tSide", "lift", "gun", "hW", "belly", "guard", "cheek", "collar", "deck", "deckLen", "bbox" }
-local UNJITTERED = { zc = true, Hy = true, z0 = true, z1 = true }
+local UNJITTERED = { zc = true, Hy = true, z1 = true } -- z0 jitters: two designs from the same schools differ in length
 
 -- Seeded generator, the prototype's LCG (32-bit, so the same seed gives the same genome in either language).
 local TWO_32 = 4294967296
@@ -129,7 +134,7 @@ function Style.Mix(seed, opts)
 	end
 	if g.tt == "dome" then
 		g.tR = (g.tF + g.tR) / 2 * 0.75
-		g.tF = g.tR
+		g.tF = g.eggTurret and g.tR * EGG_FRONT or g.tR
 		g.tW = min(g.tW, 35)
 		g.tH = min(g.tH, 19)
 		g.lift = 0
@@ -146,7 +151,7 @@ function Style.Mix(seed, opts)
 	if doctrine then
 		for k, factor in pairs(doctrine.scale or {}) do g[k] = Gene(g, k) * factor end
 		for k, addend in pairs(doctrine.add or {}) do g[k] = Gene(g, k) + addend end
-		if g.tt == "dome" then g.tF = g.tR end
+		if g.tt == "dome" then g.tF = g.eggTurret and g.tR * EGG_FRONT or g.tR end
 		if doctrine.wheels then g.wheels = max(5, g.wheels + doctrine.wheels) end
 		if doctrine.skirts and rand() < 0.7 then g.skirt = doctrine.skirts[floor(rand() * #doctrine.skirts) + 1] end
 		g.doctrine = opts.doctrine
@@ -164,7 +169,7 @@ Style.CLASSES = {
 	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
 		lift = 0, gun = 100, zc = 0, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", autoload = true, unmanned = false,
 		deckFront = true, troops = 6 },
-	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 9, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
 		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
 		deckFront = true, troops = 8 },
 	spg = { Hy = -4, glacis = 60, tt = "slab", tW = 46, tH = 30, tF = 46, tR = 56, taper = 0.15, rake = 2, tSide = 3, lift = 0,
@@ -182,6 +187,7 @@ Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
 -- design (grow = true) nothing shrinks: a long turret widens, a wide one lengthens, and only the height is capped.
 local SQUAT_MIN, SQUAT_MAX, SQUAT_TALL, TURRET_MARGIN = 1.0, 1.3, 0.5, 4
 Style.SQUAT_MIN, Style.SQUAT_MAX, Style.SQUAT_TALL = SQUAT_MIN, SQUAT_MAX, SQUAT_TALL
+Style.EGG_FRONT = EGG_FRONT
 
 --- Bring a genome's turret to those proportions, in place. Returns the genome.
 function Style.Squat(g, grow)
@@ -197,7 +203,7 @@ function Style.Squat(g, grow)
 		newLength = ratio * newWidth
 	end
 	g.tW, g.tF, g.tR = newWidth / 2, g.tF * newLength / length, g.tR * newLength / length
-	g.tH = math.min(g.tH, SQUAT_TALL * newWidth)
+	if not g.remote then g.tH = math.min(g.tH, SQUAT_TALL * newWidth) end -- a weapon station is no tank turret
 	return g
 end
 
@@ -206,9 +212,12 @@ end
 -- half as wide as it is long, the belly half a metre up, the turret about 0.78 as wide as the hull and a third of the height,
 -- the gun 0.25-0.42 past the nose.
 local RING_FROM_NOSE, RING_FROM_NOSE_FRONT_ENGINE = 0.42, 0.57
-local WESTERN_LENGTH = 300 -- the least hull length of a western tank, about 7.6 m (Leopard 2 7.72 m, Abrams 7.93 m)
-local EASTERN_LENGTH = 272 -- and of an eastern dome tank, about 6.9 m (T-72, T-90)
-local HULL_WIDTH = 0.49
+-- a design's hull length, from its schools' (GENE_SHORT to GENE_LONG) onto real hulls' (REAL_SHORT to REAL_LONG):
+-- 6.5 m (T-64) to 8.4 m (Challenger 2); the T-72 lands near 6.9 m, the Leopard 2 near 7.7 m
+local GENE_SHORT, GENE_LONG, REAL_SHORT, REAL_LONG = 242, 282, 256, 331
+-- a design's hull half-width, from its schools' (GENE_NARROW to GENE_WIDE) onto real hulls' (REAL_NARROW to REAL_WIDE):
+-- 3.35 to 3.76 m wide, whatever the length, as rail transport holds every main battle tank near 3.6 m
+local GENE_NARROW, GENE_WIDE, REAL_NARROW, REAL_WIDE = 55, 63, 66, 74
 local TURRET_TALLER = 1.4
 local HULL_LOWER = 6 -- the hull roof comes down, so the hull side above the tracks is a quarter of the height
 local GUN_PAST_NOSE = 0.38
@@ -223,14 +232,15 @@ local STERN_RISE_MAX = 11 -- keeps the rear powerpack inside (14 does not fit ev
 --- longer than real guns reach past the nose.
 function Style.Proportion(g)
 	local dome = g.tt == "dome"
-	g.z0 = min(g.z0, g.z1 - (dome and EASTERN_LENGTH or WESTERN_LENGTH)) -- a longer hull grows at the back
+	local gene = (g.z1 - g.z0 - GENE_SHORT) / (GENE_LONG - GENE_SHORT)
+	g.z0 = g.z1 - (REAL_SHORT + gene * (REAL_LONG - REAL_SHORT)) -- the hull grows or shrinks at the back
 	local length = g.z1 - g.z0
 	local ringShare = g.deckFront and RING_FROM_NOSE_FRONT_ENGINE or RING_FROM_NOSE
 	g.zc = g.z1 - ringShare * length
 	if not dome then g.tH = g.tH * TURRET_TALLER end -- a cast dome stays low
 	if not g.deckFront then g.Hy = g.Hy - HULL_LOWER end -- a front engine keeps its high nose
 	g.belly = Style.GROUND + CLEARANCE
-	g.hW = max(Gene(g, "hW"), HULL_WIDTH * length / 2)
+	g.hW = REAL_NARROW + (Gene(g, "hW") - GENE_NARROW) / (GENE_WIDE - GENE_NARROW) * (REAL_WIDE - REAL_NARROW)
 	-- the turret's plan: its width a share of the hull's, its length the design's own proportion of that (square to long)
 	local turretLength = g.tF + g.tR
 	local lengthPerWidth = max(SQUAT_MIN, min(SQUAT_MAX, turretLength / (2 * g.tW)))
@@ -478,6 +488,7 @@ function Style.Shape(g, tier)
 		noseY = (nose[2] + min(nose[3], guard)) / 2,
 		mant = mantlet,
 		roofZ = tier == 0 and z1 or z1 - glacisLen,
+		bigWheels = g.kit == "east", -- large road wheels carrying the track's upper run, no return rollers (T-55, T-62)
 	}
 end
 

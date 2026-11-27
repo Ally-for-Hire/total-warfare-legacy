@@ -267,6 +267,14 @@ local function MisfitAll(genome, tier)
 	return bad, worst, shape, parts, hints, withReach.tRmin
 end
 
+-- A dome keeps its plan when one of its lengths moves: round, or an egg's front to rear.
+local function KeepPlan(trial, key)
+	if trial.tt ~= "dome" then return end
+	local front = trial.eggTurret and PB.Style.EGG_FRONT or 1
+	if key == "tR" then trial.tF = trial.tR * front end
+	if key == "tF" then trial.tR = trial.tF / front end
+end
+
 -- Grow cur until the measure is 0 or no gene helps: each step grows the one gene, among the hints, that most reduces it.
 -- Records in moved the genes grown and which way.
 local function Grow(cur, tier, measure, moved)
@@ -282,9 +290,7 @@ local function Grow(cur, tier, measure, moved)
 				local trial = {}
 				for k, v in pairs(cur) do trial[k] = v end
 				trial[key] = (trial[key] or PB.Style.BODY[key] or 0) + dir * STEP * steps
-				-- a dome stays round
-				if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
-				if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+				KeepPlan(trial, key)
 				PB.Style.Squat(trial, true)
 				local trialBad = measure(trial, tier)
 				if not bestBad or trialBad < bestBad then best, bestBad, bestHint = trial, trialBad, hint end
@@ -320,8 +326,7 @@ function Layout.Fit(genome, tier)
 			local trial = {}
 			for k, v in pairs(cur) do trial[k] = v end
 			trial[key] = trial[key] - dir * STEP
-			if trial.tt == "dome" and key == "tR" then trial.tF = trial.tR end
-			if trial.tt == "dome" and key == "tF" then trial.tR = trial.tF end
+			KeepPlan(trial, key)
 			PB.Style.Squat(trial, true)
 			if trial[key] * dir >= cur[key] * dir then break end -- the turret's proportions hold this gene where it is
 			local trialBad, _, trialShape, trialParts = MisfitAll(trial, tier)

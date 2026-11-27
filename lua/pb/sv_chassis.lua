@@ -13,18 +13,26 @@ local min = math.min
 
 local GROUND = -86
 local ROLLER_RADIUS, ROLLERS_MIN, ROLLERS_MAX = 7.5, 2, 4 -- return rollers (sent_tanktracks_auto's rollerRadius default)
-local TRACK_X = 49 -- track centre either side
+local TRACK_GAP = 1 -- the track's inner edge outside the lower hull's side, which sits between the tracks
 local TRACK_WIDTH = 18
 local IDLER_Y = -55 -- sprocket and idler height
 local SPROCKET_INSET, IDLER_INSET = 9, 15 -- from the hull's rear and front
 local ROAD_INSET = 26 -- first and last road wheel, in from the sprocket and idler
 local ROAD_WHEEL_MAX = 16.5
+local SPROCKET_RADIUS = 10 -- the track template's drawn sprocket and idler (whnRadius 1 and 2)
+local BIG_WHEEL = (IDLER_Y + SPROCKET_RADIUS - GROUND) / 2 -- a road wheel whose top meets the idler's: no rollers needed
+local BIG_WHEELS_MIN = 5 -- fewer would leave the track unsupported between them
+local SPROCKET_BODYGROUP = "001" -- the template's sprocket wheel shows its teeth
+local WHEELS_MAX = 18 -- tanktracktool's per-wheel fields
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
 local RING_MIN, RING_MAX = 2, 512 -- ACF's horizontal turret sizes
 local TRUNNION_MIN, TRUNNION_MAX = 4, 48 -- ACF's vertical turret sizes
 local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
+-- the breech behind the trunnion rises as the gun dips: its length half a unit per millimetre of calibre (at least a recoil's worth), the
+-- roof armour it must stay under; the gun always dips this far at least
+local BREECH_PER_MM, BREECH_MIN, ROOF_ARMOUR, DEPRESSION_LEAST = 0.5, 50, 2, -3
 -- Turret motors (ACF electric: size 0.5 to 6, 8 to 48 teeth) sit this close to their drive, well inside ACF's reach of
 -- ring radius * 1.2 + 12 and ring height * 1.5 + 12; the gyro (stabiliser) comes with a matured design.
 local MOTOR_OFFSET = 6
@@ -34,36 +42,54 @@ local GYRO_TIER = 2
 local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loader", driver = "Driver" }
 -- The main gun of each class: the ACF weapon, its calibre (mm) at tiers 0 to 3, the round its crate carries, the
 -- weapon's own model, its base calibre and its muzzle's distance ahead of its origin at that calibre (ACF scales the
--- model, and the muzzle with it, by calibre / base; measured in game), and whether it is belt fed.
+-- model, and the muzzle with it, by calibre / base; measured in game), its full round's length (cm at the base calibre,
+-- ACF's Round.MaxLength) and whether it is belt fed.
 local GUNS = {
 	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP",
-		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7 },
+		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95 },
 	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP",
-		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3 },
+		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55 },
 	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP",
-		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, belted = true },
+		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, belted = true },
 	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE",
-		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7 },
+		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90 },
 	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
-		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, belted = true },
+		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, belted = true },
 }
 Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
+local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
 local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
-local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
+local BOX_LENGTH = 24 -- a gun-mounted box's length along its rounds, inches at most
+local CM_PER_INCH = 2.54
 -- The drivetrain in the layout's powerpack: one engine into one dual-clutch CVT driving all four wheels, the setup the
 -- AIO controller steers (each side's brake and clutch on one gearbox), fuel either side of the engine. ACF links a
 -- driveshaft only within 85 degrees of straight, so the engine's output end faces the gearbox's input across a short
 -- shaft. Measured in game: the v12m's output is 23 behind its origin (local -x), transaxial_s's input 8 ahead of its
--- origin (local +x). The engine is the public IFV's (ifv10030).
-local ENGINE = "ACF.Engines.9.2-V12"
-local ENGINE_OUTPUT, GEARBOX_INPUT, SHAFT = 23, 8, 4
-local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end
-local FINAL_DRIVE = 0.1 -- the public IFV's CVT times its side boxes
+-- origin (local +x), as ACF's driveshaft attachments say (acf/entities/engines). Each engine is ACF's: peak torque (Nm),
+-- idle and limit (rpm), its model, its output's offset and its fuel. The 9.2 V12 is the public IFV's (ifv10030).
+-- half is the model's half-width (its .mdl hull), which the fuel tanks beside it must clear; a large engine too wide for its
+-- powerpack falls back to the 9.2 V12 (ACF switches off an engine that overlaps its fuel).
+local ENGINES = {
+	petrolV12 = { type = "ACF.Engines.13.0-V12", model = "models/engines/v12m.mdl", output = 23, torque = 884, idle = 700, limit = 4250, fuel = "Petrol", half = 15 },
+	v12 = { type = "ACF.Engines.9.2-V12", model = "models/engines/v12m.mdl", output = 23, torque = 1154, idle = 675, limit = 3600, fuel = "Diesel", half = 15 },
+	bigV8 = { type = "ACF.Engines.19.0-V8", model = "models/engines/v8l.mdl", output = 26, torque = 3308, idle = 500, limit = 2000, fuel = "Diesel", half = 23 },
+	bigV12 = { type = "ACF.Engines.21.0-V12", model = "models/engines/v12l.mdl", output = 34, torque = 4325, idle = 400, limit = 2000, fuel = "Diesel", half = 23 },
+}
+local FUEL_CLEARANCE = 1 -- between the engine and a fuel tank beside it
+-- a tank's engine by tier, as the eras went: a petrol V12 (the Tiger's kind), then diesels growing to a modern tank's 20 hp a tonne
+local TANK_ENGINES = { [0] = "petrolV12", "v12", "bigV8", "bigV12" }
+local GEARBOX_INPUT, SHAFT = 8, 4 -- at the gearbox's scale 1
+local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end, at scale 1
+-- the CVT-T's torque rating at scale 1 (ACF: 700 Nm less 5 % a gear, two gears), growing with the cube of its scale
+local CVT_RATING, GEARBOX_SCALE_MAX = 700 * 0.95 ^ 2, 3
+-- the CVT holds the engine in this share of its idle-to-limit range, around peak power
+local BAND_LOW, BAND_HIGH = 0.55, 0.93
+local FINAL_DRIVE, FINAL_RPM = 0.1, 3380 -- the public IFV's CVT times its side boxes, at its engine's top of band
 local FUEL_LENGTH = 40
 local FUEL_WIDTH_MAX, FUEL_HEIGHT = 12, 24
 local CONTAINER_MIN = 6 -- ACF's smallest fuel tank side
@@ -99,10 +125,24 @@ function Chassis.Crew(parts)
 	return crew
 end
 
---- The drivetrain in a layout's powerpack (Layout.Parts): { forward, engine = { pos }, gearbox = { pos }, fuel = { { pos,
---- length, width, height } } } in the dupe's frame, the gearbox at the powerpack's hull end (the rear end of a rear
---- powerpack, the front end of one in the nose; forward says which). Nil without a powerpack.
-function Chassis.Drivetrain(parts, shape)
+--- The engine a class has at a tier (an ENGINES entry): a tank's by its era; the lighter classes (25-31 t in game) the 9.2
+--- V12 until tier 2 brings the big V8, about 20 hp a tonne as a Bradley's or a Tunguska's.
+function Chassis.Engine(class, tier)
+	if class == "tank" then return ENGINES[TANK_ENGINES[tier or 1]] end
+	return ENGINES[(tier or 1) >= 2 and "bigV8" or "v12"]
+end
+
+-- The CVT's scale: the smallest that carries the engine's torque, in ACF's steps of 0.05.
+local function GearboxScale(engine)
+	return min(GEARBOX_SCALE_MAX, math.max(1, math.ceil((engine.torque / CVT_RATING) ^ (1 / 3) * 20 + 0.1) / 20))
+end
+
+--- The drivetrain in a layout's powerpack (Layout.Parts) for an engine (Chassis.Engine, else the IFV's): { forward,
+--- engine = { pos, kind }, gearbox = { pos, scale }, fuel = { { pos, length, width, height } } } in the dupe's frame, the
+--- gearbox at the powerpack's hull end (the rear end of a rear powerpack, the front end of one in the nose; forward says
+--- which). Nil without a powerpack.
+function Chassis.Drivetrain(parts, shape, engine)
+	engine = engine or ENGINES.v12
 	local box
 	for _, part in ipairs(parts or {}) do if part.name == "powerpack" then box = part end end
 	if not box then return nil end
@@ -110,10 +150,12 @@ function Chassis.Drivetrain(parts, shape)
 	local x, floor = (box.min.x + box.max.x) / 2, box.min.y
 	local atFront = box.max.z > (shape.z0 + shape.z1) / 2 -- the gearboxes go to the nearer hull end
 	local endZ, inward = atFront and box.max.z or box.min.z, atFront and -1 or 1
-	local gearboxZ = endZ + inward * GEARBOX_ROOM / 2
-	local engineZ = gearboxZ + inward * (GEARBOX_INPUT + SHAFT + ENGINE_OUTPUT)
 	local halfWidth = (box.max.x - box.min.x) / 2
-	local fuelWidth = math.max(CONTAINER_MIN, min(FUEL_WIDTH_MAX, halfWidth * 0.4))
+	if engine.half + FUEL_CLEARANCE + CONTAINER_MIN > halfWidth then engine = ENGINES.v12 end -- no room for fuel beside it
+	local scale = GearboxScale(engine)
+	local gearboxZ = endZ + inward * GEARBOX_ROOM * scale / 2
+	local engineZ = gearboxZ + inward * (GEARBOX_INPUT * scale + SHAFT + engine.output)
+	local fuelWidth = math.max(CONTAINER_MIN, min(FUEL_WIDTH_MAX, halfWidth * 0.4, halfWidth - engine.half - FUEL_CLEARANCE))
 	local fuelLength = min(FUEL_LENGTH, box.max.z - box.min.z)
 	local fuel = {}
 	for _, side in ipairs({ -1, 1 }) do
@@ -122,16 +164,30 @@ function Chassis.Drivetrain(parts, shape)
 	end
 	return {
 		forward = atFront,
-		engine = { pos = toDupe({ x = x, y = floor, z = engineZ }) },
-		gearbox = { pos = toDupe({ x = x, y = floor + 6, z = gearboxZ }) },
+		engine = { pos = toDupe({ x = x, y = floor, z = engineZ }), kind = engine },
+		gearbox = { pos = toDupe({ x = x, y = floor + 6, z = gearboxZ }), scale = scale },
 		fuel = fuel,
 	}
 end
 
+-- The height from a bustle rack's floor to under the turret roof's armour, over the rack's length, at this shape's tier.
+local function BustleRoom(shape, rack)
+	local roof = math.huge
+	for _, z in ipairs({ rack.min.z, rack.max.z }) do
+		local section = PB.Style.SectionAt(shape.tur, z)
+		if section then roof = min(roof, section[5]) end
+	end
+	for _, section in ipairs(shape.tur) do
+		if section[1] > rack.min.z and section[1] < rack.max.z then roof = min(roof, section[5]) end
+	end
+	return roof - ROOF_ARMOUR - RACK_CLEARANCE - rack.min.y
+end
+
 --- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
 --- across, high, autoload, onGun }, loader } in the dupe's frame. The gun sits on the trunnion with its muzzle where
---- the drawn barrel ends. The crate fills the layout's bustle rack or carousel one round long (lying across the hull),
---- across rounds deep and high rounds tall; a belt-fed gun's box rides the gun's mount, behind and above it, as ACF wants, and so
+--- the drawn barrel ends. The crate fills the layout's bustle rack or carousel with rounds lying across the hull, along
+--- rounds of length inches wide (a full round, or shorter where the rack is narrower), across rounds deep and high
+--- rounds tall; a belt-fed gun's box rides the gun's mount, behind and above it, as ACF wants, and so
 --- does a weapon station's. A carousel's crate is fed by an autoloader behind the pivot, beside the breech (loader). Nil for a class with
 --- no gun.
 function Chassis.Armament(parts, shape, class, tier)
@@ -147,36 +203,56 @@ function Chassis.Armament(parts, shape, class, tier)
 		if part.name == "ammo" or part.name == "carousel" then rack = part end
 	end
 	local roundWidth = caliber / 25.4 * ROUND_ROOM
+	local fullLength = gun.roundLength * caliber / gun.base / CM_PER_INCH
 	local crate
 	if rack and not gun.belted then
-		local depth, height = rack.max.z - rack.min.z, rack.max.y - rack.min.y
+		local width, depth, height = rack.max.x - rack.min.x, rack.max.z - rack.min.z, rack.max.y - rack.min.y
+		if rack.name == "ammo" then height = math.max(height, BustleRoom(shape, rack)) end
+		-- a carousel's crate (ACF's cassette) counts stacks along its rounds, not rounds: one stack
+		local along = rack.name == "carousel" and 1 or math.max(1, math.floor(width / fullLength))
 		crate = {
-			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = (rack.min.y + rack.max.y) / 2, z = (rack.min.z + rack.max.z) / 2 }),
-			along = 1,
+			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = rack.min.y + height / 2, z = (rack.min.z + rack.max.z) / 2 }),
+			along = along,
 			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))),
 			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),
+			length = min(fullLength, width / along),
 			autoload = rack.name == "carousel",
 		}
 	else
 		local count = math.max(1, min(CRATE_MAX, math.floor(BOX_SIZE / roundWidth)))
+		local along = math.max(1, math.floor(BOX_LENGTH / fullLength))
 		-- above the gun, clear of the crew's seats
-		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = gun.belted and BELT_ROUNDS or 1,
-			across = count, high = count, onGun = true }
+		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = along,
+			across = count, high = count, length = min(fullLength, BOX_LENGTH / along), onGun = true }
 	end
 	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate,
 		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
---- The running gear a side of a shape, in the generator's frame: the sprocket at the rear and the idler at the front
---- (both at idlerY), roadWheels road wheels between, touching the ground; the track centre at trackX, trackWidth wide.
+-- The track's per-wheel bodygroups: the template's toothed sprocket (bodygroup 001) on the wheel at the powerpack's end.
+-- tanktracktool draws wheel 1 at the front and wheel 2 at the rear.
+local function SprocketBodygroups(front)
+	local groups = {}
+	for i = 1, WHEELS_MAX do groups[i] = "" end
+	groups[front and 1 or 2] = SPROCKET_BODYGROUP
+	return groups
+end
+
+--- The running gear a side of a shape, in the generator's frame: the end wheels at the rear (sprocketZ) and the front
+--- (idlerZ), both at idlerY, the teeth on the one at the powerpack's end (Spec), roadWheels road wheels between, touching the ground; the track centre at trackX, trackWidth wide.
 function Chassis.RunningGear(shape, roadWheels)
 	local rear, front = shape.z0 + SPROCKET_INSET, shape.z1 - IDLER_INSET
 	local firstRoad, lastRoad = rear + ROAD_INSET, front - ROAD_INSET
+	local bigFit = math.floor((lastRoad - firstRoad) / (2 * (BIG_WHEEL + 1.2))) + 1 -- big wheels that fit the run
+	local big = shape.bigWheels and bigFit >= BIG_WHEELS_MIN
+	if big then roadWheels = min(roadWheels, bigFit) end
 	local roadGap = (lastRoad - firstRoad) / (roadWheels - 1)
 	local roadZ = {}
 	for i = 1, roadWheels do roadZ[i] = firstRoad + (i - 1) * roadGap end
-	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = min(ROAD_WHEEL_MAX, roadGap / 2 - 1.2),
-		ground = GROUND, trackX = TRACK_X, trackWidth = TRACK_WIDTH }
+	local room = roadGap / 2 - 1.2
+	return { sprocketZ = rear, idlerZ = front, idlerY = IDLER_Y, roadZ = roadZ, roadRadius = big and BIG_WHEEL or min(ROAD_WHEEL_MAX, room),
+		rollers = not big, ground = GROUND, trackX = min(shape.lowW + TRACK_GAP, shape.W - TRACK_WIDTH) + TRACK_WIDTH / 2,
+		trackWidth = TRACK_WIDTH }
 end
 
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
@@ -185,7 +261,17 @@ end
 --- crew = Chassis.Crew(parts), drive = Chassis.Drivetrain(parts, shape) }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
 --- decides the gyro; parts (Layout.Parts of the shape) seat the crew.
-function Chassis.Spec(shape, roadWheels, tier, parts, class)
+-- How far the gun dips before its breech meets the turret roof: why a low turret depresses its gun less (degrees, negative).
+local function BreechDepression(shape, armament)
+	if not armament then return ELEVATION_MIN end
+	local calibre = armament.caliber
+	local headroom = shape.TurY + shape.T.h - ROOF_ARMOUR - PB.Style.GunPivot(shape).y - calibre / 25.4
+	local breech = math.max(BREECH_MIN, calibre * BREECH_PER_MM)
+	return -math.floor(math.deg(math.asin(math.max(0, min(1, headroom / breech)))) * 2) / 2
+end
+
+--- plates (Plates.Mesh, optional) add the hull's clearance under the barrel to the gun's depression.
+function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	local toDupe = PB.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
@@ -198,11 +284,12 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	}
 
 	local gear = Chassis.RunningGear(shape, roadWheels)
+	local drive = Chassis.Drivetrain(parts, shape, Chassis.Engine(class, tier))
 	local rear, front, firstRoad, lastRoad = gear.sprocketZ, gear.idlerZ, gear.roadZ[1], gear.roadZ[#gear.roadZ]
 	local wheels = {}
 	for _, side in ipairs({ 1, -1 }) do
 		for _, z in ipairs({ lastRoad, firstRoad }) do
-			wheels[#wheels + 1] = { pos = toDupe({ x = side * TRACK_X, y = GROUND + WHEEL_RADIUS, z = z }), radius = WHEEL_RADIUS,
+			wheels[#wheels + 1] = { pos = toDupe({ x = side * gear.trackX, y = GROUND + WHEEL_RADIUS, z = z }), radius = WHEEL_RADIUS,
 				mass = WHEEL_MASS }
 		end
 	end
@@ -210,19 +297,20 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	-- The track's origin is its parent (the baseplate) and its frame its own angles (the baseplate's): x forward,
 	-- y left, z up. Wheels hang from systemOffsetZ and reach down suspensionZ to the ground.
 	local track = {
-		wheelCount = roadWheels + 2, -- the sprocket and idler are wheels too
+		wheelCount = #gear.roadZ + 2, -- the sprocket and idler are wheels too
 		wheelRadius = gear.roadRadius,
 		suspensionX = front - rear,
-		suspensionY = 2 * TRACK_X,
+		suspensionY = 2 * gear.trackX,
 		suspensionZ = IDLER_Y - GROUND,
 		systemOffsetX = (front + rear) / 2 - middle,
 		systemOffsetY = 0,
 		systemOffsetZ = IDLER_Y - plateY,
 		trackWidth = TRACK_WIDTH,
 		-- return rollers under the upper run, their tops level with it: 3 on six road wheels (T-72), 4 on seven (Leopard 2)
-		rollerCount = math.max(ROLLERS_MIN, min(ROLLERS_MAX, roadWheels - 3)),
+		rollerCount = gear.rollers and math.max(ROLLERS_MIN, min(ROLLERS_MAX, #gear.roadZ - 3)) or 0,
 		rollerRadius = ROLLER_RADIUS,
 		rollerOffsetZ = gear.roadRadius - ROLLER_RADIUS,
+		whnBodygroup = SprocketBodygroups(drive and drive.forward),
 	}
 
 	-- The turret drives (ACF acf_turret): a horizontal ring on the hull roof at the turret's centre, as wide as the ring,
@@ -241,13 +329,14 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class)
 	}
 	local trunnion = {
 		pos = toDupe(pivot),
+		depression = min(DEPRESSION_LEAST, math.max(ELEVATION_MIN, BreechDepression(shape, armament), plates and PB.Kit.Depression(shape, plates) or ELEVATION_MIN)),
 		size = trunnionSize,
 		motor = { pos = toDupe({ x = pivot.x + min(MOTOR_REACH, MOTOR_OFFSET + gunWidth), y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
 			teeth = GUN_MOTOR_TEETH },
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
 	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts),
-		drive = Chassis.Drivetrain(parts, shape), armament = armament }
+		drive = drive, armament = armament }
 end
 
 -- Game only from here: Vectors, Angles and the template's file.
@@ -392,17 +481,20 @@ local function AddDrivetrain(entities, drive, wheelIds)
 	-- ACF signs wheel torque by the gearbox's right, so the two facings turn the wheels opposite ways: a gearbox facing
 	-- south (a nose powerpack) drives forward on a negative final drive, one facing north on a positive one. The sign
 	-- turns every gear, reverse too, as the public IFV's mirrored side boxes (final drives 0.1 and -0.1) do.
-	local finalDrive = drive.forward and -FINAL_DRIVE or FINAL_DRIVE
+	local engine = drive.engine.kind
+	local range = engine.limit - engine.idle
+	local minRPM, maxRPM = engine.idle + range * BAND_LOW, engine.idle + range * BAND_HIGH
+	local finalDrive = FINAL_DRIVE * FINAL_RPM / maxRPM -- the same top speed from any engine's band
 	entities[#entities + 1] = Component("acf_gearbox", "models/engines/transaxial_s.mdl", drive.gearbox.pos, facing, {
-		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = 1, GearboxRealisticRatio = true, GearAmount = 2,
-		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = finalDrive, MinRPM = 2250, MaxRPM = 3380, DualClutch = true,
-		Wheels = wheelIds }, 1)
+		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = drive.gearbox.scale, GearboxRealisticRatio = true, GearAmount = 2,
+		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = drive.forward and -finalDrive or finalDrive,
+		MinRPM = math.floor(minRPM), MaxRPM = math.floor(maxRPM), DualClutch = true, Wheels = wheelIds }, 1)
 	local gearboxId = #entities
-	entities[#entities + 1] = Component("acf_engine", "models/engines/v12m.mdl", drive.engine.pos, facing,
-		{ Engine = { Type = ENGINE, Data = {} }, Gearboxes = { gearboxId } }, 1)
+	entities[#entities + 1] = Component("acf_engine", engine.model, drive.engine.pos, facing,
+		{ Engine = { Type = engine.type, Data = {} }, Gearboxes = { gearboxId } }, 1)
 	for _, tank in ipairs(drive.fuel) do
 		entities[#entities + 1] = Component("acf_fueltank", "models/acf/core/s_fuel.mdl", tank.pos, NORTH, {
-			Shape = { Type = "ACF.ContainerShapes.Box", Data = {} }, FuelType = { Type = "ACF.FuelTypes.Diesel", Data = {} },
+			Shape = { Type = "ACF.ContainerShapes.Box", Data = {} }, FuelType = { Type = "ACF.FuelTypes." .. engine.fuel, Data = {} },
 			FuelSizeX = tank.length, FuelSizeY = tank.width, FuelSizeZ = tank.height, FuelPriority = 1 }, 1)
 	end
 	return gearboxId
@@ -417,7 +509,9 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	local weapon = { Type = armament.weapon, Data = { Caliber = armament.caliber } }
 	entities[#entities + 1] = Component("acf_gun", armament.model, armament.pos, NORTH, { Weapon = weapon, BreechIndex = 1 }, trunnionId)
 	local gunId = #entities
-	local crate, round = armament.crate, { Type = armament.round, Data = {} }
+	local crate = armament.crate
+	-- a full charge in a round as long as the crate allows; ACF's defaults are the shortest round with no propellant
+	local round = { Type = armament.round, Data = { RoundLength = crate.length * CM_PER_INCH, PropellantScale = 1 } }
 	entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, ACROSS, {
 		Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
 		Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
@@ -426,7 +520,7 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	entities[gunId].ACF_UserData.Crates = { crateId }
 	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
 		entities[#entities + 1] = Component("acf_autoloader", "models/acf/autoloader_tractorbeam.mdl", armament.loader, NORTH, {
-			AutoloaderCaliber = math.max(60, min(280, armament.caliber * 1.5)), AutoloaderLength = math.max(1, min(200, armament.caliber * 0.9)),
+			AutoloaderCaliber = math.max(60, min(280, armament.caliber * 1.5)), AutoloaderLength = math.max(1, min(200, crate.length * CM_PER_INCH)),
 			Gun = gunId, AmmoCrates = { crateId } }, ringId)
 	end
 	return gunId
@@ -450,7 +544,7 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 	entities[#entities + 1] = Track(spec.track, spec.plate.pos, paints.gear)
 	entities[#entities + 1] = TurretDrive(spec.ring, "Horizontal", -180, 180, 1)
 	local ringId = #entities
-	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", ELEVATION_MIN, ELEVATION_MAX, ringId)
+	entities[#entities + 1] = TurretDrive(spec.trunnion, "Vertical", spec.trunnion.depression, ELEVATION_MAX, ringId)
 	local trunnionId = #entities
 	entities[#entities + 1] = Motor(spec.ring.motor, ringId)
 	entities[ringId].ACF_UserData.Motor = #entities

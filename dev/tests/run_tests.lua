@@ -2209,7 +2209,7 @@ do
 	end
 	local bad = {}
 	for _, key in ipairs(Style.SCHOOLS) do
-		for tier = 0, 3 do
+		for tier = 0, Fixture[key] and 3 or -1 do -- the prototype's schools; later ones have no fixture
 			-- the prototype had one body plan: compare without the body genes (Style.BODY) added since
 			local base = {}
 			for k, v in pairs(Style.DATA[key]) do if Style.BODY[k] == nil and k ~= "deckFront" then base[k] = v end end
@@ -2223,7 +2223,7 @@ do
 	end
 	Check(#bad == 0, "style: every school at every tier matches the prototype's control points (" .. table.concat(bad, " ") .. ")")
 
-	Check(#Style.SCHOOLS == 7 and Style.DATA.dome.tt == "dome", "style: the seven schools are data, the dome is the round turret")
+	Check(#Style.SCHOOLS == 8 and Style.DATA.dome.tt == "dome" and Style.DATA.cast.eggTurret, "style: the eight schools are data, the dome is the round turret, the cast one an egg")
 	local a, b = Style.Mix(7), Style.Mix(7)
 	Check(a.ref == b.ref and a.tW == b.tW and a.gun == b.gun, "style: the same seed gives the same design")
 	Check(Style.Mix(8).ref ~= a.ref, "style: another seed gives another design")
@@ -2240,11 +2240,11 @@ do
 		local g = Style.Mix(seed)
 		if g.gun < lo * 0.94 - 1e-9 or g.gun > hi * 1.06 + 1e-9 then inRange = false end
 		if g.tW < wlo * 0.94 - 1e-9 or g.tW > whi * 1.06 + 1e-9 then inRange = false end
-		if g.tt == "dome" and g.tR ~= g.tF then roundDome = false end
+		if g.tt == "dome" and math.abs(g.tF - g.tR * (g.eggTurret and Style.EGG_FRONT or 1)) > 1e-9 then roundDome = false end
 		if g.unmanned and g.tW > 26 then roundDome = false end
 	end
 	Check(inRange, "style: 300 mixes keep every gene inside the schools' range")
-	Check(roundDome, "style: a dome mix stays round and an unmanned mix keeps its narrow turret")
+	Check(roundDome, "style: a dome mix stays round (a cast egg keeps its front to rear) and an unmanned mix keeps its narrow turret")
 
 	-- The shape is finite and ordered for every mix too: nose above the roof of the track, turret inside the hull length.
 	local sane = true
@@ -2766,6 +2766,7 @@ do
 	local CALIBER_LIMITS = { ["ACF.Guns.Cannon"] = { 20, 170 }, ["ACF.Guns.Autocannon"] = { 20, 60 }, ["ACF.Guns.Machinegun"] = { 5.56, 15 },
 		["ACF.Guns.Howitzer"] = { 75, 203 }, ["ACF.Guns.RotaryAutocannon"] = { 7.62, 37 } }
 	local offGround, plateOutside, badTrack, overBudget, badDrive, badMotor, badGyro, badCrew, badPower, badGun, built = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	local tankRounds, fullRounds = 0, 0
 	for _, class in ipairs(Style.CLASS_ORDER) do
 		for seed = 1, 30 do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
@@ -2781,7 +2782,7 @@ do
 				end
 				-- the baseplate is the floor: its top on the flat bottom, within the hull's length and lower width
 				local belly = Chassis.Belly(shape)
-				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 and plate.pos.y + plate.length / 2 <= shape.z1
+				local plateEnds = plate.pos.y - plate.length / 2 >= shape.z0 - 1e-6 and plate.pos.y + plate.length / 2 <= shape.z1 + 1e-6
 				local onBelly = math.abs(plate.pos.z + plate.thickness / 2 - belly) < 1e-6
 				if not plateEnds or not onBelly or plate.length < 40 or plate.width <= 0 or plate.width / 2 > shape.lowW + 1e-6
 					or plate.pos.z - plate.thickness / 2 <= Chassis.GROUND then
@@ -2792,7 +2793,8 @@ do
 				local trackRear = plate.pos.y + track.systemOffsetX - track.suspensionX / 2
 				local trackFront = plate.pos.y + track.systemOffsetX + track.suspensionX / 2
 				if math.abs(reach - Chassis.GROUND) > 1e-6 or trackRear < shape.z0 or trackFront > shape.z1 or track.wheelRadius <= 0
-					or track.wheelCount ~= design.wheels + 2 then
+					or track.wheelCount ~= #Chassis.RunningGear(shape, design.wheels).roadZ + 2
+					or track.whnBodygroup[design.deckFront and 1 or 2] ~= "001" or track.whnBodygroup[design.deckFront and 2 or 1] ~= "" then
 					badTrack = badTrack + 1
 				end
 				-- the turret ring sits on the turret's floor inside its plan, the trunnion inside the turret at the mantlet
@@ -2833,6 +2835,8 @@ do
 					end
 					for _, tank in ipairs(drive.fuel) do
 						if math.min(tank.length, tank.width, tank.height) < 6 or math.max(tank.length, tank.width, tank.height) > 96 then badPower = badPower + 1 end
+						-- ACF switches off an engine overlapping its fuel: each tank clears the engine's half-width
+						if math.abs(tank.pos.x - drive.engine.pos.x) - tank.width / 2 < drive.engine.kind.half then badPower = badPower + 1 end
 					end
 				end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))
@@ -2841,6 +2845,16 @@ do
 				if not (limits and arms.caliber >= limits[1] and arms.caliber <= limits[2] and (arms.crate.along or 0) >= 1 and arms.crate.across >= 1 and arms.crate.high >= 1
 					and arms.crate.pos.y > shape.z0 and arms.crate.pos.y < shape.z1 and arms.pos.y > shape.T.zr and arms.pos.y < shape.T.zf + 7 + shape.barrel) then
 					badGun = badGun + 1
+				end
+				-- a round from ACF's shortest (1.5 calibres) to the class's full length, which most tanks' racks hold
+				if arms then
+					local gun = Chassis.GUNS[class]
+					local full = gun.roundLength * arms.caliber / gun.base / 2.54
+					if arms.crate.length < 1.5 * arms.caliber / 25.4 or arms.crate.length > full + 1e-6 then badGun = badGun + 1 end
+					if class == "tank" then
+						tankRounds = tankRounds + 1
+						if arms.crate.length > full - 1e-6 then fullRounds = fullRounds + 1 end
+					end
 				end
 				if 1 + #spec.wheels + 1 + 2 + 3 + #spec.crew + 5 + props + 3 + 3 > 80 or 1 + #spec.wheels > 11 then overBudget = overBudget + 1 end
 			end
@@ -2858,19 +2872,78 @@ do
 	Check(badPlan == 0, "style: every fitted turret is 1 to 1.3 times as long as wide (" .. badPlan .. " not)")
 	Check(offGround == 0, "chassis: four physics wheels touch the ground under the hull (" .. offGround .. " off)")
 	Check(plateOutside == 0, "chassis: the baseplate is the hull's floor, above the ground (" .. plateOutside .. " outside)")
-	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length (" .. badTrack .. " of " .. built .. ")")
+	Check(badTrack == 0, "chassis: the track's drawn wheels reach the ground inside the hull's length, the sprocket at the engine's end (" .. badTrack .. " of " .. built .. ")")
 	Check(badMotor == 0, "chassis: each turret drive's motor sits within ACF's reach, at ACF's sizes (" .. badMotor .. " off)")
 	Check(badPower == 0, "chassis: an engine, a CVT reaching all four wheels and two fuel tanks in every powerpack (" .. badPower .. " off)")
 	Check(badCrew == 0, "chassis: a gunner and a driver in every vehicle, every seat inside the hull (" .. badCrew .. " off)")
 	Check(badGyro == 0, "chassis: a gyro steadies the turret from tier 2, not before (" .. badGyro .. " off)")
 	Check(badDrive == 0, "chassis: the turret ring and gun trunnion sit in the turret, within ACF's sizes (" .. badDrive .. " off)")
-	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length (" .. badGun .. " off)")
+	Check(badGun == 0, "chassis: every class has its gun at an ACF calibre, behind the drawn muzzle, and a crate of rounds in the hull's length, each ACF's shortest to full length (" .. badGun .. " off)")
+	Check(fullRounds >= tankRounds * 0.7, "chassis: most tanks' racks hold full-length rounds (" .. fullRounds .. " of " .. tankRounds .. ")")
+	-- a bustle crate rises to under the roof's armour where the turret is tall, inside the walls and the roof
+	local outside, lightTanks, lightLoaded = 0, 0, 0
+	for _, class in ipairs({ "tank", "spg" }) do
+		for seed = 1, 20 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local parts = Layout.Parts(design, shape)
+				local arms, rack = Chassis.Armament(parts, shape, class, tier), nil
+				for _, part in ipairs(parts) do if part.name == "ammo" then rack = part end end
+				if rack then
+					local crate, round = arms.crate, arms.caliber / 25.4
+					local half, top = crate.along * crate.length / 2, crate.pos.z + crate.high * round / 2
+					for _, z in ipairs({ rack.min.z, rack.max.z }) do
+						local section = Style.SectionAt(shape.tur, z)
+						if section then
+							local share = math.max(0, math.min(1, (top - section[4]) / (section[5] - section[4])))
+							if top > section[5] - 2 or half > section[2] + (section[3] - section[2]) * share - 2 then outside = outside + 1 end
+						end
+					end
+					if class == "tank" and tier == 0 then
+						lightTanks = lightTanks + 1
+						if crate.along * crate.across * crate.high >= 40 then lightLoaded = lightLoaded + 1 end
+					end
+				end
+			end
+		end
+	end
+	Check(outside == 0, "chassis: bustle crates stay inside the turret's walls and under its roof armour (" .. outside .. " out)")
+	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in a tall bustle (" .. lightLoaded .. " of " .. lightTanks .. ")")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
 dofile(Root .. "lua/pb/sv_look.lua")
 dofile(Root .. "lua/pb/sv_kit.lua")
+do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
+	local underRated, lastTorque, shrinking = 0, 0, 0
+	for tier = 0, 3 do
+		local engine = PB.Chassis.Engine("tank", tier)
+		local parts = { { name = "powerpack", min = { x = -30, y = 0, z = 0 }, max = { x = 30, y = 38, z = 62 } } }
+		local scale = PB.Chassis.Drivetrain(parts, { z0 = -200, z1 = 200 }, engine).gearbox.scale
+		if math.floor(700 * 0.95 ^ 2 * scale ^ 3 / 10) * 10 < engine.torque or scale > 3 then underRated = underRated + 1 end
+		if engine.torque <= lastTorque and tier > 0 then shrinking = shrinking + 1 end
+		lastTorque = engine.torque
+	end
+	Check(underRated == 0, "chassis: every tank's CVT is rated for its engine's peak torque (" .. underRated .. " under)")
+	Check(shrinking == 0, "chassis: a tank's engine gains torque with each tier (" .. shrinking .. " not)")
+end
+do -- the gun's depression: the shallower of the breech under the roof and the hull under the barrel
+	local Style, Layout, Chassis, depthless, blocked = PB.Style, PB.Layout, PB.Chassis, 0, 0
+	for seed = 1, 12 do
+		for _, tier in ipairs({ 0, 3 }) do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = "tank" }), 2)
+			local shape = Style.Shape(design, tier)
+			local plates = PB.Plates.Mesh(shape)
+			local dip = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), "tank", plates).trunnion.depression
+			if dip > -3 or dip < -10 then depthless = depthless + 1 end
+			if PB.Kit.Depression(shape, plates) > dip then blocked = blocked + 1 end
+		end
+	end
+	Check(depthless == 0, "chassis: every tank gun dips between 3 and 10 degrees (" .. depthless .. " outside)")
+	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression over the front arc (" .. blocked .. " blocked)")
+end
 do
 	local Style, Layout, Plates, Look, Kit = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit
 	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0

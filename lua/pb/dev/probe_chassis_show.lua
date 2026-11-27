@@ -10,15 +10,17 @@ local probe = PB.ChassisProbe
 -- first player and captures. 1-4 frame the row (4 from above); 5-7 are close three-quarter views of each vehicle's front,
 -- 8-10 of its rear (turret rear, bustle, deck grilles, rear kit), 11-13 along its gun from the side (mantlet to muzzle,
 -- wherever the turret points), 14-16 steeply from above and behind (roof kit: hatches, cupolas, bins), 17-19 along its
--- gun from the other side (the coaxial MG).
+-- gun from the other side (the coaxial MG), 20-22 of its rear from the left (the left hull side's rear kit).
 local CLOSE, REAR_CLOSE, TOP_CLOSE = Vector(-170, 210, 60), Vector(190, -260, 80), Vector(70, -120, 240)
+local REAR_LEFT = Vector(-190, -260, 80)
 local GUN_SEARCH, GUN_AHEAD, GUN_SIDE, GUN_UP = 420, 110, 190, 70 -- find the gun this near; look at this far along it
 local VIEWS = { { at = 2, eye = Vector(-260, 520, 90) }, { at = 2, eye = Vector(-120, 300, 50) }, { at = 2, eye = Vector(260, 520, 90) },
 	{ at = 2, eye = Vector(0, 40, 700) }, { at = 1, eye = CLOSE }, { at = 2, eye = CLOSE }, { at = 3, eye = CLOSE },
 	{ at = 1, eye = REAR_CLOSE }, { at = 2, eye = REAR_CLOSE }, { at = 3, eye = REAR_CLOSE },
 	{ at = 1, gun = true }, { at = 2, gun = true }, { at = 3, gun = true },
 	{ at = 1, eye = TOP_CLOSE }, { at = 2, eye = TOP_CLOSE }, { at = 3, eye = TOP_CLOSE },
-	{ at = 1, gun = true, right = true }, { at = 2, gun = true, right = true }, { at = 3, gun = true, right = true } }
+	{ at = 1, gun = true, right = true }, { at = 2, gun = true, right = true }, { at = 3, gun = true, right = true },
+	{ at = 1, eye = REAR_LEFT }, { at = 2, eye = REAR_LEFT }, { at = 3, eye = REAR_LEFT } }
 -- The point along a shown vehicle's gun to look at, and the eye beside it, or nil without a gun near its spot.
 local function GunView(centre, right)
 	local gun, best = nil, GUN_SEARCH
@@ -91,8 +93,10 @@ local function DriveOne(ctrl)
 			if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then engine = ent end
 		end
 		if not engine then Say("drive midway: no engine") return end
-		Say("drive midway: engine %.0f rpm, torque %.0f, throttle %s, fuel tanks %d, gearbox torque in %s, driver mod %s, gear %s",
-			engine.FlyRPM or 0, engine.Torque or 0, tostring(engine.Throttle), table.Count(engine.FuelTanks or {}),
+		local off = engine.Disabled
+		Say("drive midway: engine %.0f rpm, torque %.0f, throttle %s, disabled %s, fuel tanks %d, gearbox torque in %s, driver mod %s, gear %s",
+			engine.FlyRPM or 0, engine.Torque or 0, tostring(engine.Throttle), off and (tostring(off.Reason) .. ": " .. tostring(off.Message)) or "no",
+			table.Count(engine.FuelTanks or {}),
 			IsValid(gearbox) and tostring(gearbox.TotalReqTq) or "-", IsValid(gearbox) and tostring(gearbox.DriverCrewMod) or "-",
 			IsValid(gearbox) and tostring(gearbox.Gear) or "-")
 	end)
@@ -221,7 +225,7 @@ for i, pick in ipairs(PICKS) do
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
 	PB.Look.PaintPlates(bodies, shape, pick.tier, pick.seed)
-	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
+	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class, bodies), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		PB.Look.Parts(bodies, (PB.Kit.Bodies(design, shape, pick.tier, bodies))), PB.Look.Paints(pick.livery, pick.tier),
 		PB.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
 	local barrelEnd = shape.barrel + 4 -- the drawn barrel's muzzle ahead of the gun's pivot (Style.Silhouette)
@@ -237,6 +241,11 @@ for i, pick in ipairs(PICKS) do
 		local list = {}
 		for class, n in pairs(counts) do list[#list + 1] = class .. " x" .. n end
 		Say("%s seed %d tier %d: %s", pick.class, pick.seed, pick.tier, table.concat(list, ", "))
+		local buried = {} -- a prop lit from an origin inside the world draws black
+		for _, e in ipairs(made) do
+			if bit.band(util.PointContents(e:GetPos()), CONTENTS_SOLID) ~= 0 then buried[#buried + 1] = e:GetClass() .. " " .. e:EntIndex() end
+		end
+		Say("%s origins in the world: %s", pick.class, #buried > 0 and table.concat(buried, ", ") or "none")
 		-- what each turret drive carries (ACF moves a drive's children onto its rotator)
 		for _, e in ipairs(made) do
 			if e:GetClass() == "acf_turret" then
@@ -271,11 +280,12 @@ for i, pick in ipairs(PICKS) do
 			-- the main gun: its calibre, crates, and who loads it
 			for _, e in ipairs(made) do
 				if IsValid(e) and e:GetClass() == "acf_gun" then
-					local crates, rounds, size = 0, 0, "-"
+					local crates, rounds, size, speed = 0, 0, "-", 0
 					for crate in pairs(e:ACF_GetUserVar("Crates") or {}) do
 						crates, rounds = crates + 1, rounds + (crate.Ammo or 0)
 						local extent = crate:OBBMaxs() - crate:OBBMins()
 						size = string.format("%.0fx%.0fx%.0f", extent.x, extent.y, extent.z)
+						speed = crate.BulletData and crate.BulletData.MuzzleVel or 0
 					end
 					local held = false
 					for _, ctrl in ipairs(made) do
@@ -285,8 +295,8 @@ for i, pick in ipairs(PICKS) do
 					for _, crew in ipairs(made) do
 						if IsValid(crew) and crew:GetClass() == "acf_crew" and (crew:ACF_GetUserVar("Targets") or {})[e] then loaders = loaders + 1 end
 					end
-					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
-						tostring(e.Caliber), e:GetModel(), crates, size, rounds, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
+					Say("%s gun: %s %s mm, model %s; crates %d (%s, %d rounds, %.0f m/s); crew on it %d, autoloader %s; controller has it %s", class, tostring(e.Weapon),
+						tostring(e.Caliber), e:GetModel(), crates, size, rounds, speed, loaders, tostring(IsValid(e.Autoloader)), tostring(held))
 					local trunnion = e:GetParent()
 					local muzzleAhead = (e.Muzzle and IsValid(trunnion)) and (e:LocalToWorld(e.Muzzle) - trunnion:GetPos()):Dot(e:GetForward()) or -1
 					Say("%s muzzle: ACF's %.0f u ahead of the pivot; the drawn barrel ends %.0f u ahead", class, muzzleAhead, barrelEnd)
