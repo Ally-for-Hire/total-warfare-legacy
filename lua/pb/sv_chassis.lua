@@ -68,13 +68,16 @@ local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
 -- driveshaft only within 85 degrees of straight, so the engine's output end faces the gearbox's input across a short
 -- shaft. Measured in game: the v12m's output is 23 behind its origin (local -x), transaxial_s's input 8 ahead of its
 -- origin (local +x), as ACF's driveshaft attachments say (acf/entities/engines). Each engine is ACF's: peak torque (Nm),
--- idle and limit (rpm), its model, its output's offset and its fuel. The other classes keep the public IFV's (ifv10030).
+-- idle and limit (rpm), its model, its output's offset and its fuel. The 9.2 V12 is the public IFV's (ifv10030).
+-- half is the model's half-width (its .mdl hull), which the fuel tanks beside it must clear; a large engine too wide for its
+-- powerpack falls back to the 9.2 V12 (ACF switches off an engine that overlaps its fuel).
 local ENGINES = {
-	petrolV12 = { type = "ACF.Engines.13.0-V12", model = "models/engines/v12m.mdl", output = 23, torque = 884, idle = 700, limit = 4250, fuel = "Petrol" },
-	v12 = { type = "ACF.Engines.9.2-V12", model = "models/engines/v12m.mdl", output = 23, torque = 1154, idle = 675, limit = 3600, fuel = "Diesel" },
-	bigV8 = { type = "ACF.Engines.19.0-V8", model = "models/engines/v8l.mdl", output = 26, torque = 3308, idle = 500, limit = 2000, fuel = "Diesel" },
-	bigV12 = { type = "ACF.Engines.21.0-V12", model = "models/engines/v12l.mdl", output = 34, torque = 4325, idle = 400, limit = 2000, fuel = "Diesel" },
+	petrolV12 = { type = "ACF.Engines.13.0-V12", model = "models/engines/v12m.mdl", output = 23, torque = 884, idle = 700, limit = 4250, fuel = "Petrol", half = 15 },
+	v12 = { type = "ACF.Engines.9.2-V12", model = "models/engines/v12m.mdl", output = 23, torque = 1154, idle = 675, limit = 3600, fuel = "Diesel", half = 15 },
+	bigV8 = { type = "ACF.Engines.19.0-V8", model = "models/engines/v8l.mdl", output = 26, torque = 3308, idle = 500, limit = 2000, fuel = "Diesel", half = 23 },
+	bigV12 = { type = "ACF.Engines.21.0-V12", model = "models/engines/v12l.mdl", output = 34, torque = 4325, idle = 400, limit = 2000, fuel = "Diesel", half = 23 },
 }
+local FUEL_CLEARANCE = 1 -- between the engine and a fuel tank beside it
 -- a tank's engine by tier, as the eras went: a petrol V12 (the Tiger's kind), then diesels growing to a modern tank's 20 hp a tonne
 local TANK_ENGINES = { [0] = "petrolV12", "v12", "bigV8", "bigV12" }
 local GEARBOX_INPUT, SHAFT = 8, 4 -- at the gearbox's scale 1
@@ -119,9 +122,11 @@ function Chassis.Crew(parts)
 	return crew
 end
 
---- The engine a class has at a tier (an ENGINES entry).
+--- The engine a class has at a tier (an ENGINES entry): a tank's by its era; the lighter classes (25-31 t in game) the 9.2
+--- V12 until tier 2 brings the big V8, about 20 hp a tonne as a Bradley's or a Tunguska's.
 function Chassis.Engine(class, tier)
-	return ENGINES[class == "tank" and TANK_ENGINES[tier or 1] or "v12"]
+	if class == "tank" then return ENGINES[TANK_ENGINES[tier or 1]] end
+	return ENGINES[(tier or 1) >= 2 and "bigV8" or "v12"]
 end
 
 -- The CVT's scale: the smallest that carries the engine's torque, in ACF's steps of 0.05.
@@ -142,11 +147,12 @@ function Chassis.Drivetrain(parts, shape, engine)
 	local x, floor = (box.min.x + box.max.x) / 2, box.min.y
 	local atFront = box.max.z > (shape.z0 + shape.z1) / 2 -- the gearboxes go to the nearer hull end
 	local endZ, inward = atFront and box.max.z or box.min.z, atFront and -1 or 1
+	local halfWidth = (box.max.x - box.min.x) / 2
+	if engine.half + FUEL_CLEARANCE + CONTAINER_MIN > halfWidth then engine = ENGINES.v12 end -- no room for fuel beside it
 	local scale = GearboxScale(engine)
 	local gearboxZ = endZ + inward * GEARBOX_ROOM * scale / 2
 	local engineZ = gearboxZ + inward * (GEARBOX_INPUT * scale + SHAFT + engine.output)
-	local halfWidth = (box.max.x - box.min.x) / 2
-	local fuelWidth = math.max(CONTAINER_MIN, min(FUEL_WIDTH_MAX, halfWidth * 0.4))
+	local fuelWidth = math.max(CONTAINER_MIN, min(FUEL_WIDTH_MAX, halfWidth * 0.4, halfWidth - engine.half - FUEL_CLEARANCE))
 	local fuelLength = min(FUEL_LENGTH, box.max.z - box.min.z)
 	local fuel = {}
 	for _, side in ipairs({ -1, 1 }) do

@@ -2834,6 +2834,8 @@ do
 					end
 					for _, tank in ipairs(drive.fuel) do
 						if math.min(tank.length, tank.width, tank.height) < 6 or math.max(tank.length, tank.width, tank.height) > 96 then badPower = badPower + 1 end
+						-- ACF switches off an engine overlapping its fuel: each tank clears the engine's half-width
+						if math.abs(tank.pos.x - drive.engine.pos.x) - tank.width / 2 < drive.engine.kind.half then badPower = badPower + 1 end
 					end
 				end
 				local props = #Slabs.Pack(Slabs.Build(Plates.Mesh(shape)))

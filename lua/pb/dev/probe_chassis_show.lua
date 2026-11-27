@@ -93,8 +93,10 @@ local function DriveOne(ctrl)
 			if IsValid(ent) and ent:GetClass() == "acf_engine" and ent:GetParent() == baseplate then engine = ent end
 		end
 		if not engine then Say("drive midway: no engine") return end
-		Say("drive midway: engine %.0f rpm, torque %.0f, throttle %s, fuel tanks %d, gearbox torque in %s, driver mod %s, gear %s",
-			engine.FlyRPM or 0, engine.Torque or 0, tostring(engine.Throttle), table.Count(engine.FuelTanks or {}),
+		local off = engine.Disabled
+		Say("drive midway: engine %.0f rpm, torque %.0f, throttle %s, disabled %s, fuel tanks %d, gearbox torque in %s, driver mod %s, gear %s",
+			engine.FlyRPM or 0, engine.Torque or 0, tostring(engine.Throttle), off and (tostring(off.Reason) .. ": " .. tostring(off.Message)) or "no",
+			table.Count(engine.FuelTanks or {}),
 			IsValid(gearbox) and tostring(gearbox.TotalReqTq) or "-", IsValid(gearbox) and tostring(gearbox.DriverCrewMod) or "-",
 			IsValid(gearbox) and tostring(gearbox.Gear) or "-")
 	end)
