@@ -47,6 +47,7 @@ local VISION_INSET, VISION_START, VISION_PITCH, VISION_CLEAR = 7, 14, 16, 6
 local BLADE_SHARE, BLADE_HEIGHT, BLADE_DROPS = 0.7, 5, { 6, 9, 12 }
 local DAZZLER_OUTS, DAZZLER_HEIGHT = { 9, 14, 19 }, 0.5
 local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
+local APS_BACKS, APS_OUTS = { 14, 22, 30 }, { 0.78, 0.88 } -- the launchers' spots in from the turret's back, out of its half-width
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54, 0.54, 0.42 }, { 8, 12, 16, 24, 24 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
@@ -713,6 +714,30 @@ local function WarningReceivers(kit, s)
 	end
 end
 
+-- an active protection system's launcher on each rear corner of the turret roof: a turntable and a launcher head that
+-- swings to meet an incoming missile (Trophy on the Merkava 4 and the M1 SEPv3)
+local function ActiveProtection(kit, s)
+	local turret, turTop = s.T, s.TurY + s.T.h
+	local placed, bodies, spots = kit.placed, #kit.bodies, #kit.ctx.placed
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for _, back in ipairs(APS_BACKS) do
+			for _, out in ipairs(APS_OUTS) do froms[#froms + 1] = V(side * turret.rw * out, FAR, turret.zr + back) end
+		end
+		Fit(kit, (side > 0 and "right" or "left") .. " protection launcher", froms, DOWN, 6, 7, { minY = turTop - 5 }, function(b)
+			Cylinder(b, 6, 3, 0, 1.5, 0, "y", "dark")
+			Box(b, 12, 10, 14, 0, 8, 0, "paint")
+			Box(b, 9, 6, 0.8, 0, 8, 7.2, "dark")
+		end)
+	end
+	if kit.placed - placed == 1 then -- one launcher alone covers half the tank: take it off again
+		for i = #kit.bodies, bodies + 1, -1 do kit.bodies[i] = nil end
+		for i = #kit.ctx.placed, spots + 1, -1 do kit.ctx.placed[i] = nil end
+		kit.placed = placed
+		kit.dropped[#kit.dropped + 1] = "protection launchers (one side only)"
+	end
+end
+
 -- the eastern IR dazzlers either side of the gun on the turret front: a dark box with a glass lamp
 local function Dazzlers(kit, s)
 	local turret = s.T
@@ -929,7 +954,10 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" or g.class == "spg" then LiftingEyes(kit, s) end
 	if not g.deckFront and g.kit ~= "east" and tier >= 2 then RearLouvres(kit, s) end
 	if g.class == "tank" and g.kit ~= "east" and tier >= 2 then InfantryPhone(kit, s) end
-	if g.class == "tank" and g.kit ~= "east" and tier == 3 then WarningReceivers(kit, s) end
+	if g.class == "tank" and g.kit ~= "east" and tier == 3 then
+		WarningReceivers(kit, s)
+		ActiveProtection(kit, s)
+	end
 	if g.class == "tank" and g.kit == "east" and tier == 3 and s.gunX == 0 then Dazzlers(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
