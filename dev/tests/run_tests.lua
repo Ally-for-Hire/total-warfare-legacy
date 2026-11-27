@@ -2872,6 +2872,19 @@ end
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
 dofile(Root .. "lua/pb/sv_look.lua")
 dofile(Root .. "lua/pb/sv_kit.lua")
+do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
+	local underRated, lastTorque, shrinking = 0, 0, 0
+	for tier = 0, 3 do
+		local engine = PB.Chassis.Engine("tank", tier)
+		local parts = { { name = "powerpack", min = { x = -30, y = 0, z = 0 }, max = { x = 30, y = 38, z = 62 } } }
+		local scale = PB.Chassis.Drivetrain(parts, { z0 = -200, z1 = 200 }, engine).gearbox.scale
+		if math.floor(700 * 0.95 ^ 2 * scale ^ 3 / 10) * 10 < engine.torque or scale > 3 then underRated = underRated + 1 end
+		if engine.torque <= lastTorque and tier > 0 then shrinking = shrinking + 1 end
+		lastTorque = engine.torque
+	end
+	Check(underRated == 0, "chassis: every tank's CVT is rated for its engine's peak torque (" .. underRated .. " under)")
+	Check(shrinking == 0, "chassis: a tank's engine gains torque with each tier (" .. shrinking .. " not)")
+end
 do -- the gun's depression: the shallower of the breech under the roof and the hull under the barrel
 	local Style, Layout, Chassis, depthless, blocked = PB.Style, PB.Layout, PB.Chassis, 0, 0
 	for seed = 1, 12 do

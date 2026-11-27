@@ -67,11 +67,23 @@ local BELT_ROUNDS = 6 -- rounds a belt box holds along each round's length
 -- AIO controller steers (each side's brake and clutch on one gearbox), fuel either side of the engine. ACF links a
 -- driveshaft only within 85 degrees of straight, so the engine's output end faces the gearbox's input across a short
 -- shaft. Measured in game: the v12m's output is 23 behind its origin (local -x), transaxial_s's input 8 ahead of its
--- origin (local +x). The engine is the public IFV's (ifv10030).
-local ENGINE = "ACF.Engines.9.2-V12"
-local ENGINE_OUTPUT, GEARBOX_INPUT, SHAFT = 23, 8, 4
-local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end
-local FINAL_DRIVE = 0.1 -- the public IFV's CVT times its side boxes
+-- origin (local +x), as ACF's driveshaft attachments say (acf/entities/engines). Each engine is ACF's: peak torque (Nm),
+-- idle and limit (rpm), its model, its output's offset and its fuel. The other classes keep the public IFV's (ifv10030).
+local ENGINES = {
+	petrolV8 = { type = "ACF.Engines.9.0-V8", model = "models/engines/v8m.mdl", output = 17, torque = 535, idle = 700, limit = 5500, fuel = "Petrol" },
+	v12 = { type = "ACF.Engines.9.2-V12", model = "models/engines/v12m.mdl", output = 23, torque = 1154, idle = 675, limit = 3600, fuel = "Diesel" },
+	bigV8 = { type = "ACF.Engines.19.0-V8", model = "models/engines/v8l.mdl", output = 26, torque = 3308, idle = 500, limit = 2000, fuel = "Diesel" },
+	bigV12 = { type = "ACF.Engines.21.0-V12", model = "models/engines/v12l.mdl", output = 34, torque = 4325, idle = 400, limit = 2000, fuel = "Diesel" },
+}
+-- a tank's engine by tier, as the eras went: a petrol V8 (the Sherman's), then diesels growing to a modern tank's 20 hp a tonne
+local TANK_ENGINES = { [0] = "petrolV8", "v12", "bigV8", "bigV12" }
+local GEARBOX_INPUT, SHAFT = 8, 4 -- at the gearbox's scale 1
+local GEARBOX_ROOM = 14 -- along the hull, for the gearbox at the powerpack's end, at scale 1
+-- the CVT-T's torque rating at scale 1 (ACF: 700 Nm less 5 % a gear, two gears), growing with the cube of its scale
+local CVT_RATING, GEARBOX_SCALE_MAX = 700 * 0.95 ^ 2, 3
+-- the CVT holds the engine in this share of its idle-to-limit range, around peak power
+local BAND_LOW, BAND_HIGH = 0.55, 0.93
+local FINAL_DRIVE, FINAL_RPM = 0.1, 3380 -- the public IFV's CVT times its side boxes, at its engine's top of band
 local FUEL_LENGTH = 40
 local FUEL_WIDTH_MAX, FUEL_HEIGHT = 12, 24
 local CONTAINER_MIN = 6 -- ACF's smallest fuel tank side
@@ -107,10 +119,22 @@ function Chassis.Crew(parts)
 	return crew
 end
 
---- The drivetrain in a layout's powerpack (Layout.Parts): { forward, engine = { pos }, gearbox = { pos }, fuel = { { pos,
---- length, width, height } } } in the dupe's frame, the gearbox at the powerpack's hull end (the rear end of a rear
---- powerpack, the front end of one in the nose; forward says which). Nil without a powerpack.
-function Chassis.Drivetrain(parts, shape)
+--- The engine a class has at a tier (an ENGINES entry).
+function Chassis.Engine(class, tier)
+	return ENGINES[class == "tank" and TANK_ENGINES[tier or 1] or "v12"]
+end
+
+-- The CVT's scale: the smallest that carries the engine's torque, in ACF's steps of 0.05.
+local function GearboxScale(engine)
+	return min(GEARBOX_SCALE_MAX, math.max(1, math.ceil((engine.torque / CVT_RATING) ^ (1 / 3) * 20 + 0.1) / 20))
+end
+
+--- The drivetrain in a layout's powerpack (Layout.Parts) for an engine (Chassis.Engine, else the IFV's): { forward,
+--- engine = { pos, kind }, gearbox = { pos, scale }, fuel = { { pos, length, width, height } } } in the dupe's frame, the
+--- gearbox at the powerpack's hull end (the rear end of a rear powerpack, the front end of one in the nose; forward says
+--- which). Nil without a powerpack.
+function Chassis.Drivetrain(parts, shape, engine)
+	engine = engine or ENGINES.v12
 	local box
 	for _, part in ipairs(parts or {}) do if part.name == "powerpack" then box = part end end
 	if not box then return nil end
@@ -118,8 +142,9 @@ function Chassis.Drivetrain(parts, shape)
 	local x, floor = (box.min.x + box.max.x) / 2, box.min.y
 	local atFront = box.max.z > (shape.z0 + shape.z1) / 2 -- the gearboxes go to the nearer hull end
 	local endZ, inward = atFront and box.max.z or box.min.z, atFront and -1 or 1
-	local gearboxZ = endZ + inward * GEARBOX_ROOM / 2
-	local engineZ = gearboxZ + inward * (GEARBOX_INPUT + SHAFT + ENGINE_OUTPUT)
+	local scale = GearboxScale(engine)
+	local gearboxZ = endZ + inward * GEARBOX_ROOM * scale / 2
+	local engineZ = gearboxZ + inward * (GEARBOX_INPUT * scale + SHAFT + engine.output)
 	local halfWidth = (box.max.x - box.min.x) / 2
 	local fuelWidth = math.max(CONTAINER_MIN, min(FUEL_WIDTH_MAX, halfWidth * 0.4))
 	local fuelLength = min(FUEL_LENGTH, box.max.z - box.min.z)
@@ -130,8 +155,8 @@ function Chassis.Drivetrain(parts, shape)
 	end
 	return {
 		forward = atFront,
-		engine = { pos = toDupe({ x = x, y = floor, z = engineZ }) },
-		gearbox = { pos = toDupe({ x = x, y = floor + 6, z = gearboxZ }) },
+		engine = { pos = toDupe({ x = x, y = floor, z = engineZ }), kind = engine },
+		gearbox = { pos = toDupe({ x = x, y = floor + 6, z = gearboxZ }), scale = scale },
 		fuel = fuel,
 	}
 end
@@ -230,7 +255,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	}
 
 	local gear = Chassis.RunningGear(shape, roadWheels)
-	local drive = Chassis.Drivetrain(parts, shape)
+	local drive = Chassis.Drivetrain(parts, shape, Chassis.Engine(class, tier))
 	local rear, front, firstRoad, lastRoad = gear.sprocketZ, gear.idlerZ, gear.roadZ[1], gear.roadZ[#gear.roadZ]
 	local wheels = {}
 	for _, side in ipairs({ 1, -1 }) do
@@ -427,17 +452,20 @@ local function AddDrivetrain(entities, drive, wheelIds)
 	-- ACF signs wheel torque by the gearbox's right, so the two facings turn the wheels opposite ways: a gearbox facing
 	-- south (a nose powerpack) drives forward on a negative final drive, one facing north on a positive one. The sign
 	-- turns every gear, reverse too, as the public IFV's mirrored side boxes (final drives 0.1 and -0.1) do.
-	local finalDrive = drive.forward and -FINAL_DRIVE or FINAL_DRIVE
+	local engine = drive.engine.kind
+	local range = engine.limit - engine.idle
+	local minRPM, maxRPM = engine.idle + range * BAND_LOW, engine.idle + range * BAND_HIGH
+	local finalDrive = FINAL_DRIVE * FINAL_RPM / maxRPM -- the same top speed from any engine's band
 	entities[#entities + 1] = Component("acf_gearbox", "models/engines/transaxial_s.mdl", drive.gearbox.pos, facing, {
-		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = 1, GearboxRealisticRatio = true, GearAmount = 2,
-		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = finalDrive, MinRPM = 2250, MaxRPM = 3380, DualClutch = true,
-		Wheels = wheelIds }, 1)
+		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = drive.gearbox.scale, GearboxRealisticRatio = true, GearAmount = 2,
+		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = drive.forward and -finalDrive or finalDrive,
+		MinRPM = math.floor(minRPM), MaxRPM = math.floor(maxRPM), DualClutch = true, Wheels = wheelIds }, 1)
 	local gearboxId = #entities
-	entities[#entities + 1] = Component("acf_engine", "models/engines/v12m.mdl", drive.engine.pos, facing,
-		{ Engine = { Type = ENGINE, Data = {} }, Gearboxes = { gearboxId } }, 1)
+	entities[#entities + 1] = Component("acf_engine", engine.model, drive.engine.pos, facing,
+		{ Engine = { Type = engine.type, Data = {} }, Gearboxes = { gearboxId } }, 1)
 	for _, tank in ipairs(drive.fuel) do
 		entities[#entities + 1] = Component("acf_fueltank", "models/acf/core/s_fuel.mdl", tank.pos, NORTH, {
-			Shape = { Type = "ACF.ContainerShapes.Box", Data = {} }, FuelType = { Type = "ACF.FuelTypes.Diesel", Data = {} },
+			Shape = { Type = "ACF.ContainerShapes.Box", Data = {} }, FuelType = { Type = "ACF.FuelTypes." .. engine.fuel, Data = {} },
 			FuelSizeX = tank.length, FuelSizeY = tank.width, FuelSizeZ = tank.height, FuelPriority = 1 }, 1)
 	end
 	return gearboxId
