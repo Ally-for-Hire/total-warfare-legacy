@@ -936,7 +936,7 @@ end
 -- zone, twice: as PB infantry (scaled by pb_soldier_acf_damage) and with its squad hidden (ACF's own damage). Its
 -- health is raised for the test and restored.
 Probes.acfdmg = function(ply, args)
-	local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat(), ArmedHostile = PB.CV.ArmedHostile:GetInt() }
+	local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat() }
 	local dValue = ACF and ACF.Damage
 	local best
 	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do

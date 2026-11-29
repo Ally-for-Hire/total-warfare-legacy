@@ -66,7 +66,6 @@ function PB.PlayerHostileTo(ply, base)
 	if not IsValid(ply) or not ply:Alive() or PB.IgnoresPlayer(ply) then return false end
 	local mine = PB.PlayerBase(ply)
 	if mine and PB.BasesHostile(mine, base) then return true end
-	if not mine and PB.CV.PlayersHostile:GetBool() then return true end
 	-- Otherwise friendly, unless this player provoked Base's side recently (even its own members).
 	local aggro = ply.PB_Aggro
 	local aggroEntry = aggro and aggro[PB.SideKey(base)]
@@ -89,10 +88,10 @@ function PB.AggroLeft(ply, base)
 end
 
 --- A player attacked (Killed = false) or killed (true) something belonging to Base.
---- Hostility lasts aggro_minutes_per_kill per kill (at least one step for any attack), capped. Repeat offenders: a
+--- Hostility lasts AGGRO_STEP_S per kill (at least one step for any attack), capped. Repeat offenders: a
 --- provocation within REPEAT_S of the last hostility ending starts one step higher than that one did (Repeat), so
 --- waiting out the timer and attacking again escalates instead of resetting; REPEAT_S friendly forgets it.
-local REPEAT_S = 600
+local REPEAT_S, AGGRO_STEP_S, AGGRO_MAX_S = 600, 60, 300
 function PB.Provoke(ply, base, killed)
 	if not (IsValid(ply) and ply:IsPlayer() and IsValid(base)) then return end
 	ply.PB_Aggro = ply.PB_Aggro or {}
@@ -103,34 +102,11 @@ function PB.Provoke(ply, base, killed)
 		aggroEntry = { Kills = 0, Until = now, Repeat = repeats }
 		ply.PB_Aggro[key] = aggroEntry
 	end
-	local was = aggroEntry.Until > now
 	if killed then aggroEntry.Kills = aggroEntry.Kills + 1 end
 	local steps = math.max(aggroEntry.Kills, 1) + aggroEntry.Repeat
-	local len = math.min(steps * PB.CV.AggroMinutes:GetFloat(), PB.CV.AggroMax:GetFloat()) * 60
+	local len = math.min(steps * AGGRO_STEP_S, AGGRO_MAX_S)
 	aggroEntry.Until = math.max(aggroEntry.Until, now + len)
 	aggroEntry.Base = base
-	PB.SendAggro(ply)
-	-- Said only to a player who opted into faction intel (pb_hud_intel): how a faction treats you is its own business.
-	if PB.NotifyPlayer and (not was or killed) and ply.GetInfoNum and ply:GetInfoNum("pb_hud_intel", 0) ~= 0 then
-		PB.NotifyPlayer(ply, string.format("%s now treats you as an enemy for %d:%02d", base:GetFactionName(),
-			math.floor((aggroEntry.Until - now) / 60), math.floor((aggroEntry.Until - now) % 60)), Color(255, 90, 70))
-	end
-end
-
---- Tells a player which factions are hostile to them and until when (HUD countdown, cl_hud.lua). Sent on change only.
-function PB.SendAggro(ply)
-	if not (net and PB.Net and PB.Net.Aggro and IsValid(ply)) then return end
-	local now, items = CurTime(), {}
-	for _, aggroEntry in pairs(ply.PB_Aggro or {}) do
-		if aggroEntry.Until > now and IsValid(aggroEntry.Base) and #items < 7 then items[#items + 1] = aggroEntry end
-	end
-	net.Start(PB.Net.Aggro)
-	net.WriteUInt(#items, 3)
-	for _, aggroEntry in ipairs(items) do
-		net.WriteUInt(aggroEntry.Base:EntIndex(), MAX_EDICT_BITS)
-		net.WriteFloat(aggroEntry.Until)
-	end
-	net.Send(ply)
 end
 
 -- Who owns a PB thing (vehicle part or soldier)?

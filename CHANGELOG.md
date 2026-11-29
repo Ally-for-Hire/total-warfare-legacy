@@ -19,7 +19,10 @@
 - Very small maps now get capture zones (zone size and spacing follow the distance between the bases), and a small map too cramped for vehicles is fought by infantry that can use its corridors and stairs.
 - Maps without a navmesh whose sky is low (many small maps) had no navigation at all, so no war could start on them; PB's own driving grid now finds their ground.
 - War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times the soldiers and zones on a big one (never more vehicles than `pb_max_units`), and an infantry-only war on a map too small to drive on.
-- Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
+- One rule for players without a side: nobody shoots you until you attack, on foot or in a vehicle; attacking makes that
+  side hostile for a minute per kill (more for repeats, up to 5 minutes). The `pb_players_hostile`, `pb_armed_hostile`,
+  `pb_aggro_minutes_per_kill` and `pb_aggro_max_minutes` settings and every "treats you as an enemy" notice and HUD
+  countdown are gone.
 - If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
 - Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.
 - A saved base with no colour is no longer restored black, and a damaged vehicle library or map save can no longer break loading.
@@ -377,8 +380,8 @@
   but nothing ever wrote them).
 - Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
   8000 u apart, around the crosshair), and the zones between them spread to match.
-- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
-  "treats you as an enemy" notices are opt-in (PB menu > Tuning > HUD > Faction intel, `pb_hud_intel`). Players are hunted
+- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter is
+  opt-in (PB menu > Tuning > HUD > Faction intel, `pb_hud_intel`). Players are hunted
   harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.
 - Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
   try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
@@ -495,7 +498,7 @@
 - Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
   sideways for a new angle (it never shoots through you, and it no longer waits forever).
 - Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
-  adds a minute (still capped by `pb_aggro_max_minutes`); 10 friendly minutes clear the record.
+  adds a minute (still capped at 5 minutes); 10 friendly minutes clear the record.
 - If errors keep escaping PB's tick, PB pauses itself for a minute (longer if it keeps happening), says why, and
   resumes by itself. Nothing is removed; it never shuts down for good.
 - A PB background task that keeps erroring is switched off for 30 s (doubling up to 10 minutes) and retried by

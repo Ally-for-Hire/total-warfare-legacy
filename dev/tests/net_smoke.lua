@@ -186,8 +186,6 @@ PB.Units = { All = function() return FakeUnits end, Count = function() return #F
 PB.Infantry = nil
 PB.Commander = { Replan = function() end }
 PB.Convars = { max_units = { GetMin = function() return 0 end, GetMax = function() return 64 end } }
-PB.CV = PB.CV or {} -- the two rules for a player with no side (sv_netcheck.lua NC.Stance); defaults: 0 and 1
-PB.CV.PlayersHostile, PB.CV.ArmedHostile = { GetBool = function() return false end }, { GetBool = function() return true end }
 PB.War = { Calls = {}, Problems = function() return {} end, WeakestBase = function() return Bases[1] end }
 function PB.War.Start(ply, a) PB.War.Calls[#PB.War.Calls + 1] = { "start", a } if PB.War.Boom then error("boom") end end
 function PB.War.End() PB.War.Calls[#PB.War.Calls + 1] = { "end" } end
@@ -564,10 +562,10 @@ State({ Live = { Nav = { Source = "grid", Count = 10, Ready = true }, Perf = { A
 	Bases = { { ID = "a", Name = "Alpha", Color = { x = 1, y = 0, z = 0 }, Units = 2, MaxUnits = 6, Points = 50, ZonesHeld = 1, Stats = { Kills = 4, Lost = 1 }, Difficulty = 3, AutoDiff = true, Roster = {} },
 		{ ID = "b", Name = "Bravo", Color = { x = 0, y = 0, z = 1 }, Units = 1, MaxUnits = 6, Points = 10, ZonesHeld = 0, Stats = { Kills = 1, Lost = 4 }, Difficulty = 3, AutoDiff = false, DiffNote = "eased to keep the war close", Roster = {} } },
 	Zones = { { Ent = 5, Name = "Alpha", Owner = "Neutral", Progress = 0, Radius = 600, Manual = false } }, Vehicles = {} })
-State({ Mine = { CanEdit = true, MyFaction = "", MyAggro = { { Name = "Alpha", Left = 30 } },
+State({ Mine = { CanEdit = true, MyFaction = "",
 	Problems = { { Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed.", Link = "https://x", LinkLabel = "Copy link" },
 		{ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready.", Fix = "nav_rebuild", FixLabel = "Build it now" } } } })
-State({ Mine = { CanEdit = false, MyFaction = "b", MyAggro = {}, Problems = {} } })
+State({ Mine = { CanEdit = false, MyFaction = "b", Problems = {} } })
 State({ Bases = {} })
 Check(PB.MenuState.Nav and PB.MenuState.Nav.Source == "grid" and PB.MenuState.CanEdit == false and PB.MenuState.MyFaction == "b", "client: partial snapshots merge, Mine and Live fields are lifted to the top level")
 

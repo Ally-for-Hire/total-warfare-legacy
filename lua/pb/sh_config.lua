@@ -12,7 +12,7 @@ for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
 		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
 	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time", "hot_zone", "supply_drop" },
-	players = { "players_hostile", "aggro_minutes_per_kill", "aggro_max_minutes", "armed_hostile", "menu_admin_only", "ai_insert_max" },
+	players = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
@@ -45,9 +45,6 @@ PB.CV = {
 	ZoneRadius     = Var("zone_radius", 650, "Default capture radius of a zone.", 150, 4000),
 	CaptureTime    = Var("capture_time", 25, "Seconds for one vehicle to fully capture a neutral zone.", 3, 600),
 	EngageRange    = Var("engage_range", 9000, "Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see).", 1000, 60000),
-	PlayersHostile = Var("players_hostile", 0, "1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*).", 0, 1),
-	AggroMinutes   = Var("aggro_minutes_per_kill", 1, "Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step).", 0, 60),
-	AggroMax       = Var("aggro_max_minutes", 5, "Cap on how long a provoked faction stays hostile to a player.", 0, 120),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 2, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8.", 0, 8),
 	SquadSize      = Var("squad_size", 3, "Soldiers per infantry squad.", 1, 8),
@@ -74,7 +71,6 @@ PB.CV = {
 	ATRange        = Var("at_range", 6500, "Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets.", 500, 10000),
 	SoldierACFDamage = Var("soldier_acf_damage", 4, "Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry.", 0, 20),
 	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage PB infantry deal to each other.", 0, 10),
-	ArmedHostile   = Var("armed_hostile", 1, "1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined.", 0, 1),
 	ATCooldown     = Var("at_cooldown", 12, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value.", 1, 60),
 	-- Anti-tank teams: their own squad type, bought separately while enemy armour is known.
 	ATSquads       = Var("at_squads_per_base", 1, "Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles).", 0, 6),
@@ -128,7 +124,7 @@ PB.ClientCV = {
 	HudScores     = ClientVar("hud_scores", 0, "Show the PB scoreboard.", false),
 	SpotKey       = ClientVar("spot_key", 109, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
 	HudFeed       = ClientVar("hud_feed", 0, "Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed).", true),
-	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long.", true),
+	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
 	HudRings      = ClientVar("hud_rings", 0, "Draw capture-zone rings on the ground.", false),
 	HudScale      = ClientVar("hud_scale", 1, "Size of the PB HUD text and markers (0.75 - 2).", false, 0.75, 2),
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette).", false),
@@ -194,7 +190,6 @@ PB.Net = {
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
-	Aggro = "pb_aggro",  -- server -> client the factions hostile to this player and until when (HUD countdown)
 	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
 	Strike = "pb_strike_fx", -- server -> client a strike landing (sv_strike.lua): kind, x, y, radius, seconds (war map)
 }

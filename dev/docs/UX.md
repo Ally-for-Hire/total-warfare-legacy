@@ -28,7 +28,7 @@ alert count and access level. Nothing outside Command is ever required.
 ## 2. First screen (`lua/pb/cl_menu.lua`)
 
 Top to bottom: headline ("NO WAR YET" / "RED LIONS VS BLUE WOLVES"), one sentence about what happens to *me*
-("Nobody shoots you on foot unless you attack; an armed ACF vehicle of yours is a target until you join a side", "You are fighting for X", "X is hunting you for 40 more seconds"), the big
+("You are on nobody's side. Join a side to fight, or just watch.", "You are fighting for X"), the big
 button; below it the Sides card (one row per side: colour, vehicles bar, supply, zones, kills, a Join button) and on the
 right the Alerts card (each problem with its fix) and War controls (Add another side, End the war, War HUD).
 

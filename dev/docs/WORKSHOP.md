@@ -18,8 +18,8 @@ required-items links on the Workshop page itself. Licence: MIT (owner, 2026-11-2
 Press one button and a war starts on your map: two or more armies, each with a base, real ACF-3 vehicles (the public
 dupes that ship with ACF), infantry squads and capture zones. Every vehicle is driven and aimed by PB through ACF's
 All-In-One controller: it plans routes, takes cover hull-down, overwatches its friends, pulls its artillery back to
-fire support, sends a light tank to scout, and goes in as a wedge. On foot, nobody shoots you until you shoot them;
-bring an armed ACF vehicle without joining a side and you are fair game.
+fire support, sends a light tank to scout, and goes in as a wedge. Nobody shoots you until you shoot them, on foot or in
+a vehicle; then that army comes for you.
 
 [h2]Getting started[/h2]
 [list]
@@ -83,8 +83,7 @@ settings always need an admin.
 missing part comes from.
 [b]The vehicles do not move.[/b] Open PB Command: if the map has no navigation mesh, PB builds its own driving grid
 and says so. As superadmin, look at a vehicle and run pb_debug_unit look for the reason in one sentence.
-[b]They shoot me.[/b] On foot, only after you attack their side; the HUD shows how long they stay hostile. An armed
-ACF vehicle is a target until you join a side (pb_armed_hostile 0 turns that off).
+[b]They shoot me.[/b] Only after you attack their side, on foot or in a vehicle; it wears off after a few minutes.
 [b]My server lags.[/b] Check pb_debug_perf: it lists PB's slow ticks and what ran in them. PB is usually a small
 share of a server's tick next to physics and other addons.
 ```

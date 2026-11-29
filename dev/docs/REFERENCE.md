@@ -7,10 +7,7 @@ when it is out of date).
 
 | Convar | Default | Range | What it does | File |
 |---|---|---|---|---|
-| `pb_aggro_max_minutes` | 5 | 0 - 120 | Cap on how long a provoked faction stays hostile to a player. | lua/pb/sh_config.lua |
-| `pb_aggro_minutes_per_kill` | 1 | 0 - 60 | Minutes a player stays an enemy of a faction per kill against it (attacking without a kill = one step). | lua/pb/sh_config.lua |
 | `pb_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the PB AI at once. | lua/pb/sh_config.lua |
-| `pb_armed_hostile` | 1 | 0 - 1 | 1 = a player contraption with loaded ACF ammo is a target for every faction its owner has not joined. | lua/pb/sh_config.lua |
 | `pb_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/pb/sh_config.lua |
 | `pb_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/pb/sh_config.lua |
 | `pb_at_cooldown` | 12 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/pb/sh_config.lua |
@@ -52,7 +49,6 @@ when it is out of date).
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
 | `pb_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/pb/sh_config.lua |
 | `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |
-| `pb_players_hostile` | 0 | 0 - 1 | 1 = players without a faction are always targets. 0 = friendly until they attack a faction (see pb_aggro_*). | lua/pb/sh_config.lua |
 | `pb_render_trim` | 0 | 0 - 1 | 1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/pb/sh_config.lua |
 | `pb_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/pb/sh_config.lua |
 | `pb_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/pb/sh_config.lua |
@@ -84,7 +80,7 @@ when it is out of date).
 | `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/pb/sh_config.lua |
 | `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
 | `pb_hud_feed` | 0 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |
-| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided) and which factions treat you as an enemy, and for how long. | lua/pb/sh_config.lua |
+| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/pb/sh_config.lua |
 | `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/sh_config.lua |
 | `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/sh_config.lua |
 | `pb_hud_scores` | 0 | Show the PB scoreboard. | lua/pb/sh_config.lua |

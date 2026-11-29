@@ -440,18 +440,8 @@ local function BuildCommand(page, panels)
 			title = NameList(bases)
 			if myBase then
 				sub = LT("You are fighting for %s. Its units will not shoot you.", myBase.Name)
-			elseif #(state.MyAggro or {}) > 0 and GetConVar("pb_hud_intel"):GetBool() then
-				sub = LT("%s treats you as an enemy for %d more seconds. Join a side and it stops.", state.MyAggro[1].Name, state.MyAggro[1].Left)
 			else
-				-- the server's two rules for a player with no side (replicated settings; sv_netcheck.lua NC.NeutralStance)
-				local everyone, armed = GetConVar("pb_players_hostile"), GetConVar("pb_armed_hostile")
-				if everyone and everyone:GetBool() then
-					sub = LT("You are on nobody's side: every army treats you as an enemy. Join a side to fight.")
-				elseif armed and armed:GetBool() then
-					sub = LT("You are on nobody's side: nobody shoots you on foot unless you attack, but an armed ACF vehicle of yours is a target. Join a side to fight, or just watch.")
-				else
-					sub = LT("You are on nobody's side: nobody shoots you unless you attack. Join a side to fight, or just watch.")
-				end
+				sub = LT("You are on nobody's side. Join a side to fight, or just watch.")
 			end
 		end
 		head:Set(LT("Command"), title, sub)
@@ -879,9 +869,6 @@ local function BuildTuning(page, panels)
 
 	local rules = Card(scroll, "War rules", "admins")
 	Server(rules, "enabled", "PB enabled", "Master switch: off pauses every PB army")
-	Server(rules, "players_hostile", "Players are always targets", "Off: players without a side are left alone until they attack")
-	Server(rules, "aggro_minutes_per_kill", "Provoked: minutes per kill")
-	Server(rules, "aggro_max_minutes", "Provoked: longest grudge (minutes)")
 	Server(rules, "safe_zone", "Base safe zones", "No damage and no firing inside a side's own base")
 	Server(rules, "bypass_player_check", "Vehicles fire without a seated player", "ACF crew rules still apply")
 	Server(rules, "map_scale", "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones")
@@ -927,7 +914,7 @@ local function BuildTuning(page, panels)
 	UI.Row(hudCard, LT("HUD size"), nil, scale, Px(320))
 	clientSetting(hudCard, "pb_hud_scores", "Scoreboard")
 	clientSetting(hudCard, "pb_hud_feed", "Kill feed")
-	clientSetting(hudCard, "pb_hud_intel", "Faction intel", "Generals' banter and who treats you as an enemy")
+	clientSetting(hudCard, "pb_hud_intel", "Faction intel", "Generals' banter")
 	clientSetting(hudCard, "pb_hud_rings", "Zone rings on the ground")
 	clientSetting(hudCard, "pb_ambience", "Distant battles", "Hear and see fighting far away")
 	clientSetting(hudCard, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
@@ -1050,9 +1037,6 @@ local function BuildSystems(page, panels)
 		depRows[2].Ok, depRows[2].Text = state.HasAD2 == true, state.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
 		depRows[3].Ok, depRows[3].Text = state.HasSweps == true, state.HasSweps and LT("ready") or LT("HL2 RPG fallback")
 		local lines = {}
-		if GetConVar("pb_hud_intel"):GetBool() then
-			for _, aggro in ipairs(state.MyAggro or {}) do lines[#lines + 1] = LT("%s treats you as an enemy for %ds more.", aggro.Name, aggro.Left) end
-		end
 		if not state.CanEdit then lines[#lines + 1] = LT("You are viewing read-only: an admin can change settings.") end
 		noticeText:SetText(#lines > 0 and table.concat(lines, "\n") or LT("Nothing to report."))
 	end

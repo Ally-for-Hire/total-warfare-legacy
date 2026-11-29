@@ -173,12 +173,7 @@ local function SendState(ply)
 	BuildShared(CurTime())
 
 	local edit = PB.CanEdit(ply)
-	local aggro = {}
-	for _, b in ipairs(PB.ActiveBases()) do
-		local left = PB.AggroLeft(ply, b)
-		if left > 0 then aggro[#aggro + 1] = { Name = b:GetFactionName(), Left = math.ceil(left) } end
-	end
-	local mineJson = util.TableToJSON({ CanEdit = edit, MyFaction = ply.PB_FactionID or "", MyAggro = aggro, Problems = PB.War.Problems(edit) })
+	local mineJson = util.TableToJSON({ CanEdit = edit, MyFaction = ply.PB_FactionID or "", Problems = PB.War.Problems(edit) })
 	local mineCrc = util.CRC(mineJson)
 
 	local parts = {}
@@ -269,7 +264,7 @@ Commands.base_join = function(ply, args)
 	if args.id == "auto" then base = PB.War.WeakestBase() else base = FindBase(args) end
 	if args.id ~= "" and not base then return Reply(ply, "That side no longer exists.", true) end
 	ply.PB_FactionID = base and base:GetPersistID() or nil
-	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or ("You left your side. " .. NC.Stance()))
+	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side.")
 end
 
 Commands.war_start = function(ply, args)

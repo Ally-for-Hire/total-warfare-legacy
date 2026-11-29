@@ -68,14 +68,13 @@ function Inf.PlayerTargets(now)
 	return PlayerTargets
 end
 
---- Whether Base's side fights player contraption target: its owner is hostile to Base, or (pb_armed_hostile) it is armed
---- and its owner has joined no side. Owners in a side are fought by the sides hostile to theirs, as players are.
+--- Whether Base's side fights player contraption target: its owner is hostile to Base (a side at war with theirs, or one
+--- they provoked).
 --- Never while NPCs ignore its owner (PB.IgnoresPlayer).
 function Inf.ConHostileTo(target, base)
 	local ply = target.Ply
 	if not IsValid(ply) or PB.IgnoresPlayer(ply) then return false end
-	if PB.PlayerHostileTo(ply, base) then return true end
-	return target.Armed and PB.CV.ArmedHostile:GetBool() and not PB.PlayerBase(ply) or false
+	return PB.PlayerHostileTo(ply, base)
 end
 
 -- Attribution: which infantry weapon hurt a PB unit (guided missile or ACF SWEP), so kills can be credited ------------
