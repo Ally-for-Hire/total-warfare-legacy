@@ -267,7 +267,7 @@
 - Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot
   movement, which was most of a soldier's cost: live, 44 soldiers had held the frame rate near 6 FPS.
 - Vehicles no player can see skip physics: PB drives them itself from each vehicle's engine, mass and tracks, and
-  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, on by default). Live A/B: freezing
+  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, opt-in, off by default). Live A/B: freezing
   three vehicles' physics alone took a war from 12.5 to 15.9 FPS on a listen server.
 - Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
   5 times a second instead of every tick.
@@ -368,16 +368,17 @@
   already on the page, so nothing customizable needs the console.
 - Everything for developing the mod now lives in `dev/`; `python dev/tools/package.py` builds a clean copy with only
   what players need.
-- The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
+- The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- The general no longer stops for a tick when a vehicle that is still spawning has no position yet (the vehicle-recycle check read its position).
 - Vehicles remember how their type drives: top speed, pivot rate, braking and turning circle measured by one vehicle
   are used by the next of the same type from its first corner, and by PB's background driving (which read these numbers
   but nothing ever wrote them).
 - Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
   8000 u apart, around the crosshair), and the zones between them spread to match.
 - Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
-  "treats you as an enemy" notices are opt-in (PB menu > Settings > Faction intel, `pb_hud_intel`). Players are hunted
+  "treats you as an enemy" notices are opt-in (PB menu > Tuning > HUD > Faction intel, `pb_hud_intel`). Players are hunted
   harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.
 - Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
   try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
@@ -494,7 +495,7 @@
 - Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
   sideways for a new angle (it never shoots through you, and it no longer waits forever).
 - Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
-  adds a minute (still capped by `pb_aggro_max`); 10 friendly minutes clear the record.
+  adds a minute (still capped by `pb_aggro_max_minutes`); 10 friendly minutes clear the record.
 - If errors keep escaping PB's tick, PB pauses itself for a minute (longer if it keeps happening), says why, and
   resumes by itself. Nothing is removed; it never shuts down for good.
 - A PB background task that keeps erroring is switched off for 30 s (doubling up to 10 minutes) and retried by

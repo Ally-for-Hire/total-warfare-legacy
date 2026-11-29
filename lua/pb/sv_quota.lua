@@ -65,7 +65,7 @@ function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep
 			if not unit.Inserted and Q.Calm(unit, now) then
 				local price = unit.Entry and priceOf(unit.Entry) or 0
 				local rank = unit.Dormant and price - 1e6 or price
-				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
+				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and unit.Pos and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
 			end
 		end
 	end
