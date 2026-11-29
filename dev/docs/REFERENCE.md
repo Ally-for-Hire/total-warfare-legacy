@@ -45,7 +45,7 @@ when it is out of date).
 | `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |
 | `pb_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than pb_max_units. 0 = exactly as set. | lua/pb/sh_config.lua |
 | `pb_max_npcs` | 24 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
-| `pb_max_units` | 4 | 0 - 128 | Global cap on live PB vehicles, shared fairly between the bases (low by default: average servers lag first). | lua/pb/sh_config.lua |
+| `pb_max_units` | 4 | 0 - 128 | The most PB vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first. | lua/pb/sh_config.lua |
 | `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
 | `pb_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/pb/sh_config.lua |
 | `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |

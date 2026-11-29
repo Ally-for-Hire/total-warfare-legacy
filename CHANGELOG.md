@@ -383,6 +383,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- `pb_max_units` is a hard limit: the hot zone's extra vehicle no longer goes over it, lowering it (or a smaller war)
+  hands back the extra vehicles one at a time instead of waiting for them to die, and giving the AI your vehicle at the
+  limit makes your side hand back a calm one for it.
 - Fort barriers stand along their ring as a wall; they were turned 90 degrees, end-on to the enemy.
 - Smoke blocks sight: PB soldiers saw through every smoke cloud, and nobody saw a barrage's or a supply drop's smoke at
   all. Now soldiers and vehicles are blind through PB's smoke screens and through ACF smoke clouds (rounds and launchers,

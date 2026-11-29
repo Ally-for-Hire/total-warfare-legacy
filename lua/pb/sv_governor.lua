@@ -63,12 +63,18 @@ Gov.SCALE_MAX = 3
 function Gov.WarScale() return math.min(Gov.MapScale() * Gov.Mass(), Gov.SCALE_MAX) end
 --- pb_max_units is the most vehicles there will ever be. A small war fields fewer, never under one a side; a big map or a battle shows in its infantry
 --- and zones, not in more vehicles. The lag scale shrinks it further.
-function Gov.MaxUnits()
+--- The war's vehicle ceiling before the lag scale: what the commander trims down to when more stand on the map.
+function Gov.CeilingUnits()
 	local cap = PB.CV.MaxUnits:GetInt()
 	if cap <= 0 then return 0 end
 	if PB.MapVehicles == false and Gov.MapScale() ~= 1 then return 0 end -- measured too small to drive on
 	local scale = Gov.WarScale()
 	if scale < 1 then cap = math.max(math.min(cap, 2), math.floor(cap * scale + 0.5)) end
+	return cap
+end
+function Gov.MaxUnits()
+	local cap = Gov.CeilingUnits()
+	if cap <= 0 then return 0 end
 	return math.max(1, math.floor(cap * Gov.Scale + 0.5))
 end
 function Gov.MaxNPCs()
