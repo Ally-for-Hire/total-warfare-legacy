@@ -660,7 +660,7 @@ function NC.Diagnose(facts)
 	elseif not facts.NavReady and not facts.NavBuilding then
 		addProblem({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
 	end
-	if facts.InfantryOn and facts.HasACF and not facts.HasSweps then
+	if facts.InfantryOn and facts.HasACF and not facts.HasSweps and not facts.SwepsUnused then -- NextBots never use it
 		addProblem({ Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback. Rockets still hurt armour; the pack gives them proper ACF launchers.",
 			Link = SWEP_LINK, LinkLabel = "Copy SWEP pack link" })
 	end

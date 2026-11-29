@@ -95,7 +95,7 @@ local function BuildShared(now)
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
-		HasSweps = infantry and infantry.HasSweps() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
+		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
 
 	local bases = {}
