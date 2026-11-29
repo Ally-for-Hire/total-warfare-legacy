@@ -128,20 +128,14 @@ return function(check, root)
 	check(PB.PlayerHostileTo(foe, fac) == false, "ignore players: a notarget player is no target")
 	GetConVar, FL_NOTARGET, PB.CV = savedGCV, savedNT, savedCV
 
-	-- Aggro credit: a player's own AI- or chip-driven contraption (no one seated in it) does not make factions hostile
-	-- to its owner; the tank they sit in, their hand weapon or a lone prop does.
-	local tankA, tankB = {}, {}
-	local owner = { Valid = true, IsPlayer = function() return true end, InVehicle = function(me) return me.Seat ~= nil end, GetVehicle = function(me) return me.Seat end }
+	-- Aggro credit: whatever a player owns that hits PB counts against them, seated in it or not.
+	local tankA = {}
+	local owner = { Valid = true, IsPlayer = function() return true end }
 	local function Part(con, f) f = f or {} f.Valid = true f.IsPlayer = function() return false end f.IsVehicle = function() return false end
 		f.IsWeapon = function() return f.Weapon == true end f.CPPIGetOwner = function() return owner end
 		f.CFW_GetContraption = function() return con end return f end
-	local gun, seat, swep, lone = Part(tankA), Part(tankA), Part(nil, { Weapon = true }), Part(nil)
-	check(PB.DamageCredit(owner, gun) == nil, "credit: a player's unmanned AI tank firing does not blame its owner")
-	check(PB.DamageCredit(gun, gun) == nil, "credit: nor when the gun itself is the attacker")
-	owner.Seat = seat
-	check(PB.DamageCredit(owner, gun) == owner, "credit: the tank the player sits in is theirs")
-	check(PB.DamageCredit(owner, Part(tankB)) == nil, "credit: sitting in one tank does not make their other AI tank theirs")
-	owner.Seat = nil
+	local gun, swep, lone = Part(tankA), Part(nil, { Weapon = true }), Part(nil)
+	check(PB.DamageCredit(owner, gun) == owner and PB.DamageCredit(gun, gun) == owner, "credit: a player's tank firing is theirs, seated or not")
 	check(PB.DamageCredit(owner, swep) == owner and PB.DamageCredit(lone, lone) == owner and PB.DamageCredit(owner, owner) == owner,
 		"credit: a hand weapon, a lone prop or the player themself is credited")
 end

@@ -127,7 +127,7 @@
 - A side stops singling out a shooter once it has made that shooter pay back what it cost, instead of carrying the grudge on a timer.
 - A side holding the hot zone no longer scraps a healthy vehicle and buys it straight back again and again.
 - Vehicles stay alert as long as whoever shot them is still out there, and relax as soon as the shooter dies or leaves, instead of on fixed timers.
-- A player's unmanned turret or drone no longer runs up a toll on its owner, and a base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
+- A base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
 - A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
 - PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.
 - Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.
@@ -429,8 +429,9 @@
 - A PB vehicle that ran out of ammo was written off on the spot; with supply depots on it now drives home and rearms.
 - Every PB vehicle death prints one `[PB-death]` console line (cause, age, time since last hit, fake drive), so any
   death that is not combat stands out.
-- Your own AI- or chip-driven contraptions fight on their own account: their hits on PB no longer make a faction
-  hostile to you. The tank you sit in, your hand weapons and props you throw still count.
+- Everything you own counts as you: hits from your tank (whether the seat is built into it or not), your chip-driven
+  turrets, hand weapons and thrown props make that side hostile to you. Before, a tank whose seat was not part of the
+  hull's contraption could shoot PB freely and never be shot back.
 - GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
   players and their contraptions alone.
 - Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:

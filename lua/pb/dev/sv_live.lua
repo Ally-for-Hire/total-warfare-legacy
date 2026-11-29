@@ -190,6 +190,18 @@ function Live.Build(withHooks)
 				humanInfo.Seats[#humanInfo.Seats + 1] = seatState
 			end
 		end
+		humanInfo.Hostile = {} -- seconds each side stays hostile to this player
+		for _, base in ipairs(PB.ActiveBases()) do
+			local left = PB.AggroLeft(ply, base)
+			if left > 0 or PB.PlayerHostileTo(ply, base) then humanInfo.Hostile[base:GetFactionName()] = math.ceil(left) end
+		end
+		local veh = ply:InVehicle() and ply:GetVehicle()
+		if IsValid(veh) and veh.CFW_GetContraption then -- hits count against the player only from guns in the seat's contraption
+			local ok, con = pcall(veh.CFW_GetContraption, veh)
+			local guns = 0
+			if ok and con and con.ents then for ent in pairs(con.ents) do if IsValid(ent) and ent:GetClass() == "acf_gun" then guns = guns + 1 end end end
+			humanInfo.SeatHasGuns = guns
+		end
 		report.Players[#report.Players + 1] = humanInfo
 	end
 	return report

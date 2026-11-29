@@ -127,26 +127,11 @@ local function PlayerFrom(attacker)
 	if IsValid(owner) and owner:IsPlayer() and not attacker.PB_Unit then return owner end
 end
 
-local function ConOf(ent)
-	local ok, contraption = pcall(ent.CFW_GetContraption, ent)
-	return ok and contraption or nil
-end
-
--- Ent belongs to a contraption Ply is not seated in: one of their AI- or chip-driven contraptions.
-local function Unmanned(ent, ply)
-	if not IsValid(ent) or ent == ply or not ent.CFW_GetContraption or ent:IsWeapon() then return false end
-	local contraption = ConOf(ent)
-	if not contraption then return false end
-	local veh = ply:InVehicle() and ply:GetVehicle() or nil
-	return not (IsValid(veh) and veh.CFW_GetContraption and ConOf(veh) == contraption)
-end
-
---- The player a hit on PB counts against, or nil. A player's unmanned contraption fights on its own account: its hits
---- never provoke a faction against its owner.
+--- The player a hit on PB counts against, or nil: the player, the driver of the vehicle, or the owner of the gun, prop
+--- or contraption that hit (seated, chip-driven or left alone: what a player owns fights on their account). Builds
+--- inserted into a side are PB units and never reach here.
 function PB.DamageCredit(attacker, inflictor)
-	local ply = PlayerFrom(attacker) or PlayerFrom(inflictor)
-	if not ply or Unmanned(inflictor, ply) or Unmanned(attacker, ply) then return end
-	return ply
+	return PlayerFrom(attacker) or PlayerFrom(inflictor)
 end
 local DamageCredit = PB.DamageCredit
 
