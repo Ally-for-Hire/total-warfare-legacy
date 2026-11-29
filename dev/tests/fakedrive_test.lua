@@ -27,6 +27,16 @@ return function(check, root)
 	local k = { X = 0, Y = 0, Z = 0, Yaw = 0, V = 200 }
 	for _ = 1, 60 do fd.Step(tank, k, { Throttle = 1, Steer = 0 }, 1 / 15, cliff) end
 	check(k.V < 1, "fake drive: a slope steeper than its climb limit stops it")
+	-- No ground found ahead (the trace started inside a hill and went through its displacement), or a floor far below
+	-- the map's surface: the move is refused, the hull stops where it stood instead of driving under the map.
+	local lost = function(x) if x > 100 then return nil end return 0 end
+	local m = { X = 90, Y = 0, Z = 0, Yaw = 0, V = 300 }
+	local _, _, _, blocked = fd.Step(tank, m, { Throttle = 1, Steer = 0 }, 1 / 15, lost)
+	check(blocked and m.X == 90 and m.Z == 0 and m.V == 0, "fake drive: no ground where it would go, it stops (does not drive on at its old height)")
+	local pit = function(x) if x > 100 then return -2000 end return 0 end
+	m.V = 300
+	_, _, _, blocked = fd.Step(tank, m, { Throttle = 1, Steer = 0 }, 1 / 15, pit)
+	check(blocked and m.Z == 0, "fake drive: a floor far below (under the terrain) is not driven onto")
 	-- Turning: tracks pivot standing still; wheels cannot turn without moving.
 	local p = { X = 0, Y = 0, Z = 0, Yaw = 0, V = 0 }
 	fd.Step(tank, p, { Throttle = 0, Steer = 1 }, 1, flat)

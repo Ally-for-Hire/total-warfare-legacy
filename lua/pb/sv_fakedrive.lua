@@ -86,8 +86,11 @@ local function approach(x, to, rate, dt) return x + (to - x) * math.min(1, rate 
 
 --- One drive step. state = { X, Y, Z, Yaw, V, P, R } (P/R: pitch and roll in degrees, nose up / left side up
 --- positive), input = { Throttle -1..1, Steer -1..1 (left positive) }, ground(x, y) -> height or nil. Changes state in
---- place; returns it with the ground's pitch and roll. Grade comes from the ground under the hull's four corners;
+--- place; returns it with the ground's pitch and roll, and whether the ground stopped the move. Grade comes from the ground under the hull's four corners;
 --- pitch and roll follow it through a spring (suspension), with squat under acceleration and dive under braking.
+-- A move whose ground is not found, or lies further down than a climbable slope over the move (the trace started inside
+-- a hill, went through its displacement from below and found a floor under the map), is refused: the hull stops.
+local STEP_UP, SLOPE_UP = 48, 0.75
 function FD.Step(model, state, input, dt, ground)
 	local rad = math.rad(state.Yaw)
 	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
@@ -113,13 +116,16 @@ function FD.Step(model, state, input, dt, ground)
 	else yawRate = math.deg(math.abs(state.V) / model.TurnRadius) end
 	state.Yaw = (state.Yaw + clamp(input.Steer or 0, -1, 1) * yawRate * dt) % 360
 	rad = math.rad(state.Yaw)
-	state.X, state.Y = state.X + math.cos(rad) * state.V * dt, state.Y + math.sin(rad) * state.V * dt
-	state.Z = ground(state.X, state.Y) or state.Z
+	local step = state.V * dt
+	local x, y = state.X + math.cos(rad) * step, state.Y + math.sin(rad) * step
+	local z = ground(x, y) -- sampled from the old centre: the trace starts high enough for a slope over the move
+	local blocked = not z or z < state.Z - STEP_UP - math.abs(step) * SLOPE_UP
+	if blocked then state.V = 0 else state.X, state.Y, state.Z = x, y, z end
 	-- Suspension: pitch and roll chase the ground; acceleration squats the rear (nose up), braking dives it.
 	local acc = (state.V - v0) / math.max(dt, 1e-3) / U_PER_M
 	state.P = approach(state.P or pitchT, pitchT + clamp(acc * 0.35, -2.5, 2.5), 6, dt)
 	state.R = approach(state.R or rollT, rollT, 6, dt)
-	return state, pitchT, rollT
+	return state, pitchT, rollT, blocked
 end
 
 -- Taking a vehicle over (server, with the unit code loaded) ----------------------------------------------------------
@@ -174,7 +180,7 @@ end
 -- Ground under a faked hull. The trace starts a climbable step above the hull's own ground, plus what a 37 degree slope
 -- rises over the sample's distance from the hull centre (its corners): starting higher put vehicles under an overpass or
 -- in a building's shadow onto the deck or roof above (bigcity). Brushes only, so the vehicle's own parts are never hit.
-local STEP_UP, SLOPE_UP, DROP = 48, 0.75, 900
+local DROP = 900
 local GroundTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local GroundFrom, GroundTo = Vector and Vector() or {}, Vector and Vector() or {}
 local function SetVec(vec, x, y, z) if vec.SetUnpacked then vec:SetUnpacked(x, y, z) else vec.x, vec.y, vec.z = x, y, z end end
@@ -186,7 +192,7 @@ function FD.Ground(x, y, refZ, dist)
 	SetVec(GroundTo, x, y, top - DROP)
 	GroundTr.start, GroundTr.endpos = GroundFrom, GroundTo
 	local tr = util.TraceLine(GroundTr)
-	return tr.Hit and tr.HitPos.z or nil
+	return tr.Hit and not tr.StartSolid and tr.HitPos.z or nil
 end
 
 -- Hull points (along, across) as shares of half length and half width: corners and side middles.
@@ -294,7 +300,8 @@ function Unit:FakeStep(now)
 	local thr, turn = self.CmdThr or 0, self.CmdTurn or 0
 	if thr > 0 and self.BlockT and now - self.BlockT < 0.5 then thr = 0 state.V = math.min(state.V, 30) end
 	local oldX, oldY, oldZ = state.X, state.Y, state.Z
-	FD.Step(model, state, { Throttle = thr, Steer = turn }, dt, self.FakeGround)
+	local _, _, _, blocked = FD.Step(model, state, { Throttle = thr, Steer = turn }, dt, self.FakeGround)
+	if blocked then self.BlockT = now end
 	if not self.Amphibious and Units.Wet(state.X, state.Y, state.Z) then
 		state.X, state.Y, state.Z, state.V = oldX, oldY, oldZ, 0
 	end

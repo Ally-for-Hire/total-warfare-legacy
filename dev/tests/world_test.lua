@@ -22,6 +22,21 @@ return function(check, root)
 	check(lost.P.z == 100 and not lost.Removed, "world: a soldier under the map is put back where it last stood inside it")
 	check(fresh.Removed, "world: one that was never inside the map is removed")
 	check(inf.SafeNudge ~= nil, "world: the stuck nudge has a checked version")
+	-- Under terrain: IsInWorld says yes there, a displacement over the point says no. Terrain at z 0 over x > 500.
+	local savedTrace = savedUtil.TraceLine
+	util.TraceLine = function(t)
+		local a, b = t.start, t.endpos
+		if a.x > 500 and b.z < a.z and a.z > 0 and b.z < 0 then return { Hit = true, HitPos = Vector(a.x, a.y, 0), DispFlags = 1 } end
+		return { Hit = false }
+	end
+	check(inf.UnderTerrain(600, 0, -100) and not inf.UnderTerrain(600, 0, 50) and not inf.UnderTerrain(0, 0, -100),
+		"world: a point under a displacement is under the terrain; one on it or beside it is not")
+	local buried = Soldier(100)
+	inf.WorldCheck({ { Members = { buried } } })
+	buried.P = Vector(600, 0, -200)
+	inf.WorldCheck({ { Members = { buried } } })
+	check(buried.P.z == 100, "world: a soldier under the terrain (IsInWorld true there) goes back where it last stood")
+	util.TraceLine = savedTrace
 	-- A ghost (no physics, nobody near) whose straight leg cuts a building corner is not lost: Settle places it for real.
 	local recycled = 0
 	local function U(ghost) return { Alive = true, Activated = true, Pos = Vector(0, 0, -5000), Ghost = ghost, Id = 1, Recycle = function() recycled = recycled + 1 end } end

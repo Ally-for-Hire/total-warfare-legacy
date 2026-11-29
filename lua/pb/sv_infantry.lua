@@ -274,7 +274,10 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	local spots = PB.NetCheck.SquadSpots(centers, size, SQUAD_RINGS, function(x, y, z)
 		hull.start, hull.endpos = Vector(x, y, z + 40), Vector(x, y, z - 200)
 		local trace = util.TraceHull(hull)
-		return trace.Hit and not trace.StartSolid and trace.HitPos or nil
+		if not trace.Hit or trace.StartSolid then return nil end
+		local at = trace.HitPos
+		if Inf.UnderTerrain and Inf.UnderTerrain(at.x, at.y, at.z + 16) then return nil end -- the trace began inside a hill
+		return at
 	end)
 	for i, spot in ipairs(spots) do
 		local npc = SpawnSoldier(squad, squad.Kind, spot + Vector(0, 0, 2), i)

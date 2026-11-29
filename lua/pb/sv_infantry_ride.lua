@@ -209,7 +209,7 @@ function Inf.BailOut(unit)
 	local len = math.max(offset:Length(), 1)
 	local reach = unit.Footprint or 200
 	local spawnAt = Inf.ClearSpot and Inf.ClearSpot(unit.Pos, reach, math.atan2(offset.y, offset.x) / 2.39996, nil)
-		or unit.Pos + offset * ((reach + 40) / len) + Vector(0, 0, 10)
+		or Vector(unit.Pos.x, unit.Pos.y, HullTop(unit, unit.Pos.x, unit.Pos.y)) -- on the wreck: a spot beside it could be in a hill
 	local kills = unit.Kills or 0
 	timer.Simple(Inf.BAIL_DELAY, function()
 		if not IsValid(base) then return end
@@ -280,9 +280,8 @@ function Inf.Dismount(squad, unit)
 			member.PB_Ride = nil
 			member:SetParent(nil)
 			local spot = Inf.ClearSpot and Inf.ClearSpot(center, reach, i, member)
-			if not spot then
-				local angle = i * 2.39996
-				spot = Vector(center.x + math.cos(angle) * (reach + 40), center.y + math.sin(angle) * (reach + 40), center.z + 20)
+			if not spot then -- no clear ground near: off the hull's top (a spot beside it could be inside a hill)
+				spot = unit and unit.Pos and Vector(center.x, center.y, HullTop(unit, center.x, center.y)) or member:GetPos()
 			end
 			member:SetPos(spot)
 			member:SetAngles(Angle(0, member:GetAngles().y, 0))

@@ -50,9 +50,19 @@ return function(check, root)
 	inf.Mount(sq, u)
 	check(far.PB_Ride and far.Parent == bp, "ride: a straggler boards once it catches up")
 	u.Alive = false
+	local savedSpot = inf.ClearSpot
+	inf.ClearSpot = function(c, reach) return Vector(c.x + reach + 40, c.y, c.z) end -- clear ground beside the hull
 	inf.Dismount(sq, u)
+	inf.ClearSpot = savedSpot
 	check(not near.PB_Ride and near.Parent == nil and not sq.Riding and near.Hurt > 0, "ride: off a dead vehicle they bail out hurt")
 	check(near.P:Distance(u.Pos) > 50, "ride: dismounted soldiers stand beside the vehicle, not inside it")
+	inf.Mount(sq, u)
+	u.Alive = true
+	inf.ClearSpot = function() return nil end
+	inf.Dismount(sq, u)
+	inf.ClearSpot = savedSpot
+	check(not near.PB_Ride and near.P.x == u.Pos.x and near.P.y == u.Pos.y and near.P.z > u.Pos.z,
+		"ride: with no clear ground beside it they step off the hull's top (a spot beside it could be inside a hill)")
 	check(near.Move == 10 and near.Ang.p == 0 and near.Ang.r == 0, "ride: off the hull they stand upright with the movetype they boarded with")
 	local src = io.open(root .. "lua/pb/sv_infantry_brain.lua", "rb"):read("*a")
 	check(src:find("Inf.RideWant", 1, true) ~= nil, "ride: the escort brain decides riding")

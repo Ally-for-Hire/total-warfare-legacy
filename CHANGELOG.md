@@ -3,6 +3,8 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Nothing ends up under the map any more. Unseen vehicles that met a steep rise stop instead of driving into the hill,
+  soldiers dismount and spawn only on open ground, and anything found under the terrain is brought back or recycled.
 - New defaults from a tuned owner server: NextBot soldiers, 3 squads of 4 per side (24 soldiers in all), 3 zones of 840 u,
   vehicles every 6 s, 6430 u engage range, AT teams at 10000 u every 5 s, 8x ACF damage to soldiers, 6 s wrecks, a 1 ms
   budget with unseen vehicles moved without physics, and scoreboard, kill feed and the battle cam after death shown.
