@@ -356,6 +356,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Added
+- **Enable by pack:** each base's Roster (PB menu, Forces) has a Pack picker. "Only this pack" ticks every vehicle of one ACF pack, "Add this pack" mixes in another, then Apply changes. Give two bases different packs to watch those packs fight each other.
 - Hot zones: every 5 minutes the war names one contested zone that every side wants (announced, orange frame and
   "HOT" on the HUD), so the front keeps moving. Whoever holds it may field one vehicle over its limit. `pb_hot_zone` sets how long each lasts; 0 turns it off.
 - **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you

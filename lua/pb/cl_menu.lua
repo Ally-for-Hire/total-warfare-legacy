@@ -551,6 +551,23 @@ local function BuildForces(page, panels)
 	roster:Dock(TOP)
 	roster:SetTall(Px(170))
 	roster:SetMultiSelect(true)
+	-- Enable by pack: tick every vehicle of one ACF pack (or the custom files), alone or added to the ticks already
+	-- there, so chosen packs can fight each other. Saved with Apply changes like any roster choice.
+	local packBox = Combo()
+	UI.Row(rosterCard, LT("Pack"), LT("Pick a pack, tick it, then Apply changes"), packBox, Px(300))
+	local function TickPack(only)
+		local _, pack = packBox:GetSelected()
+		if not pack then return end
+		if only then roster:ClearSelection() end
+		for _, line in ipairs(roster:GetLines()) do
+			if line.PB_Pack == pack then line:SetSelected(true) end
+		end
+	end
+	local packRow = ButtonRow(rosterCard, {
+		{ "Only this pack", function() TickPack(true) end },
+		{ "Add this pack", function() TickPack(false) end },
+		{ "Clear ticks", function() roster:ClearSelection() end },
+	})
 	local errorLabel = Note(rosterCard, "", C.Bad)
 
 	local function readConfig()
@@ -602,12 +619,20 @@ local function BuildForces(page, panels)
 		local allowed = {}
 		for _, id in ipairs(base.Roster or {}) do allowed[id] = true end
 		roster:Clear()
+		local packCounts = {}
 		for _, vehicle in ipairs(state.Vehicles or {}) do
 			local line = roster:AddLine(vehicle.Name, vehicle.Type or "?", vehicle.Price)
 			for _, label in pairs(line.Columns or {}) do label:SetFont("PBUI.Small") end
 			line.PB_Key = vehicle.ID
+			line.PB_Pack = vehicle.Bundled and (vehicle.Pack or "?") or LT("Custom files")
+			packCounts[line.PB_Pack] = (packCounts[line.PB_Pack] or 0) + 1
 			if allowed[vehicle.ID] then line:SetSelected(true) end
 		end
+		local packNames = table.GetKeys(packCounts)
+		table.sort(packNames)
+		packBox:Clear()
+		for _, pack in ipairs(packNames) do packBox:AddChoice(pack .. " (" .. packCounts[pack] .. ")", pack) end
+		if packNames[1] then packBox:ChooseOptionID(1) end
 		errorLabel:SetText(base.LastError and LT("Last spawn error: %s", base.LastError) or "")
 		idCard:SetTitle(LT("Identity"), base.Name)
 	end
@@ -629,7 +654,7 @@ local function BuildForces(page, panels)
 			shown = nil
 		end
 		local edit = state.CanEdit == true
-		for _, control in ipairs({ name, mixer, alliance, autoDiff, infBox, maxUnits, exclusion, income, active, persist, actRow, danger, roster }) do control:SetEnabled(edit) end
+		for _, control in ipairs({ name, mixer, alliance, autoDiff, infBox, maxUnits, exclusion, income, active, persist, actRow, danger, roster, packBox, packRow }) do control:SetEnabled(edit) end
 		diff:SetEnabled(edit and not autoDiff:GetChecked())
 		spawn:SetEnabled(edit)
 	end
