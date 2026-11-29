@@ -47,11 +47,12 @@ local function Rise(ent, x, y, ground)
 	end)
 end
 
---- Slot index of a site's arc around Cx, Cy at the given radius facing Yaw (degrees): X, Y and the piece's yaw.
+--- Slot index of a site's arc around Cx, Cy at the given radius facing Yaw (degrees): X, Y and the piece's yaw. The
+--- barrier model is long along its local Y, so its yaw is the radial direction: the wall runs along the arc.
 function F.Slot(index, cx, cy, radius, yaw)
 	local step = math.floor(index / 2) * (index % 2 == 0 and 1 or -1)
 	local angle = math.rad(yaw) + step * (F.LEN + F.GAP) / radius
-	return cx + math.cos(angle) * radius, cy + math.sin(angle) * radius, math.deg(angle) + 90
+	return cx + math.cos(angle) * radius, cy + math.sin(angle) * radius, math.deg(angle)
 end
 
 --- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given).
@@ -259,7 +260,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap)
 	ent.PB_Fort = site
 	owner:SetPoints(owner:GetPoints() - F.COST)
 	list[#list + 1] = ent
-	local radians = math.rad(pyaw)
+	local radians = math.rad(pyaw + 90) -- along the wall
 	local tx, ty = math.cos(radians) * F.LEN * 0.3, math.sin(radians) * F.LEN * 0.3
 	PB.Strike.Block(x + tx, y + ty, ground + 20, F.BLOCK_R, ent)
 	PB.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)

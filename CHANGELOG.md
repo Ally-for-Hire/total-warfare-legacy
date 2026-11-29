@@ -383,6 +383,7 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Fort barriers stand along their ring as a wall; they were turned 90 degrees, end-on to the enemy.
 - Smoke blocks sight: PB soldiers saw through every smoke cloud, and nobody saw a barrage's or a supply drop's smoke at
   all. Now soldiers and vehicles are blind through PB's smoke screens and through ACF smoke clouds (rounds and launchers,
   anyone's).
