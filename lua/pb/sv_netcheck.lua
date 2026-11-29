@@ -535,7 +535,7 @@ end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
 --- State is the per-base table the caller keeps (Up, Dn, Changed). Needs two readings in a row and a cooldown, so it
---- cannot oscillate; difficulty stays within 2 (Regular) .. 4 (Ace).
+--- cannot oscillate; difficulty stays within 3 (Veteran) .. 4 (Ace).
 function NC.AdaptDifficulty(state, cur, lead, now)
 	state.Up, state.Dn = state.Up or 0, state.Dn or 0
 	if lead > 0.35 then state.Up, state.Dn = state.Up + 1, 0
@@ -543,7 +543,7 @@ function NC.AdaptDifficulty(state, cur, lead, now)
 	else state.Up, state.Dn = 0, 0 end
 	if state.Changed and now - state.Changed < 90 then return cur end
 	local new = cur
-	if state.Up >= 2 then new = max(cur - 1, 2)
+	if state.Up >= 2 then new = max(cur - 1, 3)
 	elseif state.Dn >= 2 then new = min(cur + 1, 4) end
 	if new ~= cur then state.Changed, state.Up, state.Dn = now, 0, 0 end
 	return new

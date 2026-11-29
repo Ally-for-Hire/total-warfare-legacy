@@ -1306,12 +1306,12 @@ do
 	Check(#P5 == 2 and R5 == true, "war: on a tiny map the spacing relaxes instead of failing")
 	Check(#NC.PickSpots({}, { { x = 0, y = 0 } }, {}) == 0, "war: no candidates, no crash")
 
-	-- auto difficulty never leaves 2..4, needs two readings, has a cooldown
-	local St, Dif = {}, 3
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 3, "diff: one strong reading changes nothing")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 2, "diff: two strong readings ease a winner by one")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 2, "diff: cooldown and the floor hold")
-	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 2, "diff: never below Regular")
+	-- auto difficulty never leaves 3..4, needs two readings, has a cooldown
+	local St, Dif = {}, 4
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 4, "diff: one strong reading changes nothing")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 3, "diff: two strong readings ease a winner by one")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 3, "diff: cooldown and the floor hold")
+	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 3, "diff: never below Veteran")
 	local S2, D2 = {}, 3
 	for T = 0, 3000, 30 do D2 = NC.AdaptDifficulty(S2, D2, -0.9, T) end Check(D2 == 4, "diff: a loser is sharpened up to Ace and no further")
 	local S3, D3 = {}, 3

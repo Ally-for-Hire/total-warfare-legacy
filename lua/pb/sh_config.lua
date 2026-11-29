@@ -171,10 +171,11 @@ function PB.TypeTraits(typeName)
 	return Types[typeName] or Types.MBT
 end
 
--- Difficulty tiers. Aim error is in degrees of cone at full unsettled error.
+-- Difficulty tiers. Aim error is in degrees of cone at full unsettled error. Every tier leads a moving target fully: skill
+-- is spread, settle and reaction, never a built-in miss on anything that drives.
 PB.Difficulty = {
-	[1] = { Name = "Recruit", AimError = 3.0, Settle = 4.0, Reaction = 1.6, Lead = 0.5, Income = 0.75, Angling = false, Flank = false, Weakspot = false, HullDown = false, Retreat = 0.0 },
-	[2] = { Name = "Regular", AimError = 1.6, Settle = 3.0, Reaction = 1.0, Lead = 0.8, Income = 1.00, Angling = false, Flank = true,  Weakspot = false, HullDown = true , Retreat = 0.25 },
+	[1] = { Name = "Recruit", AimError = 3.0, Settle = 4.0, Reaction = 1.6, Lead = 1.0, Income = 0.75, Angling = false, Flank = false, Weakspot = false, HullDown = false, Retreat = 0.0 },
+	[2] = { Name = "Regular", AimError = 1.6, Settle = 3.0, Reaction = 1.0, Lead = 1.0, Income = 1.00, Angling = false, Flank = true,  Weakspot = false, HullDown = true , Retreat = 0.25 },
 	[3] = { Name = "Veteran", AimError = 0.8, Settle = 2.0, Reaction = 0.6, Lead = 1.0, Income = 1.15, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.30 },
 	[4] = { Name = "Ace",     AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Income = 1.35, Angling = true,  Flank = true,  Weakspot = true,  HullDown = true , Retreat = 0.35 },
 }
