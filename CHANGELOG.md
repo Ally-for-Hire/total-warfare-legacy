@@ -383,6 +383,10 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Mounted infantry: riders no longer keep walking (and sinking into the hull) while carried; they get off onto clear
+  ground outside the vehicle instead of under it or inside a slope, stand upright instead of keeping the hull's tilt, and
+  move with their own movetype again. A squad whose vehicle vanished under it gets off instead of riding forever. Crews
+  bailing out of a wreck land on clear ground the same way. Soldiers turn to face a target before firing at it.
 - The general no longer stops for a tick when a vehicle that is still spawning has no position yet (the vehicle-recycle check read its position).
 - Vehicles remember how their type drives: top speed, pivot rate, braking and turning circle measured by one vehicle
   are used by the next of the same type from its first corner, and by PB's background driving (which read these numbers

@@ -271,7 +271,15 @@ function ENT:Shoot(now)
 	util.TraceLine(FFTr)
 	local hitEnt = FFTr.output.Entity
 	if hitEnt ~= enemy and PB.Friendly(hitEnt, self.PB_Base) then self.NextShot = now + 0.4 return end
-	self.loco:FaceTowards(enemy:GetPos())
+	if not self.PB_Ride then
+		local off = math.abs(math.NormalizeAngle(aim:Angle().y - self:GetAngles().y))
+		if off > (self.AimYawMax or 60) then -- outside what the arms can turn: turn the body first
+			self.loco:FaceTowards(enemy:GetPos())
+			self.NextShot = now + 0.1
+			return
+		end
+		self.loco:FaceTowards(enemy:GetPos())
+	end
 	local spread = weapon.Spread * self.SpreadMul
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), weapon.Dmg, weapon.Num, self
 	Bullet.Spread:SetUnpacked(spread, spread, 0)
@@ -396,6 +404,8 @@ local function Stop(me)
 	me.Goal, me.SteerAt, me.StillSince = nil, nil, nil -- a finished goal is not standing stuck
 	Act(me, false)
 end
+--- Drops the current goal (a soldier boarding a vehicle stops walking).
+function ENT:StopGoal() self.PBPath, self.PBGoalPos = nil, nil Stop(self) end
 
 -- The body follows the legs: a soldier with a goal that stands still for STALL_S (blocked, at its goal, waiting on its
 -- path) plays its stance instead of running on the spot, and runs again once it moves; a new order does not restart the
@@ -429,6 +439,7 @@ function ENT:NewGoalAnim(now)
 end
 
 function ENT:BehaveUpdate()
+	if self.PB_Ride then return end -- riding a hull: parented, it does not walk
 	local now = CurTime()
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
 	local goal = self.Goal
@@ -523,6 +534,7 @@ end
 
 function ENT:HandleStuck()
 	self.loco:ClearStuck()
+	if self.PB_Ride then return end
 	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
 	-- displacements, and they fought on under the map (sv_world.lua).
 	local nudge = PB.Infantry.SafeNudge

@@ -33,6 +33,12 @@ return function(check, root)
 		n.SetParent = function(s, p) s.Parent = p end
 		n.SetLocalPos = function() end
 		n.SetMoveType = function(s, m) s.Move = m end
+		n.GetMoveType = function(s) return s.Move or 10 end
+		n.Ang = Angle(15, 40, -20)
+		n.GetAngles = function(s) return s.Ang end
+		n.SetAngles = function(s, a) s.Ang = a end
+		n.GetLocalAngles = function(s) return s.Ang end
+		n.SetLocalAngles = function(s, a) s.Ang = a end
 		n.TakeDamage = function(s, d) s.Hurt = s.Hurt + d end
 		return n
 	end
@@ -47,6 +53,7 @@ return function(check, root)
 	inf.Dismount(sq, u)
 	check(not near.PB_Ride and near.Parent == nil and not sq.Riding and near.Hurt > 0, "ride: off a dead vehicle they bail out hurt")
 	check(near.P:Distance(u.Pos) > 50, "ride: dismounted soldiers stand beside the vehicle, not inside it")
+	check(near.Move == 10 and near.Ang.p == 0 and near.Ang.r == 0, "ride: off the hull they stand upright with the movetype they boarded with")
 	local src = io.open(root .. "lua/pb/sv_infantry_brain.lua", "rb"):read("*a")
 	check(src:find("Inf.RideWant", 1, true) ~= nil, "ride: the escort brain decides riding")
 	PB.Units.Threatened = savedThr

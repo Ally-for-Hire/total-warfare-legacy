@@ -56,6 +56,31 @@ local NudgeTr = { mask = MASK_NPCSOLID_BRUSHONLY, output = {} }
 local From, To = Vector(), Vector()
 --- Where a stuck soldier at Pos may be nudged by (dx, dy): that spot 16 u up when it is inside the world, reachable in a
 --- straight line and has ground within GROUND_MAX u under it; nil otherwise (stay put).
+--- A spot for a soldier to stand beside a vehicle of footprint Reach around Center, or nil: on ground (a walkable
+--- slope under it), with a soldier's hull of free space, clear of the vehicle. Rings outward from just past the
+--- footprint; Seed spreads soldiers of one squad over the ring.
+local SOLDIER_MINS, SOLDIER_MAXS = Vector(-13, -13, 2), Vector(13, 13, 72)
+local SpotDown = { mask = MASK_NPCSOLID, output = {} }
+local SpotHull = { mask = MASK_NPCSOLID, mins = SOLDIER_MINS, maxs = SOLDIER_MAXS, output = {} }
+function Inf.ClearSpot(center, reach, seed, filter)
+	if not (util.TraceLine and util.TraceHull) then return nil end
+	local first = (reach or 150) + 40
+	for ring = 0, 2 do
+		for k = 0, 7 do
+			local angle, r = seed * 2.39996 + k * 0.785, first + ring * 60
+			local x, y = center.x + math.cos(angle) * r, center.y + math.sin(angle) * r
+			SpotDown.start, SpotDown.endpos, SpotDown.filter = Vector(x, y, center.z + 200), Vector(x, y, center.z - 600), filter
+			local down = util.TraceLine(SpotDown)
+			if down.Hit and not down.StartSolid and down.HitNormal.z > 0.7 then
+				local feet = down.HitPos + Vector(0, 0, 2)
+				SpotHull.start, SpotHull.endpos, SpotHull.filter = feet, feet, filter
+				local room = util.TraceHull(SpotHull)
+				if not (room.Hit or room.StartSolid) and util.IsInWorld(feet) then return feet end
+			end
+		end
+	end
+end
+
 function Inf.SafeNudge(pos, dx, dy)
 	local x, y, z = pos.x + dx, pos.y + dy, pos.z + FEET_UP
 	To:SetUnpacked(x, y, z)

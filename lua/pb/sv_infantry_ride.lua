@@ -37,7 +37,8 @@ end
 
 local function HullTop(unit, x, y)
 	local z = unit.Pos.z + 60
-	local trace = util and util.TraceLine and util.TraceLine({ start = Vector(x, y, unit.Pos.z + 400), endpos = Vector(x, y, unit.Pos.z - 50) })
+	local trace = util and util.TraceLine and util.TraceLine({ start = Vector(x, y, unit.Pos.z + 400), endpos = Vector(x, y, unit.Pos.z - 50),
+		filter = function(ent) return not ent.PB_Squad end })
 	if trace and trace.Hit and trace.HitPos then z = trace.HitPos.z end
 	return z + 2
 end
@@ -49,9 +50,12 @@ function Inf.Mount(squad, unit)
 		if IsValid(member) and not member.PB_Ride and member:GetPos():DistToSqr(unit.Pos) < boardRangeSqr then
 			local angle = i * 2.39996 -- golden angle: seats spread over the hull
 			local x, y = unit.Pos.x + math.cos(angle) * SEAT_R, unit.Pos.y + math.sin(angle) * SEAT_R
+			if member.StopGoal then member:StopGoal() end
+			member.PB_RideMT = member:GetMoveType()
 			member:SetMoveType(MOVETYPE_NONE or 0)
 			member:SetParent(baseplate)
 			member:SetLocalPos(baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))))
+			member:SetLocalAngles(Angle(0, member:GetLocalAngles().y, 0))
 			member.PB_Ride = unit
 			squad.Riding = true
 		end
@@ -203,8 +207,10 @@ function Inf.BailOut(unit)
 	local offset = home - unit.Pos
 	offset.z = 0
 	local len = math.max(offset:Length(), 1)
-	local side = (unit.Footprint or 150) * 0.6 + 80
-	local spawnAt, kills = unit.Pos + offset * (side / len) + Vector(0, 0, 10), unit.Kills or 0
+	local reach = unit.Footprint or 200
+	local spawnAt = Inf.ClearSpot and Inf.ClearSpot(unit.Pos, reach, math.atan2(offset.y, offset.x) / 2.39996, nil)
+		or unit.Pos + offset * ((reach + 40) / len) + Vector(0, 0, 10)
+	local kills = unit.Kills or 0
 	timer.Simple(Inf.BAIL_DELAY, function()
 		if not IsValid(base) then return end
 		local squad = Inf.SpawnSquad(base, spawnAt, "rifle", crewCount)
@@ -264,17 +270,24 @@ if PB.Sched and PB.Sched.Every then
 	end)
 end
 
---- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead).
+--- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead): on clear ground outside the
+--- hull (Inf.ClearSpot), upright, with the movetype it boarded with.
 function Inf.Dismount(squad, unit)
-	local side = (unit and unit.Footprint or 150) * 0.6 + 80
-	local center = unit and unit.Pos or squad.Pos
+	local reach = unit and unit.Footprint or 200
 	for i, member in ipairs(squad.Members) do
 		if IsValid(member) and member.PB_Ride then
+			local center = unit and unit.Pos or member:GetPos()
 			member.PB_Ride = nil
 			member:SetParent(nil)
-			local angle = i * 2.39996
-			member:SetPos(Vector(center.x + math.cos(angle) * side, center.y + math.sin(angle) * side, center.z + 20))
-			member:SetMoveType(MOVETYPE_STEP or 3)
+			local spot = Inf.ClearSpot and Inf.ClearSpot(center, reach, i, member)
+			if not spot then
+				local angle = i * 2.39996
+				spot = Vector(center.x + math.cos(angle) * (reach + 40), center.y + math.sin(angle) * (reach + 40), center.z + 20)
+			end
+			member:SetPos(spot)
+			member:SetAngles(Angle(0, member:GetAngles().y, 0))
+			member:SetMoveType(member.PB_RideMT or MOVETYPE_STEP or 3)
+			member.PB_RideMT = nil
 			if not (unit and unit.Alive) then member:TakeDamage(BAIL_DAMAGE) end
 		end
 	end
