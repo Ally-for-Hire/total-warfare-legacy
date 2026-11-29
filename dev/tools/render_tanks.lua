@@ -3,7 +3,7 @@
 -- Run from the addon root:  luajit dev/tools/render_tanks.lua <out.json> [class=tank] [tier=3] [seeds=1-12|4,21,60] [livery=woodland]
 PB = PB or {}
 for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis" }) do
-	dofile("lua/pb/" .. name .. ".lua")
+	dofile("lua/pb/dev/" .. name .. ".lua")
 end
 local Style, Layout, Plates, Look, Kit, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit, PB.Chassis
 
