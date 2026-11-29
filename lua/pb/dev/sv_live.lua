@@ -137,6 +137,32 @@ function Live.Build(withHooks)
 	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
 	report.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	report.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
+	-- The war at a glance, for following a whole match from the report: each side's zones, supply, vehicles and
+	-- soldiers, plus the round clock (sv_campaign.lua RoundTick: who holds the map and for how long).
+	local war = { Sides = {}, Zones = 0, Neutral = 0 }
+	local sideOf = {}
+	for _, base in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		local side = { Name = base:GetFactionName(), Supply = floor(base:GetPoints()), Zones = 0, Vehicles = 0, Soldiers = 0 }
+		sideOf[base] = side
+		war.Sides[#war.Sides + 1] = side
+	end
+	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		war.Zones = war.Zones + 1
+		local side = sideOf[zone:GetOwnerBase()]
+		if side then side.Zones = side.Zones + 1 else war.Neutral = war.Neutral + 1 end
+	end
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		local side = unit.Alive and sideOf[unit.Base]
+		if side then side.Vehicles = side.Vehicles + 1 end
+	end
+	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+		local side = soldier.PB_Squad and sideOf[soldier.PB_Squad.Base]
+		if side then side.Soldiers = side.Soldiers + 1 end
+	end
+	local round = PB.Campaign and PB.Campaign.Round or {}
+	war.Round = { Holder = IsValid(round.Dom) and round.Dom:GetFactionName() or nil, HoldS = round.Hold and floor(round.Hold) or 0,
+		Over = round.Over == true, Day = PB.Campaign and PB.Campaign.Roster and PB.Campaign.Roster.Day or nil }
+	report.War = war
 	for _, errEntry in pairs(Live.Errors) do report.Errors[#report.Errors + 1] = errEntry end
 	table.sort(report.Errors, function(first, second) return first.N > second.N end)
 	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
