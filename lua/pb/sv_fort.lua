@@ -55,6 +55,15 @@ function F.Slot(index, cx, cy, radius, yaw)
 	return cx + math.cos(angle) * radius, cy + math.sin(angle) * radius, math.deg(angle)
 end
 
+--- Whether anything solid but the world stands where a barrier would rise at X, Y (ground Ground): a vehicle part, a
+--- prop, a player or a soldier.
+function F.Occupied(x, y, ground)
+	for _, ent in ipairs(ents.FindInSphere(Vector(x, y, ground + 40), F.LEN * 0.7)) do
+		if IsValid(ent) and not ent.PB_Fort and (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or IsValid(ent:GetPhysicsObject())) then return true end
+	end
+	return false
+end
+
 --- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given).
 function F.Want(count, cap, points, now, nextAt, cost)
 	return count < cap and points >= (cost or F.COST) + F.RESERVE and now >= nextAt
@@ -247,6 +256,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap)
 	local ground = PB.Units.GroundAt(x, y, pos.z)
 	if not ground or PB.Units.Wet(x, y, ground, true) then return end
 	if mine then Lay(site, owner, x, y, ground) return end
+	if F.Occupied(x, y, ground) then return end -- a barrier rising into a vehicle threw it; try again next pass
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(F.MODEL)

@@ -383,6 +383,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles no longer get thrown when you look at them: a vehicle PB moved while nobody could see it could sink a corner
+  into a slope or a dip, and physics shot it out the moment it was handed back. It is now lifted clear first. Fort
+  barriers no longer rise into a vehicle, prop or player standing on their spot.
 - `pb_max_units` is a hard limit: the hot zone's extra vehicle no longer goes over it, lowering it (or a smaller war)
   hands back the extra vehicles one at a time instead of waiting for them to die, and giving the AI your vehicle at the
   limit makes your side hand back a calm one for it.

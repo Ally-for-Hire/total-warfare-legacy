@@ -189,6 +189,24 @@ function FD.Ground(x, y, refZ, dist)
 	return tr.Hit and tr.HitPos.z or nil
 end
 
+-- Hull points (along, across) as shares of half length and half width: corners and side middles.
+local HULL_POINTS = { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local LIFT_MAX, LIFT_PAD = 200, 6
+--- How deep the faked hull sits in the ground: the most the ground under its corners and side middles rises above the
+--- hull's plane (it is placed by the ground under its centre, its pitch and roll lag behind). 0 when clear.
+function FD.Buried(state, halfL, halfW, ground)
+	local rad = math.rad(state.Yaw)
+	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
+	local tanP, tanR = math.tan(math.rad(state.P or 0)), math.tan(math.rad(state.R or 0))
+	local deepest = 0
+	for _, point in ipairs(HULL_POINTS) do
+		local along, across = point[1] * halfL, point[2] * halfW -- across: left positive
+		local z = ground(state.X + cosYaw * along - sinYaw * across, state.Y + sinYaw * along + cosYaw * across)
+		if z then deepest = math.max(deepest, z - (state.Z + along * tanP + across * tanR)) end
+	end
+	return math.min(deepest, LIFT_MAX)
+end
+
 if not (Unit and SERVER) then return end
 
 local platePos, plateAng = Vector(), Angle()
@@ -248,9 +266,17 @@ function Unit:FakeBegin(now)
 end
 
 --- Hands the vehicle back to physics (seen again, death, the setting turned off): parts unfrozen where they stand, moving.
+--- A hull that sank into a slope or a dip while faked is lifted clear first: unfrozen inside the ground, physics threw it.
 function Unit:FakeEnd()
 	if not self.Fake then return end
 	self.Fake = false
+	local state, model = self.FakeState, self.FakeModelData
+	local buried = state and model and self.FakeGround and FD.Buried(state, model.HalfL, model.HalfW, self.FakeGround) or 0
+	if buried > 0 then
+		for _, part in ipairs(self.FakeSet or {}) do
+			if IsValid(part.E) then part.E:SetPos(part.E:GetPos() + Vector(0, 0, buried + LIFT_PAD)) end
+		end
+	end
 	PB.Carry.End(self.FakeSet, self.FakeVel) -- physics carries on at PB's speed, no dead stop
 	self.FakeSet, self.FakeState = nil, nil
 end
