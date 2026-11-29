@@ -62,8 +62,10 @@ function S.Block(x, y, z, r, ent)
 	S.Screens[#S.Screens + 1] = { X = x, Y = y, Z = z, R = r, Until = math.huge, Ent = ent }
 end
 
---- Whether the segment A-B passes through a standing screen (expired screens and lost cover are dropped here).
+--- Whether the segment A-B passes through a standing screen (expired screens and lost cover are dropped here) or an
+--- ACF smoke cloud (smoke rounds and launchers, anyone's: ACF.TraceSmoke).
 function S.Blocks(a, b, now)
+	if ACF and ACF.TraceSmoke and ACF.TraceSmoke(a, b) then return true end
 	local list = S.Screens
 	local n = #list
 	if n == 0 then return false end
@@ -105,6 +107,7 @@ end
 
 function S.Smoke(pos, k)
 	-- Three stacks across the screen: the cloud players see is the one the AI cannot see through.
+	S.Screen(Vector(pos.x, pos.y, pos.z + 150), k.Radius, k.Life, CurTime())
 	for i = -1, 1 do
 		local e = ents.Create("env_smokestack")
 		if IsValid(e) then

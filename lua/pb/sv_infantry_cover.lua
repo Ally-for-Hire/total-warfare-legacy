@@ -139,7 +139,7 @@ end
 
 -- Smoke grenades: a squad on open ground (no hidden spot) facing a hostile vehicle has a rifleman throw a real grenade
 -- prop NADE_AHEAD u toward it, at most once per NADE_EVERY s per squad; NADE_FUSE s after the throw the smoke rises
--- wherever the grenade came to rest (PB.Strike.Smoke, and a PB.Strike.Screen sight blocker there for NADE_LIFE s).
+-- wherever the grenade came to rest (PB.Strike.Smoke, which also blocks sight while it stands).
 Inf.NADE_MODEL, Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY, Inf.NADE_AHEAD, Inf.NADE_R, Inf.NADE_LIFE = "models/items/grenadeammo.mdl", 1, 1.8, 45, 280, 260, 18
 local NADE_SMOKE = { Radius = 260, Life = 18 }
 -- Frag grenades: in a firefight on foot a rifleman lobs a frag (same throw, same squad cooldown) at the soldier or player
@@ -218,7 +218,6 @@ function Inf.Throw(soldier, to, frag)
 		grenade:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
 		if PB.Strike then
 			PB.Strike.Smoke(pos, NADE_SMOKE)
-			PB.Strike.Screen(pos + Vector(0, 0, 50), Inf.NADE_R, Inf.NADE_LIFE, CurTime())
 		end
 		SafeRemoveEntityDelayed(grenade, Inf.NADE_LIFE)
 	end)

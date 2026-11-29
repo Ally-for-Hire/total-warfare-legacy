@@ -154,7 +154,9 @@ end
 
 local LosTr = { mask = MASK_SHOT, output = {} }
 local function Visible(me, pos, ent)
-	LosTr.start, LosTr.endpos, LosTr.filter = me:GetPos() + EYE, pos, me
+	local eye = me:GetPos() + EYE
+	if PB.Strike and PB.Strike.Blocks(eye, pos) then return false end -- nobody sees through smoke
+	LosTr.start, LosTr.endpos, LosTr.filter = eye, pos, me
 	util.TraceLine(LosTr)
 	local o = LosTr.output
 	return o.Fraction > 0.97 or o.Entity == ent or (IsValid(o.Entity) and o.Entity.PB_Unit and o.Entity.PB_Unit == ent.PB_Unit and ent.PB_Unit ~= nil)

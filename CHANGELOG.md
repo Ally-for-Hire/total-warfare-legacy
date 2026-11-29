@@ -383,6 +383,9 @@
 - The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Smoke blocks sight: PB soldiers saw through every smoke cloud, and nobody saw a barrage's or a supply drop's smoke at
+  all. Now soldiers and vehicles are blind through PB's smoke screens and through ACF smoke clouds (rounds and launchers,
+  anyone's).
 - Mounted infantry: riders no longer keep walking (and sinking into the hull) while carried; they get off onto clear
   ground outside the vehicle instead of under it or inside a slope, stand upright instead of keeping the hull's tilt, and
   move with their own movetype again. A squad whose vehicle vanished under it gets off instead of riding forever. Crews
