@@ -319,6 +319,10 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- PB vehicles now fight a player in a vehicle: a seated player reports noclip movement, so PB never took them (or their tank) as
+  a target, and they could not hold or contest zones. They now aim at the tank's ammo, engine or gun (Veteran and up) or its
+  hull, never the seat; lead from the hull's movement; weigh every candidate before tracing the best six instead of only
+  the six nearest; and answer a player who hit them from out of sight.
 - Every difficulty leads moving targets fully (Recruit and Regular aimed short of anything driving), and automatic
   difficulty no longer eases a side below Veteran.
 - Generals fight for connected territory: a zone next to ground they already hold is worth more to them than an

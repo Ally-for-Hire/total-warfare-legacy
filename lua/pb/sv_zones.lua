@@ -10,7 +10,7 @@ local Outdoors = PB.Nav.Outdoors -- zones belong on the surface too: dry ground 
 --- not spectating, not in god mode (one could otherwise freeze a zone from where nothing can touch them).
 function Zones.Fightable(ply)
 	if not (IsValid(ply) and ply:Alive()) then return false end
-	if ply.GetMoveType and ply:GetMoveType() == MOVETYPE_NOCLIP then return false end
+	if ply.GetMoveType and ply:GetMoveType() == MOVETYPE_NOCLIP and not (ply.InVehicle and ply:InVehicle()) then return false end -- seated players report noclip
 	if ply.GetObserverMode and ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
 	if ply.HasGodMode and ply:HasGodMode() then return false end
 	return true
