@@ -528,8 +528,8 @@ do -- Chat titles are opt-in (pb_chat_titles): by default PB leaves every chat l
 	rawset(PB.ClientCV, "ChatTitles", nil)
 	team = savedTeam
 	local h = io.open(Rel("lua/pb/sh_config.lua"), "rb") local cfg = h:read("*a") h:close()
-	Check(cfg:find('ClientVar("chat_titles", 0,', 1, true) ~= nil and cfg:find('ClientVar("battlecam_dead", 0,', 1, true) ~= nil,
-		"client: chat titles and the battle cam while dead are off until the player turns them on")
+	Check(cfg:find('ClientVar("chat_titles", 0,', 1, true) ~= nil,
+		"client: chat titles are off until the player turns them on")
 	h = io.open(Rel("lua/pb/sv_war.lua"), "rb") local war = h:read("*a") h:close()
 	h = io.open(Rel("lua/pb/sv_problems.lua"), "rb") local prob = h:read("*a") h:close()
 	Check(not war:find("!pb", 1, true) and not prob:find("!pb", 1, true), "welcome: no mention of the retired !pb chat command")

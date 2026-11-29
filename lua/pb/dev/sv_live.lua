@@ -163,6 +163,12 @@ function Live.Build(withHooks)
 	war.Round = { Holder = IsValid(round.Dom) and round.Dom:GetFactionName() or nil, HoldS = round.Hold and floor(round.Hold) or 0,
 		Over = round.Over == true, Day = PB.Campaign and PB.Campaign.Roster and PB.Campaign.Roster.Day or nil }
 	report.War = war
+	local settings = {} -- every PB server setting that differs from its default, as the server runs it now
+	for name, convar in pairs(PB.Convars) do
+		local info = PB.CVInfo[name]
+		if info and convar:GetString() ~= tostring(info.Default) and tonumber(convar:GetString()) ~= tonumber(info.Default) then settings[name] = convar:GetString() end
+	end
+	report.Settings = settings
 	for _, errEntry in pairs(Live.Errors) do report.Errors[#report.Errors + 1] = errEntry end
 	table.sort(report.Errors, function(first, second) return first.N > second.N end)
 	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do

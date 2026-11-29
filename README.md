@@ -69,7 +69,7 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty zones, MBT to take contested ones, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
-| Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 2 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
+| Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 1 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
 
 ### Difficulty (per base)
 
@@ -133,8 +133,8 @@ while the host is tabbed out; the server reads the host's value only).
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
 | `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
-| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (zone markers, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and the war's rules. Removing or
@@ -177,7 +177,7 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   profiles, paste watch with ACF autotest, ownership dumps.
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
-  `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
+  PB's NextBot soldiers by default; `pb_infantry_engine 0` uses HL2 engine NPCs (dev/docs/SOLDIER.md).
 - **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
   your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my

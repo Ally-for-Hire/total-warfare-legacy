@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- New defaults from a tuned owner server: NextBot soldiers, 3 squads of 4 per side (24 soldiers in all), 3 zones of 840 u,
+  vehicles every 6 s, 6430 u engage range, AT teams at 10000 u every 5 s, 8x ACF damage to soldiers, 6 s wrecks, a 1 ms
+  budget with unseen vehicles moved without physics, and scoreboard, kill feed and the battle cam after death shown.
 - `pb_max_units` is now a hard limit: a big map or a battle no longer raises it (it had grown to 6 on big maps). Small maps still field fewer.
 - Start a battle (PB menu, War controls, or `pb_war_start battle`): a set-piece event battle. Both armies deploy in full at once, with `pb_battle_mass` times the infantry and every vehicle slot filled, then drive to the fight.
 - Soldiers are no longer crushed by their own side's vehicles.
