@@ -134,7 +134,7 @@ function Live.Build(withHooks)
 	report.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	report.Recycles = PB.Units and PB.Units.Recycles or {}
 	report.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
-	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
+	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
 	report.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	report.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
 	-- The war at a glance, for following a whole match from the report: each side's zones, supply, vehicles and
@@ -174,7 +174,7 @@ function Live.Build(withHooks)
 	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
 		if unit.Alive then
 			report.Units[#report.Units + 1] = { Name = unit.Entry and unit.Entry.Name, Base = IsValid(unit.Base) and unit.Base:GetFactionName() or "?", Why = unit.Why,
-				Stuck = unit.StuckTotal, FF = unit.FFHeld, Hold = unit.InHold or false, Casemate = unit.Casemate, Dormant = unit.Dormant or false, Fake = unit.Fake or false, UnseenS = unit.LastSeen and math.floor(CurTime() - unit.LastSeen) or -1, Ghost = unit.Ghost or false, GhostDist = math.floor(unit.GhostDist or 0),
+				Stuck = unit.StuckTotal, FF = unit.FFHeld, Hold = unit.InHold or false, Casemate = unit.Casemate, Dormant = unit.Dormant or false, Fake = unit.Fake or false, UnseenS = unit.LastSeen and math.floor(CurTime() - unit.LastSeen) or -1,
 				SleptS = math.floor((unit.SleptTotal or 0) + (unit.Dormant and CurTime() - (unit.SleptAt or CurTime()) or 0)) }
 		end
 	end
@@ -1272,7 +1272,7 @@ Probes.physunit = function(ply, args)
 		if #parts > 0 and #units < 6 then
 			units[#units + 1] = { U = unit, Parts = parts, Info = { Id = unit.Id, Name = unit.Entry and unit.Entry.Name, Why = tostring(unit.Why),
 				Kmh = unit.Vel and math.floor(unit.Vel:Length() * 0.09144) or -1, Stuck = unit.StuckTotal, Moving = parts and #parts, Classes = classes,
-				Wheeled = unit.Wheeled, NoReverse = unit.NoReverse, Ghost = unit.Ghost, Dormant = unit.Dormant } }
+				Wheeled = unit.Wheeled, NoReverse = unit.NoReverse, Dormant = unit.Dormant } }
 		end
 	end
 	local rows, currentRow, lastStamp = {}, nil, SysTime()

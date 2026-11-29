@@ -30,13 +30,10 @@ when it is out of date).
 | `pb_compat_patches` | 1 | 0 - 1 | 1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
 | `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sh_config.lua |
-| `pb_detail_lod` | 0 | 0 - 1 | 1 = PB vehicles farther than 4000 units from every player stop drawing small parts (bolts, hatches, track links). Faster; treads vanish at range. | lua/pb/sh_config.lua |
 | `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
-| `pb_fake_drive` | 0 | 0 - 1 | 1 = PB moves its vehicles itself (speed, climbing and turning from each vehicle's engine, mass and tracks), following the ground, instead of physics: they cannot wedge, flip or sink, and cost no physics. | lua/pb/sh_config.lua |
 | `pb_fake_drive_unseen` | 1 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost); 0 = physics always. | lua/pb/sh_config.lua |
-| `pb_ghost_travel` | 0 | 0 - 1 | 1 = a vehicle travelling on a known route with no enemy and no player within ~7000 u moves frozen along it (no physics, engine or drive cost) and turns real when anyone comes near. | lua/pb/sh_config.lua |
 | `pb_governor` | 1 | 0 - 1 | 1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers. | lua/pb/sh_config.lua |
 | `pb_hot_zone` | 300 | 0 - 1800 | Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
@@ -55,7 +52,6 @@ when it is out of date).
 | `pb_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/pb/sh_config.lua |
 | `pb_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/pb/sh_config.lua |
 | `pb_soldier_acf_damage` | 8 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
-| `pb_soldier_fake_walk` | 0 | 0 - 1 | 1 = soldiers no player can see are slid along their path instead of walking (faster). Opt-in: they can end up above or below the ground. | lua/pb/sh_config.lua |
 | `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is never a capture zone and is a safe zone. | lua/pb/sh_config.lua |
 | `pb_spawn_interval` | 6 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
@@ -63,7 +59,7 @@ when it is out of date).
 | `pb_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
 | `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
 | `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
-| `pb_unseen_rescue` | 0 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. Opt-in: it is a teleport. | lua/pb/sh_config.lua |
+| `pb_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
 | `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |
 | `pb_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
@@ -224,7 +220,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/pb/sv_brain.lua` | PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/pb/sv_campaign.lua` | Campaign: the war carries over map sessions. |
-| `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, the unseen ghost and rescue, fake drive). |
+| `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, righting, the unseen rescue, fake drive). |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
 | `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
@@ -235,7 +231,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
-| `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge, flip, sink or high-centre, and... |
+| `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive_unseen): while no player can see it, PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot... |
 | `lua/pb/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
 | `lua/pb/sv_fort.lua` | Fortifications: a side's held zones and its bases grow concrete cover. |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
@@ -272,10 +268,10 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
-| `lua/pb/sv_unit_dormancy.lua` | Dormancy, ghost travel and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
+| `lua/pb/sv_unit_dormancy.lua` | Dormancy, righting and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
 | `lua/pb/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
 | `lua/pb/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
-| `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props) and distance detail (small parts... |
+| `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). |
 | `lua/pb/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
 | `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |
 | `lua/pb/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |

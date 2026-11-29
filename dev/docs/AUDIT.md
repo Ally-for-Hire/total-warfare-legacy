@@ -12,23 +12,24 @@ it; behaviour in a real client is still largely unverified (STATE has ~150 "not 
 - General: doctrines (standard, raider, hunter, prober) change strategy only, not vehicles. Intel, staging, reserve,
   formations, scouting, fire support. The doctrine line is still sent to players in chat.
 - Units: brains, stuck recovery, hull-down, break contact, sidestep, smoke, retreat, dormancy (`pb_unit_sleep` 1).
-- Infantry: HL2 engine NPCs by default, AT teams with missiles, cover, mines, satchels, medics, salvage, surrender,
+- Infantry: NextBot soldiers by default (`pb_infantry_engine` 1; HL2 NPCs with 0), AT teams with missiles, cover, mines, satchels, medics, salvage, surrender,
   riders, and forts (6 barriers per zone, 8 per base, then mines).
 - Physical strikes and smoke fired by real vehicles; hot zones with a supply crate; event battle (`pb_war_start battle`).
 - Players: enlist, insert/recall, escort, wingman (`pb_request_armor`), spot, ping, strike; menu with 6 pages.
-- Caps: `pb_max_units` (default 4) is the most vehicles ever. Two gaps remain. The hot-zone holder gets one slot over
-  it, and player-inserted builds count toward it.
+- Caps: `pb_max_units` (default 4) is the most vehicles ever. The hot-zone slot applies only while the global cap has
+  room; over the ceiling the base holding most hands a calm vehicle back, and a player's insert at the ceiling replaces a
+  calm vehicle of their side (fixed after this audit).
 
 ## Built but not reachable in a war
 - Procedural vehicle generator: `sv_style`, `sv_mount`, `sv_layout`, `sv_plates`, `sv_slabs`, `sv_look`, `sv_kit`,
-  `sv_chassis`, `sh_marks`/`cl_marks`. About 4,000 lines that load at boot. `Chassis.Dupe` is called only by
-  `lua/pb/dev/probe_chassis*.lua` (`pb_live chassis`, dev only). Liveries, markings and `Style.DOCTRINES` exist only
-  inside it.
+  `sv_chassis`, `sh_marks`/`cl_marks`, about 4,000 lines, moved to `lua/pb/dev/` after this audit: it loads only with
+  the dev tools (`pb_dev`) and does not ship. `Chassis.Dupe` is called only by `lua/pb/dev/probe_chassis*.lua`
+  (`pb_live chassis`). Liveries, markings and `Style.DOCTRINES` exist only inside it.
 
 ## Off by default (opt-in settings)
-`pb_infantry_engine` (NextBot soldiers, with all their perf and animation work), `pb_fake_drive_unseen`,
-`pb_soldier_fake_walk`, `pb_unseen_rescue`, `pb_ghost_travel`, `pb_chat_titles`, `pb_hud_tactics`, `pb_hud_intel`, idle
-GC (`Sched.GcMs` 0).
+`pb_render_trim`, `pb_chat_titles`, `pb_hud_tactics`, `pb_hud_intel`, idle GC (`Sched.GcMs` 0). Since this audit,
+`pb_infantry_engine`, `pb_fake_drive_unseen` and `pb_unseen_rescue` are on by default, and `pb_fake_drive`,
+`pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` were removed with their code.
 
 ## Prototype only (offline, nothing in `lua/` loads it)
 `dev/tools/vehicle_model/` (vehicle-statistics model and tank designer), `dev/prototypes/tank_style_generator.html`,
@@ -45,8 +46,8 @@ thumbnail gallery. `dev/docs/RESULTS.md`.
 - PARALLELISM section 6 and PASTE 3e: idle GC is off (`GcMs` 0, no collector parameter set), not 1 ms.
 - PASTE 3c, MODEL, PERF: paste slices are 2.5 ms every 2 ticks, not 5 ms every tick.
 - SWEPS, DEPENDENCIES: the ACF SWEP pack is optional (PB falls back to its own missile), not required.
-- RELEASE, WORKSHOP, SECURITY pass 8: file counts are stale (98 shipped Lua now); `dist/` (2026-11-25) lacks the
-  generator files and does not match the tree.
+- RELEASE, WORKSHOP, SECURITY pass 8: file counts are stale (95 shipped files now); `dist/` (2026-11-25) does not match
+  the tree.
 - REVIEW P1-3 overstates; P1-4 and P1-9 name paths that do not exist. DEBUGGING: `pb_debug_mem` and
   `pb_debug_course` are dev only.
 - MOBILITY first bullet (removed 8 s `E.Immobile` rule); ADAPTIVE "not done" items 1 and 2 are done; UX `pb_units` takes

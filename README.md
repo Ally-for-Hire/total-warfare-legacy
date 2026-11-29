@@ -135,7 +135,7 @@ while the host is tabbed out; the server reads the host's value only).
 | `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (zone markers, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
@@ -191,7 +191,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
+  `pb_unit_sleep`), vehicles nobody can see are moved without physics (`pb_fake_drive_unseen`) and, stuck, carried on
+  to the next clear spot of their route (`pb_unseen_rescue`), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
 

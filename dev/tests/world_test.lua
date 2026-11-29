@@ -37,11 +37,12 @@ return function(check, root)
 	inf.WorldCheck({ { Members = { buried } } })
 	check(buried.P.z == 100, "world: a soldier under the terrain (IsInWorld true there) goes back where it last stood")
 	util.TraceLine = savedTrace
-	-- A ghost (no physics, nobody near) whose straight leg cuts a building corner is not lost: Settle places it for real.
 	local recycled = 0
-	local function U(ghost) return { Alive = true, Activated = true, Pos = Vector(0, 0, -5000), Ghost = ghost, Id = 1, Recycle = function() recycled = recycled + 1 end } end
-	local ghost, real = U(true), U(false)
-	for _ = 1, 2 do inf.WorldCheckUnits({ ghost, real }) end
-	check(recycled == 1, "world: a ghost outside the world is left to Settle; a real vehicle there is recycled")
+	local function U(z) return { Alive = true, Activated = true, Pos = Vector(0, 0, z), Id = 1, Recycle = function() recycled = recycled + 1 end } end
+	local lostUnit, fine = U(-5000), U(100)
+	inf.WorldCheckUnits({ lostUnit, fine })
+	check(recycled == 0, "world: one failed check is not enough (a hull clipping into terrain for a moment)")
+	inf.WorldCheckUnits({ lostUnit, fine })
+	check(recycled == 1, "world: a vehicle outside the world for two checks is recycled; one inside is not")
 	util = savedUtil
 end

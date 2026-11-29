@@ -35,16 +35,11 @@ return {
 			end,
 		},
 		{
-			name = "Faked drive is off by default and readable through FakeDrive.Enabled",
+			name = "Background shortcuts: unseen vehicles skip physics by default, render trim is opt-in",
 			func = function()
-				local convar = GetConVar("pb_fake_drive")
-				expect(convar).to.exist()
-				expect(convar:GetDefault()).to.equal("0")
-				expect(PB.FakeDrive.Enabled()).to.equal(convar:GetBool())
-				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("0") -- background shortcuts are opt-in
-				expect(GetConVar("pb_soldier_fake_walk"):GetDefault()).to.equal("0")
+				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("1")
+				expect(PB.FakeDrive.Enabled()).to.equal(false) -- without a vehicle: PB never drives every vehicle
 				expect(GetConVar("pb_render_trim"):GetDefault()).to.equal("0") -- visual perf hooks are opt-in
-				expect(GetConVar("pb_detail_lod"):GetDefault()).to.equal("0")
 			end,
 		},
 	},

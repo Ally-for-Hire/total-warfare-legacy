@@ -100,7 +100,6 @@ local AVOID_SIDES, WALL_WET_PENALTY = { 40, -40 }, 0.1 -- steer-off sides (degre
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
 local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
-local GHOST_DT = 0.2 -- ghost travel step interval (Unit:GhostStep, sv_unit_dormancy.lua)
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
@@ -200,9 +199,9 @@ function Unit:DriveStep(now)
 	local poseEnd = SysTime()
 	self:Drive(now)
 	local steerEnd = SysTime()
-	-- Faked drive (sv_fakedrive.lua, pb_fake_drive): PB moves the vehicle from the same drive commands; otherwise the
-	-- AIO drives it on physics. Taken over once its drive kind is known (and, in mode 2, while no human can see it),
-	-- handed back when that ends.
+	-- Faked drive (sv_fakedrive.lua, pb_fake_drive_unseen): PB moves the vehicle from the same drive commands while no
+	-- human can see it; otherwise the AIO drives it on physics. Taken over once its drive kind is known, handed back when
+	-- it is seen.
 	local fakeDrive = PB.FakeDrive
 	local fake = fakeDrive and fakeDrive.Enabled and self.Pos and fakeDrive.Enabled(self, now)
 	if self.Fake then
@@ -909,13 +908,10 @@ function Unit:SlowCalm(now)
 	self.DriveFar = not self.Target and not Units.Threatened(self, now) and now >= self.RecoverUntil
 		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
 
-	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep); calm and travelling unseen: travel as a ghost.
+	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep).
 	if self:CanSleep(now) then
 		self.CalmSince = self.CalmSince or now
 		if now - self.CalmSince >= SLEEP_AFTER then self:Sleep(now) end
-	elseif self:CanGhost(now) then
-		self.CalmSince = self.CalmSince or now
-		if now - self.CalmSince >= SLEEP_AFTER then self:StartGhost(now) end
 	else
 		self.CalmSince = nil
 	end
@@ -1046,11 +1042,7 @@ local function Pump(unit, now) -- a named function: a closure per unit per tick 
 		if now >= unit.ActivateAt then local done = PB.Sched.Span("unit.activate") unit:Activate(now) done() end -- rare: one span per unit life
 		return
 	end
-	if unit.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow); a ghost also travels
-		if unit.Ghost and now >= (unit.NextGhost or 0) then
-			unit.NextGhost = now + GHOST_DT
-			unit:GhostStep(now)
-		end
+	if unit.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow)
 		if unit.Dormant and now >= unit.NextSlow then
 			unit.NextSlow = now + SLEEP_SENSE
 			unit:DormantSlow(now)

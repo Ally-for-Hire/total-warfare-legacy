@@ -59,11 +59,10 @@ function Inf.WorldCheck(squads)
 	end
 end
 
---- Vehicles: two failed checks in a row (a hull clipping into terrain for a moment is not lost) and it is recycled. A
---- ghost is not judged: it has no physics, its straight legs may cut a corner, and Settle places it on clear ground.
+--- Vehicles: two failed checks in a row (a hull clipping into terrain for a moment is not lost) and it is recycled.
 function Inf.WorldCheckUnits(list)
 	for _, unit in ipairs(list) do
-		if unit.Alive and unit.Activated and unit.Pos and not unit.Inserted and not unit.Ghost then
+		if unit.Alive and unit.Activated and unit.Pos and not unit.Inserted then
 			if Inside(unit.Pos, PLATE_UP) then
 				unit.VoidChecks = 0
 			else

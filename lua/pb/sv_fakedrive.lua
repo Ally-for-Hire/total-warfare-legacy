@@ -1,4 +1,4 @@
--- Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge,
+-- Faked drive (pb_fake_drive_unseen): while no player can see it, PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge,
 -- flip, sink or high-centre, and its frozen parts cost no physics. It must look like real driving: speed, acceleration,
 -- climbing and turning come from the vehicle's own parts (engine power, mass, tracks or wheels), calibrated by how the
 -- dupe really drove, and the hull follows the ground with pitch, roll and a little suspension.
@@ -168,7 +168,7 @@ end
 --- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
 function FD.Seen(pos) return PB.HumanSees(pos.x, pos.y, pos.z + 60, SEEN_NEAR2, SEEN_FAR2, SEEN_COS, 0) end
 
---- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (pb_fake_drive), 2 PB while unseen
+--- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (test runs), 2 PB while unseen
 --- (pb_fake_drive_unseen); lastSeen: when a human last could see it, nil before the
 --- first look).
 function FD.WantFake(mode, lastSeen, now)
@@ -219,17 +219,16 @@ local platePos, plateAng = Vector(), Angle()
 
 local SEEN_EVERY = 1 -- s between two looks for one vehicle
 
---- Whether PB drives this vehicle now (pb_fake_drive always; pb_fake_drive_unseen while no human can see it, looked at
---- once a second). Without a unit: whether PB drives every vehicle.
+--- Whether PB drives this vehicle now (pb_fake_drive_unseen: while no human can see it, looked at once a second).
+--- Without a unit: false.
 function FD.Enabled(unit, now)
-	local cv = PB.CV
-	local mode = (cv and cv.FakeDrive and cv.FakeDrive:GetBool()) and 1 or (cv and cv.FakeUnseen and cv.FakeUnseen:GetBool()) and 2 or 0
-	if mode ~= 2 or not unit then return mode == 1 end
+	local cv = PB.CV and PB.CV.FakeUnseen
+	if not (unit and cv and cv:GetBool()) then return false end
 	if now >= (unit.SeenCheckAt or 0) then
 		unit.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
 		if not unit.LastSeen or FD.Seen(unit.Pos) then unit.LastSeen = now end
 	end
-	return FD.WantFake(mode, unit.LastSeen, now)
+	return FD.WantFake(2, unit.LastSeen, now)
 end
 
 --- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.

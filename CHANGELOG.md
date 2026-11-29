@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Fewer settings: `pb_fake_drive`, `pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` are gone (unseen vehicles
+  skip physics through `pb_fake_drive_unseen`, on by default). `pb_unseen_rescue` is now on: a stuck vehicle no player can see
+  is carried to the next clear spot of its route instead of being re-pasted.
 - Nothing ends up under the map any more. Unseen vehicles that met a steep rise stop instead of driving into the hill,
   soldiers dismount and spawn only on open ground, and anything found under the terrain is brought back or recycled.
 - New defaults from a tuned owner server: NextBot soldiers, 3 squads of 4 per side (24 soldiers in all), 3 zones of 840 u,

@@ -29,10 +29,9 @@ One `Unit` drives one pasted ACF contraption through its All-In-One controller, 
 | Fast | 10 Hz (2.5 Hz far and calm) | turret aim (ComputeAim), fire checks (UpdateFire), guns, guidance, gear shifts |
 | Drive | 15 Hz (5 Hz far and on course, or parked and lined up) | pose, steering decision (Drive), AIO drivetrain |
 
-Calm vehicles go **dormant** (frozen, engines and turrets off); unseen travellers may **ghost** along their route
-(`pb_ghost_travel`); both, and the unseen rescue, live in `sv_unit_dormancy.lua` (Unit methods, loaded right after
-`sv_unit.lua`). Ground height, water and nearest-human queries every vehicle file shares are in `sv_ground.lua`; render trim and
-distance detail (`pb_render_trim`, `pb_detail_lod`) in `sv_unit_render.lua`; sight, target choice (Sense), fire checks,
+Calm vehicles go **dormant** (frozen, engines and turrets off); that, righting and the unseen rescue live in `sv_unit_dormancy.lua` (Unit methods, loaded right after
+`sv_unit.lua`). Ground height, water and nearest-human queries every vehicle file shares are in `sv_ground.lua`; render trim
+(`pb_render_trim`) in `sv_unit_render.lua`; sight, target choice (Sense), fire checks,
 ballistics, watching and overwatch in `sv_unit_sense.lua`; steering along the path (Unit:Drive, speed caps, input
 holds) in `sv_unit_drive.lua`; orders, route choice and path requests (SetOrder, BeginReach, Repath) in
 `sv_unit_route.lua`; hull-down and break contact in `sv_unit_tactics.lua`; out-of-the-fight checks, crew G-force
