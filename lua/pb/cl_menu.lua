@@ -440,18 +440,8 @@ local function BuildCommand(page, panels)
 			title = NameList(bases)
 			if myBase then
 				sub = LT("You are fighting for %s. Its units will not shoot you.", myBase.Name)
-			elseif #(state.MyAggro or {}) > 0 and GetConVar("pb_hud_intel"):GetBool() then
-				sub = LT("%s treats you as an enemy for %d more seconds. Join a side and it stops.", state.MyAggro[1].Name, state.MyAggro[1].Left)
 			else
-				-- the server's two rules for a player with no side (replicated settings; sv_netcheck.lua NC.NeutralStance)
-				local everyone, armed = GetConVar("pb_players_hostile"), GetConVar("pb_armed_hostile")
-				if everyone and everyone:GetBool() then
-					sub = LT("You are on nobody's side: every army treats you as an enemy. Join a side to fight.")
-				elseif armed and armed:GetBool() then
-					sub = LT("You are on nobody's side: nobody shoots you on foot unless you attack, but an armed ACF vehicle of yours is a target. Join a side to fight, or just watch.")
-				else
-					sub = LT("You are on nobody's side: nobody shoots you unless you attack. Join a side to fight, or just watch.")
-				end
+				sub = LT("You are on nobody's side. Join a side to fight, or just watch.")
 			end
 		end
 		head:Set(LT("Command"), title, sub)
@@ -551,6 +541,23 @@ local function BuildForces(page, panels)
 	roster:Dock(TOP)
 	roster:SetTall(Px(170))
 	roster:SetMultiSelect(true)
+	-- Enable by pack: tick every vehicle of one ACF pack (or the custom files), alone or added to the ticks already
+	-- there, so chosen packs can fight each other. Saved with Apply changes like any roster choice.
+	local packBox = Combo()
+	UI.Row(rosterCard, LT("Pack"), LT("Pick a pack, tick it, then Apply changes"), packBox, Px(300))
+	local function TickPack(only)
+		local _, pack = packBox:GetSelected()
+		if not pack then return end
+		if only then roster:ClearSelection() end
+		for _, line in ipairs(roster:GetLines()) do
+			if line.PB_Pack == pack then line:SetSelected(true) end
+		end
+	end
+	local packRow = ButtonRow(rosterCard, {
+		{ "Only this pack", function() TickPack(true) end },
+		{ "Add this pack", function() TickPack(false) end },
+		{ "Clear ticks", function() roster:ClearSelection() end },
+	})
 	local errorLabel = Note(rosterCard, "", C.Bad)
 
 	local function readConfig()
@@ -602,12 +609,20 @@ local function BuildForces(page, panels)
 		local allowed = {}
 		for _, id in ipairs(base.Roster or {}) do allowed[id] = true end
 		roster:Clear()
+		local packCounts = {}
 		for _, vehicle in ipairs(state.Vehicles or {}) do
 			local line = roster:AddLine(vehicle.Name, vehicle.Type or "?", vehicle.Price)
 			for _, label in pairs(line.Columns or {}) do label:SetFont("PBUI.Small") end
 			line.PB_Key = vehicle.ID
+			line.PB_Pack = vehicle.Bundled and (vehicle.Pack or "?") or LT("Custom files")
+			packCounts[line.PB_Pack] = (packCounts[line.PB_Pack] or 0) + 1
 			if allowed[vehicle.ID] then line:SetSelected(true) end
 		end
+		local packNames = table.GetKeys(packCounts)
+		table.sort(packNames)
+		packBox:Clear()
+		for _, pack in ipairs(packNames) do packBox:AddChoice(pack .. " (" .. packCounts[pack] .. ")", pack) end
+		if packNames[1] then packBox:ChooseOptionID(1) end
 		errorLabel:SetText(base.LastError and LT("Last spawn error: %s", base.LastError) or "")
 		idCard:SetTitle(LT("Identity"), base.Name)
 	end
@@ -629,7 +644,7 @@ local function BuildForces(page, panels)
 			shown = nil
 		end
 		local edit = state.CanEdit == true
-		for _, control in ipairs({ name, mixer, alliance, autoDiff, infBox, maxUnits, exclusion, income, active, persist, actRow, danger, roster }) do control:SetEnabled(edit) end
+		for _, control in ipairs({ name, mixer, alliance, autoDiff, infBox, maxUnits, exclusion, income, active, persist, actRow, danger, roster, packBox, packRow }) do control:SetEnabled(edit) end
 		diff:SetEnabled(edit and not autoDiff:GetChecked())
 		spawn:SetEnabled(edit)
 	end
@@ -854,9 +869,6 @@ local function BuildTuning(page, panels)
 
 	local rules = Card(scroll, "War rules", "admins")
 	Server(rules, "enabled", "PB enabled", "Master switch: off pauses every PB army")
-	Server(rules, "players_hostile", "Players are always targets", "Off: players without a side are left alone until they attack")
-	Server(rules, "aggro_minutes_per_kill", "Provoked: minutes per kill")
-	Server(rules, "aggro_max_minutes", "Provoked: longest grudge (minutes)")
 	Server(rules, "safe_zone", "Base safe zones", "No damage and no firing inside a side's own base")
 	Server(rules, "bypass_player_check", "Vehicles fire without a seated player", "ACF crew rules still apply")
 	Server(rules, "map_scale", "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones")
@@ -888,9 +900,7 @@ local function BuildTuning(page, panels)
 	local performance = Card(scroll, "Performance", "shortcuts are opt-in")
 	Server(performance, "budget_ms", "AI budget per tick (ms)", "PB never thinks longer than this in one tick", 2)
 	Server(performance, "fake_drive_unseen", "Skip physics for unseen vehicles", "Vehicles nobody can see are moved by PB; seen ones always use physics")
-	Server(performance, "fake_drive", "PB drives every vehicle", "Experimental: no physics for any PB vehicle")
 	Server(performance, "render_trim", "Hide props under visual meshes", "Faster; a badly built dupe can lose visible parts")
-	Server(performance, "detail_lod", "Far vehicles skip small parts", "Faster; treads and small parts vanish at range")
 
 	local hudCard = Card(scroll, "HUD and sound", "just for you")
 	clientSetting(hudCard, "pb_hud", "War HUD", "Zones, vehicles, scores and the radio")
@@ -902,7 +912,7 @@ local function BuildTuning(page, panels)
 	UI.Row(hudCard, LT("HUD size"), nil, scale, Px(320))
 	clientSetting(hudCard, "pb_hud_scores", "Scoreboard")
 	clientSetting(hudCard, "pb_hud_feed", "Kill feed")
-	clientSetting(hudCard, "pb_hud_intel", "Faction intel", "Generals' banter and who treats you as an enemy")
+	clientSetting(hudCard, "pb_hud_intel", "Faction intel", "Generals' banter")
 	clientSetting(hudCard, "pb_hud_rings", "Zone rings on the ground")
 	clientSetting(hudCard, "pb_ambience", "Distant battles", "Hear and see fighting far away")
 	clientSetting(hudCard, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
@@ -1023,11 +1033,9 @@ local function BuildSystems(page, panels)
 		world[4]:Set(#(state.Vehicles or {}), LT("vehicles"))
 		depRows[1].Ok, depRows[1].Text = state.HasACF == true, state.HasACF and LT("ready") or LT("missing")
 		depRows[2].Ok, depRows[2].Text = state.HasAD2 == true, state.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
-		depRows[3].Ok, depRows[3].Text = state.HasSweps == true, state.HasSweps and LT("ready") or LT("HL2 RPG fallback")
+		if state.SwepsUnused then depRows[3].Ok, depRows[3].Text = true, LT("not used by NextBot soldiers")
+		else depRows[3].Ok, depRows[3].Text = state.HasSweps == true, state.HasSweps and LT("ready") or LT("HL2 RPG fallback") end
 		local lines = {}
-		if GetConVar("pb_hud_intel"):GetBool() then
-			for _, aggro in ipairs(state.MyAggro or {}) do lines[#lines + 1] = LT("%s treats you as an enemy for %ds more.", aggro.Name, aggro.Left) end
-		end
 		if not state.CanEdit then lines[#lines + 1] = LT("You are viewing read-only: an admin can change settings.") end
 		noticeText:SetText(#lines > 0 and table.concat(lines, "\n") or LT("Nothing to report."))
 	end

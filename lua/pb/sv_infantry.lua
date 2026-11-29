@@ -28,13 +28,13 @@ for i, kind in ipairs(PB.InfantryKinds) do Inf.KindOrder[i] = kind.Id end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is optional: with it, anti-armour soldiers of the HL2 NPC engine carry its
 -- launchers. Without it infantry carry plain HL2 weapons and AT soldiers fire PB's own guided missile from the HL2 RPG;
--- PB says so once at start.
+-- PB says so once at start. NextBot soldiers (pb_infantry_engine 1) never use it: they cannot hold a SWEP.
 function Inf.HasSweps()
 	return weapons.Get("weapon_acf_bazooka") ~= nil
 end
 
 hook.Add("InitPostEntity", "PB_InfantrySwepCheck", function()
-	if not Inf.HasSweps() then
+	if not Inf.HasSweps() and not Inf.UseBots() then
 		MsgN("[PB] Optional: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs) are not installed. Infantry use HL2 weapons; anti-armour soldiers fire PB's guided missile instead of ACF launchers.")
 	end
 end)
@@ -274,7 +274,10 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	local spots = PB.NetCheck.SquadSpots(centers, size, SQUAD_RINGS, function(x, y, z)
 		hull.start, hull.endpos = Vector(x, y, z + 40), Vector(x, y, z - 200)
 		local trace = util.TraceHull(hull)
-		return trace.Hit and not trace.StartSolid and trace.HitPos or nil
+		if not trace.Hit or trace.StartSolid then return nil end
+		local at = trace.HitPos
+		if Inf.UnderTerrain and Inf.UnderTerrain(at.x, at.y, at.z + 16) then return nil end -- the trace began inside a hill
+		return at
 	end)
 	for i, spot in ipairs(spots) do
 		local npc = SpawnSoldier(squad, squad.Kind, spot + Vector(0, 0, 2), i)

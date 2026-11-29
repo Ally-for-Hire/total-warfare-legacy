@@ -2,7 +2,7 @@
 -- distance matrix and the spread of random mixes. "Enough difference" is the mix numbers going up.
 -- Run from the addon root:  luajit dev/tools/style_report.lua [mixes=60] [tier=2]
 PB = PB or {}
-dofile("lua/pb/sv_style.lua")
+dofile("lua/pb/dev/sv_style.lua")
 local Style = PB.Style
 local mixes, tier = tonumber(arg and arg[1]) or 60, tonumber(arg and arg[2]) or 2
 
@@ -39,7 +39,7 @@ end
 print(string.format("%d mixes: mean pairwise %.3f, closest %.3f, pairs under 0.02: %d of %d", mixes, ms / mn, mlow, near, mn))
 
 -- Components-first fit (G5): how many mixes fit their parts, and how far the armour had to grow on average.
-dofile("lua/pb/sv_layout.lua")
+dofile("lua/pb/dev/sv_layout.lua")
 local fits, grow, keys = 0, {}, { "Hy", "hW", "z1", "tR", "tH", "tW" }
 for _, k in ipairs(keys) do grow[k] = 0 end
 for seed = 1, mixes do

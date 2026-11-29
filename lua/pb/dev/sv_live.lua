@@ -134,15 +134,47 @@ function Live.Build(withHooks)
 	report.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	report.Recycles = PB.Units and PB.Units.Recycles or {}
 	report.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
-	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Ghosts = PB.Units.Ghosts or 0, SettleBlind = PB.Units.SettleBlind or 0, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
+	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
 	report.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	report.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
+	-- The war at a glance, for following a whole match from the report: each side's zones, supply, vehicles and
+	-- soldiers, plus the round clock (sv_campaign.lua RoundTick: who holds the map and for how long).
+	local war = { Sides = {}, Zones = 0, Neutral = 0 }
+	local sideOf = {}
+	for _, base in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
+		local side = { Name = base:GetFactionName(), Supply = floor(base:GetPoints()), Zones = 0, Vehicles = 0, Soldiers = 0 }
+		sideOf[base] = side
+		war.Sides[#war.Sides + 1] = side
+	end
+	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+		war.Zones = war.Zones + 1
+		local side = sideOf[zone:GetOwnerBase()]
+		if side then side.Zones = side.Zones + 1 else war.Neutral = war.Neutral + 1 end
+	end
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		local side = unit.Alive and sideOf[unit.Base]
+		if side then side.Vehicles = side.Vehicles + 1 end
+	end
+	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
+		local side = soldier.PB_Squad and sideOf[soldier.PB_Squad.Base]
+		if side then side.Soldiers = side.Soldiers + 1 end
+	end
+	local round = PB.Campaign and PB.Campaign.Round or {}
+	war.Round = { Holder = IsValid(round.Dom) and round.Dom:GetFactionName() or nil, HoldS = round.Hold and floor(round.Hold) or 0,
+		Over = round.Over == true, Day = PB.Campaign and PB.Campaign.Roster and PB.Campaign.Roster.Day or nil }
+	report.War = war
+	local settings = {} -- every PB server setting that differs from its default, as the server runs it now
+	for name, convar in pairs(PB.Convars) do
+		local info = PB.CVInfo[name]
+		if info and convar:GetString() ~= tostring(info.Default) and tonumber(convar:GetString()) ~= tonumber(info.Default) then settings[name] = convar:GetString() end
+	end
+	report.Settings = settings
 	for _, errEntry in pairs(Live.Errors) do report.Errors[#report.Errors + 1] = errEntry end
 	table.sort(report.Errors, function(first, second) return first.N > second.N end)
 	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
 		if unit.Alive then
 			report.Units[#report.Units + 1] = { Name = unit.Entry and unit.Entry.Name, Base = IsValid(unit.Base) and unit.Base:GetFactionName() or "?", Why = unit.Why,
-				Stuck = unit.StuckTotal, FF = unit.FFHeld, Hold = unit.InHold or false, Casemate = unit.Casemate, Dormant = unit.Dormant or false, Fake = unit.Fake or false, UnseenS = unit.LastSeen and math.floor(CurTime() - unit.LastSeen) or -1, Ghost = unit.Ghost or false, GhostDist = math.floor(unit.GhostDist or 0),
+				Stuck = unit.StuckTotal, FF = unit.FFHeld, Hold = unit.InHold or false, Casemate = unit.Casemate, Dormant = unit.Dormant or false, Fake = unit.Fake or false, UnseenS = unit.LastSeen and math.floor(CurTime() - unit.LastSeen) or -1,
 				SleptS = math.floor((unit.SleptTotal or 0) + (unit.Dormant and CurTime() - (unit.SleptAt or CurTime()) or 0)) }
 		end
 	end
@@ -157,6 +189,18 @@ function Live.Build(withHooks)
 				if withHooks then seatState.Hooks = AskHooks(ply, ent) end
 				humanInfo.Seats[#humanInfo.Seats + 1] = seatState
 			end
+		end
+		humanInfo.Hostile = {} -- seconds each side stays hostile to this player
+		for _, base in ipairs(PB.ActiveBases()) do
+			local left = PB.AggroLeft(ply, base)
+			if left > 0 or PB.PlayerHostileTo(ply, base) then humanInfo.Hostile[base:GetFactionName()] = math.ceil(left) end
+		end
+		local veh = ply:InVehicle() and ply:GetVehicle()
+		if IsValid(veh) and veh.CFW_GetContraption then -- hits count against the player only from guns in the seat's contraption
+			local ok, con = pcall(veh.CFW_GetContraption, veh)
+			local guns = 0
+			if ok and con and con.ents then for ent in pairs(con.ents) do if IsValid(ent) and ent:GetClass() == "acf_gun" then guns = guns + 1 end end end
+			humanInfo.SeatHasGuns = guns
 		end
 		report.Players[#report.Players + 1] = humanInfo
 	end
@@ -910,7 +954,7 @@ end
 -- zone, twice: as PB infantry (scaled by pb_soldier_acf_damage) and with its squad hidden (ACF's own damage). Its
 -- health is raised for the test and restored.
 Probes.acfdmg = function(ply, args)
-	local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat(), ArmedHostile = PB.CV.ArmedHostile:GetInt() }
+	local out = { Mult = PB.CV.SoldierACFDamage:GetFloat(), ATRange = PB.CV.ATRange:GetFloat() }
 	local dValue = ACF and ACF.Damage
 	local best
 	for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do
@@ -1228,7 +1272,7 @@ Probes.physunit = function(ply, args)
 		if #parts > 0 and #units < 6 then
 			units[#units + 1] = { U = unit, Parts = parts, Info = { Id = unit.Id, Name = unit.Entry and unit.Entry.Name, Why = tostring(unit.Why),
 				Kmh = unit.Vel and math.floor(unit.Vel:Length() * 0.09144) or -1, Stuck = unit.StuckTotal, Moving = parts and #parts, Classes = classes,
-				Wheeled = unit.Wheeled, NoReverse = unit.NoReverse, Ghost = unit.Ghost, Dormant = unit.Dormant } }
+				Wheeled = unit.Wheeled, NoReverse = unit.NoReverse, Dormant = unit.Dormant } }
 		end
 	end
 	local rows, currentRow, lastStamp = {}, nil, SysTime()

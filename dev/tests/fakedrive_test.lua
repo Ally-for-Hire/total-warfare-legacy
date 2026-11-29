@@ -27,6 +27,16 @@ return function(check, root)
 	local k = { X = 0, Y = 0, Z = 0, Yaw = 0, V = 200 }
 	for _ = 1, 60 do fd.Step(tank, k, { Throttle = 1, Steer = 0 }, 1 / 15, cliff) end
 	check(k.V < 1, "fake drive: a slope steeper than its climb limit stops it")
+	-- No ground found ahead (the trace started inside a hill and went through its displacement), or a floor far below
+	-- the map's surface: the move is refused, the hull stops where it stood instead of driving under the map.
+	local lost = function(x) if x > 100 then return nil end return 0 end
+	local m = { X = 90, Y = 0, Z = 0, Yaw = 0, V = 300 }
+	local _, _, _, blocked = fd.Step(tank, m, { Throttle = 1, Steer = 0 }, 1 / 15, lost)
+	check(blocked and m.X == 90 and m.Z == 0 and m.V == 0, "fake drive: no ground where it would go, it stops (does not drive on at its old height)")
+	local pit = function(x) if x > 100 then return -2000 end return 0 end
+	m.V = 300
+	_, _, _, blocked = fd.Step(tank, m, { Throttle = 1, Steer = 0 }, 1 / 15, pit)
+	check(blocked and m.Z == 0, "fake drive: a floor far below (under the terrain) is not driven onto")
 	-- Turning: tracks pivot standing still; wheels cannot turn without moving.
 	local p = { X = 0, Y = 0, Z = 0, Yaw = 0, V = 0 }
 	fd.Step(tank, p, { Throttle = 0, Steer = 1 }, 1, flat)
@@ -80,4 +90,10 @@ return function(check, root)
 	for _ = 1, 150 do fd.Step(tank, b, { Throttle = 1, Steer = 0 }, 1 / 15, probe) end
 	check(b.X > 200 and b.Z == 0, "fake drive ground: driving down a ramp and under a bridge ends on the road (z " .. math.floor(b.Z) .. ")")
 	util = savedUtil
+	-- Handover: a hull placed by the ground under its centre sits in the ground of a dip; FD.Buried says how deep.
+	local level = { X = 0, Y = 0, Z = 0, Yaw = 0, P = 0, R = 0 }
+	check(fd.Buried(level, 150, 70, function() return 0 end) == 0, "fake drive handover: a hull on flat ground is not buried")
+	local dip = function(x, y) return math.abs(x) * 0.3 end -- rises 45 u at either end of a 150 u half length
+	check(math.abs(fd.Buried(level, 150, 70, dip) - 45) < 1e-6, "fake drive handover: a hull in a dip is lifted by how deep its ends sit")
+	check(fd.Buried(level, 150, 70, function() return 5000 end) <= 200, "fake drive handover: the lift is bounded")
 end

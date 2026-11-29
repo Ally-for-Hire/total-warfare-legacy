@@ -59,9 +59,8 @@ end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
-local FAKE_WALK_DT, WALK_SPEED, RUN_SPEED, FACE_AHEAD = 0.2, 110, 230, 60 -- faked walk: think rate (s), speeds (u/s)
--- Animation and the engine's NextBot movement are server-side: a soldier nobody can see is neither animated nor moved
--- by the engine (it walks a faked path, ENT:FakeWalk). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
+-- Animation is server-side: a soldier nobody can see is not animated (it still walks on the engine's NextBot
+-- movement). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
 -- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
 -- between (one trace; PB.HumanSees in sv_fakedrive.lua).
 local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
@@ -154,7 +153,9 @@ end
 
 local LosTr = { mask = MASK_SHOT, output = {} }
 local function Visible(me, pos, ent)
-	LosTr.start, LosTr.endpos, LosTr.filter = me:GetPos() + EYE, pos, me
+	local eye = me:GetPos() + EYE
+	if PB.Strike and PB.Strike.Blocks(eye, pos) then return false end -- nobody sees through smoke
+	LosTr.start, LosTr.endpos, LosTr.filter = eye, pos, me
 	util.TraceLine(LosTr)
 	local o = LosTr.output
 	return o.Fraction > 0.97 or o.Entity == ent or (IsValid(o.Entity) and o.Entity.PB_Unit and o.Entity.PB_Unit == ent.PB_Unit and ent.PB_Unit ~= nil)
@@ -271,7 +272,15 @@ function ENT:Shoot(now)
 	util.TraceLine(FFTr)
 	local hitEnt = FFTr.output.Entity
 	if hitEnt ~= enemy and PB.Friendly(hitEnt, self.PB_Base) then self.NextShot = now + 0.4 return end
-	self.loco:FaceTowards(enemy:GetPos())
+	if not self.PB_Ride then
+		local off = math.abs(math.NormalizeAngle(aim:Angle().y - self:GetAngles().y))
+		if off > (self.AimYawMax or 60) then -- outside what the arms can turn: turn the body first
+			self.loco:FaceTowards(enemy:GetPos())
+			self.NextShot = now + 0.1
+			return
+		end
+		self.loco:FaceTowards(enemy:GetPos())
+	end
 	local spread = weapon.Spread * self.SpreadMul
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), weapon.Dmg, weapon.Num, self
 	Bullet.Spread:SetUnpacked(spread, spread, 0)
@@ -289,10 +298,6 @@ function ENT:Shoot(now)
 	end
 end
 
--- Faked walking for unseen soldiers is an opt-in shortcut (pb_soldier_fake_walk): placed along the nav path, a soldier
--- took the nav mesh's height, which on some maps floats above or sinks below the ground.
-local function FakeWalkOn() local cv = PB.CV and PB.CV.SoldierFakeWalk return cv ~= nil and cv:GetBool() end
-
 function ENT:Think()
 	local now = CurTime()
 	if now >= self.NextScan then
@@ -305,7 +310,7 @@ function ENT:Think()
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
-	local nextOne = self.Goal and (self.PB_Far and FakeWalkOn() and now + FAKE_WALK_DT or now) or self.NextScan
+	local nextOne = self.Goal and now or self.NextScan
 	if self.Enemy then
 		self:Shoot(now)
 		local shotAt = self.NextShot
@@ -396,6 +401,8 @@ local function Stop(me)
 	me.Goal, me.SteerAt, me.StillSince = nil, nil, nil -- a finished goal is not standing stuck
 	Act(me, false)
 end
+--- Drops the current goal (a soldier boarding a vehicle stops walking).
+function ENT:StopGoal() self.PBPath, self.PBGoalPos = nil, nil Stop(self) end
 
 -- The body follows the legs: a soldier with a goal that stands still for STALL_S (blocked, at its goal, waiting on its
 -- path) plays its stance instead of running on the spot, and runs again once it moves; a new order does not restart the
@@ -429,6 +436,7 @@ function ENT:NewGoalAnim(now)
 end
 
 function ENT:BehaveUpdate()
+	if self.PB_Ride then return end -- riding a hull: parented, it does not walk
 	local now = CurTime()
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
 	local goal = self.Goal
@@ -439,7 +447,6 @@ function ENT:BehaveUpdate()
 		return
 	end
 	local loco = self.loco
-	if self.WalkD and not self.PB_Far then self.WalkD, self.WalkT, self.GoalChanged = nil, nil, true end -- seen: route afresh
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
@@ -469,7 +476,6 @@ function ENT:BehaveUpdate()
 	end
 	if fresh then path:Compute(self, goal) end
 	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
-	if self.PB_Far and FakeWalkOn() then return self:FakeWalk(now, path) end
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
 		path:Update(self)
@@ -493,36 +499,9 @@ function ENT:BehaveUpdate()
 	end
 end
 
---- Faked walk of a soldier nobody can see: placed along its path at walk or run speed, facing along it, with no engine
---- locomotion (the most expensive part of a moving soldier). Ends with Stop at the path's end.
-local FaceAng = Angle()
-function ENT:FakeWalk(now, path)
-	local dt = math.min(0.5, now - (self.WalkT or now))
-	self.WalkT = now
-	if not self.WalkD then
-		self.WalkD = path:GetCursorPosition()
-		self.loco:SetVelocity(vector_origin)
-	end
-	local len = path:GetLength()
-	local dist = math.min(len, self.WalkD + (self.GoalRun and RUN_SPEED or WALK_SPEED) * dt)
-	self.WalkD = dist
-	local here = path:GetPositionOnPath(dist)
-	if dist >= len then
-		self:SetPos(here)
-		return self:FakeStop()
-	end
-	local ahead = path:GetPositionOnPath(math.min(len, dist + FACE_AHEAD))
-	FaceAng.y = math.deg(math.atan2(ahead.y - here.y, ahead.x - here.x))
-	self:SetPos(here)
-	self:SetAngles(FaceAng)
-end
-function ENT:FakeStop()
-	self.WalkD, self.WalkT = nil, nil
-	return Stop(self)
-end
-
 function ENT:HandleStuck()
 	self.loco:ClearStuck()
+	if self.PB_Ride then return end
 	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
 	-- displacements, and they fought on under the map (sv_world.lua).
 	local nudge = PB.Infantry.SafeNudge

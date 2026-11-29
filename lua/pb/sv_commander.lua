@@ -82,6 +82,14 @@ local FAR2 = 3000 * 3000
 local STAT = { yield = "Yielded", trade = "Traded", upgrade = "Upgrades" }
 
 local function Reassign(base, s, mine, now, r)
+	if Quota.Excess() > 0 and #mine > 0 and Quota.MostHeld(base) then -- more vehicles than pb_max_units allows
+		local victim = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, nil, true)
+		if victim then
+			print(string.format("[PB] %s: hands back %s (over the vehicle limit)", base:GetFactionName(), tostring(victim.Entry and victim.Entry.Name or "a vehicle")))
+			victim:Recycle()
+		end
+		return
+	end
 	if s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
 	local over, share = Quota.OverShare(base, #mine)
 	local why, maxP, keep, top

@@ -60,6 +60,14 @@ function insert.Insert(ply, base)
 	if not ok then return false, contraption end
 	base = base or PB.PlayerBase(ply)
 	if not IsValid(base) then return false, "Join a side first (PB menu), then give it your vehicle." end
+	local quota = PB.Quota
+	if quota and quota.Used() >= quota.Ceiling() then -- the war is full: your side hands back a calm vehicle for yours
+		local mine = {}
+		for _, u in ipairs(PB.Units.All()) do if u.Base == base then mine[#mine + 1] = u end end
+		local victim = quota.Victim(mine, CurTime(), PB.Vehicles.Price, function() return math.huge end, 0, nil, false)
+		if not victim then return false, "The war already fields pb_max_units vehicles and your side has none calm to hand back." end
+		victim:Recycle()
+	end
 	local entry = { ID = "insert:" .. tostring(ply:SteamID64()) .. ":" .. ctrl:EntIndex(), Name = ply:Nick() .. "'s vehicle", Inserted = true }
 	local unit = PB.Units.Create(base, entry, entList, { ctrl })
 	unit.Inserted, unit.Owner, unit.ActivateAt, unit.Price = true, ply, CurTime(), 0

@@ -3,6 +3,15 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Fewer settings: `pb_fake_drive`, `pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` are gone (unseen vehicles
+  skip physics through `pb_fake_drive_unseen`, on by default). `pb_unseen_rescue` is now on: a stuck vehicle no player can see
+  is carried to the next clear spot of its route instead of being re-pasted.
+- Nothing ends up under the map any more. Unseen vehicles that met a steep rise stop instead of driving into the hill,
+  soldiers dismount and spawn only on open ground, and anything found under the terrain is brought back or recycled.
+- New defaults from a tuned owner server: NextBot soldiers, 3 squads of 4 per side (24 soldiers in all), 3 zones of 840 u,
+  vehicles every 6 s, 6430 u engage range, AT teams at 10000 u every 5 s, 8x ACF damage to soldiers, 6 s wrecks, a 1 ms
+  budget with unseen vehicles moved without physics, and scoreboard, kill feed and the battle cam after death shown.
+- `pb_max_units` is now a hard limit: a big map or a battle no longer raises it (it had grown to 6 on big maps). Small maps still field fewer.
 - Start a battle (PB menu, War controls, or `pb_war_start battle`): a set-piece event battle. Both armies deploy in full at once, with `pb_battle_mass` times the infantry and every vehicle slot filled, then drive to the fight.
 - Soldiers are no longer crushed by their own side's vehicles.
 - Vehicles spawn inside buildings with low ceilings (gm_mall) instead of on the roof, and big maps broken into pieces keep their vehicles.
@@ -17,8 +26,11 @@
 - Maps with a very thick sky ceiling had no navigation, so no war could start; PB's driving grid now finds the ground under it.
 - Very small maps now get capture zones (zone size and spacing follow the distance between the bases), and a small map too cramped for vehicles is fought by infantry that can use its corridors and stairs.
 - Maps without a navmesh whose sky is low (many small maps) had no navigation at all, so no war could start on them; PB's own driving grid now finds their ground.
-- War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times the soldiers and zones on a big one (vehicles stop at 6 in all: ACF and the engine carry no more), and an infantry-only war on a map too small to drive on.
-- Messages to a player with no side now say what is true on your server: on foot nobody shoots you unless you attack, but an armed ACF vehicle is a target until you join a side.
+- War size follows map size (`pb_map_scale`, on by default): fewer vehicles, soldiers and zones on a small map, up to three times the soldiers and zones on a big one (never more vehicles than `pb_max_units`), and an infantry-only war on a map too small to drive on.
+- One rule for players without a side: nobody shoots you until you attack, on foot or in a vehicle; attacking makes that
+  side hostile for a minute per kill (more for repeats, up to 5 minutes). The `pb_players_hostile`, `pb_armed_hostile`,
+  `pb_aggro_minutes_per_kill` and `pb_aggro_max_minutes` settings and every "treats you as an enemy" notice and HUD
+  countdown are gone.
 - If the server lacks an addon the vehicles are built from (Primitive, prop2mesh, Tank Track Tool, Wiremod), the Alerts list now names the missing parts instead of fielding incomplete vehicles without a word.
 - Starting a war on a server without ACF-3 (or with one too old) now says so and starts nothing, where it used to place the bases and never field a vehicle.
 - A saved base with no colour is no longer restored black, and a damaged vehicle library or map save can no longer break loading.
@@ -120,7 +132,7 @@
 - A side stops singling out a shooter once it has made that shooter pay back what it cost, instead of carrying the grudge on a timer.
 - A side holding the hot zone no longer scraps a healthy vehicle and buys it straight back again and again.
 - Vehicles stay alert as long as whoever shot them is still out there, and relax as soon as the shooter dies or leaves, instead of on fixed timers.
-- A player's unmanned turret or drone no longer runs up a toll on its owner, and a base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
+- A base that loses a vehicle stays angry at the player who hit it last, however long the fight took.
 - A squad that loses its tank to speed takes up the next nearby vehicle straight away instead of standing off for a minute.
 - PB remembers where vehicles got stuck for good on each map: later routes avoid those spots, and a new war never puts a base yard beside one.
 - Gunners stop staring at the corner a tank drove away from, and keep their guns on one that is still hiding there.
@@ -266,7 +278,7 @@
 - Soldiers nobody can see (out of sight behind buildings, or far away) walk their path without the engine's NextBot
   movement, which was most of a soldier's cost: live, 44 soldiers had held the frame rate near 6 FPS.
 - Vehicles no player can see skip physics: PB drives them itself from each vehicle's engine, mass and tracks, and
-  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, on by default). Live A/B: freezing
+  hands them back to physics as soon as anyone could see them (`pb_fake_drive_unseen`, opt-in, off by default). Live A/B: freezing
   three vehicles' physics alone took a war from 12.5 to 15.9 FPS on a listen server.
 - Soldiers' movement costs less than half as much per tick: no behaviour coroutine, and the engine path follower runs
   5 times a second instead of every tick.
@@ -312,6 +324,12 @@
 - PB missiles have a model; PB vehicles with a visual mesh are drawn once, small parts culled at distance.
 
 ### Fights smarter
+- PB vehicles now fight a player in a vehicle: a seated player reports noclip movement, so PB never took them (or their tank) as
+  a target, and they could not hold or contest zones. They now aim at the tank's ammo, engine or gun (Veteran and up) or its
+  hull, never the seat; lead from the hull's movement; weigh every candidate before tracing the best six instead of only
+  the six nearest; and answer a player who hit them from out of sight.
+- Every difficulty leads moving targets fully (Recruit and Regular aimed short of anything driving), and automatic
+  difficulty no longer eases a side below Veteran.
 - Generals fight for connected territory: a zone next to ground they already hold is worth more to them than an
   isolated one deep in enemy land, so the front grows outward instead of jumping (sim: more zones held, better trades).
 - Generals no longer all play alike: each base's general draws a doctrine for the match, one its opponents are not
@@ -356,6 +374,7 @@
 - Hunting squads are leashed to where the hunt began: a vehicle backing away cannot drag them across the map.
 
 ### Added
+- **Enable by pack:** each base's Roster (PB menu, Forces) has a Pack picker. "Only this pack" ticks every vehicle of one ACF pack, "Add this pack" mixes in another, then Apply changes. Give two bases different packs to watch those packs fight each other.
 - Hot zones: every 5 minutes the war names one contested zone that every side wants (announced, orange frame and
   "HOT" on the HUD), so the front keeps moving. Whoever holds it may field one vehicle over its limit. `pb_hot_zone` sets how long each lasts; 0 turns it off.
 - **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
@@ -366,16 +385,31 @@
   already on the page, so nothing customizable needs the console.
 - Everything for developing the mod now lives in `dev/`; `python dev/tools/package.py` builds a clean copy with only
   what players need.
-- The two generals trash-talk each other on a fading HUD radio feed (not the chat box; `pb_hud_banter` hides it); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
+- The two generals trash-talk each other on a fading HUD radio feed (not the chat box; shown with `pb_hud_intel`, off by default); every line says what that general really just decided (next target, attack, capture, retreat, hunt). `pb_banter`, `pb_banter_gap`.
 
 ### Fixed
+- Vehicles no longer get thrown when you look at them: a vehicle PB moved while nobody could see it could sink a corner
+  into a slope or a dip, and physics shot it out the moment it was handed back. It is now lifted clear first. Fort
+  barriers no longer rise into a vehicle, prop or player standing on their spot.
+- `pb_max_units` is a hard limit: the hot zone's extra vehicle no longer goes over it, lowering it (or a smaller war)
+  hands back the extra vehicles one at a time instead of waiting for them to die, and giving the AI your vehicle at the
+  limit makes your side hand back a calm one for it.
+- Fort barriers stand along their ring as a wall; they were turned 90 degrees, end-on to the enemy.
+- Smoke blocks sight: PB soldiers saw through every smoke cloud, and nobody saw a barrage's or a supply drop's smoke at
+  all. Now soldiers and vehicles are blind through PB's smoke screens and through ACF smoke clouds (rounds and launchers,
+  anyone's).
+- Mounted infantry: riders no longer keep walking (and sinking into the hull) while carried; they get off onto clear
+  ground outside the vehicle instead of under it or inside a slope, stand upright instead of keeping the hull's tilt, and
+  move with their own movetype again. A squad whose vehicle vanished under it gets off instead of riding forever. Crews
+  bailing out of a wreck land on clear ground the same way. Soldiers turn to face a target before firing at it.
+- The general no longer stops for a tick when a vehicle that is still spawning has no position yet (the vehicle-recycle check read its position).
 - Vehicles remember how their type drives: top speed, pivot rate, braking and turning circle measured by one vehicle
   are used by the next of the same type from its first corner, and by PB's background driving (which read these numbers
   but nothing ever wrote them).
 - Wars start map-wide: the armies stand most of the drivable map apart around its middle (they were never more than
   8000 u apart, around the crosshair), and the zones between them spread to match.
-- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter and
-  "treats you as an enemy" notices are opt-in (PB menu > Settings > Faction intel, `pb_hud_intel`). Players are hunted
+- Factions keep their plans to themselves: no more "you are being hunted" warning, and the generals' banter is
+  opt-in (PB menu > Tuning > HUD > Faction intel, `pb_hud_intel`). Players are hunted
   harder: a side that knows about you hunts you first, on foot or not, and keeps after you for 30 s after losing sight.
 - Vehicles stop ramming walls while their route is worked out: when the way ahead goes through a wall, a straight
   try is dropped for a planned route at once and the vehicle waits for it, instead of sidestepping and turning back
@@ -420,8 +454,9 @@
 - A PB vehicle that ran out of ammo was written off on the spot; with supply depots on it now drives home and rearms.
 - Every PB vehicle death prints one `[PB-death]` console line (cause, age, time since last hit, fake drive), so any
   death that is not combat stands out.
-- Your own AI- or chip-driven contraptions fight on their own account: their hits on PB no longer make a faction
-  hostile to you. The tank you sit in, your hand weapons and props you throw still count.
+- Everything you own counts as you: hits from your tank (whether the seat is built into it or not), your chip-driven
+  turrets, hand weapons and thrown props make that side hostile to you. Before, a tank whose seat was not part of the
+  hull's contraption could shoot PB freely and never be shot back.
 - GMod's "Ignore Players" option (ai_ignoreplayers) and notarget now work on PB soldiers and vehicles: they leave such
   players and their contraptions alone.
 - Every function PB replaces in another addon (ACF guards, prop protection owner guard) goes through one registry:
@@ -492,7 +527,7 @@
 - Body-shielding: a friendly player standing in a vehicle's line of fire makes it hold fire for 4 s, then move
   sideways for a new angle (it never shoots through you, and it no longer waits forever).
 - Waiting out the hostility timer and attacking again no longer starts from scratch: each repeat within 10 minutes
-  adds a minute (still capped by `pb_aggro_max`); 10 friendly minutes clear the record.
+  adds a minute (still capped at 5 minutes); 10 friendly minutes clear the record.
 - If errors keep escaping PB's tick, PB pauses itself for a minute (longer if it keeps happening), says why, and
   resumes by itself. Nothing is removed; it never shuts down for good.
 - A PB background task that keeps erroring is switched off for 30 s (doubling up to 10 minutes) and retried by

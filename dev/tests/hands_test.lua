@@ -67,19 +67,12 @@ return function(check, root)
 			"dupes: a pasted base's id, colour and roster are bounded")
 	end
 
-	-- Aggro countdown: provoking a faction sends the player their hostile factions and until when.
-	local savedNet, savedNames, savedCV, savedNotify, savedMEB = net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS
-	local message
-	net = { Start = function() message = {} end, WriteUInt = function(v) message[#message + 1] = v end, WriteFloat = function(v) message[#message + 1] = v end, Send = function() end }
-	PB.Net, MAX_EDICT_BITS = { Aggro = "pb_aggro" }, 13
-	PB.CV = setmetatable({ AggroMinutes = { GetFloat = function() return 1 end }, AggroMax = { GetFloat = function() return 5 end } }, { __index = savedCV })
-	PB.NotifyPlayer = function() end
-	local savedColor = Color
-	Color = Color or function(r, g, b) return { r = r, g = g, b = b } end
+	-- Aggro: provoking a faction makes it hostile to the player for a while (internal; nothing is shown).
+	local savedCV = PB.CV
 	local ply = { Valid = true, IsPlayer = function() return true end }
 	local fac = { Valid = true, EntIndex = function() return 42 end, GetFactionName = function() return "F" end, GetAlliance = function() return 0 end, GetPersistID = function() return "f1" end }
 	PB.Provoke(ply, fac, true)
-	check(message and message[1] == 1 and message[2] == 42 and message[3] and message[3] > CurTime(), "aggro: a provoked player is told the hostile faction and until when")
+	check(PB.AggroLeft(ply, fac) > 0, "aggro: a provoked faction is hostile to the player for a while")
 	-- Repeat offenders: waiting out the timer and attacking again escalates; ten friendly minutes forget it; still capped.
 	local savedCT = CurTime
 	local t = 1000
@@ -95,9 +88,8 @@ return function(check, root)
 	t = 1300 + 180 + 601 PB.Provoke(p2, fac, false)
 	check(Left() == 60, "aggro: ten friendly minutes and the record is clean again")
 	for i = 1, 8 do t = t + Left() + 1 PB.Provoke(p2, fac, false) end
-	check(Left() == 300, "aggro: repeats never pass the cap (aggro_max 5 min)")
+	check(Left() == 300, "aggro: repeats never pass the cap (5 min)")
 	CurTime = savedCT
-	net, PB.Net, PB.CV, PB.NotifyPlayer, MAX_EDICT_BITS, Color = savedNet, savedNames, savedCV, savedNotify, savedMEB, savedColor
 
 	-- PB soldier deaths never reach the game's kill feed; other NPCs' deaths still do.
 	local quiet, heard = added["OnNPCKilled/PB_QuietDeath"], {}
@@ -127,29 +119,23 @@ return function(check, root)
 	local ignore = false
 	GetConVar = function(n) if n == "ai_ignoreplayers" then return { GetBool = function() return ignore end } end end
 	FL_NOTARGET = 32
-	PB.CV = setmetatable({ PlayersHostile = { GetBool = function() return true end } }, { __index = savedCV })
-	local foe = { Valid = true, Alive = function() return true end, IsFlagSet = function(me, f) return me.NT and f == 32 end }
-	check(PB.PlayerHostileTo(foe, fac) == true, "ignore players: a factionless player is a target while players_hostile is on")
+	local foe = { Valid = true, IsPlayer = function() return true end, Alive = function() return true end, IsFlagSet = function(me, f) return me.NT and f == 32 end }
+	PB.Provoke(foe, fac, true)
+	check(PB.PlayerHostileTo(foe, fac) == true, "ignore players: a player who provoked a faction is its target")
 	ignore = true
 	check(PB.PlayerHostileTo(foe, fac) == false and PB.IgnoresPlayer(foe), "ignore players: ai_ignoreplayers 1 makes every player friendly")
 	ignore, foe.NT = false, true
 	check(PB.PlayerHostileTo(foe, fac) == false, "ignore players: a notarget player is no target")
 	GetConVar, FL_NOTARGET, PB.CV = savedGCV, savedNT, savedCV
 
-	-- Aggro credit: a player's own AI- or chip-driven contraption (no one seated in it) does not make factions hostile
-	-- to its owner; the tank they sit in, their hand weapon or a lone prop does.
-	local tankA, tankB = {}, {}
-	local owner = { Valid = true, IsPlayer = function() return true end, InVehicle = function(me) return me.Seat ~= nil end, GetVehicle = function(me) return me.Seat end }
+	-- Aggro credit: whatever a player owns that hits PB counts against them, seated in it or not.
+	local tankA = {}
+	local owner = { Valid = true, IsPlayer = function() return true end }
 	local function Part(con, f) f = f or {} f.Valid = true f.IsPlayer = function() return false end f.IsVehicle = function() return false end
 		f.IsWeapon = function() return f.Weapon == true end f.CPPIGetOwner = function() return owner end
 		f.CFW_GetContraption = function() return con end return f end
-	local gun, seat, swep, lone = Part(tankA), Part(tankA), Part(nil, { Weapon = true }), Part(nil)
-	check(PB.DamageCredit(owner, gun) == nil, "credit: a player's unmanned AI tank firing does not blame its owner")
-	check(PB.DamageCredit(gun, gun) == nil, "credit: nor when the gun itself is the attacker")
-	owner.Seat = seat
-	check(PB.DamageCredit(owner, gun) == owner, "credit: the tank the player sits in is theirs")
-	check(PB.DamageCredit(owner, Part(tankB)) == nil, "credit: sitting in one tank does not make their other AI tank theirs")
-	owner.Seat = nil
+	local gun, swep, lone = Part(tankA), Part(nil, { Weapon = true }), Part(nil)
+	check(PB.DamageCredit(owner, gun) == owner and PB.DamageCredit(gun, gun) == owner, "credit: a player's tank firing is theirs, seated or not")
 	check(PB.DamageCredit(owner, swep) == owner and PB.DamageCredit(lone, lone) == owner and PB.DamageCredit(owner, owner) == owner,
 		"credit: a hand weapon, a lone prop or the player themself is credited")
 end

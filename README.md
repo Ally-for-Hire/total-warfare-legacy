@@ -23,8 +23,8 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
 3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
-   difficulty close by itself. On foot nobody shoots you until you attack them; an armed ACF vehicle of yours is a target until you join a side (`pb_armed_hostile`). Attacking makes that army hostile (a minute per kill, more each time you attack again
-   soon after it ends, up to `pb_aggro_max_minutes`); the same menu has a one-click
+   difficulty close by itself. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
+   a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
@@ -69,7 +69,7 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty zones, MBT to take contested ones, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
-| Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 2 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
+| Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 1 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
 
 ### Difficulty (per base)
 
@@ -78,7 +78,10 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | 1 Recruit | wide, slow settle | 1.6 s | no retreat |
 | 2 Regular | medium | 1.0 s | flanking paths, hull-down holds |
 | 3 Veteran | tight | 0.6 s | + hull angling, stop-to-shoot, weak-spot aim |
-| 4 Ace | very tight, fast settle | 0.3 s | + income bonus |
+| 4 Ace | very tight, fast settle | 0.3 s | + more income |
+
+Every tier leads moving targets fully, and every tier's income is scaled (0.75, 1.0, 1.15, 1.35). Automatic
+difficulty (on by default) keeps a side between Veteran and Ace: it eases a winner, sharpens a loser.
 
 ## Persistence
 
@@ -132,9 +135,9 @@ while the host is tabbed out; the server reads the host's value only).
 | `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_players_hostile`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim`, `pb_detail_lod` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (minimal by default: zone markers only). `pb_hud_intel` (off) shows faction intel: the generals' banter and which factions treat you as an enemy; a faction hunting you gives no warning |
-| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 2, 3, 12: sized for an average server; raise on a strong one) |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (zone markers, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
 Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and the war's rules. Removing or
@@ -177,7 +180,7 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   profiles, paste watch with ACF autotest, ownership dumps.
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
   saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
-  `pb_infantry_engine 1` for PB's NextBot soldiers (dev/docs/SOLDIER.md).
+  PB's NextBot soldiers by default; `pb_infantry_engine 0` uses HL2 engine NPCs (dev/docs/SOLDIER.md).
 - **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
   your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
@@ -188,7 +191,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), unseen travel can ride frozen along its route (`pb_ghost_travel 1`, checked live, off by default), calm
+  `pb_unit_sleep`), vehicles nobody can see are moved without physics (`pb_fake_drive_unseen`) and, stuck, carried on
+  to the next clear spot of their route (`pb_unseen_rescue`), calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
 

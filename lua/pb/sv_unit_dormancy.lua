@@ -1,19 +1,17 @@
--- Dormancy, ghost travel and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing.
+-- Dormancy, righting and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing.
 -- Loaded right after sv_unit.lua.
 
 if not (PB.Units and PB.Units.GroundAt) and include then include("pb/sv_ground.lua") end -- a Lua refresh can load this first
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector
-local math_min, math_Clamp, math_rad, math_sqrt, math_NormalizeAngle = math.min, math.Clamp, math.rad, math.sqrt, math.NormalizeAngle
+local math_min, math_Clamp, math_rad, math_NormalizeAngle = math.min, math.Clamp, math.rad, math.NormalizeAngle
 local Units = PB.Units
 local Unit = Units.Meta
 local GroundAt = Units.GroundAt
--- Ghost travel (Unit:GhostStep): enter beyond GHOST_FAR from every human, turn real inside GHOST_NEAR; speed, turn rate
-local GHOST_FAR2, GHOST_NEAR2, GHOST_SPEED, GHOST_TURN = 7000 * 7000, 6000 * 6000, 250, 45
--- Ground for a ghost step is found near the route's own height (its waypoints lie on real floors) and accepted within
--- GHOST_DZ of it: traced from the ghost's last height, a road the trace passes through (a prop road over a void) dropped
--- it to the floor below, and step by step out of the world. A ghost keeps the pitch and roll it had, so it is set down
--- only where the ground's normal is within ~37 degrees of vertical (SETTLE_NZ): on a mountainside it tipped over.
-local GHOST_DZ, SETTLE_NZ = 150, 0.8
+-- Rescue (Unit:Rescue) carries a stuck vehicle only beyond RESCUE_NEAR of every human. A spot to set a vehicle down
+-- (Unit:ClearAt) has ground within FLOOR_DZ of a route waypoint's height (the trace can pass through a prop road to the
+-- floor below) whose normal is within ~37 degrees of vertical (SETTLE_NZ): on a mountainside it tipped over.
+local RESCUE_NEAR2 = 6000 * 6000
+local FLOOR_DZ, SETTLE_NZ = 150, 0.8
 
 -- Dormancy ---------------------------------------------------------------------------------------
 -- A parked vehicle with nothing to do should weigh nothing. After SLEEP_AFTER calm seconds (holding or without an
@@ -58,7 +56,6 @@ end
 function Unit:WakeUp(why)
 	if not self.Dormant then return end
 	self.Dormant = false
-	if self.Ghost then self.Ghost = false self:Settle() end
 	self:Unfreeze()
 	local now = CurTime()
 	local drive = self.T
@@ -83,45 +80,14 @@ function Unit:DormantSlow(now)
 	if not PB.CV.UnitSleep:GetBool() then return self:WakeUp("off") end
 	self.Pos = baseplate:GetPos()
 	if self.Pos:DistToSqr(self.SleepPos) > 2500 then return self:WakeUp("moved") end -- picked up, pushed, physgunned
-	if self.Ghost and (not PB.CV.GhostTravel:GetBool() or Units.NearestHuman2(self.Pos) < GHOST_NEAR2) then return self:WakeUp("near") end
 	self:Sense(now)
 	if self.Target then return self:WakeUp("target") end
 	if Units.Threatened(self, now) then return self:WakeUp("threat") end
 end
 
 
--- Ghost travel -------------------------------------------------------------------------------------
--- Most of a war's driving happens where nobody is. A vehicle on a real route (lanes or the nav graph, not a straight
--- guess) with no target, no standing threat and no human within GHOST_FAR goes dormant (frozen, engines and
--- turrets off) and is carried along its route at GHOST_SPEED, GHOST_DT at a time: its free parts are moved and turned
--- together (parented parts follow), held at its own ride height over the ground below. It turns real (Unit:Settle, then
--- Unit:WakeUp) the moment a human comes within GHOST_NEAR, it sees a target, it is hit, it is given a new order or it
--- arrives. Settle puts it on clear, dry ground first: where it is, else the nearest route waypoint that is clear.
--- pb_ghost_travel 1 turns it on.
-
+-- Moving a whole vehicle by hand (Unit:Rescue): frozen, its free parts moved together, set down.
 local GPos = Vector()
-
-function Unit:CanGhost(now)
-	if self.Fake or not PB.CV.GhostTravel:GetBool() or not PB.CV.UnitSleep:GetBool() then return false end
-	if self.TestUntil or self.Target or not self.WantsMove or not self.Order or self.PathPending then return false end
-	local path = self.Path
-	if not path or self.PathFallback or self.PathWhy == "direct" or not path[self.PathIdx] then return false end
-	if Units.Threatened(self, now) then return false end
-	if now < self.RecoverUntil or self.FlipTime > 0 or self.Baseplate:WaterLevel() > 0 then return false end
-	return Units.NearestHuman2(self.Pos) > GHOST_FAR2
-end
-
-function Unit:StartGhost(now)
-	local ground = GroundAt(self.Pos.x, self.Pos.y, self.Pos.z)
-	if not ground then self.CalmSince = nil return end
-	self.RideH = math_Clamp(self.Pos.z - ground, 0, 300)
-	self.GhostFrom, self.GhostFromG = Vector(self.Pos.x, self.Pos.y, self.Pos.z), ground -- a known-good real spot (Settle's last resort)
-	self:Sleep(now)
-	self:CaptureOffsets()
-	self.Ghost, self.GhostPlaced, self.GhostT, self.NextGhost = true, false, now, now
-	self.WantsMove, self.Why = true, "ghost"
-	Units.Ghosts = (Units.Ghosts or 0) + 1
-end
 
 --- Every part not riding on a parent moves (physical or not); parented parts follow their parents. Each is kept as an
 --- offset in the plate's yaw frame (read once here), so a move writes positions without reading any (dev/docs/MODEL.md G5).
@@ -141,7 +107,7 @@ function Unit:CaptureOffsets()
 	self.GhostSet, self.GhostYaw = set, pYaw
 end
 
-local GAng -- one Angle reused for every ghost write (created on first use)
+local GAng -- one Angle reused for every whole-vehicle write (created on first use)
 --- Moves the whole vehicle: plate to (X, Y, Z), turned DYaw degrees about the world vertical through the plate. Parts
 --- are placed from their stored offsets (no reads); angles are only written when the heading changed.
 function Unit:GhostMove(x, y, z, dYaw)
@@ -166,50 +132,6 @@ function Unit:GhostMove(x, y, z, dYaw)
 	self.GhostPlaced = true
 end
 
-function Unit:GhostStep(now)
-	if not IsValid(self.Baseplate) then return end
-	local dt = math_min(now - (self.GhostT or now), 1)
-	self.GhostT = now
-	local path = self.Path
-	local waypoint = path and path[self.PathIdx]
-	if not waypoint then return self:GhostArrive() end
-	local pos, step = self.Pos, GHOST_SPEED * dt
-	local dx, dy = waypoint.x - pos.x, waypoint.y - pos.y
-	local dist = math_sqrt(dx * dx + dy * dy)
-	local nxValue, ny
-	if dist <= step then
-		nxValue, ny = waypoint.x, waypoint.y
-		self.PathIdx = self.PathIdx + 1
-	else
-		nxValue, ny = pos.x + dx / dist * step, pos.y + dy / dist * step
-	end
-	-- Turn toward the travel direction at a tank's pace (heading = the plate's yaw, as Unit:Drive steers it).
-	local heading = self.GhostYaw or self.Baseplate:GetForward():Angle().y
-	local turn = GHOST_TURN * dt
-	local dYaw = dist > 1 and math_Clamp(math_NormalizeAngle(math.deg(math.atan2(dy, dx)) - heading), -turn, turn) or 0
-	local routeZ = waypoint.z
-	local prev = path[self.PathIdx - 1]
-	if prev and prev ~= waypoint and dist > step then
-		local sx, sy = waypoint.x - prev.x, waypoint.y - prev.y
-		local seg = math_sqrt(sx * sx + sy * sy)
-		if seg > 1 then routeZ = waypoint.z + (prev.z - waypoint.z) * math_min((dist - step) / seg, 1) end
-	end
-	local ground = GroundAt(nxValue, ny, routeZ)
-	if not ground or math.abs(ground - routeZ) > GHOST_DZ then ground = routeZ end
-	self:GhostMove(nxValue, ny, ground + self.RideH, dYaw)
-	self.GhostDist = (self.GhostDist or 0) + math_min(dist, step)
-	if not path[self.PathIdx] then return self:GhostArrive() end
-end
-
---- End of the route as a ghost: arrive as Unit:Drive would, and turn real (it sleeps again if there is nothing to do).
-function Unit:GhostArrive()
-	if not self.Arrived then self:ReportRoute(1) end
-	self.Arrived = true
-	self.InHold = (self.Order and self.Order.Type ~= "retreat") or false
-	self.WantsMove = false
-	self:WakeUp("arrived")
-end
-
 local SettleTr = { mask = MASK_SOLID, output = {} }
 local SFrom, STo, SMins, SMaxs, SPt = Vector(), Vector(), Vector(), Vector(), Vector()
 --- Is the hull clear with the plate over (X, Y), on dry ground? Returns the ground height when it is. DZ: the ground must
@@ -220,6 +142,8 @@ function Unit:ClearAt(x, y, z, dz)
 	if Units.Wet(x, y, ground, true) then return nil end -- the drive probe's own answer for this ground
 	SPt:SetUnpacked(x, y, ground + 24)
 	if util.IsInWorld and not util.IsInWorld(SPt) then return nil end -- the world check would recycle it there
+	local inf = PB.Infantry
+	if inf and inf.UnderTerrain and inf.UnderTerrain(x, y, ground + 24) then return nil end -- under a hill's displacement
 	local half = math_min(self.HalfW or 80, 200)
 	SFrom:SetUnpacked(x, y, ground + 24)
 	STo:SetUnpacked(x, y, ground + 30)
@@ -231,38 +155,6 @@ function Unit:ClearAt(x, y, z, dz)
 	local out = SettleTr.output
 	if out.Hit or out.StartSolid then return nil end
 	return ground
-end
-
---- Puts a ghost back on real ground before it is unfrozen: here, else the last or next route waypoint that is clear.
-function Unit:Settle()
-	if not self.GhostPlaced or not IsValid(self.Baseplate) then self.GhostSet = nil return end
-	self.GhostPlaced = false
-	local pos = self.Pos
-	local x, y = pos.x, pos.y
-	local floor = pos.z - (self.RideH or 0) -- a ghost rides at its route's height (GhostStep)
-	local ground = self:ClearAt(x, y, floor, GHOST_DZ)
-	if not ground then
-		local path = self.Path or {}
-		for _, i in ipairs({ self.PathIdx - 1, self.PathIdx, self.PathIdx - 2, self.PathIdx + 1 }) do
-			local waypoint = path[i]
-			if waypoint then
-				ground = self:ClearAt(waypoint.x, waypoint.y, waypoint.z, GHOST_DZ)
-				if ground then x, y = waypoint.x, waypoint.y break end
-			end
-		end
-	end
-	if not ground then -- set down blind at the route's height (a prop road the ground trace misses) while that is in the world
-		ground = GroundAt(x, y, floor)
-		local steep = ground ~= nil and Units.GroundNz() < SETTLE_NZ
-		if not ground or math.abs(ground - floor) > GHOST_DZ then ground = floor end
-		SPt:SetUnpacked(x, y, ground + 24)
-		if self.GhostFrom and (steep or util.IsInWorld and not util.IsInWorld(SPt)) then -- a block or a mountainside: back where it started ghosting
-			x, y, ground = self.GhostFrom.x, self.GhostFrom.y, self.GhostFromG
-		end
-		Units.SettleBlind = (Units.SettleBlind or 0) + 1
-	end
-	self:GhostMove(x, y, ground + (self.RideH or 0) + 6, 0) -- a few units up: it drops onto its suspension, never into the ground
-	self.GhostPlaced, self.GhostSet = false, nil
 end
 
 -- Righting ----------------------------------------------------------------------------------------
@@ -300,16 +192,16 @@ end
 -- Rescue -------------------------------------------------------------------------------------------
 -- A vehicle the watchdog gives up on used to be recycled: despawned and a new one pasted (up to ~100 ms of paste,
 -- hundreds of entities created and removed). Where no human can see it, one that has driven before is instead carried
--- (the ghost machinery: frozen, moved as one, set down) to the nearest clear, dry waypoint ahead on its route (else just
+-- (frozen, moved as one, set down) to the nearest clear, dry waypoint ahead on its route (else just
 -- behind), facing along the route, and driven on. At most RESCUE_MAX times per vehicle; then it is recycled as before.
 local RESCUE_MAX, RESCUE_MIN2 = 2, 300 * 300
 Units.Rescued = Units.Rescued or 0
 
 function Unit:Rescue(now)
 	if (self.Rescues or 0) >= RESCUE_MAX or not self.EverMoved or self.FlipTime > 0 then return false end
-	local cv = PB.CV.UnseenRescue -- opt-in: a teleport, and distance alone let players watch it happen
+	local cv = PB.CV.UnseenRescue -- a teleport: distance alone let players watch it happen, so also never in view
 	if not (cv and cv:GetBool() and PB.CV.UnitSleep:GetBool() and IsValid(self.Baseplate)) then return false end
-	if Units.NearestHuman2(self.Pos) < GHOST_NEAR2 then return false end
+	if Units.NearestHuman2(self.Pos) < RESCUE_NEAR2 then return false end
 	local fd = PB.FakeDrive
 	if fd and fd.Seen and fd.Seen(self.Pos) then return false end -- never in anyone's view either
 	local path = self.Path
@@ -318,7 +210,7 @@ function Unit:Rescue(now)
 	for _, i in ipairs({ self.PathIdx + 1, self.PathIdx + 2, self.PathIdx, self.PathIdx - 1 }) do
 		local waypoint = path[i]
 		if waypoint and waypoint:DistToSqr(self.Pos) > RESCUE_MIN2 then
-			local clearZ = self:ClearAt(waypoint.x, waypoint.y, waypoint.z, GHOST_DZ)
+			local clearZ = self:ClearAt(waypoint.x, waypoint.y, waypoint.z, FLOOR_DZ)
 			if clearZ then spot, ground, idx = waypoint, clearZ, i break end
 		end
 	end
@@ -331,7 +223,7 @@ function Unit:Rescue(now)
 	local dYaw = 0
 	if nextOne then dYaw = math_NormalizeAngle(math.deg(math.atan2(nextOne.y - spot.y, nextOne.x - spot.x)) - (self.GhostYaw or 0)) end
 	self:GhostMove(spot.x, spot.y, ground + self.RideH + 6, dYaw)
-	self.GhostPlaced, self.GhostSet = false, nil -- placed on clear ground already: no settle needed
+	self.GhostPlaced, self.GhostSet = false, nil
 	self.PathIdx = idx
 	self:WakeUp("rescue")
 	self.Rescues = (self.Rescues or 0) + 1

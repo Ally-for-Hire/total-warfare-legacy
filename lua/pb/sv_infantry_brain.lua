@@ -262,7 +262,9 @@ local function ThinkSquad(squad, now)
 		for _, member in ipairs(members) do if IsValid(member) and Engaged(member) then fighting = true Inf.MarkPinner(squad.Base, member:GetEnemy(), now) break end end
 	end
 
-	if unit and unit.Activated and unit.Pos and IsValid(unit.Baseplate) then -- baseplate can be gone before the unit notices it died
+	local rideable = unit and unit.Activated and unit.Pos and IsValid(unit.Baseplate) -- baseplate can be gone before the unit notices it died
+	if squad.Riding and not rideable then Inf.Dismount(squad, unit) end -- the vehicle vanished under them
+	if rideable then
 		local moving = unit.Vel and unit.Vel:Length() > 60
 		local screen = Inf.Screening(unit, now, moving)
 		squad.Screening = screen or nil

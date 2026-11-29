@@ -57,20 +57,24 @@ function Gov.Mass()
 	return PB.Battle and convar and math.max(1, convar:GetFloat()) or 1
 end
 -- What PB's own scaling may reach. SCALE_MAX: the biggest map's factor (sv_netcheck.lua NC.WarScale), which a battle
--- does not exceed. VEHICLE_CEILING: live vehicles in all; ACF and the engine carry about this many on any hardware,
--- so a bigger war is more infantry, not more vehicles. A higher pb_max_units is used as set.
-Gov.SCALE_MAX, Gov.VEHICLE_CEILING = 3, 6
+-- does not exceed.
+Gov.SCALE_MAX = 3
 --- The war's size factor: the map's, times a battle's mass.
 function Gov.WarScale() return math.min(Gov.MapScale() * Gov.Mass(), Gov.SCALE_MAX) end
-function Gov.MaxUnits()
+--- pb_max_units is the most vehicles there will ever be. A small war fields fewer, never under one a side; a big map or a battle shows in its infantry
+--- and zones, not in more vehicles. The lag scale shrinks it further.
+--- The war's vehicle ceiling before the lag scale: what the commander trims down to when more stand on the map.
+function Gov.CeilingUnits()
 	local cap = PB.CV.MaxUnits:GetInt()
 	if cap <= 0 then return 0 end
 	if PB.MapVehicles == false and Gov.MapScale() ~= 1 then return 0 end -- measured too small to drive on
 	local scale = Gov.WarScale()
-	if scale ~= 1 then
-		local scaled = math.max(math.min(cap, 2), math.floor(cap * scale + 0.5))
-		cap = scale > 1 and math.min(scaled, math.max(cap, Gov.VEHICLE_CEILING)) or scaled
-	end
+	if scale < 1 then cap = math.max(math.min(cap, 2), math.floor(cap * scale + 0.5)) end
+	return cap
+end
+function Gov.MaxUnits()
+	local cap = Gov.CeilingUnits()
+	if cap <= 0 then return 0 end
 	return math.max(1, math.floor(cap * Gov.Scale + 0.5))
 end
 function Gov.MaxNPCs()

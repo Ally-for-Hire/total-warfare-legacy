@@ -34,6 +34,10 @@ local function DevClient(name)
 		include("pb/dev/" .. name)
 	end
 end
+local function DevShared(name)
+	DevClient(name)
+	DevServer(name)
+end
 
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
@@ -58,11 +62,12 @@ Server("sv_paste.lua")
 Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
 Server("sv_vehicles.lua")
--- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis.
+-- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md), a dev tool until it ships: style, fit, mounts, plates,
+-- armour slabs, look, chassis.
 for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_kit.lua", "sv_chassis.lua" }) do
-	Server(name)
+	DevServer(name)
 end
-Shared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+DevShared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
 Server("sv_grid.lua")
 Server("sv_carry.lua")
 Server("sv_ground.lua")
@@ -126,5 +131,5 @@ Client("cl_ambience.lua")
 Client("cl_warmap.lua")
 Client("cl_menu.lua")
 Client("cl_debug.lua")
-Client("cl_marks.lua")
+DevClient("cl_marks.lua")
 DevClient("cl_live.lua")

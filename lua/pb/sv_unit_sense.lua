@@ -76,7 +76,10 @@ end
 
 --- Whether a candidate may become a new target: one in sight, or one it hears.
 function Units.MayAcquire(listener, cand, visible)
-	return visible or Units.Heard(listener, cand.Unit)
+	if visible or Units.Heard(listener, cand.Unit) then return true end
+	local ply, from = cand.Ply, listener.ThreatPt
+	return ply ~= nil and ply == listener.LastPly and from ~= nil and listener.ThreatTime ~= nil
+		and CurTime() - listener.ThreatTime < Units.K.THREAT_FADE and ply:GetPos():DistToSqr(from) < HEARD_R2
 end
 
 function Unit:CanSee(point, targetCheck, checkArg)
@@ -93,6 +96,28 @@ function Unit:CanSee(point, targetCheck, checkArg)
 end
 
 local SOFT_AIM_Z = 20 -- u above a soldier's feet
+-- The entity a parented part hangs from (a seat in a tank: the hull).
+local function RootOf(ent)
+	for _ = 1, 8 do
+		local parent = ent:GetParent()
+		if not IsValid(parent) then return ent end
+		ent = parent
+	end
+	return ent
+end
+Units.RootOf = RootOf
+local KEY_CLASSES = { "acf_ammo", "acf_engine", "acf_gun" }
+--- A random ammo crate, engine or gun of the contraption Ent belongs to, or nil.
+local function KeyPartOf(ent)
+	local con = PB.Infantry and PB.Infantry.ConOf(ent)
+	local byClass = con and istable(con.entsbyclass) and con.entsbyclass
+	if not byClass then return nil end
+	local first = math_random(#KEY_CLASSES)
+	for i = 0, #KEY_CLASSES - 1 do
+		local set = byClass[KEY_CLASSES[(first + i - 1) % #KEY_CLASSES + 1]]
+		if istable(set) then for part in pairs(set) do if IsValid(part) then return part end end end
+	end
+end
 local function AimPointFor(aimer, tgt)
 	if tgt.Unit then
 		local targetUnit = tgt.Unit
@@ -121,7 +146,11 @@ local function AimPointFor(aimer, tgt)
 	if tgt.Con then return IsValid(tgt.Ent) and tgt.Ent:WorldSpaceCenter() or vector_origin end
 	local p = tgt.Ply
 	local veh = p:GetVehicle()
-	if IsValid(veh) then return veh:WorldSpaceCenter() end
+	if IsValid(veh) then
+		local part = tgt.Part
+		if not IsValid(part) and aimer.Diff.Weakspot then part = KeyPartOf(veh) tgt.Part = part end
+		return IsValid(part) and part:WorldSpaceCenter() or RootOf(veh):WorldSpaceCenter()
+	end
 	local feet = p:GetPos() -- on foot: the same low aim as a soldier
 	feet.z = feet.z + SOFT_AIM_Z
 	return feet
@@ -185,8 +214,10 @@ local function IsTarget(hit, cand)
 	if cand.Npc then return hit == cand.Npc end
 	if cand.Con then return hit.CFW_GetContraption ~= nil and PB.Infantry.ConOf(hit) == cand.Con end
 	local veh = cand.Ply:GetVehicle()
-	return hit == cand.Ply or hit == veh
-		or (hit.CFW_GetContraption and IsValid(veh) and hit:CFW_GetContraption() == veh:CFW_GetContraption())
+	if hit == cand.Ply or hit == veh then return true end
+	if not (hit.CFW_GetContraption and IsValid(veh) and veh.CFW_GetContraption) then return false end
+	local con = veh:CFW_GetContraption()
+	return con ~= nil and hit:CFW_GetContraption() == con
 end
 
 local SNear, SPos = {}, Vector()
@@ -232,11 +263,11 @@ function Unit:Sense(now)
 			end
 		else
 			local ply = entry
-			if IsValid(ply) and ply:Alive() and ply:GetMoveType() ~= MOVETYPE_NOCLIP and TargetHostile(self, ply) and not PB.InAnySafeZone(ply:GetPos()) then
+			if IsValid(ply) and ply:Alive() and (ply:InVehicle() or ply:GetMoveType() ~= MOVETYPE_NOCLIP) and TargetHostile(self, ply) and not PB.InAnySafeZone(ply:GetPos()) then
 				local distSq = ply:GetPos():DistToSqr(myPos)
 				if distSq < range2 then
 					local veh = ply:GetVehicle()
-					AddCand(nil, nil, ply, distSq, IsValid(veh) and 1.2 or 0.4)
+					AddCand(nil, nil, ply, distSq, IsValid(veh) and 1.5 or 0.4)
 				end
 			end
 		end
@@ -269,8 +300,7 @@ function Unit:Sense(now)
 		local zoneReach = zone:GetRadius() * 1.5
 		zPos, zoneReachSq = zone:GetPos(), zoneReach * zoneReach
 	end
-	local examined = math_min(#cands, 6)
-	for i = 1, examined do
+	for i = 1, #cands do
 		local c = cands[i]
 		local pre = (0.5 + c.Power) / (1 + math_sqrt(c.D) / 2500)
 		if cur and SameTarget(c, cur) then pre = pre * 1.4 end
@@ -282,11 +312,12 @@ function Unit:Sense(now)
 		end
 		c.Pre = pre
 	end
-	for i = 2, examined do -- insertion sort of the (at most 6) examined candidates by Pre, highest first
+	for i = 2, #cands do -- insertion sort by Pre, highest first (a few dozen at most)
 		local c, j = cands[i], i - 1
 		while j >= 1 and cands[j].Pre < c.Pre do cands[j + 1] = cands[j] j = j - 1 end
 		cands[j + 1] = c
 	end
+	local examined = math_min(#cands, 6) -- line-of-sight traces only for the best six
 	for i = 1, examined do
 		local c = cands[i]
 		if bestScore >= c.Pre * 3 then break end
@@ -365,7 +396,7 @@ function Unit:ComputeAim(now)
 		point = AimPointFor(self, tgt)
 	end
 
-	local tVel = not tgt.Visible and vector_origin or tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle():GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
+	local tVel = not tgt.Visible and vector_origin or tgt.Unit and tgt.Unit.Vel or (IsValid(tgt.Npc) and tgt.Npc:GetVelocity()) or (IsValid(tgt.Ent) and tgt.Ent:GetVelocity()) or (IsValid(tgt.Ply) and (IsValid(tgt.Ply:GetVehicle()) and RootOf(tgt.Ply:GetVehicle()):GetVelocity() or tgt.Ply:GetVelocity())) or vector_origin
 	local myVel = self.Vel or vector_origin
 	local muzzleVel = self.MuzzleVel
 	local lead = self.Diff.Lead

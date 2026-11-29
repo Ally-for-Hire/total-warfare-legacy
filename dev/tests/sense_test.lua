@@ -1,5 +1,5 @@
 -- Bounded target choice (sv_unit_sense.lua Unit:Sense): checking candidates in descending pre-score and stopping once no later
--- one could win picks the same target as scoring all of the six nearest, with fewer line-of-sight traces.
+-- one could win picks the same target as scoring the six best pre-scored, with fewer line-of-sight traces.
 -- Randomized: 300 trials of 2-9 enemy vehicles at random distances, powers and visibility.
 return function(check, root)
 	local saved = { Grid = PB.Grid, Hostile = PB.BasesHostile, CV = PB.CV, Amb = PB.Amb, Inf = PB.Infantry }
@@ -33,12 +33,13 @@ return function(check, root)
 			slots[i], grid.Kind[i], grid.Ref[i] = o, 1, o
 			cs[i] = { O = o, D = o.Pos.x * o.Pos.x }
 		end
-		-- Reference: score the six nearest exactly as Sense does, take the best.
-		table.sort(cs, function(a, b) return a.D < b.D end)
+		-- Reference: pre-score every candidate as Sense does, look at the six best, take the best one in sight.
+		for _, c in ipairs(cs) do c.Pre = (0.5 + c.O.Power) / (1 + math.sqrt(c.D) / 2500) end
+		table.sort(cs, function(a, b) return a.Pre > b.Pre end)
 		local best, bestS = nil, 0
 		for i = 1, math.min(#cs, 6) do
 			local c = cs[i]
-			local s = (0.5 + c.O.Power) / (1 + math.sqrt(c.D) / 2500) * (visible[c.O.Pos.x] and 3 or 0) -- unseen: never a new target (sight_test)
+			local s = c.Pre * (visible[c.O.Pos.x] and 3 or 0) -- unseen: never a new target (sight_test)
 			if s > bestS then best, bestS = c.O, s end
 		end
 		full = full + math.min(#cs, 6)

@@ -95,7 +95,7 @@ local function BuildShared(now)
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
-		HasSweps = infantry and infantry.HasSweps() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
+		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
 
 	local bases = {}
@@ -173,12 +173,7 @@ local function SendState(ply)
 	BuildShared(CurTime())
 
 	local edit = PB.CanEdit(ply)
-	local aggro = {}
-	for _, b in ipairs(PB.ActiveBases()) do
-		local left = PB.AggroLeft(ply, b)
-		if left > 0 then aggro[#aggro + 1] = { Name = b:GetFactionName(), Left = math.ceil(left) } end
-	end
-	local mineJson = util.TableToJSON({ CanEdit = edit, MyFaction = ply.PB_FactionID or "", MyAggro = aggro, Problems = PB.War.Problems(edit) })
+	local mineJson = util.TableToJSON({ CanEdit = edit, MyFaction = ply.PB_FactionID or "", Problems = PB.War.Problems(edit) })
 	local mineCrc = util.CRC(mineJson)
 
 	local parts = {}
@@ -269,7 +264,7 @@ Commands.base_join = function(ply, args)
 	if args.id == "auto" then base = PB.War.WeakestBase() else base = FindBase(args) end
 	if args.id ~= "" and not base then return Reply(ply, "That side no longer exists.", true) end
 	ply.PB_FactionID = base and base:GetPersistID() or nil
-	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or ("You left your side. " .. NC.Stance()))
+	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side.")
 end
 
 Commands.war_start = function(ply, args)

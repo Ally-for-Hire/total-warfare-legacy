@@ -11,6 +11,8 @@ local Q = PB.Quota
 
 --- The governor-scaled global vehicle cap.
 function Q.GlobalCap() return PB.Gov and PB.Gov.MaxUnits() or PB.CV.MaxUnits:GetInt() end
+--- The ceiling without the lag scale (pb_max_units after the map scale).
+function Q.Ceiling() return PB.Gov and PB.Gov.CeilingUnits and PB.Gov.CeilingUnits() or PB.CV.MaxUnits:GetInt() end
 --- Vehicles holding a slot of the global cap: live ones and queued pastes.
 function Q.Used() return #PB.Units.All() + #PB.Vehicles.Queue end
 function Q.Share(global, baseCount) return math.max(1, math.ceil(global / math.max(baseCount or 1, 1))) end
@@ -23,8 +25,8 @@ function Q.Starved(base, share)
 		if other ~= base and other:GetBaseActive() and used < math.min(share, other:GetMaxUnits()) then return other end
 	end
 end
--- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap, its fair share and the global cap
--- (scratch sim, 96 seeds: wars closer, mean end zone margin 2.02 -> 1.58): a prize a full cap does not block.
+-- The hot zone's holder (sv_war.lua) may field HOT_SLOTS vehicles over its own cap and its fair share while the global
+-- cap has room (scratch sim, 96 seeds: wars closer, mean end zone margin 2.02 -> 1.58). pb_max_units is never passed.
 Q.HOT_SLOTS = 1
 function Q.HotBonus(base)
 	local war = PB.War
@@ -43,7 +45,16 @@ end
 --- May Base not field another vehicle? Own counts its live vehicles plus purchases still pending.
 function Q.AtCap(base, own)
 	local bonus = Q.HotBonus(base)
-	return own - bonus >= base:GetMaxUnits() or Q.Used() - bonus >= Q.GlobalCap() or Q.OverShare(base, own) or false
+	return own - bonus >= base:GetMaxUnits() or Q.Used() >= Q.GlobalCap() or Q.OverShare(base, own) or false
+end
+--- How many vehicles stand over the ceiling (a lowered pb_max_units, a smaller war, a player's insert): the commander
+--- hands that many back, calm ones first.
+function Q.Excess() return Q.Used() - Q.Ceiling() end
+--- Does Base hold at least as many vehicles as every other active base (the one to give one back)?
+function Q.MostHeld(base)
+	local mine = base:GetUnitCount()
+	for _, other in ipairs(PB.ActiveBases()) do if other ~= base and other:GetUnitCount() > mine then return false end end
+	return true
 end
 
 -- Giving a slot up (the commander's Reassign): the vehicle that goes is the least useful one, asleep first, else the
@@ -65,7 +76,7 @@ function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep
 			if not unit.Inserted and Q.Calm(unit, now) then
 				local price = unit.Entry and priceOf(unit.Entry) or 0
 				local rank = unit.Dormant and price - 1e6 or price
-				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
+				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and unit.Pos and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
 			end
 		end
 	end
@@ -92,7 +103,7 @@ function Q.CapNow(base, own)
 	local global = Q.GlobalCap()
 	if global <= 0 then return 0 end -- no vehicles at all: the fair share's floor of 1 must not hand one out
 	local bonus = Q.HotBonus(base)
-	if bonus > 0 then return Q.CapNow0(base, own - bonus, global) + bonus end
+	if bonus > 0 then return math.min(Q.CapNow0(base, own - bonus, global) + bonus, math.max(own, own + global - Q.Used())) end
 	return Q.CapNow0(base, own, global)
 end
 --- CapNow without the hot zone slot.

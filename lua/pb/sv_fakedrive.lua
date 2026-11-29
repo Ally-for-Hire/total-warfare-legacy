@@ -1,4 +1,4 @@
--- Faked drive (pb_fake_drive): PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge,
+-- Faked drive (pb_fake_drive_unseen): while no player can see it, PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot wedge,
 -- flip, sink or high-centre, and its frozen parts cost no physics. It must look like real driving: speed, acceleration,
 -- climbing and turning come from the vehicle's own parts (engine power, mass, tracks or wheels), calibrated by how the
 -- dupe really drove, and the hull follows the ground with pitch, roll and a little suspension.
@@ -86,8 +86,11 @@ local function approach(x, to, rate, dt) return x + (to - x) * math.min(1, rate 
 
 --- One drive step. state = { X, Y, Z, Yaw, V, P, R } (P/R: pitch and roll in degrees, nose up / left side up
 --- positive), input = { Throttle -1..1, Steer -1..1 (left positive) }, ground(x, y) -> height or nil. Changes state in
---- place; returns it with the ground's pitch and roll. Grade comes from the ground under the hull's four corners;
+--- place; returns it with the ground's pitch and roll, and whether the ground stopped the move. Grade comes from the ground under the hull's four corners;
 --- pitch and roll follow it through a spring (suspension), with squat under acceleration and dive under braking.
+-- A move whose ground is not found, or lies further down than a climbable slope over the move (the trace started inside
+-- a hill, went through its displacement from below and found a floor under the map), is refused: the hull stops.
+local STEP_UP, SLOPE_UP = 48, 0.75
 function FD.Step(model, state, input, dt, ground)
 	local rad = math.rad(state.Yaw)
 	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
@@ -113,13 +116,16 @@ function FD.Step(model, state, input, dt, ground)
 	else yawRate = math.deg(math.abs(state.V) / model.TurnRadius) end
 	state.Yaw = (state.Yaw + clamp(input.Steer or 0, -1, 1) * yawRate * dt) % 360
 	rad = math.rad(state.Yaw)
-	state.X, state.Y = state.X + math.cos(rad) * state.V * dt, state.Y + math.sin(rad) * state.V * dt
-	state.Z = ground(state.X, state.Y) or state.Z
+	local step = state.V * dt
+	local x, y = state.X + math.cos(rad) * step, state.Y + math.sin(rad) * step
+	local z = ground(x, y) -- sampled from the old centre: the trace starts high enough for a slope over the move
+	local blocked = not z or z < state.Z - STEP_UP - math.abs(step) * SLOPE_UP
+	if blocked then state.V = 0 else state.X, state.Y, state.Z = x, y, z end
 	-- Suspension: pitch and roll chase the ground; acceleration squats the rear (nose up), braking dives it.
 	local acc = (state.V - v0) / math.max(dt, 1e-3) / U_PER_M
 	state.P = approach(state.P or pitchT, pitchT + clamp(acc * 0.35, -2.5, 2.5), 6, dt)
 	state.R = approach(state.R or rollT, rollT, 6, dt)
-	return state, pitchT, rollT
+	return state, pitchT, rollT, blocked
 end
 
 -- Taking a vehicle over (server, with the unit code loaded) ----------------------------------------------------------
@@ -162,7 +168,7 @@ end
 --- True when some human could see a vehicle at Pos (a table or Vector with x, y, z).
 function FD.Seen(pos) return PB.HumanSees(pos.x, pos.y, pos.z + 60, SEEN_NEAR2, SEEN_FAR2, SEEN_COS, 0) end
 
---- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (pb_fake_drive), 2 PB while unseen
+--- Whether PB should drive a vehicle (mode: 0 physics, 1 always PB (test runs), 2 PB while unseen
 --- (pb_fake_drive_unseen); lastSeen: when a human last could see it, nil before the
 --- first look).
 function FD.WantFake(mode, lastSeen, now)
@@ -174,7 +180,7 @@ end
 -- Ground under a faked hull. The trace starts a climbable step above the hull's own ground, plus what a 37 degree slope
 -- rises over the sample's distance from the hull centre (its corners): starting higher put vehicles under an overpass or
 -- in a building's shadow onto the deck or roof above (bigcity). Brushes only, so the vehicle's own parts are never hit.
-local STEP_UP, SLOPE_UP, DROP = 48, 0.75, 900
+local DROP = 900
 local GroundTr = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local GroundFrom, GroundTo = Vector and Vector() or {}, Vector and Vector() or {}
 local function SetVec(vec, x, y, z) if vec.SetUnpacked then vec:SetUnpacked(x, y, z) else vec.x, vec.y, vec.z = x, y, z end end
@@ -186,7 +192,25 @@ function FD.Ground(x, y, refZ, dist)
 	SetVec(GroundTo, x, y, top - DROP)
 	GroundTr.start, GroundTr.endpos = GroundFrom, GroundTo
 	local tr = util.TraceLine(GroundTr)
-	return tr.Hit and tr.HitPos.z or nil
+	return tr.Hit and not tr.StartSolid and tr.HitPos.z or nil
+end
+
+-- Hull points (along, across) as shares of half length and half width: corners and side middles.
+local HULL_POINTS = { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local LIFT_MAX, LIFT_PAD = 200, 6
+--- How deep the faked hull sits in the ground: the most the ground under its corners and side middles rises above the
+--- hull's plane (it is placed by the ground under its centre, its pitch and roll lag behind). 0 when clear.
+function FD.Buried(state, halfL, halfW, ground)
+	local rad = math.rad(state.Yaw)
+	local cosYaw, sinYaw = math.cos(rad), math.sin(rad)
+	local tanP, tanR = math.tan(math.rad(state.P or 0)), math.tan(math.rad(state.R or 0))
+	local deepest = 0
+	for _, point in ipairs(HULL_POINTS) do
+		local along, across = point[1] * halfL, point[2] * halfW -- across: left positive
+		local z = ground(state.X + cosYaw * along - sinYaw * across, state.Y + sinYaw * along + cosYaw * across)
+		if z then deepest = math.max(deepest, z - (state.Z + along * tanP + across * tanR)) end
+	end
+	return math.min(deepest, LIFT_MAX)
 end
 
 if not (Unit and SERVER) then return end
@@ -195,17 +219,16 @@ local platePos, plateAng = Vector(), Angle()
 
 local SEEN_EVERY = 1 -- s between two looks for one vehicle
 
---- Whether PB drives this vehicle now (pb_fake_drive always; pb_fake_drive_unseen while no human can see it, looked at
---- once a second). Without a unit: whether PB drives every vehicle.
+--- Whether PB drives this vehicle now (pb_fake_drive_unseen: while no human can see it, looked at once a second).
+--- Without a unit: false.
 function FD.Enabled(unit, now)
-	local cv = PB.CV
-	local mode = (cv and cv.FakeDrive and cv.FakeDrive:GetBool()) and 1 or (cv and cv.FakeUnseen and cv.FakeUnseen:GetBool()) and 2 or 0
-	if mode ~= 2 or not unit then return mode == 1 end
+	local cv = PB.CV and PB.CV.FakeUnseen
+	if not (unit and cv and cv:GetBool()) then return false end
 	if now >= (unit.SeenCheckAt or 0) then
 		unit.SeenCheckAt = now + SEEN_EVERY * (0.8 + math.random() * 0.4)
 		if not unit.LastSeen or FD.Seen(unit.Pos) then unit.LastSeen = now end
 	end
-	return FD.WantFake(mode, unit.LastSeen, now)
+	return FD.WantFake(2, unit.LastSeen, now)
 end
 
 --- Builds this vehicle's model from its contraption: summed engine peak power, its mass, tracks or wheels.
@@ -248,9 +271,17 @@ function Unit:FakeBegin(now)
 end
 
 --- Hands the vehicle back to physics (seen again, death, the setting turned off): parts unfrozen where they stand, moving.
+--- A hull that sank into a slope or a dip while faked is lifted clear first: unfrozen inside the ground, physics threw it.
 function Unit:FakeEnd()
 	if not self.Fake then return end
 	self.Fake = false
+	local state, model = self.FakeState, self.FakeModelData
+	local buried = state and model and self.FakeGround and FD.Buried(state, model.HalfL, model.HalfW, self.FakeGround) or 0
+	if buried > 0 then
+		for _, part in ipairs(self.FakeSet or {}) do
+			if IsValid(part.E) then part.E:SetPos(part.E:GetPos() + Vector(0, 0, buried + LIFT_PAD)) end
+		end
+	end
 	PB.Carry.End(self.FakeSet, self.FakeVel) -- physics carries on at PB's speed, no dead stop
 	self.FakeSet, self.FakeState = nil, nil
 end
@@ -268,7 +299,8 @@ function Unit:FakeStep(now)
 	local thr, turn = self.CmdThr or 0, self.CmdTurn or 0
 	if thr > 0 and self.BlockT and now - self.BlockT < 0.5 then thr = 0 state.V = math.min(state.V, 30) end
 	local oldX, oldY, oldZ = state.X, state.Y, state.Z
-	FD.Step(model, state, { Throttle = thr, Steer = turn }, dt, self.FakeGround)
+	local _, _, _, blocked = FD.Step(model, state, { Throttle = thr, Steer = turn }, dt, self.FakeGround)
+	if blocked then self.BlockT = now end
 	if not self.Amphibious and Units.Wet(state.X, state.Y, state.Z) then
 		state.X, state.Y, state.Z, state.V = oldX, oldY, oldZ, 0
 	end

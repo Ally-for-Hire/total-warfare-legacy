@@ -143,13 +143,11 @@ local SCEN = {
 	park_awake = { Doc = "as park, dormancy off (pb_unit_sleep 0): the cost dormancy removes", Gap = FAR_GAP, Order = "hold",
 		HumanAt = FAR_HUMAN, CV = { pb_unit_sleep = 0 } },
 	travel = { Doc = "both armies drive 20000 u to goals, never meeting, human far away", Gap = FAR_GAP, Order = "travel", HumanAt = FAR_HUMAN, Settle = 8 },
-	travel_ghost = { Doc = "as travel, ghost travel on (pb_ghost_travel 1)", Gap = FAR_GAP, Order = "travel", HumanAt = FAR_HUMAN,
-		CV = { pb_ghost_travel = 1 }, Settle = 8 },
-	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive 1): PB moves the vehicles, no physics", Gap = FAR_GAP, Order = "travel",
-		HumanAt = FAR_HUMAN, CV = { pb_fake_drive = 1 }, Settle = 8 },
+	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive_unseen 1, nobody near): PB moves the vehicles, no physics", Gap = FAR_GAP, Order = "travel",
+		HumanAt = FAR_HUMAN, CV = { pb_fake_drive_unseen = 1 }, Settle = 8 },
 	fight = { Doc = "armies 3000 u apart hold and fire at each other", Gap = 3000, Order = "hold", HumanAt = FAR_HUMAN },
 }
-local ORDER = { "park", "park_awake", "travel", "travel_ghost", "travel_fake", "fight" }
+local ORDER = { "park", "park_awake", "travel", "travel_fake", "fight" }
 
 local function Run(name, sc, n)
 	local m, w, ambOk = LoadPB(sc)
@@ -202,7 +200,7 @@ local function Run(name, sc, n)
 	local prof = {}
 	if Opt.allocprof then
 		for _, name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact",
-			"CanSleep", "CanGhost", "CanSee", "Muzzle", "AIO", "WatchPoint", "Platoon", "HullDown", "TurnToFight", "ReadPose" }) do
+			"CanSleep", "CanSee", "Muzzle", "AIO", "WatchPoint", "Platoon", "HullDown", "TurnToFight", "ReadPose" }) do
 			local orig = PB.Units.Meta[name]
 			if orig then
 				local p = { Name = name, N = 0, KB = 0, S = 0 } -- S: inclusive seconds (QPC), mock engine calls included

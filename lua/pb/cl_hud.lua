@@ -515,37 +515,6 @@ local function DrawFeed(now, y)
 	end
 end
 
--- Aggro countdown: the factions hostile to this player because they attacked them, and for how long (sv_factions.lua
--- PB.SendAggro, sent on change). Top right, in the faction's colour; labels rebuilt twice a second, not per frame.
-local Aggro, AggroLabelAt = {}, 0
-net.Receive(PB.Net.Aggro, function()
-	for i = #Aggro, 1, -1 do Aggro[i] = nil end
-	for i = 1, net.ReadUInt(3) do Aggro[i] = { Base = net.ReadUInt(MAX_EDICT_BITS), Until = net.ReadFloat(), Label = "", Col = NEUTRAL } end
-	AggroLabelAt = 0
-end)
-
-local function DrawAggro(now)
-	if #Aggro == 0 then return end
-	if now >= AggroLabelAt then
-		AggroLabelAt = now + 0.5
-		for i = #Aggro, 1, -1 do
-			local entry = Aggro[i]
-			local left = entry.Until - now
-			if left <= 0 then table.remove(Aggro, i) else
-				local base = Entity(entry.Base)
-				local name = IsValid(base) and base.GetFactionName and base:GetFactionName() or "A faction"
-				entry.Col = FactionColor(base)
-				entry.Label = PB.L("hud.hostile", "%s hostile  %d:%02d", name, floor(left / 60), floor(left % 60))
-			end
-		end
-	end
-	local w = ScrW()
-	for i, entry in ipairs(Aggro) do
-		local tw = Measure("PB_Score", entry.Label)
-		Text(entry.Label, w - tw - 24, 24 + (i - 1) * 24, entry.Col.r, entry.Col.g, entry.Col.b, 255)
-	end
-end
-
 local function DrawRadio(now)
 	for i = #Radio, 1, -1 do if now > Radio[i].Exp then table.remove(Radio, i) end end
 	local count = #Radio
@@ -691,8 +660,5 @@ hook.Add("HUDPaint", "PB_Hud", function()
 	DrawAlarm(now)
 	if HudUnits:GetBool() then DrawUnits() end
 	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
-	if HudIntel:GetBool() then
-		DrawRadio(now)
-		DrawAggro(now)
-	end
+	if HudIntel:GetBool() then DrawRadio(now) end
 end)

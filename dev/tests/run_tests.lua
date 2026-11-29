@@ -1306,12 +1306,12 @@ do
 	Check(#P5 == 2 and R5 == true, "war: on a tiny map the spacing relaxes instead of failing")
 	Check(#NC.PickSpots({}, { { x = 0, y = 0 } }, {}) == 0, "war: no candidates, no crash")
 
-	-- auto difficulty never leaves 2..4, needs two readings, has a cooldown
-	local St, Dif = {}, 3
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 3, "diff: one strong reading changes nothing")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 2, "diff: two strong readings ease a winner by one")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 2, "diff: cooldown and the floor hold")
-	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 2, "diff: never below Regular")
+	-- auto difficulty never leaves 3..4, needs two readings, has a cooldown
+	local St, Dif = {}, 4
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 4, "diff: one strong reading changes nothing")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 3, "diff: two strong readings ease a winner by one")
+	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 3, "diff: cooldown and the floor hold")
+	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 3, "diff: never below Veteran")
 	local S2, D2 = {}, 3
 	for T = 0, 3000, 30 do D2 = NC.AdaptDifficulty(S2, D2, -0.9, T) end Check(D2 == 4, "diff: a loser is sharpened up to Ace and no further")
 	local S3, D3 = {}, 3
@@ -1375,20 +1375,6 @@ do
 		end
 		local h = io.open(Root .. "README.md", "rb") local readme = h:read("*a") h:close()
 		Check(n == 0 and not readme:find("attributed to the base's placer", 1, true), "bases: no unused record of the placing player (" .. n .. ")")
-	end
-	do -- what a player with no side is told: true for the server's settings (pb_armed_hostile 1, the default, makes a
-		-- neutral player's armed ACF vehicle a target, so "nobody shoots you unless you attack" is only true on foot)
-		local foot, armed, all = NC.NeutralStance(false, false), NC.NeutralStance(false, true), NC.NeutralStance(true, true)
-		Check(foot:find("unless you attack", 1, true) ~= nil and not foot:find("vehicle", 1, true), "stance: with armed vehicles left alone, only attacking provokes")
-		Check(armed:find("on foot", 1, true) ~= nil and armed:find("armed ACF vehicle", 1, true) ~= nil, "stance: by default an armed ACF vehicle is a target and the player is told")
-		Check(all:find("everyone without a side", 1, true) ~= nil and NC.NeutralStance(true, false) == all, "stance: pb_players_hostile 1 says everyone is a target")
-		local n = 0
-		for _, f in ipairs({ "sv_war.lua", "sv_net.lua", "cl_menu.lua" }) do
-			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
-			for _ in s:gmatch("[Nn]obody shoots you unless you attack them") do n = n + 1 end
-			for _ in s:gmatch("ignore you until you attack them") do n = n + 1 end
-		end
-		Check(n == 0, "stance: no message promises safety without the armed-vehicle rule (" .. n .. " left)")
 	end
 	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
@@ -2191,7 +2177,7 @@ end
 
 -- Vehicle style genome (VEHICLE_GEN.md G1): the port gives the prototype's control points for every school at every tier
 -- (dev/tests/style_fixture.lua, generated from the prototype), and a mix is a plausible, repeatable design.
-dofile(Root .. "lua/pb/sv_style.lua")
+dofile(Root .. "lua/pb/dev/sv_style.lua")
 do
 	local Style = PB.Style
 	local Fixture = dofile(Root .. "dev/tests/style_fixture.lua")
@@ -2259,7 +2245,7 @@ do
 end
 
 -- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
-dofile(Root .. "lua/pb/sv_mount.lua")
+dofile(Root .. "lua/pb/dev/sv_mount.lua")
 do
 	local Mount = PB.Mount
 	local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -2367,7 +2353,7 @@ do
 end
 
 -- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
-dofile(Root .. "lua/pb/sv_layout.lua")
+dofile(Root .. "lua/pb/dev/sv_layout.lua")
 do
 	local Style, Layout = PB.Style, PB.Layout
 	local function Names(parts)
@@ -2559,7 +2545,7 @@ end
 
 -- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
 -- the volume its cross-sections say.
-dofile(Root .. "lua/pb/sv_plates.lua")
+dofile(Root .. "lua/pb/dev/sv_plates.lua")
 -- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
 do
 	local Plates = PB.Plates
@@ -2679,7 +2665,7 @@ end
 
 -- Slabs (VEHICLE_GEN.md G8, step 2): plates thickened inward with mitred corners, packed into custom props that a
 -- starfall_prop dupe accepts.
-dofile(Root .. "lua/pb/sv_slabs.lua")
+dofile(Root .. "lua/pb/dev/sv_slabs.lua")
 do
 	local Style, Layout, Plates, Slabs = PB.Style, PB.Layout, PB.Plates, PB.Slabs
 	local ratios, backwards, tooClose, outOfRange, tooManyProps, overfullProp, mixedProp = {}, 0, 0, 0, 0, 0, 0
@@ -2758,7 +2744,7 @@ do
 end
 
 -- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
-dofile(Root .. "lua/pb/sv_chassis.lua")
+dofile(Root .. "lua/pb/dev/sv_chassis.lua")
 Check(PB.Chassis.GROUND == PB.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
 do
 	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
@@ -2914,8 +2900,8 @@ do
 end
 
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
-dofile(Root .. "lua/pb/sv_look.lua")
-dofile(Root .. "lua/pb/sv_kit.lua")
+dofile(Root .. "lua/pb/dev/sv_look.lua")
+dofile(Root .. "lua/pb/dev/sv_kit.lua")
 do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
 	local underRated, lastTorque, shrinking = 0, 0, 0
 	for tier = 0, 3 do
@@ -3069,7 +3055,7 @@ do
 end
 
 -- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
-dofile(Root .. "lua/pb/sh_marks.lua")
+dofile(Root .. "lua/pb/dev/sh_marks.lua")
 do
 	local Style, Layout, Plates, Marks = PB.Style, PB.Layout, PB.Plates, PB.Marks
 	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0

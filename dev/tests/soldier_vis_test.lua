@@ -101,20 +101,7 @@ return function(check, root)
 	local aim = PB.SoldierAim(l, 60, Vector(60, 0, 0))
 	check(aim.y <= 50, "soldier steer: before a corner it aims short, not across it (aim " .. aim.x .. "," .. aim.y .. ")")
 
-	-- Faked walk: an unwatched soldier steps along its path at its speed, faces along it and stops at the end.
-	local placed, faced
-	local path = { GetCursorPosition = function() return 0 end, GetLength = function() return 1000 end,
-		GetPositionOnPath = function(_, d) return Vector(d, 0, 0) end }
-	local walker = setmetatable({ GoalRun = false, SetPos = function(_, p) placed = p end, SetAngles = function(_, a) faced = a end,
-		loco = { SetVelocity = function() end } }, { __index = e })
-	local stopped = 0
-	walker.FakeStop = function() stopped = stopped + 1 end
-	walker:FakeWalk(10, path)
-	walker:FakeWalk(10.5, path)
-	check(placed and math.abs(placed.x - 55) < 1 and faced and math.abs(faced.y) < 0.01, "soldier lod: a faked walk moves 110 u/s along the path, facing along it")
-	walker.GoalRun = true
-	for t = 12, 20 do walker:FakeWalk(t, path) end
-	check(stopped == 1 and placed.x == 1000, "soldier lod: a faked walk ends at the path's end")
+	check(e.FakeWalk == nil, "soldier lod: unseen soldiers walk on the engine (no faked walk: it floated or sank them)")
 
 	local poses = {}
 	local bot = setmetatable({ AimYaw = 1, AimPitch = 2, AimYawMin = -60, AimYawMax = 60, AimPitchMin = -45, AimPitchMax = 45,
