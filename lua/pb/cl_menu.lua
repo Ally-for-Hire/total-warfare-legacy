@@ -898,7 +898,6 @@ local function BuildTuning(page, panels)
 	Server(infantry, "max_npcs", "Infantry on the map at once")
 
 	local performance = Card(scroll, "Performance", "shortcuts are opt-in")
-	Server(performance, "fake_drive_unseen", "Skip physics for unseen vehicles", "Vehicles nobody can see are moved by PB; seen ones always use physics")
 	Server(performance, "render_trim", "Hide props under visual meshes", "Faster; a badly built dupe can lose visible parts")
 
 	local hudCard = Card(scroll, "HUD and sound", "just for you")

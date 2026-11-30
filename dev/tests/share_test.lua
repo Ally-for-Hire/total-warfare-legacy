@@ -55,24 +55,24 @@ return function(check, root)
 	a.GetPoints = function() return 0 end
 	local recycled, picked, all, rival = 0, nil, {}, {}
 	local function Recycle(u) recycled, picked = recycled + 1, u.Tag u.Alive = false end
-	local function Fresh(dormant)
+	local function Fresh()
 		all, rival, b.N = {}, {}, 0
-		for i = 1, 4 do all[i] = { Alive = true, Dormant = dormant and i > 1, Pos = Vector(i, 0, 0), Recycle = Recycle, Tag = i } end
+		for i = 1, 4 do all[i] = { Alive = true, Pos = Vector(i, 0, 0), Recycle = Recycle, Tag = i } end
 	end
 	local function Mine() local o = {} for _, u in ipairs(all) do if u.Alive then o[#o + 1] = u end end return o end
 	PB.Units.All = function() local o = Mine() for _, r in ipairs(rival) do o[#o + 1] = r end return o end
 	local near = math.huge
 	PB.Units.NearestHuman2 = function() return near end
 	local s = { Stats = {}, Pending = 0 }
-	Fresh(true)
+	Fresh()
 	cmd.Reassign(a, s, Mine(), 100)
-	check("yield: an over-share base hands back one dormant unit", recycled == 1 and s.Stats.Yielded == 1)
+	check("yield: an over-share base hands back one calm unit", recycled == 1 and s.Stats.Yielded == 1)
 	cmd.Reassign(a, s, Mine(), 100)
 	check("yield: none again while the freed slot is unfilled", recycled == 1)
 	rival[1], b.N = { Alive = true }, 1
 	cmd.Reassign(a, s, Mine(), 101)
 	check("yield: once the rival fills it and is still starved, the next goes at once", recycled == 2)
-	Fresh(true)
+	Fresh()
 	near = 100 * 100
 	cmd.Reassign(a, s, Mine(), 200)
 	check("yield: never a unit a player is near", recycled == 2)
@@ -87,12 +87,12 @@ return function(check, root)
 	-- War vehicles are rarely asleep (live ws71 gm_construct, 900 s: Crimson yielded twice; Azure, under its share, sat on
 	-- 1646 supply with two vehicles): with none dormant, a calm one (Quota.Calm) is handed back, never one in a fight.
 	cap = 4
-	Fresh(false)
+	Fresh()
 	for _, u in ipairs(all) do u.Target = {} end
 	all[3].Target = nil
 	cmd.Reassign(a, s, Mine(), 500)
 	check("yield: with none asleep, a calm unit is handed back", recycled == 3 and picked == 3)
-	Fresh(false)
+	Fresh()
 	for _, u in ipairs(all) do u.Target = {} end
 	cmd.Reassign(a, s, Mine(), 600)
 	check("yield: never a unit in a fight", recycled == 3)
@@ -104,7 +104,7 @@ return function(check, root)
 	-- handed a slot back and bought it again itself, seven times in 600 s): it never yields that slot, and holds no more.
 	local savedHot = q.HotBonus
 	q.HotBonus = function(base) return base == a and 1 or 0 end
-	Fresh(false)
+	Fresh()
 	all[4].Alive, rival, b.N = false, { { Alive = true } }, 1
 	local before = recycled
 	cmd.Reassign(a, s, Mine(), 700)

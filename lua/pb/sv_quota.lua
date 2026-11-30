@@ -57,16 +57,15 @@ function Q.MostHeld(base)
 	return true
 end
 
--- Giving a slot up (the commander's Reassign): the vehicle that goes is the least useful one, asleep first, else the
--- cheapest calm one (asleep, or no target and no standing threat, Units.Threatened: live, war units are
--- rarely asleep). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
+-- Giving a slot up (the commander's Reassign): the vehicle that goes is the cheapest calm one (no target and no standing
+-- threat, Units.Threatened). Upgrades: a base at its cap with at least UPGRADE_RICH supply (about a minute of income short of the
 -- 2500 ceiling, where income is lost) trades one for the best it can afford when that costs UPGRADE_GAIN times more.
 Q.UPGRADE_RICH, Q.UPGRADE_GAIN = 1500, 1.5
 function Q.Calm(unit, now)
-	return unit.Dormant or not unit.Target and not PB.Units.Threatened(unit, now)
+	return not unit.Target and not PB.Units.Threatened(unit, now)
 end
 --- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
---- squared distance), priced at most MaxP (PriceOf(entry); nil: any), asleep before awake, then cheapest; with Keep,
+--- squared distance), priced at most MaxP (PriceOf(entry); nil: any), cheapest first; with Keep,
 --- never the last live vehicle.
 function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep)
 	local alive, best, bestPrice = 0
@@ -75,8 +74,7 @@ function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep
 			alive = alive + 1
 			if not unit.Inserted and Q.Calm(unit, now) then
 				local price = unit.Entry and priceOf(unit.Entry) or 0
-				local rank = unit.Dormant and price - 1e6 or price
-				if (not maxPrice or price <= maxPrice) and (not bestPrice or rank < bestPrice) and unit.Pos and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, rank end
+				if (not maxPrice or price <= maxPrice) and (not bestPrice or price < bestPrice) and unit.Pos and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, price end
 			end
 		end
 	end

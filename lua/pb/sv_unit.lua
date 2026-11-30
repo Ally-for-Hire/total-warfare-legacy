@@ -99,7 +99,6 @@ local FLIP_MARK, FLIP_MARK_R = 6, 300
 local AVOID_SIDES, WALL_WET_PENALTY = { 40, -40 }, 0.1 -- steer-off sides (degrees); a side ending in water counts a tenth -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
-local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
@@ -187,18 +186,7 @@ function Unit:DriveStep(now)
 		end
 	end
 	self:Drive(now)
-	-- Faked drive (sv_fakedrive.lua, pb_fake_drive_unseen): PB moves the vehicle from the same drive commands while no
-	-- human can see it; otherwise the AIO drives it on physics. Taken over once its drive kind is known, handed back when
-	-- it is seen.
-	local fakeDrive = PB.FakeDrive
-	local fake = fakeDrive and fakeDrive.Enabled and self.Pos and fakeDrive.Enabled(self, now)
-	if self.Fake then
-		if fake then self:FakeStep(now) else self:FakeEnd() end
-	elseif fake and self.Wheeled ~= nil and self:FakeBegin(now) then
-		self:FakeStep(now)
-	else
-		self:AIO("ProcessDrivetrain", now, self.T)
-	end
+	self:AIO("ProcessDrivetrain", now, self.T)
 end
 
 function Unit:Fast(now)
@@ -792,8 +780,8 @@ end
 --- An engine death also names the drivetrain state (Unit:DriveWhy: ACF's disable reason, fuel, broken links).
 local ENGINE_DEATH = { immobile = true, knocked_out = true }
 function Unit:DeathLog(now)
-	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
-		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.AtHome == true)))
 	if ENGINE_DEATH[self.DeathWhy] then MsgN("[PB-death]   drive: " .. self:DriveWhy()) end
 	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
 end
@@ -841,7 +829,7 @@ end
 --- 30-79 km/h.
 local TIP_FALL, TIP_HIT, TIP_MIN, TIP_SHARE, TIP_FLOOR = 100, 2, 20, 0.75, 12
 function Unit:LearnTip(now)
-	if self.Fake or not self.PreFlipZ or not self.Pos then return end
+	if not self.PreFlipZ or not self.Pos then return end
 	if self.PreFlipZ - self.Pos.z > TIP_FALL then return end
 	if (self.LastHit or 0) > 0 and now - self.LastHit < TIP_HIT then return end
 	local kmh = (self.PreFlipV or 0) * KMH
@@ -862,20 +850,11 @@ function Unit:TurnCap(tight)
 	return tip and tip < cap and tip or cap
 end
 
---- Holding, hull-down, break contact, and going dormant when calm.
+--- Holding, hull-down and break contact.
 function Unit:SlowCalm(now)
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
-
 	self:BreakContact(now)
-
-	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep).
-	if self:CanSleep(now) then
-		self.CalmSince = self.CalmSince or now
-		if now - self.CalmSince >= SLEEP_AFTER then self:Sleep(now) end
-	else
-		self.CalmSince = nil
-	end
 end
 
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
@@ -910,8 +889,6 @@ end
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
-	if self.Fake then self:FakeEnd() end -- a faked drive's wreck falls on physics too
-	if self.Dormant then self:Unfreeze() self.Dormant = false end -- a wreck falls and burns like any other
 	self.Alive = false
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
@@ -985,8 +962,6 @@ function Units.SlowAll(now)
 		if not unit then
 		elseif not unit.Activated then
 			if now >= unit.ActivateAt then Step(unit, unit.Activate, now) end
-		elseif unit.Dormant then
-			if now >= unit.NextSlow then unit.NextSlow = now + SLEEP_SENSE Step(unit, unit.DormantSlow, now) end
 		else
 			Step(unit, unit.Slow, now)
 		end
@@ -997,7 +972,7 @@ function Units.FastAll(now)
 	local list = Units.List
 	for i = #list, 1, -1 do
 		local unit = list[i]
-		if unit and unit.Activated and unit.Alive and not unit.Dormant then Step(unit, unit.Fast, now) end
+		if unit and unit.Activated and unit.Alive then Step(unit, unit.Fast, now) end
 	end
 end
 
@@ -1005,7 +980,7 @@ function Units.DriveAll(now)
 	local list = Units.List
 	for i = #list, 1, -1 do
 		local unit = list[i]
-		if unit and unit.Activated and unit.Alive and not unit.Dormant then Step(unit, unit.DriveStep, now) end
+		if unit and unit.Activated and unit.Alive then Step(unit, unit.DriveStep, now) end
 	end
 end
 
@@ -1022,7 +997,7 @@ end, nil, "Remove every live PB vehicle (admins).")
 -- alone, so each part is loaded here when its symbol is missing (spawn first: stall reads Units.K.DRIVE_TEST). A guard
 -- must test a symbol new with its file, not a method an older version left in memory (Slow calls Units.DepotsOn).
 if not Units.Create and include then include("pb/sv_unit_spawn.lua") end
-if not Unit.Sleep and include then include("pb/sv_unit_dormancy.lua") end
+if not Unit.Right and include then include("pb/sv_unit_rescue.lua") end
 if not Units.LodStep and include then include("pb/sv_unit_render.lua") end
 if not Unit.Sense and include then include("pb/sv_unit_sense.lua") end
 if not Unit.Drive and include then include("pb/sv_unit_drive.lua") end

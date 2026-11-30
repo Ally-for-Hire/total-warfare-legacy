@@ -28,11 +28,11 @@ every vehicle:
 
 | Lane | Rate | What it does |
 |---|---|---|
-| Slow | 2 Hz | death and health checks, Sense (target choice), orders, stall classification, hull-down search, dormancy |
+| Slow | 2 Hz | death and health checks, Sense (target choice), orders, stall classification, hull-down search |
 | Fast | 10 Hz | turret aim (ComputeAim), fire checks (UpdateFire), guns, guidance, gear shifts |
 | Drive | 15 Hz | pose, steering decision (Drive), AIO drivetrain |
 
-Calm vehicles go **dormant** (frozen, engines and turrets off); that, righting and the unseen rescue live in `sv_unit_dormancy.lua` (Unit methods, loaded right after
+Righting a flipped vehicle and the unseen rescue live in `sv_unit_rescue.lua` (Unit methods, loaded right after
 `sv_unit.lua`). Ground height, water and nearest-human queries every vehicle file shares are in `sv_ground.lua`; render trim
 (`pb_render_trim`) in `sv_unit_render.lua`; sight, target choice (Sense), fire checks,
 ballistics, watching and overwatch in `sv_unit_sense.lua`; steering along the path (Unit:Drive, speed caps, input
@@ -42,7 +42,7 @@ guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the
 `sv_unit_stall.lua`; creation, activation and the per-dupe drive record (Units.Create, Unit:Activate, Units.Hull) in
 `sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the lane timers. `Unit:Slow` is a list of
 named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
-Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
+Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Righting and rescue freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
 spatial grid (`sv_grid.lua`). "What happened where" lives in one field of decaying weights on 256 u map cells, one
 channel per kind of event (`sv_field.lua`, `PB.Field`: `Deposit` writes, `At`/`Read` read by position, so both route

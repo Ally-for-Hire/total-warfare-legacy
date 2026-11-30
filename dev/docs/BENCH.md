@@ -11,10 +11,10 @@ Columns (per tick at 66 Hz): **Lua us** PB's own Lua time with mock overhead rem
 approximate: read trends); **calls** engine calls PB makes; **userdata** Vectors/Angles/trace results PB causes
 (what LuaJIT's atomic GC phase walks: dev/docs/PERF.md); **traces**; **AIO** controller calls; **tblKB/s** Lua table garbage;
 **ACFcall / ACFud** modelled ACF per-tick work PB's state controls (turret slew 5 Angles per active turret, engine
-think per active engine); **heldKB/u** PB memory per unit (noisy); **sleep** dormant of alive. The growth exponent
+think per active engine); **heldKB/u** PB memory per unit (noisy); **fight** vehicles with a target, of alive. The growth exponent
 between the smallest and largest size is the empirical complexity (1 linear, 2 quadratic).
 
-Scenarios: `park` (hold, out of sight), `park_awake` (dormancy off), `travel` (20000 u drive, nobody near), `travel_ghost`
+Scenarios: `park` (hold, out of sight), `travel` (20000 u drive, nobody near), `travel_ghost`
 (ghost travel on), `fight` (3000 u apart, firing); soldiers (real `pb_soldier.lua`, Think when due and BodyUpdate every
 tick; locomotion is engine work and not run): `soldiers_idle`, `soldiers_near` (a player among them: animation runs),
 `soldiers_fight`. Timing uses QueryPerformanceCounter (os.clock ticks once a millisecond on Windows).
@@ -103,8 +103,8 @@ as scoring all of them (dev/tests/sense_test.lua, 300 randomized trials). Fight 
 product is done in numbers: fight N=24 calls 49.2 -> 45.8, userdata 82.9 -> 72.6 per tick, shots unchanged (90 in 15 s).
 Park and travel armies are `FAR_GAP` (90000 u) apart: a vehicle with a real gun engages at any range it can see and
 the mock world is boundless with no cover, so at the old 30000 u both armies held each other as targets and `park`
-measured a standoff (0/16 asleep, 31 calls a tick) until 2026-11-22; the bench smoke now fails when park does not put
-every unit to sleep. Re-measured then, N = 16 per tick: park 0.5 calls, 3.2 us, 16/16 dormant; park_awake 13.5 calls,
+measured a standoff (0/16 asleep, 31 calls a tick) until 2026-11-22; the bench smoke now fails when a park unit has a
+target (until 2026-11-30: when park did not put every unit to sleep). Re-measured then, N = 16 per tick: park 0.5 calls, 3.2 us, 16/16 dormant; park_awake 13.5 calls,
 33 us; travel_ghost 17.7 calls, 3.1 us, 16/16 ghosts.
 The mock's LocalToWorld ignored an entity's own offset (a muzzle 60 u under its gun); fixed, so shots match.
 

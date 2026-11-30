@@ -16,7 +16,7 @@ for group, names in pairs({
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
-	perf = { "render_trim", "fake_drive_unseen", "unseen_rescue", "unit_sleep", "vnav" },
+	perf = { "render_trim", "unseen_rescue", "vnav" },
 	debug = { "debug_draw", "debug_record" },
 	maintenance = { "nav_source", "compat_patches" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
@@ -54,9 +54,7 @@ PB.CV = {
 	Resupply       = Var("resupply", 1, "1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire).", 0, 1),
 	ResupplyRadius = Var("resupply_radius", 600, "Radius (units) around a base's HQ that counts as its supply depot.", 100, 5000),
 	RenderTrim     = Var("render_trim", 0, "1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts.", 0, 1),
-	FakeUnseen     = Var("fake_drive_unseen", 1, "1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost); 0 = physics always.", 0, 1),
 	UnseenRescue   = Var("unseen_rescue", 1, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it.", 0, 1),
-	UnitSleep      = Var("unit_sleep", 1, "1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits).", 0, 1),
 	WreckTime      = Var("wreck_time", 6, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the PB Menu.", 0, 1),

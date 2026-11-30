@@ -103,7 +103,7 @@ also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map st
 - `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`). Short all-caps names inside functions are variables and
   camelCase too (`t0`, `npc`, `bp`); the few in-function constants are listed in `dev/tools/rename_locals.py` KEEP_CAPS.
 - `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
-  shared state), module tables and their fields (`PB.FakeDrive`, `FD.Model`, `self.FakeSet`), globals, and functions
+  shared state), module tables and their fields (`PB.Units`, `Units.Hull`, `self.Target`), globals, and functions
   that change things beyond what is passed in (methods, local functions).
 - `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
 

@@ -32,7 +32,6 @@ when it is out of date).
 | `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
-| `pb_fake_drive_unseen` | 1 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost); 0 = physics always. | lua/pb/sh_config.lua |
 | `pb_hot_zone` | 300 | 0 - 1800 | Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
@@ -56,7 +55,6 @@ when it is out of date).
 | `pb_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
 | `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
-| `pb_unit_sleep` | 1 | 0 - 1 | 1 = a parked vehicle with nothing to do freezes, stops its engines and turrets and thinks once a second (wakes on orders, targets, hits). | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
 | `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |
@@ -218,7 +216,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/pb/sv_brain.lua` | PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/pb/sv_campaign.lua` | Campaign: the war carries over map sessions. |
-| `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (sleep, righting, the unseen rescue, fake drive). |
+| `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/pb/sv_chips.lua` | Chip stripping. |
 | `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
 | `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
@@ -229,7 +227,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
-| `lua/pb/sv_fakedrive.lua` | Faked drive (pb_fake_drive_unseen): while no player can see it, PB moves a vehicle itself instead of letting VPhysics drive it, so it cannot... |
 | `lua/pb/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
 | `lua/pb/sv_fort.lua` | Fortifications: a side's held zones and its bases grow concrete cover. |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
@@ -266,10 +263,10 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/pb/sv_tick.lua` | The server tick, seen from PB: long work as coroutine jobs, the tick time the menu shows, and pb_status. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
-| `lua/pb/sv_unit_dormancy.lua` | Dormancy, righting and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
 | `lua/pb/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
 | `lua/pb/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
 | `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). |
+| `lua/pb/sv_unit_rescue.lua` | Righting and rescue: Unit methods (Units.Meta, sv_unit.lua) that move a whole vehicle by hand where no player sees it. |
 | `lua/pb/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
 | `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |
 | `lua/pb/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |
@@ -284,7 +281,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
 | `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
 | `lua/tests/pb/config.lua` | PB settings as the engine sees them: every Var in sh_config.lua is a registered pb_* convar whose default lies in its own bounds. |
-| `lua/tests/pb/fakedrive.lua` | Faked drive takeover with the engine's own LocalToWorld / WorldToLocal (the headless mock turns by yaw only): while PB moves a vehicle, every free... |
 | `lua/tests/pb/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
 | `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
 | `lua/tests/pb/soldier.lua` | PB soldiers against the engine and ACF: a pb_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |

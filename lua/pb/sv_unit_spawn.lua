@@ -7,9 +7,9 @@ local math_min, math_max, math_Clamp = math.min, math.max, math.Clamp
 local Units = PB.Units
 local Unit = Units.Meta
 
---- How each dupe drives, measured on real physics by its vehicles (Unit:LearnDrive): [dupe id] = { Vmax (u/s), Yaw
---- (pivot deg/s, tracked), BrakeDecel (u/s2), TurnRadius (u), Accel (low-speed u/s2), Climb (deg held) }. The corner planner of the next vehicle of that dupe
---- starts from it (Units.SeedHull) and fake drive moves it by it (FD.Learned is this table).
+--- How each dupe drives, measured on real physics by its vehicles (Unit:LearnDrive, Unit:LearnTip): [dupe id] =
+--- { BrakeDecel (u/s2), TurnRadius (u), TipKmh }. The corner planner of the next vehicle of that dupe starts from it
+--- (Units.SeedHull).
 Units.Hull = Units.Hull or {}
 function Units.HullFor(entry)
 	local id = entry and entry.ID
@@ -19,12 +19,12 @@ function Units.HullFor(entry)
 	return hull
 end
 -- Saved with the map's learned data (sv_persist). A field is read back only as a number inside what LearnDrive can write.
-local HULL_RANGE = { Vmax = { 1, 5000 }, Yaw = { 1, 720 }, BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, Accel = { 1, 3000 }, Climb = { 1, 60 }, TipKmh = { 12, 200 } }
+local HULL_RANGE = { BrakeDecel = { 50, 2000 }, TurnRadius = { 30, 2000 }, TipKmh = { 12, 200 } }
 local HULL_MAX = 512
 function Units.ExportHull()
 	local out = {}
 	for id, hull in pairs(Units.Hull) do
-		if next(hull) ~= nil then out[tostring(id)] = { Vmax = hull.Vmax, Yaw = hull.Yaw, BrakeDecel = hull.BrakeDecel, TurnRadius = hull.TurnRadius, Accel = hull.Accel, Climb = hull.Climb, TipKmh = hull.TipKmh } end
+		if next(hull) ~= nil then out[tostring(id)] = { BrakeDecel = hull.BrakeDecel, TurnRadius = hull.TurnRadius, TipKmh = hull.TipKmh } end
 	end
 	return out
 end
@@ -56,7 +56,7 @@ function Units.Create(base, entry, entList, controllers)
 		Id = Units.NextId, Base = base, Entry = entry, Ents = entList, Controllers = controllers,
 		Alive = true, Activated = false, Spawned = CurTime(), ActivateAt = CurTime() + 1.2,
 		Role = PB.Vehicles.Role(entry), Traits = PB.TypeTraits(PB.Vehicles.Role(entry)), Power = PB.Vehicles.Power(entry), Price = PB.Vehicles.Price(entry),
-		Diff = diff, NextFast = 0, NextSlow = 0, Health = 1, Errors = 0,
+		Diff = diff, Health = 1, Errors = 0,
 		Path = nil, PathIdx = 1, Order = nil, PWM = 0, Turning = false,
 		StuckTime = 0, StuckCount = 0, StuckTotal = 0, YieldTotal = 0, Why = "spawn", RouteTried = {}, RecoverUntil = 0, AvoidUntil = 0, AvoidBias = 0, YieldUntil = 0,
 		AimOffset = Vector(), AimOffsetTarget = Vector(), NextAimRoll = 0, NextLase = 0, NextMissile = 0,
@@ -215,7 +215,7 @@ function Unit:ReadPose(bp, now)
 	if self.PoseAt == now then return end
 	self.PoseAt = now
 	self.Pos = bp:GetPos()
-	self.Vel = self.Fake and self.FakeVel or bp:GetVelocity() -- a faked drive's parts are frozen: its speed is PB's
+	self.Vel = bp:GetVelocity()
 end
 
 --- Turrets on or off (an off turret is not slewed by ACF); ctrlTable: the controller table when self.T is not it (removal).

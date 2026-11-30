@@ -1,5 +1,5 @@
 -- World queries every vehicle file shares (no Unit state): ground height under a point, water at a point (cached per
--- cell: map water never moves), the nearest living human.
+-- cell: map water never moves), the nearest living human, whether a human could see a point.
 
 PB.Units = PB.Units or {}
 local Units = PB.Units
@@ -48,4 +48,29 @@ function Units.NearestHuman2(pos)
 		end
 	end
 	return nearest
+end
+
+local SeenData = { output = {}, mask = MASK_SOLID_BRUSHONLY }
+local SeenEnd = Vector()
+--- True when a living human could see the point (px, py, pz): within near2 of their eye always; within far2 when closer
+--- than open2 or inside their view cone (cosHalf: of its half-angle), with no world brush in between (one trace). Used by
+--- the unseen rescue (Unit:Rescue) and soldier animation (pb_soldier.lua).
+function PB.HumanSees(px, py, pz, near2, far2, cosHalf, open2)
+	for _, human in ipairs(player.GetHumans()) do
+		if human:Alive() then
+			local eye = human:EyePos()
+			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
+			local distSqr = dx * dx + dy * dy + dz * dz
+			if distSqr < near2 then return true end
+			if distSqr < far2 then
+				local aim = human:GetAimVector()
+				if distSqr < open2 or (aim.x * dx + aim.y * dy + aim.z * dz) > cosHalf * math.sqrt(distSqr) then
+					SeenEnd:SetUnpacked(px, py, pz)
+					SeenData.start, SeenData.endpos = eye, SeenEnd
+					if not util.TraceLine(SeenData).Hit then return true end
+				end
+			end
+		end
+	end
+	return false
 end

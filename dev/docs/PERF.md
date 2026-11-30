@@ -41,7 +41,8 @@ the owner stopped the session). Run it next time.
 
 ## What PB does
 
-**Dormancy** (`pb_unit_sleep 1`, `Unit:Sleep` in sv_unit_dormancy.lua). A vehicle holding (or without an order) with no target,
+**Dormancy** (removed 2026-11-30 with fake drive and `pb_unit_sleep` / `pb_fake_drive_unseen`: every vehicle runs its
+lanes on physics). A vehicle holding (or without an order) with no target,
 no threat or hit for 15 s, not moving, upright and dry for 3 s goes dormant: its free physical parts are frozen (no
 VPhysics), engines off (no ACF `CalcRPM` think, no idle sound), turrets off (no slew), PB skips its aim, fire and drive
 lanes (no AIO calls), and it looks around once a second. A new order, a target, a threat, damage to any part or being
@@ -62,7 +63,7 @@ ground (where it is, else the nearest clear route waypoint), 6 u above its suspe
 **Awake vehicles.** Calm turrets (no target, no standing threat: Units.Threatened) rest forward at 2 Hz instead of 10 Hz; the AIO gun
 handler runs only while a trigger is held and once after release; health (part masses: hundreds of C calls) is re-read
 after a hit, while settling or every 4 s instead of every 0.5 s; target sensing uses pooled candidates (no tables or
-closures per call); chip bindings skip dormant vehicles.
+closures per call).
 
 **Load governor** (removed 2026-11-30 with the scheduler; `sv_governor.lua` now only sizes the war). Every 20 s the server's own tick intervals are judged:
 overloaded when over 10 % of ticks ran over 50 ms (a felt hitch: tick gaps come batched at ~30 ms on listen servers and on a dedicated Windows srcds alike) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
@@ -87,9 +88,7 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
 
 ## Checking it live
 
-`pb_live 1`, then read `report.json`: `Sleep` (sleeps, wakes by reason, ghosts) and per unit `Dormant`, `SleptS`,
-`Ghost`. Tick health and `PB.AvgMs` should drop when vehicles are parked. `pb_unit_sleep 0` / `1` is the A/B switch;
-`pb_ghost_travel 1` turns ghosts on.
+`pb_live 1`, then read `report.json`: `Rescue` (rescued, righted and relocated vehicles) and the server tick time.
 
 - (Removed 2026-11-30 with the scheduler.) Where the average goes: `PB.Sched.Stats.Spent` kept running ms per scheduler task, `units` (the unit pump) and
   `job:<name>`; swarm and selftest runs write it to result.json as `sched_spent` with `sched_ticks`, so ms per tick of

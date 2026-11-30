@@ -7,15 +7,13 @@ return function(check, root)
 	check(type(q.Victim) == "function" and q.UPGRADE_RICH and q.UPGRADE_GAIN and q.UpgradeVictim == nil, "upgrade: one victim rule, Quota.Victim")
 	if type(q.Victim) ~= "function" then return end
 	local now = 1000
-	local function u(price, calm) return { Alive = true, Dormant = false, ThreatTime = calm and 0 or now - 2, Pos = Vector(0, 0, 0),
+	local function u(price, calm) return { Alive = true, ThreatTime = calm and 0 or now - 2, Pos = Vector(0, 0, 0),
 		ThreatPt = Vector(100, 0, 0), ThreatSpot = Vector(0, 0, 0), ThreatBy = false, Entry = { P = price } } end
 	local mine = { u(150, false), u(400, true), u(200, true) }
 	local function price(e) return e.P end
 	local far, near = function() return 1e12 end, function() return 1 end
 	check(q.Victim(mine, now, price, far, 9e6, 600 / q.UPGRADE_GAIN) == mine[3], "upgrade: the cheapest calm vehicle goes, not one under threat")
-	mine[1].ThreatTime, mine[1].Dormant = now - 2, true
-	check(q.Victim(mine, now, price, far, 9e6, 600 / q.UPGRADE_GAIN) == mine[1], "upgrade: an asleep vehicle is calm")
-	mine[1].Dormant, mine[3].Target = false, {}
+	mine[3].Target = {}
 	check(q.Victim(mine, now, price, far, 9e6, 600 / q.UPGRADE_GAIN) == mine[2], "upgrade: never one with a target")
 	mine[3].Target = nil
 	check(q.Victim(mine, now, price, far, 9e6, 250 / q.UPGRADE_GAIN) == nil, "upgrade: none unless the better one costs UPGRADE_GAIN times more")

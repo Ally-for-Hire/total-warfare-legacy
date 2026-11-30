@@ -21,7 +21,7 @@ S.TASK_GUNS, S.TASK_REACH, S.TASK_SMOKERS, S.SMOKE_REACH, S.NADE_REACH = 4, 7000
 function S.Pick(base, pos, units, n, reach, want)
 	local out, r2 = {}, reach * reach
 	for _, u in ipairs(units) do
-		if u.Alive and u.Pos and u.Base == base and not u.Fake and want(u) then
+		if u.Alive and u.Pos and u.Base == base and want(u) then
 			local d = (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2
 			if d < r2 then out[#out + 1] = u u.PickD = d end
 		end

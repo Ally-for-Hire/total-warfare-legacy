@@ -66,7 +66,6 @@ function Unit:SetOrder(order, force)
 	local goalPos = order and order.Pos
 	if goalPos then order.Goal = goalPos end
 	if goalPos and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(goalPos) or goalPos end
-	if self.Dormant then self:WakeUp("order") end
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
 	self.Arrived = false

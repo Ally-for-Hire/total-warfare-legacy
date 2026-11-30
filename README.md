@@ -188,9 +188,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
-- **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), vehicles nobody can see are moved without physics (`pb_fake_drive_unseen`) and, stuck, carried on
-  to the next clear spot of their route (`pb_unseen_rescue`), calm
+- **Weighing little (dev/docs/PERF.md):** stuck vehicles nobody can see are carried on to the next clear spot of their
+  route (`pb_unseen_rescue`) instead of re-pasted, calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
 

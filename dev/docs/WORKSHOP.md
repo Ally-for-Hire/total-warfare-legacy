@@ -46,7 +46,7 @@ a countdown while an army is hostile to you. Colour-blind palette, size slider, 
 Measured in a real game (gm_construct, 12 PB vehicles fighting, other addons loaded):
 [list]
 [*]PB's own work: about [b]0.05 ms per server tick[/b] once the armies are out (about 4 microseconds per vehicle).
-[*]Parked vehicles go dormant; one spatial grid answers every "who is near" question.
+[*]Stuck vehicles nobody can see are carried on instead of re-pasted; one spatial grid answers every "who is near" question.
 [*]Vehicles are built over many ticks, not at once. Single ACF parts can still take 30-60 ms to create (that work is
 inside ACF), so a build can show the odd short hitch.
 [*]PB garbage in steady play: about 26 KB per second.

@@ -437,7 +437,7 @@ dofile(Root .. "lua/pb/sv_carry.lua")
 dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
 dofile(Root .. "lua/pb/sv_unit_spawn.lua")
-dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+dofile(Root .. "lua/pb/sv_unit_rescue.lua")
 dofile(Root .. "lua/pb/sv_unit_render.lua")
 dofile(Root .. "lua/pb/sv_unit_sense.lua")
 dofile(Root .. "lua/pb/sv_unit_drive.lua")
@@ -1250,7 +1250,7 @@ do
 	local P = Find(With("HasSweps", false), "no_sweps")
 	do -- review P1-2: one turret switch (Unit:SetTurrets), like SetEngines
 		local n = 0
-		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_dormancy.lua" }) do
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_rescue.lua" }) do
 			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch('"Turrets", function%(turret%) turret:TriggerInput%("Active"') do n = n + 1 end
 		end
@@ -1308,7 +1308,7 @@ do
 	end
 	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
 		local n, where = 0, ""
-		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua", "sv_fakedrive.lua" }) do
+		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua" }) do
 			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch("0%.09144") do n, where = n + 1, where .. " " .. f end
 		end
@@ -1327,7 +1327,7 @@ do
 		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
 		local unit = ""
-		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_dormancy.lua", "sv_unit_tactics.lua", "sv_fakedrive.lua" }) do
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_rescue.lua", "sv_unit_tactics.lua" }) do
 			h = io.open(Root .. "lua/pb/" .. f, "rb") unit = unit .. h:read("*a") h:close()
 		end
 		local Listed, Unlisted = {}, nil
@@ -1714,7 +1714,6 @@ dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/missile_spec_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hands_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/save_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hunt_test.lua")(Check, Root)

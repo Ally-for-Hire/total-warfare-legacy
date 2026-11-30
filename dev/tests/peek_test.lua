@@ -27,7 +27,7 @@ return function(check, root)
 	u.InHold = false
 	u:PeekStep(true)
 	check(u.PeekFrom == nil, "peek: only while holding")
-	for _, f in ipairs({ "sv_unit_sense.lua", "sv_unit_drive.lua", "sv_unit_dormancy.lua" }) do
+	for _, f in ipairs({ "sv_unit_sense.lua", "sv_unit_drive.lua", "sv_unit_rescue.lua" }) do
 		local src = io.open(root .. "lua/pb/" .. f):read("*a")
 		check(not src:find("PeekUntil", 1, true) and not src:find("LastPeek", 1, true), "peek: " .. f .. " has no peek timer")
 	end
