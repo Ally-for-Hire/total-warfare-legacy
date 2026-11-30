@@ -42,7 +42,7 @@ local function Link(g, a, b)
 	l[#l + 1] = b
 end
 
-local Yield = function() PB.Sched.Yield() end
+local Yield = function() PB.Yield() end
 
 Nav.SHORE_R = 128
 local ShoreP = Vector()
@@ -788,14 +788,14 @@ function Nav.SourceSetting()
 end
 
 function Nav.Build(force)
-	if PB.Sched.JobRunning("nav_build") then return end
+	if PB.JobRunning("nav_build") then return end
 	if Nav.Ready and not force then return end
 
 	local forced = Nav.SourceSetting()
 	local bases, builtFor = {}, {}
 	for _, b in ipairs(PB.ActiveBases()) do bases[#bases + 1] = b:GetPos() builtFor[b] = true end
 	Nav.BuiltFor = builtFor
-	PB.Sched.Job("nav_build", function()
+	PB.Job("nav_build", function()
 		local g
 		if forced == "auto" or forced == "navmesh" then
 			g = BuildFromNavmesh()
@@ -839,7 +839,7 @@ hook.Add("InitPostEntity", "PB_NavBuild", function() timer.Simple(4, function() 
 -- No usable graph yet (a map with neither navmesh nor nodes whose first grid found no ground): build again around the
 -- players and bases once there are some.
 timer.Create("PB_NavRetry", 10, 0, function()
-	if PB.Sched.JobRunning("nav_build") then return end
+	if PB.JobRunning("nav_build") then return end
 	if Nav.Ready then
 		if NeedsCover() then Nav.Build(true) end
 		return
@@ -974,11 +974,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 			iter = iter + 1
 			if iter > maxIter then Nav.LastIter = iter return end
 			if iter % 192 == 0 then
-				local stats, sysNow = Nav.Stats, SysTime()
-				if (sysNow - SliceT) * 1000 > stats.WorstSliceMs then stats.WorstSliceMs = (sysNow - SliceT) * 1000 end
-				local ticks = PB.Sched.Stats.Ticks
 				Yield() -- the shared scratch arrays are only touched by this job, so waiting mid-search is safe
-				if PB.Sched.Stats.Ticks ~= ticks then SliceT = SysTime() end -- it really yielded: a new slice starts
 				if Nav.Generation ~= gen0 then return end -- graph rebuilt underneath us
 			end
 
@@ -1096,7 +1092,7 @@ local function Simplify(ids, from, to, width)
 	return out
 end
 
--- Request queue (drained inside the scheduler budget by the nav_solve job) -------------------------------------
+-- Request queue (drained by the nav_solve job) -------------------------------------
 
 Nav.Queue = Nav.Queue or {}
 Nav.Stats = Nav.Stats or { Searches = 0, Fails = 0, Iter = 0, MaxIter = 0, WorstSliceMs = 0, WorstSearchMs = 0, TotalMs = 0 }
@@ -1108,7 +1104,7 @@ function Nav.Request(requester, from, to, avoid, callback, opts)
 		if Nav.Queue[i].Requester == requester then table.remove(Nav.Queue, i) end
 	end
 	Nav.Queue[#Nav.Queue + 1] = { Requester = requester, From = from, To = to, Avoid = avoid, Callback = callback, Opts = opts }
-	if not PB.Sched.JobRunning("nav_solve") then PB.Sched.Job("nav_solve", Nav.Drain) end
+	if not PB.JobRunning("nav_solve") then PB.Job("nav_solve", Nav.Drain) end
 end
 
 local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
@@ -1180,7 +1176,7 @@ function Nav.Drain()
 	end
 end
 
-PB.Sched.Every("nav_cache_flush", 30, PruneBad)
+timer.Create("PB_NavCacheFlush", 30, 0, function() if PB.CV.Enabled:GetBool() then PruneBad(CurTime()) end end)
 
 --- Synchronous helper for setup code (zone generation). Not for per-tick use.
 function Nav.Connected(a, b)

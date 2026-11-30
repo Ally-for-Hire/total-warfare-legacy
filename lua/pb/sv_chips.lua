@@ -143,11 +143,10 @@ function Chips.Drive(unit)
 	end
 end
 
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("chip_bindings", 0.1, function()
-		if not next(Chips.ByCtrl) then return end
-		for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
-			if not unit.Dormant then Chips.Drive(unit) end -- a dormant vehicle's inputs do not change
-		end
-	end)
-end
+timer.Create("PB_ChipBindings", 0.1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	if not next(Chips.ByCtrl) then return end
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		if not unit.Dormant then Chips.Drive(unit) end -- a dormant vehicle's inputs do not change
+	end
+end)

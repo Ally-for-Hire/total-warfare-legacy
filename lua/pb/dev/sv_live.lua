@@ -96,7 +96,7 @@ local function AskHooks(ply, seat)
 end
 
 function Live.Build(withHooks)
-	local schedStats = PB.Sched and PB.Sched.Stats or {}
+	local tickTime = PB.TickTime or {}
 	local function PatchState() -- patch registry: entry name -> true while our replacement is in its slot, else why not
 		local states = {}
 		for _, patchName in ipairs(PB.Patches and PB.Patches.Order or {}) do
@@ -107,9 +107,7 @@ function Live.Build(withHooks)
 	local report = {
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - Live.Since),
 		Tick = { N = Live.Ticks, AvgMs = Live.Ticks > 0 and Live.TickSum / Live.Ticks or 0, MaxMs = Live.TickMax, Over50 = Live.Over50, Over100 = Live.Over100 },
-		PB = { AvgMs = schedStats.AvgMs, PeakMs = schedStats.PeakMs, HeapKB = floor(collectgarbage("count")),
-			-- what the slow PB ticks (over 30 ms) spent their time on, and the GC steps that could not be split
-			Slow = schedStats.Slow, GcLong = schedStats.GcLong or 0, GcLongMaxMs = schedStats.GcLongMaxMs or 0, GcLongLast = schedStats.GcLongLast, GcCycles = schedStats.GcCycles or 0 },
+		PB = { TickAvgMs = tickTime.AvgMs, TickPeakMs = tickTime.PeakMs, HeapKB = floor(collectgarbage("count")), },
 		TeamKills = Live.TeamKills, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = PB.Units and PB.Units.Recycled or 0, GaveUp = PB.Units and PB.Units.GaveUp or 0,
@@ -125,7 +123,7 @@ function Live.Build(withHooks)
 			SoldiersUnseen = (function() local count = 0 for _, soldier in ipairs(ents.FindByClass("pb_soldier")) do if soldier.PB_Far then count = count + 1 end end return count end)(),
 			-- Soak gate (PLAN Phase 7): whole-server entity and hook counts and PB's own task count stay flat over hours.
 			Anim = PB.LiveAnim and PB.LiveAnim.Last or nil, -- broken animation a human could see (sv_live_anim.lua)
-			Ents = #ents.GetAll(), PBTasks = table.Count(PB.Sched.Tasks or {}),
+			Ents = #ents.GetAll(), PBJobs = table.Count(PB.Jobs or {}),
 			Hooks = (function() local count = 0 for _, hookTable in pairs(hook.GetTable()) do count = count + table.Count(hookTable) end return count end)(),
 		},
 		Paste = PB.Vehicles and PB.Vehicles.PasteStats and { Count = PB.Vehicles.PasteStats.Count, MaxMs = PB.Vehicles.PasteStats.MaxMs, Fallbacks = PB.Vehicles.PasteStats.Fallbacks,
@@ -133,7 +131,6 @@ function Live.Build(withHooks)
 	}
 	report.GiveUps = PB.Units and PB.Units.GiveUps or {}
 	report.Recycles = PB.Units and PB.Units.Recycles or {}
-	report.Gov = PB.Gov and { Scale = PB.Gov.Scale, Why = PB.Gov.LastWhy, Log = PB.Gov.Log } or nil
 	report.Sleep = PB.Units and { Sleeps = PB.Units.Sleeps or 0, Wakes = PB.Units.Wakes or {}, Rescued = PB.Units.Rescued or 0, Relocations = PB.Units.Relocations or 0 } or nil
 	report.Brain = PB.Brain and { Stats = PB.Brain.Stats, Last = { unpack(PB.Brain.Log or {}, 1, 10) } } or nil
 	report.Nav = { Source = PB.Nav.Source, Nodes = PB.Nav.Count, Lanes = PB.VNav and PB.VNav.Ready or false, LaneStats = PB.VNav and PB.VNav.Stats }
@@ -1496,10 +1493,8 @@ hook.Add("Tick", "PB_LiveHitch", function()
 	local heapDrop = HitchLastHeap and HitchLastHeap - heap or 0 -- a big drop inside one slow tick is the garbage collector's pause
 	HitchLastAt, HitchLastHeap = now, heap
 	if ms > HITCH_MS and ms < 20000 then
-		local schedStats = PB.Sched and PB.Sched.Stats or {}
 		table.insert(Live.Hitches, 1, { Ms = math.floor(ms), At = math.floor(CurTime()), Created = HitchCreated, Removed = HitchRemoved, AcfDamage = HitchAcfDamage,
-			Paste = PB.Paste and PB.Paste.Active and true or false, PBms = schedStats.LastMs and math.floor(schedStats.LastMs * 10) / 10 or nil,
-			Units = PB.Units and #PB.Units.List or 0, Ents = #ents.GetAll(), HeapMB = math.floor(heap / 1024), HeapDropMB = math.floor(heapDrop / 1024) })
+			Paste = PB.Paste and PB.Paste.Active and true or false, Units = PB.Units and #PB.Units.List or 0, Ents = #ents.GetAll(), HeapMB = math.floor(heap / 1024), HeapDropMB = math.floor(heapDrop / 1024) })
 		Live.Hitches[41] = nil
 	end
 	HitchCreated, HitchRemoved, HitchAcfDamage = 0, 0, 0

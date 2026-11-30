@@ -133,8 +133,35 @@ hook = {
 hook.Call = function(ev, _, ...) return hook.Run(ev, ...) end
 timer = {
 	Simple = function(d, fn) M.Timers[#M.Timers + 1] = { At = M.Now + d, Fn = fn } end,
-	Create = function() end, Remove = function() end, Exists = function() return false end,
+	Create = function(name, delay, reps, fn) M.Repeat[name] = { Delay = delay, Next = M.Now + delay, Reps = reps, Fn = fn } end,
+	Remove = function(name) M.Repeat[name] = nil end,
+	Exists = function(name) return M.Repeat[name] ~= nil end,
 }
+M.Repeat = M.Repeat or {}
+-- Errors from a timer or Tick hook are counted (M.Escapes, M.LastErr), as GMod reports them and carries on.
+M.Escapes = M.Escapes or 0
+local function Guarded(fn)
+	local ok, err = pcall(fn)
+	if not ok then M.Escapes, M.LastErr = M.Escapes + 1, err end
+end
+--- One server tick: due repeating timers, then every Tick hook, each in name order.
+function M.Tick()
+	local due = {}
+	for name, t in pairs(M.Repeat) do if M.Now >= t.Next then due[#due + 1] = name end end
+	table.sort(due)
+	for _, name in ipairs(due) do
+		local t = M.Repeat[name]
+		if t then
+			t.Next = M.Now + t.Delay
+			if t.Reps == 1 then M.Repeat[name] = nil end
+			Guarded(t.Fn)
+		end
+	end
+	local ids = {}
+	for id in pairs(M.Hooks.Tick or {}) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do local fn = M.Hooks.Tick[id] if fn then Guarded(fn) end end
+end
 function M.RunTimers()
 	local t = M.Timers
 	for i = #t, 1, -1 do

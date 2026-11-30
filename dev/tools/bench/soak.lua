@@ -17,7 +17,7 @@ local W = assert(loadfile(Here .. "world.lua"))(M)
 ErrorNoHaltWithStack, ErrorNoHalt = function() end, function() end
 PB = {}
 dofile(Root .. "lua/pb/sh_config.lua")
-for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/pb/" .. F) end
+for _, F in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/pb/" .. F) end
 PB.BasesHostile = function(a, b) return a ~= b end
 PB.PlayerHostileTo = function() return false end
 PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
@@ -50,7 +50,6 @@ dofile(Root .. "lua/pb/sv_unit_health.lua")
 dofile(Root .. "lua/pb/sv_unit_stall.lua")
 pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua")
 pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
-M.SetCV("pb_budget_ms", 50)
 M.Human(0, 60000)
 local Bases = { A = M.Ent("pb_base", { Faction = "A", PBState = { Stats = { Lost = 0, Kills = 0 } } }), B = M.Ent("pb_base", { px = 0, py = 3000, Faction = "B", PBState = { Stats = { Lost = 0, Kills = 0 } } }) }
 local Made = 0
@@ -62,7 +61,7 @@ local function Spawn(side)
 end
 for I = 1, Opt.n do Spawn(I % 2 == 1 and "A" or "B") end
 
-local Tick = M.Hooks.Tick.PB_Scheduler
+local Tick = M.Tick
 local Dt = 1 / 66
 local Samples = {}
 local NextSample, NextChurn = 60, 20
@@ -102,7 +101,7 @@ local Sizes = {
 	{ "Units.List", #PB.Units.List }, { "Brain.Store (deep)", Deep(PB.Brain.Store) }, { "Brain.Log", #PB.Brain.Log },
 	{ "Units.Route (deep)", Deep(PB.Units.Route) }, { "Units.Choke (deep)", Deep(PB.Units.Choke) }, { "Intel.ByBase (deep)", Deep(PB.Intel and PB.Intel.ByBase) },
 	{ "Units.Recycles", #(PB.Units.Recycles or {}) }, { "Grid.Ref", #PB.Grid.Ref }, { "Vehicles.Cache", Count(PB.Vehicles.Cache) },
-	{ "Units.LastRelease", Count(PB.Units.LastRelease) }, { "Sched.Tasks", Count(PB.Sched.Tasks) }, { "Sched.Stats (deep)", Deep(PB.Sched.Stats) },
+	{ "Units.LastRelease", Count(PB.Units.LastRelease) }, { "Timers", Count(M.Repeat) }, { "Jobs", Count(PB.Jobs) },
 }
 for _, S in ipairs(Sizes) do io.write(string.format("  %-22s %d\n", S[1], S[2])) end
 

@@ -236,39 +236,40 @@ if hook and hook.Add then
 		if PB.NotifySide then PB.NotifySide(unit.Base, "A veteran crew (" .. kills .. " kills) takes the new " .. tostring(unit.Entry and unit.Entry.Name or "vehicle") .. ".", Color(130, 230, 140)) end
 	end)
 end
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("squad_merge", Inf.MERGE_EVERY, function()
-		for _, pair in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(pair[1], pair[2]) end
-	end)
-	PB.Sched.Every("surrender", 2, function()
-		local players, now, squads = player.GetHumans(), CurTime(), Inf.Squads or {}
-		for _, squad in ipairs(squads) do
-			local ply = Inf.SurrenderTo(squad, players, now, PB.PlayerHostileTo)
-			local captor = ply and PB.PlayerBase and PB.PlayerBase(ply)
-			if not IsValid(captor) then
-				ply = nil
-				local captorSquad = Inf.SquadCaptor(squad, squads, now, PB.BasesHostile)
-				captor = captorSquad and captorSquad.Base
-			end
-			if IsValid(captor) then Inf.Surrender(squad, ply, captor) end
+timer.Create("PB_SquadMerge", Inf.MERGE_EVERY, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	for _, pair in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(pair[1], pair[2]) end
+end)
+timer.Create("PB_Surrender", 2, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local players, now, squads = player.GetHumans(), CurTime(), Inf.Squads or {}
+	for _, squad in ipairs(squads) do
+		local ply = Inf.SurrenderTo(squad, players, now, PB.PlayerHostileTo)
+		local captor = ply and PB.PlayerBase and PB.PlayerBase(ply)
+		if not IsValid(captor) then
+			ply = nil
+			local captorSquad = Inf.SquadCaptor(squad, squads, now, PB.BasesHostile)
+			captor = captorSquad and captorSquad.Base
 		end
-	end)
-	PB.Sched.Every("crew_home", 3, function()
-		for i = #(Inf.Squads or {}), 1, -1 do
-			local squad = Inf.Squads[i]
-			if squad and squad.Captive and IsValid(squad.Base) and squad.Pos and squad.Pos:DistToSqr(squad.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
-				local got = Inf.PRISONER_SUPPLY * #squad.Members
-				squad.Base:SetPoints(squad.Base:GetPoints() + got)
-				if squad.Captive ~= true and IsValid(squad.Captive) and PB.Campaign then PB.Campaign.Award(squad.Captive, "a") end
-				if PB.NotifySide then PB.NotifySide(squad.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
-				Inf.RemoveSquad(squad)
-			elseif squad and squad.Bailed and not squad.Captive and IsValid(squad.Base) then
-				squad.Base.PB_Crews = squad.Base.PB_Crews or {}
-				if Inf.CrewHome(squad.Base.PB_Crews, squad, squad.Base:GetPos()) then Inf.RemoveSquad(squad) end
-			end
+		if IsValid(captor) then Inf.Surrender(squad, ply, captor) end
+	end
+end)
+timer.Create("PB_CrewHome", 3, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	for i = #(Inf.Squads or {}), 1, -1 do
+		local squad = Inf.Squads[i]
+		if squad and squad.Captive and IsValid(squad.Base) and squad.Pos and squad.Pos:DistToSqr(squad.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
+			local got = Inf.PRISONER_SUPPLY * #squad.Members
+			squad.Base:SetPoints(squad.Base:GetPoints() + got)
+			if squad.Captive ~= true and IsValid(squad.Captive) and PB.Campaign then PB.Campaign.Award(squad.Captive, "a") end
+			if PB.NotifySide then PB.NotifySide(squad.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
+			Inf.RemoveSquad(squad)
+		elseif squad and squad.Bailed and not squad.Captive and IsValid(squad.Base) then
+			squad.Base.PB_Crews = squad.Base.PB_Crews or {}
+			if Inf.CrewHome(squad.Base.PB_Crews, squad, squad.Base:GetPos()) then Inf.RemoveSquad(squad) end
 		end
-	end)
-end
+	end
+end)
 
 --- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead): on clear ground outside the
 --- hull (Inf.ClearSpot), upright, with the movetype it boarded with.

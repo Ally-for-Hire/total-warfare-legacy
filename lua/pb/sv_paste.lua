@@ -570,7 +570,8 @@ function P.Step()
 end
 
 local StepTick = 0
-PB.Sched.Every("paste_step", 0, function()
+hook.Add("Tick", "PB_PasteStep", function()
+	if not PB.CV.Enabled:GetBool() then return end
 	StepTick = StepTick + 1
 	if P.Rest > 0 then P.Rest = P.Rest - 1 return end
 	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end

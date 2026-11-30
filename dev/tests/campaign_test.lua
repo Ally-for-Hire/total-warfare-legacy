@@ -4,10 +4,10 @@
 return function(check, root)
 	-- Only the pure parts are tested here: the module's game tasks stay unscheduled (the test world has no players or
 	-- sides for them).
-	local savedEvery = PB.Sched.Every
-	PB.Sched.Every = function() end
+	local savedCreate = timer.Create
+	timer.Create = function() end
 	dofile(root .. "lua/pb/sv_campaign.lua")
-	PB.Sched.Every = savedEvery
+	timer.Create = savedCreate
 	local camp = PB.Campaign
 	local function Base(name, zones, units, points)
 		return { Valid = true, GetFactionName = function() return name end, GetFactionColor = function() return Vector(1, 0, 0) end,

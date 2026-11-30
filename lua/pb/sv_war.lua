@@ -63,7 +63,7 @@ function War.Start(ply, args, fromPending)
 	local navOk = PB.Nav and PB.Nav.Ready
 	if not navOk and not fromPending then
 		Pending[ply] = { Args = args, Until = CurTime() + PENDING_TIMEOUT }
-		if PB.Nav and not PB.Sched.JobRunning("nav_build") then PB.Nav.Build() end
+		if PB.Nav and not PB.JobRunning("nav_build") then PB.Nav.Build() end
 		return Say(ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
 	end
 
@@ -94,7 +94,9 @@ hook.Add("PB_NavReady", "PB_WarPending", function()
 	end
 end)
 
-PB.Sched.Every("war_pending", 3, function(now)
+timer.Create("PB_WarPending", 3, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	for ply, pending in pairs(Pending) do
 		if not IsValid(ply) then Pending[ply] = nil
 		elseif now > pending.Until then
@@ -185,7 +187,9 @@ local function NewHot(now, last, bases)
 	end
 end
 
-PB.Sched.Every("war_director", 30, function(now)
+timer.Create("PB_WarDirector", 30, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	local bases = PB.ActiveBases()
 	local hotFor = PB.CV.HotZone and PB.CV.HotZone:GetFloat() or 0
 	if #bases < 2 or hotFor <= 0 then
@@ -256,7 +260,7 @@ local function TipTick()
 		end
 	end
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("war_tips", War.TIP_EVERY, TipTick) end
+timer.Create("PB_WarTips", War.TIP_EVERY, 0, function() if PB.CV.Enabled:GetBool() then TipTick(CurTime()) end end)
 
 if not War.Place and include then include("pb/sv_war_place.lua") end -- hot reload: placement and the problem list load with the war
 if not War.RunFix and include then include("pb/sv_problems.lua") end

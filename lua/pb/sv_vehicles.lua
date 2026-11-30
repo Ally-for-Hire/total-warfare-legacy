@@ -562,7 +562,7 @@ local function WarmParts(caches)
 				local key = isstring(entClass) and entClass .. "|" .. tostring(ent.Model)
 				if key and not warmed[key] and (pass == 2 or not warmed[entClass]) then
 					warmed[key], warmed[entClass] = true, true
-					local done, startTime = PB.Sched.Span("veh.warmpart"), SysTime()
+					local startTime = SysTime()
 					local ok, why = PB.Paste.WarmPart(ent, warmPos, Angle(0, 0, 0))
 					local ms, oldStat = (SysTime() - startTime) * 1000, V.WarmStats[entClass] -- per class: the worst model, or a failure
 					if not oldStat or ms > oldStat.Ms or not ok then
@@ -570,7 +570,6 @@ local function WarmParts(caches)
 					else
 						oldStat.N = oldStat.N + 1
 					end
-					done()
 					coroutine.yield()
 				end
 			end
@@ -588,9 +587,7 @@ function V.Warmup()
 	table.sort(ids)
 	V.WarmStats = {}
 	for _, id in ipairs(ids) do
-		local done = PB.Sched.Span("veh.decode")
 		local cache = V.Decode(V.Library[id])
-		done()
 		if cache then -- model precache loads from disk: yield between models once the tick budget is spent
 			caches[#caches + 1] = cache
 			local seen = {}
@@ -598,10 +595,8 @@ function V.Warmup()
 				local model = ent.Model
 				if isstring(model) and not seen[model] then
 					seen[model] = true
-					done = PB.Sched.Span("veh.precache")
 					if util.IsValidModel(model) then util.PrecacheModel(model) end
-					done()
-					PB.Sched.Yield()
+					PB.Yield()
 				end
 			end
 		end
@@ -610,7 +605,7 @@ function V.Warmup()
 	WarmParts(caches)
 end
 
-hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Sched.Job("veh_warmup", V.Warmup) end)
+hook.Add("InitPostEntity", "PB_VehicleWarmup", function() PB.Job("veh_warmup", V.Warmup) end)
 
 -- Paste statistics (probe field `paste`): MaxMs is the worst single server tick spent pasting, the hitch a player feels.
 local function Record(ms, job, mode)
@@ -637,11 +632,12 @@ V.PasterFails = V.PasterFails or 0
 V.PasterPausedUntil = V.PasterPausedUntil or 0
 V.RecordPaste = Record -- the AdvDupe2 dev harness records its pastes too
 
-PB.Sched.Every("vehicle_paste", 0.25, function(now)
+timer.Create("PB_VehiclePaste", 0.25, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	if #V.Queue == 0 or PB.Paste.Active or now < V.PasterPausedUntil then return end
-	if PB.Sched.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
-	if now - V.LastPaste < (PB.Gov and PB.Gov.SpawnInterval() or PB.CV.SpawnInterval:GetFloat()) then return end -- slower while the server lags
-	if PB.Sched.Stats.AvgMs > PB.CV.BudgetMs:GetFloat() * 1.5 then return end -- AI already busy; wait
+	if PB.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
+	if now - V.LastPaste < (PB.Gov and PB.Gov.SpawnInterval() or PB.CV.SpawnInterval:GetFloat()) then return end
 
 	-- Fairness: the base that pasted least recently goes first.
 	local pick, pickT = nil, math.huge

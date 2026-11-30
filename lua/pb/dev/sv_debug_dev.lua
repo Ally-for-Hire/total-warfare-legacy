@@ -11,7 +11,7 @@ local Command, Reply, FindBase = Dbg.Command, Dbg.Reply, Dbg.FindBase
 -- triggers only when the heap shrinks; those negative calls are left out, so the totals are what PB allocated.
 Command("pb_debug_alloc", "[seconds]", function(ply, args)
 	local secs = math.Clamp(tonumber(args[1]) or 20, 2, 120)
-	local sched, acc, restore = PB.Sched, {}, {}
+	local acc, restore = {}, {}
 	local function Wrap(name, get, set)
 		local orig = get()
 		if type(orig) ~= "function" then return end
@@ -27,9 +27,7 @@ Command("pb_debug_alloc", "[seconds]", function(ply, args)
 		end)
 		restore[#restore + 1] = function() set(orig) end
 	end
-	for name, task in pairs(sched.Tasks) do Wrap("task " .. name, function() return task.Fn end, function(f) task.Fn = f end) end
-	Wrap("unit pump", function() return sched.UnitPump end, function(f) sched.UnitPump = f end)
-	-- Vehicle methods (inclusive; shown alongside the pump that calls them).
+	-- Vehicle methods (inclusive).
 	local meta = PB.Units and PB.Units.Meta
 	if meta then
 		for _, methodName in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "UpdateFire", "ComputeAim", "ReadPose", "Classify", "AIO" }) do
@@ -171,7 +169,9 @@ local function CourseEnd(course, why)
 		summary.Dupe, summary.N, summary.Zone, why, summary.Arrived, tostring(summary.MedianS or "-"), summary.Stalls, summary.Water, summary.Recycled, summary.Killed, summary.Timeout, summary.Failed))
 end
 
-PB.Sched.Every("debug_course", 1, function(now)
+timer.Create("PB_DebugCourse", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	local course = Dbg.Course
 	if course and Dbg.CourseStep(course, now) then CourseEnd(course, "done") end
 end)

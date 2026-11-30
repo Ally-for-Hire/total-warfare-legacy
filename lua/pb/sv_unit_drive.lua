@@ -112,7 +112,6 @@ end
 function Unit:Drive(now)
 	self:LearnDrive(now)
 	local throttleFwd, turnLeft, throttleBack, turnRight, brake = false, false, false, false, false
-	self.DriveIdle = false
 	local baseplate = self.Baseplate
 	local speed = self.Vel:Length() * KMH
 	local fwd = self.Fwd or baseplate:GetForward() -- read once per step by Unit:DriveStep
@@ -163,12 +162,9 @@ function Unit:Drive(now)
 			turnLeft, turnRight = Steer(self, err, 12, nil, now)
 			if self.CanNeutral then throttleFwd = false else throttleFwd = turnLeft or turnRight end
 			brake = not (turnLeft or turnRight)
-			self.DriveErr = math_abs(err)
 		else
 			brake = true
-			self.DriveErr = 0
 		end
-		self.DriveIdle = brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
 		-- Holding is stopped on purpose: turning to face a threat is not travel, so it is never a stall. Before this the
 		-- wish to move left over from the drive stayed set, and the watchdog ran the unstick ladder on parked vehicles
 		-- (live stall log: why=hold / hulldown / overwatch / arrived) and recycled some.
@@ -177,10 +173,8 @@ function Unit:Drive(now)
 		local wp = self:Waypoint()
 		if now < (self.WallHoldUntil or 0) and self.PathPending then
 			brake = true -- the leg ahead went through a wall (Unit:WallAhead): wait for the new route instead of ramming
-			self.DriveErr = 0
 		elseif not wp then
-			brake = true
-			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
+			brake = true -- nowhere to go: nothing to steer
 		else
 			local tx, ty = wp.x - self.Pos.x, wp.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local dist = math_sqrt(tx * tx + ty * ty)
@@ -240,7 +234,6 @@ function Unit:Drive(now)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
-			self.DriveErr = absErr -- read by the pump's drive level of detail
 
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
 			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake

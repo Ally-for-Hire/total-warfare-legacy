@@ -68,8 +68,8 @@ object as self; re-adding a wrapper under such a key broke ACF crew in the owner
 profiled. `pb_debug_alloc [s]` counts PB's own garbage per scheduler task and the unit pump; `pb_debug_perf` prints PB's
 slow ticks with their spans and the incremental paste's worst ticks and slow parts.
 
-`python dev/tools/soak_live.py --minutes 120 --units 24 --restore "pb_max_units 4" "pb_governor 1"` is the PLAN Phase 7
-soak: it sets a test population (governor off), records the live report every 10 s to `data/pb_live/soak.csv` (units,
+`python dev/tools/soak_live.py --minutes 120 --units 24 --restore "pb_max_units 4"` is the PLAN Phase 7
+soak: it sets a test population, records the live report every 10 s to `data/pb_live/soak.csv` (units,
 soldiers, entities, hooks, PB tasks, heap, PB ms, tick health, recycles, pastes, errors) and restores the given settings
 at the end whatever happens; read the current values first. Do not edit PB's Lua during a soak (the game reloads it).
 

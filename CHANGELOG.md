@@ -3,6 +3,9 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,
+  the load governor and the far-vehicle slow lanes are gone, with `pb_budget_ms` and `pb_governor`. Vehicles step at
+  fixed rates; the menu's Systems page shows the server's tick time instead of PB's own cost.
 - Fewer settings: `pb_fake_drive`, `pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` are gone (unseen vehicles
   skip physics through `pb_fake_drive_unseen`, on by default). `pb_unseen_rescue` is now on: a stuck vehicle no player can see
   is carried to the next clear spot of its route instead of being re-pasted.

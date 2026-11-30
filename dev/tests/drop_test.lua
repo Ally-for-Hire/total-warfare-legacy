@@ -1,10 +1,10 @@
 -- Supply drops (sv_drop.lua): each new hot zone gets a crate; a side with a contender near it and no hostile one
 -- there claims it.
 return function(check, root)
-	local savedEvery = PB.Sched.Every
-	PB.Sched.Every = function() end
+	local savedCreate = timer.Create
+	timer.Create = function() end
 	dofile(root .. "lua/pb/sv_drop.lua")
-	PB.Sched.Every = savedEvery
+	timer.Create = savedCreate
 	local d = PB.Drop
 	local a, b, c = { Name = "A" }, { Name = "B" }, { Name = "C" }
 	local function Hostile(x, y) return not ((x == a and y == c) or (x == c and y == a)) and x ~= y end

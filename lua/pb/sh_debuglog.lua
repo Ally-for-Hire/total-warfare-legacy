@@ -110,7 +110,7 @@ function D.FormatEvent(slot, refTime)
 		tostring(slot.B or "-"):sub(1, 10), tostring(slot.M or ""))
 end
 
--- JSON encoder: bounded depth, cycle-safe, NaN/inf -> null, optional Yield() between chunks (for PB.Sched jobs) ------
+-- JSON encoder: bounded depth, cycle-safe, NaN/inf -> null, optional Yield() between chunks (for PB.Job jobs) ------
 
 local Esc = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
 local function Str(text) return '"' .. text:gsub('[%c"\\]', function(ch) return Esc[ch] or fmt("\\u%04x", ch:byte()) end) .. '"' end
@@ -298,9 +298,9 @@ end
 
 -- Invariants: Ctx is a plain snapshot built by sv_debug.lua; State persists between checks --------------------------
 -- Ctx = { Now, Units = { {Id, Alive, Ents, ValidEnts, Order, HasPath, PathPending} }, Bases = { {Name, Points} },
---         Orphans = n, SlowTasks = { name = count }, Sizes = { name = n } }
+--         Orphans = n, Sizes = { name = n } }
 
-D.NoPathSeconds, D.SlowRepeat, D.GrowthSamples, D.GrowthFloor = 20, 3, 6, 64
+D.NoPathSeconds, D.GrowthSamples, D.GrowthFloor = 20, 6, 64
 
 function D.CheckInvariants(ctx, state)
 	local out, now = {}, ctx.Now or 0
@@ -332,12 +332,6 @@ function D.CheckInvariants(ctx, state)
 	if (ctx.Orphans or 0) > 0 then
 		out[#out + 1] = { Key = "orphans", Msg = fmt("%d PB NPCs are not in any live squad", ctx.Orphans),
 			Cause = "a squad was dropped without removing its members (base removed, Lua refresh, OnMemberGone not called)" }
-	end
-	for name, count in pairs(ctx.SlowTasks or {}) do
-		if count >= D.SlowRepeat then
-			out[#out + 1] = { Key = "slow:" .. name, Msg = fmt("'%s' was the heaviest part of %d slow PB ticks", name, count),
-				Cause = "that task/job does unbounded work per call; it should yield via PB.Sched.Yield or split its work" }
-		end
 	end
 	for name, size in pairs(ctx.Sizes or {}) do
 		local hist = state.Hist[name] or {}

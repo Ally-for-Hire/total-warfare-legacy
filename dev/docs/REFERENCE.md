@@ -22,8 +22,7 @@ when it is out of date).
 | `pb_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/pb/sh_config.lua |
 | `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/pb/sh_config.lua |
 | `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sh_config.lua |
-| `pb_battle_mass` | 3 | 1 - 6 | An event battle (pb_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. The lag governor still shrinks it on a struggling server. | lua/pb/sh_config.lua |
-| `pb_budget_ms` | 1 | 0.25 - 20 | Server milliseconds per tick the PB scheduler may spend; pastes wait while it runs over 1.5x this. | lua/pb/sh_config.lua |
+| `pb_battle_mass` | 3 | 1 - 6 | An event battle (pb_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
 | `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_comeback` | 1 | 0 - 1 | How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off. | lua/pb/sh_config.lua |
@@ -34,7 +33,6 @@ when it is out of date).
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
 | `pb_fake_drive_unseen` | 1 | 0 - 1 | 1 = vehicles no player can see are moved by PB instead of physics (faster; physics is most of a vehicle's cost); 0 = physics always. | lua/pb/sh_config.lua |
-| `pb_governor` | 1 | 0 - 1 | 1 = while the server is lagging PB fields fewer vehicles and soldiers, pastes less often and gives its scheduler less time; it eases back as the server recovers. | lua/pb/sh_config.lua |
 | `pb_hot_zone` | 300 | 0 - 1800 | Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
@@ -134,7 +132,7 @@ when it is out of date).
 | `pb_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_satchel` | Plant a satchel charge on the enemy vehicle you are touching (costs your side supply). | lua/pb/sv_infantry_cover.lua |
 | `pb_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/pb/sv_escort.lua |
-| `pb_status` | Print PB's tick cost, jobs, units and navigation state. | lua/pb/sv_scheduler.lua |
+| `pb_status` | Print the server's tick time, PB's running jobs, units and navigation state. | lua/pb/sv_tick.lua |
 | `pb_strike` | pb_strike <he\|smoke> x y z: buy a strike there for your side. | lua/pb/sv_strike.lua |
 | `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
 | `pb_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/pb/sv_vnav.lua |
@@ -236,7 +234,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_fort.lua` | Fortifications: a side's held zones and its bases grow concrete cover. |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
 | `lua/pb/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
-| `lua/pb/sv_governor.lua` | Load governor (dev/docs/PERF.md, dev/PLAN.md Phase 7 "measured tick lag feeds back into caps before anyone notices"). |
+| `lua/pb/sv_governor.lua` | War size: how many vehicles, soldiers and squads a war fields, from the settings, the map's size (PB.MapScale, sv_netcheck.lua NC.WarScale) and an... |
 | `lua/pb/sv_graph.lua` | Graph helpers shared by the nav graph (sv_nav.lua) and the vehicle lattice (sv_vnav.lua): a binary min-heap for A* and a connected-component... |
 | `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square... |
 | `lua/pb/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
@@ -265,8 +263,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
-| `lua/pb/sv_scheduler.lua` | Time-budgeted cooperative scheduler. |
 | `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
+| `lua/pb/sv_tick.lua` | The server tick, seen from PB: long work as coroutine jobs, the tick time the menu shows, and pb_status. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |
 | `lua/pb/sv_unit_dormancy.lua` | Dormancy, righting and rescue: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that should weigh nothing. |
 | `lua/pb/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
@@ -289,6 +287,5 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tests/pb/fakedrive.lua` | Faked drive takeover with the engine's own LocalToWorld / WorldToLocal (the headless mock turns by yaw only): while PB moves a vehicle, every free... |
 | `lua/tests/pb/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
 | `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
-| `lua/tests/pb/scheduler.lua` | PB's scheduler on real server ticks: a periodic task runs on its interval; a task that keeps failing is switched off by the breaker (5 errors in... |
 | `lua/tests/pb/soldier.lua` | PB soldiers against the engine and ACF: a pb_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |
 | `lua/tests/pb/water.lua` | PB's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |

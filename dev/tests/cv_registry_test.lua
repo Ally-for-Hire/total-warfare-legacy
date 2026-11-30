@@ -14,7 +14,7 @@ return function(check, root)
 	local info, cv, savedInfo = PB.CVInfo, PB.CV, PB.ClientCVInfo
 	PB, CreateConVar = savedPB, savedCreate
 	check(info and info.max_units and info.max_units.Default == 4 and info.max_units.Max == 128, "registry: each Var records its default and bounds")
-	local moved = { governor = "Governor", vnav = "VNav", banter = "Banter", banter_gap = "BanterGap", debug_record = "DebugRecord", ai_insert_max = "InsertMax" }
+	local moved = { vnav = "VNav", banter = "Banter", banter_gap = "BanterGap", debug_record = "DebugRecord", ai_insert_max = "InsertMax" }
 	for name, key in pairs(moved) do
 		check(info and info[name] and cv[key], "registry: pb_" .. name .. " is a Var in sh_config.lua (PB.CV." .. key .. ")")
 	end
@@ -33,7 +33,7 @@ return function(check, root)
 		"registry: a setting that needs a rebuild or applies to what is made next says so")
 	local notify = 4 -- the harness's FCVAR_NOTIFY
 	check(flagsOf.pb_max_units and bit.band(flagsOf.pb_max_units, notify) ~= 0, "registry: a gameplay setting announces its change")
-	check(flagsOf.pb_governor and bit.band(flagsOf.pb_governor, notify) == 0 and bit.band(flagsOf.pb_debug_record, notify) == 0,
+	check(bit.band(flagsOf.pb_debug_record, notify) == 0,
 		"registry: perf and debug switches change quietly")
 	-- Client settings (each player's own HUD and sound): ClientVar in sh_config.lua, metadata on both realms (the
 	-- server's menu spec can list them), the convar itself only on the client (PB.ClientCV).
@@ -71,7 +71,7 @@ return function(check, root)
 	local ex, baseSrc = PB.CVInfo.spawn_exclusion, io.open(root .. "lua/entities/pb_base/init.lua"):read("*a")
 	local cMin, cMax = baseSrc:match("math%.Clamp%(cfg%.Exclusion, (%d+), (%d+)%)")
 	check(tonumber(cMin) == ex.Min and tonumber(cMax) == ex.Max, "registry: a base config's exclusion is clamped to pb_spawn_exclusion's own range")
-	for _, f in ipairs({ "sv_governor", "sv_vnav", "sv_banter", "sv_debug", "sv_insert" }) do
+	for _, f in ipairs({ "sv_vnav", "sv_banter", "sv_debug", "sv_insert" }) do
 		local src = io.open(root .. "lua/pb/" .. f .. ".lua"):read("*a")
 		check(not src:find("CreateConVar(", 1, true), "registry: " .. f .. ".lua creates no convar of its own")
 	end

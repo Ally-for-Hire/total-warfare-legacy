@@ -221,15 +221,15 @@ return function(check, root)
 	for _, r in ipairs(s.Frozen) do if r.Moved then moved = moved + 1 end end
 	check(welded.Ph.Motion == false and moved == 2 and child.Ph.Motion == true, "sleep: parts already frozen and parented parts are left alone")
 	check(inputs.engActive == false and inputs.turActive == false and s.Actions.Brake == true, "sleep: engines and turrets off, brakes on")
-	-- Asleep, the pump runs no lanes: only DormantSlow once a second.
+	-- Asleep, the unit timers run no lanes: only DormantSlow once a second.
 	local lanes = 0
 	s.Fast, s.DriveStep = function() lanes = lanes + 1 end, function() lanes = lanes + 1 end
 	s.Sense = function() end
 	s.NextSlow = clock
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 	PB.Units.List[1] = s
-	PB.Sched.UnitPump(clock)
-	check(lanes == 0 and s.NextSlow == clock + 1 and s.Dormant, "sleep: the pump skips aim and drive while dormant")
+	PB.Units.SlowAll(clock) PB.Units.FastAll(clock) PB.Units.DriveAll(clock)
+	check(lanes == 0 and s.NextSlow == clock + 1 and s.Dormant, "sleep: the unit timers skip aim and drive while dormant")
 	s:SetOrder(nil)
 	check(s.Dormant == false and plate.Ph.Motion == true and wheel.Ph.Motion == true and welded.Ph.Motion == false,
 		"wake: a new order unfreezes exactly the parts sleep froze")

@@ -2,7 +2,7 @@
 -- over-share base hands back one dormant, unwatched vehicle when the cap is full.
 return function(check, root)
 	local saved = { AB = PB.ActiveBases, Cmd = PB.Commander, V = PB.Vehicles, Gov = PB.Gov, All = PB.Units.All, NH = PB.Units.NearestHuman2,
-		Every = PB.Sched.Every }
+		Every = timer.Create }
 	local function MkBase(name, count, max)
 		return { N = count, PBState = {}, GetBaseActive = function() return true end, GetUnitCount = function(b) return b.N end,
 			GetMaxUnits = function() return max or 8 end, GetFactionName = function() return name end }
@@ -15,7 +15,7 @@ return function(check, root)
 	local cap = 4
 	PB.Gov = { MaxUnits = function() return cap end }
 	PB.Commander = nil
-	PB.Sched.Every = function() end
+	timer.Create = function() end
 	dofile(root .. "lua/pb/sv_quota.lua")
 	dofile(root .. "lua/pb/sv_commander.lua")
 	local cmd, q = PB.Commander, PB.Quota
@@ -126,6 +126,6 @@ return function(check, root)
 	a.GetMaxUnits = function() return 3 end
 	check("cap now: never above the base's own cap", q.CapNow(a, 1) == 3)
 
-	PB.ActiveBases, PB.Commander, PB.Vehicles, PB.Gov, PB.Sched.Every = saved.AB, saved.Cmd, saved.V, saved.Gov, saved.Every
+	PB.ActiveBases, PB.Commander, PB.Vehicles, PB.Gov, timer.Create = saved.AB, saved.Cmd, saved.V, saved.Gov, saved.Every
 	PB.Units.All, PB.Units.NearestHuman2 = saved.All, saved.NH
 end

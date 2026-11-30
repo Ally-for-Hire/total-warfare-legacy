@@ -240,7 +240,9 @@ local function Guide(m, kind, pos, f, tp, speed)
 	return (cmd - pos):GetNormalized()
 end
 
-PB.Sched.Every("infantry_missiles", STEP, function(now)
+timer.Create("PB_InfantryMissiles", STEP, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	local pending = Inf.ATPending
 	for i = #pending, 1, -1 do
 		if now >= pending[i].ReportAt then Report(pending[i]) table.remove(pending, i) end

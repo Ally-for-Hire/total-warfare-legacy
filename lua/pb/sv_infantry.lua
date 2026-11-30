@@ -88,7 +88,8 @@ end
 Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
 -- Player dispositions change over time (aggro timers, faction joins): refresh cheaply.
-PB.Sched.Every("infantry_relations", 1, function()
+timer.Create("PB_InfantryRelations", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
 	local players = player.GetAll()
 	if #players == 0 then return end
 	for _, squad in ipairs(Inf.Squads) do
@@ -225,15 +226,11 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and PB
 	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
-	local endSpan = PB.Sched.Span("inf.create")
 	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)
-	endSpan()
 	if not npc then return end
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
-	endSpan = PB.Sched.Span("inf.spawn")
 	npc:Spawn()
 	npc:Activate()
-	endSpan()
 	if atValue then Inf.ArmAT(npc, 2) end
 	npc:SetHealth(kindDef.Health)
 	npc:SetMaxHealth(kindDef.Health)
@@ -255,7 +252,7 @@ end
 --- (default: the role's squad size). Returns the squad or nil.
 local SQUAD_RINGS = { 90, 40 }
 function Inf.SpawnSquad(base, atPos, role, count)
-	if PB.Sched.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
+	if PB.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and PB.CV.ATSquadSize:GetInt() or PB.CV.SquadSize:GetInt())
 	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
@@ -290,9 +287,7 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	squad.Size, squad.Price = #squad.Members, role == "at" and PB.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
-	local endSpan = PB.Sched.Span("inf.relate")
 	for _, member in ipairs(squad.Members) do RelateAll(member, base) end
-	endSpan()
 	hook.Run("PB_SquadSpawned", squad)
 	return squad
 end
@@ -532,12 +527,8 @@ function Inf.Plan(base, units, focus, huntAt)
 	if not PB.CV.Infantry:GetBool() then return end
 	local squads, now = Inf.ForBase(base), CurTime()
 	base.PBState.EmptyCarriers = Inf.EmptyCarriers(units)
-	local endSpan = PB.Sched.Span("inf.produce")
 	Inf.Produce(base, squads, now)
-	endSpan()
-	endSpan = PB.Sched.Span("inf.assign")
 	Inf.AssignEscorts(base, squads, Inf.EscortNeeds(units), focus, now, huntAt)
-	endSpan()
 end
 
 -- Base-keyed state goes with the base (PB_BaseRemoved, fired by pb_base OnRemove): weak keys do not free a removed

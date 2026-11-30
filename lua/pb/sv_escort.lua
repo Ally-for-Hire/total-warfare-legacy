@@ -190,7 +190,7 @@ local function WingThink(now)
 		end
 	end
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("wing_follow", 3, WingThink) end
+timer.Create("PB_WingFollow", 3, 0, function() if PB.CV.Enabled:GetBool() then WingThink(CurTime()) end end)
 
 -- Spotting (pb_spot, or the player's pb_spot_key, middle mouse by default): the enemy vehicle or squad closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
 -- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general

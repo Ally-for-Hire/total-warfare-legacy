@@ -64,7 +64,7 @@ handler runs only while a trigger is held and once after release; health (part m
 after a hit, while settling or every 4 s instead of every 0.5 s; target sensing uses pooled candidates (no tables or
 closures per call); chip bindings skip dormant vehicles.
 
-**Load governor** (`pb_governor 1`, `lua/pb/sv_governor.lua`). Every 20 s the server's own tick intervals are judged:
+**Load governor** (removed 2026-11-30 with the scheduler; `sv_governor.lua` now only sizes the war). Every 20 s the server's own tick intervals are judged:
 overloaded when over 10 % of ticks ran over 50 ms (a felt hitch: tick gaps come batched at ~30 ms on listen servers and on a dedicated Windows srcds alike) or the mean is 10 % over the tick interval. AIMD: overloaded -> war
 scale x0.75 (floor 0.25), healthy -> +0.125 (up to 1); while a player's window is unfocused it is judged by the mean tick alone (keeps up = healthy). The scale multiplies
 the vehicle and infantry caps, divides the purchase rate and scales PB's own per-tick budget (`pb_budget_ms`, never
@@ -91,7 +91,7 @@ prop2mesh) and distance detail culling; corpse caps; minimal HUD by default; 1 H
 `Ghost`. Tick health and `PB.AvgMs` should drop when vehicles are parked. `pb_unit_sleep 0` / `1` is the A/B switch;
 `pb_ghost_travel 1` turns ghosts on.
 
-- Where the average goes: `PB.Sched.Stats.Spent` keeps running ms per scheduler task, `units` (the unit pump) and
+- (Removed 2026-11-30 with the scheduler.) Where the average goes: `PB.Sched.Stats.Spent` kept running ms per scheduler task, `units` (the unit pump) and
   `job:<name>`; swarm and selftest runs write it to result.json as `sched_spent` with `sched_ticks`, so ms per tick of
   each system is spent / ticks. `units_spent` splits the `units` share: `Lap` (each Slow sub-step by name), `Fast`, and
   the drive step's `Pose`, `Steer` and `Train` (ACF's drivetrain AIO or the fake drive). `Fast` splits further into

@@ -290,10 +290,8 @@ function F.Think(now)
 	end
 end
 
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("fort", 5, function() F.Think(CurTime()) end)
-	PB.Sched.Every("mines", 0.25, F.MineTick)
-end
+timer.Create("PB_Fort", 5, 0, function() if PB.CV.Enabled:GetBool() then F.Think(CurTime()) end end)
+timer.Create("PB_Mines", 0.25, 0, function() if PB.CV.Enabled:GetBool() then F.MineTick(CurTime()) end end)
 if concommand and concommand.Add then
 	concommand.Add("pb_mine", function(ply)
 		local ok, why = F.PlayerMine(ply)

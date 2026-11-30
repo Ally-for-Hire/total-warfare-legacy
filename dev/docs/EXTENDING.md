@@ -33,21 +33,23 @@ end)
 
 ## Add periodic work
 
-Everything PB does runs inside its scheduler's per-tick budget. Add a task, never a `Think`/`Tick` hook of your own:
+Use a plain GMod timer, named `PB_<Name>`, that respects `pb_enabled`:
 
 ```lua
-PB.Sched.Every("my_task", 2, function(Now) ... end) -- every 2 s
+timer.Create("PB_MyTask", 2, 0, function() -- every 2 s
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
+	...
+end)
 ```
 
-Keep it cheap (it shares `pb_budget_ms` with everything else); for long work use a job
-(`PB.Sched.Job("name", function() ... coroutine.yield() ... end)`), which yields when the budget runs out. A task that
-errors five times in a minute is switched off for a while and retried by itself; `pb_debug_perf` shows slow ticks and
-`pb_debug_alloc` the garbage each task makes.
+Keep it cheap. For long work use a job (`PB.Job("name", function() ... PB.Yield() ... end)`): a coroutine resumed
+once a tick that pauses at `PB.Yield()` after 2 ms. `pb_debug_alloc` shows the garbage vehicle methods make.
 
 ## Add a vehicle behaviour
 
 Vehicle code lives in `sv_unit.lua` as `Unit:` methods called from the three lanes (Slow 2 Hz, Fast 10 Hz, Drive
-15 Hz; slower for far or idle vehicles, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep PB
+15 Hz, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep PB
 light (dev/docs/PERF.md, dev/docs/MODEL.md):
 
 - No new Vector/Angle/table per call on hot paths: compute in numbers, reuse buffers.

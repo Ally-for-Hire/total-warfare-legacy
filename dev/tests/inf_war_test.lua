@@ -32,9 +32,6 @@ return function(check, root)
 	PB.ActiveBases = function() return { a, b } end
 	PB.Gov = { MaxNPCs = function() return 12 end, Scale = 1 }
 	check(inf.NPCCap() == 36, "inf war: the soldier cap grows by the extra squads of every base")
-	PB.Gov.Scale = 0.5
-	check(inf.NPCCap() == 24, "inf war: the extra soldiers scale with the load governor")
-	PB.Gov.Scale = 1
 
 	-- Unfillable slots: the base's fair share (or its own lower cap) minus what it fields; none while it can buy one.
 	check(inf.WarSlots(false, 0, 4, 2, 8) == 0, "inf war: a base with a usable roster gets no war slots")

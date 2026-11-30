@@ -65,9 +65,8 @@ local function LoadPB(cfg)
 	local w = assert(loadfile(Here .. "world.lua"))(m)
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
-	m.SetCV("pb_budget_ms", 50) -- the bench measures everything PB would do; the real budget would only defer it
 	for k, x in pairs(cfg.CV or {}) do m.SetCV(k, x) end
-	for _, f in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/pb/" .. f) end
+	for _, f in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/pb/" .. f) end
 	PB.BasesHostile = function(a, b) return a ~= b end
 	PB.PlayerHostileTo = function() return false end
 	PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
@@ -176,7 +175,7 @@ local function Run(name, sc, n)
 		units.Create(bases[b.Side], entry, b.Ents, { b.Ctrl })
 	end
 	local dt = 1 / 66
-	local tick = m.Hooks.Tick and m.Hooks.Tick.PB_Scheduler
+	local tick = m.Tick
 	local function Step()
 		m.Now = m.Now + dt
 		w.Step(dt)
@@ -213,7 +212,7 @@ local function Run(name, sc, n)
 				end
 			end
 		end
-		-- Scheduler tasks and the unit pump itself (everything else PB runs in a tick).
+		-- Every repeating timer (everything else PB runs in a tick).
 		local function Wrap(label, get, set)
 			local orig = get()
 			if not orig then return end
@@ -225,8 +224,7 @@ local function Run(name, sc, n)
 				p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - k0), p.S + (Clock() - t0)
 			end)
 		end
-		for tName, task in pairs(PB.Sched.Tasks) do Wrap("task:" .. tName, function() return task.Fn end, function(f) task.Fn = f end) end
-		Wrap("UnitPump", function() return PB.Sched.UnitPump end, function(f) PB.Sched.UnitPump = f end)
+		for tName, t in pairs(m.Repeat) do Wrap("timer:" .. tName, function() return t.Fn end, function(f) t.Fn = f end) end
 		if PB.Grid and PB.Grid.Build then Wrap("Grid.Build", function() return PB.Grid.Build end, function(f) PB.Grid.Build = f end) end
 	end
 	-- Measured window.

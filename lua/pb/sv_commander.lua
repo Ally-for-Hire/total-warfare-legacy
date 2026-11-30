@@ -261,7 +261,9 @@ end
 
 -- Main loop ---------------------------------------------------------------------------------------
 
-PB.Sched.Every("commander", 1, function(now)
+timer.Create("PB_Commander", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	for _, base in ipairs(PB.ActiveBases()) do
 		local s = State(base)
 		local dt = math.min(now - (s.LastIncome or now), 5)
@@ -277,10 +279,7 @@ PB.Sched.Every("commander", 1, function(now)
 
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
-				local done = PB.Sched.Span("commander.plan")
 				local r, focus, huntAt = Strategize(base, s, mine)
-				done()
-				done = PB.Sched.Span("commander.infantry")
 				if PB.Infantry then
 					local _, starved = Roster(base)
 					local wantInf = r and r.Want == "INF"
@@ -288,11 +287,8 @@ PB.Sched.Every("commander", 1, function(now)
 					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					PB.Infantry.Plan(base, mine, focus, huntAt)
 				end
-				done()
-				done = PB.Sched.Span("commander.produce")
 				Reassign(base, s, mine, now, r)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
-				done()
 			end
 		end
 	end

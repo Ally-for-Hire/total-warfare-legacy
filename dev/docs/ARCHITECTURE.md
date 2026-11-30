@@ -4,30 +4,33 @@ How PB's parts fit together. Every file is listed with its own one-line descript
 [REFERENCE.md](REFERENCE.md#modules) (generated; `dev/tools/check.py` keeps it current). The problem written down as maths,
 with lower bounds per feature, is [MODEL.md](MODEL.md).
 
-## One tick
+## Timers and hooks
 
-Everything PB does on the server runs inside one `Tick` hook, `Sched.GuardedTick` (`sv_scheduler.lua`), within a
-per-tick budget (`pb_budget_ms`, scaled down by the load governor while the server lags):
+PB runs on plain GMod timers and hooks, each in the file it belongs to:
 
-1. **Tasks**: fixed-interval bookkeeping (`PB.Sched.Every(name, seconds, fn)`): commander, zone capture, HUD
-   messages, infantry think, paste step, grief scan and others. A task that errors 5 times in a minute is switched
-   off and retried by itself (task breaker).
-2. **Unit pump**: round-robin over the live vehicles (`sv_unit.lua`), until the budget is spent.
-3. **Jobs**: long work as coroutines that yield when the budget runs out (navigation builds, warm-ups).
+1. **Timers**: periodic work is `timer.Create("PB_<Name>", seconds, 0, fn)`: commander, zone capture, HUD messages,
+   infantry think, grief scan and others. Each starts by checking `pb_enabled`.
+2. **Vehicles**: three timers over every vehicle (`Units.SlowAll`, `Units.FastAll`, `Units.DriveAll`, at the bottom
+   of `sv_unit.lua`).
+3. **Hooks**: the paste step is a `Tick` hook; everything that reacts uses GMod's own events (damage, spawns,
+   removals).
+4. **Jobs**: long work (navigation builds, path solves, warm-ups) is a coroutine resumed once a tick by its own
+   `Tick` hook, which removes itself when the work ends (`PB.Job`, `sv_tick.lua`). `PB.Yield()` inside it pauses after
+   2 ms in a tick.
 
-An error that still escapes the tick is counted; five in a minute pause PB for a while with a broadcast reason, and
-it resumes by itself (`Sched.TickFailed`). Ticks over 30 ms are recorded with named spans (`Sched.Span`), printed
-by `pb_debug_perf`.
+An error in a timer or hook is reported by GMod and the next run goes on; a vehicle whose step errors five times
+is removed. `sv_tick.lua` also measures the server's tick time for the menu and `pb_status`.
 
 ## A vehicle (`sv_unit.lua`)
 
-One `Unit` drives one pasted ACF contraption through its All-In-One controller, in three lanes:
+One `Unit` drives one pasted ACF contraption through its All-In-One controller, in three lanes, each a timer over
+every vehicle:
 
 | Lane | Rate | What it does |
 |---|---|---|
-| Slow | 2 Hz | death and health checks, Sense (target choice), orders, stall classification, hull-down search, dormancy, LOD decision |
-| Fast | 10 Hz (2.5 Hz far and calm) | turret aim (ComputeAim), fire checks (UpdateFire), guns, guidance, gear shifts |
-| Drive | 15 Hz (5 Hz far and on course, or parked and lined up) | pose, steering decision (Drive), AIO drivetrain |
+| Slow | 2 Hz | death and health checks, Sense (target choice), orders, stall classification, hull-down search, dormancy |
+| Fast | 10 Hz | turret aim (ComputeAim), fire checks (UpdateFire), guns, guidance, gear shifts |
+| Drive | 15 Hz | pose, steering decision (Drive), AIO drivetrain |
 
 Calm vehicles go **dormant** (frozen, engines and turrets off); that, righting and the unseen rescue live in `sv_unit_dormancy.lua` (Unit methods, loaded right after
 `sv_unit.lua`). Ground height, water and nearest-human queries every vehicle file shares are in `sv_ground.lua`; render trim
@@ -37,7 +40,7 @@ holds) in `sv_unit_drive.lua`; orders, route choice and path requests (SetOrder,
 `sv_unit_route.lua`; hull-down and break contact in `sv_unit_tactics.lua`; out-of-the-fight checks, crew G-force
 guard and the damage hooks in `sv_unit_health.lua`; stall causes (Classify), the drive self-test and the unstick ladder in
 `sv_unit_stall.lua`; creation, activation and the per-dupe drive record (Units.Create, Unit:Activate, Units.Hull) in
-`sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the pump. `Unit:Slow` is a list of
+`sv_unit_spawn.lua`. `sv_unit.lua` keeps the unit table, actions, the Slow/Fast/Drive steps, lifecycle and the lane timers. `Unit:Slow` is a list of
 named sub-steps (SlowHealth, SlowRefresh, Sense, SlowRetreat, SelfTest, SlowStuck, SlowReach, SlowWatchdog, SlowProbe,
 Classify, SlowCalm); each that can end the vehicle's turn returns true. Constants those files share with `sv_unit.lua` are in `Units.K`. Sleep, ghost, rescue and fake drive freeze and release the free parts through one helper
 (`sv_carry.lua`: Begin, End, Free), which hands back only parts that were moving. AIO calls run behind a per-call breaker (`Unit:AIO`). "Who is near" questions go through one
@@ -54,7 +57,7 @@ the first minute of the next session.
   fallback, fire support, scouting, formations. Ground it paid for is read from the field (`PB.Field`).
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
-- **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, governor-scaled global cap, fair share); the commander's
+- **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, the war-size global cap, fair share); the commander's
   purchases and the general's "at cap" both use `PB.Quota.AtCap`.
 - **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,
   counters), saved per map.
@@ -86,8 +89,8 @@ countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant wa
 ## Safety and limits
 
 Hostile input is assumed (PLAN Phase 6): net payloads validated, sandbox hands off PB entities, saves validated and
-quarantined, outside-addon errors contained per call, a failure ladder from one feature up to a timed pause. The load
-governor (`sv_governor.lua`) fields fewer vehicles and soldiers while the server lags.
+quarantined, outside-addon errors contained per call. War size (`sv_governor.lua`) sets the vehicle, soldier and squad
+caps from the settings, the map's size and an event battle.
 
 ## Checking work
 

@@ -171,7 +171,7 @@ local function Send(now)
 			end
 		end
 	end
-	if not any then PB.Sched.Tasks.debug_overlay = nil end
+	if not any then timer.Remove("PB_DebugOverlay") end
 end
 
 Dbg.Command("pb_debug_overlay", "<units,paths,nav,zones,spawn,missiles,plan | all | off>", function(ply, _, argStr)
@@ -188,6 +188,6 @@ Dbg.Command("pb_debug_overlay", "<units,paths,nav,zones,spawn,missiles,plan | al
 	for sub in pairs(Dbg.Subs) do if sub ~= ply then others = others + 1 end end
 	if others >= MAX_SUBS then Reply(ply, "[PB-debug] " .. MAX_SUBS .. " overlay viewers already; try later") return end
 	Dbg.Subs[ply] = mask
-	if not PB.Sched.Tasks.debug_overlay then PB.Sched.Every("debug_overlay", 0.5, Send) end
+	if not timer.Exists("PB_DebugOverlay") then timer.Create("PB_DebugOverlay", 0.5, 0, function() Send(CurTime()) end) end
 	Reply(ply, "[PB-debug] overlay on: " .. argStr .. " (refreshes twice a second; pb_debug_overlay off to stop)")
 end)

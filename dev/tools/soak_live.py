@@ -3,7 +3,7 @@
 
 Usage: python dev/tools/soak_live.py [--minutes 120] [--units 24] [--out data/pb_live/soak.csv]
 Needs a client started by dev/tools/live.py with a war running (pb_live 1 writes data/pb_live/report.json every 10 s; one CSV row per report).
-The settings to restore are given with --restore "pb_max_units 4" "pb_governor 1" (read them first: never assume).
+The settings to restore are given with --restore "pb_max_units 4" (read them first: never assume).
 """
 import argparse
 import csv
@@ -31,8 +31,8 @@ def main():
     a = ap.parse_args()
     cols = ["t", "units", "soldiers", "ents", "hooks", "pb_tasks", "heap_kb", "pb_avg_ms", "pb_peak_ms", "tick_avg_ms",
             "over50", "over100", "tick_max_ms", "recycled", "water_escapes", "pastes", "errors"]
-    send(f"pb_max_units {a.units}", "pb_governor 0")
-    print(f"soak started: {a.minutes} min, pb_max_units {a.units}, governor off; restore after: {a.restore}", flush=True)
+    send(f"pb_max_units {a.units}")
+    print(f"soak started: {a.minutes} min, pb_max_units {a.units}; restore after: {a.restore}", flush=True)
     seen, end = 0, time.time() + a.minutes * 60
     try:
         with open(a.out, "w", newline="") as f:

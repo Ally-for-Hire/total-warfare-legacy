@@ -80,7 +80,7 @@ end
 
 function A.Pending() return queueN end
 
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("ambience", SEND_DT, A.Flush) end
+timer.Create("PB_Ambience", SEND_DT, 0, function() if PB.CV.Enabled:GetBool() then A.Flush(CurTime()) end end)
 
 -- Capture stingers: each player hears what a zone changing hands means to them. Their side took it (1), their side lost
 -- it (2), or, without a side, a zone changed hands within STING_NEAR of them (3). pb_stingers 0 on the client: none.
@@ -169,7 +169,7 @@ local function ActionTick(now)
 	SetGlobal2Entity("PB_Action", ent)
 	SetGlobal2String("PB_ActionWhat", what)
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("battle_action", 2, ActionTick) end
+timer.Create("PB_BattleAction", 2, 0, function() if PB.CV.Enabled:GetBool() then ActionTick(CurTime()) end end)
 
 if hook then
 	hook.Add("PB_ZoneCaptured", "PB_Stinger", function(z, base) Sting(z, base, false) end)
