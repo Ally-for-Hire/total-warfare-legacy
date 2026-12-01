@@ -56,6 +56,12 @@ A.Register("headcrab", { Models = { "models/headcrabclassic.mdl" }, Health = 15,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1", "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_HeadCrab.Attack", pain = "NPC_HeadCrab.Pain", idle = "NPC_HeadCrab.Idle" } })
 
+-- Vortigaunts: the Resistance's allies; a slow, heavy zap from range.
+A.Register("vortigaunt", { Models = { "models/vortigaunt.mdl" }, Health = 150, Bounds = Humanoid(), Walk = 80, Run = 190,
+	Attack = "spit", Dmg = 34, Gap = 2.6, Range = 950, View = 2600,
+	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE_ANGRY", "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1" } },
+	Sound = { attack = "NPC_Vortigaunt.Shoot", pain = "NPC_Vortigaunt.Pain", idle = "NPC_Vortigaunt.Idle" } })
+
 -- Antlions: fast, light, and they come from everywhere at once; guards are the hive's armour.
 A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds = { Vector(-18, -18, 0), Vector(18, 18, 52) }, Walk = 160, Run = 330,
 	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800, Burrow = { Min = 700, Gap = 14, Time = 1.8 },

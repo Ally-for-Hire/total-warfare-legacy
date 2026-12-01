@@ -100,9 +100,9 @@ A row `{ Id, Label }` in `TW.InfantryKinds` (`sh_config.lua`: the default order 
 translated by `dev/tools/l10n.py`) and its spawn data in `Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values,
 weapons, health; infantry_kinds_test fails on a listed kind without it); for TW's own soldiers (`tw_infantry_engine 1`)
 also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
-Specialists by squad slot: `Special = { [slot] = { Name, Model (path or function), Health (multiple), Medic } }` on a kind.
-Combine squads lead with an Elite (super soldier, 1.6x health) and keep a prison-guard shotgunner; rebel squads carry a
-medic who heals the most hurt squadmate in reach (`sv_medic.lua`, `TW.Medic`).
+Specialists by squad slot: `Special = { [slot] = { Name, Model (path or function), Health (multiple), Medic, Arch } }` on a
+kind (Arch: the slot is a creature body from `sh_arch.lua`). Combine squads lead with an Elite (super soldier, 1.6x health)
+and keep a prison-guard shotgunner; rebel squads carry a vortigaunt (a heavy ranged zap) and a medic who heals the most hurt squadmate in reach (`sv_medic.lua`, `TW.Medic`).
 
 ## Naming
 
