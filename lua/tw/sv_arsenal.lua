@@ -236,4 +236,71 @@ function Ar.Design(chassisCache, genome)
 	return design
 end
 
+-- The arsenal (A8): each doctrine keeps up to SIZE designs, each a chassis and a genome, persisted in FILE. Seeds follow
+-- the doctrine's taste (raiders strip armour for speed, hunters thicken the front they fight with); mutations stay
+-- inside the gene bounds. Files are untrusted: Ar.Validate keeps only well-formed designs and is the only way in.
+Ar.SIZE, Ar.FILE = 6, "tw_bases/arsenal.json"
+Ar.MAX_ID = 160
+Ar.SEED = {
+	standard = { Front = 1, Side = 1, Rear = 1, Top = 1 },
+	raider = { Front = 0.8, Side = 0.7, Rear = 0.7, Top = 0.8 },
+	hunter = { Front = 1.35, Side = 0.9, Rear = 0.8, Top = 0.9 },
+	prober = { Front = 0.9, Side = 0.85, Rear = 0.8, Top = 0.85 },
+}
+Ar.SEED_SPREAD, Ar.MUTATE_STEP = 0.1, 0.12
+
+local function Clamp(v) return max(Ar.THICK_MIN, math.min(Ar.THICK_MAX, v)) end
+
+--- A new genome for Doctrine: its seed with each gene moved by up to SEED_SPREAD. Rand() gives 0..1.
+function Ar.Seed(doctrine, rand)
+	local seed, genome = Ar.SEED[doctrine] or Ar.SEED.standard, {}
+	for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(seed[facing] + (rand() * 2 - 1) * Ar.SEED_SPREAD) end
+	return genome
+end
+
+--- A copy of Genome with each gene moved by up to MUTATE_STEP (times Scale, default 1), kept in bounds.
+function Ar.Mutate(genome, rand, scale)
+	local out = {}
+	for _, facing in ipairs(Ar.FACINGS) do out[facing] = Clamp((genome[facing] or 1) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1)) end
+	return out
+end
+
+--- The well-formed part of an arsenal read from a file: { [doctrine] = { { Chassis, Genome, N }, ... } }. Unknown
+--- doctrines, bad chassis ids, bad genes and designs past SIZE are dropped; genes are clamped. Never errors.
+function Ar.Validate(data)
+	local out = {}
+	if type(data) ~= "table" then return out end
+	for doctrine, list in pairs(data) do
+		if Ar.SEED[doctrine] and type(list) == "table" then
+			local kept = {}
+			for _, design in ipairs(list) do
+				if #kept >= Ar.SIZE then break end
+				local chassis = type(design) == "table" and design.Chassis
+				if type(chassis) == "string" and #chassis > 0 and #chassis <= Ar.MAX_ID and not chassis:find("#", 1, true) and Ar.ValidGenome(design.Genome) then
+					local genome = {}
+					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1) end
+					kept[#kept + 1] = { Chassis = chassis, Genome = genome, N = math.floor(tonumber(design.N) or #kept + 1) }
+				end
+			end
+			out[doctrine] = kept
+		end
+	end
+	return out
+end
+
+--- Loads the arsenal file (a missing or corrupt file is an empty arsenal) into Ar.Book.
+function Ar.Load()
+	local raw = file and file.Read(Ar.FILE, "DATA")
+	local ok, data = pcall(function() return raw and #raw < 1e6 and util.JSONToTable(raw) or nil end)
+	Ar.Book = Ar.Validate(ok and data or nil)
+	return Ar.Book
+end
+
+--- Saves Ar.Book.
+function Ar.Save()
+	if not (file and util) then return end
+	file.CreateDir("tw_bases")
+	file.Write(Ar.FILE, util.TableToJSON(Ar.Book or {}))
+end
+
 return Ar

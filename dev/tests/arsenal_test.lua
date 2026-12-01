@@ -62,6 +62,24 @@ return function(check, root)
 	local fresh = Plate(0, 0, 0, 100, 10, 50)
 	check(math.abs(ar.Thicken(fresh, { Axis = 2, Normal = { x = 0, y = 1, z = 0 } }, 9) - 6) < 1e-6, "arsenal thicken: the factor is clamped to its range")
 
+	-- The arsenal (A8): seeds follow the doctrine, 1000 mutations stay in bounds, a corrupt file is an empty arsenal.
+	local rng = 12345
+	local function Rand() rng = (rng * 1103515245 + 12345) % 2147483648 return rng / 2147483648 end
+	local raider, hunter = ar.Seed("raider", Rand), ar.Seed("hunter", Rand)
+	check(raider.Side < 1 and hunter.Front > 1.2, "arsenal seed: raiders strip armour, hunters thicken the front")
+	local g, inside = ar.Seed("standard", Rand), true
+	for _ = 1, 1000 do
+		g = ar.Mutate(g, Rand, 3)
+		for _, facing in ipairs(ar.FACINGS) do inside = inside and g[facing] >= ar.THICK_MIN and g[facing] <= ar.THICK_MAX end
+	end
+	check(inside, "arsenal mutate: genes stay in bounds over 1000 mutations")
+	check(next(ar.Validate("garbage")) == nil and next(ar.Validate({ nonsense = { 1, 2 } })) == nil, "arsenal file: a corrupt arsenal loads as empty")
+	local long = {}
+	for i = 1, 20 do long[i] = { Chassis = "acf:pack/tank", Genome = { Front = 9 }, N = i } end
+	long[21] = { Chassis = "bad#id", Genome = {} }
+	local kept = ar.Validate({ hunter = long, raider = { { Chassis = "x", Genome = { Front = "thick" } } } })
+	check(#kept.hunter == ar.SIZE and kept.hunter[1].Genome.Front == ar.THICK_MAX and #kept.raider == 0, "arsenal file: designs capped, genes clamped, bad ones dropped")
+
 	local load = loadfile(root .. "dev/tests/fixtures/norinco_ground__lt85.oracle.txt")
 	local ok, dupe = pcall(load)
 	if ok and dupe then
