@@ -72,6 +72,25 @@ return function(check, root)
 		local grown = 0
 		for _, plate in ipairs(plates) do if plate.External then grown = grown + ar.Thicken(dupe.Entities[plate.Id], plate, 1.3) end end
 		check(grown > 0, "arsenal thicken: every external plate of a real chassis thickens")
+		-- Designs (A7): an edited copy; the chassis cache is untouched.
+		local chassisDupe = load()
+		local front
+		for _, plate in ipairs(ar.Plates(chassisDupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
+		local before = chassisDupe.Entities[front.Id].DT.PrimSIZE[({ "x", "y", "z" })[front.Axis]]
+		local cache = { Dupe = chassisDupe, Footprint = 200 }
+		local design = ar.Design(cache, { Front = 1.5, Side = 0.8 })
+		local after = design.Dupe.Entities[front.Id].DT.PrimSIZE[({ "x", "y", "z" })[front.Axis]]
+		check(design.Changed > 0 and math.abs(after - before * 1.5) < 1e-6 and design.Footprint == 200, "arsenal design: the design's copy is edited, its other fields kept")
+		check(cache.Dupe == chassisDupe and chassisDupe.Entities[front.Id].DT.PrimSIZE[({ "x", "y", "z" })[front.Axis]] == before, "arsenal design: the chassis is untouched")
+		local loop = { Name = "a" }
+		loop.Self, loop.Shared = loop, { 1 }
+		loop.Again = loop.Shared
+		local copied = ar.Copy(loop)
+		check(copied ~= loop and copied.Self == copied and copied.Again == copied.Shared and copied.Shared ~= loop.Shared, "arsenal copy: cycles and shared tables keep their shape (a live decode has both)")
+		local bad = ar.Design(cache, { Front = "thick" })
+		check(bad.Fallback and bad.Dupe == chassisDupe, "arsenal design: a bad genome fields the unedited chassis")
+		local vsrc = io.open(root .. "lua/tw/sv_vehicles.lua"):read("*a")
+		check(vsrc:find("entry.Designed and entry.Chassis", 1, true) ~= nil, "arsenal design: V.Decode decodes a design from its chassis")
 	else
 		check(false, "arsenal: the lt85 fixture loads (" .. tostring(dupe) .. ")")
 	end

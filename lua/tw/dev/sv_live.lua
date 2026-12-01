@@ -411,6 +411,50 @@ Probes.pastetest = function(ply, args)
 	end)
 end
 
+Probes.design = function(ply, args)
+	-- A chassis design on paste (ARSENAL.md A5/A7): pastes (TW's paster) T-85M and a design of it (Front x1.6) side by side and reports
+	-- one front plate of each: its primitive size, its live volumetric mesh (convexes, Default ones) and its mass.
+	local host = IsValid(ply) and ply or player.GetHumans()[1]
+	if not (IsValid(host) and TW.Paste and TW.Arsenal) then MsgN("[TW-live] design: no player, paster or arsenal") return end
+	local pick
+	for _, libEntry in pairs(TW.Vehicles.Library or {}) do if libEntry.Name == (args[2] or "T-85M") then pick = libEntry end end
+	local chassis = pick and TW.Vehicles.Decode(pick)
+	if not chassis then MsgN("[TW-live] design: no chassis") return end
+	local factor = tonumber(args[3]) or 1.6
+	local design = TW.Arsenal.Design(chassis, { Front = factor })
+	local front
+	for _, plate in ipairs(TW.Arsenal.Plates(chassis.Dupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
+	if not front or design.Fallback then MsgN("[TW-live] design: no front plate or fallback " .. tostring(design.Fallback)) return end
+	local yaw = Angle(0, host:EyeAngles().y, 0)
+	local base = host:GetPos() + host:GetForward() * 900 + Vector(0, 0, 80)
+	local made = {}
+	for i, which in ipairs({ { "chassis", chassis.Dupe }, { "design", design.Dupe } }) do
+		local list, err, job = TW.Paste.Run(which[2], base + host:GetRight() * (i * 500 - 750), yaw)
+		if not list then MsgN("[TW-live] design: paste error " .. tostring(err)) return end
+		made[which[1]] = job.Created
+	end
+	timer.Simple(4, function()
+		for name, created in pairs(made) do
+			local ent = created and created[front.Id]
+			if IsValid(ent) then
+				local mesh, convexes, default = ent.ACF_Volumetric_Mesh, 0, 0
+				for _, convex in ipairs(mesh and mesh.Convexes or {}) do
+					convexes = convexes + 1
+					if convex.Material == nil or convex.Material == "Default" then default = default + 1 end
+				end
+				local size = ent.GetPrimSIZE and ent:GetPrimSIZE()
+				local phys = ent:GetPhysicsObject()
+				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+				MsgN(string.format("[TW-live] design %s: front plate size %s, obb %.1f x %.1f x %.1f, convexes %d (%d Default), mass %.1f", name,
+					tostring(size), maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z, convexes, default, IsValid(phys) and phys:GetMass() or -1))
+			else
+				MsgN("[TW-live] design " .. name .. ": front plate did not paste")
+			end
+			for _, other in pairs(created or {}) do if IsValid(other) then SafeRemoveEntityDelayed(other, 20) end end
+		end
+	end)
+end
+
 Probes.armor = function(ply, args)
 	-- Volumetric armour audit: convexes left on the "Default" material are effectively unarmoured. "Lost" counts
 	-- entities whose saved materials (ACF_ArmorMesh) name armour but whose live convexes are all Default: a restore

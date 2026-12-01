@@ -165,6 +165,15 @@ function V.Decode(entry)
 	local path = entry.File or entry.ID
 	local cache = V.Cache[entry.ID]
 	if cache then return cache end
+	-- A design (ARSENAL.md): its chassis decoded once, then an edited copy cached under the design's own id.
+	if entry.Designed and entry.Chassis and TW.Arsenal and TW.Arsenal.Design then
+		local chassis, err = V.Decode(entry.Chassis)
+		if not chassis then return nil, err end
+		cache = TW.Arsenal.Design(chassis, entry.Genome)
+		if cache.Fallback then print("[TW] design " .. tostring(entry.ID) .. " fields its chassis unedited: " .. cache.Fallback) end
+		V.Cache[entry.ID] = cache
+		return cache
+	end
 
 	local raw = file.Read(path, entry.Root or "DATA")
 	if not raw then return nil, "cannot read " .. path end

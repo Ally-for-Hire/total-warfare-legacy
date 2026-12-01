@@ -4,7 +4,7 @@
 -- A plate is a `primitive_shape` cube with an ACF armour mesh. Its normal is its thinnest local axis, pointed away from
 -- the middle of the vehicle's armour; its facing is that normal in the baseplate frame (forward = the baseplate's yaw,
 -- up = world up): Top, Bottom, Front, Rear or Side. It is external when no other armour part lies beyond it along that
--- normal (a ray against each part's bounding sphere), so only the outer skin takes facing genes (Front/Side/Rear/Top).
+-- normal (a ray from its outer face against each part's oriented box), so only the outer skin takes facing genes (Front/Side/Rear/Top).
 TW = TW or {}
 TW.Arsenal = TW.Arsenal or {}
 local Ar = TW.Arsenal
@@ -12,7 +12,6 @@ local Ar = TW.Arsenal
 local rad, cos, sin, sqrt, max = math.rad, math.cos, math.sin, math.sqrt, math.max
 Ar.UP_DOT = 0.7      -- a normal this close to straight up (or down) is Top (Bottom)
 Ar.FRONT_DOT = 0.5   -- a level normal this close to forward (backward) is Front (Rear); the rest is Side
-Ar.SHADOW = 0.8      -- a part covers a ray when the ray passes within this share of its bounding radius
 
 local function Angles(ang)
 	return ang.p or ang.pitch or ang[1] or 0, ang.y or ang.yaw or ang[2] or 0, ang.r or ang.roll or ang[3] or 0
@@ -42,7 +41,8 @@ function Ar.Parts(dupe)
 			local dt, size = ent.DT or {}, nil
 			if ent.Class == "primitive_shape" or ent.ClassName == "primitive_shape" then size = dt.PrimSIZE end
 			local half = size and sqrt(size.x * size.x + size.y * size.y + size.z * size.z) / 2 or 24
-			parts[#parts + 1] = { Id = id, Ent = ent, Pos = phys.Pos, Ang = phys.Angle or { p = 0, y = 0, r = 0 }, Size = size, Radius = half,
+			local ang = phys.Angle or { p = 0, y = 0, r = 0 }
+			parts[#parts + 1] = { Id = id, Ent = ent, Pos = phys.Pos, Ang = ang, Axes = { Ar.Axes(ang) }, Size = size, Radius = half,
 				Cube = size ~= nil and dt.PrimTYPE == "cube" and mods.ACF_ArmorMesh ~= nil }
 		end
 	end
@@ -72,17 +72,43 @@ function Ar.Facing(normal, forward, up)
 	return "Side"
 end
 
--- Whether another part lies beyond Plate along Normal (it shields that face from outside).
+-- Where a ray (origin O, unit direction D) enters Part's oriented box, or nil (slab test in the part's own frame).
+-- A part with no primitive size is a small sphere of NO_SIZE_R.
+Ar.NO_SIZE_R = 12
+local function RayHits(part, o, d)
+	local to = { x = part.Pos.x - o.x, y = part.Pos.y - o.y, z = part.Pos.z - o.z }
+	if not part.Size then
+		local along = Dot(to, d)
+		local offSq = Dot(to, to) - along * along
+		if along > 0 and offSq < Ar.NO_SIZE_R * Ar.NO_SIZE_R then return along end
+		return nil
+	end
+	local axes, half = part.Axes, { part.Size.x / 2, part.Size.y / 2, part.Size.z / 2 }
+	local enter, leave = -math.huge, math.huge
+	for k = 1, 3 do
+		local e = Dot(axes[k], to)  -- the part's centre along this axis, seen from O
+		local f = Dot(axes[k], d)
+		if math.abs(f) < 1e-9 then
+			if math.abs(e) > half[k] then return nil end
+		else
+			local t1, t2 = (e - half[k]) / f, (e + half[k]) / f
+			if t1 > t2 then t1, t2 = t2, t1 end
+			if t1 > enter then enter = t1 end
+			if t2 < leave then leave = t2 end
+			if enter > leave then return nil end
+		end
+	end
+	return leave > 0 and enter or nil
+end
+
+-- Whether another armour part lies beyond Plate along Normal (it shields that face from outside): a ray from the plate's
+-- outer face against every other part's box.
 local function Covered(plate, normal, parts, thick)
+	local o = { x = plate.Pos.x + normal.x * thick, y = plate.Pos.y + normal.y * thick, z = plate.Pos.z + normal.z * thick }
 	for _, other in ipairs(parts) do
 		if other ~= plate then
-			local to = { x = other.Pos.x - plate.Pos.x, y = other.Pos.y - plate.Pos.y, z = other.Pos.z - plate.Pos.z }
-			local along = Dot(to, normal)
-			if along > thick then
-				local offSq = Dot(to, to) - along * along
-				local reach = other.Radius * Ar.SHADOW
-				if offSq < reach * reach then return true end
-			end
+			local t = RayHits(other, o, normal)
+			if t and t > 0 then return true end
 		end
 	end
 	return false
@@ -109,7 +135,7 @@ function Ar.Plates(dupe)
 			local out = { x = part.Pos.x - mid.x, y = part.Pos.y - mid.y, z = part.Pos.z - mid.z }
 			if Dot(normal, out) < 0 then normal = { x = -normal.x, y = -normal.y, z = -normal.z } end
 			plates[#plates + 1] = { Id = part.Id, Axis = axis, Thickness = thick, Normal = normal,
-				Facing = Ar.Facing(normal, forward, up), External = not Covered(part, normal, parts, thick / 2) }
+				Facing = Ar.Facing(normal, forward, up), External = not Covered(part, normal, parts, thick / 2 + 0.5) }
 		end
 	end
 	table.sort(plates, function(a, b) return tostring(a.Id) < tostring(b.Id) end)
@@ -156,6 +182,58 @@ function Ar.Thicken(ent, plate, factor)
 	if mods.ACF_ArmorMesh and mods.ACF_ArmorMesh.OriginalMass then mods.ACF_ArmorMesh.OriginalMass = mods.ACF_ArmorMesh.OriginalMass * factor end
 	ent.ACF_Volumetric_Mesh = nil
 	return grow
+end
+
+-- Designs (A7) ---------------------------------------------------------------------------------------------------------
+Ar.FACINGS = { "Front", "Side", "Rear", "Top" } -- the facing genes; Bottom plates are left alone
+
+--- A deep copy of a decoded table: engine vectors and angles are copied by value, test tables keep their metatables.
+--- A live decode holds cycles and shared tables (an entity referenced from two places): each table is copied once
+--- (Seen), so the copy has the same shape.
+function Ar.Copy(value, seen)
+	local kind = type(value)
+	if kind == "Vector" then return Vector(value.x, value.y, value.z) end
+	if kind == "Angle" then return Angle(value.p, value.y, value.r) end
+	if kind ~= "table" then return value end
+	seen = seen or {}
+	if seen[value] then return seen[value] end
+	local out = {}
+	seen[value] = out
+	for key, item in pairs(value) do out[Ar.Copy(key, seen)] = Ar.Copy(item, seen) end
+	return setmetatable(out, getmetatable(value))
+end
+
+--- Whether Genome is a usable design genome: a table whose facing genes, if set, are numbers. Untrusted input.
+function Ar.ValidGenome(genome)
+	if type(genome) ~= "table" then return false end
+	for _, facing in ipairs(Ar.FACINGS) do
+		local gene = genome[facing]
+		if gene ~= nil and (type(gene) ~= "number" or gene ~= gene) then return false end
+	end
+	return true
+end
+
+--- Applies Genome's facing genes to every external plate of Dupe (edits it in place). Returns how many plates changed.
+function Ar.Apply(dupe, genome)
+	local changed = 0
+	for _, plate in ipairs(Ar.Plates(dupe)) do
+		local gene = plate.External and genome[plate.Facing]
+		if gene and gene ~= 1 and Ar.Thicken(dupe.Entities[plate.Id], plate, gene) ~= 0 then changed = changed + 1 end
+	end
+	return changed
+end
+
+--- A design's decode cache from its chassis's (sv_vehicles.lua V.Decode): the same fields over an edited deep copy of
+--- the dupe. A bad genome or a failed edit gives the unedited chassis (Fallback set). The chassis cache is never touched.
+function Ar.Design(chassisCache, genome)
+	local design = {}
+	for key, item in pairs(chassisCache) do design[key] = item end
+	if not Ar.ValidGenome(genome) then design.Fallback = "bad genome" return design end
+	local dupe = Ar.Copy(chassisCache.Dupe)
+	local ok, changed = pcall(Ar.Apply, dupe, genome)
+	if not ok then design.Fallback = tostring(changed) return design end
+	design.Dupe, design.Changed = dupe, changed
+	return design
 end
 
 return Ar
