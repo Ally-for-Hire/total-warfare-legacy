@@ -57,6 +57,7 @@ stay cheap by simulating whatever nobody is watching.
 | C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
 | D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard | reduce a public Axis-wheeled dupe to the 4-wheel standard and drive it |
 | E | **Third-party packs** | adapters for VJ, DrGBase, LVS | needs those packs installed |
+| F | **Faction vehicles (owner addendum 2026-12-01)** | Every faction fields vehicles in its own style from the procedural generator (A11, stroke D): a style per faction (Combine, Resistance, ...) feeds the generator's spec. With ACF installed two more clans appear, **OPFOR** and **BLUFOR**: mostly mechanized, each armed from opposite bundled dupe packs so their styles differ, their tactics read from the vehicles they hold (doctrine from arsenal). A clan's packs are bound by pack name, so a dupe added to a pack later joins that clan's arsenal | bind packs to OPFOR and BLUFOR by name (the five bundled packs split two ways), the clans registered only when ACF is present, doctrine chosen from the arsenal's mobility and roles |
 
 
 ## 1. What it is, in one paragraph
@@ -325,3 +326,4 @@ slot in after phase 4, when factions and the ledger exist to carry them.
 | D3 | Same repository renamed, or a fresh one | Same repository, renamed in phase 0: history and tests come along |
 | D4 | Default game without ACF installed | Yes: our infantry engine with HL2 look is the default, ACF is the best provider, not a requirement. **Amended 2026-11-30: infantry is `tw_soldier`, never HL2 NPCs.** |
 | D5 | Where the repository lives (it has no remote today) | A private GitHub repository before phase 0, so the redesign is backed up |
+| D6 | Faction vehicles and ACF clans (owner addendum 2026-12-01) | Generated vehicles in each faction's style; with ACF, clans OPFOR and BLUFOR armed from opposite dupe packs bound by pack name (new dupes in a pack join its clan), mostly mechanized, tactics from their vehicles. Stroke F |
