@@ -615,7 +615,10 @@ local function AuditDetail(data)
 		bits[#bits + 1] = link.Angle .. "deg " .. (IsValid(link.From) and link.From:GetClass() or "?") .. ">" .. (IsValid(link.To) and link.To:GetClass() or "?")
 	end
 	for _, idle in ipairs(data.Crews or {}) do bits[#bits + 1] = tostring(idle.Reason) end
-	if IsValid(data.Blocker) then bits[#bits + 1] = "blocked by " .. data.Blocker:GetClass() .. " " .. tostring(data.Blocker:GetModel()) end
+	if IsValid(data.Blocker) then
+		local blocker = data.Blocker
+		bits[#bits + 1] = "blocked by " .. blocker:GetClass() .. " " .. (blocker.TW_Part and ("part " .. tostring(blocker.TW_Part)) or tostring(blocker:GetModel()))
+	end
 	for key, value in SortedPairs(data) do
 		if type(value) ~= "table" and not isentity(value) then bits[#bits + 1] = key .. "=" .. tostring(value) end
 	end
@@ -1896,6 +1899,101 @@ Probes.renderab = function(ply, args)
 				end)
 			end)
 		end)
+	end)
+end
+
+-- gunnery: how well vehicles shoot. Stages a vehicle duel (args: two library ids, default two styled factions' battle
+-- tanks, GUNNERY_EACH a side) GUNNERY_GAP u apart by the map spawn, then for GUNNERY_WAIT s logs every TW vehicle shot
+-- (ACF_PreFireWeapon): range, target and own speed, how far the gun's line passes the led point (Lead: gate slop and
+-- turret lag) and the crew's aim point (Aim), and whether that shell damaged another contraption (ACF_OnDamageEntity).
+-- -> data/tw_live/gunnery.json and a summary line; the arena is cleared at the end.
+Probes.gunnery = function(_, args)
+	local GUNNERY_WAIT, GUNNERY_GAP, GUNNERY_EACH, GUNNERY_READY = 50, 3000, 2, 150
+	local idA, idB = args[2] or "gen:combine/tank", args[3] or "gen:resistance/tank"
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local from = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(1500, 0, 0)
+	local ground = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+	local ok, why = TW.Arena.Start("acf:" .. idA, GUNNERY_EACH, "acf:" .. idB, GUNNERY_EACH, GUNNERY_GAP, true, ground.HitPos)
+	if not ok then MsgN("[TW-live] gunnery: arena not started: " .. tostring(why)) return end
+	local shots, lastShot = {}, {}
+	local function UnitOfGun(gun)
+		for _, unit in ipairs(TW.Units.All()) do
+			if unit.Alive and (unit.Gun1 == gun or unit.Gun2 == gun) then return unit, unit.Gun1 == gun and 1 or 2 end
+		end
+	end
+	local function Miss(gun, point) -- distance from point to the gun's line
+		if not point then return -1 end
+		local rel = point - gun:GetPos()
+		local along = rel:Dot(gun:GetForward())
+		return math.floor(math.sqrt(math.max(rel:LengthSqr() - along * along, 0)))
+	end
+	local function Begin()
+		hook.Add("ACF_PreFireWeapon", "TW_Gunnery", function(gun)
+			local unit, slot = UnitOfGun(gun)
+			local tgt = unit and unit.Target
+			if not (tgt and unit.AimPoint) then return end
+			local off = unit.AimOffset or vector_origin
+			local lead = unit.AimPoint - off
+			local tgtVel = tgt.Unit and tgt.Unit.Vel or vector_origin
+			local row = { Unit = unit.Id, Gun = slot, Class = gun.Class, Cal = gun.Caliber, Range = math.floor(gun:GetPos():Distance(unit.AimPoint)),
+				TgtSpeed = math.floor(tgtVel:Length()), OwnSpeed = math.floor((unit.Vel or vector_origin):Length()), Lead = Miss(gun, lead),
+				Aim = Miss(gun, unit.AimPoint), Off = math.floor(off:Length()), Settle = math.Round(CurTime() - (tgt.Acquired or CurTime()), 1), Hit = false }
+			shots[#shots + 1] = row
+			lastShot[gun] = row
+		end)
+		hook.Add("ACF_OnDamageEntity", "TW_Gunnery", function(ent, _, dmgInfo)
+			local gun = dmgInfo and dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+			local row = IsValid(gun) and lastShot[gun]
+			if row and not row.Hit and ent.CFW_GetContraption and ent:CFW_GetContraption() ~= gun:CFW_GetContraption() then row.Hit = true end
+		end)
+		local states = {} -- every 10 s, each arena vehicle: why it is or is not shooting
+		timer.Create("TW_GunneryStates", 10, GUNNERY_WAIT / 10, function()
+			for _, unit in ipairs(TW.Units.All()) do
+				local tgt, gun = unit.Target, unit.Gun1
+				local ammo = {}
+				for crate in pairs(IsValid(gun) and gun.ACF_LiveData and gun.ACF_LiveData.Crates or {}) do
+					if IsValid(crate) then ammo[#ammo + 1] = tostring(crate.Ammo) .. (crate.Disabled and ("(" .. tostring(crate.Disabled.Reason or crate.Disabled) .. ")") or "") end
+				end
+				local loader = IsValid(gun) and IsValid(gun.Autoloader) and gun.Autoloader
+				local flags = {}
+				for id in pairs(IsValid(gun) and gun.ACF_Hints or {}) do flags[#flags + 1] = "hint:" .. id end
+				for id, data in pairs(IsValid(gun) and gun.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "needs:" .. id .. AuditDetail(data) end
+				for id, data in pairs(loader and loader.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "loader needs:" .. id .. AuditDetail(data) end
+				states[#states + 1] = string.format("t%d unit %s %s act %s tgt %s vis %s aimvalid %s gun %s %s ammo %s loader %s [%s] fwd-miss %s speed %d",
+					math.floor(CurTime()), tostring(unit.Id), tostring(unit.Entry and unit.Entry.ID), tostring(unit.Activated), tostring(tgt ~= nil),
+					tostring(tgt and tgt.Visible), tostring(unit.AimValid), IsValid(gun) and gun.Class or "none", IsValid(gun) and tostring(gun.State) or "-",
+					table.concat(ammo, "+"), loader and (loader.Disabled and tostring(loader.Disabled.Reason or loader.Disabled) or "ok") or "none", table.concat(flags, " "),
+					IsValid(gun) and unit.AimPoint and Miss(gun, unit.AimPoint) or "-", math.floor((unit.Vel or vector_origin):Length()))
+			end
+		end)
+		MsgN("[TW-live] gunnery: " .. idA .. " vs " .. idB .. ", logging " .. GUNNERY_WAIT .. " s")
+		timer.Simple(GUNNERY_WAIT, function()
+			hook.Remove("ACF_PreFireWeapon", "TW_Gunnery")
+			hook.Remove("ACF_OnDamageEntity", "TW_Gunnery")
+			local hits, leadSum, aimSum = 0, 0, 0
+			for _, row in ipairs(shots) do
+				if row.Hit then hits = hits + 1 end
+				leadSum, aimSum = leadSum + row.Lead, aimSum + row.Aim
+			end
+			local n = math.max(#shots, 1)
+			file.CreateDir("tw_live")
+			file.Write("tw_live/gunnery.json", util.TableToJSON({ A = idA, B = idB, Shots = shots, States = states }, true))
+			for _, line in ipairs(states) do MsgN("[TW-live] gunnery " .. line) end
+			MsgN(string.format("[TW-live] gunnery: %d shots, %d hit, mean miss of the led point %d u, of the aim point %d u", #shots, hits, leadSum / n, aimSum / n))
+			TW.Arena.Clear()
+		end)
+	end
+	-- Generated vehicles take a while to build and paste: log only once every arena vehicle is up (GUNNERY_READY s at most).
+	local waited = 0
+	timer.Create("TW_GunneryReady", 2, 0, function()
+		waited = waited + 2
+		local active = 0
+		for _, unit in ipairs(TW.Units.All()) do if unit.Alive and unit.Activated then active = active + 1 end end
+		if active >= GUNNERY_EACH * 2 or waited >= GUNNERY_READY then
+			timer.Remove("TW_GunneryReady")
+			MsgN("[TW-live] gunnery: " .. active .. " vehicles active after " .. waited .. " s")
+			Begin()
+		end
 	end)
 end
 

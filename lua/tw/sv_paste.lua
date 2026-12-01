@@ -446,6 +446,7 @@ local function Build(job)
 			if IsValid(phys) then phys:EnableMotion(false) end
 			local parent = created[items[k].BuildDupeInfo.DupeParentID]
 			if IsValid(parent) then ent:SetParent(parent) end
+			ent.TW_Part = items[k].TW_Part -- a generated body's part name (sv_slabs.lua): which drawn body a trace or check hit
 			ent:SetNotSolid(ent.SolidMod)
 		end
 	end

@@ -177,11 +177,47 @@ return function(check, root)
 				if arms and arms.loader then
 					loaders = loaders + 1
 					local rear = arms.crate.pos.y - arms.crate.length / 2
-					if rear < shape.T.zr or arms.loader.y >= arms.pos.y or arms.crate.pos.z <= arms.loader.z or arms.crate.pos.z > shape.TurY + shape.T.h then outside[#outside + 1] = string.format("%s/%s %.0f behind", id, class, shape.T.zr - rear) end
+					if rear < shape.T.zr or arms.loader.y >= arms.pos.y or arms.crate.pos.z < arms.loader.z - 0.01 or arms.crate.pos.z > shape.TurY + shape.T.h then outside[#outside + 1] = string.format("%s/%s %.0f behind", id, class, shape.T.zr - rear) end
 				end
 			end
 		end
-		check(loaders > 0 and #outside == 0, "autoloader: each sits behind its gun inside the turret, its crate over it under the roof (" .. loaders .. " loaders; " .. table.concat(outside, ", ") .. ")")
+		check(loaders > 0 and #outside == 0, "autoloader: each sits behind its gun inside the turret, its crate over or beside it under the roof (" .. loaders .. " loaders; " .. table.concat(outside, ", ") .. ")")
+	end
+
+	if chassis and chassis.Armament and TW.Layout then -- a battle tank carries a fight's worth of rounds (a gun that runs dry kills nobody)
+		local short = {}
+		for id, works in pairs(foundry.STYLES) do
+			for _, class in ipairs(works.Classes) do
+				local recipe = foundry.Entries({ Id = id, Name = id }, works)["gen:" .. id .. "/" .. class].Generated
+				local design = foundry.Design(recipe)
+				local shape = TW.Style.Shape(design, recipe.Tier)
+				local arms = class == "tank" and chassis.Armament(TW.Layout.Parts(design, shape), shape, design.class, recipe.Tier)
+				if arms then
+					local function Count(crate) return crate and (crate.rounds or crate.along * crate.across * crate.high) or 0 end
+					local total = Count(arms.crate) + Count(arms.magazine) + Count(arms.hullCrate)
+					if total < 12 then short[#short + 1] = string.format("%s %d mm: %d = %d + magazine %d + hull %d", id, arms.caliber, total, Count(arms.crate), Count(arms.magazine), Count(arms.hullCrate)) end
+				end
+			end
+		end
+		check(#short == 0, "ammunition: every battle tank carries at least 12 rounds (a fight's worth), its autoloader's ready cassette fed from a magazine (" .. table.concat(short, ", ") .. ")")
+	end
+
+	if chassis and chassis.Armament and TW.Layout then -- half a round clear behind every breech (ACF weapon_breech_room), with a full charge
+		local cut = {}
+		for id, works in pairs(foundry.STYLES) do
+			for _, class in ipairs(works.Classes) do
+				local gun = chassis.GUNS[class]
+				if gun and gun.breech then
+					local recipe = foundry.Entries({ Id = id, Name = id }, works)["gen:" .. id .. "/" .. class].Generated
+					local design = foundry.Design(recipe)
+					local shape = TW.Style.Shape(design, recipe.Tier)
+					local arms = chassis.Armament(TW.Layout.Parts(design, shape), shape, design.class, recipe.Tier)
+					local full = gun.roundLength * arms.caliber / gun.base / 2.54
+					if arms.roundLength < full * 0.8 then cut[#cut + 1] = string.format("%s/%s %.0f of %.0f in (room %d)", id, class, arms.roundLength, full, arms.breechRoom or -1) end
+				end
+			end
+		end
+		check(#cut == 0, "breech room: every gun has half its round clear behind the breech, at 80% of a full charge or more (" .. table.concat(cut, ", ") .. ")")
 	end
 
 

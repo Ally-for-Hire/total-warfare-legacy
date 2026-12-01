@@ -46,22 +46,24 @@ local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loade
 -- The main gun of each class: the ACF weapon, its calibre (mm) at tiers 0 to 3, the round its crate carries, the
 -- weapon's own model, its base calibre and its muzzle's distance ahead of its origin at that calibre (ACF scales the
 -- model, and the muzzle with it, by calibre / base; measured in game), its full round's length (cm at the base calibre,
--- ACF's Round.MaxLength) and whether it is belt fed.
+-- ACF's Round.MaxLength), its case's diameter over its calibre (ACF's Round.CaseScale: the case, not the shot, sizes a
+-- crate's rounds) and whether it is belt fed.
 local GUNS = {
 	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP",
-		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95, breech = 58.9363 / 170 },
+		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95, case = 1.33, breech = 58.9363 / 170 },
 	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP",
-		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55 },
+		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55, case = 1.37 },
 	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP",
-		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, belted = true },
+		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, case = 1.61, belted = true },
 	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE",
-		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90, breech = 47.538 / 203 },
+		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90, case = 1, breech = 47.538 / 203 },
 	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
-		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, belted = true },
+		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, case = 1.37, belted = true },
 }
 GUNS.supply = GUNS.apc -- a supply carrier defends itself with the carrier's weapon station
 Chassis.GUNS = GUNS
-local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
+local CASE_ROOM = 1.02 -- a round's width in its crate over its case's diameter (a little clearance)
+local CASSETTE_WRAP = 2 -- an autoloader's cassette wraps its rounds round a conveyor: two rows more each way (ACF GetCassetteGrid)
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
 local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
 local HULL_WALL = 4 -- a hull rack's gap from the hull's outline: its armour and clearance
@@ -75,6 +77,7 @@ local RING_MOTOR_DROP = 4 -- the traverse motor under the ring, in the hull, cle
 local LOADER_GAP, LOADER_MAX, LOADER_BORE, CRATE_GAP = 6, 200, 1.5, 3 -- LOADER_BORE: its calibre over the gun's (it takes the case)
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
 local BREECH_IN = 4 -- the gun's origin at least this far behind the turret's front (Chassis.Armament)
+local BREECH_ROOM_WALL = 6 -- the turret's rear armour, inches, left out of the room behind a breech
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
 local BOX_LENGTH = 24 -- a gun-mounted box's length along its rounds, inches at most
 local CM_PER_INCH = 2.54
@@ -227,13 +230,15 @@ end
 -- The room beside a tank's driver for a hull rack of rounds lying along the hull (as a Leopard 2's beside its driver),
 -- length long back from the driver's front: { min, max } in the generator's frame, inside the hull's outline less its
 -- armour, clear of every other part; nil where the hull has none.
-local function HullRackRoom(parts, shape, length)
+local function HullRackRoomSide(parts, shape, length, side)
 	local driver
 	for _, part in ipairs(parts) do
 		if part.name == "driver" then driver = part end
 	end
 	if not driver then return nil end
-	local room = { min = { x = driver.max.x + RACK_CLEARANCE, y = driver.min.y, z = driver.max.z - length },
+	-- side 1: x from the driver's right outward; side -1: mirrored, x measured outward to the left
+	local inner = side > 0 and driver.max.x or -driver.min.x
+	local room = { min = { x = inner + RACK_CLEARANCE, y = driver.min.y, z = driver.max.z - length },
 		max = { x = math.huge, y = driver.max.y, z = driver.max.z } }
 	for _, z in ipairs({ room.min.z, room.max.z }) do
 		local section = TW.Style.SectionAt(shape.hull, z)
@@ -245,15 +250,30 @@ local function HullRackRoom(parts, shape, length)
 		end
 	end
 	for _, part in ipairs(parts) do
-		local apart = part.max.x <= room.min.x or part.min.x >= room.max.x or part.max.y <= room.min.y or part.min.y >= room.max.y
+		local partMinX, partMaxX = part.min.x, part.max.x
+		if side < 0 then partMinX, partMaxX = -part.max.x, -part.min.x end
+		local apart = partMaxX <= room.min.x or partMinX >= room.max.x or part.max.y <= room.min.y or part.min.y >= room.max.y
 			or part.max.z <= room.min.z or part.min.z >= room.max.z
 		if part ~= driver and not apart then
-			-- a part reaching down into the room from above (a turret seat) lowers its top; anything else fills it
-			if part.min.y <= room.min.y then return nil end
-			room.max.y = part.min.y - RACK_CLEARANCE
+			-- a part reaching down into the room from above (a turret seat) lowers its top; one at its inner edge (the turret
+			-- basket, a hull gunner) moves its inner wall outward past it; anything else fills it
+			if part.min.y > room.min.y then room.max.y = part.min.y - RACK_CLEARANCE
+			elseif partMaxX + RACK_CLEARANCE < room.max.x and partMinX <= room.min.x then room.min.x = partMaxX + RACK_CLEARANCE
+			else return nil end
 		end
 	end
 	return room
+end
+
+-- The hull rack's room beside the driver, on whichever side is wider; room.min.x/max.x are outward distances on that
+-- side (room.side: 1 right, -1 left), or nil.
+local function HullRackRoom(parts, shape, length)
+	local best
+	for _, side in ipairs({ 1, -1 }) do
+		local room = HullRackRoomSide(parts, shape, length, side)
+		if room and (not best or room.max.x - room.min.x > best.max.x - best.min.x) then room.side, best = side, room end
+	end
+	return best
 end
 
 --- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
@@ -278,21 +298,39 @@ function Chassis.Armament(parts, shape, class, tier)
 	for _, part in ipairs(parts or {}) do
 		if part.name == "ammo" or part.name == "carousel" then rack = part end
 	end
-	local roundWidth = caliber / 25.4 * ROUND_ROOM
+	local roundWidth = caliber / 25.4 * gun.case * CASE_ROOM
 	local fullLength = gun.roundLength * caliber / gun.base / CM_PER_INCH
+	-- ACF loads a round only with half its length clear behind the breech (weapon_breech_room) and disables the gun
+	-- otherwise. The layout's ram part makes that room; the round is never longer than twice what the turret's section
+	-- at the gun's height really leaves behind the breech, less its rear armour (BREECH_ROOM_WALL)
+	local breechRoom
+	if gun.breech then
+		local breechZ, need = gunAt.z - gun.breech * caliber, fullLength / 2 + BREECH_ROOM_WALL
+		breechRoom = 0
+		while breechRoom < need do
+			local sec = TW.Style.SectionAt(shape.tur, breechZ - breechRoom - 1)
+			local half = sec and TW.Style.TurretHalf(sec, gunAt.y)
+			if not half or half < math.abs(gunAt.x) + ROOF_ARMOUR then break end
+			breechRoom = breechRoom + 1
+		end
+		fullLength = min(fullLength, 2 * math.max(breechRoom - BREECH_ROOM_WALL, 1))
+	end
 	local crate
 	if rack and not gun.belted then
 		local width, depth, height = rack.max.x - rack.min.x, rack.max.z - rack.min.z, rack.max.y - rack.min.y
 		if rack.name == "ammo" then height = math.max(height, BustleRoom(shape, rack)) end
 		-- a carousel's crate (ACF's cassette) counts stacks along its rounds, not rounds: one stack
-		local along = rack.name == "carousel" and 1 or math.max(1, math.floor(width / fullLength))
+		local cassette = rack.name == "carousel"
+		local along = cassette and 1 or math.max(1, math.floor(width / fullLength))
+		local wrap = cassette and CASSETTE_WRAP or 0
 		crate = {
 			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = rack.min.y + height / 2, z = (rack.min.z + rack.max.z) / 2 }),
 			along = along,
-			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))),
-			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),
+			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth) - wrap)),
+			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth) - wrap)),
 			length = min(fullLength, width / along),
-			autoload = rack.name == "carousel",
+			autoload = cassette,
+			rackAcross = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth))), rackHigh = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth))),
 		}
 	else
 		local count = math.max(1, min(CRATE_MAX, math.floor(BOX_SIZE / roundWidth)))
@@ -301,31 +339,63 @@ function Chassis.Armament(parts, shape, class, tier)
 		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = along,
 			across = count, high = count, length = min(fullLength, BOX_LENGTH / along), onGun = true }
 	end
+	-- what it holds: a cassette's rounds ring its conveyor (ACF GetCassetteCapacity), a box's fill it; and its half
+	-- width across the rounds, the larger way
+	local function Fill()
+		local wrap = crate.autoload and CASSETTE_WRAP or 0
+		crate.rounds = crate.autoload and (crate.across + wrap) * (crate.high + wrap) - crate.across * crate.high or crate.along * crate.across * crate.high
+		crate.half = (math.max(crate.across, crate.high) + wrap) * roundWidth / 2
+	end
+	Fill()
 	-- a tank's hull rack beside the driver, full rounds along the hull, making up the turret's rounds to a tank's load
 	local hullCrate
-	local short = TANK_LOAD - crate.along * crate.across * crate.high
+	local short = TANK_LOAD - crate.rounds
 	local room = class == "tank" and short > 0 and HullRackRoom(parts or {}, shape, fullLength)
 	if room then
 		local width, height = room.max.x - room.min.x, room.max.y - room.min.y
 		local high = min(CRATE_MAX, math.floor(height / roundWidth))
 		local across = high > 0 and min(CRATE_MAX, math.floor(width / roundWidth), math.ceil(short / high)) or 0
 		if across > 0 then
-			hullCrate = { pos = toDupe({ x = room.min.x + across * roundWidth / 2, y = room.min.y + high * roundWidth / 2,
+			hullCrate = { pos = toDupe({ x = room.side * (room.min.x + across * roundWidth / 2), y = room.min.y + high * roundWidth / 2,
 				z = (room.min.z + room.max.z) / 2 }), along = 1, across = across, high = high, length = fullLength, alongHull = true }
 		end
 	end
-	local loader
+	local loader, magazine
 	if crate.autoload and gun.breech then
+		-- the carousel rack keeps the load as a second-stage magazine; ACF restocks the loader's ready cassette from it
+		-- (a first-stage crate takes rounds from any second-stage crate of the same round in the vehicle)
+		magazine = { pos = crate.pos, along = 1, across = crate.rackAcross, high = crate.rackHigh, length = crate.length, stage = 2 }
 		-- the loader on the bore behind the breech, its rounds' crate (rounds along the gun) right over it on the gun's
 		-- mount, in the turret's open top: the loader's lines to the breech and up to the crate cross nothing at any elevation
 		local loaderZ = gunAt.z - gun.breech * caliber - LOADER_GAP - min(LOADER_MAX / CM_PER_INCH, crate.length) / 2
 		local loaderRadius = LOADER_BORE * caliber / 25.4 / 2
 		loader = toDupe({ x = gunAt.x, y = gunAt.y, z = loaderZ })
-		crate.pos = toDupe({ x = gunAt.x, y = gunAt.y + loaderRadius + CRATE_GAP + crate.high * loaderRadius, z = loaderZ }) -- cases as wide as the loader
+		-- the cassette as big as fits between the loader and the roof's armour, either way across (its larger way may stand
+		-- up); under a roof too low for one, beside the loader on the turret's wider side, as big as fits out to the wall
+		local roof = shape.TurY + shape.T.h - ROOF_ARMOUR
+		local crateFloor = gunAt.y + loaderRadius + CRATE_GAP
+		local fit = math.floor((roof - crateFloor) / roundWidth) - CASSETTE_WRAP
+		local side
+		if fit < 1 then
+			local sec = TW.Style.SectionAt(shape.tur, loaderZ)
+			local turretHalf = sec and TW.Style.TurretHalf(sec, gunAt.y)
+			if turretHalf then
+				local outward = turretHalf - ROOF_ARMOUR - math.abs(gunAt.x) - loaderRadius - CRATE_GAP
+				local besideFit = math.floor(min(outward, 2 * (roof - gunAt.y)) / roundWidth) - CASSETTE_WRAP
+				if besideFit >= 1 then fit, side = besideFit, gunAt.x <= 0 and 1 or -1 end
+			end
+		end
+		crate.across, crate.high = math.max(1, min(crate.across, fit)), math.max(1, min(crate.high, fit))
+		Fill()
+		if side then
+			crate.pos = toDupe({ x = gunAt.x + side * (loaderRadius + CRATE_GAP + crate.half), y = gunAt.y, z = loaderZ })
+		else
+			crate.pos = toDupe({ x = gunAt.x, y = crateFloor + crate.half, z = loaderZ })
+		end
 		crate.onGun = true
 	end
 	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate, hullCrate = hullCrate,
-		loader = loader }
+		loader = loader, magazine = magazine, roundLength = fullLength, breechRoom = breechRoom }
 end
 
 -- The track's per-wheel bodygroups: the template's toothed sprocket (bodygroup 001) on the wheel at the powerpack's end.
@@ -627,7 +697,7 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 		-- a full charge in a round as long as the crate allows; ACF's defaults are the shortest round with no propellant
 		local round = { Type = armament.round, Data = { RoundLength = crate.length * CM_PER_INCH, PropellantScale = 1 } }
 		entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, (crate.alongHull or crate.autoload) and NORTH or ACROSS, {
-			Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
+			Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.rounds or crate.along * crate.across * crate.high }, AmmoStage = crate.stage or 1,
 			Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
 			CrateProjectilesX = crate.along, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, parentId)
 		return #entities
@@ -638,6 +708,7 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	if armament.hullCrate then -- on the baseplate, entity 1
 		table.insert(entities[gunId].ACF_UserData.Crates, AddCrate(armament.hullCrate, 1))
 	end
+	if armament.magazine then AddCrate(armament.magazine, ringId) end -- not linked: it feeds the ready cassette, not the gun
 	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
 		entities[#entities + 1] = Component("acf_autoloader", "models/acf/autoloader_tractorbeam.mdl", armament.loader, NORTH, {
 			AutoloaderCaliber = math.max(60, min(280, armament.caliber * LOADER_BORE)), AutoloaderLength = math.max(1, min(LOADER_MAX, crate.length * CM_PER_INCH)),
