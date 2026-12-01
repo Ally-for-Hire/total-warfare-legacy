@@ -169,7 +169,7 @@ game only ever sees vehicles that already passed.
 | A8 (done, STATE 724-725) | Arsenal per doctrine: seed from taste + bounds, persist, validate on load | test: a corrupt arsenal file loads as empty; bounds hold after 1000 mutations |
 | A9 (done, STATE 726) | Round-end mutation with directed steps from the damage record | general_sim: a doctrine losing to side hits raises `Side` over a few rounds |
 | A10 (done, STATE 727; UX check open) | War map and event line for arsenal changes | UX check in RELEASE.md live checklist |
-| A11 | Chassis generator, offline: spec -> dupe meeting the PB chassis standard (stage 3) | decode check: 5 physical, 4 Axis, 0 visible props, 1 tracks, every plate armoured; GLuaTest: ACF paste tests pass with none suppressed |
+| A11 (step 1 done, STATE 730: legality check; generator open) | Chassis generator, offline: spec -> dupe meeting the PB chassis standard (stage 3) | decode check: 5 physical, 4 Axis, 0 visible props, 1 tracks, every plate armoured; GLuaTest: ACF paste tests pass with none suppressed |
 
 Live checks (owner's call, RELEASE.md): two sides with different doctrines field visibly different vehicles within a
 round; a designed vehicle pastes, drives and fights like its chassis; its live ACF cost matches the menu estimate within
