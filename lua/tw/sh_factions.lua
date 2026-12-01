@@ -79,7 +79,7 @@ F.Register({ Id = "combine", Name = "Combine Overwatch", Look = "combine", Color
 	Roster = { { Provider = "soldier", Entry = "combine", Role = "line" } } })
 F.Register({ Id = "resistance", Name = "Resistance", Look = "rebels", Color = Rgb(255, 150, 40), Voice = "radio", Doctrine = "guerrilla",
 	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" } } })
-F.Register({ Id = "civil_protection", Name = "Civil Protection", Look = "police", Color = Rgb(120, 160, 190), Voice = "dispatch", Doctrine = "standard",
+F.Register({ Id = "civil_protection", Name = "Civil Protection", Look = "police", Color = Rgb(120, 160, 190), Voice = "dispatch", Doctrine = "fortress",
 	Roster = { { Provider = "soldier", Entry = "police", Role = "line" } } })
 
 -- Creatures, fielded by our own soldier engine as archetypes (sh_arch.lua). Optional: a new base takes them only when

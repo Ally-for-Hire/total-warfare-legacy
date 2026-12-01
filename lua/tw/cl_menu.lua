@@ -654,8 +654,6 @@ end
 -- A faction is a design every base of it fields: who it is, how it fights, what it may send. Changes go to the server's
 -- faction files (sv_net.lua faction_*), which check and save them; vehicles are given from the Garage.
 
-local DOCTRINES = { { "standard", "Standard: masses, keeps a reserve, assaults" }, { "guerrilla", "Guerrilla: raids the frontier" },
-	{ "swarm", "Swarm: hunts whatever is nearest" } }
 local ROLES = { "line", "assault", "heavy", "armor", "support", "scout", "air", "static" }
 
 local function BuildFactions(page, panels)
@@ -694,7 +692,7 @@ local function BuildFactions(page, panels)
 	for _, kind in ipairs(TW.InfantryKinds or {}) do lookBox:AddChoice(LT(kind.Label), kind.Id) end
 	UI.Row(idCard, LT("Look"), LT("The soldiers or creatures its bases are"), lookBox, Px(300))
 	local doctrineBox = Combo()
-	for _, doctrine in ipairs(DOCTRINES) do doctrineBox:AddChoice(LT(doctrine[2]), doctrine[1]) end
+	for _, name in ipairs(TW.Doctrine and TW.Doctrine.List or {}) do doctrineBox:AddChoice(LT(TW.Doctrine.Profiles[name].Label), name) end -- sh_doctrine.lua
 	UI.Row(idCard, LT("Doctrine"), LT("How its general fights"), doctrineBox, Px(300))
 	local mixer = idCard:Add("DColorMixer")
 	mixer:Dock(TOP)

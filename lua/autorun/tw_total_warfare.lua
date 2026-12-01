@@ -42,6 +42,7 @@ end
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
 Shared("sh_arch.lua") -- creature archetypes on the soldier body
+Shared("sh_doctrine.lua") -- doctrines: how a faction fights, read by every system
 Shared("sh_factions.lua") -- faction data (shipped factions name providers by string; resolved when asked)
 
 Server("sv_patches.lua")

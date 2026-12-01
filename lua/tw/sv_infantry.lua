@@ -592,7 +592,8 @@ function Inf.Guerrilla(squad, claimed)
 	if not squad.Guerrilla then
 		local state = base.TWState
 		state.GuerrillaN = (state.GuerrillaN or 0) + 1
-		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % Inf.GUERRILLA_MAIN == 0 and "main" or "raid"
+		local mainEvery = TW.Doctrine and TW.Doctrine.Of(base).MainEvery or Inf.GUERRILLA_MAIN -- sh_doctrine.lua
+		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % mainEvery == 0 and "main" or "raid"
 	end
 	local role = squad.Guerrilla
 	if role == "main" then return false end

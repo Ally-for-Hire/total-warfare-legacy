@@ -117,9 +117,11 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	CreateConVar = function(_, def) return CV(tonumber(def) or 0) end
 	TW = {}
 	dofile(Root .. "lua/tw/sh_config.lua")
+	dofile(Root .. "lua/tw/sh_doctrine.lua") -- doctrine profiles, as the loader does before the factions
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = TW.Types, TW.TypeOrder, TW.NormalizeType, TW.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = TW.Tactics, TW.TacticIdx, TW.L, TW.LSlug, TW.LT
 	SavedPB.DiffOf, SavedPB.Difficulty = TW.DiffOf, SavedPB.Difficulty or TW.Difficulty
+	SavedPB.Doctrine = TW.Doctrine
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
 	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = TW.CVInfo, TW.InfantryKinds, TW.BaseLimits
 	setmetatable(SavedPB.CV, { __index = TW.CV })

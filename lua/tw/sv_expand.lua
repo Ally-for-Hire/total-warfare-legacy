@@ -53,16 +53,18 @@ function E.PickSites(n, count, value, center)
 end
 
 --- The site Side should build a post on now, or nil: one it holds, with no enemy in or around it, no post on it, worth
---- the most. Side needs POST_COST + POST_RESERVE supply and fewer than POSTS_MAX posts.
+--- the most. Side needs POST_COST + its reserve in supply and fewer posts than its doctrine keeps (Profile, sh_doctrine.lua;
+--- nil: POST_RESERVE and POSTS_MAX).
 --- Owner(i) is the cell's holder, Enemy(i) the hostile presence around it, Value(i) its worth.
-function E.Choose(side, points, posts, sites, owner, enemy, value)
-	if points < E.POST_COST + E.POST_RESERVE then return nil end
+function E.Choose(side, points, posts, sites, owner, enemy, value, profile)
+	local postsMax, reserve = profile and profile.Posts or E.POSTS_MAX, profile and profile.PostReserve or E.POST_RESERVE
+	if postsMax <= 0 or points < E.POST_COST + reserve then return nil end
 	local mine, taken = 0, {}
 	for _, post in ipairs(posts) do
 		taken[post.Cell] = true
 		if post.Owner == side then mine = mine + 1 end
 	end
-	if mine >= E.POSTS_MAX then return nil end
+	if mine >= postsMax then return nil end
 	local best
 	for _, i in ipairs(sites) do
 		if owner(i) == side and not taken[i] and enemy(i) == 0 and (not best or value(i) > value(best)) then best = i end
@@ -167,7 +169,7 @@ function E.Think()
 	end
 	for _, side in ipairs(TW.ActiveBases()) do
 		local cell = E.Choose(side, side:GetPoints(), E.Posts, E.Sites, function(i) return s.Owner[i] end,
-			function(i) return s.EnemyAround(i, side) end, function(i) return s.Value[i] end)
+			function(i) return s.EnemyAround(i, side) end, function(i) return s.Value[i] end, TW.Doctrine and TW.Doctrine.Of(side))
 		if cell then E.Build(side, cell) end
 	end
 end

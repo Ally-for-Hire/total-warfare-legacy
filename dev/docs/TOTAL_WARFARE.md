@@ -28,7 +28,7 @@ stay cheap by simulating whatever nobody is watching.
 | --- | --- | --- | --- |
 | 1 | "start a war and see the factions expand across the map on their own" | sv_war, sv_war_place, sv_sectors (territory from the map), sv_general, sv_commander, sv_assault, **sv_expand** (resource sites, forward posts, garrisons), **sv_events** (counter-attacks, offensives, last stands) | built; expansion and events verified live (STATE 747-748) |
 | 2 | "place down a faction base and watch them take control of the map, gunning down all in their way" | tw_base, sv_foreign (map and zombie-survival NPCs are enemies), sv_fort (cover, minefields), sv_drop | built |
-| 3 | "see them be themselves" | sh_factions (look, voice, doctrine), infantry kinds and Troops (sv_infantry), creature bodies (sh_arch), sv_infection, sv_banter, sv_ambience | built; three doctrines is thin (gap B) |
+| 3 | "see them be themselves" | sh_factions (look, voice), **sh_doctrine** (five doctrines, each read by the general, posts, forts, raiding and events), infantry kinds and Troops (sv_infantry), creature bodies (sh_arch), sv_infection, sv_banter, sv_ambience | built (STATE 749) |
 | 4 | "design my own factions using all the behaviors" from "anything you have installed" | sv_providers (soldier, spawnmenu, acf), sv_faction_files, faction builder page and tw_faction_* | built; adapters wait for installed NPC packs |
 | 5 | "take and deal realistic amounts of ACF damage" | sv_acf_damage, sv_infantry_at, sv_infantry_missile, sv_infantry_swep | built |
 | 6 | "give them dupe packs or individual dupes ... or your own vehicles"; "recreate old ACF clan vehicles" | sv_vehicles library, Garage "Give to faction", tw_faction_vehicles, Troops.Models, livery (sv_unit_render) | built; generated chassis (ARSENAL A11) open |
@@ -53,7 +53,7 @@ stay cheap by simulating whatever nobody is watching.
 | | Stroke | What it adds | First step |
 | --- | --- | --- | --- |
 | A | **The living war, rest** | built emplacements and depots at posts (artillery, AA, MG nests from installed content), convoys that carry supply between HQ and posts, every applicable arm (engineers, recon, artillery). Done: resource sites, forward posts and garrisons (747), war events (748) | an emplacement a post's crew builds once its cover is complete, manned by the garrison |
-| B | **Faction depth** | more doctrines than standard, guerrilla and swarm (e.g. siege, blitz, fortress), each a real difference in the general's choices and with a tell a watcher can see | a doctrine table the general reads instead of three hard-coded mappings |
+| B | **Faction depth** | Done (749): five doctrine profiles (standard, guerrilla, swarm, fortress, blitz) read by every system. Next: doctrine-specific unit mixes (a blitz buys fast vehicles, a fortress emplacements) and a doctrine that adapts over a campaign | the vehicle taste and squad mix per profile |
 | C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
 | D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard | reduce a public Axis-wheeled dupe to the 4-wheel standard and drive it |
 | E | **Third-party packs** | adapters for VJ, DrGBase, LVS | needs those packs installed |

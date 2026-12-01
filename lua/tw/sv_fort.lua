@@ -313,8 +313,10 @@ function F.Think(now)
 	local sectors = TW.Sectors
 	if sectors and sectors.N > 0 then
 		for _, base in ipairs(TW.ActiveBases()) do
-			for _, i in ipairs(sectors.FortCells(base, F.CELLS_MAX)) do
-				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, F.PER_CELL, now, F.MINES, sectors.OutwardYaw(i, base))
+			local profile = TW.Doctrine and TW.Doctrine.Of(base) -- how much this side digs in (sh_doctrine.lua)
+			local cells, perCell = profile and profile.FortCells or F.CELLS_MAX, profile and profile.FortPerCell or F.PER_CELL
+			for _, i in ipairs(cells > 0 and sectors.FortCells(base, cells) or {}) do
+				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, perCell, now, F.MINES, sectors.OutwardYaw(i, base))
 			end
 		end
 	end

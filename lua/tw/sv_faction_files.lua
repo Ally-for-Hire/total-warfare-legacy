@@ -96,7 +96,6 @@ end
 --- Faction with one field changed from words: name (underscores for spaces), look, doctrine, or color (r g b).
 --- Returns the re-registered faction, or nil and why. The caller saves.
 F.SETTABLE = { name = true, look = true, doctrine = true, color = true }
-F.DOCTRINES = { standard = true, guerrilla = true, swarm = true }
 
 -- Whether Id is one of the infantry looks (sh_config TW.InfantryKinds); any id when the list is not loaded.
 local function IsLook(id)
@@ -112,7 +111,7 @@ function F.Make(id, name, look, doctrine, color)
 	if id == "" then return nil, "give an id (letters, digits, _)" end
 	if F.Get(id) then return nil, "there is already a faction " .. id end
 	if not IsLook(look) then return nil, "no infantry look " .. look end
-	if not F.DOCTRINES[doctrine] then return nil, "the doctrines are standard, guerrilla and swarm" end
+	if not TW.Doctrine.Profiles[doctrine] then return nil, "the doctrines are " .. table.concat(TW.Doctrine.List, ", ") end
 	name = tostring(name or ""):sub(1, 40)
 	local faction, why = F.Register({ Id = id, Name = name ~= "" and name or id, Look = look, Doctrine = doctrine, Color = color or Color(200, 200, 200),
 		Roster = { { Provider = "soldier", Entry = look, Role = "line" } } })
@@ -140,7 +139,7 @@ function F.SetField(faction, field, words)
 		if not IsLook(first) then return nil, "no infantry look " .. first end
 		def.Look = first
 	elseif field == "doctrine" then
-		if not F.DOCTRINES[first] then return nil, "the doctrines are standard, guerrilla and swarm" end
+		if not TW.Doctrine.Profiles[first] then return nil, "the doctrines are " .. table.concat(TW.Doctrine.List, ", ") end
 		def.Doctrine = first
 	else def.Color = Color(Byte(words[1]), Byte(words[2]), Byte(words[3])) end
 	return F.Register(def)

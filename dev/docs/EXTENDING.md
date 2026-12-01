@@ -184,6 +184,12 @@ infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_mak
 `tw_faction_show <id>`, take a row out with `tw_faction_remove <id> <provider> <entry>`. In the menu the **Factions** page does
 all of this: make, name, look, doctrine, colour, and add any soldier kind or spawn-menu NPC with a role.
 
+**Doctrines** (`lua/tw/sh_doctrine.lua`) decide how the whole faction fights, not just its general: `standard` (masses,
+keeps a reserve), `guerrilla` (raids, few posts, little cover), `swarm` (spreads everywhere, digs nothing, never falls
+back), `fortress` (fortifies every cell it holds, pushes only when sure) and `blitz` (expands fast, attacks early,
+builds little). Each profile sets the general's doctrine, how many forward posts it keeps, how much it fortifies, how
+many squads raid, when it launches an offensive and whether it makes a last stand. Add a profile there to add a doctrine.
+
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
 dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those

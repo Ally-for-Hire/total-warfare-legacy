@@ -26,6 +26,21 @@ return function(check, root)
 	check(decide(counter, 0.5, 0.2, 0.45, 30) == "counter" and decide(counter, 0.3, 0.3, 0.3, 120) == nil, "events: a counter-attack outranks an offensive and ends on time")
 	check(decide(counter, 0.05, 0.5, 0.1, 30) == "last_stand", "events: a last stand outranks a counter-attack")
 
+	-- doctrines move the thresholds (sh_doctrine.lua)
+	local profiles = TW.Doctrine.Profiles
+	check(decide(nil, 0.05, 0.5, 0.1, 0, nil, profiles.swarm) == nil and decide(nil, 0.05, 0.5, 0.1, 0, nil, profiles.fortress) == "last_stand",
+		"doctrine events: a swarm never falls back; a fortress does")
+	check(decide(nil, 0.3, 0.2, 0.25, 0, nil, profiles.blitz) == "offensive" and decide(nil, 0.3, 0.2, 0.25, 0, nil, profiles.fortress) == nil,
+		"doctrine events: a blitz attacks on a small lead a fortress would sit on")
+	local function Owner() return "me" end
+	local function Clear() return 0 end
+	local function One() return 1 end
+	check(expand.Choose("me", 150, {}, { 1 }, Owner, Clear, One, profiles.blitz) == 1 and expand.Choose("me", 150, {}, { 1 }, Owner, Clear, One, profiles.fortress) == nil,
+		"doctrine posts: a blitz builds with no reserve; a fortress keeps supply back first")
+	local three = { { Owner = "me", Cell = 7 }, { Owner = "me", Cell = 8 }, { Owner = "me", Cell = 9 } }
+	check(expand.Choose("me", 999, three, { 1 }, Owner, Clear, One, profiles.guerrilla) == nil and expand.Choose("me", 999, three, { 1 }, Owner, Clear, One, profiles.swarm) == 1,
+		"doctrine posts: guerrillas keep few posts, a swarm spreads")
+
 	-- garrisons
 	local red = {}
 	local postA, postB = { Owner = red, Pos = "a" }, { Owner = {}, Pos = "b" }

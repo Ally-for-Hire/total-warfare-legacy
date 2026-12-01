@@ -60,9 +60,21 @@ return function(check, root)
 	local src = f:read("*a") f:close()
 	check(src:find("TW.General.DoctrineText[g.Doctrine]", 1, true) ~= nil, "doctrine: players are told which one each general plays")
 	check(src:find("Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use, unless its faction fixes it")
-	check(src:find('own ~= "standard"', 1, true) ~= nil, "doctrine: a standard faction still draws")
-	local fd = gen.FactionDoctrine
-	check(type(fd) == "table" and gen.Doctrines[fd.guerrilla] and gen.Doctrines[fd.swarm], "doctrine: guerrilla and swarm factions map to real general doctrines")
+	local profiles = TW.Doctrine.Profiles
+	check(profiles.standard.General == nil and src:find("profile and profile.General", 1, true) ~= nil, "doctrine: a standard faction still draws")
+	local real = true
+	for _, name in ipairs(TW.Doctrine.List) do
+		local general = profiles[name].General
+		if general ~= nil and not gen.Doctrines[general] then real = false end
+	end
+	check(real and profiles.guerrilla.General == "raider" and profiles.swarm.General == "hunter", "doctrine: every faction doctrine names a real general doctrine (guerrillas raid, swarms hunt)")
+	-- Faction doctrines differ where a watcher sees it: posts, forts, raiding, offensives, last stands (sh_doctrine.lua).
+	check(profiles.fortress.FortCells > profiles.standard.FortCells and profiles.swarm.FortCells == 0 and profiles.blitz.PushLead < profiles.fortress.PushLead
+		and profiles.swarm.LastStand == false and profiles.guerrilla.MainEvery > profiles.standard.MainEvery, "doctrine: each faction doctrine changes the war it makes")
+	local fields = { "Label", "Posts", "PostReserve", "FortCells", "FortPerCell", "MainEvery", "PushShare", "PushLead", "CounterFor" }
+	local complete = true
+	for _, name in ipairs(TW.Doctrine.List) do for _, key in ipairs(fields) do if profiles[name][key] == nil then complete = false end end end
+	check(complete and TW.Doctrine.Named("nonsense") == profiles.standard, "doctrine: every profile is complete, an unknown name reads as standard")
 
 	-- Vehicle taste (ARSENAL.md A1/A2): a raider likes a fast cheap vehicle over a heavy gun; a hunter the reverse.
 	local light = { Cost = 120, PW = 40, Caliber = 25, MuzzleVel = 900 }

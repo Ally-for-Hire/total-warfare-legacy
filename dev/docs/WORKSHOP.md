@@ -33,6 +33,8 @@ with a fix button.
 
 [h2]What you get[/h2]
 [list]
+[*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
+early, Guerrillas raid, a Swarm spreads everywhere and never falls back.
 [*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
 throwing waves at ground it cannot take.
 [*]An arsenal that evolves: each doctrine keeps a book of vehicle designs built on the bundled chassis (armour facings,

@@ -8,7 +8,8 @@
 --   last_stand  the enemy holds LAST_ENEMY of the map and the side only LAST_LEAD of the two's ground: every spare squad
 --               falls back to the HQ until its lead is LAST_END again
 -- Leads, not raw shares: at the start of a war every side holds a sliver of the map, and that is not a last stand.
--- A last stand overrides everything, a counter-attack overrides an offensive. Squads read the event through
+-- Each side's doctrine (sh_doctrine.lua) moves the offensive's thresholds, the counter-attack's length and whether it ever
+-- makes a last stand. A last stand overrides everything, a counter-attack overrides an offensive. Squads read the event through
 -- TW.Events.Directive (sv_infantry.lua Inf.AssignSpare); garrisons and salvage come first.
 TW = TW or {}
 local Ev = TW.Events or {}
@@ -22,14 +23,18 @@ Ev.Live = Ev.Live or setmetatable({}, { __mode = "k" })  -- side -> { Kind, Pos,
 Ev.Memo = Ev.Memo or setmetatable({}, { __mode = "k" })  -- side -> { Running, RestUntil }
 
 --- The event a side should have now. Current: its event or nil; Share and Enemy: its and its strongest enemy's share
---- of the map's worth; Running: its running share before this one; RestUntil: no offensive before it. A kind or nil.
-function Ev.Decide(current, share, enemy, running, now, restUntil)
+--- of the map's worth; Running: its running share before this one; RestUntil: no offensive before it; Profile: its
+--- doctrine (sh_doctrine.lua; nil: these defaults). A kind or nil.
+function Ev.Decide(current, share, enemy, running, now, restUntil, profile)
 	local kind = current and current.Kind
 	local lead = share + enemy > 0 and share / (share + enemy) or 0.5
-	if enemy >= Ev.LAST_ENEMY and (lead <= Ev.LAST_LEAD or (kind == "last_stand" and lead < Ev.LAST_END)) then return "last_stand" end
+	local pushShare, pushLead = profile and profile.PushShare or Ev.PUSH_SHARE, profile and profile.PushLead or Ev.PUSH_LEAD
+	local pushEnd = pushLead - (Ev.PUSH_LEAD - Ev.PUSH_END)
+	local stands = not (profile and profile.LastStand == false)
+	if stands and enemy >= Ev.LAST_ENEMY and (lead <= Ev.LAST_LEAD or (kind == "last_stand" and lead < Ev.LAST_END)) then return "last_stand" end
 	if kind == "counter" and now < current.Until then return "counter" end
-	if kind == "offensive" and lead >= Ev.PUSH_END and now < current.Until then return "offensive" end
-	if kind ~= "offensive" and share >= Ev.PUSH_SHARE and lead >= Ev.PUSH_LEAD and share > running and now >= (restUntil or 0) then return "offensive" end
+	if kind == "offensive" and lead >= pushEnd and now < current.Until then return "offensive" end
+	if kind ~= "offensive" and share >= pushShare and lead >= pushLead and share > running and now >= (restUntil or 0) then return "offensive" end
 	return nil
 end
 
@@ -79,7 +84,7 @@ function Ev.Think(now)
 		end
 		local memo = Ev.Memo[side] or { Running = share }
 		Ev.Memo[side] = memo
-		local kind = Ev.Decide(current, share, enemy, memo.Running, now, memo.RestUntil)
+		local kind = Ev.Decide(current, share, enemy, memo.Running, now, memo.RestUntil, TW.Doctrine and TW.Doctrine.Of(side))
 		memo.Running = memo.Running + (share - memo.Running) * Ev.TREND
 		if kind == "last_stand" then
 			Set(side, kind, side:GetPos(), math.huge, string.format("%s falls back to its HQ for a last stand.", Name(side)))
@@ -106,7 +111,8 @@ if hook and hook.Add then
 		if not (IsValid(side) and taker) then return end
 		local current = Ev.Live[side]
 		if current and current.Kind == "last_stand" then return end
-		Set(side, "counter", post.Pos, CurTime() + Ev.COUNTER_FOR, string.format("%s counter-attacks to retake its post.", Name(side)))
+		local profile = TW.Doctrine and TW.Doctrine.Of(side)
+		Set(side, "counter", post.Pos, CurTime() + (profile and profile.CounterFor or Ev.COUNTER_FOR), string.format("%s counter-attacks to retake its post.", Name(side)))
 	end)
 	hook.Add("TW_BaseRemoved", "TW_Events", function(side) Ev.Live[side], Ev.Memo[side] = nil, nil end)
 end
