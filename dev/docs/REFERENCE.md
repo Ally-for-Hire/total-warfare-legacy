@@ -144,7 +144,7 @@ when it is out of date).
 | `tw_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
 | `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
 | `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
-| `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. | lua/tw/sv_war.lua |
+| `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. 'tw_war_start one' places one army near you that takes the map alone (add more with the menu's Add side). | lua/tw/sv_war.lua |
 
 ## Hooks TW fires
 
