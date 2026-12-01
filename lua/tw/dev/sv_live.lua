@@ -793,6 +793,67 @@ Probes.clans = function()
 	end
 end
 
+Probes.wreck = function()
+	-- A generated vehicle killed the way ACF kills a dead part (ACF.HEKill on its baseplate): films it before and 2 s
+	-- after, and lists what is left near it: each entity's class, model, and whether it still has its parent (H15
+	-- floating looks, H17 error models in the debris).
+	local unit
+	for _, candidate in ipairs(TW.Units.List) do
+		if candidate.Alive and IsValid(candidate.Baseplate) and not candidate.Inserted then unit = candidate break end
+	end
+	if not unit or not ACF or not ACF.HEKill then MsgN("[TW-wreck] needs a live vehicle and ACF") return end
+	local plate = unit.Baseplate
+	local center = plate:WorldSpaceCenter()
+	local eye = center + Vector(260, 260, 160)
+	local near = {}
+	for _, ent in ipairs(ents.FindInSphere(center, 400)) do near[ent] = true end
+	Film(center, eye, "wreck_before")
+	timer.Simple(1.5, function()
+		if not IsValid(plate) then MsgN("[TW-wreck] the vehicle went before the kill") return end
+		MsgN("[TW-wreck] killing " .. tostring(unit.Entry and unit.Entry.Name) .. " at " .. tostring(center))
+		ACF.HEKill(plate, Vector(0, 0, 1), 20000, center)
+		timer.Simple(2, function()
+			local counts, floating, errors = {}, 0, 0
+			for _, ent in ipairs(ents.FindInSphere(center, 600)) do
+				local class, model = ent:GetClass(), ent:GetModel() or ""
+				if near[ent] and not ent:IsPlayer() and class ~= "tw_soldier" then
+					local key = class .. " " .. model
+					counts[key] = (counts[key] or 0) + 1
+					if (class == "sent_prop2mesh" or class == "starfall_prop") and not IsValid(ent:GetParent()) then floating = floating + 1 end
+					if model:find("error", 1, true) then errors = errors + 1 end
+				end
+			end
+			for key, n in SortedPairs(counts) do MsgN(string.format("[TW-wreck]   %d x %s", n, key)) end
+			MsgN(string.format("[TW-ledger] H15/H17 after the kill: %d looks or plates with no parent, %d error models", floating, errors))
+			Film(center, eye, "wreck_after")
+		end)
+	end)
+end
+
+Probes.platekill = function()
+	-- One armour plate of a live generated vehicle shot through the way ACF kills a part (ACF.APKill), filmed as it
+	-- falls: the debris should be the plate's own shape (cl_plate_debris.lua), never the error model (H17).
+	local plate
+	for _, unit in ipairs(TW.Units.List) do
+		if unit.Alive and not unit.Inserted then
+			for _, ent in ipairs(unit.Ents or {}) do
+				if IsValid(ent) and ent:GetClass() == "starfall_prop" and ent:BoundingRadius() > 40 then plate = ent break end
+			end
+		end
+		if plate then break end
+	end
+	if not plate or not ACF or not ACF.APKill then MsgN("[TW-wreck] platekill: needs a live generated vehicle and ACF") return end
+	local center = plate:WorldSpaceCenter()
+	MsgN(string.format("[TW-wreck] platekill: %s model %s radius %.0f at %s", plate:GetClass(), plate:GetModel() or "?", plate:BoundingRadius(), tostring(center)))
+	local eye = center + Vector(170, 170, 110)
+	Film(center, eye, "plate_before")
+	timer.Simple(1.2, function()
+		if not IsValid(plate) then return end
+		ACF.APKill(plate, Vector(0, 0, 1), 300)
+		timer.Simple(0.35, function() Film(center, eye, "plate_debris") end)
+	end)
+end
+
 Probes.sam = function()
 	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
 	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the

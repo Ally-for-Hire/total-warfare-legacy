@@ -210,6 +210,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
 | `lua/tw/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
 | `lua/tw/cl_menu.lua` | TW Command: the TW menu. |
+| `lua/tw/cl_plate_debris.lua` | Plate debris: a generated vehicle's armour is custom props (starfall_prop, sv_slabs.lua) with no model of their own, so when ACF killed one it... |
 | `lua/tw/cl_style.lua` | TW style kit (client). |
 | `lua/tw/cl_territory.lua` | Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions the generals fight over, grouped... |
 | `lua/tw/cl_warmap.lua` | War map (client): the whole war from above, as TW Command's Battlefield area. |
