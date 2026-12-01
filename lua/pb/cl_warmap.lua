@@ -63,6 +63,17 @@ if net and net.Receive then
 	end)
 end
 
+-- Territory (sv_sectors.lua): the cells and the entity index of each one's holder (0: nobody), as last sent.
+WM.Sec = WM.Sec or { N = 0, Size = 0, X0 = 0, Y0 = 0, Gx = {}, Gy = {}, Owner = {} }
+if net and net.Receive then
+	net.Receive(PB.Net.Sectors, function()
+		local sec = WM.Sec
+		sec.N = net.ReadUInt(12)
+		sec.Size, sec.X0, sec.Y0 = net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
+		for i = 1, sec.N do sec.Gx[i], sec.Gy[i], sec.Owner[i] = net.ReadUInt(6), net.ReadUInt(6), net.ReadUInt(13) end
+	end)
+end
+
 --- Engagement pairs: each engaged unit to its nearest unit of another side within RANGE. Fills ea/eb (unit indices) and
 --- returns the count. Inputs are the HUD's received arrays (x, y, side, engaged), n units.
 function WM.Engagements(x, y, side, eng, n, range, ea, eb)
@@ -188,10 +199,12 @@ function PANEL:Refresh(now)
 	end
 	self.Nz = zoneCount
 	local baseCount = 0
+	self.SecCol = self.SecCol or {}
 	for _, base in ipairs(ents.FindByClass("pb_base")) do
 		baseCount = baseCount + 1
 		local pos = base:GetPos()
 		self.Bx[baseCount], self.By[baseCount], self.Bname[baseCount], self.Bcol[baseCount] = pos.x, pos.y, UI.Upper(base:GetFactionName()), PB.HudFactionColor(base)
+		self.SecCol[base:EntIndex()] = self.Bcol[baseCount]
 	end
 	self.Nb = baseCount
 	local hudData = PB.HudData
@@ -392,6 +405,22 @@ function PANEL:Paint(w, h)
 		local labelPos = size * (i - 0.5) / GRID
 		UI.Text(GRID_LETTERS[i], "PBUI.Caps", ox + labelPos, oy + 4, C.Faint, TEXT_ALIGN_CENTER)
 		UI.Text(tostring(i), "PBUI.Caps", ox + 6, oy + labelPos, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	-- Territory: each held cell tinted its holder's colour.
+	local sec, secCol = WM.Sec, self.SecCol
+	if secCol then
+		for i = 1, sec.N do
+			local col = secCol[sec.Owner[i]]
+			if col then
+				local wx, wy = sec.X0 + sec.Gx[i] * sec.Size, sec.Y0 + sec.Gy[i] * sec.Size
+				local x0, y0 = WM.ToView(cx, cy, half, size, wx, wy + sec.Size)
+				local x1, y1 = WM.ToView(cx, cy, half, size, wx + sec.Size, wy)
+				x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
+				surface.SetDrawColor(col.r, col.g, col.b, 40)
+				surface.DrawRect(ox + x0, oy + y0, x1 - x0, y1 - y0)
+			end
+		end
 	end
 
 	-- Strikes: a pulsing red ring for a barrage, a grey disc ring for smoke, until they end.

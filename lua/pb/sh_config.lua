@@ -181,6 +181,7 @@ PB.Net = {
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Sectors = "pb_sectors", -- server -> client the territory cells and their holders, when one changes (sv_sectors.lua)
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
 	Strike = "pb_strike_fx", -- server -> client a strike landing (sv_strike.lua): kind, x, y, radius, seconds (war map)

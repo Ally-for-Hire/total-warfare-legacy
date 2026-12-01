@@ -202,18 +202,22 @@ timer.Create("PB_WarDirector", 30, 0, function()
 		for _, base in ipairs(bases) do if base.PBState then base.PBState.Comeback, base.PBState.ComebackState = 1, nil end end
 		return
 	end
-	local total = #PB.Zones.All()
+	local zoneTotal = #PB.Zones.All()
+	local sectors = PB.Sectors
 	for _, base in ipairs(bases) do
+		-- Territory (sv_sectors.lua): its share of the cells any side holds; zones until there are cells.
+		local held, total = base:GetZonesHeld(), zoneTotal
+		if sectors and sectors.Total > 0 then held, total = sectors.Held(base), sectors.HeldAll() end
 		local pbState = base.PBState
 		if pbState and base:GetBaseActive() and pbState.Stats then
 			pbState.Dir = pbState.Dir or { K0 = pbState.Stats.Kills, L0 = pbState.Stats.Lost }
 			local dir = pbState.Dir
-			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, base:GetZonesHeld(), total, #bases)
+			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, held, total, #bases)
 			Comeback(base, pbState, lead)
 		end
 		if pbState and pbState.AutoDiff ~= false and base:GetBaseActive() and pbState.Stats then
 			local dir = pbState.Dir
-			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, base:GetZonesHeld(), total, #bases)
+			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, held, total, #bases)
 			local cur = base:GetDifficulty()
 			local new = NC.AdaptDifficulty(dir, cur, lead, now)
 			if new ~= cur then
@@ -265,3 +269,4 @@ timer.Create("PB_WarTips", War.TIP_EVERY, 0, function() if PB.CV.Enabled:GetBool
 
 if not War.Place and include then include("pb/sv_war_place.lua") end -- hot reload: placement and the problem list load with the war
 if not War.RunFix and include then include("pb/sv_problems.lua") end
+if not PB.Sectors and include then include("pb/sv_sectors.lua") end -- hot reload: the territory the war's lead reads

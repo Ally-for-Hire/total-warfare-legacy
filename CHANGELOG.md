@@ -6,6 +6,10 @@
 - Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,
   the load governor and the far-vehicle slow lanes are gone, with `pb_budget_ms` and `pb_governor`. Vehicles step at
   fixed rates; the menu's Systems page shows the server's tick time instead of PB's own cost.
+- **Territory:** the map is split into sectors (about 12 across). A side takes one by keeping soldiers, vehicles or
+  players in it with no enemy there (about 20 s for an empty sector with a squad, twice that for an enemy's), and keeps
+  it while nobody takes it back. The war map tints each side's ground and the HUD shows each side's share (Map %).
+  Who holds more ground now drives the comeback income and the automatic difficulty; capture zones still work beside it.
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map

@@ -260,6 +260,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
+| `lua/pb/sv_sectors.lua` | Sectors: the map as territory. |
 | `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/pb/sv_tick.lua` | The server tick, seen from PB: long work as coroutine jobs, the tick time the menu shows, and pb_status. |
 | `lua/pb/sv_unit.lua` | NPC vehicle brain. |

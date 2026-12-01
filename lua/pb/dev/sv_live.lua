@@ -1089,6 +1089,17 @@ Probes.bases = function(ply, args)
 	file.Write("pb_live/bases.json", util.TableToJSON(out, true))
 end
 
+-- sectors: the territory cells (sv_sectors.lua): size, count, each side's cells and the cells being taken.
+Probes.sectors = function()
+	local sectors = PB.Sectors
+	if not sectors then file.Write("pb_live/sectors.json", "{\"Loaded\":false}") return end
+	local out = { N = sectors.N, Size = sectors.Size, Sides = {}, Taking = 0 }
+	for _, base in ipairs(PB.ActiveBases()) do out.Sides[base:GetFactionName()] = sectors.Held(base) end
+	for i = 1, sectors.N do if sectors.Taker[i] then out.Taking = out.Taking + 1 end end
+	file.CreateDir("pb_live")
+	file.Write("pb_live/sectors.json", util.TableToJSON(out, true))
+end
+
 -- grid: what the map-start grid (whole world, top down, 3D skybox skipped) finds on a 9 x 9 sample of columns.
 Probes.grid = function()
 	local nav = PB.Nav
