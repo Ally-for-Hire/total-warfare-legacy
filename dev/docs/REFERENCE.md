@@ -7,162 +7,162 @@ when it is out of date).
 
 | Convar | Default | Range | What it does | File |
 |---|---|---|---|---|
-| `pb_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the PB AI at once. | lua/pb/sh_config.lua |
-| `pb_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/pb/sh_config.lua |
-| `pb_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/pb/sh_config.lua |
-| `pb_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/pb/sh_config.lua |
-| `pb_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a PB guided missile when ACF cannot build its HEAT warhead (fallback only). | lua/pb/sh_config.lua |
-| `pb_at_launchers` | 1 | 1 - 6 | Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them. | lua/pb/sh_config.lua |
-| `pb_at_pen` | 400 | 50 - 1000 | Anti-tank warhead: the ACF HEAT round (among ACF's rocket and missile specs) whose penetration is nearest this many mm. | lua/pb/sh_config.lua |
-| `pb_at_range` | 10000 | 500 - 10000 | Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets. | lua/pb/sh_config.lua |
-| `pb_at_speed` | 1900 | 500 - 5000 | Anti-tank missile speed (u/s); its reach is this x 30 s. | lua/pb/sh_config.lua |
-| `pb_at_squad_price` | 90 | 0 - 1000 | Points an anti-tank team costs its base (a rifle squad costs 45). | lua/pb/sh_config.lua |
-| `pb_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/pb/sh_config.lua |
-| `pb_at_squads_per_base` | 1 | 0 - 6 | Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles). | lua/pb/sh_config.lua |
-| `pb_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/pb/sh_config.lua |
-| `pb_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/pb/sh_config.lua |
-| `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sh_config.lua |
-| `pb_battle_mass` | 3 | 1 - 6 | An event battle (pb_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/pb/sh_config.lua |
-| `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
-| `pb_comeback` | 1 | 0 - 1 | How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off. | lua/pb/sh_config.lua |
-| `pb_compat_patches` | 1 | 0 - 1 | 1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage. | lua/pb/sh_config.lua |
-| `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
-| `pb_debug_record` | 0 | 0 - 1 | 1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status). | lua/pb/sh_config.lua |
-| `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
-| `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
-| `pb_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
-| `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
-| `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
-| `pb_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
-| `pb_live` | 0 | 0 - 1 | 1 = write data/pb_live/report.json every 10 s for dev/tools/live.py. | lua/pb/dev/sv_live.lua |
-| `pb_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than pb_max_units. 0 = exactly as set. | lua/pb/sh_config.lua |
-| `pb_max_npcs` | 24 | 0 - 200 | Global cap on live PB infantry NPCs. | lua/pb/sh_config.lua |
-| `pb_max_units` | 4 | 0 - 128 | The most PB vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first. | lua/pb/sh_config.lua |
-| `pb_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the PB Menu. | lua/pb/sh_config.lua |
-| `pb_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/pb/sh_config.lua |
-| `pb_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with pb_nav_rebuild). | lua/pb/sh_config.lua |
-| `pb_render_trim` | 0 | 0 - 1 | 1 = a PB vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/pb/sh_config.lua |
-| `pb_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/pb/sh_config.lua |
-| `pb_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/pb/sh_config.lua |
-| `pb_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/pb/sh_config.lua |
-| `pb_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/pb/sh_config.lua |
-| `pb_soldier_acf_damage` | 8 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
-| `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is its safe zone. | lua/pb/sh_config.lua |
-| `pb_spawn_interval` | 6 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
-| `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
-| `pb_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
-| `pb_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
-| `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
-| `pb_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of pb_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/pb/sh_config.lua |
-| `pb_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while pb_territory_layer is 1. | lua/pb/sh_config.lua |
-| `pb_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/pb/sh_config.lua |
-| `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
-| `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |
-| `pb_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
+| `tw_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the TW AI at once. | lua/tw/sh_config.lua |
+| `tw_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/tw/sh_config.lua |
+| `tw_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/tw/sh_config.lua |
+| `tw_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/tw/sh_config.lua |
+| `tw_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a TW guided missile when the vehicle mod cannot build its HEAT warhead (fallback only). | lua/tw/sh_config.lua |
+| `tw_at_launchers` | 1 | 1 - 6 | Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them. | lua/tw/sh_config.lua |
+| `tw_at_pen` | 400 | 50 - 1000 | Anti-tank warhead: the vehicle mod's HEAT round (among its rocket and missile specs) whose penetration is nearest this many mm. | lua/tw/sh_config.lua |
+| `tw_at_range` | 10000 | 500 - 10000 | Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets. | lua/tw/sh_config.lua |
+| `tw_at_speed` | 1900 | 500 - 5000 | Anti-tank missile speed (u/s); its reach is this x 30 s. | lua/tw/sh_config.lua |
+| `tw_at_squad_price` | 90 | 0 - 1000 | Points an anti-tank team costs its base (a rifle squad costs 45). | lua/tw/sh_config.lua |
+| `tw_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/tw/sh_config.lua |
+| `tw_at_squads_per_base` | 1 | 0 - 6 | Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles). | lua/tw/sh_config.lua |
+| `tw_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/tw/sh_config.lua |
+| `tw_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
+| `tw_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/tw/sh_config.lua |
+| `tw_battle_mass` | 3 | 1 - 6 | An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/tw/sh_config.lua |
+| `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
+| `tw_comeback` | 1 | 0 - 1 | How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off. | lua/tw/sh_config.lua |
+| `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
+| `tw_debug_draw` | 0 | 0 - 1 | Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.) | lua/tw/sh_config.lua |
+| `tw_debug_record` | 0 | 0 - 1 | 1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status). | lua/tw/sh_config.lua |
+| `tw_dev` | 0 |  | Load TW's developer tools (live test channel, profiling) at the next map load. | lua/autorun/tw_total_warfare.lua |
+| `tw_enabled` | 1 | 0 - 1 | Master switch for TW NPC bases (0 pauses all AI and production). | lua/tw/sh_config.lua |
+| `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
+| `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
+| `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
+| `tw_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = TW's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/tw/sh_config.lua |
+| `tw_live` | 0 | 0 - 1 | 1 = write data/tw_live/report.json every 10 s for dev/tools/live.py. | lua/tw/dev/sv_live.lua |
+| `tw_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set. | lua/tw/sh_config.lua |
+| `tw_max_npcs` | 24 | 0 - 200 | Global cap on live TW infantry NPCs. | lua/tw/sh_config.lua |
+| `tw_max_units` | 4 | 0 - 128 | The most TW vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first. | lua/tw/sh_config.lua |
+| `tw_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the TW Menu. | lua/tw/sh_config.lua |
+| `tw_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/tw/sh_config.lua |
+| `tw_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild). | lua/tw/sh_config.lua |
+| `tw_render_trim` | 0 | 0 - 1 | 1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/tw/sh_config.lua |
+| `tw_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/tw/sh_config.lua |
+| `tw_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/tw/sh_config.lua |
+| `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/tw/sh_config.lua |
+| `tw_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
+| `tw_soldier_vehicle_damage` | 8 | 0 - 20 | Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry. | lua/tw/sh_config.lua |
+| `tw_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is its safe zone. | lua/tw/sh_config.lua |
+| `tw_spawn_interval` | 6 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/tw/sh_config.lua |
+| `tw_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/tw/sh_config.lua |
+| `tw_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/tw/sh_config.lua |
+| `tw_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: tw_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/tw/sh_config.lua |
+| `tw_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
+| `tw_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of tw_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/tw/sh_config.lua |
+| `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
+| `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
+| `tw_vnav` | 1 | 0 - 1 | 1 = vehicles route on TW's own vehicle lanes (built once per map, cached). | lua/tw/sh_config.lua |
+| `tw_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/tw/sh_config.lua |
+| `tw_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/tw/sh_config.lua |
 
 ## Client settings
 
 | Convar | Default | What it does | File |
 |---|---|---|---|
-| `pb_ambience` | 1 | Hear and see distant PB battles (directional, delayed by the speed of sound). | lua/pb/sh_config.lua |
-| `pb_battlecam_dead` | 1 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (pb_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/pb/sh_config.lua |
-| `pb_chat_titles` | 0 | 1 = chat lines show each player's PB career title. Off by default: PB then leaves every chat line to the gamemode and other addons. | lua/pb/sh_config.lua |
-| `pb_hud` | 1 | Show the PB HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/pb/sh_config.lua |
-| `pb_hud_colorblind` | 0 | Colour-blind safe faction colours on the PB HUD (Okabe-Ito palette). | lua/pb/sh_config.lua |
-| `pb_hud_feed` | 1 | Show the PB kill feed, top left (PB soldier deaths never appear in GMod's own kill feed). | lua/pb/sh_config.lua |
-| `pb_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/pb/sh_config.lua |
-| `pb_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/pb/sh_config.lua |
-| `pb_hud_scale` | 1 | Size of the PB HUD text and markers (0.75 - 2). | lua/pb/sh_config.lua |
-| `pb_hud_scores` | 1 | Show the PB scoreboard. | lua/pb/sh_config.lua |
-| `pb_hud_tactics` | 0 | Label every PB vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/pb/sh_config.lua |
-| `pb_hud_units` | 0 | Show PB unit markers and labels. | lua/pb/sh_config.lua |
-| `pb_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/pb/sh_config.lua |
-| `pb_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/pb/sh_config.lua |
-| `pb_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/pb/sh_config.lua |
+| `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
+| `tw_battlecam_dead` | 1 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
+| `tw_chat_titles` | 0 | 1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons. | lua/tw/sh_config.lua |
+| `tw_hud` | 1 | Show the TW HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/tw/sh_config.lua |
+| `tw_hud_colorblind` | 0 | Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette). | lua/tw/sh_config.lua |
+| `tw_hud_feed` | 1 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
+| `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
+| `tw_hud_rings` | 0 | Draw capture-zone rings on the ground. | lua/tw/sh_config.lua |
+| `tw_hud_scale` | 1 | Size of the TW HUD text and markers (0.75 - 2). | lua/tw/sh_config.lua |
+| `tw_hud_scores` | 1 | Show the TW scoreboard. | lua/tw/sh_config.lua |
+| `tw_hud_tactics` | 0 | Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/tw/sh_config.lua |
+| `tw_hud_units` | 0 | Show TW unit markers and labels. | lua/tw/sh_config.lua |
+| `tw_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
+| `tw_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
+| `tw_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/tw/sh_config.lua |
 
 ## Console commands
 
 | Command | What it does | File |
 |---|---|---|
-| `pb_ai_insert` | Give the ACF vehicle you are aiming at to the PB AI of your side. | lua/pb/sv_insert.lua |
-| `pb_ai_recall` | Take back every vehicle you gave to the PB AI. | lua/pb/sv_insert.lua |
-| `pb_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/pb/cl_ambience.lua |
-| `pb_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/pb/sv_campaign.lua |
-| `pb_clear_units` | Remove every live PB vehicle (admins). | lua/pb/sv_unit.lua |
-| `pb_debug` | PB debug status (same as pb_debug_status) | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_adapt` | Debug (superadmins): pb_debug_adapt [context words] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_alloc` | Debug (superadmins): pb_debug_alloc [seconds] | lua/pb/dev/sv_debug_dev.lua |
-| `pb_debug_base` | Debug (superadmins): pb_debug_base [name\|index] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_course` | Debug (superadmins): pb_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/pb/dev/sv_debug_dev.lua |
-| `pb_debug_course_stop` | Debug (superadmins): pb_debug_course_stop | lua/pb/dev/sv_debug_dev.lua |
-| `pb_debug_dump` | Debug (superadmins): pb_debug_dump [unit id] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_events` | Debug (superadmins): pb_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_general` | Debug (superadmins): pb_debug_general | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_kill` | Debug (superadmins): pb_debug_kill <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_mem` | Debug (superadmins): pb_debug_mem | lua/pb/dev/sv_debug_dev.lua |
-| `pb_debug_nav` | Debug (superadmins): pb_debug_nav | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_order` | Debug (superadmins): pb_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_overlay` | Debug (superadmins): pb_debug_overlay <units,paths,nav,zones,spawn,missiles,plan \| all \| off> | lua/pb/sv_debug_overlay.lua |
-| `pb_debug_pause` | Debug (superadmins): pb_debug_pause <base> [0\|1] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_perf` | Debug (superadmins): pb_debug_perf | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_recycle` | Debug (superadmins): pb_debug_recycle <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_spawn` | Debug (superadmins): pb_debug_spawn <base> <library id\|name words> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_status` | Debug (superadmins): pb_debug_status | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_teleport` | Debug (superadmins): pb_debug_teleport <id\|look> [x y z] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_timescale` | Debug (superadmins): pb_debug_timescale <0.1-4> | lua/pb/dev/sv_debug_dev.lua |
-| `pb_debug_unit` | Debug (superadmins): pb_debug_unit <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_units` | Debug (superadmins): pb_debug_units | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_water` | Debug (superadmins): pb_debug_water [x y z] | lua/pb/sv_debug_cmd.lua |
-| `pb_debug_why` | Debug (superadmins): pb_debug_why <id\|look> | lua/pb/sv_debug_cmd.lua |
-| `pb_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/pb/sv_insert.lua |
-| `pb_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/pb_live/cl_classab.json). | lua/pb/dev/cl_live.lua |
-| `pb_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/pb_live/fps_<tag>.json). | lua/pb/dev/cl_live.lua |
-| `pb_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/pb_live/cl_phases.json). | lua/pb/dev/cl_live.lua |
-| `pb_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/pb_live/cl_prof.json). | lua/pb/dev/cl_live.lua |
-| `pb_live_report` | Live testing: write data/pb_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/pb/dev/sv_live.lua |
-| `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
-| `pb_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/pb/sv_fort.lua |
-| `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
-| `pb_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
-| `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |
-| `pb_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
-| `pb_satchel` | Plant a satchel charge on the enemy vehicle you are touching (costs your side supply). | lua/pb/sv_infantry_cover.lua |
-| `pb_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/pb/sv_escort.lua |
-| `pb_status` | Print the server's tick time, PB's running jobs, units and navigation state. | lua/pb/sv_tick.lua |
-| `pb_strike` | pb_strike <he\|smoke> x y z: buy a strike there for your side. | lua/pb/sv_strike.lua |
-| `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
-| `pb_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/pb/sv_vnav.lua |
-| `pb_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base. | lua/pb/sv_war.lua |
-| `pb_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'pb_war_start battle' starts an event battle: pb_battle_mass times the armies, deployed at once. | lua/pb/sv_war.lua |
+| `tw_ai_insert` | Give the ACF vehicle you are aiming at to the TW AI of your side. | lua/tw/sv_insert.lua |
+| `tw_ai_recall` | Take back every vehicle you gave to the TW AI. | lua/tw/sv_insert.lua |
+| `tw_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/tw/cl_ambience.lua |
+| `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
+| `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
+| `tw_debug` | TW debug status (same as tw_debug_status) | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_adapt` | Debug (superadmins): tw_debug_adapt [context words] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_alloc` | Debug (superadmins): tw_debug_alloc [seconds] | lua/tw/dev/sv_debug_dev.lua |
+| `tw_debug_base` | Debug (superadmins): tw_debug_base [name\|index] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_course` | Debug (superadmins): tw_debug_course <base> <zone> <count 1-8> <library id\|name words> | lua/tw/dev/sv_debug_dev.lua |
+| `tw_debug_course_stop` | Debug (superadmins): tw_debug_course_stop | lua/tw/dev/sv_debug_dev.lua |
+| `tw_debug_dump` | Debug (superadmins): tw_debug_dump [unit id] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_events` | Debug (superadmins): tw_debug_events [kind=a,b unit=N base=name since=S last=N words] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_general` | Debug (superadmins): tw_debug_general | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_kill` | Debug (superadmins): tw_debug_kill <id\|look> | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_mem` | Debug (superadmins): tw_debug_mem | lua/tw/dev/sv_debug_dev.lua |
+| `tw_debug_nav` | Debug (superadmins): tw_debug_nav | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_order` | Debug (superadmins): tw_debug_order <id\|look> <capture\|defend\|attack\|retreat\|hold> [zone name\|here] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_overlay` | Debug (superadmins): tw_debug_overlay <units,paths,nav,zones,spawn,missiles,plan \| all \| off> | lua/tw/sv_debug_overlay.lua |
+| `tw_debug_pause` | Debug (superadmins): tw_debug_pause <base> [0\|1] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_perf` | Debug (superadmins): tw_debug_perf | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_recycle` | Debug (superadmins): tw_debug_recycle <id\|look> | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_spawn` | Debug (superadmins): tw_debug_spawn <base> <library id\|name words> | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_status` | Debug (superadmins): tw_debug_status | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_teleport` | Debug (superadmins): tw_debug_teleport <id\|look> [x y z] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_timescale` | Debug (superadmins): tw_debug_timescale <0.1-4> | lua/tw/dev/sv_debug_dev.lua |
+| `tw_debug_unit` | Debug (superadmins): tw_debug_unit <id\|look> | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_units` | Debug (superadmins): tw_debug_units | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_water` | Debug (superadmins): tw_debug_water [x y z] | lua/tw/sv_debug_cmd.lua |
+| `tw_debug_why` | Debug (superadmins): tw_debug_why <id\|look> | lua/tw/sv_debug_cmd.lua |
+| `tw_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/tw/sv_insert.lua |
+| `tw_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/tw_live/cl_classab.json). | lua/tw/dev/cl_live.lua |
+| `tw_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/tw_live/fps_<tag>.json). | lua/tw/dev/cl_live.lua |
+| `tw_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/tw_live/cl_phases.json). | lua/tw/dev/cl_live.lua |
+| `tw_live_cl_prof` | Live testing: time every client render/think hook for 5 s (data/tw_live/cl_prof.json). | lua/tw/dev/cl_live.lua |
+| `tw_live_report` | Live testing: write data/tw_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/tw/dev/sv_live.lua |
+| `tw_menu` | Open TW Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/tw/cl_menu.lua |
+| `tw_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/tw/sv_fort.lua |
+| `tw_nav_rebuild` | Rebuild TW's navigation for this map (slow; the result is cached). | lua/tw/sv_nav.lua |
+| `tw_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/tw/sv_escort.lua |
+| `tw_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/tw/sv_escort.lua |
+| `tw_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/tw/sv_escort.lua |
+| `tw_satchel` | Plant a satchel charge on the enemy vehicle you are touching (costs your side supply). | lua/tw/sv_infantry_cover.lua |
+| `tw_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/tw/sv_escort.lua |
+| `tw_status` | Print the server's tick time, TW's running jobs, units and navigation state. | lua/tw/sv_tick.lua |
+| `tw_strike` | tw_strike <he\|smoke> x y z: buy a strike there for your side. | lua/tw/sv_strike.lua |
+| `tw_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
+| `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
+| `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
+| `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. | lua/tw/sv_war.lua |
 
-## Hooks PB fires
+## Hooks TW fires
 
 Other addons can listen with `hook.Add("<name>", ...)`.
 
 | Hook | Fired in |
 |---|---|
-| `PB_ATDamage` | lua/pb/sv_infantry_targets.lua |
-| `PB_ATDetonated` | lua/pb/sv_infantry_missile.lua |
-| `PB_ATEnded` | lua/pb/sv_infantry_missile.lua |
-| `PB_ATKill` | lua/pb/sv_infantry_targets.lua |
-| `PB_ATLaunched` | lua/pb/sv_infantry_missile.lua, lua/pb/sv_infantry_swep.lua |
-| `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
-| `PB_AssaultEnded` | lua/pb/sv_assault.lua |
-| `PB_AssaultLaunched` | lua/pb/sv_assault.lua |
-| `PB_BaseChanged` | lua/entities/pb_base/init.lua |
-| `PB_BaseRemoved` | lua/entities/pb_base/init.lua |
-| `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
-| `PB_NavReady` | lua/pb/sv_nav.lua |
-| `PB_RegionLost` | lua/pb/sv_regions.lua |
-| `PB_RegionTaken` | lua/pb/sv_regions.lua |
-| `PB_SectorsBuilt` | lua/pb/sv_sectors.lua |
-| `PB_SectorsStepped` | lua/pb/sv_sectors.lua |
-| `PB_SquadComp` | lua/pb/sv_infantry.lua |
-| `PB_SquadSpawned` | lua/pb/sv_infantry.lua |
-| `PB_SquadWiped` | lua/pb/sv_infantry.lua |
-| `PB_UnitDied` | lua/pb/sv_unit.lua |
-| `PB_UnitReady` | lua/pb/sv_unit_spawn.lua |
-| `PB_UnitRecycled` | lua/pb/sv_unit.lua |
+| `TW_ATDamage` | lua/tw/sv_infantry_targets.lua |
+| `TW_ATDetonated` | lua/tw/sv_infantry_missile.lua |
+| `TW_ATEnded` | lua/tw/sv_infantry_missile.lua |
+| `TW_ATKill` | lua/tw/sv_infantry_targets.lua |
+| `TW_ATLaunched` | lua/tw/sv_infantry_missile.lua, lua/tw/sv_infantry_swep.lua |
+| `TW_ATOutcome` | lua/tw/sv_infantry_missile.lua |
+| `TW_AssaultEnded` | lua/tw/sv_assault.lua |
+| `TW_AssaultLaunched` | lua/tw/sv_assault.lua |
+| `TW_BaseChanged` | lua/entities/tw_base/init.lua |
+| `TW_BaseRemoved` | lua/entities/tw_base/init.lua |
+| `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
+| `TW_NavReady` | lua/tw/sv_nav.lua |
+| `TW_RegionLost` | lua/tw/sv_regions.lua |
+| `TW_RegionTaken` | lua/tw/sv_regions.lua |
+| `TW_SectorsBuilt` | lua/tw/sv_sectors.lua |
+| `TW_SectorsStepped` | lua/tw/sv_sectors.lua |
+| `TW_SquadComp` | lua/tw/sv_infantry.lua |
+| `TW_SquadSpawned` | lua/tw/sv_infantry.lua |
+| `TW_SquadWiped` | lua/tw/sv_infantry.lua |
+| `TW_UnitDied` | lua/tw/sv_unit.lua |
+| `TW_UnitReady` | lua/tw/sv_unit_spawn.lua |
+| `TW_UnitRecycled` | lua/tw/sv_unit.lua |
 
 ## Modules
 
@@ -170,120 +170,127 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 
 | File | What it is |
 |---|---|
-| `lua/autorun/pb_npc_bases.lua` | PB NPC Bases - loader. |
-| `lua/entities/pb_base/` | PB base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander (sv_commander.lua) runs its army. |
-| `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_missile.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
-| `lua/entities/pb_soldier.lua` | PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, dev/docs/SOLDIER.md). |
-| `lua/gluatest/extensions/pb.lua` | Shared helpers for PB's GLuaTest suite (lua/tests/pb). |
-| `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
-| `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
-| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
-| `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
-| `lua/pb/cl_style.lua` | PB style kit (client). |
-| `lua/pb/cl_territory.lua` | Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions the generals fight over, grouped... |
-| `lua/pb/cl_warmap.lua` | War map (client): the whole war from above, as PB Command's Battlefield area. |
-| `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
-| `lua/pb/dev/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
-| `lua/pb/dev/only_tb23.lua` | Dev only: roster = test beds 2 and 3 (4 off) to judge them alone. |
-| `lua/pb/dev/probe_chassis.lua` | Dev probe (G8 step 3b; pb_live_report chassis): build a generated tank, paste it, report what ACF and physics make of it. |
-| `lua/pb/dev/probe_chassis_show.lua` | Dev probe (G8; pb_live_report chassis show): three generated vehicles side by side, frozen on the ground with their prop2mesh look (the armour... |
-| `lua/pb/dev/sh_marks.lua` | Markings (FACTIONS.md F8): hull numbers and the faction's insignia, drawn by the client (cl_marks.lua) flat on the plates, after the style... |
-| `lua/pb/dev/smoke_buy.lua` | Dev only: why bases are not buying vehicles. |
-| `lua/pb/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript pb/dev/smoke_features.lua` on the server. |
-| `lua/pb/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |
-| `lua/pb/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/pb/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
-| `lua/pb/dev/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the PB chassis standard in dev/docs/ARSENAL.md. |
-| `lua/pb/dev/sv_debug_dev.lua` | PB developer debug commands (dev only; lua/pb/dev is never shipped): per-task garbage (pb_debug_alloc), PB's retained memory (pb_debug_mem) and... |
-| `lua/pb/dev/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |
-| `lua/pb/dev/sv_layout.lua` | Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its recoil path, powerpack,... |
-| `lua/pb/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
-| `lua/pb/dev/sv_live_anim.lua` | Animation health for the live report: what a watcher would call broken animation, read from server state alone. |
-| `lua/pb/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
-| `lua/pb/dev/sv_look.lua` | Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. |
-| `lua/pb/dev/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
-| `lua/pb/dev/sv_paste_prof.lua` | Developer tool, never shipped (addon.json ignores lua/pb/dev): times the engine and ACF calls inside the paster's factory call and, on request,... |
-| `lua/pb/dev/sv_plates.lua` | Plates (VEHICLE_GEN.md G8, step 1): a design's shape (Style.Shape) as closed bodies of flat, outward-facing faces. |
-| `lua/pb/dev/sv_slabs.lua` | Slabs (VEHICLE_GEN.md G8, step 2): each plate (a sv_plates.lua face) thickened inward into one convex slab, then packed into custom props of at... |
-| `lua/pb/dev/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
-| `lua/pb/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
-| `lua/pb/licenses.lua` | Licence texts. |
-| `lua/pb/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
-| `lua/pb/sh_debuglog.lua` | Pure core of the PB debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
-| `lua/pb/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
-| `lua/pb/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
-| `lua/pb/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
-| `lua/pb/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
-| `lua/pb/sv_assault.lua` | Assaults: the war's big moments. |
-| `lua/pb/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
-| `lua/pb/sv_brain.lua` | PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
-| `lua/pb/sv_campaign.lua` | Campaign: the war carries over map sessions. |
-| `lua/pb/sv_carry.lua` | One way PB holds a vehicle still or moves it by hand (righting, the unseen rescue). |
-| `lua/pb/sv_chips.lua` | Chip stripping. |
-| `lua/pb/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
-| `lua/pb/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
-| `lua/pb/sv_debug.lua` | PB flight recorder (server). |
-| `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
-| `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
-| `lua/pb/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook PB_AssaultLaunched) drops a supply crate into its region under a smoke column. |
-| `lua/pb/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
-| `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
-| `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
-| `lua/pb/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
-| `lua/pb/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
-| `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
-| `lua/pb/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
-| `lua/pb/sv_governor.lua` | War size: how many vehicles, soldiers and squads a war fields, from the settings, the map's size (PB.MapScale, sv_netcheck.lua NC.WarScale) and an... |
-| `lua/pb/sv_graph.lua` | Graph helpers shared by the nav graph (sv_nav.lua) and the vehicle lattice (sv_vnav.lua): a binary min-heap for A* and a connected-component... |
-| `lua/pb/sv_grid.lua` | One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): PB vehicles, PB soldiers and human players are binned into square... |
-| `lua/pb/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
-| `lua/pb/sv_ground.lua` | World queries every vehicle file shares (no Unit state): ground height under a point, water at a point (cached per cell: map water never moves),... |
-| `lua/pb/sv_infantry.lua` | Infantry squads: HL2 engine NPCs (pb_infantry_engine 0) or PB soldiers (1, entities/pb_soldier.lua), grouped into squads that fight alongside the... |
-| `lua/pb/sv_infantry_aim.lua` | Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice. |
-| `lua/pb/sv_infantry_at.lua` | Anti-armour and anti-air infantry: soldiers marked PB_AT launch a PB-guided missile (a pb_missile body) at the best hostile contraption in range:... |
-| `lua/pb/sv_infantry_brain.lua` | Squad brains: escort slots, movement and the 4 Hz think task (split from sv_infantry.lua). |
-| `lua/pb/sv_infantry_cover.lua` | Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots. |
-| `lua/pb/sv_infantry_missile.lua` | The infantry's guided missile (fired by sv_infantry_at.lua): a pb_missile body with an ACF warhead, guided at 10 Hz until it fuses, hits or burns... |
-| `lua/pb/sv_infantry_ride.lua` | Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than DISMOUNT_R away, so soldiers... |
-| `lua/pb/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by PB. |
-| `lua/pb/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: PB vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
-| `lua/pb/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
-| `lua/pb/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to PB's AI, which drives and fights it for the player's side through the same unit... |
-| `lua/pb/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
-| `lua/pb/sv_nav.lua` | Navigation graph + pathfinding. |
-| `lua/pb/sv_net.lua` | PB Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
-| `lua/pb/sv_netcheck.lua` | Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text, problem diagnosis, auto-difficulty... |
-| `lua/pb/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
-| `lua/pb/sv_paste.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
-| `lua/pb/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
-| `lua/pb/sv_patches.lua` | One registry for every function PB replaces that it does not own: other addons' functions, engine metatables and globals. |
-| `lua/pb/sv_persist.lua` | Per-map persistence. |
-| `lua/pb/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
-| `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
-| `lua/pb/sv_regions.lua` | Regions: the places a general fights over. |
-| `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
-| `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
-| `lua/pb/sv_sectors.lua` | Sectors: the map as territory. |
-| `lua/pb/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
-| `lua/pb/sv_tick.lua` | The server tick, seen from PB: long work as coroutine jobs, the tick time the menu shows, and pb_status. |
-| `lua/pb/sv_unit.lua` | NPC vehicle brain. |
-| `lua/pb/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
-| `lua/pb/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
-| `lua/pb/sv_unit_render.lua` | What players see of PB vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). |
-| `lua/pb/sv_unit_rescue.lua` | Righting and rescue: Unit methods (Units.Meta, sv_unit.lua) that move a whole vehicle by hand where no player sees it. |
-| `lua/pb/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
-| `lua/pb/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |
-| `lua/pb/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |
-| `lua/pb/sv_unit_stall.lua` | Stalls: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that is not getting anywhere: why it is not moving (Classify), the drive self-test... |
-| `lua/pb/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
-| `lua/pb/sv_vehicles.lua` | Vehicle library. |
-| `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
-| `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked for before navigation is... |
-| `lua/pb/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph and the bases (the ground between them is... |
-| `lua/pb/sv_world.lua` | Nobody fights under the map. |
-| `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
-| `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
-| `lua/tests/pb/config.lua` | PB settings as the engine sees them: every Var in sh_config.lua is a registered pb_* convar whose default lies in its own bounds. |
-| `lua/tests/pb/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
-| `lua/tests/pb/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
-| `lua/tests/pb/soldier.lua` | PB soldiers against the engine and ACF: a pb_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |
-| `lua/tests/pb/water.lua` | PB's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |
+| `lua/autorun/tw_total_warfare.lua` | TW NPC Bases - loader. |
+| `lua/entities/tw_base/` | TW base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander (sv_commander.lua) runs its army. |
+| `lua/entities/tw_missile.lua` | TW guided missile body (sv_infantry_missile.lua): TW steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
+| `lua/entities/tw_soldier.lua` | TW soldier: a lightweight NextBot replacing HL2 engine NPCs for TW infantry (tw_infantry_engine 1, dev/docs/SOLDIER.md). |
+| `lua/gluatest/extensions/tw.lua` | Shared helpers for TW's GLuaTest suite (lua/tests/tw). |
+| `lua/tests/tw/base.lua` | The tw_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
+| `lua/tests/tw/cfw_contract.lua` | The CFW data TW reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
+| `lua/tests/tw/config.lua` | TW settings as the engine sees them: every Var in sh_config.lua is a registered tw_* convar whose default lies in its own bounds. |
+| `lua/tests/tw/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
+| `lua/tests/tw/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
+| `lua/tests/tw/soldier.lua` | TW soldiers against the engine and ACF: a tw_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |
+| `lua/tests/tw/water.lua` | TW's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |
+| `lua/tw/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
+| `lua/tw/cl_debug.lua` | TW debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (tw_debug_overlay <layers>). |
+| `lua/tw/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
+| `lua/tw/cl_menu.lua` | TW Command: the TW menu. |
+| `lua/tw/cl_style.lua` | TW style kit (client). |
+| `lua/tw/cl_territory.lua` | Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions the generals fight over, grouped... |
+| `lua/tw/cl_warmap.lua` | War map (client): the whole war from above, as TW Command's Battlefield area. |
+| `lua/tw/dev/cl_live.lua` | Live testing, client side (dev only: lua/tw/dev is never shipped; loaded when the file is present). |
+| `lua/tw/dev/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
+| `lua/tw/dev/only_tb23.lua` | Dev only: roster = test beds 2 and 3 (4 off) to judge them alone. |
+| `lua/tw/dev/probe_chassis.lua` | Dev probe (G8 step 3b; tw_live_report chassis): build a generated tank, paste it, report what ACF and physics make of it. |
+| `lua/tw/dev/probe_chassis_show.lua` | Dev probe (G8; tw_live_report chassis show): three generated vehicles side by side, frozen on the ground with their prop2mesh look (the armour... |
+| `lua/tw/dev/sh_marks.lua` | Markings (FACTIONS.md F8): hull numbers and the faction's insignia, drawn by the client (cl_marks.lua) flat on the plates, after the style... |
+| `lua/tw/dev/smoke_buy.lua` | Dev only: why bases are not buying vehicles. |
+| `lua/tw/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript tw/dev/smoke_features.lua` on the server. |
+| `lua/tw/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |
+| `lua/tw/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/tw/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
+| `lua/tw/dev/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the TW chassis standard in dev/docs/ARSENAL.md. |
+| `lua/tw/dev/sv_debug_dev.lua` | TW developer debug commands (dev only; lua/tw/dev is never shipped): per-task garbage (tw_debug_alloc), TW's retained memory (tw_debug_mem) and... |
+| `lua/tw/dev/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |
+| `lua/tw/dev/sv_layout.lua` | Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its recoil path, powerpack,... |
+| `lua/tw/dev/sv_live.lua` | Live play reports for the owner's own game (dev/tools/live.py, dev/docs/LIVE.md). |
+| `lua/tw/dev/sv_live_anim.lua` | Animation health for the live report: what a watcher would call broken animation, read from server state alone. |
+| `lua/tw/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
+| `lua/tw/dev/sv_look.lua` | Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. |
+| `lua/tw/dev/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
+| `lua/tw/dev/sv_paste_prof.lua` | Developer tool, never shipped (addon.json ignores lua/tw/dev): times the engine and ACF calls inside the paster's factory call and, on request,... |
+| `lua/tw/dev/sv_plates.lua` | Plates (VEHICLE_GEN.md G8, step 1): a design's shape (Style.Shape) as closed bodies of flat, outward-facing faces. |
+| `lua/tw/dev/sv_slabs.lua` | Slabs (VEHICLE_GEN.md G8, step 2): each plate (a sv_plates.lua face) thickened inward into one convex slab, then packed into custom props of at... |
+| `lua/tw/dev/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
+| `lua/tw/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
+| `lua/tw/licenses.lua` | Licence texts. |
+| `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
+| `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
+| `lua/tw/sh_factions.lua` | Faction data: a faction is a table, not code. |
+| `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
+| `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |
+| `lua/tw/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
+| `lua/tw/sv_acf_netcheck.lua` | The ACF provider's part of the problem list (sv_netcheck.lua): what to tell an admin when ACF-3, its All-In-One controller, the vehicle library or... |
+| `lua/tw/sv_acf_provider.lua` | The ACF provider: registers ACF-3 with the provider registry (sv_providers.lua) and answers the operations the engine asks of providers. |
+| `lua/tw/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
+| `lua/tw/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
+| `lua/tw/sv_assault.lua` | Assaults: the war's big moments. |
+| `lua/tw/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
+| `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
+| `lua/tw/sv_campaign.lua` | Campaign: the war carries over map sessions. |
+| `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
+| `lua/tw/sv_chips.lua` | Chip stripping. |
+| `lua/tw/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
+| `lua/tw/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
+| `lua/tw/sv_debug.lua` | TW flight recorder (server). |
+| `lua/tw/sv_debug_cmd.lua` | TW debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
+| `lua/tw/sv_debug_overlay.lua` | TW debug overlays for superadmins: tw_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
+| `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
+| `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
+| `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
+| `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
+| `lua/tw/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
+| `lua/tw/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
+| `lua/tw/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
+| `lua/tw/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
+| `lua/tw/sv_governor.lua` | War size: how many vehicles, soldiers and squads a war fields, from the settings, the map's size (TW.MapScale, sv_netcheck.lua NC.WarScale) and an... |
+| `lua/tw/sv_graph.lua` | Graph helpers shared by the nav graph (sv_nav.lua) and the vehicle lattice (sv_vnav.lua): a binary min-heap for A* and a connected-component... |
+| `lua/tw/sv_grid.lua` | One spatial grid for every "who is near X" question (dev/docs/MODEL.md G3): TW vehicles, TW soldiers and human players are binned into square... |
+| `lua/tw/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
+| `lua/tw/sv_ground.lua` | World queries every vehicle file shares (no Unit state): ground height under a point, water at a point (cached per cell: map water never moves),... |
+| `lua/tw/sv_infantry.lua` | Infantry squads: HL2 engine NPCs (tw_infantry_engine 0) or TW soldiers (1, entities/tw_soldier.lua), grouped into squads that fight alongside the... |
+| `lua/tw/sv_infantry_aim.lua` | Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice. |
+| `lua/tw/sv_infantry_at.lua` | Anti-armour and anti-air infantry: soldiers marked TW_AT launch a TW-guided missile (a tw_missile body) at the best hostile contraption in range:... |
+| `lua/tw/sv_infantry_brain.lua` | Squad brains: escort slots, movement and the 4 Hz think task (split from sv_infantry.lua). |
+| `lua/tw/sv_infantry_cover.lua` | Infantry cover against vehicles (dev/docs/R7_FINDINGS.md (b), the TPG-bot pattern), shoot-and-scoot and firing spots. |
+| `lua/tw/sv_infantry_missile.lua` | The infantry's guided missile (fired by sv_infantry_at.lua): a tw_missile body with an ACF warhead, guided at 10 Hz until it fuses, hits or burns... |
+| `lua/tw/sv_infantry_ride.lua` | Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than DISMOUNT_R away, so soldiers... |
+| `lua/tw/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by TW. |
+| `lua/tw/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: TW vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
+| `lua/tw/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
+| `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
+| `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
+| `lua/tw/sv_migrate.lua` | One-time carry-over from PB NPC Bases: the mod became Total Warfare and its data folders became tw_bases and tw. |
+| `lua/tw/sv_nav.lua` | Navigation graph + pathfinding. |
+| `lua/tw/sv_net.lua` | TW Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
+| `lua/tw/sv_netcheck.lua` | Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text, problem diagnosis, auto-difficulty... |
+| `lua/tw/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
+| `lua/tw/sv_paste.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
+| `lua/tw/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
+| `lua/tw/sv_patches.lua` | One registry for every function TW replaces that it does not own: other addons' functions, engine metatables and globals. |
+| `lua/tw/sv_persist.lua` | Per-map persistence. |
+| `lua/tw/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
+| `lua/tw/sv_providers.lua` | Providers: what a unit physically is. |
+| `lua/tw/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
+| `lua/tw/sv_regions.lua` | Regions: the places a general fights over. |
+| `lua/tw/sv_resupply.lua` | Base supply crates: every TW base is a depot. |
+| `lua/tw/sv_route.lua` | One way to ask for a vehicle route. |
+| `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
+| `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
+| `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
+| `lua/tw/sv_tick.lua` | The server tick, seen from TW: long work as coroutine jobs, the tick time the menu shows, and tw_status. |
+| `lua/tw/sv_unit.lua` | NPC vehicle brain. |
+| `lua/tw/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
+| `lua/tw/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
+| `lua/tw/sv_unit_render.lua` | What players see of TW vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). |
+| `lua/tw/sv_unit_rescue.lua` | Righting and rescue: Unit methods (Units.Meta, sv_unit.lua) that move a whole vehicle by hand where no player sees it. |
+| `lua/tw/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
+| `lua/tw/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |
+| `lua/tw/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |
+| `lua/tw/sv_unit_stall.lua` | Stalls: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that is not getting anywhere: why it is not moving (Classify), the drive self-test... |
+| `lua/tw/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
+| `lua/tw/sv_vehicles.lua` | Vehicle library. |
+| `lua/tw/sv_vnav.lua` | TW vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
+| `lua/tw/sv_war.lua` | The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked for before navigation is... |
+| `lua/tw/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph and the bases (the ground between them is... |
+| `lua/tw/sv_world.lua` | Nobody fights under the map. |

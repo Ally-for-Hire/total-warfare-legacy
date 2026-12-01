@@ -1,7 +1,7 @@
 -- The unstick manoeuvre backs off unless water lies behind and dry ground ahead: a vehicle sliding back down a shore
 -- bank then arcs forward up it instead of reversing into the lake. A wet nose still backs out.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	check(type(units.RecoverForward) == "function", "recover dir: Units.RecoverForward exists")
 	if type(units.RecoverForward) ~= "function" then return end
 	local saved = units.Wet
@@ -14,6 +14,6 @@ return function(check, root)
 	units.Wet = function() return false end
 	check(units.RecoverForward(0, 0, 0, 0, 300) == false, "recover dir: dry all round: the usual reverse")
 	units.Wet = saved
-	local f = io.open(root .. "lua/pb/sv_unit_stall.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_unit_stall.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Units.RecoverForward(", 1, true) ~= nil, "recover dir: Unit:Unstick asks which way is dry")
 end

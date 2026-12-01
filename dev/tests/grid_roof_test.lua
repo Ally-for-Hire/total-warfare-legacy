@@ -3,7 +3,7 @@
 -- sat on the roof and no war base fit (CONTENTS_SOLID just above every one). Nav.GridGround steps through such a roof
 -- and keeps tracing down to the real ground.
 return function(check, root)
-	local nav = PB.Nav
+	local nav = TW.Nav
 	check(type(nav.GridGround) == "function", "grid roof: Nav.GridGround exists")
 	if type(nav.GridGround) ~= "function" then return end
 	local spc, scs, scw = util.PointContents, CONTENTS_SOLID, CONTENTS_WATER
@@ -119,7 +119,7 @@ return function(check, root)
 	-- spawns reached, kept as a 9-node grid with no room for a zone); open ground stays as it is.
 	check(nav.GridFootOnly(7, 9, 300, 1, 140) == true and nav.GridFootOnly(300, 400, 700, 1, 420) == false,
 		"grid refine: ground too small to drive in is walked")
-	check(io.open(root .. "lua/pb/sv_nav.lua", "rb"):read("*a"):find("math.sqrt(hullLargest) * spacing < Nav.FOOT_DRIVE_SIDE", 1, true) ~= nil,
+	check(io.open(root .. "lua/tw/sv_nav.lua", "rb"):read("*a"):find("math.sqrt(hullLargest) * spacing < Nav.FOOT_DRIVE_SIDE", 1, true) ~= nil,
 		"grid refine: the build tries the walked grid for it")
 	check(nav.GridCovered({ Vector(0, 0, 0), Vector(900, 0, 0) }, { Vector(50, 50, 10), Vector(900, 0, 400), Vector(5000, 0, 0) }, 200) == 1 / 3,
 		"grid refine: a spawn is covered by a node beside it on its own floor")
@@ -161,7 +161,7 @@ return function(check, root)
 	-- rooms, 127 nodes in 84 pieces).
 	check(nav.FootIgnores("func_door") and nav.FootIgnores("func_door_rotating") and not nav.FootIgnores("func_brush") and not nav.FootIgnores("worldspawn"),
 		"grid on foot: door brushes do not cut a link, other brushes do")
-	local wsrc = io.open(root .. "lua/pb/sv_war_place.lua", "rb"):read("*a")
+	local wsrc = io.open(root .. "lua/tw/sv_war_place.lua", "rb"):read("*a")
 	check(wsrc:find("Nav.FootOnly", 1, true) ~= nil, "grid refine: a map linked on foot fields no vehicles")
 	-- A stairway (rise 0.7 of the run) links on foot and not for a vehicle.
 	local flat = function() return true end
@@ -169,7 +169,7 @@ return function(check, root)
 	local lo, hi = Vector(0, 0, 0), Vector(140, 0, 98)
 	check(nav.GridLink(lo, hi, 140, flat, stairGround, nav.FOOT_GRADE) == true and nav.GridLink(lo, hi, 140, flat, stairGround) == false,
 		"grid refine: a stairway links for soldiers, not for vehicles")
-	local s2src = io.open(root .. "lua/pb/sv_nav.lua", "rb"):read("*a")
+	local s2src = io.open(root .. "lua/tw/sv_nav.lua", "rb"):read("*a")
 	check(s2src:find("FOOT_MINS", 1, true) ~= nil and s2src:find("Nav.GridFootOnly(", 1, true) ~= nil and s2src:find("Nav.FootOnly = ", 1, true) ~= nil, "grid refine: the build uses it")
 	util.PointContents, CONTENTS_SOLID, CONTENTS_WATER = spc, scs, scw
 	-- A map with no player spawns centers the grid on gameplay anchors (emp_fuel_a3_2013: ground at z -8500, the origin
@@ -210,7 +210,7 @@ return function(check, root)
 		check(#pts == 2 and math.abs(pts[1].z + 8536.46) < 0.1 and math.abs(pts[2].x - 11776) < 0.1, "grid anchors: two anchors read from the lump")
 		check(#nav.LumpAnchors("") == 0 and #nav.LumpAnchors(nil) == 0, "grid anchors: an empty lump gives none")
 	end
-	local f = io.open(root .. "lua/pb/sv_nav.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_nav.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Nav.LumpAnchors(", 1, true) ~= nil and s:find('"maps/" .. game.GetMap() .. ".bsp"', 1, true) ~= nil,
 		"grid anchors: GridCenters reads the map's entity lump")
 	-- With no spawns the bot player stands at the origin in the void (ws22 emp_fuel_a3_2013: "1 centers, mid 0 0").

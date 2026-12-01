@@ -3,9 +3,9 @@
 -- up, a pillar narrower hulls pass) must build exactly the lattice the single-function build made (Golden).
 local GOLDEN = "178:4090:1074919484" -- the single-function build on this world (178 floors at z 0 and 80, hull classes 2-4)
 return function(check, root)
-	if not PB.VNav or not PB.VNav.Build then dofile(root .. "lua/pb/sv_vnav.lua") end
-	local vn = PB.VNav
-	local savedNav, savedSave, savedFrom, savedTrust, savedTrace, savedSize, savedPC = PB.Nav, vn.Save, vn.FromArrays, vn.Trust, TestTrace, file.Size, util.PointContents
+	if not TW.VNav or not TW.VNav.Build then dofile(root .. "lua/tw/sv_vnav.lua") end
+	local vn = TW.VNav
+	local savedNav, savedSave, savedFrom, savedTrust, savedTrace, savedSize, savedPC = TW.Nav, vn.Save, vn.FromArrays, vn.Trust, TestTrace, file.Size, util.PointContents
 	local function GroundZ(x, y) return x > 400 and 80 or 0 end
 	local function InPillar(x, y, r) return x + r > 200 and x - r < 260 and y + r > -30 and y - r < 30 end
 	TestTrace = function(t, o)
@@ -30,7 +30,7 @@ return function(check, root)
 	file.Size = function() return 1234 end
 	local pos = {}
 	for x = -600, 1000, 200 do for y = -600, 600, 200 do pos[#pos + 1] = Vector(x, y, GroundZ(x, y)) end end
-	PB.Nav = { Ready = true, Count = #pos, Pos = pos, InWorld = function() return true end }
+	TW.Nav = { Ready = true, Count = #pos, Pos = pos, InWorld = function() return true end }
 	local built
 	vn.Save = function(t) built = t end
 	vn.FromArrays = function() end
@@ -51,5 +51,5 @@ return function(check, root)
 	check(ok and built, "vnav build: the staged build finishes on the synthetic world (" .. tostring(err) .. ")")
 	if GOLDEN then check(sig == GOLDEN, "vnav build: the same lattice as the single-function build (" .. tostring(sig) .. ")")
 	else print("vnav build signature: " .. tostring(sig)) end
-	PB.Nav, vn.Save, vn.FromArrays, vn.Trust, TestTrace, file.Size, util.PointContents = savedNav, savedSave, savedFrom, savedTrust, savedTrace, savedSize, savedPC
+	TW.Nav, vn.Save, vn.FromArrays, vn.Trust, TestTrace, file.Size, util.PointContents = savedNav, savedSave, savedFrom, savedTrust, savedTrace, savedSize, savedPC
 end

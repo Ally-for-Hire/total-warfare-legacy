@@ -2,15 +2,15 @@
 
 Usage: python dev/tools/static_scan.py [--luajit PATH] [--self-test]
 
-Checks (shipped files only: lua/ without lua/pb/dev, lua/tests, lua/gluatest):
-  1. Every call into a PB module (`PB.Module.Fn(`, or through a file's `local X = PB.Module` alias) has a definition
+Checks (shipped files only: lua/ without lua/tw/dev, lua/tests, lua/gluatest):
+  1. Every call into a TW module (`TW.Module.Fn(`, or through a file's `local X = TW.Module` alias) has a definition
      somewhere in lua/ (dev files may define; only shipped files are checked for calls).
-  2. Every `PB.CV.Name` / `PB.ClientCV.Name` (and aliases) is a setting registered in sh_config.lua; every `PB.Net.Name`
+  2. Every `TW.CV.Name` / `TW.ClientCV.Name` (and aliases) is a setting registered in sh_config.lua; every `TW.Net.Name`
      is a registered message name.
-  3. Every PB_ hook that is listened for is fired somewhere. (Fired with no listener is allowed: extension points,
+  3. Every TW_ hook that is listened for is fired somewhere. (Fired with no listener is allowed: extension points,
      dev/docs/EXTENDING.md.)
-  4. Every PB_ networked or global name that is read is set somewhere, with the same type.
-  5. With --luajit: no shipped file writes a global other than PB (bytecode listing, GSET).
+  4. Every TW_ networked or global name that is read is set somewhere, with the same type.
+  5. With --luajit: no shipped file writes a global other than TW (bytecode listing, GSET).
 
 A code-only stretch cannot run the game; these catch the misspelled function, setting, hook or networked name that a
 test with mocks does not. --self-test seeds one fault of each kind in memory and requires every one to be reported.
@@ -25,7 +25,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKIP = re.compile(r"lua[\\/](tests|gluatest)[\\/]|licenses\.lua$")
-DEV = re.compile(r"pb[\\/]dev[\\/]")
+DEV = re.compile(r"tw[\\/]dev[\\/]")
 
 
 def strip_comments(s):
@@ -49,10 +49,10 @@ def load():
     return src
 
 
-ALIAS_ONE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*PB\.([A-Z]\w*)\s*(?:or\s*\{\s*\})?\s*$", re.M)
-ALIAS_MANY = re.compile(r"\blocal\s+([\w\s,]+?)\s*=\s*((?:PB\.[A-Z]\w*\s*,\s*)*PB\.[A-Z]\w*)\s*$", re.M)
-ALIAS_BACK = re.compile(r"^\s*PB\.([A-Z]\w*)\s*=\s*([A-Za-z_]\w*)\s*$", re.M)  # local Slabs = {} then PB.Slabs = Slabs
-TARGET = r"(?:\bPB\.([A-Z]\w*)|(?<![\w.:])([A-Za-z_]\w*))\.([A-Za-z_]\w*)"
+ALIAS_ONE = re.compile(r"\blocal\s+([A-Za-z_]\w*)\s*=\s*TW\.([A-Z]\w*)\s*(?:or\s*\{\s*\})?\s*$", re.M)
+ALIAS_MANY = re.compile(r"\blocal\s+([\w\s,]+?)\s*=\s*((?:TW\.[A-Z]\w*\s*,\s*)*TW\.[A-Z]\w*)\s*$", re.M)
+ALIAS_BACK = re.compile(r"^\s*TW\.([A-Z]\w*)\s*=\s*([A-Za-z_]\w*)\s*$", re.M)  # local Slabs = {} then TW.Slabs = Slabs
+TARGET = r"(?:\bTW\.([A-Z]\w*)|(?<![\w.:])([A-Za-z_]\w*))\.([A-Za-z_]\w*)"
 
 
 def aliases(s):
@@ -65,7 +65,7 @@ def aliases(s):
     for m in ALIAS_ONE.finditer(s):
         al[m.group(1)] = m.group(2)
     for m in ALIAS_BACK.finditer(s):
-        if m.group(2) != "PB":
+        if m.group(2) != "TW":
             al[m.group(2)] = m.group(1)
     return al
 
@@ -81,7 +81,7 @@ def scan(src):
     for f, s in src.items():
         al = aliases(s)
         for i, line in enumerate(s.split("\n"), 1):
-            for m in re.finditer(r"\bfunction\s+(?:PB\.([A-Z]\w*)|([A-Za-z_]\w*))[.:]([A-Za-z_]\w*)\s*\(", line):
+            for m in re.finditer(r"\bfunction\s+(?:TW\.([A-Z]\w*)|([A-Za-z_]\w*))[.:]([A-Za-z_]\w*)\s*\(", line):
                 mod = m.group(1) or al.get(m.group(2))
                 if mod:
                     defs[mod].add(m.group(3))
@@ -97,27 +97,27 @@ def scan(src):
                         uses[(mod, m.group(3))].append(f"{f}:{i}")
     for (mod, fn), where in sorted(uses.items()):
         if fn not in defs[mod]:
-            problems.append(f"call to PB.{mod}.{fn} has no definition ({where[0]})")
+            problems.append(f"call to TW.{mod}.{fn} has no definition ({where[0]})")
 
     # 2. settings and net names
-    cfg = next((s for f, s in src.items() if f.replace("\\", "/").endswith("pb/sh_config.lua")), "")
+    cfg = next((s for f, s in src.items() if f.replace("\\", "/").endswith("tw/sh_config.lua")), "")
     server = set(re.findall(r"^\s*(\w+)\s*=\s*Var\(", cfg, flags=re.M))
     client = set(re.findall(r"^\s*(\w+)\s*=\s*ClientVar\(", cfg, flags=re.M))
-    net_block = re.search(r"PB\.Net\s*=\s*\{(.*?)\n\}", cfg, flags=re.S)
-    net = set(re.findall(r"(\w+)\s*=\s*\"pb_\w+\"", net_block.group(1))) if net_block else set()
+    net_block = re.search(r"TW\.Net\s*=\s*\{(.*?)\n\}", cfg, flags=re.S)
+    net = set(re.findall(r"(\w+)\s*=\s*\"tw_\w+\"", net_block.group(1))) if net_block else set()
     refs = 0
     for f, s in shipped.items():
-        al = dict(re.findall(r"\blocal\s+(\w+)\s*=\s*PB\.(CV|ClientCV)\b\s*$", s, flags=re.M))
+        al = dict(re.findall(r"\blocal\s+(\w+)\s*=\s*TW\.(CV|ClientCV)\b\s*$", s, flags=re.M))
         for i, line in enumerate(s.split("\n"), 1):
-            found = [("CV", m.group(1)) for m in re.finditer(r"\bPB\.CV\.(\w+)", line)]
-            found += [("ClientCV", m.group(1)) for m in re.finditer(r"\bPB\.ClientCV\.(\w+)", line)]
+            found = [("CV", m.group(1)) for m in re.finditer(r"\bTW\.CV\.(\w+)", line)]
+            found += [("ClientCV", m.group(1)) for m in re.finditer(r"\bTW\.ClientCV\.(\w+)", line)]
             for a, kind in al.items():
                 found += [(kind, m.group(1)) for m in re.finditer(r"(?<![\w.])" + re.escape(a) + r"\.(\w+)", line)]
             for kind, name in found:
                 refs += 1
                 if name not in (server if kind == "CV" else client):
                     problems.append(f"unknown {'server' if kind == 'CV' else 'client'} setting {name} ({f}:{i})")
-            for m in re.finditer(r"\bPB\.Net\.(\w+)", line):
+            for m in re.finditer(r"\bTW\.Net\.(\w+)", line):
                 if net and m.group(1) not in net:
                     problems.append(f"unknown net message name {m.group(1)} ({f}:{i})")
 
@@ -126,13 +126,13 @@ def scan(src):
     setv, getv = collections.defaultdict(list), collections.defaultdict(list)
     for f, s in shipped.items():
         for i, line in enumerate(s.split("\n"), 1):
-            for m in re.finditer(r"hook\.(?:Run|Call)\(\s*\"(PB_\w+)\"", line):
+            for m in re.finditer(r"hook\.(?:Run|Call)\(\s*\"(TW_\w+)\"", line):
                 fired[m.group(1)].append(f"{f}:{i}")
-            for m in re.finditer(r"hook\.Add\(\s*\"(PB_\w+)\"", line):
+            for m in re.finditer(r"hook\.Add\(\s*\"(TW_\w+)\"", line):
                 heard[m.group(1)].append(f"{f}:{i}")
-            for m in re.finditer(r"Set((?:NW2?|Global2?)\w+)\(\s*\"(PB_\w+)\"", line):
+            for m in re.finditer(r"Set((?:NW2?|Global2?)\w+)\(\s*\"(TW_\w+)\"", line):
                 setv[m.group(2)].append((m.group(1), f"{f}:{i}"))
-            for m in re.finditer(r"Get((?:NW2?|Global2?)\w+)\(\s*\"(PB_\w+)\"", line):
+            for m in re.finditer(r"Get((?:NW2?|Global2?)\w+)\(\s*\"(TW_\w+)\"", line):
                 getv[m.group(2)].append((m.group(1), f"{f}:{i}"))
     for name, where in sorted(heard.items()):
         if name not in fired:
@@ -156,7 +156,7 @@ def global_writes(luajit):
         files += 1
         r = subprocess.run([luajit, "-bl", f], capture_output=True, text=True)
         names = set(re.findall(r"GSET\s+\d+\s+\d+\s+;\s*\"([^\"]+)\"", r.stdout))
-        for n in sorted(names - {"PB"}):
+        for n in sorted(names - {"TW"}):
             problems.append(f"{rel} writes the global {n}")
     return problems, files
 
@@ -164,17 +164,17 @@ def global_writes(luajit):
 def self_test(src):
     """Seeds one fault of each kind into a copy of the sources; every one must be reported."""
     seeded = dict(src)
-    seeded[os.path.join("lua", "pb", "sv_seed.lua")] = "\n".join([
-        "local Inf = PB.Infantry",
+    seeded[os.path.join("lua", "tw", "sv_seed.lua")] = "\n".join([
+        "local Inf = TW.Infantry",
         "Inf.NoSuchFunctionAnywhere(1)",
-        "local x = PB.CV.NoSuchSetting:GetBool()",
-        "local y = PB.ClientCV.NoSuchClientSetting",
-        "net.Start(PB.Net.NoSuchMessage)",
-        'hook.Add("PB_NeverFiredAnywhere", "seed", function() end)',
-        'local z = Entity(1):GetNW2Int("PB_NeverSetAnywhere", 0)',
+        "local x = TW.CV.NoSuchSetting:GetBool()",
+        "local y = TW.ClientCV.NoSuchClientSetting",
+        "net.Start(TW.Net.NoSuchMessage)",
+        'hook.Add("TW_NeverFiredAnywhere", "seed", function() end)',
+        'local z = Entity(1):GetNW2Int("TW_NeverSetAnywhere", 0)',
     ])
     problems, _ = scan(seeded)
-    want = ["NoSuchFunctionAnywhere", "NoSuchSetting", "NoSuchClientSetting", "NoSuchMessage", "PB_NeverFiredAnywhere", "PB_NeverSetAnywhere"]
+    want = ["NoSuchFunctionAnywhere", "NoSuchSetting", "NoSuchClientSetting", "NoSuchMessage", "TW_NeverFiredAnywhere", "TW_NeverSetAnywhere"]
     return [w for w in want if not any(w in p for p in problems)]
 
 
@@ -192,7 +192,7 @@ def main(argv):
     if luajit:
         more, files = global_writes(luajit)
         problems += more
-        counts += f", {files} files write no global but PB"
+        counts += f", {files} files write no global but TW"
     for p in problems:
         print("  " + p)
     print(("static scan: ok, " + counts) if not problems else f"static scan: {len(problems)} problem(s)")

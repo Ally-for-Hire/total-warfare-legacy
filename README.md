@@ -1,4 +1,6 @@
-# PB NPC Bases (ACF)
+# Total Warfare
+
+*Formerly PB NPC Bases. Being redesigned into faction-versus-faction wars with units from any mod: see `dev/docs/TOTAL_WARFARE.md`. The names `pb_*` became `tw_*`; settings start at their defaults.*
 
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
 ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
@@ -10,31 +12,31 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Requirements
 
 - ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
-- Optional: ACF-3-SWEPs (ACF-Team) gives infantry ACF anti-armour launchers. Without it the HL2 RPG fires PB's guided
+- Optional: ACF-3-SWEPs (ACF-Team) gives infantry ACF anti-armour launchers. Without it the HL2 RPG fires TW's guided
   ACF missiles instead.
 - Wiremod (ACF dependency); Primitive, prop2mesh and Tank Track Tool (the bundled vehicles are built of their parts:
   `primitive_*`, `sent_prop2mesh`, `sent_tanktracks_auto`). A part the server cannot make is skipped and the Alerts list
   names it.
-- Advanced Duplicator 2 is optional: PB decodes and pastes dupes itself. Only `pb_enlist` ("Enlist my design") uses
+- Advanced Duplicator 2 is optional: TW decodes and pastes dupes itself. Only `tw_enlist` ("Enlist my design") uses
   AdvDupe2, to copy your vehicle. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
 
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. In game hold C and click the **PB Command** icon (or right-click a PB base; console `pb_menu`).
-3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, lays the territory, and keeps the
+2. In game hold C and click the **TW Command** icon (or right-click a TW base; console `tw_menu`).
+3. Press **Start war**. TW picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, lays the territory, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
    a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
 4. Everything else (individual bases, the vehicle library, the war map, settings, status) is under **Advanced options** and is
    never required. Details: `dev/docs/UX.md`.
-5. Something looks wrong? Type `pb_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
-   (symptom -> command; `pb_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
+5. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
+   (symptom -> command; `tw_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
 
 ## Vehicles and types
 
-The library is built from each ACF pack's `pack.txt` metadata (parsed in Lua, no SQL). PB uses
+The library is built from each ACF pack's `pack.txt` metadata (parsed in Lua, no SQL). TW uses
 ACF's own type names, and each type fights differently:
 
 | ACF type | Behavior |
@@ -46,25 +48,25 @@ ACF's own type names, and each type fights differently:
 | AA | escort/support role against ground targets |
 | Transport | cheapest fast capturer of empty ground; widest flanks |
 
-Aircraft (ACF type "Fighter", mobility "Aircraft") are listed but disabled: the PB brain drives
+Aircraft (ACF type "Fighter", mobility "Aircraft") are listed but disabled: the TW brain drives
 ground vehicles only. Prices come from ACF cost (pack metadata until a live profile replaces it).
 Any entry's type can be overridden in the menu. ACF's metadata is used as published: for example
 the Norinco pack currently lists AA-35 and SPG-170 as `IFV` with the same cost/weight as IFV-10030.
 
-Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they need:
+Extra dupes from `data/` (e.g. `data/tw_vehicles/`) can still be added; they need:
 
 - An `acf_controller` linked to the baseplate (`acf_baseplate`), main gearbox, guns/racks and
-  turrets - exactly as you would set it up for a player. PB does not need a seat.
+  turrets - exactly as you would set it up for a player. TW does not need a seat.
 - Legal crew. ACF's crew rules still apply: dead crew stop the vehicle; crewless lethals can't fire.
 - Build "north" like ACF expects (baseplate forward = vehicle forward).
-- Optional: a turret computer or FCS enabled on the controller - PB detects it and lets ACF do drop
-  compensation (it lases automatically); otherwise PB computes lead, drop and own-motion itself.
+- Optional: a turret computer or FCS enabled on the controller - TW detects it and lets ACF do drop
+  compensation (it lases automatically); otherwise TW computes lead, drop and own-motion itself.
 
 ## How it works
 
 | Piece | What it does |
 | --- | --- |
-| `pb_base` | Faction HQ. Config in NetworkVars + dupe modifier; indestructible; safe radius. |
+| `tw_base` | Faction HQ. Config in NetworkVars + dupe modifier; indestructible; safe radius. |
 | Territory | The map is laid in cells over its navigation; a side takes a cell by standing in it with no enemy there. Cells group into named 3 x 3 regions ("C2") the generals fight over; now and then a general launches an announced assault on one. |
 | Commander | Income (base + its share of the map), region priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty ground, MBT to take contested ground, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
@@ -85,66 +87,66 @@ difficulty (on by default) keeps a side between Veteran and Ace: it eases a winn
 
 ## Persistence
 
-Bases marked *Persistent* are saved to `data/pb_bases/maps/<map>.json`
+Bases marked *Persistent* are saved to `data/tw_bases/maps/<map>.json`
 and restored after map changes/restarts and after admin map cleanups - no perma-prop addon needed.
 Base config also lives in NetworkVars and a duplicator modifier, so sandbox *Make Persistent* and
 AdvDupe2 copies keep their settings; duplicate identities are detected and deduplicated.
-The vehicle library (per-entry enable, type/price overrides, live profiles) is `data/pb_bases/vehicles.json`;
+The vehicle library (per-entry enable, type/price overrides, live profiles) is `data/tw_bases/vehicles.json`;
 bundled entries refresh from ACF's packs on every map load.
 
-## What PB changes outside itself
+## What TW changes outside itself
 
-PB edits no other addon's files and sends nothing off the server (no HTTP, no code run from strings, no Lua pushed to
+TW edits no other addon's files and sends nothing off the server (no HTTP, no code run from strings, no Lua pushed to
 clients). At run time it replaces five functions it does not own, each only as far as its own owner-less AI vehicles
-need, each restored when the server shuts down. `pb_compat_patches 0` removes all five within 15 seconds and
-keeps them off (PB vehicles may then fail to spawn under prop protection, take no damage, or hold their fire).
+need, each restored when the server shuts down. `tw_compat_patches 0` removes all five within 15 seconds and
+keeps them off (TW vehicles may then fail to spawn under prop protection, take no damage, or hold their fire).
 
 | What | Why | Scope |
 | --- | --- | --- |
 | `ACF.Ballistics.PenetrateMapEntity` | An endless loop in ACF-3 froze the server when a shell's back trace hit the world. | Same code with a 32-try limit; installed only when ACF's function is the exact known version. |
 | `Entity:CPPISetOwner` | Prop protection threw on ACF parts spawned with no owner, deleting the part. | Calls with a valid player pass straight through; an owner-less call that throws is retried with the world as owner. |
-| `ACF.Ballistics.GetImpactType` | ACF treats owner-less props as map geometry, so PB vehicles took no damage. | Changes the answer only for PB's own vehicle parts. |
+| `ACF.Ballistics.GetImpactType` | ACF treats owner-less props as map geometry, so TW vehicles took no damage. | Changes the answer only for TW's own vehicle parts. |
 | `ACF.GenerateLuaSeat` | ACF asks the owner for a seat limit; an owner that is not a player threw an error. | Returns no seat when the owner is not a player; a real player's call is ACF's own. |
-| ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities PB pasted, only with `pb_bypass_player_check 1`. |
+| ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities TW pasted, only with `tw_bypass_player_check 1`. |
 
-PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/pb/`
-(navigation cache, learned choices) and `data/pb_vehicles/enlisted/` (designs players enlist). Clients tell the server one thing: whether their war map is open (so it is sent the map's data).
+TW writes only under `data/tw_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/tw/`
+(navigation cache, learned choices) and `data/tw_vehicles/enlisted/` (designs players enlist). Clients tell the server one thing: whether their war map is open (so it is sent the map's data).
 
 ## Important behavior notes
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
-  contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
+  contraption. TW wraps only that one hook, only for entities it pasted (`tw_bypass_player_check`).
 - **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ), or at the heart of a region that
-  base holds and nobody is contesting, to be repaired, rearmed and refuelled for free (PB vehicles out of ammo use the nearest one too); not while under fire (`pb_resupply`, `pb_resupply_radius`).
-- **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
-  does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
-  anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
+  base holds and nobody is contesting, to be repaired, rearmed and refuelled for free (TW vehicles out of ammo use the nearest one too); not while under fire (`tw_resupply`, `tw_resupply_radius`).
+- **Spawn protection:** a TW vehicle or soldier that just spawned inside its own base radius cannot be damaged and
+  does not fire for `tw_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
+  anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: TW vehicles and soldiers only
   shoot at an enemy still inside its own base while that enemy is fighting, and generals never send a hunt into an
   enemy base.
-- PB's vehicles belong to no player (world-owned): they never land in anyone's undo list, cleanup list or entity
-  limits, and PB keeps no record of who placed a base. Bases build vehicles only while `pb_min_players` players
+- TW's vehicles belong to no player (world-owned): they never land in anyone's undo list, cleanup list or entity
+  limits, and TW keeps no record of who placed a base. Bases build vehicles only while `tw_min_players` players
   (default 1) are connected.
-- Players cannot enter PB vehicle seats.
+- Players cannot enter TW vehicle seats.
 
 ## Console
 
 | Command / ConVar | |
 | --- | --- |
-| `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
-| `pb_status` | perf + nav summary |
-| `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_engage_range`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (markers on the regions around you, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
-| `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
+| `tw_menu [area]` | open TW Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
+| `tw_status` | perf + nav summary |
+| `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
+| `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `tw_hud`, `tw_hud_units`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_rings`, `tw_hud_intel` | client HUD toggles (markers on the regions around you, scoreboard and kill feed by default). `tw_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `tw_squads_per_base`, `tw_squad_size`, `tw_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
-Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles and the war's rules. Removing or
+Who may do what: `tw_menu_admin_only 0` lets every player edit bases, vehicles and the war's rules. Removing or
 despawning things, ending a war, rebuilding navigation and changing performance, debug or maintenance settings (and
-`pb_menu_admin_only` itself) always need an admin or the listen host (CAMI privilege "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
+`tw_menu_admin_only` itself) always need an admin or the listen host (CAMI privilege "TW Destructive"); debug and live tools need a superadmin or the host ("TW Debug").
 
-Hooks for other addons: `PB_NavReady`, `PB_RegionTaken(region, base)`, `PB_RegionLost(region, oldBase)`,
-`PB_AssaultLaunched(base, region)`, `PB_AssaultEnded(base, region, taken)`,
-`PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.
+Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_RegionLost(region, oldBase)`,
+`TW_AssaultLaunched(base, region)`, `TW_AssaultEnded(base, region, taken)`,
+`TW_UnitReady(unit)`, `TW_UnitDied(unit, killerUnit)`, `TW_UnitRecycled(unit)`, `TW_BaseChanged(base)`.
 
 ## Development
 
@@ -168,33 +170,33 @@ Hooks for other addons: `PB_NavReady`, `PB_RegionTaken(region, base)`, `PB_Regio
 ## Notes for this build
 
 - **ACF-3:** use the `dev` branch (or newer). Dupes saved on `dev` keep their links in `ACF_UserData`; `master` drops
-  them on paste. PB reads controller links in both formats (`lua/pb/sv_acf_compat.lua`).
-- **Translations:** HUD text comes from `resource/localization/<language>/pb_npc_bases.properties` (English included);
-  copy the English file to your language's folder and translate it (HUD, tactic labels and the PB Menu; the file is
+  them on paste. TW reads controller links in both formats (`lua/tw/sv_acf_compat.lua`).
+- **Translations:** HUD text comes from `resource/localization/<language>/tw_total_warfare.properties` (English included);
+  copy the English file to your language's folder and translate it (HUD, tactic labels and the TW Menu; the file is
   generated by `dev/tools/l10n.py`).
 - **For developers:** `dev/docs/ARCHITECTURE.md` (how the parts fit together), `dev/docs/EXTENDING.md` (hooks, tasks,
   behaviours, settings, text, infantry kinds) and `dev/docs/REFERENCE.md` (every convar, command, hook and file, generated
   from the source).
-- **Live testing in your own game:** `dev/tools/live.py` and `pb_live_report` (dev/docs/LIVE.md): reports, lag and render
+- **Live testing in your own game:** `dev/tools/live.py` and `tw_live_report` (dev/docs/LIVE.md): reports, lag and render
   profiles, paste watch with ACF autotest, ownership dumps.
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
-  saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** PB's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
-  PB's NextBot soldiers by default; `pb_infantry_engine 0` uses HL2 engine NPCs (dev/docs/SOLDIER.md).
-- **Escort:** with a side joined, "Call or dismiss an infantry escort" in PB Command > Tuning (or `pb_request_escort`) brings
+  saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** TW's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
+  TW's NextBot soldiers by default; `tw_infantry_engine 0` uses HL2 engine NPCs (dev/docs/SOLDIER.md).
+- **Escort:** with a side joined, "Call or dismiss an infantry escort" in TW Command > Tuning (or `tw_request_escort`) brings
   your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
-  side's AI" in PB Command > Tuning (or `pb_ai_insert`); get in or `pb_ai_recall` to take it back. PB never deletes it.
-- **Mines:** "Bury a mine where I aim" (or `pb_mine`): an anti-tank mine for your side, 10 supply, 4 each.
-- **Satchel charges:** "Plant a charge on the enemy vehicle I touch" (or `pb_satchel`): on foot against a hostile vehicle,
+  side's AI" in TW Command > Tuning (or `tw_ai_insert`); get in or `tw_ai_recall` to take it back. TW never deletes it.
+- **Mines:** "Bury a mine where I aim" (or `tw_mine`): an anti-tank mine for your side, 10 supply, 4 each.
+- **Satchel charges:** "Plant a charge on the enemy vehicle I touch" (or `tw_satchel`): on foot against a hostile vehicle,
   15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
-- **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
+- **Enlist your design:** same aim, "Enlist my design" (or `tw_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing little (dev/docs/PERF.md):** stuck vehicles nobody can see are carried on to the next clear spot of their
-  route (`pb_unseen_rescue`) instead of re-pasted, calm
+  route (`tw_unseen_rescue`) instead of re-pasted, calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
-  directional) and glimpsed; `pb_ambience 0` turns it off.
+  directional) and glimpsed; `tw_ambience 0` turns it off.
 
 ## Licence
 
-PB NPC Bases is released under the MIT License (`LICENSE`). Third-party credits (ACF-3, MIT; AdvDupe2, Apache 2.0) are
-in `NOTICE.md`; the full licence texts ship with the code in `lua/pb/licenses.lua`.
+TW NPC Bases is released under the MIT License (`LICENSE`). Third-party credits (ACF-3, MIT; AdvDupe2, Apache 2.0) are
+in `NOTICE.md`; the full licence texts ship with the code in `lua/tw/licenses.lua`.

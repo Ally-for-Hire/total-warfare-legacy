@@ -2,7 +2,7 @@
 -- 10 of 23 water entries at one shore strip while the water probe's +40 bias was set: both sides read wet and the
 -- default side was taken). Getting round a wall or a unit never picks a side that ends in water when the other is dry.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	check(type(units.DrySide) == "function", "avoid water: Units.DrySide exists")
 	if type(units.DrySide) ~= "function" then return end
 	local saved = units.Wet
@@ -20,7 +20,7 @@ return function(check, root)
 	side, dry = units.DrySide(0, 0, 0, 0, 300)
 	check(not dry, "avoid water: water both sides: no dry side")
 	units.Wet = saved
-	local f = io.open(root .. "lua/pb/sv_unit.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_unit.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("if not anyDry then", 1, true) ~= nil, "avoid water: water both sides brakes and replans instead of steering")
 	check(s:find("WALL_WET_PENALTY", 1, true) ~= nil, "avoid water: the wall/unit side choice weighs water")
 end

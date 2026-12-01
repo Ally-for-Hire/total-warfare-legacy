@@ -2,7 +2,7 @@
 -- between two dry nodes 420 u apart: water was only known at nodes, and a creek between them is beyond SHORE_R of both.
 -- Nav.WetLinks marks dry-to-dry links whose leg crosses water; AStar treats them like a wet node for vehicles.
 return function(check, root)
-	local nav = PB.Nav
+	local nav = TW.Nav
 	check(type(nav.WetLinks) == "function", "wet link: Nav.WetLinks exists")
 	if type(nav.WetLinks) ~= "function" then return end
 	local spc, scw, hw = util.PointContents, CONTENTS_WATER, nav.HasWater
@@ -39,6 +39,6 @@ return function(check, root)
 	local _, nd = nav.WetLinks(g, {})
 	check(nd == 0, "wet link: a dry map marks none")
 	util.PointContents, CONTENTS_WATER, nav.HasWater = spc, scw, hw
-	local f = io.open(root .. "lua/pb/sv_nav.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_nav.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("nWetL[cur * LINK_K + nb]", 1, true) ~= nil, "wet link: AStar costs a wet link like a wet node")
 end

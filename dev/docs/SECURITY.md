@@ -178,7 +178,7 @@ Three scans of the shipped tree, none needing the game:
 
 | Finding | Risk | Outcome |
 | --- | --- | --- |
-| PB calls six methods of ACF-3's controller directly (ProcessDrivetrain, ProcessDrivetrainLowFreq, ProcessTurrets, RegroupWeapons, LaseTarget, AnalyzeCams). The old_acf row only covered a missing controller class | An ACF-3 of another version with the class but without a method: errors on every vehicle every tick, no explanation | NC.CONTROLLER_METHODS and NC.ControllerLacks: War.Facts checks the installed controller's entity table, the old_acf row names the missing method and War.Blocked refuses the start. ProcessGuidance is optional (Unit:AIO backs off). A test keeps the list in step with the unit code. |
+| PB calls six methods of ACF-3's controller directly (ProcessDrivetrain, ProcessDrivetrainLowFreq, ProcessTurrets, RegroupWeapons, LaseTarget, AnalyzeCams). The old_vehicle_mod row only covered a missing controller class | An ACF-3 of another version with the class but without a method: errors on every vehicle every tick, no explanation | NC.CONTROLLER_METHODS and NC.ControllerLacks: War.Facts checks the installed controller's entity table, the old_vehicle_mod row names the missing method and War.Blocked refuses the start. ProcessGuidance is optional (Unit:AIO backs off). A test keeps the list in step with the unit code. |
 
 ## Pass 13 (STATE 441): more name cross-checks, player text, and the scans made permanent
 

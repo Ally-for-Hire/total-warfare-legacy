@@ -13,7 +13,7 @@ return function(check, root)
 		if ply == nil then error("attempt to index local 'ply' (a nil value)") end
 		return true
 	end
-	local g = PB.ACFGuards
+	local g = TW.ACFGuards
 	g.CPPIGuarded, g.CPPISwallowed = nil, 0
 	check(g.InstallCPPI() == true, "cppi guard: installs over a prop protection CPPISetOwner")
 	local first = meta.CPPISetOwner
@@ -49,50 +49,50 @@ return function(check, root)
 		applied = applied + #data
 	end }
 	hook.Run = function(name) if name == "CanTool" then return false end end -- prop protection: no player, no tool
-	PB.Paste.ApplyMod({}, {}, "proper_clipping", { 1, 2 })
+	TW.Paste.ApplyMod({}, {}, "proper_clipping", { 1, 2 })
 	check(applied == 2 and said == 0, "paste: clip modifiers apply on a player-less paste even when prop protection refuses tools")
 	check(hook.Run("CanTool") == false, "paste: the tool answer is restored after the clip modifier")
 	-- Later hooks from other clip addons get the stand-in as "the player": it must survive player-method calls.
 	local seen
 	duplicator.EntityModifiers = { proper_clipping = function(ply) seen = ply end }
-	PB.Paste.ApplyMod({}, {}, "proper_clipping", {})
+	TW.Paste.ApplyMod({}, {}, "proper_clipping", {})
 	local ok = pcall(function() return seen:IsValid(), seen:IsAdmin(), seen:SteamID(), seen:SomethingElse() end)
 	check(ok and seen:IsValid() == false and seen:IsPlayer() == false, "paste: the clip stand-in player answers player methods without erroring")
 	-- An ACF part whose ACF mass is not worked out yet: ACF would pass nil to SetMass, so the mass modifier is skipped;
 	-- once ACF knows the mass (or the part is user-weighable, or not ACF) the modifier runs as before.
 	local massCalls = 0
 	duplicator.EntityModifiers = { mass = function() massCalls = massCalls + 1 end }
-	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF = {} }, "mass", { Mass = 50 })
+	TW.Paste.ApplyMod({}, { IsACFEntity = true, ACF = {} }, "mass", { Mass = 50 })
 	check(massCalls == 0, "paste: an ACF part without its ACF mass yet skips the mass modifier (ACF would pass nil on)")
-	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF = { Mass = 80 } }, "mass", { Mass = 50 })
-	PB.Paste.ApplyMod({}, { IsACFEntity = true, ACF_UserWeighable = true, ACF = {} }, "mass", { Mass = 50 })
-	PB.Paste.ApplyMod({}, {}, "mass", { Mass = 50 })
-	PB.Paste.ApplyMod({}, { IsACFEntity = true }, "mass", { Mass = 50 }) -- no ACF table: ACF does not replace the mass
+	TW.Paste.ApplyMod({}, { IsACFEntity = true, ACF = { Mass = 80 } }, "mass", { Mass = 50 })
+	TW.Paste.ApplyMod({}, { IsACFEntity = true, ACF_UserWeighable = true, ACF = {} }, "mass", { Mass = 50 })
+	TW.Paste.ApplyMod({}, {}, "mass", { Mass = 50 })
+	TW.Paste.ApplyMod({}, { IsACFEntity = true }, "mass", { Mass = 50 }) -- no ACF table: ACF does not replace the mass
 	check(massCalls == 4, "paste: the mass modifier runs for ACF parts with a mass or no ACF table, user-weighable parts and props")
 	-- Wheels made spherical by ACF's suspension tool store MakeSphericalCollisions; without the Make Spherical addon no one
-	-- registers it, and a PB paste left the wheels flat plates (owner test beds: 63 t crawling at 2 u/s).
+	-- registers it, and a TW paste left the wheels flat plates (owner test beds: 63 t crawling at 2 u/s).
 	duplicator.EntityModifiers = {}
 	local phys = { M = 23, Mass = 23, GetMass = function(o) return o.M end, SetMass = function(o, m) o.M = m end, GetMaterial = function() return "rubber" end,
 		IsMoveable = function() return true end, EnableMotion = function() end, Wake = function() end, IsValid = function() return true end }
 	local wheel = { GetPhysicsObject = function() return phys end, PhysicsInitSphere = function(o, r, mat) o.R, o.Mat = r, mat end,
 		SetCollisionBounds = function(o, a) o.Min = a end }
-	PB.Paste.ApplyMod({}, wheel, "MakeSphericalCollisions", { radius = 18, mass = 40, enabled = true, noradius = 18 })
+	TW.Paste.ApplyMod({}, wheel, "MakeSphericalCollisions", { radius = 18, mass = 40, enabled = true, noradius = 18 })
 	check(wheel.R == 18 and wheel.Mat == "rubber" and phys.M == 40, "paste: spherical wheels stay spherical without the Make Spherical addon")
 	local flat = { GetPhysicsObject = function() return phys end, PhysicsInitSphere = function(o) o.R = 1 end, SetCollisionBounds = function() end }
-	PB.Paste.ApplyMod({}, flat, "MakeSphericalCollisions", { radius = 18, enabled = false })
+	TW.Paste.ApplyMod({}, flat, "MakeSphericalCollisions", { radius = 18, enabled = false })
 	check(flat.R == nil, "paste: a disabled MakeSphericalCollisions leaves the part as it is")
 	duplicator.EntityModifiers, hook.Run = savedMods, savedRun
 
 	-- Reach attempts (sv_unit.lua + sv_brain.lua): a stalled attempt switches tool; a replaced order aborts without a lesson.
-	local savedNav2 = PB.Nav
-	PB.Nav = PB.Nav or {}
-	PB.Nav.Request = function() end
-	local savedVN = PB.VNav
-	PB.VNav = { Ready = false, NeedClass = function() return 2 end }
+	local savedNav2 = TW.Nav
+	TW.Nav = TW.Nav or {}
+	TW.Nav.Request = function() end
+	local savedVN = TW.VNav
+	TW.VNav = { Ready = false, NeedClass = function() return 2 end }
 	local u = setmetatable({ Id = 3, Entry = { Name = "T" }, StuckCount = 0, StuckTotal = 0, RouteTried = {}, Pos = Vector(0, 0, 0),
-		Footprint = 150, HalfW = 90, Diff = {}, Id = 3 }, PB.Units.Meta)
-	if not (PB.Brain and PB.Brain.New) then dofile(root .. "lua/pb/sv_brain.lua") end
-	u.Brain = PB.Brain.New("unit:T", PB.Units.MOVE_TOOLS)
+		Footprint = 150, HalfW = 90, Diff = {}, Id = 3 }, TW.Units.Meta)
+	if not (TW.Brain and TW.Brain.New) then dofile(root .. "lua/tw/sv_brain.lua") end
+	u.Brain = TW.Brain.New("unit:T", TW.Units.MOVE_TOOLS)
 	u:SetOrder({ Type = "attack", Pos = Vector(5000, 0, 0) })
 	local first = u.Reach and u.Reach.Key
 	check(first ~= nil and u.RouteKey == first, "reach: an order starts an attempt and its tool picks the route")
@@ -106,7 +106,7 @@ return function(check, root)
 	u.Reach.Key, u.RouteKey = "direct", "direct"
 	u:Repath()
 	check(#u.Path == 1 and u.PathWhy == "direct", "reach: the direct tool drives straight at the goal")
-	PB.Nav, PB.VNav = savedNav2, savedVN
+	TW.Nav, TW.VNav = savedNav2, savedVN
 
 	-- ACF link accessors: dev keeps links in ACF_LiveData (arrays), master on the entity (sets).
 	local sv = IsValid
@@ -115,14 +115,14 @@ return function(check, root)
 	local dev = { ACF_LiveData = { Gearbox = gBx, Turrets = { t1, t2 } } }
 	local master = { Gearbox = gBx, Turrets = { [t1] = true, [t2] = true } }
 	local nDev, nMaster = 0, 0
-	PB.ACFEach(dev, "Turrets", function() nDev = nDev + 1 end)
-	PB.ACFEach(master, "Turrets", function() nMaster = nMaster + 1 end)
-	check(PB.ACFLink(dev, "Gearbox") == gBx and PB.ACFLink(master, "Gearbox") == gBx and nDev == 2 and nMaster == 2,
+	TW.ACFEach(dev, "Turrets", function() nDev = nDev + 1 end)
+	TW.ACFEach(master, "Turrets", function() nMaster = nMaster + 1 end)
+	check(TW.ACFLink(dev, "Gearbox") == gBx and TW.ACFLink(master, "Gearbox") == gBx and nDev == 2 and nMaster == 2,
 		"acf links: controller links read the same on ACF dev (ACF_LiveData arrays) and master (entity sets)")
 	IsValid = sv
 
 	-- Predictive steering: turning momentum is anticipated, so the nose does not overshoot the heading.
-	local st = PB.Units.Steer
+	local st = TW.Units.Steer
 	local l, r = st({}, 20, 3)
 	check(l == true and r == false, "steer: 20 deg to the left from rest turns left")
 	l, r = st({ YawRate = 100 }, 20, 3)
@@ -135,8 +135,8 @@ return function(check, root)
 	local hull = { GetClass = function() return "acf_baseplate" end, GetParent = function() return nil end }
 	local savedValid2 = IsValid
 	IsValid = function(x) return x ~= nil and x ~= NULL end
-	local c1 = setmetatable({ Gun1 = { GetParent = function() return hull end } }, PB.Units.Meta)
-	local c2 = setmetatable({ Gun1 = { GetParent = function() return turret end } }, PB.Units.Meta)
+	local c1 = setmetatable({ Gun1 = { GetParent = function() return hull end } }, TW.Units.Meta)
+	local c2 = setmetatable({ Gun1 = { GetParent = function() return turret end } }, TW.Units.Meta)
 	check(c1:IsCasemate() == true and c2:IsCasemate() == false, "casemate: a gun parented to the hull is fixed, one on a turret is not")
 	-- Turn to fight: a casemate with a visible target in range stops its route; nobody does while retreating.
 	c1.Target, c1.Pos, c1.Order = { Visible = true, Point = Vector(3000, 0, 0) }, Vector(0, 0, 0), { Type = "attack" }
@@ -155,7 +155,7 @@ return function(check, root)
 	local vm = getmetatable(Vector(0, 0, 0))
 	local savedAngle = vm.Angle
 	vm.Angle = vm.Angle or function(v) return { y = math.deg(math.atan2(v.y, v.x)), p = 0, r = 0 } end
-	local r1 = setmetatable({ Pos = Vector(0, 0, 0), Target = { Visible = true, Point = Vector(-2000, 0, 0) } }, PB.Units.Meta)
+	local r1 = setmetatable({ Pos = Vector(0, 0, 0), Target = { Visible = true, Point = Vector(-2000, 0, 0) } }, TW.Units.Meta)
 	check(r1:ReverseFacing(0, 800) == true, "face enemy: route east, enemy west and close -> back along the route")
 	check(r1:ReverseFacing(180, 800) == false, "face enemy: route toward the enemy -> drive forward")
 	r1.NoReverse = true
@@ -165,18 +165,18 @@ return function(check, root)
 	vm.Angle, math.NormalizeAngle = savedAngle, savedNA
 
 	-- Splash veto: an ally near the aim point holds fire; the target itself and enemies do not.
-	local savedHostile, savedList, savedInf = PB.BasesHostile, PB.Units.List, PB.Infantry
-	PB.BasesHostile = function(a, b) return a ~= b end
-	local me, ally, enemy = setmetatable({ Base = "a", Alive = true }, PB.Units.Meta), { Base = "a", Alive = true, Pos = Vector(1200, 0, 0) }, { Base = "b", Alive = true, Pos = Vector(1000, 0, 0) }
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = me, ally, enemy
-	PB.Infantry = { Squads = {} }
+	local savedHostile, savedList, savedInf = TW.BasesHostile, TW.Units.List, TW.Infantry
+	TW.BasesHostile = function(a, b) return a ~= b end
+	local me, ally, enemy = setmetatable({ Base = "a", Alive = true }, TW.Units.Meta), { Base = "a", Alive = true, Pos = Vector(1200, 0, 0) }, { Base = "b", Alive = true, Pos = Vector(1000, 0, 0) }
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+	TW.Units.List[1], TW.Units.List[2], TW.Units.List[3] = me, ally, enemy
+	TW.Infantry = { Squads = {} }
 	check(me:FriendNear(Vector(1000, 0, 0), { Unit = enemy }) == true, "splash veto: an ally 200 u from the aim point holds fire")
 	ally.Pos = Vector(2000, 0, 0)
 	check(me:FriendNear(Vector(1000, 0, 0), { Unit = enemy }) == false, "splash veto: no ally near the aim point, fire")
-	PB.BasesHostile, PB.Infantry, IsValid = savedHostile, savedInf, savedValid2
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-	for i, x in ipairs(savedList and {} or {}) do PB.Units.List[i] = x end
+	TW.BasesHostile, TW.Infantry, IsValid = savedHostile, savedInf, savedValid2
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+	for i, x in ipairs(savedList and {} or {}) do TW.Units.List[i] = x end
 
 	-- Fast lane gating: calm turrets rest at 2 Hz, guns are processed only while a trigger is held (and once after).
 	local aims, guns = 0, 0
@@ -184,11 +184,11 @@ return function(check, root)
 		GetShiftTime = function() return 500 end, ProcessDrivetrainLowFreq = function() end }
 	local fp = { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetVelocity = function() return Vector(0, 0, 0) end }
 	local fTur = { Valid = true, TriggerInput = function(t, k, v) if k == "Active" then t.On = v end end }
-	local f = setmetatable({ Baseplate = fp, Ctrl = fc, T = { ACF_LiveData = { Turrets = { fTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, PB.Units.Meta)
+	local f = setmetatable({ Baseplate = fp, Ctrl = fc, T = { ACF_LiveData = { Turrets = { fTur } } }, Actions = {}, NextShift = math.huge, TurretsOn = true }, TW.Units.Meta)
 	f.ComputeAim = function() return Vector(1, 0, 0) end
 	f.UpdateFire = function(u) u.Actions.Fire1 = u.Shooting or false end
-	local savedDebug = PB.CV.Debug
-	PB.CV.Debug = { GetBool = function() return false end }
+	local savedDebug = TW.CV.Debug
+	TW.CV.Debug = { GetBool = function() return false end }
 	for i = 0, 9 do f:Fast(200 + i * 0.1) end
 	check(aims == 2 and guns == 0, "fast: a calm vehicle rests its turrets at 2 Hz and never runs the gun handler")
 	aims = 0
@@ -209,17 +209,17 @@ return function(check, root)
 	f.Shooting = false
 	f:Fast(202.2) f:Fast(202.3)
 	check(guns == 3, "fast: guns are processed while firing and once after the release")
-	PB.CV.Debug = savedDebug
+	TW.CV.Debug = savedDebug
 
-	-- Impact type guard: owner-less PB parts are props to ACF ballistics (they were "World": no damage at all).
+	-- Impact type guard: owner-less TW parts are props to ACF ballistics (they were "World": no damage at all).
 	local savedACF = ACF
 	ACF = { Ballistics = { GetImpactType = function(tr, e) return tr.HitWorld and "World" or (e.Owner and "Prop" or "World") end } }
-	check(PB.ACFGuards.InstallImpact() == true, "impact guard: installs over ACF's GetImpactType")
+	check(TW.ACFGuards.InstallImpact() == true, "impact guard: installs over ACF's GetImpactType")
 	local imp = ACF.Ballistics.GetImpactType
-	check(imp({}, { PB_Unit = {}, Valid = true }) == "Prop", "impact guard: a hit on an owner-less PB vehicle part is a prop impact")
+	check(imp({}, { TW_Unit = {}, Valid = true }) == "Prop", "impact guard: a hit on an owner-less TW vehicle part is a prop impact")
 	check(imp({}, { Valid = true }) == "World" and imp({}, { Owner = 1, Valid = true }) == "Prop", "impact guard: other entities keep ACF's answer")
-	check(imp({ HitWorld = true }, { PB_Unit = {}, Valid = true }) == "World", "impact guard: a world hit stays a world hit")
-	check(PB.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == imp, "impact guard: installing twice does not wrap twice")
+	check(imp({ HitWorld = true }, { TW_Unit = {}, Valid = true }) == "World", "impact guard: a world hit stays a world hit")
+	check(TW.ACFGuards.InstallImpact() == true and ACF.Ballistics.GetImpactType == imp, "impact guard: installing twice does not wrap twice")
 	ACF = savedACF
 
 	-- ComputeAim in numbers gives the old vector formula's point (lead x2, own motion, drop; dispersion off).
@@ -228,7 +228,7 @@ return function(check, root)
 		ACF = { Gravity = Vector(0, 0, -600) }
 		local a = setmetatable({ Pos = Vector(0, 0, 0), Vel = Vector(100, 0, 0), MuzzleVel = 30000, UsesFCS = false, NextAimRoll = math.huge,
 			AimOffset = Vector(), AimOffsetTarget = Vector(), Diff = { Lead = 0.8, AimError = 0, Settle = 1 },
-			Target = { Point = Vector(9000, 3000, 100), Visible = true, Unit = { Activated = false, Vel = Vector(-200, 300, 0) } } }, PB.Units.Meta)
+			Target = { Point = Vector(9000, 3000, 100), Visible = true, Unit = { Activated = false, Vel = Vector(-200, 300, 0) } } }, TW.Units.Meta)
 		local got = a:ComputeAim(5)
 		local m, p, tv, mv = Vector(0, 0, 70), Vector(9000, 3000, 100), Vector(-200, 300, 0), Vector(100, 0, 0)
 		local t = m:Distance(p) / 30000
@@ -241,35 +241,35 @@ return function(check, root)
 		-- With no target the turret rests on the threat point, or forward; either is one Vector per unit, rewritten.
 		local bp = { Valid = true, IsValid = function() return true end, GetForward = function() return Vector(0, 1, 0) end,
 			WorldSpaceCenter = function() return Vector(5, 6, 7) end }
-		local r = setmetatable({ Pos = Vector(10, 20, 30), Baseplate = bp, WatchAt = math.huge }, PB.Units.Meta)
+		local r = setmetatable({ Pos = Vector(10, 20, 30), Baseplate = bp, WatchAt = math.huge }, TW.Units.Meta)
 		local fwd = r:ComputeAim(5)
 		check(fwd.x == 10 and fwd.y == 3020 and fwd.z == 90, "aim: with nothing to aim at the turret rests 3000 u forward, 60 u up")
 		r.ThreatPt, r.ThreatSpot = Vector(500, 0, 0), Vector(10, 20, 30)
 		local thr = r:ComputeAim(6)
 		check(thr.x == 500 and thr.z == 60 and r.ThreatPt.z == 0, "aim: a standing threat is aimed 60 u above its point, the point untouched")
 		check(thr == fwd, "aim: the resting aim is one Vector per unit, rewritten each call")
-		local c = PB.Units.AimPointFor({ Diff = {} }, { Unit = { KeyParts = {}, Baseplate = bp } })
+		local c = TW.Units.AimPointFor({ Diff = {} }, { Unit = { KeyParts = {}, Baseplate = bp } })
 		check(c.x == 5 and c.y == 6 and c.z == 37, "aim: a vehicle is aimed 30 u above its hull centre")
 		ACF = savedACF
 	end
 
 	-- Watching: the turret faces the nearest fresh AI contact its side knows of; never a player, never a stale contact.
 	do
-		local savedIntel, savedER = PB.Intel, PB.CV.EngageRange
+		local savedIntel, savedER = TW.Intel, TW.CV.EngageRange
 		local mem = {
 			a = { x = 3000, y = 0, z = 0, Seen = 95 },             -- AI contact, fresh
 			p = { x = 500, y = 0, z = 0, Seen = 100, Player = true }, -- a player: nearer, but never watched
 			o = { x = 1000, y = 0, z = 0, Seen = 10 },             -- stale
 		}
-		PB.Intel = { For = function() return { Mem = mem } end }
-		PB.CV.EngageRange = { GetFloat = function() return 9000 end }
-		local wu = setmetatable({ Base = { Valid = true }, Pos = Vector(0, 0, 0) }, PB.Units.Meta)
+		TW.Intel = { For = function() return { Mem = mem } end }
+		TW.CV.EngageRange = { GetFloat = function() return 9000 end }
+		local wu = setmetatable({ Base = { Valid = true }, Pos = Vector(0, 0, 0) }, TW.Units.Meta)
 		local w = wu:WatchPoint(100)
 		check(w and w.x == 3000 and w.z == 60, "watch: the nearest fresh AI contact, not a nearer player or a stale one")
 		mem.a = nil
 		wu.WatchAt = 0
 		check(wu:WatchPoint(101) == nil, "watch: nothing fresh in range, nothing to watch (turrets rest and switch off)")
-		PB.Intel, PB.CV.EngageRange = savedIntel, savedER
+		TW.Intel, TW.CV.EngageRange = savedIntel, savedER
 	end
 
 	-- Bounding overwatch: a vehicle a bound ahead of its advancing friends on its objective near contact halts to cover; it
@@ -280,11 +280,11 @@ return function(check, root)
 		local goal = Vector(10000, 0, 0)
 		local function V(id, x) return setmetatable({ Id = id, Alive = true, Base = "a", Pos = Vector(x, 0, 0), ThreatTime = 95,
 			ThreatPt = Vector(x + 3000, 0, 0), ThreatSpot = Vector(x, 0, 0), ThreatBy = false,
-			Order = { Type = "capture", Zone = zn, Pos = goal } }, PB.Units.Meta) end
+			Order = { Type = "capture", Zone = zn, Pos = goal } }, TW.Units.Meta) end
 		local function Step(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime, u.ThreatSpot = t - 1, u.Pos u:Platoon(t) end end
 		local a, b = V(1, 0), V(2, -300)
-		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-		PB.Units.List[1], PB.Units.List[2] = a, b
+		for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+		TW.Units.List[1], TW.Units.List[2] = a, b
 		Step(100, a, b)
 		check(not a.Overwatch and not b.Overwatch, "overwatch: friends within a bound of each other both advance")
 		a.Pos, b.Pos = Vector(1000, 0, 0), Vector(-200, 0, 0)
@@ -303,47 +303,47 @@ return function(check, root)
 		a.ThreatTime, a.Watch, a.Target = -99, nil, nil
 		a.Pos = Vector(5000, 0, 0)
 		check(a:Platoon(120) == false and a:Platoon(122) == false, "overwatch: no contact, no halting")
-		PB.Units.List[2] = nil
+		TW.Units.List[2] = nil
 		b.BoundAt = 0
 		Step(130, b) Step(132, b)
 		check(not b.Overwatch, "overwatch: a vehicle alone never halts")
 		b.Order.Type = "defend"
 		check(b:Platoon(140) == false, "overwatch: only while advancing on a capture")
-		PB.Units.List[1] = nil
+		TW.Units.List[1] = nil
 		-- Out of contact the platoon keeps together: one far ahead of its rearmost closing friend closes up (slows), a friend
 		-- that is not closing is never waited for, and a vehicle alone is never slowed.
 		local c, d = V(3, 3000), V(4, 1000)
 		c.ThreatPt, d.ThreatPt = nil, nil
-		PB.Units.List[1], PB.Units.List[2] = c, d
+		TW.Units.List[1], TW.Units.List[2] = c, d
 		local function Calm(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime = nil u:Platoon(t) end end
 		Calm(200, c, d) d.Pos = Vector(1100, 0, 0) Calm(201, c, d) Calm(202, c, d)
 		check(c.Closing and not c.Overwatch and not d.Closing, "platoon: 2000 u ahead of a closing friend, the leader closes up without halting")
-		check(PB.Units.Meta.Tactic(c, 202) == PB.TacticIdx["column"], "platoon: travelling with friends shows as column")
+		check(TW.Units.Meta.Tactic(c, 202) == TW.TacticIdx["column"], "platoon: travelling with friends shows as column")
 		d.Pos = Vector(2300, 0, 0) Calm(203, c, d) Calm(204, c, d)
 		check(not c.Closing, "platoon: once the friend is near, the leader drives on")
 		d.Pos = Vector(-2000, 0, 0) Calm(205, c, d) Calm(206, c, d) Calm(207, c, d)
 		check(not c.Closing, "platoon: a friend that is not closing is never waited for")
-		PB.Units.List[2] = nil
+		TW.Units.List[2] = nil
 		Calm(210, c) Calm(212, c)
 		check(not c.Closing and (c.PlatFriends or 0) == 0, "platoon: alone, never slowed")
-		PB.Units.List[1] = nil
-		local dsrc = io.open(root .. "lua/pb/sv_unit_drive.lua"):read("*a")
+		TW.Units.List[1] = nil
+		local dsrc = io.open(root .. "lua/tw/sv_unit_drive.lua"):read("*a")
 		check(dsrc:find("self.Closing", 1, true) ~= nil, "platoon: the drive caps a closing-up vehicle's speed")
-		local src = io.open(root .. "lua/pb/sv_unit_sense.lua"):read("*a")
+		local src = io.open(root .. "lua/tw/sv_unit_sense.lua"):read("*a")
 		check(not src:find("BOUND_DT", 1, true) and not src:find("math.floor(now /", 1, true), "overwatch: turns pass by position, no bound clock")
 	end
 
 	-- Health by events (dev/docs/MODEL.md G2): a removed part takes its recorded mass off its unit once.
 	local MU = { Alive = true, MassNow = 1000 }
-	local mp = { PB_Unit = MU, PB_Mass = 200 }
+	local mp = { TW_Unit = MU, TW_Mass = 200 }
 	hook.Run("EntityRemoved", mp)
 	hook.Run("EntityRemoved", mp)
-	check(MU.MassNow == 800 and mp.PB_Mass == nil, "health: a removed part subtracts its mass exactly once")
+	check(MU.MassNow == 800 and mp.TW_Mass == nil, "health: a removed part subtracts its mass exactly once")
 
 	-- Rescue and break contact on a stubbed vehicle (flat ground at z = 0).
 	local savedCT2, savedTL, savedHumans = CurTime, util.TraceLine, player.GetHumans
-	local savedRescueCV, rescueOn = PB.CV.UnseenRescue, false
-	PB.CV.UnseenRescue = { GetBool = function() return rescueOn end }
+	local savedRescueCV, rescueOn = TW.CV.UnseenRescue, false
+	TW.CV.UnseenRescue = { GetBool = function() return rescueOn end }
 	local gClock = 500
 	CurTime = function() return gClock end
 	util.TraceLine = function(t) -- flat ground at z = 0 everywhere
@@ -378,7 +378,7 @@ return function(check, root)
 		T = { Engines = {}, ACF_LiveData = { Turrets = {} } }, Ents = { gp, gw, gt }, Actions = {}, HalfW = 80,
 		Pos = Vector(0, 0, 50), WantsMove = true, Order = { Type = "capture", Pos = Vector(1000, 1000, 0) }, PathWhy = "lane",
 		Path = { Vector(1000, 0, 8), Vector(1000, 1000, 8) }, PathIdx = 1, RecoverUntil = 0, HaltUntil = 0, YieldUntil = 0,
-		FlipTime = 0, LastHit = 0, NextSlow = 0 }, PB.Units.Meta)
+		FlipTime = 0, LastHit = 0, NextSlow = 0 }, TW.Units.Meta)
 	g.Sense = function() end
 	-- Rescue: a stuck vehicle nobody can see is carried to the next clear waypoint on its route instead of re-pasted.
 	humans[1] = nil
@@ -394,7 +394,7 @@ return function(check, root)
 	g.EverMoved, g.FlipTime = true, 2
 	check(g:Rescue(gClock) == false, "rescue: not a flipped vehicle")
 	g.FlipTime = 0
-	check(g:Rescue(gClock) == false, "rescue: off with pb_unseen_rescue 0")
+	check(g:Rescue(gClock) == false, "rescue: off with tw_unseen_rescue 0")
 	rescueOn = true
 	check(g:Rescue(gClock) == true, "rescue: an unseen stuck vehicle that has driven is carried on")
 	check(math.abs(gp.P.y - 2000) < 1e-6 and math.abs(gp.P.z - 56) < 1e-6 and g.PathIdx == 2 and gp.Ph.Motion == true,
@@ -413,47 +413,47 @@ return function(check, root)
 	check(g:BreakContact(gClock + 1) == false, "break contact: the new spot starts with no unseen hits")
 	g.UnseenHits = 3
 	check(g:BreakContact(gClock + 1) == true, "break contact: hit three times at the new spot, it moves again at once (no cooldown)")
-	check(PB.Units.UnseenHit ~= nil, "break contact: Units.UnseenHit counts hits per spot")
-	if PB.Units.UnseenHit then
+	check(TW.Units.UnseenHit ~= nil, "break contact: Units.UnseenHit counts hits per spot")
+	if TW.Units.UnseenHit then
 		local h = { Pos = Vector(0, 0, 0) }
-		PB.Units.UnseenHit(h, 10) PB.Units.UnseenHit(h, 10.2) PB.Units.UnseenHit(h, 11) PB.Units.UnseenHit(h, 200)
+		TW.Units.UnseenHit(h, 10) TW.Units.UnseenHit(h, 10.2) TW.Units.UnseenHit(h, 11) TW.Units.UnseenHit(h, 200)
 		check(h.UnseenHits == 3, "break contact: hits at one spot add up however far apart in time; one shell (0.5 s) is one hit")
 		h.Pos = Vector(800, 0, 0)
-		PB.Units.UnseenHit(h, 201)
+		TW.Units.UnseenHit(h, 201)
 		check(h.UnseenHits == 1, "break contact: once it has moved off, the count starts again at the new spot")
 	end
-	local tsrc = io.open(root .. "lua/pb/sv_unit_tactics.lua"):read("*a")
+	local tsrc = io.open(root .. "lua/tw/sv_unit_tactics.lua"):read("*a")
 	check( not tsrc:find("COOLDOWN", 1, true) and not tsrc:find("UNSEEN_WINDOW", 1, true), "break contact: no window, no cooldown")
 	g.NextRelocate, g.Target = 0, { Visible = true }
 	check(g:BreakContact(gClock + 2) == false, "break contact: never while it can see the target")
 	g.Target = nil
 	CurTime, util.TraceLine, player.GetHumans = savedCT2, savedTL, savedHumans
-	PB.CV.UnseenRescue = savedRescueCV
+	TW.CV.UnseenRescue = savedRescueCV
 
 	-- Sense (pooled candidates): picks the best visible enemy, keeps its own target record across calls, drops a lost one.
 	local sv = {
-		Range = PB.CV.EngageRange, Safe = PB.CV.SafeZone, Hostile = PB.BasesHostile, InSafe = PB.InSafeZone,
-		InAny = PB.InAnySafeZone, Shielded = PB.SoldierShielded, Inf = PB.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
+		Range = TW.CV.EngageRange, Safe = TW.CV.SafeZone, Hostile = TW.BasesHostile, InSafe = TW.InSafeZone,
+		InAny = TW.InAnySafeZone, Shielded = TW.SoldierShielded, Inf = TW.Infantry, TL = util.TraceLine, GetAll = player.GetAll,
 	}
-	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
-	PB.CV.SafeZone = { GetBool = function() return true end }
-	PB.BasesHostile = function(a, b) return a ~= b end
+	TW.CV.EngageRange = { GetFloat = function() return 9000 end }
+	TW.CV.SafeZone = { GetBool = function() return true end }
+	TW.BasesHostile = function(a, b) return a ~= b end
 	local safeAt = nil
-	PB.InSafeZone = function(_, p) return safeAt ~= nil and p.x == safeAt end
-	PB.InAnySafeZone = function() return false end
-	PB.SoldierShielded = function(_, _, p) return safeAt ~= nil and p.x == safeAt end
+	TW.InSafeZone = function(_, p) return safeAt ~= nil and p.x == safeAt end
+	TW.InAnySafeZone = function() return false end
+	TW.SoldierShielded = function(_, _, p) return safeAt ~= nil and p.x == safeAt end
 	player.GetAll = function() return {} end
 	util.TraceLine = function(t) local o = t.output or {} o.Fraction, o.Hit, o.Entity = 1, false, nil return o end
 	local function Plate(x) return { Valid = true, WorldSpaceCenter = function() return Vector(x, 0, 0) end } end
 	local near = { Base = "b", Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Power = 1, Baseplate = Plate(2000), KeyParts = {} }
 	local far = { Base = "b", Alive = true, Activated = true, Pos = Vector(8000, 0, 0), Power = 1, Baseplate = Plate(8000), KeyParts = {} }
 	local soldier = { Valid = true, GetPos = function() return Vector(1500, 0, 0) end, WorldSpaceCenter = function() return Vector(1500, 0, 40) end, Health = function() return 50 end }
-	PB.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
-	local me = setmetatable({ Id = 20, Base = "a", Alive = true, Pos = Vector(0, 0, 0), Diff = { Weakspot = false }, T = { Filter = {} } }, PB.Units.Meta)
+	TW.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
+	local me = setmetatable({ Id = 20, Base = "a", Alive = true, Pos = Vector(0, 0, 0), Diff = { Weakspot = false }, T = { Filter = {} } }, TW.Units.Meta)
 	me.Muzzle = function() return Vector(0, 0, 60) end
 	me.Gun2 = { Valid = true, Caliber = 7.62, Class = "MG" } -- a coax machine gun: riflemen are worth its fire
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-	PB.Units.List[1], PB.Units.List[2], PB.Units.List[3] = me, near, far
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+	TW.Units.List[1], TW.Units.List[2], TW.Units.List[3] = me, near, far
 	safeAt = 1500 -- the soldier is in its own safe zone: never a candidate
 	me:Sense(10)
 	local t1 = me.Target
@@ -474,49 +474,49 @@ return function(check, root)
 	check(me.Target ~= t1 and me.Target.Npc == soldier, "sense: out of range, the next best enemy (a soldier outside its safe zone) is taken")
 	check(me.Target.Part == nil and me.Target ~= t1, "sense: a new target is a fresh record, not a pooled candidate")
 	soldier.Valid, far.Alive = false, false
-	PB.Infantry = { Squads = {} }
+	TW.Infantry = { Squads = {} }
 	me:Sense(20)
 	check(me.Target == nil, "sense: nothing left in range for over 5 s: no target")
 
 	-- Guns above 30 mm are kept for anti-armour soldiers: a vehicle with only a 120 mm gun leaves riflemen alone.
 	-- A 120 mm gun also means unlimited range: the far vehicle is a target again, so it is taken out of the picture.
 	near.Alive = false
-	check(me:EngageRange() == 9000, "range: a machine gun alone keeps pb_engage_range")
+	check(me:EngageRange() == 9000, "range: a machine gun alone keeps tw_engage_range")
 	soldier.Valid, me.Gun1, me.Gun2 = true, { Valid = true, Caliber = 120 }, nil
 	check(me:EngageRange() > 9000, "range: any gun but a machine gun reaches across the map")
-	PB.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
+	TW.Infantry = { Squads = { { Base = "b", Members = { soldier } } } }
 	me:Sense(30)
 	check(me.Target == nil, "sense: a 120 mm gun only: a rifleman is no target")
-	soldier.PB_AT = true
+	soldier.TW_AT = true
 	me:Sense(31)
 	check(me.Target ~= nil and me.Target.Npc == soldier, "sense: a 120 mm gun only: an anti-armour soldier is a target")
-	local gunCan = PB.Units.TestGunMayHit
-	check(gunCan(me.Gun1, me.Target) == true and gunCan(me.Gun1, { Npc = { PB_AT = false } }) == false
+	local gunCan = TW.Units.TestGunMayHit
+	check(gunCan(me.Gun1, me.Target) == true and gunCan(me.Gun1, { Npc = { TW_AT = false } }) == false
 		and gunCan({ Valid = true, Caliber = 12.7 }, { Npc = {} }) == true and gunCan(me.Gun1, { Unit = near }) == true,
 		"fire: a gun above 30 mm fires on anti-armour soldiers and vehicles, not on riflemen; a 12.7 mm gun fires on anyone")
-	soldier.PB_AT, soldier.Valid, me.Target = nil, false, nil
+	soldier.TW_AT, soldier.Valid, me.Target = nil, false, nil
 
 	-- Armed player contraptions are targets; one whose ammo runs out is dropped.
 	local con = { Ammo = 40 }
 	local hull = { Valid = true, Con = con, GetPos = function() return Vector(3000, 0, 0) end,
 		WorldSpaceCenter = function() return Vector(3000, 0, 40) end, GetVelocity = function() return Vector(0, 0, 0) end }
 	local entry = { Ent = hull, Con = con, Armed = true, Role = "LT" }
-	PB.Infantry = { Squads = {}, PlayerTargets = function() return { entry } end, ConHostileTo = function(t) return t.Armed end,
+	TW.Infantry = { Squads = {}, PlayerTargets = function() return { entry } end, ConHostileTo = function(t) return t.Armed end,
 		ConArmed = function(c) return c.Ammo > 0 end, ConOf = function(e) return e.Con end }
 	me:Sense(40)
 	check(me.Target ~= nil and me.Target.Con == con and me.Target.Ent == hull and me.Target.Visible == true, "sense: an armed player contraption is a target")
 	con.Ammo, entry.Armed = 0, false
 	me:Sense(43)
 	check(me.Target == nil, "sense: a contraption out of ammo is dropped")
-	PB.CV.EngageRange, PB.CV.SafeZone, PB.BasesHostile, PB.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
-	PB.InAnySafeZone, PB.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
-	PB.SoldierShielded = sv.Shielded
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
+	TW.CV.EngageRange, TW.CV.SafeZone, TW.BasesHostile, TW.InSafeZone = sv.Range, sv.Safe, sv.Hostile, sv.InSafe
+	TW.InAnySafeZone, TW.Infantry, util.TraceLine, player.GetAll = sv.InAny, sv.Inf, sv.TL, sv.GetAll
+	TW.SoldierShielded = sv.Shielded
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
 
-	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck. With depots off (pb_resupply 0):
+	-- Combat death (Unit:OutOfFight): a vehicle that can no longer fight is a wreck. With depots off (tw_resupply 0):
 	-- with them on, running dry is not death (Units.DepotsOn).
-	local savedIV, savedResupply = IsValid, rawget(PB.CV, "Resupply")
-	PB.CV.Resupply = { GetBool = function() return false end }
+	local savedIV, savedResupply = IsValid, rawget(TW.CV, "Resupply")
+	TW.CV.Resupply = { GetBool = function() return false end }
 	IsValid = function(x) return type(x) == "table" and x.Valid == true end
 	local function Part(t) t.Valid = true return t end
 	local function Fighter(over)
@@ -524,7 +524,7 @@ return function(check, root)
 			Crews = { Part({ CrewTypeID = "Driver", IsAlive = true }), Part({ CrewTypeID = "Gunner", IsAlive = true }),
 				Part({ CrewTypeID = "Commander", IsAlive = true }), Part({ CrewTypeID = "Loader", IsAlive = true }) } }
 		for k, v in pairs(over or {}) do p[k] = v end
-		return setmetatable({ Health = 1, CombatParts = p }, PB.Units.Meta)
+		return setmetatable({ Health = 1, CombatParts = p }, TW.Units.Meta)
 	end
 	check(Fighter():OutOfFight() == nil, "combat death: a whole vehicle fights on")
 	local why, atOnce = Fighter({ Crates = { Part({ Amount = 0 }), Part({ Amount = 0 }) } }):OutOfFight()
@@ -542,10 +542,10 @@ return function(check, root)
 	check(Fighter({ Engines = { Part({ Disabled = true }) } }):OutOfFight() == "immobile", "combat death: a disabled engine is immobile")
 	check(Fighter({ Engines = { { Valid = false } }, Weapons = { { Valid = false } } }):OutOfFight() == "knocked_out", "combat death: no engine and no gun is knocked out")
 	IsValid = savedIV
-	PB.CV.Resupply = savedResupply
+	TW.CV.Resupply = savedResupply
 
 	-- Shortcut ground (Units.GroundAlong): ground at z 0 everywhere except a canyon between x 900 and 1300.
-	local ga = PB.Units.GroundAlong
+	local ga = TW.Units.GroundAlong
 	TestTrace = function(t, o)
 		local x = t.start.x
 		o.StartSolid = false
@@ -563,14 +563,14 @@ return function(check, root)
 		o.Hit = math.abs(t.start.y) <= 150 and t.endpos.z <= 0 and t.start.z >= 0
 		return o
 	end
-	local sd = PB.Units.SideDrop
+	local sd = TW.Units.SideDrop
 	check(type(sd) == "function" and sd(0, 0, 8, 40, 300) == true and sd(0, 0, 8, 40, 150) == false and sd(0, 0, 8, 0, 400) == false,
 		"avoid: a side past a bridge edge falls away; along the deck it does not")
 	TestTrace = nil
 
 	-- Minimal-input steering (Units.Steer): press only when straight would miss, hold one way until just past the line, release,
 	-- never flip straight to the other side.
-	local st = PB.Units.Steer
+	local st = TW.Units.Steer
 	local u = { YawRate = 0 }
 	local function S(err, rate, dist) u.YawRate = rate or 0 local l, r = st(u, err, 5, dist) return l and "L" or (r and "R" or "-") end
 	check(S(3) == "-", "steer: a heading error inside the deadband is driven straight")
@@ -594,21 +594,21 @@ return function(check, root)
 	-- Classify only names the cause; the no-drive recycle is its own step and reports that the unit is gone.
 	do
 		local recycled = 0
-		local savedV = PB.Vehicles
-		PB.Vehicles = setmetatable({ DriveReport = function() end }, { __index = savedV })
+		local savedV = TW.Vehicles
+		TW.Vehicles = setmetatable({ DriveReport = function() end }, { __index = savedV })
 		local u = setmetatable({ Baseplate = { GetUp = function() return { z = 1 } end }, Order = {}, HaltUntil = 0, YieldUntil = 0,
 			RecoverUntil = 0, WantsMove = true, StuckTotal = 0, T = { Wheels = {} }, Id = 9, DriveOk = function() return false end,
-			Recycle = function() recycled = recycled + 1 end }, PB.Units.Meta)
+			Recycle = function() recycled = recycled + 1 end }, TW.Units.Meta)
 		u:Classify(100)
 		check(u.Why == "nodrive" and recycled == 0, "classify: names nodrive without recycling the unit")
 		check(u:RecycleIfNoDrive(100) == false and u:RecycleIfNoDrive(109) == true and recycled == 1,
 			"classify: a unit with no drive is recycled after 8 s, and the step says it is gone")
-		PB.Vehicles = savedV
+		TW.Vehicles = savedV
 	end
 
 	-- Overwatch is computed once per slow step, not inside a short-circuited drive condition: a held unit's flag is fresh.
 	do
-		local u = setmetatable({ Order = { Type = "capture" }, InHold = true, Pos = Vector(0, 0, 0), Overwatch = true }, PB.Units.Meta)
+		local u = setmetatable({ Order = { Type = "capture" }, InHold = true, Pos = Vector(0, 0, 0), Overwatch = true }, TW.Units.Meta)
 		check(u:Platoon(5) == false and u.Overwatch == false, "overwatch: a holding unit's overwatch flag is cleared when computed")
 	end
 end

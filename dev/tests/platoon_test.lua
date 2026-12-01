@@ -2,10 +2,10 @@
 -- platoon-mate's (same side and objective, starting near it, at least as wide), ending at its own slot; any later route
 -- (after a stall or a wall) is planned for itself. A narrower mate's route is never borrowed.
 return function(check, root)
-	local uValue = PB.Units
-	local savedList, savedRoute = uValue.List, PB.Route
+	local uValue = TW.Units
+	local savedList, savedRoute = uValue.List, TW.Route
 	local asked = 0
-	PB.Route = { Request = function() asked = asked + 1 end, Cancel = function() end }
+	TW.Route = { Request = function() asked = asked + 1 end, Cancel = function() end }
 	local zone = {}
 	local mate = { Alive = true, Base = "a", Pos = Vector(100, 0, 0), Footprint = 200, Order = { Type = "capture", Zone = zone },
 		Path = { Vector(0, 0, 0), Vector(2000, 0, 0), Vector(4000, 500, 0), Vector(6000, 0, 0) }, PathIdx = 1, PathPending = false }
@@ -50,5 +50,5 @@ return function(check, root)
 	check(runner.Errand == true, "errand: the crate run's own order keeps the errand")
 	runner:SetOrder({ Type = "retreat", Pos = Vector(0, 0, 0) })
 	check(runner.Errand == nil, "errand: a retreat ends the crate run")
-	uValue.List, PB.Route = savedList, savedRoute
+	uValue.List, TW.Route = savedList, savedRoute
 end

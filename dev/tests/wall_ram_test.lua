@@ -4,10 +4,10 @@
 -- itself goes through the wall (Unit:WallAhead), a straight or stand-in leg is dropped for a real route at once and the
 -- vehicle brakes until it arrives; a planned leg through a wall is marked bad and planned again.
 return function(check)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local repaths, marked = 0, 0
-	local savedMark = PB.Nav.MarkBad
-	PB.Nav.MarkBad = function() marked = marked + 1 end
+	local savedMark = TW.Nav.MarkBad
+	TW.Nav.MarkBad = function() marked = marked + 1 end
 	local function U(why, fallback)
 		local u = setmetatable({ Pos = Vector(0, 0, 0), Path = { Vector(3000, 0, 0) }, PathIdx = 1, PathWhy = why, PathFallback = fallback,
 			Footprint = 150, RouteTried = {}, T = { Filter = {} }, Id = 1 }, { __index = meta })
@@ -30,5 +30,5 @@ return function(check)
 	local c = U("lane", false)
 	check(not c:WallAhead(10), "wall ram: a clear leg keeps the plain sidestep")
 	TestWall = nil
-	PB.Nav.MarkBad = savedMark
+	TW.Nav.MarkBad = savedMark
 end

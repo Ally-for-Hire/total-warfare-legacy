@@ -2,7 +2,7 @@
 -- deeper over three stall rungs: the escape waypoint (LastDry) was behind them, and a car (no neutral steer) turns with
 -- W held, a forward U-turn down the ramp. Unit:ReverseOut backs straight out instead.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	local m = units and units.Meta
 	check(m and type(m.ReverseOut) == "function", "water reverse: Unit:ReverseOut exists")
 	if not (m and m.ReverseOut) then return end
@@ -18,6 +18,6 @@ return function(check, root)
 	local w = setmetatable({ Pos = Vector(0, 0, 0), LastDry = Vector(10, 0, 0), Path = { Vector(500, 0, 0) }, PathIdx = 1 }, m)
 	w:DryFirst() w:DryFirst() w:DryFirst()
 	check(#w.Path == 2, "water reverse: repeated escapes keep one way-out point")
-	local f = io.open(root .. "lua/pb/sv_unit_drive.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_unit_drive.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("self:ReverseOut(", 1, true) ~= nil, "water reverse: the driver uses it")
 end

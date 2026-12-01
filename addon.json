@@ -1,6 +1,6 @@
 {
-	"title": "PB NPC Bases (ACF)",
+	"title": "Total Warfare",
 	"type": "tool",
 	"tags": ["fun", "build"],
-	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/pb/dev/*"]
+	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*"]
 }

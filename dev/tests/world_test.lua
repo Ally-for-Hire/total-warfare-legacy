@@ -1,8 +1,8 @@
 -- Nobody fights under the map (sv_world.lua Inf.WorldCheck): a soldier outside the world goes back to the last spot it
 -- stood inside it; one with no such spot is removed; a soldier in the world records where it is.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_world.lua")
-	local inf = PB.Infantry
+	dofile(root .. "lua/tw/sv_world.lua")
+	local inf = TW.Infantry
 	local savedUtil = util
 	util = setmetatable({ IsInWorld = function(p) return p.z > -1000 end }, { __index = savedUtil }) -- the void is below -1000
 	local function Soldier(z)
@@ -16,7 +16,7 @@ return function(check, root)
 	end
 	local ok, lost, fresh = Soldier(100), Soldier(100), Soldier(-5000)
 	inf.WorldCheck({ { Members = { ok, lost, fresh } } })
-	check(ok.PB_LastGood and ok.PB_LastGood.z == 100, "world: a soldier inside the map records where it stands")
+	check(ok.TW_LastGood and ok.TW_LastGood.z == 100, "world: a soldier inside the map records where it stands")
 	lost.P = Vector(0, 0, -5000) -- fell through
 	inf.WorldCheck({ { Members = { ok, lost } } })
 	check(lost.P.z == 100 and not lost.Removed, "world: a soldier under the map is put back where it last stood inside it")

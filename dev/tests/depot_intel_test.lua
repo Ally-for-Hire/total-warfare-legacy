@@ -3,10 +3,10 @@
 -- its general values it more for a while (Intel.DepotValue, on top of a player's ping), and only a rival that saw it
 -- answers on the radio (the reply "{zone} just went on the target list" is then true).
 return function(check)
-	local intel = PB.Intel
-	local savedHostile = PB.BasesHostile
+	local intel = TW.Intel
+	local savedHostile = TW.BasesHostile
 	local blue, red, green = { Name = "blue" }, { Name = "red" }, { Name = "green" }
-	PB.BasesHostile = function(a, b) return a ~= b and not (a == blue and b == green or a == green and b == blue) end
+	TW.BasesHostile = function(a, b) return a ~= b and not (a == blue and b == green or a == green and b == blue) end
 	local zone = { IsValid = function() return true end }
 	local u = { Id = 4242, Base = blue }
 	intel.ByBase[red], intel.ByBase[green] = nil, nil
@@ -18,5 +18,5 @@ return function(check)
 	check(intel.DepotValue(green, zone, 106) == 1, "depot intel: a side that saw nothing does not")
 	local stale = intel.MarkDepot(u, zone, 100 + intel.DEPOT_SEEN_S + 1, { red })
 	check(not stale[red], "depot intel: an old sighting is not seeing the rearm")
-	PB.BasesHostile = savedHostile
+	TW.BasesHostile = savedHostile
 end

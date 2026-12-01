@@ -2,7 +2,7 @@
 -- a point by the lake landed in it; 13 vehicles drove in and their crews drowned 17-32 s after spawn). Amphibious
 -- vehicles keep the wet goal.
 return function(check, root)
-	local units, meta = PB.Units, PB.Units.Meta
+	local units, meta = TW.Units, TW.Units.Meta
 	local savedWet, savedDry = units.Wet, units.DryNear
 	units.Wet = function(x, y, z) return x < 0 end
 	units.DryNear = function(p) return Vector(100, p.y, p.z) end

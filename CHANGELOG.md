@@ -2,6 +2,9 @@
 
 ## Unreleased (after 0.1.0)
 
+### Total Warfare
+- The mod is now **Total Warfare**. Everything named `pb_` is `tw_` (console commands, settings, entities, saved data). Settings return to their defaults; saved bases, the vehicle library, the campaign and learned data are copied over once on first start, and old dupes with `pb_base` entities still paste.
+
 ### Plays better
 - Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,
   the load governor and the far-vehicle slow lanes are gone, with `pb_budget_ms` and `pb_governor`. Vehicles step at

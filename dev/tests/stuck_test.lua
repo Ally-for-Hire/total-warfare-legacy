@@ -1,7 +1,7 @@
 -- Liveness watchdog (Unit:NoProgress): a vehicle driving its route is never "stuck", even when the route first leads
 -- away from the goal (out of a walled spawn, round a block); a wedged one still times out, and a repath is no progress.
 return function(check, root)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local function P(x, y) return Vector(x, y, 0) end
 	local path = { P(0, -2000), P(2000, -2000), P(4000, -2000), P(6000, -2000), P(8000, 0) }
 	local u = setmetatable({ WantsMove = true, Order = { Pos = P(0, 3000) }, Pos = P(0, 0), Path = path, PathIdx = 1 }, { __index = meta })
@@ -87,8 +87,8 @@ return function(check, root)
 	end
 	check(at ~= nil and at <= 70, "stuck watchdog: a wedged vehicle reaching each new route's first waypoint still times out (at " .. tostring(at) .. " s)")
 
-	-- Recycled for no progress: a type that drove and then wedged twice on this map is not bought here again (PB.Units.Struck).
-	local v = PB.Units
+	-- Recycled for no progress: a type that drove and then wedged twice on this map is not bought here again (TW.Units.Struck).
+	local v = TW.Units
 	local entry = { Name = "wedger", ID = "wedger" }
 	local function Wedge(moved)
 		local x = setmetatable({ Id = 9, Entry = entry, EverMoved = moved, StuckTotal = 5, Why = "stuck_driving" }, { __index = meta })
@@ -189,9 +189,9 @@ return function(check, root)
 	-- Righting: a one-impulse flank lift cannot roll a hull off its roof; unseen, the whole contraption is turned back
 	-- onto its wheels instead.
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/sv_unit.lua"):find("self:Right(now)", 1, true) and Src("lua/pb/sv_unit_rescue.lua"):find("function Unit:Right", 1, true)
-		and Src("lua/pb/sv_unit_rescue.lua"):find("LocalToWorld(", 1, true), "flip: an unseen flipped vehicle is turned back onto its wheels whole")
-	check(not Src("lua/pb/sv_unit_stall.lua"):find("Nudge(upright)", 1, true), "flip: the flank lift that never righted anything is gone")
+	check(Src("lua/tw/sv_unit.lua"):find("self:Right(now)", 1, true) and Src("lua/tw/sv_unit_rescue.lua"):find("function Unit:Right", 1, true)
+		and Src("lua/tw/sv_unit_rescue.lua"):find("LocalToWorld(", 1, true), "flip: an unseen flipped vehicle is turned back onto its wheels whole")
+	check(not Src("lua/tw/sv_unit_stall.lua"):find("Nudge(upright)", 1, true), "flip: the flank lift that never righted anything is gone")
 
 	-- stuck_driving (drivetrain fine, nothing ahead, not moving) logs the drive state: gear, engine rpm and throttle,
 	-- gearbox brakes, and wheels the controller latched (welded to the plate as a parking lock).

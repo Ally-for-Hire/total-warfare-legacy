@@ -6,9 +6,9 @@ return function(check, root)
 	-- sides for them).
 	local savedCreate = timer.Create
 	timer.Create = function() end
-	dofile(root .. "lua/pb/sv_campaign.lua")
+	dofile(root .. "lua/tw/sv_campaign.lua")
 	timer.Create = savedCreate
-	local camp = PB.Campaign
+	local camp = TW.Campaign
 	local function Base(name, zones, units, points)
 		return { Valid = true, GetFactionName = function() return name end, GetFactionColor = function() return Vector(1, 0, 0) end,
 			Held = zones, GetUnitCount = function() return units end, GetPoints = function() return points end,
@@ -37,7 +37,7 @@ return function(check, root)
 	check(camp.Summary(roster):find("day 6", 1, true) and camp.Summary(roster):find("Wolves", 1, true), "campaign: the war start names the day and the sides' records")
 	local view = camp.View(roster)
 	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
-		"campaign: PB Command gets the day and the sides, best record first")
+		"campaign: TW Command gets the day and the sides, best record first")
 	-- Territory: the share of the map a side held at day end carries over as its starting ground next war.
 	local tr = camp.Clean(nil)
 	camp.Score(tr, { Base("Wolves", 6, 1, 0), Base("Hawks", 2, 1, 0) }, nil, Tenths)
@@ -82,9 +82,9 @@ return function(check, root)
 	camp.RoundStep(st, wb, camp.ROUND_HOLD - 1)
 	check(camp.RoundStep(st, wb, 2) == "win" and st.Winner == wb, "round: holding long enough wins the day")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/sv_campaign.lua"):find('SetGlobal2Float("PB_RoundAt"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Float("PB_RoundAt"', 1, true),
+	check(Src("lua/tw/sv_campaign.lua"):find('SetGlobal2Float("TW_RoundAt"', 1, true) and Src("lua/tw/cl_hud.lua"):find('GetGlobal2Float("TW_RoundAt"', 1, true),
 		"round: the HUD shows who is about to win the day and when")
-	check(Src("lua/pb/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/pb/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
+	check(Src("lua/tw/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/tw/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
 	-- Career badge: every credited kill puts the player's title, score and next title's score on them (NW2), which
 	-- the HUD shows and chat prefixes.
@@ -96,11 +96,11 @@ return function(check, root)
 	camp.Load = function() return camp.Roster end
 	local promo = nil
 	for _ = 1, 2 do promo = camp.Award(ply, "v") end
-	check(nw.PB_Title == "Corporal" and nw.PB_Score == 10 and nw.PB_NextAt == camp.TITLES[3][1] and promo == "Corporal",
+	check(nw.TW_Title == "Corporal" and nw.TW_Score == 10 and nw.TW_NextAt == camp.TITLES[3][1] and promo == "Corporal",
 		"career: a kill puts the title, score and next title's score on the player")
 	camp.Roster.Players["4242"].Score = 10000
 	camp.Badge(ply)
-	check(nw.PB_Title == camp.TITLES[#camp.TITLES][2] and nw.PB_NextAt == 0, "career: the top title has no next one")
+	check(nw.TW_Title == camp.TITLES[#camp.TITLES][2] and nw.TW_NextAt == 0, "career: the top title has no next one")
 	check(camp.Today["4242"] and camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE, "day report: the day keeps each player's kills and score")
 	camp.Award(ply, "c")
 	check(camp.Today["4242"].Kills == 2 and camp.Today["4242"].Score == 2 * camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "day report: a contract adds score, not a kill")
@@ -117,26 +117,26 @@ return function(check, root)
 	check(#hist.Contracts == camp.MAX_CONTRACTS and hist.Contracts[1].Day == camp.MAX_CONTRACTS + 2, "contracts: the newest few are kept, newest first")
 	local back = camp.Clean({ Contracts = { { Day = 3, Side = "Hawks", Target = "LT", By = "Bo", Reward = 40 }, { Day = "x" }, "junk" } })
 	check(#back.Contracts == 1 and back.Contracts[1].By == "Bo" and #camp.View(back).Contracts == 1, "contracts: saved history is checked on load and shown on the card")
-	check(Src("lua/pb/sv_contract.lua"):find("PB.Campaign.LogContract", 1, true) and Src("lua/pb/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
+	check(Src("lua/tw/sv_contract.lua"):find("TW.Campaign.LogContract", 1, true) and Src("lua/tw/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
 	-- Friendly fire: a kill on the player's own side or an ally earns no career, streak or supply; an enemy kill does.
 	local function Side(a) return { IsValid = function() return true end, GetAlliance = function() return a end, GetPoints = function() return 0 end,
 		SetPoints = function() end, GetFactionName = function() return "S" end } end
 	local mine, ally, foe = Side(1), Side(1), Side(0)
-	local savedPB, savedHostile = PB.PlayerBase, PB.BasesHostile
-	PB.PlayerBase = function() return mine end
-	PB.BasesHostile = function(a, b) return a ~= b and (a:GetAlliance() == 0 or a:GetAlliance() ~= b:GetAlliance()) end
+	local savedPB, savedHostile = TW.PlayerBase, TW.BasesHostile
+	TW.PlayerBase = function() return mine end
+	TW.BasesHostile = function(a, b) return a ~= b and (a:GetAlliance() == 0 or a:GetAlliance() ~= b:GetAlliance()) end
 	local sc = camp.Roster.Players["4242"].Score
-	ply.PB_Streak = 0
+	ply.TW_Streak = 0
 	camp.OnKill(ply, ally, 500) camp.OnKill(ply, mine, nil)
-	check(camp.Roster.Players["4242"].Score == sc and ply.PB_Streak == 0, "friendly fire: killing your own side or an ally earns nothing")
+	check(camp.Roster.Players["4242"].Score == sc and ply.TW_Streak == 0, "friendly fire: killing your own side or an ally earns nothing")
 	camp.OnKill(ply, foe, 500)
-	check(camp.Roster.Players["4242"].Score == sc + camp.VEHICLE_SCORE and ply.PB_Streak == 1, "friendly fire: an enemy kill still counts")
-	PB.PlayerBase, PB.BasesHostile = savedPB, savedHostile
+	check(camp.Roster.Players["4242"].Score == sc + camp.VEHICLE_SCORE and ply.TW_Streak == 1, "friendly fire: an enemy kill still counts")
+	TW.PlayerBase, TW.BasesHostile = savedPB, savedHostile
 	camp.Load = savedLoad
 	local ace = {}
-	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.PB_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")
+	check(not camp.Streak(ace) and not camp.Streak(ace) and camp.Streak(ace) and ace.TW_FreeStrikes == 1, "kill streak: every third vehicle kill in a life banks a free strike")
 	camp.EndStreak(ace)
-	check(ace.PB_Streak == 0 and ace.PB_FreeStrikes == 1, "kill streak: dying resets the streak, not the banked strike")
-	check(Src("lua/pb/cl_hud.lua"):find('GetNW2String("PB_Title"', 1, true) and Src("lua/pb/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
+	check(ace.TW_Streak == 0 and ace.TW_FreeStrikes == 1, "kill streak: dying resets the streak, not the banked strike")
+	check(Src("lua/tw/cl_hud.lua"):find('GetNW2String("TW_Title"', 1, true) and Src("lua/tw/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
 		"career: the HUD shows the player's title and chat prefixes it")
 end

@@ -2,7 +2,7 @@
 -- read dry at the waterline, so its last dry spot crept to the edge and each escape stopped there. An escape aimed at
 -- a wet or near spot goes ESCAPE_PAST further out along the backing line when that point is dry.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	local m = units and units.Meta
 	if not (m and m.DryFirst) then check(false, "dry edge: Unit:DryFirst exists") return end
 	local wet, legWet = units.Wet, units.LegWet

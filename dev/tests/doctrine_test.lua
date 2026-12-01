@@ -1,7 +1,7 @@
 -- Doctrines (sv_general.lua): a live general draws one per match (Gen.PickDoctrine), a Cfg overlay between its own Cfg
 -- and Gen.Cfg, so two matches on one map do not play the same; Gen.New without one stays standard (tests and sims).
 return function(check, root)
-	local gen = PB.General
+	local gen = TW.General
 	check(gen.Doctrines and gen.Doctrines.standard and gen.Doctrines.raider and gen.Doctrines.hunter and gen.Doctrines.prober,
 		"doctrine: standard, raider, hunter and prober exist")
 	local listed, named = 0, true
@@ -36,8 +36,8 @@ return function(check, root)
 	if da then
 		-- EndAssault also teaches the global assault ratio, which later tests read: both learners are swapped out.
 		local savedDa, savedAs = gen.DoctrineAdapt, gen.Assault
-		gen.DoctrineAdapt = PB.Adapt.New({ Name = "doctrine test", Decay = 0.95 })
-		gen.Assault = PB.Adapt.New({ Name = "assault test", Decay = 0.9 })
+		gen.DoctrineAdapt = TW.Adapt.New({ Name = "doctrine test", Decay = 0.95 })
+		gen.Assault = TW.Adapt.New({ Name = "assault test", Decay = 0.9 })
 		local d = gen.New({ Doctrine = "prober" })
 		d.Stats.KilledCost, d.Stats.LostCost = 0, 0
 		local m = { Target = 1, K0 = 0, L0 = 0, Learn = true, Ratio = 1.5 }
@@ -50,14 +50,14 @@ return function(check, root)
 		check(ep > 0.5 and math.abs(es - 0.5) < 1e-9, "doctrine: a won assault raises its doctrine; a general that drew none teaches nothing")
 		gen.DoctrineAdapt, gen.Assault = savedDa, savedAs
 	end
-	local f = io.open(root .. "lua/pb/sv_general.lua", "rb")
+	local f = io.open(root .. "lua/tw/sv_general.lua", "rb")
 	local gs = f:read("*a") f:close()
 	check(gs:find('Gen.DoctrineAdapt:Choose("doctrine"', 1, true) ~= nil and gs:find('PersistSelector("Doctrine"', 1, true) ~= nil,
 		"doctrine: the live draw follows the per-map record, saved with the map's other lessons")
 	local told = gen.DoctrineText
 	check(type(told) == "table" and told.raider and told.hunter and told.prober and told.standard, "doctrine: every doctrine has a line for players")
-	f = io.open(root .. "lua/pb/sv_commander.lua", "rb")
+	f = io.open(root .. "lua/tw/sv_commander.lua", "rb")
 	local src = f:read("*a") f:close()
-	check(src:find("PB.General.DoctrineText[g.Doctrine]", 1, true) ~= nil, "doctrine: players are told which one each general plays")
-	check(src:find("Doctrine = PB.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
+	check(src:find("TW.General.DoctrineText[g.Doctrine]", 1, true) ~= nil, "doctrine: players are told which one each general plays")
+	check(src:find("Doctrine = TW.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
 end

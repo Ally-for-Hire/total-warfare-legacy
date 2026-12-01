@@ -1,4 +1,4 @@
-"""Offline reader for AdvDupe2 v5 dupe files: the reference oracle for PB's own Lua decoder.
+"""Offline reader for AdvDupe2 v5 dupe files: the reference oracle for TW's own Lua decoder.
 
 Container: "AD2F" + revision byte + "\\n" + info block ("key\\1value\\1" pairs ending "\\2") + "\\n" + LZMA payload.
 Payload (after LZMA): one value, tag-byte encoded (AdvDupe2 sh_codec.lua, read5):
@@ -75,7 +75,7 @@ class Reader:
 
 
 def body_of(raw):
-    """The decompressed payload bytes (what PB's Lua decoder reads) of a v5 file."""
+    """The decompressed payload bytes (what TW's Lua decoder reads) of a v5 file."""
     end = raw.index(b"")
     return lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(raw[end + 2:])
 

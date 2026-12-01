@@ -1,8 +1,8 @@
 -- Save files are untrusted (sv_persist.lua P.Clean, sv_brain.lua Brain.Load): random junk never throws, and only
 -- well-formed records come through (finite in-world positions, bounded counts and strings).
 return function(check, root)
-	dofile(root .. "lua/pb/sv_persist.lua")
-	local p = PB.Persist
+	dofile(root .. "lua/tw/sv_persist.lua")
+	local p = TW.Persist
 	math.randomseed(99)
 	local junk
 	local atoms = { function() return math.random() * 1e6 - 5e5 end, function() return 0 / 0 end, function() return math.huge end,
@@ -34,7 +34,7 @@ return function(check, root)
 		"saves: valid bases are kept, NaN and infinite positions dropped, an older file's capture zones ignored")
 	-- A saved base with no colour keeps the base's own default (it used to be painted black), and the colour goes to
 	-- ApplyConfig as saved: that is where every field is typed and bounded.
-	local src = io.open(root .. "lua/pb/sv_persist.lua", "rb"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_persist.lua", "rb"):read("*a")
 	check(not src:find("TVec(cfg.Color", 1, true), "saves: the loader does not rebuild a base's colour itself")
 	-- An unreadable save is moved aside once: an older .bad file is replaced, so the rename cannot fail and leave the
 	-- bad save to be read again at every map load.
@@ -47,13 +47,13 @@ return function(check, root)
 		print = function() end
 		local okL = pcall(p.Load)
 		print = savedPrint
-		check(okL and ops[1] == "delete pb_bases/maps/gm_test.json.bad" and ops[2] == "rename pb_bases/maps/gm_test.json pb_bases/maps/gm_test.json.bad",
+		check(okL and ops[1] == "delete tw_bases/maps/gm_test.json.bad" and ops[2] == "rename tw_bases/maps/gm_test.json tw_bases/maps/gm_test.json.bad",
 			"saves: quarantine replaces an older .bad file (" .. table.concat(ops, "; ") .. ")")
 		file, util.JSONToTable, game = savedFile, savedJSON, savedGame
 	end
-	-- The vehicle library (data/pb_bases/vehicles.json) is read at boot and every entry is used by code that expects a
+	-- The vehicle library (data/tw_bases/vehicles.json) is read at boot and every entry is used by code that expects a
 	-- table of plain fields: junk never throws and never comes through, a real entry comes through whole.
-	local packs, roots = PB.Packs, { "pb_vehicles", "advdupe2" }
+	local packs, roots = TW.Packs, { "tw_vehicles", "advdupe2" }
 	threw, bad = 0, 0
 	for _ = 1, 2000 do
 		local ok, out = pcall(packs.CleanLibrary, junk(0), roots)
@@ -70,27 +70,27 @@ return function(check, root)
 	local lib = packs.CleanLibrary({
 		["acf:norinco_ground/ifv10030"] = real,
 		["advdupe2/mine.txt"] = { File = "advdupe2/mine.txt", Root = "DATA", Enabled = true },
-		["pb_vehicles/enlisted/1_1.txt"] = { File = "pb_vehicles/enlisted/1_1.txt", Root = "DATA", EnlistedSID = "1" },
+		["tw_vehicles/enlisted/1_1.txt"] = { File = "tw_vehicles/enlisted/1_1.txt", Root = "DATA", EnlistedSID = "1" },
 		sneaky = { File = "cfg/server.cfg", Root = "GAME" }, other = { File = "ulx/bans.txt", Root = "DATA" }, up = { File = "advdupe2/../x.txt", Root = "DATA" },
 		mod = { File = "data_static/a.txt", Root = "MOD" }, num = 5, str = "x", [7] = { File = "advdupe2/a.txt", Root = "DATA" },
 	}, roots)
 	local e = lib["acf:norinco_ground/ifv10030"]
 	check(e and e.Enabled == false and e.Role == "IFV" and e.CostOverride == 120 and e.MetaCost == 311.5 and e.Profile.Cost == 300.25 and e.Profile.Crew == 3
 		and e.Profile.AutoType == "IFV" and e.Profile.Deep == nil and e.Junk == nil and e.Bad == nil, "library: a real entry keeps its fields and its profile; functions, NaN and deeper tables go")
-	check(lib["advdupe2/mine.txt"] and lib["pb_vehicles/enlisted/1_1.txt"] and lib["pb_vehicles/enlisted/1_1.txt"].EnlistedSID == "1", "library: a custom dupe and an enlisted design are kept")
+	check(lib["advdupe2/mine.txt"] and lib["tw_vehicles/enlisted/1_1.txt"] and lib["tw_vehicles/enlisted/1_1.txt"].EnlistedSID == "1", "library: a custom dupe and an enlisted design are kept")
 	local n = 0
 	for _ in pairs(lib) do n = n + 1 end
 	check(n == 3 and not lib.sneaky and not lib.other and not lib.up and not lib.mod, "library: an entry pointing outside the dupe folders or ACF's packs is dropped (" .. n .. " kept)")
-	check(io.open(root .. "lua/pb/sv_vehicles.lua", "rb"):read("*a"):find("PB.Packs.CleanLibrary(", 1, true) ~= nil, "library: the loader cleans what it reads")
+	check(io.open(root .. "lua/tw/sv_vehicles.lua", "rb"):read("*a"):find("TW.Packs.CleanLibrary(", 1, true) ~= nil, "library: the loader cleans what it reads")
 	-- Brains: junk records are skipped, good ones load.
 	local savedFile, savedJSON = file, util.JSONToTable
 	local payload
 	file = { Read = function() return "x" end }
 	util.JSONToTable = function() return payload end
 	payload = { a = 5, b = { c = "x", d = { e = 7, f = { Tries = "nan" }, g = { Tries = 4, Wins = 9 } } }, [7] = {} }
-	local ok = pcall(PB.Brain.Load, "p")
-	local g = PB.Brain.Store.b and PB.Brain.Store.b.d and PB.Brain.Store.b.d.g
-	check(ok and g and g.Tries == 4 and g.Wins == 4 and PB.Brain.Store.b.d.f == nil, "saves: brain records load only when well-formed (wins capped at tries)")
+	local ok = pcall(TW.Brain.Load, "p")
+	local g = TW.Brain.Store.b and TW.Brain.Store.b.d and TW.Brain.Store.b.d.g
+	check(ok and g and g.Tries == 4 and g.Wins == 4 and TW.Brain.Store.b.d.f == nil, "saves: brain records load only when well-formed (wins capped at tries)")
 	file, util.JSONToTable = savedFile, savedJSON
-	PB.Brain.Store.b = nil
+	TW.Brain.Store.b = nil
 end

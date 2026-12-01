@@ -2,7 +2,7 @@
 -- real physics (braking, turning circle; Unit:LearnDrive) is kept per dupe: the next vehicle of that dupe plans its
 -- corners with it from the first one.
 return function(check, root)
-	local units, meta = PB.Units, PB.Units.Meta
+	local units, meta = TW.Units, TW.Units.Meta
 	local entry = { ID = "hull-test" }
 	units.Hull[entry.ID] = nil
 	local u = setmetatable({ Entry = entry, Vel = Vector(400, 0, 0), Wheeled = true, CmdThr = 1, CmdTurn = 0 }, { __index = meta })

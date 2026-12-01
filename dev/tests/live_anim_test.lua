@@ -1,7 +1,7 @@
--- Animation health (lua/pb/dev/sv_live_anim.lua): what a watcher would call broken, from server state alone.
+-- Animation health (lua/tw/dev/sv_live_anim.lua): what a watcher would call broken, from server state alone.
 return function(check, root)
-	dofile(root .. "lua/pb/dev/sv_live_anim.lua")
-	local c = PB.LiveAnim.Classify
+	dofile(root .. "lua/tw/dev/sv_live_anim.lua")
+	local c = TW.LiveAnim.Classify
 	local function S(speed, ground, seq, cycle, prev, rate, seen)
 		return { Speed = speed, Ground = ground, Seq = seq, Cycle = cycle, Prev = prev, Rate = rate or 1, Seen = seen ~= false }
 	end
@@ -26,6 +26,6 @@ return function(check, root)
 	check(c(arrived) == nil, "anim health: a soldier that was running at the last sample (it just arrived) is no slide")
 	local still = S(110, 0, "Idle1_SMG1", 0.7, 0.2) still.Speed2, still.PrevSeq = 109, "Idle1_SMG1"
 	check(c(still) == "slide", "anim health: moving with the same idle sequence as the last sample is a slide")
-	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 99), 0.5) == 100, "anim health: speed is the horizontal distance between samples over the time")
-	check(PB.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 0), 3) == nil, "anim health: a sample older than 2.5 s gives no speed")
+	check(TW.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 99), 0.5) == 100, "anim health: speed is the horizontal distance between samples over the time")
+	check(TW.LiveAnim.Speed(Vector(0, 0, 0), Vector(30, 40, 0), 3) == nil, "anim health: a sample older than 2.5 s gives no speed")
 end

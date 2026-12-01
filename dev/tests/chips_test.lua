@@ -1,8 +1,8 @@
--- Chip stripping (lua/pb/sv_chips.lua): chips leave the dupe with their constraints and wires; known outputs become
--- bindings PB drives from the unit's drive intent; unknown ones are dropped and reported.
+-- Chip stripping (lua/tw/sv_chips.lua): chips leave the dupe with their constraints and wires; known outputs become
+-- bindings TW drives from the unit's drive intent; unknown ones are dropped and reported.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_chips.lua")
-	local c = PB.Chips
+	dofile(root .. "lua/tw/sv_chips.lua")
+	local c = TW.Chips
 	local dupe = { Entities = {
 		[1] = { Class = "acf_engine", EntityMods = { WireDupeInfo = { Wires = { Throttle = { Src = 3, SrcId = "Throttle" }, Active = { Src = 2, SrcId = "On" } } } } },
 		[2] = { Class = "acf_controller" },

@@ -2,7 +2,7 @@
 -- never more than 8000 u apart and centred on the player's crosshair, so on bigcity (about 30 000 u of drivable city)
 -- the whole war stayed in one district. Now they stand most of the drivable area apart, around its middle.
 return function(check)
-	local nc = PB.NetCheck
+	local nc = TW.NetCheck
 	check(nc.WarSeparation(30000) >= 20000, "war scale: on a 30 000 u map the armies start at least 20 000 u apart (" .. nc.WarSeparation(30000) .. ")")
 	check(nc.WarSeparation(6000) <= 6000 * 0.85 and nc.WarSeparation(6000) >= 3500, "war scale: a small map keeps them inside it")
 	check(nc.WarSeparation(2000) <= 1700, "war scale: a tiny map still fits both")

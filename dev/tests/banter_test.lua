@@ -1,8 +1,8 @@
--- General banter (lua/pb/sv_banter.lua): every line is filled, never repeats back to back, is rate-limited, and is
+-- General banter (lua/tw/sv_banter.lua): every line is filled, never repeats back to back, is rate-limited, and is
 -- raised by the general's real decisions (sv_general.lua G:Tell).
 return function(check, root)
-	dofile(root .. "lua/pb/sv_banter.lua") -- pb_banter and pb_banter_gap read as their sh_config.lua defaults
-	local b = PB.Banter
+	dofile(root .. "lua/tw/sv_banter.lua") -- tw_banter and tw_banter_gap read as their sh_config.lua defaults
+	local b = TW.Banter
 
 	local kinds, filled = 0, true
 	for kind, lines in pairs(b.LINES) do
@@ -30,7 +30,7 @@ return function(check, root)
 
 	-- The general raises its decisions as intents; a hunt raises "hunt" once, naming what is hunted.
 	local said = {}
-	local g = PB.General.New({ Intent = function(kind, zone) said[#said + 1] = kind .. ":" .. tostring(zone) end })
+	local g = TW.General.New({ Intent = function(kind, zone) said[#said + 1] = kind .. ":" .. tostring(zone) end })
 	g:Tell("objective", { Name = "Bravo" })
 	g:Tell("objective", { Name = "hunt arty", Hunt = true, EnemyCls = { arty = 300 } })
 	g:Tell("assault", { Name = "hunt arty", Hunt = true, EnemyCls = { arty = 300 } })
@@ -41,14 +41,14 @@ return function(check, root)
 	check(true, "banter: an older general without an intent callback stays silent")
 
 	-- A forward rearm (sv_resupply.lua R.Rearmed) is a true signal too: that region now feeds the speaker's army.
-	if not PB.Resupply then dofile(root .. "lua/pb/sv_resupply.lua") end
+	if not TW.Resupply then dofile(root .. "lua/tw/sv_resupply.lua") end
 	local savedIntent, heard = b.Intent, nil
 	b.Intent = function(base, kind, zone) heard = kind .. ":" .. tostring(zone) end
 	local base = { IsValid = function() return true end }
-	PB.Resupply.Rearmed({ Base = base }, { IsValid = function() return true end, GetName = function() return "E5" end })
+	TW.Resupply.Rearmed({ Base = base }, { IsValid = function() return true end, GetName = function() return "E5" end })
 	check(heard == "rearm:E5", "banter: a unit rearmed at a held region says so, naming the region")
 	heard = nil
-	PB.Resupply.Rearmed({ Base = base }, nil)
+	TW.Resupply.Rearmed({ Base = base }, nil)
 	check(heard == nil, "banter: a rearm at home is routine and says nothing")
 	b.Intent = savedIntent
 end

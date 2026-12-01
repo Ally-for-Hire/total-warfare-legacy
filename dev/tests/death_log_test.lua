@@ -1,7 +1,7 @@
 -- An engine death (immobile, knocked_out) never hit names why the drivetrain stopped (ws78: WCV-105 died "immobile" at
 -- 0.99 health and no line said which engine state ACF had set).
 return function(check, root)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	check(type(meta.DeathLog) == "function", "death log: Unit:DeathLog exists")
 	if type(meta.DeathLog) ~= "function" then return end
 	local lines = {}

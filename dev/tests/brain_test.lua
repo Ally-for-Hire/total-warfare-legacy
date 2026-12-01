@@ -1,7 +1,7 @@
--- PB brains (lua/pb/sv_brain.lua): predict -> attempt -> record per owner, purely probabilistic, random fallback.
+-- TW brains (lua/tw/sv_brain.lua): predict -> attempt -> record per owner, purely probabilistic, random fallback.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_brain.lua")
-	local brain = PB.Brain
+	dofile(root .. "lua/tw/sv_brain.lua")
+	local brain = TW.Brain
 	local b = brain.New("t", { a = { Prior = 0.9, Min = 5, Max = 100 }, b = { Prior = 0.1, Min = 5, Max = 100 } })
 	check(b:Chance("go", "a") == 0.9, "brain: an untried tool predicts its prior")
 	local picks = 0
@@ -55,7 +55,7 @@ return function(check, root)
 	check(brain.New("veh:U", { lane = { Prior = 0.5 } }):Chance("reach:1:1:2:2", "lane") == 0.5, "brain: another vehicle type has its own record")
 
 	-- One estimate for every learner (review P1-8): a brain and an Adapt selector with the same evidence agree exactly.
-	local adapt = PB.Adapt
+	local adapt = TW.Adapt
 	check(adapt.Beta and adapt.Beta(1, 2, 0.5, 2) == 0.5 and adapt.Beta(0, 0, 0.9, 2) == 0.9, "brain: the shared estimate is Beta(wins + strength * prior)")
 	local same = brain.New("eq:test", { k = { Prior = 0.7 } })
 	local rec = { Tries = 5, Wins = 3, Secs = 30 }
@@ -77,7 +77,7 @@ return function(check, root)
 	math.random = savedRandom
 	check(picks == 3, "brain: and steers the draw")
 
-	local units = PB.Units
+	local units = TW.Units
 	local seen
 	local u = setmetatable({ Pos = Vector(0, 0, 0), Order = { Pos = Vector(5000, 0, 0) }, Footprint = 150,
 		Brain = { Begin = function(_, _, _, _, _, priors) seen = priors return { Key = "lane" } end } }, { __index = units.Meta })

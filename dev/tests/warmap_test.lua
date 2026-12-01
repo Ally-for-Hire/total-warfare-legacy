@@ -1,7 +1,7 @@
--- War map maths (cl_warmap.lua, PB.WarMap): framing the war, world <-> view, zoom about the cursor, engagement pairs.
+-- War map maths (cl_warmap.lua, TW.WarMap): framing the war, world <-> view, zoom about the cursor, engagement pairs.
 return function(check, root)
-	dofile(root .. "lua/pb/cl_warmap.lua")
-	local wm = PB.WarMap
+	dofile(root .. "lua/tw/cl_warmap.lua")
+	local wm = TW.WarMap
 	local cx, cy, half = wm.Frame({ 0, 1000 }, { 0, 400 }, 2, 0.25, 100)
 	check(cx == 500 and cy == 200 and half == 625, "warmap: the frame is square around every point, padded")
 	local _, _, h2 = wm.Frame({ 5 }, { 5 }, 1, 0.25, 1500)
@@ -18,20 +18,20 @@ return function(check, root)
 	local n = wm.Engagements({ 0, 100, 5000, 200 }, { 0, 0, 0, 0 }, { 1, 2, 2, 1 }, { true, false, false, true }, 4, 6000, ea, eb)
 	check(n == 2 and ea[1] == 1 and eb[1] == 2 and ea[2] == 4 and eb[2] == 2, "warmap: each engaged unit is paired with its nearest enemy")
 	local fx = { { X = 0, Y = 0, R = 600, Until = 10, Kind = 1 }, { X = 5, Y = 5, R = 700, Until = 50, Kind = 2 } }
-	check(PB.WarMap.Live(fx, 20) == 1 and fx[1].Until == 50, "warmap: strikes show until they end")
-	local fh = io.open(root .. "lua/pb/cl_warmap.lua", "rb") local src = fh:read("*a") fh:close()
-	fh = io.open(root .. "lua/pb/cl_menu.lua", "rb") local menu = fh:read("*a") fh:close()
-	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"pb_strike", "he"', 1, true) and src:find('"pb_strike", "smoke"', 1, true),
+	check(TW.WarMap.Live(fx, 20) == 1 and fx[1].Until == 50, "warmap: strikes show until they end")
+	local fh = io.open(root .. "lua/tw/cl_warmap.lua", "rb") local src = fh:read("*a") fh:close()
+	fh = io.open(root .. "lua/tw/cl_menu.lua", "rb") local menu = fh:read("*a") fh:close()
+	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"tw_strike", "he"', 1, true) and src:find('"tw_strike", "smoke"', 1, true),
 		"commander: right-click on the war map buys a barrage or smoke there")
-	check(menu:find('"pb_ping", tostring(map.Sel), "ignore"', 1, true) and menu:find('"Push here"', 1, true), "commander: the zone card pushes or writes off a zone")
-	fh = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fort = fh:read("*a") fh:close()
-	check(fort:find('SetNW2Bool("PB_Fort", true)', 1, true) and src:find('GetNW2Bool("PB_Fort"', 1, true), "war map: fortifications show where they stand")
-	check(src:find('"pb_request_escort"', 1, true), "war map: right-click asks for (or dismisses) an infantry escort")
+	check(menu:find('"tw_ping", tostring(map.Sel), "ignore"', 1, true) and menu:find('"Push here"', 1, true), "commander: the zone card pushes or writes off a zone")
+	fh = io.open(root .. "lua/tw/sv_fort.lua", "rb") local fort = fh:read("*a") fh:close()
+	check(fort:find('SetNW2Bool("TW_Fort", true)', 1, true) and src:find('GetNW2Bool("TW_Fort"', 1, true), "war map: fortifications show where they stand")
+	check(src:find('"tw_request_escort"', 1, true), "war map: right-click asks for (or dismisses) an infantry escort")
 	-- Minefields and wrecks: mines tinted by the side that laid them, wrecks worth salvaging as crosses.
-	dofile(root .. "lua/pb/sv_drop.lua")
-	local packed = PB.Drop.WreckString({ { Pos = Vector(100.4, -20.6, 5) }, { Pos = Vector(-3000, 7000, 0) } })
+	dofile(root .. "lua/tw/sv_drop.lua")
+	local packed = TW.Drop.WreckString({ { Pos = Vector(100.4, -20.6, 5) }, { Pos = Vector(-3000, 7000, 0) } })
 	local xs, ys = wm.Wrecks(packed)
 	check(#xs == 2 and xs[1] == 100 and ys[1] == -21 and xs[2] == -3000 and ys[2] == 7000, "war map: wreck positions round-trip through one short string")
 	check(#wm.Wrecks("") == 0, "war map: no wrecks, nothing drawn")
-	check(fort:find('SetNW2Entity("PB_MineBase"', 1, true) and src:find("MINE_MODEL", 1, true), "war map: mines show, tinted by the side that laid them")
+	check(fort:find('SetNW2Entity("TW_MineBase"', 1, true) and src:find("MINE_MODEL", 1, true), "war map: mines show, tinted by the side that laid them")
 end

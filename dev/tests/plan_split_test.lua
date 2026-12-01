@@ -3,20 +3,20 @@
 -- escort (MBTs first, then by power), and Inf.AssignSpare sends a squad with no other job to the general's focus zone (its objective, else its
 -- rally zone; review P1-5: one strategy layer, the commander no longer ranks zones of its own).
 return function(check, root)
-	PB.Infantry = PB.Infantry or {}
-	dofile(root .. "lua/pb/sv_infantry.lua")
-	local inf = PB.Infantry
-	local savedCV, savedSpawn, savedArmor, savedSet = PB.CV, inf.SpawnSquad, inf.ArmorKnown, inf.SetOrder
+	TW.Infantry = TW.Infantry or {}
+	dofile(root .. "lua/tw/sv_infantry.lua")
+	local inf = TW.Infantry
+	local savedCV, savedSpawn, savedArmor, savedSet = TW.CV, inf.SpawnSquad, inf.ArmorKnown, inf.SetOrder
 	local function Num(v) return { GetInt = function() return v end, GetFloat = function() return v end, GetBool = function() return v ~= 0 end } end
-	PB.CV = setmetatable({ ATSquads = Num(1), SquadsPerBase = Num(2), ATSquadPrice = Num(100) }, { __index = savedCV })
+	TW.CV = setmetatable({ ATSquads = Num(1), SquadsPerBase = Num(2), ATSquadPrice = Num(100) }, { __index = savedCV })
 	local points = 1000
-	local base = { PBState = {}, GetPoints = function() return points end, SetPoints = function(_, p) points = p end }
+	local base = { TWState = {}, GetPoints = function() return points end, SetPoints = function(_, p) points = p end }
 	local spawned = {}
 	inf.SpawnSquad = function(_, _, role) local s = { Role = role } spawned[#spawned + 1] = s return s end
 	inf.ArmorKnown = function() return true end
 	local squads = {}
 	check(inf.Produce, "plan: Inf.Produce exists")
-	if not inf.Produce then PB.CV, inf.SpawnSquad, inf.ArmorKnown = savedCV, savedSpawn, savedArmor return end
+	if not inf.Produce then TW.CV, inf.SpawnSquad, inf.ArmorKnown = savedCV, savedSpawn, savedArmor return end
 	inf.Produce(base, squads, 10)
 	check(#squads == 1 and squads[1].Role == "at" and points == 900, "plan: an anti-tank team first while enemy vehicles are known")
 	inf.Produce(base, squads, 12)
@@ -25,7 +25,7 @@ return function(check, root)
 	check(#squads == 2 and squads[2].Role == "rifle", "plan: then rifle squads once the team cap is met")
 	-- Prisoners take their captor's base (Inf.Surrender) but are no squad of it: a captured anti-tank team blocks no slot.
 	local held = { { Role = "at", Captive = true }, { Role = "rifle", Captive = true }, { Role = "rifle", Captive = true } }
-	local captor = { PBState = {}, GetPoints = function() return points end, SetPoints = function(_, p) points = p end }
+	local captor = { TWState = {}, GetPoints = function() return points end, SetPoints = function(_, p) points = p end }
 	inf.Produce(captor, held, 30)
 	check(#held == 4 and held[4].Role == "at", "plan: prisoners held by a side take none of its squad slots")
 
@@ -54,10 +54,10 @@ return function(check, root)
 	check(#orders == 2, "plan: a hunt that moved a little keeps the sweep order")
 	inf.AssignSpare(h, nil, { x = 1500, y = 0, z = 0 })
 	check(#orders == 3 and orders[3].Pos.x == 1500, "plan: a hunt that moved far re-aims the sweep")
-	local cmd0 = io.open(root .. "lua/pb/sv_commander.lua"):read("*a")
-	check(cmd0:find("PB.Infantry.Plan(base, mine, focus, huntAt)", 1, true) ~= nil, "plan: the commander hands squads the hunt position")
-	local cmd = io.open(root .. "lua/pb/sv_commander.lua"):read("*a")
+	local cmd0 = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
+	check(cmd0:find("TW.Infantry.Plan(base, mine, focus, huntAt)", 1, true) ~= nil, "plan: the commander hands squads the hunt position")
+	local cmd = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
 	check(not cmd:find("function Assess", 1, true) and not cmd:find("WantedRole", 1, true) and not cmd:find("EnemyHeaviness", 1, true),
 		"plan: one strategy layer: the commander keeps no zone assessment or role picker of its own")
-	PB.CV, inf.SpawnSquad, inf.ArmorKnown, inf.SetOrder = savedCV, savedSpawn, savedArmor, savedSet
+	TW.CV, inf.SpawnSquad, inf.ArmorKnown, inf.SetOrder = savedCV, savedSpawn, savedArmor, savedSet
 end

@@ -3,7 +3,7 @@
 -- start at their remedy prior, every other tool at its own. Remedies that keep failing drop below the rest, so the
 -- draw moves on to anything else; a success clears the problem.
 return function(check, root)
-	local brain = PB.Brain
+	local brain = TW.Brain
 	local b = brain.New("why_t", { inf = { Prior = 0.5 }, veh = { Prior = 0.5 }, arty = { Prior = 0.5 } },
 		{ ["killed:inf"] = { inf = 0.75, veh = 0.75 } })
 	check(b.Problem and brain.New and true, "brain why: Brain:Problem exists")

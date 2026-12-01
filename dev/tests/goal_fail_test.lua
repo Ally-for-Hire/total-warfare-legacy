@@ -1,12 +1,12 @@
 -- Ground the side paid for is judged by what it cost, for every objective and hunt: a vehicle recycled short of its
 -- goal leaves "stuck" weight there (the next one would wedge too), and losses leave the side's loss weight
--- (PB.Field). An objective on such ground is worth less than the same objective elsewhere; another side's losses
+-- (TW.Field). An objective on such ground is worth less than the same objective elsewhere; another side's losses
 -- change nothing, and nothing is timed out by hand.
 return function(check, root)
-	local f, units = PB.Field, PB.Units
+	local f, units = TW.Field, TW.Units
 	f.Reset()
 	check(units.GoalFails == nil and units.GoalFailedNear == nil, "goal fail: no separate failed-goal list")
-	local g = PB.General.New({ Name = "goal-fail", LossCh = "loss:1" })
+	local g = TW.General.New({ Name = "goal-fail", LossCh = "loss:1" })
 	check(g.FailWeight == nil and g.Cfg.FailPenalty == nil, "goal fail: no separate failed-objective memory")
 	g.Now = 100
 	local w = { Home = { x = 0, y = 0, z = 0 }, Income = 5 }

@@ -7,7 +7,7 @@
 -- 3. A vehicle marked NoReverse arced forward into the wall on every rung. It retries reverse on every second rung
 --    (the mark can be wrong: a wedged tail looks the same), and against a wall it gets a short roll back.
 return function(check)
-	local units, meta = PB.Units, PB.Units.Meta
+	local units, meta = TW.Units, TW.Units.Meta
 	local KMH = 0.09144
 	local function U(fields)
 		local phys = { IsValid = function() return true end, GetAngleVelocity = function(p) return Vector(0, 0, p.Z or 0) end,
@@ -50,8 +50,8 @@ return function(check)
 	check(e.Unsticks == 0, "wall stare: a vehicle parked on purpose with no throttle is not stuck")
 
 	-- 3. The ladder for a vehicle marked NoReverse.
-	local savedMark, savedList, savedVNav, savedChoke, savedKey, savedCtx = PB.Nav.MarkBad, units.List, PB.VNav, units.Choke, units.ChokeKey, units.ChokeCtx
-	PB.Nav.MarkBad, units.List, PB.VNav = function() end, {}, nil
+	local savedMark, savedList, savedVNav, savedChoke, savedKey, savedCtx = TW.Nav.MarkBad, units.List, TW.VNav, units.Choke, units.ChokeKey, units.ChokeCtx
+	TW.Nav.MarkBad, units.List, TW.VNav = function() end, {}, nil
 	units.Choke, units.ChokeKey, units.ChokeCtx = { Report = function() end }, function() return 1 end, function() return "c" end
 	units.StallWhy, units.StallLogs, units.StallLogT0 = units.StallWhy or {}, 1000, 0
 	local function L(fields)
@@ -86,6 +86,6 @@ return function(check)
 	L({ ForceWhy = "blocked_unit" }):Unstick(10)
 	L({}):Unstick(10, "water")
 	check(#marks == 0, "wall stare: a stall against a unit or in water marks no wedge")
-	PB.Nav.MarkBad, units.List, PB.VNav = savedMark, savedList, savedVNav
+	TW.Nav.MarkBad, units.List, TW.VNav = savedMark, savedList, savedVNav
 	units.Choke, units.ChokeKey, units.ChokeCtx = savedChoke, savedKey, savedCtx
 end

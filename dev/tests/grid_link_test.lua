@@ -2,7 +2,7 @@
 -- both cleared, so a bump of more than ~40 u between nodes 420 u apart cut a drivable link (emp_alpinerush_b3: 2737
 -- nodes in 1168 pieces, insurrection 2707 in 257). Nav.GridLink tries the ground at the midpoint as a bend.
 return function(check)
-	local nav = PB.Nav
+	local nav = TW.Nav
 	check(type(nav.GridLink) == "function", "grid link: Nav.GridLink exists")
 	if type(nav.GridLink) ~= "function" then return end
 	local a, b = Vector(0, 0, 0), Vector(420, 0, 0)

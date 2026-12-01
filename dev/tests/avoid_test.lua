@@ -1,11 +1,11 @@
 -- Route avoidances: a hostile base's exclusion is avoided hard; a friendly base's solid console gets a small, flat zone.
 return function(check)
-	local units = PB.Units
-	local saved = { AB = PB.ActiveBases, BH = PB.BasesHostile, CA = units.ChokeAvoid }
+	local units = TW.Units
+	local saved = { AB = TW.ActiveBases, BH = TW.BasesHostile, CA = units.ChokeAvoid }
 	local own = { GetPos = function() return Vector(100, 0, 0) end, GetExclusion = function() return 1000 end }
 	local foe = { GetPos = function() return Vector(9000, 0, 0) end, GetExclusion = function() return 1000 end }
-	PB.ActiveBases = function() return { own, foe } end
-	PB.BasesHostile = function(a, b) return a ~= b end
+	TW.ActiveBases = function() return { own, foe } end
+	TW.BasesHostile = function(a, b) return a ~= b end
 	units.ChokeAvoid = function() end
 	local u = { Base = own, Footprint = 200, Diff = {} }
 	local a = units.Avoidances(u)
@@ -22,5 +22,5 @@ return function(check)
 	check("hold: pushed 1000 u off leaves hold and arrival", h:LeaveHoldIfPushed() and not h.InHold and not h.Arrived and re == 1)
 	h.InHold, h.Arrived, h.Pos = true, true, Vector(500, 0, 0)
 	check("hold: 500 u off is still holding", not h:LeaveHoldIfPushed() and h.InHold and h.Arrived and re == 1)
-	PB.ActiveBases, PB.BasesHostile, units.ChokeAvoid = saved.AB, saved.BH, saved.CA
+	TW.ActiveBases, TW.BasesHostile, units.ChokeAvoid = saved.AB, saved.BH, saved.CA
 end

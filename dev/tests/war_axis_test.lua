@@ -2,7 +2,7 @@
 -- war picks itself (aim ignored), varied from war to war. NC.WarAxis scores the axes through the centre by how close
 -- real ground lies to both ends and how equal their distances from the centre are, then picks among the near-best.
 return function(check)
-	local nc = PB.NetCheck
+	local nc = TW.NetCheck
 	local function Band(x0, x1, y0, y1, step)
 		local c = {}
 		for x = x0, x1, step do for y = y0, y1, step do c[#c + 1] = { x = x, y = y } end end

@@ -1,5 +1,5 @@
 -- Base supply crates (sv_resupply.lua): a contraption at a friendly base comes back to full health, ammo and fuel through
--- ACF's own repair path, and a PB unit that went home only for ammo rejoins the fight instead of being recycled.
+-- ACF's own repair path, and a TW unit that went home only for ammo rejoins the fight instead of being recycled.
 return function(check, root)
 	local savedACF = ACF
 	local refreshed, networked, repaired = 0, 0, 0
@@ -19,8 +19,10 @@ return function(check, root)
 	local crate = Ent({ IsACFEntity = true, ACF = { Health = 50, MaxHealth = 50 }, Amount = 2, Capacity = 40 })
 	crate.SetAmount = function(self, a) self.Amount = a amount = a end
 	local prop = Ent({}) -- not an ACF entity: left alone
-	dofile(root .. "lua/pb/sv_resupply.lua")
-	local r = PB.Resupply
+	dofile(root .. "lua/tw/sv_providers.lua")
+	dofile(root .. "lua/tw/sv_acf_provider.lua")
+	dofile(root .. "lua/tw/sv_resupply.lua")
+	local r = TW.Resupply
 
 	local fixed = r.Contraption({ engine, plate, crate, prop })
 	check(engine.ACF.Health == 100 and repaired == 1, "resupply: an ACF part is repaired to full and told so")
@@ -29,7 +31,7 @@ return function(check, root)
 	check(refreshed >= 3 and fixed >= 3, "resupply: every touched part refreshes its ACF condition (knocked-out parts come back)")
 	check(r.Contraption({ engine, plate, crate }) == 0, "resupply: a contraption already full costs nothing and reports no work")
 
-	-- A PB unit home from a retreat: rearmed it rejoins when still mostly whole; a wreck missing parts is still recycled.
+	-- A TW unit home from a retreat: rearmed it rejoins when still mostly whole; a wreck missing parts is still recycled.
 	local u = { Ents = { engine }, Health = 0.95, Diff = { Retreat = 0.4 } }
 	check(r.Unit(u) == true, "resupply: a unit home only for ammo rejoins the fight")
 	u.Health = 0.45
@@ -43,10 +45,10 @@ return function(check, root)
 			GetRadius = function() return 900 / r.DEPOT_FRAC end, GetContested = function() return contested end, GetName = function() return "R" end }
 	end
 	local held, fought = Zone(blue, Vector(20000, 0, 0), false), Zone(blue, Vector(30000, 0, 0), true)
-	local savedBases, savedRegions = PB.Bases, PB.Regions
-	PB.Bases = { [blue] = true, [red] = true }
+	local savedBases, savedRegions = TW.Bases, TW.Regions
+	TW.Bases = { [blue] = true, [red] = true }
 	local depots = { held, fought }
-	PB.Regions = { All = function() return depots end }
+	TW.Regions = { All = function() return depots end }
 	local function HostileToBlue(b) return b ~= blue end
 	check(r.DepotFor and r.DepotFor(Vector(100, 0, 0), HostileToBlue, 600 * 600) == blue, "resupply: the HQ is a depot")
 	local b, z = r.DepotFor(Vector(20500, 0, 0), HostileToBlue, 600 * 600)
@@ -55,14 +57,14 @@ return function(check, root)
 	check(r.DepotFor(Vector(20500, 0, 0), function(x) return x == blue end, 600 * 600) == nil, "resupply: nor is one held by the enemy")
 	check(r.DepotFor(Vector(21500, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: outside its depot there is none")
 	-- Field repair: a friendly squad in the open is a small depot (not a bailed crew, not an enemy squad).
-	local savedInf = PB.Infantry
+	local savedInf = TW.Infantry
 	local crew = { Pos = Vector(50000, 0, 0), Base = blue, Members = { 1 } }
-	PB.Infantry = { Squads = { { Pos = Vector(50000, 100, 0), Base = red, Members = { 1 } }, { Pos = Vector(50000, 50, 0), Base = blue, Members = { 1 }, Bailed = true }, crew } }
+	TW.Infantry = { Squads = { { Pos = Vector(50000, 100, 0), Base = red, Members = { 1 } }, { Pos = Vector(50000, 50, 0), Base = blue, Members = { 1 }, Bailed = true }, crew } }
 	local fb, fz, fs = r.DepotFor(Vector(50100, 0, 0), HostileToBlue, 600 * 600)
 	check(fb == blue and fz == nil and fs == crew, "resupply: a friendly squad close by patches a vehicle up in the field")
 	check(r.DepotFor(Vector(50000 + r.FIELD_R + 50, 0, 0), HostileToBlue, 600 * 600) == nil, "resupply: only within the squad's reach")
 	check(r.DepotFor(Vector(50000, 0, 0), HostileToBlue, 600 * 600, crew) == nil, "resupply: a squad is never its own field depot")
-	PB.Infantry = savedInf
+	TW.Infantry = savedInf
 	-- A unit out of ammo but still whole retreats to its side's nearest depot (a held region near the front, not the HQ
 	-- across the map) and rejoins from there; a badly hurt one still goes home to be recycled.
 	local near = Zone(blue, Vector(15000, 0, 0), false)
@@ -81,7 +83,7 @@ return function(check, root)
 	-- since the last hit) and handed a magazine for the gun in hand at most once per FIELD_EVERY s.
 	local given = 0
 	local wep = { GetPrimaryAmmoType = function() return 3 end, GetMaxClip1 = function() return 30 end }
-	local man = { HP = 40, Max = 100, PB_HurtAt = 0 }
+	local man = { HP = 40, Max = 100, TW_HurtAt = 0 }
 	function man:Health() return self.HP end
 	function man:GetMaxHealth() return self.Max end
 	function man:SetHealth(v) self.HP = v end
@@ -96,8 +98,8 @@ return function(check, root)
 	check(r.Medic(man, 104) == 1 and man.HP == 100 and r.Medic(man, 106) == 0, "medic: never past full health")
 	-- Squads at a depot: hurt men are patched up a bit each tick, a soldier whose launcher ran dry gets missiles back;
 	-- not while the squad is still taking losses.
-	local savedArm = PB.Infantry.ArmAT
-	PB.Infantry.ArmAT = function(n) n.PB_AT = true end
+	local savedArm = TW.Infantry.ArmAT
+	TW.Infantry.ArmAT = function(n) n.TW_AT = true end
 	local function Soldier(hp)
 		local s = { HP = hp }
 		function s:Health() return self.HP end
@@ -106,15 +108,15 @@ return function(check, root)
 		return s
 	end
 	local hurt2, fine, dry = Soldier(50), Soldier(100), Soldier(100)
-	dry.PB_WasAT = true
+	dry.TW_WasAT = true
 	local sq = { Members = { hurt2, fine, dry }, LastLoss = 95 }
 	check(r.Squad and r.Squad(sq, 100) == 0 and hurt2.HP == 50, "squad resupply: not while it is still taking losses")
-	check(r.Squad(sq, 200) == 2 and hurt2.HP == 50 + r.MEDIC_HP and fine.HP == 100 and dry.PB_AT and not dry.PB_WasAT, "squad resupply: the hurt patched up, the launcher refilled")
+	check(r.Squad(sq, 200) == 2 and hurt2.HP == 50 + r.MEDIC_HP and fine.HP == 100 and dry.TW_AT and not dry.TW_WasAT, "squad resupply: the hurt patched up, the launcher refilled")
 	check(r.Squad(sq, 202) == 1, "squad resupply: only who still needs it")
 	check(r.SquadNeeds and not r.SquadNeeds(sq, 100) and r.SquadNeeds(sq, 202), "squad resupply: only a quiet squad with someone hurt looks for a depot")
 	hurt2.HP = 100
 	check(not r.SquadNeeds(sq, 202), "squad resupply: a squad that needs nothing never searches for a depot")
-	PB.Infantry.ArmAT = savedArm
-	PB.Bases, PB.Regions = savedBases, savedRegions
+	TW.Infantry.ArmAT = savedArm
+	TW.Bases, TW.Regions = savedBases, savedRegions
 	ACF = savedACF
 end

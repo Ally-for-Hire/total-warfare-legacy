@@ -1,7 +1,7 @@
--- Bail-out (sv_infantry_ride.lua): a dead PB vehicle's standing ACF crew climb out as a hurt squad worth nothing that
+-- Bail-out (sv_infantry_ride.lua): a dead TW vehicle's standing ACF crew climb out as a hurt squad worth nothing that
 -- falls back to its base; no crew seats, no soldiers.
 return function(check, root)
-	local inf = PB.Infantry
+	local inf = TW.Infantry
 	local function E(cls, valid) return { Valid = valid ~= false, GetClass = function() return cls end } end
 	check(inf.CrewLeft({ E("acf_crew"), E("prop_physics"), E("acf_crew", false), E("acf_crew") }) == 2, "bail: only standing crew seats climb out")
 	check(inf.CrewLeft({ E("acf_crew"), E("acf_crew"), E("acf_crew"), E("acf_crew"), E("acf_crew") }) == inf.BAIL_MAX, "bail: at most BAIL_MAX soldiers")
@@ -29,8 +29,8 @@ return function(check, root)
 	-- Veteran squads: a squad's kills (a bailed crew starts with its vehicle's) raise its men's aim by the vehicle
 	-- veterancy tiers, on top of the base's difficulty (GMod proficiency 0 poor .. 4 perfect).
 	check(inf.Proficiency and inf.Proficiency(3, 0) == 2 and inf.Proficiency(3, 2) == 3 and inf.Proficiency(3, 9) == 4 and inf.Proficiency(9, 0) == 3, "veteran squad: aim by difficulty plus veterancy, never past perfect")
-	local aims, savedNotify, told = {}, PB.NotifySide, 0
-	PB.NotifySide = function() told = told + 1 end
+	local aims, savedNotify, told = {}, TW.NotifySide, 0
+	TW.NotifySide = function() told = told + 1 end
 	Color = Color or function() end
 	local man = { SetCurrentWeaponProficiency = function(_, p) aims[#aims + 1] = p end }
 	local sq = { Members = { man }, Base = { GetDifficulty = function() return 2 end } }
@@ -39,8 +39,8 @@ return function(check, root)
 	sq.Kills = 4
 	check(inf.CreditKill(sq) == 2 and aims[2] == 3, "veteran squad: five kills, elite")
 	check(inf.CreditKill(sq) == nil and told == 2, "veteran squad: told once per tier")
-	PB.NotifySide = savedNotify
-	local h = io.open(root .. "lua/pb/sv_net.lua", "rb") local net = h:read("*a") h:close()
+	TW.NotifySide = savedNotify
+	local h = io.open(root .. "lua/tw/sv_net.lua", "rb") local net = h:read("*a") h:close()
 	check(net:find("Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false", 1, true), "veteran squad: the HUD marker reads Veteran / Elite Infantry")
 	check(net:find('sq.Captive and "Prisoners" or sq.Bailed and "Crew going home" or (sq.BrokenUntil or 0) > now and "Broken"', 1, true), "squad markers: prisoners, bailed crews and broken squads say so")
 	inf.SpawnSquad, timer.Simple, inf.SetOrder = savedSpawn, savedSimple, savedOrder

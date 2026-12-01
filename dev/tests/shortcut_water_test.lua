@@ -2,10 +2,10 @@
 -- of the vehicle (up to 3700 u): the line-of-sight shortcut sampled water at only three points, so a chain of skips
 -- drove a straight line across the river. Units.LegWet samples the leg every 64 u (at most 16).
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	check(type(units.LegWet) == "function", "shortcut water: Units.LegWet exists")
 	if type(units.LegWet) ~= "function" then return end
-	local wet, nav = units.Wet, PB.Nav
+	local wet, nav = units.Wet, TW.Nav
 	local hw = nav and nav.HasWater
 	if nav then nav.HasWater = true end
 	units.Wet = function(x) return x > 400 and x < 500 end
@@ -16,6 +16,6 @@ return function(check, root)
 	check(units.LegWet(Vector(0, 0, 0), Vector(1000, 0, 0)) == false, "shortcut water: a dry map skips the samples")
 	units.Wet = wet
 	if nav then nav.HasWater = hw end
-	local f = io.open(root .. "lua/pb/sv_unit.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_unit.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("not Units.LegWet(self.Pos, nx)", 1, true) ~= nil, "shortcut water: the shortcut uses Units.LegWet")
 end

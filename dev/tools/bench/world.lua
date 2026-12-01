@@ -1,5 +1,5 @@
--- Bench world (dev/docs/BENCH.md): bases, ACF-like contraptions driven through PB's real sv_unit.lua, a kinematic stand-in
--- for VPhysics (a plate accelerates and turns from the AIO inputs PB writes), and a model of the per-tick ACF work PB's
+-- Bench world (dev/docs/BENCH.md): bases, ACF-like contraptions driven through TW's real sv_unit.lua, a kinematic stand-in
+-- for VPhysics (a plate accelerates and turns from the AIO inputs TW writes), and a model of the per-tick ACF work TW's
 -- state controls (turret slew per active turret, engine think per active engine; counts from addons/acf-3 source).
 local M = ...
 local W = { Units = {}, Plates = {}, Turrets = {}, Engines = {}, Guns = {} }
@@ -13,7 +13,7 @@ Def("GetExclusion", function() return 2500 end)
 Def("GetFactionName", function(e) return e.Faction end)
 Def("GetMaxUnits", function() return 16 end)
 
--- AIO controller (the calls PB makes; allocation per call modelled on acf_controller/modules/*.lua) --------------------
+-- AIO controller (the calls TW makes; allocation per call modelled on acf_controller/modules/*.lua) --------------------
 Def("ProcessTurrets", function(c, t, hit)
 	Alloc("Vector", 3) -- AntiDrop, AntiDrift, a GetVelocity
 	for tu in pairs(t.ACF_LiveData.Turrets) do Alloc("Angle", 2) tu.Aim = hit end
@@ -74,7 +74,7 @@ function W.Vehicle(x, y, yaw, opt)
 	local eng, gb, tu = Child("acf_engine", { Active = false, PeakPower = 450 }), Child("acf_gearbox"), Child("acf_turret", { Active = false })
 	local crate = Child("acf_ammo", { Amount = 40 })
 	local gun = Child("acf_gun", { oz = 60, State = "Loaded", Caliber = 105, BulletData = { MuzzleVel = 800 }, Crates = { [crate] = true } })
-	gun.Parent = tu -- the main gun rides the turret, as on a tank (PB treats a gun parented to the hull as a casemate)
+	gun.Parent = tu -- the main gun rides the turret, as on a tank (TW treats a gun parented to the hull as a casemate)
 	Child("sent_prop2mesh")
 	for _ = 1, (opt.Parts or 100) - 6 do Child("prop_physics", { Radius = 20 }) end
 	local con = { entsbyclass = { acf_engine = { [eng] = true }, acf_ammo = { [crate] = true } }, ACF_AllCrewKilled = false }
@@ -88,7 +88,7 @@ function W.Vehicle(x, y, yaw, opt)
 end
 
 --- One server tick of the world: plates move from their inputs unless frozen; wheels follow; guns reload; and the ACF
---- per-tick work PB's state controls (ACF_OnTick turret slew per active turret: 5 Angles each in GetStab /
+--- per-tick work TW's state controls (ACF_OnTick turret slew per active turret: 5 Angles each in GetStab /
 --- GetTargetBearing / SetRotatorAngle; engine Think per active engine: CalcRPM).
 function W.Step(dt)
 	for _, p in ipairs(W.Plates) do

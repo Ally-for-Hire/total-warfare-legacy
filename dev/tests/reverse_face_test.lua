@@ -2,7 +2,7 @@
 -- (ws87 gm_construct: vehicles spawned with the enemy in view across the lake, crept backwards at the 14 km/h reverse
 -- cap and drifted away from their waypoint into the water). A car's yaw rate follows its signed speed.
 return function(check)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local dt = 1 / 15
 	local function Run(wheeled, wpx, wpy)
 		local u = setmetatable({

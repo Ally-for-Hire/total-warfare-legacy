@@ -1,5 +1,5 @@
-"""Generate dev/docs/REFERENCE.md from the source: every PB convar (name, default, range, help), console command (help) and
-hook PB fires (where), so the reference cannot drift from the code.
+"""Generate dev/docs/REFERENCE.md from the source: every TW convar (name, default, range, help), console command (help) and
+hook TW fires (where), so the reference cannot drift from the code.
 
 Usage: python dev/tools/docs_ref.py            write dev/docs/REFERENCE.md
        python dev/tools/docs_ref.py --check    exit 1 if dev/docs/REFERENCE.md is out of date (dev/tools/check.py runs this)
@@ -18,7 +18,7 @@ CLCVAR = re.compile(r'CreateClientConVar\(\s*' + STR + r'\s*,\s*' + STR + r'\s*,
 CLVAR = re.compile(r'\w+\s*=\s*ClientVar\(\s*' + STR + r'\s*,\s*([^,]+?)\s*,\s*' + STR)  # sh_config.lua: Key = ClientVar("name", default, "help", ...)
 CMD = re.compile(r'concommand\.Add\(\s*' + STR)
 CMD_HELP = re.compile(r'end,\s*nil,\s*' + STR + r'\s*\)')
-HOOK = re.compile(r'hook\.Run\(\s*"(PB_[A-Za-z0-9_]+)"')
+HOOK = re.compile(r'hook\.Run\(\s*"(TW_[A-Za-z0-9_]+)"')
 
 
 def sources():
@@ -73,18 +73,18 @@ def build():
     server, client, cmds, hooks = {}, {}, {}, {}
     for rel, text in sources():
         for m in VAR.finditer(text):
-            name = "pb_" + m.group(1)
+            name = "tw_" + m.group(1)
             rng = f"{m.group(4).strip()} - {m.group(5).strip()}" if m.group(4) else ""
             server[name] = (m.group(2).strip().strip('"'), rng, m.group(3), rel)
         for m in CVAR.finditer(text):
-            if m.group(1).startswith("pb_"):
+            if m.group(1).startswith("tw_"):
                 rng = f"{m.group(4).strip()} - {m.group(5).strip()}" if m.group(4) else ""
                 server.setdefault(m.group(1), (m.group(2), rng, m.group(3), rel))
         for m in CLCVAR.finditer(text):
-            if not m.group(3).startswith("Internal:"):  # engine-side state (pb_live_focus), not a setting
+            if not m.group(3).startswith("Internal:"):  # engine-side state (tw_live_focus), not a setting
                 client[m.group(1)] = (m.group(2), m.group(3), rel)
         for m in CLVAR.finditer(text):
-            client["pb_" + m.group(1)] = (m.group(2).strip().strip('"'), m.group(3), rel)
+            client["tw_" + m.group(1)] = (m.group(2).strip().strip('"'), m.group(3), rel)
         for m in CMD.finditer(text):
             name = m.group(1)
             # the help string is the next "end, nil, "..." )" after this concommand.Add
@@ -117,7 +117,7 @@ def build():
     for k in sorted(cmds):
         h, f = cmds[k]
         out.append(f"| `{k}` | {esc(h) or '(no help text)'} | {f} |")
-    out += ["", "## Hooks PB fires", "", "Other addons can listen with `hook.Add(\"<name>\", ...)`.", "", "| Hook | Fired in |", "|---|---|"]
+    out += ["", "## Hooks TW fires", "", "Other addons can listen with `hook.Add(\"<name>\", ...)`.", "", "| Hook | Fired in |", "|---|---|"]
     for k in sorted(hooks):
         out.append(f"| `{k}` | {', '.join(sorted(hooks[k]))} |")
     out += ["", "## Modules", "", "Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit together).", "",
@@ -132,11 +132,11 @@ KNOWN = {}
 
 
 def readme_drift():
-    """`pb_...` names README.md uses that are no convar or command (a `pb_war_*` family is fine when one exists)."""
+    """`tw_...` names README.md uses that are no convar or command (a `tw_war_*` family is fine when one exists)."""
     text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     ents = {f.split(".")[0] for f in os.listdir(os.path.join(ROOT, "lua", "entities"))}  # entity classes
     bad = []
-    for m in re.finditer(r'`(pb_[a-z0-9_]+)(\*?)', text):
+    for m in re.finditer(r'`(tw_[a-z0-9_]+)(\*?)', text):
         name, star = m.group(1), m.group(2)
         ok = any(k.startswith(name) for k in KNOWN) if star else name in KNOWN
         if not ok and name not in ents and name not in bad:

@@ -2,12 +2,12 @@
 -- walks ahead of it; in the open, or in contact, it keeps the wedge behind the hull. Close terrain is a fact of the spot
 -- (map brushes never move): at most 4 traces per map cell, shared by every vehicle, never repeated.
 return function(check, root)
-	PB.Infantry = PB.Infantry or {}
-	local inf = PB.Infantry
+	TW.Infantry = TW.Infantry or {}
+	local inf = TW.Infantry
 	local savedSpacing, savedSched, savedTL = inf.SlotSpacing, timer.Create, util.TraceLine
 	inf.SlotSpacing = inf.SlotSpacing or 80
 	timer.Create = function() end
-	dofile(root .. "lua/pb/sv_infantry_brain.lua")
+	dofile(root .. "lua/tw/sv_infantry_brain.lua")
 	timer.Create = savedSched
 
 	local walls, traces = 4, 0
@@ -36,7 +36,7 @@ return function(check, root)
 	traces = 0
 	check(inf.CloseTerrain(b, 10) == false and traces == 3, "screen: open ground is not close terrain, decided early")
 	walls = 4
-	local src = io.open(root .. "lua/pb/sv_infantry_brain.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_infantry_brain.lua"):read("*a")
 	check(not src:find("CloseAt", 1, true), "screen: no per-vehicle re-trace timer")
 
 	local c = U()
@@ -60,7 +60,7 @@ return function(check, root)
 	-- Pinners: what our infantry fights is a priority for our vehicles, for 5 s; a vehicle part maps to its unit.
 	local base, other = {}, {}
 	local unit = { Alive = true }
-	local part = { Valid = true, PB_Unit = unit }
+	local part = { Valid = true, TW_Unit = unit }
 	local npc = { Valid = true }
 	inf.MarkPinner(base, part, 200)
 	check(inf.Pinning(base, unit, 202) and not inf.Pinning(base, part, 202), "pin: a vehicle part our soldiers fight marks its unit")

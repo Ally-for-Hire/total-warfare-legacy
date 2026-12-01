@@ -1,4 +1,4 @@
-"""Run several PB scenarios at once, each on its own light clone of the dedicated server.
+"""Run several TW scenarios at once, each on its own light clone of the dedicated server.
 
 A clone shares the 7 GB server through links (hardlinks for files, junctions for folders) and owns only what a
 run writes: addons/, data/, lua/, cfg/, settings/, console.log. The main server is never modified, so there is
@@ -7,7 +7,7 @@ nothing to restore if a run dies. Each instance gets its own port. Runs end earl
     python dev/tools/swarm.py --maps gm_construct,gm_flatgrass --duration 60 --tag x [--keep-going] [--units 3] ...
 
 Several workers (git worktrees of this repo) may run at once: give each its own --slot; a machine-wide cap
-(PB_MAX_SERVERS, default 6) makes later launches wait. The addon tested is the checkout this script lives in.
+(TW_MAX_SERVERS, default 6) makes later launches wait. The addon tested is the checkout this script lives in.
 
 Results: dev/tools/runs/<tag>-<map>/ (console.log, result.json, verdict.json), same as selftest.py.
 """
@@ -16,22 +16,22 @@ import argparse, os, pathlib, shutil, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import selftest as S  # shared: paths, junction helpers, job file, hang detection
 
-SWARM = pathlib.Path(os.environ.get("PB_SWARM", r"C:\Users\owner\Dev\gmodds\swarm"))
+SWARM = pathlib.Path(os.environ.get("TW_SWARM", r"C:\Users\owner\Dev\gmodds\swarm"))
 BASE_PORT = 27115
 MAX_PARALLEL = 4
-MAX_SERVERS = int(os.environ.get("PB_MAX_SERVERS", "6"))  # whole machine, all agents together (RAM is the limit)
-# Addons a clone loads besides ACF-3 and PB (ACE family and unrelated test addons are left out on purpose).
+MAX_SERVERS = int(os.environ.get("TW_MAX_SERVERS", "6"))  # whole machine, all agents together (RAM is the limit)
+# Addons a clone loads besides ACF-3 and TW (ACE family and unrelated test addons are left out on purpose).
 ADDONS = ["advdupe2", "cfw", "wire", "primitive", "prop2mesh", "proper_clipping", "sprops", "improved-weight",
           "makespherical", "starfallex", "tanktracks"]
 # Maps that ship as Workshop archives: extracted once into MAPCACHE and junctioned into each clone's addons/.
-WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
+WORKSHOP = pathlib.Path(os.environ.get("TW_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
 MAP_GMAS = {"gm_bigcity_improved": "815782148/temp.gma", "gm_bigcity_improved_lite": "1129969546/temp.gma",
             "awm_bigcity": "3782176462/gmpublisher.gma", "gm_city25": "523367894/GM_City25.gma"}
 # Workshop item 3409406786 "Empires Map Collection" (installed, nothing downloaded) holds seven large open maps; one archive, one shared cache.
 SHARED_GMAS = {"3409406786": "gmpublisher.gma"}
 for _m in ("emp_alpinerush_b3", "emp_insurrection_rc4", "emp_plunge_ob2", "emp_silo_rc5", "emp_fuel_a3_2013", "emp_blackmountain", "emp_caverats_rv1a"):
     MAP_GMAS[_m] = "3409406786/gmpublisher.gma"
-MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
+MAPCACHE = pathlib.Path(os.environ.get("TW_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
 # Every other installed Workshop map: dev/tools/map_index.py scans the packages' file lists once and writes
 # MAPCACHE/map_index.json ({map: {"src": package path, "mb": size}}); each package is extracted once, by its item id.
 MAP_INDEX = MAPCACHE / "map_index.json"
@@ -51,7 +51,7 @@ def indexed_map(map_name):
 EXTRA = {"acf3_sweps": "C:/Users/owner/Dev/gmodds/addons_stage/acf3_sweps"}
 # Optional Workshop add-ons from the main game's cache (--nadmod): extracted once into MAPCACHE like the maps.
 # Nadmod Prop Protection broke every owner-less ACF part in the owner's playtest (2026-11-19).
-GMCACHE = pathlib.Path(os.environ.get("PB_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))
+GMCACHE = pathlib.Path(os.environ.get("TW_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))
 OPTIONAL_GMAS = {"nadmod": "159298542.gma"}
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
@@ -157,19 +157,20 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
         S.make_junction(gm / "addons" / name, cache)
     snapshot(gm / "addons" / "pb_npc_bases")  # a copy, so editing the repo while a run boots or plays cannot affect it
     remove_tree(gm / "data")
-    (gm / "data" / "pb_selftest").mkdir(parents=True)
-    (gm / "data" / "pb_selftest" / "job.txt").write_text(job_text)
-    (gm / "data" / "pb_bases").mkdir(parents=True, exist_ok=True)
-    (gm / "data" / "pb_bases" / "dev.txt").write_text("dev tools on (swarm run)")  # lua/pb/dev: live channel, AD2 harness
+    (gm / "data" / "tw_selftest").mkdir(parents=True)
+    (gm / "data" / "tw_selftest" / "job.txt").write_text(job_text)
+    (gm / "data" / "tw_bases").mkdir(parents=True, exist_ok=True)
+    (gm / "data" / "tw_bases" / "dev.txt").write_text("dev tools on (swarm run)")  # lua/tw/dev: live channel, AD2 harness
     pre = S.REPO / "dev" / "tools" / "runs" / "predecoded"  # prototype pre-decoded dupes (dev/tools/ad2_to_lua.py), if generated
     if pre.is_dir():
         for f in pre.glob("pre_*.txt"):
-            shutil.copyfile(f, gm / "data" / "pb_selftest" / f.name)
+            shutil.copyfile(f, gm / "data" / "tw_selftest" / f.name)
     (gm / "console.log").unlink(missing_ok=True)
     auto = gm / "lua" / "autorun" / "server"
     auto.mkdir(parents=True, exist_ok=True)
     (auto / "sftool_serve_bench.lua").unlink(missing_ok=True)
-    shutil.copyfile(S.REPO / "dev" / "tools" / "pb_selftest_probe.lua", auto / "pb_selftest.lua")
+    (auto / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name: a reused clone would load both
+    shutil.copyfile(S.REPO / "dev" / "tools" / "tw_selftest_probe.lua", auto / "tw_selftest.lua")
 
 
 def servers_running():
@@ -205,7 +206,7 @@ def launch(root, map_name, n):
 
 
 def archive(root, run_tag):
-    gm, out = root / "garrysmod", root / "garrysmod" / "data" / "pb_selftest"
+    gm, out = root / "garrysmod", root / "garrysmod" / "data" / "tw_selftest"
     dst = S.REPO / "dev" / "tools" / "runs" / run_tag
     dst.mkdir(parents=True, exist_ok=True)
     if (gm / "console.log").exists():
@@ -251,7 +252,7 @@ def main():
             for r in runs:
                 if r["state"] != "running":
                     continue
-                out = r["root"] / "garrysmod" / "data" / "pb_selftest"
+                out = r["root"] / "garrysmod" / "data" / "tw_selftest"
                 why = None
                 if (out / "done.txt").exists():
                     r["state"] = "done"

@@ -2,7 +2,7 @@
 -- upgrade): a hit places a threat (Units.ThreatAt), the belief fades THREAT_FADE s after that evidence, and it ends at
 -- once when the threat is no longer where it was. No caller keeps a clock of its own.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	check(units.Threatened ~= nil and units.K.THREAT_FADE ~= nil, "threat fade: Units.Threatened and Units.K.THREAT_FADE exist")
 	if not units.Threatened then return end
 	local fade = units.K.THREAT_FADE
@@ -20,7 +20,7 @@ return function(check, root)
 	check(units.Threatened(v, 101) == false, "threat fade: leaving the spot it was hit at ends an unseen threat")
 	check(units.Threatened({ Pos = Vector(0, 0, 0) }, 100) == false, "threat fade: never hit, never threatened")
 	for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_rescue.lua", "sv_infantry_brain.lua", "sv_quota.lua" }) do
-		local src = io.open(root .. "lua/pb/" .. f):read("*a")
+		local src = io.open(root .. "lua/tw/" .. f):read("*a")
 		check(not src:find("(self.ThreatTime or", 1, true) and not src:find("(u.ThreatTime or", 1, true),
 			"threat fade: " .. f .. " keeps no threat clock of its own")
 	end

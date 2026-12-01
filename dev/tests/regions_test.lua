@@ -1,12 +1,12 @@
 -- Regions (sv_regions.lua): blocks of sector cells a general fights over, held by the side holding over half their
 -- worth, contested while sides meet in them, swept cell by cell (AimFor).
 return function(check, root)
-	local saved = { AB = PB.ActiveBases, Net = net }
+	local saved = { AB = TW.ActiveBases, Net = net }
 	net = nil
-	dofile(root .. "lua/pb/sv_sectors.lua")
-	dofile(root .. "lua/pb/sv_regions.lua")
-	local sectors, regions = PB.Sectors, PB.Regions
-	PB.ActiveBases = function() return {} end
+	dofile(root .. "lua/tw/sv_sectors.lua")
+	dofile(root .. "lua/tw/sv_regions.lua")
+	local sectors, regions = TW.Sectors, TW.Regions
+	TW.ActiveBases = function() return {} end
 	-- 6 x 6 cells of 1500 u, two nodes each: 2 x 2 regions of 3 x 3 cells. Cell (1, 1) holds an objective.
 	local nodes = {}
 	for gx = 0, 5 do
@@ -26,8 +26,8 @@ return function(check, root)
 
 	local x, y = { Valid = true }, { Valid = true }
 	local taken, lost = {}, {}
-	hook.Add("PB_RegionTaken", "regions_test", function(r, b) taken[#taken + 1] = { r, b } end)
-	hook.Add("PB_RegionLost", "regions_test", function(r, b) lost[#lost + 1] = { r, b } end)
+	hook.Add("TW_RegionTaken", "regions_test", function(r, b) taken[#taken + 1] = { r, b } end)
+	hook.Add("TW_RegionLost", "regions_test", function(r, b) lost[#lost + 1] = { r, b } end)
 	local cells = a1.Cells
 	for k = 1, 4 do sectors.Owner[cells[k]] = x end
 	regions.Update(true)
@@ -62,15 +62,15 @@ return function(check, root)
 			return op[2]
 		end
 	end
-	local savedNames = PB.Net
-	PB.Net = setmetatable({ Sectors = "pb_sectors" }, { __index = savedNames })
+	local savedNames = TW.Net
+	TW.Net = setmetatable({ Sectors = "tw_sectors" }, { __index = savedNames })
 	net = { Start = function() end, Send = function() end, Broadcast = function() end, Receive = function(name, fn) recv[name] = fn end,
 		WriteUInt = Write("u"), WriteInt = Write("i"), WriteFloat = Write("f"), ReadUInt = Read("u"), ReadInt = Read("i"), ReadFloat = Read("f") }
 	x.EntIndex, y.EntIndex = function() return 6 end, function() return 7 end
 	sectors.Publish()
-	dofile(root .. "lua/pb/cl_territory.lua")
-	local okRead = pcall(recv.pb_sectors)
-	local client = PB.Territory
+	dofile(root .. "lua/tw/cl_territory.lua")
+	local okRead = pcall(recv.tw_sectors)
+	local client = TW.Territory
 	check(okRead and readAt == #ops, "regions wire: the client reads the whole cells message (" .. readAt .. " of " .. #ops .. ")")
 	local same = #client.Regions == regions.N
 	for i, region in ipairs(regions.All()) do
@@ -80,13 +80,13 @@ return function(check, root)
 	end
 	check(same, "regions wire: the client groups, names, owns and finds the heart of each region as the server does")
 	check(client.Find("A1") == client.Regions[1] and client.At(700, 700) == client.Regions[1], "regions wire: the client finds a region by name and by place")
-	net, PB.Net = nil, savedNames
+	net, TW.Net = nil, savedNames
 
 	local gen = regions.Gen
 	sectors.Build({})
 	check(regions.N == 0 and regions.Gen == gen + 1 and #regions.All() == 0, "regions: cells laid again replace the regions")
 
-	hook.Remove("PB_RegionTaken", "regions_test")
-	hook.Remove("PB_RegionLost", "regions_test")
-	PB.ActiveBases, net = saved.AB, saved.Net
+	hook.Remove("TW_RegionTaken", "regions_test")
+	hook.Remove("TW_RegionLost", "regions_test")
+	TW.ActiveBases, net = saved.AB, saved.Net
 end

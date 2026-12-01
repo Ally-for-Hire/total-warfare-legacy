@@ -3,7 +3,7 @@
 -- context weights (a tight map favours infantry, an open one armour and guns, a loaded server the cheaper soldier).
 -- Records fall back from the specific context to the outcome alone, then to its kind, so learning carries over.
 return function(check, root)
-	local brain, gen, vn = PB.Brain, PB.General, PB.VNav
+	local brain, gen, vn = TW.Brain, TW.General, TW.VNav
 	local b = brain.New("ctx_t", { x = { Prior = 0.5 }, y = { Prior = 0.5 } })
 	local probe = { Progress = function() return 0 end, Done = function() return false end, Expected = 10 }
 	local t = b:Begin("take:Z@tight:bots:ok", probe, 0)
@@ -23,9 +23,9 @@ return function(check, root)
 	vn.Cl, vn.N, vn.RoomyCache = string.char(1, 3, 4, 2), 4, nil
 	check(vn.RoomyFrac() == 0.5, "brain context: the roomy share is lane nodes a tank's hull fits (" .. tostring(vn.RoomyFrac()) .. ")")
 	vn.Cl, vn.N, vn.RoomyCache = savedCl, savedN, savedFrac
-	local think = io.open(root .. "lua/pb/sv_general_think.lua"):read("*a")
-	local g = io.open(root .. "lua/pb/sv_general.lua"):read("*a")
+	local think = io.open(root .. "lua/tw/sv_general_think.lua"):read("*a")
+	local g = io.open(root .. "lua/tw/sv_general.lua"):read("*a")
 	check(think:find("Gen.ContextMult(role", 1, true) and g:find('"@" .. Gen.Context(w)', 1, true), "brain context: purchases and attempts use the context")
-	local intel = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")
+	local intel = io.open(root .. "lua/tw/sv_intel.lua"):read("*a")
 	check(intel:find("Geo =", 1, true), "brain context: the general's world carries its geometry")
 end
