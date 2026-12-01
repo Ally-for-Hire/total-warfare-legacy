@@ -803,6 +803,14 @@ function Nav.MapShare(g)
 	return (x1 - x0) * (y1 - y0) / ((wmax.x - wmin.x) * (wmax.y - wmin.y))
 end
 
+--- Is the graph in use one a war must not start on: no base yet, auto source, and a navmesh or AI-node graph that
+--- spans under MIN_MAP_SHARE of the map (built before that rule, or the map changed under it)? "Start war" then
+--- rebuilds first.
+function Nav.Stale()
+	if not Nav.Ready or Nav.Source == "grid" or Nav.SourceSetting() ~= "auto" or #PB.ActiveBases() > 0 then return false end
+	return Nav.MapShare({ Pos = Nav.Pos, Count = Nav.Count }) < MIN_MAP_SHARE
+end
+
 local function LargestShare(g)
 	local _, n, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
 	local best = 0

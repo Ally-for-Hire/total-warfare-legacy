@@ -60,10 +60,11 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, "A war is already running. Press Join to pick a side, or Add another side.", false)
 	end
 
-	local navOk = PB.Nav and PB.Nav.Ready
+	local stale = PB.Nav and PB.Nav.Stale and PB.Nav.Stale()
+	local navOk = PB.Nav and PB.Nav.Ready and not stale
 	if not navOk and not fromPending then
 		Pending[ply] = { Args = args, Until = CurTime() + PENDING_TIMEOUT }
-		if PB.Nav and not PB.JobRunning("nav_build") then PB.Nav.Build() end
+		if PB.Nav and not PB.JobRunning("nav_build") then PB.Nav.Build(stale) end
 		return Say(ply, "Getting the map ready for driving. Your war starts by itself the moment that is done.", false)
 	end
 

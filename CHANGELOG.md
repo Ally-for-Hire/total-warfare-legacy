@@ -9,7 +9,7 @@
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map
-  (gm_desertdriving_2017). Run `pb_nav_rebuild` once on a map where that happened.
+  (gm_desertdriving_2017). "Start war" rebuilds such a navigation graph by itself before placing the armies.
 - The vehicle cap is split evenly: each side fields at most its share of `pb_max_units` (6 with two sides: 3 each)
   and no longer borrows a rival's unused slots, so the HUD reads n/3 on both sides. The hot zone's extra vehicle is gone.
 - Vehicles always drive on real physics: parked-vehicle dormancy and the unseen fake drive are gone, with
