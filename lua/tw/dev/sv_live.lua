@@ -579,6 +579,13 @@ Probes.clans = function()
 			tostring(faction and TW.Doctrine.NameOf(faction)), count, drivable, #TW.Units.ForBase(base),
 			IsValid(soldier) and soldier:GetModel() or "none", IsValid(soldier) and tostring(soldier:GetActivity()) or "-",
 			IsValid(soldier) and soldier:GetSequenceName(soldier:GetSequence()) or "-", IsValid(soldier) and soldier:GetPlaybackRate() or 0))
+		local fielded = {}
+		for _, unit in ipairs(TW.Units.ForBase(base)) do
+			fielded[#fielded + 1] = string.format("%s (%s, %.0f km/h)", tostring(unit.Entry and unit.Entry.Name), unit.Alive and "alive" or "dead",
+				IsValid(unit.Baseplate) and unit.Baseplate:GetVelocity():Length() * 0.06858 or 0)
+		end
+		for _, queued in ipairs(TW.Vehicles.Queue) do if queued.Base == base then fielded[#fielded + 1] = "queued " .. tostring(queued.Entry.Name) end end
+		MsgN("[TW-live] clans: " .. base:GetFactionName() .. " fields: " .. (#fielded > 0 and table.concat(fielded, "; ") or "nothing yet"))
 	end
 end
 

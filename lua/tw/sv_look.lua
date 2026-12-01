@@ -52,6 +52,9 @@ Look.LIVERIES = {
 	steppe = { base = Rgb("8a7a52"), camo2 = Rgb("5a3f2a"), camo3 = Rgb("3d4a36"), dark = Rgb("5e5238") },
 	desert = { base = Rgb("c2a878"), camo2 = Rgb("9a7b52"), camo3 = Rgb("d8c79c"), dark = Rgb("8c7650") },
 	winter = { base = Rgb("d9dcd6"), camo2 = Rgb("5d6b52"), camo3 = Rgb("9aa39a"), dark = Rgb("8d948c") },
+	overwatch = { base = Rgb("3c4652"), camo2 = Rgb("22282e"), camo3 = Rgb("5b6976"), dark = Rgb("2a3038") }, -- Combine slate
+	metro = { base = Rgb("5e6b78"), camo2 = Rgb("3f4954"), camo3 = Rgb("8592a0"), dark = Rgb("3a434c") }, -- Civil Protection
+	scrap = { base = Rgb("7a5a3a"), camo2 = Rgb("4f5a3a"), camo3 = Rgb("8c8a7a"), dark = Rgb("4a3a2a") }, -- Resistance rust
 }
 local PRIMER, BARE_STEEL = Rgb("7a3b2a"), Rgb("6b6f72") -- tier 0: red-oxide primer and bare plate
 

@@ -1,5 +1,5 @@
 // Writes dev/tests/style_fixture.lua: the seven design schools' control points, computed from the reference prototype
-// (dev/prototypes/tank_style_generator.html: STY and shapeFor, tiers 0-3). The Lua port (lua/tw/dev/sv_style.lua) must reproduce these numbers.
+// (dev/prototypes/tank_style_generator.html: STY and shapeFor, tiers 0-3). The Lua port (lua/tw/sv_style.lua) must reproduce these numbers.
 // Run from the addon root:  node dev/tools/style_fixture.js
 const fs = require("fs");
 const html = fs.readFileSync("dev/prototypes/tank_style_generator.html", "utf8");

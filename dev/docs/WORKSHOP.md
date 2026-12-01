@@ -35,6 +35,8 @@ with a fix button.
 [list]
 [*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
 Kill him and your side takes half. The same stock rearms and repairs your side's vehicles at the post, so a starved front runs dry. Raiders that have seen a runner come back to lie in wait on his route.
+[*]Every Half-Life 2 faction fields its own procedurally designed armour: Combine slate firepower tanks, Civil Protection
+protected carriers and howitzers, crude Resistance builds in rust.
 [*]With ACF installed, two mechanized clans join: OPFOR (Norinco Ground's many light vehicles, a blitz) and BLUFOR (the heavy
 tanks of Bathroom Pass, Pack-a-Punch and Y-2), in Counter-Strike gear. Add a dupe to a pack and its clan fields it.
 [*]Fly at them and they answer: a side that sees your aircraft digs SAM sites in at its posts, and their gunners launch

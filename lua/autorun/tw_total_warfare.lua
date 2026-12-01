@@ -72,12 +72,13 @@ Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
 Server("sv_arsenal.lua") -- chassis designs (ARSENAL.md): V.Decode edits a design's copy of its chassis
 Server("sv_vehicles.lua")
--- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md), a dev tool until it ships: style, fit, mounts, plates,
--- armour slabs, look, chassis.
+-- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis;
+-- the foundry (sv_foundry.lua) builds each faction's own vehicles with it.
 for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_kit.lua", "sv_chassis.lua" }) do
-	DevServer(name)
+	Server(name)
 end
-DevShared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Shared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Server("sv_foundry.lua") -- each faction's generated vehicles, in its own style, in the vehicle library
 Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
@@ -162,5 +163,5 @@ Client("cl_ambience.lua")
 Client("cl_warmap.lua")
 Client("cl_menu.lua")
 Client("cl_debug.lua")
-DevClient("cl_marks.lua")
+Client("cl_marks.lua")
 DevClient("cl_live.lua")

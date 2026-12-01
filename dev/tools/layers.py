@@ -24,7 +24,7 @@ SRC = os.path.join(ROOT, "lua", "tw")
 BASE = os.path.join(ROOT, "dev", "tools", "layers_baseline.json")
 
 ACF = [
-    "licenses", "sv_acf_clans", "sv_acf_compat", "sv_arsenal", "sv_acf_damage", "sv_acf_provider", "sv_acf_guards", "sv_acf_ledger", "sv_acf_netcheck", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
+    "licenses", "sv_acf_clans", "sv_foundry", "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis", "sh_marks", "cl_marks", "sv_acf_compat", "sv_arsenal", "sv_acf_damage", "sv_acf_provider", "sv_acf_guards", "sv_acf_ledger", "sv_acf_netcheck", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
     "sv_vnav", "sv_carry", "sv_ground", "sv_insert", "sv_escort", "sv_field", "sv_unit", "sv_unit_drive", "sv_unit_health",
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics",
 ]

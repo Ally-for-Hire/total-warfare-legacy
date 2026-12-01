@@ -1999,7 +1999,7 @@ end
 
 -- Vehicle style genome (VEHICLE_GEN.md G1): the port gives the prototype's control points for every school at every tier
 -- (dev/tests/style_fixture.lua, generated from the prototype), and a mix is a plausible, repeatable design.
-dofile(Root .. "lua/tw/dev/sv_style.lua")
+dofile(Root .. "lua/tw/sv_style.lua")
 do
 	local Style = TW.Style
 	local Fixture = dofile(Root .. "dev/tests/style_fixture.lua")
@@ -2067,7 +2067,7 @@ do
 end
 
 -- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
-dofile(Root .. "lua/tw/dev/sv_mount.lua")
+dofile(Root .. "lua/tw/sv_mount.lua")
 do
 	local Mount = TW.Mount
 	local function V(x, y, z) return { x = x, y = y, z = z } end
@@ -2175,7 +2175,7 @@ do
 end
 
 -- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
-dofile(Root .. "lua/tw/dev/sv_layout.lua")
+dofile(Root .. "lua/tw/sv_layout.lua")
 do
 	local Style, Layout = TW.Style, TW.Layout
 	local function Names(parts)
@@ -2367,7 +2367,7 @@ end
 
 -- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
 -- the volume its cross-sections say.
-dofile(Root .. "lua/tw/dev/sv_plates.lua")
+dofile(Root .. "lua/tw/sv_plates.lua")
 -- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
 do
 	local Plates = TW.Plates
@@ -2487,7 +2487,7 @@ end
 
 -- Slabs (VEHICLE_GEN.md G8, step 2): plates thickened inward with mitred corners, packed into custom props that a
 -- starfall_prop dupe accepts.
-dofile(Root .. "lua/tw/dev/sv_slabs.lua")
+dofile(Root .. "lua/tw/sv_slabs.lua")
 do
 	local Style, Layout, Plates, Slabs = TW.Style, TW.Layout, TW.Plates, TW.Slabs
 	local ratios, backwards, tooClose, outOfRange, tooManyProps, overfullProp, mixedProp = {}, 0, 0, 0, 0, 0, 0
@@ -2566,7 +2566,7 @@ do
 end
 
 -- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
-dofile(Root .. "lua/tw/dev/sv_chassis.lua")
+dofile(Root .. "lua/tw/sv_chassis.lua")
 Check(TW.Chassis.GROUND == TW.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
 do
 	local Style, Layout, Plates, Slabs, Chassis = TW.Style, TW.Layout, TW.Plates, TW.Slabs, TW.Chassis
@@ -2722,8 +2722,8 @@ do
 end
 
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
-dofile(Root .. "lua/tw/dev/sv_look.lua")
-dofile(Root .. "lua/tw/dev/sv_kit.lua")
+dofile(Root .. "lua/tw/sv_look.lua")
+dofile(Root .. "lua/tw/sv_kit.lua")
 do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
 	local underRated, lastTorque, shrinking = 0, 0, 0
 	for tier = 0, 3 do
@@ -2877,7 +2877,7 @@ do
 end
 
 -- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
-dofile(Root .. "lua/tw/dev/sh_marks.lua")
+dofile(Root .. "lua/tw/sh_marks.lua")
 do
 	local Style, Layout, Plates, Marks = TW.Style, TW.Layout, TW.Plates, TW.Marks
 	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
@@ -2922,6 +2922,8 @@ do
 	Check(badRoundTrip == 0, "marks: the networked string reads back the same markings (" .. badRoundTrip .. " off)")
 	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
 end
+
+dofile(Root .. "dev/tests/foundry_test.lua")(Check, Root)
 
 Check(JobErrors == 0, "no TW job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
