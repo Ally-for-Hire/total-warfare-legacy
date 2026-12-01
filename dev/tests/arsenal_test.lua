@@ -111,6 +111,11 @@ return function(check, root)
 	for _ = 1, 10 do ar.Evolve(raid, "raider", { Deaths = 1, Top = 1 }, Rand) end
 	check(raid[1].Genome.Top <= 1, "arsenal evolve: raiders stay inside their bounds")
 	local mixed = { { Chassis = "x", Genome = { Front = 1, Side = 1, Rear = 1, Top = 1 }, N = 1 } }
+	ar.LastChange.hunter = "sides up after 6 losses"
+	local summary = ar.Summary({ hunter = designs }, "hunter")
+	check(summary and summary:find("hunter arsenal mk5", 1, true) and summary:find("sides up after 6 losses", 1, true) and ar.Summary({}, "standard") == nil,
+		"arsenal summary: mark, averages and the last change in one line")
+	ar.LastChange.hunter = nil
 	check(ar.Evolve(mixed, "standard", { Deaths = 4, Front = 1, Side = 1, Rear = 1, Top = 1 }, Rand) == nil, "arsenal evolve: spread-out deaths take no directed step")
 
 	local load = loadfile(root .. "dev/tests/fixtures/norinco_ground__lt85.oracle.txt")

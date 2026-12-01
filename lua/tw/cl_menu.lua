@@ -416,7 +416,7 @@ local function BuildCommand(page, panels)
 				local units, capacity = base.Units or 0, base.CapNow or base.Units or 0
 				rowData.Frac = capacity > 0 and units / capacity or 0
 				rowData.Stats = LT("%d of %d vehicles   ·   supply %d   ·   %d regions   ·   %d kills, %d lost", units, capacity, base.Points or 0, base.RegionsHeld or 0,
-					base.Stats and base.Stats.Kills or 0, base.Stats and base.Stats.Lost or 0) .. (base.DiffNote and ("   ·   " .. base.DiffNote) or "")
+					base.Stats and base.Stats.Kills or 0, base.Stats and base.Stats.Lost or 0) .. (base.DiffNote and ("   ·   " .. base.DiffNote) or "") .. (base.Arsenal and ("   ·   " .. base.Arsenal) or "")
 			end
 		end
 	end

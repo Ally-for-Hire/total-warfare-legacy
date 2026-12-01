@@ -327,6 +327,23 @@ function Ar.Evolve(list, doctrine, rec, rand)
 	return directed, share
 end
 
+Ar.LastChange = Ar.LastChange or {} -- [doctrine] = short text of its last evolution, for Ar.Summary
+
+--- One line for the side rows: the doctrine's arsenal mark and average armour per facing (1 = the stock vehicle), with
+--- its last change. Nil for a doctrine that designs nothing.
+function Ar.Summary(book, doctrine)
+	local list = book and book[doctrine]
+	if not (list and #list > 0) then return nil end
+	local sum, mark = {}, 1
+	for _, design in ipairs(list) do
+		mark = math.max(mark, design.N)
+		for _, facing in ipairs(Ar.FACINGS) do sum[facing] = (sum[facing] or 0) + design.Genome[facing] end
+	end
+	local function Avg(facing) return sum[facing] / #list end
+	local text = string.format("%s arsenal mk%d: front %.2f, sides %.2f, rear %.2f, roof %.2f", doctrine, mark, Avg("Front"), Avg("Side"), Avg("Rear"), Avg("Top"))
+	return Ar.LastChange[doctrine] and (text .. " (" .. Ar.LastChange[doctrine] .. ")") or text
+end
+
 --- The well-formed part of an arsenal read from a file: { [doctrine] = { { Chassis, Genome, N }, ... } }. Unknown
 --- doctrines, bad chassis ids, bad genes and designs past SIZE are dropped; genes are clamped. Never errors.
 function Ar.Validate(data)

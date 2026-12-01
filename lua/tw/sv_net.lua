@@ -113,6 +113,8 @@ local function BuildShared(now)
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
 		cfg.AutoDiff = base.TWState.AutoDiff ~= false
 		cfg.DiffNote = base.TWState.DiffNote
+		local general = base.TWState.General
+		cfg.Arsenal = general and TW.Arsenal and TW.Arsenal.Summary and TW.Arsenal.Summary(TW.Arsenal.Book, general.Doctrine) or nil
 		bases[#bases + 1] = cfg
 	end
 	Section("Bases", bases)

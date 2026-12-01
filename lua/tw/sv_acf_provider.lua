@@ -137,6 +137,7 @@ local function EvolveDoctrine(doctrine)
 	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
 		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
 	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
+	arsenal.LastChange[doctrine] = facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")
 	print("[TW] arsenal: " .. line)
 	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
 end
