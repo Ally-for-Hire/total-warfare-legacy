@@ -547,7 +547,7 @@ function Inf.Produce(base, squads, now)
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end
-	local squad = Inf.SpawnSquad(base, nil, role)
+	local squad = Inf.SpawnSquad(base, TW.Expand and TW.Expand.SpawnAt(base), role) -- HQ and forward posts in turn
 	base.TWState.NextSquad = now + 8
 	if squad then
 		base:SetPoints(base:GetPoints() - price)

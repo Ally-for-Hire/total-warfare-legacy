@@ -265,6 +265,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
+| `lua/tw/sv_expand.lua` | Expansion (the living war, dev/PLAN.md; TOTAL_WARFARE.md section 0): resource sites and forward posts, the StarCraft half of the war. |
 | `lua/tw/sv_faction_files.lua` | Faction files: data/tw_bases/factions/<id>.json. |
 | `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
 | `lua/tw/sv_farfight.lua` | Two levels of simulation for the legion (sv_legion.lua). |

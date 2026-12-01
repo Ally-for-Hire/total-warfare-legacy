@@ -319,6 +319,10 @@ function F.Think(now)
 		end
 	end
 	for _, base in ipairs(TW.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now) end
+	local expand = TW.Expand -- forward posts are fortified like bases (sv_expand.lua)
+	for _, post in ipairs(expand and expand.Posts or {}) do
+		if IsValid(post.Owner) then Build(post, post.Owner, post.Pos, expand.POST_R, expand.PER_POST, now) end
+	end
 	local busy, squads = {}, TW.Infantry and TW.Infantry.Squads or {}
 	for i = #F.Mines, 1, -1 do
 		local sapper = F.Sapper(squads, F.Mines[i], TW.BasesHostile)

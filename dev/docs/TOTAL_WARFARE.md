@@ -7,8 +7,57 @@ compat layer aswell with factions being able to be given units, designed from th
 war simulator to prove who has the best equipment. i want it to be purely HL2 but more. it should be HL2 look with
 lamborgini. like how gta 6 is MORE gta."
 
-Status: plan only. Nothing here is built. Claims marked **(verify)** are from memory and must be checked in the game
-before the phase that leans on them. Base to start from: `41220be` (territory complete, zones removed).
+Status (2026-12-01): phases 0-4 and 6 built (section 7); section 0 is the codified whole and the place to start.
+The sections after it are the original plan of 2026-11-30, kept for its reasoning.
+
+## 0. The redesign, codified (2026-12-01)
+
+The owner's ask, as it stands (the /loop direction): start a war or drop one faction base on any map and watch the
+factions take it on their own, gunning down everything in the way; factions that are themselves; design your own from
+everything installed; real ACF damage both ways; give them packs, single dupes or your own vehicles; an evolving,
+intelligent war between two strategic sides, StarCraft 2 crossed with From the Depths, like the unofficial HL2 RTS.
+Almost everything is backend; a player sees a war, a few menu pages and a handful of commands.
+
+**One sentence:** generals of data-defined factions fight over map-derived territory with units from any provider,
+expand by building posts on resource sites, fortify what they hold, evolve what they field from measured results, and
+stay cheap by simulating whatever nobody is watching.
+
+### The pillars: what the owner asked for, what delivers it, where it stands
+
+| # | Pillar (owner's words) | Systems (lua/tw/) | State |
+| --- | --- | --- | --- |
+| 1 | "start a war and see the factions expand across the map on their own" | sv_war, sv_war_place, sv_sectors (territory from the map), sv_general, sv_commander, sv_assault, **sv_expand** (resource sites, forward posts) | built; expansion first pass (STATE 747) |
+| 2 | "place down a faction base and watch them take control of the map, gunning down all in their way" | tw_base, sv_foreign (map and zombie-survival NPCs are enemies), sv_fort (cover, minefields), sv_drop | built |
+| 3 | "see them be themselves" | sh_factions (look, voice, doctrine), infantry kinds and Troops (sv_infantry), creature bodies (sh_arch), sv_infection, sv_banter, sv_ambience | built; three doctrines is thin (gap B) |
+| 4 | "design my own factions using all the behaviors" from "anything you have installed" | sv_providers (soldier, spawnmenu, acf), sv_faction_files, faction builder page and tw_faction_* | built; adapters wait for installed NPC packs |
+| 5 | "take and deal realistic amounts of ACF damage" | sv_acf_damage, sv_infantry_at, sv_infantry_missile, sv_infantry_swep | built |
+| 6 | "give them dupe packs or individual dupes ... or your own vehicles"; "recreate old ACF clan vehicles" | sv_vehicles library, Garage "Give to faction", tw_faction_vehicles, Troops.Models, livery (sv_unit_render) | built; generated chassis (ARSENAL A11) open |
+| 7 | "an evolving intelligent war ... starcraft 2 and from the depths ... ever expanding arsenal and fortifications" | income from territory and posts (sv_intel), sv_arsenal (designs evolve from what killed them), sv_ledger (prices from results), sv_fort, sv_expand, reserve and fallback in sv_general | economy, arsenal, forts, expansion built; events and built emplacements open (gap A) |
+| 8 | "huge wars" on a small machine | sv_farfight (markers off-screen), sv_legion, sv_governor, budgets, hold-until-change | built; 300 soldiers at 66 tick/s |
+| 9 | "like the half life 2 unofficial RTS", HL2 look, "ported, not modded" | STYLE_HL2.md, cl_style, cl_warmap, cl_hud | rules written; the finish pass (phase 5) needs the owner's eyes in the client |
+| 10 | watching it | tw_watch (spectator), war map, debrief, tw_trial (proving ground) | built |
+
+### The rules that never bend
+
+- **Physical only:** every capability is something in the world (a post is a crate on the ground, cover is dug in by a
+  crew, reinforcements walk or ride from a place). No off-map magic.
+- **Our engine:** every unit runs on TW's own NextBot engine; engine NPCs only as third-party spawn-menu entries.
+- **About six live ACF vehicles** anywhere; wars scale with infantry. Vehicles start far apart and drive to the fight.
+- **Hold until change:** behaviour latches until an input changes; only changes are computed, networked and shown.
+- **Evidence, not timers:** decisions weigh measured results with decaying confidence; no arbitrary gates.
+- **Backend first:** a new feature reaches the player as the war behaving differently, not as a new panel.
+- **Layers:** engine and core files name no mod (`dev/tools/layers.py`); mods live behind providers.
+
+### The open strokes, biggest first
+
+| | Stroke | What it adds | First step |
+| --- | --- | --- | --- |
+| A | **The living war, rest** | events (convoys, counter-attacks, a push the whole side joins, announced), built emplacements and depots at posts (artillery, AA, MG nests from installed content), every applicable arm (engineers, recon, artillery) | events from what the war already measures (a post falling, a front collapsing) |
+| B | **Faction depth** | more doctrines than standard, guerrilla and swarm (e.g. siege, blitz, fortress), each a real difference in the general's choices and with a tell a watcher can see | a doctrine table the general reads instead of three hard-coded mappings |
+| C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
+| D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard | reduce a public Axis-wheeled dupe to the 4-wheel standard and drive it |
+| E | **Third-party packs** | adapters for VJ, DrGBase, LVS | needs those packs installed |
+
 
 ## 1. What it is, in one paragraph
 
@@ -227,7 +276,7 @@ screen a player can open is checked against "could this be a screenshot of a sta
 
 ## 7. Phases
 
-**Status (2026-12-01).** 0 done (layout split deferred). 1 done: faction data and files, soldier provider, no-ACF war on three maps, style guide. 2 core done: capabilities, spawnmenu provider, legion, carriers (STATE 739); faction builder done: console (STATE 744: add, remove, set, show) and the Factions menu page (STATE 745), adapters and third-party pack runs open (installed NPC packs are playermodel packs on npc_citizen; no VJ, DrGBase or LVS NPC packs are installed). 3 core done: far-fight markers and the real-entity budget; 300 soldiers held 66 tick/s on gm_flatgrass (STATE 717); markers walk the navigation graph (STATE 740); the spectator view done (STATE 746: tw_watch). 4 core done: ledger, results-driven prices, trials scoring; the debrief done (STATE 731); builder credit done (STATE 732; designed-from is the arsenal, enlisted vehicles are chassis); the arena executor done for infantry kinds (STATE 733) and vehicles, either against either (STATE 735); assign-from-menu done (STATE 734). 5 not started (needs the real client). 6: README and the extension guide written; clean-install check done (STATE 741); Workshop page text written (STATE 743), screenshots, trailer and publishing the owner's.
+**Status (2026-12-01; section 0 is the current picture).** 0 done (layout split deferred). 1 done: faction data and files, soldier provider, no-ACF war on three maps, style guide. 2 core done: capabilities, spawnmenu provider, legion, carriers (STATE 739); faction builder done: console (STATE 744: add, remove, set, show) and the Factions menu page (STATE 745), adapters and third-party pack runs open (installed NPC packs are playermodel packs on npc_citizen; no VJ, DrGBase or LVS NPC packs are installed). 3 core done: far-fight markers and the real-entity budget; 300 soldiers held 66 tick/s on gm_flatgrass (STATE 717); markers walk the navigation graph (STATE 740); the spectator view done (STATE 746: tw_watch). 4 core done: ledger, results-driven prices, trials scoring; the debrief done (STATE 731); builder credit done (STATE 732; designed-from is the arsenal, enlisted vehicles are chassis); the arena executor done for infantry kinds (STATE 733) and vehicles, either against either (STATE 735); assign-from-menu done (STATE 734). 5 not started (needs the real client). 6: README and the extension guide written; clean-install check done (STATE 741); Workshop page text written (STATE 743), screenshots, trailer and publishing the owner's.
 
 
 Each phase ends in something playable and a gate that could fail. Live runs stay at one minute, fail-fast.

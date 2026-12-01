@@ -121,6 +121,7 @@ Server("sv_carrier.lua") -- carries units that cannot move (the legion loads it)
 Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
 Server("sv_watch.lua") -- the spectator view: tw_watch
+Server("sv_expand.lua") -- resource sites and forward posts: sides expand across the map
 Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)
