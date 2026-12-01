@@ -69,7 +69,7 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty zones, MBT to take contested ones, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
-| Scheduler | Everything runs inside a per-tick budget (`pb_budget_ms`, default 1 ms), round-robin across units; long jobs are coroutines. One paste at a time, globally rate-limited. |
+| Timing | Plain GMod timers and hooks: vehicles step on three timers (drive 15 Hz, aim and fire 10 Hz, sense and orders 2 Hz), every other system on its own timer; long work (navigation builds) is a coroutine on its own `Tick` hook. One paste at a time, globally rate-limited. |
 
 ### Difficulty (per base)
 
@@ -108,9 +108,7 @@ keeps them off (PB vehicles may then fail to spawn under prop protection, take n
 | ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities PB pasted, only with `pb_bypass_player_check 1`. |
 
 PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/pb/`
-(navigation cache, learned choices) and `data/pb_vehicles/enlisted/` (designs players enlist). Clients tell the server two things: whether their war map is open (so it is sent the map's data) and,
-on a listen server or in singleplayer only, whether the game window has focus (the lag governor ignores slow ticks
-while the host is tabbed out; the server reads the host's value only).
+(navigation cache, learned choices) and `data/pb_vehicles/enlisted/` (designs players enlist). Clients tell the server one thing: whether their war map is open (so it is sent the map's data).
 
 ## Important behavior notes
 
@@ -135,7 +133,7 @@ while the host is tabbed out; the server reads the host's value only).
 | `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_budget_ms`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
 | `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (zone markers, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
@@ -190,9 +188,8 @@ Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLo
   15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
 - **Enlist your design:** same aim, "Enlist my design" (or `pb_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
-- **Weighing nothing (dev/docs/PERF.md):** parked vehicles go dormant (frozen, engines and turrets off, one look a second;
-  `pb_unit_sleep`), vehicles nobody can see are moved without physics (`pb_fake_drive_unseen`) and, stuck, carried on
-  to the next clear spot of their route (`pb_unseen_rescue`), calm
+- **Weighing little (dev/docs/PERF.md):** stuck vehicles nobody can see are carried on to the next clear spot of their
+  route (`pb_unseen_rescue`) instead of re-pasted, calm
   turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
   directional) and glimpsed; `pb_ambience 0` turns it off.
 

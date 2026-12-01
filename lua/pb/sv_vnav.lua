@@ -32,7 +32,7 @@ local function Opp(d) return (d + 3) % 8 + 1 end
 local UNKNOWN_K, TIGHT_K, FAIL_K, STEEP_K, DROP_AT = 0.35, 0.25, 1.5, 2, -3
 local TRUST_MAX, TRUST_MIN = 10, -6
 
-local Yield = function() PB.Sched.Yield() end
+local Yield = function() PB.Yield() end
 
 --- Clearance class a vehicle of half-width HalfW needs (1..4); nil when it is wider than every class.
 function VN.NeedClass(halfW)
@@ -646,7 +646,7 @@ function VN.Request(requester, from, to, avoid, callback, opts)
 	if not (VN.Ready and need) then return PB.Nav.Request(requester, from, to, avoid, callback, opts) end
 	for i = #VN.Queue, 1, -1 do if VN.Queue[i].Requester == requester then table.remove(VN.Queue, i) end end
 	VN.Queue[#VN.Queue + 1] = { Requester = requester, From = from, To = to, Avoid = avoid, Callback = callback, Opts = opts }
-	if not PB.Sched.JobRunning("vnav_solve") then PB.Sched.Job("vnav_solve", VN.Drain) end
+	if not PB.JobRunning("vnav_solve") then PB.Job("vnav_solve", VN.Drain) end
 end
 
 function VN.Drain()
@@ -679,20 +679,20 @@ hook.Add("PB_NavReady", "PB_VNav", function()
 	if not VNavCV:GetBool() then return end
 	VN.Ready = false
 	if VN.Load() then return end
-	PB.Sched.Job("vnav_build", VN.Build)
+	PB.Job("vnav_build", VN.Build)
 end)
 
 -- A reload over a lattice of an older layout (installed before this file changed): load or build this layout.
 if VN.Ready and VN.Layout ~= VERSION then
 	VN.Ready = false
-	if PB.Nav and PB.Nav.Ready and VNavCV:GetBool() and not VN.Load() then PB.Sched.Job("vnav_build", VN.Build) end
+	if PB.Nav and PB.Nav.Ready and VNavCV:GetBool() and not VN.Load() then PB.Job("vnav_build", VN.Build) end
 end
 
 -- pb_vnav applies at once: off, routing leaves the lanes at the next request (sv_route.lua); on, load or build them.
 if cvars and cvars.AddChangeCallback then
 	cvars.AddChangeCallback("pb_vnav", function(_, _, new)
-		if tonumber(new) ~= 0 and not VN.Ready and PB.Nav and PB.Nav.Ready and not PB.Sched.JobRunning("vnav_build") and not VN.Load() then
-			PB.Sched.Job("vnav_build", VN.Build)
+		if tonumber(new) ~= 0 and not VN.Ready and PB.Nav and PB.Nav.Ready and not PB.JobRunning("vnav_build") and not VN.Load() then
+			PB.Job("vnav_build", VN.Build)
 		end
 	end, "PB_VNav")
 end
@@ -730,5 +730,5 @@ end, nil, "Draw the vehicle lanes around you for a while (debug overlay, listen/
 concommand.Add("pb_vnav_rebuild", function(ply)
 	if not PB.Allowed(ply, "destructive") then return end
 	VN.Ready = false
-	PB.Sched.Job("vnav_build", VN.Build)
+	PB.Job("vnav_build", VN.Build)
 end, nil, "Rebuild the vehicle lanes for this map (cached afterwards).")

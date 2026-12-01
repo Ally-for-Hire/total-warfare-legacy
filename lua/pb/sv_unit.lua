@@ -6,8 +6,8 @@
 -- cadence, feeding them through the same ActionStates table player keybinds write to. Every ACF
 -- rule (crew, turret control, gun alignment gates, reload, brakes, shifting) therefore still applies.
 --
--- Cadence: fast tick 10 Hz (aim, fire, steer), slow tick 2 Hz (sense, health, stuck, avoidance).
--- All ticks run inside the scheduler budget, round-robin across units.
+-- Cadence: three timers at the bottom of this file: drive 15 Hz (steer), fast 10 Hz (aim, fire), slow 2 Hz (sense,
+-- health, stuck, avoidance).
 
 local CurTime, IsValid, Vector, Angle = CurTime, IsValid, Vector, Angle
 local math_abs, math_min, math_max, math_Clamp, math_rad, math_deg, math_cos, math_sqrt =
@@ -99,19 +99,9 @@ local FLIP_MARK, FLIP_MARK_R = 6, 300
 local AVOID_SIDES, WALL_WET_PENALTY = { 40, -40 }, 0.1 -- steer-off sides (degrees); a side ending in water counts a tenth -- a flip's spot: as bad as a wet one for graph routes -- nav penalty where a dry vehicle got wet, and its radius (Nav.MarkBad)
 local IDLE_AIM_DT, MASS_EVERY, TURRET_REST = 0.5, 30, 2 -- calm turret rest rate; fallback health re-sum (s); calm s before turrets go off
 -- Break contact (Unit:BreakContact): unseen hits within the window, sideways move, cooldown
-local SLEEP_AFTER, SLEEP_SENSE = 3, 1 -- dormancy (Unit:Sleep, sv_unit_dormancy.lua): calm seconds before, think interval asleep
 -- Driving has its own faster lane: at 10 Hz every steering input lasted 100 ms and brake-steered hulls overshot,
 -- corrected and overshot again. Drive decisions and ProcessDrivetrain (a few input writes) are cheap.
 local DRIVE_DT = 1 / 15
--- Drive level of detail (PLAN Phase 7): a vehicle far from every player (LOD_FAR), out of contact and not recovering
--- steps its drive lane at DRIVE_DT_FAR while it is on course (heading error under LOD_ON_COURSE degrees: only small
--- corrections); a real turn, contact or block brings it back to DRIVE_DT at once (turns need the fine lane: brake-steered
--- hulls overshoot at 10 Hz). Far/near is decided at the slow rate. A vehicle parked in a hold and lined up on its threat
--- (Unit:Drive's hold branch braking) has nothing to steer either and also steps at DRIVE_DT_FAR, near players or not.
-local DRIVE_DT_FAR, DRIVE_LOD_FAR2, LOD_ON_COURSE = 1 / 5, 8000 * 8000, 12
--- The fast lane (turret rest, fire, guidance, gear shifts) of such a far, calm vehicle steps at FAST_DT_FAR: Sense runs in
--- the slow step and clears DriveFar the moment a target appears, so no reaction waits on it.
-local FAST_DT_FAR = 0.4
 local STALL_TRAVEL_SQR, STALL_TURN = 40 * 40, 20 -- net u of travel / degrees of turn that end a stall window
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
@@ -156,7 +146,6 @@ end
 function Unit:DriveStep(now)
 	local baseplate, ctrl = self.Baseplate, self.Ctrl
 	if not IsValid(baseplate) or not IsValid(ctrl) then return end -- Fast/Slow handle a removed vehicle
-	local tStart = SysTime()
 	self:ReadPose(baseplate, now)
 	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
 	-- forward vector's yaw gives the same rate as the plate's angles).
@@ -196,32 +185,8 @@ function Unit:DriveStep(now)
 			lastPos:Set(self.Pos)
 		end
 	end
-	local poseEnd = SysTime()
 	self:Drive(now)
-	local steerEnd = SysTime()
-	-- Faked drive (sv_fakedrive.lua, pb_fake_drive_unseen): PB moves the vehicle from the same drive commands while no
-	-- human can see it; otherwise the AIO drives it on physics. Taken over once its drive kind is known, handed back when
-	-- it is seen.
-	local fakeDrive = PB.FakeDrive
-	local fake = fakeDrive and fakeDrive.Enabled and self.Pos and fakeDrive.Enabled(self, now)
-	if self.Fake then
-		if fake then self:FakeStep(now) else self:FakeEnd() end
-	elseif fake and self.Wheeled ~= nil and self:FakeBegin(now) then
-		self:FakeStep(now)
-	else
-		self:AIO("ProcessDrivetrain", now, self.T)
-	end
-	local trainEnd = SysTime()
-	local stepMs = (trainEnd - tStart) * 1000
-	local spent = Units.Spent
-	spent.Pose, spent.Steer, spent.Train = spent.Pose + (poseEnd - tStart) * 1000, spent.Steer + (steerEnd - poseEnd) * 1000, spent.Train + (trainEnd - steerEnd) * 1000
-	local worst = Units.Worst
-	if stepMs > worst.Drive then
-		-- Which phase: PB's pose and lane bookkeeping, PB's steering (Unit:Drive), or the drivetrain (ACF's AIO, or fake drive).
-		local poseSec, steerSec, trainSec = poseEnd - tStart, steerEnd - poseEnd, trainEnd - steerEnd
-		worst.Drive, worst.DriveWho = stepMs, self.Entry and self.Entry.Name or "?"
-		worst.DriveStep = (trainSec >= steerSec and trainSec >= poseSec) and (self.Fake and "fake" or "aio") or (steerSec >= poseSec and "steer" or "pose")
-	end
+	self:AIO("ProcessDrivetrain", now, self.T)
 end
 
 function Unit:Fast(now)
@@ -230,8 +195,6 @@ function Unit:Fast(now)
 	self:ReadPose(baseplate, now)
 
 	local inputs = self.T
-	local sp = Units.Spent
-	local worst, tStart = Units.Worst, SysTime()
 	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
@@ -247,19 +210,10 @@ function Unit:Fast(now)
 		self.NextIdleAim = now + IDLE_AIM_DT
 		local aim = self:ComputeAim(now)
 		inputs.HitPos = aim
-		local turretStart = SysTime()
 		self:AIO("ProcessTurrets", now, inputs, aim)
-		local turretEnd = SysTime()
-		sp.AimPb, sp.AimAcf = sp.AimPb + (turretStart - tStart) * 1000, sp.AimAcf + (turretEnd - turretStart) * 1000
-	else
-		sp.AimPb = sp.AimPb + (SysTime() - tStart) * 1000
 	end
-	local aimEnd = SysTime()
-	if (aimEnd - tStart) * 1000 > worst.Aim then worst.Aim, worst.AimWho = (aimEnd - tStart) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	self:UpdateFire(now)
-	local fireStart = SysTime()
-	sp.FirePb = sp.FirePb + (fireStart - aimEnd) * 1000
 	-- The AIO's gun handling only matters while a trigger is held, and once after release (it consumes the release and
 	-- stops its fire timers); otherwise it is two tables a call for nothing.
 	local acts = self.Actions
@@ -285,9 +239,6 @@ function Unit:Fast(now)
 		end
 	end
 	if IsValid(PB.ACFLink(inputs, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, inputs) end
-	local fireEnd = SysTime()
-	sp.FireAcf = sp.FireAcf + (fireEnd - fireStart) * 1000
-	if (fireEnd - aimEnd) * 1000 > worst.Fire then worst.Fire, worst.FireWho = (fireEnd - aimEnd) * 1000, self.Entry and self.Entry.Name or "?" end
 
 	if now >= (self.NextShift or 0) then
 		self.NextShift = now + math_max(0.25, (ctrl:GetShiftTime() or 500) / 1000)
@@ -829,8 +780,8 @@ end
 --- An engine death also names the drivetrain state (Unit:DriveWhy: ACF's disable reason, fuel, broken links).
 local ENGINE_DEATH = { immobile = true, knocked_out = true }
 function Unit:DeathLog(now)
-	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s fake=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
-		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.Fake == true), tostring(self.AtHome == true)))
+	MsgN(string.format("[PB-death] unit %d %s why=%s age=%.0f s last_hit=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.AtHome == true)))
 	if ENGINE_DEATH[self.DeathWhy] then MsgN("[PB-death]   drive: " .. self:DriveWhy()) end
 	if self.LastHit <= 0 and self.Pos then self:WaterLog("[PB-death]") end
 end
@@ -878,7 +829,7 @@ end
 --- 30-79 km/h.
 local TIP_FALL, TIP_HIT, TIP_MIN, TIP_SHARE, TIP_FLOOR = 100, 2, 20, 0.75, 12
 function Unit:LearnTip(now)
-	if self.Fake or not self.PreFlipZ or not self.Pos then return end
+	if not self.PreFlipZ or not self.Pos then return end
 	if self.PreFlipZ - self.Pos.z > TIP_FALL then return end
 	if (self.LastHit or 0) > 0 and now - self.LastHit < TIP_HIT then return end
 	local kmh = (self.PreFlipV or 0) * KMH
@@ -899,60 +850,30 @@ function Unit:TurnCap(tight)
 	return tip and tip < cap and tip or cap
 end
 
---- Holding, hull-down, break contact, the drive level of detail, and going dormant or ghosting when calm.
+--- Holding, hull-down and break contact.
 function Unit:SlowCalm(now)
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
-
 	self:BreakContact(now)
-	self.DriveFar = not self.Target and not Units.Threatened(self, now) and now >= self.RecoverUntil
-		and now - (self.BlockT or -99) > TIGHT_FOR * 2 and Units.NearestHuman2(self.Pos) > DRIVE_LOD_FAR2
-
-	-- Calm for SLEEP_AFTER seconds: go dormant (Unit:Sleep).
-	if self:CanSleep(now) then
-		self.CalmSince = self.CalmSince or now
-		if now - self.CalmSince >= SLEEP_AFTER then self:Sleep(now) end
-	else
-		self.CalmSince = nil
-	end
 end
 
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
---- Lap(name) starts timing the named sub-step and closes the one before; the worst in one Slow is LapWorst / LapMax (s).
---- Pump resets them before Slow and closes the last after it (Units.Worst.SlowStep: which sub-step a spike was in).
--- Units.Spent: running ms of the unit pump by part (Lap: each Slow sub-step by name; Fast; the drive step's Pose,
--- Steer and Train phases; Fast's aim and fire split into PB's own work and the ACF calls), read by the probe (sched_spent splits pb_avg by system, this splits its units share).
-Units.Spent = Units.Spent or { Fast = 0, Pose = 0, Steer = 0, Train = 0, Lap = {} }
-for _, statName in ipairs({ "AimPb", "AimAcf", "FirePb", "FireAcf" }) do Units.Spent[statName] = Units.Spent[statName] or 0 end
-local Spent = Units.Spent
-local LapSpent = Spent.Lap
-local LapT, LapName, LapWorst, LapMax = 0, nil, nil, 0
-local function Lap(name)
-	local stamp = SysTime()
-	if LapName then
-		local elapsed = stamp - LapT
-		LapSpent[LapName] = (LapSpent[LapName] or 0) + elapsed * 1000
-		if elapsed > LapMax then LapMax, LapWorst = elapsed, LapName end
-	end
-	LapT, LapName = stamp, name
-end
-
 function Unit:Slow(now)
-	Lap("health") if self:SlowHealth(now) then return end
-	Lap("refresh") self:SlowRefresh(now)
-	Lap("sense") self:Sense(now)
-	Lap("retreat") if self:SlowRetreat(now) then return end
-	Lap("selftest") if self.TestUntil and self:SelfTest(now) then return end
-	Lap("stuck") if self:SlowStuck(now) then return end
-	Lap("reach") self:SlowReach(now)
-	Lap("watchdog") if self:SlowWatchdog(now) then return end
-	Lap("probe") self:SlowProbe(now)
-	Lap("platoon") self:Platoon(now) -- sets self.Overwatch and self.Closing for this step's Classify and the drive lane
-	Lap("classify") self:Classify(now)
-	Lap("engines") self:RestartEngines(now)
-	Lap("recycle") if self:RecycleIfNoDrive(now) then return end
-	Lap("calm") self:SlowCalm(now)
-	Lap("field") self:SlowField(now)
+	if self:SlowHealth(now) then return end
+	self:SlowRefresh(now)
+	self:Sense(now)
+	if self:SlowRetreat(now) then return end
+	if self.TestUntil and self:SelfTest(now) then return end
+	if self:SlowStuck(now) then return end
+	self:SlowReach(now)
+	if self:SlowWatchdog(now) then return end
+	self:SlowProbe(now)
+	self:Platoon(now) -- sets self.Overwatch and self.Closing for this step's Classify and the drive lane
+	self:Classify(now)
+	self:RestartEngines(now)
+	if self:RecycleIfNoDrive(now) then return end
+	self:SlowCalm(now)
+	self:SlowField(now)
 end
 
 --- The field learns from passage: leaving a cell unhit and unwedged is evidence it is safe (PB.Field.Pass) on the
@@ -968,8 +889,6 @@ end
 -- Lifecycle ---------------------------------------------------------------------------------------
 
 function Unit:Shutdown()
-	if self.Fake then self:FakeEnd() end -- a faked drive's wreck falls on physics too
-	if self.Dormant then self:Unfreeze() self.Dormant = false end -- a wreck falls and burns like any other
 	self.Alive = false
 	if self.Squad and PB.Infantry then PB.Infantry.Attach(self.Squad, nil) end
 	self:ReleaseAll()
@@ -1025,87 +944,49 @@ function Unit:Recycle()
 	self:Despawn(0)
 end
 
---- Drive lane interval for this vehicle now (the drive level of detail: DRIVE_DT_FAR at the top of this file).
-function Units.DriveDt(unit)
-	return ((unit.DriveFar or unit.DriveIdle) and (unit.DriveErr or 180) < LOD_ON_COURSE) and DRIVE_DT_FAR or DRIVE_DT
+-- Vehicles run on three timers, each over every vehicle: the slow step (SLOW_DT: sense, orders, health, stuck), the
+-- fast step (FAST_DT: aim, fire) and the drive step (DRIVE_DT: steering and the drivetrain). A vehicle whose step
+-- errors five times is removed. The lists are walked from the end: a step may remove its vehicle.
+local function Step(unit, method, now)
+	local ok, err = pcall(method, unit, now)
+	if ok then return end
+	unit.Errors = unit.Errors + 1
+	ErrorNoHaltWithStack("[PB] unit " .. unit.Id .. ": " .. tostring(err) .. "\n")
+	if unit.Errors >= 5 and unit.Alive then unit:Die("errors") end
 end
 
---- Fast lane interval for this vehicle now.
-function Units.FastDt(unit) return unit.DriveFar and FAST_DT_FAR or FAST_DT end
-
--- Round-robin pump --------------------------------------------------------------------------------
-
-local Cursor = 1
-
-local function Pump(unit, now) -- a named function: a closure per unit per tick was steady garbage (task perf)
-	if not unit.Activated then
-		if now >= unit.ActivateAt then local done = PB.Sched.Span("unit.activate") unit:Activate(now) done() end -- rare: one span per unit life
-		return
-	end
-	if unit.Dormant then -- parked: one cheap look around a second, nothing else (Unit:DormantSlow)
-		if unit.Dormant and now >= unit.NextSlow then
-			unit.NextSlow = now + SLEEP_SENSE
-			unit:DormantSlow(now)
+function Units.SlowAll(now)
+	local list = Units.List
+	for i = #list, 1, -1 do
+		local unit = list[i]
+		if not unit then
+		elseif not unit.Activated then
+			if now >= unit.ActivateAt then Step(unit, unit.Activate, now) end
+		else
+			Step(unit, unit.Slow, now)
 		end
-		return
 	end
-	local worst = Units.Worst
-	if now >= unit.NextSlow then
-		unit.NextSlow = now + SLOW_DT
-		local tStart = SysTime()
-		LapName, LapWorst, LapMax = nil, nil, 0
-		unit:Slow(now)
-		Lap(nil)
-		local stepMs = (SysTime() - tStart) * 1000
-		if stepMs > worst.Slow then worst.Slow, worst.SlowWho, worst.SlowStep, worst.SlowStepMs = stepMs, unit.Entry and unit.Entry.Name or "?", LapWorst, LapMax * 1000 end
-		if not unit.Alive then return end
-	end
-	if now >= unit.NextFast then
-		unit.NextFast = now + Units.FastDt(unit)
-		local tStart = SysTime()
-		unit:Fast(now)
-		local stepMs = (SysTime() - tStart) * 1000
-		Spent.Fast = Spent.Fast + stepMs
-		if stepMs > worst.Fast then worst.Fast, worst.FastWho = stepMs, unit.Entry and unit.Entry.Name or "?" end
-		if not unit.Alive then return end
-	end
-	if now >= (unit.NextDrive or 0) then
-		unit.NextDrive = now + Units.DriveDt(unit)
-		unit:DriveStep(now)
-	end
-end
--- Worst single Slow/Fast step this map, with the vehicle that paid it (read by the probe; no per-call allocation).
-Units.Worst = Units.Worst or {}
-for _, statName in ipairs({ "Slow", "Fast", "Aim", "Fire", "Drive" }) do
-	Units.Worst[statName] = Units.Worst[statName] or 0
-	Units.Worst[statName .. "Who"] = Units.Worst[statName .. "Who"] or ""
 end
 
-PB.Sched.UnitPump = function(now)
-	local items = Units.List
-	local n = #items
-	if n == 0 then return end
-
-	local processed = 0
-	for _ = 1, n do
-		if Cursor > #items then Cursor = 1 end
-		local unit = items[Cursor]
-		Cursor = Cursor + 1
-		if unit then
-			local ok, err = pcall(Pump, unit, now)
-			if not ok then
-				-- Errors in a window, not a lifetime: one that keeps failing dies, one hit by a rare outside error lives on.
-				if now - (unit.ErrorsSince or now) > 30 then unit.Errors, unit.ErrorsSince = 0, nil end
-				unit.ErrorsSince = unit.ErrorsSince or now
-				unit.Errors = unit.Errors + 1
-				ErrorNoHaltWithStack("[PB] unit " .. unit.Id .. ": " .. tostring(err) .. "\n")
-				if unit.Errors >= 5 then unit:Die("errors") end
-			end
-		end
-		processed = processed + 1
-		if processed >= 1 and not PB.Sched.HasBudget() then break end
+function Units.FastAll(now)
+	local list = Units.List
+	for i = #list, 1, -1 do
+		local unit = list[i]
+		if unit and unit.Activated and unit.Alive then Step(unit, unit.Fast, now) end
 	end
 end
+
+function Units.DriveAll(now)
+	local list = Units.List
+	for i = #list, 1, -1 do
+		local unit = list[i]
+		if unit and unit.Activated and unit.Alive then Step(unit, unit.DriveStep, now) end
+	end
+end
+
+timer.Create("PB_UnitSlow", SLOW_DT, 0, function() if PB.CV.Enabled:GetBool() then Units.SlowAll(CurTime()) end end)
+timer.Create("PB_UnitFast", FAST_DT, 0, function() if PB.CV.Enabled:GetBool() then Units.FastAll(CurTime()) end end)
+timer.Create("PB_UnitDrive", DRIVE_DT, 0, function() if PB.CV.Enabled:GetBool() then Units.DriveAll(CurTime()) end end)
 
 concommand.Add("pb_clear_units", function(ply)
 	if not PB.Allowed(ply, "destructive") then return end
@@ -1116,7 +997,7 @@ end, nil, "Remove every live PB vehicle (admins).")
 -- alone, so each part is loaded here when its symbol is missing (spawn first: stall reads Units.K.DRIVE_TEST). A guard
 -- must test a symbol new with its file, not a method an older version left in memory (Slow calls Units.DepotsOn).
 if not Units.Create and include then include("pb/sv_unit_spawn.lua") end
-if not Unit.Sleep and include then include("pb/sv_unit_dormancy.lua") end
+if not Unit.Right and include then include("pb/sv_unit_rescue.lua") end
 if not Units.LodStep and include then include("pb/sv_unit_render.lua") end
 if not Unit.Sense and include then include("pb/sv_unit_sense.lua") end
 if not Unit.Drive and include then include("pb/sv_unit_drive.lua") end

@@ -115,7 +115,7 @@ A player-less port of AD2's Paste (`CreateEntityFromTable`, `Paste`, `CreateCons
    (`duplicator.FindEntityClass(...).Func`, AD2's `MakeProp` for `prop_physics`, generic path otherwise; Primitive and
    prop2mesh get the stand-in owner directly, no registry swap), freeze, skin, body groups, `RestoreNetworkVars`, copies
    of `BoneMods/EntityMods/PhysicsObjects`, collision group, `OnDuplicated`, entity modifiers (mass and buoyancy again
-   last), bone modifiers, `SolidMod`. A slice check after each entity (`PB.Paste.SliceMs`, default 5 ms).
+   last), bone modifiers, `SolidMod`. A slice check after each entity (`PB.Yield`: 2 ms of each tick, `PB.JOB_MS`).
 2. Every constraint that does not touch a chip, sliced the same way (all parts exist and are frozen).
 3. One final tick: chips (`gmod_wire_expression2`, `starfall_processor`), their constraints, then for every part
    `PostEntityPaste`, `EnableMotion(false)`, parenting, `SetNotSolid(SolidMod)`, then `AdvDupe_FinishPasting` once with

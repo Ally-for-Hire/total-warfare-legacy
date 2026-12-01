@@ -65,9 +65,8 @@ local function LoadPB(cfg)
 	local w = assert(loadfile(Here .. "world.lua"))(m)
 	PB = {}
 	dofile(Root .. "lua/pb/sh_config.lua")
-	m.SetCV("pb_budget_ms", 50) -- the bench measures everything PB would do; the real budget would only defer it
 	for k, x in pairs(cfg.CV or {}) do m.SetCV(k, x) end
-	for _, f in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/pb/" .. f) end
+	for _, f in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/pb/" .. f) end
 	PB.BasesHostile = function(a, b) return a ~= b end
 	PB.PlayerHostileTo = function() return false end
 	PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
@@ -98,7 +97,7 @@ local function LoadPB(cfg)
 	dofile(Root .. "lua/pb/sv_ground.lua")
 	dofile(Root .. "lua/pb/sv_unit.lua")
 	dofile(Root .. "lua/pb/sv_unit_spawn.lua")
-	dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+	dofile(Root .. "lua/pb/sv_unit_rescue.lua")
 	dofile(Root .. "lua/pb/sv_unit_render.lua")
 	dofile(Root .. "lua/pb/sv_unit_sense.lua")
 	dofile(Root .. "lua/pb/sv_unit_drive.lua")
@@ -107,7 +106,6 @@ local function LoadPB(cfg)
 	dofile(Root .. "lua/pb/sv_unit_tactics.lua")
 	dofile(Root .. "lua/pb/sv_unit_health.lua")
 	dofile(Root .. "lua/pb/sv_unit_stall.lua")
-	pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua") -- absent in older checkouts (A/B runs)
 	local ambOk = pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
 	return m, w, ambOk
 end
@@ -136,18 +134,14 @@ end
 -- Two armies (sides A and B) of N/2 vehicles each, one human somewhere. Orders are given once all are active.
 -- FAR_GAP / FAR_HUMAN: out of sight. A vehicle with a real gun engages at any range it can see (Unit:EngageRange: the map size, 60000
 -- on the boundless mock world) and the mock has no cover, so armies 30000 apart stayed locked on each other and park
--- measured a standoff (no unit ever slept) instead of nothing to do.
+-- measured a standoff (every unit had a target) instead of nothing to do.
 local FAR_GAP, FAR_HUMAN = 90000, { 0, -90000 }
 local SCEN = {
 	park = { Doc = "both armies hold their ground, far apart (nothing to do)", Gap = FAR_GAP, Order = "hold", HumanAt = FAR_HUMAN },
-	park_awake = { Doc = "as park, dormancy off (pb_unit_sleep 0): the cost dormancy removes", Gap = FAR_GAP, Order = "hold",
-		HumanAt = FAR_HUMAN, CV = { pb_unit_sleep = 0 } },
 	travel = { Doc = "both armies drive 20000 u to goals, never meeting, human far away", Gap = FAR_GAP, Order = "travel", HumanAt = FAR_HUMAN, Settle = 8 },
-	travel_fake = { Doc = "as travel, faked drive on (pb_fake_drive_unseen 1, nobody near): PB moves the vehicles, no physics", Gap = FAR_GAP, Order = "travel",
-		HumanAt = FAR_HUMAN, CV = { pb_fake_drive_unseen = 1 }, Settle = 8 },
 	fight = { Doc = "armies 3000 u apart hold and fire at each other", Gap = 3000, Order = "hold", HumanAt = FAR_HUMAN },
 }
-local ORDER = { "park", "park_awake", "travel", "travel_fake", "fight" }
+local ORDER = { "park", "travel", "fight" }
 
 local function Run(name, sc, n)
 	local m, w, ambOk = LoadPB(sc)
@@ -176,7 +170,7 @@ local function Run(name, sc, n)
 		units.Create(bases[b.Side], entry, b.Ents, { b.Ctrl })
 	end
 	local dt = 1 / 66
-	local tick = m.Hooks.Tick and m.Hooks.Tick.PB_Scheduler
+	local tick = m.Tick
 	local function Step()
 		m.Now = m.Now + dt
 		w.Step(dt)
@@ -200,7 +194,7 @@ local function Run(name, sc, n)
 	local prof = {}
 	if Opt.allocprof then
 		for _, name in ipairs({ "Fast", "Slow", "DriveStep", "Drive", "Sense", "ComputeAim", "UpdateFire", "FriendNear", "Classify", "BreakContact",
-			"CanSleep", "CanSee", "Muzzle", "AIO", "WatchPoint", "Platoon", "HullDown", "TurnToFight", "ReadPose" }) do
+			"CanSee", "Muzzle", "AIO", "WatchPoint", "Platoon", "HullDown", "TurnToFight", "ReadPose" }) do
 			local orig = PB.Units.Meta[name]
 			if orig then
 				local p = { Name = name, N = 0, KB = 0, S = 0 } -- S: inclusive seconds (QPC), mock engine calls included
@@ -213,7 +207,7 @@ local function Run(name, sc, n)
 				end
 			end
 		end
-		-- Scheduler tasks and the unit pump itself (everything else PB runs in a tick).
+		-- Every repeating timer (everything else PB runs in a tick).
 		local function Wrap(label, get, set)
 			local orig = get()
 			if not orig then return end
@@ -225,8 +219,7 @@ local function Run(name, sc, n)
 				p.N, p.KB, p.S = p.N + 1, p.KB + (collectgarbage("count") - k0), p.S + (Clock() - t0)
 			end)
 		end
-		for tName, task in pairs(PB.Sched.Tasks) do Wrap("task:" .. tName, function() return task.Fn end, function(f) task.Fn = f end) end
-		Wrap("UnitPump", function() return PB.Sched.UnitPump end, function(f) PB.Sched.UnitPump = f end)
+		for tName, t in pairs(m.Repeat) do Wrap("timer:" .. tName, function() return t.Fn end, function(f) t.Fn = f end) end
 		if PB.Grid and PB.Grid.Build then Wrap("Grid.Build", function() return PB.Grid.Build end, function(f) PB.Grid.Build = f end) end
 	end
 	-- Measured window.
@@ -262,15 +255,14 @@ local function Run(name, sc, n)
 	local mock = calls * cost.Call + pBud * cost.UD
 	local lua = math.max(pbTime - mock, 0)
 	local tableKB = math.max(kb - uDs * cost.VecKB, 0)
-	local dormant, ghost, alive, moved = 0, 0, 0, 0
+	local busy, alive, moved = 0, 0, 0
 	for _, u in ipairs(units.List) do
 		if u.Pos and u.SpawnPos then moved = moved + math.sqrt((u.Pos.x - u.SpawnPos.x) ^ 2 + (u.Pos.y - u.SpawnPos.y) ^ 2) end
 		if u.Alive then alive = alive + 1 end
-		if u.Dormant then dormant = dormant + 1 end
-		if u.Ghost then ghost = ghost + 1 end
+		if u.Alive and u.Target then busy = busy + 1 end
 	end
 	local r = {
-		Scenario = name, N = n, Ticks = ticks, Alive = alive, Dormant = dormant, Ghost = ghost, MovedU = moved / math.max(1, #units.List),
+		Scenario = name, N = n, Ticks = ticks, Alive = alive, Busy = busy, MovedU = moved / math.max(1, #units.List),
 		LuaUsPerTick = lua / ticks * 1e6, RawUsPerTick = pbTime / ticks * 1e6,
 		CallsPerTick = calls / ticks, UDPerTick = pBud / ticks, TableKBps = tableKB / Opt.seconds,
 		ACFCallsPerTick = ACF / ticks, ACFUDPerTick = slewAngles / ticks, HeldKBPerUnit = heldKB,
@@ -371,7 +363,7 @@ local function RunSoldiers(name, sc, s)
 	local thinks = m.Calls.NextThink or 0
 	local r = { Scenario = name, N = s, LuaUsPerTick = lua / ticks * 1e6, CallsPerTick = calls / ticks, UDPerTick = uDs / ticks,
 		Traces = ((m.Calls["util.TraceLine"] or 0) + (m.Calls["util.TraceHull"] or 0)) / ticks, AIO = 0, TableKBps = math.max(kb - uDs * cost.VecKB, 0) / Opt.seconds,
-		ACFCallsPerTick = 0, ACFUDPerTick = 0, HeldKBPerUnit = 0, Dormant = 0, Alive = s, ThinksPerSec = thinks / Opt.seconds / s,
+		ACFCallsPerTick = 0, ACFUDPerTick = 0, HeldKBPerUnit = 0, Busy = 0, Alive = s, ThinksPerSec = thinks / Opt.seconds / s,
 		Shots = m.Calls.FireBullets or 0, Top = {} }
 	local perTick = {}
 	for k, x in pairs(m.Calls) do perTick[k] = x / ticks end
@@ -394,7 +386,7 @@ for _, Name in ipairs(ORDER) do
 		local Sc = SCEN[Name]
 		io.write(string.format("\n%s: %s\n", Name, Sc.Doc))
 		io.write(string.format("%5s %9s %8s %8s %7s %7s %8s %8s %9s %8s %6s\n", "N", "Lua us", "calls", "userdata", "traces", "AIO",
-			"tblKB/s", "ACFcall", "ACFud", "heldKB/u", "sleep"))
+			"tblKB/s", "ACFcall", "ACFud", "heldKB/u", "fight"))
 		local Rows = {}
 		for _, N in ipairs(Opt.sizes) do
 			local Ok, R = Best(Run, Name, Sc, N)
@@ -402,7 +394,7 @@ for _, Name in ipairs(ORDER) do
 				Rows[#Rows + 1] = R
 				Results[#Results + 1] = R
 				io.write(string.format("%5d %9.1f %8.1f %8.1f %7.2f %7.2f %8.1f %8.2f %9.1f %8.1f %3d/%-3d%s\n", N, R.LuaUsPerTick, R.CallsPerTick,
-					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Dormant, R.Alive,
+					R.UDPerTick, R.Traces, R.AIO, R.TableKBps, R.ACFCallsPerTick, R.ACFUDPerTick, R.HeldKBPerUnit, R.Busy, R.Alive,
 					R.PredUsPerTick and string.format("  real~%.0fus", R.PredUsPerTick) or ""))
 				io.write(string.format("      moved %.0f u per vehicle on average\n", R.MovedU or 0))
 			end

@@ -35,10 +35,8 @@ return {
 			end,
 		},
 		{
-			name = "Background shortcuts: unseen vehicles skip physics by default, render trim is opt-in",
+			name = "Background shortcuts: render trim is opt-in",
 			func = function()
-				expect(GetConVar("pb_fake_drive_unseen"):GetDefault()).to.equal("1")
-				expect(PB.FakeDrive.Enabled()).to.equal(false) -- without a vehicle: PB never drives every vehicle
 				expect(GetConVar("pb_render_trim"):GetDefault()).to.equal("0") -- visual perf hooks are opt-in
 			end,
 		},

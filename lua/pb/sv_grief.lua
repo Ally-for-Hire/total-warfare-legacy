@@ -55,13 +55,12 @@ function grief.Clear()
 	return removed
 end
 
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("grief_scan", SCAN_DT, function()
-		local live = {}
-		for _, base in ipairs(PB.ActiveBases()) do
-			live[base] = true
-			grief.ByBase[base] = grief.Scan(base, ents.FindInSphere(base:GetPos(), SPAWN_R))
-		end
-		for base in pairs(grief.ByBase) do if not live[base] then grief.ByBase[base] = nil end end
-	end)
-end
+timer.Create("PB_GriefScan", SCAN_DT, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local live = {}
+	for _, base in ipairs(PB.ActiveBases()) do
+		live[base] = true
+		grief.ByBase[base] = grief.Scan(base, ents.FindInSphere(base:GetPos(), SPAWN_R))
+	end
+	for base in pairs(grief.ByBase) do if not live[base] then grief.ByBase[base] = nil end end
+end)

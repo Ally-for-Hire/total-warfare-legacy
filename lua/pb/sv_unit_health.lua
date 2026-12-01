@@ -139,7 +139,6 @@ hook.Add("ACF_OnDamageEntity", "PB_Attribution", function(ent, _, dmgInfo)
 		victim.LastPly, victim.LastBy, victim.LastByBase = ply or victim.LastPly, ply and "p" .. ply:UserID() or nil, nil
 		if ply and PB.Provoke then PB.Provoke(ply, victim.Base, false) end
 	end
-	if victim.Dormant then victim:WakeUp("hit") end
 	if not (victim.Target and victim.Target.Visible) then Units.UnseenHit(victim, CurTime()) end
 	victim.LastDmg = { Type = dmgInfo.GetDamageType and dmgInfo:GetDamageType() or 0, Class = IsValid(inflictor) and inflictor:GetClass() or "none", Amount = dmgInfo.GetDamage and dmgInfo:GetDamage() or 0, At = CurTime() }
 	if attacker and attacker ~= victim then

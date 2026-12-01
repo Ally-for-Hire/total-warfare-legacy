@@ -34,7 +34,7 @@ function War.Facts()
 		Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or nil,
 		HasSweps = infantry and infantry.HasSweps and infantry.HasSweps() or false,
 		SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, InfantryOn = PB.CV.Infantry:GetBool(),
-		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.Sched.JobRunning("nav_build"),
+		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.JobRunning("nav_build"),
 		Bases = #bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),
 		LibraryTotal = total, LibraryEnabled = enabled, Errors = errors,
 	}
@@ -45,10 +45,6 @@ end
 function War.Problems(canEdit)
 	local items = NC.Diagnose(War.Facts())
 	if PB.Grief then for _, row in ipairs(PB.Grief.Problems()) do items[#items + 1] = row end end
-	for _, trip in ipairs(PB.Sched.Tripped and PB.Sched.Tripped(CurTime()) or {}) do
-		items[#items + 1] = { Id = "tripped_" .. trip.Name, Sev = 2, Text = string.format(
-			"PB's \"%s\" keeps failing, so it is switched off for %d s and then retried by itself. The server console has the error.", trip.Name, math.ceil(trip.Left)) }
-	end
 	if canEdit then return items end
 	-- Players who cannot press the fixes still see what is wrong, with a pointer to an admin instead of a button.
 	local out = {}
@@ -109,7 +105,8 @@ end
 
 local Announced = {}
 
-PB.Sched.Every("war_problems", 5, function()
+timer.Create("PB_WarProblems", 5, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
 	if #player.GetHumans() == 0 then return end
 	local activeIds = {}
 	for _, problem in ipairs(NC.Diagnose(War.Facts())) do

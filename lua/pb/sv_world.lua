@@ -120,8 +120,9 @@ function Inf.SafeNudge(pos, dx, dy)
 	return Vector(x, y, z)
 end
 
-if SERVER and PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("world_guard", CHECK_S, function()
+if SERVER then
+	timer.Create("PB_WorldGuard", CHECK_S, 0, function()
+		if not PB.CV.Enabled:GetBool() then return end
 		if Inf.All then Inf.WorldCheck(Inf.All()) end
 		if PB.Units and PB.Units.List then Inf.WorldCheckUnits(PB.Units.List) end
 	end)

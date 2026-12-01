@@ -65,12 +65,10 @@ local function Fire(npc, squad, target, now, cool)
 	local missile
 	if weapon == "swep" then
 		local spd = Aim.SpeedCtx(target.V)
-		local done = PB.Sched.Span("at.swep")
 		missile = Inf.FireSwep(npc, target, target.P, target.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
-		done()
 		if missile then missile.SpeedCtx = spd end
 	end
-	if not missile then local done = PB.Sched.Span("at.missile") missile = Inf.LaunchMissile(npc, target, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) done() end
+	if not missile then missile = Inf.LaunchMissile(npc, target, Select:Choose(ctx, PROFILES[ctx]) or "direct", ctx, squad.ATRangeKey) end
 	if not missile then return end
 	local left = npc.PB_ATAmmo
 	if left then
@@ -84,9 +82,7 @@ local function Fire(npc, squad, target, now, cool)
 	if not hasSwep or far then missile.Weapon = nil end -- no weapon choice was made: nothing to learn
 	missile.CadKey = Select:Choose("cd:" .. ctx, CADENCE) or "normal"
 	npc.PB_NextMissile = now + Aim.Cooldown(cool, missile.CadKey, target.Value) * math.Rand(0.85, 1.15)
-	local done = PB.Sched.Span("at.scoot")
 	Inf.Scoot(npc, squad, target.P, now)
-	done()
 end
 
 -- A launch is held while the shooter or a soldier of a side his is not at war with stands where the warhead lands.
@@ -109,12 +105,14 @@ local function BlastClear(npc, squad, landPos)
 end
 
 local Buf, Q = {}, {}
-PB.Sched.Every("infantry_at", 1, function(now)
+timer.Create("PB_InfantryAt", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	local cands
 	local cool, reach = PB.CV.ATCooldown:GetFloat(), Inf.ATReach()
 	Inf.EachMember(function(npc, squad)
 		if not (npc.PB_AT and IsValid(npc)) or now < (npc.PB_NextMissile or 0) or #Inf.Missiles >= Inf.ATMaxLive then return end
-		if not cands then local done = PB.Sched.Span("at.targets") cands = Inf.ATTargets(now) done() end
+		if not cands then cands = Inf.ATTargets(now) end
 		if now >= (squad.ATRangeUntil or 0) then
 			squad.ATRangeKey, squad.ATRangeUntil = Select:Choose("range", RANGES) or "mid", now + 30
 		end
@@ -141,13 +139,11 @@ PB.Sched.Every("infantry_at", 1, function(now)
 			local seen = Visible(eye, target.P)
 			if seen and BlastClear(npc, squad, target.P) then
 				if not squad.Comp then Inf.ComposeAT(squad, Aim.IsLight(target.Role) and "light" or "armor") end -- no intel at spawn
-				local done = PB.Sched.Span("at.fire") -- spans: slow-tick records name the costly step (rare events only)
 				Fire(npc, squad, target, now, cool)
-				done()
 				return
 			end
 			if not seen then first = first or target.P end
 		end
-		if first then local done = PB.Sched.Span("at.seek") Inf.SeekShot(npc, squad, first, now) done() end
+		if first then Inf.SeekShot(npc, squad, first, now) end
 	end)
 end)

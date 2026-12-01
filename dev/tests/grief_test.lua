@@ -1,11 +1,11 @@
 -- Griefing props (sv_grief.lua): player-owned props in a base's spawn area are reported with their owners; PB's own
 -- entities and ownerless props are not; the admin fix removes exactly the reported props.
 return function(check, root)
-	local savedSched, savedWar = PB.Sched, PB.IsWarEntity
-	PB.Sched = setmetatable({ Every = function() end }, { __index = savedSched })
+	local savedSched, savedWar = timer.Create, PB.IsWarEntity
+	timer.Create = function() end
 	PB.IsWarEntity = function(e) return e.War == true end
 	dofile(root .. "lua/pb/sv_grief.lua")
-	PB.Sched = savedSched
+	timer.Create = savedSched
 	local g = PB.Grief
 
 	local function Ply(nick) return { Valid = true, IsPlayer = function() return true end, Nick = function() return nick end } end

@@ -218,7 +218,7 @@ end
 
 local function ScheduleZones()
 	local function Try()
-		if PB.Nav and PB.Nav.Ready and not PB.Sched.JobRunning("zones_gen") then PB.Zones.AutoGenerate() end
+		if PB.Nav and PB.Nav.Ready and not PB.JobRunning("zones_gen") then PB.Zones.AutoGenerate() end
 	end
 	timer.Simple(2.5, Try)
 end

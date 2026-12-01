@@ -112,7 +112,6 @@ end
 function Unit:Drive(now)
 	self:LearnDrive(now)
 	local throttleFwd, turnLeft, throttleBack, turnRight, brake = false, false, false, false, false
-	self.DriveIdle = false
 	local baseplate = self.Baseplate
 	local speed = self.Vel:Length() * KMH
 	local fwd = self.Fwd or baseplate:GetForward() -- read once per step by Unit:DriveStep
@@ -163,12 +162,9 @@ function Unit:Drive(now)
 			turnLeft, turnRight = Steer(self, err, 12, nil, now)
 			if self.CanNeutral then throttleFwd = false else throttleFwd = turnLeft or turnRight end
 			brake = not (turnLeft or turnRight)
-			self.DriveErr = math_abs(err)
 		else
 			brake = true
-			self.DriveErr = 0
 		end
-		self.DriveIdle = brake -- parked and lined up: the drive lane may step slowly (Units.DriveDt)
 		-- Holding is stopped on purpose: turning to face a threat is not travel, so it is never a stall. Before this the
 		-- wish to move left over from the drive stayed set, and the watchdog ran the unstick ladder on parked vehicles
 		-- (live stall log: why=hold / hulldown / overwatch / arrived) and recycled some.
@@ -177,10 +173,8 @@ function Unit:Drive(now)
 		local wp = self:Waypoint()
 		if now < (self.WallHoldUntil or 0) and self.PathPending then
 			brake = true -- the leg ahead went through a wall (Unit:WallAhead): wait for the new route instead of ramming
-			self.DriveErr = 0
 		elseif not wp then
-			brake = true
-			self.DriveIdle, self.DriveErr = true, 0 -- nowhere to go: nothing to steer
+			brake = true -- nowhere to go: nothing to steer
 		else
 			local tx, ty = wp.x - self.Pos.x, wp.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local dist = math_sqrt(tx * tx + ty * ty)
@@ -240,7 +234,6 @@ function Unit:Drive(now)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
-			self.DriveErr = absErr -- read by the pump's drive level of detail
 
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
 			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake
@@ -305,7 +298,6 @@ end
 --- 700 u radius for wheels, 300 u for tracks).
 local TURN_SETTLE = 0.6
 function Unit:LearnDrive(now)
-	if self.Fake then self.LearnV, self.LearnT = nil, nil return end -- PB's own model would only teach itself
 	local speed, lastT = self.Vel:Length(), self.LearnT
 	if lastT and now > lastT then
 		local dt = now - lastT
@@ -317,29 +309,7 @@ function Unit:LearnDrive(now)
 			self.TurnRadius = math_min(2000, math_max(30, (self.TurnRadius or radius) * 0.9 + radius * 0.1))
 		end
 		local hull = Units.HullFor(self.Entry)
-		if hull then
-			hull.BrakeDecel, hull.TurnRadius = self.BrakeDecel or hull.BrakeDecel, self.TurnRadius or hull.TurnRadius
-			local turn = self.CmdTurn or 0
-			-- Top speed: the peak held under full throttle on the straight, slowly forgotten (a damaged engine, a new map).
-			if (self.CmdThr or 0) == 1 and turn == 0 and not self.Braked then hull.Vmax = math_max((hull.Vmax or 0) * (1 - 0.002 * dt * 15), speed) end
-			-- Acceleration (STATE 159): speed gained at full throttle on the straight below 40 % of top speed.
-			local thr = self.CmdThr or 0
-			if thr == 1 and turn == 0 and not self.Braked and self.LearnV and speed > 5 and speed < (hull.Vmax or 600) * 0.4 then
-				local accel = (speed - self.LearnV) / dt
-				if accel > 0 then hull.Accel = math_min(3000, (hull.Accel or accel) * 0.8 + accel * 0.2) end
-			end
-			-- Climb: the steepest smoothed pitch held driving forward at full throttle above walking pace (a bump is not a hill).
-			local fwd = self.Fwd
-			if fwd then
-				local pitch = math_deg(math.asin(math_max(-1, math_min(1, fwd.z))))
-				self.PitchAvg = (self.PitchAvg or pitch) * 0.9 + pitch * 0.1
-				if thr == 1 and speed > 60 and self.PitchAvg > 1 and self.Vel:Dot(fwd) > 0 then hull.Climb = math_min(60, math_max(hull.Climb or 0, self.PitchAvg)) end
-			end
-			-- Pivot rate (tracks): a held turn at walking pace, once the yaw rate has built up.
-			if not self.Wheeled and turn ~= 0 and speed < 60 and now - (self.CmdTurnT or now) > TURN_SETTLE then
-				hull.Yaw = (hull.Yaw or math_abs(self.YawRate or 0)) * 0.9 + math_abs(self.YawRate or 0) * 0.1
-			end
-		end
+		if hull then hull.BrakeDecel, hull.TurnRadius = self.BrakeDecel or hull.BrakeDecel, self.TurnRadius or hull.TurnRadius end
 	end
 	self.LearnV, self.LearnT = speed, now
 end

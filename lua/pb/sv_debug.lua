@@ -90,7 +90,7 @@ local function Write(name, payload, yield)
 end
 
 --- Writes a dump. Reason: short word. UnitId limits events/tracks to one unit. Sync forces an immediate write
---- (console request or shutdown); otherwise it runs as a PB.Sched job. Returns the data/ path (sync) or the queued path.
+--- (console request or shutdown); otherwise it runs as a job (PB.Job). Returns the data/ path (sync) or the queued path.
 function Dbg.Dump(reason, unitId, sync)
 	reason = tostring(reason or "manual"):gsub("[^%w_]", ""):sub(1, 24)
 	Serial = Serial + 1
@@ -102,7 +102,7 @@ function Dbg.Dump(reason, unitId, sync)
 		local ok, err = pcall(Write, name, payload, yield)
 		if not ok then MsgN("[PB-debug] dump " .. name .. " failed: " .. tostring(err)) end
 	end
-	if sync or not PB.CV.Enabled:GetBool() then Run() else PB.Sched.Job("debug_dump_" .. Serial, function() Run(PB.Sched.Yield) end) end
+	if sync or not PB.CV.Enabled:GetBool() then Run() else PB.Job("debug_dump_" .. Serial, function() Run(PB.Yield) end) end
 	return "data/" .. name
 end
 
@@ -311,7 +311,6 @@ local function Poll(now)
 		local unit = items[Cursor]
 		Cursor = Cursor + 1
 		if unit and unit.Activated then PollUnit(unit, now, sample) end
-		if not PB.Sched.HasBudget() then break end
 	end
 	if now >= NextPlan then
 		NextPlan = now + 2
@@ -336,7 +335,7 @@ local Reported = {}
 local function Count(tbl) local total = 0 for _ in pairs(tbl or {}) do total = total + 1 if total > 100000 then break end end return total end
 
 function Dbg.BuildCtx(now)
-	local ctx = { Now = now, Units = {}, Bases = {}, SlowTasks = {}, Sizes = {} }
+	local ctx = { Now = now, Units = {}, Bases = {}, Sizes = {} }
 	for _, unit in ipairs(PB.Units and PB.Units.List or {}) do
 		local valid = 0
 		for _, ent in ipairs(unit.Ents or {}) do if IsValid(ent) then valid = valid + 1 end end
@@ -350,19 +349,11 @@ function Dbg.BuildCtx(now)
 		if ent.PB_Squad ~= nil and not live[ent.PB_Squad] then orphans = orphans + 1 end
 	end
 	ctx.Orphans = orphans
-	for _, slow in ipairs(PB.Sched.Stats.Slow or {}) do
-		if now - (slow.At or 0) < 60 then
-			local name = (slow.JobMs or 0) > (slow.TaskMs or 0) and ("job " .. tostring(slow.Job)) or ("task " .. tostring(slow.Task))
-			if (slow.UnitsMs or 0) > math.max(slow.JobMs or 0, slow.TaskMs or 0) then name = "unit pump" end
-			ctx.SlowTasks[name] = (ctx.SlowTasks[name] or 0) + 1
-		end
-	end
 	local nav, vehicles, infantry = PB.Nav or {}, PB.Vehicles or {}, PB.Infantry or {}
 	local sizes = ctx.Sizes
 	sizes["PB.Units.List"] = PB.Units and #PB.Units.List or 0
 	sizes["PB.Nav.Queue"] = nav.Queue and #nav.Queue or 0
-	sizes["PB.Sched.Jobs"] = #PB.Sched.Jobs
-	sizes["PB.Sched.Tasks"] = Count(PB.Sched.Tasks)
+	sizes["PB.Jobs"] = Count(PB.Jobs)
 	sizes["PB.Vehicles.Queue"] = vehicles.Queue and #vehicles.Queue or 0
 	sizes["PB.Infantry.Squads"] = infantry.Squads and #infantry.Squads or 0
 	sizes["PB.Infantry.Missiles"] = infantry.Missiles and #infantry.Missiles or 0
@@ -388,14 +379,10 @@ end
 -- Perf snapshot (also used by pb_debug_perf) ----------------------------------------------------------------------------
 
 function Dbg.Perf()
-	local stats = PB.Sched.Stats
-	local tasks = {}
-	for name, task in pairs(PB.Sched.Tasks) do tasks[#tasks + 1] = name .. "@" .. tostring(task.Interval) end
-	table.sort(tasks)
 	local jobs = {}
-	for _, job in ipairs(PB.Sched.Jobs) do jobs[#jobs + 1] = job.Name end
-	return { avg_ms = stats.AvgMs, peak_ms = stats.PeakMs, p50 = PB.Sched.Percentile(0.5), p99 = PB.Sched.Percentile(0.99), ticks = stats.Ticks,
-		budget_ms = PB.CV.BudgetMs:GetFloat(), tasks = tasks, jobs = jobs, slow = stats.Slow, paste = PB.Vehicles and PB.Vehicles.PasteStats,
+	for name in pairs(PB.Jobs) do jobs[#jobs + 1] = name end
+	table.sort(jobs)
+	return { tick_avg_ms = PB.TickTime.AvgMs, tick_peak_ms = PB.TickTime.PeakMs, jobs = jobs, paste = PB.Vehicles and PB.Vehicles.PasteStats,
 		recorder_ms = Dbg.Stats.CostMs, invariant_ms = Dbg.Stats.CheckMs, lua_kb = math.floor(collectgarbage("count")) }
 end
 
@@ -405,17 +392,16 @@ function Dbg.Apply()
 	local on = CVRecord:GetBool()
 	if on == Dbg.On then return end
 	Dbg.On = on
-	local tasks = PB.Sched.Tasks
 	if on then
 		Dbg.T0 = Dbg.T0 or CurTime()
-		PB.Sched.Every("debug_poll", 0.5, Poll)
-		PB.Sched.Every("debug_invariants", 5, CheckInvariants)
-		PB.Sched.Every("debug_autosave", 30, function() Dbg.Dump("live") end) -- <map>_live.json: a killed server still leaves a recent dump
+		timer.Create("PB_DebugPoll", 0.5, 0, function() if PB.CV.Enabled:GetBool() then Poll(CurTime()) end end)
+		timer.Create("PB_DebugInvariants", 5, 0, function() if PB.CV.Enabled:GetBool() then CheckInvariants(CurTime()) end end)
+		timer.Create("PB_DebugAutosave", 30, 0, function() Dbg.Dump("live") end) -- <map>_live.json: a killed server still leaves a recent dump
 		Safe(PruneDir)
 		Log("note", nil, nil, "flight recorder on (" .. game.GetMap() .. ")")
 		MsgN("[PB-debug] flight recorder ON: pb_debug_status, pb_debug_events, pb_debug_dump (dev/docs/DEBUGGING.md)")
 	else
-		tasks.debug_poll, tasks.debug_invariants, tasks.debug_autosave = nil, nil, nil
+		timer.Remove("PB_DebugPoll") timer.Remove("PB_DebugInvariants") timer.Remove("PB_DebugAutosave")
 		MsgN("[PB-debug] flight recorder OFF (events kept until map change; pb_debug_dump still works)")
 	end
 end

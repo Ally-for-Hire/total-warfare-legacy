@@ -96,15 +96,6 @@ return function(check, root)
 	check(Tac({ Order = { Task = "support" } }) == "fire support", "tactics: artillery held back is fire support")
 	util.TraceLine, util.TraceHull, util.PointContents, CurTime = savedTL, savedTH, savedPC, savedCT
 
-	-- Drive level of detail: far from every player and on course, the drive lane steps at 5 Hz; a real turn or being near
-	-- brings it back to 15 Hz.
-	check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 3 }) - 1 / 5) < 1e-9, "drive LOD: far and on course, 5 Hz")
-	check(math.abs(PB.Units.DriveDt({ DriveFar = true, DriveErr = 40 }) - 1 / 15) < 1e-9 and math.abs(PB.Units.DriveDt({ DriveFar = false, DriveErr = 3 }) - 1 / 15) < 1e-9
-		and math.abs(PB.Units.DriveDt({ DriveFar = true }) - 1 / 15) < 1e-9, "drive LOD: turning, near a player, or no heading yet: 15 Hz")
-	check(math.abs(PB.Units.DriveDt({ DriveIdle = true, DriveErr = 2 }) - 1 / 5) < 1e-9 and math.abs(PB.Units.DriveDt({ DriveIdle = true, DriveErr = 30 }) - 1 / 15) < 1e-9,
-		"drive LOD: parked in a hold and lined up, 5 Hz; turning to a new threat, 15 Hz")
-	check(PB.Units.FastDt({ DriveFar = true }) == 0.4 and PB.Units.FastDt({}) == 0.1, "fast LOD: a far, calm vehicle runs the fast lane at 2.5 Hz, otherwise 10 Hz")
-
 	-- Holding is never a stall: a vehicle holding and turning to face its threat ends the drive step without the wish to
 	-- move (the live stall log had why=hold / hulldown / overwatch / arrived and recycled parked vehicles).
 	do

@@ -18,7 +18,7 @@ return function(check, root)
 	check(gen.ContextMult("MBT", "mixed", 1) == 1, "brain context: a mixed map at full speed changes nothing")
 	check(gen.ContextMult("INF", "mixed", 0.5) > 1 and gen.ContextMult("MBT", "mixed", 0.5) < 1, "brain context: a loaded server leans to the cheaper soldier")
 	check(gen.Context({ Geo = 0.1, Lag = 1, Threats = { { Player = true } } }) == "tight:pvp:ok", "brain context: the context names geometry, players and load")
-	check(gen.Context({ Lag = 0.5, Threats = {} }) == "mixed:bots:lag", "brain context: no lanes is mixed; a scaled-down governor is lag")
+	check(gen.Context({ Lag = 0.5, Threats = {} }) == "mixed:bots:lag", "brain context: no lanes is mixed; a Lag under 0.75 reads as lag")
 	local savedCl, savedN, savedFrac = vn.Cl, vn.N, vn.RoomyCache
 	vn.Cl, vn.N, vn.RoomyCache = string.char(1, 3, 4, 2), 4, nil
 	check(vn.RoomyFrac() == 0.5, "brain context: the roomy share is lane nodes a tank's hull fits (" .. tostring(vn.RoomyFrac()) .. ")")
@@ -27,5 +27,5 @@ return function(check, root)
 	local g = io.open(root .. "lua/pb/sv_general.lua"):read("*a")
 	check(think:find("Gen.ContextMult(role", 1, true) and g:find('"@" .. Gen.Context(w)', 1, true), "brain context: purchases and attempts use the context")
 	local intel = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")
-	check(intel:find("Geo =", 1, true) and intel:find("Lag =", 1, true), "brain context: the general's world carries geometry and load")
+	check(intel:find("Geo =", 1, true), "brain context: the general's world carries its geometry")
 end

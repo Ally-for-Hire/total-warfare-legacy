@@ -58,7 +58,7 @@ return function(check, root)
 	g.Build(1000.1)
 	check(g.BuiltAt == 1000, "grid: no rebuild inside its period")
 	-- Zone capture through the grid: a vehicle in the zone captures it, one outside does not count.
-	local task = PB.Sched.Tasks.zones_capture
+	local task = TestTimers.PB_ZonesCapture
 	if task and PB.Zones and PB.Zones.Set then
 		local savedSet, savedHostile, savedPB = PB.Zones.Set, PB.BasesHostile, PB.PlayerBase
 		local owner, cap, prog = NULL, NULL, 0
@@ -73,7 +73,7 @@ return function(check, root)
 		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 		PB.Units.List[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = ba }
 		PB.Units.List[2] = { Alive = true, Pos = Vector(5000, 0, 0), Base = { GetAlliance = function() return 0 end, SetZonesHeld = function() end } }
-		for t = 1, 12 do g.Invalidate() task.Fn(2000 + t) end
+		for t = 1, 12 do g.Invalidate() task.Fn() end
 		check(owner == ba, "grid: zone capture finds the vehicle inside the zone and ignores the one outside")
 		PB.Zones.Set, PB.BasesHostile, PB.PlayerBase = savedSet, savedHostile, savedPB
 	end

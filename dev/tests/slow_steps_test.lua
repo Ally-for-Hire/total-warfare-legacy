@@ -21,16 +21,4 @@ return function(check, root)
 	local lines = 0
 	for _ in (body or ""):gmatch("\n") do lines = lines + 1 end
 	check(body and lines < 30, "slow steps: Unit:Slow reads as a list of steps (" .. lines .. " lines)")
-	-- The worst slow step names its sub-step (ws79: Slow 96 ms on a recycled SPG, with nothing saying where).
-	local units = PB.Units
-	local busy = setmetatable({ Activated = true, Alive = true, NextSlow = 0, NextFast = math.huge, NextDrive = math.huge, Entry = { Name = "busy" } }, { __index = meta })
-	for _, n in ipairs({ "SlowHealth", "SlowRefresh", "Sense", "SlowRetreat", "SlowStuck", "SlowWatchdog", "SlowProbe", "Platoon", "Classify", "RestartEngines", "RecycleIfNoDrive", "SlowCalm" }) do
-		busy[n] = function() return false end
-	end
-	busy.SlowReach = function() local t0 = os.clock() while os.clock() - t0 < 0.03 do end end
-	local savedList, savedSlow = units.List, units.Worst.Slow
-	units.List, units.Worst.Slow = { busy }, 0
-	PB.Sched.UnitPump(1)
-	check(units.Worst.SlowStep == "reach" and (units.Worst.SlowStepMs or 0) >= 25, "slow steps: the worst slow step names its sub-step (" .. tostring(units.Worst.SlowStep) .. " " .. tostring(units.Worst.SlowStepMs) .. ")")
-	units.List, units.Worst.Slow = savedList, savedSlow
 end

@@ -289,7 +289,7 @@ hook.Add("PhysgunPickup", "PB_NoPickup", function(ply, ent)
 end)
 
 -- The rest of the sandbox's hands stay off PB's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
--- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (a dormant vehicle is frozen on purpose).
+-- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (parts a builder froze stay frozen on purpose).
 -- Covers vehicle parts (PB_Unit), soldiers (PB_Squad), bases and zones.
 local PB_CLASSES = { pb_base = true, pb_zone = true, pb_soldier = true, pb_missile = true }
 function PB.IsWarEntity(ent)

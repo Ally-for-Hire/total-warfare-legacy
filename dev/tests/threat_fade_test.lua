@@ -19,11 +19,9 @@ return function(check, root)
 	v.Pos = Vector(5000, 0, 0)
 	check(units.Threatened(v, 101) == false, "threat fade: leaving the spot it was hit at ends an unseen threat")
 	check(units.Threatened({ Pos = Vector(0, 0, 0) }, 100) == false, "threat fade: never hit, never threatened")
-	for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_dormancy.lua", "sv_infantry_brain.lua", "sv_quota.lua" }) do
+	for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_rescue.lua", "sv_infantry_brain.lua", "sv_quota.lua" }) do
 		local src = io.open(root .. "lua/pb/" .. f):read("*a")
 		check(not src:find("(self.ThreatTime or", 1, true) and not src:find("(u.ThreatTime or", 1, true),
 			"threat fade: " .. f .. " keeps no threat clock of its own")
 	end
-	local dorm = io.open(root .. "lua/pb/sv_unit_dormancy.lua"):read("*a")
-	check(not dorm:find("SLEEP_CALM", 1, true), "threat fade: sleep has no calm timer")
 end

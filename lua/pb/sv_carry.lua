@@ -1,4 +1,4 @@
--- One way PB holds a vehicle still or moves it by hand (sleep, righting, the unseen rescue, fake drive). Only free parts
+-- One way PB holds a vehicle still or moves it by hand (righting, the unseen rescue). Only free parts
 -- (no parent) are touched: parented parts follow their parent. End hands back only the parts Begin found moving, so a
 -- part the builder froze stays frozen.
 

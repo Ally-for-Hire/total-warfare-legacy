@@ -92,11 +92,11 @@ end
 -- Status and inspection ------------------------------------------------------------------------------------------------
 
 Command("pb_debug_status", "", function(ply)
-	local schedStats, dbgStats = PB.Sched.Stats, Dbg.Stats
+	local dbgStats = Dbg.Stats
 	Reply(ply, fmt("[PB-debug] recorder %s (pb_debug_record), %d events (ring %d), %d dumps (last %s), %d invariant findings, recorder %.3f ms/poll",
 		Dbg.On and "ON" or "off", Dbg.Ring.Seq, Dbg.Ring.Size, dbgStats.Dumps, tostring(dbgStats.LastDump or "none"), dbgStats.Findings, dbgStats.CostMs))
-	Reply(ply, fmt("  scheduler avg %.3f ms, p99 %.3f, peak %.2f, budget %.2f | units %d | bases %d | nav %s %s (%d nodes) | timescale %.2f",
-		schedStats.AvgMs, PB.Sched.Percentile(0.99), schedStats.PeakMs, PB.CV.BudgetMs:GetFloat(), PB.Units and #PB.Units.List or 0, #(Safe(PB.ActiveBases) or {}),
+	Reply(ply, fmt("  server tick avg %.1f ms, peak %.1f | units %d | bases %d | nav %s %s (%d nodes) | timescale %.2f",
+		PB.TickTime.AvgMs, PB.TickTime.PeakMs, PB.Units and #PB.Units.List or 0, #(Safe(PB.ActiveBases) or {}),
 		tostring(PB.Nav and PB.Nav.Source), PB.Nav and PB.Nav.Ready and "ready" or "NOT ready", PB.Nav and PB.Nav.Count or 0, game.GetTimeScale()))
 	Reply(ply, "  commands: " .. table.concat(Help, " | "))
 end)
@@ -183,7 +183,7 @@ Command("pb_debug_nav", "", function(ply)
 	local nComp = 0
 	for _, component in pairs(nav.Comp or {}) do if not comps[component] then comps[component] = true nComp = nComp + 1 end end
 	Reply(ply, fmt("[PB-debug] nav %s, %s, %d nodes, %d components, queue %d, build job %s", tostring(nav.Source),
-		nav.Ready and "ready" or "NOT ready", nav.Count or 0, nComp, nav.Queue and #nav.Queue or 0, tostring(PB.Sched.JobRunning("nav_build"))))
+		nav.Ready and "ready" or "NOT ready", nav.Count or 0, nComp, nav.Queue and #nav.Queue or 0, tostring(PB.JobRunning("nav_build"))))
 	local aimPos = AimPos(ply)
 	if aimPos and nav.Ready and nav.Nearest then
 		local node, dist2 = nav.Nearest(aimPos)
@@ -258,9 +258,9 @@ end)
 
 Command("pb_debug_perf", "", function(ply)
 	local perf = Dbg.Perf()
-	Reply(ply, fmt("[PB-debug] PB avg %.3f ms, p50 %.3f, p99 %.3f, peak %.2f, budget %.2f, %d ticks, Lua %d KB, recorder %.3f ms/poll, invariants %.2f ms/check",
-		perf.avg_ms, perf.p50, perf.p99, perf.peak_ms, perf.budget_ms, perf.ticks, perf.lua_kb, perf.recorder_ms or 0, perf.invariant_ms or 0))
-	Reply(ply, "  tasks: " .. table.concat(perf.tasks, " ") .. " | jobs: " .. (#perf.jobs > 0 and table.concat(perf.jobs, " ") or "none"))
+	Reply(ply, fmt("[PB-debug] server tick avg %.1f ms, peak %.1f, Lua %d KB, recorder %.3f ms/poll, invariants %.2f ms/check",
+		perf.tick_avg_ms, perf.tick_peak_ms, perf.lua_kb, perf.recorder_ms or 0, perf.invariant_ms or 0))
+	Reply(ply, "  jobs: " .. (#perf.jobs > 0 and table.concat(perf.jobs, " ") or "none"))
 	if perf.paste then Reply(ply, fmt("  pastes %d, last %.0f ms, max %.0f ms", perf.paste.Count or 0, perf.paste.LastMs or 0, perf.paste.MaxMs or 0)) end
 	-- The incremental paste (sv_paste.lua): its worst sliced and final ticks, the last final tick's split, and the single
 	-- parts that took over 20 ms by themselves (a part cannot be split across ticks).
@@ -285,22 +285,6 @@ Command("pb_debug_perf", "", function(ply)
 		for _, spike in ipairs(paste.Spikes or {}) do
 			Reply(ply, fmt("  slow part: %s %.0f ms (create %.0f, gc %d KB) %s", spike.Class, spike.Ms, spike.CreateMs or 0, spike.GcKb or 0, spike.Model or ""))
 		end
-	end
-	local worst = PB.Units and PB.Units.Worst
-	if worst then
-		Reply(ply, fmt("  worst single vehicle steps this map: slow %.1f ms (%s), fast %.1f (%s), aim %.1f (%s), fire %.1f (%s), drive %.1f (%s)",
-			worst.Slow or 0, tostring(worst.SlowWho), worst.Fast or 0, tostring(worst.FastWho), worst.Aim or 0, tostring(worst.AimWho), worst.Fire or 0, tostring(worst.FireWho),
-			worst.Drive or 0, tostring(worst.DriveWho)))
-	end
-	for _, slowTick in ipairs(perf.slow or {}) do
-		local spans = {}
-		for key, value in pairs(slowTick.Spans or {}) do if value >= 1 then spans[#spans + 1] = fmt("%s %.0f", key, value) end end
-		table.sort(spans)
-		-- (the worst single vehicle steps follow the list)
-		-- A tick whose heap dropped ran a garbage-collector step (the whole server's Lua, paid by whoever allocated).
-		local gc = (slowTick.GcFreedKb or 0) > 1024 and fmt(" (GC freed %.0f MB)", slowTick.GcFreedKb / 1024) or ""
-		Reply(ply, fmt("  slow tick t=%.0f: %.0f ms = task %s %.0f, units %.0f, job %s %.0f%s%s", (slowTick.At or 0) - (Dbg.T0 or 0), slowTick.Ms or 0, tostring(slowTick.Task), slowTick.TaskMs or 0,
-			slowTick.UnitsMs or 0, tostring(slowTick.Job), slowTick.JobMs or 0, #spans > 0 and (" [" .. table.concat(spans, ", ") .. "]") or "", gc))
 	end
 end)
 

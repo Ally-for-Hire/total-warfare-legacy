@@ -203,11 +203,11 @@ function Unit:DriveState()
 		math.floor(rpm), throttle, IsValid(gearbox) and gearbox.LBrake or 0, IsValid(gearbox) and gearbox.RBrake or 0, latched, wheels)
 end
 
---- An awake unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again,
---- at most every ENGINE_RETRY s: a wake from dormancy sometimes left them off with fuel to spare (Units.EngineRestarts).
+--- A unit that cannot drive because an engine is merely off (not disabled by ACF) switches its engines on again, at
+--- most every ENGINE_RETRY s (Units.EngineRestarts).
 local ENGINE_RETRY = 2
 function Unit:RestartEngines(now)
-	if self.Dormant or self.Why ~= "nodrive" or now < (self.EngineRetryAt or 0) then return end
+	if self.Why ~= "nodrive" or now < (self.EngineRetryAt or 0) then return end
 	local off = false
 	local fuel = ACF and ACF.Mobility and ACF.Mobility.Fuel
 	for engine in pairs((self.T or NO_PARTS).Engines or NO_PARTS) do

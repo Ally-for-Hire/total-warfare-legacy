@@ -47,7 +47,8 @@ math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.Round = function(v, d) local m = 10 ^ (d or 0) return math.floor(v * m + 0.5) / m end
 table.SortByMember = function() end
 game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end, IsDedicated = function() return false end }
-timer = { Simple = function() end, Create = function() end, Remove = function() end }
+Timers = {}
+timer = { Simple = function() end, Create = function(name, _, _, fn) Timers[name] = fn end, Remove = function(name) Timers[name] = nil end }
 Hooks = {}
 hook = { Add = function(n, id, fn) Hooks[n] = Hooks[n] or {} Hooks[n][id] = fn end, Run = function() end,
 	Remove = function(n, id) if Hooks[n] then Hooks[n][id] = nil end end }
@@ -177,7 +178,12 @@ PB.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() 
 PB.AggroLeft = function() return 0 end
 PB.Zones = { All = function() return {} end }
 PB.Nav = { Source = "grid", Count = 10, Ready = true }
-PB.Sched = { Stats = { AvgMs = 0.1, PeakMs = 0.5 }, Tasks = {}, Every = function(name, interval, fn) PB.Sched.Tasks[name] = fn end }
+PB.TickTime = { AvgMs = 15.2, PeakMs = 30 }
+engine = engine or {}
+engine.TickInterval = engine.TickInterval or function() return 1 / 66 end
+PB.CV = PB.CV or {}
+PB.CV.Enabled = { GetBool = function() return true end }
+local function RunTimer(name, at) local saved = Now Now = at Timers[name]() Now = saved end
 PB.Vehicles = { SEARCH_ROOTS = { "pb_vehicles", "advdupe2" }, Queue = {}, Library = setmetatable({}, { __index = function() return { Name = "dupe" } end }), Role = function() return "MBT" end, Price = function() return 10 end, Add = function(...) PB.AddCalls[#PB.AddCalls + 1] = { ... } return true end,
 	Decode = function() return {} end, Save = function() end, ListFiles = function() return {} end }
 PB.AddCalls = {}
@@ -380,7 +386,7 @@ Used[3] = Bases[3]
 for I = 4, 8 do Used[I] = Bases[I] end    -- all eight armies: the largest message
 Z.GetZoneName = function() return "Bravo" end
 Now = 5000
-PB.Sched.Tasks.hud_units(Now)
+RunTimer("PB_HudUnits", Now)
 local unitsMsgs, unitsTo = 0, 0
 for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
 Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
@@ -394,7 +400,7 @@ for I = 1, 120 do
 	savedOrders[I] = FakeUnits[I].Order
 	FakeUnits[I].Order = { Type = "capture", Zone = zone }
 end
-PB.Sched.Tasks.hud_units(Now + 1)
+RunTimer("PB_HudUnits", Now + 1)
 local um
 for _, m in ipairs(Queue) do if m.name == "pb_units" then um = m end end
 local o, blank = 1, 0
@@ -412,17 +418,17 @@ for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
 -- is no change, a unit that moved is.
 do
 	local function Queued() local c = 0 for _, m in ipairs(Queue) do if m.name == "pb_units" then c = c + 1 end end return c end
-	PB.Sched.Tasks.hud_units(Now + 2)
+	RunTimer("PB_HudUnits", Now + 2)
 	local changed = Queued()
 	Deliver("pb_units")
-	PB.Sched.Tasks.hud_units(Now + 3)
+	RunTimer("PB_HudUnits", Now + 3)
 	local same = Queued()
 	local p0 = FakeUnits[1].Pos
 	FakeUnits[1].Pos = p0 + Vector(5, 0, 0)
-	PB.Sched.Tasks.hud_units(Now + 4)
+	RunTimer("PB_HudUnits", Now + 4)
 	local jitter = Queued()
 	FakeUnits[1].Pos = p0 + Vector(200, 0, 0)
-	PB.Sched.Tasks.hud_units(Now + 5)
+	RunTimer("PB_HudUnits", Now + 5)
 	local moved = Queued()
 	Check(changed == 1 and same == 0 and jitter == 0 and moved == 1, "wire: the units message is sent on a change only (" .. changed .. same .. jitter .. moved .. ")")
 	Check(Deliver("pb_units") == 1, "wire: the changed units message still reads back")
@@ -430,7 +436,7 @@ do
 	local function Sent(mutate)
 		local before = Queued()
 		mutate()
-		PB.Sched.Tasks.hud_units(Now + 6 + math.random())
+		RunTimer("PB_HudUnits", Now + 6 + math.random())
 		return Queued() > before
 	end
 	Check(Sent(function() FakeUnits[1].Health = (FakeUnits[1].Health or 0) + 0.4 end), "wire: a health change is sent")
@@ -451,12 +457,12 @@ PB.Banter.Intent(Bases[1], "took", "Bravo")
 Check(Deliver("pb_say") >= 1, "wire: a general's banter line is sent to HUD players and read back by cl_hud")
 
 -- a flood of kill-feed events is bounded and readable
-PB.Sched.Tasks.hud_feed(Now)  -- nothing yet
+RunTimer("PB_HudFeed", Now)  -- nothing yet
 Check(Count("pb_feed") == 0, "wire: no kill-feed message when nothing happened")
 for I = 1, 40 do Hooks.PB_UnitDied.PB_Feed({ Base = Used[(I % 3) + 1], Role = "MBT" }, { Base = Used[1], Role = "LT" }) end
 Hooks.PB_NPCKilled.PB_Feed({ PB_Squad = { Base = Used[2] } }, Admin, nil)
 Hooks.PlayerDeath.PB_Feed(Pleb, nil, { PB_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
-PB.Sched.Tasks.hud_feed(Now + 1)
+RunTimer("PB_HudFeed", Now + 1)
 Check(Deliver("pb_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")
 do
 	local h = io.open(Rel("lua/pb/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
@@ -467,7 +473,7 @@ do
 	Check(props:find("pb.menu.fire_mission_here_d_supply=", 1, true) and not wm:find('AddOption("', 1, true),
 		"warmap: its right-click orders go through LT and its text is in the English file")
 end
-PB.Sched.Tasks.hud_feed(Now + 2)
+RunTimer("PB_HudFeed", Now + 2)
 Check(Count("pb_feed") == 0, "wire: the feed list is emptied after sending")
 
 -- HUD paints without throwing, twice (refresh path and cached path), including after the data changed

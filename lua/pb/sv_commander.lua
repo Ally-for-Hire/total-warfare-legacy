@@ -71,11 +71,11 @@ end
 
 -- A slot's most valuable use ---------------------------------------------------------------------------------------
 -- The cap rules live in sv_quota.lua. A base holding every slot it may gives one back (Quota.Victim: asleep first, else
--- its cheapest calm vehicle, never one a player is near; recycled with the usual refund) when the slot is worth more
--- elsewhere: to a starved rival while the global cap is full, to squads while its general wants infantry (the last
--- vehicle stays; the freed slot becomes a war slot), or to a vehicle UPGRADE_GAIN times better while supply piles up
--- (the next purchase costs at least that much: s.UpgradeMin). The freed slot gates the next: nothing goes again until
--- the slot is filled, so no timer is needed.
+-- its cheapest calm vehicle, never one a player is near; recycled with the usual refund) when it holds more than its
+-- share (one a plan, until it is back to its share), to squads while its general wants infantry (the last vehicle stays;
+-- the freed slot becomes a war slot), or to a vehicle UPGRADE_GAIN times better while supply piles up (the next purchase
+-- costs at least that much: s.UpgradeMin). A freed slot of its own gates the next: nothing goes again until it is
+-- filled, so no timer is needed.
 if not (PB.Quota and PB.Quota.AtCap) and include then include("pb/sv_quota.lua") end -- hot reload: the cap rules load first
 local Quota = PB.Quota
 local FAR2 = 3000 * 3000
@@ -93,11 +93,11 @@ local function Reassign(base, s, mine, now, r)
 	if s.Pending > 0 or not Quota.AtCap(base, #mine) then return end
 	local over, share = Quota.OverShare(base, #mine)
 	local why, maxP, keep, top
-	if over and #mine - Quota.HotBonus(base) > share and Quota.Used() >= Quota.GlobalCap() then why = "yield" -- the hot slot is its own
+	if over then why = "yield" -- over its share: the slot is a rival's
 	elseif r and r.Want == "INF" and (s.FreeSlots or 0) == 0 then why, keep = "trade", true
 	else
 		local points = base:GetPoints()
-		if points < Quota.UPGRADE_RICH or not Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base)) then return end
+		if points < Quota.UPGRADE_RICH then return end
 		top = 0
 		for _, entry in ipairs(Roster(base)) do local price = V.Price(entry) if price <= points and price > top then top = price end end
 		why, maxP = "upgrade", top / Quota.UPGRADE_GAIN
@@ -110,7 +110,7 @@ local function Reassign(base, s, mine, now, r)
 		s.UpgradeMin = V.Price(victim.Entry) * Quota.UPGRADE_GAIN
 		print(string.format("[PB] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(victim.Entry), top, base:GetPoints()))
 	elseif why == "trade" then print(string.format("[PB] %s: trades %s for rifle squads", base:GetFactionName(), name))
-	else print(string.format("[PB] %s: hands back a unit slot (%d over a fair share of %d)", base:GetFactionName(), #mine - Quota.HotBonus(base) - share, share)) end
+	else print(string.format("[PB] %s: hands back a unit slot (%d over its share of %d)", base:GetFactionName(), #mine - share, share)) end
 	victim:Recycle()
 end
 Cmd.Reassign = Reassign
@@ -118,7 +118,7 @@ Cmd.Reassign = Reassign
 local function Produce(base, s, focus, live, now, r)
 	if not PB.Nav.Ready then return end
 	if #player.GetHumans() < PB.CV.MinPlayers:GetInt() then return end
-	if Quota.AtCap(base, live + s.Pending) then return end -- own cap, global cap, or a starved rival's fair share
+	if Quota.AtCap(base, live + s.Pending) then return end -- its share (own cap, global cap)
 	if s.Pending > 0 then return end -- one in the pipe at a time per base
 
 	if r and r.Want == "INF" then return end -- the general spends this slot on squads (commander loop: s.FreeSlots)
@@ -261,7 +261,9 @@ end
 
 -- Main loop ---------------------------------------------------------------------------------------
 
-PB.Sched.Every("commander", 1, function(now)
+timer.Create("PB_Commander", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	for _, base in ipairs(PB.ActiveBases()) do
 		local s = State(base)
 		local dt = math.min(now - (s.LastIncome or now), 5)
@@ -269,7 +271,7 @@ PB.Sched.Every("commander", 1, function(now)
 
 		local mine = Units.ForBase(base)
 		base:SetUnitCount(#mine + s.Pending)
-		if base.SetCapNow then base:SetCapNow(Quota.CapNow(base, #mine + s.Pending)) end
+		if base.SetCapNow then base:SetCapNow(Quota.CapNow(base)) end
 
 		if base:GetBaseActive() then
 			local rate = PB.BaseIncome(base)
@@ -277,10 +279,7 @@ PB.Sched.Every("commander", 1, function(now)
 
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
-				local done = PB.Sched.Span("commander.plan")
 				local r, focus, huntAt = Strategize(base, s, mine)
-				done()
-				done = PB.Sched.Span("commander.infantry")
 				if PB.Infantry then
 					local _, starved = Roster(base)
 					local wantInf = r and r.Want == "INF"
@@ -288,11 +287,8 @@ PB.Sched.Every("commander", 1, function(now)
 					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					PB.Infantry.Plan(base, mine, focus, huntAt)
 				end
-				done()
-				done = PB.Sched.Span("commander.produce")
 				Reassign(base, s, mine, now, r)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
-				done()
 			end
 		end
 	end

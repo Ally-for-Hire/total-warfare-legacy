@@ -4,11 +4,11 @@
 return function(check, root)
 	PB.Infantry = PB.Infantry or {}
 	local inf = PB.Infantry
-	local savedSpacing, savedSched, savedTL = inf.SlotSpacing, PB.Sched, util.TraceLine
+	local savedSpacing, savedSched, savedTL = inf.SlotSpacing, timer.Create, util.TraceLine
 	inf.SlotSpacing = inf.SlotSpacing or 80
-	PB.Sched = setmetatable({ Every = function() end }, { __index = savedSched })
+	timer.Create = function() end
 	dofile(root .. "lua/pb/sv_infantry_brain.lua")
-	PB.Sched = savedSched
+	timer.Create = savedSched
 
 	local walls, traces = 4, 0
 	util.TraceLine = function(t)

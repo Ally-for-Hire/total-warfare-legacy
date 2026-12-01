@@ -68,10 +68,12 @@ local function Mark()
 	end
 end
 
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("contract_offer", 15, function(now) if now >= (Ct.NextAt or 0) then Ct.NextAt = now + Ct.EVERY Offer(now) end end)
-	PB.Sched.Every("contract_mark", 2, Mark)
-end
+timer.Create("PB_ContractOffer", 15, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
+	if now >= (Ct.NextAt or 0) then Ct.NextAt = now + Ct.EVERY Offer(now) end
+end)
+timer.Create("PB_ContractMark", 2, 0, function() if PB.CV.Enabled:GetBool() then Mark(CurTime()) end end)
 
 --- Pays Base's completed contract on target T; P is the player who killed it, if any.
 local function Complete(base, target, killer)

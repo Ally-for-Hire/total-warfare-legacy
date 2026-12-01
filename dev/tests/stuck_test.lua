@@ -127,16 +127,15 @@ return function(check, root)
 	local bw = DU({ Gearbox = gb, Engines = {} }) bw.Ents = { box }
 	check(bw:DriveWhy() == "no wheels; broken links: acf_gearbox->prop_physics Excessive distance 4 s ago", "nodrive: links ACF broke are named (" .. bw:DriveWhy() .. ")")
 
-	-- Engines left off after a wake (fuel fine, not disabled): the unit switches them on again, at most every 2 s.
+	-- Engines merely off (fuel fine, not disabled): the unit switches them on again, at most every 2 s.
 	local on = 0
 	local ru = DU({ Gearbox = gb, Wheels = { 1 }, Engines = { [eng] = true } })
 	ru.Why, ru.SetEngines = "nodrive", function(_, b) if b then on = on + 1 end end
 	ru:RestartEngines(10) ru:RestartEngines(11) ru:RestartEngines(12.5)
 	check(on == 2, "nodrive: engines that are merely off are switched on again, every 2 s at most (" .. on .. ")")
-	ru.Dormant = true ru:RestartEngines(20)
-	eng.Disabled = { Reason = "x" } ru.Dormant = false ru:RestartEngines(30)
+	eng.Disabled = { Reason = "x" } ru:RestartEngines(30)
 	eng.Disabled = nil
-	check(on == 2, "nodrive: never while dormant, nor for an engine ACF disabled")
+	check(on == 2, "nodrive: never for an engine ACF disabled")
 	-- An engine with no usable linked tank is re-registered with ACF's fuel groups first (it pairs with tanks on its parent).
 	local savedACF, joined = ACF, nil
 	ACF = { Mobility = { Fuel = { Join = function(x) joined = x end } } }
@@ -190,8 +189,8 @@ return function(check, root)
 	-- Righting: a one-impulse flank lift cannot roll a hull off its roof; unseen, the whole contraption is turned back
 	-- onto its wheels instead.
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/sv_unit.lua"):find("self:Right(now)", 1, true) and Src("lua/pb/sv_unit_dormancy.lua"):find("function Unit:Right", 1, true)
-		and Src("lua/pb/sv_unit_dormancy.lua"):find("LocalToWorld(", 1, true), "flip: an unseen flipped vehicle is turned back onto its wheels whole")
+	check(Src("lua/pb/sv_unit.lua"):find("self:Right(now)", 1, true) and Src("lua/pb/sv_unit_rescue.lua"):find("function Unit:Right", 1, true)
+		and Src("lua/pb/sv_unit_rescue.lua"):find("LocalToWorld(", 1, true), "flip: an unseen flipped vehicle is turned back onto its wheels whole")
 	check(not Src("lua/pb/sv_unit_stall.lua"):find("Nudge(upright)", 1, true), "flip: the flank lift that never righted anything is gone")
 
 	-- stuck_driving (drivetrain fine, nothing ahead, not moving) logs the drive state: gear, engine rpm and throttle,

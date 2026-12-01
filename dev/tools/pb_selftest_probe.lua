@@ -272,7 +272,7 @@ local function Sample()
 			safe = U.InSafe or false, err = U.Errors,
 			why = U.Why, wm = U.WantsMove or false, st = U.StuckTotal, rt = U.RouteKey, pf = U.PathFallback or false, fp = U.Footprint and math.Round(U.Footprint) or nil,
 			-- Drive state, for "drove the wrong way" questions: heading, commands, steering error, the waypoint, reflexes.
-			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn, dorm = U.Dormant and (U.Ghost and 2 or 1) or nil,
+			yaw = U.Fwd and math.Round(math.deg(math.atan2(U.Fwd.y, U.Fwd.x))) or nil, thr = U.CmdThr, turn = U.CmdTurn,
 			derr = U.DriveErr and math.Round(U.DriveErr) or nil, rec = (U.RecoverUntil or 0) > CurTime() or nil,
 			avoid = (U.AvoidUntil or 0) > CurTime() and U.AvoidBias or nil,
 			wp = U.Path and U.Path[U.PathIdx or 1] and { math.Round(U.Path[U.PathIdx or 1].x), math.Round(U.Path[U.PathIdx or 1].y) } or nil,
@@ -337,8 +337,8 @@ local function Sample()
 	TickMax, TickSum, TickN = 0, 0, 0
 	Rows[#Rows + 1] = {
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
-		pb_avg = PB.Sched.Stats.AvgMs, pb_p99 = PB.Sched.Percentile(0.99), pb_peak = PB.Sched.Stats.PeakMs,
-		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), gc_idle_ms = math.floor(PB.Sched.Stats.GcMs or 0), gc_idle_cycles = PB.Sched.Stats.GcCycles or 0, gc_long = PB.Sched.Stats.GcLong or 0, gc_long_max = math.floor(PB.Sched.Stats.GcLongMaxMs or 0), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
+		server_tick_avg = PB.TickTime.AvgMs, server_tick_peak = PB.TickTime.PeakMs,
+		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 		gen = PB.Commander.GeneralStats and PB.Commander.GeneralStats() or nil,
 		anim = PB.LiveAnim and PB.LiveAnim.Census(true) or nil, -- every member judged: unseen PB soldiers are frozen by design
@@ -430,8 +430,6 @@ local function Finish(Reason)
 	Notes[#Notes + 1] = string.format("schedule constants on this server: SCHED_FAIL=%s SCHED_FORCED_GO=%s SCHED_FORCED_GO_RUN=%s",
 		tostring(SCHED_FAIL), tostring(SCHED_FORCED_GO), tostring(SCHED_FORCED_GO_RUN))
 
-	local W = PB.Units and PB.Units.Worst
-	if W then Notes[#Notes + 1] = string.format("worst unit step: Slow %.1f ms (%s, %s %.1f), Fast %.1f ms (%s) = aim %.1f (%s) / fire %.1f (%s) / drive %.1f (%s, %s)", W.Slow, W.SlowWho, tostring(W.SlowStep), W.SlowStepMs or 0, W.Fast, W.FastWho, W.Aim or 0, W.AimWho or "", W.Fire or 0, W.FireWho or "", W.Drive or 0, W.DriveWho or "", tostring(W.DriveStep)) end
 	for _, B in ipairs(PB.ActiveBases and PB.ActiveBases() or {}) do
 		local S = B.PBState
 		local G = S and S.General
@@ -494,7 +492,7 @@ local function Finish(Reason)
 	for ID, E in pairs(PB.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = PB.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = PB.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, sched_slow = PB.Sched.Stats.Slow, sched_slow_first = PB.Sched.Stats.SlowFirst, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = PB.Units.EngineRestarts, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, gc_long_last = PB.Sched.Stats.GcLongLast, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount, sleeps = PB.Units.Sleeps, wakes = PB.Units.Wakes, sched_spent = PB.Sched.Stats.Spent, units_spent = PB.Units.Spent, sched_ticks = PB.Sched.Stats.Ticks }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = PB.Paste and PB.Paste.Spikes, paste_gc = PB.Paste and PB.Paste.Gc, cap = PB.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = PB.Units.EngineRestarts, inf_warm = PB.Infantry and PB.Infantry.WarmStats, veh_warm = PB.Vehicles.WarmStats, veh_warm_done = PB.Vehicles.WarmDoneAt, nav_stats = PB.Nav.Stats, route = PB.Units.Route and PB.Units.Route:Export() or nil, spot = PB.Vehicles.Spot and PB.Vehicles.Spot:Export() or nil, bad_nodes = PB.Nav.BadCount }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[PBTEST] DONE " .. Reason)
 end
@@ -596,7 +594,6 @@ local function Setup()
 		end
 	end
 	if Job.paste_sample and PB and PB.Paste then PB.Paste.SampleEvery = 500 Log("paste line sampler on") end
-	if Job.gc_ms and PB and PB.Sched then PB.Sched.GcMs = tonumber(Job.gc_ms) or PB.Sched.GcMs Log("idle GC budget %s ms", tostring(PB.Sched.GcMs)) end
 	if not PB or not PB.Nav.Ready then return timer.Simple(1, Setup) end
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
@@ -853,7 +850,7 @@ local function Setup()
 		timer.Create("pbtest_flip", 30, 4, function()
 			if CurTime() < 60 then return end
 			for _, U in ipairs(PB.Units.All()) do
-				local Bp = U.Alive and not U.Fake and U.Baseplate
+				local Bp = U.Alive and U.Baseplate
 				if IsValid(Bp) and not U.Flipped0 and Bp:GetUp().z > 0.9 then
 					U.Flipped0 = true
 					-- The whole physical group turns over (wheels are separate bodies constrained to the plate; flipping the plate
@@ -885,8 +882,8 @@ local function Setup()
 			end
 		end)
 	end
-	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB scheduler task that throws
-		timer.Simple(10, function() PB.Sched.Every("pb_injected_fault", 1, function() error("injected test fault") end) end)
+	if Job.inject == "pb_error" then -- test of the fail-fast path: a PB timer that throws
+		timer.Simple(10, function() timer.Create("PB_InjectedFault", 1, 0, function() error("injected test fault") end) end)
 	end
 	-- Aggro check: the bot "kills" one Red soldier at t=40 -> Red (only) hostile to it for one minute.
 	timer.Simple(Job.aggro_at or 40, function()
@@ -920,7 +917,7 @@ local function StartWatchdog()
 		if not Ticked or SysTime() - TickT0 < 5 or Reported then return end
 		Reported = true
 		local Jobs = {}
-		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		for name in pairs(PB.Jobs or {}) do Jobs[#Jobs + 1] = name end
 		file.Write(DIR .. "/hang_lua.txt", string.format("lua busy %.1f s since last Tick; T=%.1f; jobs=%s\n%s\n", SysTime() - TickT0, CurTime() - (Start or 0), table.concat(Jobs, ","), debug.traceback("watchdog", 2)))
 		error("PB watchdog: Lua ran 5 s without a Tick (see data/pb_selftest/hang_lua.txt)")
 	end
@@ -937,7 +934,7 @@ local function StartWatchdog()
 		end
 		L[#L + 1] = string.format("phys=%d awake=%d", Phys, Awake)
 		local Jobs = {}
-		for _, J in ipairs(PB.Sched.Jobs or {}) do Jobs[#Jobs + 1] = J.Name end
+		for name in pairs(PB.Jobs or {}) do Jobs[#Jobs + 1] = name end
 		L[#L + 1] = "jobs=" .. table.concat(Jobs, ",")
 		local Us = PB.Units.All()
 		for I = 1, #Us do -- close unit pairs: two contraptions overlapping is the physics-stall suspect
@@ -948,9 +945,6 @@ local function StartWatchdog()
 					L[#L + 1] = string.format("close u%d u%d d=%.0f act=%s/%s at %.0f,%.0f,%.0f", A.Id, B.Id, A.Pos:Distance(B.Pos), tostring(A.Activated), tostring(B.Activated), A.Pos.x, A.Pos.y, A.Pos.z)
 				end
 			end
-		end
-		for _, S in ipairs(PB.Sched.Stats.Slow or {}) do
-			L[#L + 1] = string.format("slow at=%.1f ms=%.1f task=%s units=%.1f job=%s %.1f", S.At, S.Ms, tostring(S.Task), S.UnitsMs or 0, tostring(S.Job), S.JobMs or 0)
 		end
 		local R = PB.Debug and PB.Debug.Ring
 		if R then

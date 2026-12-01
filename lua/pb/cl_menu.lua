@@ -898,8 +898,6 @@ local function BuildTuning(page, panels)
 	Server(infantry, "max_npcs", "Infantry on the map at once")
 
 	local performance = Card(scroll, "Performance", "shortcuts are opt-in")
-	Server(performance, "budget_ms", "AI budget per tick (ms)", "PB never thinks longer than this in one tick", 2)
-	Server(performance, "fake_drive_unseen", "Skip physics for unseen vehicles", "Vehicles nobody can see are moved by PB; seen ones always use physics")
 	Server(performance, "render_trim", "Hide props under visual meshes", "Faster; a badly built dupe can lose visible parts")
 
 	local hudCard = Card(scroll, "HUD and sound", "just for you")
@@ -995,7 +993,7 @@ local function BuildSystems(page, panels)
 		end
 		return tiles
 	end
-	local cost = makeTiles({ "AI cost", "Peak tick", "Vehicles", "Infantry", "Spawn queue" })
+	local cost = makeTiles({ "Server tick", "Peak tick", "Vehicles", "Infantry", "Spawn queue" })
 	local world = makeTiles({ "Navigation", "Bases", "Zones", "Library" })
 
 	local scroll = UI.Scroll(page)
@@ -1019,11 +1017,11 @@ local function BuildSystems(page, panels)
 	local noticeText = Note(notices, "", C.Dim)
 
 	panels.Systems = function(state)
-		local budget = GetConVar("pb_budget_ms") and GetConVar("pb_budget_ms"):GetFloat() or 2
 		local avg, peak = state.Perf.Avg or 0, state.Perf.Peak or 0
-		local function gradeOf(value) return value < budget * 0.25 and C.Good or (value < budget * 0.6 and C.Warn or C.Bad) end
-		cost[1]:Set(string.format("%.2f", avg), "ms / tick", avg / budget, gradeOf(avg))
-		cost[2]:Set(string.format("%.2f", peak), "ms", peak / budget, gradeOf(peak))
+		local interval = engine.TickInterval() * 1000 -- a tick on time takes this long
+		local function gradeOf(value) return value < interval * 1.1 and C.Good or (value < interval * 1.5 and C.Warn or C.Bad) end
+		cost[1]:Set(string.format("%.1f", avg), "ms / tick", avg / (interval * 2), gradeOf(avg))
+		cost[2]:Set(string.format("%.1f", peak), "ms", peak / (interval * 4), gradeOf(peak))
 		cost[3]:Set(state.UnitCount or 0, LT("live"))
 		cost[4]:Set(state.NPCs or 0, LT("in %d squads", state.Squads or 0))
 		cost[5]:Set(state.Perf.Queue or 0, LT("waiting"))
@@ -1211,10 +1209,11 @@ local function Open(area, focus)
 		local myBase = state.MyFaction and state.MyFaction ~= "" and FindRow(state.Bases, "ID", state.MyFaction)
 		info.SideName = myBase and UI.Upper(myBase.Name or "?") or nil
 		info.SideCol = myBase and ColorFromVec(myBase.Color) or C.Faint
-		local budget = GetConVar("pb_budget_ms") and GetConVar("pb_budget_ms"):GetFloat() or 2
 		local avg = state.Perf.Avg or 0
+		local interval = engine.TickInterval() * 1000 -- a tick on time takes this long
+		local function gradeOf(value) return value < interval * 1.1 and C.Good or (value < interval * 1.5 and C.Warn or C.Bad) end
 		info.Chips = {
-			{ UI.Upper(LT("AI cost")), string.format("%.2f ms", avg), avg < budget * 0.25 and C.Good or (avg < budget * 0.6 and C.Warn or C.Bad) },
+			{ UI.Upper(LT("Server tick")), string.format("%.1f ms", avg), gradeOf(avg) },
 			{ UI.Upper(LT("Vehicles")), tostring(state.UnitCount or 0) },
 			{ UI.Upper(LT("Infantry")), tostring(state.NPCs or 0) },
 			{ UI.Upper(LT("Zones")), tostring(#(state.Zones or {})) },

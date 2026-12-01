@@ -21,7 +21,7 @@ S.TASK_GUNS, S.TASK_REACH, S.TASK_SMOKERS, S.SMOKE_REACH, S.NADE_REACH = 4, 7000
 function S.Pick(base, pos, units, n, reach, want)
 	local out, r2 = {}, reach * reach
 	for _, u in ipairs(units) do
-		if u.Alive and u.Pos and u.Base == base and not u.Fake and want(u) then
+		if u.Alive and u.Pos and u.Base == base and want(u) then
 			local d = (u.Pos.x - pos.x) ^ 2 + (u.Pos.y - pos.y) ^ 2
 			if d < r2 then out[#out + 1] = u u.PickD = d end
 		end
@@ -231,7 +231,7 @@ function S.Defend(now)
 		end
 	end
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_defend", 5, S.Defend) end
+timer.Create("PB_StrikeDefend", 5, 0, function() if PB.CV.Enabled:GetBool() then S.Defend(CurTime()) end end)
 
 -- Forward observers: a squad that sees a hostile vehicle worth a barrage (Price >= the HE cost) within OBS_R calls its
 -- own side's guns on it (S.Call, the guns must be in reach), when no friend is inside the blast and the side keeps
@@ -267,7 +267,7 @@ function S.Observe(now)
 		end
 	end
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("strike_observe", 10, S.Observe) end
+timer.Create("PB_StrikeObserve", 10, 0, function() if PB.CV.Enabled:GetBool() then S.Observe(CurTime()) end end)
 
 --- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
 --- PLAYER_COOLDOWN s per player. False (and why) when refused.

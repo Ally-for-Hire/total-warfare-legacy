@@ -191,7 +191,5 @@ if hook and hook.Add then
 		Publish()
 	end)
 end
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("drop_claim", 2, Claim)
-	PB.Sched.Every("salvage", 2, SalvageTick)
-end
+timer.Create("PB_DropClaim", 2, 0, function() if PB.CV.Enabled:GetBool() then Claim(CurTime()) end end)
+timer.Create("PB_Salvage", 2, 0, function() if PB.CV.Enabled:GetBool() then SalvageTick(CurTime()) end end)

@@ -1,7 +1,7 @@
 -- War placement (sv_war_place.lua): only real open sky counts as outdoors (PB.Nav.Outdoors, which zones use too). A trace that hits nothing has left the world (the
 -- void under the map), which must never count as open sky.
 return function(check, root)
-	local saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = PB.Sched.Every }
+	local saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = timer.Create }
 	CONTENTS_SOLID, CONTENTS_WATER = 1, 32
 	PB.NetCheck = PB.NetCheck or {}
 	local sky, contents = { Hit = true, HitSky = true, StartSolid = false }, 0

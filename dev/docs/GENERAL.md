@@ -5,7 +5,7 @@ PhaseCount, Hunts, Sync, LocalDefence, Reserve, Objective, Pressure, Main, Order
 engine-side world picture, learning hooks), `lua/pb/sv_commander.lua` (`Strategize`: world -> general -> unit orders,
 `Produce` buys the general's request), toy war `dev/tests/general_sim.lua`, tests at the end of `dev/tests/run_tests.lua`.
 
-## What it does (one think per base every 4 s, inside the existing `commander` PB.Sched job)
+## What it does (one think per base every 4 s, on the existing `PB_Commander` timer)
 
 1. **Intel** (`PB.Intel.World`): own vehicles and squads exact; **players exact** (omniscient: on foot = 40, seated =
    their contraption priced on the same scale as `V.Price`: `100 x ACF cost / cheapest library vehicle`, clamped

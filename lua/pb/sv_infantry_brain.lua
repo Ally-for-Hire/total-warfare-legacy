@@ -339,14 +339,15 @@ local function ThinkSquad(squad, now)
 	end
 end
 
-PB.Sched.Every("infantry_think", 0.25, function(now)
-	-- Spread squads across ticks: each squad thinks once a second.
+timer.Create("PB_InfantryThink", 0.25, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
+	-- Each squad thinks once a second (its NextThink), spread over the timer's four runs a second.
 	for _, squad in ipairs(Inf.Squads) do
 		if now >= squad.NextThink then
 			squad.NextThink = now + 1
 			local ok, err = pcall(ThinkSquad, squad, now)
 			if not ok then ErrorNoHaltWithStack("[PB] squad " .. squad.Id .. ": " .. tostring(err) .. "\n") end
-			if not PB.Sched.HasBudget() then break end
 		end
 	end
 end)

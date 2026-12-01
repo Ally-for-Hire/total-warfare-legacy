@@ -62,7 +62,7 @@ local SCAN_EVERY, LOS_CHECKS = 0.5, 3
 -- Animation is server-side: a soldier nobody can see is not animated (it still walks on the engine's NextBot
 -- movement). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
 -- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
--- between (one trace; PB.HumanSees in sv_fakedrive.lua).
+-- between (one trace; PB.HumanSees in sv_ground.lua).
 local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
 local EYE = Vector(0, 0, 60)
 

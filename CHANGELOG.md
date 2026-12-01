@@ -3,6 +3,19 @@
 ## Unreleased (after 0.1.0)
 
 ### Plays better
+- Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,
+  the load governor and the far-vehicle slow lanes are gone, with `pb_budget_ms` and `pb_governor`. Vehicles step at
+  fixed rates; the menu's Systems page shows the server's tick time instead of PB's own cost.
+- The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
+  covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
+  the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map
+  (gm_desertdriving_2017). "Start war" rebuilds such a navigation graph by itself before placing the armies.
+- The vehicle cap is split evenly: each side fields at most its share of `pb_max_units` (6 with two sides: 3 each)
+  and no longer borrows a rival's unused slots, so the HUD reads n/3 on both sides. The hot zone's extra vehicle is gone.
+- Vehicles always drive on real physics: parked-vehicle dormancy and the unseen fake drive are gone, with
+  `pb_unit_sleep` and `pb_fake_drive_unseen`. Righting flipped vehicles and the unseen rescue (`pb_unseen_rescue`) stay.
+- The vehicle paster builds a little of the vehicle every tick (2 ms), with no skipped ticks or rest after a slow part:
+  vehicles appear sooner; a dupe with many heavy ACF parts can make a few ticks longer while it builds.
 - Fewer settings: `pb_fake_drive`, `pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` are gone (unseen vehicles
   skip physics through `pb_fake_drive_unseen`, on by default). `pb_unseen_rescue` is now on: a stuck vehicle no player can see
   is carried to the next clear spot of its route instead of being re-pasted.
@@ -376,7 +389,7 @@
 ### Added
 - **Enable by pack:** each base's Roster (PB menu, Forces) has a Pack picker. "Only this pack" ticks every vehicle of one ACF pack, "Add this pack" mixes in another, then Apply changes. Give two bases different packs to watch those packs fight each other.
 - Hot zones: every 5 minutes the war names one contested zone that every side wants (announced, orange frame and
-  "HOT" on the HUD), so the front keeps moving. Whoever holds it may field one vehicle over its limit. `pb_hot_zone` sets how long each lasts; 0 turns it off.
+  "HOT" on the HUD), so the front keeps moving. `pb_hot_zone` sets how long each lasts; 0 turns it off.
 - **Supply depots:** every base keeps glowing supply crates by its HQ. Park within `pb_resupply_radius` (600) of a base you
   are not at war with and your vehicle is repaired, rearmed and refuelled for free, as often as you like (not while it is
   being shot). A PB vehicle that went home out of ammo is rearmed there and goes back to the fight instead of being

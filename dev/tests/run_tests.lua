@@ -1,6 +1,6 @@
 -- Headless tests for PB's pure logic (pathfinding, capture simulation) under plain LuaJIT.
 -- Run from the addon root:  luajit dev/tests/run_tests.lua
--- GMod APIs are mocked just far enough to load sv_scheduler.lua, sv_nav.lua and sv_zones.lua.
+-- GMod APIs are mocked just far enough to load sv_tick.lua, sv_nav.lua and sv_zones.lua.
 
 local Failures, Passed = 0, 0
 local function Check(cond, message)
@@ -38,10 +38,20 @@ vector_origin = Vector()
 local Hooks, Now = {}, 0
 hook = {
 	Add = function(name, id, fn) Hooks[name] = Hooks[name] or {} Hooks[name][id] = fn end,
+	Remove = function(name, id) if Hooks[name] then Hooks[name][id] = nil end end,
 	Run = function(name, ...) for _, fn in pairs(Hooks[name] or {}) do local r = fn(...) if r ~= nil then return r end end end,
 	GetTable = function() return Hooks end,
 }
-timer = { Simple = function() end, Create = function() end, Remove = function() end }
+-- Timers run in Tick() below: repeating ones (timer.Create) when due, then every Tick hook, in name order. timer.Simple
+-- stays a no-op. Tests reach a timer's function through TestTimers.<name>.Fn.
+local Timers = {}
+TestTimers = Timers
+timer = {
+	Simple = function() end,
+	Create = function(name, delay, reps, fn) Timers[name] = { Delay = delay, Next = Now + delay, Reps = reps, Fn = fn } end,
+	Remove = function(name) Timers[name] = nil end,
+	Exists = function(name) return Timers[name] ~= nil end,
+}
 concommand = { Add = function() end }
 CurTime = function() return Now end
 SysTime = os.clock
@@ -50,7 +60,7 @@ NULL = setmetatable({ Valid = false }, {})
 -- A scheduled job or task that throws is reported, never silent: an unexpected one fails the run (tests expecting one
 -- swap these out).
 JobErrors = 0
-local JOB_ERRORS = { "[PB] job ", "[PB] task ", "[PB] tick: " }
+local JOB_ERRORS = { "[PB] job ", "[PB] timer " }
 local function Reported(m)
 	print(m)
 	m = tostring(m)
@@ -79,14 +89,14 @@ table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER, CONTENTS_SOLID = 0, 0, 0, 1
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
-local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end
-PB = { CV = { Enabled = CV(1), BudgetMs = CV(50), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
+local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end, GetString = function() return tostring(v) end } end
+PB = { CV = { Enabled = CV(1), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
 dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and swap goes through
 dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
-dofile(Root .. "lua/pb/sv_scheduler.lua")
+dofile(Root .. "lua/pb/sv_tick.lua")
 dofile(Root .. "lua/pb/sv_adapt.lua")
 dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_field.lua")
@@ -167,7 +177,28 @@ else
 	print("  (ACF-3 checkout not found; skipped real-pack checks)")
 end
 
-local function Tick() Now = Now + 0.015 Hooks.Tick.PB_Scheduler() end
+local function Guarded(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then ErrorNoHalt("[PB] timer " .. name .. ": " .. tostring(err)) end
+end
+local function Tick()
+	Now = Now + 0.015
+	local due = {}
+	for name, t in pairs(Timers) do if Now >= t.Next then due[#due + 1] = name end end
+	table.sort(due)
+	for _, name in ipairs(due) do
+		local t = Timers[name]
+		if t then
+			t.Next = Now + t.Delay
+			if t.Reps == 1 then Timers[name] = nil end
+			Guarded(name, t.Fn)
+		end
+	end
+	local ids = {}
+	for id in pairs(Hooks.Tick or {}) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do if Hooks.Tick[id] then Guarded(id, Hooks.Tick[id]) end end
+end
 
 -- Build a 20x20 grid graph with a wall at x = 10 except a gap at y = 18 ---------------------------
 local Nav = PB.Nav
@@ -341,8 +372,7 @@ hook.Add("PB_ZoneCaptured", "test", function(z, b) Captured = b end)
 local function Run(seconds)
 	for _ = 1, seconds do
 		Now = Now + 1
-		PB.Sched.Tasks.zones_capture.Next = 0
-		PB.Sched.Tasks.zones_capture.Fn(Now)
+		Timers.PB_ZonesCapture.Fn()
 	end
 end
 
@@ -392,24 +422,13 @@ local function PosBase(p) local b = MockBase(0) b.GetPos = function() return p e
 local B1, B2 = PosBase(Vector(0, 0, 0)), PosBase(Vector(7600, 7600, 0))
 PB.ActiveBases = function() return { B1, B2 } end
 PB.Zones.AutoGenerate()
-for _ = 1, 200 do Tick() if not PB.Sched.JobRunning("zones_gen") then break end end
+for _ = 1, 200 do Tick() if not PB.JobRunning("zones_gen") then break end end
 Check(#Placed >= 3, "auto generation places zones (" .. #Placed .. ")")
 local Clear = true
 for _, P in ipairs(Placed) do
 	if P:Distance(B1:GetPos()) < 2500 + 500 or P:Distance(B2:GetPos()) < 2500 + 500 then Clear = false end
 end
 Check(Clear, "no auto zone inside a base exclusion radius (+ zone radius)")
-
--- Percentile must work from the very first tick (a hole in the ring made table.sort fail on nil,
--- which killed the probe's sampler timer; found in run t01) ----------------------------------------
-PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
-for N = 1, 600 do
-	Tick()
-	if N == 1 or N == 2 or N == 511 or N == 513 or N == 600 then
-		local Ok, P = pcall(PB.Sched.Percentile, 0.99)
-		Check(Ok and type(P) == "number", "Percentile returns a number after tick " .. N .. " (" .. tostring(P) .. ")")
-	end
-end
 
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
@@ -418,7 +437,7 @@ dofile(Root .. "lua/pb/sv_carry.lua")
 dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
 dofile(Root .. "lua/pb/sv_unit_spawn.lua")
-dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+dofile(Root .. "lua/pb/sv_unit_rescue.lua")
 dofile(Root .. "lua/pb/sv_unit_render.lua")
 dofile(Root .. "lua/pb/sv_unit_sense.lua")
 dofile(Root .. "lua/pb/sv_unit_drive.lua")
@@ -466,64 +485,6 @@ do
 	ents, MsgN = OldEnts, OldMsg
 	PB.Vehicles.RemoveEnts = OldRemove
 end
-
--- A slow tick must name what made it slow (task 1.3: hitches were unattributed) -------------------------
-PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
-PB.Sched.Every("slow_test_task", 1, function() local t0 = os.clock() while os.clock() - t0 < 0.06 do end end)
-PB.Sched.Tasks.slow_test_task.Next = 0
-Tick()
-local Slow = PB.Sched.Stats.Slow
-local Entry = Slow and Slow[#Slow]
-Check(Entry and Entry.Task == "slow_test_task" and Entry.TaskMs >= 50 and Entry.Ms >= 50,
-	"slow tick names its heaviest task (" .. tostring(Entry and Entry.Task) .. ")")
-PB.Sched.Tasks.slow_test_task = nil
-PB.Sched.Stats.Slow = nil
-Tick()
-Check(PB.Sched.Stats.Slow == nil, "a fast tick adds no slow entry")
-
--- Where PB's time goes on average, not only in slow ticks: every task, the unit pump and each job keep a running
--- total of their ms (Stats.Spent), so a live run can split pb_avg by system ----------------------------------
-PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
-PB.Sched.Every("spent_test_task", 1, function() local t0 = os.clock() while os.clock() - t0 < 0.01 do end end)
-PB.Sched.Tasks.spent_test_task.Next = 0
-Tick()
-local Spent = PB.Sched.Stats.Spent
-Check(Spent and (Spent.spent_test_task or 0) >= 8 and Spent.units ~= nil, "the scheduler totals each task's and the unit pump's ms")
-PB.Sched.Tasks.spent_test_task = nil
--- ... and inside the unit pump: each Slow sub-step (Lap), Fast, and the drive step's pose / steer / drivetrain phases
--- (Units.Spent), so the units share splits further.
-do
-	local savedList = PB.Units.List
-	local stub = { Activated = true, Alive = true, NextSlow = math.huge, NextFast = 0, NextDrive = math.huge, Id = 991,
-		Fast = function() local t0 = os.clock() while os.clock() - t0 < 0.002 do end end }
-	PB.Units.List = { stub }
-	local before = PB.Units.Spent and PB.Units.Spent.Fast or 0
-	PB.Sched.UnitPump(Now)
-	Check(PB.Units.Spent and PB.Units.Spent.Fast - before >= 1.5 and PB.Units.Spent.Lap ~= nil, "the unit pump totals Fast and each Slow sub-step's ms")
-	PB.Units.List = savedList
-	-- Fast splits further into PB's own aim and fire decisions and the ACF calls they drive (turrets, guns).
-	local sp = PB.Units.Spent
-	Check(sp.AimPb and sp.AimAcf and sp.FirePb and sp.FireAcf, "Units.Spent splits Fast into PB and ACF aim and fire")
-	local src = io.open(Root .. "lua/pb/sv_unit.lua", "rb"):read("*a")
-	Check(src:find("sp.AimPb", 1, true) and src:find("sp.FireAcf", 1, true), "Unit:Fast adds to the PB and ACF aim and fire totals")
-end
-
--- Named spans inside a tick appear in the slow-tick record (task 1.8: which part of a task is slow?) ------
-PB.Sched.Stats = { AvgMs = 0, PeakMs = 0, Ticks = 0 }
-PB.Sched.Every("span_test_task", 1, function()
-	local done = PB.Sched.Span("phase_a")
-	local t0 = os.clock() while os.clock() - t0 < 0.04 do end
-	done()
-	done = PB.Sched.Span("phase_b")
-	done()
-end)
-PB.Sched.Tasks.span_test_task.Next = 0
-Tick()
-local SpanEntry = PB.Sched.Stats.Slow and PB.Sched.Stats.Slow[#PB.Sched.Stats.Slow]
-Check(SpanEntry and SpanEntry.Spans and SpanEntry.Spans.phase_a and SpanEntry.Spans.phase_a >= 35 and SpanEntry.Spans.phase_b ~= nil,
-	"slow tick lists named spans with their ms")
-PB.Sched.Tasks.span_test_task = nil
-PB.Sched.Stats.Slow = nil
 
 -- Pure-Lua AdvDupe2 v5 decoder against the Python oracle (task P4) -----------------------------------------
 Angle = Angle or function(p, y, r) return { p = p, y = y, r = r } end
@@ -743,6 +704,7 @@ dofile(Root .. "lua/pb/sv_general_think.lua")
 dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/nav_stale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/zone_color_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/platoon_test.lua")(Check, Root)
@@ -860,54 +822,6 @@ do
 	local Zs = { Zn(9, 0, 0, 0) }
 	Intel.ZoneEstimates(Zs, { { Cls = "light", Cost = 100, Pos = Pt(500, 0) }, { Cls = "armor", Cost = 300, Pos = Pt(4000, 0) }, { Cls = "air", Cost = 999, Pos = Pt(30000, 0) } })
 	Check(Zs[1].Contact == 100 and Zs[1].Enemy > 100 and Zs[1].Enemy < 400 and not Zs[1].EnemyCls.air, "intel: contact on the zone, nearby army weighted in, far one ignored (" .. string.format("%.0f", Zs[1].Enemy) .. ")")
-
-	-- Task breaker (sv_scheduler.lua): five errors in a minute switch one task off for 30 s (doubling to 10 min), then
-	-- it is retried by itself; the menu lists it while it is off.
-	do
-		local SE, SEW = ErrorNoHalt, ErrorNoHaltWithStack
-		local Logged = 0
-		ErrorNoHalt, ErrorNoHaltWithStack = function() Logged = Logged + 1 end, function() Logged = Logged + 1 end
-		local T = { Interval = 1, Next = 0 }
-		PB.Sched.Tasks.breaker_probe = T
-		for I = 1, 4 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 100 + I) end
-		Check(T.OffUntil == nil and #PB.Sched.Tripped(105) == 0, "breaker: four errors leave the task on")
-		PB.Sched.TaskFailed("breaker_probe", T, "boom", 105)
-		local Tr = PB.Sched.Tripped(106)
-		Check(T.OffUntil == 135 and #Tr == 1 and Tr[1].Name == "breaker_probe" and Tr[1].Err == "boom", "breaker: the fifth error in a minute switches it off for 30 s")
-		Check(#PB.Sched.Tripped(136) == 0, "breaker: after the backoff it is on again (retried)")
-		for I = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 140 + I) end
-		Check(T.OffUntil == 145 + 60, "breaker: failing again doubles the backoff")
-		for I = 1, 40 do for J = 1, 5 do PB.Sched.TaskFailed("breaker_probe", T, "boom", 1000 * I + J) end end
-		Check(T.Backoff == 600, "breaker: the backoff never passes 10 minutes")
-		Check(Logged <= 4 + 1 + 5 * 41, "breaker: at most one stack per error until it trips, one line per trip")
-		PB.Sched.Tasks.breaker_probe = nil
-		ErrorNoHalt, ErrorNoHaltWithStack = SE, SEW
-	end
-
-	-- System pause (sv_scheduler.lua GuardedTick): an error escaping the tick is caught; five in a minute pause all of
-	-- PB for 60 s with a broadcast; it resumes by itself.
-	do
-		local SE, SEW, SN, SPump = ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify, PB.Sched.UnitPump
-		ErrorNoHalt, ErrorNoHaltWithStack = function() end, function() end
-		local Said = {}
-		PB.Notify = function(m) Said[#Said + 1] = m end
-		local Calls = 0
-		PB.Sched.UnitPump = function() Calls = Calls + 1 error("pump broke") end
-		local E0 = PB.Sched.TickEscapes
-		local Ok = true
-		for _ = 1, 5 do Ok = pcall(Tick) and Ok end
-		Check(Ok and PB.Sched.TickEscapes - E0 == 5 and PB.Sched.Paused(CurTime()) and Said[1] and Said[1]:find("paused itself", 1, true),
-			"system pause: escaping errors are caught; the fifth in a minute pauses PB and says why")
-		local C = Calls
-		for _ = 1, 10 do Tick() end
-		Check(Calls == C, "system pause: nothing runs while paused")
-		PB.Sched.UnitPump = SPump
-		PB.Sched.PausedUntil = CurTime() - 0.001
-		Tick()
-		Check(not PB.Sched.Paused(CurTime()) and Said[#Said] == "PB resumed.", "system pause: it resumes by itself and says so")
-		PB.Sched.PauseLen, PB.Sched.EscN, PB.Sched.EscSince = nil, 0, nil
-		ErrorNoHalt, ErrorNoHaltWithStack, PB.Notify = SE, SEW, SN
-	end
 
 	-- Drivability from driving (sv_unit.lua reports 1 for a vehicle that reached its goal with at most one stall, 0.3 for
 	-- one that needed the unstick hop (0.1); the roster drops a dupe whose estimate falls under 0.35 from a 0.6 prior).
@@ -1194,7 +1108,7 @@ do
 			"route left: no route (or past its end) is the straight line")
 		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil and io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Basis = function() return me.Path end", 1, true) ~= nil, "route left: the reach probe uses it, measured along the current route")
 	end
-	Check(io.open(Root .. "lua/pb/sv_scheduler.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
+	Check(io.open(Root .. "lua/pb/sv_tick.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
 	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
 		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
 	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
@@ -1337,7 +1251,7 @@ do
 	local P = Find(With("HasSweps", false), "no_sweps")
 	do -- review P1-2: one turret switch (Unit:SetTurrets), like SetEngines
 		local n = 0
-		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_dormancy.lua" }) do
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_rescue.lua" }) do
 			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch('"Turrets", function%(turret%) turret:TriggerInput%("Active"') do n = n + 1 end
 		end
@@ -1395,7 +1309,7 @@ do
 	end
 	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
 		local n, where = 0, ""
-		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua", "sv_fakedrive.lua" }) do
+		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua" }) do
 			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch("0%.09144") do n, where = n + 1, where .. " " .. f end
 		end
@@ -1414,7 +1328,7 @@ do
 		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
 		local unit = ""
-		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_dormancy.lua", "sv_unit_tactics.lua", "sv_fakedrive.lua" }) do
+		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_rescue.lua", "sv_unit_tactics.lua" }) do
 			h = io.open(Root .. "lua/pb/" .. f, "rb") unit = unit .. h:read("*a") h:close()
 		end
 		local Listed, Unlisted = {}, nil
@@ -1443,13 +1357,13 @@ do
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		Check(not Src("lua/pb/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/pb/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,
 			"scope: the time-scale debug command is a dev tool, not shipped")
-		Check(not Src("lua/pb/sv_scheduler.lua"):find('collectgarbage("setpause"', 1, true), "scope: PB never sets the garbage collector's pause")
+		Check(not Src("lua/pb/sv_tick.lua"):find('collectgarbage("setpause"', 1, true), "scope: PB never sets the garbage collector's pause")
 		Check(not Src("lua/pb/sv_unit_spawn.lua"):find("debug.traceback", 1, true) and not Src("lua/pb/sv_unit_spawn.lua"):find("PB_EarlyRemove", 1, true),
 			"scope: no leftover stack-trace diagnostic on vehicle removal")
 	end
 	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
 		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("capture_time") == "edit", "net: war rules stay with whoever may edit")
-		Check(NC.CvarTier("budget_ms") == "destructive" and NC.CvarTier("governor") == "destructive" and NC.CvarTier("debug_record") == "destructive"
+		Check(NC.CvarTier("debug_record") == "destructive"
 			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
 			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
 		local roots = { "pb_vehicles", "advdupe2" }
@@ -1609,11 +1523,11 @@ do
 	-- Invariants
 	local St = {}
 	local Ctx = { Now = 0, Units = { { Id = 1, Alive = true, Ents = 5, ValidEnts = 0 }, { Id = 2, Alive = true, ValidEnts = 3, Order = "capture", HasPath = false, PathPending = true } },
-		Bases = { { Name = "Red", Points = -5 }, { Name = "Blue", Points = 10 } }, Orphans = 2, SlowTasks = { ["task x"] = 3, ["task y"] = 1 }, Sizes = {} }
+		Bases = { { Name = "Red", Points = -5 }, { Name = "Blue", Points = 10 } }, Orphans = 2, Sizes = {} }
 	local function Keys(items) local k = {} for _, f in ipairs(items) do k[f.Key] = f end return k end
 	local K1 = Keys(D.CheckInvariants(Ctx, St))
-	Check(K1["noents:1"] and K1["money:Red"] and not K1["money:Blue"] and K1.orphans and K1["slow:task x"] and not K1["slow:task y"] and not K1["nopath:2"],
-		"debug invariants: no entities, negative money, orphans, repeated slow task (and no false no-path at t=0)")
+	Check(K1["noents:1"] and K1["money:Red"] and not K1["money:Blue"] and K1.orphans and not K1["nopath:2"],
+		"debug invariants: no entities, negative money, orphans (and no false no-path at t=0)")
 	Ctx.Now = 25
 	local K2 = Keys(D.CheckInvariants(Ctx, St))
 	Check(K2["nopath:2"] and K2["nopath:2"].Cause:find("queue"), "debug invariants: order without a path for 20 s names the stuck nav queue")
@@ -1665,17 +1579,18 @@ do
 	local Dbg = PB.Debug
 	Dbg.Apply()
 	hook.Run("PB_UnitDied", { Id = 99 }, nil)
-	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no tasks registered, hooks record nothing")
+	Check(not Dbg.On and Timers.PB_DebugPoll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no timers running, hooks record nothing")
 	CVs.pb_debug_record:Set(1)
 	Dbg.Apply()
-	Check(Dbg.On and PB.Sched.Tasks.debug_poll and PB.Sched.Tasks.debug_invariants, "debug recorder on: poller and invariant tasks registered")
+	Check(Dbg.On and Timers.PB_DebugPoll and Timers.PB_DebugInvariants, "debug recorder on: poller and invariant timers running")
 	local U = { Id = 7, Alive = true, Activated = true, Pos = Vector(10, 20, 0), Vel = Vector(), Role = "MBT", Entry = { Name = "T-1", ID = "t1" }, Spawned = Now,
 		Order = { Type = "capture", Pos = Vector(500, 0, 0) }, Path = { Vector(0, 0, 0), Vector(500, 0, 0) }, PathIdx = 1, StuckCount = 0, Ents = {} }
 	PB.Units.List = { U }
 	hook.Run("PB_UnitReady", U)
-	PB.Sched.Tasks.debug_poll.Fn(Now)
+	Timers.PB_DebugPoll.Fn()
 	U.StuckCount = 1
-	PB.Sched.Tasks.debug_poll.Fn(Now + 0.5)
+	Now = Now + 0.5
+	Timers.PB_DebugPoll.Fn()
 	U.LastDmg = { Class = "acf_gun", Type = 1, Amount = 50, At = Now }
 	hook.Run("PB_UnitDied", U, { Id = 3 })
 	PB.Units.List = {} -- the real unit pump (sv_unit.lua) must not run the fake unit
@@ -1764,40 +1679,9 @@ do
 	Check(Limited >= 15, "debug commands: a flooding superadmin is rate-limited (" .. Limited .. " of 30 refused)")
 	CVs.pb_debug_record:Set(0)
 	Dbg.Apply()
-	Check(not Dbg.On and PB.Sched.Tasks.debug_poll == nil, "debug recorder off again: tasks removed")
+	Check(not Dbg.On and Timers.PB_DebugPoll == nil, "debug recorder off again: timers removed")
 	CreateConVar = SavedCreate
 	concommand.Add = function() end
-end
-
--- Idle GC (scheduler): quiet ticks finish a GC cycle with PB's small steps, each tick within GcMs
-do
-	local St, Sched = PB.Sched.Stats, PB.Sched
-	local SavedGcMs = Sched.GcMs
-	Sched.GcMs = 1 -- off by default (sv_scheduler.lua); the mechanism is still tested
-	collectgarbage("collect")
-	Tick() -- PB notes the heap floor
-	local C0, M0 = St.GcCycles or 0, St.GcMs or 0
-	Tick()
-	Check((St.GcMs or 0) == M0, "idle GC: no help while the heap is under the collector's pause")
-	local Junk, Need = {}, collectgarbage("count") * (Sched.GcPause + 0.5)
-	while collectgarbage("count") < Need do Junk[#Junk + 1] = { #Junk } end
-	Junk = nil
-	local Worst, Ticks, Over, L0 = 0, 0, 0, St.GcLong or 0
-	for I = 1, 3000 do
-		local G = St.GcMs or 0
-		Tick()
-		Ticks = I
-		local Spent = (St.GcMs or 0) - G
-		Worst = math.max(Worst, Spent)
-		if Spent > Sched.GcMs * 3 then Over = Over + 1 end
-		if (St.GcCycles or 0) > C0 then break end
-	end
-	Check((St.GcCycles or 0) > C0, "idle GC: PB steps finish a cycle in quiet ticks (" .. Ticks .. " ticks)") -- os.clock may read 0 ms
-	-- A tick over the budget must hold an unsplittable step (the atomic phase; St.GcLong counts steps over 5 ms) or an
-	-- OS preemption (the gate runs five suites at once): the loop starts no step past its budget.
-	local Longs = (St.GcLong or 0) - L0
-	Check(Over <= Longs + math.max(2, Ticks * 0.02), string.format("idle GC: ticks spend about GcMs at most (%d of %d over 3x, %d long steps, worst %.2f ms)", Over, Ticks, Longs, Worst))
-	Sched.GcMs = SavedGcMs
 end
 
 -- Incremental paster (task P1)
@@ -1831,8 +1715,6 @@ dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/missile_spec_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/fakedrive_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/governor_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hands_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/save_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hunt_test.lua")(Check, Root)
@@ -1891,6 +1773,7 @@ dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/carry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/slow_steps_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/war_size_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/death_log_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/tip_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/goal_fail_test.lua")(Check, Root)

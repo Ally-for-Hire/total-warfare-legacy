@@ -89,11 +89,11 @@ end
 local function BuildShared(now)
 	if now - Shared.At < 0.5 then return end
 	Shared.At = now
-	local nav, stats = PB.Nav, PB.Sched.Stats
+	local nav, tickTime = PB.Nav, PB.TickTime
 	local infantry = PB.Infantry
 	Section("Live", {
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
-		Perf = { Avg = stats.AvgMs, Peak = stats.PeakMs, Queue = #V.Queue },
+		Perf = { Avg = tickTime.AvgMs, Peak = tickTime.PeakMs, Queue = #V.Queue }, -- the server's tick time (sv_tick.lua)
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
 		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
@@ -190,7 +190,9 @@ local function SendState(ply)
 	if #parts > 0 then SendRaw(ply, "{" .. table.concat(parts, ",") .. "}") end
 end
 
-PB.Sched.Every("menu_snapshots", 1, function(now)
+timer.Create("PB_MenuSnapshots", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	for ply, sub in pairs(Subs) do
 		if not IsValid(ply) or now > sub.Until then Subs[ply] = nil
 		else SendState(ply) end
@@ -539,7 +541,8 @@ local function Signature(bases, markerCount, tac)
 	return table.concat(SigBuf, ",", 1, SigN)
 end
 
-PB.Sched.Every("hud_units", 0.5, function()
+timer.Create("PB_HudUnits", 0.5, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
 	-- One message per distinct view, built once and sent to every player who has it: 1 no markers, 2 markers,
 	-- 3 markers and tactic words (the war map shows both).
 	local groups, any = {}, false
@@ -651,7 +654,8 @@ hook.Add("PlayerDeath", "PB_Feed", function(victim, inflictor, attacker)
 	if killerKind == 1 or killerKind == 2 then Record(2, 0, 0, victim:Nick(), killerKind, killerBase, killerRole, "") end
 end)
 
-PB.Sched.Every("hud_feed", 0.5, function()
+timer.Create("PB_HudFeed", 0.5, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
 	if #Feed == 0 then return end
 	local recipients = {}
 	for _, ply in ipairs(player.GetHumans()) do

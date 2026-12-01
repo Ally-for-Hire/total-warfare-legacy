@@ -89,7 +89,7 @@ end
 local Generate = function() end
 function Zones.AutoGenerate()
 	if not PB.Nav.Ready or #PB.ActiveBases() == 0 then return false, "nav not ready or no bases" end
-	PB.Sched.Job("zones_gen", function()
+	PB.Job("zones_gen", function()
 		local ok, err = Generate()
 		if ok == false then print("[PB] zone generation: " .. tostring(err)) end
 	end)
@@ -136,7 +136,7 @@ function Generate()
 	local sky = {}
 	for i, point in ipairs(candidates) do
 		if Outdoors(point) then sky[#sky + 1] = point end
-		if i % 64 == 0 then PB.Sched.Yield() end
+		if i % 64 == 0 then PB.Yield() end
 	end
 	if #sky > 0 then candidates = sky end
 
@@ -180,7 +180,7 @@ function Generate()
 					or math.min(minD, 6000) - 0.35 * math.max(0, candidate:Distance(centroid) - spread * 0.6)
 				if score > bestScore then best, bestScore = candidate, score end
 			end
-			if i % 250 == 0 then PB.Sched.Yield() end
+			if i % 250 == 0 then PB.Yield() end
 		end
 		if not best then break end
 		local zone = Zones.Create(best + Vector(0, 0, 2), nil, radius, false)
@@ -203,7 +203,7 @@ local function MaybeAutoGenerate()
 	for _, zone in ipairs(Zones.All()) do
 		if not zone:GetManual() then return end -- already have auto zones
 	end
-	if PB.CV.ZoneCount:GetInt() > #Zones.All() and not PB.Sched.JobRunning("zones_gen") then Zones.AutoGenerate() end
+	if PB.CV.ZoneCount:GetInt() > #Zones.All() and not PB.JobRunning("zones_gen") then Zones.AutoGenerate() end
 end
 hook.Add("PB_NavReady", "PB_ZonesAuto", function() timer.Simple(1, MaybeAutoGenerate) end)
 hook.Add("PB_BaseChanged", "PB_ZonesAuto", function() timer.Create("PB_ZonesAutoDebounce", 2, 1, MaybeAutoGenerate) end)
@@ -248,7 +248,8 @@ local function Gather(zPos, r)
 	return countU, countS, countP
 end
 
-PB.Sched.Every("zones_capture", 1, function()
+timer.Create("PB_ZonesCapture", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
 	local capTime = PB.CV.CaptureTime:GetFloat()
 	local allZones = Zones.All()
 	if #allZones == 0 then return end

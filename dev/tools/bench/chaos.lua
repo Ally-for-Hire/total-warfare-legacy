@@ -21,7 +21,7 @@ ErrorNoHaltWithStack = function() Logged = Logged + 1 end
 ErrorNoHalt = ErrorNoHaltWithStack
 PB = {}
 dofile(Root .. "lua/pb/sh_config.lua")
-for _, F in ipairs({ "sv_acf_compat.lua", "sv_scheduler.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/pb/" .. F) end
+for _, F in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/pb/" .. F) end
 PB.BasesHostile = function(a, b) return a ~= b end
 PB.PlayerHostileTo = function() return false end
 PB.Friendly = function(e, base) -- the fire-veto friend check (sv_factions.lua), on the stubs above
@@ -43,7 +43,7 @@ dofile(Root .. "lua/pb/sv_carry.lua")
 dofile(Root .. "lua/pb/sv_ground.lua")
 dofile(Root .. "lua/pb/sv_unit.lua")
 dofile(Root .. "lua/pb/sv_unit_spawn.lua")
-dofile(Root .. "lua/pb/sv_unit_dormancy.lua")
+dofile(Root .. "lua/pb/sv_unit_rescue.lua")
 dofile(Root .. "lua/pb/sv_unit_render.lua")
 dofile(Root .. "lua/pb/sv_unit_sense.lua")
 dofile(Root .. "lua/pb/sv_unit_drive.lua")
@@ -52,9 +52,7 @@ dofile(Root .. "lua/pb/sv_unit_route.lua")
 dofile(Root .. "lua/pb/sv_unit_tactics.lua")
 dofile(Root .. "lua/pb/sv_unit_health.lua")
 dofile(Root .. "lua/pb/sv_unit_stall.lua")
-pcall(dofile, Root .. "lua/pb/sv_fakedrive.lua")
 pcall(dofile, Root .. "lua/pb/sv_ambience.lua")
-M.SetCV("pb_budget_ms", 50)
 M.Human(0, 60000)
 
 -- Chaos switches on the AIO calls and engine positions.
@@ -83,7 +81,7 @@ for I = 1, Opt.n do
 	PB.Units.Create(Bases[Side], Entry, Ents, { Ctrl })
 end
 
-local Tick = M.Hooks.Tick.PB_Scheduler
+local Tick = M.Tick
 local Escaped, Ticks, LastErr = 0, 0, nil
 local Dt = 1 / 66
 local Ordered = false
@@ -99,14 +97,14 @@ while M.Now < Opt.seconds do
 		local E = AllParts[math.random(#AllParts)]
 		if E.Valid then E.Valid = false Faults.Removed = Faults.Removed + 1 hook.Run("EntityRemoved", E) end
 	end
-	local Ok, Err = pcall(Tick) -- the tick hook guards itself (Sched.GuardedTick): escapes are counted in Sched.TickEscapes
+	local Ok, Err = pcall(Tick) -- timers and hooks are guarded like GMod does: their errors are counted in M.Escapes
 	if not Ok then Escaped = Escaped + 1 LastErr = Err end
 	Ticks = Ticks + 1
 end
 
-Escaped = Escaped + (PB.Sched.TickEscapes or 0)
-LastErr = LastErr or PB.Sched.LastTickErr
-local Paused = PB.Sched.PausedUntil ~= nil
+Escaped = Escaped + M.Escapes
+LastErr = LastErr or M.LastErr
+local Paused = false
 
 -- Half-dead: a unit still listed but without a valid plate or controller (it should have died/despawned cleanly).
 local HalfDead, Alive = 0, 0

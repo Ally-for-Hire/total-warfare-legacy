@@ -12,8 +12,8 @@ dedicated-server console. When it is off it costs nothing: the observer hooks te
 | `data/pb_bases/debug/autostart.txt` exists | Sets `pb_debug_record 1` at boot (dedicated servers, test runs). |
 | `pb_debug_overlay <layers>` | Superadmin overlay in your own client (needs no recorder). |
 
-When on, PB.Sched runs three extra jobs: `debug_poll` (0.5 s, round-robin and budgeted), `debug_invariants` (5 s)
-and `debug_autosave` (30 s, a yielding job). `pb_debug_perf` shows their cost.
+When on, three extra timers run: `PB_DebugPoll` (0.5 s), `PB_DebugInvariants` (5 s) and `PB_DebugAutosave` (30 s, a
+dump written as a yielding job). `pb_debug_perf` shows their cost.
 
 ## Symptom -> command
 
@@ -30,7 +30,7 @@ and `debug_autosave` (30 s, a yielding job). `pb_debug_perf` shows their cost.
 | Memory keeps growing over a long session | `pb_debug_mem` | PB's retained memory by subtable (about 20 MB of a 300 MB server heap on gm_construct, most of it decoded dupes) and keys that are removed entities, per table: a leak shows as a growing dead-key count. |
 | Did a mobility fix help? | `pb_debug_course <base> <zone> <1-8> <dupe>` | A repeatable drive test: that many of one dupe from the paused base to the zone, each scored (arrival time, stalls, water escapes, recycled, killed, timeout); summary in the console and `data/pb_live/course.json`. Compare runs of the same course, not live wars (their vehicle mix and learned memory differ). `pb_debug_course_stop` ends one early. |
 | Spawns fail ("no clear spawn spot") | `pb_debug_overlay spawn` | Red spheres are ring candidates that fail the ground/nav check, labelled with the reason. |
-| Server hitches | `pb_debug_perf` | Scheduler avg/p50/p99/peak, task list, the last slow ticks split into task/units/job, paste times, recorder cost. |
+| Server hitches | `pb_debug_perf` | Server tick avg and peak, running jobs, paste times and their slowest parts, recorder cost. |
 | "What happened?" | `pb_debug_events [filter]` | Last events. Filter: `kind=death,stall unit=7 base=red since=60 last=50 words`. |
 | A unit died for no clear reason | `pb_debug_events kind=death` | Cause (killer class or unit, removal, watchdog, Lua errors). Its own dump is in `data/pb_bases/debug/*_death_u<id>_*.json`. |
 | Keep evidence | `pb_debug_dump [unit id]` | Writes a dump now and prints the path. |
@@ -115,7 +115,6 @@ The server packer and the shared codec are tested headless (`dev/tests/run_tests
 - `sv_unit_route.lua` `Unit:Repath` callback: `hook.Run("PB_UnitPath", self, Path)` (also polled).
 - `sv_vehicles.lua` `FindSpawnSpot`: `hook.Run("PB_SpawnProbe", Pos, Ok, Reason)` for real hull/nav rejects in the spawn overlay.
 - `sv_commander.lua` `Produce`: `hook.Run("PB_Purchase", Base, Entry, BuyCtx, Cands)` (purchases are logged at `PB_UnitReady`, so failed pastes are only seen through `LastError`).
-- `sv_scheduler.lua`: a `PB_SchedError` hook in the task/job error paths (now caught through `OnLuaError`).
 - Done: the draw convar is now `pb_debug_draw`, and `pb_debug` is the status command (alias of `pb_debug_status`).
 
 ## Verified (2026-11-19, run dbg-ab, gm_construct 150 s, seed 11, recorder on vs off side by side)

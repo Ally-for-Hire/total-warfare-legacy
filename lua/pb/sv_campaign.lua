@@ -392,7 +392,7 @@ local function RoundTick()
 		end)
 	end
 end
-if PB.Sched and PB.Sched.Every then PB.Sched.Every("campaign_round", 5, RoundTick) end
+timer.Create("PB_CampaignRound", 5, 0, function() if PB.CV.Enabled:GetBool() then RoundTick(CurTime()) end end)
 
 --- A player's kill on PB (Victim: the killed unit's base; Price: a vehicle's, nil for a soldier; Officer: a squad's officer).
 --- A side's player killing their own side or an ally earns nothing; an unaligned player's kills all count.

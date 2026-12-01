@@ -6,7 +6,7 @@
 -- threat has moved far. Riflemen hide in it, the AT soldier fires from a Peek spot and runs to a hidden one after each
 -- launch. On open ground (nothing hidden) riflemen screen forward and the AT soldier keeps the far side.
 --
--- Cost: at most 15 * 2 + 6 = 36 traces per squad per 15 s, inside the 1 Hz squad think (PB.Sched budget).
+-- Cost: at most 15 * 2 + 6 = 36 traces per squad per 15 s, inside the 1 Hz squad think.
 
 local IsValid, Vector = IsValid, Vector
 local Inf = PB.Infantry
@@ -392,51 +392,51 @@ if hook and hook.Add then
 		if squad and #squad.Members > 1 then squad.Launcher = { Pos = npc:GetPos(), Ammo = npc.PB_ATAmmo, Until = CurTime() + Inf.PICKUP_LIFE } end
 	end)
 end
-if PB.Sched and PB.Sched.Every then
-	PB.Sched.Every("at_pickup", 1, function()
-		local now = CurTime()
-		for _, squad in ipairs(Inf.Squads or {}) do if squad.Launcher then Inf.Pickup(squad, now) end end
-	end)
-	PB.Sched.Every("satchel", 1, function()
-		local squads = Inf.Squads or {}
-		if #squads == 0 then return end
-		TargetN = 0
-		for _, unit in ipairs(PB.Units and PB.Units.List or {}) do
-			if unit.Alive and IsValid(unit.Baseplate) and IsValid(unit.Base) then AddTarget(unit.Baseplate, unit.Vel and unit.Vel:Length() or 0, unit.Base, nil) end
+timer.Create("PB_AtPickup", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local now = CurTime()
+	for _, squad in ipairs(Inf.Squads or {}) do if squad.Launcher then Inf.Pickup(squad, now) end end
+end)
+timer.Create("PB_Satchel", 1, 0, function()
+	if not PB.CV.Enabled:GetBool() then return end
+	local squads = Inf.Squads or {}
+	if #squads == 0 then return end
+	TargetN = 0
+	for _, unit in ipairs(PB.Units and PB.Units.List or {}) do
+		if unit.Alive and IsValid(unit.Baseplate) and IsValid(unit.Base) then AddTarget(unit.Baseplate, unit.Vel and unit.Vel:Length() or 0, unit.Base, nil) end
+	end
+	for _, ply in ipairs(player.GetHumans()) do
+		local vehicleRoot = ply:InVehicle() and ply:GetVehicle()
+		while IsValid(vehicleRoot) and IsValid(vehicleRoot:GetParent()) do vehicleRoot = vehicleRoot:GetParent() end
+		if IsValid(vehicleRoot) then AddTarget(vehicleRoot, vehicleRoot:GetVelocity():Length(), nil, ply) end
+	end
+	for i = TargetN + 1, #Targets do Targets[i] = nil end
+	local now = CurTime()
+	for _, squad in ipairs(squads) do
+		if squad.Satchel then Inf.SatchelStep(squad, now)
+		elseif IsValid(squad.Base) then
+			local sapper, target = Inf.SatchelTarget(squad, Targets, now, SatchelHostile)
+			if sapper then squad.Satchel = { Sapper = sapper, Target = { Ent = target.Ent }, Side = target.Base or (target.Ply and PB.PlayerBase(target.Ply)) or nil, Until = now + Inf.SATCHEL_LIFE } end
 		end
-		for _, ply in ipairs(player.GetHumans()) do
-			local vehicleRoot = ply:InVehicle() and ply:GetVehicle()
-			while IsValid(vehicleRoot) and IsValid(vehicleRoot:GetParent()) do vehicleRoot = vehicleRoot:GetParent() end
-			if IsValid(vehicleRoot) then AddTarget(vehicleRoot, vehicleRoot:GetVelocity():Length(), nil, ply) end
-		end
-		for i = TargetN + 1, #Targets do Targets[i] = nil end
-		local now = CurTime()
-		for _, squad in ipairs(squads) do
-			if squad.Satchel then Inf.SatchelStep(squad, now)
-			elseif IsValid(squad.Base) then
-				local sapper, target = Inf.SatchelTarget(squad, Targets, now, SatchelHostile)
-				if sapper then squad.Satchel = { Sapper = sapper, Target = { Ent = target.Ent }, Side = target.Base or (target.Ply and PB.PlayerBase(target.Ply)) or nil, Until = now + Inf.SATCHEL_LIFE } end
+	end
+	local charges = Inf.Charges
+	for i = #charges, 1, -1 do
+		local charge = charges[i]
+		if not (IsValid(charge.Ent) and charge.Ent.PB_Satchel) then table.remove(charges, i)
+		else
+			charge.Pos = charge.Ent:GetPos()
+			local clearer, inReach = Inf.ChargeClearer(charge, squads, PB.BasesHostile)
+			if inReach then
+				Inf.TearOff(charge.Ent)
+				table.remove(charges, i)
+				if PB.NotifySide and IsValid(charge.Side) then PB.NotifySide(charge.Side, "Your infantry tore an enemy charge off one of our vehicles.", Color(130, 230, 140)) end
+			elseif clearer and not (clearer.PB_Goal and clearer.PB_Goal:DistToSqr(charge.Pos) < 60 * 60) then
+				Run(clearer, charge.Pos)
+				clearer.PB_ScootUntil = now + 2
 			end
 		end
-		local charges = Inf.Charges
-		for i = #charges, 1, -1 do
-			local charge = charges[i]
-			if not (IsValid(charge.Ent) and charge.Ent.PB_Satchel) then table.remove(charges, i)
-			else
-				charge.Pos = charge.Ent:GetPos()
-				local clearer, inReach = Inf.ChargeClearer(charge, squads, PB.BasesHostile)
-				if inReach then
-					Inf.TearOff(charge.Ent)
-					table.remove(charges, i)
-					if PB.NotifySide and IsValid(charge.Side) then PB.NotifySide(charge.Side, "Your infantry tore an enemy charge off one of our vehicles.", Color(130, 230, 140)) end
-				elseif clearer and not (clearer.PB_Goal and clearer.PB_Goal:DistToSqr(charge.Pos) < 60 * 60) then
-					Run(clearer, charge.Pos)
-					clearer.PB_ScootUntil = now + 2
-				end
-			end
-		end
-	end)
-end
+	end
+end)
 
 -- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
 --- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
