@@ -49,4 +49,23 @@ function F.LoadAll()
 	return count
 end
 
+--- Makes a faction from plain words: `tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]`. The look is an infantry kind
+--- (combine, rebels, police, zombies, antlions), so a faction is those soldiers or creatures with the chosen doctrine and colour. Vehicle rows
+--- are added by editing the faction file (EXTENDING.md). The file is saved, and tw_factions <id> fields it.
+local function MakeFromWords(ply, _, args)
+	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
+	local id, name, look = Safe(args[1]), tostring(args[2] or ""):gsub("_", " "), args[3]
+	if id == "" or not look then print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
+	local roster = { { Provider = "soldier", Entry = look, Role = "line" } }
+	local color = args[5] and Color(Byte(args[5]), Byte(args[6]), Byte(args[7])) or Color(200, 200, 200)
+	local faction, why = F.Register({ Id = id, Name = name ~= "" and name:sub(1, 40) or id, Look = look, Doctrine = args[4] or "standard", Color = color, Roster = roster })
+	if not faction then print("[TW] faction not made: " .. tostring(why)) return end
+	F.Save(id)
+	print("[TW] faction " .. id .. " made and saved: " .. faction.Name .. " (" .. look .. ", " .. faction.Doctrine .. ")")
+end
+concommand.Add("tw_faction_make", MakeFromWords, nil, "Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]")
+concommand.Add("tw_faction_list", function()
+	for _, faction in ipairs(F.List) do print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
+end, nil, "List the registered factions.")
+
 if file and file.Find then F.LoadAll() end

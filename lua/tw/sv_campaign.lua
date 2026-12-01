@@ -304,6 +304,8 @@ end
 
 --- Config for the next war-made base: a returning side when one is free.
 function C.NextCfg(cfg)
+	local chosen = GetConVar("tw_factions")
+	if chosen and chosen:GetString() ~= "" then return cfg end -- sides named with tw_factions win over the campaign's returning ones
 	local active = {}
 	for _, base in ipairs(TW.ActiveBases()) do active[base:GetFactionName()] = true end
 	local side = C.NextSide(C.Load(), active)

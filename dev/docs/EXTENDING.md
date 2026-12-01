@@ -163,6 +163,10 @@ TW.FactionData.Register({ Id = "mine", Name = "My Army", Look = "rebels", Color 
 `Register` refuses a malformed faction and says why. Set `tw_factions mine` to make new bases take it. Rows whose provider is
 not installed are skipped, so one faction file works on every server.
 
+Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]` makes and saves one from an
+infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
+`tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts.
+
 ## Where the rules live
 The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
 the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger
