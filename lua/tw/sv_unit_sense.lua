@@ -251,7 +251,7 @@ function Unit:Sense(now)
 			local npc, squad = entry, aux[slot]
 			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
 			-- their spawn protection are immune: shooting them only wastes ammo.
-			if (riflemen or npc.TW_AT) and TW.BasesHostile(squad.Base, myBase) then
+			if (riflemen or npc.TW_AT) and not npc.Burrowed and TW.BasesHostile(squad.Base, myBase) then -- a burrowed creature is under the ground
 				local dx, dy, dz = grid.X[slot] - myPos.x, grid.Y[slot] - myPos.y, grid.Z[slot] - myPos.z
 				local distSq = dx * dx + dy * dy + dz * dz
 				if distSq < range2 then
@@ -261,7 +261,13 @@ function Unit:Sense(now)
 					end
 				end
 			end
-		else
+		elseif kindId == 4 then
+			-- A hostile NPC or NextBot that is not TW's (sv_foreign.lua): a rifleman's target, like a soldier.
+			if riflemen and IsValid(entry) and TW.Foreign.Hostile[entry] then
+				local distSq = entry:GetPos():DistToSqr(myPos)
+				if distSq < range2 then AddCand(nil, entry, nil, distSq, 0.2) end
+			end
+		elseif kindId == 3 then
 			local ply = entry
 			if IsValid(ply) and ply:Alive() and (ply:InVehicle() or ply:GetMoveType() ~= MOVETYPE_NOCLIP) and TargetHostile(self, ply) and not TW.InAnySafeZone(ply:GetPos()) then
 				local distSq = ply:GetPos():DistToSqr(myPos)

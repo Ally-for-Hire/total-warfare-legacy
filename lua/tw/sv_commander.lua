@@ -217,7 +217,10 @@ local function Strategize(base, state, mine)
 	local g = state.General
 	if not g then
 		local name = base:GetFactionName()
-		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[TW] general " .. name .. ": " .. message) end })
+		local faction = TW.FactionData and TW.FactionData.ByName(name)
+		local own = faction and faction.Doctrine
+		own = own and own ~= "standard" and (TW.General.FactionDoctrine[own] or (TW.General.Doctrines[own] and own)) or nil -- standard: the general draws
+		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[TW] general " .. name .. ": " .. message) end })
 		g.Log("doctrine " .. g.Doctrine)
 		local line = TW.General.DoctrineText[g.Doctrine]
 		if line and TW.Notify then TW.Notify(name .. "'s general " .. line .. ".", Color(220, 220, 160)) end

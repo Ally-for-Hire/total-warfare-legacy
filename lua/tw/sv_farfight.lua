@@ -75,7 +75,8 @@ end
 function FF.Freeze(base, unit, provider, entry)
 	local marker = { Base = base, Provider = provider, Entry = entry, Pos = unit:GetPos(), Hp = unit:Health(), Max = unit:GetMaxHealth(),
 		Speed = unit.GetMaxSpeed and unit:GetMaxSpeed() or FF.SPEED, Weight = unit.TW_Weight or 1 }
-	if marker.Speed <= 0 then marker.Speed = FF.SPEED end
+	marker.Immobile = unit.TW_Immobile or nil -- set down by a carrier: it holds its place as a marker too
+	if marker.Immobile then marker.Speed = 0 elseif marker.Speed <= 0 then marker.Speed = FF.SPEED end
 	unit:Remove()
 	local list = FF.Markers[base]
 	if not list then list = {} FF.Markers[base] = list end
@@ -89,7 +90,7 @@ function FF.Thaw(marker)
 	local provider = TW.Providers.Get(marker.Provider)
 	local unit = provider and provider.Spawn and provider.Spawn(marker.Entry, marker.Pos)
 	if not IsValid(unit) then return nil end
-	unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry = marker.Base, true, marker.Provider, marker.Entry
+	unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry, unit.TW_Immobile = marker.Base, true, marker.Provider, marker.Entry, marker.Immobile
 	if unit.SetHealth then unit:SetHealth(math.max(1, math.floor(marker.Hp))) end
 	return unit
 end

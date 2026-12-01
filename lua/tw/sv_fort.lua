@@ -8,7 +8,8 @@
 -- (TW.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
 -- prop stands (vehicle weapons damage props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
--- (F.Crew), and without one the site builds nothing. Each piece rises out of the ground over RISE s in dust where the
+-- (F.Crew), and without one the site builds nothing. The crew's kind picks the look (F.CoverModel: Combine barricades,
+-- Resistance scrap); swarm kinds (zombies, antlions) build nothing. Each piece rises out of the ground over RISE s in dust where the
 -- crew digs it in.
 -- Minefields: once a cell's cover is complete its crew buries AT mines (MINES per cell, MINE_COST each) a ring MINE_OUT
 -- beyond the cover, facing the enemy. A mine is a frozen debris-group prop (vehicles roll over it) that belongs to the
@@ -27,6 +28,15 @@ F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
 F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
 F.Next = F.Next or setmetatable({}, { __mode = "k" })
 F.RISE, F.SINK = 2, 60
+
+--- The cover model the Index-th piece of Kind's wall uses: the kind's Cover list in turn (sv_infantry.lua), else F.MODEL.
+--- Valid (optional) rejects a model that is not installed.
+function F.CoverModel(kindDef, index, valid)
+	local list = kindDef and kindDef.Cover
+	local model = list and list[(index - 1) % #list + 1]
+	if model and (not valid or valid(model)) then return model end
+	return F.MODEL
+end
 
 --- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil.
 function F.Crew(squads, owner, pos, radius, hostile)
@@ -252,6 +262,8 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	if not (cover or mine) then return end
 	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile)
 	if not crew then return end
+	local kindDef = TW.Infantry.Kinds and TW.Infantry.Kinds[crew.Kind]
+	if kindDef and kindDef.Swarm then return end -- a horde digs nothing: it holds ground with bodies
 	F.Next[site] = now + F.EVERY
 	yaw = yaw or EnemyYaw(owner, pos)
 	if not yaw then return end
@@ -262,7 +274,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	if F.Occupied(x, y, ground) then return end -- a barrier rising into a vehicle threw it; try again next pass
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
-	ent:SetModel(F.MODEL)
+	ent:SetModel(F.CoverModel(kindDef, #list + 1, util.IsValidModel))
 	ent:SetPos(Vector(x, y, ground - F.SINK))
 	ent:SetAngles(Angle(0, pyaw, 0))
 	ent:Spawn()

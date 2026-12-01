@@ -23,7 +23,7 @@ function F.Save(id)
 	file.CreateDir("tw_bases")
 	file.CreateDir(F.DIR)
 	local col = faction.Color or { r = 255, g = 255, b = 255 }
-	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine,
+	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops,
 		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster }))
 	return true
 end
@@ -36,7 +36,7 @@ function F.LoadText(text)
 	if type(data.Roster) == "table" and #data.Roster > F.MAX_ROSTER then return nil, "roster too long" end
 	local col = type(data.Color) == "table" and data.Color or nil
 	return F.Register({ Id = Safe(data.Id), Name = type(data.Name) == "string" and data.Name:sub(1, 40) or nil, Look = data.Look, Voice = data.Voice,
-		Doctrine = data.Doctrine, Roster = data.Roster, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
+		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
 end
 
 --- Loads every faction file. Returns how many were loaded.
@@ -48,5 +48,43 @@ function F.LoadAll()
 	end
 	return count
 end
+
+--- Makes a faction from plain words: `tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]`. The look is an infantry kind
+--- (combine, rebels, police, zombies, antlions), so a faction is those soldiers or creatures with the chosen doctrine and colour. Vehicle rows
+--- are added by editing the faction file (EXTENDING.md). The file is saved, and tw_factions <id> fields it.
+local function MakeFromWords(ply, _, args)
+	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
+	local id, name, look = Safe(args[1]), tostring(args[2] or ""):gsub("_", " "), args[3]
+	if id == "" or not look then print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
+	local roster = { { Provider = "soldier", Entry = look, Role = "line" } }
+	local color = args[5] and Color(Byte(args[5]), Byte(args[6]), Byte(args[7])) or Color(200, 200, 200)
+	local faction, why = F.Register({ Id = id, Name = name ~= "" and name:sub(1, 40) or id, Look = look, Doctrine = args[4] or "standard", Color = color, Roster = roster })
+	if not faction then print("[TW] faction not made: " .. tostring(why)) return end
+	F.Save(id)
+	print("[TW] faction " .. id .. " made and saved: " .. faction.Name .. " (" .. look .. ", " .. faction.Doctrine .. ")")
+end
+concommand.Add("tw_faction_make", MakeFromWords, nil, "Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]")
+
+--- Adds a roster row from plain words: `tw_faction_add <id> <provider> <entry> [role]`, e.g. a vehicle
+--- provider and one of its packs (the provider's Roster op). Re-registers and saves the faction; its other fields are kept.
+local function AddFromWords(ply, _, args)
+	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
+	local faction = F.Get(Safe(args[1]))
+	if not (faction and args[2] and args[3]) then print("[TW] usage: tw_faction_add <id> <provider> <entry> [role]") return end
+	if #faction.Roster >= F.MAX_ROSTER then print("[TW] faction " .. faction.Id .. " roster is full") return end
+	local def = {}
+	for key, value in pairs(faction) do def[key] = value end
+	def.Roster = {}
+	for i, row in ipairs(faction.Roster) do def.Roster[i] = row end
+	def.Roster[#def.Roster + 1] = { Provider = tostring(args[2]), Entry = tostring(args[3]), Role = args[4] }
+	local made, why = F.Register(def)
+	if not made then print("[TW] row not added: " .. tostring(why)) return end
+	F.Save(made.Id)
+	print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, args[2], args[3], #made.Roster))
+end
+concommand.Add("tw_faction_add", AddFromWords, nil, "Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
+concommand.Add("tw_faction_list", function()
+	for _, faction in ipairs(F.List) do print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
+end, nil, "List the registered factions.")
 
 if file and file.Find then F.LoadAll() end

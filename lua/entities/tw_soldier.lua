@@ -86,10 +86,17 @@ local function Watched(pos)
 end
 TW.SoldierWatched = Watched
 
+-- An archetype's "weapon": nothing to shoot (Shoot returns at once), and the animation set comes from the archetype itself.
+local ARCH_WEP = { Num = 0, Act = "melee", Dmg = 0, Gap = 1, Burst = 0, Spread = 0 }
+
 function ENT:Initialize()
+	local arch = self.TWArch and TW.Arch and TW.Arch.Get(self.TWArch) -- a creature (sh_arch.lua), or nil for a man with a gun
+	self.Arch = arch or false
 	self:SetModel(self.TWModel or "models/combine_soldier.mdl")
 	self:SetHealth(self.TWHealth or 50)
-	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72))
+	local bounds = arch and arch.Bounds
+	self:SetCollisionBounds(bounds and bounds[1] or Vector(-13, -13, 0), bounds and bounds[2] or Vector(13, 13, 72))
+	self.WalkSpeed, self.RunSpeed = arch and arch.Walk or 110, arch and arch.Run or 230
 	-- Aim pose parameters of this model (HL2 humans: aim_yaw, aim_pitch), with their ranges; -1 when it has none.
 	self.AimYaw, self.AimPitch = self:LookupPoseParameter("aim_yaw"), self:LookupPoseParameter("aim_pitch")
 	if self.AimYaw >= 0 then self.AimYawMin, self.AimYawMax = self:GetPoseParameterRange(self.AimYaw) end
@@ -104,7 +111,12 @@ function ENT:Initialize()
 	self.loco:SetDeceleration(900)
 	self.Rel = {}
 	self.NextScan, self.NextShot, self.BurstLeft, self.SpreadMul = 0, 0, 0, 1
-	self:SelectWeapon(self.TWWeapon or DEFAULT_WEAPON)
+	if arch then
+		self.Wep, self.WeaponClass = ARCH_WEP, "melee"
+		self:SetNW2String("TWWep", "")
+	else
+		self:SelectWeapon(self.TWWeapon or DEFAULT_WEAPON)
+	end
 	-- Standing in its stance from the first frame: until its first think (an idle soldier thinks twice a second) a new
 	-- soldier showed the model's reference T-pose.
 	local idle = self:PickAnims().idle
@@ -117,6 +129,7 @@ end
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
 function ENT:SetSchedule(sched)
 	if not self.TWGoalPos then return end
+	if self.Arch and IsValid(self.Enemy) then return end -- a creature with an enemy chases it; the squad's order waits
 	self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = self.TWGoalPos, sched == SCHED_FORCED_GO_RUN, true, sched
 end
 function ENT:IsCurrentSchedule(sched) return self.Goal ~= nil and self.TWSched == sched end
@@ -198,11 +211,13 @@ function ENT:Scan()
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
 			-- No spawn camping (tw_safe_zone): enemies still at home are targets only while they fight.
 			local soldierBase = aux[slot].Base
-			if TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+			if not entry.Burrowed and TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif kindOf == 1 then
 			local unit = entry
-			if unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
+			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
 				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
+		elseif kindOf == 4 then
+			if IsValid(entry) and TW.Foreign.Hostile[entry] then Add(entry, entry:GetPos()) end -- sv_foreign.lua
 		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not TW.IgnoresPlayer(entry) or TW.PlayerHostileTo(entry, base)) then
 			Add(entry, entry:GetPos())
 		end
@@ -247,8 +262,22 @@ local function Pick(me, items)
 	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
 	return items and items[#items] or ACT_IDLE
 end
+--- A creature's animations: the first activity in each list that its model has.
+local function ArchAnims(me)
+	local def = me.Arch.Anims
+	local function Choose(names)
+		local acts = {}
+		for _, name in ipairs(names) do if _G[name] then acts[#acts + 1] = _G[name] end end
+		return Pick(me, acts)
+	end
+	local run, walk = Choose(def.run), Choose(def.walk)
+	me.AnimSet = { run = run, walk = walk, runAim = run, walkAim = walk, idle = Choose(def.idle), angry = Choose(def.angry), fire = Choose(def.attack) }
+	return me.AnimSet
+end
+
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
+	if me.Arch then return ArchAnims(me) end
 	local kind = me.Wep and me.Wep.Act
 	local animTable = ANIMS[kind] or RIFLE
 	me.AnimSet = { run = Pick(me, animTable.run), walk = Pick(me, animTable.walk), runAim = Pick(me, animTable.runAim), walkAim = Pick(me, animTable.walkAim),
@@ -298,6 +327,83 @@ function ENT:Shoot(now)
 	end
 end
 
+-- Melee (creatures): run at the enemy, and strike when within reach. A creature's chase overrides the squad's order while it
+-- has an enemy (SetSchedule ignores orders then); the order resumes when the enemy is gone.
+local Strike = DamageInfo and DamageInfo() or nil
+-- Burrow (archetypes with Burrow): under the ground for Time s, out of sight and of every trace, then up on the walkable
+-- node nearest a spot short of the enemy. The squad's order and the chase resume once it is up.
+function ENT:Burrow(to, now)
+	local burrow = self.Arch.Burrow
+	self.BurrowAt, self.Burrowed = now + burrow.Gap, true
+	self:EmitSound("NPC_Antlion.BurrowIn")
+	self:SetNoDraw(true)
+	self:SetNotSolid(true)
+	timer.Simple(burrow.Time, function()
+		if not IsValid(self) then return end
+		local from = self:GetPos()
+		local short = to + (from - to):GetNormalized() * math.Rand(120, 260)
+		local nav = TW.Nav
+		local node = nav and nav.Ready and nav.Nearest(short)
+		self:SetPos((node and nav.Pos[node] or short) + Vector(0, 0, 4))
+		self:SetNoDraw(false)
+		self:SetNotSolid(false)
+		self.Burrowed = nil
+		self:EmitSound("NPC_Antlion.BurrowOut")
+		if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+	end)
+end
+
+function ENT:Melee(now)
+	local enemy, arch = self.Enemy, self.Arch
+	if not IsValid(enemy) or self.Burrowed then return end
+	local from, to = self:GetPos(), enemy:GetPos()
+	local burrow = arch.Burrow
+	if burrow and now >= (self.BurrowAt or 0) and from:DistToSqr(to) > burrow.Min * burrow.Min then return self:Burrow(to, now) end
+	local reach = arch.Range
+	local far = from:DistToSqr(to) > reach * reach
+	if not far and arch.Attack == "spit" then -- a spitter needs a clear line, else it keeps closing in
+		local tr = util.TraceLine({ start = self:WorldSpaceCenter(), endpos = enemy:WorldSpaceCenter(), filter = { self, enemy }, mask = MASK_SOLID_BRUSHONLY })
+		far = tr.Hit
+	end
+	if far then
+		if now >= (self.ChaseAt or 0) then
+			self.ChaseAt = now + 0.4
+			self.TWGoalPos = to
+			self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = to, true, true, SCHED_FORCED_GO_RUN
+		end
+		return
+	end
+	self.loco:FaceTowards(to)
+	if now < self.NextShot then return end
+	self.NextShot = now + arch.Gap * (0.85 + math_random() * 0.3)
+	local fire = AnimSet(self).fire
+	if fire then self:RestartGesture(fire) end
+	Strike:SetAttacker(self)
+	Strike:SetInflictor(self)
+	Strike:SetDamage(arch.Dmg)
+	Strike:SetDamageType(DMG_SLASH)
+	Strike:SetDamageForce((to - from):GetNormalized() * arch.Dmg * 30)
+	Strike:SetDamagePosition(enemy:WorldSpaceCenter())
+	enemy:TakeDamageInfo(Strike)
+	if (arch.Tracer or arch.Impact) and not self.TW_Far then self:Shot(arch, enemy) end
+	local sound = arch.Sound and arch.Sound.attack
+	if sound then self:EmitSound(sound) end
+end
+
+-- A ranged attack players can see: Arch.Tracer from the creature's chest to the target, Arch.Impact where it lands.
+local ShotFx -- one reused EffectData, made on the first shot
+function ENT:Shot(arch, enemy)
+	ShotFx = ShotFx or EffectData()
+	local hit = enemy:WorldSpaceCenter()
+	ShotFx:SetStart(self:WorldSpaceCenter() + self:GetForward() * 20)
+	ShotFx:SetOrigin(hit)
+	ShotFx:SetEntity(self)
+	ShotFx:SetScale(5000)
+	ShotFx:SetFlags(0)
+	if arch.Tracer then util.Effect(arch.Tracer, ShotFx, true, true) end
+	if arch.Impact then util.Effect(arch.Impact, ShotFx, true, true) end
+end
+
 function ENT:Think()
 	local now = CurTime()
 	if now >= self.NextScan then
@@ -312,7 +418,12 @@ function ENT:Think()
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
 	local nextOne = self.Goal and now or self.NextScan
 	if self.Enemy then
-		self:Shoot(now)
+		if self.Arch then
+			self:Melee(now)
+			if now + 0.15 < nextOne then nextOne = now + 0.15 end -- chase and strike at a steady pace
+		else
+			self:Shoot(now)
+		end
 		local shotAt = self.NextShot
 		if shotAt > now then
 			if shotAt < nextOne then nextOne = shotAt end
@@ -450,7 +561,7 @@ function ENT:BehaveUpdate()
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
-		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
+		loco:SetDesiredSpeed(self.GoalRun and self.RunSpeed or self.WalkSpeed)
 		self:NewGoalAnim(now)
 	end
 	if not self.TW_Far and now >= (self.MotionAt or 0) then

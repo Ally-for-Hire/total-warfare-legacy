@@ -41,6 +41,7 @@ end
 
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
+Shared("sh_arch.lua") -- creature archetypes on the soldier body
 Shared("sh_factions.lua") -- faction data (shipped factions name providers by string; resolved when asked)
 
 Server("sv_patches.lua")
@@ -74,6 +75,7 @@ for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_pla
 	DevServer(name)
 end
 DevShared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
 Server("sv_ground.lua")
@@ -90,6 +92,8 @@ Server("sv_unit_stall.lua")
 Server("sv_insert.lua")
 Server("sv_escort.lua")
 Server("sv_infantry.lua")
+Server("sv_medic.lua") -- squad medics heal (after sv_infantry.lua)
+Server("sv_infection.lua") -- the horde grows from its victims (after sv_infantry.lua)
 Server("sv_infantry_warmup.lua")
 Server("sv_infantry_brain.lua")
 Server("sv_infantry_ride.lua")
@@ -112,6 +116,7 @@ Server("sv_commander.lua")
 Server("sv_ledger.lua") -- the equipment ledger: results, prices, ranking (before sv_legion.lua, which prices through it)
 Server("sv_acf_ledger.lua") -- vehicles and squads feed the ledger
 Server("sv_trials.lua") -- fair trial schedules and evidence-weighted rankings
+Server("sv_carrier.lua") -- carries units that cannot move (the legion loads it)
 Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
 Server("sv_persist.lua")
@@ -140,6 +145,7 @@ DevServer("sv_debug_dev.lua")
 DevServer("sv_live.lua")
 DevServer("sv_live_cmd.lua")
 DevServer("sv_live_anim.lua")
+DevServer("sv_arena.lua")
 
 Client("cl_style.lua")
 Client("cl_territory.lua")

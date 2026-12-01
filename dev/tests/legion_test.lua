@@ -14,6 +14,7 @@ return function(check, root)
 	TW.Caps = {
 		MoveTo = function(unit, pos) unit.Went = pos return true end,
 		SetHostile = function(a, b) a.Foe = b b.Foe = a return true end,
+		Of = function(unit) return { Moves = not unit.Stuck } end,
 	}
 	TW.CV = { LegionCap = { GetInt = function() return 2 end } }
 	TW.BasesHostile = function(a, b) return a ~= b end
@@ -56,6 +57,24 @@ return function(check, root)
 	check(#legion.Of(zeds) == 1, "legion: dead units are dropped from the list")
 	legion.Clear(zeds)
 	check(legion.Units[zeds] == nil and made[1].Valid == false, "legion: a removed base's units are removed with it")
+
+	-- a unit that cannot move is removed and waits for a carrier; once known, later ones never spawn at the base
+	local loaded, learned = {}, {}
+	TW.Carrier = { Learn = function(key, moves) learned[key] = moves end, Immobile = function(key) return learned[key] == false end,
+		Load = function(b, provider, entry) loaded[#loaded + 1] = provider .. ":" .. entry end, Ready = function() return false end }
+	TW.Providers.Register("stuck", { Available = function() return true end, Has = function() return true end,
+		Spawn = function(entry) local u = { Valid = true, Stuck = true, Remove = function(self) self.Valid = false end } made[#made + 1] = u return u end })
+	TW.FactionData.Register({ Id = "rocks", Name = "Rocks", Color = { r = 1, g = 2, b = 3 }, Roster = { { Provider = "stuck", Entry = "rock" } } })
+	local rocks = Base("Rocks", 500)
+	now = 400
+	legion.Plan(rocks, nil, nil)
+	check(#legion.Of(rocks) == 0 and made[#made].Valid == false and loaded[1] == "stuck:rock" and learned["stuck:rock"] == false and rocks.Points == 460,
+		"legion: a unit that proves unable to move is removed from the base and waits for a carrier, its price paid")
+	local before = #made
+	now = 420
+	legion.Plan(rocks, nil, nil)
+	check(#made == before and #loaded == 2, "legion: once known immobile, an entry is never spawned at the base again; it goes straight onto the carrier's load")
+	TW.Carrier = nil
 
 	TW.Providers, TW.FactionData, TW.Caps, TW.CV, TW.BasesHostile, IsValid, CurTime, hook, Vector = saved.P, saved.F, saved.Caps, saved.CV, saved.BH, saved.IsValid, saved.CurTime, saved.hook, saved.Vector
 end

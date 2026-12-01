@@ -51,21 +51,38 @@ function L.Plan(base, focus, huntAt)
 	local now, list = CurTime(), L.Of(base)
 	local state = base.TWState
 	local row = rows[math.random(#rows)]
-	local price = TW.Ledger and TW.Ledger.Price(row.Provider .. ":" .. row.Entry, L.PRICE) or L.PRICE -- results move the price (sv_ledger.lua)
-	if #list + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= price * 2 and now >= (state.NextLegion or 0) then
-		local unit = TW.Providers.Get(row.Provider).Spawn(row.Entry, SpawnPoint(base))
+	local key = row.Provider .. ":" .. row.Entry
+	local price = TW.Ledger and TW.Ledger.Price(key, L.PRICE) or L.PRICE -- results move the price (sv_ledger.lua)
+	local carrier = TW.Carrier
+	local waiting = carrier and #(state.CarrierLoad or {}) or 0
+	if #list + waiting + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= price * 2 and now >= (state.NextLegion or 0) then
 		state.NextLegion = now + L.SPAWN_EVERY
-		if IsValid(unit) then
-			unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry = base, true, row.Provider, row.Entry
-			list[#list + 1] = unit
+		if carrier and carrier.Immobile(key) then
+			-- known not to move: it waits for a carrier instead of standing at the base (sv_carrier.lua)
 			base:SetPoints(base:GetPoints() - price)
-			L.Provoke(unit, base)
-			hook.Run("TW_LegionFielded", unit)
-			if not state.LegionLogged then state.LegionLogged = true print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
+			carrier.Load(base, row.Provider, row.Entry)
+		else
+			local unit = TW.Providers.Get(row.Provider).Spawn(row.Entry, SpawnPoint(base))
+			if IsValid(unit) then
+				local moves = TW.Caps.Of(unit).Moves
+				if carrier then carrier.Learn(key, moves) end
+				base:SetPoints(base:GetPoints() - price)
+				if carrier and not moves then
+					unit:Remove() -- the first of its kind proved it cannot travel: it goes by carrier like the rest
+					carrier.Load(base, row.Provider, row.Entry)
+				else
+					unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry = base, true, row.Provider, row.Entry
+					list[#list + 1] = unit
+					L.Provoke(unit, base)
+					hook.Run("TW_LegionFielded", unit)
+				end
+				if not state.LegionLogged then state.LegionLogged = true print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
+			end
 		end
 	end
 	local target = focus and focus.GetPos and focus:GetPos() or huntAt
 	state.LegionTarget = target -- markers (sv_farfight.lua) march to it
+	if carrier and target and carrier.Ready(base, now) then carrier.Launch(base, target, now) end
 	if now < (state.LegionOrderAt or 0) then return end
 	state.LegionOrderAt = now + L.ORDER_EVERY
 	if not target then return end

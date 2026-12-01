@@ -8,10 +8,10 @@ return function(check, root)
 	local ok, order = true, {}
 	for i, k in ipairs(list) do
 		if not (k.Id and k.Label and inf.Kinds[k.Id]) then ok = false end
-		order[i] = k.Id
+		if not inf.Kinds[k.Id].Swarm then order[#order + 1] = k.Id end -- creatures are never taken in turn by a base
 	end
 	check(ok, "kinds: every listed kind has a label and spawn data (Inf.Kinds)")
-	check(table.concat(inf.KindOrder, " ") == table.concat(order, " "), "kinds: the server's kind order is the list's")
+	check(table.concat(inf.KindOrder, " ") == table.concat(order, " "), "kinds: the server's kind order is the list's human kinds (creature kinds are chosen by faction)")
 	local menu = io.open(root .. "lua/tw/cl_menu.lua"):read("*a")
 	check(not menu:find('"combine"', 1, true) and menu:find("TW.InfantryKinds", 1, true), "kinds: the menu builds its infantry choices from the list")
 end

@@ -32,6 +32,7 @@ when it is out of date).
 | `tw_enabled` | 1 | 0 - 1 | Master switch for TW NPC bases (0 pauses all AI and production). | lua/tw/sh_config.lua |
 | `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
 | `tw_factions` |  |  | Factions new bases become, in order, comma separated (ids). Empty = the shipped order. | lua/tw/sh_factions.lua |
+| `tw_foreign` | 1 |  | TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs). | lua/tw/sv_foreign.lua |
 | `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
 | `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
 | `tw_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = TW's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/tw/sh_config.lua |
@@ -89,6 +90,9 @@ when it is out of date).
 |---|---|---|
 | `tw_ai_insert` | Give the ACF vehicle you are aiming at to the TW AI of your side. | lua/tw/sv_insert.lua |
 | `tw_ai_recall` | Take back every vehicle you gave to the TW AI. | lua/tw/sv_insert.lua |
+| `tw_arena` | Dev: two squads of the named kinds fight in front of the first player. | lua/tw/dev/sv_arena.lua |
+| `tw_arena_clear` | Dev: remove the arena's bases and squads. | lua/tw/dev/sv_arena.lua |
+| `tw_arena_status` | Dev: living soldiers by kind (men, then creature archetypes), and built cover by model. | lua/tw/dev/sv_arena.lua |
 | `tw_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/tw/cl_ambience.lua |
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
@@ -119,6 +123,10 @@ when it is out of date).
 | `tw_debug_water` | Debug (superadmins): tw_debug_water [x y z] | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_why` | Debug (superadmins): tw_debug_why <id\|look> | lua/tw/sv_debug_cmd.lua |
 | `tw_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/tw/sv_insert.lua |
+| `tw_faction_add` | Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role] | lua/tw/sv_faction_files.lua |
+| `tw_faction_list` | List the registered factions. | lua/tw/sv_faction_files.lua |
+| `tw_faction_make` | Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b] | lua/tw/sv_faction_files.lua |
+| `tw_faction_vehicles` | Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
 | `tw_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/tw_live/cl_classab.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/tw_live/fps_<tag>.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/tw_live/cl_phases.json). | lua/tw/dev/cl_live.lua |
@@ -137,7 +145,7 @@ when it is out of date).
 | `tw_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
 | `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
 | `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
-| `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. | lua/tw/sv_war.lua |
+| `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. 'tw_war_start one' places one army near you that takes the map alone (add more with the menu's Add side). | lua/tw/sv_war.lua |
 
 ## Hooks TW fires
 
@@ -155,7 +163,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_AssaultLaunched` | lua/tw/sv_assault.lua |
 | `TW_BaseChanged` | lua/entities/tw_base/init.lua |
 | `TW_BaseRemoved` | lua/entities/tw_base/init.lua |
-| `TW_LegionFielded` | lua/tw/sv_legion.lua |
+| `TW_LegionFielded` | lua/tw/sv_carrier.lua, lua/tw/sv_legion.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |
 | `TW_RegionLost` | lua/tw/sv_regions.lua |
@@ -204,6 +212,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript tw/dev/smoke_features.lua` on the server. |
 | `lua/tw/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |
 | `lua/tw/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/tw/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
+| `lua/tw/dev/sv_arena.lua` | Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two forces (squads of at most 12) of the named infantry kinds (combine,... |
 | `lua/tw/dev/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the TW chassis standard in dev/docs/ARSENAL.md. |
 | `lua/tw/dev/sv_debug_dev.lua` | TW developer debug commands (dev only; lua/tw/dev is never shipped): per-task garbage (tw_debug_alloc), TW's retained memory (tw_debug_mem) and... |
 | `lua/tw/dev/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |
@@ -219,6 +228,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
 | `lua/tw/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
 | `lua/tw/licenses.lua` | Licence texts. |
+| `lua/tw/sh_arch.lua` | Archetypes: what a TW soldier body can be besides a man with a gun. |
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/tw/sh_factions.lua` | Faction data: a faction is a table, not code. |
@@ -235,6 +245,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/tw/sv_campaign.lua` | Campaign: the war carries over map sessions. |
 | `lua/tw/sv_caps.lua` | Capabilities: what a spawned unit of an unknown mod can be made to do, found by looking at the entity, never by knowing the mod. |
+| `lua/tw/sv_carrier.lua` | Carriers: units that cannot move on their own (a provider entry whose entities offer no way to be sent anywhere, sv_caps.lua) arrive by a visible... |
 | `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/tw/sv_chips.lua` | Chip stripping. |
 | `lua/tw/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
@@ -249,6 +260,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
 | `lua/tw/sv_farfight.lua` | Two levels of simulation for the legion (sv_legion.lua). |
 | `lua/tw/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
+| `lua/tw/sv_foreign.lua` | Foreign fighters: NPCs and NextBots that are not TW's own (a map's zombies, a zombie-survival wave, anything spawned from the spawn menu). |
 | `lua/tw/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
 | `lua/tw/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
 | `lua/tw/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
@@ -267,10 +279,12 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by TW. |
 | `lua/tw/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: TW vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/tw/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
+| `lua/tw/sv_infection.lua` | Infection: the zombie horde grows from its victims. |
 | `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
 | `lua/tw/sv_ledger.lua` | The equipment ledger: every roster entry (key "provider:entry") keeps a record, overall and per map: fielded, lost, the value of what it destroyed... |
 | `lua/tw/sv_legion.lua` | The legion: units a base fields from any provider that is neither our soldiers nor the vehicle mod (a spawn-menu NPC pack, later dupes and vehicle... |
+| `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
 | `lua/tw/sv_migrate.lua` | One-time carry-over from PB NPC Bases: the mod became Total Warfare and its data folders became tw_bases and tw. |
 | `lua/tw/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/tw/sv_net.lua` | TW Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |

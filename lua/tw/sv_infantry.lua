@@ -23,8 +23,24 @@ Inf.Kinds = {
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
+-- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path, or a function returning one) and Health
+-- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body
+-- (sh_arch.lua) fighting beside the men. Combine squads lead with an
+-- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
+-- Cover each kind's engineers build (sv_fort.lua), in turn along a wall; a kind without Cover builds the plain barrier.
+Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl", "models/props_combine/combine_barricade_med02a.mdl", "models/props_combine/combine_barricade_med03a.mdl" }
+Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
+Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
+	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 }, [6] = { Name = "hunter", Arch = "hunter" } }
+Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = function() return string.format("models/humans/group03m/male_0%d.mdl", math.random(1, 9)) end, Medic = true } }
+-- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
+-- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
+Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5 }
+Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60, SquadMult = 2 }
 Inf.KindOrder = {}
-for i, kind in ipairs(TW.InfantryKinds) do Inf.KindOrder[i] = kind.Id end
+for _, kind in ipairs(TW.InfantryKinds) do
+	if not Inf.Kinds[kind.Id].Swarm then Inf.KindOrder[#Inf.KindOrder + 1] = kind.Id end -- bases take the three human looks in turn
+end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is optional: with it, anti-armour soldiers of the HL2 NPC engine carry its
 -- launchers. Without it infantry carry plain HL2 weapons and AT soldiers fire TW's own guided missile from the HL2 RPG;
@@ -84,6 +100,7 @@ local function RelateAll(npc, base)
 		end
 	end)
 	for _, ply in ipairs(player.GetAll()) do Relate(npc, ply, TW.PlayerHostileTo(ply, base)) end
+	if TW.Foreign then TW.Foreign.RelateSoldier(npc) end -- hostile NPCs that are not TW's (sv_foreign.lua)
 end
 Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
@@ -102,10 +119,68 @@ end)
 
 -- Spawning -------------------------------------------------------------------------------------
 
+-- A faction's own troops (its file's Troops block): a base kind (Base, default the faction's Look) with any of these
+-- replaced. Files are untrusted: lists are capped, numbers clamped, strings only; an archetype name in Weapons or a
+-- Special's Arch makes that slot a creature body (sh_arch.lua), so a faction can mix men and creatures.
+local TROOP_MAX = 16
+local function Strings(list, suffix)
+	if type(list) ~= "table" then return nil end
+	local out = {}
+	for _, value in ipairs(list) do
+		if type(value) == "string" and #value <= 128 and (not suffix or value:sub(-#suffix) == suffix) then out[#out + 1] = value end
+		if #out >= TROOP_MAX then break end
+	end
+	return #out > 0 and out or nil
+end
+local function Num(value, lo, hi) value = tonumber(value) return value and math.Clamp(value, lo, hi) or nil end
+
+--- Registers infantry kind Id as kind Troops.Base (or Fallback) with Troops' fields replaced. Returns Id, or nil and why.
+function Inf.DeriveKind(id, troops, fallback)
+	local baseId = type(troops.Base) == "string" and troops.Base or fallback or "combine"
+	local base = Inf.Kinds[baseId]
+	if not base then return nil, "no infantry kind " .. baseId end
+	local kind = {}
+	for key, value in pairs(base) do kind[key] = value end
+	kind.Base = base.Base or baseId
+	kind.Weapons = Strings(troops.Weapons) or base.Weapons
+	kind.Cover = Strings(troops.Cover, ".mdl") or base.Cover
+	kind.Models = Strings(troops.Models, ".mdl") or base.Models
+	kind.Health = Num(troops.Health, 1, 5000) or base.Health
+	kind.SquadMult = Num(troops.SquadMult, 0.5, 3) or base.SquadMult
+	if type(troops.Swarm) == "boolean" then kind.Swarm = troops.Swarm or nil end
+	if type(troops.Special) == "table" then
+		kind.Special = {}
+		for slot, spec in pairs(troops.Special) do
+			slot = math.floor(tonumber(slot) or 0)
+			if slot >= 1 and slot <= TROOP_MAX and type(spec) == "table" then
+				kind.Special[slot] = { Name = type(spec.Name) == "string" and spec.Name:sub(1, 32) or nil,
+					Model = type(spec.Model) == "string" and spec.Model:sub(-4) == ".mdl" and spec.Model or nil,
+					Arch = type(spec.Arch) == "string" and spec.Arch or nil, Medic = spec.Medic == true or nil, Health = Num(spec.Health, 0.1, 10) }
+			end
+		end
+	end
+	Inf.Kinds[id] = kind
+	return id
+end
+
+--- The infantry kind of a faction with its own Troops, derived on first use and again when the faction is replaced.
+function Inf.FactionKind(faction)
+	local id = "faction_" .. faction.Id
+	local kind = Inf.Kinds[id]
+	if kind and kind.Source == faction.Troops then return id end
+	if not Inf.DeriveKind(id, faction.Troops, Inf.Kinds[faction.Look] and faction.Look) then return nil end
+	Inf.Kinds[id].Source = faction.Troops
+	return id
+end
+
 function Inf.KindFor(base)
 	local kind = base.GetInfantryKind and base:GetInfantryKind() or ""
 	if Inf.Kinds[kind] then return kind end
 	local faction = TW.FactionData and base.GetFactionName and TW.FactionData.ByName(base:GetFactionName())
+	if faction and faction.Troops then
+		local own = Inf.FactionKind(faction)
+		if own then return own end
+	end
 	if faction and Inf.Kinds[faction.Look] then return faction.Look end -- a faction's own look (sh_factions.lua)
 	local idx = 0
 	for i, activeBase in ipairs(TW.ActiveBases()) do if activeBase == base then idx = i end end
@@ -211,37 +286,55 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	local bot = Inf.UseBots()
 	local npc = ents.Create(bot and "tw_soldier" or kindDef.Class)
 	if not IsValid(npc) then return end
+	local arch = TW.Arch and TW.Arch.Get(weapon) -- creature kinds name archetypes; a specialist slot may too (Special.Arch)
 	npc:SetPos(pos)
 	npc:SetKeyValue("squadname", squadName)
 	npc:SetKeyValue("spawnflags", tostring(Inf.SOLDIER_FLAGS))
 	for key, value in pairs(kindDef.KeyValues or {}) do npc:SetKeyValue(key, value) end
 	npc:SetKeyValue("additionalequipment", weapon)
-	if bot then npc.TWModel, npc.TWHealth, npc.TWWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), kindDef.Health, weapon end
+	if arch then
+		npc.TWArch, npc.TWModel, npc.TWHealth = weapon, arch.Models[math.random(#arch.Models)], arch.Health
+	elseif bot then
+		local models = kindDef.Models
+		local model = models and models[math.random(#models)] or (BOT_MODELS[kind] or BOT_MODELS[kindDef.Base] or BOT_MODELS.combine)()
+		npc.TWModel, npc.TWHealth, npc.TWWeapon = model, kindDef.Health, weapon
+	end
 	Inf.ShimOwner(npc)
 	return npc
 end
 
-local function SpawnSoldier(squad, kind, pos, slot)
+local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	local kindDef = Inf.Kinds[kind]
-	local weapon = kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1]
-	local atValue = slot <= Inf.ATCount(squad)
+	local weapon = chosen or kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1] -- chosen: an archetype or weapon by name
+	local atValue = not kindDef.Swarm and slot <= Inf.ATCount(squad)
+	local specials = not chosen and not atValue and kindDef.Special
+	local special = specials and (specials[slot] or specials[(slot - 1) % #kindDef.Weapons + 1]) or nil -- the exact slot first: one-off specialists
+	local body = special and special.Arch and TW.Arch and TW.Arch.Get(special.Arch)
+	if body and Inf.UseBots() and (not (util and util.IsValidModel) or util.IsValidModel(body.Models[1])) then weapon = special.Arch end -- a body whose content is missing stays a soldier
+	local arch = TW.Arch and TW.Arch.Get(weapon)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and TW
 	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
 	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)
 	if not npc then return end
+	if special and not special.Arch and Inf.UseBots() then
+		local model = special.Model
+		npc.TWModel = isfunction(model) and model() or model or npc.TWModel
+		npc.TW_Medic = special.Medic or nil
+	end
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
 	npc:Spawn()
 	npc:Activate()
 	if atValue then Inf.ArmAT(npc, 2) end
-	npc:SetHealth(kindDef.Health)
-	npc:SetMaxHealth(kindDef.Health)
+	local health = arch and arch.Health or math.floor(kindDef.Health * (special and special.Health or 1))
+	npc:SetHealth(health)
+	npc:SetMaxHealth(health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.TW_Squad = squad
 	npc.TW_ShieldUntil = CurTime() + TW.CV.SafeZoneTime:GetFloat() -- spawn protection (TW.SoldierShielded)
 	npc.TW_Base = squad.Base
-	npc.TW_Range = Inf.WeaponRange(npc.TW_AT and "at" or weapon)
+	npc.TW_Range = arch and arch.View or Inf.WeaponRange(npc.TW_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.TW_Range) end
 	npc:SetNWBool("TW_Inf", true) -- clients cap this soldier's client-side corpse (tw_soldier.lua, client block)
 	npc:CallOnRemove("TW_Squad", function(ent) Inf.OnMemberGone(ent) end)
@@ -257,13 +350,15 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt())
+	if not count then size = math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5) end -- a horde wins by numbers
 	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "tw_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
 		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role }
+	squad.Swarm = Inf.Kinds[squad.Kind].Swarm or nil
 	local intel = TW.Intel and TW.Intel.For and TW.Intel.For(base)
-	Inf.ComposeAT(squad, intel and TW.ATAim.ThreatMix(intel:Threats(CurTime()))) -- nil mix: compose on first contact
+	if not squad.Swarm then Inf.ComposeAT(squad, intel and TW.ATAim.ThreatMix(intel:Threats(CurTime()))) end -- nil mix: compose on first contact
 
 	-- In front of the base; where that is walled in (a room), around the walkable node nearest the base.
 	local centers = { atPos or base:GetPos() + base:GetForward() * 220 }
@@ -283,15 +378,28 @@ function Inf.SpawnSquad(base, atPos, role, count)
 		if npc then squad.Members[#squad.Members + 1] = npc end
 	end
 	if #squad.Members == 0 then return end
-	squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
-	squad.Officer.TW_Officer = true
-	if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+	if not squad.Swarm then
+		squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
+		squad.Officer.TW_Officer = true
+		if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+	end
 	squad.Size, squad.Price = #squad.Members, role == "at" and TW.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
 	for _, member in ipairs(squad.Members) do RelateAll(member, base) end
 	hook.Run("TW_SquadSpawned", squad)
 	return squad
+end
+
+--- Adds one member with Weapon (an archetype name for creature kinds) at Pos to a living squad, within the NPC cap.
+--- Returns it, or nil (the squad is gone, the cap is reached, or it could not spawn). Infection uses it (sv_infection.lua).
+function Inf.AddMember(squad, weapon, pos)
+	if not (squad and IsValid(squad.Base) and #squad.Members > 0) or Inf.NPCCount() >= Inf.NPCCap() then return end
+	local npc = SpawnSoldier(squad, squad.Kind, pos, #squad.Members + 1, weapon)
+	if not npc then return end
+	squad.Members[#squad.Members + 1] = npc
+	RelateAll(npc, squad.Base)
+	return npc
 end
 
 function Inf.OnMemberGone(npc)
@@ -433,7 +541,7 @@ function Inf.Produce(base, squads, now)
 	local rifleCap = Inf.RifleCap(base)
 	local warAT = base.TWState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
 	local role, price
-	if teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+	if not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
 	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * 2 then
 		role, price = "rifle", SQUAD_PRICE

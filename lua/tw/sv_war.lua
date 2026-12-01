@@ -126,8 +126,9 @@ end
 concommand.Add("tw_war_start", function(ply, _, args)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
 	if not IsValid(host) or not TW.Allowed(ply, "edit") then return end
+	if args[1] == "one" then return War.Start(host, { add = true, here = true }) end -- one army near the host, to take the map alone
 	War.Start(host, { sides = 2, battle = args[1] == "battle" })
-end, nil, "Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once.")
+end, nil, "Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. 'tw_war_start one' places one army near you that takes the map alone (add more with the menu's Add side).")
 
 concommand.Add("tw_war_end", function(ply, _, args)
 	local all = args[1] == "all"

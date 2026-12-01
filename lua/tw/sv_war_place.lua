@@ -274,6 +274,8 @@ local function Place(ply, count, add, useNav, mapWide)
 			center = Vector(centerX, centerY, here.z)
 			wantedSpots = NC.WantPoints(centerX, centerY, count == 2 and yaw + 90 or yaw, count, spacing / 2)
 		end
+	elseif #existing == 0 then
+		wantedSpots = { { x = here.x, y = here.y } } -- the first army of all: where the player aims
 	elseif #existing == 1 then
 		local anchorPos = existing[1]:GetPos()
 		local offsetX, offsetY = here.x - anchorPos.x, here.y - anchorPos.y

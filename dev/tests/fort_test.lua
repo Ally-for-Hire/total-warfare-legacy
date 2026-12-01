@@ -14,6 +14,10 @@ return function(check, root)
 	check(fValue.Want(0, fValue.PER_CELL, fValue.COST + fValue.RESERVE, 100, 0) and not fValue.Want(0, fValue.PER_CELL, fValue.COST + fValue.RESERVE - 1, 100, 0),
 		"fort: a side builds only from supply it can spare")
 	check(not fValue.Want(fValue.PER_CELL, fValue.PER_CELL, 9999, 100, 0) and not fValue.Want(0, fValue.PER_CELL, 9999, 100, 200), "fort: up to its cap, one piece per interval")
+	local kit = { Cover = { "a.mdl", "b.mdl" } }
+	check(fValue.CoverModel(kit, 1) == "a.mdl" and fValue.CoverModel(kit, 2) == "b.mdl" and fValue.CoverModel(kit, 3) == "a.mdl", "fort: a kind's cover models take turns along the wall")
+	check(fValue.CoverModel(nil, 1) == fValue.MODEL and fValue.CoverModel({}, 2) == fValue.MODEL, "fort: a kind without cover builds the plain barrier")
+	check(fValue.CoverModel(kit, 1, function(m) return m ~= "a.mdl" end) == fValue.MODEL, "fort: a cover model that is not installed falls back to the plain barrier")
 
 	sValue.Screens = {}
 	local piece = { Valid = true }
