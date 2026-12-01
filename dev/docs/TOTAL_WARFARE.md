@@ -64,13 +64,16 @@ it spawns, it is hostile to the other faction, it holds ground by standing on it
 (the things it can field, with a name, an icon and capabilities), `Spawn(entry, pos, side)` returning a Unit, and
 `Remove(unit)`. Planned providers, in order of value:
 
-1. `hl2`: every stock NPC, armed from the stock NPC weapon list. No dependencies. **This becomes the default game.**
-2. `spawnmenu`: anything in the spawn menu's NPC list. One provider should cover most NPC packs, because packs add
+1. `soldier`: **our own infantry engine** (`tw_soldier`, formerly `pb_soldier`): cheap, fully controlled, client-side
+   corpses, our nav, our brains. No dependencies. **This is the default game and the only infantry in the shipped
+   factions (owner addendum, 2026-11-30: "use our infantry engines, not hl2 npcs").** Stock HL2 NPC classes are not
+   used for infantry; they stay reachable only as ordinary `spawnmenu` entries like any other mod's NPCs.
+2. `spawnmenu`: anything in the spawn menu's NPC list (stock HL2 classes included, as third-party-style entries). One provider should cover most NPC packs, because packs add
    themselves to that list so players can spawn them **(verify: VJ Base, ZBase, DrGBase all register there, and what
    each needs for hostility: engine NPCs take `AddEntityRelationship`, NextBots do not)**.
 3. `acf`: today's whole vehicle stack (paste, AIO driver, guards, autotest, missiles) moved behind the contract
    unchanged. The best-supported provider: every capability, plus `Design`.
-4. `soldier`: our own `pb_soldier` NextBot (cheap, fully controlled, client-side corpses) for mass infantry.
+4. (reserved: the soldier provider is entry 1.)
 5. Vehicle mods with their own AI: LVS vehicles can drive and fight by themselves on a team **(verify the AI and team
    API)**; simfphys and Glide later if wanted.
 6. `dupe`: any AdvDupe2 contraption as a static emplacement (turrets, bunkers, a player's base).
@@ -82,14 +85,14 @@ is optional polish; the mod works without it.
 
 ```lua
 { Id = "combine", Name = "Combine Overwatch", Look = "combine", Voice = "overwatch",
-  Roster = { { Provider = "hl2", Entry = "npc_combine_s", Role = "line" },
-             { Provider = "hl2", Entry = "npc_hunter",    Role = "heavy" },
+  Roster = { { Provider = "soldier", Entry = "rifleman", Role = "line" },
+             { Provider = "soldier", Entry = "heavy",    Role = "heavy" },
              { Provider = "acf", Entry = "player:my_mbt", Role = "armor" } },
   Doctrine = "standard", UnitType = "combined" }
 ```
 
 `Role` is how the general understands an entry (line, assault, heavy, armor, support, scout, air, static). Shipped
-factions use only HL2 content: Combine Overwatch, Resistance, Antlion hive, Zombie horde. A faction builder in the menu
+factions are HL2 in look and voice but fielded by our soldier engine (models, gear and sounds from stock HL2): Combine Overwatch, Resistance, and later hives and hordes as soldier kinds. A faction builder in the menu
 lets a player tick entries from any provider, so "Combine with my tanks against the Clone Army pack" is two minutes of
 clicking. `FACTIONS.md`'s unit types, tells and research attach here as fields of the faction.
 
@@ -163,6 +166,33 @@ placeholder art, no default Derma showing anywhere. A written style guide (`dev/
 sound list, do and do not, with screenshots) comes before any of it is drawn, and each phase's new UI is built to it,
 so the final polish pass is small.
 
+### 6.1 Addendum: what GTA VI teaches, and "ported, not modded"
+
+Owner, 2026-11-30: "clearly half-life, but refined, improved ... i specifically do not want anything gmod there, it
+should feel ported." Research on how GTA VI keeps being unmistakably GTA while looking new (secondary sources; the
+last two lines are our inference, not sourced):
+
+1. **Keep the signature, modernise around it.** Name the few things that make it Half-Life 2 (the HEV amber and its
+   typeface, Combine cold blue and glyphs, the lambda, grit and concrete, dispatch voices) and never touch them; raise
+   everything else (motion, sound, density, finish).
+2. **The HUD recedes.** Show only what changed; the world carries information (hold-until-change already says this).
+3. **Diegetic first.** Status lives in the suit, on the Overwatch display, on a radio, on a wall, not in floating
+   rectangles.
+4. **Stylise over photoreal.** One locked palette and type scale per faction beats realism.
+5. **Fidelity through systems, not assets.** Reactive audio (distance, occlusion, state-driven stingers), crowds that
+   behave, consistent responses, so it feels alive with stock content.
+6. **Branded specific density.** Fake in-world brands and signage (Civil Protection posters, ration tickets, lambda
+   graffiti), so the place has a place.
+7. **One tonal identity** in music and voice, fixed per faction.
+8. *(inference)* **"Ported, not modded" means one signature set on every surface:** the main menu, errors, loading,
+   spawn lists, the settings panel. No Derma look, no stock spawnmenu look, no "[TW]" console tone, no GMod
+   vocabulary in text a player reads (say squad, sector, dispatch; not entity, addon, convar).
+9. *(inference)* Accessibility options (text size, colour-blind palettes, reduced motion, subtitles for dispatch) are
+   part of the finish, not an extra.
+
+Consequence for the plan: `STYLE_HL2.md` (phase 1) carries these as hard rules, and phase 5 adds an audit step: every
+screen a player can open is checked against "could this be a screenshot of a standalone Half-Life 2 game?"
+
 ## 7. Phases
 
 Each phase ends in something playable and a gate that could fail. Live runs stay at one minute, fail-fast.
@@ -170,7 +200,7 @@ Each phase ends in something playable and a gate that could fail. Live runs stay
 | # | Phase | Delivers | Gate |
 | --- | --- | --- | --- |
 | 0 | **Foundation** | Rename to Total Warfare (`TW`, `tw_`, folder, addon.json) by script; split into engine / providers / factions folders; Unit and Provider contracts; ACF and `pb_soldier` moved behind them. No behaviour change. | Full gate passes; a 60 s war matches `41220be`'s; the engine folder contains no "ACF" |
-| 1 | **Factions and stock HL2** | Faction files; `hl2` provider; Combine against Resistance with only stock NPCs; faction replaces "base colour" everywhere; style guide written | A war runs with ACF **not installed**, on three maps of different kinds, no errors |
+| 1 | **Factions and the soldier provider** | Faction files; the `soldier` provider as default; Combine against Resistance fielded by our infantry with HL2 models, gear and voices; faction replaces "base colour" everywhere; style guide written | A war runs with ACF **not installed**, on three maps of different kinds, no errors |
 | 2 | **Any mod** | `spawnmenu` provider, capability detection, carriers for units that cannot path, faction builder menu, a compatibility report ("this pack: spawns yes, moves no, hostile yes"), first adapters | Three popular third-party packs each field and fight at the bottom rung or better, untouched |
 | 3 | **Scale** | Per-provider budgets; far-fight simulation; spectator view | A 300+ unit war holds the server tick budget; a far fight's result falls inside what real fights of the same forces produce |
 | 4 | **Proving ground** | Ledger, result-driven prices, trials, ACF assign / designed-from / credit, debrief | Two known-unequal designs rank correctly in a trial; a deliberately overpowered entry prices itself up |
@@ -208,5 +238,5 @@ slot in after phase 4, when factions and the ledger exist to carry them.
 | D1 | Far fights resolved from measured strengths (section 4) | Yes, in phase 3; visible fights always real |
 | D2 | Carriers deliver units that cannot path on a map | Yes, only for those units |
 | D3 | Same repository renamed, or a fresh one | Same repository, renamed in phase 0: history and tests come along |
-| D4 | Default game without ACF installed | Yes: stock HL2 is the default, ACF is the best provider, not a requirement |
+| D4 | Default game without ACF installed | Yes: our infantry engine with HL2 look is the default, ACF is the best provider, not a requirement. **Amended 2026-11-30: infantry is `tw_soldier`, never HL2 NPCs.** |
 | D5 | Where the repository lives (it has no remote today) | A private GitHub repository before phase 0, so the redesign is backed up |
