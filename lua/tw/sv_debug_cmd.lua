@@ -150,6 +150,9 @@ Command("tw_debug_base", "[name|index]", function(ply, args)
 			local squads = TW.Infantry and TW.Infantry.ForBase and Safe(TW.Infantry.ForBase, base) or {}
 			local pos = Safe(base.GetPos, base)
 			Reply(ply, fmt("  at %s", pos and fmt("%d,%d,%d", pos.x, pos.y, pos.z) or "?"))
+			local allowed = 0
+			for _ in pairs(baseState.Roster or {}) do allowed = allowed + 1 end
+			Reply(ply, fmt("  vehicles it may buy: %s", allowed > 0 and (allowed .. " chosen (its roster)") or "the whole library"))
 			Reply(ply, fmt("  squads %d | queued pastes %d | last spawn error: %s%s", #squads, TW.Vehicles and Safe(TW.Vehicles.QueuedFor, base) or 0,
 				tostring(baseState.LastError or "none"), (baseState.BackoffUntil or 0) > CurTime() and fmt(" (backing off %.0f s)", baseState.BackoffUntil - CurTime()) or ""))
 			PrintEvents(ply, { Kinds = { plan = true, purchase = true, capture = true, lost = true, spawn = true }, Base = tostring(Dbg.BaseName(base)):lower(), Last = 6 }, "  recent plan/purchase/zone events")
