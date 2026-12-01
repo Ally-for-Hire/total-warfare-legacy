@@ -902,6 +902,38 @@ Probes.depress = function()
 	end)
 end
 
+Probes.settle = function()
+	-- H23: a walking soldier and (if any) a rider turned like a physgun turns them; 1 s later (nothing else levels them),
+	-- then through the real PhysgunDrop hook: upright, the rider back on his seat facing as he boarded.
+	local walker, rider
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		if soldier.TW_Ride then rider = rider or soldier else walker = walker or soldier end
+	end
+	local function Show(tag, ent)
+		if not IsValid(ent) then return end
+		local a, l = ent:GetAngles(), ent:GetLocalAngles()
+		MsgN(string.format("[TW-settle] %s %s ang %.0f %.0f %.0f local %.0f %.0f %.0f", tag, ent.TW_Ride and "rider" or "walker", a.p, a.y, a.r, l.p, l.y, l.r))
+	end
+	local ply = player.GetHumans()[1] or NULL
+	for _, ent in ipairs({ walker, rider }) do
+		if IsValid(ent) then
+			ent:SetAngles(ent:GetAngles() + Angle(60, 90, -45))
+			Show("held", ent)
+		end
+	end
+	if not rider then MsgN("[TW-settle] no rider right now") end
+	timer.Simple(1, function()
+		for _, ent in ipairs({ walker, rider }) do
+			if IsValid(ent) then
+				Show("1 s later", ent)
+				hook.Run("PhysgunDrop", ply, ent)
+				Show("dropped", ent)
+				if ent.TW_RideAt then MsgN(string.format("[TW-settle] seat %.0f from where he boarded, yaw wanted %.0f", ent:GetLocalPos():Distance(ent.TW_RideAt), ent.TW_RideYaw or -1)) end
+			end
+		end
+	end)
+end
+
 Probes.seatview = function()
 	-- The first human seated in a pod where they stand: after 3 s (two sight scans), the soldiers 2500-5000 u away that
 	-- animate and those frozen (TW_Far), then the human is set back on foot (H20: no animations seen from a vehicle).

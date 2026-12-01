@@ -54,8 +54,10 @@ function Inf.Mount(squad, unit)
 			member.TW_RideMT = member:GetMoveType()
 			member:SetMoveType(MOVETYPE_NONE or 0)
 			member:SetParent(baseplate)
-			member:SetLocalPos(baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))))
-			member:SetLocalAngles(Angle(0, member:GetLocalAngles().y, 0))
+			local seat, yaw = baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))), member:GetLocalAngles().y
+			member:SetLocalPos(seat)
+			member:SetLocalAngles(Angle(0, yaw, 0))
+			member.TW_RideAt, member.TW_RideYaw = seat, yaw -- his seat (Inf.Settle)
 			member.TW_Ride = unit
 			squad.Riding = true
 		end
@@ -272,6 +274,18 @@ timer.Create("TW_CrewHome", 3, 0, function()
 	end
 end)
 
+--- Puts a soldier the physgun let go of back the way he belongs: a rider on his seat facing as he boarded, anyone else
+--- upright on his own yaw (the physgun turns a body any way and nothing else ever levels it).
+function Inf.Settle(member)
+	if member.TW_Ride and member.TW_RideAt then
+		member:SetLocalPos(member.TW_RideAt)
+		member:SetLocalAngles(Angle(0, member.TW_RideYaw or 0, 0))
+		return
+	end
+	local ang = member:GetAngles()
+	member:SetAngles(Angle(0, ang.y, 0))
+end
+
 --- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead): on clear ground outside the
 --- hull (Inf.ClearSpot), upright, with the movetype it boarded with.
 function Inf.Dismount(squad, unit)
@@ -279,7 +293,7 @@ function Inf.Dismount(squad, unit)
 	for i, member in ipairs(squad.Members) do
 		if IsValid(member) and member.TW_Ride then
 			local center = unit and unit.Pos or member:GetPos()
-			member.TW_Ride = nil
+			member.TW_Ride, member.TW_RideAt = nil, nil
 			member:SetParent(nil)
 			local spot = Inf.ClearSpot and Inf.ClearSpot(center, reach, i, member)
 			if not spot then -- no clear ground near: off the hull's top (a spot beside it could be inside a hill)
