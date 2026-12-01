@@ -33,7 +33,7 @@ SOLDIER = [
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_missile",
     "sv_infantry_ride", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup",
 ]
-CORE = ["sh_config", "sh_debuglog", "sh_factions", "sv_faction_files", "sv_patches", "sv_migrate", "sv_tick", "sv_governor", "sv_persist", "sv_brain",
+CORE = ["sh_config", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_patches", "sv_migrate", "sv_tick", "sv_governor", "sv_persist", "sv_brain",
         "sv_adapt", "sv_debug", "sv_debug_cmd", "sv_debug_overlay"]
 LAYERS = {"acf": set(ACF), "soldier": set(SOLDIER), "core": set(CORE)}
 

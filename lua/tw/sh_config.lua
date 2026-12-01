@@ -99,6 +99,8 @@ TW.InfantryKinds = {
 	{ Id = "combine", Label = "Combine soldiers" },
 	{ Id = "rebels", Label = "Rebels" },
 	{ Id = "police", Label = "Metro police" },
+	{ Id = "zombies", Label = "Zombie horde" },
+	{ Id = "antlions", Label = "Antlion hive" },
 }
 
 -- Each player's own settings (HUD, sound): metadata in TW.ClientCVInfo on both realms, the convar only on the client

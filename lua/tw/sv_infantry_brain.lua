@@ -304,7 +304,8 @@ local function ThinkSquad(squad, now)
 	end
 
 	if fighting then
-		local thrower, mark = Inf.FragTarget(squad, members, now) -- sv_infantry_cover.lua
+		local thrower, mark = nil, nil
+		if not squad.Swarm then thrower, mark = Inf.FragTarget(squad, members, now) end -- sv_infantry_cover.lua
 		if thrower then Inf.Throw(thrower, mark, true) end
 		CloseIn(members, now)
 		SquadReach(squad, goal, now, true)
@@ -314,7 +315,7 @@ local function ThinkSquad(squad, now)
 	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
 	-- because its autocannon out-ranges the squad (scatter on contact).
 	local aim, range = TW.ATAim, TW.CV.ATRange:GetFloat()
-	local threat = Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, range * aim.LIGHT_REACH)
+	local threat = not squad.Swarm and Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, range * aim.LIGHT_REACH)
 	-- Cover only while the vehicle hunts the squad (Inf.Hunted: aiming at one of ours, or its toll on our side); one
 	-- parked in range and busy elsewhere does not pin it, and the AT soldier keeps engaging either way.
 	if threat and (aim.IsLight(threat.Role) or threat.P:DistToSqr(squad.Pos) < range * range * 0.25) then

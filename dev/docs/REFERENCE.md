@@ -219,6 +219,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
 | `lua/tw/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
 | `lua/tw/licenses.lua` | Licence texts. |
+| `lua/tw/sh_arch.lua` | Archetypes: what a TW soldier body can be besides a man with a gun. |
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/tw/sh_factions.lua` | Faction data: a faction is a table, not code. |

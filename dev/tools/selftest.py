@@ -174,7 +174,7 @@ def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("watchdog", getattr(args, "watchdog", False) or None), ("battle", getattr(args, "battle", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None), ("phys_ab", getattr(args, "phys_ab", False) or None), ("cvars", dict(c.split("=", 1) for c in (getattr(args, "cvar", None) or [])) or None)):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("arena", getattr(args, "arena", None)), ("arena_n", getattr(args, "arena_n", None)), ("arena_gap", getattr(args, "arena_gap", None)), ("arena_time", getattr(args, "arena_time", None)), ("watchdog", getattr(args, "watchdog", False) or None), ("battle", getattr(args, "battle", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None), ("phys_ab", getattr(args, "phys_ab", False) or None), ("cvars", dict(c.split("=", 1) for c in (getattr(args, "cvar", None) or [])) or None)):
         if val or (key == "gc_ms" and val == 0):
             job[key] = val
     return job
@@ -205,6 +205,10 @@ def add_job_args(ap):
     ap.add_argument("--infantry-engine", type=int, choices=[0, 1], help="0 = HL2 engine NPCs, 1 = TW NextBot soldiers (tw_infantry_engine)")
     ap.add_argument("--gc-ms", type=float, help="TW idle-GC budget per tick in ms (0 = off; default 1)")
     ap.add_argument("--war-start", action="store_true", help="no probe bases: a bot player presses 'Start a war here' (TW.War.Start)")
+    ap.add_argument("--arena", help="two infantry kinds fight each other in a small arena, e.g. zombies,combine (no bases elsewhere)")
+    ap.add_argument("--arena-n", type=int, help="arena: members per squad (default 6)")
+    ap.add_argument("--arena-gap", type=int, help="arena: units between the two bases (default 900)")
+    ap.add_argument("--arena-time", type=int, help="arena: longest fight in seconds (default 40)")
     ap.add_argument("--battle", action="store_true", help="with --war-start: an event battle (tw_war_start battle)")
     ap.add_argument("--watchdog", action="store_true", help="hang hunt: recorder on, JIT off, 1 s beat file + Lua-loop watchdog (data/tw_selftest/beat.txt, hang_lua.txt)")
 

@@ -86,10 +86,17 @@ local function Watched(pos)
 end
 TW.SoldierWatched = Watched
 
+-- An archetype's "weapon": nothing to shoot (Shoot returns at once), and the animation set comes from the archetype itself.
+local ARCH_WEP = { Num = 0, Act = "melee", Dmg = 0, Gap = 1, Burst = 0, Spread = 0 }
+
 function ENT:Initialize()
+	local arch = self.TWArch and TW.Arch and TW.Arch.Get(self.TWArch) -- a creature (sh_arch.lua), or nil for a man with a gun
+	self.Arch = arch or false
 	self:SetModel(self.TWModel or "models/combine_soldier.mdl")
 	self:SetHealth(self.TWHealth or 50)
-	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72))
+	local bounds = arch and arch.Bounds
+	self:SetCollisionBounds(bounds and bounds[1] or Vector(-13, -13, 0), bounds and bounds[2] or Vector(13, 13, 72))
+	self.WalkSpeed, self.RunSpeed = arch and arch.Walk or 110, arch and arch.Run or 230
 	-- Aim pose parameters of this model (HL2 humans: aim_yaw, aim_pitch), with their ranges; -1 when it has none.
 	self.AimYaw, self.AimPitch = self:LookupPoseParameter("aim_yaw"), self:LookupPoseParameter("aim_pitch")
 	if self.AimYaw >= 0 then self.AimYawMin, self.AimYawMax = self:GetPoseParameterRange(self.AimYaw) end
@@ -104,7 +111,12 @@ function ENT:Initialize()
 	self.loco:SetDeceleration(900)
 	self.Rel = {}
 	self.NextScan, self.NextShot, self.BurstLeft, self.SpreadMul = 0, 0, 0, 1
-	self:SelectWeapon(self.TWWeapon or DEFAULT_WEAPON)
+	if arch then
+		self.Wep, self.WeaponClass = ARCH_WEP, "melee"
+		self:SetNW2String("TWWep", "")
+	else
+		self:SelectWeapon(self.TWWeapon or DEFAULT_WEAPON)
+	end
 	-- Standing in its stance from the first frame: until its first think (an idle soldier thinks twice a second) a new
 	-- soldier showed the model's reference T-pose.
 	local idle = self:PickAnims().idle
@@ -117,6 +129,7 @@ end
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
 function ENT:SetSchedule(sched)
 	if not self.TWGoalPos then return end
+	if self.Arch and IsValid(self.Enemy) then return end -- a creature with an enemy chases it; the squad's order waits
 	self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = self.TWGoalPos, sched == SCHED_FORCED_GO_RUN, true, sched
 end
 function ENT:IsCurrentSchedule(sched) return self.Goal ~= nil and self.TWSched == sched end
@@ -201,7 +214,7 @@ function ENT:Scan()
 			if TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif kindOf == 1 then
 			local unit = entry
-			if unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
+			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
 				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
 		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not TW.IgnoresPlayer(entry) or TW.PlayerHostileTo(entry, base)) then
 			Add(entry, entry:GetPos())
@@ -247,8 +260,22 @@ local function Pick(me, items)
 	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
 	return items and items[#items] or ACT_IDLE
 end
+--- A creature's animations: the first activity in each list that its model has.
+local function ArchAnims(me)
+	local def = me.Arch.Anims
+	local function Choose(names)
+		local acts = {}
+		for _, name in ipairs(names) do if _G[name] then acts[#acts + 1] = _G[name] end end
+		return Pick(me, acts)
+	end
+	local run, walk = Choose(def.run), Choose(def.walk)
+	me.AnimSet = { run = run, walk = walk, runAim = run, walkAim = walk, idle = Choose(def.idle), angry = Choose(def.angry), fire = Choose(def.attack) }
+	return me.AnimSet
+end
+
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
+	if me.Arch then return ArchAnims(me) end
 	local kind = me.Wep and me.Wep.Act
 	local animTable = ANIMS[kind] or RIFLE
 	me.AnimSet = { run = Pick(me, animTable.run), walk = Pick(me, animTable.walk), runAim = Pick(me, animTable.runAim), walkAim = Pick(me, animTable.walkAim),
@@ -298,6 +325,38 @@ function ENT:Shoot(now)
 	end
 end
 
+-- Melee (creatures): run at the enemy, and strike when within reach. A creature's chase overrides the squad's order while it
+-- has an enemy (SetSchedule ignores orders then); the order resumes when the enemy is gone.
+local Strike = DamageInfo and DamageInfo() or nil
+function ENT:Melee(now)
+	local enemy, arch = self.Enemy, self.Arch
+	if not IsValid(enemy) then return end
+	local from, to = self:GetPos(), enemy:GetPos()
+	local reach = arch.Range
+	if from:DistToSqr(to) > reach * reach then
+		if now >= (self.ChaseAt or 0) then
+			self.ChaseAt = now + 0.4
+			self.TWGoalPos = to
+			self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = to, true, true, SCHED_FORCED_GO_RUN
+		end
+		return
+	end
+	self.loco:FaceTowards(to)
+	if now < self.NextShot then return end
+	self.NextShot = now + arch.Gap * (0.85 + math_random() * 0.3)
+	local fire = AnimSet(self).fire
+	if fire then self:RestartGesture(fire) end
+	Strike:SetAttacker(self)
+	Strike:SetInflictor(self)
+	Strike:SetDamage(arch.Dmg)
+	Strike:SetDamageType(DMG_SLASH)
+	Strike:SetDamageForce((to - from):GetNormalized() * arch.Dmg * 30)
+	Strike:SetDamagePosition(enemy:WorldSpaceCenter())
+	enemy:TakeDamageInfo(Strike)
+	local sound = arch.Sound and arch.Sound.attack
+	if sound then self:EmitSound(sound) end
+end
+
 function ENT:Think()
 	local now = CurTime()
 	if now >= self.NextScan then
@@ -312,7 +371,12 @@ function ENT:Think()
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
 	local nextOne = self.Goal and now or self.NextScan
 	if self.Enemy then
-		self:Shoot(now)
+		if self.Arch then
+			self:Melee(now)
+			if now + 0.15 < nextOne then nextOne = now + 0.15 end -- chase and strike at a steady pace
+		else
+			self:Shoot(now)
+		end
 		local shotAt = self.NextShot
 		if shotAt > now then
 			if shotAt < nextOne then nextOne = shotAt end
@@ -450,7 +514,7 @@ function ENT:BehaveUpdate()
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
-		loco:SetDesiredSpeed(self.GoalRun and 230 or 110)
+		loco:SetDesiredSpeed(self.GoalRun and self.RunSpeed or self.WalkSpeed)
 		self:NewGoalAnim(now)
 	end
 	if not self.TW_Far and now >= (self.MotionAt or 0) then

@@ -519,7 +519,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and TW.MapVehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and TW.MapVehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and not Job.arena and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -708,6 +708,77 @@ local function Setup()
 			end)
 		end
 		Press()
+	elseif Job.arena then
+		-- Arena (job.arena = "kindA,kindB", arena_n members each, arena_gap u apart): two bases, one squad of each kind sent at the
+		-- other, a line a second until one side is gone or the duration ends. Result lines: "arena result ...", counters arena_*.
+		local Kinds, Counts = {}, {}
+		for I, Part in ipairs(string.Explode(",", Job.arena)) do -- "kind" or "kind:count"
+			local K, Cnt = unpack(string.Explode(":", Part))
+			Kinds[I], Counts[I] = K, tonumber(Cnt) or Job.arena_n or 6
+		end
+		local Gap = Job.arena_gap or 900
+		local Dir = (B - A) Dir.z = 0 Dir:Normalize()
+		local Spots = { A - Dir * (Gap / 2), A + Dir * (Gap / 2) }
+		local Bases, Squads = {}, {}
+		for I = 1, 2 do
+			local Base = ents.Create("tw_base")
+			Base:SetPos(Spots[I] + Vector(0, 0, 4))
+			Base:SetAngles(Angle(0, (Spots[3 - I] - Spots[I]):Angle().y, 0))
+			Base:Spawn()
+			Base:Activate()
+			Base:ApplyConfig({ Name = Kinds[I], Color = I == 1 and Vector(0.9, 0.2, 0.2) or Vector(0.2, 0.4, 0.95), Difficulty = 3, MaxUnits = 0, Exclusion = 100, Income = 0, Persistent = false, Infantry = Kinds[I] })
+			Base:SetPoints(5000)
+			Bases[I] = Base
+		end
+		local Alive = function(I)
+			local N2 = 0
+			for _, M in ipairs(Squads[I] and Squads[I].Members or {}) do if IsValid(M) and M:Health() > 0 then N2 = N2 + 1 end end
+			return N2
+		end
+		local Done, T0 = false, nil
+		timer.Create("TWTest_Arena", 1, 0, function()
+			if Done then return end
+			for I = 1, 2 do
+				if not Squads[I] then Squads[I] = TW.Infantry.SpawnSquad(Bases[I], nil, "rifle", Counts[I]) end
+			end
+			if not (Squads[1] and Squads[2]) then return end
+			if not T0 then
+				T0 = CurTime()
+				for I = 1, 2 do TW.Infantry.SetOrder(Squads[I], { Type = "attack", Pos = Bases[3 - I]:GetPos() }, CurTime()) end
+				for I = 1, 2 do -- which sequence each state of each member resolves to (a creature whose model lacks an activity shows -1)
+					local Seen = {}
+					for _, M in ipairs(Squads[I].Members) do
+						local Key = M:GetModel()
+						if IsValid(M) and not Seen[Key] then
+							Seen[Key] = true
+							local An = M.PickAnims and M:PickAnims() or {}
+							local Parts = {}
+							for _, St in ipairs({ "idle", "walk", "run", "angry", "fire" }) do
+								local Act = An[St]
+								local Sq = Act and M:SelectWeightedSequence(Act) or -1
+								Parts[#Parts + 1] = St .. "=" .. (Sq >= 0 and M:GetSequenceName(Sq) or "NONE")
+							end
+							Log("arena anims %s [%s]: %s", Kinds[I], Key, table.concat(Parts, " "))
+						end
+					end
+				end
+				Log("arena start: %d %s vs %d %s, %.0f u apart", #Squads[1].Members, Kinds[1], #Squads[2].Members, Kinds[2], Spots[1]:Distance(Spots[2]))
+			end
+			local A1, A2 = Alive(1), Alive(2)
+			C.arena_a, C.arena_b = A1, A2
+			local Close = math.huge
+			for _, M1 in ipairs(Squads[1].Members) do
+				for _, M2 in ipairs(Squads[2].Members) do
+					if IsValid(M1) and IsValid(M2) and M1:Health() > 0 and M2:Health() > 0 then Close = math.min(Close, M1:GetPos():Distance(M2:GetPos())) end
+				end
+			end
+			Log("arena t=%.0f %s=%d %s=%d closest=%.0f", CurTime() - T0, Kinds[1], A1, Kinds[2], A2, Close == math.huge and -1 or Close)
+			if A1 == 0 or A2 == 0 or CurTime() - T0 >= (Job.arena_time or 40) then
+				Done = true
+				Log("arena result %s=%d %s=%d after %.0f s", Kinds[1], A1, Kinds[2], A2, CurTime() - T0)
+				Finish("duration")
+			end
+		end)
 	elseif not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
 		for _, S in ipairs(Specs) do

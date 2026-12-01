@@ -80,9 +80,9 @@ F.Register({ Id = "resistance", Name = "Resistance", Look = "rebels", Color = Rg
 F.Register({ Id = "civil_protection", Name = "Civil Protection", Look = "police", Color = Rgb(120, 160, 190), Voice = "dispatch", Doctrine = "standard",
 	Roster = { { Provider = "soldier", Entry = "police", Role = "line" } } })
 
--- Creatures from the stock spawn menu, fielded by the legion (sv_legion.lua). Optional: a new base takes them only when
+-- Creatures, fielded by our own soldier engine as archetypes (sh_arch.lua). Optional: a new base takes them only when
 -- tw_factions names them.
 F.Register({ Id = "zombies", Name = "Zombie Horde", Color = Rgb(120, 150, 70), Voice = "horde", Doctrine = "swarm", Optional = true,
-	Roster = { { Provider = "spawnmenu", Entry = "npc_zombie", Role = "line" } } })
+	Look = "zombies", Roster = { { Provider = "soldier", Entry = "zombies", Role = "line" } } })
 F.Register({ Id = "antlions", Name = "Antlion Hive", Color = Rgb(200, 170, 60), Voice = "hive", Doctrine = "swarm", Optional = true,
-	Roster = { { Provider = "spawnmenu", Entry = "npc_antlion", Role = "line" } } })
+	Look = "antlions", Roster = { { Provider = "soldier", Entry = "antlions", Role = "line" } } })

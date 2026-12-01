@@ -23,8 +23,14 @@ Inf.Kinds = {
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
+-- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
+-- mix. Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
+Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90 }
+Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlion", "antlion", "antlionguard" }, Health = 60 }
 Inf.KindOrder = {}
-for i, kind in ipairs(TW.InfantryKinds) do Inf.KindOrder[i] = kind.Id end
+for _, kind in ipairs(TW.InfantryKinds) do
+	if not Inf.Kinds[kind.Id].Swarm then Inf.KindOrder[#Inf.KindOrder + 1] = kind.Id end -- bases take the three human looks in turn
+end
 
 -- The ACF SWEP pack (ACF-Team/ACF-3-SWEPs) is optional: with it, anti-armour soldiers of the HL2 NPC engine carry its
 -- launchers. Without it infantry carry plain HL2 weapons and AT soldiers fire TW's own guided missile from the HL2 RPG;
@@ -211,12 +217,17 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	local bot = Inf.UseBots()
 	local npc = ents.Create(bot and "tw_soldier" or kindDef.Class)
 	if not IsValid(npc) then return end
+	local arch = kindDef.Swarm and TW.Arch.Get(weapon)
 	npc:SetPos(pos)
 	npc:SetKeyValue("squadname", squadName)
 	npc:SetKeyValue("spawnflags", tostring(Inf.SOLDIER_FLAGS))
 	for key, value in pairs(kindDef.KeyValues or {}) do npc:SetKeyValue(key, value) end
 	npc:SetKeyValue("additionalequipment", weapon)
-	if bot then npc.TWModel, npc.TWHealth, npc.TWWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), kindDef.Health, weapon end
+	if arch then
+		npc.TWArch, npc.TWModel, npc.TWHealth = weapon, arch.Models[math.random(#arch.Models)], arch.Health
+	elseif bot then
+		npc.TWModel, npc.TWHealth, npc.TWWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), kindDef.Health, weapon
+	end
 	Inf.ShimOwner(npc)
 	return npc
 end
@@ -224,7 +235,8 @@ end
 local function SpawnSoldier(squad, kind, pos, slot)
 	local kindDef = Inf.Kinds[kind]
 	local weapon = kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1]
-	local atValue = slot <= Inf.ATCount(squad)
+	local arch = kindDef.Swarm and TW.Arch.Get(weapon)
+	local atValue = not kindDef.Swarm and slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and TW
 	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
@@ -234,14 +246,15 @@ local function SpawnSoldier(squad, kind, pos, slot)
 	npc:Spawn()
 	npc:Activate()
 	if atValue then Inf.ArmAT(npc, 2) end
-	npc:SetHealth(kindDef.Health)
-	npc:SetMaxHealth(kindDef.Health)
+	local health = arch and arch.Health or kindDef.Health
+	npc:SetHealth(health)
+	npc:SetMaxHealth(health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
 	npc:SetColor(squad.Base:GetColorObj())
 	npc.TW_Squad = squad
 	npc.TW_ShieldUntil = CurTime() + TW.CV.SafeZoneTime:GetFloat() -- spawn protection (TW.SoldierShielded)
 	npc.TW_Base = squad.Base
-	npc.TW_Range = Inf.WeaponRange(npc.TW_AT and "at" or weapon)
+	npc.TW_Range = arch and arch.View or Inf.WeaponRange(npc.TW_AT and "at" or weapon)
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.TW_Range) end
 	npc:SetNWBool("TW_Inf", true) -- clients cap this soldier's client-side corpse (tw_soldier.lua, client block)
 	npc:CallOnRemove("TW_Squad", function(ent) Inf.OnMemberGone(ent) end)
@@ -262,8 +275,9 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "tw_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
 		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role }
+	squad.Swarm = Inf.Kinds[squad.Kind].Swarm or nil
 	local intel = TW.Intel and TW.Intel.For and TW.Intel.For(base)
-	Inf.ComposeAT(squad, intel and TW.ATAim.ThreatMix(intel:Threats(CurTime()))) -- nil mix: compose on first contact
+	if not squad.Swarm then Inf.ComposeAT(squad, intel and TW.ATAim.ThreatMix(intel:Threats(CurTime()))) end -- nil mix: compose on first contact
 
 	-- In front of the base; where that is walled in (a room), around the walkable node nearest the base.
 	local centers = { atPos or base:GetPos() + base:GetForward() * 220 }
@@ -283,9 +297,11 @@ function Inf.SpawnSquad(base, atPos, role, count)
 		if npc then squad.Members[#squad.Members + 1] = npc end
 	end
 	if #squad.Members == 0 then return end
-	squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
-	squad.Officer.TW_Officer = true
-	if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+	if not squad.Swarm then
+		squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
+		squad.Officer.TW_Officer = true
+		if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+	end
 	squad.Size, squad.Price = #squad.Members, role == "at" and TW.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
 	Inf.Squads[#Inf.Squads + 1] = squad
@@ -433,7 +449,7 @@ function Inf.Produce(base, squads, now)
 	local rifleCap = Inf.RifleCap(base)
 	local warAT = base.TWState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
 	local role, price
-	if teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+	if not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
 	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * 2 then
 		role, price = "rifle", SQUAD_PRICE
