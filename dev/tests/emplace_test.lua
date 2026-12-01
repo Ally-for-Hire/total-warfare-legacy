@@ -57,6 +57,21 @@ return function(check, root)
 	local guerrilla = { "mortar" }
 	check(#em.NestsFor(guerrilla, own) == 2 and em.NestsFor(guerrilla, own)[2] == "dupe" and #guerrilla == 1 and em.NestsFor(guerrilla, {}) == guerrilla
 		and #em.NestsFor({ "mg", "dupe" }, own) == 2, "emplace: a faction that names its own emplacement builds one whatever its doctrine lists")
+	-- SAM sites: built first once a side has seen hostile aircraft, never by a horde; fire at the nearest hostile aircraft
+	check(em.NestsFor({ "mg" }, {}, true)[1] == "aa" and #em.NestsFor({ "mg" }, {}, true) == 2 and #em.NestsFor({}, {}, true) == 0
+		and #em.NestsFor({ "aa", "mg" }, {}, true) == 2 and #em.NestsFor({ "mg" }, {}, false) == 1,
+		"emplace: a side that has seen hostile aircraft builds a SAM site first (once); a horde none; no aircraft, no SAM")
+	em.AirSeen.side = 100
+	check(em.AirThreat("side", 100 + em.AIR_MEMORY - 1) and not em.AirThreat("side", 100 + em.AIR_MEMORY + 1) and not em.AirThreat("other", 100),
+		"emplace: an aircraft sighting is remembered AIR_MEMORY s")
+	em.AirSeen.side = nil
+	local site = { x = 0, y = 0, z = 0 }
+	local heli, friendHeli, tank, farJet, nearJet = { P = { x = 3000, y = 0, z = 1500 }, H = true, A = true }, { P = { x = 500, y = 0, z = 900 }, A = true },
+		{ P = { x = 200, y = 0, z = 0 }, H = true }, { P = { x = em.AA_RANGE + 100, y = 0, z = 0 }, H = true, A = true }, { P = { x = 2000, y = 0, z = 800 }, H = true, A = true }
+	local function hostile(t) return t.H end
+	local function air(p) for _, t in ipairs({ heli, friendHeli, farJet, nearJet }) do if t.P == p then return true end end return false end
+	check(em.AATarget(site, { heli, friendHeli, tank, farJet, nearJet }, hostile, air) == nearJet and em.AATarget(site, { tank, friendHeli, farJet }, hostile, air) == nil,
+		"emplace: a SAM site fires at the nearest hostile aircraft in range (no friend, no ground vehicle, none out of range)")
 	if TW.Packs and TW.Packs.PartsStatic then
 		local static = TW.Packs.PartsStatic
 		check(static({ { Class = "acf_gun" }, { Class = "acf_baseplate" } }) and not static({ { Class = "acf_gun" }, { Class = "acf_engine" } })
@@ -73,6 +88,9 @@ return function(check, root)
 		"emplace: a static unit never drives, drive-tests or gets recycled for standing still, and is pasted where its post asks")
 	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Emplace.Wreck(pos)", 1, true) ~= nil,
 		"emplace: a fallen post takes its emplacements, a blast wrecks the ones it hits")
+	local src = read("lua/tw/sv_emplace.lua")
+	check(src:find("if #nests > 0 and CrewAt(post, fort, expand) then", 1, true) ~= nil and src:find("fort.Crew(inf.Squads", 1, true) ~= nil,
+		"emplace: engineers: a post builds or rebuilds an emplacement only while a work crew of its side stands at it")
 	check(read("lua/autorun/tw_total_warfare.lua"):find('Server("sv_emplace.lua")', 1, true) ~= nil, "emplace: the loader loads it")
 	check(read("lua/tw/sv_providers.lua"):find('row.Role ~= "static"', 1, true) ~= nil, "emplace: a static roster row is never bought to drive")
 	TW.Emplace = saved or TW.Emplace

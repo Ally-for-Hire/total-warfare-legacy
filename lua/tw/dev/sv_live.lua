@@ -560,6 +560,65 @@ Probes.ambush = function()
 	end)
 end
 
+Probes.sam = function()
+	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
+	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the
+	-- cover wait skipped); once its gunner is seated, the site launches at a stand-in aircraft (a frozen prop in the air).
+	local expand, em, sectors, inf = TW.Expand, TW.Emplace, TW.Sectors, TW.Infantry
+	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] sam: needs a war") return end
+	local side
+	for _, base in ipairs(TW.ActiveBases()) do if #TW.Doctrine.Of(base).Nests > 0 then side = base end end
+	if not side then MsgN("[TW-live] sam: no side builds emplacements") return end
+	local cell, home, best = nil, side:GetPos(), math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
+		if dist and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] sam: no held frontier cell") return end
+	side:SetPoints(side:GetPoints() + 1000)
+	em.AirSeen[side] = CurTime()
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	local perPost = expand.PER_POST
+	expand.PER_POST = 0
+	em.BuildPass()
+	expand.PER_POST = perPost
+	local rec
+	for _, other in ipairs(em.List) do if other.Post == post and other.Kind == "aa" then rec = other end end
+	local crew = TW.Fort.Crew(inf.Squads, side, post.Pos, expand.POST_R + 300, TW.BasesHostile)
+	MsgN(string.format("[TW-live] sam: %s post %.0f u from HQ, crew %s, SAM site %s (%s)", side:GetFactionName(), best, crew and ("squad " .. crew.Id) or "none",
+		rec and "built" or "not built", rec and IsValid(rec.Ent) and rec.Ent:GetModel() or "-"))
+	if not rec then return end
+	timer.Simple(14, function()
+		local gunner = rec.Gunner
+		if not (IsValid(gunner) and IsValid(rec.Ent)) then MsgN("[TW-live] sam: after 14 s no gunner") return end
+		local at = rec.Ent:GetPos() + Vector(1800, 0, 1400)
+		local plane = ents.Create("prop_physics")
+		plane:SetModel("models/props_c17/oildrum001.mdl")
+		plane:SetPos(at)
+		plane:Spawn()
+		local ph = plane:GetPhysicsObject()
+		if IsValid(ph) then ph:EnableMotion(false) end
+		local fake = { Key = plane, Ent = plane, Value = 300, P = plane:WorldSpaceCenter() }
+		local targets, hostile = inf.ATTargets, inf.ATHostile
+		inf.ATTargets = function() return { fake } end
+		inf.ATHostile = function(squad, t) if t == fake then return true end return hostile(squad, t) end
+		local booms = 0
+		hook.Add("TW_ATDetonated", "TW_LiveSam", function(missile) if missile.Target == fake then booms = booms + 1 end end)
+		local points, live = side:GetPoints(), #inf.Missiles
+		rec.NextFire = 0
+		em.Launch(rec, gunner, CurTime())
+		MsgN(string.format("[TW-live] sam: gunner %.0f u from seat, manned %s; launched %d, paid %d", gunner:GetPos():Distance(rec.Seat),
+			tostring(gunner.TW_Manned == true), #inf.Missiles - live, points - side:GetPoints()))
+		inf.ATTargets, inf.ATHostile = targets, hostile
+		timer.Simple(8, function()
+			hook.Remove("TW_ATDetonated", "TW_LiveSam")
+			MsgN(string.format("[TW-live] sam: after 8 s the missile detonated %d, stand-in %s", booms, IsValid(plane) and "still there" or "gone"))
+			if IsValid(plane) then plane:Remove() end
+		end)
+	end)
+end
+
 Probes.gunpost = function()
 	-- Drives the vehicle-library emplacement once (sv_emplace.lua kind dupe): a side whose doctrine lists one gets a post
 	-- near its HQ and builds its whole list at once (the cover wait skipped); reports the pasted gun after 30 s.

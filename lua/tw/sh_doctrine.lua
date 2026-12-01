@@ -7,7 +7,8 @@
 --   PushShare, PushLead   the share of the map and the lead over its strongest enemy that launch an offensive
 --   CounterFor   seconds a counter-attack for a lost post lasts; LastStand: false = it never falls back (sv_events.lua)
 --   Nests        the emplacements each forward post builds once its cover is complete, in order (sv_emplace.lua;
---                dupe: a vehicle-library emplacement, when one is installed and a vehicle slot is free)
+--                dupe: a vehicle-library emplacement, when one is installed and a vehicle slot is free; a SAM site
+--                is added first by itself once the side has seen hostile aircraft, so it is never listed here)
 -- A faction file names one (Doctrine = "fortress"); an unknown name is refused when the faction is made or changed.
 TW = TW or {}
 local D = TW.Doctrine or {}

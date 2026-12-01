@@ -9,6 +9,11 @@
 --           map's vehicle slots (Gov.MaxUnits), so at most DUPES_PER_SIDE per side and only while a slot is free. A
 --           faction's roster rows with role "static" name its own emplacements (any library dupe, a player's own or
 --           a mobile one, which then never drives): they are built first, and even where the doctrine lists no dupe
+--   aa      a SAM site: its gunner launches a Stinger (sv_infantry_missile.lua, the damage provider's warhead) at the nearest
+--           hostile aircraft within AA_RANGE every AA_GAP s, AA_SHOT supply a missile. Built only by a side that has
+--           had a hostile aircraft within AIR_SPOT of its HQ or a post in the last AIR_MEMORY s, and then first
+-- Engineers: a post builds (and rebuilds a wrecked emplacement) only while a work crew of its side stands at it
+-- (TW.Fort.Crew, the squads that dig its cover); a horde builds none.
 -- Physical only: an emplacement is a prop that does nothing until a gunner walks to it; a blast on it, or its post
 -- falling, destroys it; a dead gunner is replaced from the garrison.
 -- Cost: one 1 s timer over the few emplacements; a mortar's targets are its side's soldiers' current enemies (no
@@ -25,7 +30,12 @@ Em.KINDS = {
 	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Lift = 14, Pitch = -60,
 		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" } },
 	dupe = { Label = "gun emplacement", Cost = 150, Out = 320, Dupe = true }, -- Cost: the least it asks; the dupe's price is paid
+	aa = { Label = "SAM site", Cost = 120, Out = -90, Lift = 18, Pitch = -50, Air = true,
+		Models = { "models/props_phx/amraam.mdl", "models/props_phx/misc/flakshell_big.mdl", "models/props_c17/canister02a.mdl" } },
 }
+Em.AA_RANGE, Em.AA_GAP, Em.AA_SHOT = 9000, 8, 10
+Em.AIR_SPOT, Em.AIR_MEMORY = 9000, 600
+Em.AirSeen = Em.AirSeen or {} -- [side] = when a hostile aircraft was last near its HQ or a post
 Em.DUPES_PER_SIDE = 1
 Em.SEAT_BACK, Em.SEAT_R = 46, 90 -- the gunner stands SEAT_BACK behind the gun and mans it within SEAT_R of that spot
 Em.MORTAR_MIN, Em.MORTAR_MAX, Em.MORTAR_GAP = 700, 6000, 7
@@ -107,14 +117,34 @@ function Em.FactionDupes(faction, library)
 	return out
 end
 
---- The emplacements a post of this side builds: its doctrine's list, with a dupe added when its faction names one.
-function Em.NestsFor(nests, ownDupes)
-	if #ownDupes == 0 then return nests end
-	for _, kind in ipairs(nests) do if kind == "dupe" then return nests end end
+--- The emplacements a post of this side builds: its doctrine's list, with a dupe added when its faction names one,
+--- and a SAM site first while Air (a hostile aircraft seen lately). A doctrine that builds nothing (a horde) stays so.
+function Em.NestsFor(nests, ownDupes, air)
+	if #nests == 0 and #ownDupes == 0 then return nests end
+	local hasDupe, hasAA = false, false
+	for _, kind in ipairs(nests) do hasDupe, hasAA = hasDupe or kind == "dupe", hasAA or kind == "aa" end
+	if (hasDupe or #ownDupes == 0) and (hasAA or not air) then return nests end
 	local out = { unpack(nests) }
-	out[#out + 1] = "dupe"
+	if air and not hasAA then table.insert(out, 1, "aa") end
+	if not hasDupe and #ownDupes > 0 then out[#out + 1] = "dupe" end
 	return out
 end
+
+--- The aircraft a SAM site at Pos fires at: the nearest target that Hostile(t) and Air(t.P) within AA_RANGE, or nil.
+function Em.AATarget(pos, targets, hostile, air)
+	local best, bestSqr = nil, Em.AA_RANGE * Em.AA_RANGE
+	for _, target in ipairs(targets or {}) do
+		local p = target.P
+		if p then
+			local distSqr = (p.x - pos.x) ^ 2 + (p.y - pos.y) ^ 2 + (p.z - pos.z) ^ 2
+			if distSqr < bestSqr and hostile(target) and air(p) then best, bestSqr = target, distSqr end
+		end
+	end
+	return best
+end
+
+--- True when Side saw a hostile aircraft within AIR_MEMORY of Now.
+function Em.AirThreat(side, now) local seen = Em.AirSeen[side] return seen ~= nil and now - seen < Em.AIR_MEMORY end
 
 local function OwnDupes(side)
 	local factions, vehicles = TW.FactionData, TW.Vehicles
@@ -183,14 +213,41 @@ local function Build(post, kind, yaw)
 end
 
 --- Each forward post builds the next emplacement its doctrine wants once its cover is complete.
+-- Marks each side that has a hostile aircraft within AIR_SPOT of its HQ or one of its posts (Em.AirSeen).
+local function WatchAir(now, posts)
+	local inf = TW.Infantry
+	if not (inf and inf.ATTargets and inf.ATAirborne) then return end
+	local spotSqr = Em.AIR_SPOT * Em.AIR_SPOT
+	for _, target in ipairs(inf.ATTargets(now)) do
+		local p = target.P
+		if p and inf.ATAirborne(p) then
+			for _, side in ipairs(TW.ActiveBases()) do
+				local near = side:GetPos():DistToSqr(p) < spotSqr
+				for _, post in ipairs(posts) do if not near and post.Owner == side and post.Pos:DistToSqr(p) < spotSqr then near = true end end
+				if near and inf.ATHostile({ Base = side }, target) then Em.AirSeen[side] = now end
+			end
+		end
+	end
+end
+
+-- The work crew at a post (TW.Fort.Crew): engineers build and rebuild its emplacements; a horde builds none.
+local function CrewAt(post, fort, expand)
+	local inf = TW.Infantry
+	local crew = inf and fort.Crew(inf.Squads or {}, post.Owner, post.Pos, expand.POST_R + 300, TW.BasesHostile)
+	local kindDef = crew and inf.Kinds and inf.Kinds[crew.Kind]
+	return crew and not (kindDef and kindDef.Swarm)
+end
+
 function Em.BuildPass()
 	local expand, fort, sectors = TW.Expand, TW.Fort, TW.Sectors
 	if not (expand and fort and sectors) then return end
+	local now = CurTime()
+	WatchAir(now, expand.Posts)
 	for _, post in ipairs(expand.Posts) do
 		local owner = post.Owner
 		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
-		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner)) or {}
-		if #nests > 0 then
+		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner), Em.AirThreat(owner, now)) or {}
+		if #nests > 0 and CrewAt(post, fort, expand) then
 			local built = {}
 			for _, rec in ipairs(Em.List) do if rec.Post == post then built[rec.Kind] = (built[rec.Kind] or 0) + 1 end end
 			local pieces = fort.Pieces[post]
@@ -238,6 +295,18 @@ end
 
 Em.Shell = Shell -- the live probe fires one (sv_live.lua emplace)
 
+-- A SAM site's gunner launches a Stinger at the nearest hostile aircraft in range, paid from its side's supply.
+local function Launch(rec, gunner, now)
+	local inf, owner, keeper = TW.Infantry, rec.Post.Owner, rec.Post.Keeper
+	if not (inf and inf.LaunchMissile and keeper and owner:GetPoints() >= Em.AA_SHOT) then return end
+	local target = Em.AATarget(rec.Ent:GetPos(), inf.ATTargets(now), function(t) return inf.ATHostile(keeper, t) end, inf.ATAirborne)
+	if not target then return end
+	rec.NextFire = now + Em.AA_GAP
+	gunner:SetAngles(Angle(0, (target.P - gunner:GetPos()):Angle().y, 0))
+	if inf.LaunchMissile(gunner, target, "direct", "air", "far") then owner:SetPoints(owner:GetPoints() - Em.AA_SHOT) end
+end
+Em.Launch = Launch
+
 --- One pass: every emplacement keeps a gunner from its post's garrison; a manned gun fires, a manned mortar shells.
 function Em.Think(now)
 	for side in pairs(Spotted) do Spotted[side], Friends[side] = nil, nil end
@@ -269,6 +338,8 @@ function Em.Think(now)
 				local spotted, friends = Gather(rec.Post.Owner)
 				local target, dist = Em.MortarTarget(rec.Ent:GetPos(), spotted, friends)
 				if target then Shell(rec, gunner, target, dist, now) end
+			elseif def.Air and manned and now >= rec.NextFire then
+				Launch(rec, gunner, now)
 			end
 		end
 		::nextRec::

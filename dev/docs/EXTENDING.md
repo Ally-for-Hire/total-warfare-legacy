@@ -192,6 +192,9 @@ many squads raid, when it launches an offensive, whether it makes a last stand, 
 `mortar`, `dupe`, in build order, repeats allowed; `dupe` pastes a vehicle-library dupe with no engine and mobility
 'Other', such as ACF's bundled mortar emplacement, as a static unit that takes one of the map's vehicle slots) each forward post digs in once its cover is complete (`lua/tw/sv_emplace.lua`;
 a garrison soldier mans each one). Add a profile there to add a doctrine; add a kind to `Em.KINDS` to add an emplacement.
+A side that has seen hostile aircraft near its HQ or a post in the last ten minutes builds a SAM site (`aa`) first at
+each post, whatever its doctrine lists (a doctrine with no emplacements, a horde, builds none). Emplacements are built
+and rebuilt only while a work crew of the side stands at the post, as with its cover.
 
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
