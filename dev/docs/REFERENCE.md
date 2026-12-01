@@ -216,6 +216,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/licenses.lua` | Licence texts. |
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
+| `lua/tw/sh_factions.lua` | Faction data: a faction is a table, not code. |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |
 | `lua/tw/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
@@ -275,6 +276,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_resupply.lua` | Base supply crates: every TW base is a depot. |
 | `lua/tw/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
+| `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
 | `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/tw/sv_tick.lua` | The server tick, seen from TW: long work as coroutine jobs, the tick time the menu shows, and tw_status. |
 | `lua/tw/sv_unit.lua` | NPC vehicle brain. |

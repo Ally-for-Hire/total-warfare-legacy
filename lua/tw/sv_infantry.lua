@@ -105,6 +105,8 @@ end)
 function Inf.KindFor(base)
 	local kind = base.GetInfantryKind and base:GetInfantryKind() or ""
 	if Inf.Kinds[kind] then return kind end
+	local faction = TW.FactionData and base.GetFactionName and TW.FactionData.ByName(base:GetFactionName())
+	if faction and Inf.Kinds[faction.Look] then return faction.Look end -- a faction's own look (sh_factions.lua)
 	local idx = 0
 	for i, activeBase in ipairs(TW.ActiveBases()) do if activeBase == base then idx = i end end
 	return Inf.KindOrder[(idx - 1) % #Inf.KindOrder + 1]

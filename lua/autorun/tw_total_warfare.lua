@@ -41,6 +41,7 @@ end
 
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
+Shared("sh_factions.lua") -- faction data (shipped factions name providers by string; resolved when asked)
 
 Server("sv_patches.lua")
 Server("sv_migrate.lua") -- before anything reads data/tw_bases: carries the old PB data over once
@@ -98,6 +99,7 @@ Server("sv_infantry_cover.lua")
 Server("sv_infantry_swep.lua")
 Server("sv_infantry_missile.lua")
 Server("sv_infantry_at.lua")
+Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
 Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_general_think.lua") -- the general's think phases, right after sv_general.lua (they extend TW.General.Meta)
