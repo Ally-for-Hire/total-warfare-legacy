@@ -89,6 +89,8 @@ when it is out of date).
 |---|---|---|
 | `tw_ai_insert` | Give the ACF vehicle you are aiming at to the TW AI of your side. | lua/tw/sv_insert.lua |
 | `tw_ai_recall` | Take back every vehicle you gave to the TW AI. | lua/tw/sv_insert.lua |
+| `tw_arena` | Dev: two squads of the named kinds fight in front of the first player. | lua/tw/dev/sv_arena.lua |
+| `tw_arena_clear` | Dev: remove the arena's bases and squads. | lua/tw/dev/sv_arena.lua |
 | `tw_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/tw/cl_ambience.lua |
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
@@ -204,6 +206,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript tw/dev/smoke_features.lua` on the server. |
 | `lua/tw/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |
 | `lua/tw/dev/sv_ad2.lua` | AdvDupe2 paste harness (dev only; lua/tw/dev is never shipped): AdvDupe2's player-less Paste, used by tests and the selftest as the "before"... |
+| `lua/tw/dev/sv_arena.lua` | Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two squads of the named infantry kinds (combine, rebels, police, zombies,... |
 | `lua/tw/dev/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the TW chassis standard in dev/docs/ARSENAL.md. |
 | `lua/tw/dev/sv_debug_dev.lua` | TW developer debug commands (dev only; lua/tw/dev is never shipped): per-task garbage (tw_debug_alloc), TW's retained memory (tw_debug_mem) and... |
 | `lua/tw/dev/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |

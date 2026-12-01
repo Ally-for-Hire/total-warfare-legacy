@@ -1,0 +1,65 @@
+-- Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two squads of the named infantry kinds (combine,
+-- rebels, police, zombies, antlions) in front of the first human, with two temporary bases `gap` u apart (default 900), each
+-- sent at the other. `tw_arena_clear` removes them. For looking at kinds fight with the real client and for headless
+-- fights (dev/tools/tw_selftest_probe.lua has the same arena as a job). Arguments are plain tokens so the live channel can send it.
+TW = TW or {}
+TW.Arena = TW.Arena or { Bases = {} }
+local Arena = TW.Arena
+
+local function Human()
+	for _, ply in ipairs(player.GetHumans()) do if IsValid(ply) and ply:Alive() then return ply end end
+	return player.GetAll()[1]
+end
+
+function Arena.Clear()
+	for _, base in ipairs(Arena.Bases) do if IsValid(base) then base:Remove() end end
+	Arena.Bases = {}
+end
+
+--- Starts a fight. Returns true, or false and why.
+function Arena.Start(kindA, countA, kindB, countB, gap)
+	local inf = TW.Infantry
+	if not (inf and inf.Kinds[kindA] and inf.Kinds[kindB]) then return false, "unknown kind" end
+	local ply = Human()
+	if not IsValid(ply) then return false, "no player to place it in front of" end
+	Arena.Clear()
+	local forward = ply:GetForward()
+	forward.z = 0
+	forward:Normalize()
+	local tr = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + forward * 1200 + Vector(0, 0, -400), filter = ply, mask = MASK_SOLID_BRUSHONLY })
+	local center = tr.HitPos
+	local side = Vector(-forward.y, forward.x, 0)
+	local spots = { center - side * (gap / 2), center + side * (gap / 2) }
+	local kinds, counts = { kindA, kindB }, { countA, countB }
+	local squads = {}
+	for i = 1, 2 do
+		local base = ents.Create("tw_base")
+		base:SetPos(spots[i] + Vector(0, 0, 4))
+		base:Spawn()
+		base:Activate()
+		base:ApplyConfig({ Name = kinds[i] .. " " .. i, Color = i == 1 and Vector(0.9, 0.2, 0.2) or Vector(0.2, 0.4, 0.95), Difficulty = 3, MaxUnits = 0, Exclusion = 100,
+			Income = 0, Persistent = false, Infantry = kinds[i] })
+		base:SetPoints(5000)
+		Arena.Bases[i] = base
+	end
+	-- the squads spawn once the bases exist (and the engine's warm-up is done): a few tries a second
+	local tries = 0
+	timer.Create("TW_Arena", 1, 30, function()
+		tries = tries + 1
+		for i = 1, 2 do
+			if IsValid(Arena.Bases[i]) and not squads[i] then squads[i] = inf.SpawnSquad(Arena.Bases[i], nil, "rifle", counts[i]) end
+		end
+		if squads[1] and squads[2] then
+			for i = 1, 2 do inf.SetOrder(squads[i], { Type = "attack", Pos = Arena.Bases[3 - i]:GetPos() }, CurTime()) end
+			timer.Remove("TW_Arena")
+		end
+	end)
+	return true
+end
+
+concommand.Add("tw_arena", function(ply, _, args)
+	if IsValid(ply) and not ply:IsAdmin() then return end
+	local ok, why = Arena.Start(args[1] or "zombies", tonumber(args[2]) or 12, args[3] or "combine", tonumber(args[4]) or 6, tonumber(args[5]) or 900)
+	print("[TW] arena: " .. (ok and "started" or ("not started: " .. tostring(why))))
+end, nil, "Dev: two squads of the named kinds fight in front of the first player.")
+concommand.Add("tw_arena_clear", function(ply) if not IsValid(ply) or ply:IsAdmin() then Arena.Clear() end end, nil, "Dev: remove the arena's bases and squads.")
