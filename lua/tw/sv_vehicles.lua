@@ -214,6 +214,9 @@ function V.Decode(entry)
 			chipReport.Removed, table.concat(chipReport.Names, ", "), table.concat(chipReport.Kept or {}, ", "), chipReport.Bound,
 			#chipReport.Dropped > 0 and ("; dropped " .. table.concat(chipReport.Dropped, ", ")) or ""))
 	end
+	if (chipReport.Dangling or 0) > 0 then
+		print(string.format("[TW] %s: dropped %d Wire link(s) from a part the dupe does not contain", tostring(entry.Name or entry.ID), chipReport.Dangling))
+	end
 	local footprint, baseYaw, halfW = Analyze(dupe)
 	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
 	local amphibious = false
