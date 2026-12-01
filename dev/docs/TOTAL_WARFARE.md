@@ -22,6 +22,25 @@ Almost everything is backend; a player sees a war, a few menu pages and a handfu
 expand by building posts on resource sites, fortify what they hold, evolve what they field from measured results, and
 stay cheap by simulating whatever nobody is watching.
 
+### The feel: like players, a living organism (owner addendum 2026-12-01, the main thing)
+
+> "i really want this to feel like players. i want it to take full advantage and really understand the map geometry and
+> what it's doing. i want them to make smart intuitive decisions and actually act like a person would. that's the main
+> thing im trying to fight frankly. this should all feel like a living organism spreading across the land not like a
+> janky hard-coded easy to stumble machine"
+
+This overrides convenience everywhere. What it means for every system:
+- **Read the map, not a pattern.** Placement and movement come from the geometry: walls follow the ground's edges,
+  gaps and approaches (where an enemy can actually come from), posts sit where they see and are covered, routes fit the
+  vehicle. No fixed rings, arcs or offsets around a point.
+- **Decide like a person.** Each choice has a reason a player would give ("that ridge sees the road", "that gap is
+  their only way in", "we are losing here, pull back to the wall"). A behaviour that can be described only as
+  "every N seconds do X at radius R" is a bug.
+- **Grow, don't spawn.** Territory spreads from what a side holds, out along routes, contiguous like a front line;
+  works are built outward from what is already built and joined to it (H26).
+- **Never stumble.** A unit stuck, blocked, walking into a wall or repeating a failed move notices and changes what it
+  does, as a player would; a stuck state is a bug in the ledger, not noise.
+
 ### The pillars: what the owner asked for, what delivers it, where it stands
 
 | # | Pillar (owner's words) | Systems (lua/tw/) | State |

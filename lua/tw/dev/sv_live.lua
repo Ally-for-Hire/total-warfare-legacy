@@ -2139,6 +2139,25 @@ Probes.ledger = function()
 			if n < sites / (#bases * 1.5) then fair = false end
 		end
 		Row("H5", sites > 0 and fair, string.format("%d resource sites, nearest each side: %s", sites, table.concat(counts, ", ")))
+		-- H26: fortifications are joined walls: in each site with two or more pieces, every piece touches another one
+		local fort, loose, joinedPieces, walls = TW.Fort, 0, 0, 0
+		for _, list in pairs(fort.Pieces) do
+			local standing = {}
+			for _, ent in ipairs(list) do if IsValid(ent) and not ent.TW_Wrecked then standing[#standing + 1] = ent end end
+			if #standing >= 2 then
+				walls = walls + 1
+				for i, ent in ipairs(standing) do
+					local reach = fort.ModelSpan(ent:GetModel()) * 1.05
+					local touches = false
+					for j, other in ipairs(standing) do
+						local a, b = ent:GetPos(), other:GetPos()
+						if i ~= j and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= reach * reach then touches = true break end
+					end
+					if touches then joinedPieces = joinedPieces + 1 else loose = loose + 1 end
+				end
+			end
+		end
+		Row("H26", walls > 0 and loose == 0, string.format("%d walls: %d pieces joined, %d loose (geometry and look need a client capture)", walls, joinedPieces, loose))
 		-- H25: end the war, then count what it left
 		local forts = 0
 		for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then forts = forts + 1 end end

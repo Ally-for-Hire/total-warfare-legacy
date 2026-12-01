@@ -1,9 +1,13 @@
 -- Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. Each side fortifies up to
 -- CELLS_MAX of its frontier cells, the most valuable and exposed first (Sectors.FortCells: no enemy standing in them).
 -- Every EVERY s each site whose owner can spare COST (keeping RESERVE for vehicles) gets one piece, up to PER_CELL
--- (PER_BASE), on an arc of CELL_R (BASE_R) around its ground facing out (a cell: toward the ground around it the side
--- does not hold; a base: the nearest hostile base), filling outward from the middle with GAP between pieces so vehicles
--- drive through. Pieces belong to the site, not the side: a captured cell's cover serves its new owner; cells laid
+-- (PER_BASE), of one joined wall planned from the ground around it (F.PlanWall, owner: "buildings and fortifications
+-- should always be connected to eachother and actual walls ... not just random stuff thrown around"): the wall faces
+-- out (a cell: toward the ground the side does not hold; a base: the nearest hostile base) at about CELL_R (BASE_R),
+-- covers only the open approaches (where a building or a cliff already closes the view out, the wall ends against it),
+-- takes the crest when higher ground is near, breaks at a cliff step or water, and is laid end to end in one model,
+-- from the middle outward, so every new piece joins one already standing; a lost piece is rebuilt in its own place.
+-- Its ends stay open: the side's vehicles drive round them. Pieces belong to the site, not the side: a captured cell's cover serves its new owner; cells laid
 -- again take their cover with them. Each piece is two low sight blockers
 -- (TW.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
 -- prop stands (vehicle weapons damage props like any other).
@@ -28,6 +32,87 @@ F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
 F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
 F.Next = F.Next or setmetatable({}, { __mode = "k" })
 F.RISE, F.SINK = 2, 60
+-- The wall plan: WALL_SPAN degrees either side of the facing, sampled every WALL_STEP; at each the ground at WALL_RADII
+-- of the radius, the crest taken when WALL_CREST higher; a step over WALL_STEP_Z or world between two samples breaks
+-- the wall; pieces overlap to WALL_FIT of their length (no light between them).
+F.WALL_SPAN, F.WALL_STEP, F.WALL_RADII, F.WALL_CREST, F.WALL_STEP_Z, F.WALL_EYE, F.WALL_FIT = 80, 4, { 1, 0.85, 1.15 }, 16, 48, 40, 0.95
+F.Plans = F.Plans or setmetatable({}, { __mode = "k" }) -- site -> { Model, Pieces }
+
+--- One sample of the wall line in direction Deg (degrees from the facing): the ground at the radius, or a crest WALL_CREST
+--- higher at another of WALL_RADII; nil when there is no dry ground there or the world already closes that way.
+local function WallPoint(cx, cy, cz, radius, yaw, deg, ground, blocked)
+	local angle = math.rad(yaw + deg)
+	local cosA, sinA = math.cos(angle), math.sin(angle)
+	local best
+	for _, scale in ipairs(F.WALL_RADII) do
+		local x, y = cx + cosA * radius * scale, cy + sinA * radius * scale
+		local z = ground(x, y, cz)
+		if z and (not best or z > best.Z + F.WALL_CREST) then best = { X = x, Y = y, Z = z, Deg = deg } end
+	end
+	if best and blocked(Vector(cx, cy, cz + F.WALL_EYE), Vector(best.X, best.Y, best.Z + F.WALL_EYE)) then return nil end
+	return best
+end
+
+--- Pieces laid end to end along a run of wall points: each Stride long, at the mid of its chord, Yaw its direction.
+local function CutRun(run, stride, out)
+	local dense = 4
+	local ax, ay, az, adeg = run[1].X, run[1].Y, run[1].Z, run[1].Deg
+	for i = 2, #run do
+		local from, to = run[i - 1], run[i]
+		local steps = math.max(1, math.ceil(math.sqrt((to.X - from.X) ^ 2 + (to.Y - from.Y) ^ 2) / dense))
+		for s = 1, steps do
+			local f = s / steps
+			local x, y = from.X + (to.X - from.X) * f, from.Y + (to.Y - from.Y) * f
+			if (x - ax) ^ 2 + (y - ay) ^ 2 >= stride * stride then
+				local z, deg = from.Z + (to.Z - from.Z) * f, from.Deg + (to.Deg - from.Deg) * f
+				out[#out + 1] = { X = (ax + x) / 2, Y = (ay + y) / 2, Z = (az + z) / 2, Deg = (adeg + deg) / 2,
+					Yaw = math.deg(math.atan2(y - ay, x - ax)) }
+				ax, ay, az, adeg = x, y, z, deg
+			end
+		end
+	end
+end
+
+--- Plans a site's wall around Cx, Cy, Cz facing Yaw (degrees) at about Radius, from pieces PieceLen long. Ground(x, y, z):
+--- the dry ground height there, else nil; Blocked(a, b): world between two points. Returns the pieces in build order,
+--- { X, Y, Z, Yaw (the wall's direction), Deg (off the facing) }: the middle first, then outward, so each new piece
+--- joins one already built (or starts against what closes the way).
+function F.PlanWall(cx, cy, cz, radius, yaw, pieceLen, ground, blocked)
+	local runs, run = {}, {}
+	for deg = -F.WALL_SPAN, F.WALL_SPAN, F.WALL_STEP do
+		local point = WallPoint(cx, cy, cz, radius, yaw, deg, ground, blocked)
+		local last = run[#run]
+		if point and last and (math.abs(point.Z - last.Z) > F.WALL_STEP_Z
+			or blocked(Vector(last.X, last.Y, last.Z + 30), Vector(point.X, point.Y, point.Z + 30))) then
+			runs[#runs + 1], run = run, {}
+		end
+		if point then run[#run + 1] = point elseif #run > 0 then runs[#runs + 1], run = run, {} end
+	end
+	if #run > 0 then runs[#runs + 1] = run end
+	local pieces = {}
+	for _, points in ipairs(runs) do if #points >= 2 then CutRun(points, pieceLen * F.WALL_FIT, pieces) end end
+	table.sort(pieces, function(a, b) return math.abs(a.Deg) < math.abs(b.Deg) end)
+	return pieces
+end
+
+--- A model's length along its long horizontal axis and the yaw to add so that axis runs along the wall (cached).
+F.Spans = F.Spans or {}
+function F.ModelSpan(model)
+	local span = F.Spans[model]
+	if not span then
+		local ent = ents.Create("prop_physics")
+		local mins, maxs = Vector(-50, -10, 0), Vector(50, 10, 40)
+		if IsValid(ent) then
+			ent:SetModel(model)
+			mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+			ent:Remove()
+		end
+		local sizeX, sizeY = maxs.x - mins.x, maxs.y - mins.y
+		span = sizeY >= sizeX and { sizeY, -90 } or { sizeX, 0 }
+		F.Spans[model] = span
+	end
+	return span[1], span[2]
+end
 
 --- The cover model the Index-th piece of Kind's wall uses: the kind's Cover list in turn (sv_infantry.lua), else F.MODEL.
 --- Valid (optional) rejects a model that is not installed.
@@ -258,6 +343,8 @@ end
 
 local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	local list = Alive(site)
+	local planned = F.Plans[site]
+	if planned then cap = math.min(cap, #planned.Pieces) end -- the wall is as long as its open ground, not longer
 	local cover, laid = F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, owner:GetPoints(), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
@@ -268,16 +355,40 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	F.Next[site] = now + F.EVERY
 	yaw = yaw or EnemyYaw(owner, pos)
 	if not yaw then return end
-	local x, y, pyaw = F.Slot(mine and laid + 1 or #list + 1, pos.x, pos.y, mine and radius + F.MINE_OUT or radius, yaw)
-	local ground = TW.Units.GroundAt(x, y, pos.z)
-	if not ground or TW.Units.Wet(x, y, ground, true) then return end
-	if mine then Lay(site, owner, x, y, ground) return end
+	if mine then
+		local x, y = F.Slot(laid + 1, pos.x, pos.y, radius + F.MINE_OUT, yaw)
+		local ground = TW.Units.GroundAt(x, y, pos.z)
+		if ground and not TW.Units.Wet(x, y, ground, true) then Lay(site, owner, x, y, ground) end
+		return
+	end
+	local model = F.CoverModel(kindDef, 1, util.IsValidModel) -- one model per wall: its pieces meet end to end
+	local length, turn = F.ModelSpan(model)
+	local plan = F.Plans[site]
+	if not plan or (plan.Model ~= model and #list == 0) then
+		local units = TW.Units
+		plan = { Model = model, Pieces = F.PlanWall(pos.x, pos.y, pos.z, radius, yaw, length,
+			function(x, y, z)
+				local ground = units.GroundAt(x, y, z)
+				return ground and not units.Wet(x, y, ground, true) and ground or nil
+			end,
+			function(a, b) return util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID_BRUSHONLY }).Hit end) }
+		F.Plans[site] = plan
+	end
+	local taken = {}
+	for _, ent in ipairs(list) do if ent.TW_Slot then taken[ent.TW_Slot] = true end end
+	local slot
+	for k = 1, math.min(cap, #plan.Pieces) do if not taken[k] then slot = k break end end
+	if not slot then return end
+	local piece = plan.Pieces[slot]
+	local x, y, pyaw = piece.X, piece.Y, piece.Yaw
+	local ground = TW.Units.GroundAt(x, y, piece.Z + 30) or piece.Z
 	if F.Occupied(x, y, ground) then return end -- a barrier rising into a vehicle threw it; try again next pass
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
-	ent:SetModel(F.CoverModel(kindDef, #list + 1, util.IsValidModel))
+	ent:SetModel(plan.Model)
 	ent:SetPos(Vector(x, y, ground - F.SINK))
-	ent:SetAngles(Angle(0, pyaw, 0))
+	ent:SetAngles(Angle(0, pyaw + turn, 0))
+	ent.TW_Slot = slot
 	ent:Spawn()
 	Rise(ent, x, y, ground)
 	ent:SetNW2Bool("TW_Fort", true) -- the war map draws it (cl_warmap.lua)
@@ -286,8 +397,8 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	ent.TW_Fort = site
 	owner:SetPoints(owner:GetPoints() - F.COST)
 	list[#list + 1] = ent
-	local radians = math.rad(pyaw + 90) -- along the wall
-	local tx, ty = math.cos(radians) * F.LEN * 0.3, math.sin(radians) * F.LEN * 0.3
+	local radians = math.rad(pyaw) -- along the wall
+	local tx, ty = math.cos(radians) * length * 0.3, math.sin(radians) * length * 0.3
 	TW.Strike.Block(x + tx, y + ty, ground + 20, F.BLOCK_R, ent)
 	TW.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)
 end
