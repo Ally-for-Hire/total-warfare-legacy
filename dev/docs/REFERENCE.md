@@ -318,6 +318,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
 | `lua/tw/sv_spawnmenu_provider.lua` | The spawnmenu provider: anything in the spawn menu's NPC list (list.Get("NPC")). |
 | `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
+| `lua/tw/sv_supply.lua` | Supply runs (TOTAL_WARFARE.md section 0, stroke A): a forward post's income is goods at the post, not money at home. |
 | `lua/tw/sv_tick.lua` | The server tick, seen from TW: long work as coroutine jobs, the tick time the menu shows, and tw_status. |
 | `lua/tw/sv_trials.lua` | Trials: a fixed, fair match for an honest comparison of roster entries (keys "provider:entry", as in the ledger). |
 | `lua/tw/sv_unit.lua` | NPC vehicle brain. |

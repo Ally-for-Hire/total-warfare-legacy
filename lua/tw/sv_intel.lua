@@ -168,7 +168,7 @@ function TW.BaseIncome(base)
 	local state = base.TWState
 	local sectors = TW.Sectors
 	local gain = sectors and sectors.Total > 0 and Intel.TERRITORY_INCOME * sectors.Share(base) or 0
-	gain = gain + (TW.Expand and TW.Expand.Income(base) or 0) -- forward posts (sv_expand.lua)
+	-- Forward posts pay nothing here: their supply is carried home by runners (sv_supply.lua), and can be cut.
 	return (5 + gain) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
 end
 local Income = TW.BaseIncome

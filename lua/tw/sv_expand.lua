@@ -72,7 +72,7 @@ function E.Choose(side, points, posts, sites, owner, enemy, value, profile)
 	return best
 end
 
---- Supply a second Side earns from its posts.
+--- Supply a second Side's posts stock (carried home by runners, sv_supply.lua).
 function E.Income(side)
 	local n = 0
 	for _, post in ipairs(E.Posts) do if post.Owner == side then n = n + 1 end end

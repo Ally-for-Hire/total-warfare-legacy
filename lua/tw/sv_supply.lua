@@ -1,0 +1,148 @@
+-- Supply runs (TOTAL_WARFARE.md section 0, stroke A): a forward post's income is goods at the post, not money at home.
+-- Each post stocks expand.POST_INCOME supply a second (up to STOCK_MAX); once it holds RUN_AT, a rifleman of its
+-- garrison carries the stock to his HQ with a crate on his back (tw_soldier ENT:Seat pins his route). Delivered, it is
+-- the side's supply; if he is killed on the way, the killer's side takes PLUNDER of it and the rest is lost. A post
+-- nobody holds stocks until full and waits; a horde's post (creatures carry nothing) pays its side directly.
+-- Physical only: every point a post earns walks home through the map and can be cut on the way.
+-- Cost: one 2 s timer over the posts and runs; no entity queries.
+TW = TW or {}
+local Sup = TW.Supply or {}
+TW.Supply = Sup
+
+Sup.RUN_AT, Sup.STOCK_MAX = 60, 240
+Sup.HOME_R = 450        -- a runner this close to his HQ has delivered
+Sup.RUN_MAX = 240       -- s: a runner who has not arrived by then gives the stock back to the post and rejoins
+Sup.PLUNDER = 0.5
+Sup.EVERY = 2
+Sup.CRATE_MODEL = "models/items/item_item_crate.mdl"
+Sup.Runs = Sup.Runs or {} -- { Post, Side, Runner, Cargo, Started, Crate }
+Sup.Stats = Sup.Stats or { Delivered = 0, Cut = 0, Lost = 0 } -- supply delivered, plundered and lost this server run
+
+--- Stock after Dt seconds at Rate, never above STOCK_MAX.
+function Sup.Accrue(stock, rate, dt) return math.min(Sup.STOCK_MAX, (stock or 0) + rate * dt) end
+
+--- The garrison member to carry the stock home: a living rifleman (no creature, no anti-armour soldier) not manning an
+--- emplacement and not already running, with at least one comrade left to hold the post. Nil: none.
+function Sup.PickRunner(members)
+	local alive, pick = 0, nil
+	for _, member in ipairs(members or {}) do
+		if IsValid(member) and member:Health() > 0 then
+			alive = alive + 1
+			if not pick and member.Seat and not member.Arch and not member.TW_AT and not member.TW_Seat and not member.TW_Cargo then pick = member end
+		end
+	end
+	return alive >= 2 and pick or nil
+end
+
+--- True when Pos is within HOME_R of Home (2D).
+function Sup.Home(pos, home)
+	local dx, dy = pos.x - home.x, pos.y - home.y
+	return dx * dx + dy * dy < Sup.HOME_R * Sup.HOME_R
+end
+
+--- The side that killed a runner (a soldier, a TW vehicle, a player on a side), or nil.
+function Sup.KillerSide(attacker)
+	if not IsValid(attacker) then return nil end
+	if IsValid(attacker.TW_Base) then return attacker.TW_Base end
+	local owner = TW.TWOwner and TW.TWOwner(attacker)
+	if IsValid(owner) then return owner end
+	if attacker:IsPlayer() and TW.PlayerBase then return TW.PlayerBase(attacker) end
+end
+
+local function Name(side) return IsValid(side) and side:GetFactionName() or "?" end
+
+local function End(index)
+	local run = table.remove(Sup.Runs, index)
+	local runner = run.Runner
+	if IsValid(runner) then runner.TW_Cargo = nil if runner.Seat then runner:Seat(nil) end end
+	if IsValid(run.Crate) then run.Crate:Remove() end
+	return run
+end
+
+local function Start(post, runner)
+	local side = post.Owner
+	local cargo = math.floor(post.Stock)
+	post.Stock = post.Stock - cargo
+	local run = { Post = post, Side = side, Runner = runner, Cargo = cargo, Started = CurTime() }
+	runner.TW_Cargo = run
+	runner:Seat(side:GetPos())
+	local crate = ents.Create("prop_dynamic")
+	if IsValid(crate) then -- the tell: a supply crate on his back
+		crate:SetModel(Sup.CRATE_MODEL)
+		crate:SetModelScale(0.45)
+		crate:SetPos(runner:GetPos() + runner:GetForward() * -10 + Vector(0, 0, 46))
+		crate:SetAngles(runner:GetAngles())
+		crate:SetParent(runner)
+		crate:Spawn()
+		run.Crate = crate
+	end
+	Sup.Runs[#Sup.Runs + 1] = run
+end
+
+--- One pass: posts stock, full posts send a runner, runners home deliver.
+function Sup.Think(dt)
+	local expand = TW.Expand
+	if not expand then return end
+	local rate = expand.POST_INCOME
+	for _, post in ipairs(expand.Posts) do
+		local side = post.Owner
+		if IsValid(side) then
+			post.Stock = Sup.Accrue(post.Stock, rate, dt)
+			local members = post.Keeper and post.Keeper.Members
+			local first = members and members[1]
+			if IsValid(first) and first.Arch then -- creatures carry nothing: the horde's post pays at once
+				side:SetPoints(side:GetPoints() + post.Stock)
+				post.Stock = 0
+			elseif post.Stock >= Sup.RUN_AT and not post.Running then
+				local runner = Sup.PickRunner(members)
+				if runner then post.Running = true Start(post, runner) end
+			end
+		end
+	end
+	local now = CurTime()
+	for i = #Sup.Runs, 1, -1 do
+		local run = Sup.Runs[i]
+		local runner, side = run.Runner, run.Side
+		if not (IsValid(runner) and runner:Health() > 0 and IsValid(side)) then
+			run.Post.Running = nil
+			End(i) -- died without the hook (removed, side gone): the stock is lost
+			Sup.Stats.Lost = Sup.Stats.Lost + run.Cargo
+		elseif Sup.Home(runner:GetPos(), side:GetPos()) then
+			run.Post.Running = nil
+			End(i)
+			side:SetPoints(side:GetPoints() + run.Cargo)
+			Sup.Stats.Delivered = Sup.Stats.Delivered + run.Cargo
+		elseif now - run.Started > Sup.RUN_MAX then
+			run.Post.Running = nil
+			End(i)
+			run.Post.Stock = Sup.Accrue(run.Post.Stock, run.Cargo, 1) -- stuck: the goods go back to the post
+		end
+	end
+end
+
+--- A runner killed on the way: the killer's side plunders PLUNDER of his load, the rest is lost.
+function Sup.Killed(npc, attacker)
+	local run = npc.TW_Cargo
+	if not run then return end
+	for i, other in ipairs(Sup.Runs) do
+		if other == run then
+			run.Post.Running = nil
+			End(i)
+			local taker = Sup.KillerSide(attacker)
+			local share = math.floor(run.Cargo * Sup.PLUNDER)
+			if IsValid(taker) and taker ~= run.Side and share > 0 then
+				taker:SetPoints(taker:GetPoints() + share)
+				Sup.Stats.Cut = Sup.Stats.Cut + share
+				TW.Notify(string.format("%s cuts a %s supply run and takes %d supply.", Name(taker), Name(run.Side), share))
+			else
+				TW.Notify(string.format("A %s supply run is lost.", Name(run.Side)))
+			end
+			return
+		end
+	end
+end
+
+if timer and timer.Create then
+	timer.Create("TW_Supply", Sup.EVERY, 0, function() if TW.CV.Enabled:GetBool() then Sup.Think(Sup.EVERY) end end)
+end
+if hook and hook.Add then hook.Add("TW_NPCKilled", "TW_Supply", function(npc, attacker) Sup.Killed(npc, attacker) end) end

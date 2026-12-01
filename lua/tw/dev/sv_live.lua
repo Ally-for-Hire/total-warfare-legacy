@@ -462,6 +462,57 @@ Probes.emplace = function()
 	end)
 end
 
+Probes.supply = function()
+	-- Drives a supply run once (sv_supply.lua): a post near a rifle side's HQ is given a full stock, a garrison rifleman
+	-- carries it home; then a second run's runner is killed by an enemy soldier and that side plunders half.
+	local expand, sup, sectors = TW.Expand, TW.Supply, TW.Sectors
+	if not (expand and sup and sectors and sectors.N > 0) then MsgN("[TW-live] supply: needs a war") return end
+	local side, enemy
+	for _, base in ipairs(TW.ActiveBases()) do
+		local kind = TW.Infantry.Kinds[TW.Infantry.KindOf and TW.Infantry.KindOf(base) or ""]
+		if not side and not (kind and kind.Swarm) then side = base else enemy = enemy or base end
+	end
+	if not (side and enemy) then MsgN("[TW-live] supply: needs a rifle side and an enemy") return end
+	local home, cell, best = side:GetPos(), nil, math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.Spot[i]:Distance(home)
+		if dist and dist > 1500 and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] supply: no held cell away from the HQ") return end
+	side:SetPoints(side:GetPoints() + expand.POST_COST)
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == side and expand.GarrisonFor(squad) == post then break end end
+	post.Stock = sup.RUN_AT
+	sup.Think(0)
+	local run = sup.Runs[#sup.Runs]
+	local runner = run and run.Post == post and run.Runner
+	MsgN(string.format("[TW-live] supply: %s post %.0f u from its HQ, garrison %s, runner %s carrying %s, crate %s", side:GetFactionName(), best,
+		post.Keeper and ("squad " .. post.Keeper.Id) or "none", tostring(IsValid(runner)), run and tostring(run.Cargo) or "-", tostring(run and IsValid(run.Crate))))
+	local delivered, lost = sup.Stats.Delivered, sup.Stats.Lost
+	timer.Simple(25, function()
+		local still = false
+		for _, other in ipairs(sup.Runs) do if other == run then still = true end end
+		MsgN(string.format("[TW-live] supply: after 25 s: run going %s, runner %.0f u from HQ, delivered %d (lost %d)", tostring(still),
+			IsValid(runner) and runner:GetPos():Distance(home) or -1, sup.Stats.Delivered - delivered, sup.Stats.Lost - lost))
+		local killer
+		for _, squad in ipairs(TW.Infantry.Squads) do
+			for _, member in ipairs(squad.Base == enemy and squad.Members or {}) do if IsValid(member) then killer = killer or member end end
+		end
+		for _, other in ipairs(sup.Runs) do if other.Post == post then return end end
+		post.Stock = sup.RUN_AT
+		sup.Think(0)
+		local second = sup.Runs[#sup.Runs]
+		if not (second and second.Post == post and killer) then MsgN("[TW-live] supply: no second run or no enemy soldier") return end
+		local enemyBefore = enemy:GetPoints()
+		sup.Killed(second.Runner, killer)
+		local gone = true
+		for _, other in ipairs(sup.Runs) do if other == second then gone = false end end
+		MsgN(string.format("[TW-live] supply: second runner cut: run ended %s, %s plundered %+.0f of %d", tostring(gone), enemy:GetFactionName(),
+			enemy:GetPoints() - enemyBefore, second.Cargo))
+	end)
+end
+
 Probes.watch = function(ply)
 	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
 	-- sides still count them hostile, then put them back (sv_watch.lua).

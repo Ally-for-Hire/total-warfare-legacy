@@ -46,7 +46,7 @@ end
 --- at another emplacement (Taken). Nil: none.
 function Em.PickGunner(members, taken)
 	for _, member in ipairs(members or {}) do
-		if IsValid(member) and member:Health() > 0 and member.Man and not member.Arch and not member.TW_AT and not taken[member] then
+		if IsValid(member) and member:Health() > 0 and member.Man and not member.Arch and not member.TW_AT and not member.TW_Cargo and not taken[member] then
 			return member
 		end
 	end

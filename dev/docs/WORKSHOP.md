@@ -33,6 +33,8 @@ with a fix button.
 
 [h2]What you get[/h2]
 [list]
+[*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
+Kill him and your side takes half.
 [*]Forward posts dig in machine-gun nests and mortar pits, manned by their garrison: the gun turns on what its gunner sees,
 the mortar shells whatever any soldier of its side spots (and hurts tanks).
 [*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
