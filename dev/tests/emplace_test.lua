@@ -6,6 +6,14 @@ return function(check, root)
 	dofile(root .. "lua/tw/sv_emplace.lua")
 	local em = TW.Emplace
 
+	-- Guns sit on a mount on the ground, never float: every prop kind has one, and a tilted gun rests on it
+	local mounted = true
+	for kind, def in pairs(em.KINDS) do if def.Models and not (def.Bases and def.Bases[1]) then mounted = false end end
+	check(mounted, "emplace: every gun kind has a mount to sit on")
+	local level = em.Bottom(Vector(-16, -7, -6), Vector(35, 4, 8), 0)
+	check(math.abs(level - 6) < 1e-6, "emplace: a level gun's origin sits its lowest point above the mount")
+	local tube = em.Bottom(Vector(-5, -5, -30), Vector(5, 5, 30), -60)
+	check(tube > 15 and tube < 20, "emplace: a tube tilted up rests on its lower end (" .. tube .. ")")
 	local nextKind = em.Next
 	local fortress = { "mg", "mortar", "mg" }
 	check(nextKind(fortress, {}, 3, 6, 1000) == nil, "emplace: nothing is built before the post's cover is complete")
@@ -89,7 +97,7 @@ return function(check, root)
 	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Emplace.Wreck(pos)", 1, true) ~= nil,
 		"emplace: a fallen post takes its emplacements, a blast wrecks the ones it hits")
 	local src = read("lua/tw/sv_emplace.lua")
-	check(src:find("if #nests > 0 and CrewAt(post, fort, expand) then", 1, true) ~= nil and src:find("fort.Crew(inf.Squads", 1, true) ~= nil,
+	check(src:find("if #nests > 0 and Em.CrewAt(post, fort, expand) then", 1, true) ~= nil and src:find("fort.Crew(inf.Squads", 1, true) ~= nil,
 		"emplace: engineers: a post builds or rebuilds an emplacement only while a work crew of its side stands at it")
 	check(read("lua/autorun/tw_total_warfare.lua"):find('Server("sv_emplace.lua")', 1, true) ~= nil, "emplace: the loader loads it")
 	check(read("lua/tw/sv_providers.lua"):find('row.Role ~= "static"', 1, true) ~= nil, "emplace: a static roster row is never bought to drive")

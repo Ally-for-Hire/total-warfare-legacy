@@ -378,6 +378,23 @@ Probes.expand = function()
 	MsgN("[TW-live] expand: A's spare squads sent to counter-attack: " .. sent)
 end
 
+--- Films Name (data/tw_shots/<name>.jpg) on the first human's client: noclip and god mode at Eye, looking at At.
+local function Film(at, eye, name)
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then return false end
+	if not ply:Alive() then ply:Spawn() end
+	ply:GodEnable()
+	ply:SetMoveType(MOVETYPE_NOCLIP)
+	ply:SetPos(eye - Vector(0, 0, 64))
+	ply:SetEyeAngles((at - eye):Angle())
+	timer.Simple(0.6, function()
+		if not IsValid(ply) then return end
+		ply:SendLua([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") ]]
+			.. [[file.Write("tw_shots/]] .. name .. [[.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=90})) end)]])
+	end)
+	return true
+end
+
 Probes.emplace = function()
 	-- Drives the emplacement paths once (sv_emplace.lua): a side whose doctrine builds them gets a post on a cell it holds,
 	-- its emplacements are built at once (the cover wait skipped), the garrison mans them, one mortar shell is fired at the
@@ -391,10 +408,14 @@ Probes.emplace = function()
 	end
 	if not side then MsgN("[TW-live] emplace: no side builds emplacements") return end
 	local cell
-	local home, best = side:GetPos(), math.huge -- the held frontier cell nearest its HQ, where its squads are at the start
-	for i = 1, sectors.N do
-		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
-		if dist and dist < best then cell, best = i, dist end
+	local best = math.huge -- the held frontier cell nearest one of its squads: a post builds only with a work crew at it
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == side and squad.Pos then
+			for i = 1, sectors.N do
+				local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(squad.Pos)
+				if dist and dist < best then cell, best = i, dist end
+			end
+		end
 	end
 	if not cell then MsgN("[TW-live] emplace: the side holds no frontier cell") return end
 	side:SetPoints(side:GetPoints() + 1000)
@@ -407,6 +428,12 @@ Probes.emplace = function()
 	expand.PER_POST = perPost
 	local kinds = {}
 	for _, rec in ipairs(em.List) do if rec.Post == post then kinds[#kinds + 1] = rec.Kind .. "=" .. (IsValid(rec.Ent) and rec.Ent:GetModel() or "none") end end
+	if #kinds == 0 and post then -- why not: the doctrine's list, the work crew, the next kind, the facing
+		local crew = em.CrewAt(post, TW.Fort, expand)
+		local nests = TW.Doctrine.Of(side).Nests
+		MsgN(string.format("[TW-live] emplace: none built: nests %s, crew %s, next %s, yaw %s, points %d", table.concat(nests, ","),
+			tostring(crew and crew.Id), tostring(em.Next(nests, {}, 0, 0, side:GetPoints())), tostring(sectors.OutwardYaw(post.Cell, side)), side:GetPoints()))
+	end
 	MsgN(string.format("[TW-live] emplace: %s (%s) built %d: %s; garrison %s", side:GetFactionName(), TW.Doctrine.Of(side).Label:match("^%a+"),
 		#kinds, table.concat(kinds, " "), post and post.Keeper and ("squad " .. post.Keeper.Id) or "none"))
 	local booms, boom = 0, TW.Boom
@@ -418,6 +445,20 @@ Probes.emplace = function()
 				local gunner = rec.Gunner
 				lines[#lines + 1] = string.format("%s gunner %s at %.0f u, manned weapon %s", rec.Kind, IsValid(gunner) and "yes" or "no",
 					IsValid(gunner) and gunner:GetPos():Distance(rec.Seat) or -1, IsValid(gunner) and gunner.TW_Manned and "yes" or "no")
+				local mount = IsValid(rec.Ent) and rec.Ent.TW_Mount
+				if IsValid(mount) then -- the gun's lowest point against its mount's top, and the mount's foot against the ground (H8)
+					local gunLow = select(1, rec.Ent:WorldSpaceAABB()).z
+					local mountLow, mountHigh = mount:WorldSpaceAABB()
+					local ground = TW.Units.GroundAt(mount:GetPos().x, mount:GetPos().y, mount:GetPos().z) or mountLow.z
+					MsgN(string.format("[TW-ledger] H8 %s %s on %s: gun %.1f over its mount, mount foot %.1f over the ground", rec.Kind,
+						rec.Ent:GetModel(), mount:GetModel(), gunLow - mountHigh.z, mountLow.z - ground))
+				else
+					MsgN("[TW-ledger] H8 " .. rec.Kind .. " has no mount")
+				end
+				if rec.Kind == "mg" and IsValid(rec.Ent) then
+					local at = rec.Ent:GetPos()
+					Film(at, at + rec.Ent:GetRight() * 150 - rec.Ent:GetForward() * 60 + Vector(0, 0, 50), "h8_nest")
+				end
 				if rec.Kind == "mortar" and IsValid(gunner) then
 					local best, bestDist
 					for _, squad in ipairs(TW.Infantry.Squads) do
