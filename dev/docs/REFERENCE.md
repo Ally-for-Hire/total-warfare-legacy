@@ -31,9 +31,11 @@ when it is out of date).
 | `tw_dev` | 0 |  | Load TW's developer tools (live test channel, profiling) at the next map load. | lua/autorun/tw_total_warfare.lua |
 | `tw_enabled` | 1 | 0 - 1 | Master switch for TW NPC bases (0 pauses all AI and production). | lua/tw/sh_config.lua |
 | `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
+| `tw_factions` |  |  | Factions new bases become, in order, comma separated (ids). Empty = the shipped order. | lua/tw/sh_factions.lua |
 | `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
 | `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
 | `tw_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = TW's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/tw/sh_config.lua |
+| `tw_legion_cap` | 8 | 0 - 40 | Units from other mods (spawn-menu NPC packs) each base fields at once. 0 fields none. | lua/tw/sh_config.lua |
 | `tw_live` | 0 | 0 - 1 | 1 = write data/tw_live/report.json every 10 s for dev/tools/live.py. | lua/tw/dev/sv_live.lua |
 | `tw_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set. | lua/tw/sh_config.lua |
 | `tw_max_npcs` | 24 | 0 - 200 | Global cap on live TW infantry NPCs. | lua/tw/sh_config.lua |
@@ -89,6 +91,7 @@ when it is out of date).
 | `tw_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/tw/cl_ambience.lua |
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
+| `tw_compat` | Probe a spawn-menu NPC: what a war can ask of it. | lua/tw/sv_spawnmenu_provider.lua |
 | `tw_debug` | TW debug status (same as tw_debug_status) | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_adapt` | Debug (superadmins): tw_debug_adapt [context words] | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_alloc` | Debug (superadmins): tw_debug_alloc [seconds] | lua/tw/dev/sv_debug_dev.lua |
@@ -228,6 +231,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/tw/sv_campaign.lua` | Campaign: the war carries over map sessions. |
+| `lua/tw/sv_caps.lua` | Capabilities: what a spawned unit of an unknown mod can be made to do, found by looking at the entity, never by knowing the mod. |
 | `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/tw/sv_chips.lua` | Chip stripping. |
 | `lua/tw/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
@@ -261,6 +265,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
 | `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
+| `lua/tw/sv_legion.lua` | The legion: units a base fields from any provider that is neither our soldiers nor the vehicle mod (a spawn-menu NPC pack, later dupes and vehicle... |
 | `lua/tw/sv_migrate.lua` | One-time carry-over from PB NPC Bases: the mod became Total Warfare and its data folders became tw_bases and tw. |
 | `lua/tw/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/tw/sv_net.lua` | TW Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
@@ -278,6 +283,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
 | `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
+| `lua/tw/sv_spawnmenu_provider.lua` | The spawnmenu provider: anything in the spawn menu's NPC list (list.Get("NPC")). |
 | `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/tw/sv_tick.lua` | The server tick, seen from TW: long work as coroutine jobs, the tick time the menu shows, and tw_status. |
 | `lua/tw/sv_unit.lua` | NPC vehicle brain. |

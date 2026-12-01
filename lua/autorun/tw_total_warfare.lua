@@ -101,12 +101,15 @@ Server("sv_infantry_missile.lua")
 Server("sv_infantry_at.lua")
 Server("sv_faction_files.lua") -- saves and loads faction files (after the providers: files name them)
 Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
+Server("sv_caps.lua") -- what an unknown mod's unit can be made to do (found by looking, never by knowing the mod)
+Server("sv_spawnmenu_provider.lua") -- any NPC pack in the spawn menu's list
 Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_general_think.lua") -- the general's think phases, right after sv_general.lua (they extend TW.General.Meta)
 Server("sv_quota.lua") -- before sv_intel and sv_commander: both read TW.Quota
 Server("sv_intel.lua")
 Server("sv_commander.lua")
+Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)

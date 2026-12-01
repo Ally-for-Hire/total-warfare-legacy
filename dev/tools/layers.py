@@ -29,7 +29,7 @@ ACF = [
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics",
 ]
 SOLDIER = [
-    "sv_soldier_provider",
+    "sv_soldier_provider", "sv_spawnmenu_provider",
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_missile",
     "sv_infantry_ride", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup",
 ]
