@@ -113,13 +113,14 @@ local function ClientVar(name, default, help, userInfo, min, max, opts)
 end
 
 TW.ClientCV = {
-	Hud           = ClientVar("hud", 1, "Show the TW HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show.", true),
+	Hud           = ClientVar("hud", 1, "Show the TW HUD (minimal by default: the scoreboard and kill feed). 0 also keeps the war's news out of your chat; messages about your own actions still show.", true),
 	HudUnits      = ClientVar("hud_units", 0, "Show TW unit markers and labels.", true),
 	HudTactics    = ClientVar("hud_tactics", 0, "Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
 	HudScores     = ClientVar("hud_scores", 1, "Show the TW scoreboard.", false),
 	SpotKey       = ClientVar("spot_key", 109, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
 	HudFeed       = ClientVar("hud_feed", 1, "Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed).", true),
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
+	HudZones      = ClientVar("hud_zones", 0, "Show region markers (letter, owner, distance) over the map's regions. Off by default: the war is read from the world, not from markers.", false),
 	HudRings      = ClientVar("hud_rings", 0, "Draw capture-zone rings on the ground.", false),
 	HudScale      = ClientVar("hud_scale", 1, "Size of the TW HUD text and markers (0.75 - 2).", false, 0.75, 2),
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette).", false),

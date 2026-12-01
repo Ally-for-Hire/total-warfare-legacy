@@ -72,7 +72,7 @@ when it is out of date).
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
 | `tw_battlecam_dead` | 1 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_chat_titles` | 0 | 1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons. | lua/tw/sh_config.lua |
-| `tw_hud` | 1 | Show the TW HUD (minimal by default: zone markers). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/tw/sh_config.lua |
+| `tw_hud` | 1 | Show the TW HUD (minimal by default: the scoreboard and kill feed). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/tw/sh_config.lua |
 | `tw_hud_colorblind` | 0 | Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette). | lua/tw/sh_config.lua |
 | `tw_hud_feed` | 1 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
@@ -81,6 +81,7 @@ when it is out of date).
 | `tw_hud_scores` | 1 | Show the TW scoreboard. | lua/tw/sh_config.lua |
 | `tw_hud_tactics` | 0 | Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/tw/sh_config.lua |
 | `tw_hud_units` | 0 | Show TW unit markers and labels. | lua/tw/sh_config.lua |
+| `tw_hud_zones` | 0 | Show region markers (letter, owner, distance) over the map's regions. Off by default: the war is read from the world, not from markers. | lua/tw/sh_config.lua |
 | `tw_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
 | `tw_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
 | `tw_stingers` | 1 | Radio stinger when your side takes or loses a zone, or a zone near you changes hands. | lua/tw/sh_config.lua |
