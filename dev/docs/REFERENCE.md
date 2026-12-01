@@ -155,7 +155,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_AssaultLaunched` | lua/tw/sv_assault.lua |
 | `TW_BaseChanged` | lua/entities/tw_base/init.lua |
 | `TW_BaseRemoved` | lua/entities/tw_base/init.lua |
-| `TW_LegionFielded` | lua/tw/sv_legion.lua |
+| `TW_LegionFielded` | lua/tw/sv_carrier.lua, lua/tw/sv_legion.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |
 | `TW_RegionLost` | lua/tw/sv_regions.lua |
@@ -235,6 +235,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/tw/sv_campaign.lua` | Campaign: the war carries over map sessions. |
 | `lua/tw/sv_caps.lua` | Capabilities: what a spawned unit of an unknown mod can be made to do, found by looking at the entity, never by knowing the mod. |
+| `lua/tw/sv_carrier.lua` | Carriers: units that cannot move on their own (a provider entry whose entities offer no way to be sent anywhere, sv_caps.lua) arrive by a visible... |
 | `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/tw/sv_chips.lua` | Chip stripping. |
 | `lua/tw/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |

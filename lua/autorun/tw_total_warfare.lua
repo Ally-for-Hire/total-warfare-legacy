@@ -112,6 +112,7 @@ Server("sv_commander.lua")
 Server("sv_ledger.lua") -- the equipment ledger: results, prices, ranking (before sv_legion.lua, which prices through it)
 Server("sv_acf_ledger.lua") -- vehicles and squads feed the ledger
 Server("sv_trials.lua") -- fair trial schedules and evidence-weighted rankings
+Server("sv_carrier.lua") -- carries units that cannot move (the legion loads it)
 Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
 Server("sv_persist.lua")
