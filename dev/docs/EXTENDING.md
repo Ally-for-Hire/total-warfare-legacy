@@ -177,7 +177,8 @@ Creatures are archetypes on the soldier body (`sh_arch.lua`: model, hull, speeds
 horde costs what soldiers cost. A creature kind is `Swarm` (no cover, grenades, officer or anti-tank team). Specials are
 small event-driven files: `sv_infection.lua` makes a man a zombie kills rise in the killer's squad (Combine as zombines)
 and lets a dead zombie's headcrab go (`TW.Infection`, chances at its top); new members go through `Inf.AddMember`, which
-keeps the NPC cap. Add an archetype with `TW.Arch.Register(name, def)` (checked by `TW.Arch.Check`).
+keeps the NPC cap. An archetype with `Burrow = { Min, Gap, Time }` reaches far enemies underground (antlions: unseen and
+untargetable for Time s, up on the nearest walkable node short of the enemy). Add an archetype with `TW.Arch.Register(name, def)` (checked by `TW.Arch.Check`).
 
 ## Fight NPCs that are not TW's (zombie-survival maps)
 `sv_foreign.lua` tracks every NPC and NextBot TW did not spawn (a map's own, a survival wave, the spawn menu). An engine NPC

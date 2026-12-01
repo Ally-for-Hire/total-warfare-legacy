@@ -211,7 +211,7 @@ function ENT:Scan()
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
 			-- No spawn camping (tw_safe_zone): enemies still at home are targets only while they fight.
 			local soldierBase = aux[slot].Base
-			if TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+			if not entry.Burrowed and TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif kindOf == 1 then
 			local unit = entry
 			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
@@ -330,10 +330,35 @@ end
 -- Melee (creatures): run at the enemy, and strike when within reach. A creature's chase overrides the squad's order while it
 -- has an enemy (SetSchedule ignores orders then); the order resumes when the enemy is gone.
 local Strike = DamageInfo and DamageInfo() or nil
+-- Burrow (archetypes with Burrow): under the ground for Time s, out of sight and of every trace, then up on the walkable
+-- node nearest a spot short of the enemy. The squad's order and the chase resume once it is up.
+function ENT:Burrow(to, now)
+	local burrow = self.Arch.Burrow
+	self.BurrowAt, self.Burrowed = now + burrow.Gap, true
+	self:EmitSound("NPC_Antlion.BurrowIn")
+	self:SetNoDraw(true)
+	self:SetNotSolid(true)
+	timer.Simple(burrow.Time, function()
+		if not IsValid(self) then return end
+		local from = self:GetPos()
+		local short = to + (from - to):GetNormalized() * math.Rand(120, 260)
+		local nav = TW.Nav
+		local node = nav and nav.Ready and nav.Nearest(short)
+		self:SetPos((node and nav.Pos[node] or short) + Vector(0, 0, 4))
+		self:SetNoDraw(false)
+		self:SetNotSolid(false)
+		self.Burrowed = nil
+		self:EmitSound("NPC_Antlion.BurrowOut")
+		if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+	end)
+end
+
 function ENT:Melee(now)
 	local enemy, arch = self.Enemy, self.Arch
-	if not IsValid(enemy) then return end
+	if not IsValid(enemy) or self.Burrowed then return end
 	local from, to = self:GetPos(), enemy:GetPos()
+	local burrow = arch.Burrow
+	if burrow and now >= (self.BurrowAt or 0) and from:DistToSqr(to) > burrow.Min * burrow.Min then return self:Burrow(to, now) end
 	local reach = arch.Range
 	local far = from:DistToSqr(to) > reach * reach
 	if not far and arch.Attack == "spit" then -- a spitter needs a clear line, else it keeps closing in

@@ -14,6 +14,7 @@ return function(check, root)
 	end
 	check(allOk, "arch: every archetype is complete (" .. why .. ")")
 	check(arch.Check({ Models = { "m" }, Health = 10 }) == false and arch.Get("nope") == nil and arch.Get(nil) == nil, "arch: an incomplete or unknown archetype is refused")
+	check(arch.Get("antlion").Burrow and arch.Get("antlion").Burrow.Min > arch.Get("antlion").Range and arch.Get("antlionguard").Burrow == nil, "arch: antlions burrow to far enemies (beyond their reach); guards do not")
 	check(arch.Get("fastzombie").Run > arch.Get("zombie").Run * 2 and arch.Get("antlionguard").Health > arch.Get("antlion").Health * 5, "arch: a fast zombie outruns a zombie and a guard outlasts an antlion")
 
 	local inf = TW.Infantry

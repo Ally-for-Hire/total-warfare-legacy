@@ -7,6 +7,8 @@
 --   View    how far it notices enemies     Anims    activity names per state: run walk idle angry attack
 --   Sound   sound script names: attack, pain, idle (silent when a name does not exist)
 --   Attack  "melee" (strike within Range) or "spit" (strike from up to Range u away with a clear line of sight)
+--   Burrow  optional { Min, Gap, Time }: an enemy farther than Min u is reached underground (Time s, unseen and
+--           untouchable), at most once per Gap s (antlions)
 --   Leap    optional { Range, Speed, Gap }: a pounce before the strike (fast things)
 TW = TW or {}
 TW.Arch = TW.Arch or { ByName = {} }
@@ -56,7 +58,7 @@ A.Register("headcrab", { Models = { "models/headcrabclassic.mdl" }, Health = 15,
 
 -- Antlions: fast, light, and they come from everywhere at once; guards are the hive's armour.
 A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds = { Vector(-18, -18, 0), Vector(18, 18, 52) }, Walk = 160, Run = 330,
-	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800,
+	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800, Burrow = { Min = 700, Gap = 14, Time = 1.8 },
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_Antlion.MeleeAttack", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
 A.Register("antlionworker", { Models = { "models/antlion_worker.mdl" }, Health = 70, Bounds = { Vector(-16, -16, 0), Vector(16, 16, 50) }, Walk = 130, Run = 250,

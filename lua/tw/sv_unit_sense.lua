@@ -251,7 +251,7 @@ function Unit:Sense(now)
 			local npc, squad = entry, aux[slot]
 			-- Soldiers by their grid position (at most a grid period old; no engine call per soldier). Soldiers inside
 			-- their spawn protection are immune: shooting them only wastes ammo.
-			if (riflemen or npc.TW_AT) and TW.BasesHostile(squad.Base, myBase) then
+			if (riflemen or npc.TW_AT) and not npc.Burrowed and TW.BasesHostile(squad.Base, myBase) then -- a burrowed creature is under the ground
 				local dx, dy, dz = grid.X[slot] - myPos.x, grid.Y[slot] - myPos.y, grid.Z[slot] - myPos.z
 				local distSq = dx * dx + dy * dy + dz * dz
 				if distSq < range2 then
