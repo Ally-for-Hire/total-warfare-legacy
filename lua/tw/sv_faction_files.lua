@@ -64,6 +64,25 @@ local function MakeFromWords(ply, _, args)
 	print("[TW] faction " .. id .. " made and saved: " .. faction.Name .. " (" .. look .. ", " .. faction.Doctrine .. ")")
 end
 concommand.Add("tw_faction_make", MakeFromWords, nil, "Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]")
+
+--- Adds a roster row from plain words: `tw_faction_add <id> <provider> <entry> [role]`, e.g. a vehicle
+--- provider and one of its packs (the provider's Roster op). Re-registers and saves the faction; its other fields are kept.
+local function AddFromWords(ply, _, args)
+	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
+	local faction = F.Get(Safe(args[1]))
+	if not (faction and args[2] and args[3]) then print("[TW] usage: tw_faction_add <id> <provider> <entry> [role]") return end
+	if #faction.Roster >= F.MAX_ROSTER then print("[TW] faction " .. faction.Id .. " roster is full") return end
+	local def = {}
+	for key, value in pairs(faction) do def[key] = value end
+	def.Roster = {}
+	for i, row in ipairs(faction.Roster) do def.Roster[i] = row end
+	def.Roster[#def.Roster + 1] = { Provider = tostring(args[2]), Entry = tostring(args[3]), Role = args[4] }
+	local made, why = F.Register(def)
+	if not made then print("[TW] row not added: " .. tostring(why)) return end
+	F.Save(made.Id)
+	print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, args[2], args[3], #made.Roster))
+end
+concommand.Add("tw_faction_add", AddFromWords, nil, "Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
 concommand.Add("tw_faction_list", function()
 	for _, faction in ipairs(F.List) do print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
 end, nil, "List the registered factions.")

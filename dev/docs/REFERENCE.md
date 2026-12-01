@@ -123,6 +123,7 @@ when it is out of date).
 | `tw_debug_water` | Debug (superadmins): tw_debug_water [x y z] | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_why` | Debug (superadmins): tw_debug_why <id\|look> | lua/tw/sv_debug_cmd.lua |
 | `tw_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/tw/sv_insert.lua |
+| `tw_faction_add` | Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role] | lua/tw/sv_faction_files.lua |
 | `tw_faction_list` | List the registered factions. | lua/tw/sv_faction_files.lua |
 | `tw_faction_make` | Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b] | lua/tw/sv_faction_files.lua |
 | `tw_faction_vehicles` | Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |

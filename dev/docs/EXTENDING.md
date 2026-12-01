@@ -185,6 +185,22 @@ A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clea
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
 dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those
 (`TW.Providers.Roster`, the provider's `Roster` op); rows matching nothing leave the whole library.
+`tw_faction_add <id> <provider> <entry> [role]` adds one row for any provider (the generic form).
+
+A clan war, all from the console (ACF's bundled packs are afloorida_fazel, bathroom_pass, norinco_ground, pack-a-punch,
+y-2_series; your own saved dupes work the same way by name or path). Give each clan its crews' look with `Troops.Models`
+in its file (above):
+
+```
+tw_faction_make norinco Norinco combine standard 200 40 40
+tw_faction_vehicles norinco norinco_ground
+tw_faction_make y2 Y-2_Series rebels guerrilla 40 120 200
+tw_faction_vehicles y2 y-2_series
+tw_factions norinco y2
+tw_war_start
+```
+
+Live: each base buys only its clan's dupes (`tw_debug_base`: "vehicles it may buy: 1 / 10 chosen (its roster)").
 
 ### A faction's own troops
 
