@@ -16,7 +16,7 @@ return function(check, root)
 	dofile(root .. "lua/entities/tw_soldier.lua")
 	local e = ENT
 	local function Human(pos, aim)
-		return { Alive = function() return true end, EyePos = function() return pos end, GetAimVector = function() return aim end }
+		return { Alive = function() return true end, EyePos = function() return pos end, InVehicle = function() return false end, GetAimVector = function() return aim end }
 	end
 	local humans = { Human(Vector(0, 0, 0), Vector(1, 0, 0)) }
 	player.GetHumans = function() return humans end
@@ -34,6 +34,25 @@ return function(check, root)
 	TW.WatchAll = nil
 	local src = io.open(root .. "lua/entities/tw_soldier.lua", "rb") local s = src:read("*a") src:close()
 	check(s:find("TW.HumanSees(", 1, true) and not s:find("util.TraceLine(WatchData)", 1, true), "soldier lod: one human-sight test shared with the vehicle LOD")
+	if TW.HumanSees then
+		-- A driver: seat eye at z 40 behind a crest 100 high at x 1500, looking the other way; a soldier 3000 u ahead
+		local savedHumans, savedTrace = player.GetHumans, util.TraceLine
+		local seated = true
+		local human = { Alive = function() return true end, EyePos = function() return Vector(0, 0, 40) end,
+			InVehicle = function() return seated end, GetAimVector = function() return Vector(-1, 0, 0) end }
+		player.GetHumans = function() return { human } end
+		util.TraceLine = function(t) -- the crest: blocks any line that crosses x 1500 below z 100
+			local a, b = t.start, t.endpos
+			local f = (1500 - a.x) / (b.x - a.x)
+			local z = a.z + (b.z - a.z) * f
+			return { Hit = f > 0 and f < 1 and z < 100 }
+		end
+		local sees = TW.HumanSees(3000, 0, 48, 2500 * 2500, 25000 * 25000, 0.5, 5000 * 5000)
+		seated = false
+		local onFoot = TW.HumanSees(3000, 0, 48, 2500 * 2500, 25000 * 25000, 0.5, 5000 * 5000)
+		player.GetHumans, util.TraceLine = savedHumans, savedTrace
+		check(sees and not onFoot, "soldier lod: from a vehicle the driver sees over the hull through his camera, every way round")
+	end
 	-- The body follows what the legs do: a soldier with a goal that stands still (blocked, arrived, waiting on its path)
 	-- plays its stance, not a run on the spot (selftest --watch-all: soldiers treadmilled up to 35 s).
 	local acts = {}

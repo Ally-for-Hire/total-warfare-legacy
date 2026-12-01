@@ -902,6 +902,51 @@ Probes.depress = function()
 	end)
 end
 
+Probes.seatview = function()
+	-- The first human seated in a pod where they stand: after 3 s (two sight scans), the soldiers 2500-5000 u away that
+	-- animate and those frozen (TW_Far), then the human is set back on foot (H20: no animations seen from a vehicle).
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then MsgN("[TW-seat] needs a human") return end
+	if not ply:Alive() then ply:Spawn() end
+	ply:SetMoveType(MOVETYPE_WALK)
+	local pod = ents.Create("prop_vehicle_prisoner_pod")
+	if not IsValid(pod) then return end
+	pod:SetModel("models/nova/airboat_seat.mdl")
+	pod:SetKeyValue("vehiclescript", "scripts/vehicles/prisoner_pod.txt")
+	local at = ply:GetPos()
+	local soldiers = ents.FindByClass("tw_soldier")
+	if #soldiers > 0 then -- 3500 u from a soldier, on open ground the world allows
+		local from = soldiers[math.random(#soldiers)]:GetPos()
+		for _ = 1, 12 do
+			local angle = math.random() * 6.2832
+			local x, y = from.x + math.cos(angle) * 3500, from.y + math.sin(angle) * 3500
+			local z = TW.Units.GroundAt(x, y, from.z)
+			if z and util.IsInWorld(Vector(x, y, z + 40)) then at = Vector(x, y, z) break end
+		end
+	end
+	local ground = TW.Units.GroundAt(at.x, at.y, at.z) or at.z
+	ply:SetPos(Vector(at.x, at.y, ground + 4))
+	pod:SetPos(Vector(at.x, at.y, ground + 4))
+	pod:Spawn()
+	ply:EnterVehicle(pod)
+	timer.Simple(3, function()
+		local bands = { { 2500, 5000, 0, 0 }, { 5000, 8000, 0, 0 } } -- { from, to, animated, frozen }
+		local eye = IsValid(ply) and ply:EyePos()
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+			local dist = eye and soldier:GetPos():Distance(eye)
+			for _, band in ipairs(bands) do
+				if dist and dist > band[1] and dist < band[2] then
+					if soldier.TW_Far then band[4] = band[4] + 1 else band[3] = band[3] + 1 end
+				end
+			end
+		end
+		MsgN(string.format("[TW-ledger] H20 seated: 2500-5000 u: %d animated, %d frozen; 5000-8000 u: %d animated, %d frozen (in vehicle %s)",
+			bands[1][3], bands[1][4], bands[2][3], bands[2][4], tostring(IsValid(ply) and ply:InVehicle())))
+		if IsValid(ply) then ply:ExitVehicle() end
+		if IsValid(pod) then pod:Remove() end
+	end)
+end
+
 Probes.sam = function()
 	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
 	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the
