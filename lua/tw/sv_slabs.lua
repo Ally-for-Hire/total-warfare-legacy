@@ -16,10 +16,11 @@ local MAX_THICKNESS_SHARE = 0.4 -- of a body's smallest extent, so a small box k
 local PULL = 1e-3 -- a weak pull toward the outer corner keeps the corner solve stable where faces are nearly parallel
 Slabs.MAX_CONVEXES = MAX_CONVEXES
 Slabs.MIN_SPACING = MIN_SPACING
-Slabs.ARMOUR_MM = { front = 100, side = 45, rear = 30, roof = 25, belly = 20 }
+Slabs.ARMOUR_MM = { front = 100, side = 45, rear = 30, roof = 25, belly = 20, mantlet = 40, capsule = 140 }
+-- mantlet: a thin gun mantlet; capsule: a gun-first tank's hull front, round its crew (Plates.Mesh)
 
 -- The turret's parts turn with it, so they go in the turret's props.
-local TURRET_BODIES = { turret = true, cheeksL = true, cheeksR = true, bustle = true, radar = true, radarMast = true }
+local TURRET_BODIES = { turret = true, mantlet = true, cheeksL = true, cheeksR = true, bustle = true, radar = true, radarMast = true }
 local function PropOf(bodyName)
 	if TURRET_BODIES[bodyName] or bodyName:find("^wedge") then return "turret" end
 	return "hull"

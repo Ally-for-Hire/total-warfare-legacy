@@ -381,6 +381,30 @@ function Plates.Mesh(shape)
 		local body = BuildBody(b.name, b.rings, b.caps)
 		bodies[i] = b.name == "turret" and TurretFromPlanes(body) or body
 	end
+	-- The gun's opening is a weak spot: a thin mantlet's front plates, and the turret face behind them (faces centred across
+	-- the opening), take the mantlet's
+	-- armour (Slabs.ARMOUR_MM.mantlet) and the cheek blocks either side carry the turret's. A cast dome keeps its front: it
+	-- has no cheeks and its cast front is the armour round the gun. A heavy mantlet keeps the front armour everywhere.
+	if shape.gunFirst then -- the crew capsule: the hull's front plates take its armour (Style.GunFirst)
+		for _, body in ipairs(bodies) do
+			if body.name == "hull" then
+				for _, face in ipairs(body.faces) do if face.role == "front" then face.role = "capsule" end end
+			end
+		end
+	end
+	if shape.mantlet == "thin" then
+		local opening = shape.mant / 2 + 2 -- the mantlet's half-width and its seam (Style.Shape)
+		for _, body in ipairs(bodies) do
+			local turret = body.name == "turret" and not shape.T.dome
+			if body.name == "mantlet" or turret then
+				for _, face in ipairs(body.faces) do
+					local x = 0
+					for _, p in ipairs(face.corners) do x = x + p.x / #face.corners end
+					if face.role == "front" and (not turret or abs(x) <= opening) then face.role = "mantlet" end
+				end
+			end
+		end
+	end
 	return bodies
 end
 

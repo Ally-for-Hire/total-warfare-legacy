@@ -158,7 +158,7 @@ local function Excess(shape, x, y, z, within)
 		if sec then
 			local lo, hi = which == "hull" and sec[2] or sec[4], which == "hull" and sec[3] or sec[5]
 			local yClamped = min(max(y, lo), hi)
-			local half = which == "hull" and (style.HullHalf(sec, yClamped, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yClamped)
+			local half = which == "hull" and (style.HullHalf(sec, yClamped, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yClamped) or 0
 			best = min(best, abs(z - zClamped) + abs(y - yClamped) + max(0, abs(x) - half))
 		end
 	end

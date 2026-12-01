@@ -217,9 +217,11 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
 	local halfW, halfH = s.mant / 2, turret.h * 0.31
 	local back, front, inset = turret.zf - 2, turret.zf - 2 + MANTLET_DEPTH, MANTLET_CHAMFER
-	Prism(b, { V(gunX - halfW, gy - halfH, back), V(gunX + halfW, gy - halfH, back), V(gunX + halfW, gy + halfH, back), V(gunX - halfW, gy + halfH, back) },
-		{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
-			V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
+	if not s.mantlet then -- a mantlet block of the shape's own (Style.Shape) is armour; without one, the kit draws it
+		Prism(b, { V(gunX - halfW, gy - halfH, back), V(gunX + halfW, gy - halfH, back), V(gunX + halfW, gy + halfH, back), V(gunX - halfW, gy + halfH, back) },
+			{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
+				V(gunX + halfW - inset, gy + halfH - inset, front), V(gunX - halfW + inset, gy + halfH - inset, front) }, "paint")
+	end
 	Cylinder(b, r * COLLAR_WIDTH, COLLAR_LENGTH, gunX, gy, front + COLLAR_LENGTH / 2, "z", "steel")
 	if class == "tank" and tier == 1 and not east then -- an older western gun's canvas dust cover over the mantlet face
 		Box(b, 2 * (halfW - inset) + 1, 2 * (halfH - inset) + 1, 0.8, gunX, gy, front + 0.2, "canvas")

@@ -40,6 +40,75 @@ return function(check, root)
 			"foundry: each faction's armour wears its own surface (Combine metal, city steel, rust); the other liveries keep the default")
 	end
 
+	local style = TW.Style
+	if style and style.FORMS and TW.Layout then -- faction forms: the sides are told apart by outline, and every shipped design fits
+		local within, across = 0, 1
+		for _, class in ipairs({ "tank", "ifv", "apc" }) do
+			local masks = {}
+			for id, works in pairs(foundry.STYLES) do
+				masks[id] = style.Silhouette(style.Vehicle(1000, { class = class, schools = works.Schools, doctrine = works.Bias, form = works.Form, tier = works.Tier }), 2)
+			end
+			for a in pairs(masks) do for b in pairs(masks) do if a < b then across = math.min(across, style.Distance(masks[a], masks[b])) end end end
+			local combine = foundry.STYLES.combine
+			within = math.max(within, style.Distance(masks.combine, style.Silhouette(style.Vehicle(2000, { class = class,
+				schools = combine.Schools, doctrine = combine.Bias, form = combine.Form, tier = combine.Tier }), 2)))
+		end
+		check(across > 0.25 and across > 2 * within, string.format(
+			"foundry: each faction's form gives its own outline (closest two sides %.2f apart, two designs of one side %.2f)", across, within))
+		local misfits = {}
+		for id, works in pairs(foundry.STYLES) do
+			for index, class in ipairs(works.Classes) do
+				local recipe = foundry.Entries({ Id = id, Name = id }, works)["gen:" .. id .. "/" .. class].Generated
+				local _, seed = foundry.Design(recipe)
+				local _, _, _, misfit = TW.Layout.Fit(style.Vehicle(seed, { class = class, schools = works.Schools, doctrine = works.Bias, form = works.Form, tier = works.Tier }), 2)
+				if misfit then misfits[#misfits + 1] = id .. "/" .. class .. " " .. misfit end
+			end
+		end
+		check(#misfits == 0, "foundry: every shipped faction design fits its crew, engine and troops: " .. table.concat(misfits, ", "))
+	end
+
+	if style and TW.Layout and TW.Plates and TW.Slabs then -- the gun mantlet: its own block, thin unless armoured, cheeks either side
+		local function Build(schools, form, class)
+			local shape = style.Shape(TW.Layout.Fit(style.Vehicle(5, { class = class or "tank", schools = schools, form = form }), 2), 2)
+			local bodies = {}
+			for _, body in ipairs(TW.Plates.Mesh(shape)) do
+				local roles = {}
+				for _, face in ipairs(body.faces) do roles[face.role] = (roles[face.role] or 0) + 1 end
+				bodies[body.name] = roles
+			end
+			return shape.mantlet, bodies
+		end
+		local slabArmour, slab = Build({ "slab" })
+		local domeArmour, dome = Build({ "dome" })
+		local heavyArmour, heavy = Build({ "slab" }, "alien")
+		local aaArmour = Build({ "slab" }, nil, "aa")
+		check(slabArmour == "thin" and slab.mantlet and slab.mantlet.mantlet and slab.turret.mantlet and slab.turret.front
+			and slab.cheeksL and slab.cheeksL.front and TW.Slabs.ARMOUR_MM.mantlet < TW.Slabs.ARMOUR_MM.front / 2,
+			"mantlet: a slab turret's gun mantlet is its own thin block over a thin opening, the thick cheeks either side")
+		check(domeArmour == "thin" and dome.mantlet and dome.turret.front and not dome.cheeksL,
+			"mantlet: a cast dome has the mantlet block and keeps its cast front round the gun")
+		check(heavyArmour == "heavy" and heavy.mantlet.front and not heavy.mantlet.mantlet and not heavy.turret.mantlet and aaArmour == nil,
+			"mantlet: a design may armour its mantlet (the Combine form does); twin anti-aircraft guns have none")
+	end
+
+	if style and style.GunFirst and TW.Layout and TW.Plates then -- gun-first from tier 2: unmanned turret round the gun, crew in a hull capsule
+		local function Design(tier)
+			local g = TW.Layout.Fit(style.Vehicle(9, { class = "tank", schools = { "slab", "heavy" }, tier = tier }), 2)
+			local shape = style.Shape(g, 2)
+			local inTurret, capsule = 0, false
+			for _, part in ipairs(TW.Layout.Parts(g, shape)) do if part.inTurret then inTurret = inTurret + 1 end end
+			for _, body in ipairs(TW.Plates.Mesh(shape)) do
+				for _, face in ipairs(body.faces) do if body.name == "hull" and face.role == "capsule" then capsule = true end end
+			end
+			return g, inTurret, capsule
+		end
+		local manned, crewUp, armouredBefore = Design(1)
+		local gunFirst, crewUpNow, capsule = Design(2)
+		check(not manned.gunFirst and crewUp > 0 and not armouredBefore and gunFirst.gunFirst and gunFirst.autoload and crewUpNow == 0
+			and capsule and gunFirst.tW < manned.tW and gunFirst.tH < manned.tH and TW.Slabs.ARMOUR_MM.capsule > TW.Slabs.ARMOUR_MM.front,
+			"gun-first: from tier 2 a tank's turret is unmanned, smaller and lower, its crew in a hull capsule with the heaviest armour")
+	end
+
 	if TW.Chassis and TW.Layout and TW.Plates and TW.Slabs and TW.Kit and file and file.Read then -- the chassis reads its track template from the game (checked live)
 		local recipe = tank.Generated
 		local dupe, why = foundry.Dupe(recipe)

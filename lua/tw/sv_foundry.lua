@@ -6,16 +6,16 @@
 -- a file: V.Decode builds the dupe from it the first time it is needed (Foundry.Dupe), so nothing is written to disk and
 -- the designs are the same every map (seeds from the faction id). The faction's roster gains an acf row naming its pack
 -- (in memory, never saved over a faction file), so its bases buy only their own works.
--- A faction file may set Works = { Schools, Bias, Tier, Classes, Livery } to style its own faction; Works = false
+-- A faction file may set Works = { Schools, Bias, Tier, Classes, Livery, Form (a Style.FORMS key) } to style its own faction; Works = false
 -- fields the library as before.
 TW = TW or {}
 local Foundry = TW.Foundry or {}
 TW.Foundry = Foundry
 
 Foundry.STYLES = {
-	combine = { Schools = { "unmanned", "arrow" }, Bias = "firepower", Tier = 3, Classes = { "tank", "ifv", "aa" }, Livery = "overwatch" },
-	civil_protection = { Schools = { "slab", "heavy" }, Bias = "protection", Tier = 2, Classes = { "apc", "ifv", "tank", "spg" }, Livery = "metro" },
-	resistance = { Schools = { "dome", "cast" }, Bias = "mobility", Tier = 1, Classes = { "apc", "ifv", "tank" }, Livery = "scrap" },
+	combine = { Schools = { "unmanned", "arrow" }, Bias = "firepower", Tier = 3, Classes = { "tank", "ifv", "aa" }, Livery = "overwatch", Form = "alien" },
+	civil_protection = { Schools = { "slab", "heavy" }, Bias = "protection", Tier = 2, Classes = { "apc", "ifv", "tank", "spg" }, Livery = "metro", Form = "bunker" },
+	resistance = { Schools = { "dome", "cast" }, Bias = "mobility", Tier = 1, Classes = { "apc", "ifv", "tank" }, Livery = "scrap", Form = "scrap" },
 }
 Foundry.TYPES = { tank = "MBT", ifv = "IFV", apc = "Transport", spg = "SPG", aa = "AA" } -- TW.Types per class
 Foundry.LABELS = { tank = "battle tank", ifv = "fighting vehicle", apc = "carrier", spg = "howitzer", aa = "flak tank" }
@@ -42,7 +42,7 @@ function Foundry.Entries(faction, style)
 		out[id] = { ID = id, Name = string.format("%s %s", faction.Name, Foundry.LABELS[class] or class), Pack = "works_" .. faction.Id,
 			PackName = faction.Name .. " works", Author = "TW foundry", Type = Foundry.TYPES[class] or "MBT", Mobility = "Tracked", Enabled = true, Role = "auto",
 			Generated = { Class = class, Seed = Foundry.Seed(faction.Id, index), Tier = style.Tier or 2, Livery = style.Livery or "woodland",
-				Schools = style.Schools, Bias = style.Bias } }
+				Schools = style.Schools, Bias = style.Bias, Form = style.Form } }
 	end
 	return out
 end
@@ -72,6 +72,22 @@ function Foundry.Publish(library)
 	return count
 end
 
+--- A recipe's design (Style.Vehicle in the faction's schools, bias and form, fitted by Layout.Fit). A form pushes past what
+--- real schools build, so a seed whose crew, engine or troops do not fit gives way to the next (up to FIT_TRIES), keeping
+--- the design the same every map. Returns the design and the seed used.
+local FIT_TRIES = 8
+function Foundry.Design(recipe)
+	local design
+	for try = 0, FIT_TRIES - 1 do
+		local seed = recipe.Seed + try * 104729
+		local fitted, _, _, misfit = TW.Layout.Fit(TW.Style.Vehicle(seed, { class = recipe.Class, schools = recipe.Schools,
+			doctrine = recipe.Bias, form = recipe.Form, tier = recipe.Tier }), 2)
+		design = fitted
+		if not misfit then return design, seed end
+	end
+	return design, recipe.Seed
+end
+
 --- The dupe of a recipe (entry.Generated), as the generator's show probe builds it, standing on its wheels when pasted
 --- at the ground (HeadEnt.Z). Returns the dupe, or nil and why.
 function Foundry.Dupe(recipe)
@@ -79,7 +95,7 @@ function Foundry.Dupe(recipe)
 	if not (style and layout and plates and slabs and chassis and look and kit) then return nil, "the generator is not loaded" end
 	local started = SysTime and SysTime() or 0
 	local ok, dupe = pcall(function()
-		local design = layout.Fit(style.Vehicle(recipe.Seed, { class = recipe.Class, schools = recipe.Schools, doctrine = recipe.Bias }), 2)
+		local design = Foundry.Design(recipe)
 		local shape = style.Shape(design, recipe.Tier)
 		local bodies = plates.Mesh(shape)
 		look.PaintPlates(bodies, shape, recipe.Tier, recipe.Seed)

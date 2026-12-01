@@ -97,6 +97,17 @@ The prototype varies proportions of one body plan. Real families differ in topol
 - **Players read it** (FACTIONS.md): the school and the tier must be recognisable from the silhouette at distance; test
   that with the silhouette tool, not by opinion.
 
+## Faction forms, the mantlet, gun-first (STATE 760)
+
+- **Forms** (Style.FORMS): a faction's body language laid over the class past what real schools build, so sides read by
+  outline: alien (Combine), bunker (Civil Protection), scrap (Resistance). Measured with Style.Distance, not by opinion.
+- **The gun mantlet** is its own block on every single-gun build from tier 1, set apart from the turret by a seam and
+  flanked by cheek blocks. The cheeks carry the front armour; the mantlet and the opening behind it are thin (40 mm)
+  unless the genome says mantletArmor = "heavy". A cast dome keeps its cast front round the gun.
+- **Gun-first from tier 2** (Style.GunFirst; AbramsX, T-14, KF51): an unmanned autoloaded turret sized round the gun,
+  the crew in an armoured capsule in the hull front (the hull's front plates 140 mm), a lower profile. Tier 1 stays
+  manned. Research notes: Knowledge-Wiki armored-vehicle-design, tank-form-language.md "Gun-first design".
+
 ## Tasks (after ARSENAL A11; each is one loop step)
 
 | # | Task | Check |

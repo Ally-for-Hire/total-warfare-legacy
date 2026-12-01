@@ -100,7 +100,8 @@ function Look.PaintPlates(plates, shape, tier, seed)
 				centre.x, centre.y, centre.z = centre.x + p.x / #face.corners, centre.y + p.y / #face.corners, centre.z + p.z / #face.corners
 			end
 			local pick = tier == 1 and 1 or Hash(centre, seed)
-			if part == "hull" and centre.y < shape.guard then face.paint = "low"
+			if body.name == "mantlet" then face.paint = "dark" -- the gun mantlet reads apart from the turret
+			elseif part == "hull" and centre.y < shape.guard then face.paint = "low"
 			elseif part == "turret" and face.role == "roof" then face.paint = "roof"
 			elseif pick < CAMO_SHARE.camo2 then face.paint = "camo2"
 			elseif pick < CAMO_SHARE.camo2 + CAMO_SHARE.camo3 then face.paint = "camo3"
