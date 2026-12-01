@@ -147,6 +147,7 @@ function Unit:DriveStep(now)
 	local baseplate, ctrl = self.Baseplate, self.Ctrl
 	if not IsValid(baseplate) or not IsValid(ctrl) then return end -- Fast/Slow handle a removed vehicle
 	self:ReadPose(baseplate, now)
+	if self.Static then return end -- an emplacement (sv_emplace.lua): it aims and fires where it stands
 	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
 	-- forward vector's yaw gives the same rate as the plate's angles).
 	local fwd = baseplate:GetForward()
@@ -862,6 +863,7 @@ function Unit:Slow(now)
 	if self:SlowHealth(now) then return end
 	self:SlowRefresh(now)
 	self:Sense(now)
+	if self.Static then self:SlowCalm(now) return end -- no retreat, drive test, stuck or watchdog for an emplacement
 	if self:SlowRetreat(now) then return end
 	if self.TestUntil and self:SelfTest(now) then return end
 	if self:SlowStuck(now) then return end

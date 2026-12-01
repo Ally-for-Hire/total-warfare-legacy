@@ -4,6 +4,9 @@
 --   mg      a heavy machine gun facing the enemy: its gunner fires it (tw_soldier.lua WEAPONS.tw_hmg) at what he sees
 --   mortar  a mortar pit: its gunner shells what any soldier of its side sees between MORTAR_MIN and MORTAR_MAX; each
 --           shell is a TW.Blast (real damage to vehicles through the damage provider), never fired near a friend
+--   dupe    a vehicle-library emplacement (a dupe with no engine, TW.Vehicles.Emplacements) pasted at the
+--           post as a static unit of its side: its own crew aims and fires it like any vehicle; it takes one of the
+--           map's vehicle slots (Gov.MaxUnits), so at most DUPES_PER_SIDE per side and only while a slot is free
 -- Physical only: an emplacement is a prop that does nothing until a gunner walks to it; a blast on it, or its post
 -- falling, destroys it; a dead gunner is replaced from the garrison.
 -- Cost: one 1 s timer over the few emplacements; a mortar's targets are its side's soldiers' current enemies (no
@@ -19,7 +22,9 @@ Em.KINDS = {
 		Models = { "models/airboatgun.mdl", "models/props_combine/bunker_gun01.mdl" } },
 	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Lift = 14, Pitch = -60,
 		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" } },
+	dupe = { Label = "gun emplacement", Cost = 150, Out = 320, Dupe = true }, -- Cost: the least it asks; the dupe's price is paid
 }
+Em.DUPES_PER_SIDE = 1
 Em.SEAT_BACK, Em.SEAT_R = 46, 90 -- the gunner stands SEAT_BACK behind the gun and mans it within SEAT_R of that spot
 Em.MORTAR_MIN, Em.MORTAR_MAX, Em.MORTAR_GAP = 700, 6000, 7
 Em.MORTAR_FILLER = 0.8 -- kg: an 81 mm bomb
@@ -83,7 +88,43 @@ local function Release(rec)
 	if IsValid(gunner) and gunner.Man then gunner:Man(nil) gunner:Seat(nil) end
 end
 
+--- The vehicle-library emplacement Side builds next, or nil: one installed, a vehicle slot free on the map (Count and
+--- Cap: live units and queued pastes, the governor's ceiling), fewer than DUPES_PER_SIDE of its own, and the price.
+function Em.DupePick(choices, count, cap, own, points, price)
+	if count >= cap or own >= Em.DUPES_PER_SIDE then return nil end
+	for _, entry in ipairs(choices) do if points >= price(entry) then return entry end end
+end
+
+local function BuildDupe(post, yaw)
+	local owner, vehicles, units = post.Owner, TW.Vehicles, TW.Units
+	if not (vehicles and units and vehicles.Emplacements) then return end
+	local own = 0
+	for _, rec in ipairs(Em.List) do if rec.Kind == "dupe" and rec.Post.Owner == owner then own = own + 1 end end
+	local cap = TW.Gov and TW.Gov.MaxUnits and TW.Gov.MaxUnits() or TW.CV.MaxUnits:GetInt()
+	local entry = Em.DupePick(vehicles.Emplacements(), units.Count() + #vehicles.Queue, cap, own, owner:GetPoints(), vehicles.Price)
+	if not entry then return end
+	local price = vehicles.Price(entry)
+	local radians = math.rad(yaw)
+	local def = Em.KINDS.dupe
+	local at = Vector(post.Pos.x + math.cos(radians) * def.Out, post.Pos.y + math.sin(radians) * def.Out, post.Pos.z)
+	local rec = { Post = post, Kind = "dupe", Entry = entry, NextFire = 0 }
+	Em.List[#Em.List + 1] = rec
+	owner:SetPoints(owner:GetPoints() - price)
+	vehicles.Enqueue({ Base = owner, Entry = entry, Yaw = yaw, At = at,
+		OnSpawned = function(items, controllers)
+			local unit = units.Create(owner, entry, items, controllers)
+			if not unit then return end
+			unit.Static, rec.Unit = true, unit
+			TW.Notify(string.format("%s emplaces a %s at a forward post.", owner:GetFactionName(), tostring(entry.Name)))
+		end,
+		OnFail = function()
+			rec.Failed = true
+			if IsValid(owner) then owner:SetPoints(owner:GetPoints() + price) end
+		end })
+end
+
 local function Build(post, kind, yaw)
+	if kind == "dupe" then return BuildDupe(post, yaw) end
 	local def = Em.KINDS[kind]
 	local model = ModelOf(def)
 	if not model then return end
@@ -168,9 +209,14 @@ Em.Shell = Shell -- the live probe fires one (sv_live.lua emplace)
 --- One pass: every emplacement keeps a gunner from its post's garrison; a manned gun fires, a manned mortar shells.
 function Em.Think(now)
 	for side in pairs(Spotted) do Spotted[side], Friends[side] = nil, nil end
+	for i = #Em.List, 1, -1 do -- a gun emplacement destroyed, or a paste that failed: the post may build again
+		local rec = Em.List[i]
+		if rec.Kind == "dupe" and (rec.Failed or (rec.Unit and not rec.Unit.Alive)) then table.remove(Em.List, i) end
+	end
 	local taken = {}
 	for _, rec in ipairs(Em.List) do if IsValid(rec.Gunner) and rec.Gunner:Health() > 0 then taken[rec.Gunner] = true end end
 	for _, rec in ipairs(Em.List) do
+		if rec.Kind == "dupe" then goto nextRec end -- its own crew fights it (not "continue": a GMod keyword)
 		local keeper = rec.Post.Keeper
 		local gunner = rec.Gunner
 		local members = keeper and keeper.Members
@@ -193,6 +239,7 @@ function Em.Think(now)
 				if target then Shell(rec, gunner, target, dist, now) end
 			end
 		end
+		::nextRec::
 	end
 end
 
@@ -203,7 +250,7 @@ function Em.PostGone(post)
 		if rec.Post == post then
 			table.remove(Em.List, i)
 			Release(rec)
-			if IsValid(rec.Ent) then rec.Ent:Remove() end
+			if IsValid(rec.Ent) then rec.Ent:Remove() end -- a gun emplacement (dupe) stays and fights on as a unit of its side
 		end
 	end
 end

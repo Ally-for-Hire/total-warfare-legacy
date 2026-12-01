@@ -189,7 +189,8 @@ keeps a reserve), `guerrilla` (raids, few posts, little cover), `swarm` (spreads
 back), `fortress` (fortifies every cell it holds, pushes only when sure) and `blitz` (expands fast, attacks early,
 builds little). Each profile sets the general's doctrine, how many forward posts it keeps, how much it fortifies, how
 many squads raid, when it launches an offensive, whether it makes a last stand, and the emplacements (`Nests`: `mg`,
-`mortar`, in build order, repeats allowed) each forward post digs in once its cover is complete (`lua/tw/sv_emplace.lua`;
+`mortar`, `dupe`, in build order, repeats allowed; `dupe` pastes a vehicle-library dupe with no engine and mobility
+'Other', such as ACF's bundled mortar emplacement, as a static unit that takes one of the map's vehicle slots) each forward post digs in once its cover is complete (`lua/tw/sv_emplace.lua`;
 a garrison soldier mans each one). Add a profile there to add a doctrine; add a kind to `Em.KINDS` to add an emplacement.
 
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or

@@ -76,7 +76,7 @@ function V.SeedBundled()
 		if entry.Mobility == "Aircraft" then
 			entry.Unsupported = "aircraft - TW drives ground vehicles only"
 		elseif meta.Mobility == "Other" then
-			entry.Unsupported = "mobility 'Other' (boats, emplacements): not driven over land by TW"
+			entry.Unsupported = "mobility 'Other': not driven by TW; one with no engine is built at forward posts as an emplacement (sv_emplace.lua)"
 		elseif not meta.Type then
 			entry.Unsupported = "unknown ACF type '" .. tostring(meta.RawType) .. "' (set a type override)"
 		end
@@ -221,7 +221,8 @@ function V.Decode(entry)
 	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
 	local amphibious = false
 	for _, ent in pairs(dupe.Entities) do if type(ent) == "table" and ent.Class == "acf_waterjet" then amphibious = true break end end
-	cache = { Dupe = dupe, Footprint = footprint, BaseYaw = baseYaw, HalfW = halfW, Amphibious = amphibious, HeadZ = tonumber(dupe.HeadEnt.Z) or 0, ChipBindings = chipBindings }
+	cache = { Dupe = dupe, Footprint = footprint, BaseYaw = baseYaw, HalfW = halfW, Amphibious = amphibious, HeadZ = tonumber(dupe.HeadEnt.Z) or 0, ChipBindings = chipBindings,
+		Static = TW.Packs.PartsStatic(dupe.Entities) } -- no engine: an emplacement (sv_emplace.lua)
 	V.Cache[entry.ID] = cache
 	-- Volumetric ACF armours each convex by its saved material; a part with none is "Default", effectively unarmoured.
 	-- A dupe made for mass-based armour (no ACF_ArmorMesh / ACF_Armor on any prop) would field paper vehicles.
@@ -571,6 +572,20 @@ function V.Enqueue(req)
 	V.Queue[#V.Queue + 1] = req
 end
 
+--- Library entries a side can build as a post emplacement: mobility 'Other' with no engine (cache.Static).
+--- Decodes each candidate once (cached).
+function V.Emplacements()
+	local out = {}
+	for _, entry in pairs(V.Library) do
+		if istable(entry) and entry.Mobility == "Other" then
+			local cache = V.Decode(entry)
+			if cache and cache.Static then out[#out + 1] = entry end
+		end
+	end
+	table.sort(out, function(a, b) return tostring(a.ID) < tostring(b.ID) end)
+	return out
+end
+
 function V.QueuedFor(base)
 	local count = 0
 	for _, req in ipairs(V.Queue) do if req.Base == base then count = count + 1 end end
@@ -694,7 +709,7 @@ timer.Create("TW_VehiclePaste", 0.25, 0, function()
 		return
 	end
 	local yaw = req.Yaw or req.Base:GetAngles().y
-	local spot, exitYaw = V.FindSpawnSpot(req.Base:GetPos(), (decoded or {}).Footprint or 150, yaw, {})
+	local spot, exitYaw = V.FindSpawnSpot(req.At or req.Base:GetPos(), (decoded or {}).Footprint or 150, yaw, {}) -- At: a post's emplacement
 	yaw = exitYaw or yaw
 	if not spot then
 		if req.OnFail then req.OnFail("no clear spawn spot near base") end

@@ -40,10 +40,27 @@ return function(check, root)
 	check(real and #TW.Doctrine.Profiles.swarm.Nests == 0 and #TW.Doctrine.Profiles.fortress.Nests > #TW.Doctrine.Profiles.standard.Nests,
 		"emplace: every doctrine lists real emplacements; a swarm builds none, a fortress the most")
 
+	-- a vehicle-library emplacement: a free vehicle slot, one per side, a price the side can pay
+	local gun, cheap = { Name = "gun", P = 400 }, { Name = "cheap", P = 100 }
+	local function price(entry) return entry.P end
+	check(em.DupePick({ gun, cheap }, 1, 4, 0, 500, price) == gun and em.DupePick({ gun, cheap }, 1, 4, 0, 200, price) == cheap,
+		"emplace: the first installed gun emplacement the side can pay for")
+	check(em.DupePick({ gun }, 4, 4, 0, 900, price) == nil and em.DupePick({ gun }, 1, 4, em.DUPES_PER_SIDE, 900, price) == nil and em.DupePick({}, 0, 4, 0, 900, price) == nil,
+		"emplace: none while the map's vehicle slots are full, the side has its share, or none is installed")
+	if TW.Packs and TW.Packs.PartsStatic then
+		local static = TW.Packs.PartsStatic
+		check(static({ { Class = "acf_gun" }, { Class = "acf_baseplate" } }) and not static({ { Class = "acf_gun" }, { Class = "acf_engine" } })
+			and static({ { Class = "acf_gun" }, { Class = "prop_physics", Model = "models/sprops/wheel_a.mdl" } }),
+			"emplace: a dupe with no engine is an emplacement, wheels or not (a gun carriage); one with an engine is not")
+	end
 	local function read(path) local f = io.open(root .. path, "r") local s = f:read("*a") f:close() return s end
 	local soldier = read("lua/entities/tw_soldier.lua")
 	check(soldier:find("if self.TW_Seat then self.TWGoalPos = self.TW_Seat end", 1, true) ~= nil and soldier:find("WEAPONS.tw_hmg", 1, true) ~= nil,
 		"emplace: a seated gunner's every order sends him back to his gun, which has its own weapon")
+	local unit, spawn = read("lua/tw/sv_unit.lua"), read("lua/tw/sv_unit_spawn.lua")
+	check(unit:find("if self.Static then return end", 1, true) ~= nil and unit:find("if self.Static then self:SlowCalm(now) return end", 1, true) ~= nil
+		and spawn:find("if not self.Static then self.TestUntil", 1, true) ~= nil and read("lua/tw/sv_vehicles.lua"):find("req.At or req.Base:GetPos()", 1, true) ~= nil,
+		"emplace: a static unit never drives, drive-tests or gets recycled for standing still, and is pasted where its post asks")
 	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Emplace.Wreck(pos)", 1, true) ~= nil,
 		"emplace: a fallen post takes its emplacements, a blast wrecks the ones it hits")
 	check(read("lua/autorun/tw_total_warfare.lua"):find('Server("sv_emplace.lua")', 1, true) ~= nil, "emplace: the loader loads it")

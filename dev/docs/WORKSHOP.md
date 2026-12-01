@@ -35,7 +35,7 @@ with a fix button.
 [list]
 [*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
 Kill him and your side takes half. Raiders that have seen a runner come back to lie in wait on his route.
-[*]Forward posts dig in machine-gun nests and mortar pits, manned by their garrison: the gun turns on what its gunner sees,
+[*]Forward posts dig in machine-gun nests and mortar pits, and real ACF gun emplacements from your dupe library, manned by their garrison: the gun turns on what its gunner sees,
 the mortar shells whatever any soldier of its side spots (and hurts tanks).
 [*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
 early, Guerrillas raid, a Swarm spreads everywhere and never falls back.

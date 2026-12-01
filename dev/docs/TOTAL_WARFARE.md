@@ -52,7 +52,7 @@ stay cheap by simulating whatever nobody is watching.
 
 | | Stroke | What it adds | First step |
 | --- | --- | --- | --- |
-| A | **The living war, rest** | AA emplacements and depots, emplacements from installed content (an ACF gun dupe as a nest), vehicle convoys for big loads, escorts for supply runs a side has lost before, every applicable arm (engineers, recon). Done: resource sites, forward posts and garrisons (747), war events (748), manned MG nests and mortar pits per doctrine (750), supply runs on foot (751), raiders ambushing seen supply routes (752) | emplacements from installed content: an ACF gun dupe as a post's nest |
+| A | **The living war, rest** | AA emplacements and depots, a player's own dupe as an emplacement (a library flag), vehicle convoys for big loads, escorts for supply runs a side has lost before, every applicable arm (engineers, recon). Done: resource sites, forward posts and garrisons (747), war events (748), manned MG nests and mortar pits per doctrine (750), supply runs on foot (751), raiders ambushing seen supply routes (752), engine-less library dupes pasted at posts as static gun emplacements (753) | depots: a post that stocks ammunition and repairs nearby vehicles |
 | B | **Faction depth** | Done (749): five doctrine profiles (standard, guerrilla, swarm, fortress, blitz) read by every system. Next: doctrine-specific unit mixes (a blitz buys fast vehicles, a fortress emplacements) and a doctrine that adapts over a campaign | the vehicle taste and squad mix per profile |
 | C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
 | D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard | reduce a public Axis-wheeled dupe to the 4-wheel standard and drive it |
@@ -125,7 +125,8 @@ it spawns, it is hostile to the other faction, it holds ground by standing on it
 4. (reserved: the soldier provider is entry 1.)
 5. Vehicle mods with their own AI: LVS vehicles can drive and fight by themselves on a team **(verify the AI and team
    API)**; simfphys and Glide later if wanted.
-6. `dupe`: any AdvDupe2 contraption as a static emplacement (turrets, bunkers, a player's base).
+6. `dupe`: any AdvDupe2 contraption as a static emplacement (turrets, bunkers, a player's base). First part built
+   (STATE 753): an engine-less library dupe of mobility 'Other' is pasted at a forward post as a static unit.
 
 Small **adapters** raise a popular mod up the capability table (a move order for VJ NPCs, a team for LVS). An adapter
 is optional polish; the mod works without it.
