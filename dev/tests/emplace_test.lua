@@ -47,6 +47,16 @@ return function(check, root)
 		"emplace: the first installed gun emplacement the side can pay for")
 	check(em.DupePick({ gun }, 4, 4, 0, 900, price) == nil and em.DupePick({ gun }, 1, 4, em.DUPES_PER_SIDE, 900, price) == nil and em.DupePick({}, 0, 4, 0, 900, price) == nil,
 		"emplace: none while the map's vehicle slots are full, the side has its share, or none is installed")
+	-- a faction's own emplacements: roster rows with role "static"
+	local library = { mine = { Name = "my gun" }, tank = { Name = "a tank" } }
+	local faction = { Roster = { { Provider = "x", Entry = "tank", Role = "armor" }, { Provider = "x", Entry = "mine", Role = "static" },
+		{ Provider = "x", Entry = "gone", Role = "static" } } }
+	local own = em.FactionDupes(faction, library)
+	check(#own == 1 and own[1] == library.mine and #em.FactionDupes(nil, library) == 0,
+		"emplace: a faction's static roster rows name its emplacements (only ones in the library)")
+	local guerrilla = { "mortar" }
+	check(#em.NestsFor(guerrilla, own) == 2 and em.NestsFor(guerrilla, own)[2] == "dupe" and #guerrilla == 1 and em.NestsFor(guerrilla, {}) == guerrilla
+		and #em.NestsFor({ "mg", "dupe" }, own) == 2, "emplace: a faction that names its own emplacement builds one whatever its doctrine lists")
 	if TW.Packs and TW.Packs.PartsStatic then
 		local static = TW.Packs.PartsStatic
 		check(static({ { Class = "acf_gun" }, { Class = "acf_baseplate" } }) and not static({ { Class = "acf_gun" }, { Class = "acf_engine" } })
@@ -64,5 +74,6 @@ return function(check, root)
 	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Emplace.Wreck(pos)", 1, true) ~= nil,
 		"emplace: a fallen post takes its emplacements, a blast wrecks the ones it hits")
 	check(read("lua/autorun/tw_total_warfare.lua"):find('Server("sv_emplace.lua")', 1, true) ~= nil, "emplace: the loader loads it")
+	check(read("lua/tw/sv_providers.lua"):find('row.Role ~= "static"', 1, true) ~= nil, "emplace: a static roster row is never bought to drive")
 	TW.Emplace = saved or TW.Emplace
 end

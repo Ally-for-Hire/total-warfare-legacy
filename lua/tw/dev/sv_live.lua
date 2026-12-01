@@ -566,11 +566,14 @@ Probes.gunpost = function()
 	local expand, em, sectors = TW.Expand, TW.Emplace, TW.Sectors
 	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] gunpost: needs a war") return end
 	local side
+	for _, base in ipairs(TW.ActiveBases()) do -- a side naming its own emplacement first (roster role static)
+		if #em.OwnDupes(base) > 0 then side = base end
+	end
 	for _, base in ipairs(TW.ActiveBases()) do
 		for _, kind in ipairs(TW.Doctrine.Of(base).Nests) do if kind == "dupe" and not side then side = base end end
 	end
 	if not side then MsgN("[TW-live] gunpost: no side builds a gun emplacement") return end
-	local choices = TW.Vehicles.Emplacements()
+	local choices = #em.OwnDupes(side) > 0 and em.OwnDupes(side) or TW.Vehicles.Emplacements()
 	local names = {}
 	for _, entry in ipairs(choices) do names[#names + 1] = tostring(entry.Name) end
 	local home, cell, best = side:GetPos(), nil, math.huge
@@ -584,7 +587,7 @@ Probes.gunpost = function()
 	local post = expand.Posts[#expand.Posts]
 	local perPost = expand.PER_POST
 	expand.PER_POST = 0
-	for _ = 1, #TW.Doctrine.Of(side).Nests do em.BuildPass() end
+	for _ = 1, #TW.Doctrine.Of(side).Nests + 1 do em.BuildPass() end
 	expand.PER_POST = perPost
 	local rec
 	for _, other in ipairs(em.List) do if other.Post.Owner == side and other.Kind == "dupe" then rec = other end end -- one per side: at any of its posts

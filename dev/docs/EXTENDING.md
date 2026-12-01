@@ -202,6 +202,12 @@ are bought even when switched off in the vehicle menu (naming them is the choice
 aircraft) are not, and `tw_faction_vehicles` says how many of the matches are drivable. `tw_debug_base` prints why a base's
 last vehicle pass bought nothing ("general wants infantry", "nothing in its roster (unsupported 4, ...)", "saving for ...").
 
+**A faction's own emplacements.** A row with role `static` names a dupe the faction's forward posts dig in as a gun
+emplacement (`lua/tw/sv_emplace.lua`): any library dupe, your own included, even a tank, which then never drives. It is
+never bought to drive, it is built first, and a faction that names one builds it whatever its doctrine lists. Quote a
+library id in the console, because the console splits words at `:`:
+`tw_faction_add resistance acf "acf:y-2_series/y-266_g" static`.
+
 A clan war, all from the console (ACF's bundled packs are afloorida_fazel, bathroom_pass, norinco_ground, pack-a-punch,
 y-2_series; your own saved dupes work the same way by name or path). Give each clan its crews' look with `Troops.Models`
 in its file (above):

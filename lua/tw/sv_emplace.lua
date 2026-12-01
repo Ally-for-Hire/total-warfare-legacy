@@ -6,7 +6,9 @@
 --           shell is a TW.Blast (real damage to vehicles through the damage provider), never fired near a friend
 --   dupe    a vehicle-library emplacement (a dupe with no engine, TW.Vehicles.Emplacements) pasted at the
 --           post as a static unit of its side: its own crew aims and fires it like any vehicle; it takes one of the
---           map's vehicle slots (Gov.MaxUnits), so at most DUPES_PER_SIDE per side and only while a slot is free
+--           map's vehicle slots (Gov.MaxUnits), so at most DUPES_PER_SIDE per side and only while a slot is free. A
+--           faction's roster rows with role "static" name its own emplacements (any library dupe, a player's own or
+--           a mobile one, which then never drives): they are built first, and even where the doctrine lists no dupe
 -- Physical only: an emplacement is a prop that does nothing until a gunner walks to it; a blast on it, or its post
 -- falling, destroys it; a dead gunner is replaced from the garrison.
 -- Cost: one 1 s timer over the few emplacements; a mortar's targets are its side's soldiers' current enemies (no
@@ -95,13 +97,42 @@ function Em.DupePick(choices, count, cap, own, points, price)
 	for _, entry in ipairs(choices) do if points >= price(entry) then return entry end end
 end
 
+--- The library entries a faction names as its emplacements (roster rows with role "static"), in roster order.
+function Em.FactionDupes(faction, library)
+	local out = {}
+	for _, row in ipairs(faction and faction.Roster or {}) do
+		local entry = row.Role == "static" and library[row.Entry]
+		if entry then out[#out + 1] = entry end
+	end
+	return out
+end
+
+--- The emplacements a post of this side builds: its doctrine's list, with a dupe added when its faction names one.
+function Em.NestsFor(nests, ownDupes)
+	if #ownDupes == 0 then return nests end
+	for _, kind in ipairs(nests) do if kind == "dupe" then return nests end end
+	local out = { unpack(nests) }
+	out[#out + 1] = "dupe"
+	return out
+end
+
+local function OwnDupes(side)
+	local factions, vehicles = TW.FactionData, TW.Vehicles
+	local faction = factions and factions.ByName(side:GetFactionName())
+	return Em.FactionDupes(faction, vehicles and vehicles.Library or {})
+end
+
+Em.OwnDupes = OwnDupes
+
 local function BuildDupe(post, yaw)
 	local owner, vehicles, units = post.Owner, TW.Vehicles, TW.Units
 	if not (vehicles and units and vehicles.Emplacements) then return end
 	local own = 0
 	for _, rec in ipairs(Em.List) do if rec.Kind == "dupe" and rec.Post.Owner == owner then own = own + 1 end end
 	local cap = TW.Gov and TW.Gov.MaxUnits and TW.Gov.MaxUnits() or TW.CV.MaxUnits:GetInt()
-	local entry = Em.DupePick(vehicles.Emplacements(), units.Count() + #vehicles.Queue, cap, own, owner:GetPoints(), vehicles.Price)
+	local choices = OwnDupes(owner)
+	if #choices == 0 then choices = vehicles.Emplacements() end -- none named: the installed emplacements
+	local entry = Em.DupePick(choices, units.Count() + #vehicles.Queue, cap, own, owner:GetPoints(), vehicles.Price)
 	if not entry then return end
 	local price = vehicles.Price(entry)
 	local radians = math.rad(yaw)
@@ -158,11 +189,12 @@ function Em.BuildPass()
 	for _, post in ipairs(expand.Posts) do
 		local owner = post.Owner
 		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
-		if profile and profile.Nests and #profile.Nests > 0 then
+		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner)) or {}
+		if #nests > 0 then
 			local built = {}
 			for _, rec in ipairs(Em.List) do if rec.Post == post then built[rec.Kind] = (built[rec.Kind] or 0) + 1 end end
 			local pieces = fort.Pieces[post]
-			local kind = Em.Next(profile.Nests, built, pieces and #pieces or 0, expand.PER_POST, owner:GetPoints())
+			local kind = Em.Next(nests, built, pieces and #pieces or 0, expand.PER_POST, owner:GetPoints())
 			local yaw = kind and sectors.OutwardYaw(post.Cell, owner)
 			if yaw then Build(post, kind, yaw) end
 		end
