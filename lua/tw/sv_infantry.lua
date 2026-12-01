@@ -24,9 +24,9 @@ Inf.Kinds = {
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
--- mix. Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
-Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90 }
-Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60 }
+-- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
+Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5 }
+Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60, SquadMult = 2 }
 Inf.KindOrder = {}
 for _, kind in ipairs(TW.InfantryKinds) do
 	if not Inf.Kinds[kind.Id].Swarm then Inf.KindOrder[#Inf.KindOrder + 1] = kind.Id end -- bases take the three human looks in turn
@@ -271,6 +271,7 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt())
+	if not count then size = math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5) end -- a horde wins by numbers
 	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
 
 	Inf.NextId = Inf.NextId + 1
