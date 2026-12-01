@@ -283,6 +283,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
 | `lua/tw/sv_ledger.lua` | The equipment ledger: every roster entry (key "provider:entry") keeps a record, overall and per map: fielded, lost, the value of what it destroyed... |
 | `lua/tw/sv_legion.lua` | The legion: units a base fields from any provider that is neither our soldiers nor the vehicle mod (a spawn-menu NPC pack, later dupes and vehicle... |
+| `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
 | `lua/tw/sv_migrate.lua` | One-time carry-over from PB NPC Bases: the mod became Total Warfare and its data folders became tw_bases and tw. |
 | `lua/tw/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/tw/sv_net.lua` | TW Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |

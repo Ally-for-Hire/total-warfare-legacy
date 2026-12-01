@@ -1,64 +1,67 @@
-# Extending PB
+# Extending TW
 
 For addon authors and contributors. How the parts fit: [ARCHITECTURE.md](ARCHITECTURE.md); every convar, command,
 hook and file: [REFERENCE.md](REFERENCE.md). Before you finish anything: `python dev/tools/check.py` must say ALL PASS (five general checks, see "Check your work").
 
-## Listen to PB from another addon
+## Listen to TW from another addon
 
-PB fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values are ignored.
+TW fires these server hooks (`hook.Add("<name>", "MyAddon", fn)`); return values are ignored.
 
 | Hook | Arguments | When |
 |---|---|---|
-| `PB_UnitReady` | unit | a pasted vehicle is handed to its AI and starts driving |
-| `PB_UnitDied` | unit, killer unit or nil | a PB vehicle is destroyed (or shut down for good) |
-| `PB_UnitRecycled` | unit | a stuck PB vehicle is removed to be rebuilt |
-| `PB_SquadSpawned` | squad | an infantry squad is spawned |
-| `PB_SquadWiped` | squad | its last soldier died |
-| `PB_SquadComp` | squad, outcome | a squad's anti-armour composition is scored (learning) |
-| `PB_ZoneCaptured` | zone, base | a side takes a zone |
-| `PB_ZoneLost` | zone, previous owner base | a held zone is lost |
-| `PB_ZonesChanged` | (none) | zones were added, removed or regenerated |
-| `PB_BaseRemoved` | base | a base is being removed: drop anything you keyed by it (PB's own modules do the same) |
-| `PB_NavReady` | source, node count | PB's navigation for the map is ready |
-| `PB_ATLaunched`, `PB_ATDetonated`, `PB_ATOutcome`, `PB_ATEnded`, `PB_ATDamage`, `PB_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
+| `TW_UnitReady` | unit | a pasted vehicle is handed to its AI and starts driving |
+| `TW_UnitDied` | unit, killer unit or nil | a TW vehicle is destroyed (or shut down for good) |
+| `TW_UnitRecycled` | unit | a stuck TW vehicle is removed to be rebuilt |
+| `TW_SquadSpawned` | squad | an infantry squad is spawned |
+| `TW_SquadWiped` | squad | its last soldier died |
+| `TW_SquadComp` | squad, outcome | a squad's anti-armour composition is scored (learning) |
+| `TW_RegionTaken` | region, base | a side takes a region |
+| `TW_RegionLost` | region, previous owner base | a held region is lost |
+| `TW_SectorsBuilt` | (none) | the map's sectors were built |
+| `TW_NPCKilled` | soldier, attacker, inflictor | a TW soldier or creature died |
+| `TW_LegionFielded` | unit | a third-party unit was fielded for a base |
+| `TW_AssaultLaunched` | base, target | a general launched an assault |
+| `TW_BaseRemoved` | base | a base is being removed: drop anything you keyed by it (TW's own modules do the same) |
+| `TW_NavReady` | source, node count | TW's navigation for the map is ready |
+| `TW_ATLaunched`, `TW_ATDetonated`, `TW_ATOutcome`, `TW_ATEnded`, `TW_ATDamage`, `TW_ATKill` | see sv_infantry_missile.lua / sv_infantry_targets.lua | infantry anti-armour missiles and their results |
 
-A unit is a table: `U.Base` (its pb_base entity), `U.Role` ("MBT", "LT", ...), `U.Pos`, `U.Alive`, `U.Ents` (its parts),
-`U.Target`, `U.Order`. Read it; do not keep it after `PB_UnitDied` / `PB_UnitRecycled`. Example:
+A unit is a table: `U.Base` (its tw_base entity), `U.Role` ("MBT", "LT", ...), `U.Pos`, `U.Alive`, `U.Ents` (its parts),
+`U.Target`, `U.Order`. Read it; do not keep it after `TW_UnitDied` / `TW_UnitRecycled`. Example:
 
 ```lua
-hook.Add("PB_ZoneCaptured", "MyAddon_Announce", function(Zone, Base)
+hook.Add("TW_ZoneCaptured", "MyAddon_Announce", function(Zone, Base)
 	PrintMessage(HUD_PRINTTALK, Base:GetFactionName() .. " took " .. Zone:GetZoneName())
 end)
 ```
 
 ## Add periodic work
 
-Use a plain GMod timer, named `PB_<Name>`, that respects `pb_enabled`:
+Use a plain GMod timer, named `TW_<Name>`, that respects `tw_enabled`:
 
 ```lua
-timer.Create("PB_MyTask", 2, 0, function() -- every 2 s
-	if not PB.CV.Enabled:GetBool() then return end
+timer.Create("TW_MyTask", 2, 0, function() -- every 2 s
+	if not TW.CV.Enabled:GetBool() then return end
 	local now = CurTime()
 	...
 end)
 ```
 
-Keep it cheap. For long work use a job (`PB.Job("name", function() ... PB.Yield() ... end)`): a coroutine resumed
-once a tick that pauses at `PB.Yield()` after 2 ms. `pb_debug_alloc` shows the garbage vehicle methods make.
+Keep it cheap. For long work use a job (`TW.Job("name", function() ... TW.Yield() ... end)`): a coroutine resumed
+once a tick that pauses at `TW.Yield()` after 2 ms. `tw_debug_alloc` shows the garbage vehicle methods make.
 
 ## Add a vehicle behaviour
 
 Vehicle code lives in `sv_unit.lua` as `Unit:` methods called from the three lanes (Slow 2 Hz, Fast 10 Hz, Drive
-15 Hz, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep PB
+15 Hz, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep TW
 light (dev/docs/PERF.md, dev/docs/MODEL.md):
 
 - No new Vector/Angle/table per call on hot paths: compute in numbers, reuse buffers.
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
   bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
-- "Who is near" goes through `PB.Grid.Near`.
-- Show it: give it a tactic word (`PB.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so `pb_hud_tactics`
+- "Who is near" goes through `TW.Grid.Near`.
+- Show it: give it a tactic word (`TW.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so `tw_hud_tactics`
   labels it.
-- Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, PB.Units.Meta)` and stubs
+- Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, TW.Units.Meta)` and stubs
   traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
 
 ## Add a strategy feature
@@ -66,7 +69,7 @@ light (dev/docs/PERF.md, dev/docs/MODEL.md):
 The general (`sv_general.lua`) is pure Lua with no engine calls. Give a feature a switch in `Gen.Cfg` and measure it:
 
 ```powershell
-$env:PB_GEN_AB = 'MyFlag'; $env:PB_GEN_AB_SEEDS = '24'; luajit dev/tests/run_tests.lua
+$env:TW_GEN_AB = 'MyFlag'; $env:TW_GEN_AB_SEEDS = '24'; luajit dev/tests/run_tests.lua
 ```
 
 runs it off and on over 24 seeds from fresh learned state against the naive rusher and general vs general; keep it
@@ -74,36 +77,39 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 
 ## Add a setting
 
-Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `pb_name`, never a
+Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `tw_name`, never a
 `CreateConVar` in the system's own file), and its name in `GROUP_OF` above it (war, zones, players, infantry, perf, debug,
 maintenance: the menu's Rules tab; cv_registry_test fails on a setting with none) and, if it does not apply on use, in
 `APPLY_OF` ("new": what is created next; "rebuild"). Perf, debug and maintenance settings change without the chat line
-every player sees; metadata lands in `PB.CVInfo`. Client
-ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `PB.ClientCV` table of
-`sh_config.lua` (metadata in `PB.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
+every player sees; metadata lands in `TW.CVInfo`. Client
+ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `TW.ClientCV` table of
+`sh_config.lua` (metadata in `TW.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
 whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (`check.py --internal`
 flags it until you do).
 
 ## Add player-facing text
 
-HUD: `PB.L("hud.key", "English text %s", value)`. Menu: `LT("English text %s", value)` in cl_menu.lua (the menu
+HUD: `TW.L("hud.key", "English text %s", value)`. Menu: `LT("English text %s", value)` in cl_menu.lua (the menu
 helpers `Btn`, `Label`, `Check`, `Slider` translate their labels themselves). Then `python dev/tools/l10n.py` updates the
 English language file (`check.py --internal` flags it until you do). Translations go in
-`resource/localization/<language>/pb_npc_bases.properties`.
+`resource/localization/<language>/tw_total_warfare.properties`.
 
 ## Add an infantry kind
 
-A row `{ Id, Label }` in `PB.InfantryKinds` (`sh_config.lua`: the default order and the base menu's choices, label
+A row `{ Id, Label }` in `TW.InfantryKinds` (`sh_config.lua`: the default order and the base menu's choices, label
 translated by `dev/tools/l10n.py`) and its spawn data in `Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values,
-weapons, health; infantry_kinds_test fails on a listed kind without it); for PB's own soldiers (`pb_infantry_engine 1`)
+weapons, health; infantry_kinds_test fails on a listed kind without it); for TW's own soldiers (`tw_infantry_engine 1`)
 also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
+Specialists by squad slot: `Special = { [slot] = { Name, Model (path or function), Health (multiple), Medic } }` on a kind.
+Combine squads lead with an Elite (super soldier, 1.6x health) and keep a prison-guard shotgunner; rebel squads carry a
+medic who heals the most hurt squadmate in reach (`sv_medic.lua`, `TW.Medic`).
 
 ## Naming
 
 - `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`). Short all-caps names inside functions are variables and
   camelCase too (`t0`, `npc`, `bp`); the few in-function constants are listed in `dev/tools/rename_locals.py` KEEP_CAPS.
 - `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
-  shared state), module tables and their fields (`PB.Units`, `Units.Hull`, `self.Target`), globals, and functions
+  shared state), module tables and their fields (`TW.Units`, `Units.Hull`, `self.Target`), globals, and functions
   that change things beyond what is passed in (methods, local functions).
 - `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
 
@@ -116,10 +122,10 @@ instruction listing of the new file is identical to the old one (names are debug
 
 What the headless tests can only mock (real convars, entities and NetworkVars, CFW, the engine's LocalToWorld, ticks
 and timers) is tested with GLuaTest: one file per group in `lua/tests/pb/`, returning `{ groupName, cases = {...} }`.
-Helpers are in `lua/gluatest/extensions/pb.lua` (`PBTest`): a case with `async = true, coroutine = true` calls
-`PBTest.WaitForReady()` first and `PBTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
-spawn through `PBTest.SpawnProp` / `PBTest.SpawnBase` and set convars through `PBTest.SetConvar` with
-`afterEach = PBTest.Cleanup`, so the server is left as found. `expect` exists only inside a case function (GLuaTest
+Helpers are in `lua/gluatest/extensions/pb.lua` (`TWTest`): a case with `async = true, coroutine = true` calls
+`TWTest.WaitForReady()` first and `TWTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
+spawn through `TWTest.SpawnProp` / `TWTest.SpawnBase` and set convars through `TWTest.SetConvar` with
+`afterEach = TWTest.Cleanup`, so the server is left as found. `expect` exists only inside a case function (GLuaTest
 sets it in that function's environment): a file-level helper returns a value and the case asserts it. Addons that
 install detours late (ACF-3's PhysObj and Entity detours run 1 s after Initialize) may not be live yet when the
 suite starts: wait for them and check the live function before testing through them. Only GLuaTest's own matchers exist (`equal`,
@@ -132,7 +138,7 @@ with ACF-3 and CFW, about a minute; the main server is not touched).
 faults runs with no escaped error; the client/server messages round-trip; addon.json is valid; the package ships only
 the mod). That is all a change has to pass. `--internal` adds the maintainers' detailed suite (dev/tests, thousands of
 narrow checks: a tool for catching wrong assumptions, not a spec to design against), the bench smoke, the regression
-guard and the generated-file and naming checks. In the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
+guard and the generated-file and naming checks. In the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/tw_bench.lua --sizes 24 --only fight
 --calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).
 

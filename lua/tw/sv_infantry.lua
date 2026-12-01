@@ -23,6 +23,12 @@ Inf.Kinds = {
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
+-- Specialists by squad slot (slots past #Weapons wrap, like weapons): Model (a path, or a function returning one) and Health
+-- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua). Combine squads lead with an
+-- Elite and keep a prison-guard shotgunner; rebel squads carry a medic.
+Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
+	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 } }
+Inf.Kinds.rebels.Special = { [3] = { Name = "medic", Model = function() return string.format("models/humans/group03m/male_0%d.mdl", math.random(1, 9)) end, Medic = true } }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
 Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5 }
@@ -243,11 +249,17 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	if atValue then weapon = Inf.ATWeapon() end
 	local npc = Inf.BuildSoldier(kind, weapon, pos, squad.Name)
 	if not npc then return end
+	local special = not chosen and not atValue and kindDef.Special and kindDef.Special[(slot - 1) % #kindDef.Weapons + 1] or nil
+	if special and Inf.UseBots() then
+		local model = special.Model
+		npc.TWModel = isfunction(model) and model() or model or npc.TWModel
+		npc.TW_Medic = special.Medic or nil
+	end
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
 	npc:Spawn()
 	npc:Activate()
 	if atValue then Inf.ArmAT(npc, 2) end
-	local health = arch and arch.Health or kindDef.Health
+	local health = arch and arch.Health or math.floor(kindDef.Health * (special and special.Health or 1))
 	npc:SetHealth(health)
 	npc:SetMaxHealth(health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua

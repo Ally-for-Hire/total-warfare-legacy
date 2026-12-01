@@ -85,7 +85,12 @@ concommand.Add("tw_arena_status", function(ply)
 	local arch, men = {}, 0
 	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
 		if soldier:Health() > 0 then
-			if soldier.Arch then arch[soldier.TWArch] = (arch[soldier.TWArch] or 0) + 1 else men = men + 1 end
+			if soldier.Arch then arch[soldier.TWArch] = (arch[soldier.TWArch] or 0) + 1 else
+				men = men + 1
+				local look = string.GetFileFromFilename(soldier:GetModel() or ""):gsub("%.mdl$", ""):gsub("male_0%d", "male")
+				local key = look .. (soldier.TW_Medic and " (medic)" or "")
+				arch[key] = (arch[key] or 0) + 1
+			end
 		end
 	end
 	local parts = {}
