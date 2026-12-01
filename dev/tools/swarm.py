@@ -117,7 +117,7 @@ def snapshot(dst):
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
-def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
+def reset_instance(root, job_text, map_name=None, sweps=True, optional=(), acf=True):
     """Fresh per-run state: addon set, probe, data, log."""
     gm = root / "garrysmod"
     remove_tree(gm / "addons")
@@ -126,7 +126,8 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=()):
         src = S.ADDONS / name
         if src.exists():
             S.make_junction(gm / "addons" / name, real_target(src))
-    S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
+    if acf:  # --no-acf runs the war on the soldier provider alone (Total Warfare phase 1 gate)
+        S.make_junction(gm / "addons" / "ACF-3", S.ACF3)
     for name, folder in (EXTRA.items() if sweps else []):
         if pathlib.Path(folder).is_dir():
             S.make_junction(gm / "addons" / name, folder)
@@ -223,6 +224,7 @@ def main():
     ap.add_argument("--maps", default="gm_construct,gm_flatgrass")
     ap.add_argument("--tag", default="swarm")
     ap.add_argument("--slot", type=int, default=0, help="parallel workers: each slot owns clones i(4*slot)..i(4*slot+3) and their ports")
+    ap.add_argument("--no-acf", action="store_true", help="leave ACF-3 out entirely: the war must run on infantry alone")
     ap.add_argument("--no-sweps", action="store_true", help="leave the ACF SWEP pack out (tests the HL2-only fallback)")
     ap.add_argument("--nadmod", action="store_true", help="load Nadmod Prop Protection (Workshop 159298542) like the owner's game")
     args = ap.parse_args()
@@ -241,7 +243,7 @@ def main():
             tag = f"{args.tag}-{m}" + (f"-{n % 4 + 1}" if maps.count(m) > 1 else "")
             root = ensure_instance(n)
             try:
-                reset_instance(root, job_text, m, not args.no_sweps, ("nadmod",) if args.nadmod else ())
+                reset_instance(root, job_text, m, not args.no_sweps and not args.no_acf, ("nadmod",) if args.nadmod else (), not args.no_acf)
             except (ValueError, OSError) as e:  # one map that cannot be prepared (a package gma_extract cannot read) must not end a sweep
                 print(f"[{tag}] SKIPPED: could not prepare the map ({e})")
                 continue

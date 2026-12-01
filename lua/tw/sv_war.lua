@@ -22,9 +22,10 @@ local function Names(items)
 end
 
 --- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
---- no vehicle mod, or one that cannot drive. Bases could still be placed, and no vehicle would ever come.
+--- no vehicle mod, or one that cannot drive, and no infantry to fight instead. Bases could still be placed, and nothing would ever come.
 local BLOCKING = { no_vehicle_mod = true, old_vehicle_mod = true }
 function War.Blocked(facts)
+	if facts.InfantryOn and TW.Providers.Available("soldier") then return nil end -- our own soldiers can fight alone
 	for _, p in ipairs(TW.NetCheck.Diagnose(facts)) do
 		if BLOCKING[p.Id] then return p.Text end
 	end

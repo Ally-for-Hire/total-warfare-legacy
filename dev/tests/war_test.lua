@@ -86,6 +86,9 @@ return function(check, root)
 		local noAcf, old = w.Blocked({ HasVehicleMod = false }), w.Blocked({ HasVehicleMod = true, HasController = false })
 		check(type(noAcf) == "string" and noAcf:find("ACF-3", 1, true) ~= nil and type(old) == "string" and old:find("controller", 1, true) ~= nil,
 			"war: a missing ACF-3 or a controller-less one blocks the start, in the problem list's words")
+		TW.Providers.Register("soldier", { Available = function() return true end }) -- Total Warfare: our soldiers can fight with no vehicle mod
+		check(w.Blocked({ HasVehicleMod = false, InfantryOn = true }) == nil and w.Blocked({ HasVehicleMod = false, InfantryOn = false }) ~= nil,
+			"war: with infantry on, a missing vehicle mod blocks nothing (the soldier provider fights alone); with infantry off it still does")
 		local sFacts, sPlace, sNote, placed, said = w.Facts, w.Place, TW.NotifyPlayer, 0, nil
 		local sColor = Color
 		Color = Color or function(r, g, b) return { r = r, g = g, b = b } end
