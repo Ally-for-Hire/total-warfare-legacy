@@ -122,7 +122,14 @@ concommand.Add("tw_faction_vehicles", function(ply, _, args)
 	faction.Roster = roster
 	f.Save(faction.Id)
 	local ids = TW.Providers.Roster(faction)
-	local count = 0
-	for _ in pairs(ids or {}) do count = count + 1 end
-	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match", faction.Id, added, count))
+	local count, drivable, why = 0, 0, {}
+	for id in pairs(ids or {}) do
+		count = count + 1
+		local entry = TW.Vehicles.Library[id]
+		if entry and not entry.Unsupported then drivable = drivable + 1
+		elseif entry then local reason = entry.Unsupported why[reason] = (why[reason] or 0) + 1 end
+	end
+	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match, %d of them drivable", faction.Id, added, count, drivable))
+	for reason, n in pairs(why) do print(string.format("[TW]   %d not: %s", n, reason)) end
+	if count > 0 and drivable == 0 then print("[TW]   this faction will buy no vehicles: pick another pack") end
 end, nil, "Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")

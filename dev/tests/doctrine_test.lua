@@ -63,4 +63,19 @@ return function(check, root)
 	check(src:find('own ~= "standard"', 1, true) ~= nil, "doctrine: a standard faction still draws")
 	local fd = gen.FactionDoctrine
 	check(type(fd) == "table" and gen.Doctrines[fd.guerrilla] and gen.Doctrines[fd.swarm], "doctrine: guerrilla and swarm factions map to real general doctrines")
+
+	-- Vehicle taste (ARSENAL.md A1/A2): a raider likes a fast cheap vehicle over a heavy gun; a hunter the reverse.
+	local light = { Cost = 120, PW = 40, Caliber = 25, MuzzleVel = 900 }
+	local heavy = { Cost = 400, PW = 12, Caliber = 120, MuzzleVel = 1700 }
+	local maxes = { Cost = 400, PW = 40, Caliber = 120, MuzzleVel = 1700 }
+	local t = gen.Taste
+	check(gen.TasteScore(t.raider, light, maxes) > gen.TasteScore(t.raider, heavy, maxes), "taste: a raider ranks a fast cheap vehicle above a heavy one")
+	check(gen.TasteScore(t.hunter, heavy, maxes) > gen.TasteScore(t.hunter, light, maxes), "taste: a hunter ranks the big gun above the light one")
+	check(t.standard == nil and gen.TasteScore({}, light, maxes) == 1, "taste: standard has none and judges everything alike")
+	local low = gen.TasteScore(t.raider, heavy, maxes)
+	check(low >= 1 - gen.TASTE_SWING and gen.TasteScore(t.raider, light, maxes) <= 1 + gen.TASTE_SWING, "taste: the swing stays within its bounds")
+	check(gen.TasteScore(t.hunter, { Cost = 100 }, maxes) == 1, "taste: an unmeasured vehicle is neutral to taste over measured features")
+	local csrc = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
+	check(csrc:find('"|d:" .. doctrine', 1, true) ~= nil, "taste: a doctrine with a taste learns in its own purchase context")
+	check(csrc:find('r.Want == "INF" and live >= 1', 1, true) ~= nil, "production: an infantry want never leaves a base with no vehicle at all")
 end

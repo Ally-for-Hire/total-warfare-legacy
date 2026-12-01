@@ -55,14 +55,17 @@ local function Roster(base)
 	local allowed = base.TWState.Roster
 	local restricted = next(allowed) ~= nil
 	for id, entry in pairs(V.Library) do
-		if entry.Enabled and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
+		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
+		-- choice. Ones TW cannot drive (Unsupported) stay out.
+		local chosen = restricted and allowed[id] and not entry.Unsupported
+		if (entry.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
 	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
 	local starved = #out == 0
 	if starved then
 		for id, entry in pairs(V.Library) do
-			if entry.Enabled and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
+			if (entry.Enabled or restricted and allowed[id] and not entry.Unsupported) and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 		end
 	end
 	return out, starved
@@ -115,14 +118,31 @@ end
 Cmd.Reassign = Reassign
 
 local function Produce(base, s, focus, live, now, r)
-	if not TW.Nav.Ready then return end
-	if #player.GetHumans() < TW.CV.MinPlayers:GetInt() then return end
-	if Quota.AtCap(base, live + s.Pending) then return end -- its share (own cap, global cap)
-	if s.Pending > 0 then return end -- one in the pipe at a time per base
+	-- s.ProduceWhy: why the last pass bought nothing (tw_debug_base), nil after a purchase.
+	if not TW.Nav.Ready then s.ProduceWhy = "no nav yet" return end
+	if #player.GetHumans() < TW.CV.MinPlayers:GetInt() then s.ProduceWhy = "too few players" return end
+	if Quota.AtCap(base, live + s.Pending) then s.ProduceWhy = "at its vehicle share" return end -- its share (own cap, global cap)
+	if s.Pending > 0 then s.ProduceWhy = "one already queued" return end -- one in the pipe at a time per base
 
-	if r and r.Want == "INF" then return end -- the general spends this slot on squads (commander loop: s.FreeSlots)
+	-- The general spends this slot on squads (commander loop: s.FreeSlots), once the base fields a vehicle: an infantry want
+	-- never leaves a side with no arsenal at all (two infantry sides would otherwise answer each other with infantry forever).
+	if r and r.Want == "INF" and live >= 1 then s.ProduceWhy = "general wants infantry" return end
 	local options = Quota.UpgradeOptions(Roster(base), s.UpgradeMin, V.Price)
-	if #options == 0 then return end
+	if #options == 0 then
+		local tally, allowed = {}, base.TWState.Roster
+		local restricted = next(allowed) ~= nil
+		for id, entry in pairs(V.Library) do
+			local why = restricted and not allowed[id] and "not its faction's" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
+				or entry.Paper and "paper" or V.Immobile(entry) and "immobile" or PoorMover(entry) and "poor mover" or Units.Struck(entry) and "struck"
+				or entry.Mobility == "Aircraft" and "aircraft" or s.UpgradeMin and "below the upgrade floor" or "?"
+			tally[why] = (tally[why] or 0) + 1
+		end
+		local parts = {}
+		for why, count in pairs(tally) do parts[#parts + 1] = why .. " " .. count end
+		table.sort(parts)
+		s.ProduceWhy = "nothing in its roster (" .. table.concat(parts, ", ") .. ")"
+		return
+	end
 
 	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
 	local points = base:GetPoints()
@@ -142,18 +162,31 @@ local function Produce(base, s, focus, live, now, r)
 	-- (A base with fewer than two units never saves: an empty base is helpless, see run m16 flatgrass Red.)
 	if dream and live >= 2 and dreamScore > bestScore * 1.4 then
 		local rate = TW.BaseIncome(base)
-		if rate > 0 and (V.Price(dream) - points) / rate < 40 then return end
+		if rate > 0 and (V.Price(dream) - points) / rate < 40 then s.ProduceWhy = "saving for " .. tostring(dream.Name) return end
 	end
-	if not best then return end
+	if not best then s.ProduceWhy = "cannot afford any" return end
+	s.ProduceWhy = nil
 
 	-- Adaptive purchase: among everything affordable, pick by what has worked for this role (the Score is the prior).
-	local cands = {}
+	-- The general's doctrine adds its taste and learns in its own context (ARSENAL.md stage 0); standard keeps the shared one.
+	local doctrine = s.General and s.General.Doctrine or "standard"
+	local taste = TW.General and TW.General.Taste and TW.General.Taste[doctrine]
+	local cands, feats, maxes = {}, {}, {}
 	for _, entry in ipairs(options) do
 		if V.Price(entry) <= points then
-			cands[#cands + 1] = { Key = entry.ID, Prior = math.min(0.95, 0.15 + 0.8 * (AFFINITY[want][V.Role(entry)] or 0.3) * math.sqrt(V.Power(entry)) / math.max(bestScore, 1e-6)), Entry = entry }
+			local p = entry.Profile
+			local f = { Cost = V.Price(entry), PW = p and p.Mass > 0 and p.Power / (p.Mass / 1000) or nil,
+				Caliber = p and p.Caliber > 0 and p.Caliber or nil, MuzzleVel = p and p.MuzzleVel > 0 and p.MuzzleVel or nil }
+			for name, value in pairs(f) do maxes[name] = math.max(maxes[name] or 0, value) end
+			feats[#feats + 1] = f
+			cands[#cands + 1] = { Key = entry.ID, Prior = 0.8 * (AFFINITY[want][V.Role(entry)] or 0.3) * math.sqrt(V.Power(entry)) / math.max(bestScore, 1e-6), Entry = entry }
 		end
 	end
-	local buyCtx = "role:" .. want
+	for i, cand in ipairs(cands) do
+		local like = taste and TW.General.TasteScore(taste, feats[i], maxes) or 1
+		cand.Prior = math.Clamp((0.15 + cand.Prior) * like, 0.15, 0.95)
+	end
+	local buyCtx = "role:" .. want .. (taste and ("|d:" .. doctrine) or "")
 	local pick = Cmd.Buy:Choose(buyCtx, cands)
 	if pick then
 		for _, cand in ipairs(cands) do if cand.Key == pick then best = cand.Entry break end end
