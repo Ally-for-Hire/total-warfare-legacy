@@ -125,6 +125,7 @@ when it is out of date).
 | `tw_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/tw/sv_insert.lua |
 | `tw_faction_list` | List the registered factions. | lua/tw/sv_faction_files.lua |
 | `tw_faction_make` | Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b] | lua/tw/sv_faction_files.lua |
+| `tw_faction_vehicles` | Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
 | `tw_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/tw_live/cl_classab.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_fps` | Live testing: record client frame times for a few seconds under a tag (data/tw_live/fps_<tag>.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_phases` | Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/tw_live/cl_phases.json). | lua/tw/dev/cl_live.lua |

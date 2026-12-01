@@ -167,6 +167,11 @@ Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [do
 infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
 `tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts.
 
+A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
+pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
+dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those
+(`TW.Providers.Roster`, the provider's `Roster` op); rows matching nothing leave the whole library.
+
 ## Fight NPCs that are not TW's (zombie-survival maps)
 `sv_foreign.lua` tracks every NPC and NextBot TW did not spawn (a map's own, a survival wave, the spawn menu). An engine NPC
 that hates the players, or any NextBot, is hostile: TW soldiers and rifle-armed vehicles target it through the grid (kind 4),

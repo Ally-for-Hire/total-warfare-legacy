@@ -68,6 +68,23 @@ function P.Collect(op, ...)
 	return out
 end
 
+--- The vehicle-library ids a faction's roster names: each available provider with a Roster op gets the faction's rows
+--- that name it and answers the ids they mean. Returns a set (id -> true), or nil when no row names a vehicle (the
+--- base keeps its whole library).
+function P.Roster(faction)
+	local ids, any = {}, false
+	for _, def in ipairs(P.List) do
+		if def.Roster and (def.Available == nil or def.Available()) then
+			local rows = {}
+			for _, row in ipairs(faction.Roster or {}) do if row.Provider == def.Name then rows[#rows + 1] = row end end
+			if #rows > 0 then
+				for _, id in ipairs(def.Roster(rows) or {}) do ids[id], any = true, true end
+			end
+		end
+	end
+	return any and ids or nil
+end
+
 --- Lets every provider add its own fields to `into` (facts about what is installed). Unavailable providers still answer:
 --- the facts are how the problem list learns a mod is missing.
 function P.Merge(op, into)

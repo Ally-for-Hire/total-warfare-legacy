@@ -82,10 +82,47 @@ end
 --- Whether a spawned controller is linked to its baseplate (the test spawn's check).
 local function Mounted(controller) return IsValid(TW.ACFLink(controller, "Baseplate")) end
 
-TW.Providers.Register("acf", { Available = function() return ACF ~= nil end, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure, Contraption = Contraption, Mounted = Mounted })
+--- Vehicle-library ids for a faction's acf rows. A row's Entry is a library id (a dupe path), a pack (its folder or its
+--- pack name: every vehicle in it) or a vehicle's name; case does not matter. Rows matching nothing add nothing.
+local function Roster(rows)
+	local out, lib = {}, TW.Vehicles and TW.Vehicles.Library or {}
+	for _, row in ipairs(rows) do
+		local want = string.lower(row.Entry)
+		for id, entry in pairs(lib) do
+			if string.lower(id) == want or string.lower(entry.Pack or "") == want or string.lower(entry.PackName or "") == want or string.lower(entry.Name or "") == want then
+				out[#out + 1] = id
+			end
+		end
+	end
+	return out
+end
+
+TW.Providers.Register("acf", { Available = function() return ACF ~= nil end, Roster = Roster, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure, Contraption = Contraption, Mounted = Mounted })
 
 -- Being hit pauses the depot for that contraption (no repairing a tank mid-duel at the gate; sv_resupply.lua reads TW_HitAt).
 hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
 	local con = IsValid(ent) and ent.CFW_GetContraption and ent:CFW_GetContraption()
 	if con then con.TW_HitAt = CurTime() end
 end)
+
+--- `tw_faction_vehicles <id> <entry> [entry...]`: adds vehicle rows to a faction (an acf row per entry: a pack, a dupe
+--- path or a vehicle name, as the acf provider reads them) and saves it. `tw_faction_vehicles <id> clear` removes them.
+concommand.Add("tw_faction_vehicles", function(ply, _, args)
+	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
+	if not TW.FactionData.Save then return end -- faction files (sv_faction_files.lua) not loaded
+	local f = TW.FactionData
+	local faction = f.Get(string.lower(tostring(args[1] or "")))
+	if not faction or not args[2] then print("[TW] usage: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear") return end
+	local roster = {}
+	for _, row in ipairs(faction.Roster) do if row.Provider ~= "acf" then roster[#roster + 1] = row end end
+	local added = 0
+	if args[2] ~= "clear" then
+		for i = 2, math.min(#args, f.MAX_ROSTER) do roster[#roster + 1] = { Provider = "acf", Entry = args[i], Role = "armor" } added = added + 1 end
+	end
+	faction.Roster = roster
+	f.Save(faction.Id)
+	local ids = TW.Providers.Roster(faction)
+	local count = 0
+	for _ in pairs(ids or {}) do count = count + 1 end
+	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match", faction.Id, added, count))
+end, nil, "Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")
