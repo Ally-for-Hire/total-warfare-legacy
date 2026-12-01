@@ -64,7 +64,7 @@ local function Roster(base)
 		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
 		-- choice. Ones TW cannot drive (Unsupported) stay out.
 		local chosen = chassis and restricted and allowed[key] and not chassis.Unsupported
-		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[key]) then out[#out + 1] = entry end
+		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and V.Role(entry) ~= "Logistics" and (not restricted or allowed[key]) then out[#out + 1] = entry end -- logistics vehicles carry supply, they are not bought to fight
 	end
 	-- The doctrine's design stands in for its chassis: the general fields its own edit, not the stock vehicle.
 	local designed = {}

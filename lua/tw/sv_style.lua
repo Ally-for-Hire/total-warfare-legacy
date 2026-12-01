@@ -163,7 +163,8 @@ end
 -- Vehicle classes (VEHICLE_GEN.md G7): a class is a template over a mixed design. Its genes replace the mix's (jittered
 -- about 6%), so a design keeps its school's styling (slopes, skirts, kit) and takes the class's proportions and parts.
 -- troops: seats in a rear compartment; remote: a weapon station with nobody in it; twin, radar: anti-aircraft guns either
--- side of the turret and their radar; rearTurret: the gun house at the back of the hull.
+-- side of the turret and their radar; rearTurret: the gun house at the back of the hull; cargo: a supply carrier's
+-- armoured cargo box on the rear deck in place of troops (Style.Shape), a weapon station for its own defence.
 Style.CLASSES = {
 	tank = {},
 	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
@@ -177,8 +178,11 @@ Style.CLASSES = {
 		rearTurret = true },
 	aa = { tt = "slab", tW = 36, tH = 24, tF = 30, tR = 40, taper = 0.2, rake = 2, lift = 0, gun = 110, cheek = 0, bbox = 0,
 		addon = "none", autoload = true, unmanned = false, twin = true, radar = true },
+	supply = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
+		deckFront = true, cargo = true },
 }
-Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
+Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa", "supply" }
 
 -- Turret plan proportions: a turret fits in a square or a slightly long rectangle, so its length
 -- (tF + tR) stays between SQUAT_MIN and SQUAT_MAX times its width (2 tW), and it is at most SQUAT_TALL times as tall as
@@ -334,6 +338,8 @@ local TIER_SCALE = { 0, 0.5, 1, 1 }
 -- the mantlet block (the kit's gun hangs in it): how far it stands out of the turret face, its height as a share of the
 -- turret's either side of the gun (GUN_HEIGHT up the turret, as Style.GunPivot), the seam to the cheeks, the least cheek
 local MANTLET_DEPTH, MANTLET_HALF_HEIGHT, GUN_HEIGHT, MANTLET_SEAM, CHEEK_MIN = 14, 0.31, 0.46, 2, 8
+-- a supply carrier's cargo box: its share of the hull length from the rear plate, its height, in from the hull side
+local CARGO_SHARE, CARGO_HEIGHT, CARGO_INSET = 0.55, 30, 0
 local MIN_VOL = 3
 -- The anti-aircraft search radar: a flat antenna about 1.5 m wide on a short mast at the turret rear (Gepard, Tunguska)
 local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
@@ -526,6 +532,9 @@ function Style.Shape(g, tier)
 	if cheek > 0 and g.tt ~= "dome" then
 		local front = tur[#tur]
 		Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + MANTLET_SEAM, front[3], turBottom + 1, front[5])
+	end
+	if g.cargo then -- the cargo box: a raised armoured box over the rear of the hull, what a supply carrier is known by
+		Vol("cargo", z0 + 4, min(z0 + 4 + CARGO_SHARE * (z1 - z0), rearZ - 4), 0, hW - sideInset - CARGO_INSET, hy, hy + CARGO_HEIGHT) -- clear of the weapon station
 	end
 	if tier >= 2 then
 		local bbox = Gene(g, "bbox")

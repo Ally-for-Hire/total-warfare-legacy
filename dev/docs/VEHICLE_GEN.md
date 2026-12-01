@@ -108,6 +108,9 @@ The prototype varies proportions of one body plan. Real families differ in topol
   the crew in an armoured capsule in the hull front (the hull's front plates 140 mm), a lower profile. Tier 1 stays
   manned. Research notes: Knowledge-Wiki armored-vehicle-design, tank-form-language.md "Gun-first design".
 
+- **Supply carrier** (class `supply`, type Logistics, STATE 761): the carrier's hull with a raised armoured cargo box on
+  the rear deck instead of troops; never bought to fight.
+
 ## Tasks (after ARSENAL A11; each is one loop step)
 
 | # | Task | Check |

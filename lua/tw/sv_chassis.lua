@@ -56,6 +56,7 @@ local GUNS = {
 	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
 		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, belted = true },
 }
+GUNS.supply = GUNS.apc -- a supply carrier defends itself with the carrier's weapon station
 Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up

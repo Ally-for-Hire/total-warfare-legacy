@@ -109,6 +109,18 @@ return function(check, root)
 			"gun-first: from tier 2 a tank's turret is unmanned, smaller and lower, its crew in a hull capsule with the heaviest armour")
 	end
 
+	-- logistics: every styled faction fields a supply carrier, known by its cargo box and never bought to fight
+	local supply = entries["gen:combine/supply"]
+	local cargo = false
+	if style and TW.Layout then
+		local shape = style.Shape(TW.Layout.Fit(style.Vehicle(3, { class = "supply" }), 2), 2)
+		for _, vol in ipairs(shape.vols) do if vol.name == "cargo" then cargo = vol.y1 > shape.T.h + shape.TurY - 40 end end
+	end
+	local commander = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
+	check(supply and supply.Type == "Logistics" and (not TW.Types or TW.Types.Logistics) and (not style or cargo)
+		and commander:find('V.Role(entry) ~= "Logistics"', 1, true),
+		"logistics: each faction's works include a supply carrier with a cargo box, of a type the bases never buy to fight")
+
 	if TW.Chassis and TW.Layout and TW.Plates and TW.Slabs and TW.Kit and file and file.Read then -- the chassis reads its track template from the game (checked live)
 		local recipe = tank.Generated
 		local dupe, why = foundry.Dupe(recipe)

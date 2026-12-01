@@ -13,12 +13,12 @@ local Foundry = TW.Foundry or {}
 TW.Foundry = Foundry
 
 Foundry.STYLES = {
-	combine = { Schools = { "unmanned", "arrow" }, Bias = "firepower", Tier = 3, Classes = { "tank", "ifv", "aa" }, Livery = "overwatch", Form = "alien" },
-	civil_protection = { Schools = { "slab", "heavy" }, Bias = "protection", Tier = 2, Classes = { "apc", "ifv", "tank", "spg" }, Livery = "metro", Form = "bunker" },
-	resistance = { Schools = { "dome", "cast" }, Bias = "mobility", Tier = 1, Classes = { "apc", "ifv", "tank" }, Livery = "scrap", Form = "scrap" },
+	combine = { Schools = { "unmanned", "arrow" }, Bias = "firepower", Tier = 3, Classes = { "tank", "ifv", "aa", "supply" }, Livery = "overwatch", Form = "alien" },
+	civil_protection = { Schools = { "slab", "heavy" }, Bias = "protection", Tier = 2, Classes = { "apc", "ifv", "tank", "spg", "supply" }, Livery = "metro", Form = "bunker" },
+	resistance = { Schools = { "dome", "cast" }, Bias = "mobility", Tier = 1, Classes = { "apc", "ifv", "tank", "supply" }, Livery = "scrap", Form = "scrap" },
 }
-Foundry.TYPES = { tank = "MBT", ifv = "IFV", apc = "Transport", spg = "SPG", aa = "AA" } -- TW.Types per class
-Foundry.LABELS = { tank = "battle tank", ifv = "fighting vehicle", apc = "carrier", spg = "howitzer", aa = "flak tank" }
+Foundry.TYPES = { tank = "MBT", ifv = "IFV", apc = "Transport", spg = "SPG", aa = "AA", supply = "Logistics" } -- TW.Types per class
+Foundry.LABELS = { tank = "battle tank", ifv = "fighting vehicle", apc = "carrier", spg = "howitzer", aa = "flak tank", supply = "supply carrier" }
 
 --- A faction's style: its file's Works, else the shipped one, else nil (it fields the library).
 function Foundry.StyleOf(faction)

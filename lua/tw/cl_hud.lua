@@ -80,7 +80,7 @@ end
 
 -- Received data (arrays reused between messages) ---------------------------------------------------------------
 
-local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA", Transport = "TRN" }
+local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA", Transport = "TRN", Logistics = "LOG" }
 local RoleName = {}
 for index, roleType in ipairs(TW.TypeOrder or {}) do RoleName[index] = ROLE_SHORT[roleType] or roleType end
 

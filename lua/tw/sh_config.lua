@@ -148,11 +148,14 @@ TW.Types = {
 	SPG       = { Label = "Self-Propelled Gun", StopToShoot = true, Angle = 0, Standoff = 2500, Flank = 2.0, Capturer = false },
 	AA        = { Label = "Anti-Air",         StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 2.0, Capturer = false },
 	Transport = { Label = "Transport",        StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 4.0, Capturer = true },
+	-- supply carriers and the like: never bought to fight (sv_commander.lua Roster), they carry a side's supply
+	Logistics = { Label = "Logistics",        StopToShoot = false, Angle = 0,  Standoff = 0,    Flank = 4.0, Capturer = false },
 }
-TW.TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }
+TW.TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport", "Logistics" }
 
 -- Spellings seen in vehicle pack metadata -> canonical type.
-TW.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", spg = "SPG", aa = "AA", spaa = "AA", transport = "Transport", apc = "Transport" }
+TW.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", spg = "SPG", aa = "AA", spaa = "AA", transport = "Transport", apc = "Transport",
+	logistics = "Logistics", supply = "Logistics", truck = "Logistics" }
 
 local Types, Aliases = TW.Types, TW.TypeAliases
 

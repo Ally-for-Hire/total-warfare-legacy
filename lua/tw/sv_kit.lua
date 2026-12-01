@@ -1068,6 +1068,6 @@ function Kit.Bodies(g, s, tier, plates)
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.class == "spg" then TurretSideDoors(kit, s) end
-	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc") end
+	if g.deckFront and tier >= 1 then RearDoor(kit, s, g.class == "ifv" or g.class == "apc" or g.class == "supply") end
 	return kit.bodies, kit.placed, kit.dropped
 end
