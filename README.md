@@ -2,6 +2,11 @@
 
 *Formerly PB NPC Bases. Being redesigned into faction-versus-faction wars with units from any mod: see `dev/docs/TOTAL_WARFARE.md`. The names `pb_*` became `tw_*`; settings start at their defaults.*
 
+Faction-versus-faction wars on any map, fought by our own infantry engine (Half-Life 2 looks) and, when installed,
+**ACF-3** vehicles. Other mods plug in through providers: anything in the spawn menu's NPC list can be fielded by a
+faction. Factions are data files; every roster entry keeps a ledger of results and its price follows them, so the war
+shows whose equipment is best. Extending: `dev/docs/CONTRACTS.md` and `dev/docs/EXTENDING.md`.
+
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
 ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
 drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
@@ -11,7 +16,8 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 ## Requirements
 
-- ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev` branch layout).
+- None. Our soldiers fight with no other addon. ACF-3 with the `acf_controller` (AIO) entity (built against the 2026 `dev`
+  branch layout) adds the vehicles and is the best-supported provider.
 - Optional: ACF-3-SWEPs (ACF-Team) gives infantry ACF anti-armour launchers. Without it the HL2 RPG fires TW's guided
   ACF missiles instead.
 - Wiremod (ACF dependency); Primitive, prop2mesh and Tank Track Tool (the bundled vehicles are built of their parts:
