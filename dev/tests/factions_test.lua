@@ -53,6 +53,19 @@ return function(check, root)
 	for i = 1, f.MAX_ROSTER do full.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
 	local none, whyFull = f.ToggleRow(full, "soldier", "combine", "heavy")
 	check(none == nil and whyFull == "its roster is full", "faction toggle: a full roster refuses a new row")
+	-- The console builder: row lookup, and one field at a time with its value checked.
+	check(f.HasRow(zed, "soldier", "rebels") and not f.HasRow(zed, "soldier", "combine"), "faction builder: a row is found by provider and entry")
+	local renamed = f.SetField(zed, "name", { "Zed_Corp" })
+	check(renamed and renamed.Name == "Zed Corp" and #renamed.Roster == 1, "faction builder: a name takes underscores for spaces and keeps the roster")
+	local tinted = f.SetField(renamed, "color", { "10", "300", "x" })
+	check(tinted and tinted.Color.r == 10 and tinted.Color.g == 255 and tinted.Color.b == 0, "faction builder: a colour is clamped to bytes")
+	local swarm = f.SetField(tinted, "doctrine", { "swarm" })
+	check(swarm and swarm.Doctrine == "swarm" and f.SetField(swarm, "doctrine", { "banana" }) == nil, "faction builder: a known doctrine is set, an unknown one refused")
+	local savedKinds = TW.InfantryKinds
+	TW.InfantryKinds = { { Id = "combine" }, { Id = "rebels" } }
+	check(f.SetField(swarm, "look", { "combine" }) and f.SetField(swarm, "look", { "pirates" }) == nil, "faction builder: a known infantry look is set, an unknown one refused")
+	TW.InfantryKinds = savedKinds
+	check(f.SetField(swarm, "hp", { "5" }) == nil and f.SetField(swarm, "name", {}) == nil, "faction builder: an unknown field or a missing value is refused")
 	TW._decode = { Id = "big", Name = "Big", Roster = {} }
 	for i = 1, 65 do TW._decode.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
 	local big, why = f.LoadText("x")
