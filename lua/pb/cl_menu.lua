@@ -865,6 +865,18 @@ local function BuildTuning(page, panels)
 	Server(production, "spawn_exclusion", "Default base safe radius")
 	Server(production, "wreck_time", "Wreck cleanup (s)")
 
+	-- The ground the territory lies on (sv_sectors.lua): the surface, or the height the admin stands at.
+	local layer = Card(scroll, "Territory layer", "admins")
+	local layerInfo = layer:Add("DLabel")
+	layerInfo:Dock(TOP)
+	layerInfo:SetFont("PBUI.Body")
+	layerInfo:SetTextColor(C.Dim)
+	layerInfo:SetWrap(true)
+	layerInfo:SetAutoStretchVertical(true)
+	layerInfo:DockMargin(0, 0, 0, Px(8))
+	admin[#admin + 1] = ButtonRow(layer, { { "Use my height", function() PB.Cmd("layer", { mode = "here" }) end, "primary" },
+		{ "Back to the surface", function() PB.Cmd("layer", { mode = "surface" }) end } })
+
 	local depot = Card(scroll, "Supply depots", "admins")
 	Server(depot, "resupply", "Bases repair, rearm and refuel", "Park by a friendly base; not while under fire")
 	Server(depot, "resupply_radius", "Depot radius (units)")
@@ -940,6 +952,12 @@ local function BuildTuning(page, panels)
 
 	panels.Tuning = function(state)
 		for _, control in ipairs(admin) do control:SetEnabled(state.CanEdit == true) end
+		local ground = state.Layer
+		if ground then
+			layerInfo:SetText(ground.Mode == "fixed" and LT("The territory lies on the ground within 400 units of height %d (%d of %d navigation points).", ground.Z, ground.Kept, ground.Nodes)
+				or ground.Mode == "surface" and LT("The territory lies on the surface, the ground under open sky, connected across the map (%d of %d navigation points).", ground.Kept, ground.Nodes)
+				or LT("The territory uses all the connected ground (this map has no open sky)."))
+		end
 		local now = CurTime()
 		for _, binding in ipairs(bound) do PB.MenuSync(binding, GetConVar(binding.Name), now) end
 	end

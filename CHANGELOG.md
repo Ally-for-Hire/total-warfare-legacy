@@ -29,6 +29,12 @@
 - **Fortified frontier:** soldiers dig concrete cover and lay mines in their side's frontier sectors instead of in
   zones: up to six sectors per side, the most valuable and exposed first, facing the ground the side does not hold.
   Nobody digs in where the enemy stands.
+- **One layer of ground:** the territory is laid only over the surface (ground under open sky) of the map's main
+  connected piece of ground (the piece a base stands on, else the one with the most open sky, never just the largest: on
+  gm_genesis that one lies under the map), so no sector, region or order lies in a tunnel, cellar or under the map. Soldiers and
+  vehicles count toward a sector only at its own height. Admins can pin the territory to another level: PB Command >
+  Tuning > Territory layer > Use my height (stand on the ground you want), or Back to the surface; `pb_territory_layer`
+  and `pb_territory_layer_z`. Changing the layer lays the territory again, so held ground restarts.
 - **Capture zones are gone.** The territory is the whole objective now: no zone entities, auto zones or zone editing.
   The war map draws the territory under a region grid lettered like the region names, marks each region's heart with
   its holder's colour, the strongest challenger's share as a ring and an Assault tag; click a region to push for it or

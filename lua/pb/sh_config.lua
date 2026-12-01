@@ -11,7 +11,7 @@ local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
 		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
-	zones = { "spawn_exclusion", "safe_zone", "safe_zone_time", "supply_drop" },
+	zones = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time", "supply_drop" },
 	players = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
@@ -23,6 +23,7 @@ for group, names in pairs({
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
+APPLY_OF.territory_layer, APPLY_OF.territory_layer_z = "rebuild", "rebuild"
 local QUIET = { perf = true, debug = true, maintenance = true }
 
 PB.Convars = PB.Convars or {}
@@ -40,6 +41,8 @@ PB.CV = {
 	MaxUnits       = Var("max_units", 4, "The most PB vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first.", 0, 128),
 	SpawnInterval  = Var("spawn_interval", 6, "Minimum seconds between any two vehicle pastes (spreads paste hitches).", 1, 120),
 	Exclusion      = Var("spawn_exclusion", 2500, "Default radius (units) around a base that is its safe zone.", 500, 20000),
+	TerritoryLayer = Var("territory_layer", 0, "0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of pb_territory_layer_z (the menu's Use my height sets both). Lays the territory again.", 0, 1),
+	TerritoryLayerZ = Var("territory_layer_z", 0, "The height the territory lies at while pb_territory_layer is 1.", -65536, 65536),
 	EngageRange    = Var("engage_range", 6430, "Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see).", 1000, 60000),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 3, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8.", 0, 8),

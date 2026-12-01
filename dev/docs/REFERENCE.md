@@ -53,6 +53,8 @@ when it is out of date).
 | `pb_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
 | `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
+| `pb_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of pb_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/pb/sh_config.lua |
+| `pb_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while pb_territory_layer is 1. | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
 | `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |

@@ -91,5 +91,62 @@ return function(check, root)
 	sectors.Publish()
 	check(math.abs(sectors.Share(x) - 3 / 28) < 1e-9, "sectors: a side's share is the worth it holds over the map's")
 
+	-- One layer: the surface (open sky) by default, a fixed height on request, everything when there is no sky; presence
+	-- counts only at a cell's own height.
+	local nodes = {}
+	for x = 0, 4000, 500 do for y = 0, 4000, 500 do nodes[#nodes + 1] = Vector(x, y, 0) nodes[#nodes + 1] = Vector(x, y, -1500) end end -- a tunnel under it
+	local surface, rule = sectors.LayerNodes(nodes, function(p) return p.z == 0 end)
+	check(rule == "surface" and #surface == #nodes / 2 and surface[1].z == 0, "layers: the surface is the nodes under open sky")
+	local fixed, rule2 = sectors.LayerNodes(nodes, nil, -1500)
+	check(rule2 == "fixed" and #fixed == #nodes / 2 and fixed[1].z == -1500, "layers: a fixed height keeps the ground around it")
+	local all, rule3 = sectors.LayerNodes(nodes, function() return false end)
+	check(rule3 == "all" and #all == #nodes, "layers: no open sky anywhere keeps every node")
+	local none, rule4 = sectors.LayerNodes(nodes, nil, 9000)
+	check(rule4 == "all" and #none == #nodes, "layers: a height with no ground falls back to every node")
+	sectors.Build(surface)
+	local cell = sectors.At(500, 500)
+	local side = MkBase(5, Vector(-12500, -12500, 0))
+	PB.ActiveBases = function() return { side } end
+	check(cell and sectors.Spot[cell].z == 0 and sectors.ZLo[cell] == 0 and sectors.ZHi[cell] == 0, "layers: a cell's ground and spot are the layer's")
+	local function SquadAt(side, x, y, z)
+		local members = {}
+		for k = 1, 4 do members[k] = { GetPos = function() return Vector(x, y, z) end } end
+		return { Base = side, Members = members }
+	end
+	squads[1] = SquadAt(side, 500, 500, -1500)
+	for _ = 1, 20 do sectors.Step(2) end
+	check(sectors.Owner[cell] == false, "layers: a squad in the tunnel under a cell takes nothing")
+	squads[1] = SquadAt(side, 500, 500, 100)
+	for _ = 1, 20 do sectors.Step(2) end
+	check(sectors.Owner[cell] == side, "layers: the same squad on the surface takes it")
+	squads[1] = nil
+
+	-- The piece: the one a base stands on, else the one with the most open sky, else the largest (gm_genesis: the biggest piece
+	-- is under the map).
+	local savedNav = PB.Nav
+	local pos, comp = {}, {}
+	for n = 1, 300 do pos[n], comp[n] = Vector(n * 10, 0, -15000), 1 end    -- the largest piece, under the map, no sky
+	for n = 301, 340 do pos[n], comp[n] = Vector(n * 10, 0, 14000), 2 end   -- a smaller piece with open sky
+	PB.Nav = { Ready = true, Count = 340, Pos = pos, Comp = comp, Outdoors = function(p) return p.z > 0 end,
+		Nearest = function(p) return p.z > 0 and 320 or 10 end }
+	PB.ActiveBases = function() return {} end
+	local piece, why = sectors.PickPiece(PB.Nav)
+	check(piece == 2 and why == "sky", "layers: with no base the piece with open sky wins over the largest (" .. tostring(why) .. ")")
+	PB.Nav.Outdoors = function() return false end
+	piece, why = sectors.PickPiece(PB.Nav)
+	check(piece == 1 and why == "largest", "layers: an indoor map takes its largest piece")
+	local standing = MkBase(7, Vector(0, 0, 14000))
+	PB.ActiveBases = function() return { standing } end
+	piece, why = sectors.PickPiece(PB.Nav)
+	check(piece == 2 and why == "base", "layers: the piece a base stands on wins")
+	local rebuilt = 0
+	local laid = sectors.Rebuild
+	sectors.Rebuild = function() rebuilt = rebuilt + 1 end
+	sectors.Build(surface)
+	sectors.Step(2)
+	sectors.Step(2)
+	check(rebuilt == 1, "layers: a base standing off the cells lays them again once (" .. rebuilt .. ")")
+	sectors.Rebuild, PB.Nav = laid, savedNav
+
 	PB.ActiveBases, PB.Infantry, PB.Units.All, PB.PlayerBase, net = saved.AB, saved.Inf, saved.All, saved.PlayerBase, saved.Net
 end

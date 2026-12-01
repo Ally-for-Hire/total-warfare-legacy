@@ -33,6 +33,17 @@ S.STEP_S = 2
 -- cell scores RAID_ENEMY times a neutral one (it costs them too); distance halves a score every REACH u.
 S.STRONG, S.RAID_ENEMY, S.REACH = 6, 1.25, 6000
 
+-- One layer of ground: the cells are laid over the navigation nodes of ONE level, by default the surface (a node with open sky
+-- over it) of ONE connected piece: the piece a base stands on, else the one with the most ground under open sky (as war
+-- placement picks), else the largest. The largest piece is no guide: on gm_genesis it lies under the map. So no cell, region heart or order lies in a tunnel, cellar or under the map. A fixed
+-- layer (pb_territory_layer, set from the menu) keeps the nodes within LAYER_BAND of one height instead. Presence counts only
+-- at a cell's own height: within LAYER_SLACK of the lowest and highest ground in it, so a tunnel under a cell holds nothing.
+-- Too little under open sky (an indoor map: under SURFACE_NODES nodes; a navmesh has few nodes on open ground and many
+-- indoors, so the share of nodes says nothing): all of the main piece.
+S.LAYER_BAND, S.LAYER_SLACK, S.SURFACE_NODES = 400, 300, 40
+S.ZLo, S.ZHi = S.ZLo or {}, S.ZHi or {}
+S.Layer = S.Layer or { Mode = "all", Z = 0, Nodes = 0, Kept = 0 }
+
 S.N, S.Total, S.Size, S.X0, S.Y0, S.Gen = S.N or 0, S.Total or 0, S.Size or S.SIZE_MIN, S.X0 or 0, S.Y0 or 0, S.Gen or 0
 S.Gx, S.Gy, S.Index, S.Value, S.Spot = S.Gx or {}, S.Gy or {}, S.Index or {}, S.Value or {}, S.Spot or {}
 S.SeenSide, S.SeenW, S.SeenMixed = S.SeenSide or {}, S.SeenW or {}, S.SeenMixed or {}
@@ -59,23 +70,40 @@ function S.FeatureKind(cls)
 	for _, word in ipairs(OBJECTIVE_WORDS) do if string.find(cls, word, 1, true) then return "objective" end end
 end
 
+--- The nodes of Positions that make up the territory's layer, and which rule chose them: FixedZ (a height) keeps those
+--- within LAYER_BAND of it ("fixed"); else those OnSurface says are under open sky ("surface"); when too few qualify,
+--- every node ("all").
+function S.LayerNodes(positions, onSurface, fixedZ)
+	local kept = {}
+	if fixedZ then
+		for _, p in ipairs(positions) do if math.abs(p.z - fixedZ) <= S.LAYER_BAND then kept[#kept + 1] = p end end
+		if #kept >= S.MIN_NODES then return kept, "fixed" end
+	elseif onSurface then
+		for _, p in ipairs(positions) do if onSurface(p) then kept[#kept + 1] = p end end
+		if #kept >= S.SURFACE_NODES then return kept, "surface" end
+	end
+	return positions, "all"
+end
+
 --- Lays the cells over Positions (graph node vectors): cells of the map's size over the nodes' box. Features: map
 --- entities as { X, Y, Kind } (S.FeatureKind) that add to their cell's worth.
 function S.Build(positions, features)
 	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
 	for _, p in ipairs(positions) do x0, y0, x1, y1 = min(x0, p.x), min(y0, p.y), max(x1, p.x), max(y1, p.y) end
 	local size = math.Clamp(max(x1 - x0, y1 - y0, 0) / S.ACROSS, S.SIZE_MIN, S.SIZE_MAX)
-	local counts, sumZ, keys, spot, spotD = {}, {}, {}, {}, {}
+	local counts, sumZ, keys, spot, spotD, zLo, zHi = {}, {}, {}, {}, {}, {}, {}
 	for _, p in ipairs(positions) do
 		local gx, gy = floor((p.x - x0) / size), floor((p.y - y0) / size)
 		local key = gx * KEY_ROW + gy
-		if not counts[key] then counts[key], sumZ[key] = 0, 0 keys[#keys + 1] = key end
+		if not counts[key] then counts[key], sumZ[key], zLo[key], zHi[key] = 0, 0, p.z, p.z keys[#keys + 1] = key end
+		zLo[key], zHi[key] = min(zLo[key], p.z), max(zHi[key], p.z)
 		counts[key], sumZ[key] = counts[key] + 1, sumZ[key] + p.z
 		local d2 = (p.x - x0 - (gx + 0.5) * size) ^ 2 + (p.y - y0 - (gy + 0.5) * size) ^ 2
 		if not spot[key] or d2 < spotD[key] then spot[key], spotD[key] = p, d2 end -- the ground nearest the cell's centre
 	end
 	table.sort(keys)
 	S.Gx, S.Gy, S.Index, S.Value, S.Spot, S.Owner, S.Prog, S.Taker = {}, {}, {}, {}, {}, {}, {}, {}
+	S.ZLo, S.ZHi = {}, {}
 	S.SeenSide, S.SeenW, S.SeenMixed = {}, {}, {}
 	S.Gen = S.Gen + 1
 	S.HeldBy, S.Homed = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
@@ -87,6 +115,7 @@ function S.Build(positions, features)
 			S.Gx[n], S.Gy[n], S.Index[key] = floor(key / KEY_ROW), key % KEY_ROW, n
 			S.Owner[n], S.Prog[n], S.Taker[n], S.Value[n], S.Spot[n] = false, 0, false, 1, spot[key]
 			groundZ[n] = sumZ[key] / counts[key]
+			S.ZLo[n], S.ZHi[n] = zLo[key], zHi[key]
 		end
 	end
 	S.N = n
@@ -281,9 +310,9 @@ end
 -- last step's stays in SeenSide / SeenW / SeenMixed for the frontier.
 local Side, Weight, Mixed, Touched, TouchedN = {}, {}, {}, {}, 0
 local SeenList, SeenN = {}, 0
-local function Add(x, y, side, weight)
+local function Add(x, y, z, side, weight)
 	local i = S.At(x, y)
-	if not i then return end
+	if not i or z < S.ZLo[i] - S.LAYER_SLACK or z > S.ZHi[i] + S.LAYER_SLACK then return end -- not on the cell's layer
 	if not Side[i] then
 		Side[i], Weight[i], Mixed[i] = side, weight, false
 		TouchedN = TouchedN + 1
@@ -319,6 +348,7 @@ end
 
 --- One look at the map: who stands where, and what changes hands. Dt: seconds since the last.
 function S.Step(dt)
+	if S.NeedsLaying() then S.Rebuild() end
 	if S.N == 0 then return end
 	local changed = false
 	for _, base in ipairs(PB.ActiveBases()) do if Active(base) and S.Claim(base) then changed = true end end
@@ -327,16 +357,16 @@ function S.Step(dt)
 		local side = squad.Base
 		if Active(side) then
 			for _, member in ipairs(squad.Members) do
-				if IsValid(member) then local p = member:GetPos() Add(p.x, p.y, side, 1) end
+				if IsValid(member) then local p = member:GetPos() Add(p.x, p.y, p.z, side, 1) end
 			end
 		end
 	end
 	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
-		if unit.Alive and unit.Pos and Active(unit.Base) then Add(unit.Pos.x, unit.Pos.y, unit.Base, S.VEHICLE_WEIGHT) end
+		if unit.Alive and unit.Pos and Active(unit.Base) then Add(unit.Pos.x, unit.Pos.y, unit.Pos.z, unit.Base, S.VEHICLE_WEIGHT) end
 	end
 	for _, ply in ipairs(player.GetHumans()) do
 		local side = PB.PlayerBase and PB.PlayerBase(ply)
-		if Active(side) and S.Fightable(ply) then local p = ply:GetPos() Add(p.x, p.y, side, 1) end
+		if Active(side) and S.Fightable(ply) then local p = ply:GetPos() Add(p.x, p.y, p.z, side, 1) end
 	end
 	for k = 1, SeenN do local i = SeenList[k] S.SeenSide[i], S.SeenW[i], S.SeenMixed[i] = nil, nil, nil end
 	SeenN = TouchedN
@@ -356,18 +386,60 @@ function S.Step(dt)
 	if hook and hook.Run then hook.Run("PB_SectorsStepped", changed) end
 end
 
---- Lays the cells over the main piece of the navigation graph now in use (a sealed room or rooftop is no territory),
---- valued by the map's own entities.
+--- The connected piece of the navigation the territory lies on, and why: the piece a base stands on ("base"), else the one
+--- with the most nodes under open sky among a sample of them ("sky"), else the largest ("largest").
+function S.PickPiece(nav)
+	local comp = nav.Comp
+	if not comp then return nil, "largest" end
+	for _, base in ipairs(PB.ActiveBases()) do
+		if Active(base) and base.GetPos and nav.Nearest then
+			local n = nav.Nearest(base:GetPos())
+			if n and comp[n] then return comp[n], "base" end
+		end
+	end
+	local sizes, sky, largest, skyBest = {}, {}, nil, nil
+	local stride = max(1, floor(nav.Count / 3000))
+	for n = 1, nav.Count do
+		local c = comp[n]
+		if c then
+			sizes[c] = (sizes[c] or 0) + 1
+			if n % stride == 0 and nav.Outdoors and nav.Outdoors(nav.Pos[n]) then sky[c] = (sky[c] or 0) + 1 end
+		end
+	end
+	for c, count in pairs(sizes) do if not largest or count > sizes[largest] then largest = c end end
+	for c, count in pairs(sky) do if not skyBest or count > sky[skyBest] then skyBest = c end end
+	if skyBest and sky[skyBest] >= 5 then return skyBest, "sky" end
+	return largest, "largest"
+end
+
+--- Does a base stand where the cells are not (off them, or at another height)? Asked until each base has had one new laying.
+S.Tried = S.Tried or setmetatable({}, { __mode = "k" })
+function S.NeedsLaying()
+	local nav = PB.Nav
+	if not (nav and nav.Ready and nav.Pos) then return false end
+	for _, base in ipairs(PB.ActiveBases()) do
+		if Active(base) and base.GetPos and not S.Tried[base] then
+			local pos = base:GetPos()
+			local i = S.At(pos.x, pos.y)
+			if not i or pos.z < S.ZLo[i] - 2 * S.LAYER_BAND or pos.z > S.ZHi[i] + 2 * S.LAYER_BAND then S.Tried[base] = true return true end
+		end
+	end
+	return false
+end
+
+--- Lays the cells over one layer of one connected piece of the navigation graph now in use (a sealed room or rooftop is
+--- no territory), valued by the map's own entities. A fixed layer (pb_territory_layer) takes that height wherever it is.
 function S.Rebuild()
 	local nav = PB.Nav
 	if not (nav and nav.Ready and nav.Pos) then return end
-	local comp, sizes, main = nav.Comp, {}, nil
-	if comp then
-		for n = 1, nav.Count do local c = comp[n] if c then sizes[c] = (sizes[c] or 0) + 1 end end
-		for c, count in pairs(sizes) do if not main or count > sizes[main] then main = c end end
-	end
+	local cv = PB.CV
+	local fixed = cv.TerritoryLayer and cv.TerritoryLayer:GetBool() and cv.TerritoryLayerZ:GetFloat() or nil
+	local piece, why = nil, "fixed"
+	if not fixed then piece, why = S.PickPiece(nav) end
 	local positions = {}
-	for n = 1, nav.Count do if not main or comp[n] == main then positions[#positions + 1] = nav.Pos[n] end end
+	for n = 1, nav.Count do if not piece or nav.Comp[n] == piece then positions[#positions + 1] = nav.Pos[n] end end
+	local layer, mode = S.LayerNodes(positions, nav.Outdoors, fixed)
+	S.Layer = { Mode = mode, Z = fixed or 0, Nodes = #positions, Kept = #layer, Piece = why }
 	local features = {}
 	for _, ent in ipairs(ents and ents.GetAll() or {}) do
 		if ent:CreatedByMap() then
@@ -375,12 +447,22 @@ function S.Rebuild()
 			if kind then local p = ent:WorldSpaceCenter() features[#features + 1] = { X = p.x, Y = p.y, Kind = kind } end
 		end
 	end
-	S.Build(positions, features)
-	print(string.format("[PB] sectors: %d cells of %d u, worth %.1f (%d map features)", S.N, floor(S.Size), S.Total, #features))
+	S.Build(layer, features)
+	local low, high = math.huge, -math.huge
+	for i = 1, S.N do low, high = min(low, S.Spot[i].z), max(high, S.Spot[i].z) end
+	print(string.format("[PB] sectors: %d cells of %d u, worth %.1f (%d map features); layer %s (piece by %s), %d of %d nodes, cell ground z %d..%d", S.N, floor(S.Size), S.Total, #features, mode, why, #layer, #positions, S.N > 0 and low or 0, S.N > 0 and high or 0))
 	S.Publish()
 end
 
+--- The layer the cells lie on, for the menu: Mode ("surface", "fixed", "all"), Z, Nodes, Kept.
+function S.LayerInfo() return S.Layer end
+
 hook.Add("PB_NavReady", "PB_Sectors", function() S.Rebuild() end)
+if cvars and cvars.AddChangeCallback then -- a changed layer lays the territory again, once, a second after the last change
+	for _, name in ipairs({ "pb_territory_layer", "pb_territory_layer_z" }) do
+		cvars.AddChangeCallback(name, function() timer.Create("PB_SectorsLayer", 1, 1, function() S.Rebuild() end) end, "PB_Sectors")
+	end
+end
 hook.Add("PlayerInitialSpawn", "PB_Sectors", function(ply)
 	timer.Simple(5, function() if IsValid(ply) and S.N > 0 then S.Publish(ply) end end)
 end)

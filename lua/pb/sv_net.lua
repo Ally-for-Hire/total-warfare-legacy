@@ -93,6 +93,7 @@ local function BuildShared(now)
 	local infantry = PB.Infantry
 	Section("Live", {
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
+		Layer = PB.Sectors and PB.Sectors.LayerInfo and PB.Sectors.LayerInfo() or nil, -- the territory's layer (sv_sectors.lua)
 		Perf = { Avg = tickTime.AvgMs, Peak = tickTime.PeakMs, Queue = #V.Queue }, -- the server's tick time (sv_tick.lua)
 		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
 		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
@@ -344,6 +345,20 @@ end
 Commands.nav_rebuild = function(ply)
 	PB.Nav.Build(true)
 	Reply(ply, "Rebuilding the driving map...")
+end
+
+--- Which ground the territory lies on: mode "here" pins it to the height the player stands at, anything else returns it to
+--- the surface. The cells are laid again a second later (sv_sectors.lua), so held ground restarts.
+Commands.layer = function(ply, args)
+	if args.mode == "here" then
+		local z = math.Clamp(math.floor(ply:GetPos().z), -65536, 65536)
+		RunConsoleCommand("pb_territory_layer_z", tostring(z))
+		RunConsoleCommand("pb_territory_layer", "1")
+		Reply(ply, "The territory is being laid again on the ground at your height (" .. z .. ").")
+	else
+		RunConsoleCommand("pb_territory_layer", "0")
+		Reply(ply, "The territory is being laid again on the surface.")
+	end
 end
 
 Commands.cvar = function(ply, args)
