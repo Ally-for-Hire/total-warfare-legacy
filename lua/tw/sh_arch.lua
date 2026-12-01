@@ -56,6 +56,12 @@ A.Register("headcrab", { Models = { "models/headcrabclassic.mdl" }, Health = 15,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1", "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_HeadCrab.Attack", pain = "NPC_HeadCrab.Pain", idle = "NPC_HeadCrab.Idle" } })
 
+-- Hunters: the Combine's synth infantry; fast and tough, flechettes from mid range in quick volleys.
+A.Register("hunter", { Models = { "models/hunter.mdl" }, Health = 360, Bounds = { Vector(-24, -24, 0), Vector(24, 24, 100) }, Walk = 120, Run = 300,
+	Attack = "spit", Dmg = 12, Gap = 0.4, Range = 1300, View = 3000,
+	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE_ANGRY", "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK2", "ACT_RANGE_ATTACK1" } },
+	Sound = { attack = "NPC_Hunter.FlechetteShoot", pain = "NPC_Hunter.Pain", idle = "NPC_Hunter.Idle" } })
+
 -- Vortigaunts: the Resistance's allies; a slow, heavy zap from range.
 A.Register("vortigaunt", { Models = { "models/vortigaunt.mdl" }, Health = 150, Bounds = Humanoid(), Walk = 80, Run = 190,
 	Attack = "spit", Dmg = 34, Gap = 2.6, Range = 950, View = 2600,

@@ -23,12 +23,12 @@ Inf.Kinds = {
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
 	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
 }
--- Specialists by squad slot (slots past #Weapons wrap, like weapons): Model (a path, or a function returning one) and Health
+-- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path, or a function returning one) and Health
 -- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body
 -- (sh_arch.lua) fighting beside the men. Combine squads lead with an
--- Elite and keep a prison-guard shotgunner; rebel squads carry a vortigaunt and a medic.
+-- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
-	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 } }
+	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 }, [6] = { Name = "hunter", Arch = "hunter" } }
 Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = function() return string.format("models/humans/group03m/male_0%d.mdl", math.random(1, 9)) end, Medic = true } }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
@@ -244,8 +244,10 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	local kindDef = Inf.Kinds[kind]
 	local weapon = chosen or kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1] -- chosen: an archetype or weapon by name
 	local atValue = not kindDef.Swarm and slot <= Inf.ATCount(squad)
-	local special = not chosen and not atValue and kindDef.Special and kindDef.Special[(slot - 1) % #kindDef.Weapons + 1] or nil
-	if special and special.Arch and Inf.UseBots() then weapon = special.Arch end
+	local specials = not chosen and not atValue and kindDef.Special
+	local special = specials and (specials[slot] or specials[(slot - 1) % #kindDef.Weapons + 1]) or nil -- the exact slot first: one-off specialists
+	local body = special and special.Arch and TW.Arch and TW.Arch.Get(special.Arch)
+	if body and Inf.UseBots() and (not (util and util.IsValidModel) or util.IsValidModel(body.Models[1])) then weapon = special.Arch end -- a body whose content is missing stays a soldier
 	local arch = TW.Arch and TW.Arch.Get(weapon)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and TW
 	-- fires the guided missile (sv_infantry_missile.lua).
