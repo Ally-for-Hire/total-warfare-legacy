@@ -44,6 +44,15 @@ return function(check, root)
 	TW._decode = { Id = "Zed Corp!", Name = "Zed", Look = "rebels", Color = { r = 999, g = -5, b = 20 }, Roster = { { Provider = "soldier", Entry = "rebels", Role = "heavy" } } }
 	local zed = f.LoadText("x")
 	check(zed and zed.Id == "zedcorp" and zed.Color.r == 255 and zed.Color.g == 0 and f.Get("zedcorp") == zed, "faction files: a file loads, its id sanitised and colour clamped")
+	-- Assign from the menu: toggling a row adds it, toggling again removes it, a full roster refuses.
+	local added, result = f.ToggleRow(zed, "soldier", "combine", "heavy")
+	check(added and result == "added" and #added.Roster == 2 and added.Roster[2].Entry == "combine", "faction toggle: a new row is added")
+	local removed, again = f.ToggleRow(added, "soldier", "combine", "heavy")
+	check(removed and again == "removed" and #removed.Roster == 1 and removed.Roster[1].Entry == "rebels", "faction toggle: the same row again is removed")
+	local full = { Id = "zedcorp", Name = "Zed", Roster = {} }
+	for i = 1, f.MAX_ROSTER do full.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
+	local none, whyFull = f.ToggleRow(full, "soldier", "combine", "heavy")
+	check(none == nil and whyFull == "its roster is full", "faction toggle: a full roster refuses a new row")
 	TW._decode = { Id = "big", Name = "Big", Roster = {} }
 	for i = 1, 65 do TW._decode.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
 	local big, why = f.LoadText("x")

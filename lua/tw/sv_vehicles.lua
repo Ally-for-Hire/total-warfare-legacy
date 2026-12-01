@@ -7,6 +7,7 @@
 
 TW.Vehicles = TW.Vehicles or {}
 local V = TW.Vehicles
+V.PROVIDER = "acf" -- the provider name a faction roster row uses for this library's vehicles (sv_acf_provider.lua)
 
 local LIB_FILE = "tw_bases/vehicles.json"
 local SEARCH_ROOTS = { "tw_vehicles", "advdupe2" }

@@ -63,6 +63,25 @@ local function MakeFromWords(ply, _, args)
 	F.Save(id)
 	print("[TW] faction " .. id .. " made and saved: " .. faction.Name .. " (" .. look .. ", " .. faction.Doctrine .. ")")
 end
+--- Adds the row (Provider, Entry) to Faction's roster, or removes it when it is there, and re-registers the faction.
+--- Returns the new faction and "added" or "removed", or nil and why. The caller saves.
+function F.ToggleRow(faction, provider, entry, role)
+	local def = {}
+	for key, value in pairs(faction) do def[key] = value end
+	def.Roster = {}
+	local removed = false
+	for _, row in ipairs(faction.Roster) do
+		if row.Provider == provider and row.Entry == entry then removed = true else def.Roster[#def.Roster + 1] = row end
+	end
+	if not removed then
+		if #def.Roster >= F.MAX_ROSTER then return nil, "its roster is full" end
+		def.Roster[#def.Roster + 1] = { Provider = provider, Entry = entry, Role = role }
+	end
+	local made, why = F.Register(def)
+	if not made then return nil, why end
+	return made, removed and "removed" or "added"
+end
+
 concommand.Add("tw_faction_make", MakeFromWords, nil, "Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]")
 
 --- Adds a roster row from plain words: `tw_faction_add <id> <provider> <entry> [role]`, e.g. a vehicle

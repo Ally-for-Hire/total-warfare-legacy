@@ -85,7 +85,7 @@ function ENT:Initialize()
 		self:SetFactionName(faction.Name)
 		if self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
 		local vehicles = TW.Providers and TW.Providers.Roster(faction) -- the faction's own vehicles, when its roster names any
-		if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster = vehicles end
+		if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end
 	end
 	if self:GetFactionName() == "" then self:SetFactionName(AutoName(slot)) end
 	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(slot - 1) % #PALETTE + 1]) end

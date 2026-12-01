@@ -692,6 +692,25 @@ local function BuildGarage(page, panels)
 	roleBox:AddChoice(LT("ACF metadata type (default)"), "auto")
 	for _, typeName in ipairs(TW.TypeOrder or {}) do roleBox:AddChoice(typeName .. " - " .. TW.Types[typeName].Label, typeName) end
 	roleBox.OnSelect = function(_, _, _, role) local id = selectedId() if id then TW.Cmd("veh_update", { id = id, role = role }) end end
+	-- Give the selected vehicle to a faction (or take it back): the faction then buys it even when it is switched off here.
+	local factionBox = tools:Add("DComboBox")
+	factionBox:SetFont("TWUI.Body")
+	factionBox:Dock(LEFT)
+	factionBox:SetWide(Px(200))
+	factionBox:DockMargin(Px(8), 0, 0, 0)
+	factionBox:SetValue(LT("Give to faction..."))
+	local openFactions = factionBox.OpenMenu
+	factionBox.OpenMenu = function(box, ...) -- the faction list can change (faction files): refill on every open
+		box:Clear()
+		for _, faction in ipairs(TW.MenuState.Factions or {}) do box:AddChoice(faction.Name, faction.Id) end
+		box:SetValue(LT("Give to faction..."))
+		return openFactions(box, ...)
+	end
+	factionBox.OnSelect = function(box, _, _, factionId)
+		local id = selectedId()
+		if id then TW.Cmd("veh_faction", { id = id, faction = factionId }) end
+		box:SetValue(LT("Give to faction..."))
+	end
 	local cost = tools:Add("DNumberWang")
 	cost:SetFont("TWUI.Body")
 	cost:Dock(LEFT)
@@ -720,6 +739,7 @@ local function BuildGarage(page, panels)
 			local status = vehicle.Error and vehicle.Error or (vehicle.Enabled and (vehicle.Profiled and LT("ready") or LT("ready - not profiled yet")) or LT("disabled"))
 			local pack = vehicle.Bundled and ((vehicle.Pack or "?") .. (vehicle.Author and (" / " .. vehicle.Author) or "")) or vehicle.EnlistedBy and LT("enlisted by %s", vehicle.EnlistedBy) or LT("custom file")
 			if vehicle.Kills or vehicle.Losses then status = status .. "  " .. LT("%d kills, %d lost", vehicle.Kills or 0, vehicle.Losses or 0) end
+			if vehicle.Factions then status = status .. "  " .. LT("fielded by %s", vehicle.Factions) end
 			return { vehicle.Name or vehicle.ID, typeValue, vehicle.Mobility or "-", pack, vehicle.Price or "", vehicle.Cost and math.Round(vehicle.Cost) or "-", vehicle.Mass and math.Round(vehicle.Mass / 1000, 1) or "-",
 				vehicle.Caliber and math.Round(vehicle.Caliber) or "-", vehicle.PW and math.Round(vehicle.PW, 1) or "-", vehicle.Crew or "-", status }
 		end)
