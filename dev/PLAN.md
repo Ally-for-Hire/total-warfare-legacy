@@ -296,6 +296,20 @@ the "no new features" rule for what it describes. What it asks for, as design co
 Not started. Design it as one system that absorbs zones, forts, drops and the commander's economy (the "condense as you
 grow" rule), before building parts of it.
 
+**Territory plan (owner 2026-11-30: "move from explicit capture points to map holding, fortifying, and domination";
+the battle takes the whole map, mostly guerrilla warfare and manoeuvre, assaults for space now and then):**
+
+1. Sectors replace zones (done, STATE 696): cells over the nav graph held by presence, latched; domination = share.
+2. Value and income: cells worth more for map features (crossroads, buildings, high ground, mapper anchors); held
+   value pays income (today income still counts zones).
+3. Guerrilla by default: squads raid, ambush and patrol the frontier, avoid strong points; vehicles flank and
+   reposition instead of rushing points.
+4. Assaults as events: with local superiority and supply, a general launches an announced push on one sector cluster
+   (replaces the hot zone).
+5. Fortifying: held frontier cells get cover, mines and emplacements built over time by soldiers there (sv_fort.lua).
+6. Remove zone entities, auto zones and zone menus once sectors cover what they did (campaign score, resupply,
+   strikes, escort and fort targets still read zones).
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.
