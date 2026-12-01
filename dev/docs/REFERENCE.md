@@ -219,6 +219,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |
 | `lua/tw/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
+| `lua/tw/sv_acf_netcheck.lua` | The ACF provider's part of the problem list (sv_netcheck.lua): what to tell an admin when ACF-3, its All-In-One controller, the vehicle library or... |
 | `lua/tw/sv_acf_provider.lua` | The ACF provider: registers ACF-3 with the provider registry (sv_providers.lua) and answers the operations the engine asks of providers. |
 | `lua/tw/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
 | `lua/tw/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |

@@ -54,3 +54,26 @@ function P.Any(op, ...)
 	end
 	return false
 end
+
+--- Appends the lists every provider's `op` returns (problem rows and the like) to one list. Unavailable providers answer too:
+--- a missing mod is the problem they report.
+function P.Collect(op, ...)
+	local out = {}
+	for _, def in ipairs(P.List) do
+		local fn = def[op]
+		if fn then
+			for _, row in ipairs(fn(...) or {}) do out[#out + 1] = row end
+		end
+	end
+	return out
+end
+
+--- Lets every provider add its own fields to `into` (facts about what is installed). Unavailable providers still answer:
+--- the facts are how the problem list learns a mod is missing.
+function P.Merge(op, into)
+	for _, def in ipairs(P.List) do
+		local fn = def[op]
+		if fn then fn(into) end
+	end
+	return into
+end

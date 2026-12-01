@@ -524,8 +524,6 @@ end
 
 local ERROR_TEXT = {
 	{ "no baseplate", "A vehicle's driving controller is not attached to its baseplate, so that vehicle cannot move. TW skipped it." },
-	{ "no acf all-in-one controller", "That dupe has no ACF All-In-One controller, so TW cannot drive it. Pick a dupe that has one." },
-	{ "no controller", "A vehicle was built but has no ACF All-In-One controller, so TW cannot drive it." },
 	{ "file not found", "That file is no longer on the server." },
 	{ "bad path", "That file path is not allowed." },
 	{ "cannot read", "TW could not read that dupe file." },
@@ -535,6 +533,8 @@ local ERROR_TEXT = {
 	{ "no spawn", "There was no clear ground to build on. Move the base to open ground." },
 	{ "nav not ready", "The map is still being prepared for driving. Try again in a few seconds." },
 }
+
+NC.ERROR_TEXT = ERROR_TEXT -- providers add their own rows (sv_acf_netcheck.lua)
 
 --- Turn a raw server error into a sentence a player can act on. Unknown errors are passed through, shortened.
 function NC.Humanize(err)
@@ -566,24 +566,9 @@ end
 
 -- Problems with a fix button ------------------------------------------------------------------------------------------
 
-local SWEP_LINK = "https://github.com/ACF-Team/ACF-3-SWEPs"
-local ACF_LINK = "https://github.com/ACF-Team/ACF-3"
-
---- The methods of ACF-3's All-In-One controller (acf_controller) that TW drives every vehicle with. NC.ControllerLacks
---- names the first one a controller's entity table does not have, or nil (also for no table: no controller at all is
---- another problem row). An ACF-3 of another version would otherwise fail on every vehicle, every tick. Not listed:
---- CONTROLLER_OPTIONAL, which a vehicle fights without (Unit:AIO backs off a call that fails).
-NC.CONTROLLER_METHODS = { "ProcessDrivetrain", "ProcessDrivetrainLowFreq", "ProcessTurrets", "RegroupWeapons", "LaseTarget", "AnalyzeCams" }
-NC.CONTROLLER_OPTIONAL = { ProcessGuidance = true }
-function NC.ControllerLacks(controller)
-	if type(controller) ~= "table" then return nil end
-	for _, name in ipairs(NC.CONTROLLER_METHODS) do
-		if type(controller[name]) ~= "function" then return name end
-	end
-end
-
---- The addon an entity class comes from, for the classes ACF's bundled vehicles are built of; nil when unknown.
-local ADDON_OF = { { "^primitive_", "Primitive" }, { "prop2mesh", "prop2mesh" }, { "tanktracks", "Tank Track Tool" }, { "^gmod_wire_", "Wiremod" }, { "^acf_", "ACF-3" } }
+--- The addon an entity class comes from, for the classes the bundled vehicles are built of (providers add rows); nil when unknown.
+local ADDON_OF = { { "^primitive_", "Primitive" }, { "prop2mesh", "prop2mesh" }, { "tanktracks", "Tank Track Tool" }, { "^gmod_wire_", "Wiremod" } }
+NC.ADDON_OF = ADDON_OF
 function NC.AddonOf(class)
 	if type(class) ~= "string" then return nil end
 	for _, row in ipairs(ADDON_OF) do if find(class, row[1]) then return row[2] end end
@@ -599,18 +584,7 @@ function NC.Diagnose(facts)
 	if facts.Enabled == false then
 		addProblem({ Id = "paused", Sev = 3, Text = "TW is paused, so nothing is being built or fought.", Fix = "resume", FixLabel = "Resume", Admin = true })
 	end
-	if not facts.HasACF then
-		addProblem({ Id = "no_acf", Sev = 3, Text = "ACF-3 is not installed on this server. TW needs it for every vehicle and gun.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
-	end
-	if facts.HasACF and facts.HasController == false then
-		addProblem({ Id = "old_acf", Sev = 3, Text = "This ACF-3 has no All-In-One controller, so TW's vehicles cannot drive. Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
-	elseif facts.HasACF and facts.ControllerLacks then
-		addProblem({ Id = "old_acf", Sev = 3, Text = "This ACF-3's All-In-One controller is not the version TW drives vehicles with (it has no " .. (NC.Str(facts.ControllerLacks, 40) or "?")
-			.. "). Update ACF-3 to the current version and change the map.", Link = ACF_LINK, LinkLabel = "Copy ACF-3 link" })
-	end
-	if facts.HasACF and (facts.LibraryEnabled or 0) == 0 then
-		addProblem({ Id = "no_vehicles", Sev = 3, Text = "No vehicles are available to build. ACF's bundled vehicles were not found or are all switched off.", Fix = "veh_reseed", FixLabel = "Reload ACF's vehicles", Admin = true })
-	end
+	for _, row in ipairs(TW.Providers.Collect("Problems", facts)) do addProblem(row) end -- what each provider needs
 	if facts.Missing and #facts.Missing > 0 then -- parts the paster had to skip (sv_paste.lua P.Missing): the vehicles are incomplete
 		local names = {}
 		for i = 1, math.min(#facts.Missing, 4) do
@@ -630,10 +604,6 @@ function NC.Diagnose(facts)
 		addProblem({ Id = "nav_grid", Sev = 1, Text = "TW built its own driving grid over the area around every base. Nothing to do." })
 	elseif not facts.NavReady and not facts.NavBuilding then
 		addProblem({ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready, so vehicles cannot plan routes.", Fix = "nav_rebuild", FixLabel = "Build it now", Admin = true })
-	end
-	if facts.InfantryOn and facts.HasACF and not facts.HasSweps and not facts.SwepsUnused then -- NextBots never use it
-		addProblem({ Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback. Rockets still hurt armour; the pack gives them proper ACF launchers.",
-			Link = SWEP_LINK, LinkLabel = "Copy SWEP pack link" })
 	end
 	if (facts.Bases or 0) == 1 then
 		addProblem({ Id = "one_base", Sev = 2, Text = "Only one army exists, so nothing will fight.", Fix = "add_enemy", FixLabel = "Add an enemy army", Admin = true })

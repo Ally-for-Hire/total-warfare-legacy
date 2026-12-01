@@ -1025,7 +1025,7 @@ local function BuildSystems(page, panels)
 		world[2]:Set(#(state.Bases or {}), LT("bases"))
 		world[3]:Set(#(state.Regions or {}), LT("regions"))
 		world[4]:Set(#(state.Vehicles or {}), LT("vehicles"))
-		depRows[1].Ok, depRows[1].Text = state.HasACF == true, state.HasACF and LT("ready") or LT("missing")
+		depRows[1].Ok, depRows[1].Text = state.HasVehicleMod == true, state.HasVehicleMod and LT("ready") or LT("missing")
 		depRows[2].Ok, depRows[2].Text = state.HasAD2 == true, state.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
 		if state.SwepsUnused then depRows[3].Ok, depRows[3].Text = true, LT("not used by NextBot soldiers")
 		else depRows[3].Ok, depRows[3].Text = state.HasSweps == true, state.HasSweps and LT("ready") or LT("HL2 RPG fallback") end

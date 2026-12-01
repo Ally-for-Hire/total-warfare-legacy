@@ -82,14 +82,14 @@ return function(check, root)
 	-- vehicle would ever come. Start refuses with the sentence the problems list shows, and places nothing.
 	if TW.NetCheck.Diagnose then
 		local w = TW.War
-		check(w.Blocked({ HasACF = true, HasController = true }) == nil and w.Blocked({ HasACF = true }) == nil, "war: with ACF-3 present nothing blocks a start")
-		local noAcf, old = w.Blocked({ HasACF = false }), w.Blocked({ HasACF = true, HasController = false })
+		check(w.Blocked({ HasVehicleMod = true, HasController = true }) == nil and w.Blocked({ HasVehicleMod = true }) == nil, "war: with ACF-3 present nothing blocks a start")
+		local noAcf, old = w.Blocked({ HasVehicleMod = false }), w.Blocked({ HasVehicleMod = true, HasController = false })
 		check(type(noAcf) == "string" and noAcf:find("ACF-3", 1, true) ~= nil and type(old) == "string" and old:find("controller", 1, true) ~= nil,
 			"war: a missing ACF-3 or a controller-less one blocks the start, in the problem list's words")
 		local sFacts, sPlace, sNote, placed, said = w.Facts, w.Place, TW.NotifyPlayer, 0, nil
 		local sColor = Color
 		Color = Color or function(r, g, b) return { r = r, g = g, b = b } end
-		w.Facts = function() return { HasACF = false } end
+		w.Facts = function() return { HasVehicleMod = false } end
 		w.Place = function() placed = placed + 1 return {} end
 		TW.NotifyPlayer = function(_, text) said = text end
 		local okS, errS = pcall(w.Start, { Valid = true, IsValid = function() return true end }, { sides = 2 })

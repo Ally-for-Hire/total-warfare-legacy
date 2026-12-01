@@ -66,8 +66,8 @@ fix only if that problem exists right now.
 | Id | Sentence (shortened) | Button |
 | --- | --- | --- |
 | paused | PB is paused | Resume |
-| no_acf | ACF-3 is not installed | Copy ACF-3 link |
-| old_acf | This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive | Copy ACF-3 link |
+| no_vehicle_mod | ACF-3 is not installed | Copy ACF-3 link |
+| old_vehicle_mod | This ACF-3 has no All-In-One controller, so PB's vehicles cannot drive | Copy ACF-3 link |
 | missing_parts | Vehicles are being built without some of their parts, because this server cannot make: class (addon), ... | (none: install the addons) |
 | no_vehicles | No vehicles available | Reload ACF's vehicles |
 | nav_building | Preparing the map | none (information) |

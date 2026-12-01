@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tank designer</title>
+<style>
+:root{--bg:#f4f2ec;--panel:#fffdf8;--ink:#1d2320;--mute:#5d665f;--line:#d6d2c4;--acc:#3f6b4f;--acc-ink:#fff;--warn:#a2541b;--bad:#b23a2a;--good:#2f6d47;--scene:#e3e0d4}
+@media (prefers-color-scheme:dark){:root{--bg:#141714;--panel:#1c211d;--ink:#e6e9e3;--mute:#9aa59c;--line:#323a33;--acc:#7fb38f;--acc-ink:#0f1511;--warn:#e0a060;--bad:#ef7a66;--good:#8fd0a3;--scene:#20261f}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1020px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:4px 0 2px}
+p.sub{margin:0 0 10px;color:var(--mute);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:8px}
+select,button,input[type=number]{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-height:40px}
+input[type=number]{width:90px}
+input[type=range]{width:130px;accent-color:var(--acc)}
+button{cursor:pointer}button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+label.s{font-size:12px;color:var(--mute);display:block;margin-bottom:2px}
+.rv{font-size:12px;color:var(--mute);margin-left:4px}
+#view{width:100%;height:48vh;min-height:300px;background:var(--scene);border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none;position:relative}
+#view canvas{display:block}
+#legend{position:absolute;left:8px;bottom:8px;font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px;max-width:calc(100% - 16px)}
+#legend i{display:inline-block;width:10px;height:10px;margin:0 3px 0 8px;vertical-align:-1px}
+#busy{position:absolute;right:10px;top:8px;font-size:12px;color:var(--mute);display:none}
+.grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}
+@media (min-width:780px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1 / -1}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.card h2{font-size:14px;margin:0 0 6px}
+.row{display:flex;gap:16px;flex-wrap:wrap}.row>div{min-width:88px}
+.big{font-size:22px;font-weight:650;line-height:1.15}.k{font-size:12px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:3px 6px 3px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:12px}td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.barw{background:var(--line);border-radius:3px;height:8px;width:100%;min-width:60px}.barw>div{height:8px;border-radius:3px;background:var(--acc)}
+ol.log{margin:0;padding-left:20px}ol.log li{margin:0 0 8px}ol.log .t{font-weight:600}ol.log .c{display:block}ol.log .w{display:block;color:var(--mute);font-size:13px}
+ol.log details{font-size:13px}ol.log summary{cursor:pointer;color:var(--mute)}
+ul.chk{list-style:none;margin:0;padding:0}ul.chk li{padding:2px 0;font-size:13px}ul.chk li::before{content:"● ";}
+small{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Tank designer</h1>
+<p class="sub">Designs a tank from the ACF part tables the way a design team would, and shows every decision with its reason.</p>
+<div class="bar">
+  <div><label class="s" for="phil">School</label><select id="phil"></select></div>
+  <div><label class="s">Tier</label><div class="seg" id="tier"><button data-t="0">0</button><button data-t="1" class="on">1</button><button data-t="2">2</button></div></div>
+  <div><label class="s">Design</label><div class="seg"><button id="prev" aria-label="Previous design">&#9664;</button><button id="seed" disabled>1</button><button id="next" aria-label="Next design">&#9654;</button></div></div>
+  <div><button id="gen" class="on">Generate</button></div>
+</div>
+<div class="bar">
+  <div><label class="s" for="vary">Variation <span class="rv" id="varyv">1.0</span></label><input type="range" id="vary" min="0" max="2" step="0.1" value="1"></div>
+  <div><label class="s" for="real">ACF-tight ↔ real-world packing <span class="rv" id="realv">0.5</span></label><input type="range" id="real" min="0" max="1" step="0.1" value="0.5"></div>
+  <div><label class="s" for="front">Front must stop (mm)</label><input type="number" id="front" min="100" max="1500" step="10" placeholder="tier"></div>
+  <div><label class="s" for="budget">Budget (points)</label><input type="number" id="budget" min="50" max="2000" step="10" placeholder="tier"></div>
+</div>
+<div class="bar">
+  <div class="seg" id="layer"><button data-l="shape" class="on">Shape</button><button data-l="inside">Inside</button></div>
+  <button id="explode">Explode</button>
+  <small id="count"></small>
+</div>
+<div id="view"><div id="legend"></div><div id="busy">designing…</div></div>
+
+<div class="grid">
+  <div class="card wide">
+    <h2 id="title">Summary</h2>
+    <div class="row" id="sum"></div>
+  </div>
+  <div class="card">
+    <h2>Fit with real tanks</h2>
+    <div class="row"><div><div class="big" id="rt">-</div><div class="k">of real tanks look less typical</div></div><div><div class="big" id="pt">-</div><div class="k">same, scaled to real length</div></div></div>
+    <table id="mods" style="margin-top:8px"></table>
+    <p class="k" id="rnear" style="margin:6px 0 0"></p>
+  </div>
+  <div class="card">
+    <h2>Fit with ACF builds</h2>
+    <div class="row"><div><div class="big" id="at">-</div><div class="k">of ACF builds sit further from their nearest relative</div></div></div>
+    <table id="anear" style="margin-top:8px"></table>
+    <p class="k" style="margin:6px 0 0">Compared on length, width, height and where crew, engine, ammunition and gun sit along the hull, against 58 ACF builds (yours and public dupes).</p>
+  </div>
+  <div class="card">
+    <h2>Checks</h2>
+    <ul class="chk" id="checks"></ul>
+  </div>
+  <div class="card">
+    <h2>Parts</h2>
+    <table id="bom"></table>
+  </div>
+  <div class="card wide">
+    <h2>Design log</h2>
+    <ol class="log" id="log"></ol>
+  </div>
+  <div class="card wide">
+    <h2>About the numbers</h2>
+    <p class="k" style="margin:0">Engines, gearboxes, gun, armour materials and their costs are read from the ACF-3 dev branch. Engine power is recomputed with ACF's own curve code; in-game power is that figure times the torque multiplier (2.5). Estimates still to check in game: kinetic penetration per mm of calibre (4.6), the tier threat and budget defaults, fuel burn, round length and mass. The real-tank comparison uses 37 post-war tanks entered by hand from public specifications, so it is approximate. The ACF barrel is shorter than real ones, so barrel length is left out of that comparison.</p>
+  </div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="tankgen.js"></script>
+<script src="modern.js"></script>
+<script src="modgen.js"></script>
+<script src="designer.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);},css=function(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();};
+var state={phil:'protected',tier:1,seed:1,vary:1,realism:0.5,layer:'shape',explode:false,front:null,budget:null},D,cur;
+var view=$('view'),renderer=new THREE.WebGLRenderer({antialias:true}),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,0.1,200),group=new THREE.Group(),ctl;
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));view.insertBefore(renderer.domElement,view.firstChild);
+scene.add(group);scene.add(new THREE.HemisphereLight(0xffffff,0x555555,0.85));var sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(4,8,6);scene.add(sun);
+var grid=new THREE.GridHelper(20,40,0x888888,0x888888);grid.material.opacity=0.25;grid.material.transparent=true;scene.add(grid);
+ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.target.set(0,1,0);cam.position.set(8,4.5,9);
+function size(){var w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();var d=13*Math.max(1,1.5/cam.aspect),v=cam.position.clone().sub(ctl.target).normalize();cam.position.copy(ctl.target).addScaledVector(v,d);}
+window.addEventListener('resize',size);
+function theme(){scene.background=new THREE.Color(css('--scene'));}
+if(window.matchMedia)window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);})();
+var SLOTC={chassis:0x6b7351,crew:0x7a8659,deck:0x5f6a49,front:0x8a9564,gear:0x4e5346,skirt:0x737d55,turret:0x8b9867,bustle:0x6f7a52,gun:0x3c4238};
+var KINDC={crew:0x4a86c8,engine:0xd08a2e,ammo:0xc8473c,fuel:0xd8c23a,gun:0x2f3530,basket:0x9aa3a8};
+var EXP={turret:[0,0,0.9],bustle:[-0.5,0,0.9],gun:[0.4,0,0.9],front:[0.7,0,0],deck:[-0.7,0,0],skirt:[0,0.7,0],gear:[0,0.4,-0.2],chassis:[0,0,-0.35],crew:[0,0,0]};
+function geom(h,L,off){var pos=[];h.faces.forEach(function(f){for(var i=1;i<f.idx.length-1;i++){[f.idx[0],f.idx[i],f.idx[i+1]].forEach(function(q){var v=h.verts[q];pos.push(v[0]-L/2+off[0],v[2]+off[2],-(v[1]+Math.sign(v[1]||1)*off[1]));});}});
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g;}
+function show(){
+  while(group.children.length){var o=group.children.pop();o.geometry.dispose();o.material.dispose();}
+  var d=cur,L=d.built.L;
+  function add(h,color,op,off){var g=geom(h,L,off||[0,0,0]),m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:color,flatShading:true,transparent:op<1,opacity:op,depthWrite:op>=1,side:THREE.DoubleSide}));group.add(m);
+    if(op>=1){group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,12),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:0.25})));}}
+  var inside=state.layer==='inside';
+  d.built.parts.forEach(function(p){var off=state.explode?EXP[p.slot]||[0,0,0]:[0,0,0];var shell=['chassis','crew','deck','front','turret','bustle','skirt'].indexOf(p.slot)>=0;
+    add(p.hull,SLOTC[p.slot]||0x888888,inside&&shell?0.14:1,off);});
+  if(inside)d.internals.forEach(function(p){add(p.hull,KINDC[p.kind]||0x888888,p.kind==='basket'?0.35:1);});
+  var lg=$('legend');
+  lg.innerHTML=inside?['crew','engine','ammo','fuel','gun'].map(function(k){return'<i style="background:#'+new THREE.Color(KINDC[k]).getHexString()+'"></i>'+k;}).join(''):
+    [['hull','chassis'],['front','front'],['deck','deck'],['turret','turret'],['bustle','bustle'],['running gear','gear'],['skirts','skirt']].map(function(k){return'<i style="background:#'+new THREE.Color(SLOTC[k[1]]).getHexString()+'"></i>'+k[0];}).join('');
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function pc(x){return Math.round(x*100)+'%';}
+var NAMES={chassis:'Hull body',gear:'Running gear',front:'Front plates',deck:'Engine deck',crew:'Driver station',basket:'Turret ring',turret:'Turret shell',bustle:'Bustle',gun:'Main gun',skirt:'Skirts'};
+function report(){
+  var d=cur;
+  $('title').textContent=d.phil.name+', tier '+d.tier+', design '+state.seed;
+  var s=[['Mass',d.mass.toFixed(1)+' t'],['Power',Math.round(d.hpt)+' hp/t'],['Cost',Math.round(d.cost)+' / '+d.budget+' pts'],['Gun',d.cal+' mm'],['Crew',d.crewN],['Rounds',d.ammoN],
+    ['Front',d.req.ke+' mm KE'],['Sides',d.req.side+' mm'],['Hull',d.hull.L.toFixed(2)+' × '+d.hull.W.toFixed(2)+' m']];
+  $('sum').innerHTML=s.map(function(x){return'<div><div class="big">'+x[1]+'</div><div class="k">'+x[0]+'</div></div>';}).join('');
+  $('rt').textContent=pc(d.real.total);$('pt').textContent=pc(d.prop.total);
+  $('mods').innerHTML='<tr><th>Part</th><th>Family</th><th>Typical</th></tr>'+Object.keys(d.real.module).map(function(k){var sl=TankDesigner&&ModGen.SLOTS.filter(function(s){return s.id===k;})[0],f=sl&&sl.fam?d.params[sl.fam]:'';
+    return'<tr><td>'+NAMES[k]+'</td><td>'+esc(f||'')+'</td><td style="width:40%"><div class="barw"><div style="width:'+Math.round(d.real.module[k]*100)+'%"></div></div></td></tr>';}).join('');
+  $('rnear').textContent='Closest real tanks: '+d.real.nearest.slice(0,3).map(function(n){return n.n;}).join(', ')+'.';
+  $('at').textContent=d.acf?pc(d.acf.typicality):'-';
+  if(d.acf)$('anear').innerHTML='<tr><th>Closest ACF builds</th><th>Era</th><th style="text-align:right">Distance</th></tr>'+d.acf.nearest.slice(0,4).map(function(n){return'<tr><td>'+esc(n.name.replace(/^public\//,'public: ').replace(/^vol\//,'').replace(/\.txt$/,''))+'</td><td>'+n.era.replace('_',' ')+'</td><td class="n">'+n.d.toFixed(2)+'</td></tr>';}).join('');
+  var order={bad:0,warn:1,ok:2};
+  $('checks').innerHTML=d.checks.slice().sort(function(a,b){return order[a.level]-order[b.level];}).map(function(c){return'<li class="'+c.level+'"><span style="color:var(--ink)">'+esc(c.msg)+'</span></li>';}).join('');
+  $('bom').innerHTML='<tr><th>Part</th><th style="text-align:right">kg</th><th style="text-align:right">pts</th></tr>'+d.bom.map(function(b){return'<tr><td>'+esc(b.part)+'</td><td class="n">'+Math.round(b.kg)+'</td><td class="n">'+(b.pts?b.pts:'')+'</td></tr>';}).join('')+
+    '<tr><td><b>Total</b></td><td class="n"><b>'+Math.round(d.mass*1000)+'</b></td><td class="n"><b>'+Math.round(d.cost)+'</b></td></tr>';
+  $('log').innerHTML=d.log.map(function(l){return'<li><span class="t">'+esc(l.step)+': '+esc(l.title)+'</span><span class="c">'+esc(l.choice)+'</span><span class="w">'+esc(l.why)+'</span>'+
+    (Array.isArray(l.alts)&&l.alts.length?'<details><summary>Options it beat</summary><ul>'+l.alts.map(function(a){return'<li>'+esc(a[0])+': '+esc(a[1])+'</li>';}).join('')+'</ul></details>':'')+'</li>';}).join('');
+  var hc=d.built.parts.length;$('count').textContent=hc+' convex pieces, '+d.internals.length+' parts inside';
+  $('seed').textContent=state.seed;
+}
+var pending=null;
+function update(){$('seed').textContent=state.seed;$('busy').style.display='block';clearTimeout(pending);pending=setTimeout(function(){
+  try{cur=D.design({philosophy:state.phil,tier:state.tier,seed:state.seed,vary:state.vary,realism:state.realism,front:state.front||undefined,budget:state.budget||undefined});show();report();}
+  catch(e){$('title').textContent='Design failed: '+e.message;if(window.console)console.error(e);}
+  $('busy').style.display='none';},30);}
+function seg(id,key,attr,cast,after){$(id).addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;state[key]=cast(b.getAttribute(attr));Array.prototype.forEach.call($(id).children,function(c){c.classList.toggle('on',c===b);});after();});}
+function init(kit,layouts){
+  var model=new ModGen.Model(window.MODERN_TANKS);D=new TankDesigner.Designer(kit,model);D.setLayouts(layouts);
+  var ps=$('phil');Object.keys(TankDesigner.PHIL).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=TankDesigner.PHIL[k].name+' ('+TankDesigner.PHIL[k].like+')';ps.appendChild(o);});ps.value=state.phil;
+  ps.addEventListener('change',function(){state.phil=ps.value;update();});
+  seg('tier','tier','data-t',Number,update);seg('layer','layer','data-l',String,show);
+  $('explode').addEventListener('click',function(){state.explode=!state.explode;this.classList.toggle('on',state.explode);show();});
+  $('prev').addEventListener('click',function(){state.seed=Math.max(1,state.seed-1);update();});$('next').addEventListener('click',function(){state.seed++;update();});
+  $('gen').addEventListener('click',function(){state.seed=1+Math.floor(Math.random()*9999);update();});
+  $('vary').addEventListener('input',function(){state.vary=+this.value;$('varyv').textContent=(+this.value).toFixed(1);});$('vary').addEventListener('change',update);
+  $('real').addEventListener('input',function(){state.realism=+this.value;$('realv').textContent=(+this.value).toFixed(1);});$('real').addEventListener('change',update);
+  $('front').addEventListener('change',function(){state.front=+this.value||null;update();});$('budget').addEventListener('change',function(){state.budget=+this.value||null;update();});
+  theme();size();update();window.__app={state:state,update:update,cam:cam,ctl:ctl,cur:function(){return cur;}};
+}
+Promise.all([fetch('toolkit.json').then(function(r){return r.json();}),fetch('layouts.json').then(function(r){return r.json();})]).then(function(a){init(a[0],a[1]);}).catch(function(e){$('title').textContent='Could not load data: '+e;});
+})();
+</script>
+</body>
+</html>

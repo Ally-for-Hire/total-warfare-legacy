@@ -95,7 +95,7 @@ local function BuildShared(now)
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Layer = TW.Sectors and TW.Sectors.LayerInfo and TW.Sectors.LayerInfo() or nil, -- the territory's layer (sv_sectors.lua)
 		Perf = { Avg = tickTime.AvgMs, Peak = tickTime.PeakMs, Queue = #V.Queue }, -- the server's tick time (sv_tick.lua)
-		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasACF = ACF ~= nil,
+		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasVehicleMod = TW.Providers.Available("acf"),
 		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
 
@@ -132,7 +132,7 @@ local function BuildShared(now)
 		for id, entry in pairs(V.Library) do
 			local profile = entry.Profile or {}
 			vehicleRows[#vehicleRows + 1] = {
-				ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), AcfType = entry.RawType, Mobility = entry.Mobility,
+				ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), RawType = entry.RawType, Mobility = entry.Mobility,
 				Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
 				Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
 				Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
@@ -279,7 +279,7 @@ Commands.fix = function(ply, args) TW.War.RunFix(ply, NC.Str(args.id, 32)) end
 
 Commands.veh_reseed = function(ply)
 	V.SeedBundled()
-	Reply(ply, "Reloaded ACF's bundled public vehicles.")
+	Reply(ply, "Reloaded the bundled public vehicles.")
 end
 
 Commands.veh_files = function(ply)

@@ -1034,7 +1034,7 @@ Probes.dmgcheck = function(ply, args)
 		if IsValid(part) then
 			row.Part = part:GetClass()
 			row.Owner = tostring(part.CPPIGetOwner and part:CPPIGetOwner() or "?")
-			row.HasACF = part.ACF ~= nil
+			row.HasVehicleMod = part.ACF ~= nil
 			if ACF and ACF.Check then row.ACFCheck = tostring(ACF.Check(part)) end
 			for name, fn in pairs(hooks) do
 				local hookOk, hookRes = pcall(fn, part, nil, fake)

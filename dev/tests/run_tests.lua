@@ -105,6 +105,7 @@ dofile(Root .. "lua/tw/sv_field.lua")
 dofile(Root .. "lua/tw/sv_nav.lua")
 dofile(Root .. "lua/tw/sv_route.lua")
 dofile(Root .. "lua/tw/sv_netcheck.lua")
+dofile(Root .. "lua/tw/sv_acf_netcheck.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
 isstring = function(v) return type(v) == "string" end
@@ -926,6 +927,7 @@ end
 -- Net validation, rate limits, placement, diagnosis, auto difficulty (lua/tw/sv_netcheck.lua) -----------------------
 do
 	dofile(Root .. "lua/tw/sv_netcheck.lua")
+	dofile(Root .. "lua/tw/sv_acf_netcheck.lua")
 	local NC = TW.NetCheck
 	local inf, nan = math.huge, 0 / 0
 
@@ -1157,7 +1159,7 @@ do
 	Check(NC.OrderText("zzz weird") ~= "" and #NC.OrderText("x", string.rep("q", 99)) <= 40, "text: unknown orders and long zone names are bounded")
 
 	-- diagnosis: every problem a player can see has a sentence, and a button where a fix exists
-	local Healthy = { Enabled = true, HasACF = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
+	local Healthy = { Enabled = true, HasVehicleMod = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
 		Bases = 2, LibraryEnabled = 9, Errors = {} }
 	Check(#NC.Diagnose(Healthy) == 0, "problems: a healthy war lists nothing")
 	local function Find(facts, id)
@@ -1195,7 +1197,7 @@ do
 	Check(P and P.Fix == nil and P.Sev == 1, "problems: grid navigation is information only (no minutes-long navmesh generation offered)")
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy", "problems: one army has a fix")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
-	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
+	Check(Find(With("HasVehicleMod", false), "no_vehicle_mod").Link ~= nil, "problems: no ACF explains and links")
 	do -- TW's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
 		-- places and read nowhere: a stored player identifier with no use)
 		local n = 0
@@ -1238,10 +1240,10 @@ do
 		Full.LaseTarget = nil
 		Check(NC.ControllerLacks(Full) == "LaseTarget" and NC.ControllerLacks({}) == NC.CONTROLLER_METHODS[1] and NC.ControllerLacks(nil) == nil,
 			"problems: the first missing controller method is named (no controller at all is the other row)")
-		local L = Find(With("ControllerLacks", "LaseTarget"), "old_acf")
+		local L = Find(With("ControllerLacks", "LaseTarget"), "old_vehicle_mod")
 		Check(L and L.Sev == 3 and L.Link and L.Text:find("LaseTarget", 1, true) ~= nil, "problems: a controller of another ACF-3 version blocks with the method's name")
-		Check(Find(With("HasController", false), "old_acf").Text:find("LaseTarget", 1, true) == nil, "problems: a missing controller keeps its own sentence")
-		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(Find(With("HasController", false), "old_vehicle_mod").Text:find("LaseTarget", 1, true) == nil, "problems: a missing controller keeps its own sentence")
+		local h = io.open(Root .. "lua/tw/sv_acf_netcheck.lua", "rb") local s = h:read("*a") h:close()
 		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
 		local unit = ""
 		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_rescue.lua", "sv_unit_tactics.lua" }) do
@@ -1292,21 +1294,21 @@ do
 		h = io.open(Root .. "lua/tw/sv_net.lua", "rb") s = h:read("*a") h:close()
 		Check(s:find("TW.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
 	end
-	P = Find(With("HasController", false), "old_acf") -- an ACF build without the All-In-One controller: nothing could drive
-	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
+	P = Find(With("HasController", false), "old_vehicle_mod") -- an ACF build without the All-In-One controller: nothing could drive
+	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasVehicleMod", false), "old_vehicle_mod"), "problems: an ACF without the controller is named, once")
 	do
-		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
-		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("HasController = controller ~= nil", 1, true) ~= nil,
+		local h = io.open(Root .. "lua/tw/sv_acf_netcheck.lua", "rb") local s = h:read("*a") h:close()
+		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("facts.HasController = controller ~= nil", 1, true) ~= nil,
 			"problems: the controller fact is read from the entity list")
 	end
 	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))
 	Check(#Errs == 3 and Errs[1].Fix == "retry", "problems: spawn errors are capped at three, each with Try again")
-	local Order = NC.Diagnose({ Enabled = false, HasACF = false, Bases = 1, NavReady = true, NavSource = "grid" })
+	local Order = NC.Diagnose({ Enabled = false, HasVehicleMod = false, Bases = 1, NavReady = true, NavSource = "grid" })
 	local Sorted = true
 	for I = 2, #Order do if Order[I - 1].Sev < Order[I].Sev then Sorted = false end end
 	Check(Sorted and #Order >= 3, "problems: most serious first")
 	Check(#NC.Diagnose({}) >= 0, "problems: an empty facts table does not throw")
-	for _, Row in ipairs(NC.Diagnose({ Enabled = false, HasACF = true, HasPaste = false, LibraryEnabled = 0, Bases = 1, NavReady = false, Errors = { { Text = "no spawn" } } })) do
+	for _, Row in ipairs(NC.Diagnose({ Enabled = false, HasVehicleMod = true, HasPaste = false, LibraryEnabled = 0, Bases = 1, NavReady = false, Errors = { { Text = "no spawn" } } })) do
 		Check(type(Row.Text) == "string" and #Row.Text < 400 and not Row.Text:find("nil") and (not Row.Fix or Row.FixLabel), "problems: " .. Row.Id .. " is one plain sentence" .. (Row.Fix and " with a labelled button" or ""))
 	end
 

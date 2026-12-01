@@ -14,7 +14,6 @@ local FactsCache, FactsAt = nil, -1
 function War.Facts()
 	local now = CurTime()
 	if FactsCache and now - FactsAt < 1 then return FactsCache end
-	local controller = scripted_ents.GetStored("acf_controller")
 	local nav = TW.Nav or {}
 	local bases = TW.ActiveBases()
 	local errors = {}
@@ -27,17 +26,15 @@ function War.Facts()
 		total = total + 1
 		if entry.Enabled and not entry.Unsupported then enabled = enabled + 1 end
 	end
-	local infantry = TW.Infantry
 	FactsCache = {
-		Enabled = TW.CV.Enabled:GetBool(), HasACF = ACF ~= nil,
-		HasController = controller ~= nil, ControllerLacks = controller and NC.ControllerLacks(controller.t) or nil,
+		Enabled = TW.CV.Enabled:GetBool(),
 		Missing = TW.Paste and TW.Paste.MissingClasses and TW.Paste.MissingClasses() or nil,
-		HasSweps = infantry and infantry.HasSweps and infantry.HasSweps() or false,
-		SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, InfantryOn = TW.CV.Infantry:GetBool(),
+		InfantryOn = TW.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = TW.JobRunning("nav_build"),
 		Bases = #bases,
 		LibraryTotal = total, LibraryEnabled = enabled, Errors = errors,
 	}
+	TW.Providers.Merge("Facts", FactsCache) -- what each provider found installed
 	FactsAt = now
 	return FactsCache
 end
@@ -64,7 +61,7 @@ local Fixes = {}
 War.Fixes = Fixes
 
 Fixes.resume = function() RunConsoleCommand("tw_enabled", "1") return true, "TW resumed." end
-Fixes.veh_reseed = function() TW.Vehicles.SeedBundled() return true, "Reloaded ACF's bundled vehicles." end
+Fixes.veh_reseed = function() TW.Vehicles.SeedBundled() return true, "Reloaded the bundled vehicles." end
 Fixes.nav_rebuild = function() TW.Nav.Build(true) return true, "Building navigation now." end
 Fixes.add_enemy = function(ply) War.Start(ply, { add = true }) return true end
 Fixes.grief_clear = function() local count = TW.Grief and TW.Grief.Clear() or 0 return true, "Removed " .. count .. " prop" .. (count == 1 and "" or "s") .. " from the bases' spawn areas." end

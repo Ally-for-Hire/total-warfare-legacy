@@ -23,7 +23,7 @@ end
 
 --- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
 --- no ACF-3, or one without the All-In-One controller. Bases could still be placed, and no vehicle would ever come.
-local BLOCKING = { no_acf = true, old_acf = true }
+local BLOCKING = { no_vehicle_mod = true, old_vehicle_mod = true }
 function War.Blocked(facts)
 	for _, p in ipairs(TW.NetCheck.Diagnose(facts)) do
 		if BLOCKING[p.Id] then return p.Text end

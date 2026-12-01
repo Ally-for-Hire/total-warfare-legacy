@@ -7,9 +7,8 @@
  "sv_factions.lua": 3,
  "sv_fort.lua": 1,
  "sv_grid.lua": 1,
- "sv_net.lua": 5,
- "sv_netcheck.lua": 37,
- "sv_problems.lua": 4,
+ "sv_net.lua": 2,
+ "sv_netcheck.lua": 1,
  "sv_resupply.lua": 2,
- "sv_war.lua": 4
+ "sv_war.lua": 2
 }

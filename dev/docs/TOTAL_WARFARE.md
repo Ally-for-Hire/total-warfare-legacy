@@ -190,6 +190,38 @@ last two lines are our inference, not sourced):
 9. *(inference)* Accessibility options (text size, colour-blind palettes, reduced motion, subtitles for dispatch) are
    part of the finish, not an extra.
 
+### 6.2 Addendum: lessons from the owner's Smarter Suspension tool (2026-12)
+
+The owner's finished tool states the same taste in concrete form; Total Warfare adopts it as the starting style guide
+(`STYLE_HL2.md` in phase 1 copies and extends it):
+
+- **Intent:** Half-Life 2, refined, nothing GMod, "like an addition shipped with the game"; GTA VI as the model (keep the
+  signature, refine the execution, consistent across every system). **Show, don't tell:** a physical thing in the world
+  beats a number; numbers appear only for the thing under the crosshair. **Restraint:** the idle view is almost empty.
+  **Nothing drawn is decoration:** every mark sits at a real coordinate. Minimal setup, minimal ports and options.
+- **One palette, fixed meaning:** HEV amber (255, 208, 64) is information; white is focus (aimed at); red is warning or
+  a real stop; blue and orange are reserved for physical roles. Faction colours sit on top as identity, never replace
+  these meanings.
+- **One shape language:** rounded black boxes with a thin amber outline for every panel, HUD and menu alike; angular
+  brackets and ticks only for marking things in the world; no stock Derma widget anywhere. Menus use solid colours, not
+  translucent boxes (translucent spawn menus turn them grey).
+- **Stock assets only, verified to exist:** materials `sprites/physbeam`, `effects/bluelaser1`, `models/wireframe`,
+  `sprites/laserbeam`, `cable/redlaser`; sounds `common/wpn_moveselect`, `common/wpn_select`, `common/wpn_hudoff`,
+  `items/suitchargeok1`, `player/suit_denydevice`; fonts: the client scheme's `HudNumbers`/`HudNumbersGlow` for digits
+  (guard with `pcall(surface.SetFont, name)`), otherwise Trebuchet MS; create every font used (an unknown font throws
+  every frame).
+- **Motion has a job:** ease-out arrivals, brackets snapping in from a larger box (0.22 s), one soft pulse on the current
+  step, a weapon-select tick when aim lands on a new target; no idle decoration.
+- **Rejected, so not repeated:** invented geometry, blurry sprites and soft rings, the stock halo glow (use corner
+  brackets), long fading arms, clutter on aim (reveal only the aimed thing), toggles that also switch off active
+  feedback, screen-aligned bounding rectangles (use the oriented box), translucent menu boxes.
+- **Recipes worth reusing:** oriented-box corner brackets clipped against the near plane; `render.DrawBeam` with width
+  scaled by distance; aim-to-inspect by screen-space segment test; replace the stock crosshair via `HUDShouldDraw` with a
+  convar to restore it; omit `TOOL.Information` and draw hints ourselves; a reused ring of Color objects; one HUD size
+  convar scaling every element and font; clear aim state whenever the plan changes.
+- **Testing:** a headless client smoke test with strict fonts (unknown font asserts) in the harness, native srcds for the
+  rest, at most one launch per batch. Looks are unverified until the owner sends a screenshot from the real client.
+
 Consequence for the plan: `STYLE_HL2.md` (phase 1) carries these as hard rules, and phase 5 adds an audit step: every
 screen a player can open is checked against "could this be a screenshot of a standalone Half-Life 2 game?"
 

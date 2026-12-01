@@ -210,6 +210,9 @@ local Pleb = { Valid = true, Admin = false, GetInfoNum = function() return 1 end
 TW.Humans = { Admin, Pleb }
 
 dofile(Rel("lua/tw/sv_netcheck.lua"))
+dofile(Rel("lua/tw/sv_providers.lua"))
+dofile(Rel("lua/tw/sv_acf_provider.lua"))
+dofile(Rel("lua/tw/sv_acf_netcheck.lua"))
 dofile(Rel("lua/tw/sv_net.lua"))
 
 -- Hostile packets through the real receiver ----------------------------------------------------------------------------
@@ -561,7 +564,7 @@ end
 -- net.ReadData is only used with Size from ReadUInt(32); our strict reader returns 1, so feed Size > 0 and the table
 net.ReadUInt = function() return 100 end
 net.ReadString = function() return "state" end
-State({ Live = { Nav = { Source = "grid", Count = 10, Ready = true }, Perf = { Avg = 0.1, Peak = 0.4, Queue = 0 }, UnitCount = 3, HasACF = true, HasAD2 = true, HasSweps = false, NPCs = 0, Squads = 0 },
+State({ Live = { Nav = { Source = "grid", Count = 10, Ready = true }, Perf = { Avg = 0.1, Peak = 0.4, Queue = 0 }, UnitCount = 3, HasVehicleMod = true, HasAD2 = true, HasSweps = false, NPCs = 0, Squads = 0 },
 	Bases = { { ID = "a", Name = "Alpha", Color = { x = 1, y = 0, z = 0 }, Units = 2, MaxUnits = 6, Points = 50, RegionsHeld = 1, Stats = { Kills = 4, Lost = 1 }, Difficulty = 3, AutoDiff = true, Roster = {} },
 		{ ID = "b", Name = "Bravo", Color = { x = 0, y = 0, z = 1 }, Units = 1, MaxUnits = 6, Points = 10, RegionsHeld = 0, Stats = { Kills = 1, Lost = 4 }, Difficulty = 3, AutoDiff = false, DiffNote = "eased to keep the war close", Roster = {} } },
 	Regions = { { Id = 1, Name = "A1", Owner = "Neutral", Contested = false } }, Vehicles = {} })
