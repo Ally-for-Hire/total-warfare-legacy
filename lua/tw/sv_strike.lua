@@ -5,7 +5,7 @@
 -- When a general launches an assault (sv_general_think.lua t.Strike), the commander buys what pays for itself: a smoke
 -- screen on the objective's side of the approach whenever enemies are there, and a barrage on the objective when a
 -- share of the enemy's worth there (HE_SHARE) beats its price and no friend stands in the impact area. Every blast in TW goes through TW.Blast
--- (an ACF explosion, so armour, spall and crews are ACF's own; a plain blast without ACF). Screens block every TW sight
+-- (the provider's own explosion, so armour, spall and crews are the vehicle mod's; a plain blast without one). Screens block every TW sight
 -- line (vehicles: Unit:CanSee; soldiers: Inf.ATVisible) while they stand.
 
 TW.Strike = TW.Strike or {}
@@ -37,9 +37,7 @@ local HE_SHARE, FRIEND_PAD = 0.25, 300
 --- One explosion of Filler kg at Pos, credited to Attacker (an entity; the world when gone) through Inflictor.
 function TW.Blast(pos, filler, attacker, inflictor)
 	attacker = IsValid(attacker) and attacker or game.GetWorld()
-	local ok = ACF and ACF.Damage and ACF.Damage.createExplosion and ACF.Damage.Objects and pcall(function()
-		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(attacker, inflictor or attacker))
-	end)
+	local ok = TW.Providers.Any("Blast", pos, filler, attacker, inflictor)
 	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
 	if TW.Fort and TW.Fort.Wreck then TW.Fort.Wreck(pos, TW.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
 end
@@ -63,9 +61,9 @@ function S.Block(x, y, z, r, ent)
 end
 
 --- Whether the segment A-B passes through a standing screen (expired screens and lost cover are dropped here) or an
---- ACF smoke cloud (smoke rounds and launchers, anyone's: ACF.TraceSmoke).
+--- smoke cloud of a vehicle mod (smoke rounds and launchers, anyone's: Providers.Smoke).
 function S.Blocks(a, b, now)
-	if ACF and ACF.TraceSmoke and ACF.TraceSmoke(a, b) then return true end
+	if TW.Providers.Any("Smoke", a, b) then return true end
 	local list = S.Screens
 	local n = #list
 	if n == 0 then return false end

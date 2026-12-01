@@ -95,7 +95,9 @@ TW.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
 dofile(Root .. "lua/tw/sv_patches.lua") -- the patch registry every guard and swap goes through
+dofile(Root .. "lua/tw/sv_providers.lua") -- the provider registry, then the ACF provider
 dofile(Root .. "lua/tw/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
+dofile(Root .. "lua/tw/sv_acf_provider.lua")
 dofile(Root .. "lua/tw/sv_tick.lua")
 dofile(Root .. "lua/tw/sv_adapt.lua")
 dofile(Root .. "lua/tw/sv_graph.lua") -- before the nav files, as in autorun

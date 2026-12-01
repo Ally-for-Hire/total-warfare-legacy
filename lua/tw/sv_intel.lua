@@ -117,7 +117,7 @@ function Intel.For(base)
 	return i
 end
 
--- Raw ACF cost of the cheapest enabled library vehicle: player contraptions are priced on the same scale as V.Price.
+-- Raw cost of the cheapest enabled library vehicle: player contraptions are priced on the same scale as V.Price.
 local Cheapest, CheapestAt = 1, -1
 local function CheapestRaw(now)
 	if now < CheapestAt then return Cheapest end
@@ -144,24 +144,8 @@ function Intel.PlayerThreat(ply, now)
 	local cost, cls = 40, "inf"
 	local veh = ply:GetVehicle()
 	if IsValid(veh) then
-		local con = veh.CFW_GetContraption and veh:CFW_GetContraption()
-		local mass, cal, guns, racks, raw, n = 0, 0, 0, 0, 0, 0
-		if con then
-			for ent in pairs(con.ents or {}) do
-				n = n + 1
-				if n > 600 then break end -- bounded: a huge dupe is already known to be huge
-				local phys = IsValid(ent) and ent:GetPhysicsObject()
-				if phys and IsValid(phys) then mass = mass + phys:GetMass() end
-			end
-			local byClass = con.entsbyclass or {}
-			for gun in pairs(byClass.acf_gun or {}) do if IsValid(gun) then guns, cal = guns + 1, max(cal, tonumber(gun.Caliber) or 0) end end
-			for _ in pairs(byClass.acf_rack or {}) do racks = racks + 1 end
-			local costSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
-			if costSystem and costSystem.CalcCostsFromContraption then
-				local ok, v = pcall(costSystem.CalcCostsFromContraption, con)
-				if ok and isnumber(v) and v == v then raw = v end
-			end
-		end
+		local mass, cal, guns, racks, raw = TW.Providers.First("Measure", veh)
+		mass, cal, guns, racks, raw = mass or 0, cal or 0, guns or 0, racks or 0, raw or 0
 		if raw <= 0 then raw = mass / 100 + cal * 3 end -- same fallback as V.Profile
 		cost = math.Clamp(100 * raw / CheapestRaw(now), 40, 5000) + racks * 40
 		local pos = veh:GetPos()

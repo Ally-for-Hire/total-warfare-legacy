@@ -947,10 +947,10 @@ Probes.botcost = function(ply, args)
 end
 
 -- acfdmg: one ACF hit (ACF.Damage.dealDamage, a 20 mm-ish round at the chest) on a soldier outside its own safe
--- zone, twice: as TW infantry (scaled by tw_soldier_acf_damage) and with its squad hidden (ACF's own damage). Its
+-- zone, twice: as TW infantry (scaled by tw_soldier_vehicle_damage) and with its squad hidden (ACF's own damage). Its
 -- health is raised for the test and restored.
 Probes.acfdmg = function(ply, args)
-	local out = { Mult = TW.CV.SoldierACFDamage:GetFloat(), ATRange = TW.CV.ATRange:GetFloat() }
+	local out = { Mult = TW.CV.SoldierVehicleDamage:GetFloat(), ATRange = TW.CV.ATRange:GetFloat() }
 	local dValue = ACF and ACF.Damage
 	local best
 	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do

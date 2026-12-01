@@ -124,6 +124,10 @@ def main():
         results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
                             + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
 
+        # 3d2. Layers (dev/tools/layers.py): the engine and core files name no mod; ACF mentions there may only fall.
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "layers.py")], cwd=ROOT, capture_output=True, text=True)
+        results.append(step("layers", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1].replace("PASS layers: ", "").replace("FAIL layers: ", "")))
+
         # 3e. Static cross-checks (dev/tools/static_scan.py): every call into a TW module has a definition, every setting,
         # net message, hook and networked name that is used exists, and no shipped file writes a global but TW.
         r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "static_scan.py")] + (["--luajit", luajit] if luajit else []),

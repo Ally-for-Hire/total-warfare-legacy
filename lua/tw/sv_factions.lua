@@ -188,61 +188,19 @@ function TW.InAnySafeZone(pos)
 	end
 end
 
--- ACF integration --------------------------------------------------------------------------------
-
--- ACF's "a player must be seated in the contraption" lethal check would stop every NPC vehicle from
--- firing. We wrap ONLY that hook, ONLY for entities TW pasted. Crew rules (all-crew-killed, crewless
--- lethals, parent-chain checks) are left fully intact so NPC vehicles obey the same legality as players.
-local LETHAL_HOOK = "ACF_CheckPlayerContraptionLethals"
-
--- A patch-registry entry (sv_patches.lua) like TW's other outside patches: re-verified by the registry's watch (an ACF
--- Lua refresh puts ACF's hook back), taken off on ShutDown and by tw_compat_patches 0.
-if TW.Patches then
-	TW.Patches.Register({ Name = "acf_lethal", Watch = true,
-		-- a server refreshed from a build before the registry still has that build's wrapper in the slot
-		Stale = function(fn) if fn == TW.LethalWrapper then return TW.LethalOriginal end end,
-		Get = function() local tbl = hook.GetTable().ACF_PreFireWeapon return tbl and tbl[LETHAL_HOOK] end,
-		Set = function(f) hook.Add("ACF_PreFireWeapon", LETHAL_HOOK, f) end,
-		Make = function(orig)
-			return function(ent, ...)
-				if ent.TW_Unit and TW.CV.BypassPlayer:GetBool() then
-					local contraption = ent.CFW_GetContraption and ent:CFW_GetContraption()
-					if not contraption then return false end
-					if contraption.ACF_AllCrewKilled then return false end
-					return -- fall through to the remaining ACF hooks / gamemode default
-				end
-				return orig(ent, ...)
-			end
-		end })
-	hook.Add("InitPostEntity", "TW_WrapLethal", function() TW.Patches.Install("acf_lethal") end)
-	if GAMEMODE then TW.Patches.Install("acf_lethal") end -- Lua refresh mid-game
-end
-if timer and timer.Remove then timer.Remove("TW_WrapLethalWatch") end -- replaced by the registry's watch
-
--- Spawn protection: a TW vehicle or soldier just spawned inside its own base radius takes no ACF damage (unit.InSafe,
--- TW.SoldierShielded). Bases themselves are always immune.
-hook.Add("ACF_PreDamageEntity", "TW_SafeZones", function(ent)
-	if ent.TW_Indestructible then return false end
-
-	local unit = ent.TW_Unit
-	if unit and TW.CV.SafeZone:GetBool() and unit.InSafe then return false end
-	local sq = ent.TW_Squad
-	if sq and TW.SoldierShielded(ent, sq.Base, ent:GetPos()) then return false end
-end)
-
 -- Soldiers have the same spawn protection as vehicles (engine damage too: bullets, blasts).
 hook.Add("EntityTakeDamage", "TW_SafeZoneSoldiers", function(ent)
 	local sq = ent.TW_Squad
 	if sq and TW.SoldierShielded(ent, sq.Base, ent:GetPos()) then return true end
 end)
 
--- ACF hits on TW infantry are scaled by tw_soldier_acf_damage. ACF's squishy damage applies them through TakeDamage in
--- the same tick as ACF_OnDamageEntity, so a tick mark set there picks out exactly ACF's damage. Bullets one TW soldier
--- puts into another are scaled by tw_infantry_damage; other damage is left alone.
-hook.Add("ACF_OnDamageEntity", "TW_SoldierACFMark", function(ent)
-	if ent.TW_Squad then ent.TW_ACFTick = engine.TickCount() end
-end)
--- Hits push a living soldier nowhere (ACF blasts and fragments threw NextBots across the map); a killing blow keeps a
+-- Heavy weapons from a vehicle provider mark a soldier they hit (TW.MarkHeavyHit, called in the same tick as the damage), and
+-- those hits are scaled by tw_soldier_vehicle_damage. Bullets one TW soldier puts into another are scaled by
+-- tw_infantry_damage; other damage is left alone.
+function TW.MarkHeavyHit(ent)
+	if ent.TW_Squad then ent.TW_HeavyTick = engine.TickCount() end
+end
+-- Hits push a living soldier nowhere (blasts and fragments threw NextBots across the map); a killing blow keeps a
 -- push of at most FLING_MAX for the corpse.
 local FLING_MAX = 3000
 hook.Add("EntityTakeDamage", "TW_SoldierDamage", function(ent, dmg)
@@ -253,9 +211,9 @@ hook.Add("EntityTakeDamage", "TW_SoldierDamage", function(ent, dmg)
 		local unit = IsValid(dmg:GetInflictor()) and dmg:GetInflictor().TW_Unit or IsValid(dmg:GetAttacker()) and dmg:GetAttacker().TW_Unit
 		if TW.NetCheck.FriendlyCrush(true, unit ~= nil and by ~= nil, by ~= nil and TW.BasesHostile(by, ent.TW_Squad.Base)) then return true end
 	end
-	if ent.TW_ACFTick and ent.TW_ACFTick == engine.TickCount() then
-		ent.TW_ACFTick = nil
-		dmg:ScaleDamage(TW.CV.SoldierACFDamage:GetFloat())
+	if ent.TW_HeavyTick and ent.TW_HeavyTick == engine.TickCount() then
+		ent.TW_HeavyTick = nil
+		dmg:ScaleDamage(TW.CV.SoldierVehicleDamage:GetFloat())
 	elseif dmg:IsBulletDamage() then
 		local attacker = dmg:GetAttacker()
 		if IsValid(attacker) and attacker.TW_Squad then dmg:ScaleDamage(TW.CV.InfantryDamage:GetFloat()) end
@@ -269,11 +227,6 @@ hook.Add("EntityTakeDamage", "TW_SoldierDamage", function(ent, dmg)
 		end
 	end
 end)
--- ACF's kinetic shove (fragments, rounds) moves nothing on a soldier.
-hook.Add("ACF_OnPushEntity", "TW_SoldierNoShove", function(ent)
-	if ent.TW_Squad then return false end
-end)
-
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
 hook.Add("CanPlayerEnterVehicle", "TW_LockSeats", function(ply, veh)
 	local unit = veh.TW_Unit

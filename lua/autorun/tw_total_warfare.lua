@@ -44,12 +44,15 @@ Shared("sh_debuglog.lua")
 
 Server("sv_patches.lua")
 Server("sv_migrate.lua") -- before anything reads data/tw_bases: carries the old PB data over once
+Server("sv_providers.lua") -- before every provider file
 Server("sv_acf_compat.lua")
+Server("sv_acf_provider.lua")
 Server("sv_tick.lua")
 Server("sv_governor.lua")
 Server("sv_adapt.lua")
 Server("sv_brain.lua")
 Server("sv_factions.lua")
+Server("sv_acf_damage.lua") -- the ACF provider's damage rules (after sv_factions.lua: it calls TW.MarkHeavyHit)
 Server("sv_graph.lua")
 Server("sv_field.lua")
 Server("sv_nav.lua")

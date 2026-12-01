@@ -46,7 +46,7 @@ when it is out of date).
 | `tw_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/tw/sh_config.lua |
 | `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/tw/sh_config.lua |
 | `tw_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
-| `tw_soldier_acf_damage` | 8 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to TW infantry. | lua/tw/sh_config.lua |
+| `tw_soldier_vehicle_damage` | 8 | 0 - 20 | Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry. | lua/tw/sh_config.lua |
 | `tw_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is its safe zone. | lua/tw/sh_config.lua |
 | `tw_spawn_interval` | 6 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/tw/sh_config.lua |
 | `tw_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/tw/sh_config.lua |
@@ -217,7 +217,9 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
+| `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |
 | `lua/tw/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
+| `lua/tw/sv_acf_provider.lua` | The ACF provider: registers ACF-3 with the provider registry (sv_providers.lua) and answers the operations the engine asks of providers. |
 | `lua/tw/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
 | `lua/tw/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
 | `lua/tw/sv_assault.lua` | Assaults: the war's big moments. |
@@ -266,6 +268,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_patches.lua` | One registry for every function TW replaces that it does not own: other addons' functions, engine metatables and globals. |
 | `lua/tw/sv_persist.lua` | Per-map persistence. |
 | `lua/tw/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
+| `lua/tw/sv_providers.lua` | Providers: what a unit physically is. |
 | `lua/tw/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
 | `lua/tw/sv_regions.lua` | Regions: the places a general fights over. |
 | `lua/tw/sv_resupply.lua` | Base supply crates: every TW base is a depot. |

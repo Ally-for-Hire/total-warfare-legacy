@@ -1,6 +1,5 @@
 -- Base supply crates: every TW base is a depot. A vehicle parked within resupply_radius of a base it is not at war with
--- comes back to full health, ammo and fuel, free and without limit, through ACF's own repair path (the one
--- weapons/acf_torch uses: direct heal, then ACF_OnRepaired and ACF.RefreshCondition, never fake negative damage).
+-- comes back to full health, ammo and fuel, free and without limit, through its provider's own repair path (Providers.Repair).
 -- Never while it is under fire. A TW unit that went home for ammo is rearmed there and rejoins the fight. A region held
 -- uncontested (sv_regions.lua) is a forward depot of its holder around its heart (DEPOT_FRAC of its radius), for its units
 -- and players not hostile to it.
@@ -26,42 +25,10 @@ local function On()
 	return not cv or cv:GetBool()
 end
 
---- Repairs and refills every ACF part of a list of entities. Returns how many parts needed work (0 = already full).
+--- Repairs and refills every part of a list of entities, through whichever providers know them. Returns how many parts needed
+--- work (0 = already full).
 function R.Contraption(list)
-	local acf = ACF
-	if not (acf and acf.Check) then return 0 end
-	local damage, refresh = acf.Damage, acf.RefreshCondition
-	local fixed = 0
-	for i = 1, #list do
-		local ent = list[i]
-		if IsValid(ent) and acf.Check(ent) then
-			local acfData = ent.ACF
-			local old = acfData.Health
-			local healed = false
-			if ent.IsACFEntity then
-				if (acfData.Health or 0) < (acfData.MaxHealth or 0) then acfData.Health, healed = acfData.MaxHealth, true end
-			else
-				local mesh = ent.ACF_Volumetric_Mesh
-				if mesh and damage then
-					for id, convex in ipairs(mesh.Convexes) do
-						if convex.Health < convex.MaxHealth then
-							convex.Health, healed = convex.MaxHealth, true
-							damage.NetworkConvex(ent, id)
-						end
-					end
-				end
-			end
-			if healed and ent.ACF_OnRepaired then ent:ACF_OnRepaired(nil, old, nil, acfData.Health) end
-			local cap = ent.Capacity
-			local filled = ent.SetAmount and cap and (ent.Amount or 0) < cap
-			if filled then ent:SetAmount(cap) end -- ammo crates and fuel tanks (acf_container)
-			if healed or filled then
-				fixed = fixed + 1
-				if refresh then refresh(ent) end
-			end
-		end
-	end
-	return fixed
+	return TW.Providers.Sum("Repair", list)
 end
 
 --- A TW unit home from a retreat: rearms and repairs it when it is still mostly whole. True = it rejoins the fight; false =
@@ -240,12 +207,6 @@ function R.Step()
 		end
 	end
 end
-
--- Being hit pauses the depot for that contraption (no repairing a tank mid-duel at the gate).
-hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
-	local con = IsValid(ent) and ent.CFW_GetContraption and ent:CFW_GetContraption()
-	if con then con.TW_HitAt = CurTime() end
-end)
 
 hook.Add("EntityTakeDamage", "TW_MedicHurt", function(ent) if IsValid(ent) and ent:IsPlayer() then ent.TW_HurtAt = CurTime() end end)
 

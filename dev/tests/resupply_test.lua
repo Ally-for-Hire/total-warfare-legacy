@@ -19,6 +19,8 @@ return function(check, root)
 	local crate = Ent({ IsACFEntity = true, ACF = { Health = 50, MaxHealth = 50 }, Amount = 2, Capacity = 40 })
 	crate.SetAmount = function(self, a) self.Amount = a amount = a end
 	local prop = Ent({}) -- not an ACF entity: left alone
+	dofile(root .. "lua/tw/sv_providers.lua")
+	dofile(root .. "lua/tw/sv_acf_provider.lua")
 	dofile(root .. "lua/tw/sv_resupply.lua")
 	local r = TW.Resupply
 

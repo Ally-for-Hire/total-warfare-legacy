@@ -8,6 +8,8 @@ return function(check, root)
 	local savedGT = hook.GetTable
 	hook.GetTable = hook.GetTable or function() return {} end
 	local ok, err = pcall(dofile, root .. "lua/tw/sv_factions.lua")
+	local okD, errD = pcall(dofile, root .. "lua/tw/sv_acf_damage.lua")
+	if not okD then ok, err = false, errD end
 	hook.GetTable = savedGT
 	hook.Add = savedAdd
 	check(ok, "hands: sv_factions loads headless (" .. tostring(err) .. ")")
