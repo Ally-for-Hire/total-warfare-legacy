@@ -118,6 +118,7 @@ function War.End(ply, all)
 	for _, base in ipairs(TW.ActiveBases()) do
 		if all or (base.GetWarMade and base:GetWarMade()) then base:Remove() n = n + 1 else kept = kept + 1 end
 	end
+	if kept == 0 and TW.Fort and TW.Fort.Clear then TW.Fort.Clear() end -- no side left: the map's cover, mines and posts go too
 	local text = n > 0 and ("War ended: " .. n .. " bases and all their units were removed.") or "There was no war to end."
 	if kept > 0 then text = text .. " " .. kept .. " hand-placed base(s) kept (tw_war_end all removes every base)." end
 	Say(ply, text, n == 0)

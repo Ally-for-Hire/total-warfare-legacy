@@ -132,7 +132,7 @@ function E.Build(side, i)
 	local ph = cache:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
 	cache:SetNW2Bool("TW_Fort", true) -- the war map draws it with the forts (cl_warmap.lua)
-	cache:SetColor(side.GetColor and side:GetColor() or color_white)
+	cache:SetColor(TW.FactionData and TW.FactionData.Tint(side) or color_white) -- none for a faction in its own colours
 	cache.TW_Post = true
 	side:SetPoints(side:GetPoints() - E.POST_COST)
 	E.Posts[#E.Posts + 1] = setmetatable({ Owner = side, Cell = i, Pos = spot, Cache = cache }, PostMeta)

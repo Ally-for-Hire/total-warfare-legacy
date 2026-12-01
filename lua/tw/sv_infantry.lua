@@ -382,7 +382,8 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	if not squad.Swarm then
 		squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
 		squad.Officer.TW_Officer = true
-		if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+		-- a warm tint players can pick out, only in a faction with no uniforms of its own (a uniformed one is never tinted)
+		if squad.Officer.SetColor and (not TW.FactionData or TW.FactionData.Tint(squad.Base)) then squad.Officer:SetColor(Color(255, 225, 150)) end
 	end
 	squad.Size, squad.Price = #squad.Members, role == "at" and TW.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 

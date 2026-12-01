@@ -204,7 +204,8 @@ local function Build(post, kind, yaw)
 	if IsValid(ph) then ph:EnableMotion(false) end
 	ent:SetNW2Bool("TW_Fort", true) -- the war map draws it with the forts (cl_warmap.lua)
 	local owner = post.Owner
-	if owner.GetColor then ent:SetColor(owner:GetColor()) end
+	local tint = TW.FactionData and TW.FactionData.Tint(owner) -- none for a faction in its own colours (sh_factions.lua)
+	if tint then ent:SetColor(tint) end
 	local rec = { Post = post, Kind = kind, Ent = ent, Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0 }
 	ent.TW_Nest = rec
 	Em.List[#Em.List + 1] = rec

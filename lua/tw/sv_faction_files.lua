@@ -35,7 +35,13 @@ function F.LoadText(text)
 	if type(data) ~= "table" then return nil, "not a faction file" end
 	if type(data.Roster) == "table" and #data.Roster > F.MAX_ROSTER then return nil, "roster too long" end
 	local col = type(data.Color) == "table" and data.Color or nil
-	return F.Register({ Id = Safe(data.Id), Name = type(data.Name) == "string" and data.Name:sub(1, 40) or nil, Look = data.Look, Voice = data.Voice,
+	local name = type(data.Name) == "string" and data.Name:sub(1, 40) or nil
+	-- a file saved from a shipped faction under a name it has since dropped (Aliases: "Resistance" for Rebels) takes its
+	-- name now, and keeps the aliases so bases saved under the old name still find it
+	local shipped = F.Get(Safe(data.Id))
+	local aliases = shipped and shipped.Aliases
+	for _, alias in ipairs(aliases or {}) do if alias == name then name = shipped.Name end end
+	return F.Register({ Id = Safe(data.Id), Name = name, Aliases = aliases, Look = data.Look, Voice = data.Voice,
 		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Works = data.Works, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
 end
 

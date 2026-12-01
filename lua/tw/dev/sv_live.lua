@@ -1997,6 +1997,139 @@ Probes.gunnery = function(_, args)
 	end)
 end
 
+-- ledger: the owner's bug ledger (dev/docs/BUG_LEDGER.md) checked in a real war, one line per row a server can measure:
+-- "[TW-ledger] <row> PASS|FAIL <numbers>". Starts a two-side war with a bot host when none runs, waits LEDGER_WAIT s, checks,
+-- then ends the war and counts what it left behind (H25). Visual rows (looks, animation) need the client and are not here.
+-- -> data/tw_live/ledger.json
+Probes.ledger = function()
+	local LEDGER_WAIT, buriedValue = 45, 8
+	local lines, out = {}, {}
+	local function Row(id, ok, detail)
+		local line = string.format("[TW-ledger] %s %s %s", id, ok and "PASS" or "FAIL", detail)
+		lines[#lines + 1] = line
+		out[id] = { Pass = ok, Detail = detail }
+		MsgN(line)
+	end
+	local function Buried(pos) -- solid world over the point: it is under the ground
+		local trace = util.TraceLine({ start = pos + Vector(0, 0, 4000), endpos = pos, mask = MASK_SOLID_BRUSHONLY })
+		return trace.Hit and not trace.StartSolid and trace.HitPos.z > pos.z + buriedValue
+	end
+	local function Check()
+		local bases = TW.ActiveBases()
+		-- H7 / E5: props, soldiers and vehicles under the ground
+		local buried, total, examples = 0, 0, {}
+		local function Look(ent, what)
+			if not IsValid(ent) then return end
+			total = total + 1
+			if Buried(ent:GetPos()) then
+				buried = buried + 1
+				if #examples < 4 then examples[#examples + 1] = what .. "@" .. tostring(math.floor(ent:GetPos().z)) end
+			end
+		end
+		for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then Look(ent, "fort " .. tostring(ent:GetModel())) end end
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do Look(soldier, "soldier") end
+		for _, unit in ipairs(TW.Units.All()) do if unit.Alive then Look(unit.Baseplate, "vehicle") end end
+		Row("H7/E5", total > 0 and buried == 0, string.format("%d of %d forts, soldiers and vehicles under the ground %s", buried, total, table.concat(examples, " ")))
+		-- H28: plain faction names, a force label, soldiers of a uniformed faction untinted
+		local names, tinted, soldiers = {}, 0, 0
+		for _, base in ipairs(bases) do names[#names + 1] = base:GetFactionName() .. " [" .. base:GetNW2String("TW_Force", "") .. "]" end
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+			local squad = soldier.TW_Squad
+			local faction = squad and TW.FactionData.OfBase(squad.Base)
+			if faction and faction.Look then
+				soldiers = soldiers + 1
+				local color = soldier:GetColor()
+				if color.r ~= 255 or color.g ~= 255 or color.b ~= 255 then tinted = tinted + 1 end
+			end
+		end
+		local plain = #bases > 0
+		for _, base in ipairs(bases) do
+			local faction = TW.FactionData.ByName(base:GetFactionName())
+			local plainName = (base:GetFactionName():gsub(" %d+$", ""))
+			if not faction or faction.Name ~= plainName or base:GetNW2String("TW_Force", "") == "" then plain = false end
+		end
+		Row("H28", plain and tinted == 0, string.format("bases %s; %d of %d uniformed soldiers tinted", table.concat(names, ", "), tinted, soldiers))
+		-- H29: every vehicle from its own faction's roster
+		local foreign, vehicles, strays = 0, 0, {}
+		for _, unit in ipairs(TW.Units.All()) do
+			local faction = unit.Alive and TW.FactionData.OfBase(unit.Base)
+			local ids = faction and TW.Providers.Roster(faction)
+			if ids and unit.Entry then
+				vehicles = vehicles + 1
+				if not (ids[unit.Entry.ID] or ids["acf:" .. tostring(unit.Entry.ID)]) then
+					foreign = foreign + 1
+					strays[#strays + 1] = unit.Base:GetFactionName() .. ":" .. tostring(unit.Entry.ID)
+				end
+			end
+		end
+		Row("H29", vehicles > 0 and foreign == 0, string.format("%d of %d vehicles outside their faction's roster %s", foreign, vehicles, table.concat(strays, " ")))
+		-- E2: never more vehicles than the cap, each side within its share
+		local quota = TW.Quota
+		local used, cap, over = quota.Used(), quota.GlobalCap(), {}
+		for _, base in ipairs(bases) do
+			local own = base:GetUnitCount()
+			if own > quota.CapNow(base) then over[#over + 1] = base:GetFactionName() .. " " .. own .. "/" .. quota.CapNow(base) end
+		end
+		Row("E2", used <= cap and #over == 0, string.format("%d vehicles live or queued, cap %d (tw_max_units %d); over share: %s", used, cap,
+			TW.CV.MaxUnits:GetInt(), #over > 0 and table.concat(over, ", ") or "none"))
+		-- H4 (server half): every soldier is given a weapon model to hold (drawn by the client)
+		local unarmed, count = 0, 0
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+			count = count + 1
+			if soldier:GetNW2String("TWWep", "") == "" then unarmed = unarmed + 1 end
+		end
+		Row("H4", count > 0 and unarmed == 0, string.format("%d of %d soldiers with no weapon model (server side only: the hands need a client capture)", unarmed, count))
+		-- H22: generated vehicles' baseplates at most 1060 kg
+		local heavy, plates = {}, 0
+		for _, unit in ipairs(TW.Units.All()) do
+			local phys = unit.Alive and unit.Entry and unit.Entry.Generated and IsValid(unit.Baseplate) and unit.Baseplate:GetPhysicsObject()
+			if IsValid(phys) then
+				plates = plates + 1
+				if phys:GetMass() > 1060 then heavy[#heavy + 1] = tostring(unit.Entry.ID) .. " " .. math.floor(phys:GetMass()) end
+			end
+		end
+		Row("H22", plates > 0 and #heavy == 0, string.format("%d generated baseplates, over 1060 kg: %s", plates, #heavy > 0 and table.concat(heavy, ", ") or "none"))
+		-- H5: resource sites shared between the sides (each side nearest to at least a third of them)
+		local sectors, nearest = TW.Sectors, {}
+		for _, cell in ipairs(TW.Expand and TW.Expand.Sites or {}) do
+			local spot, best, bestDist = sectors.Spot[cell], nil, math.huge
+			for _, base in ipairs(bases) do
+				local dist = spot and spot:Distance(base:GetPos()) or math.huge
+				if dist < bestDist then best, bestDist = base, dist end
+			end
+			if best then nearest[best:GetFactionName()] = (nearest[best:GetFactionName()] or 0) + 1 end
+		end
+		local counts, fair, sites = {}, #bases >= 2, #(TW.Expand and TW.Expand.Sites or {})
+		for _, base in ipairs(bases) do
+			local n = nearest[base:GetFactionName()] or 0
+			counts[#counts + 1] = base:GetFactionName() .. " " .. n
+			if n < sites / (#bases * 1.5) then fair = false end
+		end
+		Row("H5", sites > 0 and fair, string.format("%d resource sites, nearest each side: %s", sites, table.concat(counts, ", ")))
+		-- H25: end the war, then count what it left
+		local forts = 0
+		for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then forts = forts + 1 end end
+		TW.War.End(nil, false)
+		timer.Simple(3, function()
+			local left, soldiersLeft = 0, #ents.FindByClass("tw_soldier")
+			for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then left = left + 1 end end
+			Row("H25", left == 0 and soldiersLeft == 0, string.format("%d fortifications before the war ended, %d left after; %d soldiers left", forts, left, soldiersLeft))
+			file.CreateDir("tw_live")
+			file.Write("tw_live/ledger.json", util.TableToJSON({ Map = game.GetMap(), Rows = out, Lines = lines }, true))
+			MsgN("[TW-ledger] done")
+		end)
+	end
+	if #TW.ActiveBases() >= 2 then Check() return end
+	RunConsoleCommand("bot")
+	timer.Simple(2, function()
+		local host = player.GetBots()[1]
+		if not IsValid(host) then MsgN("[TW-ledger] no bot to start the war") return end
+		TW.War.Start(host, { sides = 2 })
+		MsgN("[TW-ledger] war started, checking in " .. LEDGER_WAIT .. " s")
+		timer.Simple(LEDGER_WAIT, Check)
+	end)
+end
+
 Probes.infab = function(ply, args)
 	-- A/B of TW soldiers' whole cost (their Lua and the engine's NextBot work, which only runs from their think): 5 s of
 	-- client frames as they are, 5 s with every soldier's Think and BehaveUpdate skipped, then restored.
