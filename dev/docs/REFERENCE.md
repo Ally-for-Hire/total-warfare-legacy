@@ -163,6 +163,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_AssaultLaunched` | lua/tw/sv_assault.lua |
 | `TW_BaseChanged` | lua/entities/tw_base/init.lua |
 | `TW_BaseRemoved` | lua/entities/tw_base/init.lua |
+| `TW_DayEnded` | lua/tw/sv_campaign.lua |
 | `TW_LegionFielded` | lua/tw/sv_carrier.lua, lua/tw/sv_legion.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |

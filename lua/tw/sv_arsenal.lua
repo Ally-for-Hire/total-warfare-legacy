@@ -250,12 +250,23 @@ Ar.SEED = {
 }
 Ar.SEED_SPREAD, Ar.MUTATE_STEP = 0.1, 0.12
 
-local function Clamp(v) return max(Ar.THICK_MIN, math.min(Ar.THICK_MAX, v)) end
+-- Doctrine bounds keep the sides apart (ARSENAL.md stage 2): mutation and directed steps stay inside them, so doctrines
+-- counter-adapt without converging. { [facing] = { min, max } }; a missing facing has the global range.
+Ar.BOUNDS = {
+	hunter = { Front = { 1.2, 1.6 } },
+	raider = { Front = { 0.6, 1 }, Side = { 0.6, 1 }, Rear = { 0.6, 1 }, Top = { 0.6, 1 } },
+	prober = { Front = { 0.6, 1.1 }, Side = { 0.6, 1.1 }, Rear = { 0.6, 1.1 }, Top = { 0.6, 1.1 } },
+}
+
+local function Clamp(v, doctrine, facing)
+	local range = Ar.BOUNDS[doctrine] and Ar.BOUNDS[doctrine][facing]
+	return max(range and range[1] or Ar.THICK_MIN, math.min(range and range[2] or Ar.THICK_MAX, v))
+end
 
 --- A new genome for Doctrine: its seed with each gene moved by up to SEED_SPREAD. Rand() gives 0..1.
 function Ar.Seed(doctrine, rand)
 	local seed, genome = Ar.SEED[doctrine] or Ar.SEED.standard, {}
-	for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(seed[facing] + (rand() * 2 - 1) * Ar.SEED_SPREAD) end
+	for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(seed[facing] + (rand() * 2 - 1) * Ar.SEED_SPREAD, doctrine, facing) end
 	return genome
 end
 
@@ -264,6 +275,56 @@ function Ar.Mutate(genome, rand, scale)
 	local out = {}
 	for _, facing in ipairs(Ar.FACINGS) do out[facing] = Clamp((genome[facing] or 1) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1)) end
 	return out
+end
+
+-- Evolution (A9): each hit on a designed vehicle is classed by where it came from in the vehicle's frame; a death adds its
+-- hits' shares to its doctrine's record. When a doctrine evolves, every design takes a small random step and, if one
+-- facing took at least DIRECT_SHARE of the lethal hits, a directed step: that facing up, another down by the same
+-- amount (Front pays for the rest; Side pays for Front), all within the doctrine's bounds.
+Ar.EVOLVE_JITTER, Ar.DIRECT_STEP, Ar.DIRECT_SHARE = 0.25, 0.1, 0.4
+Ar.EVOLVE_DEATHS, Ar.DAY_DEATHS = 6, 2
+
+--- The facing a shot came from, given the unit direction toward the shooter as (forward, right, up) components.
+function Ar.FacingOf(forward, right, up)
+	if up >= 0.6 then return "Top" end
+	if math.abs(forward) >= math.abs(right) then return forward >= 0 and "Front" or "Rear" end
+	return "Side"
+end
+
+--- Adds one death to Record[doctrine]: each facing gains its share of Hits ({ [facing] = count }). A death with no
+--- recorded hits counts as a death only.
+function Ar.RecordDeath(record, doctrine, hits)
+	local rec = record[doctrine] or { Deaths = 0 }
+	record[doctrine] = rec
+	rec.Deaths = rec.Deaths + 1
+	local total = 0
+	for _, facing in ipairs(Ar.FACINGS) do total = total + (hits and hits[facing] or 0) end
+	if total > 0 then
+		for _, facing in ipairs(Ar.FACINGS) do rec[facing] = (rec[facing] or 0) + (hits[facing] or 0) / total end
+	end
+	return rec
+end
+
+--- Evolves List (a doctrine's designs) from Rec (its record): new genomes, N up by one. Returns the facing that took the
+--- directed step and its share, or nil.
+function Ar.Evolve(list, doctrine, rec, rand)
+	local top, share = nil, 0
+	for _, facing in ipairs(Ar.FACINGS) do
+		local part = (rec[facing] or 0) / math.max(rec.Deaths, 1)
+		if part > share then top, share = facing, part end
+	end
+	local directed = share >= Ar.DIRECT_SHARE and top or nil
+	local payer = directed == "Front" and "Side" or "Front"
+	for _, design in ipairs(list) do
+		local genome = Ar.Mutate(design.Genome, rand, Ar.EVOLVE_JITTER)
+		if directed then
+			genome[directed] = genome[directed] + Ar.DIRECT_STEP
+			genome[payer] = genome[payer] - Ar.DIRECT_STEP
+		end
+		for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(genome[facing], doctrine, facing) end
+		design.Genome, design.N = genome, design.N + 1
+	end
+	return directed, share
 end
 
 --- The well-formed part of an arsenal read from a file: { [doctrine] = { { Chassis, Genome, N }, ... } }. Unknown
@@ -280,7 +341,7 @@ function Ar.Validate(data)
 				if type(chassis) == "string" and #chassis > 0 and #chassis <= Ar.MAX_ID and not chassis:find("#", 1, true) and not seen[chassis] and Ar.ValidGenome(design.Genome) then
 					seen[chassis] = true
 					local genome = {}
-					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1) end
+					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1, doctrine, facing) end
 					kept[#kept + 1] = { Chassis = chassis, Genome = genome, N = math.floor(tonumber(design.N) or #kept + 1) }
 				end
 			end

@@ -105,6 +105,54 @@ hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
 	if con then con.TW_HitAt = CurTime() end
 end)
 
+-- The arsenal's damage record (sv_arsenal.lua, ARSENAL A9): hits on a designed vehicle are counted by the facing they
+-- came from (once per tick: one HE burst is one hit), its death adds them to its doctrine's record, and a doctrine
+-- evolves after EVOLVE_DEATHS deaths or at the day's end. The new designs replace the old in the library.
+local ArsenalRecord = {}
+
+hook.Add("ACF_OnDamageEntity", "TW_ArsenalHit", function(ent, _, dmgInfo)
+	local unit = IsValid(ent) and ent.TW_Unit
+	if not (unit and unit.Entry and unit.Entry.Designed and dmgInfo and dmgInfo.GetOrigin and TW.Arsenal) then return end
+	local now, plate = CurTime(), unit.Baseplate
+	if unit.ArsenalHitAt == now or not IsValid(plate) then return end
+	local toShooter = dmgInfo:GetOrigin() - dmgInfo:GetHitPos()
+	if toShooter:LengthSqr() < 1 then return end
+	toShooter:Normalize()
+	unit.ArsenalHitAt = now
+	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), toShooter:Dot(plate:GetRight()), toShooter:Dot(plate:GetUp()))
+	unit.ArsenalHits = unit.ArsenalHits or {}
+	unit.ArsenalHits[facing] = (unit.ArsenalHits[facing] or 0) + 1
+end)
+
+local FACING_WORDS = { Front = "front", Side = "side", Rear = "rear", Top = "roof" }
+
+local function EvolveDoctrine(doctrine)
+	local arsenal, rec = TW.Arsenal, ArsenalRecord[doctrine]
+	local list = arsenal.Book and arsenal.Book[doctrine]
+	if not (rec and list and #list > 0) then return end
+	ArsenalRecord[doctrine] = nil
+	local facing, share = arsenal.Evolve(list, doctrine, rec, math.random)
+	arsenal.Save()
+	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
+	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
+		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
+	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
+	print("[TW] arsenal: " .. line)
+	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
+end
+
+hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
+	local entry, arsenal = unit and unit.Entry, TW.Arsenal
+	if not (entry and entry.Designed and entry.Doctrine and arsenal and arsenal.RecordDeath) then return end
+	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
+end)
+
+hook.Add("TW_DayEnded", "TW_ArsenalDay", function()
+	local arsenal = TW.Arsenal
+	if not (arsenal and arsenal.DAY_DEATHS) then return end
+	for doctrine, rec in pairs(ArsenalRecord) do if rec.Deaths >= arsenal.DAY_DEATHS then EvolveDoctrine(doctrine) end end
+end)
+
 --- `tw_faction_vehicles <id> <entry> [entry...]`: adds vehicle rows to a faction (an acf row per entry: a pack, a dupe
 --- path or a vehicle name, as the acf provider reads them) and saves it. `tw_faction_vehicles <id> clear` removes them.
 concommand.Add("tw_faction_vehicles", function(ply, _, args)

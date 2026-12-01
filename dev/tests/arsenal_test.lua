@@ -94,6 +94,25 @@ return function(check, root)
 	lib.jeep = nil
 	check(ar.Publish(lib, book) == 3 and lib["jeep#raider#1"] == nil, "arsenal publish: republishing replaces designs and drops a gone chassis")
 
+	-- Evolution (A9): a doctrine losing to side hits raises Side over a few rounds; hunters keep their front; raiders
+	-- never armour past 1.
+	check(ar.FacingOf(1, 0, 0) == "Front" and ar.FacingOf(-0.9, 0.3, 0) == "Rear" and ar.FacingOf(0.2, -0.9, 0.1) == "Side" and ar.FacingOf(0.3, 0, 0.9) == "Top",
+		"arsenal facing: a shot is classed by where it came from")
+	local designs = { { Chassis = "tank", Genome = ar.Seed("hunter", Rand), N = 1 } }
+	local side0, front0 = designs[1].Genome.Side, designs[1].Genome.Front
+	for _ = 1, 4 do
+		local record = {}
+		for _ = 1, 6 do ar.RecordDeath(record, "hunter", { Side = 3, Front = 1 }) end
+		check(ar.Evolve(designs, "hunter", record.hunter, Rand) == "Side", "arsenal evolve: side deaths direct the step to Side")
+	end
+	check(designs[1].Genome.Side > side0 + 0.2 and designs[1].Genome.Front >= 1.2 and designs[1].Genome.Front < front0 and designs[1].N == 5,
+		"arsenal evolve: Side rises over rounds, Front pays but keeps the hunter bound")
+	local raid = { { Chassis = "jeep", Genome = ar.Seed("raider", Rand), N = 1 } }
+	for _ = 1, 10 do ar.Evolve(raid, "raider", { Deaths = 1, Top = 1 }, Rand) end
+	check(raid[1].Genome.Top <= 1, "arsenal evolve: raiders stay inside their bounds")
+	local mixed = { { Chassis = "x", Genome = { Front = 1, Side = 1, Rear = 1, Top = 1 }, N = 1 } }
+	check(ar.Evolve(mixed, "standard", { Deaths = 4, Front = 1, Side = 1, Rear = 1, Top = 1 }, Rand) == nil, "arsenal evolve: spread-out deaths take no directed step")
+
 	local load = loadfile(root .. "dev/tests/fixtures/norinco_ground__lt85.oracle.txt")
 	local ok, dupe = pcall(load)
 	if ok and dupe then

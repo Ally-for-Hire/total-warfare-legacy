@@ -44,6 +44,7 @@ function V.PublishDesigns()
 	table.sort(chassis)
 	if arsenal.Fill(arsenal.Book, chassis, math.random) then arsenal.Save() end
 	print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
+	for id in pairs(V.Cache) do if id:find("#", 1, true) and not V.Library[id] then V.Cache[id] = nil end end -- evolved-away designs (fielded ones keep theirs)
 end
 
 function V.Load()

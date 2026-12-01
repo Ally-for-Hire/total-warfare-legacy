@@ -167,7 +167,7 @@ game only ever sees vehicles that already passed.
 | A6 | Ammo-mix gene | test: crate ammo types follow the KE share; a gun with one type is untouched |
 | A7 (done, STATE 723) | Designed library entries through `V.Decode` (deep copy, cache per design, fallback to chassis) | test: decode of a design returns the edited table; the chassis cache is untouched |
 | A8 (done, STATE 724-725) | Arsenal per doctrine: seed from taste + bounds, persist, validate on load | test: a corrupt arsenal file loads as empty; bounds hold after 1000 mutations |
-| A9 | Round-end mutation with directed steps from the damage record | general_sim: a doctrine losing to side hits raises `Side` over a few rounds |
+| A9 (done, STATE 726) | Round-end mutation with directed steps from the damage record | general_sim: a doctrine losing to side hits raises `Side` over a few rounds |
 | A10 | War map and event line for arsenal changes | UX check in RELEASE.md live checklist |
 | A11 | Chassis generator, offline: spec -> dupe meeting the PB chassis standard (stage 3) | decode check: 5 physical, 4 Axis, 0 visible props, 1 tracks, every plate armoured; GLuaTest: ACF paste tests pass with none suppressed |
 

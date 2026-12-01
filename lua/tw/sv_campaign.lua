@@ -321,6 +321,7 @@ function C.EndDay(winner)
 	winner = C.Score(roster, bases, winner)
 	if not winner then return end
 	C.Save()
+	hook.Run("TW_DayEnded", winner)
 	if TW.Notify then TW.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
 	local best = C.Report(C.Today)
 	if best and TW.Notify then TW.Notify("Best soldier of the day: " .. best.Name .. " (" .. best.Kills .. " kills, +" .. best.Score .. ").", Color(255, 220, 90)) end
