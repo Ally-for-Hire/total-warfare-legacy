@@ -31,6 +31,37 @@ return function(check, root)
 	local tp = ar.Plates(turned)
 	check(tp[1] and tp[1].Facing == "Side" and tp[1].Axis == 1 and tp[1].Normal.y > 0.99, "arsenal: a rotated plate reads its normal through its angle (no baseplate: forward is +x)")
 
+	-- Thicken (A5): a yawed, clipped plate grows outward; its inner face and its clip plane stay where they were.
+	local function Dot3(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
+	local clipN = { x = 0.6, y = 0, z = 0.8 }
+	local ent = Plate(50, 80, 30, 120, 6, 50, { p = 0, y = 30, r = 0 })
+	ent.EntityMods.proper_clipping = { { Vector(clipN.x, clipN.y, clipN.z), 10, false, true } }
+	ent.EntityMods.improved_clipping = { Normals = { Vector(clipN.x, clipN.y, clipN.z) }, Distances = { 10 } }
+	ent.EntityMods.ACF_ArmorMesh.OriginalMass = 40
+	ent.ACF_Volumetric_Mesh = { Convexes = {} }
+	local box = { Entities = { p = ent, q = Plate(0, 0, 30, 20, 20, 20) } }
+	local plate
+	for _, each in ipairs(ar.Plates(box)) do if each.Id == "p" then plate = each end end
+	local axes = { ar.Axes(ent.PhysicsObjects[0].Angle) }
+	local function ToWorld(c, l) return { x = c.x + axes[1].x * l.x + axes[2].x * l.y + axes[3].x * l.z,
+		y = c.y + axes[1].y * l.x + axes[2].y * l.y + axes[3].y * l.z, z = c.z + axes[1].z * l.x + axes[2].z * l.y + axes[3].z * l.z } end
+	local function ToLocal(c, w) local d = { x = w.x - c.x, y = w.y - c.y, z = w.z - c.z } return { x = Dot3(d, axes[1]), y = Dot3(d, axes[2]), z = Dot3(d, axes[3]) } end
+	local c0 = { x = ent.PhysicsObjects[0].Pos.x, y = ent.PhysicsObjects[0].Pos.y, z = ent.PhysicsObjects[0].Pos.z }
+	local n = plate.Normal
+	local inner0 = { x = c0.x - n.x * 3, y = c0.y - n.y * 3, z = c0.z - n.z * 3 }
+	local onClip = ToWorld(c0, { x = 10 / 0.6, y = 2, z = 0 }) -- local (10/0.6, 2, 0): 0.6 * 16.67 = 10, on the plane
+	local grow = ar.Thicken(ent, plate, 1.5)
+	local c1 = ent.PhysicsObjects[0].Pos
+	local inner1 = { x = c1.x - n.x * 4.5, y = c1.y - n.y * 4.5, z = c1.z - n.z * 4.5 }
+	check(math.abs(grow - 3) < 1e-6 and math.abs(ent.DT.PrimSIZE.y - 9) < 1e-6, "arsenal thicken: the thin size grows by the factor")
+	check(math.abs(inner1.x - inner0.x) + math.abs(inner1.y - inner0.y) + math.abs(inner1.z - inner0.z) < 1e-6, "arsenal thicken: the inner face stays where it was")
+	local l1 = ToLocal(c1, onClip)
+	local d1 = ent.EntityMods.proper_clipping[1][2]
+	check(math.abs(Dot3(clipN, l1) - d1) < 1e-6 and math.abs(ent.EntityMods.improved_clipping.Distances[1] - d1) < 1e-6, "arsenal thicken: the clip plane stays where it was")
+	check(ent.EntityMods.ACF_ArmorMesh.OriginalMass == 60 and ent.ACF_Volumetric_Mesh == nil, "arsenal thicken: mass scales and the stale mesh is dropped")
+	local fresh = Plate(0, 0, 0, 100, 10, 50)
+	check(math.abs(ar.Thicken(fresh, { Axis = 2, Normal = { x = 0, y = 1, z = 0 } }, 9) - 6) < 1e-6, "arsenal thicken: the factor is clamped to its range")
+
 	local load = loadfile(root .. "dev/tests/fixtures/norinco_ground__lt85.oracle.txt")
 	local ok, dupe = pcall(load)
 	if ok and dupe then
@@ -38,6 +69,9 @@ return function(check, root)
 		for _, plate in ipairs(plates) do faces[plate.Facing] = (faces[plate.Facing] or 0) + 1 if plate.External then ext = ext + 1 end end
 		check(#plates > 0 and ext > 0 and ext < #plates + 1, "arsenal: a real chassis has plates, some external (" .. #plates .. " plates, " .. ext .. " external)")
 		check((faces.Front or 0) > 0 and (faces.Side or 0) > 0, "arsenal: a real chassis has front and side plates")
+		local grown = 0
+		for _, plate in ipairs(plates) do if plate.External then grown = grown + ar.Thicken(dupe.Entities[plate.Id], plate, 1.3) end end
+		check(grown > 0, "arsenal thicken: every external plate of a real chassis thickens")
 	else
 		check(false, "arsenal: the lt85 fixture loads (" .. tostring(dupe) .. ")")
 	end

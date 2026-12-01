@@ -116,4 +116,46 @@ function Ar.Plates(dupe)
 	return plates
 end
 
+-- Thickness (A5) -------------------------------------------------------------------------------------------------------
+Ar.THICK_MIN, Ar.THICK_MAX = 0.6, 1.6 -- the facing genes' range (ARSENAL.md)
+
+local function Vec(x, y, z) return Vector and Vector(x, y, z) or { x = x, y = y, z = z } end
+
+--- Thickens Plate (from Ar.Plates) of the decoded entity Ent by Factor (clamped to THICK_MIN..THICK_MAX) outward only:
+--- the inner face stays where it is, so nothing inside is crowded. The centre moves out by half the change; every clip
+--- plane (proper_clipping, improved_clipping, clips: local to the centre) is moved back by that shift so the plate keeps
+--- its clipped shape. The stored volumetric mesh is dropped (ACF rebuilds it from the new shape) and the armour mass
+--- scales with the thickness. Edits Ent in place (callers pass a copy). Returns the thickness change in units.
+function Ar.Thicken(ent, plate, factor)
+	factor = math.Clamp and math.Clamp(factor, Ar.THICK_MIN, Ar.THICK_MAX) or max(Ar.THICK_MIN, math.min(Ar.THICK_MAX, factor))
+	local dt, phys = ent.DT, ent.PhysicsObjects and ent.PhysicsObjects[0]
+	if not (dt and dt.PrimSIZE and phys and phys.Pos) or factor == 1 then return 0 end
+	local key = ({ "x", "y", "z" })[plate.Axis]
+	local old = dt.PrimSIZE[key]
+	local grow = old * factor - old
+	local size = { x = dt.PrimSIZE.x, y = dt.PrimSIZE.y, z = dt.PrimSIZE.z }
+	size[key] = old + grow
+	dt.PrimSIZE = Vec(size.x, size.y, size.z)
+	-- The outward direction in the plate's own frame: + or - along its thin axis.
+	local axisWorld = ({ Ar.Axes(phys.Angle or { p = 0, y = 0, r = 0 }) })[plate.Axis]
+	local sign = Dot(axisWorld, plate.Normal) >= 0 and 1 or -1
+	local shift = { x = 0, y = 0, z = 0 }
+	shift[key] = sign * grow / 2
+	local n = plate.Normal
+	phys.Pos = Vec(phys.Pos.x + n.x * grow / 2, phys.Pos.y + n.y * grow / 2, phys.Pos.z + n.z * grow / 2)
+	if ent.Pos then ent.Pos = Vec(ent.Pos.x + n.x * grow / 2, ent.Pos.y + n.y * grow / 2, ent.Pos.z + n.z * grow / 2) end
+	local mods = ent.EntityMods or {}
+	for _, clip in ipairs(mods.proper_clipping or {}) do clip[2] = clip[2] - Dot(clip[1], shift) end
+	local improved = mods.improved_clipping
+	if improved and improved.Normals and improved.Distances then
+		for i, normal in ipairs(improved.Normals) do improved.Distances[i] = improved.Distances[i] - Dot(normal, shift) end
+	end
+	for _, clip in ipairs(mods.clips or {}) do
+		if clip.n and clip.d then clip.d = clip.d - Dot(({ Ar.Axes(clip.n) })[1], shift) end
+	end
+	if mods.ACF_ArmorMesh and mods.ACF_ArmorMesh.OriginalMass then mods.ACF_ArmorMesh.OriginalMass = mods.ACF_ArmorMesh.OriginalMass * factor end
+	ent.ACF_Volumetric_Mesh = nil
+	return grow
+end
+
 return Ar
