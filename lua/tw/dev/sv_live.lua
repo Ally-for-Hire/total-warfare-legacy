@@ -2002,7 +2002,8 @@ end
 -- then ends the war and counts what it left behind (H25). Visual rows (looks, animation) need the client and are not here.
 -- -> data/tw_live/ledger.json
 Probes.ledger = function()
-	local LEDGER_WAIT, buriedValue = 45, 8
+	local restoreMinPlayers
+	local LEDGER_WAIT, buriedValue = 55, 8
 	local lines, out = {}, {}
 	local function Row(id, ok, detail)
 		local line = string.format("[TW-ledger] %s %s %s", id, ok and "PASS" or "FAIL", detail)
@@ -2026,7 +2027,10 @@ Probes.ledger = function()
 				if #examples < 4 then examples[#examples + 1] = what .. "@" .. tostring(math.floor(ent:GetPos().z)) end
 			end
 		end
-		for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then Look(ent, "fort " .. tostring(ent:GetModel())) end end
+		local now = CurTime()
+		for _, ent in ipairs(ents.GetAll()) do -- a piece still rising out of the ground (sv_fort.lua Rise) is not buried
+			if ent:GetNW2Bool("TW_Fort", false) and (ent.TW_RiseEnd or 0) <= now then Look(ent, "fort " .. tostring(ent:GetModel())) end
+		end
 		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do Look(soldier, "soldier") end
 		for _, unit in ipairs(TW.Units.All()) do if unit.Alive then Look(unit.Baseplate, "vehicle") end end
 		Row("H7/E5", total > 0 and buried == 0, string.format("%d of %d forts, soldiers and vehicles under the ground %s", buried, total, table.concat(examples, " ")))
@@ -2062,6 +2066,13 @@ Probes.ledger = function()
 				end
 			end
 		end
+		if vehicles == 0 then -- say why nothing was bought (sv_commander.lua Produce keeps the reason)
+			for _, base in ipairs(bases) do
+				local s = base.TWState or {}
+				strays[#strays + 1] = string.format("| %s: %d points, pending %s, why %s, last error %s", base:GetFactionName(), base:GetPoints(),
+					tostring(s.Pending), tostring(s.ProduceWhy), tostring(s.LastError))
+			end
+		end
 		Row("H29", vehicles > 0 and foreign == 0, string.format("%d of %d vehicles outside their faction's roster %s", foreign, vehicles, table.concat(strays, " ")))
 		-- E2: never more vehicles than the cap, each side within its share
 		local quota = TW.Quota
@@ -2073,12 +2084,16 @@ Probes.ledger = function()
 		Row("E2", used <= cap and #over == 0, string.format("%d vehicles live or queued, cap %d (tw_max_units %d); over share: %s", used, cap,
 			TW.CV.MaxUnits:GetInt(), #over > 0 and table.concat(over, ", ") or "none"))
 		-- H4 (server half): every soldier is given a weapon model to hold (drawn by the client)
-		local unarmed, count = 0, 0
+		-- A gunner on an emplacement works the nest's gun and a creature fights with its body: both hold nothing by design.
+		local unarmed, count, manning, creatures = 0, 0, 0, 0
 		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
 			count = count + 1
-			if soldier:GetNW2String("TWWep", "") == "" then unarmed = unarmed + 1 end
+			if soldier.TW_Manned then manning = manning + 1
+			elseif soldier.Arch then creatures = creatures + 1
+			elseif soldier:GetNW2String("TWWep", "") == "" then unarmed = unarmed + 1 end
 		end
-		Row("H4", count > 0 and unarmed == 0, string.format("%d of %d soldiers with no weapon model (server side only: the hands need a client capture)", unarmed, count))
+		Row("H4", count > 0 and unarmed == 0, string.format("%d of %d soldiers with no weapon model (%d manning a gun, %d creatures not counted; "
+			.. "server side only: the hands need a client capture)", unarmed, count, manning, creatures))
 		-- H22: generated vehicles' baseplates at most 1060 kg
 		local heavy, plates = {}, 0
 		for _, unit in ipairs(TW.Units.All()) do
@@ -2116,10 +2131,15 @@ Probes.ledger = function()
 			Row("H25", left == 0 and soldiersLeft == 0, string.format("%d fortifications before the war ended, %d left after; %d soldiers left", forts, left, soldiersLeft))
 			file.CreateDir("tw_live")
 			file.Write("tw_live/ledger.json", util.TableToJSON({ Map = game.GetMap(), Rows = out, Lines = lines }, true))
+			if restoreMinPlayers then RunConsoleCommand("tw_min_players", restoreMinPlayers) end
 			MsgN("[TW-ledger] done")
 		end)
 	end
 	if #TW.ActiveBases() >= 2 then Check() return end
+	-- Bases buy vehicles only with tw_min_players humans on (sv_commander.lua); a bot host is no human, so the probe's war
+	-- lowers it to 0 and puts it back when done.
+	restoreMinPlayers = TW.CV.MinPlayers:GetString()
+	RunConsoleCommand("tw_min_players", "0")
 	RunConsoleCommand("bot")
 	timer.Simple(2, function()
 		local host = player.GetBots()[1]

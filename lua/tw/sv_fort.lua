@@ -49,6 +49,7 @@ end
 -- Raises ent from F.SINK under ground to ground over F.RISE s.
 local function Rise(ent, x, y, ground)
 	local start, id = CurTime(), "TW_FortRise" .. ent:EntIndex()
+	ent.TW_RiseEnd = start + F.RISE -- still coming up until then (the ledger probe skips it)
 	local effect = EffectData()
 	effect:SetOrigin(Vector(x, y, ground))
 	effect:SetScale(1)
