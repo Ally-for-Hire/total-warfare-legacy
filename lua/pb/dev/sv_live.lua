@@ -1054,10 +1054,56 @@ end
 Probes.bases = function(ply, args)
 	local out = {}
 	for _, base in ipairs(ents.FindByClass("pb_base")) do
-		out[#out + 1] = { Faction = base:GetFactionName(), CollisionGroup = base:GetCollisionGroup(), Solid = base:GetSolid(), WorldGroup = COLLISION_GROUP_WORLD }
+		local bp = base:GetPos()
+		local near = PB.Nav and PB.Nav.Ready and PB.Nav.Nearest(bp)
+		local np = near and PB.Nav.Pos[near]
+		out[#out + 1] = { Faction = base:GetFactionName(), CollisionGroup = base:GetCollisionGroup(), Solid = base:GetSolid(), WorldGroup = COLLISION_GROUP_WORLD,
+			Pos = { math.floor(bp.x), math.floor(bp.y), math.floor(bp.z) }, NavNearest = np and { math.floor(np.x), math.floor(np.y), math.floor(np.z) } or nil }
 	end
+	local nav = PB.Nav
+	if nav and nav.Pos and nav.Count then
+		local lo, hi, zs = { 1e9, 1e9, 1e9 }, { -1e9, -1e9, -1e9 }, {}
+		for i = 1, nav.Count do
+			local p = nav.Pos[i]
+			if p then
+				lo = { math.min(lo[1], p.x), math.min(lo[2], p.y), math.min(lo[3], p.z) }
+				hi = { math.max(hi[1], p.x), math.max(hi[2], p.y), math.max(hi[3], p.z) }
+				local band = math.floor(p.z / 500) * 500
+				zs[band] = (zs[band] or 0) + 1
+			end
+		end
+		local bands = {}
+		for z, n in pairs(zs) do bands[#bands + 1] = tostring(z) .. ":" .. n end
+		out[#out + 1] = { Nav = { Source = nav.Source, Count = nav.Count, Min = lo, Max = hi, ZBands = bands } }
+	end
+	local zones = {}
+	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do local zp = zone:GetPos() zones[#zones + 1] = { math.floor(zp.x), math.floor(zp.y), math.floor(zp.z) } end
+	local wmin, wmax = game.GetWorld():GetModelBounds()
+	local spawns = {}
+	for _, cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel", "info_player_terrorist", "info_player_counterterrorist", "sky_camera" }) do
+		for _, e in ipairs(ents.FindByClass(cls)) do local sp = e:GetPos() spawns[#spawns + 1] = { cls, math.floor(sp.x), math.floor(sp.y), math.floor(sp.z) } end
+	end
+	out[#out + 1] = { Spawns = spawns, Map = game.GetMap() }
+	out[#out + 1] = { Zones = zones, WorldMin = wmin and { wmin.x, wmin.y, wmin.z }, WorldMax = wmax and { wmax.x, wmax.y, wmax.z }, MapScale = PB.MapScale }
 	file.CreateDir("pb_live")
 	file.Write("pb_live/bases.json", util.TableToJSON(out, true))
+end
+
+-- grid: what the map-start grid (whole world, top down, 3D skybox skipped) finds on a 9 x 9 sample of columns.
+Probes.grid = function()
+	local nav = PB.Nav
+	local wmin, wmax = nav.WorldBox()
+	nav.SkyBox = nav.FindSkyBox()
+	local out = { Sky = nav.SkyBox, Cols = {} }
+	for i = 0, 8 do
+		for j = 0, 8 do
+			local x, y = wmin.x + (wmax.x - wmin.x) * (i + 0.5) / 9, wmin.y + (wmax.y - wmin.y) * (j + 0.5) / 9
+			local g, why = nav.GridGround(x, y, wmax.z - 1, wmin.z + 1)
+			out.Cols[#out.Cols + 1] = { math.floor(x), math.floor(y), g and math.floor(g.z) or why }
+		end
+	end
+	file.CreateDir("pb_live")
+	file.Write("pb_live/grid.json", util.TableToJSON(out, true))
 end
 
 -- squads: each squad's order and escort, and per soldier where it is, how far its goal and leg are and its speed.
@@ -1070,7 +1116,15 @@ Probes.squads = function(ply, args)
 		for _, member in ipairs(squad.Members or {}) do
 			if IsValid(member) then
 				local memberPos = member:GetPos()
-				squadRow.Members[#squadRow.Members + 1] = { Id = member:EntIndex(), Phys = IsValid(member:GetPhysicsObject()), X = math.floor(memberPos.x), Y = math.floor(memberPos.y), Speed = math.floor(member:GetVelocity():Length2D()),
+				squadRow.Members[#squadRow.Members + 1] = { Id = member:EntIndex(), Phys = IsValid(member:GetPhysicsObject()), X = math.floor(memberPos.x), Y = math.floor(memberPos.y), Z = math.floor(memberPos.z),
+					Ground = (function() local tr = util.TraceLine({ start = memberPos + Vector(0, 0, 8000), endpos = memberPos - Vector(0, 0, 8000), mask = MASK_SOLID_BRUSHONLY }) return tr.Hit and math.floor(tr.HitPos.z) or nil end)(),
+					InWorld = util.IsInWorld(memberPos + Vector(0, 0, 40)), Under = PB.Infantry.UnderTerrain and PB.Infantry.UnderTerrain(memberPos.x, memberPos.y, memberPos.z + 16) or false,
+					LastGoodZ = member.PB_LastGood and math.floor(member.PB_LastGood.z) or nil,
+					UpTr = (function() local p0 = memberPos + Vector(0, 0, 16) local up = util.TraceLine({ start = p0, endpos = p0 + Vector(0, 0, 8000), mask = MASK_SOLID_BRUSHONLY })
+						local top = up.Hit and up.HitPos.z - 2 or p0.z + 8000
+						local down = util.TraceLine({ start = Vector(p0.x, p0.y, top), endpos = p0, mask = MASK_SOLID_BRUSHONLY })
+						return { UpHit = up.Hit, UpZ = math.floor(up.HitPos.z), UpDisp = up.DispFlags, UpTex = up.HitTexture, UpStartSolid = up.StartSolid,
+							DownHit = down.Hit, DownZ = math.floor(down.HitPos.z), DownDisp = down.DispFlags, DownTex = down.HitTexture, DownStartSolid = down.StartSolid, DownAllSolid = down.AllSolid } end)(), Speed = math.floor(member:GetVelocity():Length2D()),
 					Goal = member.Goal and math.floor(memberPos:Distance(member.Goal)) or nil, Leg = member.PB_Leg and math.floor(memberPos:Distance(member.PB_Leg)) or nil,
 					Enemy = IsValid(member.Enemy) and member.Enemy:GetClass() or nil, AT = member.PB_AT or nil, ATAmmo = member.PB_ATAmmo,
 					Fake = member.WalkD ~= nil, Unseen = member.PB_Far or false }

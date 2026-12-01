@@ -19,8 +19,7 @@ return function(check, root)
 	PB.War = saved
 	local f = io.open(root .. "lua/pb/sv_intel.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Intel.HotValue(z)", 1, true) ~= nil, "hot zone: the general's world picture carries it")
-	-- The holder's extra slot (sv_quota.lua): one vehicle over its cap and its fair share while it holds the hot zone and
-	-- the global cap has room; pb_max_units is never passed.
+	-- No extra slot for the holder (sv_quota.lua): the vehicle cap is split evenly whoever holds the hot zone.
 	local q = PB.Quota
 	local sv = { AB = PB.ActiveBases, Gov = PB.Gov, All = PB.Units.All, War = PB.War, V = PB.Vehicles }
 	local function mk(n) return { N = n, GetBaseActive = function() return true end, GetUnitCount = function(b) return b.N end, GetMaxUnits = function() return 8 end } end
@@ -40,10 +39,8 @@ return function(check, root)
 	local full = q.AtCap(ba, 3)
 	bb.N = 1
 	local other = q.AtCap(bb, 1)
-	check(plainCap and plainNow == 2 and not hotCap and hotNow == 3 and full and other,
-		"hot zone: its holder may field one vehicle over its share while the global cap has room; then nobody buys")
-	ba.N, bb.N = 2, 2
-	check(q.AtCap(ba, 2) and q.CapNow(ba, 2) == 2, "hot zone: at the global cap the hot slot gives nothing (pb_max_units is never passed)")
+	check(plainCap and plainNow == 2 and hotCap and hotNow == 2 and full and other,
+		"hot zone: its holder fields no vehicle over its share")
 	PB.ActiveBases, PB.Gov, PB.Units.All, PB.War, PB.Vehicles = sv.AB, sv.Gov, sv.All, sv.War, sv.V
 	if PB.Vehicles then PB.Vehicles.Queue = savedQueue end
 	f = io.open(root .. "lua/pb/sh_config.lua", "rb") s = f:read("*a") f:close()

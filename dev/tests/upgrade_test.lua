@@ -22,11 +22,8 @@ return function(check, root)
 	check(q.Victim(mine, now, price, far, 9e6, 600 / q.UPGRADE_GAIN) == mine[2], "upgrade: never a player-inserted vehicle")
 	local f = io.open(root .. "lua/pb/sv_commander.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Reassign(base, s, mine, now, r)", 1, true) ~= nil and not s:find("UPGRADE_EVERY", 1, true), "upgrade: one slot rule with yield and trade, on no timer")
-	check(type(q.OwnSlot) == "function" and q.OwnSlot(2, 4, 2) and not q.OwnSlot(3, 4, 2) and q.OwnSlot(5, 4, 1),
-		"upgrade: only a slot within the fair share is the base's own (live: one over its share upgraded and the rival took the slot)")
-	check(q.OwnSlot(3, 4, 2, 1) and not q.OwnSlot(4, 4, 2, 1),
-		"upgrade: the hot zone's extra slot is the holder's own (live: Crimson held 3 of a share of 2 at 2500 supply, never upgraded)")
-	check(s:find("Quota.OwnSlot(#mine, Quota.GlobalCap(), #PB.ActiveBases(), Quota.HotBonus(base))", 1, true) ~= nil, "upgrade: the commander upgrades only its own slot")
+	check(s:find("if over then why = \"yield\"", 1, true) ~= nil,
+		"upgrade: a base over its share hands the slot back instead of upgrading it (live: one over its share upgraded and the rival took the slot)")
 	check(type(q.UpgradeOptions) == "function", "upgrade: Quota.UpgradeOptions exists")
 	if type(q.UpgradeOptions) ~= "function" then return end
 	local opts = { { P = 150 }, { P = 300 }, { P = 450 } }

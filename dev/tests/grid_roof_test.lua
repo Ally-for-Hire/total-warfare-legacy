@@ -23,6 +23,18 @@ return function(check, root)
 	util.PointContents = function() return 0 end
 	local q = nav.GridGround(10, 20, 2000, -4000, World)
 	check(q ~= nil and math.abs(q.z) < 1, "grid roof: an ordinary trace is unchanged")
+	-- A 3D skybox room over the map (Nav.SkyBox): its floor at z 1500 is no ground; the column goes on to the ground.
+	local function Sky(t)
+		local o, sz = t.output, t.start.z
+		o.StartSolid, o.HitSky, o.Hit, o.HitNormal = false, false, true, Vector(0, 0, 1)
+		o.HitPos = Vector(t.start.x, t.start.y, sz > 1500 and 1500 or 0)
+	end
+	nav.SkyBox = { MinX = -100, MaxX = 100, MinY = -100, MaxY = 100, MinZ = 1400, MaxZ = 1800 }
+	local under = nav.GridGround(10, 20, 2000, -4000, Sky)
+	local beside = nav.GridGround(500, 20, 2000, -4000, Sky)
+	nav.SkyBox = nil
+	check(under ~= nil and math.abs(under.z) < 1, "grid roof: the 3D skybox's floor is no ground; the ground under it is")
+	check(beside ~= nil and math.abs(beside.z - 1500) < 1, "grid roof: ground outside the skybox box is unchanged")
 	local steep = function(t) local o = t.output o.StartSolid, o.HitSky, o.Hit = false, false, true o.HitPos, o.HitNormal = Vector(0, 0, 0), Vector(0.7, 0, 0.7) end
 	check(nav.GridGround(0, 0, 100, -100, steep) == nil, "grid roof: steep ground is still no node")
 	util.PointContents = function(p) return 32 end

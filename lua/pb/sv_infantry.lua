@@ -380,7 +380,7 @@ end
 -- those squads (governor-scaled). Three soldiers cost the server far less than one vehicle.
 Inf.WAR_SQUADS_PER_SLOT, Inf.WAR_MAX_SQUADS, Inf.WAR_DEFAULT_UNITS = 2, 8, 4
 
---- Vehicle slots a base cannot fill: its fair share of the global cap (pb_max_units 0: of WAR_DEFAULT_UNITS), bounded
+--- Vehicle slots a base cannot fill: its share of the global cap (pb_max_units 0: of WAR_DEFAULT_UNITS), bounded
 --- by its own cap, minus what it fields; 0 while it has a usable roster.
 function Inf.WarSlots(starved, own, global, baseCount, baseMax)
 	if not starved then return 0 end

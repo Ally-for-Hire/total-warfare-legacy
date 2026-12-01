@@ -320,8 +320,9 @@ end
 
 -- Source 3: procedural grid ----------------------------------------------------------------------
 
--- The grid covers the box around every base plus GRID_MARGIN (at least GRID_MIN_REACH from its middle, ~25k u square
--- for one base); past GRID_HALF_MAX samples per side the spacing grows instead, so a map-wide war stays one budgeted job.
+-- The grid covers the whole map (the world's box) and the box around every base plus GRID_MARGIN (at least
+-- GRID_MIN_REACH from its middle); past GRID_HALF_MAX samples per side the spacing grows instead, so a map-wide war
+-- stays one budgeted job.
 local GRID_SPACING, GRID_MIN_REACH, GRID_MARGIN, GRID_HALF_MAX = 420, 12600, 6000, 75
 local HULL_MINS, HULL_MAXS = Vector(-44, -44, 0), Vector(44, 44, 48)
 
@@ -433,7 +434,11 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		-- A trace that starts inside a brush and leaves it (FractionLeftSolid) has already landed on what is under it:
 		-- a sky brush hundreds of units thick is passed in one trace, not GRID_ROOF_SKIP at a time.
 		local solidAbove = bit.band(contents, CONTENTS_SOLID) ~= 0
-		if solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
+		local sky = Nav.SkyBox
+		if sky and x >= sky.MinX and x <= sky.MaxX and y >= sky.MinY and y <= sky.MaxY and hz >= sky.MinZ and hz <= sky.MaxZ then
+			z = sky.MinZ - 1 -- the 3D skybox room (Nav.FindSkyBox) can sit over the map: its floor is no ground
+			if z <= bottom then break end
+		elseif solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
 			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
 		elseif GgOut.HitSky then
@@ -587,6 +592,29 @@ function Nav.GridRefine(halfExtent, spacing, inPieces)
 	return reach, fine
 end
 
+--- The world's bounding box (mins, maxs), or nil.
+function Nav.WorldBox()
+	local world = game.GetWorld and game.GetWorld()
+	if not (world and world.GetModelBounds) then return nil end
+	local ok, mins, maxs = pcall(world.GetModelBounds, world)
+	if ok and mins and maxs and maxs.x > mins.x and maxs.y > mins.y then return mins, maxs end
+end
+
+--- The 3D skybox room around the map's sky_camera as a box { MinX, MaxX, MinY, MaxY, MinZ, MaxZ }, or nil: a trace
+--- from the camera along each axis finds its walls.
+function Nav.FindSkyBox()
+	local cam = ents.FindByClass("sky_camera")[1]
+	if not IsValid(cam) then return nil end
+	local p, out = cam:GetPos(), {}
+	local function Wall(dx, dy, dz)
+		util_TraceLine({ start = p, endpos = p + Vector(dx, dy, dz) * 32768, mask = MASK_SOLID_BRUSHONLY, output = out })
+		return out.HitPos
+	end
+	local pad = 64
+	return { MinX = Wall(-1, 0, 0).x - pad, MaxX = Wall(1, 0, 0).x + pad, MinY = Wall(0, -1, 0).y - pad, MaxY = Wall(0, 1, 0).y + pad,
+		MinZ = Wall(0, 0, -1).z - pad, MaxZ = Wall(0, 0, 1).z + pad }
+end
+
 local function BuildFromGrid()
 	local centers, src = GridCenters()
 	Nav.FootOnly = false
@@ -596,10 +624,19 @@ local function BuildFromGrid()
 		minX, maxX, minY, maxY = math.min(minX, c.x), math.max(maxX, c.x), math.min(minY, c.y), math.max(maxY, c.y)
 		minZ, maxZ = math.min(minZ, c.z), math.max(maxZ, c.z)
 	end
-	local mid = Vector((minX + maxX) / 2, (minY + maxY) / 2, 0)
-	local reach = math.max(GRID_MIN_REACH, math.max(maxX - minX, maxY - minY) / 2 + GRID_MARGIN)
-	local spacing = math.max(GRID_SPACING, math.ceil(reach / GRID_HALF_MAX))
 	local top, bottom = maxZ + 2500, minZ - 4000
+	minX, maxX, minY, maxY = minX - GRID_MARGIN, maxX + GRID_MARGIN, minY - GRID_MARGIN, maxY + GRID_MARGIN
+	local wmin, wmax = Nav.WorldBox()
+	if wmin then
+		minX, maxX, minY, maxY = math.min(minX, wmin.x), math.max(maxX, wmax.x), math.min(minY, wmin.y), math.max(maxY, wmax.y)
+		-- Before any base the centers' height says nothing (player spawns can be in a room under the map): the columns
+		-- run from the world's top to its bottom, so the open ground on top is found.
+		if src ~= "bases" then top, bottom = wmax.z - 1, wmin.z + 1 end
+	end
+	Nav.SkyBox = Nav.FindSkyBox()
+	local mid = Vector((minX + maxX) / 2, (minY + maxY) / 2, 0)
+	local reach = math.max(GRID_MIN_REACH, math.max(maxX - minX, maxY - minY) / 2)
+	local spacing = math.max(GRID_SPACING, math.ceil(reach / GRID_HALF_MAX))
 	local fails
 
 	-- One grid: samples every Spacing over Half cells each way from Mid, linked (Foot: with a soldier's box). Returns
@@ -750,7 +787,21 @@ end
 -- without spawn spots or routes, and node graphs that are mostly islands (largest connected piece under MIN_MAIN_SHARE
 -- of the nodes; gm_freespace_09_extended: 909 nodes in ~470 pieces, a base 14.8k u from any node) give no routes
 -- across the map. Either way the grid, which is sized to cover every base, is used instead.
-local COVER_DIST, MIN_MAIN_SHARE = 1500, 0.4
+-- Before any base, a graph must span at least MIN_MAP_SHARE of the world's floor plan (gm_desertdriving_2017: the
+-- navmesh covers only the spawn room under the map, about 7%, and every war and soldier was placed in it).
+local COVER_DIST, MIN_MAIN_SHARE, MIN_MAP_SHARE = 1500, 0.4, 0.15
+
+--- The share of the world's floor plan (x-y box) that G's nodes span; 1 when the world has no box.
+function Nav.MapShare(g)
+	local wmin, wmax = Nav.WorldBox()
+	if not wmin or g.Count == 0 then return wmin and 0 or 1 end
+	local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
+	for n = 1, g.Count do
+		local q = g.Pos[n]
+		x0, x1, y0, y1 = math.min(x0, q.x), math.max(x1, q.x), math.min(y0, q.y), math.max(y1, q.y)
+	end
+	return (x1 - x0) * (y1 - y0) / ((wmax.x - wmin.x) * (wmax.y - wmin.y))
+end
 
 local function LargestShare(g)
 	local _, n, sizes = Graph.Label(g.Adj, g.Count, nil, Yield)
@@ -773,7 +824,7 @@ local function UncoveredDist(g, bases)
 	end
 end
 
-local function Skip(source, why) print(string.format("[PB] Nav: %s not used (%s); PB's own grid covers the bases instead", source, why)) end
+local function Skip(source, why) print(string.format("[PB] Nav: %s not used (%s); PB's own grid covers the map instead", source, why)) end
 
 local SOURCES, Warned = { auto = true, navmesh = true, ain = true, grid = true }, nil
 --- The pb_nav_source to build from: a value that is not a source warns once (per value) and builds as auto.
@@ -801,6 +852,10 @@ function Nav.Build(force)
 			g = BuildFromNavmesh()
 			local far = g and forced == "auto" and UncoveredDist(g, bases)
 			if far then Skip("navmesh", string.format("a base is %d u from it", far)) g = nil end
+			local share = g and forced == "auto" and #bases == 0 and Nav.MapShare(g)
+			if share and share < MIN_MAP_SHARE then
+				Skip("navmesh", string.format("it spans %d%% of the map", math.floor(share * 100))) g = nil
+			end
 			if g then return Finalize(g, "navmesh") end
 		end
 		if forced == "auto" or forced == "ain" then
@@ -812,6 +867,9 @@ function Nav.Build(force)
 					g = nil
 				elseif far then
 					Skip("ai nodes", string.format("a base is %d u from any node", far))
+					g = nil
+				elseif #bases == 0 and Nav.MapShare(g) < MIN_MAP_SHARE then
+					Skip("ai nodes", string.format("they span %d%% of the map", math.floor(Nav.MapShare(g) * 100)))
 					g = nil
 				end
 			end

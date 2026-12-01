@@ -57,7 +57,7 @@ the first minute of the next session.
   fallback, fire support, scouting, formations. Ground it paid for is read from the field (`PB.Field`).
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
-- **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, the war-size global cap, fair share); the commander's
+- **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, the war-size global cap, an even share of it); the commander's
   purchases and the general's "at cap" both use `PB.Quota.AtCap`.
 - **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,
   counters), saved per map.
