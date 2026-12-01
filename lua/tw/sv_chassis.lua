@@ -66,6 +66,7 @@ local TANK_LOAD = 40 -- rounds a tank stows, about a modern MBT's (Abrams 40-42,
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
 local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
+local BREECH_IN = 4 -- the gun's origin at least this far behind the turret's front (Chassis.Armament)
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
 local BOX_LENGTH = 24 -- a gun-mounted box's length along its rounds, inches at most
 local CM_PER_INCH = 2.54
@@ -93,6 +94,10 @@ local CVT_RATING, GEARBOX_SCALE_MAX = 700 * 0.95 ^ 2, 3
 -- the CVT holds the engine in this share of its idle-to-limit range, around peak power
 local BAND_LOW, BAND_HIGH = 0.55, 0.93
 local FINAL_DRIVE, FINAL_RPM = 0.1, 3380 -- the public IFV's CVT times its side boxes, at its engine's top of band
+-- reverse: a fixed gear at this share of the forward top ratio, slow with the torque to back out of a firing position
+-- (a reverse at the top ratio, as the public IFV's, crawls off the line)
+local REVERSE_RATIO = 0.3
+Chassis.REVERSE_RATIO = REVERSE_RATIO
 local FUEL_LENGTH = 40
 local FUEL_WIDTH_MAX, FUEL_HEIGHT = 12, 24
 local CONTAINER_MIN = 6 -- ACF's smallest fuel tank side
@@ -116,13 +121,33 @@ end
 
 --- The crew of a layout (Layout.Parts): { { role, pos, inTurret } }, each seated on its seat's floor at the seat's
 --- middle, in the dupe's frame; inTurret crew turn with the turret.
-function Chassis.Crew(parts)
+-- ACF's seated crew models, tallest first: model id, its model, and the headroom it needs above its seat (its mouth,
+-- ACF crew_models.lua MouthOffsetL, plus a head). A crew member takes the tallest that fits under the roof above the
+-- seat, so nobody sticks out of a low turret; a cramped seat costs ACF ergonomics (gunner 1, 0.85, 0.65).
+Chassis.SEATED = {
+	{ id = "Sitting", model = "models/chairs_playerstart/sitpose.mdl", head = 50 },
+	{ id = "Sitting_Medium", model = "models/acf/core/c_seated_m.mdl", head = 41 },
+	{ id = "Sitting_Small", model = "models/acf/core/c_seated_s.mdl", head = 29 },
+}
+
+--- The seated model for a seat with this much headroom (the smallest when even that does not fit).
+function Chassis.SeatedFor(headroom)
+	for _, seated in ipairs(Chassis.SEATED) do if headroom >= seated.head then return seated end end
+	return Chassis.SEATED[#Chassis.SEATED]
+end
+
+--- The crew from the layout's seats: { role, pos, inTurret, seated } (seated: Chassis.SEATED entry for the roof above;
+--- without a shape, the full-size model).
+function Chassis.Crew(parts, shape)
 	local crew = {}
 	for _, part in ipairs(parts or {}) do
 		local role = CREW_ROLES[part.name]
 		if role then
 			local seat = { x = (part.min.x + part.max.x) / 2, y = part.min.y, z = (part.min.z + part.max.z) / 2 }
-			crew[#crew + 1] = { role = role, pos = TW.Slabs.ToDupe(seat), inTurret = part.inTurret == true }
+			local inTurret = part.inTurret == true
+			local roof = shape and (inTurret and shape.TurY + shape.T.h or shape.Hy)
+			crew[#crew + 1] = { role = role, pos = TW.Slabs.ToDupe(seat), inTurret = inTurret,
+				seated = roof and Chassis.SeatedFor(roof - seat.y) or Chassis.SEATED[1] }
 		end
 	end
 	return crew
@@ -135,10 +160,14 @@ function Chassis.Engine(class, tier)
 	return ENGINES[(tier or 1) >= 2 and "bigV8" or "v12"]
 end
 
--- The CVT's scale: the smallest that carries the engine's torque, in ACF's steps of 0.05.
-local function GearboxScale(engine)
-	return min(GEARBOX_SCALE_MAX, math.max(1, math.ceil((engine.torque / CVT_RATING) ^ (1 / 3) * 20 + 0.1) / 20))
+-- The CVT's scale: the smallest that carries TORQUE_MARGIN times the engine's peak torque (ACF caps what a gearbox passes
+-- at its rating: a box sized to the bare peak throttles the engine), in ACF's steps of 0.05.
+local TORQUE_MARGIN = 1.3
+Chassis.TORQUE_MARGIN, Chassis.CVT_RATING = TORQUE_MARGIN, CVT_RATING
+function Chassis.GearboxScale(engine)
+	return min(GEARBOX_SCALE_MAX, math.max(1, math.ceil((TORQUE_MARGIN * engine.torque / CVT_RATING) ^ (1 / 3) * 20 + 0.1) / 20))
 end
+local GearboxScale = Chassis.GearboxScale
 
 --- The drivetrain in a layout's powerpack (Layout.Parts) for an engine (Chassis.Engine, else the IFV's): { forward,
 --- engine = { pos, kind }, gearbox = { pos, scale }, fuel = { { pos, length, width, height } } } in the dupe's frame, the
@@ -232,7 +261,10 @@ function Chassis.Armament(parts, shape, class, tier)
 	local caliber = gun.calibers[(tier or 0) + 1] or gun.calibers[#gun.calibers]
 	local pivot = TW.Style.GunPivot(shape)
 	local muzzleZ = shape.T.zf + BARREL_START + shape.barrel
-	local gunAt = { x = pivot.x, y = pivot.y, z = muzzleZ - gun.muzzle * caliber / gun.base }
+	-- the muzzle at the drawn barrel's end, but never with the gun ahead of BREECH_IN behind the turret front: its breech
+	-- stays inside with the crew, whose line to it (ACF crew_breech_los) would otherwise cross the front armour. The muzzle
+	-- may then sit inside the drawn barrel, which is only drawn.
+	local gunAt = { x = pivot.x, y = pivot.y, z = min(muzzleZ - gun.muzzle * caliber / gun.base, shape.T.zf - BREECH_IN) }
 	local rack
 	for _, part in ipairs(parts or {}) do
 		if part.name == "ammo" or part.name == "carousel" then rack = part end
@@ -306,7 +338,7 @@ end
 --- The chassis of a shape (Style.Shape) with roadWheels a side, in the dupe's frame:
 --- { plate = { pos, length, width, thickness }, wheels = { { pos, radius, mass } }, track = { tanktracktool fields },
 --- ring = { pos, size, motor = { pos, size, teeth } }, trunnion = { pos, size, motor }, gyro = { pos } or nil,
---- crew = Chassis.Crew(parts), drive = Chassis.Drivetrain(parts, shape) }.
+--- crew = Chassis.Crew(parts, shape), drive = Chassis.Drivetrain(parts, shape) }.
 --- The baseplate is the hull's floor: its top is the flat bottom, as long and wide as that bottom. tier (default 2)
 --- decides the gyro; parts (Layout.Parts of the shape) seat the crew.
 -- How far the gun dips before its breech meets the turret roof: why a low turret depresses its gun less (degrees, negative).
@@ -383,7 +415,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 			teeth = GUN_MOTOR_TEETH },
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil
-	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts),
+	return { plate = plate, wheels = wheels, track = track, ring = ring, trunnion = trunnion, gyro = gyro, crew = Chassis.Crew(parts, shape),
 		drive = drive, armament = armament }
 end
 
@@ -508,10 +540,10 @@ end
 local function Crew(member, parentId, targets)
 	return {
 		Class = "acf_crew",
-		Model = "models/chairs_playerstart/sitpose.mdl",
+		Model = (member.seated or Chassis.SEATED[1]).model,
 		PhysicsObjects = Physics(Vec(member.pos), Angle(0, 0, 0)),
 		ACF_UserData = {
-			CrewTypeID = member.role, CrewModelID = "Sitting", CrewPoseID = "", CrewPriority = 1,
+			CrewTypeID = member.role, CrewModelID = (member.seated or Chassis.SEATED[1]).id, CrewPoseID = "", CrewPriority = 1,
 			ReplaceOthers = true, ReplaceSelf = true, ReplacedOnlyLower = false, UseAnimation = false,
 			CrewPlayerModel = "models/player/dod_german.mdl", CrewPlayerModelBodygroups = "", CrewPlayerModelSkin = 0,
 			Targets = targets,
@@ -523,7 +555,7 @@ end
 
 -- The drivetrain's entities, appended to entities: engine -> CVT -> wheels (dupe ids), and the fuel tanks, which the
 -- engine finds through their shared parent (the baseplate). Returns the CVT's dupe id. The CVT is the public IFV's (gear 1 forward at the CVT's
--- own ratio, gear 2 reverse) with that IFV's overall ratio (its CVT times its side boxes' 0.1) as the final drive.
+-- own ratio, gear 2 reverse at REVERSE_RATIO) with that IFV's overall ratio (its CVT times its side boxes' 0.1) as the final drive.
 local function AddDrivetrain(entities, drive, wheelIds)
 	local facing = drive.forward and SOUTH or NORTH -- the engine's output end and the gearbox's input toward each other
 	-- ACF signs wheel torque by the gearbox's right, so the two facings turn the wheels opposite ways: a gearbox facing
@@ -535,7 +567,7 @@ local function AddDrivetrain(entities, drive, wheelIds)
 	local finalDrive = FINAL_DRIVE * FINAL_RPM / maxRPM -- the same top speed from any engine's band
 	entities[#entities + 1] = Component("acf_gearbox", "models/engines/transaxial_s.mdl", drive.gearbox.pos, facing, {
 		Gearbox = { Type = "ACF.Gearboxes.CVT-T", Data = {} }, GearboxScale = drive.gearbox.scale, GearboxRealisticRatio = true, GearAmount = 2,
-		Gears = { 0.01, -1 }, Reverse = -1, ShiftPoints = {}, FinalDrive = drive.forward and -finalDrive or finalDrive,
+		Gears = { 0.01, -REVERSE_RATIO }, Reverse = -REVERSE_RATIO, ShiftPoints = {}, FinalDrive = drive.forward and -finalDrive or finalDrive,
 		MinRPM = math.floor(minRPM), MaxRPM = math.floor(maxRPM), DualClutch = true, Wheels = wheelIds }, 1)
 	local gearboxId = #entities
 	entities[#entities + 1] = Component("acf_engine", engine.model, drive.engine.pos, facing,

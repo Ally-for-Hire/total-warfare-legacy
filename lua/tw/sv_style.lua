@@ -527,7 +527,15 @@ function Style.Shape(g, tier)
 	local mantletBody = tier >= 1 and not g.remote and not g.twin
 	if mantletBody then
 		local gunY = turBottom + h * GUN_HEIGHT
-		Vol("mantlet", frontZ - 2, frontZ - 2 + MANTLET_DEPTH, 0, mantlet / 2, gunY - h * MANTLET_HALF_HEIGHT, gunY + h * MANTLET_HALF_HEIGHT)
+		-- a raked turret face lies behind its front edge at the gun's height: the block reaches back into that face, so it
+		-- never stands off in front of the turret
+		local face = frontZ
+		for z = frontZ, rearZ, -0.5 do
+			local sec = Style.SectionAt(tur, z)
+			local half = sec and Style.TurretHalf(sec, gunY)
+			if half and half > 1 then face = z break end
+		end
+		Vol("mantlet", min(frontZ, face) - 2, frontZ - 2 + MANTLET_DEPTH, 0, mantlet / 2, gunY - h * MANTLET_HALF_HEIGHT, gunY + h * MANTLET_HALF_HEIGHT)
 	end
 	if g.twin then -- twin guns either side of the turret ride in pods built onto its sides (Gepard), not in the air
 		local inner = math.huge

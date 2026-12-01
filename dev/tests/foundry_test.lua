@@ -121,6 +121,51 @@ return function(check, root)
 		and commander:find('V.Role(entry) ~= "Logistics"', 1, true),
 		"logistics: each faction's works include a supply carrier with a cargo box, of a type the bases never buy to fight")
 
+	if style and TW.Layout and TW.Chassis and TW.Chassis.SeatedFor then -- the crew fit and see the breech; the mantlet joins the turret
+		local detached, outTop, ahead, models = 0, 0, 0, {}
+		for _, works in pairs(foundry.STYLES) do
+			for seed = 1, 12 do
+				for _, class in ipairs({ "tank", "ifv", "spg" }) do
+					local g = TW.Layout.Fit(style.Vehicle(seed * 37, { class = class, schools = works.Schools, form = works.Form, tier = works.Tier }), 2)
+					local shape = style.Shape(g, 2)
+					local parts = TW.Layout.Parts(g, shape)
+					for _, vol in ipairs(shape.vols) do
+						if vol.name == "mantlet" then
+							local sec = style.SectionAt(shape.tur, vol.z0 + 1)
+							local half = sec and style.TurretHalf(sec, (vol.y0 + vol.y1) / 2)
+							if not (half and half > 1) then detached = detached + 1 end
+						end
+					end
+					for _, member in ipairs(TW.Chassis.Crew(parts, shape)) do
+						local roof = member.inTurret and shape.TurY + shape.T.h or shape.Hy
+						local floor = member.pos.z -- dupe frame: z up
+						models[member.seated.id] = (models[member.seated.id] or 0) + 1
+						if member.seated ~= TW.Chassis.SEATED[#TW.Chassis.SEATED] and floor + member.seated.head > roof + 1e-6 then outTop = outTop + 1 end
+					end
+					local arms = TW.Chassis.Armament(parts, shape, class, works.Tier)
+					if arms and arms.pos.y > shape.T.zf then ahead = ahead + 1 end
+				end
+			end
+		end
+		check(detached == 0 and outTop == 0 and ahead == 0, string.format(
+			"crew and mantlet: the mantlet reaches into the turret face (%d off), every crew head under its roof (%d off), the gun's breech inside the turret (%d off)",
+			detached, outTop, ahead))
+	end
+
+	local chassis = TW.Chassis
+	if chassis and chassis.GearboxScale and chassis.Engine then -- the gearbox carries the engine with room to spare; reverse has torque
+		local short = 0
+		for _, class in ipairs({ "tank", "ifv", "apc" }) do
+			for tier = 0, 3 do
+				local engine = chassis.Engine(class, tier)
+				local scale = chassis.GearboxScale(engine)
+				local rating = math.floor(chassis.CVT_RATING * scale ^ 3 / 10) * 10 -- ACF.GetGearboxStats
+				if rating < chassis.TORQUE_MARGIN * engine.torque - 10 then short = short + 1 end
+			end
+		end
+		check(short == 0 and chassis.REVERSE_RATIO < 0.5, "drivetrain: every gearbox is rated past its engine's peak torque with margin, and reverse is geared low (" .. short .. " short)")
+	end
+
 	if TW.Chassis and TW.Layout and TW.Plates and TW.Slabs and TW.Kit and file and file.Read then -- the chassis reads its track template from the game (checked live)
 		local recipe = tank.Generated
 		local dupe, why = foundry.Dupe(recipe)
