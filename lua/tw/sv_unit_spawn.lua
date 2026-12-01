@@ -158,7 +158,7 @@ function Unit:Activate(now)
 	self.Baseplate = TW.ACFLink(ctrlTable, "Baseplate")
 
 	-- We are the driver: make sure the AIO is allowed to drive, aim and shoot.
-	ctrl:SetDisableMobility(false)
+	ctrl:SetDisableMobility(self.Static == true) -- an emplacement never drives (sv_emplace.lua)
 	ctrl:SetDisableFiring(false)
 	ctrl:SetDisableAIOCam(false)
 
@@ -205,7 +205,7 @@ function Unit:Activate(now)
 	local half = math_min(self.Footprint * 0.5, 120) -- waypoint shortcuts are checked for the real hull width
 	self.ShortMins, self.ShortMaxs = Vector(-half, -half, 0), Vector(half, half, 40)
 	if IsValid(self.Base) then Units.LastRelease[self.Base] = now end
-	self.TestUntil, self.TestStage, self.TestPos, self.TestYaw = now + DRIVE_TEST, 0, self.Pos, self.Baseplate:GetAngles().y
+	if not self.Static then self.TestUntil, self.TestStage, self.TestPos, self.TestYaw = now + DRIVE_TEST, 0, self.Pos, self.Baseplate:GetAngles().y end
 	self.Vel = self.Baseplate:GetVelocity()
 	hook.Run("TW_UnitReady", self)
 end

@@ -88,3 +88,5 @@ Never change the owner's settings or addons from here; read, report, fix PB.
 
 `report.json` `Counters.TurnChanges` / `ThrottleChanges`: every change of a vehicle's turn or throttle command since load
 (two reports a known time apart give presses per vehicle-minute: the wiggle measure).
+
+`tw_live_report works [class|shot|clean]`: the foundry's vehicles of one class (tank, ifv, apc, spg, aa) side by side, captured from the first player's view to the client's data/tw_shots; wait about 20 s and use `works shot` for a capture after the meshes have streamed. Probes are called as (ply, args): args[2] is the first word after the probe name.

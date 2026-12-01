@@ -179,7 +179,22 @@ not installed are skipped, so one faction file works on every server.
 
 Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]` makes and saves one from an
 infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
-`tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts.
+`tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts. A taken id is refused
+(never overwrites a shipped or shared faction); change one with `tw_faction_set <id> <name|look|doctrine|color> <value>`, see it with
+`tw_faction_show <id>`, take a row out with `tw_faction_remove <id> <provider> <entry>`. In the menu the **Factions** page does
+all of this: make, name, look, doctrine, colour, and add any soldier kind or spawn-menu NPC with a role.
+
+**Doctrines** (`lua/tw/sh_doctrine.lua`) decide how the whole faction fights, not just its general: `standard` (masses,
+keeps a reserve), `guerrilla` (raids, few posts, little cover), `swarm` (spreads everywhere, digs nothing, never falls
+back), `fortress` (fortifies every cell it holds, pushes only when sure) and `blitz` (expands fast, attacks early,
+builds little). Each profile sets the general's doctrine, how many forward posts it keeps, how much it fortifies, how
+many squads raid, when it launches an offensive, whether it makes a last stand, and the emplacements (`Nests`: `mg`,
+`mortar`, `dupe`, in build order, repeats allowed; `dupe` pastes a vehicle-library dupe with no engine and mobility
+'Other', such as ACF's bundled mortar emplacement, as a static unit that takes one of the map's vehicle slots) each forward post digs in once its cover is complete (`lua/tw/sv_emplace.lua`;
+a garrison soldier mans each one). Add a profile there to add a doctrine; add a kind to `Em.KINDS` to add an emplacement.
+A side that has seen hostile aircraft near its HQ or a post in the last ten minutes builds a SAM site (`aa`) first at
+each post, whatever its doctrine lists (a doctrine with no emplacements, a horde, builds none). Emplacements are built
+and rebuilt only while a work crew of the side stands at the post, as with its cover.
 
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
@@ -189,6 +204,12 @@ dupes, or your own saved vehicles (an old clan's pack against another's). A base
 are bought even when switched off in the vehicle menu (naming them is the choice); ones TW cannot drive (boats, emplacements,
 aircraft) are not, and `tw_faction_vehicles` says how many of the matches are drivable. `tw_debug_base` prints why a base's
 last vehicle pass bought nothing ("general wants infantry", "nothing in its roster (unsupported 4, ...)", "saving for ...").
+
+**A faction's own emplacements.** A row with role `static` names a dupe the faction's forward posts dig in as a gun
+emplacement (`lua/tw/sv_emplace.lua`): any library dupe, your own included, even a tank, which then never drives. It is
+never bought to drive, it is built first, and a faction that names one builds it whatever its doctrine lists. Quote a
+library id in the console, because the console splits words at `:`:
+`tw_faction_add resistance acf "acf:y-2_series/y-266_g" static`.
 
 A clan war, all from the console (ACF's bundled packs are afloorida_fazel, bathroom_pass, norinco_ground, pack-a-punch,
 y-2_series; your own saved dupes work the same way by name or path). Give each clan its crews' look with `Troops.Models`
@@ -240,3 +261,21 @@ base on a survival map and its squads clear the horde around it. Dev check: `tw_
 The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
 the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger
 (`sv_ledger.lua`); never hand-balance a unit.
+
+### Clans from dupe packs and player models
+
+A faction may set `Doctrine = "arsenal"`: its doctrine is then read from the vehicles it fields (mostly light vehicles: blitz;
+mostly SPGs: fortress; else standard; `sh_doctrine.lua` `D.FromTypes`), again every 30 s as packs grow. An `acf` roster row
+naming a pack (its folder or pack name) gives every vehicle in that pack, including dupes added to it later.
+`Requires = "acf"` keeps a faction off new bases while that provider is not installed. `Troops.Models` may name any model:
+the soldier plays HL2 NPC animations when the model has them and the player (HL2MP) set otherwise, so player models from
+Counter-Strike or the workshop work. `lua/tw/sv_acf_clans.lua` (OPFOR and BLUFOR) is the worked example.
+
+### A faction's own generated vehicles
+
+`lua/tw/sv_foundry.lua` builds vehicles in a faction's style with the procedural generator (dev/docs/VEHICLE_GEN.md) and puts
+them in the vehicle library under the pack `works_<id>`; the faction's roster gets that pack. Shipped styles: Combine,
+Civil Protection, Resistance (`Foundry.STYLES`). A faction file sets its own with `Works = { Schools = { "slab", "dome" },
+Bias = "protection", Tier = 2, Classes = { "tank", "ifv" }, Livery = "woodland" }` (schools: `Style.SCHOOLS`; bias:
+protection, mobility or firepower; tier 0-3; classes tank, ifv, apc, spg, aa; liveries `Look.LIVERIES`), or `Works = false`
+to field the library instead. The vehicles are built from fixed seeds each map, never saved as files.

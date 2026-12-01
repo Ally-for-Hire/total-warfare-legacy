@@ -18,6 +18,9 @@ local ENGINE_W, ENGINE_H, ENGINE_D = 64, 38, 62  -- rear powerpack: engine and t
 local NOSE_W, NOSE_D = 48, 80              -- a front powerpack is narrower and longer (the driver sits beside it)
 local BREECH_W, BREECH_H = 16, 14
 local BREECH_OF_GUN, RECOIL_OF_GUN = 0.16, 0.06 -- breech length and recoil travel as shares of the gun's length
+-- the room behind the breech a round is rammed through (half a round) beyond the breech and recoil allowance, as a
+-- share of the gun's length: a tank gun's long round needs it, a howitzer's breech and recoil allowance already covers it
+local RAM_OF_GUN = { tank = 0.1 }
 local RACK_H, RACK_D = 12, 20               -- bustle ammunition rack
 local CAROUSEL_R, CAROUSEL_H = 22, 12       -- autoloader carousel on the hull floor under the turret
 -- Interior volumes: a part may sit in the ring, the raised deck or the bustle box. Cheek blocks are solid armour.
@@ -55,6 +58,9 @@ function Layout.Parts(genome, shape)
 	local breechH = max(6, min(BREECH_H, shape.barrel * 0.075))
 	parts[#parts + 1] = Mirror("breech", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0, bz1, TURRET_GROW)
 	parts[#parts + 1] = Mirror("recoil", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0 - recoil, bz0, TURRET_GROW)
+	-- the round goes in from behind: the breech needs half a round's clear line back (a gun cannot load without it)
+	local ram = shape.barrel * (RAM_OF_GUN[genome.class] or 0)
+	if ram > 0 then parts[#parts + 1] = Mirror("ram", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0 - recoil - ram, bz0 - recoil, TURRET_GROW) end
 
 	local auto = genome.autoload == true -- loaded by machine: no loader seat, a carousel for the rounds
 	local side = breechW / 2 + CLEAR -- turret crew sit beside the breech
@@ -158,7 +164,7 @@ local function Excess(shape, x, y, z, within)
 		if sec then
 			local lo, hi = which == "hull" and sec[2] or sec[4], which == "hull" and sec[3] or sec[5]
 			local yClamped = min(max(y, lo), hi)
-			local half = which == "hull" and (style.HullHalf(sec, yClamped, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yClamped)
+			local half = which == "hull" and (style.HullHalf(sec, yClamped, shape.lowW, shape.guard) or shape.lowW) or style.TurretHalf(sec, yClamped) or 0
 			best = min(best, abs(z - zClamped) + abs(y - yClamped) + max(0, abs(x) - half))
 		end
 	end

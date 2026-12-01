@@ -22,7 +22,8 @@ it; behaviour in a real client is still largely unverified (STATE has ~150 "not 
 
 ## Built but not reachable in a war
 - Procedural vehicle generator: `sv_style`, `sv_mount`, `sv_layout`, `sv_plates`, `sv_slabs`, `sv_look`, `sv_kit`,
-  `sv_chassis`, `sh_marks`/`cl_marks`, about 4,000 lines, moved to `lua/pb/dev/` after this audit: it loads only with
+  `sv_chassis`, `sh_marks`/`cl_marks`, about 4,000 lines, moved to `lua/pb/dev/` after this audit (since STATE 758 they ship
+  again in `lua/tw/` and the foundry, `sv_foundry.lua`, fields them in war): it loaded only with
   the dev tools (`pb_dev`) and does not ship. `Chassis.Dupe` is called only by `lua/pb/dev/probe_chassis*.lua`
   (`pb_live chassis`). Liveries, markings and `Style.DOCTRINES` exist only inside it.
 

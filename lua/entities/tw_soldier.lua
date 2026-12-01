@@ -77,6 +77,9 @@ local WEAPONS = {
 }
 local DEFAULT_WEAPON = "weapon_smg1"
 for _, weaponDef in pairs(WEAPONS) do util.PrecacheModel(weaponDef.Model) end
+-- An emplacement's heavy machine gun (sv_emplace.lua): fired only by a gunner manning one; the gun is the nest's prop,
+-- so he holds nothing. Look: how far he sees while on it.
+WEAPONS.tw_hmg = { Model = "", Dmg = 12, Num = 1, Gap = 0.07, Burst = 12, Spread = 0.03, Act = "ar2", Look = 5200 }
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
 --- True when some living human could see Pos (near, or far but in front of them).
@@ -128,6 +131,7 @@ end
 
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
 function ENT:SetSchedule(sched)
+	if self.TW_Seat then self.TWGoalPos = self.TW_Seat end -- a gunner's every order is his emplacement (ENT:Seat)
 	if not self.TWGoalPos then return end
 	if self.Arch and IsValid(self.Enemy) then return end -- a creature with an enemy chases it; the squad's order waits
 	self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = self.TWGoalPos, sched == SCHED_FORCED_GO_RUN, true, sched
@@ -140,6 +144,25 @@ function ENT:Disposition(ent) return self.Rel[ent] or D_NU end
 function ENT:SetCurrentWeaponProficiency(proficiency) self.SpreadMul = PROF_SPREAD[proficiency] or 1 end
 function ENT:GetActiveWeapon() return self.WeaponEnt or NULL end
 function ENT:SetMaxLookDistance(distance) self.LookDist = distance end
+--- Pins the soldier to an emplacement's seat (sv_emplace.lua): he goes there and every squad order sends him back; nil
+--- frees him.
+function ENT:Seat(pos)
+	self.TW_Seat = pos
+	if pos then self.TWGoalPos = pos self:SetSchedule(SCHED_FORCED_GO_RUN) end
+end
+--- Fires the emplacement weapon Class (a WEAPONS entry) and sees as far as it reaches; nil: back to his own weapon.
+function ENT:Man(class)
+	local weaponDef = class and WEAPONS[class]
+	if weaponDef then
+		if self.Wep == weaponDef then return end
+		if not self.TW_Manned then self.TW_Manned, self.TW_OwnLook = true, self.LookDist end
+		self.Wep, self.LookDist, self.AnimSet = weaponDef, weaponDef.Look or self.LookDist, nil
+		self:SetNW2String("TWWep", weaponDef.Model)
+	elseif self.TW_Manned then
+		self.TW_Manned, self.LookDist = nil, self.TW_OwnLook
+		self:SelectWeapon(self.WeaponClass)
+	end
+end
 --- How far this soldier looks for enemies: what the infantry code set, else Inf.WeaponRange for its weapon.
 function ENT:ViewRange()
 	local inf = TW.Infantry
@@ -258,6 +281,28 @@ ANIMS.shotgun = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle,
 	fire = { ACT_GESTURE_RANGE_ATTACK_SHOTGUN, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
 ANIMS.ar2 = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle, runAim = RIFLE.runAim, walkAim = RIFLE.walkAim, angry = RIFLE.angry,
 	fire = { ACT_GESTURE_RANGE_ATTACK_AR2, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
+-- Player models (any model a faction names, Troops.Models: CS:S, HL2 citizens' player versions, workshop player models)
+-- have the HL2MP set instead: each list also offers it, just before its generic fallback (fire gestures: last).
+local PLAYER = {
+	rifle = { run = ACT_HL2MP_RUN_AR2, walk = ACT_HL2MP_WALK_AR2, runAim = ACT_HL2MP_RUN_AR2, walkAim = ACT_HL2MP_WALK_AR2,
+		idle = ACT_HL2MP_IDLE_AR2, angry = ACT_HL2MP_IDLE_AR2, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_AR2 },
+	pistol = { run = ACT_HL2MP_RUN_PISTOL, walk = ACT_HL2MP_WALK_PISTOL, runAim = ACT_HL2MP_RUN_PISTOL, walkAim = ACT_HL2MP_WALK_PISTOL,
+		idle = ACT_HL2MP_IDLE_PISTOL, angry = ACT_HL2MP_IDLE_PISTOL, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_PISTOL },
+	rpg = { run = ACT_HL2MP_RUN_RPG, walk = ACT_HL2MP_WALK_RPG, runAim = ACT_HL2MP_RUN_RPG, walkAim = ACT_HL2MP_WALK_RPG,
+		idle = ACT_HL2MP_IDLE_RPG, angry = ACT_HL2MP_IDLE_RPG, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_RPG },
+	shotgun = { runAim = ACT_HL2MP_RUN_SHOTGUN, walkAim = ACT_HL2MP_WALK_SHOTGUN, angry = ACT_HL2MP_IDLE_SHOTGUN, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_SHOTGUN },
+	ar2 = { fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_AR2 },
+}
+local added = {} -- a list shared by two sets (a shotgun runs like a rifle) gets its player activity once
+for setName, acts in pairs(PLAYER) do
+	for key, act in pairs(acts) do
+		local list = ANIMS[setName][key]
+		if act and list and not added[list] then
+			added[list] = true
+			if key == "fire" then list[#list + 1] = act else table.insert(list, math.max(#list, 1), act) end
+		end
+	end
+end
 local function Pick(me, items)
 	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
 	return items and items[#items] or ACT_IDLE

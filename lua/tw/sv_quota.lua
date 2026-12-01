@@ -48,7 +48,8 @@ Q.UPGRADE_RICH, Q.UPGRADE_GAIN = 1500, 1.5
 function Q.Calm(unit, now)
 	return not unit.Target and not TW.Units.Threatened(unit, now)
 end
---- The vehicle to give up, or nil: not player-inserted, calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
+--- The vehicle to give up, or nil: not player-inserted, not on an errand (an arena fight, a drop run: generals leave those
+--- alone), calm, no player nearer than sqrt(Far2) (Nearest2(pos) is the
 --- squared distance), priced at most MaxP (PriceOf(entry); nil: any), cheapest first; with Keep,
 --- never the last live vehicle.
 function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep)
@@ -56,7 +57,7 @@ function Q.Victim(mine, now, priceOf, nearestDistSqr, farDistSqr, maxPrice, keep
 	for _, unit in ipairs(mine) do
 		if unit.Alive then
 			alive = alive + 1
-			if not unit.Inserted and Q.Calm(unit, now) then
+			if not unit.Inserted and not unit.Errand and Q.Calm(unit, now) then
 				local price = unit.Entry and priceOf(unit.Entry) or 0
 				if (not maxPrice or price <= maxPrice) and (not bestPrice or price < bestPrice) and unit.Pos and nearestDistSqr(unit.Pos) > farDistSqr then best, bestPrice = unit, price end
 			end

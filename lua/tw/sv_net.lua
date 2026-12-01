@@ -146,7 +146,11 @@ local function BuildShared(now)
 		-- Which factions field each vehicle (their roster rows name it), and the faction list the menu offers.
 		local factionRows, fieldedBy = {}, {}
 		for _, faction in ipairs(TW.FactionData and TW.FactionData.List or {}) do
-			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name }
+			local col = faction.Color or { r = 200, g = 200, b = 200 }
+			local rows = {}
+			for i, row in ipairs(faction.Roster) do rows[i] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role } end
+			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name, Look = faction.Look, Doctrine = faction.Doctrine,
+				Color = { r = col.r, g = col.g, b = col.b }, Roster = rows }
 			local ids = TW.Providers and TW.Providers.Roster(faction) or {}
 			for id in pairs(ids) do fieldedBy[id] = fieldedBy[id] and (fieldedBy[id] .. ", " .. faction.Name) or faction.Name end
 		end
@@ -326,6 +330,14 @@ end
 
 -- Gives a library vehicle to a faction (its roster), or takes it back when the faction has it; saves the faction and
 -- refreshes the vehicles of that faction's bases whose roster came from the faction.
+-- Bases whose roster came from Faction take its new roster at once.
+local function RefreshRosters(faction)
+	for _, base in ipairs(TW.ActiveBases()) do
+		local state = base.TWState
+		if state and state.RosterFromFaction and base:GetFactionName() == faction.Name then state.Roster = TW.Providers.Roster(faction) or {} end
+	end
+end
+
 Commands.veh_faction = function(ply, args)
 	local entry, factions = LibEntry(args), TW.FactionData
 	local faction = factions and factions.Get(NC.Str(args.faction, 40) or "")
@@ -333,11 +345,55 @@ Commands.veh_faction = function(ply, args)
 	local made, result = factions.ToggleRow(faction, V.PROVIDER, entry.ID, "armor")
 	if not made then return Reply(ply, "Not changed: " .. tostring(result) .. ".", true) end
 	if factions.Save then factions.Save(made.Id) end
-	for _, base in ipairs(TW.ActiveBases()) do
-		local state = base.TWState
-		if state and state.RosterFromFaction and base:GetFactionName() == made.Name then state.Roster = TW.Providers.Roster(made) or {} end
-	end
+	RefreshRosters(made)
 	Reply(ply, (result == "added" and "%s now fields %s." or "%s no longer fields %s."):format(made.Name, entry.Name or entry.ID))
+end
+
+-- The faction builder (Factions page): make a faction, change its identity, add or take out a roster row. Every
+-- change goes through sv_faction_files.lua, which checks it, registers it again and saves its file.
+Commands.faction_make = function(ply, args)
+	local factions = TW.FactionData
+	if not (factions and factions.Make) then return end
+	local made, why = factions.Make(NC.Str(args.id, 40), NC.Str(args.name, 40), NC.Str(args.look, 40), "standard", nil)
+	if not made then return Reply(ply, "No faction made: " .. tostring(why) .. ".", true) end
+	Reply(ply, made.Name .. " made: set it up here, give it vehicles from the Garage.")
+end
+
+Commands.faction_update = function(ply, args)
+	local factions = TW.FactionData
+	local faction = factions and factions.Get(NC.Str(args.id, 40) or "")
+	if not (faction and factions.SetField) then return Reply(ply, "Pick a faction.", true) end
+	local col = type(args.color) == "table" and args.color or {}
+	local fields = { { "name", { NC.Str(args.name, 40) } }, { "look", { NC.Str(args.look, 40) } }, { "doctrine", { NC.Str(args.doctrine, 20) } },
+		{ "color", { NC.Int(col.r, 0, 255), NC.Int(col.g, 0, 255), NC.Int(col.b, 0, 255) } } }
+	for _, field in ipairs(fields) do
+		if field[2][1] ~= nil then
+			local made, why = factions.SetField(faction, field[1], field[2])
+			if not made then return Reply(ply, "Not changed: " .. tostring(why) .. ".", true) end
+			faction = made
+		end
+	end
+	factions.Save(faction.Id)
+	RefreshRosters(faction)
+	Reply(ply, faction.Name .. " saved.")
+end
+
+Commands.faction_row = function(ply, args)
+	local factions = TW.FactionData
+	local faction = factions and factions.Get(NC.Str(args.id, 40) or "")
+	local provider, entry = NC.Str(args.provider, 40), NC.Str(args.entry, 200)
+	if not (faction and provider and entry and factions.AddRow) then return Reply(ply, "Pick a faction and a unit.", true) end
+	local made, why
+	if args.remove == true then
+		if not factions.HasRow(faction, provider, entry) then return Reply(ply, "That row is not in " .. faction.Name .. ".", true) end
+		made, why = factions.ToggleRow(faction, provider, entry)
+		if made then factions.Save(made.Id) end
+	else
+		made, why = factions.AddRow(faction, provider, entry, NC.Str(args.role, 20))
+	end
+	if not made then return Reply(ply, "Not changed: " .. tostring(why) .. ".", true) end
+	RefreshRosters(made)
+	Reply(ply, ("%s: %s %s (%d rows)."):format(made.Name, args.remove == true and "took out" or "added", entry, #made.Roster))
 end
 
 Commands.veh_remove = function(_, args)

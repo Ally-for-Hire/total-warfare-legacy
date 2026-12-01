@@ -143,6 +143,16 @@ function Packs.PartsMobility(entities)
 	return nil
 end
 
+--- True when a dupe has no engine: nothing can move it, whatever wheels it carries (a gun carriage), so it is an
+--- emplacement. A boat or a vehicle has one.
+function Packs.PartsStatic(entities)
+	for _, ent in pairs(entities or {}) do
+		local class = type(ent) == "table" and ent.Class
+		if isstring(class) and class:find("engine", 1, true) then return false end
+	end
+	return true
+end
+
 -- The vehicle library file (data/tw_bases/vehicles.json, sv_vehicles.lua V.Load) is untrusted like every save: a hand
 -- edit, another tool or a crash mid-write. Every entry is used by code that expects a table of plain fields, and its
 -- File and Root say what TW reads. Packs.CleanLibrary keeps an entry only when it is a table under a string id whose

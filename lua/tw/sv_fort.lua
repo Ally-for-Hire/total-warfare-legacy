@@ -49,6 +49,7 @@ end
 -- Raises ent from F.SINK under ground to ground over F.RISE s.
 local function Rise(ent, x, y, ground)
 	local start, id = CurTime(), "TW_FortRise" .. ent:EntIndex()
+	ent.TW_RiseEnd = start + F.RISE -- still coming up until then (the ledger probe skips it)
 	local effect = EffectData()
 	effect:SetOrigin(Vector(x, y, ground))
 	effect:SetScale(1)
@@ -313,12 +314,18 @@ function F.Think(now)
 	local sectors = TW.Sectors
 	if sectors and sectors.N > 0 then
 		for _, base in ipairs(TW.ActiveBases()) do
-			for _, i in ipairs(sectors.FortCells(base, F.CELLS_MAX)) do
-				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, F.PER_CELL, now, F.MINES, sectors.OutwardYaw(i, base))
+			local profile = TW.Doctrine and TW.Doctrine.Of(base) -- how much this side digs in (sh_doctrine.lua)
+			local cells, perCell = profile and profile.FortCells or F.CELLS_MAX, profile and profile.FortPerCell or F.PER_CELL
+			for _, i in ipairs(cells > 0 and sectors.FortCells(base, cells) or {}) do
+				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, perCell, now, F.MINES, sectors.OutwardYaw(i, base))
 			end
 		end
 	end
 	for _, base in ipairs(TW.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now) end
+	local expand = TW.Expand -- forward posts are fortified like bases (sv_expand.lua)
+	for _, post in ipairs(expand and expand.Posts or {}) do
+		if IsValid(post.Owner) then Build(post, post.Owner, post.Pos, expand.POST_R, expand.PER_POST, now) end
+	end
 	local busy, squads = {}, TW.Infantry and TW.Infantry.Squads or {}
 	for i = #F.Mines, 1, -1 do
 		local sapper = F.Sapper(squads, F.Mines[i], TW.BasesHostile)
@@ -334,6 +341,20 @@ if concommand and concommand.Add then
 		if TW.NotifyPlayer then TW.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
 	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
+--- The war is over: every cell's cover, every mine and every forward post (with its cache and nests) goes, so nothing
+--- is left standing on the map (owner: "when a war is over fortifications are left everywhere its a mess"). Bases'
+--- own cover goes with each base (EntityRemoved).
+function F.Clear()
+	for _, site in pairs(F.CellSites) do F.SiteRemoved(site) end
+	F.CellSites = {}
+	for i = #F.Mines, 1, -1 do
+		if IsValid(F.Mines[i].Ent) then F.Mines[i].Ent:Remove() end
+		F.Mines[i] = nil
+	end
+	local expand = TW.Expand
+	for i = #(expand and expand.Posts or {}), 1, -1 do expand.Fall(i, nil) end
+end
+
 --- A removed base, or cells laid again, take their cover with them, not left standing into the next war.
 function F.SiteRemoved(site)
 	local list = F.Pieces[site]

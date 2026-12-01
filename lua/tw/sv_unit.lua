@@ -147,6 +147,7 @@ function Unit:DriveStep(now)
 	local baseplate, ctrl = self.Baseplate, self.Ctrl
 	if not IsValid(baseplate) or not IsValid(ctrl) then return end -- Fast/Slow handle a removed vehicle
 	self:ReadPose(baseplate, now)
+	if self.Static then return end -- an emplacement (sv_emplace.lua): it aims and fires where it stands
 	-- One forward read per step, shared with Unit:Drive and the no-reverse check (a yaw rate is a derivative: the
 	-- forward vector's yaw gives the same rate as the plate's angles).
 	local fwd = baseplate:GetForward()
@@ -444,7 +445,7 @@ end
 --- True when the turn ends here (the unit died, was recycled or carried).
 function Unit:SlowRetreat(now)
 	-- Retreat: badly hurt -> home, recycled for a partial refund; only out of main-gun ammo -> the side's nearest depot
-	-- (its HQ or a zone it holds uncontested, sv_resupply.lua), rearmed there and back in the fight.
+	-- (its HQ, a zone it holds uncontested or a stocked forward post, sv_resupply.lua), rearmed there and back in the fight.
 	local order = self.Order
 	local depots = Units.DepotsOn()
 	local supply = TW.Resupply
@@ -459,8 +460,9 @@ function Unit:SlowRetreat(now)
 	end
 	local depot = order and order.Type == "retreat" and order.Depot
 	if depot then
-		if not (IsValid(depot) and depot:GetOwnerBase() == self.Base and not depot:GetContested()) or not supply.CanRejoin(self) then
-			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() }) -- the depot fell or the unit got hurt on the way
+		local dry = supply.IsPost(depot) and not supply.PostServes(depot) -- a forward post that ran out of stock (sv_resupply.lua)
+		if not (IsValid(depot) and depot:GetOwnerBase() == self.Base and not depot:GetContested()) or dry or not supply.CanRejoin(self) then
+			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() }) -- the depot fell, ran dry, or the unit got hurt on the way
 			order = self.Order
 		elseif self.Arrived or supply.AtDepot(self, depot) then
 			if supply.Unit(self) then
@@ -862,6 +864,7 @@ function Unit:Slow(now)
 	if self:SlowHealth(now) then return end
 	self:SlowRefresh(now)
 	self:Sense(now)
+	if self.Static then self:SlowCalm(now) return end -- no retreat, drive test, stuck or watchdog for an emplacement
 	if self:SlowRetreat(now) then return end
 	if self.TestUntil and self:SelfTest(now) then return end
 	if self:SlowStuck(now) then return end

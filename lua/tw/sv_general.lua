@@ -54,9 +54,8 @@ Gen.Doctrines = {
 	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
--- A faction's doctrine (sh_factions.lua) fixes its general's: guerrillas raid, swarms hunt. A faction doctrine that is
--- already a general doctrine name is used as it is; standard or anything else leaves the general to draw one.
-Gen.FactionDoctrine = { guerrilla = "raider", swarm = "hunter" }
+-- A faction's doctrine profile (sh_doctrine.lua, field General) fixes its general's; a profile without one, like
+-- standard, leaves the general to draw. A faction doctrine that is itself a general doctrine name is used as it is.
 -- Vehicle taste (ARSENAL.md stage 0): weights over a vehicle's measured features (PW kW/t, Caliber mm, MuzzleVel, Cost),
 -- each judged against the best of the vehicles on offer. Positive likes more, negative likes less. Standard has none.
 Gen.Taste = {

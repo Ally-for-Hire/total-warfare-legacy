@@ -80,7 +80,7 @@ end
 
 -- Received data (arrays reused between messages) ---------------------------------------------------------------
 
-local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA", Transport = "TRN" }
+local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA", Transport = "TRN", Logistics = "LOG" }
 local RoleName = {}
 for index, roleType in ipairs(TW.TypeOrder or {}) do RoleName[index] = ROLE_SHORT[roleType] or roleType end
 
@@ -259,8 +259,9 @@ local function Refresh(now)
 	for i = 1, Bs.N do
 		local ent = Entity(Bs.Ent[i])
 		if IsValid(ent) and ent.GetFactionName then
-			Bs.Name[i], Bs.Col[i] = ent:GetFactionName(), FactionColor(ent)
-			NameByEnt[Bs.Ent[i]] = Bs.Name[i]
+			local force = ent.GetNW2String and ent:GetNW2String("TW_Force", "") or "" -- its force, read from its vehicles (sh_doctrine.lua)
+			Bs.Name[i], Bs.Col[i] = ent:GetFactionName() .. (force ~= "" and " - " .. force or ""), FactionColor(ent)
+			NameByEnt[Bs.Ent[i]] = ent:GetFactionName()
 			local plan = Bs.Plan[i] ~= "" and ("   " .. Bs.Plan[i]) or ""
 			local mapPct = ent.GetNW2Int and ent:GetNW2Int("TW_MapPct", 0) or 0 -- its share of the map's worth (sv_sectors.lua)
 			Bs.Row[i] = TW.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Map %d%%   Regions %d   Kills %d  Lost %d%s",

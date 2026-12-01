@@ -66,8 +66,9 @@ local function FieldVehicles(i, entry, count, target)
 	end
 end
 
---- Starts a fight. Fixed: the bases get no supply, so only the fielded forces fight (trials). Returns true, or false and why.
-function Arena.Start(kindA, countA, kindB, countB, gap, fixed)
+--- Starts a fight. Fixed: the bases get no supply, so only the fielded forces fight (trials). At: a ground point to hold
+--- it at instead of in front of the first human (headless probes). Returns true, or false and why.
+function Arena.Start(kindA, countA, kindB, countB, gap, fixed, at)
 	local inf = TW.Infantry
 	local vehicles = { Arena.VehicleOf(kindA), Arena.VehicleOf(kindB) }
 	Arena.Vehicles = vehicles
@@ -75,13 +76,15 @@ function Arena.Start(kindA, countA, kindB, countB, gap, fixed)
 	local foreign = not (inf.Kinds[kindB] or vehicles[2]) -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
 	if foreign and not scripted_ents.GetStored(kindB) and not list.Get("NPC")[kindB] then return false, "unknown kind or class" end
 	local ply = Human()
-	if not IsValid(ply) then return false, "no player to place it in front of" end
+	if not (at or IsValid(ply)) then return false, "no player to place it in front of" end
 	Arena.Clear()
-	local forward = ply:GetForward()
-	forward.z = 0
-	forward:Normalize()
-	local tr = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + forward * 1200 + Vector(0, 0, -400), filter = ply, mask = MASK_SOLID_BRUSHONLY })
-	local center = tr.HitPos
+	local forward, center = Vector(1, 0, 0), at
+	if not at then
+		forward = ply:GetForward()
+		forward.z = 0
+		forward:Normalize()
+		center = util.TraceLine({ start = ply:EyePos(), endpos = ply:EyePos() + forward * 1200 + Vector(0, 0, -400), filter = ply, mask = MASK_SOLID_BRUSHONLY }).HitPos
+	end
 	local side = Vector(-forward.y, forward.x, 0)
 	local spots = { center - side * (gap / 2), center + side * (gap / 2) }
 	local kinds, counts = { kindA, kindB }, { countA, countB }

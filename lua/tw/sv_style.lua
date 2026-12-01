@@ -163,7 +163,8 @@ end
 -- Vehicle classes (VEHICLE_GEN.md G7): a class is a template over a mixed design. Its genes replace the mix's (jittered
 -- about 6%), so a design keeps its school's styling (slopes, skirts, kit) and takes the class's proportions and parts.
 -- troops: seats in a rear compartment; remote: a weapon station with nobody in it; twin, radar: anti-aircraft guns either
--- side of the turret and their radar; rearTurret: the gun house at the back of the hull.
+-- side of the turret and their radar; rearTurret: the gun house at the back of the hull; cargo: a supply carrier's
+-- armoured cargo box on the rear deck in place of troops (Style.Shape), a weapon station for its own defence.
 Style.CLASSES = {
 	tank = {},
 	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
@@ -177,8 +178,11 @@ Style.CLASSES = {
 		rearTurret = true },
 	aa = { tt = "slab", tW = 36, tH = 24, tF = 30, tR = 40, taper = 0.2, rake = 2, lift = 0, gun = 110, cheek = 0, bbox = 0,
 		addon = "none", autoload = true, unmanned = false, twin = true, radar = true },
+	supply = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
+		deckFront = true, cargo = true },
 }
-Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa" }
+Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa", "supply" }
 
 -- Turret plan proportions: a turret fits in a square or a slightly long rectangle, so its length
 -- (tF + tR) stays between SQUAT_MIN and SQUAT_MAX times its width (2 tW), and it is at most SQUAT_TALL times as tall as
@@ -257,8 +261,51 @@ function Style.Proportion(g)
 	g.undercut = not dome
 end
 
---- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it. opts.class defaults
---- to "tank". Deterministic for a seed.
+-- Faction forms (TOTAL_WARFARE.md stroke G): a body language laid over the class, past what any real school builds, so a
+-- side's vehicles are known by their outline before their paint. scale multiplies a gene, add adds to it, set replaces it.
+-- alien (Combine): an armoured mantlet, long and low, a pointed nose, steeply sloped sides, a flat turret raked back, a long gun.
+-- bunker (Civil Protection): tall flat sides with no slope, a blunt glacis, a square turret with cheek blocks.
+-- scrap (Resistance): a short tall box with a blunt nose, an upright square turret, cages over the tracks, rubber skirts.
+Style.FORMS = {
+	alien = { mantletArmor = "heavy", scale = { z0 = 1.22, glacis = 1.9, noseDrop = 1.4, tH = 0.7, tW = 0.84, tF = 1.3, gun = 1.2 },
+		add = { sideIn = 8, Hy = -11, taper = 0.4, rake = 10, tSide = 6 }, set = { skirt = "plain", addon = "none", slat = false } },
+	bunker = { scale = { glacis = 0.7, tH = 1.2, hW = 1.08, tW = 1.1 }, add = { Hy = 6, cheek = 8 },
+		set = { sideIn = 0, taper = 0.05, rake = 0, tSide = 0, skirt = "panels" } },
+	scrap = { scale = { z0 = 0.9, glacis = 0.4, noseDrop = 0.55, tH = 1.4, hW = 0.94 }, add = { Hy = 14 },
+		set = { sideIn = 0, taper = 0, rake = 0, tSide = 0, lift = 0, slat = true, skirt = "rubber", addon = "none" } },
+}
+
+-- Gun-first design (tier 2 and up; AbramsX, T-14 Armata, KF51): the gun and its autoloader are designed first and the
+-- rest follows. An autoloader drops the loader, so the turret is unmanned and shrinks to wrap the gun, its breech and
+-- ready rounds (narrower and lower than a manned turret); the three crew sit abreast in an armoured capsule in the hull
+-- front, apart from the ammunition; the armour goes where the crew are (Plates.Mesh: the hull front is the capsule's,
+-- Slabs.ARMOUR_MM.capsule) and round the gun (cheeks), and the turret's saved weight lowers the profile.
+local GUN_FIRST_WIDTH, GUN_FIRST_HEIGHT = 0.6, 0.72 -- the turret's width, of a manned turret's (Proportion), and height
+Style.GUN_FIRST_TIER = 2
+
+--- Makes a tank genome gun-first, in place.
+function Style.GunFirst(g)
+	g.unmanned, g.autoload, g.gunFirst = true, true, true
+	g.tW, g.tH = g.tW * GUN_FIRST_WIDTH, g.tH * GUN_FIRST_HEIGHT
+	g.collar = 0
+	return g
+end
+
+--- Lays a faction form (Style.FORMS) over a genome, in place.
+function Style.Form(g, name)
+	local form = Style.FORMS[name]
+	if not form then return g end
+	for k, factor in pairs(form.scale or {}) do g[k] = Gene(g, k) * factor end
+	for k, addend in pairs(form.add or {}) do g[k] = Gene(g, k) + addend end
+	for k, value in pairs(form.set or {}) do g[k] = value end
+	if form.mantletArmor then g.mantletArmor = form.mantletArmor end
+	g.form = name
+	return g
+end
+
+--- A vehicle of a class: Style.Mix (opts: schools, doctrine) with the class template laid over it; a tank of opts.tier
+--- Style.GUN_FIRST_TIER or more designed gun-first (Style.GunFirst); then the faction form (opts.form, Style.FORMS) if
+--- any. opts.class defaults to "tank". Deterministic for a seed.
 function Style.Vehicle(seed, opts)
 	opts = opts or {}
 	local g = Style.Mix(seed, opts)
@@ -274,6 +321,8 @@ function Style.Vehicle(seed, opts)
 		g[k] = v
 	end
 	if name == "tank" then Style.Proportion(g) end
+	if name == "tank" and (opts.tier or 0) >= Style.GUN_FIRST_TIER then Style.GunFirst(g) end
+	Style.Form(g, opts.form)
 	Style.Squat(g)
 	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
@@ -286,6 +335,13 @@ end
 -- Lower tiers are the same design, less developed: tier 0 boxes, tier 1 a short glacis, tier 2 as intended, tier 3 with
 -- the upgrade package (wedge add-on and longer gun on a wedge school, nothing else changes the shape here).
 local TIER_SCALE = { 0, 0.5, 1, 1 }
+-- the mantlet block (the kit's gun hangs in it): how far it stands out of the turret face, its height as a share of the
+-- turret's either side of the gun (GUN_HEIGHT up the turret, as Style.GunPivot), the seam to the cheeks, the least cheek
+local MANTLET_DEPTH, MANTLET_HALF_HEIGHT, GUN_HEIGHT, MANTLET_SEAM, CHEEK_MIN = 14, 0.31, 0.46, 2, 8
+-- a supply carrier's cargo box: its share of the hull length from the rear plate, its height, in from the hull side
+local CARGO_SHARE, CARGO_HEIGHT, CARGO_INSET = 0.55, 30, 0
+-- twin guns' side pods: half their size round the gun, and the share of the turret's length they run back from its front
+local POD_HALF, POD_SHARE = 6, 0.6
 local MIN_VOL = 3
 -- The anti-aircraft search radar: a flat antenna about 1.5 m wide on a short mast at the turret rear (Gepard, Tunguska)
 local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
@@ -464,10 +520,41 @@ function Style.Shape(g, tier)
 			Vol("deck", z0 + 15, z0 + 15 + len, 0, deckW, hy, hy + deck)
 		end
 	end
+	-- The gun mantlet: its own block round the gun, set apart from the turret face by a seam, with cheek blocks either side
+	-- (every slab turret from tier 1 has them). The cheeks are the thick armour round the gun; the mantlet and the turret
+	-- face behind it, the gun's opening, are thin unless the design armours them (mantletArmor = "heavy"; Plates.Mesh).
+	-- Twin guns (anti-aircraft) and weapon stations have no mantlet block.
+	local mantletBody = tier >= 1 and not g.remote and not g.twin
+	if mantletBody then
+		local gunY = turBottom + h * GUN_HEIGHT
+		-- a raked turret face lies behind its front edge at the gun's height: the block reaches back into that face, so it
+		-- never stands off in front of the turret
+		local face = frontZ
+		for z = frontZ, rearZ, -0.5 do
+			local sec = Style.SectionAt(tur, z)
+			local half = sec and Style.TurretHalf(sec, gunY)
+			if half and half > 1 then face = z break end
+		end
+		Vol("mantlet", min(frontZ, face) - 2, frontZ - 2 + MANTLET_DEPTH, 0, mantlet / 2, gunY - h * MANTLET_HALF_HEIGHT, gunY + h * MANTLET_HALF_HEIGHT)
+	end
+	if g.twin then -- twin guns either side of the turret ride in pods built onto its sides (Gepard), not in the air
+		local inner = math.huge
+		for _, sec in ipairs(tur) do inner = min(inner, sec[2], sec[3]) end
+		local gunY, podX = turBottom + h * GUN_HEIGHT, (g.twin and ringW + 4) + POD_HALF
+		Vol("gunPods", frontZ - POD_SHARE * (frontZ - rearZ), frontZ + 4, max(2, inner - 2), podX, gunY - POD_HALF, gunY + POD_HALF)
+	end
+	local cheek = tier >= 2 and Gene(g, "cheek") or 0
+	if mantletBody then cheek = max(cheek, CHEEK_MIN) end
+	if cheek > 0 and g.tt ~= "dome" then
+		local front = tur[#tur]
+		Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + MANTLET_SEAM, front[3], turBottom + 1, front[5])
+	end
+	if g.cargo then -- the cargo box: a raised armoured box over the rear of the hull, what a supply carrier is known by
+		Vol("cargo", z0 + 4, min(z0 + 4 + CARGO_SHARE * (z1 - z0), rearZ - 4), 0, hW - sideInset - CARGO_INSET, hy, hy + CARGO_HEIGHT) -- clear of the weapon station
+	end
 	if tier >= 2 then
-		local cheek, bbox = Gene(g, "cheek"), Gene(g, "bbox")
-		local front, rear = tur[#tur], tur[1]
-		if cheek > 0 and g.tt ~= "dome" then Vol("cheeks", frontZ, frontZ + cheek, mantlet / 2 + 1, front[3], turBottom + 1, front[5]) end
+		local bbox = Gene(g, "bbox")
+		local rear = tur[1]
 		if bbox > 0 and not g.bustleLoft then Vol("bustle", rearZ - bbox, rearZ + 2, 0, turW * 0.8, rear[4] + 2, rear[5] - 3) end
 	end
 	if g.radar and tier >= 1 then
@@ -487,6 +574,8 @@ function Style.Shape(g, tier)
 		gunX = g.twin and ringW + 4 or 0, -- twin guns sit either side of the turret
 		noseY = (nose[2] + min(nose[3], guard)) / 2,
 		mant = mantlet,
+		mantlet = mantletBody and (g.mantletArmor or "thin") or nil, -- the mantlet block's armour (Plates.Mesh)
+		gunFirst = g.gunFirst, -- a crew capsule in the hull front (Style.GunFirst, Plates.Mesh)
 		roofZ = tier == 0 and z1 or z1 - glacisLen,
 		bigWheels = g.kit == "east", -- large road wheels carrying the track's upper run, no return rollers (T-55, T-62)
 	}
@@ -620,7 +709,7 @@ end
 --- its trunnion there).
 function Style.GunPivot(shape)
 	local t = shape.T
-	return { x = 0, y = shape.TurY + t.h * 0.46, z = t.zf + 3 }
+	return { x = 0, y = shape.TurY + t.h * GUN_HEIGHT, z = t.zf + 3 }
 end
 
 --- A coarse armour model of a shape for the mount validator (sv_mount.lua): the hull to its roof width, the turret to its

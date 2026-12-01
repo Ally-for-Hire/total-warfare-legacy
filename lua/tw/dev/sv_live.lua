@@ -339,6 +339,565 @@ Probes.livery = function()
 	end
 end
 
+Probes.expand = function()
+	-- Drives the living war's real paths once (sv_expand.lua, sv_events.lua): side A builds a post on a cell it holds,
+	-- side B takes that cell, the post falls, A counter-attacks; reports what each step left in the world.
+	local sides, sectors, expand, events = TW.ActiveBases(), TW.Sectors, TW.Expand, TW.Events
+	if #sides < 2 or not (sectors and sectors.N > 0 and expand and events) then MsgN("[TW-live] expand: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local cell
+	for i = 1, sectors.N do if sectors.Owner[i] == a then cell = i break end end
+	if not cell then MsgN("[TW-live] expand: side A holds no cell") return end
+	local before = a:GetPoints()
+	a:SetPoints(before + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	MsgN(string.format("[TW-live] expand: %d sites; post built %s, cache %s, income %.1f/s, garrisoned %s", #expand.Sites, tostring(post ~= nil),
+		tostring(post and IsValid(post.Cache)), expand.Income(a), "pending"))
+	local keeper
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == a and expand.GarrisonFor(squad) == post then keeper = squad break end
+	end
+	MsgN("[TW-live] expand: garrison " .. (keeper and ("squad " .. keeper.Id) or "none"))
+	sectors.Owner[cell] = b
+	expand.Think()
+	local event = events.Live[a]
+	local standing = false
+	for _, other in ipairs(expand.Posts) do if other == post then standing = true end end
+	local owners = {}
+	for _, other in ipairs(expand.Posts) do owners[#owners + 1] = other.Owner == a and "A" or "B" end
+	MsgN(string.format("[TW-live] expand: after B takes the cell: A's post standing %s, posts now %d (%s), A's event %s", tostring(standing),
+		#expand.Posts, table.concat(owners, ","), event and event.Kind or "none"))
+	local sent = 0
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == a then
+			TW.Infantry.AssignSpare(squad, nil, nil, {})
+			if squad.Order and squad.Order.Type == "counter" then sent = sent + 1 end
+		end
+	end
+	MsgN("[TW-live] expand: A's spare squads sent to counter-attack: " .. sent)
+end
+
+Probes.emplace = function()
+	-- Drives the emplacement paths once (sv_emplace.lua): a side whose doctrine builds them gets a post on a cell it holds,
+	-- its emplacements are built at once (the cover wait skipped), the garrison mans them, one mortar shell is fired at the
+	-- nearest enemy soldier, then the post falls; reports what each step left in the world.
+	local expand, em, sectors = TW.Expand, TW.Emplace, TW.Sectors
+	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] emplace: needs a war") return end
+	local side
+	for _, base in ipairs(TW.ActiveBases()) do -- a side that builds a machine-gun nest first, else any that builds one
+		local nests = TW.Doctrine.Of(base).Nests
+		if #nests > 0 and (not side or nests[1] == "mg") then side = base end
+	end
+	if not side then MsgN("[TW-live] emplace: no side builds emplacements") return end
+	local cell
+	local home, best = side:GetPos(), math.huge -- the held frontier cell nearest its HQ, where its squads are at the start
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
+		if dist and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] emplace: the side holds no frontier cell") return end
+	side:SetPoints(side:GetPoints() + 1000)
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == side and expand.GarrisonFor(squad) == post then break end end
+	local perPost = expand.PER_POST
+	expand.PER_POST = 0
+	for _ = 1, #TW.Doctrine.Of(side).Nests do em.BuildPass() end
+	expand.PER_POST = perPost
+	local kinds = {}
+	for _, rec in ipairs(em.List) do if rec.Post == post then kinds[#kinds + 1] = rec.Kind .. "=" .. (IsValid(rec.Ent) and rec.Ent:GetModel() or "none") end end
+	MsgN(string.format("[TW-live] emplace: %s (%s) built %d: %s; garrison %s", side:GetFactionName(), TW.Doctrine.Of(side).Label:match("^%a+"),
+		#kinds, table.concat(kinds, " "), post and post.Keeper and ("squad " .. post.Keeper.Id) or "none"))
+	local booms, boom = 0, TW.Boom
+	TW.Boom = function(...) booms = booms + 1 return boom(...) end
+	timer.Simple(12, function()
+		local lines = {}
+		for _, rec in ipairs(em.List) do
+			if rec.Post == post then
+				local gunner = rec.Gunner
+				lines[#lines + 1] = string.format("%s gunner %s at %.0f u, manned weapon %s", rec.Kind, IsValid(gunner) and "yes" or "no",
+					IsValid(gunner) and gunner:GetPos():Distance(rec.Seat) or -1, IsValid(gunner) and gunner.TW_Manned and "yes" or "no")
+				if rec.Kind == "mortar" and IsValid(gunner) then
+					local best, bestDist
+					for _, squad in ipairs(TW.Infantry.Squads) do
+						if TW.BasesHostile(squad.Base, side) then
+							for _, member in ipairs(squad.Members or {}) do
+								local dist = IsValid(member) and member:GetPos():Distance(rec.Ent:GetPos())
+								if dist and (not bestDist or dist < bestDist) then best, bestDist = member:GetPos(), dist end
+							end
+						end
+					end
+					if best then -- toward that enemy, inside the mortar's range
+						local from = rec.Ent:GetPos()
+						local reach = math.min(bestDist, 2500)
+						local aim = from + (best - from):GetNormalized() * reach
+						em.Shell(rec, gunner, aim, reach, CurTime())
+						lines[#lines + 1] = string.format("shell fired %.0f u toward an enemy %.0f u away", reach, bestDist)
+					end
+				end
+			end
+		end
+		MsgN("[TW-live] emplace: after 12 s: " .. table.concat(lines, "; "))
+		timer.Simple(10, function()
+			local later = {}
+			for _, rec in ipairs(em.List) do
+				local gunner = rec.Post == post and rec.Gunner
+				if IsValid(gunner) then
+					later[#later + 1] = string.format("%s %.0f u (goal %s, seat %s, manned %s, weapon %s)", rec.Kind, gunner:GetPos():Distance(rec.Seat),
+						tostring(gunner.Goal ~= nil), tostring(gunner.TW_Seat ~= nil), tostring(gunner.TW_Manned == true), tostring(gunner.Wep and gunner.Wep.Look or "own"))
+				end
+			end
+			MsgN("[TW-live] emplace: after 22 s: " .. table.concat(later, "; "))
+			timer.Simple(4, function()
+				TW.Boom = boom
+				local index
+				for i, other in ipairs(expand.Posts) do if other == post then index = i end end
+				if index then expand.Fall(index, nil) end
+				local left = 0
+				for _, rec in ipairs(em.List) do if rec.Post == post then left = left + 1 end end
+				MsgN(string.format("[TW-live] emplace: shells landed %d; post gone, its emplacements left %d", booms, left))
+			end)
+		end)
+	end)
+end
+
+Probes.supply = function()
+	-- Drives a supply run once (sv_supply.lua): a post near a rifle side's HQ is given a full stock, a garrison rifleman
+	-- carries it home; then a second run's runner is killed by an enemy soldier and that side plunders half.
+	local expand, sup, sectors = TW.Expand, TW.Supply, TW.Sectors
+	if not (expand and sup and sectors and sectors.N > 0) then MsgN("[TW-live] supply: needs a war") return end
+	local side, enemy
+	for _, base in ipairs(TW.ActiveBases()) do
+		local kind = TW.Infantry.Kinds[TW.Infantry.KindOf and TW.Infantry.KindOf(base) or ""]
+		if not side and not (kind and kind.Swarm) then side = base else enemy = enemy or base end
+	end
+	if not (side and enemy) then MsgN("[TW-live] supply: needs a rifle side and an enemy") return end
+	local home, cell, best = side:GetPos(), nil, math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.Spot[i]:Distance(home)
+		if dist and dist > 1500 and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] supply: no held cell away from the HQ") return end
+	side:SetPoints(side:GetPoints() + expand.POST_COST)
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == side and expand.GarrisonFor(squad) == post then break end end
+	post.Stock = sup.RUN_AT
+	sup.Think(0)
+	local run = sup.Runs[#sup.Runs]
+	local runner = run and run.Post == post and run.Runner
+	MsgN(string.format("[TW-live] supply: %s post %.0f u from its HQ, garrison %s, runner %s carrying %s, crate %s", side:GetFactionName(), best,
+		post.Keeper and ("squad " .. post.Keeper.Id) or "none", tostring(IsValid(runner)), run and tostring(run.Cargo) or "-", tostring(run and IsValid(run.Crate))))
+	local delivered, lost = sup.Stats.Delivered, sup.Stats.Lost
+	timer.Simple(25, function()
+		local still = false
+		for _, other in ipairs(sup.Runs) do if other == run then still = true end end
+		MsgN(string.format("[TW-live] supply: after 25 s: run going %s, runner %.0f u from HQ, delivered %d (lost %d)", tostring(still),
+			IsValid(runner) and runner:GetPos():Distance(home) or -1, sup.Stats.Delivered - delivered, sup.Stats.Lost - lost))
+		local killer
+		for _, squad in ipairs(TW.Infantry.Squads) do
+			for _, member in ipairs(squad.Base == enemy and squad.Members or {}) do if IsValid(member) then killer = killer or member end end
+		end
+		for _, other in ipairs(sup.Runs) do if other.Post == post then return end end
+		post.Stock = sup.RUN_AT
+		sup.Think(0)
+		local second = sup.Runs[#sup.Runs]
+		if not (second and second.Post == post and killer) then MsgN("[TW-live] supply: no second run or no enemy soldier") return end
+		local enemyBefore = enemy:GetPoints()
+		sup.Killed(second.Runner, killer)
+		local gone = true
+		for _, other in ipairs(sup.Runs) do if other == second then gone = false end end
+		MsgN(string.format("[TW-live] supply: second runner cut: run ended %s, %s plundered %+.0f of %d", tostring(gone), enemy:GetFactionName(),
+			enemy:GetPoints() - enemyBefore, second.Cargo))
+	end)
+end
+
+Probes.ambush = function()
+	-- Drives the ambush path once (sv_supply.lua, sv_infantry.lua Inf.Guerrilla): side A sends a supply run, a soldier of
+	-- side B sees the runner, B's raid squads plan; reports which took an ambush on that route and how close it gets.
+	local expand, sup, sectors = TW.Expand, TW.Supply, TW.Sectors
+	local sides = TW.ActiveBases()
+	if not (expand and sup and sectors and sectors.N > 0 and #sides >= 2) then MsgN("[TW-live] ambush: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local home, cell, best = a:GetPos(), nil, math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == a and sectors.Spot[i]:Distance(home)
+		if dist and dist > 1500 and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] ambush: A holds no cell away from its HQ") return end
+	a:SetPoints(a:GetPoints() + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == a and expand.GarrisonFor(squad) == post then break end end
+	post.Stock = sup.RUN_AT
+	sup.Think(0)
+	local run = sup.Runs[#sup.Runs]
+	if not (run and run.Post == post) then MsgN("[TW-live] ambush: no run started") return end
+	local spotter
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		for _, member in ipairs(squad.Base == b and squad.Members or {}) do if IsValid(member) and not spotter then spotter = member end end
+	end
+	if not spotter then MsgN("[TW-live] ambush: B has no soldier") return end
+	spotter.Enemy = run.Runner
+	sup.Think(0)
+	local known = post.SeenBy and post.SeenBy[b] ~= nil
+	local ambusher
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == b and squad.Role ~= "at" and not ambusher then
+			squad.Guerrilla = "raid"
+			TW.Infantry.Guerrilla(squad, {})
+			if squad.Order and squad.Order.Type == "ambush" then ambusher = squad end
+		end
+	end
+	local spot = ambusher and ambusher.Order.Pos
+	MsgN(string.format("[TW-live] ambush: %s saw %s's runner: route known %s; ambush squad %s at %.0f u from its spot", b:GetFactionName(), a:GetFactionName(),
+		tostring(known), ambusher and tostring(ambusher.Id) or "none", ambusher and ambusher.Pos and ambusher.Pos:Distance(spot) or -1))
+	if not ambusher then return end
+	timer.Simple(20, function()
+		MsgN(string.format("[TW-live] ambush: after 20 s: order %s, squad %.0f u from its spot", ambusher.Order and ambusher.Order.Type or "none",
+			ambusher.Pos and ambusher.Pos:Distance(spot) or -1))
+	end)
+end
+
+Probes.works = function(_, args)
+	-- Each styled faction's generated vehicle of one class (args[2], default tank) pasted in a row by the spawn, and the
+	-- first player's view moved to a front three-quarter view and captured to the client's data/tw_shots/works_<class>.jpg.
+	-- `tw_live_report works clean` removes them.
+	local foundry = TW.Foundry
+	local reshoot = args[2] == "shot"
+	if reshoot then
+		local ply = player.GetHumans()[1]
+		if IsValid(ply) then ply:SendLua([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_again.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]]) end
+		return
+	end
+	for _, e in ipairs(foundry.ProbeEnts or {}) do SafeRemoveEntity(e) end
+	foundry.ProbeEnts = {}
+	if args[2] == "clean" then return end
+	local class = args[2] or "tank"
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local base = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(600, 0, 60)
+	local row, i = {}, 0
+	for _, faction in ipairs(TW.FactionData.List) do
+		local style = foundry.StyleOf(faction)
+		local entry = style and foundry.Entries(faction, style)["gen:" .. faction.Id .. "/" .. class]
+		local dupe = entry and foundry.Dupe(entry.Generated)
+		if dupe then
+			local from = base + Vector(0, (i - 1) * 320, 0)
+			i = i + 1
+			local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+			local made = hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 180, 0))
+			for _, e in ipairs(made or {}) do foundry.ProbeEnts[#foundry.ProbeEnts + 1] = e end
+			row[#row + 1] = string.format("%s %s", faction.Name, made and ("pasted " .. #made) or "failed")
+		end
+	end
+	MsgN("[TW-live] works: " .. class .. ": " .. table.concat(row, "; "))
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) or i == 0 then return end
+	local centre = base + Vector(0, (i - 1) * 160 - 160, -10)
+	local eye = centre + Vector(-520, -360, 150)
+	ply:SetMoveType(MOVETYPE_NOCLIP)
+	ply:DrawViewModel(false)
+	ply:SetPos(eye - Vector(0, 0, 64))
+	ply:SetEyeAngles((centre - eye):Angle())
+	timer.Simple(3, function()
+		if not IsValid(ply) then return end
+		ply:SendLua(string.format([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_%s.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]], class))
+		MsgN("[TW-live] works: captured works_" .. class)
+	end)
+end
+
+-- Why a requirement is unmet, short: bent shafts (angle, from > to), idle aimers' reasons, and its plain values.
+local function AuditDetail(data)
+	if type(data) ~= "table" then return "" end
+	local bits = {}
+	for _, link in ipairs(data.Links or {}) do
+		bits[#bits + 1] = link.Angle .. "deg " .. (IsValid(link.From) and link.From:GetClass() or "?") .. ">" .. (IsValid(link.To) and link.To:GetClass() or "?")
+	end
+	for _, idle in ipairs(data.Crews or {}) do bits[#bits + 1] = tostring(idle.Reason) end
+	if IsValid(data.Blocker) then
+		local blocker = data.Blocker
+		bits[#bits + 1] = "blocked by " .. blocker:GetClass() .. " " .. (blocker.TW_Part and ("part " .. tostring(blocker.TW_Part)) or tostring(blocker:GetModel()))
+	end
+	for key, value in SortedPairs(data) do
+		if type(value) ~= "table" and not isentity(value) then bits[#bits + 1] = key .. "=" .. tostring(value) end
+	end
+	return #bits > 0 and " (" .. table.concat(bits, "; ") .. ")" or ""
+end
+
+-- Whether two entities' bounding boxes intersect (separating axis test on the two oriented boxes, shrunk by inset), and
+-- how deep along the shallowest axis. ACF's overlap check samples inside the parts' meshes, which lie inside these boxes.
+local AUDIT_INSET = 0.5
+local function BoxesOverlap(a, b)
+	local function Box(e)
+		local mins, maxs = e:OBBMins(), e:OBBMaxs()
+		local half = (maxs - mins) / 2 - Vector(AUDIT_INSET, AUDIT_INSET, AUDIT_INSET)
+		local ang = e:GetAngles()
+		return e:LocalToWorld((mins + maxs) / 2), { ang:Forward(), -ang:Right(), ang:Up() }, { half.x, half.y, half.z }
+	end
+	local ca, ua, ha = Box(a)
+	local cb, ub, hb = Box(b)
+	if ha[1] <= 0 or ha[2] <= 0 or ha[3] <= 0 or hb[1] <= 0 or hb[2] <= 0 or hb[3] <= 0 then return false end
+	local d = cb - ca
+	local axes = { ua[1], ua[2], ua[3], ub[1], ub[2], ub[3] }
+	for i = 1, 3 do for j = 1, 3 do local c = ua[i]:Cross(ub[j]) if c:LengthSqr() > 1e-6 then axes[#axes + 1] = c:GetNormalized() end end end
+	local shallowest = math.huge
+	for _, axis in ipairs(axes) do
+		local ra = ha[1] * math.abs(ua[1]:Dot(axis)) + ha[2] * math.abs(ua[2]:Dot(axis)) + ha[3] * math.abs(ua[3]:Dot(axis))
+		local rb = hb[1] * math.abs(ub[1]:Dot(axis)) + hb[2] * math.abs(ub[2]:Dot(axis)) + hb[3] * math.abs(ub[3]:Dot(axis))
+		local gap = math.abs(d:Dot(axis)) - ra - rb
+		if gap >= 0 then return false end
+		shallowest = math.min(shallowest, -gap)
+	end
+	return true, shallowest
+end
+local AUDIT_SOLID = { acf_crew = true, acf_gun = true, acf_ammo = true, acf_autoloader = true, acf_turret_motor = true, acf_turret_gyro = true,
+	acf_engine = true, acf_gearbox = true, acf_fueltank = true, acf_turret_controller = true }
+
+Probes.audit = function()
+	-- Every styled faction's generated vehicles of every class pasted in a grid by the spawn, then after AUDIT_WAIT s ACF's
+	-- own verdict on each entity, as on a player's build: its build hints (ent.ACF_Hints), unmet requirements
+	-- (ent.ACF_UnmetRequirements) and disable reason. One line per vehicle, a tally per id, then the vehicles are removed.
+	local foundry, AUDIT_WAIT = TW.Foundry, 50 -- ACF samples overlaps a few parts per 0.1 s across every contraption
+	for _, e in ipairs(foundry.AuditEnts or {}) do SafeRemoveEntity(e) end
+	foundry.AuditEnts = {}
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local origin = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(900, -1200, 60)
+	local built, i = {}, 0
+	for _, faction in ipairs(TW.FactionData.List) do
+		local style = foundry.StyleOf(faction)
+		for _, entry in SortedPairs(style and foundry.Entries(faction, style) or {}) do
+			local dupe = foundry.Dupe(entry.Generated)
+			local from = origin + Vector((i % 5) * 450, math.floor(i / 5) * 450, 0)
+			i = i + 1
+			local hit = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+			local made = dupe and hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 0, 0))
+			for _, e in ipairs(made or {}) do foundry.AuditEnts[#foundry.AuditEnts + 1] = e end
+			built[#built + 1] = { Name = entry.ID, Made = made or {} }
+		end
+	end
+	MsgN(string.format("[TW-live] audit: pasted %d generated vehicles, reading ACF in %d s", #built, AUDIT_WAIT))
+	timer.Simple(AUDIT_WAIT, function()
+		local tally = {}
+		for _, vehicle in ipairs(built) do
+			local found = {}
+			for _, e in ipairs(vehicle.Made) do
+				if IsValid(e) then
+					local cls = e:GetClass()
+					for id in pairs(e.ACF_Hints or {}) do found[#found + 1] = cls .. ":hint:" .. id end
+					for id, data in pairs(e.ACF_UnmetRequirements or {}) do found[#found + 1] = cls .. ":needs:" .. id .. AuditDetail(data) end
+					local off = e.Disabled
+					if off then found[#found + 1] = cls .. ":disabled:" .. (istable(off) and tostring(off.Reason) .. " - " .. tostring(off.Message) or tostring(off)) end
+					if cls == "acf_turret_controller" and e.ACF_Hints and e.ACF_Hints.turret_controller_no_crew and e.Link then
+						local near, best = nil, math.huge -- why ACF would not link it to the nearest crew member
+						for _, other in ipairs(vehicle.Made) do
+							if IsValid(other) and other:GetClass() == "acf_crew" and other:GetPos():Distance(e:GetPos()) < best then near, best = other, other:GetPos():Distance(e:GetPos()) end
+						end
+						if near then
+							local ok, linked, reason = pcall(e.Link, e, near)
+							found[#found + 1] = "screen link to " .. tostring(near.CrewTypeID) .. " " .. math.Round(best) .. " u: " .. tostring(ok and (linked and "ok" or reason) or linked)
+						end
+					end
+				end
+			end
+			local solid = {}
+			for _, e in ipairs(vehicle.Made) do if IsValid(e) and AUDIT_SOLID[e:GetClass()] then solid[#solid + 1] = e end end
+			for i = 1, #solid do
+				for j = i + 1, #solid do
+					local hit, depth = BoxesOverlap(solid[i], solid[j])
+					if hit then found[#found + 1] = string.format("boxes %s x %s %.1f", solid[i]:GetClass(), solid[j]:GetClass(), depth) end
+				end
+			end
+			for _, f in ipairs(found) do tally[f] = (tally[f] or 0) + 1 end
+			local plate, total = vehicle.Made[1], 0
+			for _, e in ipairs(vehicle.Made) do local phys = IsValid(e) and e:GetPhysicsObject() if IsValid(phys) then total = total + phys:GetMass() end end
+			local plateMass = IsValid(plate) and IsValid(plate:GetPhysicsObject()) and plate:GetPhysicsObject():GetMass() or 0
+			MsgN(string.format("[TW-live] audit: %s (%d ents, plate %d kg, %.1f t): %s", vehicle.Name, #vehicle.Made, plateMass, total / 1000,
+				#found > 0 and table.concat(found, ", ") or "clean"))
+		end
+		local lines = {}
+		for f, n in SortedPairs(tally) do lines[#lines + 1] = f .. " x" .. n end
+		MsgN("[TW-live] audit: totals: " .. (#lines > 0 and table.concat(lines, "; ") or "every vehicle clean"))
+		for _, e in ipairs(foundry.AuditEnts) do SafeRemoveEntity(e) end
+		foundry.AuditEnts = {}
+	end)
+end
+
+Probes.clans = function()
+	-- The ACF clans (sv_acf_clans.lua) in a war: each side's doctrine read from its arsenal, how many library vehicles its
+	-- pack rows match (and drivable), and one soldier's model, activity and sequence (a player model must animate).
+	for _, base in ipairs(TW.ActiveBases()) do
+		local faction = TW.FactionData.ByName(base:GetFactionName())
+		local ids, count, drivable = faction and TW.Providers.Roster(faction), 0, 0
+		for id in pairs(ids or {}) do
+			count = count + 1
+			local entry = TW.Vehicles.Library[id]
+			if entry and not entry.Unsupported then drivable = drivable + 1 end
+		end
+		local soldier
+		for _, squad in ipairs(TW.Infantry.Squads) do
+			if squad.Base == base then for _, member in ipairs(squad.Members) do if IsValid(member) and not member.Arch then soldier = soldier or member end end end
+		end
+		MsgN(string.format("[TW-live] clans: %s doctrine %s, vehicles %d (drivable %d), units %d; soldier %s act %s seq %s rate %.2f", base:GetFactionName(),
+			tostring(faction and TW.Doctrine.NameOf(faction)), count, drivable, #TW.Units.ForBase(base),
+			IsValid(soldier) and soldier:GetModel() or "none", IsValid(soldier) and tostring(soldier:GetActivity()) or "-",
+			IsValid(soldier) and soldier:GetSequenceName(soldier:GetSequence()) or "-", IsValid(soldier) and soldier:GetPlaybackRate() or 0))
+		local fielded = {}
+		for _, unit in ipairs(TW.Units.ForBase(base)) do
+			fielded[#fielded + 1] = string.format("%s (%s, %.0f km/h)", tostring(unit.Entry and unit.Entry.Name), unit.Alive and "alive" or "dead",
+				IsValid(unit.Baseplate) and unit.Baseplate:GetVelocity():Length() * 0.06858 or 0)
+		end
+		for _, queued in ipairs(TW.Vehicles.Queue) do if queued.Base == base then fielded[#fielded + 1] = "queued " .. tostring(queued.Entry.Name) end end
+		MsgN("[TW-live] clans: " .. base:GetFactionName() .. " fields: " .. (#fielded > 0 and table.concat(fielded, "; ") or "nothing yet"))
+	end
+end
+
+Probes.sam = function()
+	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
+	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the
+	-- cover wait skipped); once its gunner is seated, the site launches at a stand-in aircraft (a frozen prop in the air).
+	local expand, em, sectors, inf = TW.Expand, TW.Emplace, TW.Sectors, TW.Infantry
+	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] sam: needs a war") return end
+	local side
+	for _, base in ipairs(TW.ActiveBases()) do if #TW.Doctrine.Of(base).Nests > 0 then side = base end end
+	if not side then MsgN("[TW-live] sam: no side builds emplacements") return end
+	local cell, home, best = nil, side:GetPos(), math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
+		if dist and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] sam: no held frontier cell") return end
+	side:SetPoints(side:GetPoints() + 1000)
+	em.AirSeen[side] = CurTime()
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	local perPost = expand.PER_POST
+	expand.PER_POST = 0
+	em.BuildPass()
+	expand.PER_POST = perPost
+	local rec
+	for _, other in ipairs(em.List) do if other.Post == post and other.Kind == "aa" then rec = other end end
+	local crew = TW.Fort.Crew(inf.Squads, side, post.Pos, expand.POST_R + 300, TW.BasesHostile)
+	MsgN(string.format("[TW-live] sam: %s post %.0f u from HQ, crew %s, SAM site %s (%s)", side:GetFactionName(), best, crew and ("squad " .. crew.Id) or "none",
+		rec and "built" or "not built", rec and IsValid(rec.Ent) and rec.Ent:GetModel() or "-"))
+	if not rec then return end
+	timer.Simple(14, function()
+		local gunner = rec.Gunner
+		if not (IsValid(gunner) and IsValid(rec.Ent)) then MsgN("[TW-live] sam: after 14 s no gunner") return end
+		local at = rec.Ent:GetPos() + Vector(1800, 0, 1400)
+		local plane = ents.Create("prop_physics")
+		plane:SetModel("models/props_c17/oildrum001.mdl")
+		plane:SetPos(at)
+		plane:Spawn()
+		local ph = plane:GetPhysicsObject()
+		if IsValid(ph) then ph:EnableMotion(false) end
+		local fake = { Key = plane, Ent = plane, Value = 300, P = plane:WorldSpaceCenter() }
+		local targets, hostile = inf.ATTargets, inf.ATHostile
+		inf.ATTargets = function() return { fake } end
+		inf.ATHostile = function(squad, t) if t == fake then return true end return hostile(squad, t) end
+		local booms = 0
+		hook.Add("TW_ATDetonated", "TW_LiveSam", function(missile) if missile.Target == fake then booms = booms + 1 end end)
+		local points, live = side:GetPoints(), #inf.Missiles
+		rec.NextFire = 0
+		em.Launch(rec, gunner, CurTime())
+		MsgN(string.format("[TW-live] sam: gunner %.0f u from seat, manned %s; launched %d, paid %d", gunner:GetPos():Distance(rec.Seat),
+			tostring(gunner.TW_Manned == true), #inf.Missiles - live, points - side:GetPoints()))
+		inf.ATTargets, inf.ATHostile = targets, hostile
+		timer.Simple(8, function()
+			hook.Remove("TW_ATDetonated", "TW_LiveSam")
+			MsgN(string.format("[TW-live] sam: after 8 s the missile detonated %d, stand-in %s", booms, IsValid(plane) and "still there" or "gone"))
+			if IsValid(plane) then plane:Remove() end
+		end)
+	end)
+end
+
+Probes.gunpost = function()
+	-- Drives the vehicle-library emplacement once (sv_emplace.lua kind dupe): a side whose doctrine lists one gets a post
+	-- near its HQ and builds its whole list at once (the cover wait skipped); reports the pasted gun after 30 s.
+	local expand, em, sectors = TW.Expand, TW.Emplace, TW.Sectors
+	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] gunpost: needs a war") return end
+	local side
+	for _, base in ipairs(TW.ActiveBases()) do -- a side naming its own emplacement first (roster role static)
+		if #em.OwnDupes(base) > 0 then side = base end
+	end
+	for _, base in ipairs(TW.ActiveBases()) do
+		for _, kind in ipairs(TW.Doctrine.Of(base).Nests) do if kind == "dupe" and not side then side = base end end
+	end
+	if not side then MsgN("[TW-live] gunpost: no side builds a gun emplacement") return end
+	local choices = #em.OwnDupes(side) > 0 and em.OwnDupes(side) or TW.Vehicles.Emplacements()
+	local names = {}
+	for _, entry in ipairs(choices) do names[#names + 1] = tostring(entry.Name) end
+	local home, cell, best = side:GetPos(), nil, math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
+		if dist and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] gunpost: no held frontier cell") return end
+	side:SetPoints(side:GetPoints() + 3000)
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	local perPost = expand.PER_POST
+	expand.PER_POST = 0
+	for _ = 1, #TW.Doctrine.Of(side).Nests + 1 do em.BuildPass() end
+	expand.PER_POST = perPost
+	local rec
+	for _, other in ipairs(em.List) do if other.Post.Owner == side and other.Kind == "dupe" then rec = other end end -- one per side: at any of its posts
+	MsgN(string.format("[TW-live] gunpost: %s, installed emplacements: %s; units %d of %d, queue %d; dupe record %s (%s)", side:GetFactionName(),
+		table.concat(names, ", "), TW.Units.Count(), TW.Gov.MaxUnits(), #TW.Vehicles.Queue, tostring(rec ~= nil), rec and tostring(rec.Entry.Name) or "-"))
+	if not rec then return end
+	timer.Simple(30, function()
+		local unit = rec.Unit
+		MsgN(string.format("[TW-live] gunpost: after 30 s: unit %s, static %s, activated %s, alive %s, %.0f u from its post, moved %.0f u, target %s, failed %s",
+			unit and tostring(unit.Id) or "none", tostring(unit and unit.Static), tostring(unit and unit.Activated), tostring(unit and unit.Alive),
+			unit and unit.Pos and unit.Pos:Distance(rec.Post.Pos) or -1, unit and unit.Pos and unit.SpawnPos and unit.Pos:Distance(unit.SpawnPos) or -1,
+			tostring(unit and unit.Target and (unit.Target.Unit and "vehicle" or "yes") or "none"), tostring(rec.Failed == true)))
+	end)
+end
+
+Probes.depot = function()
+	-- Forward depots (sv_resupply.lua): a stocked post away from its HQ is a depot of its side, not of the enemy, not
+	-- once out of stock, and serving spends its stock.
+	local expand, r, sectors = TW.Expand, TW.Resupply, TW.Sectors
+	local sides = TW.ActiveBases()
+	if not (expand and r and sectors and sectors.N > 0 and #sides >= 2) then MsgN("[TW-live] depot: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local radius = TW.CV.ResupplyRadius:GetFloat()
+	local cell
+	for i = 1, sectors.N do
+		if not cell and sectors.Owner[i] == a and sectors.Spot[i]:Distance(a:GetPos()) > radius * 2 then cell = i end
+	end
+	if not cell then MsgN("[TW-live] depot: A holds no cell away from its HQ") return end
+	a:SetPoints(a:GetPoints() + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	post.Stock = 100
+	local function hostileTo(side) return function(base) return base ~= side and TW.BasesHostile(side, base) end end
+	local at = post.Pos + Vector(40, 0, 20)
+	local own, ownDepot = r.DepotFor(at, hostileTo(a), radius * radius)
+	local enemy = r.DepotFor(at, hostileTo(b), radius * radius)
+	local stock = post.Stock
+	r.Charge(ownDepot)
+	local charged = stock - post.Stock
+	post.Stock = 0
+	local dry = r.DepotFor(at, hostileTo(a), radius * radius)
+	MsgN(string.format("[TW-live] depot: GMod IsValid %s, contested %s; at the post A gets %s (%s), B gets %s; one vehicle spends %d; dry post serves %s",
+		tostring(IsValid(post)), tostring(post:GetContested()), own == a and "its own side" or tostring(own), ownDepot == post and "the post" or "not the post",
+		tostring(enemy), charged, tostring(dry ~= nil)))
+end
+
+Probes.watch = function(ply)
+	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
+	-- sides still count them hostile, then put them back (sv_watch.lua).
+	local host = IsValid(ply) and ply or player.GetHumans()[1]
+	if not (IsValid(host) and TW.Watch) then MsgN("[TW-live] watch: no player") return end
+	local before = host:GetPos()
+	TW.Watch.Next(host)
+	local target = host:GetObserverTarget()
+	MsgN(string.format("[TW-live] watch: mode %d, following %s, ignored %s", host:GetObserverMode(), IsValid(target) and target:GetClass() or "nothing", tostring(TW.IgnoresPlayer(host))))
+	TW.Watch.Stop(host)
+	MsgN(string.format("[TW-live] watch: stopped, mode %d, back within %.0f u, alive %s", host:GetObserverMode(), host:GetPos():Distance(before), tostring(host:Alive())))
+end
+
 Probes.pastetest = function(ply, args)
 	-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
 	-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches
@@ -1340,6 +1899,254 @@ Probes.renderab = function(ply, args)
 				end)
 			end)
 		end)
+	end)
+end
+
+-- gunnery: how well vehicles shoot. Stages a vehicle duel (args: two library ids, default two styled factions' battle
+-- tanks, GUNNERY_EACH a side) GUNNERY_GAP u apart by the map spawn, then for GUNNERY_WAIT s logs every TW vehicle shot
+-- (ACF_PreFireWeapon): range, target and own speed, how far the gun's line passes the led point (Lead: gate slop and
+-- turret lag) and the crew's aim point (Aim), and whether that shell damaged another contraption (ACF_OnDamageEntity).
+-- -> data/tw_live/gunnery.json and a summary line; the arena is cleared at the end.
+Probes.gunnery = function(_, args)
+	local GUNNERY_WAIT, GUNNERY_GAP, GUNNERY_EACH, GUNNERY_READY = 50, 3000, 2, 150
+	local idA, idB = args[2] or "gen:combine/tank", args[3] or "gen:resistance/tank"
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local from = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(1500, 0, 0)
+	local ground = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+	local ok, why = TW.Arena.Start("acf:" .. idA, GUNNERY_EACH, "acf:" .. idB, GUNNERY_EACH, GUNNERY_GAP, true, ground.HitPos)
+	if not ok then MsgN("[TW-live] gunnery: arena not started: " .. tostring(why)) return end
+	local shots, lastShot = {}, {}
+	local function UnitOfGun(gun)
+		for _, unit in ipairs(TW.Units.All()) do
+			if unit.Alive and (unit.Gun1 == gun or unit.Gun2 == gun) then return unit, unit.Gun1 == gun and 1 or 2 end
+		end
+	end
+	local function Miss(gun, point) -- distance from point to the gun's line
+		if not point then return -1 end
+		local rel = point - gun:GetPos()
+		local along = rel:Dot(gun:GetForward())
+		return math.floor(math.sqrt(math.max(rel:LengthSqr() - along * along, 0)))
+	end
+	local function Begin()
+		hook.Add("ACF_PreFireWeapon", "TW_Gunnery", function(gun)
+			local unit, slot = UnitOfGun(gun)
+			local tgt = unit and unit.Target
+			if not (tgt and unit.AimPoint) then return end
+			local off = unit.AimOffset or vector_origin
+			local lead = unit.AimPoint - off
+			local tgtVel = tgt.Unit and tgt.Unit.Vel or vector_origin
+			local row = { Unit = unit.Id, Gun = slot, Class = gun.Class, Cal = gun.Caliber, Range = math.floor(gun:GetPos():Distance(unit.AimPoint)),
+				TgtSpeed = math.floor(tgtVel:Length()), OwnSpeed = math.floor((unit.Vel or vector_origin):Length()), Lead = Miss(gun, lead),
+				Aim = Miss(gun, unit.AimPoint), Off = math.floor(off:Length()), Settle = math.Round(CurTime() - (tgt.Acquired or CurTime()), 1), Hit = false }
+			shots[#shots + 1] = row
+			lastShot[gun] = row
+		end)
+		hook.Add("ACF_OnDamageEntity", "TW_Gunnery", function(ent, _, dmgInfo)
+			local gun = dmgInfo and dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+			local row = IsValid(gun) and lastShot[gun]
+			if row and not row.Hit and ent.CFW_GetContraption and ent:CFW_GetContraption() ~= gun:CFW_GetContraption() then row.Hit = true end
+		end)
+		local states = {} -- every 10 s, each arena vehicle: why it is or is not shooting
+		timer.Create("TW_GunneryStates", 10, GUNNERY_WAIT / 10, function()
+			for _, unit in ipairs(TW.Units.All()) do
+				local tgt, gun = unit.Target, unit.Gun1
+				local ammo = {}
+				for crate in pairs(IsValid(gun) and gun.ACF_LiveData and gun.ACF_LiveData.Crates or {}) do
+					if IsValid(crate) then ammo[#ammo + 1] = tostring(crate.Ammo) .. (crate.Disabled and ("(" .. tostring(crate.Disabled.Reason or crate.Disabled) .. ")") or "") end
+				end
+				local loader = IsValid(gun) and IsValid(gun.Autoloader) and gun.Autoloader
+				local flags = {}
+				for id in pairs(IsValid(gun) and gun.ACF_Hints or {}) do flags[#flags + 1] = "hint:" .. id end
+				for id, data in pairs(IsValid(gun) and gun.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "needs:" .. id .. AuditDetail(data) end
+				for id, data in pairs(loader and loader.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "loader needs:" .. id .. AuditDetail(data) end
+				states[#states + 1] = string.format("t%d unit %s %s act %s tgt %s vis %s aimvalid %s gun %s %s ammo %s loader %s [%s] fwd-miss %s speed %d",
+					math.floor(CurTime()), tostring(unit.Id), tostring(unit.Entry and unit.Entry.ID), tostring(unit.Activated), tostring(tgt ~= nil),
+					tostring(tgt and tgt.Visible), tostring(unit.AimValid), IsValid(gun) and gun.Class or "none", IsValid(gun) and tostring(gun.State) or "-",
+					table.concat(ammo, "+"), loader and (loader.Disabled and tostring(loader.Disabled.Reason or loader.Disabled) or "ok") or "none", table.concat(flags, " "),
+					IsValid(gun) and unit.AimPoint and Miss(gun, unit.AimPoint) or "-", math.floor((unit.Vel or vector_origin):Length()))
+			end
+		end)
+		MsgN("[TW-live] gunnery: " .. idA .. " vs " .. idB .. ", logging " .. GUNNERY_WAIT .. " s")
+		timer.Simple(GUNNERY_WAIT, function()
+			hook.Remove("ACF_PreFireWeapon", "TW_Gunnery")
+			hook.Remove("ACF_OnDamageEntity", "TW_Gunnery")
+			local hits, leadSum, aimSum = 0, 0, 0
+			for _, row in ipairs(shots) do
+				if row.Hit then hits = hits + 1 end
+				leadSum, aimSum = leadSum + row.Lead, aimSum + row.Aim
+			end
+			local n = math.max(#shots, 1)
+			file.CreateDir("tw_live")
+			file.Write("tw_live/gunnery.json", util.TableToJSON({ A = idA, B = idB, Shots = shots, States = states }, true))
+			for _, line in ipairs(states) do MsgN("[TW-live] gunnery " .. line) end
+			MsgN(string.format("[TW-live] gunnery: %d shots, %d hit, mean miss of the led point %d u, of the aim point %d u", #shots, hits, leadSum / n, aimSum / n))
+			TW.Arena.Clear()
+		end)
+	end
+	-- Generated vehicles take a while to build and paste: log only once every arena vehicle is up (GUNNERY_READY s at most).
+	local waited = 0
+	timer.Create("TW_GunneryReady", 2, 0, function()
+		waited = waited + 2
+		local active = 0
+		for _, unit in ipairs(TW.Units.All()) do if unit.Alive and unit.Activated then active = active + 1 end end
+		if active >= GUNNERY_EACH * 2 or waited >= GUNNERY_READY then
+			timer.Remove("TW_GunneryReady")
+			MsgN("[TW-live] gunnery: " .. active .. " vehicles active after " .. waited .. " s")
+			Begin()
+		end
+	end)
+end
+
+-- ledger: the owner's bug ledger (dev/docs/BUG_LEDGER.md) checked in a real war, one line per row a server can measure:
+-- "[TW-ledger] <row> PASS|FAIL <numbers>". Starts a two-side war with a bot host when none runs, waits LEDGER_WAIT s, checks,
+-- then ends the war and counts what it left behind (H25). Visual rows (looks, animation) need the client and are not here.
+-- -> data/tw_live/ledger.json
+Probes.ledger = function()
+	local restoreMinPlayers
+	local LEDGER_WAIT, buriedValue = 55, 8
+	local lines, out = {}, {}
+	local function Row(id, ok, detail)
+		local line = string.format("[TW-ledger] %s %s %s", id, ok and "PASS" or "FAIL", detail)
+		lines[#lines + 1] = line
+		out[id] = { Pass = ok, Detail = detail }
+		MsgN(line)
+	end
+	local function Buried(pos) -- solid world over the point: it is under the ground
+		local trace = util.TraceLine({ start = pos + Vector(0, 0, 4000), endpos = pos, mask = MASK_SOLID_BRUSHONLY })
+		return trace.Hit and not trace.StartSolid and trace.HitPos.z > pos.z + buriedValue
+	end
+	local function Check()
+		local bases = TW.ActiveBases()
+		-- H7 / E5: props, soldiers and vehicles under the ground
+		local buried, total, examples = 0, 0, {}
+		local function Look(ent, what)
+			if not IsValid(ent) then return end
+			total = total + 1
+			if Buried(ent:GetPos()) then
+				buried = buried + 1
+				if #examples < 4 then examples[#examples + 1] = what .. "@" .. tostring(math.floor(ent:GetPos().z)) end
+			end
+		end
+		local now = CurTime()
+		for _, ent in ipairs(ents.GetAll()) do -- a piece still rising out of the ground (sv_fort.lua Rise) is not buried
+			if ent:GetNW2Bool("TW_Fort", false) and (ent.TW_RiseEnd or 0) <= now then Look(ent, "fort " .. tostring(ent:GetModel())) end
+		end
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do Look(soldier, "soldier") end
+		for _, unit in ipairs(TW.Units.All()) do if unit.Alive then Look(unit.Baseplate, "vehicle") end end
+		Row("H7/E5", total > 0 and buried == 0, string.format("%d of %d forts, soldiers and vehicles under the ground %s", buried, total, table.concat(examples, " ")))
+		-- H28: plain faction names, a force label, soldiers of a uniformed faction untinted
+		local names, tinted, soldiers = {}, 0, 0
+		for _, base in ipairs(bases) do names[#names + 1] = base:GetFactionName() .. " [" .. base:GetNW2String("TW_Force", "") .. "]" end
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+			local squad = soldier.TW_Squad
+			local faction = squad and TW.FactionData.OfBase(squad.Base)
+			if faction and faction.Look then
+				soldiers = soldiers + 1
+				local color = soldier:GetColor()
+				if color.r ~= 255 or color.g ~= 255 or color.b ~= 255 then tinted = tinted + 1 end
+			end
+		end
+		local plain = #bases > 0
+		for _, base in ipairs(bases) do
+			local faction = TW.FactionData.ByName(base:GetFactionName())
+			local plainName = (base:GetFactionName():gsub(" %d+$", ""))
+			if not faction or faction.Name ~= plainName or base:GetNW2String("TW_Force", "") == "" then plain = false end
+		end
+		Row("H28", plain and tinted == 0, string.format("bases %s; %d of %d uniformed soldiers tinted", table.concat(names, ", "), tinted, soldiers))
+		-- H29: every vehicle from its own faction's roster
+		local foreign, vehicles, strays = 0, 0, {}
+		for _, unit in ipairs(TW.Units.All()) do
+			local faction = unit.Alive and TW.FactionData.OfBase(unit.Base)
+			local ids = faction and TW.Providers.Roster(faction)
+			if ids and unit.Entry then
+				vehicles = vehicles + 1
+				if not (ids[unit.Entry.ID] or ids["acf:" .. tostring(unit.Entry.ID)]) then
+					foreign = foreign + 1
+					strays[#strays + 1] = unit.Base:GetFactionName() .. ":" .. tostring(unit.Entry.ID)
+				end
+			end
+		end
+		if vehicles == 0 then -- say why nothing was bought (sv_commander.lua Produce keeps the reason)
+			for _, base in ipairs(bases) do
+				local s = base.TWState or {}
+				strays[#strays + 1] = string.format("| %s: %d points, pending %s, why %s, last error %s", base:GetFactionName(), base:GetPoints(),
+					tostring(s.Pending), tostring(s.ProduceWhy), tostring(s.LastError))
+			end
+		end
+		Row("H29", vehicles > 0 and foreign == 0, string.format("%d of %d vehicles outside their faction's roster %s", foreign, vehicles, table.concat(strays, " ")))
+		-- E2: never more vehicles than the cap, each side within its share
+		local quota = TW.Quota
+		local used, cap, over = quota.Used(), quota.GlobalCap(), {}
+		for _, base in ipairs(bases) do
+			local own = base:GetUnitCount()
+			if own > quota.CapNow(base) then over[#over + 1] = base:GetFactionName() .. " " .. own .. "/" .. quota.CapNow(base) end
+		end
+		Row("E2", used <= cap and #over == 0, string.format("%d vehicles live or queued, cap %d (tw_max_units %d); over share: %s", used, cap,
+			TW.CV.MaxUnits:GetInt(), #over > 0 and table.concat(over, ", ") or "none"))
+		-- H4 (server half): every soldier is given a weapon model to hold (drawn by the client)
+		-- A gunner on an emplacement works the nest's gun and a creature fights with its body: both hold nothing by design.
+		local unarmed, count, manning, creatures = 0, 0, 0, 0
+		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+			count = count + 1
+			if soldier.TW_Manned then manning = manning + 1
+			elseif soldier.Arch then creatures = creatures + 1
+			elseif soldier:GetNW2String("TWWep", "") == "" then unarmed = unarmed + 1 end
+		end
+		Row("H4", count > 0 and unarmed == 0, string.format("%d of %d soldiers with no weapon model (%d manning a gun, %d creatures not counted; "
+			.. "server side only: the hands need a client capture)", unarmed, count, manning, creatures))
+		-- H22: generated vehicles' baseplates at most 1060 kg
+		local heavy, plates = {}, 0
+		for _, unit in ipairs(TW.Units.All()) do
+			local phys = unit.Alive and unit.Entry and unit.Entry.Generated and IsValid(unit.Baseplate) and unit.Baseplate:GetPhysicsObject()
+			if IsValid(phys) then
+				plates = plates + 1
+				if phys:GetMass() > 1060 then heavy[#heavy + 1] = tostring(unit.Entry.ID) .. " " .. math.floor(phys:GetMass()) end
+			end
+		end
+		Row("H22", plates > 0 and #heavy == 0, string.format("%d generated baseplates, over 1060 kg: %s", plates, #heavy > 0 and table.concat(heavy, ", ") or "none"))
+		-- H5: resource sites shared between the sides (each side nearest to at least a third of them)
+		local sectors, nearest = TW.Sectors, {}
+		for _, cell in ipairs(TW.Expand and TW.Expand.Sites or {}) do
+			local spot, best, bestDist = sectors.Spot[cell], nil, math.huge
+			for _, base in ipairs(bases) do
+				local dist = spot and spot:Distance(base:GetPos()) or math.huge
+				if dist < bestDist then best, bestDist = base, dist end
+			end
+			if best then nearest[best:GetFactionName()] = (nearest[best:GetFactionName()] or 0) + 1 end
+		end
+		local counts, fair, sites = {}, #bases >= 2, #(TW.Expand and TW.Expand.Sites or {})
+		for _, base in ipairs(bases) do
+			local n = nearest[base:GetFactionName()] or 0
+			counts[#counts + 1] = base:GetFactionName() .. " " .. n
+			if n < sites / (#bases * 1.5) then fair = false end
+		end
+		Row("H5", sites > 0 and fair, string.format("%d resource sites, nearest each side: %s", sites, table.concat(counts, ", ")))
+		-- H25: end the war, then count what it left
+		local forts = 0
+		for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then forts = forts + 1 end end
+		TW.War.End(nil, false)
+		timer.Simple(3, function()
+			local left, soldiersLeft = 0, #ents.FindByClass("tw_soldier")
+			for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then left = left + 1 end end
+			Row("H25", left == 0 and soldiersLeft == 0, string.format("%d fortifications before the war ended, %d left after; %d soldiers left", forts, left, soldiersLeft))
+			file.CreateDir("tw_live")
+			file.Write("tw_live/ledger.json", util.TableToJSON({ Map = game.GetMap(), Rows = out, Lines = lines }, true))
+			if restoreMinPlayers then RunConsoleCommand("tw_min_players", restoreMinPlayers) end
+			MsgN("[TW-ledger] done")
+		end)
+	end
+	if #TW.ActiveBases() >= 2 then Check() return end
+	-- Bases buy vehicles only with tw_min_players humans on (sv_commander.lua); a bot host is no human, so the probe's war
+	-- lowers it to 0 and puts it back when done.
+	restoreMinPlayers = TW.CV.MinPlayers:GetString()
+	RunConsoleCommand("tw_min_players", "0")
+	RunConsoleCommand("bot")
+	timer.Simple(2, function()
+		local host = player.GetBots()[1]
+		if not IsValid(host) then MsgN("[TW-ledger] no bot to start the war") return end
+		TW.War.Start(host, { sides = 2 })
+		MsgN("[TW-ledger] war started, checking in " .. LEDGER_WAIT .. " s")
+		timer.Simple(LEDGER_WAIT, Check)
 	end)
 end
 

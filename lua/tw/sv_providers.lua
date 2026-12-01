@@ -76,7 +76,8 @@ function P.Roster(faction)
 	for _, def in ipairs(P.List) do
 		if def.Roster and (def.Available == nil or def.Available()) then
 			local rows = {}
-			for _, row in ipairs(faction.Roster or {}) do if row.Provider == def.Name then rows[#rows + 1] = row end end
+			-- static rows are the faction's post emplacements (sv_emplace.lua), never bought to drive
+			for _, row in ipairs(faction.Roster or {}) do if row.Provider == def.Name and row.Role ~= "static" then rows[#rows + 1] = row end end
 			if #rows > 0 then
 				for _, id in ipairs(def.Roster(rows) or {}) do ids[id], any = true, true end
 			end

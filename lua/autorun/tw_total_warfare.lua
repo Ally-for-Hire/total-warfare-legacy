@@ -42,6 +42,7 @@ end
 Shared("sh_config.lua")
 Shared("sh_debuglog.lua")
 Shared("sh_arch.lua") -- creature archetypes on the soldier body
+Shared("sh_doctrine.lua") -- doctrines: how a faction fights, read by every system
 Shared("sh_factions.lua") -- faction data (shipped factions name providers by string; resolved when asked)
 
 Server("sv_patches.lua")
@@ -49,6 +50,7 @@ Server("sv_migrate.lua") -- before anything reads data/tw_bases: carries the old
 Server("sv_providers.lua") -- before every provider file
 Server("sv_acf_compat.lua")
 Server("sv_acf_provider.lua")
+Server("sv_acf_clans.lua") -- OPFOR and BLUFOR, armed from bundled packs (only fielded with ACF installed)
 Server("sv_tick.lua")
 Server("sv_governor.lua")
 Server("sv_adapt.lua")
@@ -70,12 +72,13 @@ Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
 Server("sv_arsenal.lua") -- chassis designs (ARSENAL.md): V.Decode edits a design's copy of its chassis
 Server("sv_vehicles.lua")
--- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md), a dev tool until it ships: style, fit, mounts, plates,
--- armour slabs, look, chassis.
+-- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis;
+-- the foundry (sv_foundry.lua) builds each faction's own vehicles with it.
 for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_kit.lua", "sv_chassis.lua" }) do
-	DevServer(name)
+	Server(name)
 end
-DevShared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Shared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Server("sv_foundry.lua") -- each faction's generated vehicles, in its own style, in the vehicle library
 Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
@@ -120,6 +123,11 @@ Server("sv_trials.lua") -- fair trial schedules and evidence-weighted rankings
 Server("sv_carrier.lua") -- carries units that cannot move (the legion loads it)
 Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
+Server("sv_watch.lua") -- the spectator view: tw_watch
+Server("sv_expand.lua") -- resource sites and forward posts: sides expand across the map
+Server("sv_events.lua") -- war events: counter-attacks, offensives, last stands
+Server("sv_emplace.lua") -- manned machine-gun nests and mortar pits at forward posts
+Server("sv_supply.lua") -- supply runs: a post's stock walks home and can be cut
 Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)
@@ -155,5 +163,5 @@ Client("cl_ambience.lua")
 Client("cl_warmap.lua")
 Client("cl_menu.lua")
 Client("cl_debug.lua")
-DevClient("cl_marks.lua")
+Client("cl_marks.lua")
 DevClient("cl_live.lua")

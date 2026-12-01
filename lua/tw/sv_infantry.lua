@@ -330,7 +330,8 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	npc:SetHealth(health)
 	npc:SetMaxHealth(health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
-	npc:SetColor(squad.Base:GetColorObj())
+	local tint = TW.FactionData and TW.FactionData.Tint(squad.Base) -- none for a faction in its own uniforms
+	if tint then npc:SetColor(tint) end
 	npc.TW_Squad = squad
 	npc.TW_ShieldUntil = CurTime() + TW.CV.SafeZoneTime:GetFloat() -- spawn protection (TW.SoldierShielded)
 	npc.TW_Base = squad.Base
@@ -381,7 +382,8 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	if not squad.Swarm then
 		squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
 		squad.Officer.TW_Officer = true
-		if squad.Officer.SetColor then squad.Officer:SetColor(Color(255, 225, 150)) end -- a warm tint players can pick out
+		-- a warm tint players can pick out, only in a faction with no uniforms of its own (a uniformed one is never tinted)
+		if squad.Officer.SetColor and (not TW.FactionData or TW.FactionData.Tint(squad.Base)) then squad.Officer:SetColor(Color(255, 225, 150)) end
 	end
 	squad.Size, squad.Price = #squad.Members, role == "at" and TW.CV.ATSquadPrice:GetFloat() or SQUAD_PRICE
 
@@ -547,7 +549,7 @@ function Inf.Produce(base, squads, now)
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end
-	local squad = Inf.SpawnSquad(base, nil, role)
+	local squad = Inf.SpawnSquad(base, TW.Expand and TW.Expand.SpawnAt(base), role) -- HQ and forward posts in turn
 	base.TWState.NextSquad = now + 8
 	if squad then
 		base:SetPoints(base:GetPoints() - price)
@@ -592,11 +594,24 @@ function Inf.Guerrilla(squad, claimed)
 	if not squad.Guerrilla then
 		local state = base.TWState
 		state.GuerrillaN = (state.GuerrillaN or 0) + 1
-		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % Inf.GUERRILLA_MAIN == 0 and "main" or "raid"
+		local mainEvery = TW.Doctrine and TW.Doctrine.Of(base).MainEvery or Inf.GUERRILLA_MAIN -- sh_doctrine.lua
+		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % mainEvery == 0 and "main" or "raid"
 	end
 	local role = squad.Guerrilla
 	if role == "main" then return false end
 	local order = squad.Order
+	local supply, expand = TW.Supply, TW.Expand
+	if role == "raid" and supply and expand then -- a supply route its side has seen: lie in ambush on it (sv_supply.lua)
+		local now = CurTime()
+		if order and order.Type == "ambush" and supply.AmbushHolds(base, order.Post, expand.Posts, now) then claimed[order.Post] = true return true end
+		local post, x, y = supply.PickAmbush(base, squad.Pos, expand.Posts, claimed, now, TW.BasesHostile)
+		if post then
+			claimed[post] = true
+			local z = TW.Units.GroundAt(x, y, post.Pos.z) or post.Pos.z
+			Inf.SetOrder(squad, { Type = "ambush", Post = post, Pos = Vector(x, y, z) })
+			return true
+		end
+	end
 	if order and order.Type == role and GuerrillaHolds(sectors, order, base) then return true end
 	local pick
 	if role == "raid" then pick = sectors.PickRaid(base, squad.Pos, claimed) else pick = sectors.PickPatrol(base, squad.Pos, claimed) end
@@ -616,6 +631,19 @@ function Inf.AssignSpare(squad, zone, huntPos, claimed)
 	local wreck = squad.Pos and TW.Drop and TW.Drop.NearWreck and TW.Drop.NearWreck(TW.Drop.Wrecks, squad.Pos, Inf.SALVAGE_DETOUR)
 	if wreck then -- a wreck close by: strip it first (sv_drop.lua salvage)
 		if not (squad.Order and squad.Order.Wreck == wreck) then Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(wreck.Pos.x, wreck.Pos.y, wreck.Pos.z), Wreck = wreck }) end
+		return
+	end
+	-- A forward post's garrison holds it; a war event (sv_events.lua) sends every other spare squad of the side.
+	local post = TW.Expand and TW.Expand.GarrisonFor(squad)
+	if post then
+		if not (squad.Order and squad.Order.Post == post) then Inf.SetOrder(squad, { Type = "garrison", Post = post, Pos = Vector(post.Pos.x, post.Pos.y, post.Pos.z) }) end
+		return
+	end
+	local eventPos, eventKind -- (a call after `and` keeps one value, so ask only when the module is loaded)
+	if TW.Events then eventPos, eventKind = TW.Events.Directive(squad.Base) end
+	if eventPos then
+		local order = squad.Order
+		if not (order and order.Type == eventKind and order.Pos:DistToSqr(eventPos) < SWEEP_MOVE2) then Inf.SetOrder(squad, { Type = eventKind, Pos = Vector(eventPos.x, eventPos.y, eventPos.z) }) end
 		return
 	end
 	if Inf.Guerrilla(squad, claimed or {}) then return end

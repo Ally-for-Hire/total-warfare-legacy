@@ -293,8 +293,9 @@ the "no new features" rule for what it describes. What it asks for, as design co
   StarCraft, Civilization, Polytopia).
 - It must scale with the map (STATE 447) and keep the performance floor and the scope rules (SECURITY.md).
 
-Not started. Design it as one system that absorbs zones, forts, drops and the commander's economy (the "condense as you
-grow" rule), before building parts of it.
+Started 2026-12-01 (STATE 747): resource sites and forward posts (lua/tw/sv_expand.lua) on top of sectors, forts and
+income, which already replaced zones. What is left is stroke A of dev/docs/TOTAL_WARFARE.md section 0 (events, built
+emplacements and depots, more arms); that table is the current picture.
 
 **Territory plan (owner 2026-11-30: "move from explicit capture points to map holding, fortifying, and domination";
 the battle takes the whole map, mostly guerrilla warfare and manoeuvre, assaults for space now and then):**

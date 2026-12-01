@@ -50,9 +50,21 @@ local function PoorMover(entry)
 	return tries >= 6 and wins / tries < 0.15
 end
 
+-- A base with no roster of its own fields its faction's vehicles, read live (cached FACTION_ROSTER_EVERY s): a base made or
+-- loaded before the library was seeded (the foundry's works, the bundled packs) must not fall back to every vehicle.
+local FACTION_ROSTER_EVERY = 30
+local function FactionRoster(base)
+	local state, now = base.TWState, CurTime()
+	if state.FactionRosterAt and now - state.FactionRosterAt < FACTION_ROSTER_EVERY then return state.FactionRoster end
+	local faction = TW.FactionData and TW.FactionData.OfBase(base)
+	state.FactionRoster, state.FactionRosterAt = faction and TW.Providers and TW.Providers.Roster(faction) or nil, now
+	return state.FactionRoster
+end
+
 local function Roster(base)
 	local out = {}
 	local allowed = base.TWState.Roster
+	if next(allowed) == nil then allowed = FactionRoster(base) or allowed end
 	local restricted = next(allowed) ~= nil
 	local general = base.TWState.General
 	local doctrine = general and general.Doctrine
@@ -64,7 +76,7 @@ local function Roster(base)
 		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
 		-- choice. Ones TW cannot drive (Unsupported) stay out.
 		local chosen = chassis and restricted and allowed[key] and not chassis.Unsupported
-		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[key]) then out[#out + 1] = entry end
+		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and V.Role(entry) ~= "Logistics" and (not restricted or allowed[key]) then out[#out + 1] = entry end -- logistics vehicles carry supply, they are not bought to fight
 	end
 	-- The doctrine's design stands in for its chassis: the general fields its own edit, not the stock vehicle.
 	local designed = {}
@@ -269,8 +281,9 @@ local function Strategize(base, state, mine)
 	if not g then
 		local name = base:GetFactionName()
 		local faction = TW.FactionData and TW.FactionData.ByName(name)
-		local own = faction and faction.Doctrine
-		own = own and own ~= "standard" and (TW.General.FactionDoctrine[own] or (TW.General.Doctrines[own] and own)) or nil -- standard: the general draws
+		local own = faction and TW.Doctrine.NameOf(faction) -- "arsenal": read from its vehicles
+		local profile = TW.Doctrine.Profiles[own]
+		own = profile and profile.General or (own and TW.General.Doctrines[own] and own) or nil -- sh_doctrine.lua; none: the general draws
 		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[TW] general " .. name .. ": " .. message) end })
 		g.Log("doctrine " .. g.Doctrine)
 		local line = TW.General.DoctrineText[g.Doctrine]

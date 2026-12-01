@@ -19,6 +19,9 @@ Marks.LIVERY = {
 	steppe = { mark = "f4e9c8", accent = "b33a2a", insignia = "hex" },
 	desert = { mark = "1f1d18", accent = "2b2b2b", insignia = "chevron" },
 	winter = { mark = "22262a", accent = "c2372f", insignia = "ring" },
+	overwatch = { mark = "8fd0ff", accent = "3c8cff", insignia = "hex" },
+	metro = { mark = "e9eef2", accent = "4a6c8c", insignia = "ring" },
+	scrap = { mark = "f0a040", accent = "e8e2c8", insignia = "chevron" },
 }
 Marks.KINDS = { number = "n", chalk = "c", insignia = "i" }
 

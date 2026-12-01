@@ -16,7 +16,7 @@ is named from the class `sent_tanktracks_auto`; its Workshop title is unconfirme
 [h1]Total Warfare: faction wars on any map, fought by armies that think[/h1]
 
 Start a war and watch it happen. Factions set up bases, field soldiers and vehicles, take ground sector by sector,
-fortify what they hold and come for what they do not. Combine Overwatch, the Resistance and Civil Protection fight in
+fortify what they hold and come for what they do not. the Combine, the Rebels and Civil Protection fight in
 Half-Life 2 style with their own tactics; a Zombie Horde and an Antlion Hive swarm. Or drop one faction base on any map
 and call them in to hold and expand around you. Nobody shoots you until you shoot them.
 
@@ -33,6 +33,18 @@ with a fix button.
 
 [h2]What you get[/h2]
 [list]
+[*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
+Kill him and your side takes half. The same stock rearms and repairs your side's vehicles at the post, so a starved front runs dry. Raiders that have seen a runner come back to lie in wait on his route.
+[*]Every Half-Life 2 faction fields its own procedurally designed armour: Combine slate firepower tanks, Civil Protection
+protected carriers and howitzers, crude Rebel builds in rust.
+[*]With ACF installed, two mechanized clans join: OPFOR (Norinco Ground's many light vehicles, a blitz) and BLUFOR (the heavy
+tanks of Bathroom Pass, Pack-a-Punch and Y-2), in Counter-Strike gear. Add a dupe to a pack and its clan fields it.
+[*]Fly at them and they answer: a side that sees your aircraft digs SAM sites in at its posts, and their gunners launch
+Stingers at you.
+[*]Forward posts dig in machine-gun nests and mortar pits, and real ACF gun emplacements from your dupe library, manned by their garrison: the gun turns on what its gunner sees,
+the mortar shells whatever any soldier of its side spots (and hurts tanks).
+[*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
+early, Guerrillas raid, a Swarm spreads everywhere and never falls back.
 [*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
 throwing waves at ground it cannot take.
 [*]An arsenal that evolves: each doctrine keeps a book of vehicle designs built on the bundled chassis (armour facings,
@@ -41,10 +53,11 @@ armour material, ammunition mix). Designs that die are reworked from where they 
 debrief names the best and worst.
 [*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Your
 own dupes keep their look; bundled and designed vehicles wear their faction's colour.
-[*]Make your own faction: [b]tw_faction_make[/b] (soldiers or creatures, a doctrine, a colour), saved as a file you can
-edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
+[*]Make your own faction on the [b]Factions[/b] page (or [b]tw_faction_make[/b]): soldiers or creatures, a doctrine, a colour
+and a roster, saved as a file you can edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
 [*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides
 swapped each round, and ranks them.
+[*]Watch it: [b]tw_watch[/b] is a free camera nobody shoots at; [b]tw_watch next[/b] follows the biggest fight, then the next.
 [*]Big wars stay cheap: units far from every player fight as light markers that move at real speed along the map's
 paths, and become real again when you come near.
 [/list]
