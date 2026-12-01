@@ -326,6 +326,7 @@ function Intel.UnitDied(u, killer)
 	if killer and killer.Role then
 		local theirs = GenOf(killer.Base)
 		if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+		killer.KilledCost = (killer.KilledCost or 0) + cost -- the purchase's own record (sv_commander.lua Cmd.PurchaseOutcome)
 		Noted(mine, gen.ThreatClass(killer.Role, killer.Price), cost)
 		Tolled(u.Base, killer.Id, rest)
 		gen.Learn(killer.Role, killer.Price, gen.ThreatClass(killer.Role, killer.Price), u.Role, cost, cls, "unit:" .. tostring(killer.Id))
@@ -375,6 +376,7 @@ function Intel.SoldierDied(npc, attacker, inflictor)
 	end
 	local theirs = kBase and GenOf(kBase)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + cost end
+	if unit then unit.KilledCost = (unit.KilledCost or 0) + cost end
 	if IsValid(kBase) then Intel.For(kBase):Pay("s" .. tostring(sq.Id), cost, CurTime()) end
 	if unit and unit.Role then
 		gen.Learn(unit.Role, unit.Price, gen.ThreatClass(unit.Role, unit.Price), "INF", cost, "inf", "unit:" .. tostring(unit.Id))
@@ -392,6 +394,7 @@ hook.Add("PlayerDeath", "TW_Intel", function(ply, inflictor, attacker)
 	local threat = ply.TW_Threat
 	local theirs = GenOf(killer.Base)
 	if theirs then theirs.Stats.KilledCost = theirs.Stats.KilledCost + (threat and threat.Cost or 40) end
+	killer.KilledCost = (killer.KilledCost or 0) + (threat and threat.Cost or 40)
 	if IsValid(killer.Base) then Intel.For(killer.Base):Pay("p" .. ply:UserID(), threat and threat.Cost or 40, CurTime()) end
 	TW.General.Learn(killer.Role, killer.Price, TW.General.ThreatClass(killer.Role, killer.Price), nil, threat and threat.Cost or 40, threat and threat.Cls or "inf", "unit:" .. tostring(killer.Id))
 end)

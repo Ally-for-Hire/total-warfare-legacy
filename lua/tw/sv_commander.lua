@@ -117,6 +117,12 @@ local function Reassign(base, s, mine, now, r)
 end
 Cmd.Reassign = Reassign
 
+--- How well a purchase did (0-1, ARSENAL.md A3): points it destroyed against its own price, blended with how long it
+--- lived so a quiet survivor is not zero. Twice its price destroyed, or 3 minutes alive with no kills, are the two ends.
+function Cmd.PurchaseOutcome(life, killedCost, price)
+	return math.min(1, 0.4 * math.min(life / 180, 1) + 0.6 * math.min(1, killedCost / math.max(price, 1) / 2))
+end
+
 local function Produce(base, s, focus, live, now, r)
 	-- s.ProduceWhy: why the last pass bought nothing (tw_debug_base), nil after a purchase.
 	if not TW.Nav.Ready then s.ProduceWhy = "no nav yet" return end
@@ -340,7 +346,7 @@ hook.Add("TW_UnitDied", "TW_CmdLearn", function(unit, killer)
 	end
 	if not unit.BuyCtx or not unit.Entry or not unit.Entry.ID then return end
 	local life = math.max(0, CurTime() - (unit.Spawned or CurTime()))
-	Cmd.Buy:Report(unit.BuyCtx, unit.Entry.ID, math.min(1, life / 180 * 0.6 + math.min(unit.Kills or 0, 2) * 0.2), "unit:" .. tostring(unit.Id))
+	Cmd.Buy:Report(unit.BuyCtx, unit.Entry.ID, Cmd.PurchaseOutcome(life, unit.KilledCost or 0, unit.Price or V.Price(unit.Entry)), "unit:" .. tostring(unit.Id))
 end)
 
 -- A unit the liveness watchdog recycled never got anywhere: that purchase failed outright.

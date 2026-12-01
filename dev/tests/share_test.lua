@@ -19,6 +19,9 @@ return function(check, root)
 	timer.Create = function() end
 	dofile(root .. "lua/tw/sv_quota.lua")
 	dofile(root .. "lua/tw/sv_commander.lua")
+	local outcome = TW.Commander.PurchaseOutcome
+	check(outcome and outcome(60, 400, 200) > outcome(400, 0, 200), "purchase outcome: killing twice its price beats a long quiet life (ARSENAL A3)")
+	check(outcome and outcome(400, 0, 200) > 0 and outcome(0, 0, 200) == 0 and outcome(999, 9999, 1) == 1, "purchase outcome: a survivor is not zero; bounded 0-1")
 	local cmd, q = TW.Commander, TW.Quota
 	TW.Units.All = function() return { 1 } end
 	check("share: ceil(cap / bases)", q.Share(4, 2) == 2 and q.Share(5, 2) == 3 and q.Share(1, 3) == 1)

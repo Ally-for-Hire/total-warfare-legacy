@@ -161,7 +161,7 @@ game only ever sees vehicles that already passed.
 | --- | --- | --- |
 | A1 (done, STATE 719) | Per-doctrine purchase context (`"|d:" .. doctrine`) in sv_commander.lua Produce; a general without one is standard | doctrine_test: two generals with different doctrines report to different contexts |
 | A2 (done, STATE 719) | `Taste` weights on `Gen.Doctrines` and the prior multiplier; DoctrineText gains the taste line | test: raider's prior ranks a high-PW cheap entry above a heavy one; hunter the reverse |
-| A3 | Cost-exchange outcome (`u.KilledCost` at the single kill-credit point) | test: a unit that killed twice its price reports more than one that lived long and killed nothing |
+| A3 (done, STATE 720) | Cost-exchange outcome (`u.KilledCost` at the single kill-credit point) | test: a unit that killed twice its price reports more than one that lived long and killed nothing |
 | A4 | `sv_arsenal.lua`: plate facing + external test on a decoded dupe (pure) | fixture dupe: every external plate of a box hull gets the right facing |
 | A5 | Thickness and material transform with clip correction | test: a clipped cube thickened outward keeps its inner face and its clipped shape |
 | A6 | Ammo-mix gene | test: crate ammo types follow the KE share; a gun with one type is untouched |
