@@ -13,7 +13,7 @@ for group, names in pairs({
 		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
 	zones = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time", "supply_drop" },
 	players = { "menu_admin_only", "ai_insert_max" },
-	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "legion_cap", "soldier_vehicle_damage", "infantry_damage",
+	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
 	perf = { "render_trim", "unseen_rescue", "vnav" },
@@ -63,6 +63,7 @@ TW.CV = {
 	ATRange        = Var("at_range", 10000, "Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets.", 500, 10000),
 	SoldierVehicleDamage = Var("soldier_vehicle_damage", 8, "Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry.", 0, 20),
 	LegionCap      = Var("legion_cap", 8, "Units from other mods (spawn-menu NPC packs) each base fields at once. 0 fields none.", 0, 40),
+	LegionReal     = Var("legion_real", 24, "Most units from other mods that exist as real entities at once, all sides together. Past it the ones farthest from players become markers, resolved by measured strength.", 0, 200),
 	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage TW infantry deal to each other.", 0, 10),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value.", 1, 60),
 	-- Anti-tank teams: their own squad type, bought separately while enemy armour is known.

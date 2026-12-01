@@ -36,6 +36,7 @@ when it is out of date).
 | `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
 | `tw_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = TW's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/tw/sh_config.lua |
 | `tw_legion_cap` | 8 | 0 - 40 | Units from other mods (spawn-menu NPC packs) each base fields at once. 0 fields none. | lua/tw/sh_config.lua |
+| `tw_legion_real` | 24 | 0 - 200 | Most units from other mods that exist as real entities at once, all sides together. Past it the ones farthest from players become markers, resolved by measured strength. | lua/tw/sh_config.lua |
 | `tw_live` | 0 | 0 - 1 | 1 = write data/tw_live/report.json every 10 s for dev/tools/live.py. | lua/tw/dev/sv_live.lua |
 | `tw_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set. | lua/tw/sh_config.lua |
 | `tw_max_npcs` | 24 | 0 - 200 | Global cap on live TW infantry NPCs. | lua/tw/sh_config.lua |
@@ -244,6 +245,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/tw/sv_faction_files.lua` | Faction files: data/tw_bases/factions/<id>.json. |
 | `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
+| `lua/tw/sv_farfight.lua` | Two levels of simulation for the legion (sv_legion.lua). |
 | `lua/tw/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
 | `lua/tw/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
 | `lua/tw/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |

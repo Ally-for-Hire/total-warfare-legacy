@@ -50,21 +50,22 @@ function L.Plan(base, focus, huntAt)
 	if #rows == 0 then return end
 	local now, list = CurTime(), L.Of(base)
 	local state = base.TWState
-	if #list < TW.CV.LegionCap:GetInt() and base:GetPoints() >= L.PRICE * 2 and now >= (state.NextLegion or 0) then
+	if #list + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= L.PRICE * 2 and now >= (state.NextLegion or 0) then
 		local row = rows[math.random(#rows)]
 		local unit = TW.Providers.Get(row.Provider).Spawn(row.Entry, SpawnPoint(base))
 		state.NextLegion = now + L.SPAWN_EVERY
 		if IsValid(unit) then
-			unit.TW_Base, unit.TW_Legion = base, true
+			unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry = base, true, row.Provider, row.Entry
 			list[#list + 1] = unit
 			base:SetPoints(base:GetPoints() - L.PRICE)
 			L.Provoke(unit, base)
 			if not state.LegionLogged then state.LegionLogged = true print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
 		end
 	end
+	local target = focus and focus.GetPos and focus:GetPos() or huntAt
+	state.LegionTarget = target -- markers (sv_farfight.lua) march to it
 	if now < (state.LegionOrderAt or 0) then return end
 	state.LegionOrderAt = now + L.ORDER_EVERY
-	local target = focus and focus.GetPos and focus:GetPos() or huntAt
 	if not target then return end
 	for _, unit in ipairs(list) do TW.Caps.MoveTo(unit, target) end
 end
