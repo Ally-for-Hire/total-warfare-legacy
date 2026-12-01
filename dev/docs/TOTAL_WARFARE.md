@@ -227,7 +227,7 @@ screen a player can open is checked against "could this be a screenshot of a sta
 
 ## 7. Phases
 
-**Status (2026-12-01).** 0 done (layout split deferred). 1 done: faction data and files, soldier provider, no-ACF war on three maps, style guide. 2 core done: capabilities, spawnmenu provider, legion; carriers, faction-builder menu and adapters open. 3 core done: far-fight markers and the real-entity budget; 300 soldiers held 66 tick/s on gm_flatgrass (STATE 717); nav-graph travel and the spectator view open. 4 core done: ledger, results-driven prices, trials scoring; the debrief done (STATE 731); the arena executor and ACF assign/designed-from/credit open. 5 not started (needs the real client). 6: README and the extension guide written; Workshop page and clean-install check open.
+**Status (2026-12-01).** 0 done (layout split deferred). 1 done: faction data and files, soldier provider, no-ACF war on three maps, style guide. 2 core done: capabilities, spawnmenu provider, legion; carriers, faction-builder menu and adapters open. 3 core done: far-fight markers and the real-entity budget; 300 soldiers held 66 tick/s on gm_flatgrass (STATE 717); nav-graph travel and the spectator view open. 4 core done: ledger, results-driven prices, trials scoring; the debrief done (STATE 731); builder credit done (STATE 732; designed-from is the arsenal, enlisted vehicles are chassis); the arena executor and assign-from-menu open. 5 not started (needs the real client). 6: README and the extension guide written; Workshop page and clean-install check open.
 
 
 Each phase ends in something playable and a gate that could fail. Live runs stay at one minute, fail-fast.

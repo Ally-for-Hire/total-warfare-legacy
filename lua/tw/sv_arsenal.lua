@@ -512,6 +512,30 @@ function Ar.MaterialText(list)
 	return #parts > 0 and (", " .. table.concat(parts, ", ")) or ""
 end
 
+local REPORT_WORDS = { Front = "front", Rear = "rear", Top = "roof", Left = "the left side", Right = "the right side" }
+
+--- One line for a builder about a dead vehicle: "T-85M died after 7 hits: 4 from the left side, 2 front, 1 rear;
+--- finished by Y-266 G with HEAT." Hits is the unit's record (facing counts, Side split into Left and Right).
+function Ar.DeathReport(name, hits, killerName, round)
+	hits = hits or {}
+	local parts, total = {}, 0
+	for _, facing in ipairs(Ar.FACINGS) do total = total + (hits[facing] or 0) end
+	local counts = {}
+	for _, key in ipairs({ "Left", "Right", "Front", "Rear", "Top" }) do counts[#counts + 1] = { Key = key, Count = hits[key] or 0 } end
+	local unsplit = (hits.Side or 0) - (hits.Left or 0) - (hits.Right or 0)
+	if unsplit > 0 then counts[#counts + 1] = { Key = "Side", Count = unsplit } end
+	table.sort(counts, function(a, b) if a.Count ~= b.Count then return a.Count > b.Count end return a.Key < b.Key end)
+	for _, item in ipairs(counts) do
+		if item.Count > 0 then
+			local word = REPORT_WORDS[item.Key] or "the side"
+			parts[#parts + 1] = item.Count .. (word:find("side", 1, true) and " from " or " ") .. word
+		end
+	end
+	local text = tostring(name) .. (total > 0 and string.format(" died after %d hit%s: %s", total, total == 1 and "" or "s", table.concat(parts, ", ")) or " died without a recorded hit")
+	if killerName then text = text .. "; finished by " .. tostring(killerName) .. (round and (" with " .. round) or "") end
+	return text .. "."
+end
+
 Ar.LastChange = Ar.LastChange or {} -- [doctrine] = short text of its last evolution, for Ar.Summary
 
 --- One line for the side rows: the doctrine's arsenal mark and average armour per facing (1 = the stock vehicle), with

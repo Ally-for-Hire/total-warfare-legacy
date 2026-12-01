@@ -112,21 +112,41 @@ local ArsenalRecord = {}
 
 hook.Add("ACF_OnDamageEntity", "TW_ArsenalHit", function(ent, _, dmgInfo)
 	local unit = IsValid(ent) and ent.TW_Unit
-	if not (unit and unit.Entry and unit.Entry.Designed and dmgInfo and dmgInfo.GetOrigin and TW.Arsenal) then return end
+	if not (unit and unit.Entry and dmgInfo and dmgInfo.GetOrigin and TW.Arsenal) then return end -- every vehicle: designs learn, builders hear
 	local now, plate = CurTime(), unit.Baseplate
 	if unit.ArsenalHitAt == now or not IsValid(plate) then return end
 	local toShooter = dmgInfo:GetOrigin() - dmgInfo:GetHitPos()
 	if toShooter:LengthSqr() < 1 then return end
 	toShooter:Normalize()
 	unit.ArsenalHitAt = now
-	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), toShooter:Dot(plate:GetRight()), toShooter:Dot(plate:GetUp()))
+	local right = toShooter:Dot(plate:GetRight())
+	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), right, toShooter:Dot(plate:GetUp()))
 	local hits = unit.ArsenalHits or { CE = {} }
 	unit.ArsenalHits = hits
 	hits[facing] = (hits[facing] or 0) + 1
+	if facing == "Side" then
+		local side = right > 0 and "Right" or "Left"
+		hits[side] = (hits[side] or 0) + 1
+	end
 	-- A chemical hit (HEAT): the firing gun's loaded round, the best ACF tells (its damage type is only bullet or blast).
 	local gun = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
 	local round = IsValid(gun) and gun.BulletData and gun.BulletData.AmmoType
 	if TW.Arsenal.AmmoClass(round) == "CE" then hits.CE[facing] = (hits.CE[facing] or 0) + 1 end
+	if round then unit.LastHitRound = tostring(round):match("([%w_]+)$") end
+end)
+
+-- Builder credit (TOTAL_WARFARE.md section 5): when a vehicle a player enlisted dies (or a design of it), that player
+-- hears what killed it and from which side; the entry keeps the line as LastDeath.
+hook.Add("TW_UnitDied", "TW_BuilderCredit", function(unit, killer)
+	local entry, arsenal, vehicles = unit and unit.Entry, TW.Arsenal, TW.Vehicles
+	if not (entry and arsenal and arsenal.DeathReport and vehicles) then return end
+	local own = entry.Designed and vehicles.Library[entry.Chassis] or vehicles.Library[entry.ID] or entry
+	local killerName = killer and killer.Entry and killer.Entry.Name
+	local line = arsenal.DeathReport(entry.Name or own.Name or "vehicle", unit.ArsenalHits, killerName, unit.LastHitRound)
+	own.LastDeath = line
+	print("[TW] loss: " .. line) -- vehicle deaths are few (a handful live at once): the server log keeps every report
+	local builder = own.EnlistedSID and player.GetBySteamID64 and player.GetBySteamID64(own.EnlistedSID)
+	if IsValid(builder) and TW.NotifyPlayer then TW.NotifyPlayer(builder, "Your " .. line, Color(240, 200, 120)) end
 end)
 
 local FACING_WORDS = { Front = "front", Side = "side", Rear = "rear", Top = "roof" }

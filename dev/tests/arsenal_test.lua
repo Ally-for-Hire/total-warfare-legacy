@@ -171,6 +171,12 @@ return function(check, root)
 	for _, fault in ipairs(ar.Legal(bad)) do found[fault.Test] = true end
 	check(found.PhysicalCount, "arsenal legal: more than 11 physical entities")
 
+	-- Builder credit: what killed it and from which side, most hits first.
+	local report = ar.DeathReport("T-85M", { Side = 5, Left = 4, Right = 1, Front = 2, CE = {} }, "Y-266 G", "HEAT")
+	check(report == "T-85M died after 7 hits: 4 from the left side, 2 front, 1 from the right side; finished by Y-266 G with HEAT.", "credit: " .. report)
+	check(ar.DeathReport("Jeep", nil, nil, nil) == "Jeep died without a recorded hit.", "credit: a death without hits still reads")
+	check(ar.DeathReport("Tank", { Top = 1 }, "Mortar", nil) == "Tank died after 1 hit: 1 roof; finished by Mortar.", "credit: one hit, no known round")
+
 	ar.LastChange.hunter = "sides up after 6 losses"
 	local summary = ar.Summary({ hunter = designs }, "hunter")
 	check(summary and summary:find("hunter arsenal mk5", 1, true) and summary:find("sides up after 6 losses", 1, true) and ar.Summary({}, "standard") == nil,
