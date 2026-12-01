@@ -1,7 +1,7 @@
 -- Archetypes: what a TW soldier body can be besides a man with a gun. Every stock Half-Life 2 creature that fights on the
 -- ground is one of these on the same lightweight NextBot (entities/tw_soldier.lua): the model, hull, speeds, how it hurts
 -- (Attack = "melee"), its senses and its animations by activity name. No engine NPC, no schedules, no squad slots: a few
--- hundred of them cost what a few hundred soldiers cost, which is what makes huge wars possible (owner, 2026-12-01).
+-- hundred of them cost what a few hundred soldiers cost, which is what makes huge wars possible.
 --   Models  one is picked at random        Health   hit points         Bounds   collision box { mins, maxs }
 --   Walk, Run  u/s                         Dmg, Gap, Range  melee damage, seconds between strikes, reach in u
 --   View    how far it notices enemies     Anims    activity names per state: run walk idle angry attack

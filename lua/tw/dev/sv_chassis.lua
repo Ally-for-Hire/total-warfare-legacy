@@ -60,6 +60,8 @@ Chassis.GUNS = GUNS
 local ROUND_ROOM = 1.15 -- a round's width in its crate, as a share of the calibre
 local CRATE_MAX = 12 -- rounds a crate stacks at most across or up
 local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
+local HULL_WALL = 4 -- a hull rack's gap from the hull's outline: its armour and clearance
+local TANK_LOAD = 40 -- rounds a tank stows, about a modern MBT's (Abrams 40-42, Leopard 2 42, T-72 45)
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
 local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
@@ -183,6 +185,38 @@ local function BustleRoom(shape, rack)
 	return roof - ROOF_ARMOUR - RACK_CLEARANCE - rack.min.y
 end
 
+-- The room beside a tank's driver for a hull rack of rounds lying along the hull (as a Leopard 2's beside its driver),
+-- length long back from the driver's front: { min, max } in the generator's frame, inside the hull's outline less its
+-- armour, clear of every other part; nil where the hull has none.
+local function HullRackRoom(parts, shape, length)
+	local driver
+	for _, part in ipairs(parts) do
+		if part.name == "driver" then driver = part end
+	end
+	if not driver then return nil end
+	local room = { min = { x = driver.max.x + RACK_CLEARANCE, y = driver.min.y, z = driver.max.z - length },
+		max = { x = math.huge, y = driver.max.y, z = driver.max.z } }
+	for _, z in ipairs({ room.min.z, room.max.z }) do
+		local section = TW.Style.SectionAt(shape.hull, z)
+		if not section or section[3] - HULL_WALL < room.max.y then return nil end
+		for _, y in ipairs({ room.min.y, room.max.y }) do
+			local half = TW.Style.HullHalf(section, y, shape.lowW, shape.guard)
+			if not half then return nil end
+			room.max.x = min(room.max.x, half - HULL_WALL)
+		end
+	end
+	for _, part in ipairs(parts) do
+		local apart = part.max.x <= room.min.x or part.min.x >= room.max.x or part.max.y <= room.min.y or part.min.y >= room.max.y
+			or part.max.z <= room.min.z or part.min.z >= room.max.z
+		if part ~= driver and not apart then
+			-- a part reaching down into the room from above (a turret seat) lowers its top; anything else fills it
+			if part.min.y <= room.min.y then return nil end
+			room.max.y = part.min.y - RACK_CLEARANCE
+		end
+	end
+	return room
+end
+
 --- The main gun of a class at a tier and its ammunition: { weapon, caliber, round, model, pos, crate = { pos, along,
 --- across, high, autoload, onGun }, loader } in the dupe's frame. The gun sits on the trunnion with its muzzle where
 --- the drawn barrel ends. The crate fills the layout's bustle rack or carousel with rounds lying across the hull, along
@@ -225,7 +259,20 @@ function Chassis.Armament(parts, shape, class, tier)
 		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = along,
 			across = count, high = count, length = min(fullLength, BOX_LENGTH / along), onGun = true }
 	end
-	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate,
+	-- a tank's hull rack beside the driver, full rounds along the hull, making up the turret's rounds to a tank's load
+	local hullCrate
+	local short = TANK_LOAD - crate.along * crate.across * crate.high
+	local room = class == "tank" and short > 0 and HullRackRoom(parts or {}, shape, fullLength)
+	if room then
+		local width, height = room.max.x - room.min.x, room.max.y - room.min.y
+		local high = min(CRATE_MAX, math.floor(height / roundWidth))
+		local across = high > 0 and min(CRATE_MAX, math.floor(width / roundWidth), math.ceil(short / high)) or 0
+		if across > 0 then
+			hullCrate = { pos = toDupe({ x = room.min.x + across * roundWidth / 2, y = room.min.y + high * roundWidth / 2,
+				z = (room.min.z + room.max.z) / 2 }), along = 1, across = across, high = high, length = fullLength, alongHull = true }
+		end
+	end
+	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate, hullCrate = hullCrate,
 		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
 end
 
@@ -509,15 +556,21 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	local weapon = { Type = armament.weapon, Data = { Caliber = armament.caliber } }
 	entities[#entities + 1] = Component("acf_gun", armament.model, armament.pos, NORTH, { Weapon = weapon, BreechIndex = 1 }, trunnionId)
 	local gunId = #entities
+	local function AddCrate(crate, parentId)
+		-- a full charge in a round as long as the crate allows; ACF's defaults are the shortest round with no propellant
+		local round = { Type = armament.round, Data = { RoundLength = crate.length * CM_PER_INCH, PropellantScale = 1 } }
+		entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, crate.alongHull and NORTH or ACROSS, {
+			Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
+			Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
+			CrateProjectilesX = crate.along, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, parentId)
+		return #entities
+	end
 	local crate = armament.crate
-	-- a full charge in a round as long as the crate allows; ACF's defaults are the shortest round with no propellant
-	local round = { Type = armament.round, Data = { RoundLength = crate.length * CM_PER_INCH, PropellantScale = 1 } }
-	entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, ACROSS, {
-		Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
-		Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
-		CrateProjectilesX = crate.along, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, crate.onGun and trunnionId or ringId)
-	local crateId = #entities
+	local crateId = AddCrate(crate, crate.onGun and trunnionId or ringId)
 	entities[gunId].ACF_UserData.Crates = { crateId }
+	if armament.hullCrate then -- on the baseplate, entity 1
+		table.insert(entities[gunId].ACF_UserData.Crates, AddCrate(armament.hullCrate, 1))
+	end
 	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
 		entities[#entities + 1] = Component("acf_autoloader", "models/acf/autoloader_tractorbeam.mdl", armament.loader, NORTH, {
 			AutoloaderCaliber = math.max(60, min(280, armament.caliber * 1.5)), AutoloaderLength = math.max(1, min(200, crate.length * CM_PER_INCH)),
