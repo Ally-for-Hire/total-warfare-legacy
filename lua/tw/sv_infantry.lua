@@ -618,6 +618,19 @@ function Inf.AssignSpare(squad, zone, huntPos, claimed)
 		if not (squad.Order and squad.Order.Wreck == wreck) then Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(wreck.Pos.x, wreck.Pos.y, wreck.Pos.z), Wreck = wreck }) end
 		return
 	end
+	-- A forward post's garrison holds it; a war event (sv_events.lua) sends every other spare squad of the side.
+	local post = TW.Expand and TW.Expand.GarrisonFor(squad)
+	if post then
+		if not (squad.Order and squad.Order.Post == post) then Inf.SetOrder(squad, { Type = "garrison", Post = post, Pos = Vector(post.Pos.x, post.Pos.y, post.Pos.z) }) end
+		return
+	end
+	local eventPos, eventKind -- (a call after `and` keeps one value, so ask only when the module is loaded)
+	if TW.Events then eventPos, eventKind = TW.Events.Directive(squad.Base) end
+	if eventPos then
+		local order = squad.Order
+		if not (order and order.Type == eventKind and order.Pos:DistToSqr(eventPos) < SWEEP_MOVE2) then Inf.SetOrder(squad, { Type = eventKind, Pos = Vector(eventPos.x, eventPos.y, eventPos.z) }) end
+		return
+	end
 	if Inf.Guerrilla(squad, claimed or {}) then return end
 	if not IsValid(zone) then
 		if not huntPos then return end

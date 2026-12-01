@@ -339,6 +339,45 @@ Probes.livery = function()
 	end
 end
 
+Probes.expand = function()
+	-- Drives the living war's real paths once (sv_expand.lua, sv_events.lua): side A builds a post on a cell it holds,
+	-- side B takes that cell, the post falls, A counter-attacks; reports what each step left in the world.
+	local sides, sectors, expand, events = TW.ActiveBases(), TW.Sectors, TW.Expand, TW.Events
+	if #sides < 2 or not (sectors and sectors.N > 0 and expand and events) then MsgN("[TW-live] expand: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local cell
+	for i = 1, sectors.N do if sectors.Owner[i] == a then cell = i break end end
+	if not cell then MsgN("[TW-live] expand: side A holds no cell") return end
+	local before = a:GetPoints()
+	a:SetPoints(before + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	MsgN(string.format("[TW-live] expand: %d sites; post built %s, cache %s, income %.1f/s, garrisoned %s", #expand.Sites, tostring(post ~= nil),
+		tostring(post and IsValid(post.Cache)), expand.Income(a), "pending"))
+	local keeper
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == a and expand.GarrisonFor(squad) == post then keeper = squad break end
+	end
+	MsgN("[TW-live] expand: garrison " .. (keeper and ("squad " .. keeper.Id) or "none"))
+	sectors.Owner[cell] = b
+	expand.Think()
+	local event = events.Live[a]
+	local standing = false
+	for _, other in ipairs(expand.Posts) do if other == post then standing = true end end
+	local owners = {}
+	for _, other in ipairs(expand.Posts) do owners[#owners + 1] = other.Owner == a and "A" or "B" end
+	MsgN(string.format("[TW-live] expand: after B takes the cell: A's post standing %s, posts now %d (%s), A's event %s", tostring(standing),
+		#expand.Posts, table.concat(owners, ","), event and event.Kind or "none"))
+	local sent = 0
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == a then
+			TW.Infantry.AssignSpare(squad, nil, nil, {})
+			if squad.Order and squad.Order.Type == "counter" then sent = sent + 1 end
+		end
+	end
+	MsgN("[TW-live] expand: A's spare squads sent to counter-attack: " .. sent)
+end
+
 Probes.watch = function(ply)
 	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
 	-- sides still count them hostile, then put them back (sv_watch.lua).

@@ -1,0 +1,43 @@
+-- War events (sv_events.lua) and post garrisons (sv_expand.lua): each event starts on its condition, holds until it
+-- changes, and the more urgent one wins; one squad holds each post.
+return function(check, root)
+	local savedEvents, savedExpand = TW.Events, TW.Expand
+	TW.Events, TW.Expand = nil, nil
+	dofile(root .. "lua/tw/sv_events.lua")
+	dofile(root .. "lua/tw/sv_expand.lua")
+	local events, expand = TW.Events, TW.Expand
+	local decide = events.Decide
+
+	-- decide(current, share, enemy, running, now, restUntil)
+	check(decide(nil, 0.3, 0.3, 0.3, 0) == nil, "events: an even war has no event")
+	check(decide(nil, 0.03, 0.03, 0.02, 0) == nil and decide(nil, 0.03, 0.01, 0.02, 0) == nil,
+		"events: the opening, every side on a sliver of the map, is neither a last stand nor an offensive")
+	check(decide(nil, 0.5, 0.2, 0.45, 0) == "offensive" and decide(nil, 0.5, 0.2, 0.6, 0) == nil and decide(nil, 0.5, 0.45, 0.4, 0) == nil,
+		"events: a clear lead on a real share, still gaining, launches an offensive; losing ground or no lead does not")
+	check(decide(nil, 0.5, 0.2, 0.45, 10, 100) == nil, "events: no new offensive while the last one's rest lasts")
+	local push = { Kind = "offensive", Until = 200 }
+	check(decide(push, 0.4, 0.3, 0.5, 100) == "offensive" and decide(push, 0.3, 0.3, 0.5, 100) == nil and decide(push, 0.5, 0.2, 0.5, 250) == nil,
+		"events: an offensive holds while the lead lasts and until its time is up")
+	check(decide(nil, 0.08, 0.5, 0.1, 0) == "last_stand", "events: a side with a sliver against an enemy holding half the map makes a last stand")
+	local stand = { Kind = "last_stand" }
+	check(decide(stand, 0.12, 0.4, 0.1, 0) == "last_stand" and decide(stand, 0.2, 0.4, 0.1, 0) == nil,
+		"events: the last stand holds until the side has a third of the contested ground back (no flicker at the line)")
+	local counter = { Kind = "counter", Until = 90 }
+	check(decide(counter, 0.5, 0.2, 0.45, 30) == "counter" and decide(counter, 0.3, 0.3, 0.3, 120) == nil, "events: a counter-attack outranks an offensive and ends on time")
+	check(decide(counter, 0.05, 0.5, 0.1, 30) == "last_stand", "events: a last stand outranks a counter-attack")
+
+	-- garrisons
+	local red = {}
+	local postA, postB = { Owner = red, Pos = "a" }, { Owner = {}, Pos = "b" }
+	expand.Posts = { postA, postB }
+	local first, second = { Base = red, Members = { 1 } }, { Base = red, Members = { 1 } }
+	check(expand.GarrisonFor(first) == postA and expand.GarrisonFor(second) == nil, "garrison: one squad of the post's own side holds it, the next is free")
+	check(expand.GarrisonFor(first) == postA, "garrison: the garrison keeps its post")
+	first.Members = {}
+	check(expand.GarrisonFor(second) == postA, "garrison: a wiped garrison's post is taken over")
+	expand.Posts = {}
+	check(expand.GarrisonFor(second) == nil and second.Garrison == nil, "garrison: a fallen post frees its garrison")
+	check(expand.GarrisonFor({ Base = red, Role = "at", Members = { 1 } }) == nil, "garrison: anti-tank teams are not tied to posts")
+
+	TW.Events, TW.Expand = savedEvents, savedExpand
+end

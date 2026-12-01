@@ -131,7 +131,28 @@ function E.Fall(index, taker)
 	if not post then return end
 	if IsValid(post.Cache) then post.Cache:Remove() end
 	if TW.Fort and TW.Fort.SiteRemoved then TW.Fort.SiteRemoved(post) end
-	if taker then TW.Notify(string.format("%s overruns a %s forward post.", Name(taker), Name(post.Owner))) end
+	if taker then
+		TW.Notify(string.format("%s overruns a %s forward post.", Name(taker), Name(post.Owner)))
+		if hook and hook.Run then hook.Run("TW_PostFell", post, taker) end
+	end
+end
+
+--- The post Squad should hold: its own while that post stands, else a post of its side with no live garrison (it takes
+--- it). Nil: free for other work. One rifle squad holds each post until the post falls or the squad dies.
+function E.GarrisonFor(squad)
+	local held = squad.Garrison
+	if held then
+		for _, post in ipairs(E.Posts) do if post == held then return post end end
+		squad.Garrison = nil
+	end
+	if squad.Role == "at" then return nil end
+	for _, post in ipairs(E.Posts) do
+		local keeper = post.Keeper
+		if post.Owner == squad.Base and not (keeper and keeper.Members and #keeper.Members > 0) then
+			post.Keeper, squad.Garrison = squad, post
+			return post
+		end
+	end
 end
 
 function E.Think()

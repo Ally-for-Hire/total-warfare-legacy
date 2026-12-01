@@ -174,6 +174,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_LegionFielded` | lua/tw/sv_carrier.lua, lua/tw/sv_legion.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |
+| `TW_PostFell` | lua/tw/sv_expand.lua |
 | `TW_RegionLost` | lua/tw/sv_regions.lua |
 | `TW_RegionTaken` | lua/tw/sv_regions.lua |
 | `TW_SectorsBuilt` | lua/tw/sv_sectors.lua |
@@ -265,6 +266,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
+| `lua/tw/sv_events.lua` | War events (the living war, TOTAL_WARFARE.md section 0 stroke A): the moments a watcher remembers, decided from what the war already measures and... |
 | `lua/tw/sv_expand.lua` | Expansion (the living war, dev/PLAN.md; TOTAL_WARFARE.md section 0): resource sites and forward posts, the StarCraft half of the war. |
 | `lua/tw/sv_faction_files.lua` | Faction files: data/tw_bases/factions/<id>.json. |
 | `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
